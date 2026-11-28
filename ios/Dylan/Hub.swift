@@ -831,6 +831,7 @@ struct TranslateSettingsView: View {
                         }
                     }
                 }
+                DownloadedLangsCard()
                 FixesCard()
                 Text("翻譯用 Apple「翻譯」（iOS 18 以上），第一次用某個語言時系統會問要不要下載。".tr)
                     .font(.bodySmall).foregroundStyle(Brand.textFaint)

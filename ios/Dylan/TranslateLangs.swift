@@ -1,3 +1,4 @@
+import SwiftUI
 import Foundation
 import Speech
 #if canImport(Translation)
@@ -114,5 +115,80 @@ enum TranslateLangs {
         if let p = preferred.first(where: { match.contains($0) }) { return p }
         if let region = Locale.current.region?.identifier, let m = match.first(where: { $0.hasSuffix("-" + region) }) { return m }
         return match.first
+    }
+}
+
+/// 翻譯 → 設定：這支手機已經下載、可以離線用的語言（選項 A）。
+/// - 翻譯：Apple 翻譯，以「我看的語言」為準，列出每個語言跟它之間的狀態（已下載／可下載）。
+/// - 說話辨識：手機上就能辨識（不用上網）的語言。
+struct DownloadedLangsCard: View {
+    @State private var installed: [String] = []
+    @State private var downloadable: [String] = []
+    @State private var onDevice: [TranslateLangs.Source] = []
+    @State private var loading = true
+    @State private var showAll = false
+
+    var body: some View {
+        let mine = TranslateLangs.translationId(source: TranslateLangs.source)
+        GlassCard {
+            Text("已下載的語言".tr).font(.titleSmall).foregroundStyle(Brand.text)
+            if #unavailable(iOS 18.0) {
+                Text("翻譯需要 iOS 18 以上；這支 iPhone 只顯示原文".tr).font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
+            } else if loading {
+                ProgressView().padding(.top, 6)
+            } else {
+                Text("翻譯（跟 {0} 互翻，不用上網）".trf(TranslateLangs.name(mine))).font(.labelMedium).foregroundStyle(Brand.textMuted).padding(.top, 6)
+                chips(installed, empty: "還沒有下載任何翻譯語言".tr, color: Brand.success)
+                if !downloadable.isEmpty {
+                    Button(showAll ? "收起".tr : "可以下載的還有 {0} 種".trf(downloadable.count)) { showAll.toggle() }
+                        .font(.labelMedium).tint(Brand.cyan).padding(.top, 4)
+                    if showAll {
+                        chips(downloadable, empty: "", color: Brand.textMuted)
+                        Text("第一次翻某個語言時系統會問要不要下載；也可以到 iPhone 設定 → App →「翻譯」→「下載的語言」管理。".tr)
+                            .font(.bodySmall).foregroundStyle(Brand.textFaint).padding(.top, 2)
+                    }
+                }
+            }
+            Text("說話辨識（手機上就能辨識）".tr).font(.labelMedium).foregroundStyle(Brand.textMuted).padding(.top, 10)
+            chips(onDevice.map(\.id), empty: "沒有".tr, color: Brand.success)
+            Text("沒列在這裡的語言會用 Apple 線上辨識。要下載手機上的語音：iPhone 設定 → 一般 → 鍵盤 → 聽寫語言。".tr)
+                .font(.bodySmall).foregroundStyle(Brand.textFaint).padding(.top, 2)
+        }
+        .task { await load(mine) }
+    }
+
+    @ViewBuilder private func chips(_ ids: [String], empty: String, color: Color) -> some View {
+        if ids.isEmpty {
+            if !empty.isEmpty { Text(empty).font(.bodySmall).foregroundStyle(Brand.textFaint) }
+        } else {
+            FlowText(items: ids.map { TranslateLangs.name($0) }, color: color)
+        }
+    }
+
+    private func load(_ mine: String) async {
+        onDevice = TranslateLangs.sources().filter(\.onDevice)
+        guard #available(iOS 18.0, *) else { loading = false; return }
+        let all = await TranslateLangs.targets().filter { !TranslateLangs.same(source: $0, target: mine) }
+        let avail = LanguageAvailability()
+        var ins: [String] = [], dl: [String] = []
+        for id in all {
+            let st = await avail.status(from: Locale.Language(identifier: id), to: Locale.Language(identifier: mine))
+            switch st {
+            case .installed: ins.append(id)
+            case .supported: dl.append(id)
+            default: break
+            }
+        }
+        installed = ins; downloadable = dl; loading = false
+    }
+}
+
+/// 一排排自動換行的小標籤。
+private struct FlowText: View {
+    let items: [String]
+    let color: Color
+    var body: some View {
+        Text(items.joined(separator: "　·　")).font(.bodyMedium).foregroundStyle(color)
+            .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
     }
 }

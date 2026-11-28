@@ -7938,5 +7938,41 @@
  "打開「健康」App": {
   "en": "Open the Health app",
   "ko": "「건강」 앱 열기"
+ },
+ "已下載的語言": {
+  "en": "Downloaded languages",
+  "ko": "다운로드한 언어"
+ },
+ "翻譯（跟 {0} 互翻，不用上網）": {
+  "en": "Translation (to and from {0}, works offline)",
+  "ko": "번역 ({0}과(와) 서로, 인터넷 없이)"
+ },
+ "還沒有下載任何翻譯語言": {
+  "en": "No translation languages downloaded yet",
+  "ko": "아직 다운로드한 번역 언어가 없어요"
+ },
+ "收起": {
+  "en": "Hide",
+  "ko": "접기"
+ },
+ "可以下載的還有 {0} 種": {
+  "en": "{0} more can be downloaded",
+  "ko": "{0}개 더 다운로드할 수 있어요"
+ },
+ "第一次翻某個語言時系統會問要不要下載；也可以到 iPhone 設定 → App →「翻譯」→「下載的語言」管理。": {
+  "en": "The system asks to download a language the first time you translate it; you can also manage them in iPhone Settings → Apps → Translate → Downloaded Languages.",
+  "ko": "처음 번역할 때 시스템이 다운로드할지 물어봅니다. iPhone 설정 → 앱 → 「번역」 → 「다운로드한 언어」에서도 관리할 수 있어요."
+ },
+ "說話辨識（手機上就能辨識）": {
+  "en": "Speech recognition (on this phone)",
+  "ko": "음성 인식 (휴대폰에서 바로)"
+ },
+ "沒有": {
+  "en": "None",
+  "ko": "없음"
+ },
+ "沒列在這裡的語言會用 Apple 線上辨識。要下載手機上的語音：iPhone 設定 → 一般 → 鍵盤 → 聽寫語言。": {
+  "en": "Languages not listed use Apple's online recognition. To download on-device speech: iPhone Settings → General → Keyboard → Dictation Languages.",
+  "ko": "여기 없는 언어는 Apple 온라인 인식을 사용합니다. 휴대폰 음성 다운로드: iPhone 설정 → 일반 → 키보드 → 받아쓰기 언어."
  }
 }
