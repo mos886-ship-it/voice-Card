@@ -771,6 +771,13 @@ struct HealthSyncCard: View {
             if let msg = health.message {
                 Text(msg).font(.bodySmall).foregroundStyle(Brand.warning).padding(.top, 8)
             }
+            // 授權被拒過一次後 iOS 不會再跳視窗：直接帶去「健康」App 打開
+            if HealthSync.available && (health.message != nil || (health.enabled && !health.authorized)) {
+                Button { if let u = URL(string: "x-apple-health://") { UIApplication.shared.open(u) } } label: {
+                    Label("打開「健康」App".tr, systemImage: "heart.text.square")
+                }
+                .font(.labelLarge).foregroundStyle(Brand.cyan).padding(.top, 6)
+            }
             Text("只寫入飲食，不讀取任何健康資料。熱量為 AI 估算，僅供參考。".tr)
                 .font(.bodySmall).foregroundStyle(Brand.textFaint).padding(.top, 10)
         }

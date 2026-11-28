@@ -269,6 +269,7 @@ final class RemoteTalk: ObservableObject {
         if let b, let t, let r { Task { _ = try? await http("DELETE", "\(b)/v1/talk/\(r)", talkToken: t) } }
         base = nil; canon = nil; token = nil; talk = nil
         connected = false; ended = true; calling = nil
+        error = nil   // 掛斷了：不要留著「重新連線中」
     }
 
     func reset() { if connected { leave() }; resetState() }
@@ -385,13 +386,13 @@ final class RemoteTalk: ObservableObject {
                     let (code, j) = try await self.http("GET", "\(b)/v1/talk/\(r)?after=\(after)&wait=25", talkToken: t, timeout: 35)
                     if code != 200 {
                         self.error = self.errorText(code, j)
-                        if code == 404 || code == 401 { self.connected = false; break }
+                        if code == 404 || code == 401 { self.connected = false; self.ended = true; self.error = nil; self.stopMic(); self.p2p?.close(); self.p2p = nil; self.direct = false; break }   // 房間沒了＝對話結束
                         try? await Task.sleep(nanoseconds: 3_000_000_000); continue
                     }
                     fails = 0
                     after = (j["seq"] as? Int) ?? after
                     self.handle(j)
-                    if j["ended"] as? Bool == true { self.ended = true; self.connected = false; self.stopMic(); break }
+                    if j["ended"] as? Bool == true { self.ended = true; self.connected = false; self.error = nil; self.stopMic(); break }
                 } catch {
                     if Task.isCancelled { break }
                     fails += 1
@@ -1335,11 +1336,16 @@ private struct InCallView: View {
                 Text(l.mine ? l.original : (l.translated ?? "…"))
                     .font(.system(size: 20, weight: l.final ? .medium : .regular))
                     .foregroundStyle(l.final ? Brand.text : Brand.textMuted)
-                HStack(spacing: 4) {
-                    if !l.mine && l.audio != nil { Image(systemName: "waveform") }
-                    Text(l.mine ? (l.translated ?? "") : l.original)
+                // 同語言（翻譯＝原文）就不重複顯示第二行
+                let second = l.mine ? (l.translated ?? "") : l.original
+                let first = l.mine ? l.original : (l.translated ?? "…")
+                if !second.isEmpty && second != first {
+                    HStack(spacing: 4) {
+                        if !l.mine && l.audio != nil { Image(systemName: "waveform") }
+                        Text(second)
+                    }
+                    .font(.bodySmall).foregroundStyle(Brand.textMuted)
                 }
-                .font(.bodySmall).foregroundStyle(Brand.textMuted)
             }
             .padding(12)
             .background(RoundedRectangle(cornerRadius: 16).fill(l.mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))

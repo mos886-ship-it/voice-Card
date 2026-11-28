@@ -7910,5 +7910,9 @@
  "打字…": {
   "en": "Type a message…",
   "ko": "메시지 입력…"
+ },
+ "打開「健康」App": {
+  "en": "Open the Health app",
+  "ko": "「건강」 앱 열기"
  }
 }
