@@ -1049,6 +1049,9 @@ class Handler(BaseHTTPRequestHandler):
         return res
 
     def do_GET(self):
+        if self.path.startswith("/v1/talk/profile/"):
+            cid = self.path.split("?")[0].rstrip("/").split("/")[-1]
+            return self._talk(lambda: TALK.get_profile(self.headers.get("X-Contact-Token", ""), cid))
         if self.path.startswith("/v1/talk/avatar/"):
             cid = self.path.split("?")[0].rstrip("/").split("/")[-1]
             try:
@@ -1231,6 +1234,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/talk/join":
             return self._talk(lambda: (lambda b: TALK.join(b.get("room"), b.get("code"), b.get("name"), b.get("lang"),
                                                             contact=b.get("contact"), p2p=bool(b.get("p2p"))))(self._body()))
+        if self.path == "/v1/talk/profile":
+            return self._talk(lambda: TALK.set_profile(self.headers.get("X-Contact-Token", ""), self._body()))
         if self.path == "/v1/talk/avatar":
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n > talk.MAX_AVATAR:

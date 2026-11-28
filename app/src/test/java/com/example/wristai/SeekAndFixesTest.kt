@@ -61,3 +61,18 @@ class LinkAndNotionTest {
         assertEquals(2, b[2].getJSONObject("table").getJSONArray("children").length())
     }
 }
+
+class TalkProfileTest {
+    @Test fun localTimeAndDiff() {
+        val now = java.time.ZonedDateTime.of(2026, 11, 28, 12, 0, 0, 0, java.time.ZoneId.of("Asia/Taipei")).toInstant().toEpochMilli()
+        assertEquals("05:00" to -7, TalkProfile.localTime("Europe/Madrid", now, java.time.ZoneId.of("Asia/Taipei")))
+        assertEquals("13:00" to 1, TalkProfile.localTime("Asia/Tokyo", now, java.time.ZoneId.of("Asia/Taipei")))
+        assertNull(TalkProfile.localTime("Not/AZone", now))
+    }
+
+    @Test fun profileJsonRoundTrip() {
+        val p = TalkProfile.Profile("你好", "台北", "工程師", listOf("en", "ja"), "Asia/Taipei")
+        assertEquals(p, TalkProfile.Profile.from(org.json.JSONObject(p.toJson().toString())))
+        assertEquals(TalkProfile.Profile(), TalkProfile.Profile.from(null))
+    }
+}

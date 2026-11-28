@@ -7666,5 +7666,125 @@
  "經主機": {
   "en": "Via host",
   "ko": "호스트 경유"
+ },
+ "連不到大D的主機，之後再同步": {
+  "en": "Can't reach Dylan Host; it will sync later",
+  "ko": "Dylan Host에 연결할 수 없어 나중에 동기화됩니다"
+ },
+ "大D的主機還沒有個人資料功能：請在 Mac 上重新部署大D的主機": {
+  "en": "Dylan Host doesn't support profiles yet: redeploy Dylan Host on the Mac",
+  "ko": "Dylan Host에 아직 프로필 기능이 없습니다: Mac에서 Dylan Host를 다시 배포하세요"
+ },
+ "儲存失敗": {
+  "en": "Couldn't save",
+  "ko": "저장 실패"
+ },
+ "原名：{0}": {
+  "en": "Real name: {0}",
+  "ko": "원래 이름: {0}"
+ },
+ "當地時間": {
+  "en": "Local time",
+  "ko": "현지 시간"
+ },
+ "比你快 {0} 小時": {
+  "en": "{0} h ahead of you",
+  "ko": "나보다 {0}시간 빠름"
+ },
+ "比你慢 {0} 小時": {
+  "en": "{0} h behind you",
+  "ko": "나보다 {0}시간 느림"
+ },
+ "跟你同時區": {
+  "en": "same time zone as you",
+  "ko": "나와 같은 시간대"
+ },
+ "也會說": {
+  "en": "Also speaks",
+  "ko": "추가 언어"
+ },
+ "所在地": {
+  "en": "Location",
+  "ko": "위치"
+ },
+ "工作": {
+  "en": "Work",
+  "ko": "직업"
+ },
+ "對方還沒有填個人資料。": {
+  "en": "They haven't filled in a profile yet.",
+  "ko": "상대가 아직 프로필을 작성하지 않았습니다."
+ },
+ "暱稱（只有你看得到）": {
+  "en": "Nickname (only you see it)",
+  "ko": "별명 (나만 보임)"
+ },
+ "已改回原名": {
+  "en": "Back to their real name",
+  "ko": "원래 이름으로 되돌렸습니다"
+ },
+ "暱稱已儲存": {
+  "en": "Nickname saved",
+  "ko": "별명을 저장했습니다"
+ },
+ "暱稱": {
+  "en": "Nickname",
+  "ko": "별명"
+ },
+ "沒有（顯示原名）": {
+  "en": "None (shows real name)",
+  "ko": "없음 (원래 이름 표시)"
+ },
+ "修改": {
+  "en": "Edit",
+  "ko": "수정"
+ },
+ "取暱稱": {
+  "en": "Add nickname",
+  "ko": "별명 붙이기"
+ },
+ "移除 {0}？": {
+  "en": "Remove {0}?",
+  "ko": "{0}님을 삭제할까요?"
+ },
+ "個人資料": {
+  "en": "Profile",
+  "ko": "프로필"
+ },
+ "好友點你的頭貼就看得到（陌生人看不到）；都可以不填。": {
+  "en": "Friends see this when they tap your photo (strangers can't); everything is optional.",
+  "ko": "친구가 내 사진을 누르면 볼 수 있어요(모르는 사람은 못 봄). 모두 선택 사항입니다."
+ },
+ "簡介": {
+  "en": "About",
+  "ko": "소개"
+ },
+ "例如：在台北做貿易，常跟日本客戶開會": {
+  "en": "e.g. Trader in Taipei, often meeting Japanese clients",
+  "ko": "예: 타이베이에서 무역업, 일본 고객과 자주 회의"
+ },
+ "例如：台北": {
+  "en": "e.g. Taipei",
+  "ko": "예: 타이베이"
+ },
+ "工作（公司／職稱）": {
+  "en": "Work (company / title)",
+  "ko": "직업 (회사 / 직함)"
+ },
+ "也會說的語言": {
+  "en": "Other languages I speak",
+  "ko": "추가로 하는 언어"
+ },
+ "時區：{0}（自動，好友看得到你的當地時間）": {
+  "en": "Time zone: {0} (automatic; friends see your local time)",
+  "ko": "시간대: {0} (자동, 친구가 내 현지 시간을 볼 수 있음)"
+ },
+ "儲存個人資料": {
+  "en": "Save profile",
+  "ko": "프로필 저장"
+ },
+ "個人資料已儲存": {
+  "en": "Profile saved",
+  "ko": "프로필을 저장했습니다"
  }
 }

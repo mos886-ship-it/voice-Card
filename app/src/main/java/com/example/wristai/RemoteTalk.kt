@@ -305,6 +305,7 @@ object RemoteTalk {
         if (presenceJob?.isActive == true) return
         val ctx = c.applicationContext
         TalkStore.load(ctx)
+        TalkProfile.load(ctx)
         presenceJob = scope.launch {
             while (isActive) {
                 val online = mutableMapOf<String, Boolean>()
@@ -345,6 +346,7 @@ object RemoteTalk {
                         TalkFriends.onPresence(ctx, b, j, pendingIds, reqs)
                         for (r in reqs) TalkAvatars.sync(ctx, b, r.id, r.av)
                         TalkAvatars.pushIfMissing(ctx, b, j.optLong("av"))
+                        TalkProfile.pushIfNeeded(ctx, b)   // 主機上還沒有自己的資料（至少時區）就補傳
                         j.optJSONArray("calls")?.let { a ->
                             for (i in 0 until a.length()) {
                                 val o = a.getJSONObject(i)

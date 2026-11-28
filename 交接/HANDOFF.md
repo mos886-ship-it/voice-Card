@@ -762,3 +762,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 對方是舊版（p2p=false）就不發起直連。
 - 路由器：外面的手機要問得到 STUN，家裡路由器要把 UDP 3478 轉到 Mac（跟 TCP 8765 一樣的位址）。沒轉的話同一個網路還是能直連，外面的大多會退回經主機。
 - 測試：stun_test.py（4）、talk_test.py（14）；`local-ai/p2p_test_peer.py`（電腦上用 aiortc 扮另一支手機）＋模擬器：雙向直連文字、手機送 470 KB 原聲分 41 塊都收到。測試版 intent：`--es debug_talk_say 文字 [--es debug_talk_clip 檔案]`。
+
+## 遠距對話：個人資料、好友名片、暱稱
+- 個人資料（`TalkProfile`）：「對話 → 我的」的「個人資料」卡：簡介（120 字）、所在地、工作（公司／職稱）、也會說的語言（最多 8 個，用翻譯語言清單選）；時區自動（TimeZone.getDefault）。存在手機，`POST /v1/talk/profile` 傳到每台主機（contact["profile"]、pv 版本）；`GET /v1/talk/profile/<id>` 跟頭貼一樣只有自己、好友、互相有邀請的人拿得到。主機上還沒有就在上線回報時補傳（至少時區）。
+- 好友名片（`ui/TalkProfileUi.kt` FriendProfileSheet）：點好友那一列或頭貼、通話中點對方頭貼 → 底部名片：大頭貼、暱稱 / 原名、ID、上線、當地時間（比你快 / 慢幾小時）、說的語言、也會說、所在地、工作、簡介；可以取暱稱（點了直接跳鍵盤）、撥打、移除好友（會再確認）。通話中打開的名片沒有撥打 / 移除。
+- 暱稱只存在這支手機（talk_store 的 alias:<主機雜湊>_<id>），好友清單、未接、以前的對話、來電、通話中都顯示暱稱；名片上看得到原名。
+- 測試：talk_test.py 15 個、TalkProfileTest（當地時間差、JSON）；模擬器：Ana 的資料顯示在名片、取暱稱 ProfeAna、我的所在地傳到主機 Ana 看得到。

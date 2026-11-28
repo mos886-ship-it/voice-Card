@@ -247,5 +247,22 @@ class ContactsTest(unittest.TestCase):
         with self.assertRaises(talk.TalkError):
             self.r.sig(a["room"], a["token"], b["member"], "x" * (talk.MAX_SIG + 1))
 
+    def test_profile_friends_only(self):
+        a = self.r.register(None, "A", "en", dev="d1"); b = self.r.register(None, "B", "ja", dev="d2")
+        c = self.r.register(None, "C", "ko", dev="d3")
+        at, bt, ct = (x["contact"]["token"] for x in (a, b, c))
+        aid = a["contact"]["id"]
+        pv = self.r.set_profile(at, {"bio": "x" * 500, "place": "台北", "work": "工程師", "langs": ["en", "ja"] + ["fr"] * 20,
+                                     "tz": "Asia/Taipei", "secret": "no"})["pv"]
+        me = self.r.get_profile(at, aid)
+        self.assertEqual(talk.PROFILE_FIELDS["bio"], len(me["profile"]["bio"]))     # 截到上限
+        self.assertNotIn("secret", me["profile"])
+        self.assertEqual(talk.MAX_PROFILE_LANGS, len(me["profile"]["langs"]))
+        with self.assertRaises(talk.TalkError):
+            self.r.get_profile(ct, aid)                       # 陌生人看不到
+        self.r.add_friend(bt, a["uid"]); self.r.answer_friend(at, b["contact"]["id"], True)
+        self.assertEqual("台北", self.r.get_profile(bt, aid)["profile"]["place"])
+        self.assertEqual(pv, self.r.presence(bt, [aid])["peers"][aid]["pv"])
+
 if __name__ == "__main__":
     unittest.main()

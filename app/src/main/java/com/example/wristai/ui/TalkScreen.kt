@@ -341,14 +341,16 @@ private fun FriendsTab(modifier: Modifier) {
 
 @Composable
 private fun FriendRow(k: TalkStore.Contact, online: Boolean, pending: Boolean, onCall: () -> Unit, onRemove: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
+    var card by remember { mutableStateOf(false) }
+    val aliases by com.example.wristai.TalkProfile.aliases.collectAsState()
+    val shown = aliases.let { com.example.wristai.TalkProfile.display(k) }
+    val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
-        .clickable { menu = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        val ctx = LocalContext.current
-        Avatar(k.name, 46.dp, online, photo = { TalkAvatars.file(ctx, k.base, k.id) })
+        .clickable { card = true }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Avatar(shown, 46.dp, online, photo = { TalkAvatars.file(ctx, k.base, k.id) })
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(k.name, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(shown, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(when {
                 pending -> "等待對方接受".tr
                 online -> "上線中".tr + " · " + langName(k.lang)
@@ -357,17 +359,10 @@ private fun FriendRow(k: TalkStore.Contact, online: Boolean, pending: Boolean, o
         }
         if (!pending) RoundAction(CALL, null, if (online) Brand.Success else Brand.Cyan, size = 44.dp, filled = online, onClick = onCall)
     }
-    if (menu) AlertDialog(onDismissRequest = { menu = false },
-        title = { Text(k.name) },
-        text = {
-            Column {
-                Text(listOfNotNull(langName(k.lang), k.uid?.let { "ID $it" }).joinToString(" · "), color = Brand.TextMuted)
-                Spacer(Modifier.height(8.dp))
-                Text("移除後雙方都不能再互相撥打（要再加好友）；以前的對話記錄會留著。".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextFaint)
-            }
-        },
-        confirmButton = { if (!pending) TextButton({ menu = false; onCall() }) { Text("撥打".tr) } },
-        dismissButton = { TextButton({ menu = false; onRemove() }) { Text("移除好友".tr, color = Brand.Warning) } })
+    // 點了打開名片：資料、暱稱、撥打、移除
+    if (card) FriendProfileSheet(k, online, pending,
+        avatar = { size -> Avatar(shown, size.dp, online, photo = { TalkAvatars.file(ctx, k.base, k.id) }) },
+        onCall = onCall, onRemove = onRemove, onDismiss = { card = false })
 }
 
 @Composable
@@ -449,7 +444,8 @@ private fun RecentTab(modifier: Modifier, onReplay: (TalkStore.Talk) -> Unit) {
                     Avatar(call.name, 42.dp, photo = { TalkAvatars.file(context, call.base, call.from) })
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(call.name, style = MaterialTheme.typography.titleSmall, color = Brand.Warning)
+                        Text(contacts.firstOrNull { it.id == call.from && it.base == call.base }?.let { com.example.wristai.TalkProfile.display(it) } ?: call.name,
+                            style = MaterialTheme.typography.titleSmall, color = Brand.Warning)
                         Text("未接 · ".tr + timeFmt.format(Date(call.at)), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
                     }
                     contacts.firstOrNull { it.id == call.from && it.base == call.base }?.let { k ->
@@ -464,7 +460,8 @@ private fun RecentTab(modifier: Modifier, onReplay: (TalkStore.Talk) -> Unit) {
         for ((day, list) in byDay) {
             item(key = "d$day") { SectionLabel(day) }
             items(list, key = { "t" + it.id }) { t ->
-                val who = t.partners.joinToString("、").ifBlank { "對話".tr }
+                val who = t.partners.joinToString("、") { n -> contacts.firstOrNull { it.name == n }?.let { com.example.wristai.TalkProfile.display(it) } ?: n }
+                    .ifBlank { "對話".tr }
                 val mins = ((t.endedAt.takeIf { it > 0 } ?: t.lines.lastOrNull()?.at ?: t.startedAt) - t.startedAt).coerceAtLeast(0) / 60_000
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
                     .clickable { onReplay(t) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -591,6 +588,7 @@ private fun MeTab(modifier: Modifier) {
                 }
             }
         }
+        item { MyProfileCard() }
         item {
             GlassCard {
                 Text("通話時".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
@@ -632,7 +630,8 @@ private fun IncomingCall(call: RemoteTalk.Call) {
         Spacer(Modifier.height(28.dp))
         Box(Modifier.scale(pulse)) { Avatar(call.name, 120.dp, photo = { TalkAvatars.file(context, call.base, call.from) }) }
         Spacer(Modifier.height(24.dp))
-        Text(call.name, style = MaterialTheme.typography.headlineMedium, color = Brand.Text)
+        Text(TalkStore.contacts.value.firstOrNull { it.id == call.from && it.base == call.base }?.let { com.example.wristai.TalkProfile.display(it) } ?: call.name,
+            style = MaterialTheme.typography.headlineMedium, color = Brand.Text)
         Spacer(Modifier.height(6.dp))
         Text(langName(call.lang) + "  ⇄  " + langName(Settings.translateSource(context)), style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted)
         Spacer(Modifier.weight(1f))
@@ -651,7 +650,12 @@ private fun CallScreen(onMinimize: () -> Unit) {
     val s by RemoteTalk.state.collectAsState()
     val live by LiveCaptions.state.collectAsState()
     val others = s.members.filter { it.id != s.me }
-    val partner = others.joinToString("、") { it.name }.ifBlank { s.calling.orEmpty() }
+    val allContacts by TalkStore.contacts.collectAsState()
+    val aliases by com.example.wristai.TalkProfile.aliases.collectAsState()
+    val partner = others.joinToString("、") { m ->
+        aliases.let { allContacts.firstOrNull { it.id == m.contact }?.let { com.example.wristai.TalkProfile.display(it) } } ?: m.name
+    }.ifBlank { s.calling.orEmpty() }
+    var showCard by remember { mutableStateOf(false) }
     // 計時：對方進來才開始
     var since by remember { mutableLongStateOf(0L) }
     LaunchedEffect(others.isNotEmpty()) { if (others.isNotEmpty() && since == 0L) since = System.currentTimeMillis() }
@@ -679,7 +683,13 @@ private fun CallScreen(onMinimize: () -> Unit) {
             val contacts by TalkStore.contacts.collectAsState()
             val pk = others.firstOrNull()?.contact?.let { id -> contacts.firstOrNull { it.id == id } }
                 ?: contacts.firstOrNull { it.name == partner }
-            Avatar(partner.ifBlank { "?" }, 44.dp, online = others.isNotEmpty(), photo = { pk?.let { TalkAvatars.file(context, it.base, it.id) } })
+            Box(Modifier.clickable(enabled = pk != null) { showCard = true }) {
+                Avatar(partner.ifBlank { "?" }, 44.dp, online = others.isNotEmpty(), photo = { pk?.let { TalkAvatars.file(context, it.base, it.id) } })
+            }
+            // 通話中點對方頭貼：看名片、改暱稱（不能撥打 / 移除）
+            if (showCard && pk != null) FriendProfileSheet(pk, online = true, pending = false,
+                avatar = { size -> Avatar(partner, size.dp, true, photo = { TalkAvatars.file(context, pk.base, pk.id) }) },
+                onCall = null, onRemove = null, onDismiss = { showCard = false })
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(partner.ifBlank { "等對方加入…".tr }, style = MaterialTheme.typography.titleMedium, color = Brand.Text,

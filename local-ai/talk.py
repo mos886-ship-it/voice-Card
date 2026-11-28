@@ -29,6 +29,12 @@
   不會出現在別人那邊。直連打通後，文字和原聲就不經過主機；打不通照舊用 /msg、/audio 轉送。
 - 主機另外開 STUN（stun.py，UDP 3478），讓手機知道自己在外面的位址；主機不轉送直連的資料（不是 TURN）。
 
+個人資料：
+- POST /v1/talk/profile（X-Contact-Token）{bio, place, work, langs:[…], tz}：自己的簡介、所在地、工作、也會說的語言、時區（App 自動帶）。
+  存在 talk_contacts.json 的 contact["profile"]（每欄有長度上限），pv = 版本（換的時間）。
+- GET /v1/talk/profile/<id>：跟頭貼一樣，只有自己、好友、互相有邀請的人看得到。上線回報的 peers 帶 pv。
+- 暱稱只存在各自的手機，主機不知道。
+
 頭貼：
 - POST /v1/talk/avatar（X-Contact-Token，body = JPEG，最多 64 KB）換自己的頭貼；body 空的 = 刪掉。存在 talk_avatars/<id>.jpg（不放進 talk_contacts.json）。
 - GET /v1/talk/avatar/<id>（X-Contact-Token）：只有自己、好友、互相有邀請的人拿得到。
@@ -68,6 +74,8 @@ FRIEND_GAP = 2          # 加好友：每人 2 秒最多一次
 MAX_REQUESTS = 50       # 每人最多掛 50 個沒處理的好友邀請
 MAX_SIG = 8_000         # 一則信令（SDP 大約 1～3 KB）
 SIG_PER_SEC = 30        # ICE 候選會一次來好幾個
+PROFILE_FIELDS = {"bio": 120, "place": 60, "work": 80, "tz": 40}
+MAX_PROFILE_LANGS = 8
 MAX_AVATAR = 64_000     # 頭貼一張最多 64 KB（App 縮成 256×256 JPEG，大約 15 KB）
 
 
@@ -239,6 +247,40 @@ class Rooms:
                 c["av"] = 0
             self._save()
             return {"av": c["av"]}
+
+    def _may_see(self, me, cid):
+        c = self.contacts.get(me, {})
+        return cid == me or cid in c.get("peers", []) or cid in c.get("req_in", []) or cid in c.get("req_out", [])
+
+    def set_profile(self, contact_token, body):
+        """換自己的個人資料（只留認得的欄位，每欄截到上限）。回新的版本。"""
+        with self.cond:
+            cid = self._contact(contact_token)
+            if not cid:
+                raise TalkError(401, "不認得這個通話身分")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            prof = {k: str(body.get(k) or "").strip()[:n] for k, n in PROFILE_FIELDS.items() if body.get(k)}
+            langs = body.get("langs") or []
+            if isinstance(langs, list):
+                prof["langs"] = [str(x)[:20] for x in langs if x][:MAX_PROFILE_LANGS]
+            c = self.contacts[cid]
+            c["profile"] = prof
+            c["pv"] = int(self.clock() * 1000)
+            self._save()
+            return {"pv": c["pv"]}
+
+    def get_profile(self, contact_token, cid):
+        with self.cond:
+            me = self._contact(contact_token)
+            if not me:
+                raise TalkError(401, "不認得這個通話身分")
+            cid = str(cid)
+            if cid not in self.contacts or not self._may_see(me, cid):
+                raise TalkError(404, "找不到這個人")
+            c = self.contacts[cid]
+            return {"id": cid, "name": c.get("name"), "lang": c.get("lang"), "uid": show_uid(c.get("uid")),
+                    "av": c.get("av", 0), "pv": c.get("pv", 0), "profile": c.get("profile", {})}
 
     def get_avatar(self, contact_token, cid):
         """拿頭貼：自己、好友、互相有邀請的人才可以。"""
@@ -566,7 +608,7 @@ class Rooms:
                     t = self.seen.get(w)
                     status[w] = {"online": bool(t and now - t <= ONLINE_SECONDS), "seen": t,
                                  "name": self.contacts[w].get("name"), "lang": self.contacts[w].get("lang"),
-                                 "uid": show_uid(self.contacts[w].get("uid")), "av": self.contacts[w].get("av", 0)}
+                                 "uid": show_uid(self.contacts[w].get("uid")), "av": self.contacts[w].get("av", 0), "pv": self.contacts[w].get("pv", 0)}
                 elif w in out and w in self.contacts:   # 我加了、對方還沒接受
                     status[w] = {"online": False, "pending": True, **{k: v for k, v in self._brief(w).items() if k != "id"}}
             requests = [self._brief(r) for r in c.get("req_in", []) if r in self.contacts]
