@@ -270,10 +270,16 @@ object RemoteTalk {
         stopMic()
         TalkAudio.Player.stopAll()
         if (b != null && t != null && r != null) scope.launch(Dispatchers.IO) { runCatching { http("DELETE", "$b/v1/talk/$r", talkToken = t) } }
-        p2p?.close(); p2p = null
         base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear()
         talk = null
-        update { it.copy(connected = false, ended = true, calling = null, direct = false) }
+        endCall()
+    }
+
+    /** 通話結束（自己掛、對方掛、房間不在了）：停麥克風、關直連、清掉「重新連線中」之類的錯誤。 */
+    private fun endCall() {
+        stopMic()
+        p2p?.close(); p2p = null
+        update { it.copy(connected = false, ended = true, calling = null, direct = false, error = null) }
     }
 
     fun reset() { if (_state.value.connected) leave(); _state.value = State() }
@@ -384,15 +390,16 @@ object RemoteTalk {
                     fails++; update { s -> s.copy(error = if (fails >= 2) "連線中斷，重新連線中…".tr else s.error) }
                     delay(minOf(10_000L, 1_500L * fails)); null
                 } ?: continue
+                // 房間不在了（對方掛斷很久、主機重開）：當成通話結束，不要一直顯示「重新連線中」
+                if (code == 404 || code == 401) { endCall(); break }
                 if (code != 200) {
-                    update { s -> s.copy(error = errorText(code, j), connected = code != 404 && code != 401 && s.connected) }
-                    if (code == 404 || code == 401) break
+                    update { s -> s.copy(error = errorText(code, j)) }
                     delay(3_000); continue
                 }
                 fails = 0
                 after = j.optInt("seq", after)
                 handle(c, j)
-                if (j.optBoolean("ended")) { update { s -> s.copy(ended = true, connected = false) }; stopMic(); break }
+                if (j.optBoolean("ended")) { endCall(); break }
             }
         }
         // 送：看 LiveCaptions 的句子，有新的或變了就送（暫時句最多每 0.6 秒一次）；說完的那句連同原聲

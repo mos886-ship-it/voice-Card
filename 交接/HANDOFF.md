@@ -760,6 +760,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - App（`TalkP2P`，io.github.webrtc-sdk:android:150.7871.04）：開房 / 撥打的人（owner）看到對方 p2p=true 就發 offer；對方收到 offer 才建 PeerConnection 回 answer；ICE 候選逐個送（trickle）。STUN 位址 = 主機位址的 host ＋ stun_port。
 - 打通後（通話頁上方顯示「直連」）：文字和原聲片段走資料通道（JSON 文字框；原聲每塊 12 KB base64，`clip` 在那句 `line` 之前送完），主機看不到。打不通或斷了（顯示「經主機」）就照舊走 /msg、/audio。同一句兩條路都收到不會重複（`receiveLine` 看定稿就跳過）。
 - 對方是舊版（p2p=false）就不發起直連。
+- 通話結束一律走 `RemoteTalk.endCall()`（自己掛、對方掛 ended=true、長輪詢回 404/401＝房間不在了）：停麥克風、關直連、清掉「重新連線中」等錯誤。泡泡：翻譯跟原文一樣（兩邊同語言）只顯示一次。
 - 直連只給兩個人的通話用（`directLink()`：通道開著而且房間剛好 2 人）。第三個人加入就關掉直連、全部經主機；他離開後開房的人會再發起直連。（之前三人時直連的兩人互傳就不經主機，第三個人收不到。）
 - 路由器：外面的手機要問得到 STUN，家裡路由器要把 UDP 3478 轉到 Mac（跟 TCP 8765 一樣的位址）。沒轉的話同一個網路還是能直連，外面的大多會退回經主機。
 - 測試：stun_test.py（4）、talk_test.py（14）；`local-ai/p2p_test_peer.py`（電腦上用 aiortc 扮另一支手機）＋模擬器：雙向直連文字、手機送 470 KB 原聲分 41 塊都收到。測試版 intent：`--es debug_talk_say 文字 [--es debug_talk_clip 檔案]`。

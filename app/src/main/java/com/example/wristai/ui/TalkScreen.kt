@@ -770,12 +770,14 @@ private fun TalkBubble(mine: Boolean, name: String, original: String, translated
         Column(Modifier.widthIn(max = 320.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.16f) else Brand.SurfaceHigh)
             .then(if (onPlay != null) Modifier.clickable(onClick = onPlay) else Modifier).padding(12.dp)) {
             if (!mine && name.isNotBlank()) Text(name, style = MaterialTheme.typography.labelSmall, color = avatarColor(name))
+            // 兩邊說同一種語言：翻譯跟原文一樣，只顯示一次
+            val same = translated != null && translated.trim().equals(original.trim(), ignoreCase = true)
             if (mine) {
                 Text(original, style = MaterialTheme.typography.bodyLarge, color = Brand.Text, fontStyle = if (final) FontStyle.Normal else FontStyle.Italic)
-                translated?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted) }
+                if (!same) translated?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted) }
             } else {
                 Text(translated ?: "…", style = MaterialTheme.typography.titleMedium, color = Brand.Text, fontStyle = if (final) FontStyle.Normal else FontStyle.Italic)
-                Text(original, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                if (!same) Text(original, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
             if (onPlay != null) Text("▶ " + "播放這句".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
         }
