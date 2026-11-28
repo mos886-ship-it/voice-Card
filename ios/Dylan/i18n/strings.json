@@ -7786,5 +7786,129 @@
  "個人資料已儲存": {
   "en": "Profile saved",
   "ko": "프로필을 저장했습니다"
+ },
+ "群組": {
+  "en": "Groups",
+  "ko": "그룹"
+ },
+ "建立群組": {
+  "en": "New group",
+  "ko": "그룹 만들기"
+ },
+ "群組：{0}": {
+  "en": "Group: {0}",
+  "ko": "그룹: {0}"
+ },
+ "大D的主機還沒有群組功能：請在 Mac 上重新部署大D的主機": {
+  "en": "Dylan Host doesn't have groups yet: redeploy Dylan Host on the Mac",
+  "ko": "Dylan 호스트에 아직 그룹 기능이 없습니다: Mac에서 Dylan 호스트를 다시 배포하세요"
+ },
+ "拿不到位置：請到 iPhone 設定 → 大D 打開「位置」": {
+  "en": "Couldn't get your location: turn on Location in iPhone Settings → Dylan",
+  "ko": "위치를 가져올 수 없어요: iPhone 설정 → Dylan에서 「위치」를 켜세요"
+ },
+ "還沒有群組": {
+  "en": "No groups yet",
+  "ko": "아직 그룹이 없어요"
+ },
+ "把幾位好友拉成一個群組（最多 6 人）：可以打字、傳貼圖、傳位置，也可以一起通話，每個人說自己的語言。": {
+  "en": "Put a few friends in a group (up to 6): type, send stickers and your location, or call together, each speaking their own language.",
+  "ko": "친구 몇 명을 그룹으로 묶어 보세요(최대 6명): 글자, 스티커, 위치를 보내고 함께 통화할 수 있으며, 각자 자기 언어로 말하면 됩니다."
+ },
+ "群組名稱": {
+  "en": "Group name",
+  "ko": "그룹 이름"
+ },
+ "例如：家人、專案小組": {
+  "en": "e.g. Family, Project team",
+  "ko": "예: 가족, 프로젝트 팀"
+ },
+ "選好友（最多 {0} 位）": {
+  "en": "Choose friends (up to {0})",
+  "ko": "친구 선택 (최대 {0}명)"
+ },
+ "還沒有可以加的好友：先在「好友」加好友，對方接受後才能拉進群組。": {
+  "en": "No friends to add yet: add friends in Friends first; once they accept, you can put them in a group.",
+  "ko": "추가할 친구가 없어요: 먼저 「친구」에서 친구를 추가하고, 상대가 수락하면 그룹에 넣을 수 있어요."
+ },
+ "加人": {
+  "en": "Add people",
+  "ko": "사람 추가"
+ },
+ "建立": {
+  "en": "Create",
+  "ko": "만들기"
+ },
+ "群組通話": {
+  "en": "Group call",
+  "ko": "그룹 통화"
+ },
+ "改群組名稱": {
+  "en": "Rename group",
+  "ko": "그룹 이름 변경"
+ },
+ "退出群組": {
+  "en": "Leave group",
+  "ko": "그룹 나가기"
+ },
+ "退出群組？": {
+  "en": "Leave this group?",
+  "ko": "그룹을 나갈까요?"
+ },
+ "退出後就看不到這個群組的新訊息；手機上的聊天記錄會刪掉。": {
+  "en": "You won't see new messages from this group, and the chat history on this phone will be deleted.",
+  "ko": "나가면 이 그룹의 새 메시지를 볼 수 없고, 휴대폰의 채팅 기록도 삭제됩니다."
+ },
+ "傳送你目前的位置給群組？": {
+  "en": "Send your current location to the group?",
+  "ko": "현재 위치를 그룹에 보낼까요?"
+ },
+ "傳送位置": {
+  "en": "Send location",
+  "ko": "위치 보내기"
+ },
+ "只傳這一次的位置（不會持續分享）。": {
+  "en": "Sends your location once (no ongoing sharing).",
+  "ko": "이번 한 번만 위치를 보냅니다(계속 공유하지 않음)."
+ },
+ "{0} 開了群組通話": {
+  "en": "{0} started a group call",
+  "ko": "{0}님이 그룹 통화를 시작했어요"
+ },
+ "加入通話": {
+  "en": "Join call",
+  "ko": "통화 참여"
+ },
+ "{0} 建立了群組": {
+  "en": "{0} created the group",
+  "ko": "{0}님이 그룹을 만들었어요"
+ },
+ "{0} 把 {1} 加進群組": {
+  "en": "{0} added {1}",
+  "ko": "{0}님이 {1}님을 추가했어요"
+ },
+ "{0} 退出了群組": {
+  "en": "{0} left the group",
+  "ko": "{0}님이 그룹을 나갔어요"
+ },
+ "{0} 把群組改名為「{1}」": {
+  "en": "{0} renamed the group to \"{1}\"",
+  "ko": "{0}님이 그룹 이름을 「{1}」(으)로 바꿨어요"
+ },
+ "位置：{0}": {
+  "en": "Location: {0}",
+  "ko": "위치: {0}"
+ },
+ "貼圖": {
+  "en": "Stickers",
+  "ko": "스티커"
+ },
+ "傳位置": {
+  "en": "Send location",
+  "ko": "위치 보내기"
+ },
+ "打字…": {
+  "en": "Type a message…",
+  "ko": "메시지 입력…"
  }
 }

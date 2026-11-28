@@ -264,5 +264,81 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual("台北", self.r.get_profile(bt, aid)["profile"]["place"])
         self.assertEqual(pv, self.r.presence(bt, [aid])["peers"][aid]["pv"])
 
+    def _friends(self, *names):
+        """建幾個人，第一個跟其他人都是好友。回 [(id, token)…]。"""
+        out = []
+        for i, n in enumerate(names):
+            self._dev = getattr(self, "_dev", 0) + 1
+            r = self.r.register(None, n, ["zh-TW", "ja-JP", "en-US", "ko-KR", "es-ES", "fr-FR", "de-DE"][i % 7], dev="g%d" % self._dev)
+            out.append((r["contact"]["id"], r["contact"]["token"], r["uid"]))
+        for cid, tok, uid in out[1:]:
+            self.clock.t += 3
+            self.r.add_friend(out[0][1], uid)
+            self.r.answer_friend(tok, out[0][0], True)
+        return out
+
+    def test_group_create_post_poll(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        g = self.r.create_group(at, "家人", [b, c])
+        self.assertEqual({m["id"] for m in g["members"]}, {a, b, c})
+        self.r.group_post(at, g["id"], {"kind": "text", "text": "晚安"})
+        self.r.group_post(bt, g["id"], {"kind": "sticker", "sticker": "e:👍"})
+        self.r.group_post(ct, g["id"], {"kind": "location", "lat": 25.0330, "lon": 121.5654, "acc": 12.7, "place": "台北101"})
+        got = self.r.group_poll(ct, g["id"], 0, 0)
+        kinds = [m["kind"] for m in got["msgs"]]
+        self.assertEqual(kinds, ["created", "text", "sticker", "location"])
+        self.assertEqual(got["msgs"][1]["lang"], "zh-TW")         # 帶說話者的語言（收的人翻譯用）
+        self.assertEqual(got["msgs"][3]["acc"], 12)
+        self.assertEqual(self.r.presence(bt, [])["groups"][g["id"]]["seq"], got["seq"])
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(at, g["id"], {"kind": "photo"})     # 不收照片
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(at, g["id"], {"kind": "location", "lat": 99, "lon": 0})
+
+    def test_group_only_friends_and_members(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        with self.assertRaises(talk.TalkError):
+            self.r.create_group(bt, "x", [c])                     # B 跟 C 不是好友
+        g = self.r.create_group(at, "g", [b])
+        with self.assertRaises(talk.TalkError) as e:
+            self.r.group_poll(ct, g["id"], 0, 0)                  # 不是成員看不到
+        self.assertEqual(e.exception.code, 404)
+        self.r.group_add(at, g["id"], [c])
+        self.assertEqual(len(self.r.group_poll(ct, g["id"], 0, 0)["members"]), 3)
+        self.r.group_leave(bt, g["id"])
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(bt, g["id"], {"kind": "text", "text": "hi"})
+        many = self._friends("Z", "1", "2", "3", "4", "5", "6")
+        with self.assertRaises(talk.TalkError):
+            self.r.create_group(many[0][1], "大", [m[0] for m in many[1:]])   # 超過 6 人
+
+    def test_group_keep_7_days_and_call_rings_all(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        g = self.r.create_group(at, "工作", [b, c])
+        self.r.group_post(at, g["id"], {"kind": "text", "text": "舊的"})
+        self.clock.t += talk.GROUP_KEEP + 10
+        self.r.group_post(at, g["id"], {"kind": "text", "text": "新的"})
+        texts = [m.get("text") for m in self.r.group_poll(bt, g["id"], 0, 0)["msgs"]]
+        self.assertEqual(texts, ["新的"])
+        call = self.r.group_call(bt, g["id"], "B", "ja-JP")
+        for tok in (at, ct):
+            ring = self.r.presence(tok, [])["calls"][-1]
+            self.assertTrue(ring["live"])
+            self.assertEqual((ring["group"], ring["gname"]), (g["id"], "工作"))
+        self.assertNotIn(call["room"], [x["room"] for x in self.r.presence(bt, [])["calls"]])   # 自己不響
+        j = self.r.join(call["room"], call["code"], "A", "zh-TW", contact=at)
+        self.assertEqual(len(j["members"]), 2)
+        self.assertEqual(self.r.group_poll(ct, g["id"], 0, 0)["msgs"][-1]["kind"], "call")
+
+    def test_group_survives_restart(self):
+        import os, tempfile
+        p = os.path.join(tempfile.mkdtemp(), "c.json")
+        self.r = talk.Rooms(clock=self.clock, contacts_path=p)
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        g = self.r.create_group(at, "g", [b])
+        self.r.group_post(at, g["id"], {"kind": "text", "text": "留著"})
+        r2 = talk.Rooms(clock=self.clock, contacts_path=p)
+        self.assertEqual(r2.group_poll(bt, g["id"], 0, 0)["msgs"][-1]["text"], "留著")
+
 if __name__ == "__main__":
     unittest.main()

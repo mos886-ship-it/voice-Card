@@ -27,6 +27,8 @@ final class RemoteTalk: ObservableObject {
     }
     struct Call: Identifiable, Equatable {
         let base: String, room: String, code: String, from: String, name: String, lang: String, live: Bool, at: Date
+        /// 群組通話：群組名稱
+        var gname: String? = nil
         var id: String { room }
     }
 
@@ -183,6 +185,16 @@ final class RemoteTalk: ObservableObject {
         joinRoom(b, lan: l, room: r, code: c)
     }
 
+    /// 群組通話：撥打的人（主機已經開好房）。
+    func enterGroupCall(base b: String, _ j: [String: Any], name: String) {
+        enter(b, lan: nil, j, link: nil, calling: name, connectedURL: b)
+    }
+
+    /// 群組通話：從聊天室或來電加入。
+    func joinGroupCall(base b: String, room r: String, code c: String) {
+        joinRoom(b, lan: nil, room: r, code: c)
+    }
+
     private func joinRoom(_ b: String, lan l: String?, room r: String, code c: String) {
         resetState(); busy = true
         Task {
@@ -319,6 +331,7 @@ final class RemoteTalk: ObservableObject {
                 let avatars = TalkAvatars.shared
                 avatars.pushIfMissing(base: b, serverAv: (j["av"] as? NSNumber)?.int64Value ?? -1)
                 TalkProfile.shared.pushIfNeeded(b)   // 主機還沒有我的資料（至少時區）就補傳
+                TalkGroups.shared.onPresence(base: b, (j["groups"] as? [String: [String: Any]]) ?? [:])   // 群組未讀
                 for (k, v) in (j["peers"] as? [String: [String: Any]]) ?? [:] {
                     on["\(k)@\(b)"] = v["online"] as? Bool ?? false
                     avatars.sync(base: b, id: k, av: (v["av"] as? NSNumber)?.int64Value ?? 0)
@@ -348,7 +361,8 @@ final class RemoteTalk: ObservableObject {
                 for o in (j["calls"] as? [[String: Any]]) ?? [] {
                     found.append(Call(base: b, room: o["room"] as? String ?? "", code: o["code"] as? String ?? "",
                                       from: o["from"] as? String ?? "", name: o["name"] as? String ?? "", lang: o["lang"] as? String ?? "",
-                                      live: o["live"] as? Bool ?? false, at: Date(timeIntervalSince1970: o["at"] as? Double ?? 0)))
+                                      live: o["live"] as? Bool ?? false, at: Date(timeIntervalSince1970: o["at"] as? Double ?? 0),
+                                      gname: o["gname"] as? String))
                 }
                 break
             }
@@ -430,7 +444,7 @@ final class RemoteTalk: ObservableObject {
                 let out = TalkStore.dir(tk.id).appendingPathComponent("m\(id).m4a")
                 file = await Task.detached { TalkClip.clip(from: start, to: end, out: out) }.value
                 // 直連：原聲片段跟這句一起直接送給對方
-                if let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: true, clip: file.flatMap { try? Data(contentsOf: $0) }) {
+                if members.count == 2, let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: true, clip: file.flatMap { try? Data(contentsOf: $0) }) {
                     record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
                     return
                 }
@@ -446,7 +460,7 @@ final class RemoteTalk: ObservableObject {
 
     private func post(_ id: Int, _ text: String, _ lang: String, _ final: Bool, _ audio: String?) {
         // 直連打通了：直接送給對方，不經過主機
-        if audio == nil, let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: final) { return }
+        if audio == nil, members.count == 2, let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: final) { return }
         guard let b = base, let t = token, let r = room else { return }
         var body: [String: Any] = ["line": "m\(id)", "text": text, "lang": lang, "final": final]
         if let audio { body["audio"] = audio }
@@ -487,8 +501,9 @@ final class RemoteTalk: ObservableObject {
         connected = true; error = nil
         if j["members"] != nil {
             // 點對點：對方離開了就關掉；我是開房／撥打的人、對方也會直連 → 我發起
-            if let cur = p2p, !members.contains(where: { $0.id == cur.peer }) { cur.close(); p2p = nil; direct = false }
-            if p2p == nil, members.first(where: { $0.id == me })?.owner == true,
+            // 3 人以上（群組）一律經主機：直連只到一個人，其他人會漏掉
+            if let cur = p2p, !members.contains(where: { $0.id == cur.peer }) || members.count > 2 { cur.close(); p2p = nil; direct = false }
+            if p2p == nil, members.count == 2, members.first(where: { $0.id == me })?.owner == true,
                let other = members.first(where: { $0.id != me && $0.p2p }) { startP2P(other.id, offerer: true) }
         }
         for m in (j["msgs"] as? [[String: Any]]) ?? [] {
@@ -504,7 +519,7 @@ final class RemoteTalk: ObservableObject {
             if let sigText = m["sig"] as? String {
                 // 直連的信令（只會收到給自己的）
                 if from != me, let sig = (try? JSONSerialization.jsonObject(with: Data(sigText.utf8))) as? [String: Any] {
-                    if p2p == nil, sig["type"] as? String == "offer" { startP2P(from, offerer: false) }
+                    if p2p == nil, members.count <= 2, sig["type"] as? String == "offer" { startP2P(from, offerer: false) }
                     if let cur = p2p, cur.peer == from { cur.onSignal(sig) }
                 }
                 continue
@@ -765,6 +780,8 @@ private struct TalkHome: View {
     @State private var adding = false
     @State private var inviting = false
     @State private var picked: TalkStore.Contact?
+    @State private var creatingGroup = false
+    @ObservedObject private var groupStore = TalkGroups.shared
     @ObservedObject private var profiles = TalkProfile.shared
     @State private var removing: TalkStore.Contact?
     @State private var openTalk: TalkStore.Talk?
@@ -789,7 +806,7 @@ private struct TalkHome: View {
                 .buttonStyle(.plain)
                 .pageColumn().padding(.top, 8)
             }
-            SegmentTabs(selection: $tab, labels: ["好友".tr, "最近".tr, "我的".tr]).pageColumn().padding(.vertical, 8)
+            SegmentTabs(selection: $tab, labels: ["好友".tr, groupStore.totalUnread > 0 ? "群組".tr + " ●" : "群組".tr, "最近".tr, "我的".tr]).pageColumn().padding(.vertical, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let e = talk.error ?? note {
@@ -800,8 +817,9 @@ private struct TalkHome: View {
                     }
                     if talk.ended { Text("對話已結束。".tr).font(.bodyMedium).foregroundStyle(Brand.textMuted) }
                     switch tab {
-                    case 1: recent
-                    case 2: TalkMeTab()
+                    case 1: GroupListTab()
+                    case 2: recent
+                    case 3: TalkMeTab()
                     default: friendsTab
                     }
                 }
@@ -811,12 +829,16 @@ private struct TalkHome: View {
             if tab == 0 {
                 GradientButton(text: "＋ " + "加好友".tr) { adding = true }
                     .pageColumn().padding(.vertical, 10)
+            } else if tab == 1 {
+                GradientButton(text: "＋ " + "建立群組".tr) { creatingGroup = true }
+                    .pageColumn().padding(.vertical, 10)
             }
         }
         .onAppear { if let p = talk.pendingInvite, !p.isEmpty { inviting = true } }
         .onChange(of: talk.pendingInvite) { p in if p != nil { inviting = true } }
         .sheet(isPresented: $adding) { AddFriendSheet { note = $0 } }
         .sheet(isPresented: $inviting) { InviteSheet() }
+        .sheet(isPresented: $creatingGroup) { PickFriendsSheet() }
         .sheet(item: $openTalk) { t in TalkRecordView(talk: t) }
         .sheet(item: $picked) { k in
             FriendCardSheet(base: k.base, id: k.id, fallbackName: k.name, contact: k)
@@ -1224,6 +1246,7 @@ private struct InCallView: View {
                         if let o = other { Text("· " + TranslateLangs.name(talk.mySource) + " ⇄ " + TranslateLangs.name(o.lang)).lineLimit(1) }
                         if other != nil {   // 直連（文字、原聲不經過主機）或經主機轉送
                             Text("· " + (talk.direct ? "直連".tr : "經主機".tr)).foregroundStyle(talk.direct ? Brand.success : Brand.textFaint)
+                                .lineLimit(1).fixedSize()
                         }
                     }
                     .font(.labelMedium).foregroundStyle(Brand.textMuted)
@@ -1393,6 +1416,7 @@ struct IncomingCallView: View {
                 }
                 .onAppear { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { pulse = true } }
                 Text(TalkProfile.shared.display(base: c.base, id: c.from, name: c.name)).font(.system(size: 30, weight: .bold)).foregroundStyle(Brand.text)
+                if let gn = c.gname { Label("群組：{0}".trf(gn), systemImage: "person.3.fill").font(.bodyMedium).foregroundStyle(Brand.cyan) }
                 Text(TranslateLangs.name(c.lang) + " ⇄ " + TranslateLangs.name(talk.mySource))
                     .font(.bodyMedium).foregroundStyle(Brand.textMuted)
                 Spacer()

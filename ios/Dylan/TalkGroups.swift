@@ -1,0 +1,595 @@
+import MapKit
+import SwiftUI
+#if canImport(Translation)
+import Translation
+#endif
+
+/// 遠距對話的群組（好友組成，最多 6 人）：打字、貼圖、傳位置、群組通話（不傳照片）。
+/// 訊息放在大D的主機 7 天（沒開 App 的人上線再看）；手機也留一份聊天記錄。
+/// 別人打的字在自己手機上用 Apple 翻譯翻成自己的語言（跟遠距對話一樣，主機不翻譯）。
+@MainActor
+final class TalkGroups: ObservableObject {
+    static let shared = TalkGroups()
+
+    struct Member: Codable, Equatable, Identifiable { var id: String, name: String, lang: String, uid: String? }
+    struct Group: Codable, Equatable, Identifiable {
+        var id: String, base: String, name: String, owner: String, seq: Int
+        var members: [Member]
+        var key: String { "\(id)@\(base)" }
+    }
+    struct Msg: Codable, Equatable, Identifiable {
+        var seq: Int, from: String, name: String, lang: String, kind: String, at: Double
+        var text: String?, sticker: String?
+        var lat: Double?, lon: Double?, acc: Int?, place: String?
+        var room: String?, code: String?, who_name: String?
+        var translated: String?
+        var id: Int { seq }
+    }
+
+    /// 內建貼圖（只傳代號，主機與網路幾乎沒負擔）。
+    static let stickers: [String] = ["👍", "🙏", "❤️", "😂", "😊", "😮", "😢", "😡", "🎉", "👋", "🙇", "💪",
+                                     "👌", "🤔", "😴", "🍜", "☕️", "🍻", "🎂", "🌹", "⭐️", "✅", "❌", "🆗"]
+
+    @Published private(set) var groups: [Group] = []
+    @Published private(set) var msgs: [String: [Msg]] = [:]
+    @Published private(set) var serverSeq: [String: Int] = [:]
+    @Published var error: String?
+    /// 正在看的群組（長輪詢這一個）
+    @Published private(set) var openKey: String?
+    private var pollTask: Task<Void, Never>?
+    @Published private(set) var toTranslate: [(key: String, seq: Int, text: String, lang: String)] = []
+
+    private let d = UserDefaults.standard
+    private static var dir: URL {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("talk_groups", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+    private static func file(_ key: String) -> URL {
+        var h: UInt32 = 5381
+        for b in key.utf8 { h = (h &* 33) ^ UInt32(b) }
+        return dir.appendingPathComponent(String(h, radix: 16) + ".json")
+    }
+
+    init() {
+        if let data = d.data(forKey: "talk_groups"), let g = try? JSONDecoder().decode([Group].self, from: data) { groups = g }
+        for g in groups { msgs[g.key] = load(g.key); serverSeq[g.key] = g.seq }
+    }
+
+    private func saveGroups() { d.set(try? JSONEncoder().encode(groups), forKey: "talk_groups") }
+    private func load(_ key: String) -> [Msg] {
+        (try? Data(contentsOf: Self.file(key))).flatMap { try? JSONDecoder().decode([Msg].self, from: $0) } ?? []
+    }
+    private func save(_ key: String) {
+        try? JSONEncoder().encode(Array((msgs[key] ?? []).suffix(2000))).write(to: Self.file(key), options: .atomic)
+    }
+
+    func group(_ key: String) -> Group? { groups.first { $0.key == key } }
+    func readSeq(_ key: String) -> Int { d.integer(forKey: "talk_group_read:" + key) }
+    func unread(_ key: String) -> Int { max(0, (serverSeq[key] ?? 0) - readSeq(key)) }
+    var totalUnread: Int { groups.reduce(0) { $0 + unread($1.key) } }
+    private func markRead(_ key: String, _ seq: Int) {
+        if seq > readSeq(key) { d.set(seq, forKey: "talk_group_read:" + key); objectWillChange.send() }
+    }
+
+    // MARK: 主機
+
+    private func http(_ method: String, _ base: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 15) async throws -> [String: Any] {
+        guard let id = TalkStore.identity(base) else { throw TalkFriends.Failure(message: "沒有通話身分".tr) }
+        let (code, j) = try await RemoteTalk.shared.http(method, base + path, body: body, contactToken: id.token, timeout: timeout)
+        guard code == 200 else {
+            let e = j["error"] as? String ?? ""
+            throw TalkFriends.Failure(message: code == 404 && (e.isEmpty || e == "not found")
+                                      ? "大D的主機還沒有群組功能：請在 Mac 上重新部署大D的主機".tr : (e.isEmpty ? "連線失敗（{0}）".trf(code) : e))
+        }
+        return j
+    }
+
+    private func parseGroup(_ base: String, _ o: [String: Any]) -> Group {
+        Group(id: o["id"] as? String ?? "", base: base, name: o["name"] as? String ?? "", owner: o["owner"] as? String ?? "",
+              seq: o["seq"] as? Int ?? 0,
+              members: ((o["members"] as? [[String: Any]]) ?? []).map {
+                  Member(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", lang: $0["lang"] as? String ?? "",
+                         uid: $0["uid"] as? String)
+              })
+    }
+
+    private func upsert(_ g: Group) {
+        if let i = groups.firstIndex(where: { $0.key == g.key }) { groups[i] = g } else { groups.append(g) }
+        serverSeq[g.key] = max(serverSeq[g.key] ?? 0, g.seq)
+        saveGroups()
+    }
+
+    /// 重新拿我的群組清單（每台有身分的主機）。
+    func refresh() async {
+        var seen = Set<String>()
+        for b in TalkStore.bases {
+            guard let j = try? await http("GET", b, "/v1/talk/groups", timeout: 8) else { continue }
+            for o in (j["groups"] as? [[String: Any]]) ?? [] {
+                let g = parseGroup(b, o); upsert(g); seen.insert(g.key)
+            }
+            // 這台主機上已經沒有的（退出了、被解散）就拿掉
+            groups.removeAll { $0.base == b && !seen.contains($0.key) }
+        }
+        saveGroups()
+    }
+
+    /// 上線回報帶回每個群組最新的序號（算未讀用）；有不認得的群組就重拿清單。
+    func onPresence(base: String, _ seqs: [String: [String: Any]]) {
+        var unknown = false
+        for (gid, v) in seqs {
+            let key = "\(gid)@\(base)"
+            serverSeq[key] = v["seq"] as? Int ?? 0
+            if !groups.contains(where: { $0.key == key }) { unknown = true }
+        }
+        if unknown { Task { await refresh() } }
+    }
+
+    func create(name: String, members: [TalkStore.Contact]) async -> Group? {
+        guard let base = members.first?.base else { return nil }
+        do {
+            let j = try await http("POST", base, "/v1/talk/groups", body: ["name": name, "members": members.map(\.id)])
+            let g = parseGroup(base, j); upsert(g); return g
+        } catch { self.error = error.localizedDescription; return nil }
+    }
+
+    func add(_ g: Group, _ members: [TalkStore.Contact]) async {
+        do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/add", body: ["members": members.map(\.id)]))) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    func rename(_ g: Group, _ name: String) async {
+        do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/rename", body: ["name": name]))) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    func leave(_ g: Group) async {
+        do {
+            _ = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/leave", body: [:])
+            groups.removeAll { $0.key == g.key }; msgs[g.key] = nil; saveGroups()
+            try? FileManager.default.removeItem(at: Self.file(g.key))
+        } catch { self.error = error.localizedDescription }
+    }
+
+    func send(_ g: Group, _ body: [String: Any]) async {
+        do { _ = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/msg", body: body) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    /// 傳目前位置（一次）：定位 → 地名 → 送出。
+    func sendLocation(_ g: Group) async {
+        await GeoLocator.shared.askOnce()
+        guard let loc = await GeoLocator.shared.current() else { error = "拿不到位置：請到 iPhone 設定 → 大D 打開「位置」".tr; return }
+        var place: String?
+        if let p = try? await CLGeocoder().reverseGeocodeLocation(loc).first {
+            let n = GeoStore.placeName([p.administrativeArea, p.locality, p.subLocality, p.thoroughfare].compactMap { $0 })
+            place = n.isEmpty ? p.name : n
+        }
+        var body: [String: Any] = ["kind": "location", "lat": loc.coordinate.latitude, "lon": loc.coordinate.longitude,
+                                   "acc": Int(max(0, loc.horizontalAccuracy))]
+        if let place { body["place"] = place }
+        await send(g, body)
+    }
+
+    /// 群組通話：開房、讓其他人都響，自己進通話畫面。
+    func call(_ g: Group) async {
+        do {
+            let j = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/call",
+                                   body: ["name": RemoteTalk.myName, "lang": RemoteTalk.shared.mySource])
+            RemoteTalk.shared.enterGroupCall(base: g.base, j, name: g.name)
+            TalkPage.shared.presented = true
+        } catch { self.error = error.localizedDescription }
+    }
+
+    // MARK: 聊天室
+
+    func open(_ key: String) {
+        guard let g = group(key) else { return }
+        openKey = key
+        if msgs[key] == nil { msgs[key] = load(key) }
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            var fails = 0
+            while !Task.isCancelled {
+                guard let self else { return }
+                let after = self.msgs[key]?.last?.seq ?? 0
+                do {
+                    let j = try await self.http("GET", g.base, "/v1/talk/groups/\(g.id)?after=\(after)&wait=25", timeout: 35)
+                    fails = 0
+                    self.upsert(self.parseGroup(g.base, j))
+                    self.receive(key, (j["msgs"] as? [[String: Any]]) ?? [])
+                } catch {
+                    if Task.isCancelled { return }
+                    fails += 1
+                    if fails >= 2 { self.error = error.localizedDescription }
+                    try? await Task.sleep(nanoseconds: UInt64(min(10.0, 2.0 * Double(fails)) * 1_000_000_000))
+                }
+            }
+        }
+    }
+
+    func close() { pollTask?.cancel(); pollTask = nil; openKey = nil }
+
+    private func receive(_ key: String, _ raw: [[String: Any]]) {
+        guard !raw.isEmpty, let data = try? JSONSerialization.data(withJSONObject: raw),
+              let new = try? JSONDecoder().decode([Msg].self, from: data) else { return }
+        var list = msgs[key] ?? []
+        let have = Set(list.map(\.seq))
+        let me = group(key).flatMap { TalkStore.identity($0.base)?.id }
+        let reading = RemoteTalk.shared.myReading
+        for m in new where !have.contains(m.seq) {
+            list.append(m)
+            if m.kind == "text", m.from != me, let t = m.text, !TranslateLangs.same(source: m.lang, target: reading) {
+                toTranslate.append((key, m.seq, t, m.lang))
+            }
+        }
+        msgs[key] = list.sorted { $0.seq < $1.seq }
+        save(key)
+        if openKey == key, let last = list.last?.seq { markRead(key, last) }
+        error = nil
+    }
+
+    func takeTranslations() -> [(key: String, seq: Int, text: String, lang: String)] {
+        guard !toTranslate.isEmpty else { return [] }
+        defer { toTranslate = [] }
+        return toTranslate
+    }
+
+    func setTranslated(_ key: String, _ seq: Int, _ text: String) {
+        guard let i = msgs[key]?.firstIndex(where: { $0.seq == seq }) else { return }
+        msgs[key]?[i].translated = TranslateFixes.apply(text, lang: RemoteTalk.shared.myReading)
+        save(key)
+    }
+}
+
+/// 群組訊息翻成自己的語言（iOS 18 以上 Apple 翻譯；同一個來源語言一起翻）。
+struct GroupTranslateHost: View {
+    @ObservedObject private var groups = TalkGroups.shared
+    var body: some View {
+        if #available(iOS 18.0, *) { Worker(groups: groups) } else { Color.clear }
+    }
+
+    @available(iOS 18.0, *)
+    private struct Worker: View {
+        @ObservedObject var groups: TalkGroups
+        @State private var config: TranslationSession.Configuration?
+        @State private var waiting: [(key: String, seq: Int, text: String, lang: String)] = []
+        @State private var source = ""
+        var body: some View {
+            Color.clear
+                .onReceive(groups.$toTranslate) { q in
+                    guard !q.isEmpty else { return }
+                    waiting += groups.takeTranslations()
+                    pick()
+                }
+                .translationTask(config) { session in
+                    let batch = waiting.filter { TranslateLangs.translationId(source: $0.lang) == source }
+                    waiting.removeAll { TranslateLangs.translationId(source: $0.lang) == source }
+                    for it in batch { if let r = try? await session.translate(it.text) { groups.setTranslated(it.key, it.seq, r.targetText) } }
+                    config = nil
+                    pick()
+                }
+        }
+        private func pick() {
+            guard config == nil, let f = waiting.first else { return }
+            source = TranslateLangs.translationId(source: f.lang)
+            config = TranslationSession.Configuration(source: Locale.Language(identifier: source),
+                                                      target: Locale.Language(identifier: RemoteTalk.shared.myReading))
+        }
+    }
+}
+
+/// 打開群組聊天室（RootView 推一頁）。
+@MainActor
+final class GroupPage: ObservableObject {
+    static let shared = GroupPage()
+    @Published var openKey: String?
+    static let prefix = "__group__:"
+}
+
+// MARK: - 群組清單（遠距對話 → 群組）
+
+struct GroupListTab: View {
+    @ObservedObject private var groups = TalkGroups.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if groups.groups.isEmpty {
+                GlassCard {
+                    Text("還沒有群組".tr).font(.titleSmall).foregroundStyle(Brand.text)
+                    Text("把幾位好友拉成一個群組（最多 6 人）：可以打字、傳貼圖、傳位置，也可以一起通話，每個人說自己的語言。".tr)
+                        .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(groups.groups.enumerated()), id: \.element.key) { i, g in
+                    Button { GroupPage.shared.openKey = g.key } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.3.fill").font(.system(size: 16)).foregroundStyle(Brand.cyan)
+                                .frame(width: 40, height: 40).background(Circle().fill(Brand.cyan.opacity(0.14)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(g.name).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、"))
+                                    .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1)
+                            }
+                            Spacer()
+                            if groups.unread(g.key) > 0 {
+                                Text("\(groups.unread(g.key))").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                    .padding(.horizontal, 7).frame(minHeight: 20).background(Capsule().fill(Brand.error))
+                            }
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if i < groups.groups.count - 1 { Rectangle().fill(Brand.outline).frame(height: 1).padding(.leading, 66) }
+                }
+            }
+            .background(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).fill(Brand.surface))
+            .overlay(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).stroke(Brand.outline, lineWidth: 1))
+            .opacity(groups.groups.isEmpty ? 0 : 1)
+        }
+        .task { await groups.refresh() }
+    }
+}
+
+/// 建立群組／加人：選好友（同一台主機上的、已經是好友的）。
+struct PickFriendsSheet: View {
+    var group: TalkGroups.Group? = nil
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var store = TalkStore.shared
+    @ObservedObject private var friends = TalkFriends.shared
+    @State private var name = ""
+    @State private var picked = Set<String>()
+    @State private var busy = false
+
+    var body: some View {
+        let inGroup = Set(group?.members.map(\.id) ?? [])
+        let base = group?.base ?? store.contacts.first(where: { picked.contains($0.key) })?.base
+        let list = store.contacts.filter { !friends.isPending($0) && !inGroup.contains($0.id) && (base == nil || $0.base == base) }
+        let room = 6 - (group?.members.count ?? 1)
+        NavigationStack {
+            Form {
+                if group == nil {
+                    Section("群組名稱".tr) { TextField("例如：家人、專案小組".tr, text: $name) }
+                }
+                Section {
+                    ForEach(list) { k in
+                        Button {
+                            if picked.contains(k.key) { picked.remove(k.key) } else if picked.count < room { picked.insert(k.key) }
+                        } label: {
+                            HStack {
+                                TalkAvatar(name: k.name, size: 32, base: k.base, id: k.id)
+                                Text(TalkProfile.shared.display(k)).foregroundStyle(.primary)
+                                Spacer()
+                                if picked.contains(k.key) { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor) }
+                            }
+                        }
+                    }
+                } header: { Text("選好友（最多 {0} 位）".trf(room)) }
+                  footer: { Text(list.isEmpty ? "還沒有可以加的好友：先在「好友」加好友，對方接受後才能拉進群組。".tr : "") }
+            }
+            .navigationTitle(group == nil ? "建立群組".tr : "加人".tr).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(group == nil ? "建立".tr : "加入".tr) {
+                        let chosen = list.filter { picked.contains($0.key) }
+                        busy = true
+                        Task {
+                            if let g = group { await TalkGroups.shared.add(g, chosen) }
+                            else if let g = await TalkGroups.shared.create(name: name.trimmingCharacters(in: .whitespaces), members: chosen) {
+                                GroupPage.shared.openKey = g.key
+                            }
+                            busy = false
+                            dismiss()
+                        }
+                    }
+                    .disabled(picked.isEmpty || busy)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 群組聊天室
+
+struct GroupChatView: View {
+    let key: String
+    let onBack: () -> Void
+    @ObservedObject private var groups = TalkGroups.shared
+    @ObservedObject private var talk = RemoteTalk.shared
+    @State private var text = ""
+    @State private var stickers = false
+    @State private var askLocation = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var adding = false
+    @State private var leaving = false
+    @State private var sendingLocation = false
+
+    var body: some View {
+        let g = groups.group(key)
+        let me = g.flatMap { TalkStore.identity($0.base)?.id }
+        VStack(spacing: 0) {
+            TopBar(title: g?.name ?? "群組".tr, onBack: onBack) {
+                if let g {
+                    IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
+                        .disabled(talk.connected || talk.busy)
+                    Menu {
+                        Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
+                        if g.members.count < 6 { Button { adding = true } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
+                        Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Brand.text)
+                            .frame(width: 40, height: 40).background(Circle().fill(Brand.surfaceHigh))
+                    }
+                }
+            }
+            .pageColumn().padding(.top, 8)
+            if let g {
+                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、"))
+                    .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1).pageColumn()
+            }
+            if let e = groups.error {
+                Text(e).font(.bodySmall).foregroundStyle(Brand.warning).pageColumn().onTapGesture { groups.error = nil }
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(groups.msgs[key] ?? []) { m in row(m, mine: m.from == me, base: g?.base).id(m.seq) }
+                    }
+                    .pageColumn().padding(.vertical, 10)
+                }
+                .onChange(of: groups.msgs[key]?.count ?? 0) { _ in
+                    if let s = groups.msgs[key]?.last?.seq { withAnimation { proxy.scrollTo(s, anchor: .bottom) } }
+                }
+                .onAppear { if let s = groups.msgs[key]?.last?.seq { proxy.scrollTo(s, anchor: .bottom) } }
+            }
+            composer(g)
+        }
+        .background(AppBackdrop())
+        .background(GroupTranslateHost())
+        .onAppear { groups.open(key) }
+        .onDisappear { groups.close() }
+        .alert("改群組名稱".tr, isPresented: $renaming) {
+            TextField("群組名稱".tr, text: $newName)
+            Button("儲存".tr) { if let g { Task { await groups.rename(g, newName) } } }
+            Button("取消".tr, role: .cancel) {}
+        }
+        .confirmationDialog("退出群組？".tr, isPresented: $leaving, titleVisibility: .visible) {
+            Button("退出群組".tr, role: .destructive) { if let g { Task { await groups.leave(g); onBack() } } }
+            Button("取消".tr, role: .cancel) {}
+        } message: { Text("退出後就看不到這個群組的新訊息；手機上的聊天記錄會刪掉。".tr) }
+        .confirmationDialog("傳送你目前的位置給群組？".tr, isPresented: $askLocation, titleVisibility: .visible) {
+            Button("傳送位置".tr) {
+                guard let g else { return }
+                sendingLocation = true
+                Task { await groups.sendLocation(g); sendingLocation = false }
+            }
+            Button("取消".tr, role: .cancel) {}
+        } message: { Text("只傳這一次的位置（不會持續分享）。".tr) }
+        .sheet(isPresented: $adding) { if let g { PickFriendsSheet(group: g) } }
+    }
+
+    @ViewBuilder private func row(_ m: TalkGroups.Msg, mine: Bool, base: String?) -> some View {
+        let who = TalkProfile.shared.display(base: base, id: m.from, name: m.name)
+        switch m.kind {
+        case "text", "sticker", "location":
+            HStack(alignment: .bottom, spacing: 8) {
+                if mine { Spacer(minLength: 40) } else { TalkAvatar(name: m.name, size: 30, base: base, id: m.from) }
+                VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+                    if !mine { Text(who).font(.labelSmall).foregroundStyle(Brand.textFaint) }
+                    content(m, mine: mine)
+                    Text(Fmt.stamp(Date(timeIntervalSince1970: m.at), "HH:mm")).font(.labelSmall).foregroundStyle(Brand.textFaint)
+                }
+                if !mine { Spacer(minLength: 40) }
+            }
+        case "call":
+            VStack(spacing: 6) {
+                Label("{0} 開了群組通話".trf(who), systemImage: "phone.fill").font(.labelMedium).foregroundStyle(Brand.textMuted)
+                if !talk.connected, let room = m.room, let code = m.code, let base,
+                   Date().timeIntervalSince1970 - m.at < 3 * 3600 {
+                    Button("加入通話".tr) { RemoteTalk.shared.joinGroupCall(base: base, room: room, code: code); TalkPage.shared.presented = true }
+                        .font(.labelLarge).tint(Brand.success)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        default:
+            Text(systemText(m, who)).font(.labelMedium).foregroundStyle(Brand.textFaint).frame(maxWidth: .infinity)
+        }
+    }
+
+    private func systemText(_ m: TalkGroups.Msg, _ who: String) -> String {
+        switch m.kind {
+        case "created": return "{0} 建立了群組".trf(who)
+        case "add": return "{0} 把 {1} 加進群組".trf(who, m.who_name ?? "")
+        case "leave": return "{0} 退出了群組".trf(who)
+        case "rename": return "{0} 把群組改名為「{1}」".trf(who, m.text ?? "")
+        default: return ""
+        }
+    }
+
+    @ViewBuilder private func content(_ m: TalkGroups.Msg, mine: Bool) -> some View {
+        switch m.kind {
+        case "sticker":
+            Text(m.sticker?.replacingOccurrences(of: "e:", with: "") ?? "").font(.system(size: 64))
+        case "location":
+            if let lat = m.lat, let lon = m.lon {
+                Button {
+                    let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)))
+                    item.name = m.place
+                    item.openInMaps()
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Map(coordinateRegion: .constant(MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon),
+                                                                           latitudinalMeters: 600, longitudinalMeters: 600)),
+                            annotationItems: [Pin(lat: lat, lon: lon)]) { p in MapMarker(coordinate: p.coord) }
+                            .frame(width: 220, height: 130).allowsHitTesting(false)
+                        Label(m.place ?? String(format: "%.5f, %.5f", lat, lon), systemImage: "mappin.and.ellipse")
+                            .font(.labelMedium).foregroundStyle(Brand.text).lineLimit(2).padding(8)
+                    }
+                    .background(Brand.surface).clipShape(RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Brand.outline, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("位置：{0}".trf(m.place ?? ""))
+            }
+        default:
+            VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
+                Text(mine ? (m.text ?? "") : (m.translated ?? m.text ?? "")).font(.bodyLarge).foregroundStyle(Brand.text)
+                if !mine, let t = m.translated, t != m.text { Text(m.text ?? "").font(.bodySmall).foregroundStyle(Brand.textMuted) }
+            }
+            .padding(10)
+            .background(RoundedRectangle(cornerRadius: 14).fill(mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))
+            .contextMenu {
+                Button { UIPasteboard.general.string = [m.text ?? "", m.translated ?? ""].filter { !$0.isEmpty }.joined(separator: "\n") } label: {
+                    Label("複製".tr, systemImage: "doc.on.doc")
+                }
+            }
+        }
+    }
+
+    private struct Pin: Identifiable {
+        let lat: Double, lon: Double
+        var id: String { "\(lat),\(lon)" }
+        var coord: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: lat, longitude: lon) }
+    }
+
+    @ViewBuilder private func composer(_ g: TalkGroups.Group?) -> some View {
+        VStack(spacing: 6) {
+            if stickers, let g {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
+                    ForEach(TalkGroups.stickers, id: \.self) { s in
+                        Button { Task { await groups.send(g, ["kind": "sticker", "sticker": "e:" + s]) }; stickers = false } label: {
+                            Text(s).font(.system(size: 34))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            HStack(spacing: 8) {
+                Button { stickers.toggle() } label: {
+                    Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(stickers ? Brand.cyan : Brand.textMuted)
+                }
+                .buttonStyle(.plain).accessibilityLabel("貼圖".tr)
+                Button { askLocation = true } label: {
+                    Image(systemName: sendingLocation ? "location.circle" : "location.fill").font(.system(size: 20)).foregroundStyle(Brand.textMuted)
+                }
+                .buttonStyle(.plain).disabled(sendingLocation).accessibilityLabel("傳位置".tr)
+                TextField("打字…".tr, text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
+                Button {
+                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard let g, !t.isEmpty else { return }
+                    text = ""
+                    Task { await groups.send(g, ["kind": "text", "text": t]) }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(text.isEmpty ? Brand.textFaint : Brand.cyan)
+                }
+                .buttonStyle(.plain).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel("送出".tr)
+            }
+        }
+        .pageColumn()
+        .padding(.vertical, 8)
+        .background(Brand.surface.opacity(0.95))
+    }
+}

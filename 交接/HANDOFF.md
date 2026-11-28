@@ -777,3 +777,14 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 
 ## 翻譯：已下載可用的語言
 - 翻譯 → 設定 最上面「已下載可用的語言」（`DownloadedLangsCard`）：手機上有翻譯模型的語言（英文內建）＋有離線語音辨識的語言，每個標「離線翻譯」（我的語言和它的模型都在）、「離線辨識」（手機裝好離線語音）；我說的語言標「翻譯模型」。我的語言模型沒下載會提醒。對應 iOS 的選項 A。
+## 遠距對話：群組（打字、貼圖、位置、群組通話；不傳照片）
+- 主機（talk.py、server.py；talk_test.py 19 項）：好友組成群組，最多 6 人、每人最多 50 個群組。文字、貼圖、位置放在主機 7 天（每群最多 2000 則），存在 ~/dylan-local/talk_groups.json（600 權限）；沒開 App 的人上線再拿。**主機會暫存群組內容**（使用者同意）。
+  - `GET /v1/talk/groups`（X-Contact-Token）→ {groups:[{id,name,owner,seq,members:[{id,name,lang,uid,av}]}]}
+  - `GET /v1/talk/groups/<gid>?after=N&wait=25` 長輪詢 → {…群組, msgs:[{seq,from,name,lang,kind,at,…}]}
+  - `POST /v1/talk/groups` {name, members:[好友 id]}；`POST /v1/talk/groups/<gid>/msg` {kind:"text",text} / {kind:"sticker",sticker:"e:👍"} / {kind:"location",lat,lon,acc,place}；`/add` {members}、`/leave`、`/rename` {name}、`/call` {name,lang}
+  - msg kind 另有系統事件：created、add（who, who_name）、leave、rename（text）、call（room, code）。每人每秒最多 5 則；不收照片（kind 只認 text/sticker/location）。
+  - 群組通話：`/call` 開一間房（不用直連），其他成員的上線回報 calls 裡多 `group`、`gname`；聊天室留一則 call（3 小時內可以「加入通話」= 一般 /v1/talk/join）。
+  - 上線回報多 `groups`：{gid:{seq,name}}，App 用來算未讀、發現新群組。
+- 修：3 人以上時直連只送給一個人 → 直連只在房間剛好 2 人時用，第 3 人加入就關掉（iOS、Android 1.1.171 都修了）。
+- iOS（`TalkGroups.swift`）：對話頁分頁「好友｜群組｜最近｜我的」，群組有未讀紅點（「對話」分頁圖示也算）；建立群組／加人選好友（同一台主機）；聊天室：打字（別人的字在手機上用 Apple 翻譯翻成自己的語言，下面小字原文）、內建 24 個 emoji 貼圖（只傳代號）、傳位置（先確認、只傳一次，地圖卡點了開 Apple 地圖）、群組通話（右上電話鈕；整頁來電顯示「群組：名稱」）、改名、退出。聊天記錄手機留最後 2000 則。
+- 模擬器＋假主機驗過：別人建群組 → 未讀數 → 文字、貼圖顯示；手機送貼圖、位置（主機收到含地名）；群組通話響鈴、接聽、經主機。**還沒驗**：真機翻譯、3 人以上真的一起通話、兩支真手機。

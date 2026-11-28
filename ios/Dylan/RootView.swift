@@ -51,6 +51,7 @@ struct RootView: View {
     @ObservedObject private var photoCapture = FoodPhotoCapture.shared
     @ObservedObject private var translatePage = TranslatePage.shared
     @ObservedObject private var talkPage = TalkPage.shared
+    @ObservedObject private var groupPage = GroupPage.shared
 
     var body: some View {
         GeometryReader { geo in
@@ -76,7 +77,10 @@ struct RootView: View {
             .background(AppBackdrop())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in
-                if id == TalkPage.route {
+                if id.hasPrefix(GroupPage.prefix) {
+                    GroupChatView(key: String(id.dropFirst(GroupPage.prefix.count))) { if !path.isEmpty { path.removeLast() } }
+                        .toolbar(.hidden, for: .navigationBar)
+                } else if id == TalkPage.route {
                     TalkView().toolbar(.hidden, for: .navigationBar)
                 } else {
                     DetailView(id: id) { if !path.isEmpty { path.removeLast() } }
@@ -95,6 +99,12 @@ struct RootView: View {
             talkPage.presented = false
             path = []
             tab = .talk   // 遠距對話是自己的分頁（邀請連結、時間軸、來電都到這裡）
+        }
+        // 群組聊天室：推一頁
+        .onChange(of: groupPage.openKey) { k in
+            guard let k else { return }
+            groupPage.openKey = nil
+            path.append(GroupPage.prefix + k)
         }
         // 舊的「即時翻譯」入口（主頁、錄音卡）：改到「翻譯」分頁
         .onChange(of: translatePage.presented) { on in
@@ -283,13 +293,14 @@ struct TalkGlyph: View {
     var selected = false
     @ObservedObject private var talk = RemoteTalk.shared
     @ObservedObject private var friends = TalkFriends.shared
+    @ObservedObject private var groups = TalkGroups.shared
     var body: some View {
         Image(systemName: filled ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right")
             .font(.system(size: 16)).foregroundStyle(tint)
             .overlay(alignment: .topTrailing) {
                 if talk.connected && !selected {   // 通話中、在別的分頁：綠點
                     Circle().fill(Brand.success).frame(width: 8, height: 8).offset(x: 4, y: -2)
-                } else if !talk.calls.isEmpty || !friends.requests.isEmpty {
+                } else if !talk.calls.isEmpty || !friends.requests.isEmpty || groups.totalUnread > 0 {
                     Circle().fill(Brand.error).frame(width: 8, height: 8).offset(x: 4, y: -2)
                 }
             }

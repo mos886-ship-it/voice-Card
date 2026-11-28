@@ -77,6 +77,14 @@ SIG_PER_SEC = 30        # ICE 候選會一次來好幾個
 PROFILE_FIELDS = {"bio": 120, "place": 60, "work": 80, "tz": 40}
 MAX_PROFILE_LANGS = 8
 MAX_AVATAR = 64_000     # 頭貼一張最多 64 KB（App 縮成 256×256 JPEG，大約 15 KB）
+# 群組（好友組成，最多 6 人；文字、貼圖、位置放在主機 7 天，給沒開 App 的人上線再看；不收照片）
+MAX_GROUP_MEMBERS = 6
+MAX_GROUPS = 50             # 每人最多幾個群組
+MAX_GROUP_MSGS = 2000       # 每個群組最多留幾則
+GROUP_KEEP = 7 * 86400      # 留 7 天
+MAX_GROUP_TEXT = 2000
+GROUP_PER_SEC = 5           # 每人每秒最多 5 則
+STICKER_RE = 40             # 貼圖代號最長（App 內建的一套，只傳代號）
 
 
 def norm_uid(s):
@@ -117,7 +125,10 @@ class Rooms:
         self.seen = {}          # id → 最後回報時間（不存檔）
         self.rings = {}         # id → [{room, code, from, name, lang, at}]（不存檔）
         self.last_call = {}
+        self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
+        self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
         self._load()
+        self._load_groups()
 
     # ---------- 聯絡人（存檔：只有名字、語言、雜湊、對象） ----------
     def _load(self):
@@ -619,7 +630,8 @@ class Rooms:
                 room = self.rooms.get(r["room"])
                 live = bool(room and not room["ended"] and room["code"] and now - r["at"] <= RING_SECONDS)
                 calls.append({**r, "live": live, "av": self.contacts.get(r.get("from"), {}).get("av", 0)})
-            return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests}
+            return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests,
+                    "groups": self.group_seqs(cid)}
 
     def dismiss(self, contact_token, room_id):
         """看過的未接來電拿掉。"""
@@ -656,3 +668,215 @@ class Rooms:
             self.cond.notify_all()
             return {"room": room["id"], "code": room["code"], "member": mid, "token": token,
                     "members": self._public_members(room), "contact": {"id": cid}}
+
+    # ---------- 群組 ----------
+    def _groups_path(self):
+        return os.path.join(os.path.dirname(os.path.abspath(self.path)), "talk_groups.json") if self.path else None
+
+    def _load_groups(self):
+        p = self._groups_path()
+        if not p or not os.path.exists(p):
+            return
+        try:
+            with open(p, encoding="utf-8") as f:
+                self.groups = json.load(f).get("groups", {})
+        except (OSError, ValueError):
+            self.groups = {}
+
+    def _save_groups(self):
+        p = self._groups_path()
+        if not p:
+            return
+        tmp = p + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"groups": self.groups}, f, ensure_ascii=False)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, p)
+
+    def _me(self, contact_token):
+        cid = self._contact(contact_token)
+        if not cid:
+            raise TalkError(401, "不認得這個通話身分")
+        self.seen[cid] = self.clock()
+        return cid
+
+    def _group(self, gid, cid):
+        g = self.groups.get(str(gid))
+        if not g or cid not in g["members"]:
+            raise TalkError(404, "找不到這個群組")
+        return g
+
+    def _gtrim(self, g):
+        cut = self.clock() - GROUP_KEEP
+        g["msgs"] = [m for m in g["msgs"] if m["at"] >= cut][-MAX_GROUP_MSGS:]
+
+    def _gpost(self, g, cid, kind, **fields):
+        g["seq"] += 1
+        c = self.contacts.get(cid, {})
+        m = {"seq": g["seq"], "from": cid, "name": c.get("name", ""), "lang": c.get("lang", ""), "kind": kind,
+             "at": self.clock(), **{k: v for k, v in fields.items() if v is not None}}
+        g["msgs"].append(m)
+        self._gtrim(g)
+        self.cond.notify_all()
+        return m
+
+    def _gbrief(self, g):
+        return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"],
+                "members": [self._brief(m) for m in g["members"] if m in self.contacts]}
+
+    def _check_friends(self, cid, ids):
+        peers = set(self.contacts[cid]["peers"])
+        out = []
+        for i in ids or []:
+            i = str(i)
+            if i == cid or i in out:
+                continue
+            if i not in peers or i not in self.contacts:
+                raise TalkError(403, "只能加自己的好友")
+            out.append(i)
+        return out
+
+    def create_group(self, contact_token, name, members):
+        with self.cond:
+            cid = self._me(contact_token)
+            mine = [g for g in self.groups.values() if cid in g["members"]]
+            if len(mine) >= MAX_GROUPS:
+                raise TalkError(429, "群組太多了")
+            others = self._check_friends(cid, members)
+            if not others:
+                raise TalkError(400, "至少要選一位好友")
+            if len(others) + 1 > MAX_GROUP_MEMBERS:
+                raise TalkError(400, "群組最多 6 人")
+            gid = _rand(10)
+            g = {"id": gid, "name": (str(name or "").strip()[:40] or "群組"), "owner": cid,
+                 "members": [cid] + others, "created": self.clock(), "seq": 0, "msgs": []}
+            self.groups[gid] = g
+            self._gpost(g, cid, "created")
+            self._save_groups()
+            return self._gbrief(g)
+
+    def list_groups(self, contact_token):
+        with self.cond:
+            cid = self._me(contact_token)
+            return {"groups": [self._gbrief(g) for g in self.groups.values() if cid in g["members"]]}
+
+    def group_add(self, contact_token, gid, members):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            new = [m for m in self._check_friends(cid, members) if m not in g["members"]]
+            if len(g["members"]) + len(new) > MAX_GROUP_MEMBERS:
+                raise TalkError(400, "群組最多 6 人")
+            for m in new:
+                g["members"].append(m)
+                self._gpost(g, cid, "add", who=m, who_name=self.contacts[m].get("name", ""))
+            self._save_groups()
+            return self._gbrief(g)
+
+    def group_leave(self, contact_token, gid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            g["members"].remove(cid)
+            if not g["members"]:
+                del self.groups[g["id"]]
+            else:
+                if g["owner"] == cid:
+                    g["owner"] = g["members"][0]
+                self._gpost(g, cid, "leave")
+            self._save_groups()
+            return {"ok": True}
+
+    def group_rename(self, contact_token, gid, name):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            n = str(name or "").strip()[:40]
+            if not n:
+                raise TalkError(400, "群組名稱不能空白")
+            g["name"] = n
+            self._gpost(g, cid, "rename", text=n)
+            self._save_groups()
+            return self._gbrief(g)
+
+    def group_post(self, contact_token, gid, body):
+        """送一則：kind = text（text）/ sticker（sticker 代號）/ location（lat、lon、acc、place）。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            kind = str(body.get("kind") or "text")
+            if kind == "text":
+                text = str(body.get("text") or "").strip()
+                if not text:
+                    raise TalkError(400, "訊息是空的")
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT])
+            elif kind == "sticker":
+                st = str(body.get("sticker") or "").strip()
+                if not st or len(st) > STICKER_RE:
+                    raise TalkError(400, "貼圖不對")
+                m = self._gpost(g, cid, "sticker", sticker=st)
+            elif kind == "location":
+                try:
+                    lat, lon = float(body.get("lat")), float(body.get("lon"))
+                except (TypeError, ValueError):
+                    raise TalkError(400, "位置不對")
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise TalkError(400, "位置不對")
+                acc = body.get("acc")
+                m = self._gpost(g, cid, "location", lat=round(lat, 6), lon=round(lon, 6),
+                                acc=int(acc) if isinstance(acc, (int, float)) else None,
+                                place=str(body.get("place") or "")[:80] or None)
+            else:
+                raise TalkError(400, "不支援這種訊息")
+            self._save_groups()
+            return {"seq": m["seq"]}
+
+    def group_poll(self, contact_token, gid, after, wait):
+        deadline = self.clock() + max(0.0, min(float(wait or 0), 25.0))
+        with self.cond:
+            while True:
+                cid = self._me(contact_token)
+                g = self._group(gid, cid)
+                self._gtrim(g)
+                msgs = [m for m in g["msgs"] if m["seq"] > after]
+                if msgs or self.clock() >= deadline:
+                    return {**self._gbrief(g), "msgs": msgs}
+                self.cond.wait(timeout=max(0.05, deadline - self.clock()))
+
+    def group_call(self, contact_token, gid, name=None, lang=None, p2p=False):
+        """群組通話：開一間房（我是 owner），群組裡其他人都響；聊天室留一則「通話」。"""
+        with self.cond:
+            self._sweep()
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            now = self.clock()
+            if now - self.last_call.get(cid, 0) < CALL_GAP:
+                raise TalkError(429, "打太快了，等幾秒再試")
+            self.last_call[cid] = now
+            c = self.contacts[cid]
+            if name:
+                c["name"] = str(name)[:30]
+            if lang:
+                c["lang"] = str(lang)[:20]
+            room = self._new_room(c.get("dev"))
+            mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid, p2p=False)   # 群組不用直連
+            for m in g["members"]:
+                if m != cid:
+                    self.rings.setdefault(m, []).append({"room": room["id"], "code": room["code"], "from": cid,
+                                                          "name": c["name"], "lang": c["lang"], "at": now,
+                                                          "group": g["id"], "gname": g["name"]})
+            self._gpost(g, cid, "call", room=room["id"], code=room["code"])
+            self._save_groups()
+            return {"room": room["id"], "code": room["code"], "member": mid, "token": token,
+                    "members": self._public_members(room), "contact": {"id": cid}, "group": g["id"]}
+
+    def group_seqs(self, cid):
+        return {g["id"]: {"seq": g["seq"], "name": g["name"]} for g in self.groups.values() if cid in g["members"]}

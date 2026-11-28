@@ -29,6 +29,11 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     DELETE /v1/talk/<room>    離開（開房的人離開 = 結束）
     POST   /v1/talk/<room>/audio  X-Talk-Token；body 是這句的原聲（m4a，最多 400 KB）→ {audio}；msg 帶 audio=… 一起送
     GET    /v1/talk/<room>/audio/<aid>   X-Talk-Token；下載原聲片段
+    GET    /v1/talk/groups               X-Contact-Token；我的群組 → {groups:[{id,name,owner,seq,members}]}
+    GET    /v1/talk/groups/<gid>?after=N&wait=25   長輪詢群組的新訊息 → {…群組, msgs}
+    POST   /v1/talk/groups               {name, members:[好友 id]} 建立（最多 6 人）
+    POST   /v1/talk/groups/<gid>/msg     {kind: text|sticker|location, text | sticker | lat,lon,acc,place}（留 7 天）
+    POST   /v1/talk/groups/<gid>/add|leave|rename|call   加人、退出、改名、群組通話（開房並讓其他人都響）
     POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang} → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
     POST   /v1/talk/dismiss   X-Contact-Token；{room} 看過的未接來電拿掉
@@ -1048,7 +1053,42 @@ class Handler(BaseHTTPRequestHandler):
             "url": CFG.get("public_url") or lan_url(), "lan": lan_url(), "room": res["room"], "code": res["code"]})
         return res
 
+    def _group_get(self):
+        """GET /v1/talk/groups（我的群組）、/v1/talk/groups/<gid>?after=N&wait=25（長輪詢新訊息）。"""
+        import urllib.parse
+        u = urllib.parse.urlparse(self.path)
+        parts = u.path.strip("/").split("/")   # v1 talk groups [gid]
+        ct = self.headers.get("X-Contact-Token", "")
+        if len(parts) == 3:
+            return self._talk(lambda: TALK.list_groups(ct))
+        q = urllib.parse.parse_qs(u.query)
+        return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
+
+    def _group_post(self):
+        """POST /v1/talk/groups（建立）、/v1/talk/groups/<gid>/{msg,add,leave,rename,call}。"""
+        parts = self.path.split("?")[0].strip("/").split("/")
+        ct = self.headers.get("X-Contact-Token", "")
+        try:
+            b = self._body()
+        except ValueError:
+            return self._json(400, {"error": "格式不對"})
+        if not isinstance(b, dict):
+            return self._json(400, {"error": "格式不對"})
+        if len(parts) == 3:
+            return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or []))
+        gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
+        fn = {"msg": lambda: TALK.group_post(ct, gid, b),
+              "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
+              "leave": lambda: TALK.group_leave(ct, gid),
+              "rename": lambda: TALK.group_rename(ct, gid, b.get("name")),
+              "call": lambda: TALK.group_call(ct, gid, b.get("name"), b.get("lang"))}.get(act)
+        if not fn:
+            return self._json(404, {"error": "not found"})
+        return self._talk(fn)
+
     def do_GET(self):
+        if self.path.split("?")[0] == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
+            return self._group_get()
         if self.path.startswith("/v1/talk/profile/"):
             cid = self.path.split("?")[0].rstrip("/").split("/")[-1]
             return self._talk(lambda: TALK.get_profile(self.headers.get("X-Contact-Token", ""), cid))
@@ -1234,6 +1274,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/talk/join":
             return self._talk(lambda: (lambda b: TALK.join(b.get("room"), b.get("code"), b.get("name"), b.get("lang"),
                                                             contact=b.get("contact"), p2p=bool(b.get("p2p"))))(self._body()))
+        if self.path == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
+            return self._group_post()
         if self.path == "/v1/talk/profile":
             return self._talk(lambda: TALK.set_profile(self.headers.get("X-Contact-Token", ""), self._body()))
         if self.path == "/v1/talk/avatar":
