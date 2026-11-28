@@ -34,6 +34,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -223,6 +226,10 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
     val srcStatus = support.status(source)
     HubPage {
         // ---------- 语言 ----------
+        // ---------- 這支手機已下載、可以用的語言 ----------
+        SectionLabel("已下載可用的語言".tr)
+        DownloadedLangsCard(source)
+
         SectionLabel("語言".tr)
         GlassCard {
             SettingRow("說的語言".tr, TranslateLangs.name(source), TranslateLangs.regionName(source) + " · " + source) { picking = true }
@@ -340,6 +347,51 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
             Settings.addRecentTranslateLang(context, code)
         }
     }
+}
+
+/**
+ * 已下載可用的語言：手機上已經有翻譯模型的語言（英文內建），每個標出能不能離線翻譯（跟我說的語言互翻）、
+ * 手機有沒有這個語言的離線語音辨識。兩個都有 = 沒網路也能用。
+ */
+@Composable
+private fun DownloadedLangsCard(source: String) {
+    val have by TranslateModels.downloaded.collectAsState()
+    val support by TranslateLangs.support.collectAsState()
+    val mine = TranslateLangs.mlkitOf(source) ?: "zh"
+    // 離線語音辨識：手機裝好的辨識語言 → ML Kit 代碼
+    val offlineSpeech = remember(support) { support.installed.mapNotNull { TranslateLangs.mlkitOf(it) }.toSet() }
+    val langs = remember(have, offlineSpeech) { ((have ?: emptySet()) + "en" + offlineSpeech).sortedBy { TranslateLangs.shortName(it, true) } }
+    val myModel = mine == "en" || have?.contains(mine) == true
+    GlassCard {
+        if (have == null) { Text("…", color = Brand.TextFaint); return@GlassCard }
+        Text("沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有離線語音辨識。".tr,
+            style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+        Spacer(Modifier.height(8.dp))
+        for (code in langs) {
+            val model = code == "en" || have?.contains(code) == true
+            val translate = model && myModel && code != mine
+            val speech = code in offlineSpeech
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(TranslateLangs.name(code, true), style = MaterialTheme.typography.bodyMedium, color = Brand.Text)
+                    if (code == mine) Text("我說的語言".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
+                }
+                LangBadge(if (code == mine) "翻譯模型".tr else "離線翻譯".tr, if (code == mine) model else translate)
+                Spacer(Modifier.width(6.dp))
+                LangBadge("離線辨識".tr, speech)
+            }
+        }
+        if (!myModel) Text("你說的語言（{0}）的翻譯模型還沒下載，下面「離線翻譯模型」可以下載。".trf(TranslateLangs.shortName(mine, true)),
+            style = MaterialTheme.typography.labelSmall, color = Brand.Warning, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+@Composable
+private fun LangBadge(label: String, ok: Boolean) {
+    val c = if (ok) Brand.Success else Brand.TextFaint
+    Text((if (ok) "✓ " else "– ") + label, style = MaterialTheme.typography.labelSmall, color = c,
+        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 3.dp))
 }
 
 /** 试听用的一句（翻成的语言）。 */
