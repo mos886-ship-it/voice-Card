@@ -420,6 +420,7 @@ final class RemoteTalk: ObservableObject {
                 // 自己那句的翻譯晚到：更新畫面
                 if final, let me, let i = lines.firstIndex(where: { $0.key == "\(me):m\(l.id)" }), lines[i].translated != l.translated {
                     lines[i].translated = l.translated
+                    if let t = l.translated { fillRecordTranslation(l.original, t) }   // 記錄裡那句補上譯文
                 }
                 continue
             }
@@ -471,6 +472,14 @@ final class RemoteTalk: ObservableObject {
     private func upsert(_ line: Line) {
         if let i = lines.firstIndex(where: { $0.key == line.key }) { lines[i] = line } else { lines.append(line) }
         if lines.count > 300 { lines.removeFirst(lines.count - 300) }
+    }
+
+    /// 自己那句存進記錄時譯文還沒好：好了再補上。
+    private func fillRecordTranslation(_ text: String, _ translated: String) {
+        guard var tk = talk, let i = tk.lines.lastIndex(where: { $0.mine && $0.text == text && ($0.translated ?? "").isEmpty }) else { return }
+        tk.lines[i].translated = translated
+        talk = tk
+        TalkStore.shared.save(tk)
     }
 
     /// 存進這次對話的記錄（定稿的句子）。
@@ -655,33 +664,35 @@ struct TalkTranslateHost: View {
                 .onReceive(talk.$toTranslate) { q in
                     guard !q.isEmpty else { return }
                     waiting += talk.takeTranslations()
-                    pick()
+                    if config == nil { pick() }
                 }
+                // 一個 session 一直用（同一個來源語言），有新句子就翻；換語言才換 session。
+                // （以前每批翻完把 config 設回 nil 又馬上設同一個值，SwiftUI 看不出變化，第二句以後就不翻了）
                 .translationTask(config) { session in
                     let src = currentSource
-                    NSLog("[RemoteTalk] translate session \(src) → \(talk.myReading), \(waiting.count) waiting")
-                    let batch = waiting.filter { TranslateLangs.translationId(source: $0.lang) == src }
-                    waiting.removeAll { TranslateLangs.translationId(source: $0.lang) == src }
-                    for item in batch {
-                        do {
-                            let r = try await session.translate(item.text)
-                            talk.setTranslated(item.key, r.targetText)
-                        } catch {
-                            NSLog("[RemoteTalk] translate failed: \(error)")
-                            // 翻不了（語言沒下載、不支援）：先顯示原文，並說明
-                            talk.translationFailed(item.key, item.text, error.localizedDescription)
+                    var idle = 0
+                    while !Task.isCancelled {
+                        let batch = waiting.filter { TranslateLangs.translationId(source: $0.lang) == src }
+                        waiting.removeAll { TranslateLangs.translationId(source: $0.lang) == src }
+                        for item in batch {
+                            do {
+                                talk.setTranslated(item.key, try await session.translate(item.text).targetText)
+                            } catch {
+                                NSLog("[RemoteTalk] translate failed: \(error)")
+                                talk.translationFailed(item.key, item.text, error.localizedDescription)
+                            }
                         }
+                        if waiting.contains(where: { TranslateLangs.translationId(source: $0.lang) != src }) { pick(force: true); return }
+                        idle = batch.isEmpty ? idle + 1 : 0
+                        if !talk.connected && idle > 20 { config = nil; return }
+                        try? await Task.sleep(nanoseconds: 250_000_000)
                     }
-                    config = nil
-                    pick()
                 }
         }
 
-        /// 下一批：同一個來源語言一起翻。
-        private func pick() {
-            guard config == nil, let first = waiting.first else { return }
+        private func pick(force: Bool = false) {
+            guard force || config == nil, let first = waiting.first else { return }
             currentSource = TranslateLangs.translationId(source: first.lang)
-            NSLog("[RemoteTalk] pick \(currentSource) → \(talk.myReading)")
             config = TranslationSession.Configuration(source: Locale.Language(identifier: currentSource),
                                                       target: Locale.Language(identifier: talk.myReading))
         }
@@ -778,14 +789,19 @@ private struct TalkHome: View {
     @ObservedObject private var friends = TalkFriends.shared
     @ObservedObject private var store = TalkStore.shared
     @AppStorage("talk_tab") private var tab = 0
-    @State private var adding = false
-    @State private var inviting = false
-    @State private var picked: TalkStore.Contact?
-    @State private var creatingGroup = false
+    enum Sheet: Identifiable {
+        case add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
+        var id: String {
+            switch self {
+            case .add: "add"; case .invite: "invite"; case .newGroup: "group"
+            case .record(let t): "r" + t.id; case .card(let k): "c" + k.key
+            }
+        }
+    }
+    @State private var sheet: Sheet?
     @ObservedObject private var groupStore = TalkGroups.shared
     @ObservedObject private var profiles = TalkProfile.shared
     @State private var removing: TalkStore.Contact?
-    @State private var openTalk: TalkStore.Talk?
     @State private var note: String?
 
     var body: some View {
@@ -828,21 +844,24 @@ private struct TalkHome: View {
                 .padding(.vertical, 8)
             }
             if tab == 0 {
-                GradientButton(text: "＋ " + "加好友".tr) { adding = true }
+                GradientButton(text: "＋ " + "加好友".tr) { sheet = .add }
                     .pageColumn().padding(.vertical, 10)
             } else if tab == 1 {
-                GradientButton(text: "＋ " + "建立群組".tr) { creatingGroup = true }
+                GradientButton(text: "＋ " + "建立群組".tr) { sheet = .newGroup }
                     .pageColumn().padding(.vertical, 10)
             }
         }
-        .onAppear { if let p = talk.pendingInvite, !p.isEmpty { inviting = true } }
-        .onChange(of: talk.pendingInvite) { p in if p != nil { inviting = true } }
-        .sheet(isPresented: $adding) { AddFriendSheet { note = $0 } }
-        .sheet(isPresented: $inviting) { InviteSheet() }
-        .sheet(isPresented: $creatingGroup) { PickFriendsSheet() }
-        .sheet(item: $openTalk) { t in TalkRecordView(talk: t) }
-        .sheet(item: $picked) { k in
-            FriendCardSheet(base: k.base, id: k.id, fallbackName: k.name, contact: k)
+        .onAppear { if let p = talk.pendingInvite, !p.isEmpty { sheet = .invite } }
+        .onChange(of: talk.pendingInvite) { p in if p != nil { sheet = .invite } }
+        // 一個 view 只掛一個 sheet（掛好幾個會有的打不開）
+        .sheet(item: $sheet) { sh in
+            switch sh {
+            case .add: AddFriendSheet { note = $0 }
+            case .invite: InviteSheet()
+            case .newGroup: PickFriendsSheet()
+            case .record(let t): TalkRecordView(talk: t)
+            case .card(let k): FriendCardSheet(base: k.base, id: k.id, fallbackName: k.name, contact: k)
+            }
         }
         .confirmationDialog("移除好友".tr, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
@@ -909,7 +928,7 @@ private struct TalkHome: View {
             PlainLabel(text: (online.isEmpty ? "好友 · {0}" : "其他好友 · {0}").trf(others.count))
             friendList(others)
         }
-        Button { inviting = true } label: {
+        Button { sheet = .invite } label: {
             Text("用邀請連結開一場對話 →".tr).font(.labelLarge).foregroundStyle(Brand.cyan).frame(minHeight: 44)
         }
         .buttonStyle(.plain)
@@ -939,7 +958,7 @@ private struct TalkHome: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
                 .contentShape(Rectangle())
-                .onTapGesture { picked = k }
+                .onTapGesture { sheet = .card(k) }
                 if i < list.count - 1 { Rectangle().fill(Brand.outline).frame(height: 1).padding(.leading, 66) }
             }
         }
@@ -985,7 +1004,7 @@ private struct TalkHome: View {
             PlainLabel(text: Fmt.stamp(day, "M 月 d 日 EEEE".tr))
             VStack(spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
-                    Button { openTalk = t } label: {
+                    Button { sheet = .record(t) } label: {
                         HStack(spacing: 12) {
                             let k = store.contacts.first { $0.name == t.partners.first }   // 依名字對到好友（有頭貼就顯示）
                             TalkAvatar(name: t.partners.first ?? "?", base: k?.base, id: k?.id)
@@ -1365,43 +1384,86 @@ struct TalkRecordView: View {
     @Environment(\.dismiss) private var dismiss
     let talk: TalkStore.Talk
     @ObservedObject private var player = TalkPlayer.shared
+    @ObservedObject private var store = TalkStore.shared
+    @State private var deleting = false
+
+    /// 存檔裡最新的版本（譯文晚到會補上）
+    private var current: TalkStore.Talk { store.talks.first { $0.id == talk.id } ?? talk }
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBar(title: talk.partners.isEmpty ? "記錄".tr : talk.partners.joined(separator: "、"), onBack: {
-                player.stopAll(); dismiss()
-            }) {
-                GhostButton(text: player.playing ? "停止".tr : "全部播放".tr, systemImage: player.playing ? "stop.fill" : "play.fill",
-                            tint: Brand.cyan) {
-                    if player.playing { player.stopAll() } else { RemoteTalk.shared.replay(talk) }
-                }
+        let t = current
+        VStack(alignment: .leading, spacing: 0) {
+            // 頁首（照 Android）：返回＋對方、日期 · 句數、全部播放／停止／刪除
+            HStack(spacing: 12) {
+                IconCircle(systemImage: "chevron.left", label: "返回".tr) { player.stopAll(); dismiss() }
+                Text(t.partners.isEmpty ? "記錄".tr : t.partners.joined(separator: "、")).font(.titleMedium).foregroundStyle(Brand.text).lineLimit(1)
+                Spacer()
             }
+            .pageColumn().padding(.top, 12)
+            Text(Fmt.stamp(t.startedAt, "yyyy/MM/dd HH:mm") + " · " + "{0} 句".trf(t.lines.count))
+                .font(.labelMedium).foregroundStyle(Brand.textMuted).pageColumn().padding(.top, 8)
+            HStack(spacing: 8) {
+                GhostButton(text: "全部播放".tr, systemImage: "play.fill", tint: Brand.cyan) { RemoteTalk.shared.replay(t) }
+                GhostButton(text: "停止".tr, systemImage: "stop.fill", tint: Brand.text) { player.stopAll() }
+                GhostButton(text: "刪除".tr, tint: Brand.warning) { deleting = true }
+            }
+            .pageColumn().padding(.vertical, 10)
             ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(Fmt.stamp(talk.startedAt, "yyyy/M/d HH:mm")).font(.labelMedium).foregroundStyle(Brand.textMuted)
-                    ForEach(talk.lines) { l in
-                        VStack(alignment: l.mine ? .trailing : .leading, spacing: 2) {
-                            Text(l.mine ? "你".tr : l.name).font(.labelSmall).foregroundStyle(Brand.textFaint)
-                            Text(l.mine ? l.text : (l.translated ?? l.text)).font(.bodyLarge).foregroundStyle(Brand.text)
-                            if let t = l.mine ? l.translated : l.text, t != (l.mine ? l.text : l.translated) {
-                                Text(t).font(.bodySmall).foregroundStyle(Brand.textMuted)
-                            }
-                            Button { RemoteTalk.shared.replayLine(talk, l) } label: {
-                                Label("播放這句".tr, systemImage: l.audio != nil ? "waveform" : "speaker.wave.2").font(.labelMedium)
-                            }
-                            .tint(Brand.cyan)
-                        }
-                        .frame(maxWidth: .infinity, alignment: l.mine ? .trailing : .leading)
-                        .padding(10)
-                        .background(RoundedRectangle(cornerRadius: 14).fill(l.mine ? Brand.surfaceHigh : Brand.cardFill))
-                    }
+                LazyVStack(spacing: 10) {
+                    ForEach(t.lines) { l in bubble(l, t) }
                 }
-                .pageColumn()
-                .padding(.vertical, 12)
+                .pageColumn().padding(.bottom, 16)
             }
         }
         .background(AppBackdrop())
         .onDisappear { player.stopAll() }
+        .confirmationDialog("刪除這次對話？".tr, isPresented: $deleting, titleVisibility: .visible) {
+            Button("刪除".tr, role: .destructive) { player.stopAll(); store.delete(t.id); dismiss() }
+            Button("取消".tr, role: .cancel) {}
+        } message: { Text("文字和雙方的原聲都會從這支手機刪除。".tr) }
+    }
+
+    /// 一句：自己的靠右（原文大、譯文小），對方的靠左（名字、譯文大、原文小）；點整個泡泡播這句。
+    private func bubble(_ l: TalkStore.TalkLine, _ t: TalkStore.Talk) -> some View {
+        let big = l.mine ? l.text : (l.translated ?? l.text)
+        let small = l.mine ? (l.translated ?? "") : l.text
+        return HStack {
+            if l.mine { Spacer(minLength: 40) }
+            Button { RemoteTalk.shared.replayLine(t, l) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if !l.mine { Text(l.name).font(.labelMedium).foregroundStyle(TalkAvatar.color(l.name)) }
+                    Text(big).font(l.mine ? .bodyLarge : .titleMedium).foregroundStyle(Brand.text)
+                    if !small.isEmpty && small != big { Text(small).font(.bodySmall).foregroundStyle(Brand.textMuted) }
+                    Text("▶ " + "播放這句".tr).font(.labelMedium).foregroundStyle(Brand.cyan)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: 320, alignment: .leading)
+                .padding(12)
+                .background(UnevenRoundedCorners(mine: l.mine).fill(l.mine ? AnyShapeStyle(Brand.cyan.opacity(0.16)) : AnyShapeStyle(Brand.surfaceHigh)))
+            }
+            .buttonStyle(.plain)
+            if !l.mine { Spacer(minLength: 40) }
+        }
+    }
+}
+
+/// 對話泡泡：說話的那一側上角小一點。
+private struct UnevenRoundedCorners: Shape {
+    let mine: Bool
+    func path(in r: CGRect) -> Path {
+        let big: CGFloat = 18, small: CGFloat = 4
+        let tl = mine ? big : small, tr = mine ? small : big
+        var p = Path()
+        p.move(to: CGPoint(x: r.minX + tl, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX - tr, y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY + tr), radius: tr)
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - big))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.maxX - big, y: r.maxY), radius: big)
+        p.addLine(to: CGPoint(x: r.minX + big, y: r.maxY))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY - big), radius: big)
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + tl))
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.minX + tl, y: r.minY), radius: tl)
+        return p
     }
 }
 

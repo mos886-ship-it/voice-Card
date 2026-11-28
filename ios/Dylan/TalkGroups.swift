@@ -260,18 +260,22 @@ struct GroupTranslateHost: View {
                 .onReceive(groups.$toTranslate) { q in
                     guard !q.isEmpty else { return }
                     waiting += groups.takeTranslations()
-                    pick()
+                    if config == nil { pick() }
                 }
+                // 同一個來源語言的 session 一直用；換語言才換（不要設回 nil 再設同一個值，SwiftUI 看不出變化）
                 .translationTask(config) { session in
-                    let batch = waiting.filter { TranslateLangs.translationId(source: $0.lang) == source }
-                    waiting.removeAll { TranslateLangs.translationId(source: $0.lang) == source }
-                    for it in batch { if let r = try? await session.translate(it.text) { groups.setTranslated(it.key, it.seq, r.targetText) } }
-                    config = nil
-                    pick()
+                    let src = source
+                    while !Task.isCancelled {
+                        let batch = waiting.filter { TranslateLangs.translationId(source: $0.lang) == src }
+                        waiting.removeAll { TranslateLangs.translationId(source: $0.lang) == src }
+                        for it in batch { if let r = try? await session.translate(it.text) { groups.setTranslated(it.key, it.seq, r.targetText) } }
+                        if waiting.contains(where: { TranslateLangs.translationId(source: $0.lang) != src }) { pick(force: true); return }
+                        try? await Task.sleep(nanoseconds: 300_000_000)
+                    }
                 }
         }
-        private func pick() {
-            guard config == nil, let f = waiting.first else { return }
+        private func pick(force: Bool = false) {
+            guard force || config == nil, let f = waiting.first else { return }
             source = TranslateLangs.translationId(source: f.lang)
             config = TranslationSession.Configuration(source: Locale.Language(identifier: source),
                                                       target: Locale.Language(identifier: RemoteTalk.shared.myReading))
