@@ -102,6 +102,8 @@ object RemoteTalk {
     private var talk: TalkStore.Talk? = null
     /** 點對點直連（[TalkP2P]）；主機的 STUN 連接埠（0 = 主機沒開 STUN）。 */
     @Volatile private var p2p: TalkP2P? = null
+    /** 直連只在房間剛好兩個人時用（第三個人只收得到經主機的）。 */
+    private fun directLink(): TalkP2P? = p2p?.takeIf { it.open && _state.value.members.size == 2 }
     private var stunPort = 0
 
     private fun update(f: (State) -> State) { _state.value = f(_state.value) }
@@ -427,8 +429,8 @@ object RemoteTalk {
             if (TalkAudio.Mic.running && tk != null) {
                 file = withContext(Dispatchers.IO) { TalkAudio.Mic.clip(c, start, end, File(TalkStore.dir(c, tk.id), "m$id.m4a")) }
                 // 直連：原聲片段跟這句一起直接送給對方
-                val direct = p2p
-                if (direct != null && direct.open && withContext(Dispatchers.IO) { direct.sendLine("m$id", text, lang, true, file?.readBytes()) }) {
+                val direct = directLink()
+                if (direct != null && withContext(Dispatchers.IO) { direct.sendLine("m$id", text, lang, true, file?.readBytes()) }) {
                     record(c, TalkStore.TalkLine(true, myName(c), text, lang, translated, file?.name, System.currentTimeMillis()))
                     return@launch
                 }
@@ -446,7 +448,7 @@ object RemoteTalk {
 
     private fun post(id: Long, text: String, lang: String, final: Boolean, audio: String?) {
         // 直連打通了：直接送給對方，不經過主機
-        if (audio == null && p2p?.sendLine("m$id", text, lang, final) == true) return
+        if (audio == null && directLink()?.sendLine("m$id", text, lang, final) == true) return
         val b = base ?: return; val t = token ?: return; val r = _state.value.room ?: return
         scope.launch(Dispatchers.IO) {
             val body = JSONObject().put("line", "m$id").put("text", text).put("lang", lang).put("final", final)
@@ -495,8 +497,9 @@ object RemoteTalk {
         // 點對點：我是開房 / 撥打的人，對方也會直連 → 我發起；對方離開了就關掉
         val other = members.firstOrNull { it.id != me && it.p2p }
         val cur = p2p
-        if (cur != null && members.none { it.id == cur.peer }) { cur.close(); p2p = null; update { it.copy(direct = false) } }
-        if (p2p == null && other != null && members.firstOrNull { it.id == me }?.owner == true) startP2P(c, other.id, offerer = true)
+        // 對方離開，或第三個人加入（直連只給兩個人用）→ 關掉直連，全部經主機
+        if (cur != null && (members.none { it.id == cur.peer } || members.size > 2)) { cur.close(); p2p = null; update { it.copy(direct = false) } }
+        if (p2p == null && other != null && members.size == 2 && members.firstOrNull { it.id == me }?.owner == true) startP2P(c, other.id, offerer = true)
 
         val msgs = j.optJSONArray("msgs") ?: return
         for (i in 0 until msgs.length()) {
@@ -506,7 +509,7 @@ object RemoteTalk {
                 // 直連的信令（只會收到給自己的）
                 if (from != me) {
                     val sig = runCatching { JSONObject(m.optString("sig")) }.getOrNull() ?: continue
-                    if (p2p == null && sig.optString("type") == "offer") startP2P(c, from, offerer = false)
+                    if (p2p == null && sig.optString("type") == "offer" && members.size == 2) startP2P(c, from, offerer = false)
                     p2p?.takeIf { it.peer == from }?.onSignal(sig)
                 }
                 continue
@@ -534,9 +537,9 @@ object RemoteTalk {
         val id = System.currentTimeMillis()
         val lang = mySource(c)
         showMine(id, text, lang, null, true)
-        val direct = p2p
+        val direct = directLink()
         scope.launch {
-            val ok = direct != null && direct.open && withContext(Dispatchers.IO) { direct.sendLine("m$id", text, lang, true, clip?.readBytes()) }
+            val ok = direct != null && withContext(Dispatchers.IO) { direct.sendLine("m$id", text, lang, true, clip?.readBytes()) }
             Log.d(TAG, "debugSay direct=$ok clip=${clip?.length()}")
             if (!ok) post(id, text, lang, true, null)
         }
