@@ -14,7 +14,7 @@ import Translation
 final class RemoteTalk: ObservableObject {
     static let shared = RemoteTalk()
 
-    struct Member: Equatable { let id: String, name: String, lang: String, owner: Bool, contact: String? }
+    struct Member: Equatable { let id: String, name: String, lang: String, owner: Bool, contact: String?; var p2p = false }
     /// 一句：mine = 自己說的；translated = 翻成自己語言的（自己那句顯示對方看到的語言）；system = 加入／離開
     struct Line: Identifiable, Equatable {
         let key: String
@@ -75,7 +75,12 @@ final class RemoteTalk: ObservableObject {
     private var lastEnd: Int64 = 0
     private var talk: TalkStore.Talk?
     /// 對方定稿的句子：等翻譯好再播、存
-    private var finals: [String: (seq: Int, audio: String?)] = [:]
+    private var finals: [String: (seq: Int, audio: String?, data: Data?)] = [:]
+    /// 點對點直連（`TalkP2P`）；主機的 STUN 連接埠（0 = 主機沒開 STUN）
+    private var p2p: TalkP2P?
+    private var stunPort = 0
+    /// 跟對方直連了（文字、原聲不經過主機）
+    @Published private(set) var direct = false
 
     /// 我說的（辨識代碼）與我看的（翻譯代碼）。
     var mySource: String { TranslateLangs.source }
@@ -128,6 +133,8 @@ final class RemoteTalk: ObservableObject {
         resetState()
         minimized = false
         canon = b; base = connectedURL ?? b; lan = l; token = j["token"] as? String
+        p2p?.close(); p2p = nil; direct = false
+        stunPort = j["stun_port"] as? Int ?? 0
         keepIdentity(b, j)
         room = j["room"] as? String; link = lk; me = j["member"] as? String
         calling = who
@@ -150,7 +157,7 @@ final class RemoteTalk: ObservableObject {
         let url = Self.trim(LocalAI.url)
         Task {
             defer { busy = false }
-            var body: [String: Any] = ["name": Self.myName, "lang": mySource]
+            var body: [String: Any] = ["name": Self.myName, "lang": mySource, "p2p": true]
             if let id = TalkStore.identity(url) { body["contact"] = id.token }
             do {
                 let (code, j) = try await http("POST", url + "/v1/talk", body: body, auth: LocalAI.token)
@@ -184,7 +191,7 @@ final class RemoteTalk: ObservableObject {
             var urls: [String] = []
             for u in [l, b].compactMap({ $0 }) where !urls.contains(u) { urls.append(u) }
             for url in urls {
-                var body: [String: Any] = ["room": r, "code": c, "name": Self.myName, "lang": mySource]
+                var body: [String: Any] = ["room": r, "code": c, "name": Self.myName, "lang": mySource, "p2p": true]
                 if let id = TalkStore.identity(b) { body["contact"] = id.token }
                 do {
                     let (code, j) = try await http("POST", url + "/v1/talk/join", body: body, timeout: 6)
@@ -227,7 +234,7 @@ final class RemoteTalk: ObservableObject {
             for u in [k.lan, k.base].compactMap({ $0 }) where !urls.contains(u) { urls.append(u) }
             for url in urls {
                 do {
-                    let (code, j) = try await http("POST", url + "/v1/talk/call", body: ["to": k.id, "name": Self.myName, "lang": mySource],
+                    let (code, j) = try await http("POST", url + "/v1/talk/call", body: ["to": k.id, "name": Self.myName, "lang": mySource, "p2p": true],
                                                    contactToken: id.token, timeout: 6)
                     guard code == 200 else { error = errorText(code, j); return }
                     enter(k.base, lan: k.lan, j, link: nil, calling: k.name, connectedURL: url)
@@ -246,6 +253,7 @@ final class RemoteTalk: ObservableObject {
         stopMic()
         TalkRing.stop()
         TalkPlayer.shared.stopAll()
+        p2p?.close(); p2p = nil; direct = false
         if let b, let t, let r { Task { _ = try? await http("DELETE", "\(b)/v1/talk/\(r)", talkToken: t) } }
         base = nil; canon = nil; token = nil; talk = nil
         connected = false; ended = true; calling = nil
@@ -310,6 +318,7 @@ final class RemoteTalk: ObservableObject {
                 var pendingIds = Set<String>()
                 let avatars = TalkAvatars.shared
                 avatars.pushIfMissing(base: b, serverAv: (j["av"] as? NSNumber)?.int64Value ?? -1)
+                TalkProfile.shared.pushIfNeeded(b)   // 主機還沒有我的資料（至少時區）就補傳
                 for (k, v) in (j["peers"] as? [String: [String: Any]]) ?? [:] {
                     on["\(k)@\(b)"] = v["online"] as? Bool ?? false
                     avatars.sync(base: b, id: k, av: (v["av"] as? NSNumber)?.int64Value ?? 0)
@@ -420,6 +429,11 @@ final class RemoteTalk: ObservableObject {
             if let tk {
                 let out = TalkStore.dir(tk.id).appendingPathComponent("m\(id).m4a")
                 file = await Task.detached { TalkClip.clip(from: start, to: end, out: out) }.value
+                // 直連：原聲片段跟這句一起直接送給對方
+                if let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: true, clip: file.flatMap { try? Data(contentsOf: $0) }) {
+                    record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
+                    return
+                }
                 if let file, let b, let t, let r, let data = try? Data(contentsOf: file),
                    let (code, j) = try? await http("POST", "\(b)/v1/talk/\(r)/audio", talkToken: t, raw: data), code == 200 {
                     aid = j["audio"] as? String
@@ -431,6 +445,8 @@ final class RemoteTalk: ObservableObject {
     }
 
     private func post(_ id: Int, _ text: String, _ lang: String, _ final: Bool, _ audio: String?) {
+        // 直連打通了：直接送給對方，不經過主機
+        if audio == nil, let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: final) { return }
         guard let b = base, let t = token, let r = room else { return }
         var body: [String: Any] = ["line": "m\(id)", "text": text, "lang": lang, "final": final]
         if let audio { body["audio"] = audio }
@@ -457,7 +473,8 @@ final class RemoteTalk: ObservableObject {
         if let a = j["members"] as? [[String: Any]] {
             members = a.map { Member(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "",
                                      lang: $0["lang"] as? String ?? "", owner: $0["owner"] as? Bool ?? false,
-                                     contact: ($0["contact"] as? String).flatMap { $0.isEmpty ? nil : $0 }) }
+                                     contact: ($0["contact"] as? String).flatMap { $0.isEmpty ? nil : $0 },
+                                     p2p: $0["p2p"] as? Bool ?? false) }
             if members.count > 1 { if calling != nil { TalkRing.stop() }; calling = nil; if joinedAt == nil { joinedAt = Date() } }
             // 記住通話對象（記在這台主機的代表位址下）
             if let host = canon {
@@ -468,6 +485,12 @@ final class RemoteTalk: ObservableObject {
         }
         if let m = j["me"] as? String, !m.isEmpty { me = m }
         connected = true; error = nil
+        if j["members"] != nil {
+            // 點對點：對方離開了就關掉；我是開房／撥打的人、對方也會直連 → 我發起
+            if let cur = p2p, !members.contains(where: { $0.id == cur.peer }) { cur.close(); p2p = nil; direct = false }
+            if p2p == nil, members.first(where: { $0.id == me })?.owner == true,
+               let other = members.first(where: { $0.id != me && $0.p2p }) { startP2P(other.id, offerer: true) }
+        }
         for m in (j["msgs"] as? [[String: Any]]) ?? [] {
             let from = m["from"] as? String ?? "", name = m["name"] as? String ?? ""
             if let sys = m["sys"] as? String {
@@ -478,19 +501,56 @@ final class RemoteTalk: ObservableObject {
                 }
                 continue
             }
-            if from == me { continue }
-            let key = "\(from):\(m["line"] as? String ?? "")"
-            let text = m["text"] as? String ?? "", lang = m["lang"] as? String ?? "", final = m["final"] as? Bool ?? false
-            let old = lines.first { $0.key == key }?.translated
-            upsert(Line(key: key, from: from, name: name, original: text, lang: lang, translated: old, mine: false, final: final,
-                        audio: m["audio"] as? String))
-            if final { finals[key] = (m["seq"] as? Int ?? 0, m["audio"] as? String) }
-            if TranslateLangs.same(source: lang, target: myReading) || text.isEmpty {
-                setTranslated(key, text)
-            } else {
-                toTranslate.append((key, text, lang))
+            if let sigText = m["sig"] as? String {
+                // 直連的信令（只會收到給自己的）
+                if from != me, let sig = (try? JSONSerialization.jsonObject(with: Data(sigText.utf8))) as? [String: Any] {
+                    if p2p == nil, sig["type"] as? String == "offer" { startP2P(from, offerer: false) }
+                    if let cur = p2p, cur.peer == from { cur.onSignal(sig) }
+                }
+                continue
             }
+            if from == me { continue }
+            receiveLine(from: from, name: name, line: m["line"] as? String ?? "", text: m["text"] as? String ?? "",
+                        lang: m["lang"] as? String ?? "", final: m["final"] as? Bool ?? false,
+                        seq: m["seq"] as? Int ?? 0, audio: m["audio"] as? String, data: nil)
         }
+    }
+
+    /// 收到對方一句（經主機或直連都一樣）。同一句已經定稿（兩條路都收到）就不再處理。
+    private func receiveLine(from: String, name name0: String, line: String, text: String, lang: String, final: Bool,
+                             seq: Int, audio: String?, data: Data?) {
+        let key = "\(from):\(line)"
+        if lines.first(where: { $0.key == key })?.final == true { return }
+        let name = name0.isEmpty ? (members.first { $0.id == from }?.name ?? "") : name0
+        let old = lines.first { $0.key == key }?.translated
+        upsert(Line(key: key, from: from, name: name, original: text, lang: lang, translated: old, mine: false, final: final,
+                    audio: audio ?? (data != nil ? "p2p" : nil)))
+        if final { finals[key] = (seq, audio, data) }
+        if TranslateLangs.same(source: lang, target: myReading) || text.isEmpty {
+            setTranslated(key, text)
+        } else {
+            toTranslate.append((key, text, lang))
+        }
+    }
+
+    /// 開始點對點直連（offerer = 我發起）。信令經主機送給 peer；WebRTC 的回呼切回主執行緒。
+    private func startP2P(_ peer: String, offerer: Bool) {
+        guard let b = base, let t = token, let r = room else { return }
+        let stun = TalkP2P.stunURL(canon ?? b, port: stunPort)
+        p2p = TalkP2P(peer: peer, offerer: offerer, stun: stun,
+            sendSig: { [weak self] sig in
+                guard let data = try? JSONSerialization.data(withJSONObject: sig), let str = String(data: data, encoding: .utf8) else { return }
+                Task { @MainActor in _ = try? await self?.http("POST", "\(b)/v1/talk/\(r)/sig", body: ["to": peer, "data": str], talkToken: t) }
+            },
+            onLine: { [weak self] m, clip in
+                Task { @MainActor in
+                    self?.receiveLine(from: peer, name: "", line: m["line"] as? String ?? "", text: m["text"] as? String ?? "",
+                                      lang: m["lang"] as? String ?? "", final: m["final"] as? Bool ?? false,
+                                      seq: Int(Date().timeIntervalSince1970 * 1000) % 1_000_000_000, audio: nil, data: clip)
+                }
+            },
+            onState: { [weak self] open in Task { @MainActor in self?.direct = open } })
+        if p2p == nil { NSLog("[RemoteTalk] p2p unavailable") }
     }
 
     /// 拿走要翻的句子（空的時候不要再設一次，免得 onReceive 一直被叫）。
@@ -516,7 +576,10 @@ final class RemoteTalk: ObservableObject {
         let b = base, t = token, r = room, tk = talk, reading = myReading
         Task {
             var clip: URL?
-            if let aid = f.audio, let tk, let b, let t, let r, let u = URL(string: "\(b)/v1/talk/\(r)/audio/\(aid)") {
+            if let d = f.data, let tk {   // 直連：原聲片段已經一起收到
+                let out = TalkStore.dir(tk.id).appendingPathComponent("d\(f.seq).m4a")
+                if (try? d.write(to: out)) != nil { clip = out }
+            } else if let aid = f.audio, let tk, let b, let t, let r, let u = URL(string: "\(b)/v1/talk/\(r)/audio/\(aid)") {
                 var req = URLRequest(url: u, timeoutInterval: 20)
                 req.setValue(t, forHTTPHeaderField: "X-Talk-Token")
                 if let (data, resp) = try? await URLSession.shared.data(for: req), (resp as? HTTPURLResponse)?.statusCode == 200 {
@@ -702,6 +765,7 @@ private struct TalkHome: View {
     @State private var adding = false
     @State private var inviting = false
     @State private var picked: TalkStore.Contact?
+    @ObservedObject private var profiles = TalkProfile.shared
     @State private var removing: TalkStore.Contact?
     @State private var openTalk: TalkStore.Talk?
     @State private var note: String?
@@ -754,11 +818,8 @@ private struct TalkHome: View {
         .sheet(isPresented: $adding) { AddFriendSheet { note = $0 } }
         .sheet(isPresented: $inviting) { InviteSheet() }
         .sheet(item: $openTalk) { t in TalkRecordView(talk: t) }
-        .confirmationDialog(picked?.name ?? "", isPresented: Binding(get: { picked != nil }, set: { if !$0 { picked = nil } }),
-                            titleVisibility: .visible) {
-            if let k = picked, !friends.isPending(k) { Button("撥打".tr) { talk.call(k); picked = nil } }
-            Button("移除好友".tr, role: .destructive) { removing = picked; picked = nil }
-            Button("取消".tr, role: .cancel) { picked = nil }
+        .sheet(item: $picked) { k in
+            FriendCardSheet(base: k.base, id: k.id, fallbackName: k.name, contact: k)
         }
         .confirmationDialog("移除好友".tr, isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
                             titleVisibility: .visible) {
@@ -843,7 +904,7 @@ private struct TalkHome: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(k.name.isEmpty ? "?" : k.name).font(.titleSmall).foregroundStyle(Brand.text)
+                        Text(profiles.display(k).isEmpty ? "?" : profiles.display(k)).font(.titleSmall).foregroundStyle(Brand.text)
                         Text(pending ? "等待對方接受".tr : [k.uid, TranslateLangs.name(k.lang)].compactMap { $0 }.joined(separator: " · "))
                             .font(.labelMedium).foregroundStyle(pending ? Brand.warning : Brand.textMuted)
                     }
@@ -877,7 +938,7 @@ private struct TalkHome: View {
             HStack(spacing: 12) {
                 TalkAvatar(name: c.name, base: c.base, id: c.from)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("未接 · ".tr + c.name).font(.titleSmall).foregroundStyle(Brand.warning)
+                    Text("未接 · ".tr + profiles.display(base: c.base, id: c.from, name: c.name)).font(.titleSmall).foregroundStyle(Brand.warning)
                     Text(Fmt.stamp(c.at, "M/d HH:mm")).font(.labelMedium).foregroundStyle(Brand.textMuted)
                 }
                 Spacer()
@@ -907,7 +968,8 @@ private struct TalkHome: View {
                             TalkAvatar(name: t.partners.first ?? "?", base: k?.base, id: k?.id)
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack {
-                                    Text(t.partners.isEmpty ? "遠距對話".tr : t.partners.joined(separator: "、"))
+                                    Text(t.partners.isEmpty ? "遠距對話".tr : t.partners.map { n in
+                                        store.contacts.first { $0.name == n }.map { profiles.display($0) } ?? n }.joined(separator: "、"))
                                         .font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
                                     Spacer()
                                     Text(Fmt.stamp(t.startedAt, "HH:mm")).font(.labelMedium).foregroundStyle(Brand.textMuted)
@@ -1022,6 +1084,7 @@ private struct TalkMeTab: View {
             .sheet(isPresented: $pickingLang) {
                 LangSheet(side: .source, current: talk.mySource) { talk.changeLanguage($0) }
             }
+            MyProfileCard()
             GlassCard {
                 Text("通話時".tr).font(.titleSmall).foregroundStyle(Brand.text)
                 Toggle(isOn: $playOriginal) {
@@ -1129,7 +1192,10 @@ private struct InviteSheet: View {
 
 private struct InCallView: View {
     let back: (() -> Void)?
-    @State private var pickingLang = false
+    /// 通話中的面板：換語言、對方名片（同一個 view 掛兩個 sheet 會打不開，合成一個）
+    enum Panel: String, Identifiable { case lang, card; var id: String { rawValue } }
+    @State private var panel: Panel?
+    @ObservedObject private var profiles = TalkProfile.shared
     @ObservedObject private var talk = RemoteTalk.shared
     @ObservedObject private var captions = LiveCaptions.shared
     @AppStorage(RemoteTalk.playOriginalKey) private var playOriginal = true
@@ -1140,9 +1206,13 @@ private struct InCallView: View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 if let back { IconCircle(systemImage: "chevron.left", label: "返回".tr, action: back) }
-                TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 40, base: talk.canon, id: other?.contact)
+                // 點對方頭像：好友名片（通話中沒有撥打／移除）
+                Button { if other?.contact != nil { panel = .card } } label: {
+                    TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 40, base: talk.canon, id: other?.contact)
+                }
+                .buttonStyle(.plain)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(other?.name ?? talk.calling ?? "遠距對話".tr).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "遠距對話".tr).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
                     HStack(spacing: 6) {
                         if let t = talk.joinedAt {
                             TimelineView(.periodic(from: t, by: 1)) { ctx in
@@ -1152,12 +1222,15 @@ private struct InCallView: View {
                             Text(talk.calling != nil ? "撥號中…".tr : "等對方加入…".tr)
                         }
                         if let o = other { Text("· " + TranslateLangs.name(talk.mySource) + " ⇄ " + TranslateLangs.name(o.lang)).lineLimit(1) }
+                        if other != nil {   // 直連（文字、原聲不經過主機）或經主機轉送
+                            Text("· " + (talk.direct ? "直連".tr : "經主機".tr)).foregroundStyle(talk.direct ? Brand.success : Brand.textFaint)
+                        }
                     }
                     .font(.labelMedium).foregroundStyle(Brand.textMuted)
                 }
                 Spacer()
                 // 換我說的語言
-                Button { pickingLang = true } label: {
+                Button { panel = .lang } label: {
                     VStack(alignment: .trailing, spacing: 0) {
                         Text("我說".tr).font(.labelSmall).foregroundStyle(Brand.textFaint)
                         Text(TranslateLangs.name(talk.mySource) + " ▾").font(.labelLarge).foregroundStyle(Brand.cyan).lineLimit(1)
@@ -1222,8 +1295,12 @@ private struct InCallView: View {
             .frame(maxWidth: .infinity)
             .background(Brand.surface.opacity(0.95))
         }
-        .sheet(isPresented: $pickingLang) {
-            LangSheet(side: .source, current: talk.mySource) { talk.changeLanguage($0) }
+        .sheet(item: $panel) { p in
+            if p == .lang {
+                LangSheet(side: .source, current: talk.mySource) { talk.changeLanguage($0) }
+            } else if let o = other, let cid = o.contact, let b = talk.canon {
+                FriendCardSheet(base: b, id: cid, fallbackName: o.name, inCall: true)
+            }
         }
     }
 
@@ -1315,7 +1392,7 @@ struct IncomingCallView: View {
                     TalkAvatar(name: c.name, size: 110, base: c.base, id: c.from)
                 }
                 .onAppear { withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { pulse = true } }
-                Text(c.name).font(.system(size: 30, weight: .bold)).foregroundStyle(Brand.text)
+                Text(TalkProfile.shared.display(base: c.base, id: c.from, name: c.name)).font(.system(size: 30, weight: .bold)).foregroundStyle(Brand.text)
                 Text(TranslateLangs.name(c.lang) + " ⇄ " + TranslateLangs.name(talk.mySource))
                     .font(.bodyMedium).foregroundStyle(Brand.textMuted)
                 Spacer()

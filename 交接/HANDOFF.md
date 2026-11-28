@@ -768,3 +768,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 好友名片（`ui/TalkProfileUi.kt` FriendProfileSheet）：點好友那一列或頭貼、通話中點對方頭貼 → 底部名片：大頭貼、暱稱 / 原名、ID、上線、當地時間（比你快 / 慢幾小時）、說的語言、也會說、所在地、工作、簡介；可以取暱稱（點了直接跳鍵盤）、撥打、移除好友（會再確認）。通話中打開的名片沒有撥打 / 移除。
 - 暱稱只存在這支手機（talk_store 的 alias:<主機雜湊>_<id>），好友清單、未接、以前的對話、來電、通話中都顯示暱稱；名片上看得到原名。
 - 測試：talk_test.py 15 個、TalkProfileTest（當地時間差、JSON）；模擬器：Ana 的資料顯示在名片、取暱稱 ProfeAna、我的所在地傳到主機 Ana 看得到。
+- iOS 跟上（Android 1.1.168～1.1.169）：
+  - 點對點直連：WebRTC 用 SPM `stasel/WebRTC` 157.0.0（exactVersion）。`TalkP2P.swift` 同樣的信令格式與資料通道訊息；開房／加入／撥打帶 p2p:true；owner 看到對方 p2p 就發 offer；通話標題列顯示「直連」／「經主機」；直連時部分句、定稿（含原聲分塊）直接送，不行就照舊 /msg、/audio；`receiveLine` 同一句已定稿就跳過。注意：Xcode 下載 binary artifact 曾卡住，可以把 zip 放到 ~/Library/Caches/org.swift.swiftpm/artifacts/（檔名照 URL 換底線）再建置。
+  - 個人資料、好友名片、暱稱：`TalkProfile.swift`（我的 →「個人資料」卡、上線回報時每台主機補傳一次時區、`FriendCardSheet` 從好友列和通話中點頭像打開、暱稱只存手機並顯示在好友、未接、最近、來電、通話中）。通話中的換語言與名片合成一個 sheet（同一個 view 掛兩個 sheet 打不開）。
+  - 模擬器＋假主機＋ p2p_test_peer.py（aiortc）驗過：來電 → 接聽 → DATA CHANNEL OPEN、標題「直連」、收到直連的一句；名片、暱稱（標題列與原名）；時區自動補傳。**還沒驗**：手機送出直連（模擬器沒麥克風）、原聲分塊直連、兩支真手機、外網直連（要路由器轉 UDP 3478）。
