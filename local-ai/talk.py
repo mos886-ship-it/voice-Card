@@ -23,6 +23,12 @@
 - POST /v1/talk/friend/answer {from, accept}：接受 / 拒絕好友邀請。POST /v1/talk/unfriend {id}：刪除好友（雙方都拿掉）。
 - 上線回報多回：自己的 uid、收到的好友邀請 requests、我送出還沒被接受的 pending。
 
+點對點直連（WebRTC）：
+- 開房、加入、撥打時帶 p2p=true 表示這支 App 會直連；成員清單帶 p2p。
+- POST /v1/talk/<room>/sig {to, data}：轉送直連的信令（SDP、ICE 候選）給同一間房的某個人。只有收件人的長輪詢收得到（msg 帶 sig），
+  不會出現在別人那邊。直連打通後，文字和原聲就不經過主機；打不通照舊用 /msg、/audio 轉送。
+- 主機另外開 STUN（stun.py，UDP 3478），讓手機知道自己在外面的位址；主機不轉送直連的資料（不是 TURN）。
+
 頭貼：
 - POST /v1/talk/avatar（X-Contact-Token，body = JPEG，最多 64 KB）換自己的頭貼；body 空的 = 刪掉。存在 talk_avatars/<id>.jpg（不放進 talk_contacts.json）。
 - GET /v1/talk/avatar/<id>（X-Contact-Token）：只有自己、好友、互相有邀請的人拿得到。
@@ -60,6 +66,8 @@ CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # 不用 0 O 1 I L，口頭念�
 UID_LEN = 8
 FRIEND_GAP = 2          # 加好友：每人 2 秒最多一次
 MAX_REQUESTS = 50       # 每人最多掛 50 個沒處理的好友邀請
+MAX_SIG = 8_000         # 一則信令（SDP 大約 1～3 KB）
+SIG_PER_SEC = 30        # ICE 候選會一次來好幾個
 MAX_AVATAR = 64_000     # 頭貼一張最多 64 KB（App 縮成 256×256 JPEG，大約 15 KB）
 
 
@@ -361,8 +369,8 @@ class Rooms:
         return None
 
     def _public_members(self, room):
-        return [{"id": mid, "name": m["name"], "lang": m["lang"], "owner": m["owner"], "contact": m.get("contact")}
-                for mid, m in room["members"].items()]
+        return [{"id": mid, "name": m["name"], "lang": m["lang"], "owner": m["owner"], "contact": m.get("contact"),
+                 "p2p": bool(m.get("p2p"))} for mid, m in room["members"].items()]
 
     def _new_room(self, dev):
         if len(self.rooms) >= MAX_ROOMS:
@@ -373,28 +381,28 @@ class Rooms:
         self.rooms[rid] = room
         return room
 
-    def create(self, dev, name, lang, contact=None):
+    def create(self, dev, name, lang, contact=None, p2p=False):
         with self.cond:
             self._sweep()
             cid, ctok = self._ensure_contact(contact, name, lang, dev=dev)
             room = self._new_room(dev)
-            mid, token = self._add(room, name, lang, owner=True, contact=cid)
+            mid, token = self._add(room, name, lang, owner=True, contact=cid, p2p=p2p)
             return {"room": room["id"], "code": room["code"], "member": mid, "token": token,
                     "members": self._public_members(room), "contact": self._contact_out(cid, ctok)}
 
-    def _add(self, room, name, lang, owner=False, contact=None):
+    def _add(self, room, name, lang, owner=False, contact=None, p2p=False):
         if len(room["members"]) >= MAX_MEMBERS:
             raise TalkError(403, "這個對話人數已滿")
         mid = _rand(6)
         token = _rand(32)
         room["members"][mid] = {"name": (str(name or "")[:30] or "?"), "lang": str(lang or "")[:20], "token": token,
-                                "owner": owner, "sent": [], "contact": contact}
+                                "owner": owner, "sent": [], "contact": contact, "p2p": bool(p2p), "sigs": []}
         if contact:
             self._link(room, contact)
         self._system(room, "join", mid)
         return mid, token
 
-    def join(self, rid, code, name, lang, contact=None):
+    def join(self, rid, code, name, lang, contact=None, p2p=False):
         with self.cond:
             self._sweep()
             room = self.rooms.get(str(rid))
@@ -406,7 +414,7 @@ class Rooms:
                     room["code"] = None   # 一直猜錯：邀請碼作廢（開房的人可以重開一間）
                 raise TalkError(403, "邀請碼不對")
             cid, ctok = self._ensure_contact(contact, name, lang)
-            mid, token = self._add(room, name, lang, contact=cid)
+            mid, token = self._add(room, name, lang, contact=cid, p2p=p2p)
             # 接了來電：把這通的來電拿掉
             self.rings[cid] = [r for r in self.rings.get(cid, []) if r["room"] != room["id"]]
             self.cond.notify_all()
@@ -456,6 +464,30 @@ class Rooms:
             self.cond.notify_all()
             return {"seq": room["seq"]}
 
+    def sig(self, rid, token, to, data):
+        """直連信令：只轉給同一間房的 [to]。"""
+        with self.cond:
+            room, mid = self._room_for(rid, token)
+            if room["ended"]:
+                raise TalkError(410, "對話已經結束")
+            to = str(to or "")
+            if to not in room["members"] or to == mid:
+                raise TalkError(404, "對方不在這個對話裡")
+            body = data if isinstance(data, str) else __import__("json").dumps(data)
+            if len(body) > MAX_SIG:
+                raise TalkError(413, "信令太大")
+            now = self.clock()
+            sent = [t for t in room["members"][mid]["sigs"] if now - t < 1.0]
+            if len(sent) >= SIG_PER_SEC:
+                raise TalkError(429, "送太快了")
+            room["members"][mid]["sigs"] = sent + [now]
+            room["seq"] += 1
+            room["msgs"].append({"seq": room["seq"], "from": mid, "to": to, "sig": body, "at": now})
+            del room["msgs"][:-MAX_MSGS]
+            room["last"] = now
+            self.cond.notify_all()
+            return {"seq": room["seq"]}
+
     def put_audio(self, rid, token, data, mime="audio/mp4"):
         with self.cond:
             room, mid = self._room_for(rid, token)
@@ -490,7 +522,7 @@ class Rooms:
                 cid = room["members"][mid].get("contact")
                 if cid:
                     self.seen[cid] = self.clock()   # 在對話裡也算上線
-                msgs = [m for m in room["msgs"] if m["seq"] > after]
+                msgs = [m for m in room["msgs"] if m["seq"] > after and m.get("to", mid) == mid]
                 if msgs or room["ended"] or self.clock() >= deadline:
                     return {"msgs": msgs, "members": self._public_members(room), "ended": room["ended"],
                             "me": mid, "seq": room["seq"]}
@@ -556,7 +588,7 @@ class Rooms:
             self.rings[cid] = [r for r in self.rings.get(cid, []) if r["room"] != str(room_id)]
             return {"ok": True}
 
-    def call(self, contact_token, to, name, lang):
+    def call(self, contact_token, to, name, lang, p2p=False):
         with self.cond:
             self._sweep()
             cid = self._contact(contact_token)
@@ -576,7 +608,7 @@ class Rooms:
                 c["lang"] = str(lang)[:20]
             self.seen[cid] = now
             room = self._new_room(c.get("dev"))
-            mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid)
+            mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid, p2p=p2p)
             self.rings.setdefault(to, []).append({"room": room["id"], "code": room["code"], "from": cid,
                                                    "name": c["name"], "lang": c["lang"], "at": now})
             self.cond.notify_all()

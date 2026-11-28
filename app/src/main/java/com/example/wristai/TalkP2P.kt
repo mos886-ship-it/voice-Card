@@ -1,0 +1,213 @@
+package com.example.wristai
+
+import android.content.Context
+import android.util.Base64
+import android.util.Log
+import org.json.JSONObject
+import org.webrtc.DataChannel
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.PeerConnection
+import org.webrtc.PeerConnectionFactory
+import org.webrtc.RtpReceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import java.nio.ByteBuffer
+
+/**
+ * 遠距對話的點對點直連（WebRTC 資料通道）：
+ * - 主機只做「介紹」：信令（SDP、ICE 候選）走 /v1/talk/<room>/sig，STUN 在主機的 UDP 3478。
+ * - 打通後，文字和每句的原聲片段直接在兩支手機之間傳（DTLS 加密），主機看不到。
+ * - 打不通（有些行動網路、公司網路）或中途斷了：[open] 是 false，[RemoteTalk] 照舊走主機轉送。
+ *
+ * 通道上的訊息（文字框，JSON）：
+ *   {"t":"line","line":"m12","text":"…","lang":"zh-TW","final":true,"clip":"c12"}
+ *   {"t":"clip","id":"c12","i":0,"n":3,"d":"<base64>"}   原聲片段分塊（每塊 12 KB），一定在那句 line 之前送完
+ */
+class TalkP2P(
+    private val context: Context,
+    /** 對方（房間成員 id）。 */
+    val peer: String,
+    private val offerer: Boolean,
+    stun: String?,
+    /** 送信令給對方（經主機）。 */
+    private val sendSig: (JSONObject) -> Unit,
+    /** 收到對方一句（clip = 原聲片段的位元組，沒有就 null）。在 WebRTC 的執行緒呼叫。 */
+    private val onLine: (JSONObject, ByteArray?) -> Unit,
+    /** 直連打通 / 斷了。 */
+    private val onState: (Boolean) -> Unit,
+) {
+    companion object {
+        private const val TAG = "TalkP2P"
+        private const val CHUNK = 12_000
+        @Volatile private var factory: PeerConnectionFactory? = null
+
+        private fun factory(c: Context): PeerConnectionFactory = factory ?: synchronized(this) {
+            factory ?: run {
+                PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(c.applicationContext)
+                    .createInitializationOptions())
+                PeerConnectionFactory.builder().createPeerConnectionFactory().also { factory = it }
+            }
+        }
+
+        /** 主機位址＋連接埠 → stun:主機:3478（主機是 IP 或網域都可以）。 */
+        fun stunUrl(base: String?, port: Int): String? {
+            if (base == null || port <= 0) return null
+            val host = runCatching { java.net.URL(base).host }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+            return "stun:$host:$port"
+        }
+    }
+
+    @Volatile var open = false
+        private set
+    private var pc: PeerConnection? = null
+    private var dc: DataChannel? = null
+    private val pendingCandidates = mutableListOf<IceCandidate>()
+    private var remoteSet = false
+    private val clips = mutableMapOf<String, Array<ByteArray?>>()
+    @Volatile private var closed = false
+
+    init {
+        val servers = listOfNotNull(stun).map { PeerConnection.IceServer.builder(it).createIceServer() }
+        val config = PeerConnection.RTCConfiguration(servers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+        pc = factory(context).createPeerConnection(config, object : PeerConnection.Observer {
+            override fun onIceCandidate(c: IceCandidate) {
+                sendSig(JSONObject().put("type", "cand").put("c", c.sdp).put("mid", c.sdpMid).put("idx", c.sdpMLineIndex))
+            }
+            override fun onDataChannel(ch: DataChannel) { if (!offerer) attach(ch) }
+            override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {
+                Log.d(TAG, "ice $s")
+                if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) setOpen(false)
+            }
+            override fun onSignalingChange(s: PeerConnection.SignalingState) {}
+            override fun onIceConnectionReceivingChange(b: Boolean) {}
+            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) {}
+            override fun onIceCandidatesRemoved(c: Array<out IceCandidate>) {}
+            override fun onAddStream(s: MediaStream) {}
+            override fun onRemoveStream(s: MediaStream) {}
+            override fun onRenegotiationNeeded() {}
+            override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) {}
+        })
+        if (offerer) {
+            attach(pc!!.createDataChannel("talk", DataChannel.Init().apply { ordered = true }))
+            pc!!.createOffer(object : Sdp() {
+                override fun onCreateSuccess(d: SessionDescription) {
+                    pc?.setLocalDescription(Sdp(), d)
+                    sendSig(JSONObject().put("type", "offer").put("sdp", d.description))
+                }
+            }, MediaConstraints())
+        }
+    }
+
+    private open class Sdp : SdpObserver {
+        override fun onCreateSuccess(d: SessionDescription) {}
+        override fun onSetSuccess() {}
+        override fun onCreateFailure(e: String?) { Log.w(TAG, "sdp create: $e") }
+        override fun onSetFailure(e: String?) { Log.w(TAG, "sdp set: $e") }
+    }
+
+    private fun setOpen(v: Boolean) {
+        if (open == v) return
+        open = v
+        onState(v)
+    }
+
+    private fun attach(ch: DataChannel) {
+        dc = ch
+        ch.registerObserver(object : DataChannel.Observer {
+            override fun onBufferedAmountChange(previous: Long) {}
+            override fun onStateChange() { setOpen(ch.state() == DataChannel.State.OPEN) }
+            override fun onMessage(b: DataChannel.Buffer) {
+                val bytes = ByteArray(b.data.remaining()).also { b.data.get(it) }
+                runCatching { receive(JSONObject(String(bytes, Charsets.UTF_8))) }.onFailure { Log.w(TAG, "bad message", it) }
+            }
+        })
+    }
+
+    private fun receive(m: JSONObject) {
+        when (m.optString("t")) {
+            "clip" -> {
+                val n = m.optInt("n").coerceIn(1, 64)
+                val parts = clips.getOrPut(m.optString("id")) { arrayOfNulls(n) }
+                val i = m.optInt("i")
+                if (i in parts.indices) parts[i] = Base64.decode(m.optString("d"), Base64.NO_WRAP)
+                if (clips.size > 8) clips.keys.firstOrNull()?.let { clips.remove(it) }
+            }
+            "line" -> {
+                val clip = m.optString("clip").ifBlank { null }?.let { id ->
+                    clips.remove(id)?.takeIf { p -> p.all { it != null } }?.let { p ->
+                        val out = java.io.ByteArrayOutputStream(); p.forEach { out.write(it!!) }; out.toByteArray()
+                    }
+                }
+                onLine(m, clip)
+            }
+        }
+    }
+
+    /** 對方傳來的信令。 */
+    fun onSignal(s: JSONObject) {
+        val p = pc ?: return
+        when (s.optString("type")) {
+            "offer" -> if (!offerer) {
+                p.setRemoteDescription(object : Sdp() {
+                    override fun onSetSuccess() {
+                        remoteSet = true; drainCandidates()
+                        p.createAnswer(object : Sdp() {
+                            override fun onCreateSuccess(d: SessionDescription) {
+                                p.setLocalDescription(Sdp(), d)
+                                sendSig(JSONObject().put("type", "answer").put("sdp", d.description))
+                            }
+                        }, MediaConstraints())
+                    }
+                }, SessionDescription(SessionDescription.Type.OFFER, s.optString("sdp")))
+            }
+            "answer" -> if (offerer) p.setRemoteDescription(object : Sdp() {
+                override fun onSetSuccess() { remoteSet = true; drainCandidates() }
+            }, SessionDescription(SessionDescription.Type.ANSWER, s.optString("sdp")))
+            "cand" -> {
+                val c = IceCandidate(s.optString("mid"), s.optInt("idx"), s.optString("c"))
+                synchronized(pendingCandidates) { if (remoteSet) p.addIceCandidate(c) else pendingCandidates += c }
+            }
+        }
+    }
+
+    private fun drainCandidates() = synchronized(pendingCandidates) {
+        pendingCandidates.forEach { pc?.addIceCandidate(it) }; pendingCandidates.clear()
+    }
+
+    private fun sendText(o: JSONObject): Boolean {
+        val ch = dc ?: return false
+        if (!open) return false
+        return runCatching { ch.send(DataChannel.Buffer(ByteBuffer.wrap(o.toString().toByteArray(Charsets.UTF_8)), false)) }.getOrDefault(false)
+    }
+
+    /** 送一句（定稿的話可以帶原聲片段）。送不出去回 false（呼叫的人改走主機）。 */
+    fun sendLine(line: String, text: String, lang: String, final: Boolean, clip: ByteArray? = null): Boolean {
+        if (!open) return false
+        var clipId: String? = null
+        if (clip != null && clip.isNotEmpty()) {
+            clipId = "c$line"
+            val n = (clip.size + CHUNK - 1) / CHUNK
+            for (i in 0 until n) {
+                val part = clip.copyOfRange(i * CHUNK, minOf(clip.size, (i + 1) * CHUNK))
+                if (!sendText(JSONObject().put("t", "clip").put("id", clipId).put("i", i).put("n", n)
+                        .put("d", Base64.encodeToString(part, Base64.NO_WRAP)))) return false
+            }
+        }
+        return sendText(JSONObject().put("t", "line").put("line", line).put("text", text).put("lang", lang).put("final", final)
+            .apply { clipId?.let { put("clip", it) } })
+    }
+
+    fun close() {
+        if (closed) return
+        closed = true
+        open = false
+        runCatching { dc?.unregisterObserver(); dc?.close() }
+        runCatching { pc?.close() }
+        dc = null; pc = null
+    }
+}

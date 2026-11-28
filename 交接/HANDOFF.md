@@ -754,3 +754,11 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 頭貼：「對話 → 我的」點頭像 → 選照片（系統相片挑選器，不用相簿權限）或移除。App 裁正中間正方形、縮成 256×256 JPEG（`TalkAvatars.square`），存 files/talk_av/me.jpg，傳到每台有身分的主機 `POST /v1/talk/avatar`（body JPEG，最多 64 KB，空的 = 刪掉）；主機存 talk_avatars/<id>.jpg，contact 記 `av`（版本＝時間）。`GET /v1/talk/avatar/<id>`（X-Contact-Token）只有自己、好友、互相有邀請的人拿得到。上線回報（peers、requests、calls）都帶 av，App 版本變了才抓（`TalkAvatars.sync`），主機上沒有自己的就補傳（`pushIfMissing`）。好友清單、邀請、未接、以前的對話、來電、通話中都顯示照片，沒有就用名字第一個字。talk_test.py 13 個。
 - iOS 跟上（Android 1.1.164～1.1.166）：通話中左上返回或從左邊滑 → 縮小（`RemoteTalk.minimized`），回到好友清單、通話繼續，上方綠條「通話中：名字　回到通話 →」；沒通話時好友清單的返回回「今天」。通話中在別的分頁，「對話」圖示綠點。新的來電（新房間）重新響。通話中右上「我說 語言 ▾」、我的「我說的語言／更改 ▾」→ `changeLanguage`（存成翻譯的「說的」，麥克風開著就用新語言重聽）。`TalkRing`：撥出等接聽回鈴音（440＋480 Hz），來電鈴聲＋震動（ambient 類別，靜音開關就不響；iOS 不讓 App 用系統鈴聲，所以是合成的）。`TalkAvatars`：我的點頭像直接開相簿（選單裡再開相簿在 iOS 會被吃掉）、裁正方形 256 JPEG 0.85、傳到每台主機（全部失敗才報錯）、版本變了才抓好友的；好友、邀請、未接、最近（依名字）、來電、通話中都顯示。
 - 模擬器＋假主機驗過：返回縮小、綠條、分頁綠點、換語言鈕、上傳頭貼、好友換頭貼後自動抓下來顯示、移除頭貼（每台主機都刪）。**還沒驗**：真機的鈴聲與震動、通話中換語言後重新辨識、從左邊滑。
+
+## 遠距對話：點對點直連（WebRTC 資料通道）
+- 主機只做「介紹」：STUN（`local-ai/stun.py`，UDP 3478，只回 XOR-MAPPED-ADDRESS，不轉送資料、不是 TURN）＋信令 `POST /v1/talk/<room>/sig {to, data}`（只有收件人的長輪詢收得到）。開房 / 加入 / 撥打帶 `p2p=true`，成員清單有 `p2p`，回應帶 `stun_port`。
+- App（`TalkP2P`，io.github.webrtc-sdk:android:150.7871.04）：開房 / 撥打的人（owner）看到對方 p2p=true 就發 offer；對方收到 offer 才建 PeerConnection 回 answer；ICE 候選逐個送（trickle）。STUN 位址 = 主機位址的 host ＋ stun_port。
+- 打通後（通話頁上方顯示「直連」）：文字和原聲片段走資料通道（JSON 文字框；原聲每塊 12 KB base64，`clip` 在那句 `line` 之前送完），主機看不到。打不通或斷了（顯示「經主機」）就照舊走 /msg、/audio。同一句兩條路都收到不會重複（`receiveLine` 看定稿就跳過）。
+- 對方是舊版（p2p=false）就不發起直連。
+- 路由器：外面的手機要問得到 STUN，家裡路由器要把 UDP 3478 轉到 Mac（跟 TCP 8765 一樣的位址）。沒轉的話同一個網路還是能直連，外面的大多會退回經主機。
+- 測試：stun_test.py（4）、talk_test.py（14）；`local-ai/p2p_test_peer.py`（電腦上用 aiortc 扮另一支手機）＋模擬器：雙向直連文字、手機送 470 KB 原聲分 41 塊都收到。測試版 intent：`--es debug_talk_say 文字 [--es debug_talk_clip 檔案]`。

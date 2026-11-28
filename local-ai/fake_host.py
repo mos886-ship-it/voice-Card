@@ -27,7 +27,7 @@ args = ap.parse_args()
 work = args.dir or tempfile.mkdtemp(prefix="dylan-fake-")
 os.makedirs(work, exist_ok=True)
 shutil.copy(os.path.join(HERE, "..", "shared", "src", "main", "assets", "report_domains.json"), work)   # 領域專家模式清單
-for f in ("server.py", "pairing.py", "jobs.py", "talk.py", "fetchurl.py"):
+for f in ("server.py", "pairing.py", "jobs.py", "talk.py", "fetchurl.py", "stun.py"):
     shutil.copy(os.path.join(HERE, f), work)
 cfg = os.path.join(work, "config.json")
 if not os.path.exists(cfg):
@@ -79,6 +79,7 @@ if args.password:
 print("work dir:", work, flush=True)
 print("main token:", S.CFG["token"], flush=True)
 S.JOBS.start()
+S.start_stun()
 srv = S.ThreadingHTTPServer(("0.0.0.0", args.port), S.Handler)
 print(f"fake host on :{args.port}, {args.seconds}s per job", flush=True)
 srv.serve_forever()

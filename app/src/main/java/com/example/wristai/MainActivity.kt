@@ -124,6 +124,11 @@ class MainActivity : ComponentActivity() {
             LiveCaptions.debugFeedWav(java.io.File(path))
             return
         }
+        // 测试版才有：遠距對話送一句（模擬器沒辦法真的說話）；有 debug_talk_clip 就連同那個檔案當原聲片段
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("debug_talk_say")?.let { text ->
+            RemoteTalk.debugSay(this, text, intent.getStringExtra("debug_talk_clip")?.let { java.io.File(it) })
+            return
+        }
         // 测试版才有：模拟 Android Auto 浏览车机画面、播放一项（模拟器没有 Android Auto），结果写进 logcat「CarTest」
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("debug_car_play")?.let { play ->
             var browser: android.support.v4.media.MediaBrowserCompat? = null

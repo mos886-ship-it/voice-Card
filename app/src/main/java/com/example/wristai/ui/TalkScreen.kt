@@ -687,7 +687,8 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 Text(when {
                     others.isEmpty() && s.calling != null -> "撥號中…".tr
                     others.isEmpty() -> "等對方加入…".tr
-                    else -> "%02d:%02d".format(sec / 60, sec % 60) + " · " + (others.firstOrNull()?.let { langName(it.lang) } ?: "")
+                    else -> "%02d:%02d".format(sec / 60, sec % 60) + " · " + (others.firstOrNull()?.let { langName(it.lang) } ?: "") +
+                        " · " + (if (s.direct) "直連".tr else "經主機".tr)
                 }, style = MaterialTheme.typography.labelMedium, color = if (others.isEmpty()) Brand.Warning else Brand.Success)
             }
             // 我說的語言：點了換（通話中也可以）

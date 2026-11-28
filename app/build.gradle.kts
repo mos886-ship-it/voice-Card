@@ -80,6 +80,8 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // 車機（Android Auto）：媒體瀏覽服務＋媒體工作階段（CarMediaService）
     implementation("androidx.media:media:1.7.0")
+    // 遠距對話點對點直連（WebRTC 資料通道；主機只做 STUN 跟信令）
+    implementation("io.github.webrtc-sdk:android:150.7871.04")
     testImplementation(libs.junit)
     // 单元测试用真正的 org.json（Android 的版本在 JVM 测试里是空壳）
     testImplementation("org.json:json:20240303")

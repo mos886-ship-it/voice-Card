@@ -232,5 +232,20 @@ class ContactsTest(unittest.TestCase):
         with self.assertRaises(talk.TalkError):
             self.r.get_avatar(bt, a["contact"]["id"])
 
+    def test_p2p_signaling_only_to_recipient(self):
+        a = self.r.create("dev1", "A", "en", p2p=True)
+        b = self.r.join(a["room"], a["code"], "B", "ja", p2p=True)
+        c = self.r.join(a["room"], a["code"], "C", "ko")
+        self.assertEqual([True, True, False], [m["p2p"] for m in c["members"]])
+        self.r.sig(a["room"], a["token"], b["member"], {"type": "offer", "sdp": "v=0"})
+        got_b = [m for m in self.r.poll(a["room"], b["token"], 0, 0)["msgs"] if "sig" in m]
+        got_c = [m for m in self.r.poll(a["room"], c["token"], 0, 0)["msgs"] if "sig" in m]
+        self.assertEqual(1, len(got_b)); self.assertEqual(a["member"], got_b[0]["from"])
+        self.assertEqual([], got_c)                              # 別人看不到
+        with self.assertRaises(talk.TalkError):
+            self.r.sig(a["room"], a["token"], "nobody", "x")
+        with self.assertRaises(talk.TalkError):
+            self.r.sig(a["room"], a["token"], b["member"], "x" * (talk.MAX_SIG + 1))
+
 if __name__ == "__main__":
     unittest.main()

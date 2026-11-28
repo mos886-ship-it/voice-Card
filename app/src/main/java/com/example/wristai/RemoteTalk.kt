@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -42,7 +43,7 @@ object RemoteTalk {
     private const val TAG = "RemoteTalk"
     private const val PRESENCE_MS = 20_000L
 
-    data class Member(val id: String, val name: String, val lang: String, val owner: Boolean, val contact: String?)
+    data class Member(val id: String, val name: String, val lang: String, val owner: Boolean, val contact: String?, val p2p: Boolean = false)
 
     /** 對話的一句：[mine] = 自己說的；[translated] = 翻成自己語言的（自己說的那句顯示對方看到的語言）。 */
     data class Line(val key: String, val from: String, val name: String, val original: String, val lang: String,
@@ -60,6 +61,8 @@ object RemoteTalk {
         val busy: Boolean = false,
         /** 打出去、等對方接（對方加入前顯示「撥號中」）。 */
         val calling: String? = null,
+        /** 跟對方點對點直連了（文字、原聲不經過主機）。 */
+        val direct: Boolean = false,
     )
 
     /** 來電 / 未接：[live] = 還可以接（2 分鐘內、房間還在）。 */
@@ -97,6 +100,9 @@ object RemoteTalk {
     private var lastEnd = 0L
     /** 這次對話的記錄（存檔用）。 */
     private var talk: TalkStore.Talk? = null
+    /** 點對點直連（[TalkP2P]）；主機的 STUN 連接埠（0 = 主機沒開 STUN）。 */
+    @Volatile private var p2p: TalkP2P? = null
+    private var stunPort = 0
 
     private fun update(f: (State) -> State) { _state.value = f(_state.value) }
     private fun keyOf(id: String, b: String) = "$id@$b"
@@ -163,6 +169,7 @@ object RemoteTalk {
     /** 進房：[b] 代表位址、[connected] 實際連上的位址。 */
     private fun enter(c: Context, b: String, l: String?, j: JSONObject, link: String?, calling: String? = null, connected: String = b) {
         canon = b; base = connected; lan = l; token = j.optString("token")
+        stunPort = j.optInt("stun_port"); p2p?.close(); p2p = null
         keepIdentity(c, b, j)
         val room = j.optString("room")
         talk = TalkStore.Talk(room + "_" + System.currentTimeMillis(), System.currentTimeMillis(), 0, emptyList(), emptyList())
@@ -180,7 +187,7 @@ object RemoteTalk {
         update { State(busy = true) }
         scope.launch {
             val url = com.example.wristai.ai.LocalHost.url(ctx).trimEnd('/')
-            val body = JSONObject().put("name", myName(ctx)).put("lang", mySource(ctx))
+            val body = JSONObject().put("name", myName(ctx)).put("lang", mySource(ctx)).put("p2p", true)
             TalkStore.identity(ctx, url)?.let { body.put("contact", it.token) }
             val res = withContext(Dispatchers.IO) {
                 runCatching { http("POST", "$url/v1/talk", body, auth = com.example.wristai.ai.LocalHost.token(ctx)) }
@@ -209,7 +216,7 @@ object RemoteTalk {
         scope.launch {
             var last: String? = null
             for (url in listOfNotNull(l, b).distinct()) {
-                val body = JSONObject().put("room", room).put("code", code).put("name", myName(ctx)).put("lang", mySource(ctx))
+                val body = JSONObject().put("room", room).put("code", code).put("name", myName(ctx)).put("lang", mySource(ctx)).put("p2p", true)
                 TalkStore.identity(ctx, b)?.let { body.put("contact", it.token) }
                 val res = withContext(Dispatchers.IO) { runCatching { http("POST", "$url/v1/talk/join", body) } }
                 val (status, j) = res.getOrElse { last = it.message; continue }
@@ -244,7 +251,7 @@ object RemoteTalk {
             var last: String? = null
             for (url in listOfNotNull(k.lan, k.base).distinct()) {
                 val res = withContext(Dispatchers.IO) {
-                    runCatching { http("POST", "$url/v1/talk/call", JSONObject().put("to", k.id).put("name", myName(ctx)).put("lang", mySource(ctx)), contactToken = id.token) }
+                    runCatching { http("POST", "$url/v1/talk/call", JSONObject().put("to", k.id).put("name", myName(ctx)).put("lang", mySource(ctx)).put("p2p", true), contactToken = id.token) }
                 }
                 val (code, j) = res.getOrElse { last = it.message; continue }
                 if (code != 200) { update { State(error = errorText(code, j)) }; return@launch }
@@ -261,9 +268,10 @@ object RemoteTalk {
         stopMic()
         TalkAudio.Player.stopAll()
         if (b != null && t != null && r != null) scope.launch(Dispatchers.IO) { runCatching { http("DELETE", "$b/v1/talk/$r", talkToken = t) } }
+        p2p?.close(); p2p = null
         base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear()
         talk = null
-        update { it.copy(connected = false, ended = true, calling = null) }
+        update { it.copy(connected = false, ended = true, calling = null, direct = false) }
     }
 
     fun reset() { if (_state.value.connected) leave(); _state.value = State() }
@@ -416,6 +424,12 @@ object RemoteTalk {
             var file: File? = null
             if (TalkAudio.Mic.running && tk != null) {
                 file = withContext(Dispatchers.IO) { TalkAudio.Mic.clip(c, start, end, File(TalkStore.dir(c, tk.id), "m$id.m4a")) }
+                // 直連：原聲片段跟這句一起直接送給對方
+                val direct = p2p
+                if (direct != null && direct.open && withContext(Dispatchers.IO) { direct.sendLine("m$id", text, lang, true, file?.readBytes()) }) {
+                    record(c, TalkStore.TalkLine(true, myName(c), text, lang, translated, file?.name, System.currentTimeMillis()))
+                    return@launch
+                }
                 if (file != null && b != null && t != null && r != null) {
                     aid = withContext(Dispatchers.IO) {
                         runCatching { http("POST", "$b/v1/talk/$r/audio", talkToken = t, raw = file.readBytes()) }.getOrNull()
@@ -429,6 +443,8 @@ object RemoteTalk {
     }
 
     private fun post(id: Long, text: String, lang: String, final: Boolean, audio: String?) {
+        // 直連打通了：直接送給對方，不經過主機
+        if (audio == null && p2p?.sendLine("m$id", text, lang, final) == true) return
         val b = base ?: return; val t = token ?: return; val r = _state.value.room ?: return
         scope.launch(Dispatchers.IO) {
             val body = JSONObject().put("line", "m$id").put("text", text).put("lang", lang).put("final", final)
@@ -460,7 +476,8 @@ object RemoteTalk {
     private suspend fun handle(c: Context, j: JSONObject) {
         val members = j.optJSONArray("members")?.let { a ->
             (0 until a.length()).map { a.getJSONObject(it) }.map { m ->
-                Member(m.optString("id"), m.optString("name"), m.optString("lang"), m.optBoolean("owner"), m.optString("contact").ifBlank { null })
+                Member(m.optString("id"), m.optString("name"), m.optString("lang"), m.optBoolean("owner"), m.optString("contact").ifBlank { null },
+                    m.optBoolean("p2p"))
             }
         } ?: _state.value.members
         val me = j.optString("me").ifBlank { _state.value.me }
@@ -473,34 +490,98 @@ object RemoteTalk {
                 TalkStore.upsertContact(c, TalkStore.Contact(m.contact!!, m.name, m.lang, host, lan, System.currentTimeMillis()))
             }
         }
+        // 點對點：我是開房 / 撥打的人，對方也會直連 → 我發起；對方離開了就關掉
+        val other = members.firstOrNull { it.id != me && it.p2p }
+        val cur = p2p
+        if (cur != null && members.none { it.id == cur.peer }) { cur.close(); p2p = null; update { it.copy(direct = false) } }
+        if (p2p == null && other != null && members.firstOrNull { it.id == me }?.owner == true) startP2P(c, other.id, offerer = true)
+
         val msgs = j.optJSONArray("msgs") ?: return
         for (i in 0 until msgs.length()) {
             val m = msgs.getJSONObject(i)
             val from = m.optString("from")
+            if (m.has("sig")) {
+                // 直連的信令（只會收到給自己的）
+                if (from != me) {
+                    val sig = runCatching { JSONObject(m.optString("sig")) }.getOrNull() ?: continue
+                    if (p2p == null && sig.optString("type") == "offer") startP2P(c, from, offerer = false)
+                    p2p?.takeIf { it.peer == from }?.onSignal(sig)
+                }
+                continue
+            }
             if (m.has("sys")) {
                 if (from != me) upsert(Line("sys${m.optInt("seq")}", from, m.optString("name"), "", "", null, false, true,
                     system = if (m.optString("sys") == "join") "{0} 加入了對話".trf(m.optString("name")) else "{0} 離開了對話".trf(m.optString("name"))))
                 continue
             }
             if (from == me) continue
-            val key = "$from:${m.optString("line")}"
-            val text = m.optString("text"); val lang = m.optString("lang"); val final = m.optBoolean("final")
-            upsert(Line(key, from, m.optString("name"), text, lang, _state.value.lines.firstOrNull { it.key == key }?.translated, false, final))
-            val tr = translate(c, text, lang)
-            upsert(Line(key, from, m.optString("name"), text, lang, tr, false, final))
-            if (!final) continue
-            // 說完的一句：下載原聲 → 先播原聲、再唸翻譯；存進記錄
-            var clip: File? = null
             val aid = m.optString("audio").ifBlank { null }
-            val tk = talk
-            if (aid != null && tk != null && b != null) {
-                val out = File(TalkStore.dir(c, tk.id), "r${m.optInt("seq")}.m4a")
-                if (withContext(Dispatchers.IO) { download("$b/v1/talk/${_state.value.room}/audio/$aid", token ?: "", out) }) clip = out
+            val seq = m.optInt("seq")
+            receiveLine(c, from, m.optString("name"), m.optString("line"), m.optString("text"), m.optString("lang"), m.optBoolean("final")) { tk ->
+                // 經主機：下載原聲
+                if (aid == null || b == null) null
+                else File(TalkStore.dir(c, tk.id), "r$seq.m4a").takeIf { out ->
+                    withContext(Dispatchers.IO) { download("$b/v1/talk/${_state.value.room}/audio/$aid", token ?: "", out) }
+                }
             }
-            TalkAudio.Player.enqueue(c, clip.takeIf { playOriginal(c) }, tr.takeIf { speakTranslation(c) && it != text }, myReading(c))
-            if (tr != null && Settings.captionToWatch(c)) WatchNotifier.sendCaption(c, tr, text)
-            record(c, TalkStore.TalkLine(false, m.optString("name"), text, lang, tr, clip?.name, System.currentTimeMillis()))
         }
+    }
+
+    /** 測試用（只有測試版的 intent 會叫）：送一句定稿，走跟說話一樣的路（直連優先，不行就經主機）。 */
+    fun debugSay(c: Context, text: String, clip: File?) {
+        val id = System.currentTimeMillis()
+        val lang = mySource(c)
+        showMine(id, text, lang, null, true)
+        val direct = p2p
+        scope.launch {
+            val ok = direct != null && direct.open && withContext(Dispatchers.IO) { direct.sendLine("m$id", text, lang, true, clip?.readBytes()) }
+            Log.d(TAG, "debugSay direct=$ok clip=${clip?.length()}")
+            if (!ok) post(id, text, lang, true, null)
+        }
+    }
+
+    /** 收到對方一句（經主機或直連都一樣）：翻成我的語言；說完的那句先播原聲、再唸翻譯，存進記錄。 */
+    private val lineMutex = kotlinx.coroutines.sync.Mutex()
+    private suspend fun receiveLine(c: Context, from: String, name0: String, line: String, text: String, lang: String, final: Boolean,
+                                    clipOf: suspend (TalkStore.Talk) -> File?) = lineMutex.withLock {
+        val name = name0.ifBlank { _state.value.members.firstOrNull { it.id == from }?.name.orEmpty() }
+        val key = "$from:$line"
+        // 同一句已經定稿（直連跟主機都收到）：不再處理
+        if (_state.value.lines.firstOrNull { it.key == key }?.final == true) return@withLock
+        upsert(Line(key, from, name, text, lang, _state.value.lines.firstOrNull { it.key == key }?.translated, false, final))
+        val tr = translate(c, text, lang)
+        upsert(Line(key, from, name, text, lang, tr, false, final))
+        if (!final) return@withLock
+        val tk = talk
+        val clip = if (tk != null) clipOf(tk) else null
+        TalkAudio.Player.enqueue(c, clip.takeIf { playOriginal(c) }, tr.takeIf { speakTranslation(c) && it != text }, myReading(c))
+        if (tr != null && Settings.captionToWatch(c)) WatchNotifier.sendCaption(c, tr, text)
+        record(c, TalkStore.TalkLine(false, name, text, lang, tr, clip?.name, System.currentTimeMillis()))
+    }
+
+    /** 開始點對點直連（[offerer] = 我發起）。信令經主機送給 [peer]。 */
+    private fun startP2P(c: Context, peer: String, offerer: Boolean) {
+        val b = base ?: return; val t = token ?: return; val r = _state.value.room ?: return
+        val stun = TalkP2P.stunUrl(canon ?: b, stunPort)
+        p2p = runCatching {
+            TalkP2P(c, peer, offerer, stun,
+                sendSig = { s ->
+                    scope.launch(Dispatchers.IO) {
+                        runCatching { http("POST", "$b/v1/talk/$r/sig", JSONObject().put("to", peer).put("data", s.toString()), talkToken = t) }
+                    }
+                },
+                onLine = { m, clip ->
+                    scope.launch {
+                        receiveLine(c, peer, "", m.optString("line"), m.optString("text"), m.optString("lang"), m.optBoolean("final")) { tk ->
+                            clip?.let { bytes ->
+                                withContext(Dispatchers.IO) { File(TalkStore.dir(c, tk.id), "d${System.nanoTime()}.m4a").apply { writeBytes(bytes) } }
+                            }
+                        }
+                    }
+                },
+                onState = { open -> scope.launch { update { it.copy(direct = open) } } },
+            )
+        }.onFailure { Log.w(TAG, "p2p unavailable", it) }.getOrNull()
     }
 
     /** 對方的語言 → 我的語言（同語言就不翻）。第一次用到某個語言組合時下載 ML Kit 模型。 */

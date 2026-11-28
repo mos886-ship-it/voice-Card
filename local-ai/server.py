@@ -856,7 +856,17 @@ import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 
 TALK = talk.Rooms(contacts_path=os.path.join(HERE, "talk_contacts.json"))   # 通話對象（只有名字、語言、雜湊）
-FEEDBACK_PATH = os.path.join(HERE, "feedback.jsonl")   # App 送來的翻譯錯誤回報（只存在這台主機）
+FEEDBACK_PATH = os.path.join(HERE, "feedback.jsonl")
+import stun  # noqa: E402  直連用的 STUN（UDP 3478）
+STUN_PORT = int(os.environ.get("DYLAN_STUN_PORT", "3478"))
+STUN_OK = False
+
+
+def start_stun():
+    """開 STUN（UDP）；連接埠被佔用就不開（直連照樣會試，只是沒有主機的 STUN）。"""
+    global STUN_OK
+    STUN_OK = stun.StunServer(port=STUN_PORT).start()
+    log(f"stun on udp :{STUN_PORT}" if STUN_OK else f"stun: udp {STUN_PORT} busy, direct calls use host candidates only")   # App 送來的翻譯錯誤回報（只存在這台主機）
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
 FAILS_LOCK = threading.Lock()
@@ -1023,7 +1033,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _talk(self, fn):
         try:
-            return self._json(200, fn())
+            res = fn()
+            if isinstance(res, dict) and "room" in res and STUN_OK:
+                res["stun_port"] = STUN_PORT   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
+            return self._json(200, res)
         except talk.TalkError as e:
             return self._json(e.code, {"error": str(e)})
         except (ValueError, TypeError):
@@ -1217,7 +1230,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: self._talk_link(self._talk_create()))
         if self.path == "/v1/talk/join":
             return self._talk(lambda: (lambda b: TALK.join(b.get("room"), b.get("code"), b.get("name"), b.get("lang"),
-                                                            contact=b.get("contact")))(self._body()))
+                                                            contact=b.get("contact"), p2p=bool(b.get("p2p"))))(self._body()))
         if self.path == "/v1/talk/avatar":
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n > talk.MAX_AVATAR:
@@ -1245,7 +1258,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/v1/talk/presence":
                 return self._talk(lambda: (lambda b: TALK.presence(ct, b.get("watch") or [], b.get("name"), b.get("lang")))(self._body()))
             if self.path == "/v1/talk/call":
-                return self._talk(lambda: (lambda b: TALK.call(ct, b.get("to"), b.get("name"), b.get("lang")))(self._body()))
+                return self._talk(lambda: (lambda b: TALK.call(ct, b.get("to"), b.get("name"), b.get("lang"), p2p=bool(b.get("p2p"))))(self._body()))
             return self._talk(lambda: (lambda b: TALK.dismiss(ct, b.get("room")))(self._body()))
         if self.path.startswith("/v1/talk/") and self.path.endswith("/audio"):
             n = int(self.headers.get("Content-Length", "0") or 0)
@@ -1254,6 +1267,9 @@ class Handler(BaseHTTPRequestHandler):
             data = self.rfile.read(n)
             return self._talk(lambda: TALK.put_audio(self._talk_room(), self.headers.get("X-Talk-Token", ""), data,
                                                      self.headers.get("Content-Type", "audio/mp4")))
+        if self.path.startswith("/v1/talk/") and self.path.endswith("/sig"):
+            return self._talk(lambda: (lambda b: TALK.sig(self._talk_room(), self.headers.get("X-Talk-Token", ""),
+                                                           b.get("to"), b.get("data")))(self._body()))
         if self.path.startswith("/v1/talk/") and self.path.endswith("/msg"):
             return self._talk(lambda: (lambda b: TALK.post(self._talk_room(), self.headers.get("X-Talk-Token", ""),
                                                             b.get("line"), b.get("text"), b.get("lang"), b.get("final"),
@@ -1343,7 +1359,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _talk_create(self):
         b = self._body()
-        return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"))
+        return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
 
     def do_DELETE(self):
         if self.path.startswith("/v1/talk/"):
@@ -1362,6 +1378,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
+    start_stun()
     srv = ThreadingHTTPServer(("0.0.0.0", CFG.get("port", PORT)), Handler)
     log(f"listening on :{CFG.get('port', PORT)}")
     srv.serve_forever()
