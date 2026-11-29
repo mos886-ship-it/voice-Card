@@ -22,7 +22,7 @@
 
 ## 最近完成
 - 新增 `交接/FEATURES.md`（App 功能總覽，Claude Android session，2026-11-30）：Codex 不知道有對講機功能 → 使用者要一份隨時更新的功能文件。AGENTS.md 加規則：功能有變就同一個 commit 更新它。
-- iOS 接上系統通話（CallKit；Claude，Mac，2026-11-30，照 Android 1.1.287 Telecom）：`TalkCallKit.swift`。撥出：開好房 → CXStartCallAction（撥號中）→ 對方加入 → 接通；來電：App 不在前面時報給系統（系統來電畫面），App 在前面用 App 自己的來電畫面；來電不響了 → 未接；系統／藍牙／車上的接聽、拒接（decline）、掛斷 → RemoteTalk；結束原因對應 remoteEnded／unanswered；一般電話打進來 → 保留（停收音、不播），通話畫面「通話保留中（一般電話）・點這裡繼續」，按那條或發話鍵恢復。App 關著時收不到來電要 PushKit（付費開發者計畫），沒做。模擬器沒有 CallKit（請求回錯誤 1）→ 通話照常；驗過撥出→接通→對方掛斷「對方已掛斷」不受影響。**系統通話畫面、保留、藍牙要真機驗。**
+- iOS 接上系統通話（CallKit；Claude，Mac，2026-11-30，照 Android 1.1.287 Telecom）：`TalkCallKit.swift`。撥出：開好房 → CXStartCallAction（撥號中）→ 對方加入 → 接通；來電：App 不在前面時報給系統（系統來電畫面），App 在前面用 App 自己的來電畫面；來電不響了 → 未接；系統／藍牙／車上的接聽、拒接（decline）、掛斷 → RemoteTalk；結束原因對應 remoteEnded／unanswered；一般電話打進來 → 保留（停收音、不播），通話畫面「通話保留中（一般電話）・點這裡繼續」，按那條或發話鍵恢復。App 關著時收不到來電要 PushKit（付費開發者計畫），沒做。模擬器沒有 CallKit（請求回錯誤 1）→ 通話照常；驗過撥出→接通→對方掛斷「對方已掛斷」不受影響。**系統通話畫面、保留、藍牙要真機驗。** 1.1.290 已裝 iPad、iPhone 13 Pro Max（使用者同意，2026-11-30）；Angelina 經 Wi-Fi 傳檔失敗兩次（CoreDevice 3002／IXRemote 7），還是 1.1.183。
 - Fold5 已裝 Android 1.1.287（Telecom 通話架構；使用者同意，2026-11-30）；已請 iOS session 做 CallKit。
 - Android（Claude Android session）：遠距對話改走系統的通話架構 Telecom（撥出、來電通知、接聽／拒接、一般電話插進來時保留＋繼續）。模擬器驗過；藍牙／車上按鍵、鎖定畫面要真機驗；iOS 對應 CallKit。還沒裝 Fold5。
 - Fold5 已裝 Android 1.1.285（使用者「更新兩邊的版本」，2026-11-30）；已請 iOS session 更新 iPhone／iPad。
