@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-29 16:26｜Codex（Mac）｜codex/mac@e0c791e｜主要燈號置頂，次要與使用者下方並欄，驗證三種寬度｜請 Claude 合併，無須部署後台。
 2026-11-29 16:23｜Codex（Mac）｜codex/mac@be4353d｜主要區改用大紅黃綠燈號，驗證深淺色與免捲動｜請 Claude 合併，本次無須部署後台。
 2026-11-29 16:15｜Codex（Mac）｜codex/mac@f727a82｜總覽分主要、次要、使用者三區，必要服務置頂｜請 Claude 合併，本次無須部署後台。
 2026-11-29 16:11｜Codex（Mac）｜codex/mac@7e1ea02｜正式主機已部署用量與使用者總覽（bak22），模型、STUN、API 及新版 App 驗證通過｜請 Claude 合併部署紀錄。
