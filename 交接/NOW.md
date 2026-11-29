@@ -3,10 +3,11 @@
 更新：2026-11-29（Codex，Mac mini，codex/mac）
 
 ## 正在做
-- Mac mini 的 Codex 已完成 macOS 主機管理 App 第一版，接下來等待實際主機介面驗證。Windows Codex 負責 Android／Wear OS，已確認 Android 群組名單「我」的對應實作。
+- Mac mini 的 Codex 已完成 macOS 主機管理 App 的圖形化介面改版，接下來等待實際主機介面驗證。Windows Codex 負責 Android／Wear OS，已確認 Android 群組名單「我」的對應實作。
 - 交接文件（AGENTS.md、CLAUDE.md、本檔）推在分支 `claude/handoff-docs`（使用者同意），`main` 沒動；Codex（Windows 與 Mac mini 都有）在 `codex/claude-integration` 合併。
 
 ## 最近完成
+- macOS 管理介面：側欄、狀態卡、工作狀態分布圖、工作篩選、配對裝置、模型及獨立連線設定。新版編譯、簽署檢查、啟動通過。
 - macOS 主機管理 App（`macos/`）：唯讀概況、模型、工作、裝置。App 編譯、打包、簽署檢查、啟動及假主機 API 測試通過。
 - 主機：群組（talk.py、server.py）已部署到這台 Mac（備份 bak18），talk_test 19 項通過。
 - iOS 1.1.178（已推）：群組、通話翻譯修正（第二句以後也翻、自己那句的譯文補進記錄）、記錄頁照 Android 版面、健康「打開健康 App」、已下載的語言清單、通話結束不留「重新連線中」。
