@@ -145,7 +145,7 @@ class SpeechTranscriber(private val context: Context, private val language: Stri
                                 error == SpeechRecognizer.ERROR_NO_MATCH ||
                                 error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> finish()
                             cont.isActive -> cont.resumeWithException(
-                                TranscriptionException("語音辨識錯誤 {0}（{1}）".trf(errorName(error), if (onDevice) "離線".tr else "線上".tr))
+                                TranscriptionException("語音辨識錯誤 {0}（{1}）".trf(errorName(error), if (onDevice) "本地".tr else "線上".tr))
                             )
                         }
                     }
@@ -191,7 +191,7 @@ class SpeechTranscriber(private val context: Context, private val language: Stri
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "BUSY"
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "PERMISSIONS"
         SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> "LANGUAGE_NOT_SUPPORTED"
-        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "LANGUAGE_UNAVAILABLE（請到系統設定下載離線語音包）".tr
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "LANGUAGE_UNAVAILABLE（請到系統設定下載本地語音包）".tr
         SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> "TOO_MANY_REQUESTS"
         SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "SERVER_DISCONNECTED"
         SpeechRecognizer.ERROR_CANNOT_CHECK_SUPPORT -> "CANNOT_CHECK_SUPPORT"

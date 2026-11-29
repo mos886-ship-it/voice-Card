@@ -143,6 +143,7 @@ final class RemoteTalk: ObservableObject {
         connected = true
         let now = Date()
         talk = TalkStore.Talk(id: "\(room ?? "talk")_\(Int(now.timeIntervalSince1970 * 1000))", startedAt: now, endedAt: now, partners: [], lines: [])
+        TalkEcho.clear()
         if let a = j["members"] as? [[String: Any]] { handle(["members": a]) }
         startLoops()
         startPresence()
@@ -285,6 +286,7 @@ final class RemoteTalk: ObservableObject {
         if target.isEmpty || TranslateLangs.same(source: mySource, target: target) { target = myReading.hasPrefix("en") ? "zh-Hant" : "en" }
         TalkClip.enabled = true
         lastEnd = TalkClip.samples
+        LiveCaptions.talkCall = true   // 通話模式：回音消除、播放時照樣聽（雙方可以同時說話）
         lc.start(sourceId: mySource, targetId: target)
     }
 
@@ -297,6 +299,7 @@ final class RemoteTalk: ObservableObject {
 
     private func stopMic() {
         if LiveCaptions.shared.running { LiveCaptions.shared.stop() }
+        LiveCaptions.talkCall = false
         TalkClip.enabled = false
     }
 
@@ -425,6 +428,13 @@ final class RemoteTalk: ObservableObject {
                 }
                 continue
             }
+            // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示（照 Android TalkEcho）
+            if TalkEcho.isEcho(l.original) {
+                sent[l.id] = (l.original, final)
+                if let me { lines.removeAll { $0.key == "\(me):m\(l.id)" } }
+                NSLog("[RemoteTalk] echo dropped: \(l.original)")
+                continue
+            }
             if l.partial, let at = sentAt[l.id], Date().timeIntervalSince(at) < 0.6 { continue }
             sentAt[l.id] = Date()
             sent[l.id] = (l.original, final)
@@ -468,7 +478,8 @@ final class RemoteTalk: ObservableObject {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard connected, !text.isEmpty, let me else { return }
         typedId += 1
-        let id = typedId, lang = mySource
+        // 打的字帶偵測到的語言（照 Android）；貼圖用設定的語言
+        let id = typedId, lang = Self.isSticker(text) ? mySource : TalkGroups.sendLang(text, mine: mySource)
         upsert(Line(key: "\(me):m\(id)", from: me, name: "", original: text, lang: lang, translated: nil, mine: true, final: true))
         post(id, text, lang, true, nil)
         record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: nil, audio: nil, at: Date()))
@@ -632,8 +643,9 @@ final class RemoteTalk: ObservableObject {
                     if (try? data.write(to: out)) != nil { clip = out }
                 }
             }
+            TalkEcho.remember(l.original); TalkEcho.remember(text)   // 要播出來的：回音比對用
             TalkPlayer.shared.enqueue(clip: Self.playOriginal ? clip : nil,
-                                      text: Self.speakTranslation && text != l.original ? text : nil, lang: reading)
+                                      text: Self.speakTranslation && text != l.original ? text : nil, lang: reading, live: true)
             record(.init(mine: false, name: l.name, text: l.original, lang: l.lang, translated: text, audio: clip?.lastPathComponent, at: Date()))
         }
     }
@@ -667,7 +679,7 @@ struct TalkTranslateHost: View {
         } else {
             Color.clear.onReceive(talk.$toTranslate) { q in
                 guard !q.isEmpty else { return }
-                for t in talk.takeTranslations() { talk.setTranslated(t.key, t.text) }
+                DispatchQueue.main.async { for t in talk.takeTranslations() { talk.setTranslated(t.key, t.text) } }
             }
         }
     }
@@ -683,8 +695,11 @@ struct TalkTranslateHost: View {
             Color.clear
                 .onReceive(talk.$toTranslate) { q in
                     guard !q.isEmpty else { return }
-                    waiting += talk.takeTranslations()
-                    if config == nil { pick() }
+                    // @Published 在值寫入「之前」就通知：等這一輪跑完再拿，不然要等下一句才翻
+                    DispatchQueue.main.async {
+                        waiting += talk.takeTranslations()
+                        if config == nil { pick() }
+                    }
                 }
                 // 一個 session 一直用（同一個來源語言），有新句子就翻；換語言才換 session。
                 // （以前每批翻完把 config 設回 nil 又馬上設同一個值，SwiftUI 看不出變化，第二句以後就不翻了）
@@ -823,8 +838,24 @@ private struct TalkHome: View {
     @ObservedObject private var profiles = TalkProfile.shared
     @State private var removing: TalkStore.Contact?
     @State private var note: String?
+    /// 「我的」（名字、頭貼、個人資料、語言、播放設定）：右上齒輪或好友頁最上面的自己打開，整頁、有返回
+    @State private var showMe = false
+    @State private var query = ""
+    @AppStorage("talk_groups_open") private var groupsOpen = true
+    @AppStorage("talk_friends_open") private var friendsOpen = true
 
     var body: some View {
+        if showMe {
+            VStack(spacing: 0) {
+                TopBar(title: "我的".tr, onBack: { showMe = false }) { EmptyView() }.pageColumn().padding(.top, 8)
+                ScrollView { TalkMeTab().pageColumn().padding(.vertical, 8) }
+            }
+        } else {
+            home
+        }
+    }
+
+    private var home: some View {
         VStack(spacing: 0) {
             header
             if talk.connected {
@@ -843,7 +874,13 @@ private struct TalkHome: View {
                 .buttonStyle(.plain)
                 .pageColumn().padding(.top, 8)
             }
-            SegmentTabs(selection: $tab, labels: ["好友".tr, groupStore.groupUnread > 0 ? "群組".tr + " ●" : "群組".tr, "最近".tr, "我的".tr]).pageColumn().padding(.vertical, 8)
+            // 像通訊軟體：好友｜聊天（一對一＋群組，未讀數）｜通話（未接、記錄）
+            let chatUnread = groupStore.totalUnread
+            let missed = talk.calls.filter { !$0.live }.count
+            SegmentTabs(selection: Binding(get: { min(tab, 2) }, set: { tab = $0 }),
+                        labels: ["好友".tr,
+                                 "聊天".tr + (chatUnread > 0 ? " · " + (chatUnread > 99 ? "99+" : "\(chatUnread)") : ""),
+                                 "通話".tr + (missed > 0 ? " · \(missed)" : "")]).pageColumn().padding(.vertical, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let e = talk.error ?? note {
@@ -853,10 +890,9 @@ private struct TalkHome: View {
                             .onTapGesture { talk.error = nil; note = nil }
                     }
                     if talk.ended { Text("對話已結束。".tr).font(.bodyMedium).foregroundStyle(Brand.textMuted) }
-                    switch tab {
-                    case 1: GroupListTab()
+                    switch min(tab, 2) {
+                    case 1: ChatsTab()
                     case 2: recent
-                    case 3: TalkMeTab()
                     default: friendsTab
                     }
                 }
@@ -905,15 +941,8 @@ private struct TalkHome: View {
                 Text("各說各的語言，即時翻譯".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
             }
             Spacer()
-            if let uid = friends.myUid, !uid.isEmpty {
-                ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)) {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text("我的 ID".tr).font(.labelSmall).foregroundStyle(Brand.textFaint)
-                        Text(uid).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(Brand.cyan)
-                    }
-                }
-                .accessibilityLabel("分享我的 ID".tr)
-            }
+            // 設定（我的）
+            IconCircle(systemImage: "gearshape.fill", label: "我的".tr) { showMe = true }
         }
         .pageColumn()
         .padding(.top, 8)
@@ -922,6 +951,31 @@ private struct TalkHome: View {
     // MARK: 好友
 
     @ViewBuilder private var friendsTab: some View {
+        // 最上面是自己（點了到「我的」）
+        Button { showMe = true } label: {
+            HStack(spacing: 14) {
+                TalkAvatar(name: RemoteTalk.myName, size: 56, me: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(RemoteTalk.myName).font(.titleMedium).foregroundStyle(Brand.text).lineLimit(1)
+                    let bio = profiles.mine.bio
+                    Text(!bio.isEmpty ? bio : (friends.myUid.map { "ID " + $0 } ?? "")).font(.bodySmall).foregroundStyle(Brand.textMuted).lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(Brand.textFaint)
+            }
+            .padding(.vertical, 6).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // 搜尋好友、群組（名字、暱稱、ID、群組名；好友＋群組超過 3 個才出現）
+        if store.contacts.count + groupStore.realGroups.count > 3 || !query.isEmpty {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Brand.textFaint)
+                TextField("搜尋好友、群組、ID".tr, text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
+                if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Brand.textFaint) }.buttonStyle(.plain) }
+            }
+            .padding(.horizontal, 14).frame(minHeight: 44)
+            .background(Capsule().fill(Brand.surface)).overlay(Capsule().stroke(Brand.outline, lineWidth: 1))
+        }
         ForEach(friends.requests) { r in
             GlassCard {
                 HStack(spacing: 10) {
@@ -938,8 +992,33 @@ private struct TalkHome: View {
                 .padding(.top, 8)
             }
         }
-        let online = store.contacts.filter { talk.isOnline($0) }
-        let others = store.contacts.filter { !talk.isOnline($0) }
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let shown = q.isEmpty ? store.contacts : store.contacts.filter { k in
+            [k.name, profiles.display(k), k.uid ?? ""].contains { $0.lowercased().contains(q) || $0.replacingOccurrences(of: "-", with: "").lowercased().contains(q.replacingOccurrences(of: "-", with: "")) }
+        }
+        let shownGroups = groupStore.realGroups.filter { q.isEmpty || $0.name.lowercased().contains(q) }
+        let online = shown.filter { talk.isOnline($0) }
+        let others = shown.filter { !talk.isOnline($0) }
+        // 群組（點了打開聊天室）
+        if !shownGroups.isEmpty {
+            foldLabel("群組 · {0}".trf(shownGroups.count), open: $groupsOpen)
+            if groupsOpen {
+                VStack(spacing: 0) {
+                    ForEach(shownGroups, id: \.key) { g in
+                        Button { GroupPage.shared.openKey = g.key } label: {
+                            HStack(spacing: 12) {
+                                GroupBadge(group: g, size: 46)
+                                Text(g.name + " (\(g.members.count))").font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.vertical, 4).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        if !shown.isEmpty { foldLabel("好友 · {0}".trf(shown.count), open: $friendsOpen) }
         if store.contacts.isEmpty {
             GlassCard {
                 Text("還沒有好友".tr).font(.titleSmall).foregroundStyle(Brand.text)
@@ -947,16 +1026,29 @@ private struct TalkHome: View {
                     .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
             }
         }
-        if !online.isEmpty {
+        if friendsOpen && !online.isEmpty {
             PlainLabel(text: "上線中 · {0}".trf(online.count))
             friendList(online)
         }
-        if !others.isEmpty {
-            PlainLabel(text: (online.isEmpty ? "好友 · {0}" : "其他好友 · {0}").trf(others.count))
+        if friendsOpen && !others.isEmpty {
+            if !online.isEmpty { PlainLabel(text: "其他好友 · {0}".trf(others.count)) }
             friendList(others)
         }
         Button { sheet = .invite } label: {
             Text("用邀請連結開一場對話 →".tr).font(.labelLarge).foregroundStyle(Brand.cyan).frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 可收合的小標題（群組 · n、好友 · n）。
+    private func foldLabel(_ text: String, open: Binding<Bool>) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.15)) { open.wrappedValue.toggle() } } label: {
+            HStack {
+                PlainLabel(text: text)
+                Spacer()
+                Image(systemName: open.wrappedValue ? "chevron.down" : "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Brand.textFaint)
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

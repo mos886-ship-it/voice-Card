@@ -97,7 +97,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
                 Divider(Modifier.padding(vertical = 10.dp))
                 PillarLink("飲食記錄".tr, "每日目標、健康同步".tr) { onOpenPillar(Tab.FOOD) }
                 Divider(Modifier.padding(vertical = 10.dp))
-                PillarLink("即時翻譯".tr, "預設語言、字幕大小、手錶字幕、離線翻譯模型".tr) { onOpenPillar(Tab.TRANSLATE) }
+                PillarLink("即時翻譯".tr, "預設語言、字幕大小、手錶字幕、本地翻譯模型".tr) { onOpenPillar(Tab.TRANSLATE) }
                 Divider(Modifier.padding(vertical = 10.dp))
                 PillarLink("車用".tr, "車上麥克風、報告朗讀、捷徑與例行程序".tr) { showCar = true }
             }

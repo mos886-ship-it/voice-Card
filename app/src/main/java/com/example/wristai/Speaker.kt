@@ -35,16 +35,16 @@ object Speaker {
     }
 
     /** 念一句（[lang] = ML Kit 代码，例如 en、ja；[rate] 没给就用翻译设定的速度）。手机没有那个语言的语音就不念，回 false。 */
-    fun speak(c: Context, text: String, lang: String, rate: Float? = null): Boolean {
+    fun speak(c: Context, text: String, lang: String, rate: Float? = null, usage: Int? = null): Boolean {
         ensure(c)
         val t = tts ?: return false
-        if (!ready) { pending += Triple(text, lang, rate); return true }
+        if (!ready) { pending += Triple(text, lang, rate); return true }   // （還沒準備好的先排著，用預設聲道）
         val locale = if (lang == "zh") Locale.TAIWAN else Locale.forLanguageTag(lang)
         if (t.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) return false
         t.language = locale
         // 翻译中媒体声音静音了（不要辨识的「叮」）：朗读改走闹钟声道才听得到
         t.setAudioAttributes(android.media.AudioAttributes.Builder()
-            .setUsage(if (QuietMode.active(c)) android.media.AudioAttributes.USAGE_ALARM else android.media.AudioAttributes.USAGE_MEDIA)
+            .setUsage(usage ?: if (QuietMode.active(c)) android.media.AudioAttributes.USAGE_ALARM else android.media.AudioAttributes.USAGE_MEDIA)
             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build())
         t.setSpeechRate(rate ?: Settings.speakRate(c))
         t.speak(text, TextToSpeech.QUEUE_ADD, null, "cap-${System.nanoTime()}")

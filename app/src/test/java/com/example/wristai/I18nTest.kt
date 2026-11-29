@@ -20,9 +20,11 @@ class I18nTest {
         val table = JSONObject(json)
         val pat = Regex("\"((?:[^\"\\\\\\n]|\\\\.)*)\"\\.trf?\\b")
         val missing = mutableListOf<String>()
-        for (root in listOf("src/main/java", "../wear/src/main/java")) {
+        // 共用程式庫 talkcore 用 text.t("…")
+        val core = Regex("\\btext\\.t\\(\"((?:[^\"\\\\\\n]|\\\\.)*)\"")
+        for ((root, p) in listOf("src/main/java" to pat, "../wear/src/main/java" to pat, "../talkcore/src/commonMain/kotlin" to core)) {
             File(root).walkTopDown().filter { it.extension == "kt" }.forEach { f ->
-                for (m in pat.findAll(f.readText())) {
+                for (m in p.findAll(f.readText())) {
                     val k = m.groupValues[1].replace("\\n", "\n").replace("\\\"", "\"").replace("\\$", "$")
                     val e = table.optJSONObject(k)
                     if (e == null || e.optString("en").isEmpty() || e.optString("ko").isEmpty()) missing += "${f.name}: $k"

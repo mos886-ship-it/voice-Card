@@ -850,3 +850,99 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 支援並行級別、每位次數、階段持續時間、句間停頓、暖機、請求逾時與失敗比例停止升壓。固定並行閉迴路，每兩秒測 health，輸出離線 HTML（含 P95 圖）、JSON、CSV。失敗與中止結束碼 1。報告省略憑證、URL、房號、文字與音檔內容，保存模型 ID、樣本字數與 SHA256 供比對。
 - 首版範圍：尚未測手機端辨識／翻譯、翻譯品質、好友來電通知、群組邀請、P2P SDP/ICE 或音訊延遲／抖動／遺失，無 CPU/GPU 採樣或混合模式。測試開房會依既有 API 建立聯絡人，建議用隔離主機。
 - 使用說明 `local-ai/LOAD_TEST.md`。驗證使用真實 `talk.Rooms` 加隔離 localhost HTTP，覆蓋並行串流、群組投遞、原聲完整性、503 脫敏、串流中斷、時限、暖機失敗、使用者中止與百分位計算。正式主機負載與 Mac 執行尚未驗證；未修改或部署主機 API。
+## 車機（Android Auto）上的遠距對話通話（2026-11-29，Claude Android）
+- 使用者問「車機上能用通話功能嗎」→ 做了。只有 Android（iOS 的 CarPlay 不在這次範圍）。
+- `CarMediaService` 多一個分頁「對話」（今天｜對話｜報告）：
+  - 通話中：「掛斷」、「開／關麥克風」。
+  - 來電：「接聽：○○」（群組通話副標題是「群組：名稱」）。
+  - 未接來電（一對一、對方是好友）：「未接：○○」，點了回撥。
+  - 好友（上線中在前，最多 20 位；還沒接受的不列）：點了撥打。
+- 播放器：來電時響鈴（`TalkRing`）＋標題「來電：○○」，按播放＝接聽、按暫停＝拒接（dismiss）。通話中標題「通話中：○○」，自訂按鈕「掛斷」「開／關麥克風」，按暫停＝掛斷。掛斷後標題回到「大D」。
+- 車機服務一開就 `RemoteTalk.startPresence`（App 沒開也收得到來電）。
+- Android 不讓 App 在背景開麥克風 → `TalkCarActivity`（透明跳板，跟 `RemoteRecordActivity` 同一招；鎖屏也能開）：撥打／接聽 → 等接上 → 開 `TalkCallService` → 自動開麥克風（開車不用按）→ 關掉。需要「顯示在其他應用程式上層」，沒有就發全螢幕通知，在手機點一下。
+- 新的 `TalkCallService`：遠距對話通話中的麥克風前景服務（通知「遠距對話通話中」＋「掛斷」）。通話畫面出現時也會開，所以在手機上通話時退到背景、關螢幕，麥克風也不會被系統靜音。通話結束自己關。
+- 測試用（debug 版）：`am start -n com.example.wristai/.MainActivity --es debug_car_play <id>`，id 可以是 `play`、`pause`、`action:talk_mic`、`action:talk_hangup`、`talk_call:<聯絡人 id>@<主機>`，前面加 `delay:` 會等 5 秒（先按 Home 測背景）；logcat「CarTest」印出各分頁內容。
+- 模擬器＋假主機驗過（App 在背景）：對話分頁清單；Ana 來電 → 播放器「來電：Ana」→ 播放接聽 → 通話中、麥克風自動開（AudioRecord active、silenced:false）→ 關／開麥克風 → 暫停掛斷（主機收到 DELETE、前景服務關、麥克風釋放）；從車機撥給 Ana → 接上、麥克風開 → 掛斷鈕。**還沒驗**：真的車機（Android Auto 要開發者模式「未知來源」）、車上喇叭／麥克風的回音、手機鎖著時的跳板。
+- 另修（iOS 回報「翻譯晚一則才出現」時順便查的）：Android 群組聊天好幾則同時翻好時，`_msgs` 讀改寫會互相蓋掉，有一則一直沒譯文 → 改成 `MutableStateFlow.update` 原子更新（輪詢合併時也保留已經翻好的譯文）。驗過：三則同時到，三則都有譯文。
+## 翻譯 → 設定：語言下載顯示（2026-11-29，Claude iOS，照 Android `TranslateHub.kt`）
+- `TranslateLangs.swift`：`AppleTranslateModels`（Apple 翻譯跟「我說的語言」互翻的狀態：installed／downloadable／busy；`download()` → `PrepareTranslationHost` 用 translationTask 呼叫 `prepareTranslation()`，同一組語言重下載用 `config.invalidate()`）、`DownloadedLangsCard`（= Android DownloadedLangsCard）、`OfflineModelsCard`（= Android OfflineModelsCard，少了刪除與只用 Wi-Fi：iOS 由系統管理）、`LangBadge`。
+- `Hub.swift` 的 `TranslateSettingsView`：最上面「已下載可用的語言」，朗讀下面「離線翻譯模型」。
+
+## 遠距對話：訊息帶語言簡碼（2026-11-29，Claude Android）
+- 使用者要求：傳的訊息加上語言種類的簡碼，讓對方知道，方便多方翻譯。
+- 主機（talk.py；talk_test 26 項）：群組／一對一的文字訊息收 `lang`（像 en、zh-TW、nan-TW，`LANG_RE`；不合格式或沒給就用對方設定的說話語言，跟以前一樣）。通話的句子本來就有 lang。**要在 Mac 上重新部署才會存傳送端給的 lang**（舊主機會忽略，不會壞）。
+- 傳送端決定語言（`TalkGroups.sendLang`）：ML Kit language-id 偵測打的字；跟我設定的說話語言一樣就送完整設定（zh-TW），不一樣送偵測到的（en、es…）。偵測不出來（太短）：看文字（韓文 ko、假名 ja、漢字 zh）；只有拉丁字母、而我說的是中日韓等非拉丁文字 → en；其他 → 我的設定。`ar-Latn` 這種羅馬拼音猜測不算（Hello Ana 曾被猜成 ar-Latn）。通話中打字（`RemoteTalk.sendTyped`）也用同一套；貼圖用設定的語言。
+- **2026-11-29 使用者改：簡碼不用顯示出來** → 畫面上的標籤拿掉了（訊息裡照樣帶 lang，接收端翻譯照樣用）；下面「顯示」這段只是當時的做法，現在不顯示。iOS 也不用做標籤，只要送出時帶 lang。
+- （已拿掉）顯示：簡碼 `TranslateLangs.code`（zh-TW → ZH、en-US → EN、nan-TW → NAN），小框標籤 `LangTag`。
+  - 群組／一對一聊天：時間旁邊「EN → ZH」（翻過）或「EN」（沒翻、自己的）。原文語言用接收端偵測到的（Msg.src，存在手機），沒有才用訊息的 lang。打開聊天室時，還沒標語言的舊訊息會偵測一次（自己的只標、不翻）。
+  - 通話泡泡：下面一樣有「ES → ZH」／「ZH」。
+- 翻譯：接收端還是先偵測、偵測不出來才用訊息的 lang。
+- iOS 要照做（同樣的送出 lang、標籤；NaturalLanguage 偵測太短時的規則照上面）。
+- **iOS 已做（2026-11-29）**：`TalkGroups.sendLang(_:mine:)`（NLLanguageRecognizer；太短看文字：韓 ko、假名 ja、漢字 zh；拉丁字母＋我說非拉丁文字 → en），`TalkGroups.send` 的 text、`RemoteTalk.sendTyped` 都帶；不顯示標籤。
+- 模擬器＋假主機驗過：Ana 送 en（EN → ZH）、es（ES → ZH）、沒帶 lang 的法文（偵測 FR → ZH）；我打 Good night everyone → 主機存 en、標 EN；Ok thanks（太短偵測不出來）→ en、EN。**還沒驗**：通話泡泡的標籤畫面、真機。
+
+## 遠距對話：雙方可以同時說話（2026-11-29，Claude Android）
+- 使用者回報：通話時（直連）無法接受同時語音傳入。原因（主機轉送也一樣，直連只是句子、原聲來得更快更密）：
+  1. 播對方的原聲＋翻譯時，`TalkAudio.Mic` 送**靜音**給辨識（防止把喇叭的聲音當成自己說的）→ 播放期間我說的話全部丟掉。
+  2. 每句先播原聲、再唸翻譯，一句 5～10 秒；對方一直說就一直在播 → 我一直說不進去。
+  3. 翻譯朗讀走媒體聲道（`USAGE_MEDIA`），手機的回音消除管不到。
+- 改法（Android）：
+  - `TalkAudio.Route`：通話開始切 `MODE_IN_COMMUNICATION`，沒戴耳機用喇叭、有耳機（有線／USB／藍牙／車上）走耳機；通話結束改回一般。Android 會在通話模式的 App 幾秒沒錄音也沒播放時自己改回一般 → 開麥克風、每次播放前再確認一次（`Route.apply`）。需要 `MODIFY_AUDIO_SETTINGS`（一般權限，已加進 manifest；沒有的話 setMode 會被系統拒絕）。
+  - `Mic`：明確打開 `AcousticEchoCanceler`、`NoiseSuppressor`。**有回音消除或戴耳機就不再送靜音**；兩個都沒有（例如模擬器）才退回舊做法。
+  - `Player`：原聲、翻譯朗讀都走 `USAGE_VOICE_COMMUNICATION`（`Speaker.speak` 多 `usage` 參數）；我在說話（麥克風 RMS > 1800，0.7 秒內）時原聲降到 30% 音量；排著的超過 2 句就只唸翻譯、不播原聲。
+  - 漏網的回音：`TalkEcho`（新檔，純 Kotlin，`TalkEchoTest` 3 項）：記住最近 20 秒播出來的對方原文、翻譯；我辨識出來的句子跟其中一句的字兩兩組合（bigram）重疊 ≥ 60%（用短的那句當分母，聽到一部分也算）就當回音，不送、不顯示。少於 4 個字不判斷（「好」「OK」不會被吃掉）。
+- iOS 要照做：通話時 AVAudioSession `.playAndRecord` + `.voiceChat` 模式（內建回音消除）、`.defaultToSpeaker`，播放時不要停辨識；同樣的回音文字比對規則。
+- **iOS 已做（2026-11-29）**：`LiveCaptions.talkCall`（RemoteTalk 開麥克風時設）→ `.voiceChat`＋`inputNode.setVoiceProcessingEnabled(true)`（iOS 17 起不壓低我們自己的播放）；有回音消除或耳機 → `talkDuplex`：播放中照樣送辨識、原聲片段不再剪成靜音；`TalkPlayer`：我在說話（RMS > 0.05，0.7 秒內）原聲 30%、通話中排 ≥ 2 句就只唸翻譯；`TalkEcho.swift` 同 Android。模擬器沒有回音消除 → 照舊。真機還沒驗。
+- 模擬器驗過：撥出 → 開麥克風 → 音訊模式 `MODE_IN_COMMUNICATION`、走喇叭、收音 VOICE_COMMUNICATION 沒被靜音；過 10 秒還是通話模式；掛斷 → 回 `MODE_NORMAL`、麥克風放掉。模擬器沒有回音消除（`echoCancel=false`），所以模擬器上還是舊的播放時送靜音。**還沒驗（一定要真機）**：兩支真手機同時說話、喇叭模式的回音大小、回音比對有沒有誤吃真話、藍牙耳機／車上。
+
+## 翻譯「說的語言」：「線上」標籤改成「未下載」（2026-11-29，Claude Android）
+- 使用者要求：語言清單的「線上」改為「未下載」，免得以為已經可以用。Android：`ui/TranslateLangPicker.kt` 的 `RecogBadge`（ONLINE → 「未下載」，灰色）；其他兩種不變（「離線」綠、「可下載離線」青）。新字串「未下載」（en、ko）。
+- iOS 要照做：`LiveTranslateView.swift` 語言列的「線上」（手機上／線上）改成「未下載」。
+- 模擬器上每種語言都能下載離線，看不到這個標籤；Fold5 上才有只有線上辨識的語言。
+- （同一天再改）使用者要求「離線」二字改為「本地」（英文 Local、韓文 로컬）：Android 所有「在手機上處理」意思的「離線」都改了（語言標籤「本地」、「可下載到本地」、本地翻譯模型、本地辨識、本地語音、AI 引擎「本地（Galaxy AI）」、辨識錯誤訊息等）；設定裡的統計改成「本地已裝 {0} 種、可下載 {1} 種、未下載 {2} 種」。**好友狀態的「離線」（不在線上）沒改**。新字串都有 en、ko；舊字串留著給 iOS。iOS 要照做。
+
+- macOS 管理 App 使用 `macos/Assets/AppIcon.png` 專用深藍綠與薄荷綠圖示，建置時產生 ICNS。已驗證 App 簽署及 DMG。
+- macOS 總覽分兩區且維持單視窗免捲動。系統狀態含 Mac 資源、launchd、模型啟動時間及設定。使用狀態含遠距對話與上線者、翻譯可觀測性、主機報告及飲食工作分布（沿用工作 API）、佇列與配對裝置。手機翻譯目前未回報主機用量，卡片顯示無資料。已驗證 930 × 660 pt 版面及 Swift 測試。此次改版只改桌面 App。
+- macOS 工具列「外觀」提供跟隨系統、淺色、深色。透過 AppStorage 記住偏好，使用 SwiftUI 色彩配置套用至視窗。已驗證三個選項映射、淺色與深色渲染及 DMG。
+- 主機 AI 計量：本機報告、飲食分析與 AI API 共用模型計量。SQLite 儲存模型回報、估算或未知計數，並將工作提交當下的使用者歸屬存入佇列。共用碼列在 shared，配對裝置可由管理者分配給同一個使用者。改派不改歷史。macOS 可依日期、功能與使用者查詢，並下鑽逐次模型呼叫。未涵蓋手機端翻譯與直連雲端。已驗 HTTP 權限與兩台裝置合計、改派歸屬、報告分段、串流估算、Swift 端串接與版面，DMG 已重包。正式部署須一起更新 usage.py 與 server.py。
+- 使用者總覽：管理者專用 `/v1/usage/users` 根據已驗證的配對裝置關聯整合姓名、最新活動、通話與文字聊天室數、配對裝置及指定時間的用量。跨裝置同一房間去重，未連結的訪客與共用碼分開。macOS 把使用者卡放在使用狀態主位置，顯示上線／離線／未連結和今日 token，點開可看個人與用量明細。已驗管理 HTTP 4 項、talk 25 項、Swift 8 項、用戶端解碼及最小視窗渲染。正式主機要同步更新 server.py、talk.py、usage.py。
+- 正式主機已部署 codex/mac@7e1ea02（bak22）。首次 bootstrap 失敗後已重新載入並驗證模型、STUN、AI 用量、使用者總覽、裝置歸屬與遠距對話端點。新版管理 App 已實際讀取正式使用者總覽。
+- macOS 三區總覽將後台執行、模型就緒及 STUN 放最上方的主要區。次要區顯示資源、模型設定、遠距活動和報告工作。使用者區包含上線、個人用量及配對裝置。正式主機資料與未連線版面均已渲染驗證。
+- macOS 主要區使用大燈號表示後台、模型與 STUN。綠色正常，紅色停止或故障，黃色載入或待確認。各燈附符號與文字。已驗證正式資料在 930 × 780 pt 視窗的兩種外觀。
+- macOS 下方左右欄以內容寬度配置，左為次要、右為使用者。右欄保留名單及裝置所需的空間，其餘給左欄。已驗證不同寬度與免捲動排版。
+- macOS 資源卡移至主要燈號下方。使用者與配對裝置各自使用連續清單，筆數多時在卡片內捲動。已驗證各 0、2、50 筆時，930 × 800 pt 最小視窗可呈現完整總覽。
+- macOS 主要區共用同一個三欄配置，上方為服務、下方為資源，兩排欄寬與間距一致。每排基於最高卡片對齊邊界。已驗證兩種視窗寬度及免捲動。
+- macOS 將重啟及錯誤紀錄收進燈號同列，時間資訊以單列呈現。使用者欄加寬，姓名與 token 用 16 pt、狀態保留文字和燈點，預設連續顯示三筆。已用測試名單驗證兩種外觀於 930 × 760 pt 可免捲動。
+- macOS 主要區的模型卡顯示現用 ASR／LLM。STUN 顯示直連用途、預設 UDP 3478 及主機運作狀態；本機啟動與外網可達性分開標示。Mac 資源卡標示開機至今。此變更只改 UI。
+- macOS 保留上方整寬主要區。下方左為次要（模型設定、遠距對話、報告直向排列），中為使用者，右為配對裝置。兩份名單維持連續捲動，在三種寬度和 50 筆測試資料下免整頁捲動。
+- macOS 遠距對話在主要區第三整排，依即時、統計、操作分配寬度。活動 API 無資料時，通話與文字聊天數顯示破折號。已驗證版面和 DMG。
+- macOS 總覽採共用字級，覆蓋主要服務、資源、遠距、使用者、裝置、報告與明細。已用版面渲染比較字級前後及連線狀態，並驗證 DMG。
+
+## macOS 管理 App 的軟體版本
+
+總覽次要欄顯示 iOS、iPadOS、Android、watchOS、Wear OS，以及本機 macOS 管理 App 的版本。行動端數字以各平台最近確認的發行或安裝紀錄為準；未有紀錄時顯示「未回報」。各平台確認新版本後更新 `macos/software-versions.json`，管理 App 重新打包後即顯示新紀錄。macOS 本機版本由打包腳本依共用版本前綴及 Git commit 數寫入 Info.plist。
+
+## 對話頁改成通訊軟體的架構（2026-11-29，Claude Android）
+- 使用者要求：對話的 UI、架構採 LINE-like（只學架構，不用 LINE 的商標、顏色）。
+- 分頁：「好友｜聊天｜通話」（原本 好友｜群組｜最近｜我的）。右上齒輪＝「我的」（名字、頭貼、個人資料、語言、播放設定），整頁、有返回。
+  - 好友（主頁）：最上面是自己（頭貼、名字、簡介或 ID，點了到「我的」）；搜尋（名字、暱稱、ID、群組名；好友＋群組超過 3 個才出現）；好友邀請；「群組 · n」（可收合，點了開聊天室）；「好友 · n」（可收合，上線中在前）；下面「＋ 加好友」。
+  - 聊天（`ChatsTab`，取代 GroupsTab）：一對一＋群組都在這裡，照最後一則的時間排；每列：頭貼（群組是色塊字首）、名字（群組後面「(人數)」）、最後一則（翻好的；群組前面加「名字：」；[貼圖]、[位置]、[群組通話]、系統訊息）、時間（今天 HH:mm／昨天／M/d／yyyy/M/d）、紅色未讀數。上面群組邀請卡，下面「＋ 建立群組」。分頁標題「聊天 · 未讀總數」。
+  - 通話（原「最近」）：未接來電、通話記錄（回播）。
+- 清單要有最後一則：`TalkGroups.loadAllLocal`（手機存的記錄全讀）、`TalkGroups.sync`（主機有新的、沒打開的聊天室用 `?after=N&wait=0` 拉下來，不算已讀；別人的字照樣翻）；聊天清單出現時、上線回報的序號變了時呼叫。
+- 聊天室訊息：別人的在左（頭貼 36dp＋名字（群組才有）＋泡泡，時間在泡泡右下）；自己的在右（時間在泡泡左下）；同一人 3 分鐘內連續的只在第一則顯示頭貼、名字；換日顯示日期分隔（今天／昨天／11/28（週五））。系統訊息文字抽成 `systemText`。
+- 修：清單已經先把新訊息拉下來時，打開聊天室不會算已讀 → 打開時、長輪詢每次回來都標已讀到最新。
+- iOS 要照做（同樣三個分頁、齒輪「我的」、聊天清單排序與預覽、訊息左右排版、日期分隔）。
+- **iOS 已做（2026-11-29）**：`RemoteTalk.swift` 的 `TalkHome`（分頁、齒輪 → `TalkMeTab` 整頁、好友頁自己／搜尋／可收合群組與好友）、`TalkGroups.swift` 的 `ChatsTab`、`GroupBadge`、`TalkGroups.sync/lastMsg/preview/systemText/listTime/memberName`，`GroupChatView.row`（左右排版、連續訊息、`dayDivider`）；打開與每次長輪詢都 markRead。
+- 模擬器＋假主機驗過：好友頁（自己、搜尋、群組 2、好友 3）、聊天清單（Ana 一對一 1 則未讀、群組 1 則未讀、預覽是翻好的中文、時間）、群組聊天室排版、通話分頁、齒輪到「我的」、打開後未讀數減少。
+
+## 共用程式 talkcore（Kotlin Multiplatform；2026-11-29，Claude Android）
+- 使用者選方案 2：Android、iOS 的邏輯不要重複寫。新增 Gradle 模組 `talkcore`（`org.jetbrains.kotlin.multiplatform` 2.2.10 ＋ AGP 的 `com.android.kotlin.multiplatform.library`；目標：android、jvm（只跑測試）、iosArm64、iosSimulatorArm64、iosX64 → XCFramework「TalkCore」，static）。依賴 kotlinx-serialization-json 1.9.0（api）、kotlinx-datetime 0.7.1。
+- 搬進去的（Android 已改用，舊的 Android 版本刪了）：
+  - `TalkModels.kt`：`TalkMember`、`TalkGroup`（`key` = base|id）、`TalkMsg`（`system`）、`TalkInvite`；`TalkProtocol`：group／groups／msg／msgs／invites／groupSeqs（解析主機回應）、saveMsgs／loadMsgs（手機上的聊天記錄，格式跟 Android 1.1.264 以前存的一樣，舊檔案讀得到）、merge（併新訊息、留住譯文與偵測語言）。
+  - `LangRules.kt`：cleanDetected（und、xx-Latn 不算）、scriptGuess、latinOnly、sendLang。平台只負責呼叫自己的偵測器（Android ML Kit、iOS NaturalLanguage），結果交給 sendLang。
+  - `TalkEcho.kt`：remember(text, now)、isEcho(text, now)、clear（20 秒、0.6、最少 4 字）。
+  - `ChatFormat.kt`：`ChatFormat(text: TalkText, nickname: (base, id) -> String?)`：memberName、title（一對一＝對方）、sender、whoName、systemText、preview、clock、listTime(at, now)、newDay、dayLabel(at, now, weekday)；companion：unread、sorted、firstInRun。介面文字用 `TalkText { key, args -> … }`（key 是中文，各平台查自己的翻譯表）。
+- 測試：`talkcore/src/commonTest`（11 項：回音、語言規則、解析與存檔（含 Android 舊存檔）、預覽、系統訊息、時間）。`tools/i18n_keys.py` 和 Android 的 I18nTest 也掃 talkcore 的 `text.t("…")`。
+- Android：`app` 依賴 `project(":talkcore")`；`TalkGroups.kt` 用 import 別名（Group = TalkGroup…），解析、存檔、合併、語言規則都改呼叫 talkcore；UI 用 `chatFormat`（TalkGroupsUi.kt）。HTTP、ML Kit、翻譯、畫面還在 Android。模擬器驗過：聊天清單（預覽、系統訊息、未讀、排序）、聊天室、日期分隔都跟之前一樣。
+- **iOS 要做（Mac 上）**：1) `./gradlew :talkcore:assembleTalkCoreXCFramework`（Mac 要有 JDK 17+；第一次會下載 Kotlin/Native）；2) 把 `talkcore/build/XCFrameworks/release/TalkCore.xcframework` 加進 Xcode（Dylan target，Embed: Do Not Embed，因為是 static）；最好加一個 Run Script build phase 先跑 Gradle 再編譯，免得框架過期；3) 刪掉 Swift 的重複實作，改用 TalkCore：TalkEcho.swift、TalkGroups.sendLang 的規則、群組／訊息的 JSON 解析與存檔、聊天清單的預覽／系統訊息／時間／日期分隔／未讀／排序。Swift 端類別名稱是 `TalkCoreTalkGroup` 之類（或用 `TalkCore.` 前綴）；`TalkText` 是 Kotlin fun interface，Swift 要實作 `t(key:args:)`（KotlinArray<NSString>）。
+- 下一步（之後）：把 HTTP（Ktor）和狀態（群組清單、訊息、未讀的 Flow）也搬進 talkcore，兩邊就只剩畫面。

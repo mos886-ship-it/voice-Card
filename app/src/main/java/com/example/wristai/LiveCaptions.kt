@@ -165,7 +165,7 @@ object LiveCaptions {
         startRecognizer(c)
     }
 
-    private fun onlineNote(tag: String) = "手機的離線語音沒有{0}，這次改用線上辨識（聲音會傳到 Google 辨識）".trf(TranslateLangs.shortName(tag))
+    private fun onlineNote(tag: String) = "手機的本地語音沒有{0}，這次改用線上辨識（聲音會傳到 Google 辨識）".trf(TranslateLangs.shortName(tag))
 
     /** 对调说的与翻成的（对话：换对方说）。正在翻译就用新的方向重新开始。 */
     fun swap(context: Context) {
@@ -291,7 +291,7 @@ object LiveCaptions {
         runCatching { recognizer?.destroy() }
         val list = engines(c)
         if (list.isEmpty()) {
-            update { it.copy(error = if (!Settings.allowOnlineRecognition(c)) "{0}沒有離線語音辨識，而且線上辨識已關閉（翻譯 → 設定）".trf(TranslateLangs.name(source))
+            update { it.copy(error = if (!Settings.allowOnlineRecognition(c)) "{0}沒有本地語音辨識，而且線上辨識已關閉（翻譯 → 設定）".trf(TranslateLangs.name(source))
                 else "這支手機沒有可用的語音辨識服務（請安裝 / 啟用 Google 語音服務）".tr) }
             stop(); return
         }

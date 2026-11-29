@@ -8,7 +8,7 @@ swift build --package-path "$project" --scratch-path "$output/swift"
 binary_dir="$(swift build --package-path "$project" --scratch-path "$output/swift" --show-bin-path)"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-icon_source="$project/../ios/Shared/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+icon_source="$project/Assets/AppIcon.png"
 iconset="$output/DylanHostAdmin.iconset"
 mkdir -p "$iconset"
 for points in 16 32 128 256 512; do
@@ -40,5 +40,10 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+install -m 644 "$project/software-versions.json" "$app/Contents/Resources/software-versions.json"
+base="$(sed -n 's/^dylanVersion=//p' "$project/../gradle.properties")"
+build="$(git -C "$project" rev-list --count HEAD)"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $base.$build" "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build" "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
 printf '%s\n' "$app"

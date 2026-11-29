@@ -1,5 +1,8 @@
 package com.example.wristai
 
+import com.example.voiceai.talkcore.TalkEcho
+import com.example.voiceai.talkcore.TalkGroup
+
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -178,6 +181,8 @@ object RemoteTalk {
         val room = j.optString("room")
         talk = TalkStore.Talk(room + "_" + System.currentTimeMillis(), System.currentTimeMillis(), 0, emptyList(), emptyList())
         update { State(room = room, link = link, me = j.optString("member"), connected = true, calling = calling) }
+        TalkEcho.clear()
+        TalkAudio.Route.begin(c)   // 通話音訊模式（回音消除）、喇叭或耳機
         startLoops(c)
     }
 
@@ -240,7 +245,7 @@ object RemoteTalk {
     }
 
     /** 群組通話：主機開好房、其他人都在響（[TalkGroups.startCall]）；我直接進房等人加入。 */
-    fun callGroup(c: Context, g: TalkGroups.Group) {
+    fun callGroup(c: Context, g: TalkGroup) {
         val ctx = c.applicationContext
         update { State(busy = true) }
         scope.launch {
@@ -251,7 +256,7 @@ object RemoteTalk {
     }
 
     /** 加入群組聊天室裡的通話（3 小時內；一般的加入）。 */
-    fun joinGroupCall(c: Context, g: TalkGroups.Group, room: String, code: String) {
+    fun joinGroupCall(c: Context, g: TalkGroup, room: String, code: String) {
         joinRoom(c, g.base, TalkStore.contacts.value.firstOrNull { it.base == g.base }?.lan, room, code)
     }
 
@@ -296,6 +301,7 @@ object RemoteTalk {
     /** 通話結束（自己掛、對方掛、房間不在了）：停麥克風、關直連、清掉「重新連線中」之類的錯誤。 */
     private fun endCall() {
         stopMic()
+        TalkAudio.Route.end()
         p2p?.close(); p2p = null
         update { it.copy(connected = false, ended = true, calling = null, direct = false, error = null) }
     }
@@ -434,6 +440,8 @@ object RemoteTalk {
                     }
                     val prev = sent[l.id]
                     if (prev != null && prev.first == l.original && prev.second == !l.partial) continue
+                    // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示
+                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis())) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
                     val now = System.currentTimeMillis()
                     if (l.partial && now - (sentAt[l.id] ?: 0L) < 600) continue
                     sentAt[l.id] = now
@@ -567,10 +575,13 @@ object RemoteTalk {
         val text = raw.trim()
         if (text.isEmpty() || !_state.value.connected) return
         val id = System.currentTimeMillis()
-        val lang = mySource(c)
-        showMine(id, text, lang, null, true)
-        post(id, text, lang, true, null)
-        record(c, TalkStore.TalkLine(true, myName(c), text, lang, null, null, System.currentTimeMillis()))
+        scope.launch {
+            // 打的字是什麼語言就標什麼（對方看到簡碼、照這個翻）；貼圖用設定的語言
+            val lang = if (isSticker(text)) mySource(c) else TalkGroups.sendLang(c, text)
+            showMine(id, text, lang, null, true)
+            post(id, text, lang, true, null)
+            record(c, TalkStore.TalkLine(true, myName(c), text, lang, null, null, System.currentTimeMillis()))
+        }
     }
 
     /** 只有 emoji（貼圖）的一句：畫面放大顯示。 */
@@ -606,6 +617,7 @@ object RemoteTalk {
         val tr = translate(c, text, lang)
         upsert(Line(key, from, name, text, lang, tr, false, final))
         if (!final) return@withLock
+        System.currentTimeMillis().let { now -> TalkEcho.remember(text, now); TalkEcho.remember(tr, now) }   // 要播出來的：回音比對用
         val tk = talk
         val clip = if (tk != null) clipOf(tk) else null
         TalkAudio.Player.enqueue(c, clip.takeIf { playOriginal(c) }, tr.takeIf { speakTranslation(c) && it != text }, myReading(c))

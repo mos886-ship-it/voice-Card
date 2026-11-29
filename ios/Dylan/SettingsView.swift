@@ -678,7 +678,7 @@ private struct AiModeCard: View {
         GlassCard {
             Picker("AI 模式".tr, selection: Binding(get: { mode }, set: { set($0) })) {
                 Text("雲端".tr).tag("cloud")
-                Text("離線".tr).tag("offline")
+                Text("本地".tr).tag("offline")
                 Text("私有主機".tr).tag("host")
             }
             .pickerStyle(.segmented)

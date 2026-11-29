@@ -1,0 +1,122 @@
+package com.example.voiceai.talkcore
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** 群組／一對一聊天室的成員（主機的 _brief）。 */
+data class TalkMember(val id: String, val name: String, val lang: String, val uid: String, val av: Long)
+
+/** 聊天室（群組或一對一；[base] = 哪台主機）。 */
+data class TalkGroup(
+    val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<TalkMember>,
+    val dm: Boolean = false, val invited: List<TalkMember> = emptyList(),
+) {
+    val key get() = "$base|$id"
+}
+
+/** 一則訊息（文字、貼圖、位置、通話，或系統事件）。[at] = 毫秒。 */
+data class TalkMsg(
+    val seq: Int, val from: String, val name: String, val lang: String, val kind: String, val at: Long,
+    val text: String? = null, val sticker: String? = null,
+    val lat: Double? = null, val lon: Double? = null, val acc: Int? = null, val place: String? = null,
+    val room: String? = null, val code: String? = null, val who: String? = null, val whoName: String? = null,
+    /** 翻成我的語言（別人的文字；存在手機上）。 */
+    val translated: String? = null,
+    /** 翻譯時偵測到的原文語言（存在手機上）。 */
+    val src: String? = null,
+) {
+    /** 建立、邀請、加入…這種系統事件（不是有人傳的東西）。 */
+    val system get() = kind !in setOf("text", "sticker", "location", "call")
+}
+
+/** 別人邀請我加入的群組（上線回報的 group_invites）。 */
+data class TalkInvite(val base: String, val id: String, val name: String, val from: String, val fromName: String, val av: Long, val members: List<String>)
+
+/** 主機回應、手機存檔的 JSON ↔ 資料（兩個平台用同一份格式）。 */
+object TalkProtocol {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private fun JsonObject.s(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull?.ifBlank { null }
+    private fun JsonObject.str(k: String) = s(k).orEmpty()
+    private fun JsonObject.int(k: String) = (this[k] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() ?: 0
+    private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() } ?: 0L
+    private fun JsonObject.dbl(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull
+    private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
+    private fun JsonObject.arr(k: String): JsonArray = (this[k] as? JsonArray) ?: JsonArray(emptyList())
+
+    fun obj(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
+
+    fun member(o: JsonObject) = TalkMember(o.str("id"), o.str("name"), o.str("lang"), o.str("uid"), o.long("av"))
+
+    /** 主機的群組 JSON（/v1/talk/groups 的一項、/accept、/dm、長輪詢的回應）。 */
+    fun group(base: String, o: JsonObject) = TalkGroup(base, o.str("id"), o.str("name"), o.str("owner"), o.int("seq"),
+        o.arr("members").map { member(it.jsonObject) }, o.bool("dm"), o.arr("invited").map { member(it.jsonObject) })
+
+    fun group(base: String, text: String) = group(base, obj(text))
+
+    /** /v1/talk/groups 的回應 → 清單。 */
+    fun groups(base: String, text: String) = obj(text).arr("groups").map { group(base, it.jsonObject) }
+
+    /** 一則訊息（主機的格式；手機存檔多 tr、src）。主機的 at 是秒。 */
+    fun msg(o: JsonObject) = TalkMsg(
+        o.int("seq"), o.str("from"), o.str("name"), o.str("lang"), o.str("kind"), ((o.dbl("at") ?: 0.0) * 1000).toLong(),
+        o.s("text"), o.s("sticker"), o.dbl("lat"), o.dbl("lon"), o.dbl("acc")?.toInt(), o.s("place"),
+        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr"), o.s("src"))
+
+    /** 長輪詢回應裡的 msgs。 */
+    fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
+
+    fun msgs(o: JsonObject) = o.arr("msgs").map { msg(it.jsonObject) }
+
+    /** 上線回報的 group_invites（舊主機沒有這欄 → null，呼叫的人就不動）。 */
+    fun invites(base: String, presence: JsonObject): List<TalkInvite>? = (presence["group_invites"] as? JsonArray)?.map {
+        val o = it.jsonObject
+        TalkInvite(base, o.str("id"), o.str("name"), o.str("from"), o.str("from_name"), o.long("av"),
+            o.arr("members").mapNotNull { m -> (m as? JsonPrimitive)?.contentOrNull })
+    }
+
+    /** 上線回報的 groups：{gid: {seq}} → {gid: seq}（沒有這欄 → null）。 */
+    fun groupSeqs(presence: JsonObject): Map<String, Int>? = (presence["groups"] as? JsonObject)?.mapValues { (_, v) ->
+        (v as? JsonObject)?.int("seq") ?: 0
+    }
+
+    // ---------- 手機存檔（聊天記錄） ----------
+    private fun msgJson(m: TalkMsg): JsonObject = buildJsonObject {
+        put("seq", m.seq); put("from", m.from); put("name", m.name); put("lang", m.lang); put("kind", m.kind); put("at", m.at / 1000.0)
+        m.text?.let { put("text", it) }; m.sticker?.let { put("sticker", it) }
+        m.lat?.let { put("lat", it) }; m.lon?.let { put("lon", it) }; m.acc?.let { put("acc", it) }; m.place?.let { put("place", it) }
+        m.room?.let { put("room", it) }; m.code?.let { put("code", it) }; m.who?.let { put("who", it) }; m.whoName?.let { put("who_name", it) }
+        m.translated?.let { put("tr", it) }; m.src?.let { put("src", it) }
+    }
+
+    /** 存到手機的聊天記錄（JSON 陣列）。 */
+    fun saveMsgs(list: List<TalkMsg>): String = buildJsonArray { list.forEach { add(msgJson(it)) } }.toString()
+
+    /** 讀手機存的聊天記錄；壞掉的檔案 → 空清單。 */
+    fun loadMsgs(text: String): List<TalkMsg> = runCatching {
+        json.parseToJsonElement(text).jsonArray.map { msg(it.jsonObject) }
+    }.getOrDefault(emptyList())
+
+    /** 把新拿到的訊息併進原本的（照 seq；舊的已經翻好的譯文、偵測到的語言留著），留最後 [keep] 則。 */
+    fun merge(old: List<TalkMsg>, got: List<TalkMsg>, keep: Int = 2000): List<TalkMsg> {
+        val byseq = old.associateBy { it.seq }
+        return (old + got.map { m -> byseq[m.seq]?.let { o -> m.copy(translated = o.translated ?: m.translated, src = o.src ?: m.src) } ?: m })
+            .associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(keep)
+    }
+
+    @Suppress("unused") private fun JsonElement?.asObj() = this as? JsonObject
+}

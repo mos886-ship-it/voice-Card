@@ -7,6 +7,8 @@ import re
 import sys
 
 PAT = re.compile(r'"((?:[^"\\\n]|\\.)*)"\.trf?\b')
+# 共用程式庫 talkcore 用 text.t("…") 拿介面文字
+PAT_CORE = re.compile(r'\btext\.t\("((?:[^"\\\n]|\\.)*)"')
 ESC = {'n': '\n', 't': '\t', '"': '"', "'": "'", '$': '$', '\\': '\\'}
 
 
@@ -16,12 +18,12 @@ def unescape(t):
 
 def main():
     keys = []
-    for root in ['app/src/main/java', 'wear/src/main/java']:
+    for root, pat in [('app/src/main/java', PAT), ('wear/src/main/java', PAT), ('talkcore/src/commonMain/kotlin', PAT_CORE)]:
         for dp, _, fs in os.walk(root):
             for f in sorted(fs):
                 if not f.endswith('.kt'):
                     continue
-                for m in PAT.finditer(open(os.path.join(dp, f), encoding='utf-8').read()):
+                for m in pat.finditer(open(os.path.join(dp, f), encoding='utf-8').read()):
                     raw = m.group(1)
                     if '${' in raw or re.search(r'(?<!\\)\$[A-Za-z_]', raw):
                         print('TEMPLATE LEFT:', f, raw, file=sys.stderr)

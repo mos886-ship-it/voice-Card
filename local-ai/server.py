@@ -506,19 +506,7 @@ def tw(text):
 
 def chat(system, user, max_tokens=2500):
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-    kind, obj = CUR["llm_obj"]
-    if kind == "gguf":
-        r = obj.create_chat_completion(messages=messages, temperature=0.2, max_tokens=max_tokens)
-        out = r["choices"][0]["message"]["content"] or ""
-    else:
-        from mlx_lm import generate
-        from mlx_lm.sample_utils import make_sampler
-        model, tok = obj
-        try:   # Qwen3：關掉「思考」模式，直接輸出
-            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, enable_thinking=False, tokenize=False)
-        except TypeError:
-            prompt = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
-        out = generate(model, tok, prompt=prompt, max_tokens=max_tokens, sampler=make_sampler(temp=0.2))
+    out, _, _, _ = metered_generate(messages, max_tokens, 0.2, False)
     out = re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
     # 有的模型寫成「TITLE : …」「**TITLE:** …」，統一成 App 認得的「TITLE: …」
     out = re.sub(r"(?m)^[*#\s]*(TITLE|SUMMARY|NUTRITION)[*\s]*[:：][*\s]*", r"\1: ", out)
@@ -548,28 +536,44 @@ def oa_messages(raw):
     return out
 
 
-def oa_generate(messages, max_tokens, temperature, think, on_text=None):
+def oa_generate(messages, max_tokens, temperature, think, on_text=None, on_usage=lambda *_: None):
     """用目前載入的報告模型回答。on_text(片段) 有給就邊產生邊回呼（串流）。回傳 (全文, prompt tokens, 產生 tokens, finish)。"""
     kind, obj = CUR["llm_obj"]
     parts, n_prompt, n_gen, finish = [], 0, 0, "stop"
     if kind == "gguf":
+        if on_text is None:
+            result = obj.create_chat_completion(messages=messages, temperature=temperature, max_tokens=max_tokens)
+            choice = result["choices"][0]
+            counts = result.get("usage") or {}
+            n_prompt, n_gen = counts.get("prompt_tokens"), counts.get("completion_tokens")
+            if isinstance(n_prompt, int) and isinstance(n_gen, int):
+                on_usage(n_prompt, n_gen, "reported")
+            text = choice["message"].get("content") or ""
+            return text, n_prompt or 0, n_gen or 0, choice.get("finish_reason") or "stop"
+
+        def estimate():
+            try:
+                output = len(obj.tokenize("".join(parts).encode("utf-8"), add_bos=False))
+                prompt = len(obj.tokenize("".join(m["content"] for m in messages).encode("utf-8")))
+                on_usage(prompt, output, "estimated")
+                return prompt, output
+            except Exception:  # noqa: BLE001
+                return 0, 0
+
         stream = obj.create_chat_completion(messages=messages, temperature=temperature, max_tokens=max_tokens, stream=True)
-        for ch in stream:
-            choice = ch["choices"][0]
-            piece = choice.get("delta", {}).get("content") or ""
-            if piece:
-                parts.append(piece)
-                if on_text:
-                    on_text(piece)
-            if choice.get("finish_reason"):
-                finish = choice["finish_reason"]
-        text = "".join(parts)
         try:
-            n_gen = len(obj.tokenize(text.encode("utf-8"), add_bos=False))
-            n_prompt = len(obj.tokenize("".join(m["content"] for m in messages).encode("utf-8")))
-        except Exception:  # noqa: BLE001
-            pass
-        return text, n_prompt, n_gen, finish
+            for chunk in stream:
+                choice = chunk["choices"][0]
+                piece = choice.get("delta", {}).get("content") or ""
+                if piece:
+                    parts.append(piece)
+                    on_text(piece)
+                if choice.get("finish_reason"):
+                    finish = choice["finish_reason"]
+        finally:
+            if parts:
+                n_prompt, n_gen = estimate()
+        return "".join(parts), n_prompt, n_gen, finish
     from mlx_lm import stream_generate
     from mlx_lm.sample_utils import make_sampler
     model, tok = obj
@@ -578,17 +582,41 @@ def oa_generate(messages, max_tokens, temperature, think, on_text=None):
     except TypeError:
         prompt = tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
     for r in stream_generate(model, tok, prompt=prompt, max_tokens=max_tokens, sampler=make_sampler(temp=temperature)):
+        n_prompt, n_gen = r.prompt_tokens, r.generation_tokens
+        on_usage(n_prompt, n_gen, "reported")
         if r.text:
             parts.append(r.text)
             if on_text:
                 on_text(r.text)
-        n_prompt, n_gen = r.prompt_tokens, r.generation_tokens
         if r.finish_reason:
             finish = "length" if r.finish_reason == "length" else "stop"
     text = "".join(parts)
     if not think:
         text = re.sub(r"<think>.*?</think>\s*", "", text, flags=re.S)
     return text, n_prompt, n_gen, finish
+
+
+def metered_generate(messages, max_tokens, temperature, think, on_text=None, context=None):
+    counts = (None, None, "unknown")
+    status = "failed"
+    model = llm_tag()
+
+    def capture(prompt, output, quality):
+        nonlocal counts
+        counts = (prompt, output, quality)
+
+    try:
+        result = oa_generate(messages, max_tokens, temperature, think, on_text, capture)
+        status = "ok"
+        return result
+    except (BrokenPipeError, ConnectionResetError):
+        status = "interrupted"
+        raise
+    finally:
+        try:
+            USAGE.record(context or USAGE_CURRENT.get(), model, counts, status)
+        except sqlite3.Error:
+            log("usage: could not record model usage")
 
 
 def chunks(text, size):
@@ -812,7 +840,7 @@ def status(dev=None):
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "langs": sorted(LANG_ASR), **q}
+            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
 
 
 sys.path.insert(0, HERE)
@@ -821,6 +849,18 @@ from pairing import Pairing  # noqa: E402
 PAIR = Pairing(CFG, save_config, log)
 
 from jobs import Jobs, QueueFull  # noqa: E402
+from usage import CURRENT as USAGE_CURRENT, Usage  # noqa: E402
+
+USAGE = Usage(os.path.join(HERE, "usage.sqlite3"))
+
+
+def usage_subject(device):
+    try:
+        return USAGE.subject(device)
+    except sqlite3.Error:
+        log("usage: could not read device attribution")
+        return "shared" if device == "main" else "device:" + device
+
 
 
 def run_job(j, path):
@@ -828,6 +868,9 @@ def run_job(j, path):
     asr = j.get("asr")
     if asr and asr not in ASR_OPTIONS:
         asr = None
+    device = j["dev"]
+    subject = j.get("usage_subject", "shared" if device == "main" else "device:" + device)
+    scope = USAGE_CURRENT.set((j["id"], "nutrition" if j["kind"] == "food" else "report", device, subject))
     busy(1)
     try:
         with GPU:
@@ -846,6 +889,7 @@ def run_job(j, path):
         log(f"  failed: {e}")
         raise RuntimeError(f"大D的主機處理失敗：{e}") from e
     finally:
+        USAGE_CURRENT.reset(scope)
         busy(-1)
 
 
@@ -864,6 +908,7 @@ def lan_url():
 MAX_FAILS = 10
 BLOCK_SECONDS = 3600
 import shutil  # noqa: E402
+import sqlite3  # noqa: E402
 from urllib.parse import urlparse  # noqa: E402
 import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
@@ -1013,7 +1058,9 @@ class Handler(BaseHTTPRequestHandler):
                         raise ConnectionError("上傳中斷")
                     f.write(buf)
                     left -= len(buf)
-        return JOBS.submit(self._dev() or "main", params, write)
+        device = self._dev() or "main"
+        params["usage_subject"] = usage_subject(device)
+        return JOBS.submit(device, params, write)
 
     def _jobs_post(self):
         params, err = self._upload()
@@ -1099,7 +1146,39 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         return self._talk(fn)
 
+    def _usage(self, path, query):
+        if not self._authorized() or not self._admin_only():
+            return
+        if not USAGE.available:
+            return self._json(503, {"error": "用量資料庫不可用"})
+        try:
+            if path == "/v1/usage/directory":
+                result = USAGE.directory()
+            elif path == "/v1/usage/detail":
+                result = USAGE.detail(query.get("operation", [""])[0])
+            elif path == "/v1/usage/users":
+                result = USAGE.users(
+                    int(query.get("start", ["0"])[0]), int(query.get("end", ["0"])[0]),
+                    PAIR.devices(self._dev()), TALK.admin_activity(people=True),
+                )
+            else:
+                result = USAGE.summary(
+                    int(query.get("start", ["0"])[0]), int(query.get("end", ["0"])[0]),
+                    query.get("subject", [None])[0], query.get("feature", [None])[0],
+                    int(query.get("page", ["0"])[0]), query.get("totals", ["0"])[0] == "1",
+                )
+            return self._json(200, result)
+        except ValueError as e:
+            return self._json(400, {"error": str(e)})
+        except sqlite3.Error:
+            return self._json(503, {"error": "用量資料庫不可用"})
+
     def do_GET(self):
+        if self.path.startswith("/v1/usage"):
+            from urllib.parse import parse_qs, urlsplit
+            parsed = urlsplit(self.path)
+            if parsed.path in ("/v1/usage", "/v1/usage/directory", "/v1/usage/detail", "/v1/usage/users"):
+                return self._usage(parsed.path, parse_qs(parsed.query))
         if self.path == "/v1/talk/activity":
             if not self._authorized() or not self._admin_only():
                 return
@@ -1243,6 +1322,8 @@ class Handler(BaseHTTPRequestHandler):
         think = bool(body.get("enable_thinking", False))
         stream = bool(body.get("stream", False))
         cid = "chatcmpl-" + secrets.token_hex(12)
+        device = self._dev() or "main"
+        context = (cid, "ai_api", device, usage_subject(device))
         created = int(time.time())
         t0 = time.time()
         busy(1)
@@ -1252,7 +1333,7 @@ class Handler(BaseHTTPRequestHandler):
                     return err(503, CUR["error"] or "模型還沒載入，請稍後再試", "server_error")
                 tag = llm_tag()
                 if not stream:
-                    text, n_p, n_g, finish = oa_generate(messages, max_tokens, temperature, think)
+                    text, n_p, n_g, finish = metered_generate(messages, max_tokens, temperature, think, context=context)
                     self._json(200, {"id": cid, "object": "chat.completion", "created": created, "model": tag,
                                      "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
                                                   "finish_reason": finish}],
@@ -1270,8 +1351,9 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(b"data: " + json.dumps(chunk, ensure_ascii=False).encode("utf-8") + b"\n\n")
                         self.wfile.flush()
                     send({"role": "assistant", "content": ""})
-                    _, n_p, n_g, finish = oa_generate(messages, max_tokens, temperature, think,
-                                                      on_text=lambda t: send({"content": t}))
+                    _, n_p, n_g, finish = metered_generate(
+                        messages, max_tokens, temperature, think, on_text=lambda text: send(text), context=context
+                    )
                     send({}, finish)
                     self.wfile.write(b"data: [DONE]\n\n")
                     self.wfile.flush()
@@ -1288,6 +1370,22 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
+        if self.path == "/v1/usage/assign":
+            if not self._authorized() or not self._admin_only():
+                return
+            if not USAGE.available:
+                return self._json(503, {"error": "用量資料庫不可用"})
+            try:
+                body = self._body()
+                device = body.get("device")
+                if not any(item["id"] == device for item in PAIR.devices(self._dev())):
+                    return self._json(404, {"error": "找不到配對裝置"})
+                USAGE.assign(device, person=body.get("person"), name=body.get("name"))
+                return self._json(200, {"ok": True})
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "使用者或裝置資料無效"})
+            except sqlite3.Error:
+                return self._json(503, {"error": "用量資料庫不可用"})
         if self.path == "/v1/talk/activity/end":
             if not self._authorized() or not self._admin_only():
                 return

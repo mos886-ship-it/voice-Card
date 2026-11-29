@@ -4,18 +4,16 @@ struct SystemResourcesView: View {
     @State private var resources = SystemResources.read()
 
     var body: some View {
-        Grid(horizontalSpacing: 8) {
-            GridRow {
-                DashboardModule(title: "運作時間", icon: "clock", tint: .teal) {
-                    if let boot = resources.bootTime {
-                        uptime(since: boot)
-                    } else {
-                        unavailable
-                    }
+        PrimaryModuleRow {
+            DashboardModule(title: "Mac 開機至今", icon: "clock", tint: .teal, fillsHeight: true) {
+                if let boot = resources.bootTime {
+                    uptime(since: boot)
+                } else {
+                    unavailable
                 }
-                capacityCard("儲存空間", icon: "internaldrive", tint: .blue, resources.storage, storage: true)
-                capacityCard("記憶體", icon: "memorychip", tint: .purple, resources.memory)
             }
+            capacityCard("儲存空間", icon: "internaldrive", tint: .blue, resources.storage, storage: true)
+            capacityCard("記憶體", icon: "memorychip", tint: .purple, resources.memory)
         }
         .task {
             resources = .read()
@@ -40,7 +38,7 @@ struct SystemResourcesView: View {
             }
             .accessibilityElement(children: .combine)
             Text("開機 \(boot.formatted(date: .abbreviated, time: .shortened))")
-                .font(.caption)
+                .font(DashboardTypography.note)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -53,7 +51,7 @@ struct SystemResourcesView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(unit).font(.caption).foregroundStyle(.secondary)
+            Text(unit).font(DashboardTypography.note).foregroundStyle(.secondary)
         }
     }
 
@@ -61,7 +59,7 @@ struct SystemResourcesView: View {
         _ title: String, icon: String, tint: Color,
         _ value: SystemResources.Capacity?, storage: Bool = false
     ) -> some View {
-        DashboardModule(title: title, icon: icon, tint: tint) {
+        DashboardModule(title: title, icon: icon, tint: tint, fillsHeight: true) {
             if let value {
                 let percentage = value.fraction.formatted(.percent.precision(.fractionLength(0)))
                 let used = value.used.formatted(.byteCount(style: storage ? .file : .memory))
@@ -85,15 +83,15 @@ struct SystemResourcesView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(used) / \(total)")
-                            .font(.callout.weight(.semibold))
+                            .font(DashboardTypography.body.weight(.semibold))
                             .monospacedDigit()
                         if storage {
                             Text("可用 \(value.available.formatted(.byteCount(style: .file)))")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(DashboardTypography.note).foregroundStyle(.secondary)
                                 .help("家目錄所在磁碟")
                         } else {
                             Text("實體記憶體用量估計")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(DashboardTypography.note).foregroundStyle(.secondary)
                         }
                     }
                     .lineLimit(1)

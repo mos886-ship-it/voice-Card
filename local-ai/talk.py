@@ -47,6 +47,7 @@
 - 原聲片段一段最多 400 KB、每間房最多 30 MB（超過丟最舊的）；只在記憶體。
 - 房間 3 小時沒人說話自動關閉；開房的人離開 = 關房。對話內容只在記憶體，不寫硬碟、不寫紀錄檔。
 """
+import re
 import hashlib
 import json
 import os
@@ -109,6 +110,9 @@ class TalkError(Exception):
     def __init__(self, code, msg):
         super().__init__(msg)
         self.code = code
+
+
+LANG_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
 
 
 class Rooms:
@@ -616,26 +620,40 @@ class Rooms:
             self.cond.notify_all()
             return {"ended": True}
 
-    def admin_activity(self):
+    def admin_activity(self, people=False):
         with self.cond:
             now = self.clock()
             calls = []
+            call_rooms = {}
             for room in self.rooms.values():
                 if room["ended"] or now - room["last"] > IDLE_SECONDS:
                     continue
-                members = [member["name"] for member in room["members"].values()
+                members = [member for member in room["members"].values()
                            if now - member.get("active_at", room["last"]) <= ONLINE_SECONDS]
-                if members:
+                if members and people:
+                    for cid in {member.get("contact") for member in members} - {None}:
+                        call_rooms.setdefault(cid, []).append(room["id"])
+                if members and not people:
                     group = self.groups.get(room.get("group"))
                     calls.append({"id": room["id"], "group_name": group["name"] if group else room.get("group_name"),
-                                  "participants": members})
+                                  "participants": [member["name"] for member in members]})
 
             chats = {}
+            active_chat = {}
             for cid, (gid, seen) in self.group_activity.items():
                 group = self.groups.get(gid)
                 if (group and cid in group["members"] and cid in self.contacts
                         and now - seen <= GROUP_ACTIVITY_SECONDS):
-                    chats.setdefault(gid, []).append(self.contacts[cid]["name"])
+                    if people:
+                        active_chat[cid] = gid
+                    else:
+                        chats.setdefault(gid, []).append(self.contacts[cid]["name"])
+            if people:
+                return [{"id": cid, "name": contact["name"], "device": contact.get("dev"),
+                         "last_seen": self.seen.get(cid),
+                         "online": cid in self.seen and now - self.seen[cid] <= ONLINE_SECONDS,
+                         "call_rooms": call_rooms.get(cid, []), "chat_room": active_chat.get(cid)}
+                        for cid, contact in self.contacts.items()]
             group_chats = [{"id": gid, "name": self.groups[gid]["name"],
                             "direct": bool(self.groups[gid].get("dm")), "participants": participants}
                            for gid, participants in chats.items()]
@@ -968,7 +986,10 @@ class Rooms:
                 text = str(body.get("text") or "").strip()
                 if not text:
                     raise TalkError(400, "訊息是空的")
-                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT])
+                # 這則的語言（傳送端偵測打的字）：只收像 en、zh-TW、nan-TW 的代碼；沒給就用對方設定的說話語言
+                lang = str(body.get("lang") or "").strip()
+                lang = lang if LANG_RE.fullmatch(lang) else None
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang)
             elif kind == "sticker":
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:

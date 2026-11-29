@@ -210,6 +210,9 @@ final class TalkGroups: ObservableObject {
     }
 
     func send(_ g: Group, _ body: [String: Any]) async {
+        var body = body
+        // 打的字帶語言簡碼（照 Android `sendLang`）：對方翻譯時先偵測、偵測不出來就用這個
+        if body["kind"] as? String == "text", body["lang"] == nil, let t = body["text"] as? String { body["lang"] = Self.sendLang(t, mine: TranslateLangs.source) }
         do { _ = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/msg", body: body) }
         catch { self.error = error.localizedDescription }
     }
@@ -245,6 +248,8 @@ final class TalkGroups: ObservableObject {
         guard let g = group(key) else { return }
         openKey = key
         if msgs[key] == nil { msgs[key] = load(key) }
+        // 打開＝看過了（清單已經先把新訊息拉下來的話，長輪詢不會再有新的，要在這裡算已讀）
+        if let last = msgs[key]?.last?.seq { markRead(key, last) }
         // 以前沒翻好的（例如當時語言還沒下載）再排一次
         let me = TalkStore.identity(g.base)?.id, reading = RemoteTalk.shared.myReading
         for m in (msgs[key] ?? []).suffix(100) where m.kind == "text" && m.from != me && m.translated == nil {
@@ -259,8 +264,10 @@ final class TalkGroups: ObservableObject {
                 do {
                     let j = try await self.http("GET", g.base, "/v1/talk/groups/\(g.id)?after=\(after)&wait=25", timeout: 35)
                     fails = 0
-                    self.upsert(self.parseGroup(g.base, j))
+                    let ng = self.parseGroup(g.base, j)
+                    self.upsert(ng)
                     self.receive(key, (j["msgs"] as? [[String: Any]]) ?? [])
+                    if self.openKey == key { self.markRead(key, max(ng.seq, self.msgs[key]?.last?.seq ?? 0)) }   // 打開中：主機上最新的都算看過
                 } catch {
                     if Task.isCancelled { return }
                     fails += 1
@@ -272,6 +279,65 @@ final class TalkGroups: ObservableObject {
     }
 
     func close() { pollTask?.cancel(); pollTask = nil; openKey = nil }
+
+    // MARK: 聊天清單（像通訊軟體：每個聊天室最後一則、未讀）
+
+    /// 這個聊天室最後一則（清單的預覽、排序）。
+    func lastMsg(_ g: Group) -> Msg? { msgs[g.key]?.last }
+
+    /// 清單畫面用：主機上有新訊息、但沒打開的聊天室，把新的拿下來（不算已讀）；別人的字照樣翻成我的語言。打開中的那個由長輪詢處理。
+    func sync() async {
+        for g in groups where g.key != openKey {
+            if msgs[g.key] == nil { msgs[g.key] = load(g.key) }
+            let have = msgs[g.key]?.last?.seq ?? 0
+            guard (serverSeq[g.key] ?? g.seq) > have,
+                  let j = try? await http("GET", g.base, "/v1/talk/groups/\(g.id)?after=\(have)&wait=0", timeout: 10) else { continue }
+            receive(g.key, (j["msgs"] as? [[String: Any]]) ?? [])
+        }
+    }
+
+    /// 清單上的時間：今天 → 14:05、昨天 →「昨天」、今年 → 11/28、更早 → 2025/11/28。
+    static func listTime(_ at: Double) -> String {
+        let d = Date(timeIntervalSince1970: at), cal = Calendar.current
+        if cal.isDateInToday(d) { return Fmt.stamp(d, "HH:mm") }
+        if cal.isDateInYesterday(d) { return "昨天".tr }
+        return Fmt.stamp(d, cal.isDate(d, equalTo: Date(), toGranularity: .year) ? "M/d" : "yyyy/M/d")
+    }
+
+    /// 成員顯示名（好友有暱稱用暱稱）。
+    func memberName(_ g: Group, _ id: String, fallback: String) -> String {
+        TalkProfile.shared.display(base: g.base, id: id, name: g.members.first { $0.id == id }?.name ?? fallback)
+    }
+
+    /// 系統訊息（建立、邀請、加入、婉拒、移出、退出、改名）的一句話；不是系統訊息回 nil。
+    func systemText(_ g: Group, _ m: Msg, me: String?) -> String? {
+        let who = m.from == me ? "我".tr : memberName(g, m.from, fallback: m.name)
+        switch m.kind {
+        case "created": return "{0} 建立了群組".trf(who)
+        case "invite": return "{0} 邀請了 {1}".trf(who, m.who_name ?? "")
+        case "join": return "{0} 加入了群組".trf(who)
+        case "decline": return "{0} 婉拒了邀請".trf(who)
+        case "remove": return "{0} 把 {1} 移出群組".trf(who, m.who_name ?? "")
+        case "add": return "{0} 把 {1} 加進群組".trf(who, m.who_name ?? "")
+        case "leave": return "{0} 退出了群組".trf(who)
+        case "rename": return "{0} 把群組改名為「{1}」".trf(who, m.text ?? "")
+        default: return nil
+        }
+    }
+
+    /// 聊天清單的最後一則：文字（翻好的）、[貼圖]、[位置]、[群組通話]、系統訊息；群組前面加「名字：」。
+    func preview(_ g: Group, _ m: Msg, me: String?) -> String {
+        let body: String
+        switch m.kind {
+        case "text": body = (m.translated ?? m.text ?? "").replacingOccurrences(of: "\n", with: " ")
+        case "sticker": body = "[" + "貼圖".tr + "]"
+        case "location": body = "[" + "位置".tr + "]" + (m.place.map { " " + $0 } ?? "")
+        case "call": body = "[" + "群組通話".tr + "]"
+        default: body = systemText(g, m, me: me) ?? ""
+        }
+        if !g.isDM, m.from != me, ["text", "sticker", "location"].contains(m.kind) { return memberName(g, m.from, fallback: m.name) + "：" + body }
+        return body
+    }
 
     private func receive(_ key: String, _ raw: [[String: Any]]) {
         guard !raw.isEmpty, let data = try? JSONSerialization.data(withJSONObject: raw),
@@ -288,6 +354,26 @@ final class TalkGroups: ObservableObject {
         save(key)
         if openKey == key, let last = list.last?.seq { markRead(key, last) }
         error = nil
+    }
+
+    /// 送出打的字時帶的語言（照 Android `TalkGroups.sendLang`）：偵測到的跟我設定的說話語言一樣 → 送完整設定（zh-TW）；
+    /// 不一樣 → 送偵測到的（en、es…）。偵測不出來（太短）：韓文 ko、假名 ja、漢字 zh；只有拉丁字母而我說的是非拉丁文字的語言 → en；其他 → 我的設定。
+    nonisolated static func sendLang(_ text: String, mine: String) -> String {
+        let mineCode = String(mine.lowercased().split(separator: "-").first ?? "")
+        let pick: (String) -> String = { $0 == mineCode ? mine : $0 }
+        let r = NLLanguageRecognizer()
+        r.processString(text)
+        if let (lang, p) = r.languageHypotheses(withMaximum: 1).first, p >= 0.6 || text.count >= 12, lang != .undetermined {
+            return pick(String(lang.rawValue.split(separator: "-").first ?? ""))
+        }
+        let scalars = text.unicodeScalars
+        if scalars.contains(where: { (0xAC00...0xD7AF).contains($0.value) || (0x1100...0x11FF).contains($0.value) || (0x3130...0x318F).contains($0.value) }) { return pick("ko") }
+        if scalars.contains(where: { (0x3040...0x30FF).contains($0.value) }) { return pick("ja") }
+        if scalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }) { return pick("zh") }
+        let letters = scalars.filter { CharacterSet.letters.contains($0) }
+        let latinOnly = !letters.isEmpty && letters.allSatisfy { $0.value < 0x250 }
+        if latinOnly && ["zh", "ja", "ko", "th", "ar", "ru", "hi", "he", "el", "uk"].contains(mineCode) { return "en" }
+        return mine
     }
 
     /// 打的字可能跟對方設定的「說的」語言不一樣（例如設中文、打英文）：先偵測這段字的語言，偵測不出來才用對方的設定。
@@ -337,8 +423,11 @@ struct GroupTranslateHost: View {
             Color.clear
                 .onReceive(groups.$toTranslate) { q in
                     guard !q.isEmpty else { return }
-                    waiting += groups.takeTranslations()
-                    if config == nil { pick() }
+                    // @Published 在值寫入「之前」就通知：等這一輪跑完再拿，不然拿到的是舊的（空的），要等下一則訊息才翻
+                    DispatchQueue.main.async {
+                        waiting += groups.takeTranslations()
+                        if config == nil { pick() }
+                    }
                 }
                 // 同一個來源語言的 session 一直用；換語言才換（不要設回 nil 再設同一個值，SwiftUI 看不出變化）
                 .translationTask(config) { session in
@@ -369,17 +458,29 @@ final class GroupPage: ObservableObject {
     static let prefix = "__group__:"
 }
 
-// MARK: - 群組清單（遠距對話 → 群組）
+// MARK: - 聊天清單（遠距對話 → 聊天）
 
-struct GroupListTab: View {
+/// 「聊天」分頁（像通訊軟體的聊天清單，照 Android `ChatsTab`）：一對一和群組都在這裡，照最後一則的時間排；
+/// 每列頭貼、名字、最後一則（翻好的）、時間、未讀數。上面是群組邀請卡；「＋ 建立群組」在頁面下面。
+struct ChatsTab: View {
     @ObservedObject private var groups = TalkGroups.shared
+    @ObservedObject private var store = TalkStore.shared
+    @ObservedObject private var profiles = TalkProfile.shared
+
     var body: some View {
+        let sorted = groups.groups.sorted { (groups.lastMsg($0)?.at ?? 0) > (groups.lastMsg($1)?.at ?? 0) }
         VStack(alignment: .leading, spacing: 10) {
             ForEach(groups.invites) { inv in
                 GlassCard {
-                    Text("{0} 邀請你加入「{1}」".trf(inv.fromName, inv.name)).font(.titleSmall).foregroundStyle(Brand.text)
-                    if !inv.members.isEmpty {
-                        Text("成員：".tr + inv.members.joined(separator: "、")).font(.labelMedium).foregroundStyle(Brand.textMuted)
+                    HStack(spacing: 12) {
+                        let from = store.contacts.first { $0.id == inv.from && $0.base == inv.base }.map { profiles.display($0) } ?? inv.fromName
+                        TalkAvatar(name: from, size: 44, base: inv.base, id: inv.from)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("{0} 邀請你加入「{1}」".trf(from, inv.name)).font(.titleSmall).foregroundStyle(Brand.text)
+                            if !inv.members.isEmpty {
+                                Text("成員：".tr + inv.members.joined(separator: "、")).font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(2)
+                            }
+                        }
                     }
                     HStack(spacing: 8) {
                         GradientButton(text: "加入".tr) { Task { await groups.answer(inv, accept: true) } }
@@ -388,42 +489,66 @@ struct GroupListTab: View {
                     .padding(.top, 8)
                 }
             }
-            if groups.realGroups.isEmpty && groups.invites.isEmpty {
+            if sorted.isEmpty && groups.invites.isEmpty {
                 GlassCard {
-                    Text("還沒有群組".tr).font(.titleSmall).foregroundStyle(Brand.text)
-                    Text("把幾位好友拉成一個群組（最多 6 人）：可以打字、傳貼圖、傳位置，也可以一起通話，每個人說自己的語言。".tr)
+                    Text("還沒有聊天".tr).font(.titleSmall).foregroundStyle(Brand.text)
+                    Text("在「好友」點好友的聊天鈕開始一對一聊天，或建立群組（最多 6 人）。別人打的字會翻成你的語言。".tr)
                         .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
                 }
             }
             VStack(spacing: 0) {
-                ForEach(Array(groups.realGroups.enumerated()), id: \.element.key) { i, g in
-                    Button { GroupPage.shared.openKey = g.key } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.3.fill").font(.system(size: 16)).foregroundStyle(Brand.cyan)
-                                .frame(width: 40, height: 40).background(Circle().fill(Brand.cyan.opacity(0.14)))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(g.name).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
-                                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、")
-                                     + ((g.invited ?? []).isEmpty ? "" : "　" + "邀請中：".tr + (g.invited ?? []).map(\.name).joined(separator: "、")))
-                                    .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1)
-                            }
-                            Spacer()
-                            if groups.unread(g.key) > 0 {
-                                Text("\(groups.unread(g.key))").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                                    .padding(.horizontal, 7).frame(minHeight: 20).background(Capsule().fill(Brand.error))
-                            }
-                        }
-                        .padding(.horizontal, 14).padding(.vertical, 10).contentShape(Rectangle())
+                ForEach(sorted, id: \.key) { g in chatRow(g) }
+            }
+        }
+        // 進來先重拿清單；之後主機有新的就把沒打開的聊天室也拉下來（清單才看得到最後一則）
+        .task { await groups.refresh(); await groups.sync() }
+        .onChange(of: groups.serverSeq) { _ in Task { await groups.sync() } }
+    }
+
+    private func chatRow(_ g: TalkGroups.Group) -> some View {
+        let me = TalkStore.identity(g.base)?.id
+        let unread = groups.unread(g.key)
+        let last = groups.lastMsg(g)
+        let peer = g.isDM ? g.members.first { $0.id != me } : nil
+        let title = g.isDM ? (peer.map { profiles.display(base: g.base, id: $0.id, name: $0.name) } ?? "") : g.name
+        return Button { GroupPage.shared.openKey = g.key } label: {
+            HStack(spacing: 14) {
+                if g.isDM { TalkAvatar(name: title, size: 52, base: g.base, id: peer?.id) } else { GroupBadge(group: g, size: 52) }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 0) {
+                        Text(title).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                        if !g.isDM { Text(" (\(g.members.count))").font(.labelLarge).foregroundStyle(Brand.textFaint) }
                     }
-                    .buttonStyle(.plain)
-                    if i < groups.realGroups.count - 1 { Rectangle().fill(Brand.outline).frame(height: 1).padding(.leading, 66) }
+                    Text(last.map { groups.preview(g, $0, me: me) } ?? (g.isDM ? "開始聊天".tr : "{0} 人".trf(g.members.count)))
+                        .font(.bodyMedium).foregroundStyle(unread > 0 ? Brand.text : Brand.textMuted).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(last.map { TalkGroups.listTime($0.at) } ?? " ").font(.labelSmall).foregroundStyle(Brand.textFaint)
+                    if unread > 0 {
+                        Text(unread > 99 ? "99+" : "\(unread)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                            .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22).background(Capsule().fill(Brand.error))
+                    } else { Color.clear.frame(width: 1, height: 22) }
                 }
             }
-            .background(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).fill(Brand.surface))
-            .overlay(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).stroke(Brand.outline, lineWidth: 1))
-            .opacity(groups.realGroups.isEmpty ? 0 : 1)
+            .padding(.vertical, 10).contentShape(Rectangle())
         }
-        .task { await groups.refresh() }
+        .buttonStyle(.plain)
+    }
+}
+
+/// 群組頭貼：色塊＋群組名稱第一個字。
+struct GroupBadge: View {
+    let group: TalkGroups.Group
+    var size: CGFloat = 46
+    var body: some View {
+        let colors = [Brand.cyan, Brand.violet, Brand.success, Brand.warning]
+        let h = group.id.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        let c = colors[h % colors.count]
+        Text(String(group.name.trimmingCharacters(in: .whitespaces).prefix(1)).isEmpty ? "#" : String(group.name.trimmingCharacters(in: .whitespaces).prefix(1)))
+            .font(.system(size: size * 0.38, weight: .semibold)).foregroundStyle(c)
+            .frame(width: size, height: size)
+            .background(RoundedRectangle(cornerRadius: size * 0.32, style: .continuous).fill(c.opacity(0.18)))
     }
 }
 
@@ -544,8 +669,21 @@ struct GroupChatView: View {
             }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(groups.msgs[key] ?? []) { m in row(m, mine: m.from == me, base: g?.base).id(m.seq) }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        let list = groups.msgs[key] ?? []
+                        ForEach(Array(list.enumerated()), id: \.element.seq) { i, m in
+                            let prev = i > 0 ? list[i - 1] : nil
+                            VStack(spacing: 0) {
+                                // 換日：日期分隔（今天／昨天／11/28（週五））
+                                if prev.map({ !Calendar.current.isDate(Date(timeIntervalSince1970: $0.at), inSameDayAs: Date(timeIntervalSince1970: m.at)) }) ?? true {
+                                    dayDivider(m.at)
+                                }
+                                // 同一個人 3 分鐘內連續的：只在第一則顯示頭貼、名字
+                                let first = prev.map { p in p.from != m.from || !["text", "sticker", "location"].contains(p.kind) || m.at - p.at > 180 } ?? true
+                                row(m, mine: m.from == me, base: g?.base, first: first, me: me)
+                            }
+                            .id(m.seq)
+                        }
                     }
                     .pageColumn().padding(.vertical, 10)
                 }
@@ -591,31 +729,59 @@ struct GroupChatView: View {
         }
     }
 
-    @ViewBuilder private func row(_ m: TalkGroups.Msg, mine: Bool, base: String?) -> some View {
-        let who = TalkProfile.shared.display(base: base, id: m.from, name: m.name)
+    /// 日期分隔：今天、昨天、11/28（週五）。
+    private func dayDivider(_ at: Double) -> some View {
+        let d = Date(timeIntervalSince1970: at), cal = Calendar.current
+        let label = cal.isDateInToday(d) ? "今天".tr : cal.isDateInYesterday(d) ? "昨天".tr
+            : TalkGroups.listTime(at) + "（" + Fmt.stamp(d, "EEE") + "）"
+        return Text(label).font(.labelSmall).foregroundStyle(Brand.textMuted)
+            .padding(.horizontal, 10).padding(.vertical, 3)
+            .background(Capsule().fill(Brand.surfaceHigh))
+            .frame(maxWidth: .infinity).padding(.vertical, 6)
+    }
+
+    /// 一則訊息（像通訊軟體）：別人的在左邊，頭貼＋名字（群組才有名字）＋泡泡，時間在泡泡右下；
+    /// 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
+    @ViewBuilder private func row(_ m: TalkGroups.Msg, mine: Bool, base: String?, first: Bool, me: String?) -> some View {
+        let g = groups.group(key)
+        let who = g.map { groups.memberName($0, m.from, fallback: m.name) } ?? m.name
+        let time = Text(Fmt.stamp(Date(timeIntervalSince1970: m.at), "HH:mm")).font(.labelSmall).foregroundStyle(Brand.textFaint)
         switch m.kind {
         case "text", "sticker", "location":
-            HStack(alignment: .bottom, spacing: 8) {
-                if mine { Spacer(minLength: 40) } else { TalkAvatar(name: m.name, size: 30, base: base, id: m.from) }
-                VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
-                    if !mine { Text(who).font(.labelSmall).foregroundStyle(Brand.textFaint) }
-                    content(m, mine: mine)
-                    Text(Fmt.stamp(Date(timeIntervalSince1970: m.at), "HH:mm")).font(.labelSmall).foregroundStyle(Brand.textFaint)
+            if mine {
+                HStack(alignment: .bottom, spacing: 6) {
+                    Spacer(minLength: 64)
+                    time
+                    content(m, mine: true)
                 }
-                if !mine { Spacer(minLength: 40) }
+                .padding(.top, first ? 6 : 2)
+            } else {
+                HStack(alignment: .top, spacing: 8) {
+                    if first { TalkAvatar(name: m.name, size: 36, base: base, id: m.from) } else { Color.clear.frame(width: 36, height: 1) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if first && g?.isDM != true { Text(who).font(.labelSmall).foregroundStyle(Brand.textMuted).padding(.leading, 2) }
+                        HStack(alignment: .bottom, spacing: 6) {
+                            content(m, mine: false)
+                            time
+                        }
+                    }
+                    Spacer(minLength: 24)
+                }
+                .padding(.top, first ? 6 : 2)
             }
         case "call":
             VStack(spacing: 6) {
-                Label("{0} 開了群組通話".trf(who), systemImage: "phone.fill").font(.labelMedium).foregroundStyle(Brand.textMuted)
+                Label("{0} 開了群組通話".trf(mine ? "我".tr : who), systemImage: "phone.fill").font(.labelMedium).foregroundStyle(Brand.textMuted)
                 if !talk.connected, let room = m.room, let code = m.code, let base,
                    Date().timeIntervalSince1970 - m.at < 3 * 3600 {
                     Button("加入通話".tr) { RemoteTalk.shared.joinGroupCall(base: base, room: room, code: code); TalkPage.shared.presented = true }
                         .font(.labelLarge).tint(Brand.success)
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity).padding(.vertical, 4)
         default:
-            Text(systemText(m, who)).font(.labelMedium).foregroundStyle(Brand.textFaint).frame(maxWidth: .infinity)
+            Text(g.flatMap { groups.systemText($0, m, me: me) } ?? "").font(.labelMedium).foregroundStyle(Brand.textFaint)
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 2)
         }
     }
 
@@ -635,20 +801,6 @@ struct GroupChatView: View {
     private func friend(_ g: TalkGroups.Group, _ me: String?) -> TalkStore.Contact? {
         guard let o = g.members.first(where: { $0.id != me }) else { return nil }
         return TalkStore.shared.contacts.first { $0.id == o.id && $0.base == g.base }
-    }
-
-    private func systemText(_ m: TalkGroups.Msg, _ who: String) -> String {
-        switch m.kind {
-        case "created": return "{0} 建立了群組".trf(who)
-        case "invite": return "{0} 邀請了 {1}".trf(who, m.who_name ?? "")
-        case "join": return "{0} 加入了群組".trf(who)
-        case "decline": return "{0} 婉拒了邀請".trf(who)
-        case "remove": return "{0} 把 {1} 移出群組".trf(who, m.who_name ?? "")
-        case "add": return "{0} 把 {1} 加進群組".trf(who, m.who_name ?? "")
-        case "leave": return "{0} 退出了群組".trf(who)
-        case "rename": return "{0} 把群組改名為「{1}」".trf(who, m.text ?? "")
-        default: return ""
-        }
     }
 
     @ViewBuilder private func content(_ m: TalkGroups.Msg, mine: Bool) -> some View {
@@ -681,8 +833,8 @@ struct GroupChatView: View {
                 Text(mine ? (m.text ?? "") : (m.translated ?? m.text ?? "")).font(.bodyLarge).foregroundStyle(Brand.text)
                 if !mine, let t = m.translated, t != m.text { Text(m.text ?? "").font(.bodySmall).foregroundStyle(Brand.textMuted) }
             }
-            .padding(10)
-            .background(RoundedRectangle(cornerRadius: 14).fill(mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 16).fill(mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))
             .contextMenu {
                 Button { UIPasteboard.general.string = [m.text ?? "", m.translated ?? ""].filter { !$0.isEmpty }.joined(separator: "\n") } label: {
                     Label("複製".tr, systemImage: "doc.on.doc")

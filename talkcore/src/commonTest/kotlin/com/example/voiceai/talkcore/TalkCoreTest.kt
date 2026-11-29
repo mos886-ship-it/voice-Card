@@ -1,0 +1,131 @@
+package com.example.voiceai.talkcore
+
+import kotlinx.datetime.TimeZone
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class TalkEchoTest {
+    @AfterTest fun reset() = TalkEcho.clear()
+
+    @Test fun translationHeardBackIsEcho() {
+        val now = 1_000_000L
+        TalkEcho.remember("我們明天下午在車站見面", now - 3_000)
+        assertTrue(TalkEcho.isEcho("明天下午在車站見面", now))          // 辨識到一部分
+        assertTrue(TalkEcho.isEcho("我們明天下午在車站見麵", now))       // 一個字聽錯
+    }
+
+    @Test fun realReplyIsNotEcho() {
+        val now = 1_000_000L
+        TalkEcho.remember("我們明天下午在車站見面", now - 3_000)
+        assertFalse(TalkEcho.isEcho("好啊那我三點到", now))
+        assertFalse(TalkEcho.isEcho("好", now))                          // 太短不判斷
+    }
+
+    @Test fun englishAndOldLines() {
+        val now = 1_000_000L
+        TalkEcho.remember("See you at the station tomorrow", now - 2_000)
+        assertTrue(TalkEcho.isEcho("see you at the station", now))
+        assertFalse(TalkEcho.isEcho("I will bring the tickets", now))
+        TalkEcho.clear()
+        TalkEcho.remember("See you at the station tomorrow", now - 25_000)
+        assertFalse(TalkEcho.isEcho("see you at the station", now))     // 超過 20 秒就不算
+    }
+}
+
+class LangRulesTest {
+    @Test fun detectedTags() {
+        assertEquals("en", LangRules.cleanDetected("en"))
+        assertEquals("zh", LangRules.cleanDetected("zh-Hant"))
+        assertNull(LangRules.cleanDetected("und"))
+        assertNull(LangRules.cleanDetected("ar-Latn"))                    // Hello Ana 曾被猜成這個
+    }
+
+    @Test fun sendLang() {
+        assertEquals("zh-TW", LangRules.sendLang("我們去吃飯", "zh", "zh-TW", "zh"))   // 跟設定一樣 → 完整設定
+        assertEquals("en", LangRules.sendLang("Good night everyone", "en", "zh-TW", "zh"))
+        assertEquals("en", LangRules.sendLang("Ok thanks", null, "zh-TW", "zh"))     // 太短、拉丁字母、我說中文 → en
+        assertEquals("es-ES", LangRules.sendLang("Ok gracias", null, "es-ES", "es"))  // 我說拉丁字母的語言 → 我的設定
+        assertEquals("ko", LangRules.sendLang("안녕", null, "zh-TW", "zh"))
+        assertEquals("ja", LangRules.sendLang("ありがとう", null, "zh-TW", "zh"))
+        assertEquals("zh", LangRules.sendLang("你好", null, "en-US", "en"))
+    }
+}
+
+class TalkProtocolTest {
+    private val groupJson = """{"id":"g1","name":"Trip","owner":"a","seq":7,"dm":false,
+        "members":[{"id":"a","name":"Ana","lang":"es-ES","uid":"Y75C-A2BT","av":12},{"id":"me","name":"Me","lang":"zh-TW","uid":"","av":0}],
+        "invited":[{"id":"b","name":"Bob","lang":"ko-KR","uid":"","av":0}],
+        "msgs":[{"seq":6,"from":"a","name":"Ana","lang":"es","kind":"text","at":1795927518.5,"text":"Hola"},
+                {"seq":7,"from":"a","name":"Ana","lang":"es-ES","kind":"location","at":1795927519,"lat":25.0339,"lon":121.5645,"acc":20,"place":"Taipei 101"}]}"""
+
+    @Test fun parseGroupAndMsgs() {
+        val g = TalkProtocol.group("http://h", groupJson)
+        assertEquals("http://h|g1", g.key)
+        assertEquals(listOf("Ana", "Me"), g.members.map { it.name })
+        assertEquals("Bob", g.invited.single().name)
+        val m = TalkProtocol.msgs(groupJson)
+        assertEquals(1795927518500L, m[0].at)
+        assertEquals("Hola", m[0].text)
+        assertEquals(20, m[1].acc)
+        assertEquals("Taipei 101", m[1].place)
+    }
+
+    @Test fun localSaveRoundTripAndOldAndroidFiles() {
+        val list = TalkProtocol.msgs(groupJson).mapIndexed { i, m -> if (i == 0) m.copy(translated = "你好", src = "es") else m }
+        assertEquals(list, TalkProtocol.loadMsgs(TalkProtocol.saveMsgs(list)))
+        // Android 1.1.264 以前存的格式（org.json：null 欄位不寫、tr／src 可能有）
+        val old = """[{"seq":3,"from":"a","name":"Ana","lang":"en-US","kind":"text","at":1795900000,"text":"Hi","tr":"嗨"}]"""
+        assertEquals("嗨", TalkProtocol.loadMsgs(old).single().translated)
+        assertEquals(emptyList(), TalkProtocol.loadMsgs("broken"))
+    }
+
+    @Test fun mergeKeepsTranslations() {
+        val a = TalkMsg(1, "x", "X", "en", "text", 1, text = "Hi", translated = "嗨", src = "en")
+        val merged = TalkProtocol.merge(listOf(a), listOf(a.copy(translated = null, src = null), a.copy(seq = 2)))
+        assertEquals(listOf(1, 2), merged.map { it.seq })
+        assertEquals("嗨", merged[0].translated)
+    }
+
+    @Test fun presence() {
+        val p = TalkProtocol.obj("""{"groups":{"g1":{"seq":9,"name":"Trip"}},"group_invites":[{"id":"g2","name":"Club","from":"a","from_name":"Ana","av":0,"members":["Ana"]}]}""")
+        assertEquals(mapOf("g1" to 9), TalkProtocol.groupSeqs(p))
+        assertEquals("Club", TalkProtocol.invites("http://h", p)!!.single().name)
+        assertNull(TalkProtocol.invites("http://h", TalkProtocol.obj("{}")))
+    }
+}
+
+class ChatFormatTest {
+    private val text = TalkText { key, args -> args.foldIndexed(key) { i, s, a -> s.replace("{$i}", a) } }
+    private val fmt = ChatFormat(text, nickname = { _, id -> if (id == "a") "ProfeAna" else null }, zone = { TimeZone.of("Asia/Taipei") })
+    private val g = TalkGroup("h", "g", "Trip", "a", 5, listOf(TalkMember("a", "Ana", "es", "", 0), TalkMember("me", "Me", "zh", "", 0)))
+    private val dm = g.copy(id = "d", name = "", dm = true)
+
+    @Test fun previewsAndSystem() {
+        val t = TalkMsg(1, "a", "Ana", "es", "text", 0, text = "Hola", translated = "你好")
+        assertEquals("ProfeAna：你好", fmt.preview(g, t, "me"))
+        assertEquals("你好", fmt.preview(dm, t, "me"))
+        assertEquals("ProfeAna", fmt.title(dm, "me"))
+        assertEquals("[貼圖]", fmt.preview(g, t.copy(kind = "sticker", from = "me"), "me"))
+        assertEquals("我 邀請了 Bob", fmt.systemText(g, TalkMsg(2, "me", "Me", "zh", "invite", 0, who = "b", whoName = "Bob"), "me"))
+        assertEquals("ProfeAna 把 我 移出群組", fmt.systemText(g, TalkMsg(3, "a", "Ana", "es", "remove", 0, who = "me"), "me"))
+        assertNull(fmt.systemText(g, t, "me"))
+    }
+
+    @Test fun times() {
+        val now = 1_795_927_518_000L                     // 2026-11-29 台北 晚上
+        assertEquals(fmt.clock(now), fmt.listTime(now, now))
+        assertEquals("昨天", fmt.listTime(now - 86_400_000L, now))
+        assertEquals("11/20", fmt.listTime(now - 9 * 86_400_000L, now))
+        assertTrue(fmt.dayLabel(now - 9 * 86_400_000L, now) { listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")[it] }.startsWith("11/20（"))
+        val a = TalkMsg(1, "a", "Ana", "es", "text", now)
+        assertTrue(ChatFormat.firstInRun(null, a))
+        assertFalse(ChatFormat.firstInRun(a, a.copy(seq = 2, at = now + 60_000)))
+        assertTrue(ChatFormat.firstInRun(a, a.copy(seq = 2, at = now + 200_000)))
+        assertTrue(fmt.newDay(a.copy(at = now - 86_400_000L), a))
+        assertEquals(3, ChatFormat.unread(g, 8, 5))
+    }
+}
