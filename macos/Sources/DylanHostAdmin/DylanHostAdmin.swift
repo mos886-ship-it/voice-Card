@@ -252,46 +252,58 @@ private struct HostView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
 
-            GroupBox("服務資訊") {
-                VStack(spacing: 10) {
-                    LabeledContent("工作狀態", value: data.health.busy ? "處理中" : "閒置")
-                    LabeledContent("存取權限", value: data.health.admin ? "管理者" : "一般裝置")
-                    LabeledContent("語音辨識", value: data.models.asr)
-                    LabeledContent("語言模型", value: data.models.llm)
-                }
-                .padding(10)
+            HStack(spacing: 12) {
+                metric("工作狀態", data.health.busy ? "處理中" : "閒置", "waveform.path", tint: .teal)
+                metric("存取權限", data.health.admin ? "管理者" : "一般裝置", "person.badge.key", tint: .orange)
             }
         }
     }
 
-    private func metric(_ label: String, _ value: String, _ icon: String) -> some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Label(label, systemImage: icon)
-                .font(.callout.weight(.medium)).foregroundStyle(.secondary)
-            Text(value).font(.title2.bold().monospacedDigit())
+    private func metric(
+        _ label: String, _ value: String, _ icon: String, tint: Color = .accentColor
+    ) -> some View {
+        DashboardModule(title: label, icon: icon, tint: tint, minHeight: 90) {
+            Text(value)
+                .font(.title2.bold().monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
 
     private func models(_ models: HostSnapshot.Models) -> some View {
-        Form {
-            Section("目前使用") {
-                LabeledContent("語音辨識", value: models.asr)
-                LabeledContent("語言模型", value: models.llm)
+        ScrollView {
+            HStack(alignment: .top, spacing: 12) {
+                modelModule("語音辨識", current: models.asr, icon: "waveform",
+                            tint: .teal, options: models.asrOptions)
+                modelModule("語言模型", current: models.llm, icon: "cpu",
+                            tint: .purple, options: models.llmOptions)
             }
-            Section("可用語音模型") {
-                if models.asrOptions.isEmpty { Text("主機未回報可用模型").foregroundStyle(.secondary) }
-                ForEach(models.asrOptions) { Text($0.label) }
-            }
-            Section("可用語言模型") {
-                if models.llmOptions.isEmpty { Text("主機未回報可用模型").foregroundStyle(.secondary) }
-                ForEach(models.llmOptions) { Text($0.label) }
+            .padding(22)
+        }
+    }
+
+    private func modelModule(
+        _ title: String, current: String, icon: String, tint: Color, options: [HostSnapshot.Model]
+    ) -> some View {
+        DashboardModule(title: title, icon: icon, tint: tint, minHeight: 170) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(current, systemImage: "checkmark.circle.fill")
+                    .font(.headline)
+                    .foregroundStyle(tint)
+                    .accessibilityLabel("目前使用 \(current)")
+                Divider()
+                if options.isEmpty {
+                    Text("主機未回報可用模型").font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("可用模型").font(.caption).foregroundStyle(.secondary)
+                    ForEach(options) { option in
+                        Label(option.label, systemImage: "circle.grid.2x2")
+                            .font(.callout)
+                    }
+                }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func workPage(_ jobs: [HostSnapshot.Job]) -> some View {
