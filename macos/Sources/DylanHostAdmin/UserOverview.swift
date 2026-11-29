@@ -7,12 +7,10 @@ struct UserOverview: View {
     let devices: [HostSnapshot.Device]
 
     @State private var onlineOnly = false
-    @State private var page = 0
     @State private var showingDetails = false
     @State private var selectedID: String?
     @State private var showingUsage = false
 
-    private let pageSize = 2
     private var filtered: [UsageUsers.User] {
         let list = users ?? []
         return onlineOnly ? list.filter { $0.availability == .online } : list
@@ -46,29 +44,23 @@ struct UserOverview: View {
                     }
                     .font(.caption2).foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
-                    let last = max(0, (filtered.count - 1) / pageSize)
-                    let current = min(page, last)
                     if filtered.isEmpty {
                         Text(onlineOnly ? "目前無人上線" : "目前沒有使用者資料")
                             .font(.caption).foregroundStyle(.secondary)
-                    }
-                    ForEach(filtered.dropFirst(current * pageSize).prefix(pageSize)) { user in
-                        userRow(user)
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 4) {
+                                ForEach(filtered) { user in userRow(user) }
+                            }
+                        }
+                        .frame(height: min(CGFloat(filtered.count) * 43, 116))
                     }
                     HStack {
                         Toggle("只看上線", isOn: $onlineOnly)
-                            .onChange(of: onlineOnly) { page = 0 }
                         Spacer()
                         if let total {
                             Text("全主機今日 \(tokenLabel(total)) token")
                                 .foregroundStyle(.secondary)
-                        }
-                        if last > 0 {
-                            Button { page = current - 1 } label: { Image(systemName: "chevron.left") }
-                                .accessibilityLabel("上一頁").disabled(current == 0)
-                            Text("\(current + 1)/\(last + 1)").monospacedDigit()
-                            Button { page = current + 1 } label: { Image(systemName: "chevron.right") }
-                                .accessibilityLabel("下一頁").disabled(current == last)
                         }
                     }
                     .font(.caption).controlSize(.mini)

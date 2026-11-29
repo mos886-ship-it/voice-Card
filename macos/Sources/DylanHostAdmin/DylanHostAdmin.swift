@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 720)
+        .defaultSize(width: 1050, height: 812)
     }
 }
 
@@ -44,7 +44,6 @@ private struct HostView: View {
     @State private var jobFilter: JobStatus?
     @State private var jobPage = 0
     @State private var showingQueue = false
-    @State private var devicePage = 0
     private let pageSize = 2
     @State private var showingConnection = false
     @State private var draftPort = "8765"
@@ -113,7 +112,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 700, alignment: .top)
+            .frame(minWidth: 930, minHeight: 800, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -288,6 +287,8 @@ private struct HostView: View {
                 }
             }
 
+            SystemResourcesView()
+
             Divider()
             DashboardColumns {
                 secondaryColumn(data)
@@ -308,7 +309,6 @@ private struct HostView: View {
     private func secondaryColumn(_ data: HostSnapshot?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             sectionHeader("次要", icon: "chart.bar")
-            SystemResourcesView()
             if let data {
                 HStack(alignment: .top, spacing: 8) {
                     modelModule("語音辨識", current: data.models.asr, icon: "waveform",
@@ -652,7 +652,7 @@ private struct HostView: View {
         DashboardModule(title: "配對裝置", icon: "iphone", tint: .teal) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 7) {
-                    pagination(count: data.devices.count, page: $devicePage, unit: "台")
+                    Text("\(data.devices.count) 台").foregroundStyle(.secondary)
                     Spacer(minLength: 5)
                     Label(data.passwordSet ? "已設定配對密碼" : "尚未設定配對密碼",
                           systemImage: data.passwordSet ? "lock.fill" : "lock.open")
@@ -662,50 +662,55 @@ private struct HostView: View {
                 if data.devices.isEmpty {
                     Text("沒有可見的配對裝置").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    ForEach(pageItems(data.devices, page: devicePage)) { device in
-                        HStack(spacing: 6) {
-                            Text(device.name).fontWeight(.medium)
-                                .lineLimit(1).help(device.name)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Label(device.admin ? "管理者" : "一般裝置",
-                                  systemImage: device.admin ? "person.badge.key" : "person")
-                                .fixedSize()
-                            if let lastSeen = device.lastSeen {
-                                Text(lastSeen, format: .dateTime.month().day().hour().minute())
-                                    .fixedSize().help("最後連線")
-                            } else {
-                                Text("無連線紀錄").foregroundStyle(.secondary).fixedSize()
-                            }
-                            if canManage {
-                                Menu {
-                                    Button(device.admin ? "改為一般裝置" : "設為管理者") {
-                                        pendingChange = AdminChange(
-                                            action: .deviceRole(device.id, !device.admin),
-                                            title: device.admin ? "改為一般裝置" : "設為管理者",
-                                            detail: device.name
-                                        )
+                    ScrollView {
+                        LazyVStack(spacing: 4) {
+                            ForEach(data.devices) { device in
+                                HStack(spacing: 6) {
+                                    Text(device.name).fontWeight(.medium)
+                                        .lineLimit(1).help(device.name)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    Label(device.admin ? "管理者" : "一般裝置",
+                                          systemImage: device.admin ? "person.badge.key" : "person")
+                                        .fixedSize()
+                                    if let lastSeen = device.lastSeen {
+                                        Text(lastSeen, format: .dateTime.month().day().hour().minute())
+                                            .fixedSize().help("最後連線")
+                                    } else {
+                                        Text("無連線紀錄").foregroundStyle(.secondary).fixedSize()
                                     }
-                                    Button("停用裝置", role: .destructive) {
-                                        pendingChange = AdminChange(
-                                            action: .revokeDevice(device.id), title: "停用裝置",
-                                            detail: "「\(device.name)」將失去存取權，必須重新配對。"
-                                        )
+                                    if canManage {
+                                        Menu {
+                                            Button(device.admin ? "改為一般裝置" : "設為管理者") {
+                                                pendingChange = AdminChange(
+                                                    action: .deviceRole(device.id, !device.admin),
+                                                    title: device.admin ? "改為一般裝置" : "設為管理者",
+                                                    detail: device.name
+                                                )
+                                            }
+                                            Button("停用裝置", role: .destructive) {
+                                                pendingChange = AdminChange(
+                                                    action: .revokeDevice(device.id), title: "停用裝置",
+                                                    detail: "「\(device.name)」將失去存取權，必須重新配對。"
+                                                )
+                                            }
+                                        } label: {
+                                            Image(systemName: "ellipsis.circle")
+                                        }
+                                        .menuStyle(.borderlessButton)
+                                        .menuIndicator(.hidden)
+                                        .fixedSize()
+                                        .accessibilityLabel("管理裝置")
+                                        .disabled(!canSubmitChange)
                                     }
-                                } label: {
-                                    Image(systemName: "ellipsis.circle")
                                 }
-                                .menuStyle(.borderlessButton)
-                                .menuIndicator(.hidden)
-                                .fixedSize()
-                                .accessibilityLabel("管理裝置")
-                                .disabled(!canSubmitChange)
+                                .font(.caption)
+                                .padding(.vertical, 4)
+                                .padding(.horizontal, 6)
+                                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
                             }
                         }
-                        .font(.caption)
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 6)
-                        .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
                     }
+                    .frame(height: min(CGFloat(data.devices.count) * 32, 100))
                 }
             }
         }
@@ -784,7 +789,6 @@ private struct HostView: View {
         updated = nil
         error = nil
         jobPage = 0
-        devicePage = 0
     }
 
     private func refresh() async {
