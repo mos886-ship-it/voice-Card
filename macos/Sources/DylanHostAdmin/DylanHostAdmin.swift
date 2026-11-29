@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 775)
+        .defaultSize(width: 1050, height: 801)
     }
 }
 
@@ -112,7 +112,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 760, alignment: .top)
+            .frame(minWidth: 930, minHeight: 785, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -277,14 +277,8 @@ private struct HostView: View {
             sectionHeader("主要", icon: "server.rack")
             PrimaryModuleRow {
                 serviceModule(data?.health)
-                modelStatusModule(data?.health)
-                DashboardModule(title: "STUN", icon: "network", tint: .teal, fillsHeight: true) {
-                    if let up = data?.talk?.stunRunning {
-                        ServiceSignal(title: up ? "執行中" : "未啟動", level: up ? .normal : .stopped)
-                    } else {
-                        ServiceSignal(title: "尚未取得狀態", level: .pending)
-                    }
-                }
+                modelStatusModule(data)
+                stunStatusModule(data?.talk)
             }
 
             SystemResourcesView()
@@ -473,7 +467,8 @@ private struct HostView: View {
         showingLogs = true
     }
 
-    private func modelStatusModule(_ health: HostSnapshot.Health?) -> some View {
+    private func modelStatusModule(_ data: HostSnapshot?) -> some View {
+        let health = data?.health
         let level: ServiceSignal.Level = switch health?.state {
         case "ready": .normal
         case "error": .stopped
@@ -482,10 +477,47 @@ private struct HostView: View {
         return DashboardModule(title: "模型上線", icon: "cpu", tint: .purple, fillsHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 ServiceSignal(title: health.map { modelState($0.state) } ?? "等待主機連線", level: level)
+                if let models = data?.models {
+                    primaryModelName("語音辨識", model: models.asr)
+                    primaryModelName("語言模型", model: models.llm)
+                }
                 if let date = health?.modelsReadyAt {
                     compactElapsed(since: date, event: "就緒")
                 } else if health?.state == "ready" {
                     Text("尚未回報就緒時間").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func primaryModelName(_ title: String, model: String) -> some View {
+        let name = model.components(separatedBy: "（").first ?? model
+        return HStack(spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            Text(name).fontWeight(.semibold).help(model)
+        }
+        .font(.caption)
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+    }
+
+    private func stunStatusModule(_ stats: HostSnapshot.TalkStats?) -> some View {
+        DashboardModule(title: "STUN", icon: "network", tint: .teal, fillsHeight: true) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let stats {
+                    ServiceSignal(title: stats.stunRunning ? "執行中" : "未啟動",
+                                  level: stats.stunRunning ? .normal : .stopped)
+                } else {
+                    ServiceSignal(title: "尚未取得狀態", level: .pending)
+                }
+                Text("遠距通話直連輔助")
+                    .font(.caption.weight(.semibold))
+                Text("預設連接埠 UDP 3478")
+                    .font(.caption).foregroundStyle(.secondary)
+                if stats?.stunRunning == true {
+                    Text("主機已啟動，外網可達性未檢測")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
         }

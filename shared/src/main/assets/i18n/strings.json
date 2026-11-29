@@ -8542,5 +8542,21 @@
  "上線與用量": {
   "en": "Presence and usage",
   "ko": "접속 및 사용량"
+ },
+ "Mac 開機至今": {
+  "en": "Mac uptime",
+  "ko": "Mac 가동 시간"
+ },
+ "遠距通話直連輔助": {
+  "en": "Direct-call connection assistance",
+  "ko": "통화 직접 연결 지원"
+ },
+ "預設連接埠 UDP 3478": {
+  "en": "Default port: UDP 3478",
+  "ko": "기본 포트: UDP 3478"
+ },
+ "主機已啟動，外網可達性未檢測": {
+  "en": "Running on host; external reachability untested",
+  "ko": "호스트에서 실행 중 · 외부 연결 가능 여부 미확인"
  }
 }

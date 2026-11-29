@@ -5,7 +5,7 @@ struct SystemResourcesView: View {
 
     var body: some View {
         PrimaryModuleRow {
-            DashboardModule(title: "運作時間", icon: "clock", tint: .teal, fillsHeight: true) {
+            DashboardModule(title: "Mac 開機至今", icon: "clock", tint: .teal, fillsHeight: true) {
                 if let boot = resources.bootTime {
                     uptime(since: boot)
                 } else {
