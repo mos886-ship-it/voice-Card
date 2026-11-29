@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 812)
+        .defaultSize(width: 1050, height: 775)
     }
 }
 
@@ -112,7 +112,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 800, alignment: .top)
+            .frame(minWidth: 930, minHeight: 760, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -357,26 +357,9 @@ private struct HostView: View {
     private func serviceModule(_ health: HostSnapshot.Health?) -> some View {
         DashboardModule(title: "後台服務", icon: "server.rack", tint: .blue, fillsHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
-                ServiceSignal(title: serviceStateTitle, level: serviceSignalLevel)
-                if let health {
-                    HStack(spacing: 6) {
-                        Text(health.busy ? "處理中" : "閒置")
-                        Text(health.admin ? "管理者" : "一般裝置")
-                    }
-                    .font(.caption).foregroundStyle(.secondary)
-                }
-                if let start = health?.serviceStartedAt {
-                    Text("啟動 \(start.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
-                    TimelineView(.periodic(from: .now, by: 60)) { context in
-                        let minutes = max(0, Int(context.date.timeIntervalSince(start)) / 60)
-                        Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
-                            .font(.caption.monospacedDigit())
-                    }
-                } else if health != nil {
-                    Text("尚未回報啟動時間").font(.caption).foregroundStyle(.secondary)
-                }
-                HStack {
+                HStack(spacing: 7) {
+                    ServiceSignal(title: serviceStateTitle, level: serviceSignalLevel)
+                    Spacer(minLength: 0)
                     Button {
                         if serviceState == .running {
                             confirmRestart = true
@@ -386,17 +369,34 @@ private struct HostView: View {
                     } label: {
                         Label(serviceState == .running ? "重新啟動" : "啟動", systemImage: "power")
                     }
+                    .help(serviceState == .running ? "重新啟動" : "啟動")
                     .disabled(serviceBusy || loading || adminBusy || serviceState == nil || serviceState == .unavailable)
                     Button {
                         Task { await loadServiceLogs() }
                     } label: {
                         Label("錯誤紀錄", systemImage: "doc.text.magnifyingglass")
                     }
+                    .help("錯誤紀錄")
                     .popover(isPresented: $showingLogs, arrowEdge: .bottom) {
                         ServiceLogView(events: logEvents, fileUnavailable: logUnavailable)
                     }
                 }
+                .labelStyle(.iconOnly)
                 .controlSize(.small)
+                HStack(spacing: 5) {
+                    if let start = health?.serviceStartedAt {
+                        compactElapsed(since: start, event: "啟動")
+                    } else if health != nil {
+                        Text("尚未回報啟動時間").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let health {
+                        Spacer(minLength: 0)
+                        Text(health.busy ? "處理中" : "閒置")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .help(health.admin ? "管理者" : "一般裝置")
+                    }
+                }
             }
         }
         .confirmationDialog("重新啟動後台？", isPresented: $confirmRestart) {
@@ -483,17 +483,27 @@ private struct HostView: View {
             VStack(alignment: .leading, spacing: 4) {
                 ServiceSignal(title: health.map { modelState($0.state) } ?? "等待主機連線", level: level)
                 if let date = health?.modelsReadyAt {
-                    TimelineView(.periodic(from: .now, by: 60)) { context in
-                        let minutes = max(0, Int(context.date.timeIntervalSince(date)) / 60)
-                        Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
-                            .font(.headline.monospacedDigit())
-                    }
-                    Text("就緒 \(date.formatted(date: .abbreviated, time: .shortened))")
-                        .font(.caption).foregroundStyle(.secondary)
+                    compactElapsed(since: date, event: "就緒")
                 } else if health?.state == "ready" {
                     Text("尚未回報就緒時間").font(.caption).foregroundStyle(.secondary)
                 }
             }
+        }
+    }
+
+    private func compactElapsed(since date: Date, event: String) -> some View {
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            let minutes = max(0, Int(context.date.timeIntervalSince(date)) / 60)
+            let timestamp = "\(event) \(date.formatted(date: .abbreviated, time: .shortened))"
+            HStack(spacing: 6) {
+                Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
+                    .monospacedDigit()
+                Text(timestamp).foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .help(timestamp)
         }
     }
 
@@ -710,7 +720,7 @@ private struct HostView: View {
                             }
                         }
                     }
-                    .frame(height: min(CGFloat(data.devices.count) * 32, 100))
+                    .frame(height: min(CGFloat(data.devices.count) * 29, 88))
                 }
             }
         }

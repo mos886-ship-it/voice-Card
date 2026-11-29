@@ -8538,5 +8538,9 @@
  "尚未取得狀態": {
   "en": "Status unavailable",
   "ko": "상태 확인 불가"
+ },
+ "上線與用量": {
+  "en": "Presence and usage",
+  "ko": "접속 및 사용량"
  }
 }

@@ -30,8 +30,8 @@ struct DashboardColumns: Layout {
     private func widths(for width: CGFloat, subviews: Subviews) -> (CGFloat, CGFloat) {
         let available = max(0, width - spacing)
         let usersIdeal = subviews[1].sizeThatFits(.unspecified).width
-        let minimum = min(available * 0.44, max(370, available * 0.36))
-        let right = min(available * 0.44, max(minimum, usersIdeal))
+        let minimum = min(available * 0.49, max(410, available * 0.45))
+        let right = min(available * 0.49, max(minimum, usersIdeal))
         return (available - right, right)
     }
 }

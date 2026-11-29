@@ -17,12 +17,16 @@ struct UserOverview: View {
     }
 
     var body: some View {
-        DashboardModule(title: "使用者", icon: "person.2", tint: .teal) {
+        DashboardModule(title: "上線與用量", icon: "person.2", tint: .teal) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     if let users {
-                        Label("\(users.filter { $0.availability == .online }.count) 位上線", systemImage: "circle.fill")
-                            .foregroundStyle(.green)
+                        Label {
+                            Text("\(users.filter { $0.availability == .online }.count) 位上線")
+                                .font(.callout.weight(.semibold))
+                        } icon: {
+                            Image(systemName: "circle.fill").foregroundStyle(.green)
+                        }
                         Text("共 \(users.count) 筆").foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -38,11 +42,11 @@ struct UserOverview: View {
                 if users != nil {
                     HStack(spacing: 6) {
                         Text("姓名").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("遠距狀態").frame(width: 105, alignment: .leading)
-                        Text("今日 token").frame(width: 82, alignment: .trailing)
+                        Text("遠距狀態").frame(width: 120, alignment: .leading)
+                        Text("今日 token").frame(width: 96, alignment: .trailing)
                         Color.clear.frame(width: 10, height: 1)
                     }
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     if filtered.isEmpty {
                         Text(onlineOnly ? "目前無人上線" : "目前沒有使用者資料")
@@ -53,7 +57,7 @@ struct UserOverview: View {
                                 ForEach(filtered) { user in userRow(user) }
                             }
                         }
-                        .frame(height: min(CGFloat(filtered.count) * 43, 116))
+                        .frame(height: min(CGFloat(filtered.count) * 50 - 4, 146))
                     }
                     HStack {
                         Toggle("只看上線", isOn: $onlineOnly)
@@ -88,16 +92,22 @@ struct UserOverview: View {
         } label: {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(user.name).fontWeight(.semibold)
+                    Text(user.name).font(.system(size: 16, weight: .semibold))
                     if !user.devices.isEmpty {
                         Text("\(user.devices.count) 台裝置")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 4) {
-                    Label(statusTitle(user.availability), systemImage: "circle.fill")
-                        .foregroundStyle(user.availability == .online ? Color.green : Color.secondary)
+                    Label {
+                        Text(statusTitle(user.availability)).font(.callout.weight(.medium))
+                    } icon: {
+                        Circle()
+                            .fill(user.availability == .online ? Color.green : Color.secondary)
+                            .frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                    }
                     if user.calls > 0 {
                         Image(systemName: "phone.fill").help("有通話連線").accessibilityLabel("有通話連線")
                     }
@@ -105,18 +115,20 @@ struct UserOverview: View {
                         Image(systemName: "text.bubble.fill").help("有文字聊天連線").accessibilityLabel("有文字聊天連線")
                     }
                 }
-                .frame(width: 105, alignment: .leading)
+                .frame(width: 120, alignment: .leading)
                 Text(tokenLabel(user.usage))
-                    .monospacedDigit()
-                    .frame(width: 82, alignment: .trailing)
+                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    .minimumScaleFactor(0.8)
+                    .frame(width: 96, alignment: .trailing)
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
                     .frame(width: 10)
             }
             .font(.caption)
             .lineLimit(1)
-            .padding(6)
-            .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
+            .padding(.horizontal, 7)
+            .frame(height: 46)
+            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
