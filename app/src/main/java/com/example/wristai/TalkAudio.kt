@@ -1,5 +1,10 @@
 package com.example.wristai
 
+import android.os.Build
+import android.media.audiofx.NoiseSuppressor
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
@@ -23,14 +28,79 @@ import java.io.FileOutputStream
 
 /**
  * 遠距對話的聲音：
- * - [Mic]：自己開麥克風（通話用的收音，有回音消除），同一份聲音一邊餵手機辨識（[LiveCaptions.feed]，Android 13+），
- *   一邊留最近 60 秒，說完一句就剪出那句的原聲（[clip]）。播放對方的聲音時暫停餵辨識，不會把對方的話當成自己說的。
- * - [Player]：對方的一句：先播原聲片段，再唸翻譯（照順序排隊）。
+ * - [Route]：通話中手機切成「通話」音訊模式（回音消除才有效），沒戴耳機就用喇叭，戴了（有線、藍牙、車上）就走耳機。
+ * - [Mic]：自己開麥克風（通話用的收音＋回音消除＋降噪），同一份聲音一邊餵手機辨識（[LiveCaptions.feed]，Android 13+），
+ *   一邊留最近 60 秒，說完一句就剪出那句的原聲（[clip]）。
+ *   **雙方可以同時說話**：播對方的聲音時麥克風照樣聽（靠回音消除；漏網的回音由 [RemoteTalk] 比對文字丟掉）。
+ *   只有手機沒有回音消除、又沒戴耳機時，才退回舊做法：播放時送靜音給辨識。
+ * - [Player]：對方的一句：先播原聲片段，再唸翻譯（照順序排隊，走通話聲道）。我在說話時原聲片段降低音量；
+ *   排著的超過 2 句就不播原聲、只唸翻譯，才跟得上。
  */
 object TalkAudio {
     private const val TAG = "TalkAudio"
     private const val RATE = AudioSpec.SAMPLE_RATE
     private const val KEEP_SECONDS = 60
+    /** 麥克風音量超過這個（16-bit RMS）算我在說話（回音消除後的殘響通常低很多）。 */
+    private const val VOICE_RMS = 1800.0
+
+    // ---------- 通話的音訊模式、喇叭／耳機 ----------
+    object Route {
+        private var app: Context? = null
+        @Volatile var active = false
+            private set
+
+        private fun am(c: Context) = c.getSystemService(AudioManager::class.java)
+
+        /** 有戴耳機（有線、USB、藍牙、車上）：不會有喇叭回音。 */
+        fun headset(c: Context?): Boolean {
+            val a = (c ?: app)?.let { am(it) } ?: return false
+            return a.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
+                it.type in setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_USB_HEADSET,
+                    AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET)
+            }
+        }
+
+        /** 通話開始：通話模式＋選喇叭或耳機。 */
+        fun begin(c: Context) {
+            app = c.applicationContext
+            active = true
+            apply()
+        }
+
+        /**
+         * 確認還在通話模式（開麥克風、要播放時叫）：Android 會在通話模式的 App 幾秒沒錄音也沒播放時，自己把模式改回一般。
+         */
+        fun apply() {
+            if (!active) return
+            val ctx = app ?: return
+            runCatching {
+                val a = am(ctx)
+                if (a.mode == AudioManager.MODE_IN_COMMUNICATION) return
+                a.mode = AudioManager.MODE_IN_COMMUNICATION
+                if (Build.VERSION.SDK_INT >= 31) {
+                    val devs = a.availableCommunicationDevices
+                    val head = devs.firstOrNull { it.type in setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET,
+                        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET) }
+                    (head ?: devs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER })?.let { a.setCommunicationDevice(it) }
+                } else {
+                    @Suppress("DEPRECATION") run { a.isSpeakerphoneOn = !headset(ctx) }
+                }
+            }.onFailure { Log.w(TAG, "route apply: ${it.message}") }
+        }
+
+        /** 通話結束：回到一般模式。 */
+        fun end() {
+            if (!active) return
+            active = false
+            val ctx = app ?: return
+            runCatching {
+                val a = am(ctx)
+                if (Build.VERSION.SDK_INT >= 31) a.clearCommunicationDevice()
+                else @Suppress("DEPRECATION") run { a.isSpeakerphoneOn = false }
+                a.mode = AudioManager.MODE_NORMAL
+            }.onFailure { Log.w(TAG, "route end: ${it.message}") }
+        }
+    }
 
     // ---------- 麥克風 ----------
     object Mic {
@@ -42,16 +112,31 @@ object TalkAudio {
             private set
         @Volatile var running = false
             private set
+        /** 回音消除有開成功（有的話播放時不用把麥克風靜音）。 */
+        @Volatile var echoCancel = false
+            private set
+        private var aec: AcousticEchoCanceler? = null
+        private var ns: NoiseSuppressor? = null
+        /** 最近一次聽到我在說話（音量夠大）的時間；播放時用來降低對方原聲的音量。 */
+        @Volatile private var lastVoiceAt = 0L
+        val talking get() = System.currentTimeMillis() - lastVoiceAt < 700
 
         @SuppressLint("MissingPermission")
         fun start(): Boolean {
             if (running) return true
+            Route.apply()
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val r = runCatching {
                 AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, RATE, AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 8192))
             }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: return false
             record = r
+            // 回音消除、降噪（大部分手機在 VOICE_COMMUNICATION 本來就有，明確打開比較保險）
+            echoCancel = runCatching {
+                if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(r.audioSessionId)?.also { it.enabled = true; aec = it }?.enabled == true else false
+            }.getOrDefault(false)
+            runCatching { if (NoiseSuppressor.isAvailable()) ns = NoiseSuppressor.create(r.audioSessionId)?.also { it.enabled = true } }
+            Log.i(TAG, "mic start: echoCancel=$echoCancel")
             samples = 0L
             running = true
             r.startRecording()
@@ -66,9 +151,16 @@ object TalkAudio {
                         for (i in 0 until n) ring[((samples + i) % ring.size).toInt()] = buf[i]
                         samples += n
                     }
-                    for (i in 0 until n) { bytes[2 * i] = (buf[i].toInt() and 0xff).toByte(); bytes[2 * i + 1] = (buf[i].toInt() shr 8).toByte() }
-                    // 正在播對方的聲音：送靜音給辨識（不然會把對方的話辨識成自己的）
-                    LiveCaptions.feed(if (Player.busy) silence else bytes, n * 2)
+                    var sum = 0.0
+                    for (i in 0 until n) {
+                        val v = buf[i].toInt()
+                        sum += v.toDouble() * v
+                        bytes[2 * i] = (v and 0xff).toByte(); bytes[2 * i + 1] = (v shr 8).toByte()
+                    }
+                    if (kotlin.math.sqrt(sum / n) > VOICE_RMS) lastVoiceAt = System.currentTimeMillis()
+                    // 雙方可以同時說話：有回音消除或戴耳機就一直聽；兩個都沒有才在播放時送靜音（不然會把對方的話當成自己說的）
+                    val gate = Player.busy && !echoCancel && !Route.headset(null)
+                    LiveCaptions.feed(if (gate) silence else bytes, n * 2)
                 }
             }.apply { isDaemon = true; name = "talk-mic"; start() }
             return true
@@ -77,6 +169,9 @@ object TalkAudio {
         fun stop() {
             running = false
             runCatching { record?.stop() }
+            runCatching { aec?.release() }; aec = null
+            runCatching { ns?.release() }; ns = null
+            echoCancel = false
             runCatching { record?.release() }
             record = null
             thread = null
@@ -135,9 +230,12 @@ object TalkAudio {
             started = true
             scope.launch {
                 for (item in queue) {
-                    item.audio?.takeIf { it.exists() }?.let { play(it) }
+                    Route.apply()
+                    // 排著的超過 2 句（對方連續說、我們也在說）：不播原聲、只唸翻譯，才跟得上
+                    if (pending.get() <= 3) item.audio?.takeIf { it.exists() }?.let { play(it) }
                     item.text?.takeIf { it.isNotBlank() }?.let { t ->
-                        if (Speaker.speak(c, t, item.lang)) {
+                        // 通話中走通話聲道（回音消除才消得掉）
+                        if (Speaker.speak(c, t, item.lang, usage = if (Route.active) AudioAttributes.USAGE_VOICE_COMMUNICATION else null)) {
                             delay(300)
                             while (Speaker.speaking) delay(150)
                         }
@@ -164,7 +262,15 @@ object TalkAudio {
                 }.getOrNull()
             } ?: return
             current = mp
-            kotlinx.coroutines.withTimeoutOrNull(40_000) { done.await() }
+            // 我在說話時把對方的原聲轉小聲（字還在畫面上）
+            kotlinx.coroutines.withTimeoutOrNull(40_000) {
+                var ducked = false
+                while (!done.isCompleted) {
+                    val want = Mic.talking
+                    if (want != ducked) { ducked = want; runCatching { if (want) mp.setVolume(0.3f, 0.3f) else mp.setVolume(1f, 1f) } }
+                    delay(120)
+                }
+            }
             runCatching { mp.release() }
             current = null
         }

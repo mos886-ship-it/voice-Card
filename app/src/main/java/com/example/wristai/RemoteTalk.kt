@@ -178,6 +178,8 @@ object RemoteTalk {
         val room = j.optString("room")
         talk = TalkStore.Talk(room + "_" + System.currentTimeMillis(), System.currentTimeMillis(), 0, emptyList(), emptyList())
         update { State(room = room, link = link, me = j.optString("member"), connected = true, calling = calling) }
+        TalkEcho.clear()
+        TalkAudio.Route.begin(c)   // 通話音訊模式（回音消除）、喇叭或耳機
         startLoops(c)
     }
 
@@ -296,6 +298,7 @@ object RemoteTalk {
     /** 通話結束（自己掛、對方掛、房間不在了）：停麥克風、關直連、清掉「重新連線中」之類的錯誤。 */
     private fun endCall() {
         stopMic()
+        TalkAudio.Route.end()
         p2p?.close(); p2p = null
         update { it.copy(connected = false, ended = true, calling = null, direct = false, error = null) }
     }
@@ -434,6 +437,8 @@ object RemoteTalk {
                     }
                     val prev = sent[l.id]
                     if (prev != null && prev.first == l.original && prev.second == !l.partial) continue
+                    // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示
+                    if (TalkEcho.isEcho(l.original)) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
                     val now = System.currentTimeMillis()
                     if (l.partial && now - (sentAt[l.id] ?: 0L) < 600) continue
                     sentAt[l.id] = now
@@ -609,6 +614,7 @@ object RemoteTalk {
         val tr = translate(c, text, lang)
         upsert(Line(key, from, name, text, lang, tr, false, final))
         if (!final) return@withLock
+        TalkEcho.remember(text); TalkEcho.remember(tr)   // 要播出來的：回音比對用
         val tk = talk
         val clip = if (tk != null) clipOf(tk) else null
         TalkAudio.Player.enqueue(c, clip.takeIf { playOriginal(c) }, tr.takeIf { speakTranslation(c) && it != text }, myReading(c))

@@ -862,3 +862,16 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 翻譯：接收端還是先偵測、偵測不出來才用訊息的 lang。
 - iOS 要照做（同樣的送出 lang、標籤；NaturalLanguage 偵測太短時的規則照上面）。
 - 模擬器＋假主機驗過：Ana 送 en（EN → ZH）、es（ES → ZH）、沒帶 lang 的法文（偵測 FR → ZH）；我打 Good night everyone → 主機存 en、標 EN；Ok thanks（太短偵測不出來）→ en、EN。**還沒驗**：通話泡泡的標籤畫面、真機。
+
+## 遠距對話：雙方可以同時說話（2026-11-29，Claude Android）
+- 使用者回報：通話時（直連）無法接受同時語音傳入。原因（主機轉送也一樣，直連只是句子、原聲來得更快更密）：
+  1. 播對方的原聲＋翻譯時，`TalkAudio.Mic` 送**靜音**給辨識（防止把喇叭的聲音當成自己說的）→ 播放期間我說的話全部丟掉。
+  2. 每句先播原聲、再唸翻譯，一句 5～10 秒；對方一直說就一直在播 → 我一直說不進去。
+  3. 翻譯朗讀走媒體聲道（`USAGE_MEDIA`），手機的回音消除管不到。
+- 改法（Android）：
+  - `TalkAudio.Route`：通話開始切 `MODE_IN_COMMUNICATION`，沒戴耳機用喇叭、有耳機（有線／USB／藍牙／車上）走耳機；通話結束改回一般。Android 會在通話模式的 App 幾秒沒錄音也沒播放時自己改回一般 → 開麥克風、每次播放前再確認一次（`Route.apply`）。需要 `MODIFY_AUDIO_SETTINGS`（一般權限，已加進 manifest；沒有的話 setMode 會被系統拒絕）。
+  - `Mic`：明確打開 `AcousticEchoCanceler`、`NoiseSuppressor`。**有回音消除或戴耳機就不再送靜音**；兩個都沒有（例如模擬器）才退回舊做法。
+  - `Player`：原聲、翻譯朗讀都走 `USAGE_VOICE_COMMUNICATION`（`Speaker.speak` 多 `usage` 參數）；我在說話（麥克風 RMS > 1800，0.7 秒內）時原聲降到 30% 音量；排著的超過 2 句就只唸翻譯、不播原聲。
+  - 漏網的回音：`TalkEcho`（新檔，純 Kotlin，`TalkEchoTest` 3 項）：記住最近 20 秒播出來的對方原文、翻譯；我辨識出來的句子跟其中一句的字兩兩組合（bigram）重疊 ≥ 60%（用短的那句當分母，聽到一部分也算）就當回音，不送、不顯示。少於 4 個字不判斷（「好」「OK」不會被吃掉）。
+- iOS 要照做：通話時 AVAudioSession `.playAndRecord` + `.voiceChat` 模式（內建回音消除）、`.defaultToSpeaker`，播放時不要停辨識；同樣的回音文字比對規則。
+- 模擬器驗過：撥出 → 開麥克風 → 音訊模式 `MODE_IN_COMMUNICATION`、走喇叭、收音 VOICE_COMMUNICATION 沒被靜音；過 10 秒還是通話模式；掛斷 → 回 `MODE_NORMAL`、麥克風放掉。模擬器沒有回音消除（`echoCancel=false`），所以模擬器上還是舊的播放時送靜音。**還沒驗（一定要真機）**：兩支真手機同時說話、喇叭模式的回音大小、回音比對有沒有誤吃真話、藍牙耳機／車上。
