@@ -28,6 +28,8 @@ bash local-ai/setup.sh
 
 ## 端點（埠 8765，都要 `Authorization: Bearer <token>`）
 
+- `GET /v1/health` 包含 `service_started_at`（後台程序開始初始化）與 `models_ready_at`（目前模型組最近就緒），單位為 Unix 秒。載入中或模型不可用時，`models_ready_at` 為 null。
+
 - `GET /v1/health` → `{"ok": true, "asr": 名稱, "llm": 名稱, "asr_id", "llm_id", "model", "state": "ready|loading|error", "error", "busy"}`
 - `GET /v1/models` → health 的內容＋`asr_options`、`llm_options`（`[{id, label}]`）
 - `POST /v1/config` `{"asr": id, "llm": id}` → 存進 config.json，等正在處理的那筆做完才在背景換（第一次會下載），回 202；用 health 的 `state` 看何時好

@@ -45,7 +45,7 @@ sys.argv = [sys.argv[0]]
 sys.path.insert(0, work)
 import server as S  # noqa: E402
 
-S.CUR.update({"asr": "funasr", "llm": S.DEFAULT_LLM, "llm_obj": ("fake", None), "state": "ready", "error": ""})
+S.CUR.update({"asr": "funasr", "llm": S.DEFAULT_LLM, "llm_obj": ("fake", None), "state": "ready", "error": "", "ready_at": time.time()})
 COUNT = {"n": 0}
 LOCK = threading.Lock()
 

@@ -167,12 +167,47 @@ private struct HostView: View {
             }
 
             if let data {
+                serviceTiming(data.health)
                 hostOverview(data)
                 models(data.models)
                 workModule(data.jobs)
                 deviceModule(data.devices)
             } else {
                 connectionPrompt
+            }
+        }
+    }
+
+    private func serviceTiming(_ health: HostSnapshot.Health) -> some View {
+        HStack(spacing: 12) {
+            timingModule("後台服務", icon: "server.rack", tint: .blue,
+                         date: health.serviceStartedAt, event: "啟動",
+                         elapsedLabel: "已運作", unavailable: "主機未回報啟動時間")
+            timingModule("模型上線", icon: "cpu", tint: .purple, date: health.modelsReadyAt,
+                         event: "就緒", elapsedLabel: "已就緒",
+                         unavailable: health.state == "ready" ? "主機未回報就緒時間" : modelState(health.state))
+        }
+    }
+
+    private func timingModule(
+        _ title: String, icon: String, tint: Color, date: Date?,
+        event: String, elapsedLabel: String, unavailable: String
+    ) -> some View {
+        DashboardModule(title: title, icon: icon, tint: tint, minHeight: 121) {
+            if let date {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let minutes = max(0, Int(context.date.timeIntervalSince(date)) / 60)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
+                            .font(.title2.bold().monospacedDigit())
+                            .accessibilityLabel("\(elapsedLabel) \(minutes / 1440) 天 \(minutes % 1440 / 60) 小時 \(minutes % 60) 分")
+                        Text("\(event)於 \(date.formatted(date: .abbreviated, time: .standard))")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                Label(unavailable, systemImage: "clock")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
     }

@@ -12,6 +12,8 @@ struct HostSnapshot: Sendable {
         let admin: Bool
         let queue: Int
         let waitSec: Int
+        let serviceStartedAt: Date?
+        let modelsReadyAt: Date?
     }
 
     struct Models: Decodable, Sendable {
