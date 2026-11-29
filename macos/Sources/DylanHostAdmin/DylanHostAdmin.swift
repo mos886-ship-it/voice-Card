@@ -290,10 +290,15 @@ private struct HostView: View {
                     sectionHeader("使用者", icon: "person.2")
                     if let data {
                         usageModule(data)
-                        deviceModule(data.devices)
                     } else {
                         connectionPrompt
                     }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionHeader("配對裝置", icon: "iphone")
+                    if let data { deviceModule(data.devices) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -304,24 +309,22 @@ private struct HostView: View {
         VStack(alignment: .leading, spacing: 8) {
             sectionHeader("次要", icon: "chart.bar")
             if let data {
-                HStack(alignment: .top, spacing: 8) {
-                    modelModule("語音辨識", current: data.models.asr, icon: "waveform",
-                                tint: .teal, options: data.models.asrOptions,
-                                currentID: data.models.asrId, speech: true)
-                    modelModule("語言模型", current: data.models.llm, icon: "cpu",
-                                tint: .purple, options: data.models.llmOptions,
-                                currentID: data.models.llmId, speech: false)
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
-                                    canEndCall: canSubmitChange) { room in
-                        pendingChange = AdminChange(
-                            action: .endCall(room.id), title: "結束通話",
-                            detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
-                        )
+                DashboardModule(title: "模型設定", icon: "cpu", tint: .purple) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        modelOptionRow("語音辨識", options: data.models.asrOptions,
+                                       currentID: data.models.asrId, speech: true)
+                        modelOptionRow("語言模型", options: data.models.llmOptions,
+                                       currentID: data.models.llmId, speech: false)
                     }
-                    reportsModule(data)
                 }
+                TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
+                                canEndCall: canSubmitChange) { room in
+                    pendingChange = AdminChange(
+                        action: .endCall(room.id), title: "結束通話",
+                        detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
+                    )
+                }
+                reportsModule(data)
             }
             Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
                 .font(.caption).foregroundStyle(.secondary)
@@ -597,28 +600,23 @@ private struct HostView: View {
         }
     }
 
-    private func modelModule(
-        _ title: String, current: String, icon: String, tint: Color, options: [HostSnapshot.Model],
-        currentID: String?, speech: Bool
+    private func modelOptionRow(
+        _ title: String, options: [HostSnapshot.Model], currentID: String?, speech: Bool
     ) -> some View {
-        DashboardModule(title: title, icon: icon, tint: tint) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(current).font(.callout.weight(.semibold))
-                    .lineLimit(2)
-                    .help(current)
-                    .accessibilityLabel("目前使用 \(current)")
-                if options.isEmpty {
-                    Text("主機未回報可用模型").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    ModelOptionsButton(
-                        options: options, currentID: currentID,
-                        select: canManage ? { model in
-                            pendingChange = AdminChange(action: speech ? .asr(model.id) : .llm(model.id),
-                                                        title: "切換模型", detail: model.label)
-                        } : nil
-                    )
-                    .disabled(adminBusy || serviceBusy || snapshot?.health.state == "loading")
-                }
+        HStack {
+            Text(title).font(.callout.weight(.medium))
+            Spacer(minLength: 4)
+            if options.isEmpty {
+                Text("主機未回報可用模型").font(.caption).foregroundStyle(.secondary)
+            } else {
+                ModelOptionsButton(
+                    options: options, currentID: currentID,
+                    select: canManage ? { model in
+                        pendingChange = AdminChange(action: speech ? .asr(model.id) : .llm(model.id),
+                                                    title: "切換模型", detail: model.label)
+                    } : nil
+                )
+                .disabled(adminBusy || serviceBusy || snapshot?.health.state == "loading")
             }
         }
     }
@@ -708,18 +706,23 @@ private struct HostView: View {
                         LazyVStack(spacing: 4) {
                             ForEach(data.devices) { device in
                                 HStack(spacing: 6) {
-                                    Text(device.name).fontWeight(.medium)
-                                        .lineLimit(1).help(device.name)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    Label(device.admin ? "管理者" : "一般裝置",
-                                          systemImage: device.admin ? "person.badge.key" : "person")
-                                        .fixedSize()
-                                    if let lastSeen = device.lastSeen {
-                                        Text(lastSeen, format: .dateTime.month().day().hour().minute())
-                                            .fixedSize().help("最後連線")
-                                    } else {
-                                        Text("無連線紀錄").foregroundStyle(.secondary).fixedSize()
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(device.name).font(.callout.weight(.semibold))
+                                            .lineLimit(1).help(device.name)
+                                        HStack(spacing: 5) {
+                                            Text(device.admin ? "管理者" : "一般裝置")
+                                            if let lastSeen = device.lastSeen {
+                                                Text(lastSeen, format: .dateTime.month().day().hour().minute())
+                                                    .help("最後連線")
+                                            } else {
+                                                Text("無連線紀錄")
+                                            }
+                                        }
+                                        .font(.caption).foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.8)
                                     }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                                     if canManage {
                                         Menu {
                                             Button(device.admin ? "改為一般裝置" : "設為管理者") {
@@ -752,7 +755,7 @@ private struct HostView: View {
                             }
                         }
                     }
-                    .frame(height: min(CGFloat(data.devices.count) * 29, 88))
+                    .frame(height: min(CGFloat(data.devices.count) * 46, 154))
                 }
             }
         }

@@ -8558,5 +8558,9 @@
  "主機已啟動，外網可達性未檢測": {
   "en": "Running on host; external reachability untested",
   "ko": "호스트에서 실행 중 · 외부 연결 가능 여부 미확인"
+ },
+ "模型設定": {
+  "en": "Model settings",
+  "ko": "모델 설정"
  }
 }

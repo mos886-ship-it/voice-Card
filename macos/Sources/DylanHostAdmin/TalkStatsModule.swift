@@ -61,8 +61,8 @@ struct TalkStatsModule: View {
     }
 
     private func metric(_ title: String, _ value: Int) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(value, format: .number).font(.callout.bold().monospacedDigit())
+        HStack(spacing: 4) {
+            Text(value, format: .number).font(.caption.bold().monospacedDigit())
             Text(title).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)

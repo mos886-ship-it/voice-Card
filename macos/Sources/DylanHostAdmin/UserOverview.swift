@@ -57,7 +57,7 @@ struct UserOverview: View {
                                 ForEach(filtered) { user in userRow(user) }
                             }
                         }
-                        .frame(height: min(CGFloat(filtered.count) * 50 - 4, 146))
+                        .frame(height: min(CGFloat(filtered.count) * 50 - 4, 196))
                     }
                     HStack {
                         Toggle("只看上線", isOn: $onlineOnly)

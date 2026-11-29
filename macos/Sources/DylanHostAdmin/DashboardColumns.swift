@@ -1,37 +1,35 @@
 import SwiftUI
 
 struct DashboardColumns: Layout {
-    private let spacing: CGFloat = 12
+    private let spacing: CGFloat = 10
+    private let proportions: [CGFloat] = [0.32, 0.43, 0.25]
 
     func sizeThatFits(
         proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
     ) -> CGSize {
-        guard subviews.count == 2 else { return .zero }
+        guard subviews.count == proportions.count else { return .zero }
         let width = proposal.width ?? 906
-        let (left, right) = widths(for: width, subviews: subviews)
-        let height = max(
-            subviews[0].sizeThatFits(ProposedViewSize(width: left, height: nil)).height,
-            subviews[1].sizeThatFits(ProposedViewSize(width: right, height: nil)).height
-        )
+        let widths = columnWidths(total: width)
+        let height = zip(subviews, widths).map { view, column in
+            view.sizeThatFits(ProposedViewSize(width: column, height: nil)).height
+        }.max() ?? 0
         return CGSize(width: width, height: height)
     }
 
     func placeSubviews(
         in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()
     ) {
-        guard subviews.count == 2 else { return }
-        let (left, right) = widths(for: bounds.width, subviews: subviews)
-        subviews[0].place(at: bounds.origin, anchor: .topLeading,
-                          proposal: ProposedViewSize(width: left, height: nil))
-        subviews[1].place(at: CGPoint(x: bounds.minX + left + spacing, y: bounds.minY),
-                          anchor: .topLeading, proposal: ProposedViewSize(width: right, height: nil))
+        guard subviews.count == proportions.count else { return }
+        var x = bounds.minX
+        for (view, width) in zip(subviews, columnWidths(total: bounds.width)) {
+            view.place(at: CGPoint(x: x, y: bounds.minY), anchor: .topLeading,
+                       proposal: ProposedViewSize(width: width, height: nil))
+            x += width + spacing
+        }
     }
 
-    private func widths(for width: CGFloat, subviews: Subviews) -> (CGFloat, CGFloat) {
-        let available = max(0, width - spacing)
-        let usersIdeal = subviews[1].sizeThatFits(.unspecified).width
-        let minimum = min(available * 0.49, max(410, available * 0.45))
-        let right = min(available * 0.49, max(minimum, usersIdeal))
-        return (available - right, right)
+    private func columnWidths(total: CGFloat) -> [CGFloat] {
+        let available = max(0, total - CGFloat(proportions.count - 1) * spacing)
+        return proportions.map { available * $0 }
     }
 }
