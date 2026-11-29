@@ -81,6 +81,7 @@ warnings.filterwarnings("ignore")
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "config.json")
 PORT = 8765
+SERVICE_STARTED_AT = time.time()
 
 # ---------------- 可選的模型（App 設定頁可以切換，選擇存在 config.json） ----------------
 # 語音辨識：tag 會放進回傳的 model 代號（local-<asr>|<llm>），App 用它顯示是哪個模型做的。
@@ -178,7 +179,7 @@ GPU = threading.Lock()   # 一次一筆；換模型也要拿這把鎖，處理�
 BUSY = {"n": 0}
 BUSY_LOCK = threading.Lock()
 # 目前用的模型與狀態（state: ready / loading / error）
-CUR = {"asr": None, "llm": None, "llm_obj": None, "state": "loading", "error": ""}
+CUR = {"asr": None, "llm": None, "llm_obj": None, "state": "loading", "error": "", "ready_at": None}
 
 
 def busy(delta):
@@ -216,7 +217,7 @@ def load_llm(key):
 
 def apply_models(asr, llm):
     """換成指定的模型（拿著 GPU 鎖呼叫）。失敗就退回原本的。"""
-    CUR["state"], CUR["error"] = "loading", ""
+    CUR.update(state="loading", error="", ready_at=None)
     try:
         if asr == "breeze":   # 先下載／載入一次，第一筆才不會等很久
             import mlx_whisper
@@ -236,11 +237,12 @@ def apply_models(asr, llm):
                     CUR["llm_obj"] = load_llm(old)
                     CUR["llm"] = old
                 raise
-        CUR["state"] = "ready"
+        CUR.update(state="ready", ready_at=time.time())
         log(f"models ready: asr={CUR['asr']} llm={CUR['llm']}")
     except Exception as e:  # noqa: BLE001
-        CUR["state"] = "ready" if CUR["llm"] else "error"
-        CUR["error"] = f"載入失敗：{e}"
+        CUR.update(state="ready" if CUR["llm"] else "error",
+                   ready_at=time.time() if CUR["llm"] else None,
+                   error=f"載入失敗：{e}")
         log(f"  {CUR['error']}")
 
 
@@ -802,10 +804,13 @@ def status(dev=None):
     with BUSY_LOCK:
         n = BUSY["n"]
     q = JOBS.preview(dev or "main")
+    current = CUR.copy()
     return {"ok": True, "asr": ASR_OPTIONS.get(CUR["asr"], {}).get("label", CUR["asr"]),
             "llm": LLM_OPTIONS.get(CUR["llm"], {}).get("label", CUR["llm"]),
             "asr_id": CUR["asr"], "llm_id": CUR["llm"], "model": model_tag(),
-            "state": CUR["state"], "error": CUR["error"], "busy": n > 0 or q["queue"] > 0,
+            "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
+            "service_started_at": SERVICE_STARTED_AT,
+            "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
             "admin": PAIR.is_admin(dev), "jobs": True, "langs": sorted(LANG_ASR), **q}
 
 
@@ -1188,7 +1193,7 @@ class Handler(BaseHTTPRequestHandler):
         save_config()
         if asr == CUR["asr"] and llm == CUR["llm"]:
             return self._json(200, status(self._dev()))
-        CUR["state"] = "loading"
+        CUR.update(state="loading", ready_at=None)
 
         def work():
             with GPU:   # 正在處理的那筆做完才換
