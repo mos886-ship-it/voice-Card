@@ -105,6 +105,8 @@ venv/bin/python convert_whisper.py formospeech/whisper-large-v3-taiwanese-hakka 
 跨平台命令列工具 `load_test.py` 可分別測主機 LLM 文字翻譯與多人通話中繼，產生 HTML／JSON／CSV 報告。設定、指標範圍和隔離測試方式見 [LOAD_TEST.md](LOAD_TEST.md)。
 
 `--capacity` 會自動增加同時使用人數，依延遲／失敗率找出界線後二分細查，報告列出最高通過與最低失敗人數。可攜設定位於 `load_profiles/`，更換主機後沿用相同設定與樣本測試。
+
+本機 `--server-pid` 可配合 `memory_probe.py` 採樣程序 RSS、可得的 macOS Physical Footprint、全機餘裕與 Swap，納入容量門檻；報告另列最高通過人數的每分鐘成功翻譯量。
 ## 本機模型用量
 
 `usage.py` 將每次本機模型呼叫的時間、功能、工作或請求編號、發起裝置、當時歸屬、模型與輸入輸出 token 記入主機的 `usage.sqlite3`。計數可為模型回報、估算或未取得。報告及飲食工作可包含多次模型呼叫。輸入、輸出和存取碼不寫入用量庫。既有工作可以繼續跑，尚未計量的歷史不回填。

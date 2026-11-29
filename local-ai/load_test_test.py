@@ -194,10 +194,35 @@ class LoadTestTest(unittest.TestCase):
         outcome = load_test.assess_capacity(rows, 1, args, 1)
         self.assertEqual(outcome["status"], "inconclusive")
 
+    def test_memory_limits_change_capacity_result(self):
+        args = load_test.parser().parse_args(["translation", "--min-samples", "1", "--p95-limit", "10"])
+        rows = [dict(operation="complete", ok=True, seconds=1), dict(operation="health", ok=True, seconds=.01)]
+        memory = dict(samples=2, errors=0, min_available_fraction=.05, swap_growth_bytes=0,
+                      pressure_warning=False, peak_process_rss_bytes=100)
+        self.assertEqual(load_test.assess_capacity(rows, 1, args, 1, memory)["status"], "failed")
+        memory["min_available_fraction"] = .5
+        self.assertEqual(load_test.assess_capacity(rows, 1, args, 1, memory)["status"], "passed")
+        memory["errors"] = 1
+        self.assertEqual(load_test.assess_capacity(rows, 1, args, 1, memory)["status"], "inconclusive")
+
+    def test_memory_mode_records_server_process(self):
+        result, data = self.run_tool("translation", "--server-pid", str(os.getpid()),
+                                     "--memory-baseline", "0", "--memory-recovery", "0")
+        self.assertEqual(result, 0)
+        self.assertTrue(data["memory_samples"])
+        self.assertGreater(data["stages"][0]["memory"]["peak_process_rss_bytes"], 0)
+
+    def test_missing_memory_sample_cannot_pass(self):
+        with patch("memory_probe.snapshot", return_value={"time_unix": 1, "error": "OSError"}):
+            result, data = self.run_tool("translation", "--server-pid", str(os.getpid()),
+                                         "--memory-baseline", "0", "--memory-recovery", "0")
+        self.assertEqual(result, 1)
+        self.assertGreater(data["memory_summary"]["load"]["errors"], 0)
+
     def test_capacity_failed_baseline_stops(self):
         self.host.stream_mode = "http_error"
         result, data = self.run_tool("translation", "--capacity", "--max-users", "8",
-                                     "--duration", ".03", "--min-samples", "1", "--warmup", "0")
+                                     "--duration", ".3", "--min-samples", "1", "--warmup", "0")
         self.assertEqual(result, 1)
         self.assertEqual(data["capacity"]["status"], "baseline_failed")
         self.assertEqual(data["capacity"]["first_failed_users"], 1)
@@ -216,7 +241,7 @@ class LoadTestTest(unittest.TestCase):
         self.host.translation_slots = threading.BoundedSemaphore(2)
         self.host.stream_delay = .03
         result, data = self.run_tool("translation", "--capacity", "--max-users", "8",
-                                     "--duration", ".25", "--min-samples", "1", "--warmup", "0")
+                                     "--duration", ".5", "--min-samples", "1", "--warmup", "0")
         self.assertEqual(result, 1)
         self.assertEqual(data["capacity"]["status"], "bounded")
         self.assertEqual(data["capacity"]["highest_passed_users"], 2)

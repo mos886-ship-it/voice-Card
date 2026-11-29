@@ -21,7 +21,23 @@ python local-ai/load_test.py call --profile local-ai/load_profiles/call.json --l
 
 ## 換電腦重測
 
-只需複製 `load_test.py`、`load_profiles/`、測試樣本和這份說明到任何有 Python 3.9+ 的 Windows、macOS 或 Linux 電腦；不依賴 Android SDK、Xcode、專案其他程式或雲端服務。可從另一台電腦對部署後主機發送流量，避免測試程式與服務競爭資源。
+複製 `load_test.py`、`memory_probe.py`、`load_profiles/`、測試樣本和這份說明到任何有 Python 3.9+ 的 Windows、macOS 或 Linux 電腦；不依賴 Android SDK、Xcode 或雲端服務。未採樣記憶體時 `load_test.py` 仍可獨立使用。可從另一台電腦對部署後主機發送流量，避免測試程式與服務競爭資源。
+
+## 同步計算記憶體與翻譯量
+
+在伺服器本機執行，將 `SERVICE_PID` 換成已確認的服務程序 PID，網址環境變數設為本機回送網址。
+
+```bash
+python3 load_test.py translation --capacity --max-users 16 --server-pid SERVICE_PID --memory-baseline 30 --memory-recovery 30
+```
+
+`--server-pid` 不寫入可攜 profile，換電腦要重新確認。工具拒絕對外部網址同時採本機 PID，避免把測試端 RAM 當成服務端 RAM。約每秒獨立取樣（原生指令耗時另計），涵蓋空載、負載、停止後三段。JSON 保存採樣及每級摘要，HTML 顯示 RSS／可得的 Physical Footprint 峰值、最低餘裕、壓縮、Swap 增量與可得的記憶體壓力。
+
+macOS 沿用管理 App 定義，以匿名頁扣除可清除頁，加 wired 與 compressor 頁，近似全機占用並排除檔案快取；另以唯讀 `footprint` 取得服務程序 Physical Footprint。程序 RSS 只代表該程序目前駐留頁，GPU 統一記憶體與模型占用無法由 RSS 單獨完整歸因，RSS、Footprint及全機占用不可相加。Linux 使用 MemAvailable／VmRSS，Windows 使用可用實體 RAM／Working Set；Windows commit 不當作實際 Swap，無法取得的壓縮、Swap或壓力為 null。不同 OS 的全機占用定義有差異。
+
+採樣模式額外檢查 `--min-memory-headroom`（預設全機剩餘 10%）、`--max-swap-growth-mb`（每級峰值相對該級起點增加上限 256 MiB）及可得的 critical 壓力。warning 會記錄，無法取樣或必要欄位不完整則為 inconclusive。這些是可調的測試判定，並不代表已獲批准在任何正式服務狀態下加壓。
+
+最高通過人數同時附每分鐘成功次數與輸入字數。只有所有樣本長度一致時才換算成功輸入字數，混合長度回 null；字數含標點且不等於模型 token。吞吐量使用包含收尾的實際測試秒數計算，不能以送件20秒直接除完成數。最高觀測吞吐量可能出現在延遲已超標級別，與符合服務門檻的吞吐量分列。
 
 獨立資料夾中執行 `python load_test.py translation --profile load_profiles/translation.json --label PC-A`，Mac／Linux 可將 `python` 換成 `python3`；通話改為 `call --profile load_profiles/call.json`。
 

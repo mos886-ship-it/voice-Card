@@ -66,6 +66,7 @@ class Recorder:
         self.lock = threading.Lock()
         self.active = {}
         self.peaks = {}
+        self.memory_samples = []
 
     def enter(self, mode, users, operation):
         key = (mode, users, operation)
@@ -246,7 +247,7 @@ def capacity_levels(args):
         current = min(maximum, current + args.step_users if args.step_users else current * 2)
 
 
-def assess_capacity(rows, users, args, peak):
+def assess_capacity(rows, users, args, peak, memory=None):
     primary = "complete" if args.mode == "translation" else "session"
     latency_op = "complete" if args.mode == "translation" else "delivery"
     completed = [r for r in rows if r["operation"] == primary]
@@ -262,10 +263,21 @@ def assess_capacity(rows, users, args, peak):
         reasons.append("主要操作 P95 延遲超標")
     if any(not r["ok"] for r in health) or health_p95 is not None and health_p95 > args.health_p95_limit:
         reasons.append("健康 API 失敗或 P95 延遲超標")
+    if memory:
+        if memory["min_available_fraction"] is not None and memory["min_available_fraction"] < args.min_memory_headroom:
+            reasons.append("全機記憶體餘裕低於設定門檻")
+        if memory["swap_growth_bytes"] is not None and memory["swap_growth_bytes"] > args.max_swap_growth_mb * 1024**2:
+            reasons.append("Swap 增長超過設定門檻")
+        if memory.get("pressure_critical"):
+            reasons.append("系統回報記憶體壓力 critical")
     status = "failed" if reasons else "passed"
     if not reasons and (len(completed) < users or len(successful_latencies) < args.min_samples or not health or peak < users):
         status = "inconclusive"
         reasons.append("樣本不足或未達目標並行數，請延長階段時間重測")
+    if memory and status == "passed" and (memory["errors"] or memory["samples"] < 2 or
+                                          memory["min_available_fraction"] is None or memory["peak_process_rss_bytes"] is None):
+        status = "inconclusive"
+        reasons.append("伺服器記憶體採樣不完整")
     return dict(status=status, reasons=reasons, failure_rate=failure_rate, latency_p95=p95,
                 health_p95=health_p95, peak_concurrency=peak)
 
@@ -275,6 +287,7 @@ def capacity_conclusion(stages, args, interrupted):
     failed_stages = [s for s in stages if s.get("capacity", {}).get("status") == "failed"]
     failed = min(failed_stages, key=lambda s: s["concurrent_users"], default=None)
     largest = max((s["concurrent_users"] for s in passed), default=None)
+    best = max(passed, key=lambda s: s["concurrent_users"], default={})
     if interrupted:
         status = "interrupted"
     elif any(s.get("capacity", {}).get("status") == "inconclusive" for s in stages) or not stages:
@@ -284,9 +297,13 @@ def capacity_conclusion(stages, args, interrupted):
     else:
         status = "at_least"
     return dict(status=status, highest_passed_users=largest,
+                highest_passed_successful_per_minute=best.get("successful_per_minute"),
+                highest_passed_input_characters_per_minute=best.get("input_characters_per_minute"),
+                highest_observed_successful_per_minute=max((s.get("successful_per_minute", 0) for s in stages), default=None),
                 first_failed_users=failed["concurrent_users"] if failed else None,
                 requested_max_users=args.max_users,
-                note="通過級別為本次條件下已測下界；通過設定上限時仍未找到極限。峰值並行不代表全程維持，請留意測試端資源與網路瓶頸。")
+                note="通過級別為本次條件下已測下界；通過設定上限時仍未找到極限。峰值並行不代表全程維持，請留意測試端資源與網路瓶頸。" +
+                     ("包含伺服器記憶體採樣與門檻。" if getattr(args, "server_pid", None) else "本次未採樣伺服器記憶體。"))
 
 
 def check_health(client):
@@ -304,6 +321,9 @@ def report(directory, recorder, stages, args, interrupted):
                     interval=args.interval, timeout=args.timeout, max_tokens=args.max_tokens,
                     duration=args.duration, warmup=args.warmup,
                     cooldown=args.cooldown,
+                    memory_sampling=bool(args.server_pid), memory_baseline_seconds=args.memory_baseline,
+                    memory_recovery_seconds=args.memory_recovery,
+                    min_memory_headroom=args.min_memory_headroom, max_swap_growth_mb=args.max_swap_growth_mb,
                     workload=args.workload, model=args.model,
                     server_label=args.label, capacity_mode=args.capacity,
                     thresholds=dict(p95_limit=args.p95_limit, health_p95_limit=args.health_p95_limit,
@@ -311,6 +331,11 @@ def report(directory, recorder, stages, args, interrupted):
                     audio_enabled=bool(args.audio), interrupted=interrupted,
                     generated_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
     data = dict(settings=metadata, stages=stages, summary=summary, samples=recorder.rows)
+    if args.server_pid:
+        import memory_probe
+        data["memory_samples"] = recorder.memory_samples
+        data["memory_summary"] = {phase: memory_probe.summarize([s for s in recorder.memory_samples if s["phase"] == phase])
+                                  for phase in ("baseline", "load", "recovery")}
     if args.capacity:
         data["capacity"] = capacity_conclusion(stages, args, interrupted)
         if any(r["operation"] == "preflight" and not r["ok"] for r in recorder.rows):
@@ -343,9 +368,14 @@ call 的 users 是同時通話數，每通人數由 members 設定。delivery �
         capacity_html = "<h2>同時使用人數</h2><p>" + names[conclusion["status"]] + "</p><p>最高通過 " + cell(
             conclusion["highest_passed_users"]) + " 人，第一個失敗級別 " + cell(conclusion["first_failed_users"]) + " 人。</p>"
         capacity_html += "<p>" + html.escape(conclusion["note"]) + "</p>"
+        capacity_html += "<p>最高通過人數對應每分鐘成功 " + cell(conclusion["highest_passed_successful_per_minute"]) + " 次，輸入字數 " + cell(
+            conclusion["highest_passed_input_characters_per_minute"]) + " 字／分鐘。</p>"
     page += table + "</table>" + capacity_html + "<h2>P95 延遲隨負載變化</h2>" + bars
     page += "<h2>設定與各階段吞吐量</h2><pre>" + html.escape(json.dumps(
         dict(settings=metadata, stages=stages), ensure_ascii=False, indent=2)) + "</pre></html>"
+    if args.server_pid:
+        page = page.replace("</html>", "<h2>伺服器記憶體</h2><p>由本機指定的服務程序採樣。RSS與全機占用不相加；未知欄位以null表示。</p><pre>" +
+                            html.escape(json.dumps(data["memory_summary"], ensure_ascii=False, indent=2)) + "</pre></html>")
     (directory / "report.html").write_text(page, encoding="utf-8")
 
 
@@ -380,12 +410,18 @@ def parser():
     p.add_argument("--profile", type=Path, help="讀取可攜的 JSON 測試設定")
     p.add_argument("--save-profile", type=Path, help="儲存設定供其他主機重測，省略網址與憑證")
     p.add_argument("--cooldown", type=float, help="容量模式各級間隔秒數，通話預設 65 秒以避開已結束房間保留期")
+    p.add_argument("--server-pid", type=int, help="本機伺服器程序PID，啟用每秒記憶體採樣；只允許回送網址")
+    p.add_argument("--memory-baseline", type=float, default=10, help="記憶體空載採樣秒數")
+    p.add_argument("--memory-recovery", type=float, default=10, help="負載結束後採樣秒數")
+    p.add_argument("--min-memory-headroom", type=float, default=.1, help="全機記憶體最低餘裕比例")
+    p.add_argument("--max-swap-growth-mb", type=float, default=256, help="每級允許Swap增長MiB")
     return p
 
 
 PROFILE_KEYS = ("capacity", "levels", "requests", "members", "messages", "interval", "timeout",
                 "duration", "warmup", "max_tokens", "source", "target", "max_failure_rate",
-                "start_users", "max_users", "step_users", "p95_limit", "health_p95_limit", "min_samples", "cooldown")
+                "start_users", "max_users", "step_users", "p95_limit", "health_p95_limit", "min_samples", "cooldown",
+                "memory_baseline", "memory_recovery", "min_memory_headroom", "max_swap_growth_mb")
 
 
 def main(argv=None):
@@ -439,6 +475,10 @@ def main(argv=None):
         p.error("延遲上限須為正有限秒數")
     if not math.isfinite(args.cooldown) or args.cooldown < 0:
         p.error("cooldown 須為非負有限秒數")
+    if any(not math.isfinite(v) or v < 0 for v in (args.memory_baseline, args.memory_recovery, args.max_swap_growth_mb)):
+        p.error("記憶體採樣時間與Swap增長上限須為非負有限數")
+    if not 0 <= args.min_memory_headroom <= 1:
+        p.error("記憶體餘裕須為0到1")
     if args.capacity:
         try:
             args.levels = capacity_levels(args)
@@ -451,6 +491,10 @@ def main(argv=None):
     url = urllib.parse.urlsplit(args.url or "")
     if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
         p.error("請透過 DYLAN_TEST_URL 或 --url 提供 http(s) 主機，勿在網址內放憑證")
+    if args.server_pid is not None:
+        if args.server_pid < 1 or url.hostname not in ("localhost", "127.0.0.1", "::1"):
+            p.error("server-pid 須大於零，且工具必須在伺服器同一台電腦以回送網址執行")
+        import memory_probe
     token = os.environ.get(args.token_env, "")
     if not token:
         p.error("請先設定指定的 token 環境變數")
@@ -469,9 +513,24 @@ def main(argv=None):
     client, recorder, stop = Client(args.url, token, args.timeout), Recorder(), threading.Event()
     stages = []
     interrupted = False
+
+    def memory_sample(phase, users=0):
+        if args.server_pid:
+            recorder.memory_samples.append(dict(phase=phase, users=users, **memory_probe.snapshot(args.server_pid)))
+
+    def memory_period(seconds, phase):
+        if not args.server_pid:
+            return
+        deadline = time.perf_counter() + seconds
+        memory_sample(phase)
+        while time.perf_counter() < deadline:
+            stop.wait(min(1, max(0, deadline - time.perf_counter())))
+            memory_sample(phase)
+
     try:
         health = check_health(client)
         args.model = {key: health[key] for key in ("asr_id", "llm_id") if key in health}
+        memory_period(args.memory_baseline, "baseline")
         for _ in range(args.warmup if args.mode == "translation" else 0):
             translate(client, args, Recorder(), 1, samples[0])
         for level_index, users in enumerate(args.levels):
@@ -481,6 +540,7 @@ def main(argv=None):
             print(f"開始 {args.mode}，並行 {users}", flush=True)
             start = time.perf_counter()
             offset = len(recorder.rows)
+            memory_offset = len(recorder.memory_samples)
             stage_deadline = start + args.duration if args.duration else None
             monitor_stop = threading.Event()
 
@@ -494,6 +554,14 @@ def main(argv=None):
 
             monitor_thread = threading.Thread(target=monitor, daemon=True)
             monitor_thread.start()
+            memory_thread = None
+            if args.server_pid:
+                def memory_monitor():
+                    while not monitor_stop.is_set():
+                        memory_sample("load", users)
+                        monitor_stop.wait(1)
+                memory_thread = threading.Thread(target=memory_monitor, daemon=True)
+                memory_thread.start()
             ready = threading.Barrier(users)
 
             def worker(number):
@@ -526,6 +594,9 @@ def main(argv=None):
                 pool.shutdown(wait=True)
                 monitor_stop.set()
                 monitor_thread.join()
+                if memory_thread:
+                    memory_thread.join()
+                    memory_sample("load", users)
             elapsed = time.perf_counter() - start
             operation = "complete" if args.mode == "translation" else "session"
             stage_rows = recorder.rows[offset:]
@@ -534,10 +605,16 @@ def main(argv=None):
             stage = dict(users=users, concurrent_users=users * args.members if args.mode == "call" else users,
                          seconds=elapsed, completed=len(completed), failed=failed,
                          successful_per_minute=60 * (len(completed) - failed) / elapsed)
+            stage["input_characters_per_minute"] = None
+            if args.mode == "translation" and len(set(args.workload["characters"])) == 1:
+                stage["input_characters_per_minute"] = stage["successful_per_minute"] * args.workload["characters"][0]
+            memory = memory_probe.summarize(recorder.memory_samples[memory_offset:]) if args.server_pid else None
+            if memory:
+                stage["memory"] = memory
             if args.capacity:
                 peak_op = "connected_call" if args.mode == "call" else "complete"
                 peak = recorder.peaks.get((args.mode, users, peak_op), 0)
-                stage["capacity"] = assess_capacity(stage_rows, users, args, peak)
+                stage["capacity"] = assess_capacity(stage_rows, users, args, peak, memory)
                 stage["capacity"]["peak_concurrent_users"] = peak * args.members if args.mode == "call" else peak
             stages.append(stage)
             print(f"完成 {len(completed)}，失敗 {failed}，耗時 {elapsed:.1f} 秒", flush=True)
@@ -557,6 +634,7 @@ def main(argv=None):
             if failed / max(1, len(completed)) > args.max_failure_rate:
                 print("超過失敗率門檻，停止升壓。", flush=True)
                 break
+        memory_period(args.memory_recovery, "recovery")
     except KeyboardInterrupt:
         interrupted = True
         stop.set()
@@ -573,7 +651,8 @@ def main(argv=None):
             conclusion["status"] = "inconclusive"
         print(f'最高通過 {conclusion["highest_passed_users"]} 人，第一個失敗級別 {conclusion["first_failed_users"]} 人，{conclusion["status"]}')
         capacity_failed = conclusion["status"] != "at_least"
-    return 1 if interrupted or capacity_failed or any(not r["ok"] for r in recorder.rows) else 0
+    memory_failed = any("error" in sample for sample in recorder.memory_samples)
+    return 1 if interrupted or capacity_failed or memory_failed or any(not r["ok"] for r in recorder.rows) else 0
 
 
 if __name__ == "__main__":
