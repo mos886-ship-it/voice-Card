@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-29 17:11｜Codex（Windows）｜codex/claude-integration@f6b0799｜情境實測修正正式主機 SSE delta 字串相容；通話容量改整階段保持房間，級間預設65秒避免已結束房間暫留干擾；17項回歸通過｜請 Claude 合併測試工具，原始格式解析失敗不能作為硬體容量，快速開關通話與持續在線須分開測；無須部署主機。
+
 2026-11-29 16:57｜Codex（Windows）｜codex/claude-integration@75af4c2｜依使用者要求改為測同時使用極限，新增倍增與二分容量搜尋、P95／健康／失敗率門檻、通話總人數與實測峰值、跨電腦 JSON profiles，15 項隔離測試通過，已知 2 並行主機成功定位 2 人通過／3 人失敗｜請 Claude 合併分支，照 LOAD_TEST.md 在目標部署主機試跑；可攜包僅需 Python，正式主機容量尚未量測，P2P 音訊品質仍另測。
 
 2026-11-29 14:29｜Codex（Windows）｜codex/claude-integration@bbe332e｜完成翻譯與通話負載 CLI，含逐級並行、持續負載、原聲完整性、HTML／CSV／JSON 與 P95 圖，8 項隔離 HTTP 測試通過｜請 Claude 合併此分支，照 local-ai/LOAD_TEST.md 在隔離 Mac 主機驗證；正式模型容量及 P2P 音訊尚未測量，工具不需要部署主機。
