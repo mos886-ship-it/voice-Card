@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 694)
+        .defaultSize(width: 1050, height: 760)
     }
 }
 
@@ -43,6 +43,7 @@ private struct HostView: View {
 
     @State private var jobFilter: JobStatus?
     @State private var jobPage = 0
+    @State private var showingQueue = false
     @State private var devicePage = 0
     private let pageSize = 2
     @State private var showingConnection = false
@@ -112,7 +113,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 680, alignment: .top)
+            .frame(minWidth: 930, minHeight: 745, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -257,7 +258,7 @@ private struct HostView: View {
     }
 
     private func dashboard(_ data: HostSnapshot?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
                 Text("主機總覽").font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
@@ -274,8 +275,7 @@ private struct HostView: View {
                     .foregroundStyle(.red)
             }
 
-            sectionHeader("系統狀態", icon: "server.rack")
-            SystemResourcesView()
+            sectionHeader("主要", icon: "server.rack")
             HStack(alignment: .top, spacing: 8) {
                 serviceModule(data?.health)
                 if let data {
@@ -283,41 +283,55 @@ private struct HostView: View {
                                  date: data.health.modelsReadyAt, event: "就緒",
                                  fallback: "尚未回報就緒時間",
                                  status: modelState(data.health.state))
+                } else {
+                    DashboardModule(title: "模型上線", icon: "cpu", tint: .purple) {
+                        Text("等待主機連線").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                DashboardModule(title: "STUN", icon: "network", tint: .teal) {
+                    if let up = data?.talk?.stunRunning {
+                        Label(up ? "執行中" : "未啟動", systemImage: up ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                            .font(.headline).foregroundStyle(up ? Color.green : Color.orange)
+                    } else {
+                        Text("尚未取得狀態").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Divider()
+            HStack {
+                sectionHeader("次要", icon: "chart.bar")
+                Spacer()
+                Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            SystemResourcesView()
+            if let data {
+                HStack(alignment: .top, spacing: 8) {
                     modelModule("語音辨識", current: data.models.asr, icon: "waveform",
                                 tint: .teal, options: data.models.asrOptions,
                                 currentID: data.models.asrId, speech: true)
                     modelModule("語言模型", current: data.models.llm, icon: "cpu",
                                 tint: .purple, options: data.models.llmOptions,
                                 currentID: data.models.llmId, speech: false)
+                    TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
+                                    canEndCall: canSubmitChange) { room in
+                        pendingChange = AdminChange(
+                            action: .endCall(room.id), title: "結束通話",
+                            detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
+                        )
+                    }
+                    reportsModule(data)
                 }
-            }
-
-            Divider().padding(.vertical, 2)
-            sectionHeader("使用狀態", icon: "chart.bar")
-            if let data {
+                Divider()
+                sectionHeader("使用者", icon: "person.2")
                 HStack(alignment: .top, spacing: 8) {
                     usageModule(data)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .top, spacing: 8) {
-                            TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
-                                            canEndCall: canSubmitChange) { room in
-                                pendingChange = AdminChange(
-                                    action: .endCall(room.id), title: "結束通話",
-                                    detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
-                                )
-                            }
-                            reportsModule(data)
-                        }
-                        Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    .frame(width: 420)
-                }
-                HStack(alignment: .top, spacing: 8) {
-                    workModule(data.jobs)
                     deviceModule(data.devices)
                 }
             } else {
+                Divider()
+                sectionHeader("使用者", icon: "person.2")
                 connectionPrompt
             }
         }
@@ -347,6 +361,7 @@ private struct HostView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 5) {
                     Label(serviceStateTitle, systemImage: "circle.fill")
+                        .font(.headline)
                         .foregroundStyle(serviceState == .running ? Color.green : Color.secondary)
                     if let health {
                         Text(health.busy ? "處理中" : "閒置").foregroundStyle(.secondary)
@@ -494,6 +509,13 @@ private struct HostView: View {
                 }
                 .font(.caption)
                 workChart(data.jobs)
+                Button("工作佇列") { showingQueue = true }
+                    .controlSize(.mini)
+                    .popover(isPresented: $showingQueue, arrowEdge: .bottom) {
+                        workModule(data.jobs)
+                            .padding(10)
+                            .frame(width: 500)
+                    }
             }
         }
     }

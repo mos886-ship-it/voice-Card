@@ -34,10 +34,8 @@ struct TalkStatsModule: View {
                         }
                     }
                     GridRow {
-                        Label(stats.stunRunning ? "STUN 執行中" : "STUN 未啟動", systemImage: "circle.fill")
-                            .foregroundStyle(stats.stunRunning ? Color.green : Color.secondary)
-                            .gridCellColumns(activity == nil ? 1 : 2)
-                        Text(stats.groupFileBytes.formatted(.byteCount(style: .file)))
+                        Label(stats.groupFileBytes.formatted(.byteCount(style: .file)), systemImage: "internaldrive")
+                            .gridCellColumns(activity == nil ? 2 : 3)
                             .monospacedDigit()
                             .help("群組資料檔大小")
                     }

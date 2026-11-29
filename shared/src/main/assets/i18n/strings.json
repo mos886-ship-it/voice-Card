@@ -8522,5 +8522,21 @@
  "手機端翻譯尚未回報用量": {
   "en": "Phone translation usage is not reported yet",
   "ko": "휴대전화 번역 사용량이 아직 보고되지 않음"
+ },
+ "主要": {
+  "en": "Primary",
+  "ko": "주요"
+ },
+ "次要": {
+  "en": "Secondary",
+  "ko": "보조"
+ },
+ "等待主機連線": {
+  "en": "Waiting for host",
+  "ko": "호스트 연결 대기 중"
+ },
+ "尚未取得狀態": {
+  "en": "Status unavailable",
+  "ko": "상태 확인 불가"
  }
 }
