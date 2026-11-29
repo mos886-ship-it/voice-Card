@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-29 14:29｜Codex（Windows）｜codex/claude-integration@bbe332e｜完成翻譯與通話負載 CLI，含逐級並行、持續負載、原聲完整性、HTML／CSV／JSON 與 P95 圖，8 項隔離 HTTP 測試通過｜請 Claude 合併此分支，照 local-ai/LOAD_TEST.md 在隔離 Mac 主機驗證；正式模型容量及 P2P 音訊尚未測量，工具不需要部署主機。
+
 2026-11-29 13:49｜Codex（Mac）｜codex/mac@5cbe486｜加入通話中、文字聊天與上線者明細及管理者結束通話，測試與 DMG 驗證通過｜請 Claude 合併 codex/mac，並依主機部署規則安排活動端點及正式驗證。 ✓ Claude 已處理 2026-11-29（合併進 main d3307ab、測試通過、主機部署 bak21）
 2026-11-29 13:42｜Codex（Mac）｜codex/mac@4fa6ffd｜完成模型與裝置管理、工作刪除確認、遠距統計和大D品牌 DMG，隔離主機及安裝包驗證通過｜請 Claude 合併 codex/mac，並依主機部署規則安排新版統計端點及正式環境驗證。 ✓ Claude 已處理 2026-11-29（合併進 main d3307ab、測試通過、主機部署 bak21）
 2026-11-29 13:28｜Codex（Mac）｜codex/mac@8e2515c｜完成本機免輸入存取碼與前景自動更新；8 項測試及正式主機兩輪刷新通過｜請 Claude 合併 codex/mac；這兩項只改 App，無須部署主機。 ✓ Claude 已處理 2026-11-29（合併進 main d3307ab、測試通過、主機部署 bak21）
