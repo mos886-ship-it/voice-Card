@@ -922,7 +922,7 @@ private fun PushToTalk(listening: Boolean, onDown: () -> Unit, onUp: () -> Unit)
                     pressed = false; onUp()
                 })
             }, contentAlignment = Alignment.Center) {
-            Text("🎤", fontSize = 34.sp)
+            MicGlyph(Brand.Bg, 40.dp)
         }
         Spacer(Modifier.height(6.dp))
         Text(if (on) "放開送出".tr else "按住說話".tr, style = MaterialTheme.typography.labelMedium, color = if (on) Brand.Success else Brand.TextMuted)
