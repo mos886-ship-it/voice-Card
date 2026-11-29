@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Fold5 已裝 Android 1.1.287（Telecom 通話架構；使用者同意，2026-11-30）；已請 iOS session 做 CallKit。
 - Android（Claude Android session）：遠距對話改走系統的通話架構 Telecom（撥出、來電通知、接聽／拒接、一般電話插進來時保留＋繼續）。模擬器驗過；藍牙／車上按鍵、鎖定畫面要真機驗；iOS 對應 CallKit。還沒裝 Fold5。
 - Fold5 已裝 Android 1.1.285（使用者「更新兩邊的版本」，2026-11-30）；已請 iOS session 更新 iPhone／iPad。
 - Android（Claude Android session）：通話要音訊焦點、整通保持通話模式（無聲音軌），回應 Hermes 稽核報告。模擬器驗過；一般電話打進來時的暫停要真機驗。
