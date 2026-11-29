@@ -21,11 +21,11 @@
      - iOS 實機安裝、Xcode 簽章：同一時間只一位做（同一個 Apple 開發者團隊與描述檔）。
    - Windows：Codex 在分支 `codex/claude-integration` 工作，只能透過 GitHub 跟 Mac 交換；交給對方的東西推上 GitHub 即可（推不用再問）。
    - 接手前先 `git status`、`git log -1`、讀 `交接/NOW.md`，確認上一位（不論在哪台）已經停下、改動已存好。
-1. 開工：`git pull --rebase`，看 `git status`（可能有上一位留下沒存的改動），讀 `交接/NOW.md`。
+1. 開工：`git pull --rebase=merges`，看 `git status`（可能有上一位留下沒存的改動），讀 `交接/NOW.md`。
 2. **同一時間只有一位在 `~/dylan-app` 改東西。** 接手前確認前一位已經停下；不確定就問使用者。
 3. 改動小步、分開 commit（commit 訊息寫清楚做了什麼）。功能的規格與驗證結果寫進 `交接/HANDOFF.md`。
 4. 每次 commit 或停下前，更新 `交接/NOW.md`：正在做什麼、做到哪、下一步、還沒驗證的。
-5. 推之前再 `git pull --rebase`；`strings.json`、`HANDOFF.md` 常因兩邊都在最後加內容而衝突，兩邊都保留即可。
+5. 推之前再 `git pull --rebase=merges`；`strings.json`、`HANDOFF.md` 常因兩邊都在最後加內容而衝突，兩邊都保留即可。
 6. 推和部署不用再問（見下面）；安裝、刪除的同意不會轉給下一位，接手的人要再問一次。
 
 ## 要使用者同意的事（2026-11-29 使用者改規則）
@@ -74,6 +74,7 @@
 5. 跑主機測試；看 `~/dylan-local/server.log` 有 `listening on :8765`、`stun on udp :3478`。
 
 ## 已知的坑
+- 合併過 `codex/mac` 之後，`git pull --rebase` 會想把合併拆開重放而衝突：改用 `git pull --rebase=merges`（或 `git pull --no-rebase`）。
 - SwiftUI：同一個 view 掛好幾個 `.sheet` 會有的打不開 → 合成一個 `.sheet(item:)`。
 - SwiftUI `.translationTask(config)`：把 config 設成 nil 又馬上設回同一個值，任務不會重跑 → 一個 session 用迴圈一直翻，換語言才換 config。
 - 選單裡直接開相簿會被吃掉 → 用 `PhotosPicker` 當按鈕。
