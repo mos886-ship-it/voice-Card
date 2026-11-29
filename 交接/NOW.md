@@ -22,10 +22,11 @@
 
 ## 最近完成
 - macOS 第一階段完成：launchd 狀態、啟動／重新啟動保護、錯誤紀錄。Swift 隔離測試 5 項通過，App 已建置、簽署並啟動。正式服務僅唯讀查狀態，未實際重啟。下一項是免重複輸入存取碼。
+- Android 1.1.198（Claude，Android session，Windows 上 `D:\AI_RUN\voiceAI-claude` 是 main 的 worktree；`D:\AI_RUN\voiceAI` 留給 Windows Codex 的 `codex/claude-integration`）：群組邀請、一對一聊天、通話中打字與貼圖、群組翻譯偵測語言。已推、模擬器驗過；1.1.199 已裝到 Fold5（使用者同意，2026-11-29）。
 - 合併 Codex 的 macOS 主機管理 App（`macos/`，`bash macos/build-app.sh`）；主機 /v1/health 多兩個時間欄位，已部署。
 - 群組邀請要接受、一對一聊天、通話中打字與貼圖、群組翻譯修正（主機＋iOS，1.1.186 已推、主機已部署 bak19）。
 - 群組（打字、貼圖、位置、群組通話）、通話翻譯修正、記錄頁照 Android、已下載的語言清單（iOS 1.1.178）。
-- Android 1.1.180、1.1.181：群組、成員名單「我」。Android 還要照 HANDOFF 做群組邀請／一對一聊天。
+- Android 1.1.180、1.1.181：群組、成員名單「我」。
 
 ## 下一步／待使用者決定
 - 手機上還是 1.1.183（iPhone 13 Pro Max、Angelina；iPad 沒裝上）；新版要使用者同意才裝。描述檔 12/3～12/5 到期。

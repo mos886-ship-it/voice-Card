@@ -8146,5 +8146,9 @@
  "主機回報錯誤": {
   "en": "Host reported an error",
   "ko": "호스트에서 오류가 발생함"
+ },
+ "傳送你目前的位置給 {0}？": {
+  "en": "Send your current location to {0}?",
+  "ko": "현재 위치를 {0}님에게 보낼까요?"
  }
 }

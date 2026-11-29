@@ -63,6 +63,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -100,7 +102,7 @@ private fun avatarColor(name: String): Color {
 }
 
 @Composable
-private fun Avatar(name: String, size: Dp, online: Boolean? = null, photo: (() -> java.io.File?)? = null) {
+internal fun Avatar(name: String, size: Dp, online: Boolean? = null, photo: (() -> java.io.File?)? = null) {
     val c = avatarColor(name)
     // 頭貼照片（有的話）；換了頭貼 [TalkAvatars.version] 會變，重新讀
     val ver by TalkAvatars.version.collectAsState()
@@ -124,6 +126,7 @@ private fun Avatar(name: String, size: Dp, online: Boolean? = null, photo: (() -
 
 private const val CALL = "call"
 private const val HANG_UP = "hangup"
+private const val CHAT = "chat"
 
 /** 圓形按鈕（通話、接聽、掛斷、麥克風）。 */
 @Composable
@@ -139,6 +142,7 @@ private fun RoundAction(glyph: String, label: String?, color: Color, size: Dp = 
                 CALL -> androidx.compose.material3.Icon(Icons.Filled.Call, null, tint = tint, modifier = Modifier.size(size * 0.45f))
                 HANG_UP -> androidx.compose.material3.Icon(Icons.Filled.Call, null, tint = tint,
                     modifier = Modifier.size(size * 0.45f).rotate(135f))
+                CHAT -> androidx.compose.material3.Icon(Icons.Filled.Email, null, tint = tint, modifier = Modifier.size(size * 0.42f))
                 else -> Text(glyph, fontSize = (size.value * 0.4f).sp, color = tint)
             }
         }
@@ -169,9 +173,14 @@ fun TalkScreen(onBack: () -> Unit, asTab: Boolean = false) {
     replaying?.let { t -> TalkReplay(t) { RemoteTalk.stopReplay(); replaying = null }; return }
 
     val ringing = calls.firstOrNull { it.live }
+    val chatKey by TalkGroups.chat.collectAsState()
+    val groups by TalkGroups.groups.collectAsState()
+    val chatGroup = groups.firstOrNull { TalkGroups.key(it) == chatKey }
     when {
         s.connected && !minimized -> CallScreen(onMinimize = { minimized = true })
         ringing != null && !s.busy && !s.connected -> IncomingCall(ringing)
+        // 聊天室（群組或一對一）：整頁
+        chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) { TalkGroups.chat.value = null }
         else -> TalkHome(onBack, showBack = !asTab, onResumeCall = if (s.connected) ({ minimized = false }) else null) { replaying = it }
     }
 }
@@ -222,7 +231,9 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
         Box(Modifier.padding(horizontal = 20.dp)) {
             val latest by TalkGroups.latest.collectAsState()
             val read by TalkGroups.read.collectAsState()
-            val groupUnread = remember(latest, read) { TalkGroups.totalUnread() }
+            val groups by TalkGroups.groups.collectAsState()
+            val invites by TalkGroups.invites.collectAsState()
+            val groupUnread = remember(latest, read, groups) { TalkGroups.groupUnread() } + invites.size
             Segmented(listOf(
                 "好友".tr + (if (requests.isNotEmpty()) " · ${requests.size}" else ""),
                 "群組".tr + (if (groupUnread > 0) " ●" else ""),
@@ -363,12 +374,32 @@ private fun FriendRow(k: TalkStore.Contact, online: Boolean, pending: Boolean, o
                 else -> langName(k.lang) + (k.uid?.let { " · $it" } ?: "")
             }, style = MaterialTheme.typography.labelMedium, color = when { pending -> Brand.Warning; online -> Brand.Success; else -> Brand.TextFaint })
         }
-        if (!pending) RoundAction(CALL, null, if (online) Brand.Success else Brand.Cyan, size = 44.dp, filled = online, onClick = onCall)
+        if (!pending) {
+            // 一對一聊天（打字、貼圖、位置），有未讀顯示紅點
+            val latest by TalkGroups.latest.collectAsState()
+            val read by TalkGroups.read.collectAsState()
+            val groups by TalkGroups.groups.collectAsState()
+            val dmUnread = remember(latest, read, groups) { TalkGroups.dmWith(k)?.let { TalkGroups.unread(it) } ?: 0 }
+            Box {
+                RoundAction(CHAT, null, Brand.Cyan, size = 44.dp, filled = false) { openChat(ctx, k) }
+                if (dmUnread > 0) Box(Modifier.align(Alignment.TopEnd).size(12.dp).clip(CircleShape).background(Brand.Error))
+            }
+            Spacer(Modifier.width(8.dp))
+            RoundAction(CALL, null, if (online) Brand.Success else Brand.Cyan, size = 44.dp, filled = online, onClick = onCall)
+        }
     }
-    // 點了打開名片：資料、暱稱、撥打、移除
+    // 點了打開名片：資料、暱稱、撥打、聊天、移除
     if (card) FriendProfileSheet(k, online, pending,
         avatar = { size -> Avatar(shown, size.dp, online, photo = { TalkAvatars.file(ctx, k.base, k.id) }) },
-        onCall = onCall, onRemove = onRemove, onDismiss = { card = false })
+        onCall = onCall, onRemove = onRemove, onDismiss = { card = false }, onChat = { openChat(ctx, k) })
+}
+
+/** 打開跟好友的一對一聊天室（主機給固定的一間）。 */
+private fun openChat(c: android.content.Context, k: TalkStore.Contact) {
+    TalkGroups.dmWith(k)?.let { TalkGroups.chat.value = TalkGroups.key(it); return }
+    kotlinx.coroutines.MainScope().launch {
+        runCatching { TalkGroups.openDm(c, k) }.onFailure { Toast.makeText(c, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
+    }
 }
 
 @Composable
@@ -749,6 +780,28 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 item { Spacer(Modifier.height(8.dp)) }
             }
         }
+        // ---------- 打字、貼圖（也可以不用說話） ----------
+        var typed by remember { mutableStateOf("") }
+        var showStickers by remember { mutableStateOf(false) }
+        if (showStickers) androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(8),
+            Modifier.fillMaxWidth().heightIn(max = 160.dp).padding(horizontal = 12.dp)) {
+            items(TalkGroups.STICKERS.size) { i ->
+                val e = TalkGroups.STICKERS[i]
+                Text(e, fontSize = 28.sp, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                    .clickable { RemoteTalk.sendTyped(context, e); showStickers = false }.padding(6.dp))
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("☺", fontSize = 24.sp, color = if (showStickers) Brand.Cyan else Brand.TextMuted,
+                modifier = Modifier.clip(CircleShape).clickable { showStickers = !showStickers }.padding(8.dp))
+            androidx.compose.material3.OutlinedTextField(typed, { typed = it.take(500) }, Modifier.weight(1f),
+                placeholder = { Text("打字…".tr, color = Brand.TextFaint) }, maxLines = 3, shape = RoundedCornerShape(20.dp), colors = brandFieldColors())
+            Spacer(Modifier.width(6.dp))
+            Text("送出".tr, color = if (typed.isNotBlank()) Brand.Cyan else Brand.TextFaint, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = typed.isNotBlank()) {
+                    RemoteTalk.sendTyped(context, typed); typed = ""
+                }.padding(horizontal = 12.dp, vertical = 10.dp))
+        }
         // ---------- 下方：原聲｜麥克風｜掛斷 ----------
         Text(if (live.running) "正在聽你說話…".tr else "麥克風關著".tr, style = MaterialTheme.typography.labelMedium,
             color = if (live.running) Brand.Success else Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -769,6 +822,14 @@ private fun CallScreen(onMinimize: () -> Unit) {
 private fun TalkBubble(mine: Boolean, name: String, original: String, translated: String?, final: Boolean, system: String? = null, onPlay: (() -> Unit)? = null) {
     if (system != null) {
         Text(system, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        return
+    }
+    // 只有 emoji 的一句（貼圖）：放大、不要泡泡
+    if (RemoteTalk.isSticker(original)) {
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+            if (!mine && name.isNotBlank()) Text(name, style = MaterialTheme.typography.labelSmall, color = avatarColor(name))
+            Text(original.trim(), fontSize = 52.sp)
+        }
         return
     }
     val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
