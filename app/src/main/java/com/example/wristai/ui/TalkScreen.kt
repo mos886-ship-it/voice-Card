@@ -905,7 +905,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 orig = !orig; RemoteTalk.setPlayOriginal(context, orig)
             }
             // 對講：按住發話、放開結束（PTT）
-            PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp() })
+            PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp(context) })
             RoundAction(HANG_UP, "掛斷".tr, Brand.Error, size = 56.dp) { RemoteTalk.leave() }
         }
     }

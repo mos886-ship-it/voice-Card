@@ -171,7 +171,7 @@ object TalkAudio {
                     }
                     // 雙方可以同時說話：有回音消除或戴耳機就一直聽；兩個都沒有才在播放時送靜音（不然會把對方的話當成自己說的）
                     val gate = Player.busy && !echoCancel && !Route.headset(null)
-                    LiveCaptions.feed(if (gate) silence else bytes, n * 2)
+                    if (!LiveCaptions.debugFeeding) LiveCaptions.feed(if (gate) silence else bytes, n * 2)
                 }
             }.apply { isDaemon = true; name = "talk-mic"; start() }
             return true

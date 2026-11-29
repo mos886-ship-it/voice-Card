@@ -300,6 +300,7 @@ object RemoteTalk {
 
     /** 通話結束（自己掛、對方掛、房間不在了）：停麥克風、關直連、清掉「重新連線中」之類的錯誤。 */
     private fun endCall() {
+        press = null; pttJob?.cancel(); pttJob = null
         stopMic()
         TalkAudio.Route.end()
         p2p?.close(); p2p = null
@@ -320,24 +321,72 @@ object RemoteTalk {
         LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false)
     }
 
-    // ---------- 按住說話（這一版：按住才收音，放開就送出；一直開著的即時對話之後另外做） ----------
+    // ---------- 對講機（這一版：按住發話、放開結束；一直開著的即時對話之後另外做） ----------
+    /**
+     * 一次按住發話＝一則訊息：[id] 是這則的編號，[afterLine] 之後辨識出來的段落都併進來，
+     * [startSample] = 按下時的麥克風位置（原聲片段從這裡剪到放開）。
+     */
+    private class Press(val id: Long, val afterLine: Long, val startSample: Long, val lang: String)
+    @Volatile private var press: Press? = null
+    /** 併進發話的段落編號上限（之後一般的一句一句送要跳過）。 */
+    @Volatile private var pressLinesUpTo = 0L
+    private var pressSentAt = 0L
+    private var pressSentText = ""
     private var pttJob: Job? = null
+    /** 放開後正在送出（這時再按下是新的一次，不能取消送出）。 */
+    @Volatile private var pttFinishing = false
 
-    /** 按下：每次都是新的一段辨識（比一直開著穩定，不會卡住）。 */
-    fun pttDown(c: Context) {
-        pttJob?.cancel(); pttJob = null
-        if (!_state.value.connected) return
-        if (!LiveCaptions.state.value.running) toggleMic(c)
+    private fun pressPieces(p: Press, s: LiveCaptions.State) = s.lines.filter { it.id > p.afterLine }
+
+    /** 按住中：這次的段落接成一句，畫面上一個泡泡；對方那邊每 0.6 秒更新一次（同一則）。 */
+    private fun pressUpdate(p: Press, s: LiveCaptions.State) {
+        val pieces = pressPieces(p, s)
+        pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
+        val text = com.example.voiceai.talkcore.PttText.join(pieces.map { it.original })
+        if (text.isBlank() || TalkEcho.isEcho(text, System.currentTimeMillis())) return
+        showMine(p.id, text, p.lang, null, false)
+        val now = System.currentTimeMillis()
+        if (text != pressSentText && now - pressSentAt >= 600) {
+            pressSentAt = now; pressSentText = text
+            post(p.id, text, p.lang, false, null)
+        }
     }
 
-    /** 放開：再聽 0.6 秒（最後一個字），把說到的定稿送出，然後關麥克風。 */
-    fun pttUp() {
+    /** 按下：開始一次發話（每次都是新的一段辨識，比一直開著穩定）。放開後 0.6 秒內又按下 → 接著同一次。 */
+    fun pttDown(c: Context) {
+        if (!_state.value.connected) return
+        if (press != null && !pttFinishing) { pttJob?.cancel(); pttJob = null; return }   // 還在同一次
+        if (!LiveCaptions.state.value.running) toggleMic(c)
+        val after = LiveCaptions.state.value.lines.maxOfOrNull { it.id } ?: 0L
+        pressLinesUpTo = maxOf(pressLinesUpTo, after)
+        pressSentAt = 0L; pressSentText = ""
+        press = Press(System.currentTimeMillis(), after, maxOf(0L, TalkAudio.Mic.samples - AudioSpec.SAMPLE_RATE / 5), mySource(c))
+    }
+
+    /** 放開：再聽 0.6 秒（最後一個字），這次說的全部接成一句送出一次（原聲從按下剪到放開），然後關麥克風。 */
+    fun pttUp(c: Context) {
+        val p = press ?: return
         pttJob?.cancel()
         pttJob = scope.launch {
             delay(600)
-            if (LiveCaptions.state.value.running) LiveCaptions.stop()   // 還在說的那句變成定稿 → 送出（剪原聲要麥克風還開著）
-            delay(500)
-            TalkAudio.Mic.stop()
+            pttFinishing = true
+            try {
+                withContext(kotlinx.coroutines.NonCancellable) {
+                    if (LiveCaptions.state.value.running) LiveCaptions.stop()   // 還在說的那段變成定稿
+                    delay(150)
+                    val pieces = pressPieces(p, LiveCaptions.state.value)
+                    pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
+                    if (press === p) press = null
+                    val text = com.example.voiceai.talkcore.PttText.join(pieces.map { it.original })
+                    if (text.isNotBlank() && !TalkEcho.isEcho(text, System.currentTimeMillis())) {
+                        val tr = com.example.voiceai.talkcore.PttText.joinTranslations(pieces.map { it.translated })
+                        showMine(p.id, text, p.lang, tr, true)
+                        lineStart[p.id] = p.startSample
+                        finishMine(c, p.id, text, p.lang, tr).join()   // 剪原聲要麥克風還開著
+                    }
+                    if (press == null) TalkAudio.Mic.stop()            // 送出時又按了新的一次：麥克風留著
+                }
+            } finally { pttFinishing = false }
         }
     }
 
@@ -454,7 +503,10 @@ object RemoteTalk {
         // 送：看 LiveCaptions 的句子，有新的或變了就送（暫時句最多每 0.6 秒一次）；說完的那句連同原聲
         sendJob = scope.launch {
             LiveCaptions.state.collect { s ->
+                // 對講機：按住發話的這一次整個當成一則（不照辨識器的分段一句一句送）
+                press?.let { p -> pressUpdate(p, s); return@collect }
                 for (l in s.lines.takeLast(6)) {
+                    if (l.id <= pressLinesUpTo) continue   // 已經併進某次發話的段落
                     if (!lineStart.containsKey(l.id)) {
                         // 辨識器出字比開口晚：往前抓 1.2 秒，但不早於上一句結束
                         lineStart[l.id] = maxOf(lastEnd, TalkAudio.Mic.samples - AudioSpec.SAMPLE_RATE * 12 / 10)
@@ -476,12 +528,12 @@ object RemoteTalk {
     }
 
     /** 自己說完一句：剪原聲 → 上傳 → 送定稿（帶原聲）→ 存進記錄。 */
-    private fun finishMine(c: Context, id: Long, text: String, lang: String, translated: String?) {
+    private fun finishMine(c: Context, id: Long, text: String, lang: String, translated: String?): Job {
         val start = lineStart[id] ?: lastEnd
         val end = TalkAudio.Mic.samples
         lastEnd = end
         val b = base; val t = token; val r = _state.value.room; val tk = talk
-        scope.launch {
+        return scope.launch {
             var aid: String? = null
             var file: File? = null
             if (TalkAudio.Mic.running && tk != null) {

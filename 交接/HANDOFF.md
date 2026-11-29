@@ -962,3 +962,11 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 已做（2026-11-29）**：`RemoteTalk.pttDown/pttUp`（放開 0.6 秒後停；期間又按下就不停）、`otherTalking`（對方那句未定稿或 TalkPlayer 在播）、`PushToTalkKey`（DragGesture minimumDistance 0，按下震動）、`MicLevelBar`（TimelineView 每 0.05 秒讀 `LiveCaptions.micLevel`）；`LiveCaptions.saveSession` 在 `talkCall` 時不存翻譯記錄。模擬器：不開 voice processing、不用 .voiceChat（會卡死音訊服務讓 App 被終止）；麥克風 0 Hz／0 聲道先擋（不然 installTap 丟 NSException 閃退）。
 - （同一天）使用者：這是對講機模式，命名改成對講用語。通話畫面：發話鍵「按住發話」／按著「放開結束」；狀態「按住按鈕發話」／「發話中…放開結束」／「對方發話中…」（對方那句還沒說完或正在播）；撥出「呼叫中…」；提示「對方接聽後就可以開始對講。」「對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。」英文 Push to talk／Transmitting…，韓文 무전。iOS 照做。「對方發話中…」模擬器沒驗（要對方真的在講）。
 
+## 對講機：一次按住發話＝一則訊息（2026-11-30，Claude Android）
+- 使用者：對講機模式應該一次按鈕流程只送出一次。以前：辨識器在一次按住裡會分好幾段（停頓 0.7 秒、長句照標點切、辨識器自己分段），每段各自送出、各有原聲、對方各翻各唸、記錄各一行。
+- 共用規則 talkcore `PttText`：join(段落)（中日韓字之間不加空格、其他加一格；空段不算）、joinTranslations（每段都翻好才接，不然 null）。測試 PttTextTest（talkcore 共 17 項）。
+- Android `RemoteTalk`：`Press`（id、afterLine、startSample、lang）。按住中：這次之後辨識出的所有段落接成一句，畫面一個泡泡，對方那邊每 0.6 秒更新同一則（line = m<id>，所以對方也是一個泡泡、「對方發話中…」照樣有）；一般的逐句送出會跳過這些段落。放開：0.6 秒後停辨識 → 整句定稿送出一次（原聲從按下前 0.2 秒剪到放開，翻譯、朗讀、記錄各一次）→ 關麥克風。放開後 0.6 秒內又按下 → 接著同一則。送出中又按 → 新的一則（麥克風不關）。車機的點一下開關（一直開著的模式）不變，還是逐句。
+- 測試用（debug）：`am start ... --es debug_feed_wav <路徑>` 把 WAV 餵進正在進行的辨識（餵的時候麥克風不餵）。
+- 模擬器＋假主機驗過：Ana 接聽，按住 18 秒餵有停頓的中文 pause_zh.wav → 主機只有一則定稿（整段文字＋原聲）。
+- iOS 要照做（同樣用 PttText.join）。
+

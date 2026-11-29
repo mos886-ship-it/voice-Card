@@ -242,7 +242,12 @@ object LiveCaptions {
     }
 
     /** 测试用（只有 debug 版会呼叫）：把一个 16 kHz 单声道 WAV 照实际速度送进字幕，不用真的对麦克风说话。 */
+    /** 測試用：正在餵檔案（通話的麥克風這時不要餵，免得夾進模擬器的靜音）。 */
+    @Volatile var debugFeeding = false
+        private set
+
     fun debugFeedWav(file: java.io.File) {
+        debugFeeding = true
         Thread {
             file.inputStream().use { input ->
                 input.skip(44)
@@ -256,6 +261,7 @@ object LiveCaptions {
                 val silence = ByteArray(4096)
                 repeat(16) { feed(silence, silence.size); Thread.sleep(128) }
             }
+            debugFeeding = false
         }.apply { isDaemon = true }.start()
     }
 

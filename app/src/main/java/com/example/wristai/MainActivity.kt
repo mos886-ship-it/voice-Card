@@ -116,6 +116,11 @@ class MainActivity : ComponentActivity() {
     /** 从录音机等 App「分享」音频到 WristAI。 */
     private fun handleShare(intent: Intent?) {
         // 测试版才有：adb 送一个 WAV 进即时翻译（模拟器没办法真的说话）
+        // 测试版才有：把 WAV 餵進正在進行的辨識（對講機按住發話時用，模擬器的麥克風沒聲音）
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("debug_feed_wav")?.let { path ->
+            LiveCaptions.debugFeedWav(java.io.File(path))
+            return
+        }
         if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) intent?.getStringExtra("debug_caption_wav")?.let { path ->
             val src = intent.getStringExtra("debug_caption_lang") ?: "en-US"
             val dst = intent.getStringExtra("debug_caption_target") ?: "zh"
