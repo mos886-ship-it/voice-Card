@@ -8,7 +8,7 @@ swift build --package-path "$project" --scratch-path "$output/swift"
 binary_dir="$(swift build --package-path "$project" --scratch-path "$output/swift" --show-bin-path)"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-icon_source="$project/../ios/Shared/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+icon_source="$project/Assets/AppIcon.png"
 iconset="$output/DylanHostAdmin.iconset"
 mkdir -p "$iconset"
 for points in 16 32 128 256 512; do
