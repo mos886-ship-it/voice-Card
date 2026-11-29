@@ -988,7 +988,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 已做（2026-11-30，Claude iOS）**：一次按住一則（`RemoteTalk.Press`／`pttDown`／`pttUp`／`finishPress`／`pressUpdate`，`finishMine` 回傳 Task 讓剪原聲完才關 TalkClip）；presence `wait`／`live`（第一台主機、逾時 30 秒）、`ringTimeout` 60 秒 → `leave(reason: "no_answer")`、長輪詢 `ended`＋`reason` → `note`；`dismiss(_:decline:)`；`TalkStore.Talk.outcome` 與「通話」分頁 `failedRow`。
 
 ## 通話：音訊焦點＋通話模式整通保持（2026-11-30，Claude Android；Hermes 稽核報告的回應）
-- 使用者請我讀 Hermes 的稽核報告（D:\AI_RUNoiceAI\docsudit_report.md）並回應。結論：採用兩個小修正；「用 WebRTC 重做回音消除、兩階段 VAD、時間緩衝」不採用（語音不是 WebRTC 音訊串流、對講機模式已大幅減少回音、TalkEcho 只是事後安全網）；「背景服務競爭條件」沒有證據；Telecom（自行管理的 ConnectionService）之後跟一直開著的即時對話版本一起做。
+- 使用者請我讀 Hermes 的稽核報告（D:\AI_RUN\voiceAI\docs\audit_report.md）並回應。結論：採用兩個小修正；「用 WebRTC 重做回音消除、兩階段 VAD、時間緩衝」不採用（語音不是 WebRTC 音訊串流、對講機模式已大幅減少回音、TalkEcho 只是事後安全網）；「背景服務競爭條件」沒有證據；Telecom（自行管理的 ConnectionService）之後跟一直開著的即時對話版本一起做。
 - `TalkAudio.Route`：
   - begin：要音訊焦點（AUDIOFOCUS_GAIN_TRANSIENT、USAGE_VOICE_COMMUNICATION）→ 別的 App 的音樂暫停。焦點被拿走（例如一般電話打進來）→ `focusLost`，停掉正在播的、排著的等還回來再播。
   - begin：一個無聲音軌（0.5 秒、MODE_STATIC 循環、通話聲道）整通電話都在播 → Android 不會在按鍵之間（沒錄音、沒播放）把通話模式改回一般，安靜後第一個聲音不用重新切模式（不會延遲或「啵」一聲）。
