@@ -53,8 +53,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun RecogBadge(status: TranslateLangs.Status?) {
     val (text, color) = when (status) {
-        TranslateLangs.Status.OFFLINE -> "離線" to Brand.Success
-        TranslateLangs.Status.DOWNLOADABLE -> "可下載離線" to Brand.Cyan
+        TranslateLangs.Status.OFFLINE -> "本地" to Brand.Success
+        TranslateLangs.Status.DOWNLOADABLE -> "可下載到本地" to Brand.Cyan
         // 使用者要求：不要寫「線上」（會以為已經能用），寫「未下載」
         TranslateLangs.Status.ONLINE -> "未下載" to Brand.TextMuted
         null -> return

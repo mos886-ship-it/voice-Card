@@ -200,7 +200,7 @@ fun LiveTranslateScreen(onBack: (() -> Unit)? = null) {
             if (s.lines.isEmpty()) {
                 Text(
                     if (s.running) "開始說話，字幕會出現在這裡…".tr
-                    else "點上面的語言可以換成手機支援的任何語言；⇄ 對調方向（跟對方輪流說）。辨識與翻譯在手機上做，沒有離線語音的語言會用 Google 線上辨識。".tr,
+                    else "點上面的語言可以換成手機支援的任何語言；⇄ 對調方向（跟對方輪流說）。辨識與翻譯在手機上做，沒有本地語音的語言會用 Google 線上辨識。".tr,
                     style = MaterialTheme.typography.bodyMedium, color = Brand.TextFaint, modifier = Modifier.padding(18.dp),
                 )
             } else LazyColumn(state = list, modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),

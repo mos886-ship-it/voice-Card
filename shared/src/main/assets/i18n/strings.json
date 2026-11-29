@@ -8418,5 +8418,85 @@
  "未下載": {
   "en": "Not downloaded",
   "ko": "다운로드 안 됨"
+ },
+ "本地": {
+  "en": "Local",
+  "ko": "로컬"
+ },
+ "手機的本地語音沒有{0}，這次改用線上辨識（聲音會傳到 Google 辨識）": {
+  "en": "The phone has no local speech for {0}; using online recognition this time (audio is sent to Google)",
+  "ko": "휴대폰에 {0} 로컬 음성이 없어 이번에는 온라인 인식을 사용합니다(소리가 Google로 전송됨)"
+ },
+ "{0}沒有本地語音辨識，而且線上辨識已關閉（翻譯 → 設定）": {
+  "en": "{0} has no local speech recognition and online recognition is off (Translate → Settings)",
+  "ko": "{0}은(는) 로컬 음성 인식이 없고 온라인 인식이 꺼져 있습니다(번역 → 설정)"
+ },
+ "LANGUAGE_UNAVAILABLE（請到系統設定下載本地語音包）": {
+  "en": "LANGUAGE_UNAVAILABLE (download the local speech pack in system settings)",
+  "ko": "LANGUAGE_UNAVAILABLE(시스템 설정에서 로컬 음성 팩을 다운로드하세요)"
+ },
+ "本地（Galaxy AI）": {
+  "en": "Local (Galaxy AI)",
+  "ko": "로컬 (Galaxy AI)"
+ },
+ "點上面的語言可以換成手機支援的任何語言；⇄ 對調方向（跟對方輪流說）。辨識與翻譯在手機上做，沒有本地語音的語言會用 Google 線上辨識。": {
+  "en": "Tap a language above to pick any language your phone supports; ⇄ swaps direction (take turns with the other person). Recognition and translation run on the phone; languages without local speech use Google online recognition.",
+  "ko": "위의 언어를 눌러 휴대폰이 지원하는 어떤 언어로든 바꿀 수 있습니다. ⇄ 로 방향을 바꿉니다(상대와 번갈아 말하기). 인식과 번역은 휴대폰에서 하며, 로컬 음성이 없는 언어는 Google 온라인 인식을 사용합니다."
+ },
+ "預設語言、字幕大小、手錶字幕、本地翻譯模型": {
+  "en": "Default language, caption size, watch captions, local models",
+  "ko": "기본 언어, 자막 크기, 워치 자막, 로컬 모델"
+ },
+ "手機已有本地語音：辨識在手機上做，不用網路。": {
+  "en": "Local speech installed: recognition runs on the phone, no network needed.",
+  "ko": "로컬 음성 설치됨: 휴대폰에서 인식하며 네트워크가 필요 없습니다."
+ },
+ "可以下載本地語音（下載後不用網路、聲音不出手機）。": {
+  "en": "Local speech can be downloaded (then no network needed and audio stays on the phone).",
+  "ko": "로컬 음성을 다운로드할 수 있습니다(이후 네트워크 불필요, 음성이 휴대폰 밖으로 나가지 않음)."
+ },
+ "下載本地語音中… {0}%": {
+  "en": "Downloading local speech… {0}%",
+  "ko": "로컬 음성 다운로드 중… {0}%"
+ },
+ "下載本地語音中…（下載好標籤會變成「本地」）": {
+  "en": "Downloading local speech… (the label changes to \"Local\" when done)",
+  "ko": "로컬 음성 다운로드 중… (완료되면 표시가 '로컬'로 바뀝니다)"
+ },
+ "下載本地語音": {
+  "en": "Download local speech",
+  "ko": "로컬 음성 다운로드"
+ },
+ "本地已裝 {0} 種、可下載 {1} 種、未下載 {2} 種": {
+  "en": "Local installed {0} · downloadable {1} · not downloaded {2}",
+  "ko": "로컬 설치 {0}개 · 다운로드 가능 {1}개 · 다운로드 안 됨 {2}개"
+ },
+ "沒有本地語音的語言改用 Google 線上辨識（聲音會傳出手機）。關掉就只用本地，沒有本地語音的語言不能翻。": {
+  "en": "Languages without local speech use Google online recognition (audio leaves the phone). Turn off to use local only; languages without local speech then can't be translated.",
+  "ko": "로컬 음성이 없는 언어는 Google 온라인 인식을 사용합니다(음성이 휴대폰 밖으로 전송). 끄면 로컬만 사용하며 로컬 음성이 없는 언어는 번역할 수 없습니다."
+ },
+ "本地翻譯模型": {
+  "en": "Local translation models",
+  "ko": "로컬 번역 모델"
+ },
+ "沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有本地語音辨識。": {
+  "en": "Without internet: translation needs models for both my language and theirs; speaking needs local speech recognition.",
+  "ko": "인터넷 없이 쓰려면 번역은 내 언어와 상대 언어 모델이 모두 있어야 하고, 말하기는 로컬 음성 인식이 필요합니다."
+ },
+ "本地翻譯": {
+  "en": "Local translation",
+  "ko": "로컬 번역"
+ },
+ "本地辨識": {
+  "en": "Local speech",
+  "ko": "로컬 인식"
+ },
+ "你說的語言（{0}）的翻譯模型還沒下載，下面「本地翻譯模型」可以下載。": {
+  "en": "The translation model for your language ({0}) isn't downloaded yet; download it under Local translation models below.",
+  "ko": "내 언어({0})의 번역 모델이 아직 없습니다. 아래 '로컬 번역 모델'에서 다운로드하세요."
+ },
+ "可下載到本地": {
+  "en": "Can download",
+  "ko": "다운로드 가능"
  }
 }

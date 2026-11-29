@@ -254,8 +254,8 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
                 RecogBadge(srcStatus)
             }
             Text(when (srcStatus) {
-                TranslateLangs.Status.OFFLINE -> "手機已有離線語音：辨識在手機上做，不用網路。".tr
-                TranslateLangs.Status.DOWNLOADABLE -> "可以下載離線語音（下載後不用網路、聲音不出手機）。".tr
+                TranslateLangs.Status.OFFLINE -> "手機已有本地語音：辨識在手機上做，不用網路。".tr
+                TranslateLangs.Status.DOWNLOADABLE -> "可以下載本地語音（下載後不用網路、聲音不出手機）。".tr
                 TranslateLangs.Status.ONLINE -> "只有線上辨識：聲音會傳到 Google 辨識，要有網路。".tr
                 null -> if (support.queried) "手機的辨識服務沒有列出這個口音，會試著用線上辨識。".tr else "這支手機查不到辨識清單（Android 13 以下），會用 Google 語音服務。".tr
             }, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
@@ -263,19 +263,19 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
             val progress = downloading[source]
             if (progress != null) {
                 Spacer(Modifier.height(8.dp))
-                Text((if (progress >= 0) "下載離線語音中… {0}%".trf(progress) else "下載離線語音中…（下載好標籤會變成「離線」）".tr),
+                Text((if (progress >= 0) "下載本地語音中… {0}%".trf(progress) else "下載本地語音中…（下載好標籤會變成「本地」）".tr),
                     style = MaterialTheme.typography.bodySmall, color = Brand.Cyan)
             } else if (srcStatus == TranslateLangs.Status.DOWNLOADABLE && android.os.Build.VERSION.SDK_INT >= 33) {
                 Spacer(Modifier.height(8.dp))
-                GhostButton("下載離線語音".tr, { TranslateLangs.downloadOffline(context, source) },
+                GhostButton("下載本地語音".tr, { TranslateLangs.downloadOffline(context, source) },
                     Modifier.fillMaxWidth(), tint = Brand.Cyan)
             }
             Spacer(Modifier.height(10.dp))
-            Text("離線已裝 {0} 種、可下載 {1} 種、線上 {2} 種".trf(support.installed.size, support.downloadable.size, support.online.size),
+            Text("本地已裝 {0} 種、可下載 {1} 種、未下載 {2} 種".trf(support.installed.size, support.downloadable.size, support.online.size),
                 style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
         }
         var allowOnline by remember { mutableStateOf(Settings.allowOnlineRecognition(context)) }
-        SwitchCard("允許線上辨識".tr, "沒有離線語音的語言改用 Google 線上辨識（聲音會傳出手機）。關掉就只用離線，沒有離線語音的語言不能翻。".tr,
+        SwitchCard("允許線上辨識".tr, "沒有本地語音的語言改用 Google 線上辨識（聲音會傳出手機）。關掉就只用本地，沒有本地語音的語言不能翻。".tr,
             allowOnline, { allowOnline = it; Settings.setAllowOnlineRecognition(context, it) })
 
         // ---------- 显示 ----------
@@ -336,7 +336,7 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
         }
 
         // ---------- 翻译模型 ----------
-        SectionLabel("離線翻譯模型".tr)
+        SectionLabel("本地翻譯模型".tr)
         OfflineModelsCard(source, target)
         AllSettingsLink(onOpenSettings)
     }
@@ -364,7 +364,7 @@ private fun DownloadedLangsCard(source: String) {
     val myModel = mine == "en" || have?.contains(mine) == true
     GlassCard {
         if (have == null) { Text("…", color = Brand.TextFaint); return@GlassCard }
-        Text("沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有離線語音辨識。".tr,
+        Text("沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有本地語音辨識。".tr,
             style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
         Spacer(Modifier.height(8.dp))
         for (code in langs) {
@@ -376,12 +376,12 @@ private fun DownloadedLangsCard(source: String) {
                     Text(TranslateLangs.name(code, true), style = MaterialTheme.typography.bodyMedium, color = Brand.Text)
                     if (code == mine) Text("我說的語言".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
                 }
-                LangBadge(if (code == mine) "翻譯模型".tr else "離線翻譯".tr, if (code == mine) model else translate)
+                LangBadge(if (code == mine) "翻譯模型".tr else "本地翻譯".tr, if (code == mine) model else translate)
                 Spacer(Modifier.width(6.dp))
-                LangBadge("離線辨識".tr, speech)
+                LangBadge("本地辨識".tr, speech)
             }
         }
-        if (!myModel) Text("你說的語言（{0}）的翻譯模型還沒下載，下面「離線翻譯模型」可以下載。".trf(TranslateLangs.shortName(mine, true)),
+        if (!myModel) Text("你說的語言（{0}）的翻譯模型還沒下載，下面「本地翻譯模型」可以下載。".trf(TranslateLangs.shortName(mine, true)),
             style = MaterialTheme.typography.labelSmall, color = Brand.Warning, modifier = Modifier.padding(top = 6.dp))
     }
 }

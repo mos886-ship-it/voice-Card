@@ -86,7 +86,7 @@ fun AiEngineSection(gemini: String, onGemini: (String) -> Unit, claude: String, 
             if (mode == AiConfig.MODE_DEVICE || !AiConfig.explicit(context)) AiConfig.setMode(context, AiConfig.MODE_GEMINI)
             changed()
         }
-        ModeOption(simple == 1, "📱 " + "離線（Galaxy AI）".tr, "錄音不上傳，存入三星錄音機後在手機上轉錄 / 摘要；適合機密內容".tr) {
+        ModeOption(simple == 1, "📱 " + "本地（Galaxy AI）".tr, "錄音不上傳，存入三星錄音機後在手機上轉錄 / 摘要；適合機密內容".tr) {
             host.setPaused(context, true); hostChosen = false
             AiConfig.setMode(context, AiConfig.MODE_DEVICE); changed()
         }
