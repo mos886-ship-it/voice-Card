@@ -30,6 +30,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- iOS 改用共用的 TalkCore（Claude，Mac，2026-11-29）：Mac 裝了 JDK 21（Homebrew openjdk@21，使用者同意）；`TalkCore.xcframework`（release）連進 Dylan target，Xcode 多一個「Build TalkCore」步驟（talkcore 有改才跑 Gradle，平常一行 up to date）。刪掉 Swift 的重複：TalkEcho.swift、sendLang 規則、群組／訊息 JSON 解析、存檔／讀檔／合併、預覽、系統訊息、時間、日期分隔、未讀、排序、連續訊息、聊天室標題。talkcore 加：loadGroups／saveGroups、withTranslation、讀 iOS 舊存檔（譯文欄位 translated）、Swift 用的 ChatFormat(text:nickname:)；jvmTest 12 項通過。iOS 舊資料一次搬家（鍵 id@base → base|id、聊天記錄檔、已讀）。模擬器驗過：舊資料搬過來後聊天清單、預覽、時間、已讀、群組聊天室（系統訊息、日期分隔、左右泡泡）都跟之前一樣。還沒裝到手機。
 - 共用程式 talkcore（Claude Android session）：Kotlin Multiplatform 模組，遠距對話的資料／JSON／存檔、語言規則、回音比對、聊天清單與聊天室的字都只寫一份；Android 已改用、模擬器驗過。**iOS 要在 Mac 上建 TalkCore.xcframework、刪掉 Swift 重複的、改用共用的（HANDOFF 最後一節）。** AGENTS.md 加了規則：兩邊都要的邏輯寫在 talkcore。
 - iOS（Claude，Mac，2026-11-29）照 Android 1.1.264：對話頁改通訊軟體架構——分頁「好友｜聊天 · 未讀｜通話 · 未接」、右上齒輪＝「我的」整頁；好友頁最上面自己（點了到我的）、搜尋（好友＋群組 > 3）、可收合「群組 · n」「好友 · n」；`ChatsTab`（一對一＋群組照最後一則排，預覽翻好的、群組加「名字：」、時間、未讀數、邀請卡）；聊天室別人在左（36pt 頭貼、群組才有名字、時間在泡泡右下）、自己在右（時間在左下）、同一人 3 分鐘內只第一則有頭貼名字、日期分隔；`TalkGroups.sync`（沒打開的聊天室 wait=0 拉新的，不算已讀）、打開時與每次長輪詢都標已讀到最新。模擬器＋假主機驗過（好友頁、聊天清單 2 個聊天室與未讀、群組／一對一聊天室排版、打開後未讀清掉、齒輪我的）。模擬器的 local_ai_url 之前被測試蓋成假主機位址，已改成 http://127.0.0.1:8765（這台 Mac 的大D的主機）。還沒裝到手機。
 - Android（Claude Android session）：對話頁改成通訊軟體架構（好友｜聊天｜通話＋齒輪「我的」；聊天清單照最後一則排、預覽、未讀數；聊天室左右排版、日期分隔）。模擬器驗過、已推；iOS 要照 HANDOFF 最後一節做；還沒裝 Fold5。

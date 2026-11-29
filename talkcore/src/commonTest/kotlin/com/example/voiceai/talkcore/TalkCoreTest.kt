@@ -83,6 +83,23 @@ class TalkProtocolTest {
         assertEquals(emptyList(), TalkProtocol.loadMsgs("broken"))
     }
 
+    @Test fun oldIosFilesAndGroupList() {
+        // iOS 1.1.265 以前存的聊天記錄（Swift Codable：譯文叫 translated、at 是秒）
+        val ios = """[{"seq":4,"from":"a","name":"Ana","lang":"es","kind":"text","at":1795900000.25,"text":"Hola","translated":"你好"}]"""
+        val m = TalkProtocol.loadMsgs(ios).single()
+        assertEquals("你好", m.translated)
+        assertEquals(1795900000250L, m.at)
+        assertEquals("嗨", TalkProtocol.withTranslation(m, "嗨", "es").translated)
+        // 聊天室清單：存了再讀一樣；iOS 舊格式（沒有 av、uid 可能沒有）也讀得到
+        val g = TalkProtocol.group("http://h", groupJson)
+        assertEquals(listOf(g), TalkProtocol.loadGroups(TalkProtocol.saveGroups(listOf(g))))
+        val oldIos = """[{"id":"g1","base":"http://h","name":"Trip","owner":"a","seq":7,"members":[{"id":"a","name":"Ana","lang":"es-ES"}],"dm":true}]"""
+        val og = TalkProtocol.loadGroups(oldIos).single()
+        assertEquals("http://h|g1", og.key)
+        assertTrue(og.dm)
+        assertEquals(emptyList(), og.invited)
+    }
+
     @Test fun mergeKeepsTranslations() {
         val a = TalkMsg(1, "x", "X", "en", "text", 1, text = "Hi", translated = "嗨", src = "en")
         val merged = TalkProtocol.merge(listOf(a), listOf(a.copy(translated = null, src = null), a.copy(seq = 2)))
