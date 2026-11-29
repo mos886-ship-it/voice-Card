@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-29 14:19｜Codex（Mac）｜codex/mac@92da8db｜加入本機模型逐次計量、按使用者篩選及裝置歸屬，隔離測試與 DMG 驗證通過｜請 Claude 合併 codex/mac，並依部署規則安排 server.py 與 usage.py 一起更新。
 2026-11-29 14:08｜Codex（Mac）｜codex/mac@afbf021｜macOS App 加入跟隨系統、淺色、深色外觀切換並記住偏好，已驗證渲染、測試與 DMG｜請 Claude 合併 codex/mac，此改版無須部署主機。
 2026-11-29 14:04｜Codex（Mac）｜codex/mac@739b8f6｜macOS 總覽分為系統狀態與使用狀態，包含遠距對話、翻譯資料狀態及報告工作分布，已驗證版面與 DMG｜請 Claude 合併 codex/mac，此改版無須部署主機。
 2026-11-29 13:57｜Codex（Mac）｜codex/mac@5ad2e10｜macOS 管理 App 換用深藍綠與薄荷綠專用圖示，App 和 DMG 驗證通過｜請 Claude 合併 codex/mac，此變更無須部署主機。
