@@ -282,6 +282,13 @@ private struct HostView: View {
             }
 
             SystemResourcesView()
+            TalkStatsModule(stats: data?.talk, activity: data?.activity, admin: data?.health.admin,
+                            canEndCall: canSubmitChange) { room in
+                pendingChange = AdminChange(
+                    action: .endCall(room.id), title: "結束通話",
+                    detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
+                )
+            }
 
             Divider()
             DashboardColumns {
@@ -316,13 +323,6 @@ private struct HostView: View {
                         modelOptionRow("語言模型", options: data.models.llmOptions,
                                        currentID: data.models.llmId, speech: false)
                     }
-                }
-                TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
-                                canEndCall: canSubmitChange) { room in
-                    pendingChange = AdminChange(
-                        action: .endCall(room.id), title: "結束通話",
-                        detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
-                    )
                 }
                 reportsModule(data)
             }

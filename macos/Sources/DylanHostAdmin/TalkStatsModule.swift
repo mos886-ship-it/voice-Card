@@ -3,7 +3,7 @@ import SwiftUI
 struct TalkStatsModule: View {
     let stats: HostSnapshot.TalkStats?
     let activity: HostSnapshot.TalkActivity?
-    let admin: Bool
+    let admin: Bool?
     let canEndCall: Bool
     let endCall: (HostSnapshot.TalkActivity.Call) -> Void
     @State private var showingActivity = false
@@ -11,60 +11,70 @@ struct TalkStatsModule: View {
     var body: some View {
         DashboardModule(title: "遠距對話", icon: "bubble.left.and.bubble.right", tint: .indigo) {
             if let stats {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 4) {
-                    if let activity {
-                        GridRow {
-                            metric("上線", activity.onlineUsers.count)
-                            metric("通話中", activity.calls.filter { $0.participants.count > 1 }.count)
-                            metric("文字聊天", activity.groupChats.count)
-                        }
-                        GridRow {
-                            metric("好友組合", stats.friendships)
-                            metric("群組", stats.groups)
-                            metric("訊息", stats.groupMessages)
-                        }
-                    } else {
-                        GridRow {
-                            metric("上線", stats.online)
-                            metric("好友組合", stats.friendships)
-                        }
-                        GridRow {
-                            metric("群組", stats.groups)
-                            metric("訊息", stats.groupMessages)
-                        }
+                HStack(spacing: 18) {
+                    HStack(spacing: 8) {
+                        metric("上線", activity?.onlineUsers.count ?? stats.online, live: true)
+                        metric("通話中", activity.map { $0.calls.filter { $0.participants.count > 1 }.count }, live: true)
+                        metric("文字聊天", activity?.groupChats.count, live: true)
                     }
-                    GridRow {
+                    .frame(maxWidth: .infinity)
+
+                    Divider().frame(height: 35)
+                    HStack(spacing: 8) {
+                        metric("好友組合", stats.friendships)
+                        metric("群組", stats.groups)
+                        metric("訊息", stats.groupMessages)
+                    }
+                    .frame(maxWidth: .infinity)
+
+                    Divider().frame(height: 35)
+                    VStack(alignment: .trailing, spacing: 4) {
                         Label(stats.groupFileBytes.formatted(.byteCount(style: .file)), systemImage: "internaldrive")
-                            .gridCellColumns(activity == nil ? 2 : 3)
-                            .monospacedDigit()
+                            .font(.caption).monospacedDigit()
                             .help("群組資料檔大小")
-                    }
-                }
-                .font(.caption2)
-                if activity != nil {
-                    Button("連線明細") { showingActivity = true }
-                        .controlSize(.mini)
-                        .popover(isPresented: $showingActivity, arrowEdge: .bottom) {
-                            if let activity {
-                                TalkActivityView(activity: activity, canEndCall: canEndCall) { room in
-                                    showingActivity = false
-                                    endCall(room)
-                                }
-                            }
+                            .accessibilityLabel("群組資料檔大小 \(stats.groupFileBytes.formatted(.byteCount(style: .file)))")
+                        if activity != nil {
+                            activityButton
                         }
+                    }
                 }
             } else {
-                Text(admin ? "主機未提供統計" : "僅管理者可查看")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text(unavailableTitle).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
 
-    private func metric(_ title: String, _ value: Int) -> some View {
-        HStack(spacing: 4) {
-            Text(value, format: .number).font(.caption.bold().monospacedDigit())
-            Text(title).foregroundStyle(.secondary)
+    private var unavailableTitle: LocalizedStringKey {
+        switch admin {
+        case nil: "等待主機連線"
+        case true: "主機未提供統計"
+        case false: "僅管理者可查看"
         }
+    }
+
+    private var activityButton: some View {
+        Button("連線明細") { showingActivity = true }
+            .controlSize(.small)
+            .popover(isPresented: $showingActivity, arrowEdge: .bottom) {
+                if let activity {
+                    TalkActivityView(activity: activity, canEndCall: canEndCall) { room in
+                        showingActivity = false
+                        endCall(room)
+                    }
+                }
+            }
+    }
+
+    private func metric(_ title: String, _ value: Int?, live: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(value?.formatted() ?? "—")
+                .font(live ? .title3.bold() : .callout.weight(.semibold))
+                .monospacedDigit()
+            Text(title).font(.caption).foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
