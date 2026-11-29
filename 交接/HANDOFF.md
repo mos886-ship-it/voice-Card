@@ -1008,4 +1008,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **還沒驗（要真機）**：藍牙耳機／車上方向盤的接聽、掛斷鍵；鎖定畫面的全螢幕來電；App 完全關掉時（沒有推播，還是收不到）。
 - 備註：Android 16 起標示自行管理的 ConnectionService 會改用 Jetpack `androidx.core:core-telecom`（CallsManager）；現在還能用，之後要搬。
 - iOS 對應：CallKit（免費）；App 開著時讓通話出現在系統通話介面、保留／繼續；App 關著要 PushKit（要付費開發者計畫）先不做。
+- **iOS 已做（2026-11-30，Claude iOS）**：`TalkCallKit`（CXProvider，includesCallsInRecents false、不支援視訊、一通）：`outgoing(room:name:)`（call 後）、`connected`（handle 看到 2 人；在 App 裡接的來電也補報成撥出並接通，系統才會保留／藍牙掛斷）、`syncIncoming`（presence 後；App 不在前面才 reportNewIncomingCall，避免跟 App 的來電畫面、鈴聲重複）、`ended(room:reason:)`（RemoteTalk.noteEnd 呼叫；自己掛的走 CXEndCallAction）、`resume`；delegate 的 answer → `RemoteTalk.answer`、end（響著）→ `dismiss(decline: true)`、end（通話中）→ `leave()`、held → `RemoteTalk.setHeld`、muted → 放開發話。音訊工作階段仍由 App 自己設（沒等 didActivate）；真機若有衝突再改。
 

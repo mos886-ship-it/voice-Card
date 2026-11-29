@@ -86,6 +86,8 @@ final class RemoteTalk: ObservableObject {
     @Published private(set) var direct = false
     /// 通話為什麼結束（對方拒接、對方已掛斷、對方未接聽）；對話頁上面顯示。
     @Published var note: String?
+    /// 一般電話打進來，系統把這通保留了（停收音、先不播）；按「繼續」或發話鍵恢復。
+    @Published private(set) var held = false
     /// 撥出去響多久沒人接就結束（跟主機的 RING_SECONDS 一樣 60 秒）。
     private static let ringSeconds: UInt64 = 60
     private var ringTimeout: Task<Void, Never>?
@@ -97,7 +99,7 @@ final class RemoteTalk: ObservableObject {
     private func resetState() {
         room = nil; link = nil; me = nil; members = []; lines = []; connected = false; ended = false; error = nil
         calling = nil; joinedAt = nil; sent = [:]; sentAt = [:]; lineStart = [:]; toTranslate = []; finals = [:]
-        note = nil; ringTimeout?.cancel(); ringTimeout = nil
+        note = nil; held = false; ringTimeout?.cancel(); ringTimeout = nil
     }
 
     private static func noteOf(_ reason: String?) -> String? {
@@ -119,6 +121,25 @@ final class RemoteTalk: ObservableObject {
                                                  partners: [who], lines: [], outcome: reason))
         }
         note = Self.noteOf(reason)
+        TalkCallKit.shared.ended(room: room, reason: reason)
+        held = false
+    }
+
+    /// 系統保留／恢復（CallKit）。
+    func setHeld(_ on: Bool) {
+        held = on
+        if on {
+            pttRelease?.cancel(); pttRelease = nil
+            if let p = press { finishPress(p) } else { stopMic() }
+            TalkPlayer.shared.stopAll()
+        }
+    }
+
+    /// 通話畫面按「繼續」（系統不會自己恢復）。
+    func resumeFromHold() {
+        guard held else { return }
+        held = false
+        TalkCallKit.shared.resume(room: room)
     }
 
     func isOnline(_ k: TalkStore.Contact) -> Bool { online[k.key] == true }
@@ -280,6 +301,7 @@ final class RemoteTalk: ObservableObject {
                                                    contactToken: id.token, timeout: 6)
                     guard code == 200 else { error = errorText(code, j); return }
                     enter(k.base, lan: k.lan, j, link: nil, calling: k.name, connectedURL: url)
+                    if let r = room { TalkCallKit.shared.outgoing(room: r, name: k.name) }   // 系統「撥號中」
                     TalkRing.startRingback()   // 等對方接：回鈴音
                     // 響 60 秒沒人接：結束，顯示「對方未接聽」（主機那邊同時也不再響）
                     ringTimeout?.cancel()
@@ -366,6 +388,7 @@ final class RemoteTalk: ObservableObject {
 
     /// 按下：開始一次發話（每次都是新的一段辨識）。放開後 0.6 秒內又按下 → 接著同一次。
     func pttDown() {
+        if held { resumeFromHold() }
         if press != nil && !pttFinishing { pttRelease?.cancel(); pttRelease = nil; return }   // 還在同一次
         let after = LiveCaptions.shared.lines.map(\.id).max() ?? 0
         pressLinesUpTo = max(pressLinesUpTo, after)
@@ -497,6 +520,7 @@ final class RemoteTalk: ObservableObject {
         online = on
         // 正在通話中的那通不算來電
         calls = found.filter { $0.room != room }
+        TalkCallKit.shared.syncIncoming(calls, inCall: connected)
     }
 
     // MARK: 背景迴圈
@@ -660,7 +684,15 @@ final class RemoteTalk: ObservableObject {
                                      lang: $0["lang"] as? String ?? "", owner: $0["owner"] as? Bool ?? false,
                                      contact: ($0["contact"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                                      p2p: $0["p2p"] as? Bool ?? false) }
-            if members.count > 1 { if calling != nil { TalkRing.stop() }; ringTimeout?.cancel(); ringTimeout = nil; calling = nil; if joinedAt == nil { joinedAt = Date() } }
+            if members.count > 1 {
+                if calling != nil { TalkRing.stop() }
+                ringTimeout?.cancel(); ringTimeout = nil
+                if joinedAt == nil, let r = room {   // 剛接通：系統「通話中」（在 App 裡接的來電也報上去，系統才會保留／藍牙掛斷）
+                    TalkCallKit.shared.connected(room: r, name: members.first { $0.id != me }?.name ?? calling ?? "")
+                }
+                calling = nil
+                if joinedAt == nil { joinedAt = Date() }
+            }
             // 記住通話對象（記在這台主機的代表位址下）
             if let host = canon {
                 for m in members where m.id != me {
@@ -1617,6 +1649,14 @@ private struct InCallView: View {
                     .buttonStyle(.plain).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel("送出".tr)
                 }
                 .pageColumn()
+                if talk.held {
+                    Button { talk.resumeFromHold() } label: {
+                        Text("通話保留中（一般電話）".tr + "・" + "點這裡繼續".tr).font(.labelLarge).foregroundStyle(.white)
+                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Brand.warning))
+                    }
+                    .buttonStyle(.plain).pageColumn()
+                }
                 Text(captions.error ?? captions.status ?? (captions.running ? "發話中…放開結束".tr : talk.otherTalking ? "對方發話中…".tr : "按住按鈕發話".tr))
                     .font(.labelMedium).foregroundStyle(captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
                 MicLevelBar(active: captions.running).pageColumn()

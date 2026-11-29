@@ -1,0 +1,166 @@
+import AVFoundation
+import CallKit
+import UIKit
+
+/// 遠距對話接上 iOS 的通話系統（CallKit，照 Android `TalkTelecom.kt`）：只在 App 開著（或還在背景執行）時有用；
+/// App 關掉時收不到來電要 PushKit，需要付費開發者計畫，先不做。
+/// - 撥出：主機開好房 → 系統「撥號中」；對方加入 → 通話中。
+/// - 來電：App 不在前面時看到新的來電 → 系統來電畫面（接聽／拒接）；App 在前面用 App 自己的來電畫面。來電不響了 → 未接。
+/// - 系統畫面、藍牙、車上按接聽／拒接／掛斷 → RemoteTalk 的 answer／dismiss(decline:)／leave。
+/// - 保留：一般電話打進來接了 → 系統把這通保留 → 停收音、先不播，通話畫面「通話保留中（一般電話）・點這裡繼續」；系統不會自己恢復。
+@MainActor
+final class TalkCallKit: NSObject, CXProviderDelegate {
+    static let shared = TalkCallKit()
+
+    private let provider: CXProvider
+    private let controller = CXCallController()
+    /// 房間 → 系統的通話 UUID
+    private var uuids: [String: UUID] = [:]
+    /// 系統來電響著的（room → 來電）
+    private var ringing: [UUID: RemoteTalk.Call] = [:]
+    /// 我們自己要求的掛斷（不要再叫 RemoteTalk.leave）
+    private var endingLocally = Set<UUID>()
+
+    override private init() {
+        let c = CXProviderConfiguration()
+        c.supportsVideo = false
+        c.maximumCallGroups = 1
+        c.maximumCallsPerCallGroup = 1
+        c.supportedHandleTypes = [.generic]
+        c.includesCallsInRecents = false   // 通話記錄在大D裡，不要混進電話 App
+        provider = CXProvider(configuration: c)
+        super.init()
+        provider.setDelegate(self, queue: nil)
+    }
+
+    private static func handle(_ name: String) -> CXHandle { CXHandle(type: .generic, value: name) }
+
+    // MARK: 撥出、接通
+
+    /// 撥出：主機開好房（對方還沒接）→ 系統「撥號中」。
+    func outgoing(room: String, name: String) {
+        guard uuids[room] == nil else { return }
+        let id = UUID(); uuids[room] = id
+        let a = CXStartCallAction(call: id, handle: Self.handle(name))
+        controller.request(CXTransaction(action: a)) { [weak self] err in
+            guard let err else { return }
+            NSLog("[CallKit] start: \(err)")   // 模擬器沒有 CallKit：通話照常，只是系統不知道
+            Task { @MainActor in if self?.uuids[room] == id { self?.uuids[room] = nil } }
+        }
+    }
+
+    /// 對方接了（撥出），或在 App 裡接了來電（沒報給系統的）→ 系統「通話中」。
+    func connected(room: String, name: String) {
+        if let id = uuids[room] {
+            provider.reportOutgoingCall(with: id, connectedAt: Date())
+        } else {
+            outgoing(room: room, name: name)   // 在 App 裡接的來電：補報給系統（接通後 performStartCall 會回報）
+        }
+    }
+
+    // MARK: 來電
+
+    /// 上線回報看到的來電：App 不在前面、自己不在通話中 → 報給系統；不響了的 → 未接。
+    func syncIncoming(_ calls: [RemoteTalk.Call], inCall: Bool) {
+        let live = calls.filter(\.live)
+        // 不響了（取消、響到時間）
+        for (id, c) in ringing where !live.contains(where: { $0.room == c.room }) {
+            provider.reportCall(with: id, endedAt: Date(), reason: .unanswered)
+            ringing[id] = nil; uuids[c.room] = nil
+        }
+        guard !inCall, UIApplication.shared.applicationState != .active else { return }
+        for c in live where uuids[c.room] == nil {
+            let id = UUID(); uuids[c.room] = id; ringing[id] = c
+            let u = CXCallUpdate()
+            u.remoteHandle = Self.handle(c.name)
+            u.localizedCallerName = c.gname.map { "\(c.name)（\($0)）" } ?? TalkProfile.shared.display(base: c.base, id: c.from, name: c.name)
+            u.hasVideo = false
+            u.supportsHolding = true; u.supportsGrouping = false; u.supportsUngrouping = false; u.supportsDTMF = false
+            provider.reportNewIncomingCall(with: id, update: u) { [weak self] err in
+                if let err { NSLog("[CallKit] incoming: \(err)"); Task { @MainActor in self?.ringing[id] = nil; self?.uuids[c.room] = nil } }
+            }
+        }
+    }
+
+    // MARK: 結束
+
+    /// 通話結束（照主機的 reason）：declined → 對方拒接、hangup → 對方掛斷、no_answer → 沒接、cancel → 對方取消；nil = 我自己掛的。
+    func ended(room: String?, reason: String?) {
+        guard let room, let id = uuids.removeValue(forKey: room) else { return }
+        ringing[id] = nil
+        switch reason {
+        case "declined", "hangup": provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded)
+        case "no_answer": provider.reportCall(with: id, endedAt: Date(), reason: .unanswered)
+        case "cancel": provider.reportCall(with: id, endedAt: Date(), reason: .remoteEnded)
+        default:
+            endingLocally.insert(id)
+            controller.request(CXTransaction(action: CXEndCallAction(call: id))) { err in if err != nil { NSLog("[CallKit] end: \(String(describing: err))") } }
+        }
+    }
+
+    /// 在 App 的畫面上按「繼續」（從保留回來）。
+    func resume(room: String?) {
+        guard let room, let id = uuids[room] else { return }
+        controller.request(CXTransaction(action: CXSetHeldCallAction(call: id, onHold: false))) { _ in }
+    }
+
+    // MARK: CXProviderDelegate（系統、藍牙、車上按的）
+
+    nonisolated func providerDidReset(_ provider: CXProvider) {
+        Task { @MainActor in self.uuids = [:]; self.ringing = [:] }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, perform action: CXStartCallAction) {
+        Task { @MainActor in
+            provider.reportOutgoingCall(with: action.callUUID, startedConnectingAt: Date())
+            action.fulfill()
+            // 已經接通的（在 App 裡接的來電）：直接報接通
+            if let room = self.uuids.first(where: { $0.value == action.callUUID })?.key,
+               RemoteTalk.shared.room == room, RemoteTalk.shared.joinedAt != nil {
+                provider.reportOutgoingCall(with: action.callUUID, connectedAt: Date())
+            }
+        }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
+        Task { @MainActor in
+            guard let c = self.ringing.removeValue(forKey: action.callUUID) else { action.fail(); return }
+            RemoteTalk.shared.answer(c)
+            TalkPage.shared.presented = true
+            action.fulfill(withDateConnected: Date())
+        }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, perform action: CXEndCallAction) {
+        Task { @MainActor in
+            let id = action.callUUID
+            if self.endingLocally.remove(id) != nil { action.fulfill(); return }
+            if let c = self.ringing.removeValue(forKey: id) {
+                // 響著時按拒接
+                self.uuids[c.room] = nil
+                RemoteTalk.shared.dismiss(c, decline: true)
+            } else if let room = self.uuids.first(where: { $0.value == id })?.key {
+                self.uuids[room] = nil
+                if RemoteTalk.shared.room == room { RemoteTalk.shared.leave() }
+            }
+            action.fulfill()
+        }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, perform action: CXSetHeldCallAction) {
+        Task { @MainActor in
+            RemoteTalk.shared.setHeld(action.isOnHold)
+            action.fulfill()
+        }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, perform action: CXSetMutedCallAction) {
+        Task { @MainActor in
+            if action.isMuted, LiveCaptions.shared.running { RemoteTalk.shared.pttUp() }
+            action.fulfill()
+        }
+    }
+
+    nonisolated func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {}
+    nonisolated func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {}
+}
