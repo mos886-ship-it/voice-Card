@@ -118,77 +118,185 @@ enum TranslateLangs {
     }
 }
 
-/// 翻譯 → 設定：這支手機已經下載、可以離線用的語言（選項 A）。
-/// - 翻譯：Apple 翻譯，以「我看的語言」為準，列出每個語言跟它之間的狀態（已下載／可下載）。
-/// - 說話辨識：手機上就能辨識（不用上網）的語言。
-struct DownloadedLangsCard: View {
-    @State private var installed: [String] = []
-    @State private var downloadable: [String] = []
-    @State private var onDevice: [TranslateLangs.Source] = []
-    @State private var loading = true
-    @State private var showAll = false
+/// Apple 翻譯的語言模型狀態（照 Android `TranslateModels`）：跟「我說的語言」互翻，哪些已下載、哪些可以下載；按「下載」叫系統下載。
+@MainActor
+final class AppleTranslateModels: ObservableObject {
+    static let shared = AppleTranslateModels()
+    /// nil = 還在問
+    @Published private(set) var installed: Set<String>?
+    @Published private(set) var downloadable: [String] = []
+    @Published private(set) var busy: Set<String> = []
+    @Published private(set) var pending: String?
+    @Published var error: String?
 
-    var body: some View {
-        let mine = TranslateLangs.translationId(source: TranslateLangs.source)
-        GlassCard {
-            Text("已下載的語言".tr).font(.titleSmall).foregroundStyle(Brand.text)
-            if #unavailable(iOS 18.0) {
-                Text("翻譯需要 iOS 18 以上；這支 iPhone 只顯示原文".tr).font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
-            } else if loading {
-                ProgressView().padding(.top, 6)
-            } else {
-                Text("翻譯（跟 {0} 互翻，不用上網）".trf(TranslateLangs.name(mine))).font(.labelMedium).foregroundStyle(Brand.textMuted).padding(.top, 6)
-                chips(installed, empty: "還沒有下載任何翻譯語言".tr, color: Brand.success)
-                if !downloadable.isEmpty {
-                    Button(showAll ? "收起".tr : "可以下載的還有 {0} 種".trf(downloadable.count)) { showAll.toggle() }
-                        .font(.labelMedium).tint(Brand.cyan).padding(.top, 4)
-                    if showAll {
-                        chips(downloadable, empty: "", color: Brand.textMuted)
-                        Text("第一次翻某個語言時系統會問要不要下載；也可以到 iPhone 設定 → App →「翻譯」→「下載的語言」管理。".tr)
-                            .font(.bodySmall).foregroundStyle(Brand.textFaint).padding(.top, 2)
-                    }
-                }
-            }
-            Text("說話辨識（手機上就能辨識）".tr).font(.labelMedium).foregroundStyle(Brand.textMuted).padding(.top, 10)
-            chips(onDevice.map(\.id), empty: "沒有".tr, color: Brand.success)
-            Text("沒列在這裡的語言會用 Apple 線上辨識。要下載手機上的語音：iPhone 設定 → 一般 → 鍵盤 → 聽寫語言。".tr)
-                .font(.bodySmall).foregroundStyle(Brand.textFaint).padding(.top, 2)
-        }
-        .task { await load(mine) }
-    }
+    var mine: String { TranslateLangs.translationId(source: TranslateLangs.source) }
 
-    @ViewBuilder private func chips(_ ids: [String], empty: String, color: Color) -> some View {
-        if ids.isEmpty {
-            if !empty.isEmpty { Text(empty).font(.bodySmall).foregroundStyle(Brand.textFaint) }
-        } else {
-            FlowText(items: ids.map { TranslateLangs.name($0) }, color: color)
-        }
-    }
-
-    private func load(_ mine: String) async {
-        onDevice = TranslateLangs.sources().filter(\.onDevice)
-        guard #available(iOS 18.0, *) else { loading = false; return }
-        let all = await TranslateLangs.targets().filter { !TranslateLangs.same(source: $0, target: mine) }
+    func reload() async {
+        #if canImport(Translation)
+        guard #available(iOS 18.0, *) else { installed = []; return }
+        let m = mine
+        let all = await TranslateLangs.targets().filter { !TranslateLangs.same(source: $0, target: m) }
         let avail = LanguageAvailability()
-        var ins: [String] = [], dl: [String] = []
+        var ins = Set<String>(), dl: [String] = []
         for id in all {
-            let st = await avail.status(from: Locale.Language(identifier: id), to: Locale.Language(identifier: mine))
-            switch st {
-            case .installed: ins.append(id)
+            switch await avail.status(from: Locale.Language(identifier: id), to: Locale.Language(identifier: m)) {
+            case .installed: ins.insert(id)
             case .supported: dl.append(id)
             default: break
             }
         }
-        installed = ins; downloadable = dl; loading = false
+        installed = ins; downloadable = dl
+        #else
+        installed = []
+        #endif
+    }
+
+    /// 下載（系統會跳出確認視窗）；一次一個。
+    func download(_ id: String) {
+        guard pending == nil, installed?.contains(id) != true else { return }
+        error = nil; busy.insert(id); pending = id
+    }
+
+    func finished(_ id: String, _ err: Error?) {
+        busy.remove(id); pending = nil
+        if let err { error = err.localizedDescription }
+        Task { await reload() }
     }
 }
 
-/// 一排排自動換行的小標籤。
-private struct FlowText: View {
-    let items: [String]
-    let color: Color
+#if canImport(Translation)
+/// 真的叫系統下載：translationTask 拿到 session → prepareTranslation()。
+@available(iOS 18.0, *)
+private struct PrepareTranslationHost: View {
+    @ObservedObject var models: AppleTranslateModels
+    @State private var config: TranslationSession.Configuration?
     var body: some View {
-        Text(items.joined(separator: "　·　")).font(.bodyMedium).foregroundStyle(color)
-            .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+        Color.clear.frame(width: 0, height: 0)
+            .onChange(of: models.pending) { _, id in
+                guard let id else { return }
+                let src = Locale.Language(identifier: id), dst = Locale.Language(identifier: models.mine)
+                // 同一組語言再下載一次（例如上次取消）：invalidate 才會重跑
+                if config?.source == src && config?.target == dst { config?.invalidate() }
+                else { config = TranslationSession.Configuration(source: src, target: dst) }
+            }
+            .translationTask(config) { session in
+                guard let id = models.pending else { return }
+                do { try await session.prepareTranslation(); models.finished(id, nil) }
+                catch { models.finished(id, error) }
+            }
+    }
+}
+#endif
+
+/// 翻譯 → 設定 →「已下載可用的語言」（照 Android `DownloadedLangsCard`）：
+/// 每個語言一列，標出能不能離線翻譯（跟我說的語言互翻）、手機有沒有這個語言的離線語音辨識。兩個都有 = 沒網路也能用。
+struct DownloadedLangsCard: View {
+    @ObservedObject private var models = AppleTranslateModels.shared
+    @State private var speech: Set<String> = []
+
+    var body: some View {
+        let mine = models.mine
+        GlassCard {
+            if #unavailable(iOS 18.0) {
+                Text("翻譯需要 iOS 18 以上；這支 iPhone 只顯示原文".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
+            } else if let have = models.installed {
+                let myModel = !have.isEmpty
+                let langs = (have.union(speech).union([mine])).sorted { TranslateLangs.name($0).localizedCompare(TranslateLangs.name($1)) == .orderedAscending }
+                Text("沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有離線語音辨識。".tr)
+                    .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.bottom, 8)
+                ForEach(langs, id: \.self) { code in
+                    HStack(spacing: 6) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(TranslateLangs.name(code)).font(.bodyMedium).foregroundStyle(Brand.text)
+                            if code == mine { Text("我說的語言".tr).font(.labelSmall).foregroundStyle(Brand.cyan) }
+                        }
+                        Spacer(minLength: 4)
+                        LangBadge(label: code == mine ? "翻譯模型".tr : "離線翻譯".tr, ok: code == mine ? myModel : (myModel && have.contains(code)))
+                        LangBadge(label: "離線辨識".tr, ok: speech.contains(code))
+                    }
+                    .padding(.vertical, 5)
+                }
+                if !myModel {
+                    Text("你說的語言（{0}）的翻譯模型還沒下載，下面「離線翻譯模型」可以下載。".trf(TranslateLangs.name(mine)))
+                        .font(.labelSmall).foregroundStyle(Brand.warning).padding(.top, 6)
+                }
+            } else {
+                Text("…").foregroundStyle(Brand.textFaint)
+            }
+        }
+        .task {
+            speech = Set(TranslateLangs.sources().filter(\.onDevice).map { TranslateLangs.translationId(source: $0.id) })
+            if models.installed == nil { await models.reload() }
+        }
+    }
+}
+
+/// 翻譯 → 設定 →「離線翻譯模型」（照 Android `OfflineModelsCard`）：目前用到的語言和已下載的，每列「已下載」或「下載」；再加「下載其他語言…」。
+/// iOS 由系統管理（刪除在 iPhone 設定；沒有「只用 Wi-Fi」的開關）。
+struct OfflineModelsCard: View {
+    @ObservedObject private var models = AppleTranslateModels.shared
+    @State private var adding = false
+
+    var body: some View {
+        let target = TranslateLangs.translationId(source: TranslateLangs.target(for: TranslateLangs.source))
+        let needed = TranslateLangs.same(source: target, target: models.mine) ? [] : [target]
+        let have = models.installed ?? []
+        let shown = (needed + have.subtracting(needed).sorted { TranslateLangs.name($0).localizedCompare(TranslateLangs.name($1)) == .orderedAscending })
+        GlassCard {
+            if #unavailable(iOS 18.0) {
+                Text("翻譯需要 iOS 18 以上；這支 iPhone 只顯示原文".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
+            } else {
+                Text("翻譯在手機上做（Apple 翻譯），每個語言第一次用要下載。出門前先下載，沒網路也能翻。".tr)
+                    .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.bottom, 8)
+                ForEach(shown, id: \.self) { code in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(TranslateLangs.name(code)).font(.bodyMedium).foregroundStyle(Brand.text)
+                            if needed.contains(code) { Text("目前使用".tr).font(.labelSmall).foregroundStyle(Brand.cyan) }
+                        }
+                        Spacer()
+                        if models.installed == nil { Text("…").foregroundStyle(Brand.textFaint) }
+                        else if models.busy.contains(code) { Text("處理中…".tr).font(.labelLarge).foregroundStyle(Brand.textFaint) }
+                        else if have.contains(code) { Text("已下載".tr).font(.labelLarge).foregroundStyle(Brand.success) }
+                        else { Button("下載".tr) { models.download(code) }.font(.labelLarge).tint(Brand.cyan).disabled(models.pending != nil) }
+                    }
+                    .padding(.vertical, 4)
+                }
+                if let e = models.error {
+                    Text("失敗：{0}".trf(e)).font(.labelSmall).foregroundStyle(Brand.warning)
+                }
+                GhostButton(text: "下載其他語言…".tr, tint: Brand.cyan) { adding = true }
+                    .frame(maxWidth: .infinity).padding(.top, 6)
+                Text("要刪除已下載的語言：iPhone 設定 → App →「翻譯」→「下載的語言」。".tr)
+                    .font(.bodySmall).foregroundStyle(Brand.textFaint).padding(.top, 8)
+                #if canImport(Translation)
+                if #available(iOS 18.0, *) { PrepareTranslationHost(models: models) }
+                #endif
+            }
+        }
+        .task { if models.installed == nil { await models.reload() } }
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                List(models.downloadable, id: \.self) { code in
+                    Button { adding = false; models.download(code) } label: {
+                        HStack { Text(TranslateLangs.name(code)).foregroundStyle(Brand.text); Spacer(); Text("下載".tr).foregroundStyle(Brand.cyan) }
+                    }
+                }
+                .navigationTitle("下載其他語言…".tr).navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { adding = false } } }
+            }
+        }
+    }
+}
+
+/// 「✓ 離線翻譯」「– 離線辨識」這種小標籤（照 Android `LangBadge`）。
+private struct LangBadge: View {
+    let label: String
+    let ok: Bool
+    var body: some View {
+        let c = ok ? Brand.success : Brand.textFaint
+        Text((ok ? "✓ " : "– ") + label).font(.labelSmall).foregroundStyle(c).lineLimit(1)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .overlay(Capsule().stroke(c.opacity(0.5), lineWidth: 1))
     }
 }

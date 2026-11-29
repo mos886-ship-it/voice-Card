@@ -22,6 +22,7 @@
 
 ## 最近完成
 - Android（Claude Android session）：車機（Android Auto）「對話」分頁：好友撥打、來電接聽／拒接、掛斷、麥克風；通話中的麥克風前景服務（`TalkCallService`）；群組翻譯同時翻好互相蓋掉的修正。模擬器驗過、已推；還沒裝 Fold5、沒在真的車上試。
+- iOS（Claude，Mac，2026-11-29）：翻譯 → 設定的語言下載照 Android：最上面「已下載可用的語言」（每個語言一列、我說的語言標籤、✓ 離線翻譯／翻譯模型、✓ 離線辨識），下面「離線翻譯模型」（目前使用＋已下載，每列「已下載」或「下載」→ 系統 prepareTranslation 下載視窗；「下載其他語言…」；刪除要到 iPhone 設定；iOS 沒有「只用 Wi-Fi」開關）。模擬器看過版面與下載流程（模擬器不支援翻譯，會顯示失敗）；真機下載還沒驗。
 - iOS（Claude，Mac，2026-11-29）：修「對話中的翻譯要等到下一則訊息才出現」：`@Published` 在值寫入前就通知，`onReceive` 裡馬上 `takeTranslations()` 拿到舊的（空的）佇列 → 改成 `DispatchQueue.main.async` 再拿（群組／一對一聊天、通話中都修）。模擬器沒有 Apple 翻譯，要真機驗。
 - iOS（Claude，Mac，2026-11-29）：群組成員名單（點聊天室副標題或 ⋯ →「成員」）、建立者移出／收回邀請、remove 系統訊息、被移出時群組、聊天室和表單自動關掉、分享 ID 新文字。模擬器＋假主機驗過非建立者名單、被移出流程；**建立者按「移出／收回邀請」的畫面還沒在模擬器實際點過**（API 與 Android 一樣，主機測試通過）。主機已部署 bak21（含 remove、Codex 的 stats／activity）。1.1.217 已裝 iPad、iPhone 13 Pro Max（使用者同意，2026-11-29）；Angelina 還是 1.1.183。
 - Android＋主機（Claude Android session）：群組成員名單、建立者移出成員／收回邀請（`/v1/talk/groups/<gid>/remove`，talk_test 22 項）。**主機要在 Mac 上重新部署才有 remove；iOS 要照 HANDOFF 最後一節做。** Android 模擬器驗過、已推；1.1.207 已裝 Fold5（使用者同意），已傳訊息請 iOS session 部署主機、做 iOS 成員名單。

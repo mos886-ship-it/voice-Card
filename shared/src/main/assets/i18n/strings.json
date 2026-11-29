@@ -8406,5 +8406,13 @@
  "點一下開始（到 設定 → 車用 允許「顯示在其他應用程式上層」就不用點）": {
   "en": "Tap to start (allow \"Display over other apps\" in Settings → Car to skip this)",
   "ko": "눌러서 시작 (설정 → 차량에서 '다른 앱 위에 표시'를 허용하면 누르지 않아도 돼요)"
+ },
+ "翻譯在手機上做（Apple 翻譯），每個語言第一次用要下載。出門前先下載，沒網路也能翻。": {
+  "en": "Translation runs on the phone (Apple Translate). Each language is downloaded the first time it's used — download before you go out and you can translate offline.",
+  "ko": "번역은 휴대폰에서 이루어집니다(Apple 번역). 각 언어는 처음 사용할 때 다운로드해야 합니다. 외출 전에 다운로드하면 인터넷 없이도 번역할 수 있습니다."
+ },
+ "要刪除已下載的語言：iPhone 設定 → App →「翻譯」→「下載的語言」。": {
+  "en": "To delete downloaded languages: iPhone Settings → Apps → Translate → Downloaded Languages.",
+  "ko": "다운로드한 언어 삭제: iPhone 설정 → 앱 → '번역' → '다운로드한 언어'."
  }
 }

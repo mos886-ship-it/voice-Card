@@ -847,3 +847,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 測試用（debug 版）：`am start -n com.example.wristai/.MainActivity --es debug_car_play <id>`，id 可以是 `play`、`pause`、`action:talk_mic`、`action:talk_hangup`、`talk_call:<聯絡人 id>@<主機>`，前面加 `delay:` 會等 5 秒（先按 Home 測背景）；logcat「CarTest」印出各分頁內容。
 - 模擬器＋假主機驗過（App 在背景）：對話分頁清單；Ana 來電 → 播放器「來電：Ana」→ 播放接聽 → 通話中、麥克風自動開（AudioRecord active、silenced:false）→ 關／開麥克風 → 暫停掛斷（主機收到 DELETE、前景服務關、麥克風釋放）；從車機撥給 Ana → 接上、麥克風開 → 掛斷鈕。**還沒驗**：真的車機（Android Auto 要開發者模式「未知來源」）、車上喇叭／麥克風的回音、手機鎖著時的跳板。
 - 另修（iOS 回報「翻譯晚一則才出現」時順便查的）：Android 群組聊天好幾則同時翻好時，`_msgs` 讀改寫會互相蓋掉，有一則一直沒譯文 → 改成 `MutableStateFlow.update` 原子更新（輪詢合併時也保留已經翻好的譯文）。驗過：三則同時到，三則都有譯文。
+## 翻譯 → 設定：語言下載顯示（2026-11-29，Claude iOS，照 Android `TranslateHub.kt`）
+- `TranslateLangs.swift`：`AppleTranslateModels`（Apple 翻譯跟「我說的語言」互翻的狀態：installed／downloadable／busy；`download()` → `PrepareTranslationHost` 用 translationTask 呼叫 `prepareTranslation()`，同一組語言重下載用 `config.invalidate()`）、`DownloadedLangsCard`（= Android DownloadedLangsCard）、`OfflineModelsCard`（= Android OfflineModelsCard，少了刪除與只用 Wi-Fi：iOS 由系統管理）、`LangBadge`。
+- `Hub.swift` 的 `TranslateSettingsView`：最上面「已下載可用的語言」，朗讀下面「離線翻譯模型」。
+

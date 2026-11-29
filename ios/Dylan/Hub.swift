@@ -787,6 +787,8 @@ struct TranslateSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 PageTitle(title: "翻譯設定".tr, sub: "改了就存".tr)
+                SectionLabel(text: "已下載可用的語言".tr)
+                DownloadedLangsCard()
                 GlassCard {
                     Text("預設翻成".tr).font(.titleSmall).foregroundStyle(Brand.text).padding(.bottom, 8)
                     Picker("預設翻成".tr, selection: $target) {
@@ -831,10 +833,9 @@ struct TranslateSettingsView: View {
                         }
                     }
                 }
-                DownloadedLangsCard()
+                SectionLabel(text: "離線翻譯模型".tr)
+                OfflineModelsCard()
                 FixesCard()
-                Text("翻譯用 Apple「翻譯」（iOS 18 以上），第一次用某個語言時系統會問要不要下載。".tr)
-                    .font(.bodySmall).foregroundStyle(Brand.textFaint)
             }
             .pageColumn()
             .padding(.vertical, 12)
