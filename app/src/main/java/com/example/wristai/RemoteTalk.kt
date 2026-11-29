@@ -562,6 +562,26 @@ object RemoteTalk {
     }
 
     /** 測試用（只有測試版的 intent 會叫）：送一句定稿，走跟說話一樣的路（直連優先，不行就經主機）。 */
+    /** 通話中打字／傳貼圖：跟說的話一樣當成一句送（對方照常翻譯；貼圖就是 emoji）。 */
+    fun sendTyped(c: Context, raw: String) {
+        val text = raw.trim()
+        if (text.isEmpty() || !_state.value.connected) return
+        val id = System.currentTimeMillis()
+        val lang = mySource(c)
+        showMine(id, text, lang, null, true)
+        post(id, text, lang, true, null)
+        record(c, TalkStore.TalkLine(true, myName(c), text, lang, null, null, System.currentTimeMillis()))
+    }
+
+    /** 只有 emoji（貼圖）的一句：畫面放大顯示。 */
+    fun isSticker(t: String): Boolean {
+        val s = t.trim()
+        if (s.isEmpty() || s.codePointCount(0, s.length) > 4) return false
+        return s.codePoints().allMatch { cp ->
+            cp == 0xFE0F || cp == 0x200D || Character.getType(cp) == Character.OTHER_SYMBOL.toInt() || cp in 0x1F000..0x1FAFF
+        } && s.codePoints().anyMatch { it > 0x2000 && it != 0xFE0F && it != 0x200D }
+    }
+
     fun debugSay(c: Context, text: String, clip: File?) {
         val id = System.currentTimeMillis()
         val lang = mySource(c)

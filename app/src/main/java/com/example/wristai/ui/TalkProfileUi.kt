@@ -56,6 +56,7 @@ fun FriendProfileSheet(
     k: TalkStore.Contact, online: Boolean, pending: Boolean,
     avatar: @Composable (Int) -> Unit,
     onCall: (() -> Unit)?, onRemove: (() -> Unit)?, onDismiss: () -> Unit,
+    onChat: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -132,6 +133,7 @@ fun FriendProfileSheet(
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onCall != null && !pending) GradientButton("撥打".tr, { onDismiss(); onCall() }, Modifier.weight(1f))
+                if (onChat != null && !pending) GhostButton("聊天".tr, { onDismiss(); onChat() }, Modifier.weight(1f), tint = Brand.Cyan)
                 if (onRemove != null) GhostButton("移除好友".tr, { confirmRemove = true }, Modifier.weight(1f), tint = Brand.Warning)
             }
         }

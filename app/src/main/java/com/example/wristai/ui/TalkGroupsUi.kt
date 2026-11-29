@@ -81,19 +81,49 @@ import java.util.Locale
 @Composable
 fun GroupsTab(modifier: Modifier) {
     val context = LocalContext.current
-    val groups by TalkGroups.groups.collectAsState()
+    val scope = rememberCoroutineScope()
+    val all by TalkGroups.groups.collectAsState()
+    val groups = all.filter { !it.dm }   // 一對一聊天在好友那邊
+    val invites by TalkGroups.invites.collectAsState()
     val latest by TalkGroups.latest.collectAsState()
     val read by TalkGroups.read.collectAsState()
-    var open by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { TalkGroups.refresh(context) }
-    val g = groups.firstOrNull { TalkGroups.key(it) == open }
-    if (g != null) { GroupChat(g, modifier) { open = null }; return }
+    fun open(k: String) { TalkGroups.chat.value = k }
 
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Spacer(Modifier.height(4.dp)) }
-            if (groups.isEmpty()) item {
+            // 給我的群組邀請：接受才加入
+            items(invites, key = { "inv" + it.base + it.id }) { inv ->
+                var busy by remember { mutableStateOf(false) }
+                GlassCard(highlight = true, contentPadding = 14.dp) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val from = TalkStore.contacts.value.firstOrNull { it.id == inv.from && it.base == inv.base }?.let { TalkProfile.display(it) } ?: inv.fromName
+                        Avatar(from, 44.dp, photo = { com.example.wristai.TalkAvatars.file(context, inv.base, inv.from) })
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("{0} 邀請你加入「{1}」".trf(from, inv.name), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                            if (inv.members.isNotEmpty()) Text("成員：".tr + inv.members.joinToString("、"),
+                                style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fun answer(ok: Boolean) {
+                            busy = true
+                            scope.launch {
+                                runCatching { TalkGroups.answer(context, inv, ok) }
+                                    .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
+                                busy = false
+                            }
+                        }
+                        GhostButton("加入".tr, { if (!busy) answer(true) }, Modifier.weight(1f), tint = Brand.Success)
+                        GhostButton("拒絕".tr, { if (!busy) answer(false) }, Modifier.weight(1f), tint = Brand.Warning)
+                    }
+                }
+            }
+            if (groups.isEmpty() && invites.isEmpty()) item {
                 GlassCard {
                     Text("還沒有群組".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
                     Spacer(Modifier.height(4.dp))
@@ -105,7 +135,7 @@ fun GroupsTab(modifier: Modifier) {
                 val k = TalkGroups.key(gr)
                 val unread = ((latest[k] ?: gr.seq) - (read[k] ?: 0)).coerceAtLeast(0)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
-                    .clickable { open = k }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .clickable { open(k) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     GroupAvatar(gr, 46)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
@@ -127,7 +157,7 @@ fun GroupsTab(modifier: Modifier) {
     }
     if (creating) PickFriendsDialog(title = "建立群組".tr, base = null, exclude = emptySet(), withName = true, onDismiss = { creating = false }) { base, name, ids ->
         val gr = TalkGroups.create(context, base, name.ifBlank { "群組".tr }, ids)
-        creating = false; open = TalkGroups.key(gr)
+        creating = false; open(TalkGroups.key(gr))
     }
 }
 
@@ -203,12 +233,16 @@ private fun PickFriendsDialog(title: String, base: String?, exclude: Set<String>
 
 /** 群組聊天室：訊息（別人的字翻成我的語言）、打字、貼圖、位置、群組通話、⋯（改名、加人、退出）。 */
 @Composable
-private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Unit) {
+internal fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val all by TalkGroups.msgs.collectAsState()
     val list = all[TalkGroups.key(g)].orEmpty()
     val me = remember(g.base) { TalkGroups.myId(context, g.base) }
+    // 一對一聊天：對方是我的好友
+    val contacts by TalkStore.contacts.collectAsState()
+    val peer = if (g.dm) g.members.firstOrNull { it.id != me }?.let { m -> contacts.firstOrNull { it.id == m.id && it.base == g.base } } else null
+    val title = if (g.dm) peer?.let { TalkProfile.display(it) } ?: g.members.firstOrNull { it.id != me }?.name.orEmpty() else g.name
     var text by remember { mutableStateOf("") }
     var stickers by remember { mutableStateOf(false) }
     var askLocation by remember { mutableStateOf(false) }
@@ -230,20 +264,24 @@ private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Uni
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, onBack)
             Spacer(Modifier.width(10.dp))
-            GroupAvatar(g, 40)
+            if (g.dm) Avatar(title, 40.dp, photo = { peer?.let { com.example.wristai.TalkAvatars.file(context, it.base, it.id) } })
+            else GroupAvatar(g, 40)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(g.name, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("{0} 人".trf(g.members.size), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+                Text(title, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!g.dm) Text("{0} 人".trf(g.members.size) + (if (g.invited.isNotEmpty()) " · " + "邀請中：".tr + g.invited.joinToString("、") { memberName(g, it) } else ""),
+                    style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Success).clickable { RemoteTalk.callGroup(context, g) },
-                contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, "群組通話".tr, tint = Brand.Bg, modifier = Modifier.size(20.dp)) }
-            Spacer(Modifier.width(6.dp))
-            Box {
+            // 一對一：直接撥給對方；群組：群組通話
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Success).clickable {
+                if (g.dm) peer?.let { RemoteTalk.call(context, it) } else RemoteTalk.callGroup(context, g)
+            }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, if (g.dm) "撥打".tr else "群組通話".tr, tint = Brand.Bg, modifier = Modifier.size(20.dp)) }
+            if (!g.dm) Spacer(Modifier.width(6.dp))
+            if (!g.dm) Box {
                 IconCircle(Icons.Filled.MoreVert, "更多".tr, { menu = true })
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
-                    if (g.members.size < 6) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
+                    if (g.members.size + g.invited.size < 6) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
                     DropdownMenuItem({ Text("退出群組".tr, color = Brand.Warning) }, { menu = false; leaving = true })
                 }
             }
@@ -253,7 +291,7 @@ private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Uni
         LaunchedEffect(list.size, list.lastOrNull()?.translated) { if (list.isNotEmpty()) ls.animateScrollToItem(list.size - 1) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = ls, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { Spacer(Modifier.height(6.dp)) }
-            items(list, key = { it.seq }) { m -> GroupMsgRow(g, m, mine = m.from == me) }
+            items(list, key = { it.seq }) { m -> GroupMsgRow(g, m, mine = m.from == me, me = me) }
             item { Spacer(Modifier.height(6.dp)) }
         }
         // ---------- 貼圖 ----------
@@ -282,7 +320,7 @@ private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Uni
         }
     }
     if (askLocation) AlertDialog(onDismissRequest = { askLocation = false },
-        title = { Text("傳送你目前的位置給群組？".tr) },
+        title = { Text(if (g.dm) "傳送你目前的位置給 {0}？".trf(title) else "傳送你目前的位置給群組？".tr) },
         text = { Text("只傳這一次的位置（不會持續分享）。".tr, color = Brand.TextMuted) },
         confirmButton = {
             TextButton({
@@ -304,7 +342,7 @@ private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Uni
                 enabled = n.isNotBlank()) { Text("儲存".tr) } },
             dismissButton = { TextButton({ renaming = false }) { Text("取消".tr) } })
     }
-    if (adding) PickFriendsDialog(title = "加人".tr, base = g.base, exclude = g.members.map { it.id }.toSet(), withName = false,
+    if (adding) PickFriendsDialog(title = "加人".tr, base = g.base, exclude = (g.members + g.invited).map { it.id }.toSet(), withName = false,
         onDismiss = { adding = false }) { _, _, ids -> TalkGroups.add(context, g, ids); adding = false }
     if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("退出群組？".tr) },
         text = { Text("退出後就看不到這個群組的新訊息；手機上的聊天記錄會刪掉。".tr) },
@@ -314,14 +352,19 @@ private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Uni
 }
 
 @Composable
-private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean) {
+private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, me: String?) {
     val context = LocalContext.current
     val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
-    val who = g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
+    // 系統訊息裡的自己寫「我」；泡泡上面的名字只出現在別人的訊息
+    val who = if (m.from == me && m.kind != "text") "我".tr else g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
     // 系統訊息：建立、加人、退出、改名
     val sys = when (m.kind) {
         "created" -> "{0} 建立了群組".trf(who)
         "add" -> "{0} 把 {1} 加進群組".trf(who, m.whoName ?: "")
+        "invite" -> "{0} 邀請了 {1}".trf(who, m.who?.let { id -> g.members.firstOrNull { it.id == id } ?: g.invited.firstOrNull { it.id == id } }
+            ?.let { memberName(g, it, me) } ?: m.whoName ?: "")
+        "join" -> "{0} 加入了群組".trf(who)
+        "decline" -> "{0} 婉拒了邀請".trf(who)
         "leave" -> "{0} 退出了群組".trf(who)
         "rename" -> "{0} 把群組改名為「{1}」".trf(who, m.text ?: "")
         else -> null

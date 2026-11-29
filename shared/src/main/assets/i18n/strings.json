@@ -8030,5 +8030,9 @@
  "{0} 婉拒了邀請": {
   "en": "{0} declined the invitation",
   "ko": "{0}님이 초대를 거절했어요"
+ },
+ "傳送你目前的位置給 {0}？": {
+  "en": "Send your current location to {0}?",
+  "ko": "현재 위치를 {0}님에게 보낼까요?"
  }
 }

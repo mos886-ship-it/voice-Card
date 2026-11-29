@@ -78,6 +78,8 @@ dependencies {
     implementation("androidx.health.connect:connect-client:1.1.0")
     // 即时翻译：装置端翻译（免费、离线，每种语言第一次用时下载约 30 MB）
     implementation("com.google.mlkit:translate:17.0.3")
+    // 群組聊天：偵測打的字是什麼語言（裝置端、內建模型）
+    implementation("com.google.mlkit:language-id:17.0.6")
     // 車機（Android Auto）：媒體瀏覽服務＋媒體工作階段（CarMediaService）
     implementation("androidx.media:media:1.7.0")
     // 遠距對話點對點直連（WebRTC 資料通道；主機只做 STUN 跟信令）

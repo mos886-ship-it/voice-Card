@@ -5,6 +5,8 @@ import android.util.Log
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.nl.languageid.LanguageIdentification
+import com.google.mlkit.nl.translate.TranslateLanguage
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.TranslatorOptions
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +31,8 @@ import java.io.File
  * - 打開的那個群組：長輪詢 `GET /v1/talk/groups/<gid>?after=N&wait=25`（[open]／[close]）。
  * - 別人打的字用手機的翻譯（ML Kit）翻成我的語言；聊天記錄在手機留最後 2000 則。
  * 貼圖是內建的 emoji，只傳代號「e:👍」。
+ * - 邀請：建群組、加人是「邀請」，對方接受（`/accept`）才加入；上線回報的 group_invites 是給我的邀請（[invites]）。
+ * - 一對一聊天：`POST /v1/talk/groups/dm {to}`，同一對好友固定一間（dm = true，不列在群組清單、不能加人改名）。
  */
 object TalkGroups {
     private const val TAG = "TalkGroups"
@@ -39,7 +43,10 @@ object TalkGroups {
         "👌", "🤔", "😴", "🍜", "☕️", "🍻", "🎂", "🌹", "⭐️", "✅", "❌", "🆗")
 
     data class Member(val id: String, val name: String, val lang: String, val uid: String, val av: Long)
-    data class Group(val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<Member>)
+    data class Group(val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<Member>,
+                     val dm: Boolean = false, val invited: List<Member> = emptyList())
+    /** 別人邀請我加入的群組（上線回報的 group_invites）。 */
+    data class Invite(val base: String, val id: String, val name: String, val from: String, val fromName: String, val av: Long, val members: List<String>)
     data class Msg(
         val seq: Int, val from: String, val name: String, val lang: String, val kind: String, val at: Long,
         val text: String? = null, val sticker: String? = null,
@@ -60,6 +67,10 @@ object TalkGroups {
     val latest: StateFlow<Map<String, Int>> = _latest.asStateFlow()
     private val _read = MutableStateFlow<Map<String, Int>>(emptyMap())
     val read: StateFlow<Map<String, Int>> = _read.asStateFlow()
+    private val _invites = MutableStateFlow<List<Invite>>(emptyList())
+    val invites: StateFlow<List<Invite>> = _invites.asStateFlow()
+    /** 正在看的聊天室（群組或一對一；key = base|gid）。對話頁整頁顯示它。 */
+    val chat = MutableStateFlow<String?>(null)
     private var pollJob: Job? = null
     @Volatile private var openKey: String? = null
 
@@ -72,6 +83,10 @@ object TalkGroups {
 
     fun unread(g: Group): Int = ((_latest.value[key(g)] ?: g.seq) - (_read.value[key(g)] ?: 0)).coerceAtLeast(0)
     fun totalUnread(): Int = _groups.value.sumOf { unread(it) }
+    /** 群組（不含一對一聊天）的未讀。 */
+    fun groupUnread(): Int = _groups.value.filter { !it.dm }.sumOf { unread(it) }
+    /** 跟這位好友的一對一聊天室（開過才有）。 */
+    fun dmWith(k: TalkStore.Contact): Group? = _groups.value.firstOrNull { it.dm && it.base == k.base && it.members.any { m -> m.id == k.id } }
 
     // ---------- HTTP ----------
     private fun token(c: Context, base: String) = TalkStore.identity(c, base)?.token
@@ -85,12 +100,18 @@ object TalkGroups {
         return j
     }
 
+    private fun members(a: JSONArray?) = (a ?: JSONArray()).let { arr ->
+        (0 until arr.length()).map { arr.getJSONObject(it) }.map {
+            Member(it.optString("id"), it.optString("name"), it.optString("lang"), it.optString("uid"), it.optLong("av"))
+        }
+    }
+
     private fun parseGroup(base: String, o: JSONObject) = Group(base, o.optString("id"), o.optString("name"), o.optString("owner"), o.optInt("seq"),
-        (o.optJSONArray("members") ?: JSONArray()).let { a ->
-            (0 until a.length()).map { a.getJSONObject(it) }.map {
-                Member(it.optString("id"), it.optString("name"), it.optString("lang"), it.optString("uid"), it.optLong("av"))
-            }
-        })
+        members(o.optJSONArray("members")), o.optBoolean("dm"), members(o.optJSONArray("invited")))
+
+    private fun upsertGroup(g: Group) {
+        _groups.value = if (_groups.value.any { key(it) == key(g) }) _groups.value.map { if (key(it) == key(g)) g else it } else listOf(g) + _groups.value
+    }
 
     private fun parseMsg(o: JSONObject) = Msg(
         o.optInt("seq"), o.optString("from"), o.optString("name"), o.optString("lang"), o.optString("kind"), (o.optDouble("at") * 1000).toLong(),
@@ -124,6 +145,15 @@ object TalkGroups {
 
     /** 上線回報的 groups：更新最新序號；有沒看過的群組就重拿清單。 */
     internal fun onPresence(c: Context, base: String, j: JSONObject) {
+        // 給我的群組邀請（舊主機沒有這欄就不動）
+        j.optJSONArray("group_invites")?.let { a ->
+            val mine = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+                Invite(base, o.optString("id"), o.optString("name"), o.optString("from"), o.optString("from_name"), o.optLong("av"),
+                    (o.optJSONArray("members") ?: JSONArray()).let { m -> (0 until m.length()).map { m.optString(it) } })
+            }
+            val next = _invites.value.filter { it.base != base } + mine
+            if (next != _invites.value) _invites.value = next
+        }
         val o = j.optJSONObject("groups") ?: return
         val seqs = o.keys().asSequence().associate { gid -> key(base, gid) to o.getJSONObject(gid).optInt("seq") }
         _latest.value = _latest.value.filterKeys { !it.startsWith("$base|") } + seqs
@@ -153,6 +183,10 @@ object TalkGroups {
         openKey = k
         pollJob?.cancel()
         if (_msgs.value[k] == null) _msgs.value = _msgs.value + (k to loadLocal(ctx, k))
+        // 以前沒翻好的（例如當時還沒下載翻譯模型）：打開時重新翻
+        val me = myId(ctx, g.base)
+        _msgs.value[k].orEmpty().takeLast(200).filter { it.kind == "text" && it.text != null && it.translated == null && it.from != me }
+            .forEach { translate(ctx, k, it) }
         pollJob = scope.launch {
             var fails = 0
             while (isActive && openKey == k) {
@@ -182,8 +216,18 @@ object TalkGroups {
 
     private fun myLang(c: Context) = TranslateLangs.mlkitOf(Settings.translateSource(c)) ?: "zh"
 
+    /** 打的字是什麼語言：先用 ML Kit 偵測（設中文、打英文也會翻），偵測不出來才用對方設定的說話語言。 */
+    private suspend fun detect(text: String, fallback: String): String? {
+        val tag = runCatching {
+            val id = LanguageIdentification.getClient()
+            try { id.identifyLanguage(text).await() } finally { id.close() }
+        }.getOrNull()
+        val code = tag?.takeIf { it != "und" }?.substringBefore('-')?.let { TranslateLanguage.fromLanguageTag(it) }
+        return code ?: TranslateLangs.mlkitOf(fallback)
+    }
+
     private fun translate(c: Context, k: String, m: Msg) = scope.launch {
-        val src = TranslateLangs.mlkitOf(m.lang) ?: return@launch
+        val src = detect(m.text ?: return@launch, m.lang) ?: return@launch
         val dst = myLang(c)
         if (src == dst) return@launch
         val tr = runCatching {
@@ -205,8 +249,22 @@ object TalkGroups {
 
     suspend fun create(c: Context, base: String, name: String, members: List<String>): Group = withContext(Dispatchers.IO) {
         val g = parseGroup(base, call(c, base, "POST", "/v1/talk/groups", JSONObject().put("name", name).put("members", JSONArray(members))))
-        _groups.value = listOf(g) + _groups.value
+        upsertGroup(g)
         g
+    }
+
+    /** 接受／拒絕群組邀請；接受了就打開聊天室。 */
+    suspend fun answer(c: Context, inv: Invite, accept: Boolean) = withContext(Dispatchers.IO) {
+        val j = call(c, inv.base, "POST", "/v1/talk/groups/${inv.id}/" + (if (accept) "accept" else "decline"), JSONObject())
+        _invites.value = _invites.value.filterNot { it.base == inv.base && it.id == inv.id }
+        if (accept) { val g = parseGroup(inv.base, j); upsertGroup(g); chat.value = key(g) }
+    }
+
+    /** 跟好友一對一聊天：主機給同一對好友固定一間，打開它。 */
+    suspend fun openDm(c: Context, k: TalkStore.Contact) = withContext(Dispatchers.IO) {
+        val g = parseGroup(k.base, call(c, k.base, "POST", "/v1/talk/groups/dm", JSONObject().put("to", k.id)))
+        upsertGroup(g)
+        chat.value = key(g)
     }
 
     suspend fun add(c: Context, g: Group, members: List<String>) = withContext(Dispatchers.IO) {
@@ -224,6 +282,7 @@ object TalkGroups {
         val k = key(g)
         if (openKey == k) close()
         _groups.value = _groups.value.filterNot { key(it) == k }
+        if (chat.value == k) chat.value = null
         _msgs.value = _msgs.value - k
         file(c, k).delete()
     }
