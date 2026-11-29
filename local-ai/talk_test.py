@@ -280,15 +280,20 @@ class ContactsTest(unittest.TestCase):
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         g = self.r.create_group(at, "家人", [b, c])
-        self.assertEqual({m["id"] for m in g["members"]}, {a, b, c})
+        self.assertEqual([m["id"] for m in g["members"]], [a])               # 其他人要接受邀請
+        self.assertEqual({m["id"] for m in g["invited"]}, {b, c})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_poll(bt, g["id"], 0, 0)                               # 還沒接受看不到
+        self.assertEqual([x["id"] for x in self.r.presence(bt, [])["group_invites"]], [g["id"]])
+        self.r.group_answer(bt, g["id"], True); self.r.group_answer(ct, g["id"], True)
         self.r.group_post(at, g["id"], {"kind": "text", "text": "晚安"})
         self.r.group_post(bt, g["id"], {"kind": "sticker", "sticker": "e:👍"})
         self.r.group_post(ct, g["id"], {"kind": "location", "lat": 25.0330, "lon": 121.5654, "acc": 12.7, "place": "台北101"})
         got = self.r.group_poll(ct, g["id"], 0, 0)
-        kinds = [m["kind"] for m in got["msgs"]]
+        kinds = [m["kind"] for m in got["msgs"] if m["kind"] not in ("invite", "join")]
         self.assertEqual(kinds, ["created", "text", "sticker", "location"])
-        self.assertEqual(got["msgs"][1]["lang"], "zh-TW")         # 帶說話者的語言（收的人翻譯用）
-        self.assertEqual(got["msgs"][3]["acc"], 12)
+        self.assertEqual([m for m in got["msgs"] if m["kind"] == "text"][0]["lang"], "zh-TW")         # 帶說話者的語言（收的人翻譯用）
+        self.assertEqual(got["msgs"][-1]["acc"], 12)
         self.assertEqual(self.r.presence(bt, [])["groups"][g["id"]]["seq"], got["seq"])
         with self.assertRaises(talk.TalkError):
             self.r.group_post(at, g["id"], {"kind": "photo"})     # 不收照片
@@ -300,10 +305,12 @@ class ContactsTest(unittest.TestCase):
         with self.assertRaises(talk.TalkError):
             self.r.create_group(bt, "x", [c])                     # B 跟 C 不是好友
         g = self.r.create_group(at, "g", [b])
+        self.r.group_answer(bt, g["id"], True)
         with self.assertRaises(talk.TalkError) as e:
             self.r.group_poll(ct, g["id"], 0, 0)                  # 不是成員看不到
         self.assertEqual(e.exception.code, 404)
         self.r.group_add(at, g["id"], [c])
+        self.r.group_answer(ct, g["id"], True)
         self.assertEqual(len(self.r.group_poll(ct, g["id"], 0, 0)["members"]), 3)
         self.r.group_leave(bt, g["id"])
         with self.assertRaises(talk.TalkError):
@@ -315,6 +322,7 @@ class ContactsTest(unittest.TestCase):
     def test_group_keep_7_days_and_call_rings_all(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         g = self.r.create_group(at, "工作", [b, c])
+        self.r.group_answer(bt, g["id"], True); self.r.group_answer(ct, g["id"], True)
         self.r.group_post(at, g["id"], {"kind": "text", "text": "舊的"})
         self.clock.t += talk.GROUP_KEEP + 10
         self.r.group_post(at, g["id"], {"kind": "text", "text": "新的"})
@@ -336,9 +344,39 @@ class ContactsTest(unittest.TestCase):
         self.r = talk.Rooms(clock=self.clock, contacts_path=p)
         (a, at, _), (b, bt, _) = self._friends("A", "B")
         g = self.r.create_group(at, "g", [b])
+        self.r.group_answer(bt, g["id"], True)
         self.r.group_post(at, g["id"], {"kind": "text", "text": "留著"})
         r2 = talk.Rooms(clock=self.clock, contacts_path=p)
         self.assertEqual(r2.group_poll(bt, g["id"], 0, 0)["msgs"][-1]["text"], "留著")
+
+    def test_group_decline_and_invited_not_rung(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        g = self.r.create_group(at, "g", [b, c])
+        self.r.group_answer(bt, g["id"], True)
+        self.r.group_answer(ct, g["id"], False)
+        self.assertEqual(self.r.presence(ct, [])["group_invites"], [])
+        with self.assertRaises(talk.TalkError):
+            self.r.group_answer(ct, g["id"], True)              # 拒絕過就沒有邀請了
+        self.r.group_add(at, g["id"], [c])                      # 可以再邀
+        self.r.group_call(at, g["id"], "A", "zh")
+        self.assertEqual(len(self.r.presence(bt, [])["calls"]), 1)
+        self.assertEqual(self.r.presence(ct, [])["calls"], [])  # 還沒接受的不響
+        kinds = [m["kind"] for m in self.r.group_poll(at, g["id"], 0, 0)["msgs"]]
+        self.assertIn("decline", kinds)
+
+    def test_dm_is_fixed_per_pair(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        d1 = self.r.open_dm(at, b)
+        self.assertTrue(d1["dm"])
+        self.assertEqual({m["id"] for m in d1["members"]}, {a, b})   # 一對一不用邀請
+        self.assertEqual(self.r.open_dm(bt, a)["id"], d1["id"])        # 兩邊打開是同一間
+        self.r.group_post(bt, d1["id"], {"kind": "sticker", "sticker": "e:👋"})
+        self.assertEqual(self.r.group_poll(at, d1["id"], 0, 0)["msgs"][-1]["sticker"], "e:👋")
+        with self.assertRaises(talk.TalkError):
+            self.r.open_dm(bt, c)                                       # B、C 不是好友
+        with self.assertRaises(talk.TalkError):
+            self.r.group_add(at, d1["id"], [c])                         # 一對一不能加人
+        self.assertTrue(self.r.presence(at, [])["groups"][d1["id"]]["dm"])
 
 if __name__ == "__main__":
     unittest.main()

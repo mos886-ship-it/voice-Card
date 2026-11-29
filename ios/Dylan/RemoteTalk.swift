@@ -332,7 +332,8 @@ final class RemoteTalk: ObservableObject {
                 let avatars = TalkAvatars.shared
                 avatars.pushIfMissing(base: b, serverAv: (j["av"] as? NSNumber)?.int64Value ?? -1)
                 TalkProfile.shared.pushIfNeeded(b)   // 主機還沒有我的資料（至少時區）就補傳
-                TalkGroups.shared.onPresence(base: b, (j["groups"] as? [String: [String: Any]]) ?? [:])   // 群組未讀
+                TalkGroups.shared.onPresence(base: b, (j["groups"] as? [String: [String: Any]]) ?? [:],
+                                             invites: (j["group_invites"] as? [[String: Any]]) ?? [])   // 群組未讀、群組邀請
                 for (k, v) in (j["peers"] as? [String: [String: Any]]) ?? [:] {
                     on["\(k)@\(b)"] = v["online"] as? Bool ?? false
                     avatars.sync(base: b, id: k, av: (v["av"] as? NSNumber)?.int64Value ?? 0)
@@ -458,6 +459,25 @@ final class RemoteTalk: ObservableObject {
             post(id, text, lang, true, aid)
             record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
         }
+    }
+
+    private var typedId = 900_000
+
+    /// 通話中打字／傳貼圖：跟說的話一樣當成一句送（對方照常翻譯；貼圖就是 emoji，翻不翻都一樣）。
+    func sendTyped(_ raw: String) {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard connected, !text.isEmpty, let me else { return }
+        typedId += 1
+        let id = typedId, lang = mySource
+        upsert(Line(key: "\(me):m\(id)", from: me, name: "", original: text, lang: lang, translated: nil, mine: true, final: true))
+        post(id, text, lang, true, nil)
+        record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: nil, audio: nil, at: Date()))
+    }
+
+    /// 只有 emoji（貼圖）的一句：畫面放大顯示。
+    nonisolated static func isSticker(_ t: String) -> Bool {
+        let s = t.trimmingCharacters(in: .whitespaces)
+        return !s.isEmpty && s.count <= 3 && s.unicodeScalars.allSatisfy { $0.properties.isEmojiPresentation || $0.properties.isEmoji && $0.value > 0x238C || $0.value == 0xFE0F || $0.value == 0x200D }
     }
 
     private func post(_ id: Int, _ text: String, _ lang: String, _ final: Bool, _ audio: String?) {
@@ -823,7 +843,7 @@ private struct TalkHome: View {
                 .buttonStyle(.plain)
                 .pageColumn().padding(.top, 8)
             }
-            SegmentTabs(selection: $tab, labels: ["好友".tr, groupStore.totalUnread > 0 ? "群組".tr + " ●" : "群組".tr, "最近".tr, "我的".tr]).pageColumn().padding(.vertical, 8)
+            SegmentTabs(selection: $tab, labels: ["好友".tr, groupStore.groupUnread > 0 ? "群組".tr + " ●" : "群組".tr, "最近".tr, "我的".tr]).pageColumn().padding(.vertical, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let e = talk.error ?? note {
@@ -851,8 +871,9 @@ private struct TalkHome: View {
                     .pageColumn().padding(.vertical, 10)
             }
         }
-        .onAppear { if let p = talk.pendingInvite, !p.isEmpty { sheet = .invite } }
-        .onChange(of: talk.pendingInvite) { p in if p != nil { sheet = .invite } }
+        // 邀請連結：等頁面出現好、或先關掉別的視窗，再開「用邀請連結」（同時開會被吃掉）
+        .onAppear { if let p = talk.pendingInvite, !p.isEmpty { showInvite() } }
+        .onChange(of: talk.pendingInvite) { p in if p != nil { showInvite() } }
         // 一個 view 只掛一個 sheet（掛好幾個會有的打不開）
         .sheet(item: $sheet) { sh in
             switch sh {
@@ -868,6 +889,12 @@ private struct TalkHome: View {
             Button("移除好友".tr, role: .destructive) { if let k = removing { Task { await friends.remove(k) } }; removing = nil }
             Button("取消".tr, role: .cancel) { removing = nil }
         } message: { Text("移除後雙方都不能再互相撥打（要再加好友）；以前的對話記錄會留著。".tr) }
+    }
+
+    private func showInvite() {
+        let wait = sheet == nil ? 0.4 : 0.7
+        sheet = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { sheet = .invite }
     }
 
     private var header: some View {
@@ -951,6 +978,15 @@ private struct TalkHome: View {
                             .font(.labelMedium).foregroundStyle(pending ? Brand.warning : Brand.textMuted)
                     }
                     Spacer()
+                    // 一對一聊天（打字、貼圖、位置），有未讀顯示紅點
+                    RoundButton(systemImage: "bubble.left.fill", fill: pending ? Brand.textFaint : Brand.cyan, size: 40, label: "聊天".tr) {
+                        if pending { note = "{0} 還沒接受好友邀請".trf(k.name) } else { Task { await groupStore.openDM(k) } }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if let d = groupStore.dm(with: k), groupStore.unread(d.key) > 0 {
+                            Circle().fill(Brand.error).frame(width: 10, height: 10)
+                        }
+                    }
                     RoundButton(systemImage: "phone.fill", fill: pending ? Brand.textFaint : Brand.success, size: 40, label: "撥打".tr) {
                         if pending { note = "{0} 還沒接受好友邀請".trf(k.name) } else { talk.call(k) }
                     }
@@ -1226,7 +1262,7 @@ private struct InviteSheet: View {
             .navigationTitle("用邀請連結".tr).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { talk.pendingInvite = nil; dismiss() } } }
         }
-        .onAppear { if let p = talk.pendingInvite { invite = p } }
+        .onAppear { if let p = talk.pendingInvite { invite = p; talk.pendingInvite = nil } }   // 用過就清掉，回到頁面不會再跳出來
     }
 }
 
@@ -1237,6 +1273,8 @@ private struct InCallView: View {
     /// 通話中的面板：換語言、對方名片（同一個 view 掛兩個 sheet 會打不開，合成一個）
     enum Panel: String, Identifiable { case lang, card; var id: String { rawValue } }
     @State private var panel: Panel?
+    @State private var typed = ""
+    @State private var showStickers = false
     @ObservedObject private var profiles = TalkProfile.shared
     @ObservedObject private var talk = RemoteTalk.shared
     @ObservedObject private var captions = LiveCaptions.shared
@@ -1314,6 +1352,29 @@ private struct InCallView: View {
             }
 
             VStack(spacing: 6) {
+                // 打字、貼圖（也可以不用說話）
+                if showStickers {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 8), spacing: 6) {
+                        ForEach(TalkGroups.stickers, id: \.self) { e in
+                            Button { talk.sendTyped(e); showStickers = false } label: { Text(e).font(.system(size: 28)) }.buttonStyle(.plain)
+                        }
+                    }
+                    .pageColumn()
+                }
+                HStack(spacing: 8) {
+                    Button { showStickers.toggle() } label: {
+                        Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(showStickers ? Brand.cyan : Brand.textMuted)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("貼圖".tr)
+                    TextField("打字…".tr, text: $typed, axis: .vertical).lineLimit(1...3).textFieldStyle(.roundedBorder)
+                        .onSubmit { talk.sendTyped(typed); typed = "" }
+                    Button { talk.sendTyped(typed); typed = "" } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 28))
+                            .foregroundStyle(typed.trimmingCharacters(in: .whitespaces).isEmpty ? Brand.textFaint : Brand.cyan)
+                    }
+                    .buttonStyle(.plain).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel("送出".tr)
+                }
+                .pageColumn()
                 Text(captions.error ?? captions.status ?? (captions.running ? "正在聽你說話…".tr : "麥克風關著".tr))
                     .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(2)
                 HStack(spacing: 34) {
@@ -1353,7 +1414,7 @@ private struct InCallView: View {
         } else {
             VStack(alignment: l.mine ? .trailing : .leading, spacing: 3) {
                 Text(l.mine ? l.original : (l.translated ?? "…"))
-                    .font(.system(size: 20, weight: l.final ? .medium : .regular))
+                    .font(.system(size: RemoteTalk.isSticker(l.original) ? 56 : 20, weight: l.final ? .medium : .regular))
                     .foregroundStyle(l.final ? Brand.text : Brand.textMuted)
                 // 同語言（翻譯＝原文）就不重複顯示第二行
                 let second = l.mine ? (l.translated ?? "") : l.original

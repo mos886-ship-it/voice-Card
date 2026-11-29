@@ -215,6 +215,10 @@ struct FriendCardSheet: View {
                     HStack(spacing: 10) {
                         GradientButton(text: "撥打".tr, systemImage: "phone.fill") { dismiss(); talk.call(k) }
                             .disabled(friends.isPending(k) || talk.busy)
+                        GhostButton(text: "聊天".tr, systemImage: "bubble.left.fill", tint: Brand.cyan) {
+                            dismiss(); Task { await TalkGroups.shared.openDM(k) }
+                        }
+                        .disabled(friends.isPending(k))
                         GhostButton(text: "移除好友".tr, tint: Brand.warning) { removing = true }
                     }
                 }

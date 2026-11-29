@@ -631,7 +631,7 @@ class Rooms:
                 live = bool(room and not room["ended"] and room["code"] and now - r["at"] <= RING_SECONDS)
                 calls.append({**r, "live": live, "av": self.contacts.get(r.get("from"), {}).get("av", 0)})
             return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests,
-                    "groups": self.group_seqs(cid)}
+                    "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     def dismiss(self, contact_token, room_id):
         """看過的未接來電拿掉。"""
@@ -724,8 +724,9 @@ class Rooms:
         return m
 
     def _gbrief(self, g):
-        return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"],
-                "members": [self._brief(m) for m in g["members"] if m in self.contacts]}
+        return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"], "dm": bool(g.get("dm")),
+                "members": [self._brief(m) for m in g["members"] if m in self.contacts],
+                "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts]}
 
     def _check_friends(self, cid, ids):
         peers = set(self.contacts[cid]["peers"])
@@ -742,7 +743,7 @@ class Rooms:
     def create_group(self, contact_token, name, members):
         with self.cond:
             cid = self._me(contact_token)
-            mine = [g for g in self.groups.values() if cid in g["members"]]
+            mine = [g for g in self.groups.values() if cid in g["members"] and not g.get("dm")]
             if len(mine) >= MAX_GROUPS:
                 raise TalkError(429, "群組太多了")
             others = self._check_friends(cid, members)
@@ -751,10 +752,13 @@ class Rooms:
             if len(others) + 1 > MAX_GROUP_MEMBERS:
                 raise TalkError(400, "群組最多 6 人")
             gid = _rand(10)
+            # 其他人先是「邀請中」，對方接受才加入（看得到訊息、會響）
             g = {"id": gid, "name": (str(name or "").strip()[:40] or "群組"), "owner": cid,
-                 "members": [cid] + others, "created": self.clock(), "seq": 0, "msgs": []}
+                 "members": [cid], "invited": others, "created": self.clock(), "seq": 0, "msgs": []}
             self.groups[gid] = g
             self._gpost(g, cid, "created")
+            for m in others:
+                self._gpost(g, cid, "invite", who=m, who_name=self.contacts[m].get("name", ""))
             self._save_groups()
             return self._gbrief(g)
 
@@ -767,12 +771,61 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
-            new = [m for m in self._check_friends(cid, members) if m not in g["members"]]
-            if len(g["members"]) + len(new) > MAX_GROUP_MEMBERS:
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能加人")
+            inv = g.setdefault("invited", [])
+            new = [m for m in self._check_friends(cid, members) if m not in g["members"] and m not in inv]
+            if len(g["members"]) + len(inv) + len(new) > MAX_GROUP_MEMBERS:
                 raise TalkError(400, "群組最多 6 人")
             for m in new:
-                g["members"].append(m)
-                self._gpost(g, cid, "add", who=m, who_name=self.contacts[m].get("name", ""))
+                inv.append(m)
+                self._gpost(g, cid, "invite", who=m, who_name=self.contacts[m].get("name", ""))
+            self._save_groups()
+            return self._gbrief(g)
+
+    def group_answer(self, contact_token, gid, accept):
+        """接受／拒絕群組邀請。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self.groups.get(str(gid))
+            if not g or cid not in g.get("invited", []):
+                raise TalkError(404, "沒有這個群組邀請")
+            g["invited"].remove(cid)
+            if accept:
+                if len(g["members"]) >= MAX_GROUP_MEMBERS:
+                    raise TalkError(400, "群組最多 6 人")
+                g["members"].append(cid)
+                self._gpost(g, cid, "join")
+            else:
+                self._gpost(g, cid, "decline")
+            self._save_groups()
+            return self._gbrief(g) if accept else {"ok": True}
+
+    def group_invites(self, cid):
+        out = []
+        for g in self.groups.values():
+            if cid in g.get("invited", []):
+                o = self.contacts.get(g["owner"], {})
+                out.append({"id": g["id"], "name": g["name"], "from": g["owner"], "from_name": o.get("name", ""),
+                            "av": o.get("av", 0), "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts]})
+        return out
+
+    def open_dm(self, contact_token, to):
+        """一對一聊天（打字、貼圖、位置）：好友之間一個固定的聊天室，不用邀請。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            to = str(to)
+            self._check_friends(cid, [to])
+            for g in self.groups.values():
+                if g.get("dm") and set(g["members"]) == {cid, to}:
+                    return self._gbrief(g)
+            mine = [g for g in self.groups.values() if cid in g["members"]]
+            if len(mine) >= MAX_GROUPS + 200:
+                raise TalkError(429, "聊天室太多了")
+            gid = _rand(10)
+            g = {"id": gid, "name": "", "owner": cid, "members": [cid, to], "invited": [], "dm": True,
+                 "created": self.clock(), "seq": 0, "msgs": []}
+            self.groups[gid] = g
             self._save_groups()
             return self._gbrief(g)
 
@@ -794,6 +847,8 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能改名")
             n = str(name or "").strip()[:40]
             if not n:
                 raise TalkError(400, "群組名稱不能空白")
@@ -879,4 +934,4 @@ class Rooms:
                     "members": self._public_members(room), "contact": {"id": cid}, "group": g["id"]}
 
     def group_seqs(self, cid):
-        return {g["id"]: {"seq": g["seq"], "name": g["name"]} for g in self.groups.values() if cid in g["members"]}
+        return {g["id"]: {"seq": g["seq"], "name": g["name"], "dm": bool(g.get("dm"))} for g in self.groups.values() if cid in g["members"]}

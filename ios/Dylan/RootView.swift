@@ -73,7 +73,8 @@ struct RootView: View {
                 if layout == .overview { OverviewBottomNav(current: tab, onSelect: select) }
                 else { BottomNav(current: tab, onSelect: select) }
             }
-            .ignoresSafeArea(.keyboard, edges: .bottom)   // 鍵盤出來時分頁列不要跟著浮上來
+            // 鍵盤出來時分頁列不要跟著浮上來；「對話」分頁要打字（通話中、聊天），讓畫面跟著鍵盤往上
+            .ignoresSafeArea(.keyboard, edges: tab == .talk ? [] : .bottom)
             .background(AppBackdrop())
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { id in

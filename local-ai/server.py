@@ -33,7 +33,9 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     GET    /v1/talk/groups/<gid>?after=N&wait=25   長輪詢群組的新訊息 → {…群組, msgs}
     POST   /v1/talk/groups               {name, members:[好友 id]} 建立（最多 6 人）
     POST   /v1/talk/groups/<gid>/msg     {kind: text|sticker|location, text | sticker | lat,lon,acc,place}（留 7 天）
-    POST   /v1/talk/groups/<gid>/add|leave|rename|call   加人、退出、改名、群組通話（開房並讓其他人都響）
+    POST   /v1/talk/groups/<gid>/add|leave|rename|call   邀請、退出、改名、群組通話（開房並讓其他成員都響）
+    POST   /v1/talk/groups/<gid>/accept|decline  接受／拒絕群組邀請（被邀請的人要接受才加入）
+    POST   /v1/talk/groups/dm            {to: 好友 id} 一對一聊天室（同一對好友固定一間；dm=true）
     POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang} → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
     POST   /v1/talk/dismiss   X-Contact-Token；{room} 看過的未接來電拿掉
@@ -1074,6 +1076,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "格式不對"})
         if not isinstance(b, dict):
             return self._json(400, {"error": "格式不對"})
+        if len(parts) == 4 and parts[3] == "dm":   # POST /v1/talk/groups/dm {to}：一對一聊天室
+            return self._talk(lambda: TALK.open_dm(ct, b.get("to")))
         if len(parts) == 3:
             return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or []))
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
@@ -1081,6 +1085,8 @@ class Handler(BaseHTTPRequestHandler):
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
               "rename": lambda: TALK.group_rename(ct, gid, b.get("name")),
+              "accept": lambda: TALK.group_answer(ct, gid, True),
+              "decline": lambda: TALK.group_answer(ct, gid, False),
               "call": lambda: TALK.group_call(ct, gid, b.get("name"), b.get("lang"))}.get(act)
         if not fn:
             return self._json(404, {"error": "not found"})

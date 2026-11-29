@@ -6,6 +6,7 @@
 - 沒有進行中的改動。交接文件（AGENTS.md、CLAUDE.md、本檔）推在分支 `claude/handoff-docs`（使用者同意），`main` 沒動；Codex（Windows 與 Mac mini 都有）在 `codex/claude-integration` 合併。
 
 ## 最近完成
+- 2026-11-29：群組邀請要接受、一對一聊天、通話中打字與貼圖、群組翻譯修正（主機＋iOS，本機 commit，**沒推、主機沒部署**）。Android 要照 HANDOFF 最後一節做。
 - 主機：群組（talk.py、server.py）已部署到這台 Mac（備份 bak18），talk_test 19 項通過。
 - iOS 1.1.178（已推）：群組、通話翻譯修正（第二句以後也翻、自己那句的譯文補進記錄）、記錄頁照 Android 版面、健康「打開健康 App」、已下載的語言清單、通話結束不留「重新連線中」。
 - Android 1.1.180、1.1.181（已推）：群組、成員名單自己顯示「我」。

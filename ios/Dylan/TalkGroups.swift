@@ -1,4 +1,5 @@
 import MapKit
+import NaturalLanguage
 import SwiftUI
 #if canImport(Translation)
 import Translation
@@ -15,6 +16,16 @@ final class TalkGroups: ObservableObject {
     struct Group: Codable, Equatable, Identifiable {
         var id: String, base: String, name: String, owner: String, seq: Int
         var members: [Member]
+        /// 邀請中、還沒接受的人
+        var invited: [Member]? = nil
+        /// 一對一聊天（好友之間固定一間）
+        var dm: Bool? = nil
+        var key: String { "\(id)@\(base)" }
+        var isDM: Bool { dm == true }
+    }
+    /// 別人邀請我加入群組（要接受才加入）
+    struct Invite: Identifiable, Equatable {
+        let base: String, id: String, name: String, from: String, fromName: String, members: [String]
         var key: String { "\(id)@\(base)" }
     }
     struct Msg: Codable, Equatable, Identifiable {
@@ -31,6 +42,9 @@ final class TalkGroups: ObservableObject {
                                      "👌", "🤔", "😴", "🍜", "☕️", "🍻", "🎂", "🌹", "⭐️", "✅", "❌", "🆗"]
 
     @Published private(set) var groups: [Group] = []
+    @Published private(set) var invites: [Invite] = []
+    /// 群組（不含一對一聊天）
+    var realGroups: [Group] { groups.filter { !$0.isDM } }
     @Published private(set) var msgs: [String: [Msg]] = [:]
     @Published private(set) var serverSeq: [String: Int] = [:]
     @Published var error: String?
@@ -67,7 +81,10 @@ final class TalkGroups: ObservableObject {
     func group(_ key: String) -> Group? { groups.first { $0.key == key } }
     func readSeq(_ key: String) -> Int { d.integer(forKey: "talk_group_read:" + key) }
     func unread(_ key: String) -> Int { max(0, (serverSeq[key] ?? 0) - readSeq(key)) }
-    var totalUnread: Int { groups.reduce(0) { $0 + unread($1.key) } }
+    var totalUnread: Int { groups.reduce(0) { $0 + unread($1.key) } + invites.count }
+    var groupUnread: Int { realGroups.reduce(0) { $0 + unread($1.key) } + invites.count }
+    /// 跟這位好友的一對一聊天室
+    func dm(with k: TalkStore.Contact) -> Group? { groups.first { $0.isDM && $0.base == k.base && $0.members.contains { $0.id == k.id } } }
     private func markRead(_ key: String, _ seq: Int) {
         if seq > readSeq(key) { d.set(seq, forKey: "talk_group_read:" + key); objectWillChange.send() }
     }
@@ -91,7 +108,12 @@ final class TalkGroups: ObservableObject {
               members: ((o["members"] as? [[String: Any]]) ?? []).map {
                   Member(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", lang: $0["lang"] as? String ?? "",
                          uid: $0["uid"] as? String)
-              })
+              },
+              invited: ((o["invited"] as? [[String: Any]]) ?? []).map {
+                  Member(id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", lang: $0["lang"] as? String ?? "",
+                         uid: $0["uid"] as? String)
+              },
+              dm: o["dm"] as? Bool)
     }
 
     private func upsert(_ g: Group) {
@@ -115,7 +137,11 @@ final class TalkGroups: ObservableObject {
     }
 
     /// 上線回報帶回每個群組最新的序號（算未讀用）；有不認得的群組就重拿清單。
-    func onPresence(base: String, _ seqs: [String: [String: Any]]) {
+    func onPresence(base: String, _ seqs: [String: [String: Any]], invites inv: [[String: Any]] = []) {
+        invites = invites.filter { $0.base != base } + inv.map {
+            Invite(base: base, id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", from: $0["from"] as? String ?? "",
+                   fromName: $0["from_name"] as? String ?? "", members: $0["members"] as? [String] ?? [])
+        }
         var unknown = false
         for (gid, v) in seqs {
             let key = "\(gid)@\(base)"
@@ -131,6 +157,25 @@ final class TalkGroups: ObservableObject {
             let j = try await http("POST", base, "/v1/talk/groups", body: ["name": name, "members": members.map(\.id)])
             let g = parseGroup(base, j); upsert(g); return g
         } catch { self.error = error.localizedDescription; return nil }
+    }
+
+    /// 接受／拒絕群組邀請。
+    func answer(_ i: Invite, accept: Bool) async {
+        do {
+            let j = try await http("POST", i.base, "/v1/talk/groups/\(i.id)/\(accept ? "accept" : "decline")", body: [:])
+            invites.removeAll { $0.key == i.key }
+            if accept { let g = parseGroup(i.base, j); upsert(g); GroupPage.shared.openKey = g.key }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    /// 打開跟好友的一對一聊天（主機上同一對好友固定一間）。
+    func openDM(_ k: TalkStore.Contact) async {
+        if let g = dm(with: k) { GroupPage.shared.openKey = g.key; return }
+        do {
+            let g = parseGroup(k.base, try await http("POST", k.base, "/v1/talk/groups/dm", body: ["to": k.id]))
+            upsert(g)
+            GroupPage.shared.openKey = g.key
+        } catch { self.error = error.localizedDescription; RemoteTalk.shared.error = error.localizedDescription }
     }
 
     func add(_ g: Group, _ members: [TalkStore.Contact]) async {
@@ -187,6 +232,11 @@ final class TalkGroups: ObservableObject {
         guard let g = group(key) else { return }
         openKey = key
         if msgs[key] == nil { msgs[key] = load(key) }
+        // 以前沒翻好的（例如當時語言還沒下載）再排一次
+        let me = TalkStore.identity(g.base)?.id, reading = RemoteTalk.shared.myReading
+        for m in (msgs[key] ?? []).suffix(100) where m.kind == "text" && m.from != me && m.translated == nil {
+            if let t = m.text { queueTranslation(key, m.seq, t, m.lang, reading) }
+        }
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             var fails = 0
@@ -219,14 +269,29 @@ final class TalkGroups: ObservableObject {
         let reading = RemoteTalk.shared.myReading
         for m in new where !have.contains(m.seq) {
             list.append(m)
-            if m.kind == "text", m.from != me, let t = m.text, !TranslateLangs.same(source: m.lang, target: reading) {
-                toTranslate.append((key, m.seq, t, m.lang))
-            }
+            if m.kind == "text", m.from != me, let t = m.text { queueTranslation(key, m.seq, t, m.lang, reading) }
         }
         msgs[key] = list.sorted { $0.seq < $1.seq }
         save(key)
         if openKey == key, let last = list.last?.seq { markRead(key, last) }
         error = nil
+    }
+
+    /// 打的字可能跟對方設定的「說的」語言不一樣（例如設中文、打英文）：先偵測這段字的語言，偵測不出來才用對方的設定。
+    static func textLanguage(_ text: String, fallback: String) -> String {
+        let r = NLLanguageRecognizer()
+        r.processString(text)
+        guard let (lang, p) = r.languageHypotheses(withMaximum: 1).first, p >= 0.6 || text.count >= 12 else { return fallback }
+        switch lang {
+        case .traditionalChinese: return "zh-Hant"
+        case .simplifiedChinese: return "zh-Hans"
+        default: return lang.rawValue
+        }
+    }
+
+    private func queueTranslation(_ key: String, _ seq: Int, _ text: String, _ lang: String, _ reading: String) {
+        let src = Self.textLanguage(text, fallback: lang)
+        if !TranslateLangs.same(source: src, target: reading) { toTranslate.append((key, seq, text, src)) }
     }
 
     func takeTranslations() -> [(key: String, seq: Int, text: String, lang: String)] {
@@ -297,7 +362,20 @@ struct GroupListTab: View {
     @ObservedObject private var groups = TalkGroups.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if groups.groups.isEmpty {
+            ForEach(groups.invites) { inv in
+                GlassCard {
+                    Text("{0} 邀請你加入「{1}」".trf(inv.fromName, inv.name)).font(.titleSmall).foregroundStyle(Brand.text)
+                    if !inv.members.isEmpty {
+                        Text("成員：".tr + inv.members.joined(separator: "、")).font(.labelMedium).foregroundStyle(Brand.textMuted)
+                    }
+                    HStack(spacing: 8) {
+                        GradientButton(text: "加入".tr) { Task { await groups.answer(inv, accept: true) } }
+                        GhostButton(text: "拒絕".tr, tint: Brand.warning) { Task { await groups.answer(inv, accept: false) } }
+                    }
+                    .padding(.top, 8)
+                }
+            }
+            if groups.realGroups.isEmpty && groups.invites.isEmpty {
                 GlassCard {
                     Text("還沒有群組".tr).font(.titleSmall).foregroundStyle(Brand.text)
                     Text("把幾位好友拉成一個群組（最多 6 人）：可以打字、傳貼圖、傳位置，也可以一起通話，每個人說自己的語言。".tr)
@@ -305,14 +383,15 @@ struct GroupListTab: View {
                 }
             }
             VStack(spacing: 0) {
-                ForEach(Array(groups.groups.enumerated()), id: \.element.key) { i, g in
+                ForEach(Array(groups.realGroups.enumerated()), id: \.element.key) { i, g in
                     Button { GroupPage.shared.openKey = g.key } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "person.3.fill").font(.system(size: 16)).foregroundStyle(Brand.cyan)
                                 .frame(width: 40, height: 40).background(Circle().fill(Brand.cyan.opacity(0.14)))
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(g.name).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
-                                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、"))
+                                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、")
+                                     + ((g.invited ?? []).isEmpty ? "" : "　" + "邀請中：".tr + (g.invited ?? []).map(\.name).joined(separator: "、")))
                                     .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1)
                             }
                             Spacer()
@@ -324,12 +403,12 @@ struct GroupListTab: View {
                         .padding(.horizontal, 14).padding(.vertical, 10).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    if i < groups.groups.count - 1 { Rectangle().fill(Brand.outline).frame(height: 1).padding(.leading, 66) }
+                    if i < groups.realGroups.count - 1 { Rectangle().fill(Brand.outline).frame(height: 1).padding(.leading, 66) }
                 }
             }
             .background(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).fill(Brand.surface))
             .overlay(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).stroke(Brand.outline, lineWidth: 1))
-            .opacity(groups.groups.isEmpty ? 0 : 1)
+            .opacity(groups.realGroups.isEmpty ? 0 : 1)
         }
         .task { await groups.refresh() }
     }
@@ -346,10 +425,10 @@ struct PickFriendsSheet: View {
     @State private var busy = false
 
     var body: some View {
-        let inGroup = Set(group?.members.map(\.id) ?? [])
+        let inGroup = Set((group?.members ?? []).map(\.id) + (group?.invited ?? []).map(\.id))
         let base = group?.base ?? store.contacts.first(where: { picked.contains($0.key) })?.base
         let list = store.contacts.filter { !friends.isPending($0) && !inGroup.contains($0.id) && (base == nil || $0.base == base) }
-        let room = 6 - (group?.members.count ?? 1)
+        let room = 6 - (group.map { $0.members.count + ($0.invited ?? []).count } ?? 1)
         NavigationStack {
             Form {
                 if group == nil {
@@ -414,13 +493,19 @@ struct GroupChatView: View {
         let g = groups.group(key)
         let me = g.flatMap { TalkStore.identity($0.base)?.id }
         VStack(spacing: 0) {
-            TopBar(title: g?.name ?? "群組".tr, onBack: onBack) {
-                if let g {
+            TopBar(title: g.map { title($0, me) } ?? "群組".tr, onBack: onBack) {
+                if let g, g.isDM {
+                    // 一對一：直接打給對方
+                    if let k = friend(g, me) {
+                        IconCircle(systemImage: "phone.fill", label: "撥打".tr, tint: Brand.success) { talk.call(k); TalkPage.shared.presented = true }
+                            .disabled(talk.connected || talk.busy)
+                    }
+                } else if let g {
                     IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
                         .disabled(talk.connected || talk.busy)
                     Menu {
                         Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
-                        if g.members.count < 6 { Button { adding = true } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
+                        if g.members.count + (g.invited ?? []).count < 6 { Button { adding = true } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
                         Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
                     } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Brand.text)
@@ -429,8 +514,9 @@ struct GroupChatView: View {
                 }
             }
             .pageColumn().padding(.top, 8)
-            if let g {
-                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、"))
+            if let g, !g.isDM {
+                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、")
+                     + ((g.invited ?? []).isEmpty ? "" : "　" + "邀請中：".tr + (g.invited ?? []).map(\.name).joined(separator: "、")))
                     .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1).pageColumn()
             }
             if let e = groups.error {
@@ -502,9 +588,24 @@ struct GroupChatView: View {
         }
     }
 
+    /// 一對一：標題是對方的名字（有暱稱用暱稱）。
+    private func title(_ g: TalkGroups.Group, _ me: String?) -> String {
+        guard g.isDM else { return g.name }
+        let o = g.members.first { $0.id != me }
+        return o.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) } ?? "聊天".tr
+    }
+
+    private func friend(_ g: TalkGroups.Group, _ me: String?) -> TalkStore.Contact? {
+        guard let o = g.members.first(where: { $0.id != me }) else { return nil }
+        return TalkStore.shared.contacts.first { $0.id == o.id && $0.base == g.base }
+    }
+
     private func systemText(_ m: TalkGroups.Msg, _ who: String) -> String {
         switch m.kind {
         case "created": return "{0} 建立了群組".trf(who)
+        case "invite": return "{0} 邀請了 {1}".trf(who, m.who_name ?? "")
+        case "join": return "{0} 加入了群組".trf(who)
+        case "decline": return "{0} 婉拒了邀請".trf(who)
         case "add": return "{0} 把 {1} 加進群組".trf(who, m.who_name ?? "")
         case "leave": return "{0} 退出了群組".trf(who)
         case "rename": return "{0} 把群組改名為「{1}」".trf(who, m.text ?? "")
