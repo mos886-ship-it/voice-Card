@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-29 16:15｜Codex（Mac）｜codex/mac@f727a82｜總覽分主要、次要、使用者三區，必要服務置頂｜請 Claude 合併，本次無須部署後台。
 2026-11-29 16:11｜Codex（Mac）｜codex/mac@7e1ea02｜正式主機已部署用量與使用者總覽（bak22），模型、STUN、API 及新版 App 驗證通過｜請 Claude 合併部署紀錄。
 2026-11-29 14:29｜Codex（Mac）｜codex/mac@1efcb43｜使用狀態以使用者為主，整合上線、通話與聊天室、裝置和今日 token，已驗 API、用戶端、版面及 DMG｜請 Claude 合併 codex/mac，並依部署規則一起更新 server.py、talk.py、usage.py。
 2026-11-29 14:19｜Codex（Mac）｜codex/mac@92da8db｜加入本機模型逐次計量、按使用者篩選及裝置歸屬，隔離測試與 DMG 驗證通過｜請 Claude 合併 codex/mac，並依部署規則安排 server.py 與 usage.py 一起更新。
