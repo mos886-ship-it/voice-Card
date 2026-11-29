@@ -780,7 +780,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center).padding(32.dp))
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { Spacer(Modifier.height(8.dp)) }
-                items(s.lines, key = { it.key }) { l -> TalkBubble(l.mine, l.name, l.original, l.translated, l.final, l.system, lang = l.lang) }
+                items(s.lines, key = { it.key }) { l -> TalkBubble(l.mine, l.name, l.original, l.translated, l.final, l.system) }
                 item { Spacer(Modifier.height(8.dp)) }
             }
         }
@@ -823,14 +823,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
 }
 
 @Composable
-internal fun LangTag(text: String) {
-    Text(text, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, fontFamily = FontFamily.Monospace,
-        modifier = Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, Brand.Outline, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
-}
-
-@Composable
-private fun TalkBubble(mine: Boolean, name: String, original: String, translated: String?, final: Boolean, system: String? = null, onPlay: (() -> Unit)? = null,
-                       lang: String? = null) {
+private fun TalkBubble(mine: Boolean, name: String, original: String, translated: String?, final: Boolean, system: String? = null, onPlay: (() -> Unit)? = null) {
     if (system != null) {
         Text(system, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         return
@@ -858,13 +851,6 @@ private fun TalkBubble(mine: Boolean, name: String, original: String, translated
                 if (!same) Text(original, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
             if (onPlay != null) Text("▶ " + "播放這句".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
-            // 語言簡碼：這句是什麼語言（對方的話翻過的再加「→ 我的語言」）
-            TranslateLangs.code(lang)?.let { from ->
-                val context = LocalContext.current
-                val to = if (!mine && !same && translated != null) TranslateLangs.code(TranslateLangs.mlkitOf(com.example.wristai.Settings.translateSource(context))) else null
-                Spacer(Modifier.height(4.dp))
-                LangTag(if (to != null && to != from) "$from → $to" else from)
-            }
         }
     }
 }
@@ -886,7 +872,7 @@ private fun TalkReplay(t: TalkStore.Talk, onBack: () -> Unit) {
         }
         LazyColumn(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(t.lines) { l ->
-                TalkBubble(l.mine, l.name, l.text, l.translated, true, onPlay = if (l.audio != null || (!l.mine && l.translated != null)) ({ RemoteTalk.replayLine(context, t, l) }) else null, lang = l.lang)
+                TalkBubble(l.mine, l.name, l.text, l.translated, true, onPlay = if (l.audio != null || (!l.mine && l.translated != null)) ({ RemoteTalk.replayLine(context, t, l) }) else null)
             }
             item { Spacer(Modifier.height(24.dp)) }
         }

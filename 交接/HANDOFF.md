@@ -855,7 +855,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 使用者要求：傳的訊息加上語言種類的簡碼，讓對方知道，方便多方翻譯。
 - 主機（talk.py；talk_test 26 項）：群組／一對一的文字訊息收 `lang`（像 en、zh-TW、nan-TW，`LANG_RE`；不合格式或沒給就用對方設定的說話語言，跟以前一樣）。通話的句子本來就有 lang。**要在 Mac 上重新部署才會存傳送端給的 lang**（舊主機會忽略，不會壞）。
 - 傳送端決定語言（`TalkGroups.sendLang`）：ML Kit language-id 偵測打的字；跟我設定的說話語言一樣就送完整設定（zh-TW），不一樣送偵測到的（en、es…）。偵測不出來（太短）：看文字（韓文 ko、假名 ja、漢字 zh）；只有拉丁字母、而我說的是中日韓等非拉丁文字 → en；其他 → 我的設定。`ar-Latn` 這種羅馬拼音猜測不算（Hello Ana 曾被猜成 ar-Latn）。通話中打字（`RemoteTalk.sendTyped`）也用同一套；貼圖用設定的語言。
-- 顯示：簡碼 `TranslateLangs.code`（zh-TW → ZH、en-US → EN、nan-TW → NAN），小框標籤 `LangTag`。
+- **2026-11-29 使用者改：簡碼不用顯示出來** → 畫面上的標籤拿掉了（訊息裡照樣帶 lang，接收端翻譯照樣用）；下面「顯示」這段只是當時的做法，現在不顯示。iOS 也不用做標籤，只要送出時帶 lang。
+- （已拿掉）顯示：簡碼 `TranslateLangs.code`（zh-TW → ZH、en-US → EN、nan-TW → NAN），小框標籤 `LangTag`。
   - 群組／一對一聊天：時間旁邊「EN → ZH」（翻過）或「EN」（沒翻、自己的）。原文語言用接收端偵測到的（Msg.src，存在手機），沒有才用訊息的 lang。打開聊天室時，還沒標語言的舊訊息會偵測一次（自己的只標、不翻）。
   - 通話泡泡：下面一樣有「ES → ZH」／「ZH」。
 - 翻譯：接收端還是先偵測、偵測不出來才用訊息的 lang。
