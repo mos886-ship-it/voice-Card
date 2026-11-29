@@ -74,6 +74,7 @@ object TranslateLangs {
         val lang = Locale.forLanguageTag(tag.replace('_', '-')).language.lowercase()
         val m = when (lang) {
             "cmn", "yue", "zh" -> "zh"
+            "nan" -> "zh"   // 台語（經大D的主機）辨識出來是中文字，照中文翻
             "iw" -> "he"; "in" -> "id"; "ji" -> "yi"
             "fil" -> "tl"; "nb", "nn" -> "no"
             else -> lang
@@ -110,6 +111,7 @@ object TranslateLangs {
     /** 语言名称：介面语言的写法＋该语言自己的写法（日文 · 日本語）。中文翻成的结果是繁体，写「繁體中文」。 */
     fun name(code: String, target: Boolean = false): String {
         if (target && code == "zh") return "繁體中文".tr
+        if (HostTaigi.isHostLang(code)) return "台語（經大D的主機）".tr
         val l = Locale.forLanguageTag(mlkitOf(code) ?: code)
         val ui = l.getDisplayLanguage(com.example.voiceai.shared.I18n.locale).ifEmpty { code }
         val self = l.getDisplayLanguage(l).replaceFirstChar { it.uppercase() }
@@ -119,6 +121,7 @@ object TranslateLangs {
     /** 只要介面语言的写法（短，给按钮）。 */
     fun shortName(code: String, target: Boolean = false): String {
         if (target && code == "zh") return "繁體中文".tr
+        if (HostTaigi.isHostLang(code)) return "台語".tr
         val l = Locale.forLanguageTag(mlkitOf(code) ?: code)
         return l.getDisplayLanguage(com.example.voiceai.shared.I18n.locale).ifEmpty { code }
     }

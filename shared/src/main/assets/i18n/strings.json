@@ -8822,5 +8822,41 @@
  "點這裡繼續": {
   "en": "Tap to resume",
   "ko": "눌러서 계속"
+ },
+ "台語（經大D的主機）": {
+  "en": "Taiwanese (via Dylan Host)",
+  "ko": "대만어 (Dylan Host 경유)"
+ },
+ "檢查中…": {
+  "en": "Checking…",
+  "ko": "확인 중…"
+ },
+ "沒有配對大D的主機": {
+  "en": "No Dylan Host paired",
+  "ko": "Dylan Host가 연결되지 않았어요"
+ },
+ "主機的台語模型還沒準備好": {
+  "en": "The host's Taiwanese model isn't ready",
+  "ko": "호스트의 대만어 모델이 아직 준비되지 않았어요"
+ },
+ "大D的主機辨識失敗（{0}）": {
+  "en": "Dylan Host recognition failed ({0})",
+  "ko": "Dylan Host 인식 실패 ({0})"
+ },
+ "台語經大D的主機辨識：每句說完約 2～5 秒才出現": {
+  "en": "Taiwanese is recognized by Dylan Host: each sentence appears about 2–5 s after you finish",
+  "ko": "대만어는 Dylan Host가 인식해요: 문장마다 말한 뒤 약 2~5초 후에 나타나요"
+ },
+ "麥克風打不開": {
+  "en": "Can't open the microphone",
+  "ko": "마이크를 열 수 없어요"
+ },
+ "手機的語音辨識沒有台語，改由大D的主機一句一句辨識。限制：每句說完約 2～5 秒才出現；要連得到大D的主機；只能說台語、不能翻成台語；遠距對話暫時不能用。": {
+  "en": "Phone speech recognition has no Taiwanese, so Dylan Host recognizes it sentence by sentence. Limits: each sentence appears about 2–5 s after you finish; Dylan Host must be reachable; you can speak Taiwanese but not translate into it; not available in remote talk yet.",
+  "ko": "휴대폰 음성 인식에는 대만어가 없어서 Dylan Host가 문장 단위로 인식해요. 제한: 문장마다 말한 뒤 약 2~5초 후에 나타나요. Dylan Host에 연결돼 있어야 해요. 대만어로 말할 수만 있고 대만어로 번역할 수는 없어요. 원격 대화에서는 아직 사용할 수 없어요."
+ },
+ "長按一句可以複製。台語由大D的主機辨識＋裝置端翻譯，僅供參考。": {
+  "en": "Long-press a line to copy. Taiwanese is recognized by Dylan Host and translated on the device; for reference only.",
+  "ko": "문장을 길게 눌러 복사하세요. 대만어는 Dylan Host가 인식하고 기기에서 번역해요. 참고용이에요."
  }
 }

@@ -341,7 +341,7 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
         AllSettingsLink(onOpenSettings)
     }
     picking?.let { src ->
-        TranslateLangSheet(source = src, current = if (src) source else target, onDismiss = { picking = null }) { code ->
+        TranslateLangSheet(source = src, current = if (src) source else target, onDismiss = { picking = null }, hostLangs = true) { code ->
             picking = null
             if (src) { source = code; Settings.setTranslateSource(context, code) } else { target = code; Settings.setTranslateTarget(context, code) }
             Settings.addRecentTranslateLang(context, code)

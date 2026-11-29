@@ -1010,3 +1010,15 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - iOS 對應：CallKit（免費）；App 開著時讓通話出現在系統通話介面、保留／繼續；App 關著要 PushKit（要付費開發者計畫）先不做。
 - **iOS 已做（2026-11-30，Claude iOS）**：`TalkCallKit`（CXProvider，includesCallsInRecents false、不支援視訊、一通）：`outgoing(room:name:)`（call 後）、`connected`（handle 看到 2 人；在 App 裡接的來電也補報成撥出並接通，系統才會保留／藍牙掛斷）、`syncIncoming`（presence 後；App 不在前面才 reportNewIncomingCall，避免跟 App 的來電畫面、鈴聲重複）、`ended(room:reason:)`（RemoteTalk.noteEnd 呼叫；自己掛的走 CXEndCallAction）、`resume`；delegate 的 answer → `RemoteTalk.answer`、end（響著）→ `dismiss(decline: true)`、end（通話中）→ `leave()`、held → `RemoteTalk.setHeld`、muted → 放開發話。音訊工作階段仍由 App 自己設（沒等 didActivate）；真機若有衝突再改。
 
+## 即時翻譯：台語（經大D的主機）（2026-11-30，Claude Android＋主機）
+- 使用者：翻譯的選項裡無法選台語 → 加，也要說明限制、顯示可用狀態。原因：即時翻譯只列手機語音辨識＋ML Kit 都支援的語言，兩個都沒有台語。
+- 主機（server.py）：`POST /v1/asr`（配對過的裝置；body＝一句 WAV 16 kHz 單聲道、最多 30 秒；X-Lang: nan）→ {text, ms}。Breeze-ASR-26，**不排隊、不拿 GPU 鎖**（長錄音做很久時一句話不用等它），自己一把 QUICK_LOCK 一句一句來；簡轉台灣繁體。模型在換／沒準備好 → 503。`GET /v1/asr` → {langs:["nan"], ready}。`QUICK_LANGS` 之後可加客語。fake_host 有假辨識（依音檔大小回固定句子）。測試 admin_http_test 的 test_quick_taiwanese_recognition（admin_http 5 項、talk 28、jobs 通過）。**要在 Mac 重新部署才能用。**
+- Android：
+  - `HostTaigi.kt`：狀態（檢查中／可用／沒有配對大D的主機／連不到大D的主機／主機的台語模型還沒準備好）、`refresh`、`recognize`（POST /v1/asr）、`Segmenter`（依背景噪音自動調門檻；說話後安靜 0.7 秒＝一句；最長 15 秒；太短 < 0.4 秒不算；保留開口前 0.3 秒）、`Mic`（自己開麥克風，VOICE_RECOGNITION）。
+  - `LiveCaptions`：說的語言是 nan-TW → 不用手機辨識器，自己收音切句（同時錄音時用錄音的聲音），每句先顯示「…」，主機回來換成文字再照中文翻成目標語言（翻成中文就直接顯示）。狀態列「台語經大D的主機辨識：每句說完約 2～5 秒才出現」，失敗顯示原因。
+  - `TranslateLangs`：nan → 翻譯當中文；名稱「台語（經大D的主機）」、短名「台語」。
+  - 選語言：`TranslateLangSheet(hostLangs = true)`（即時翻譯頁、翻譯設定）最上面一列「台語（經大D的主機）」＋可用狀態標籤（每次打開重新問主機）＋限制說明（每句約 2～5 秒；要連得到主機；只能說台語、不能翻成台語；遠距對話暫時不能用）。頁尾說明也改成「台語由大D的主機辨識」。
+  - 遠距對話（對講機）：我說的語言是台語時先當國語（放開後要等主機，之後再做）。
+- 模擬器＋假主機驗過：選語言列顯示「可用」；選了台語、餵 pause_zh.wav → 主機收到兩句、顯示並翻成英文；主機關掉 → 「連不到大D的主機」。**真的台語辨識要等 Mac 重新部署後在 Fold5 驗。**
+- iOS 要照做（同一個 /v1/asr；限制說明、可用狀態一樣）。
+

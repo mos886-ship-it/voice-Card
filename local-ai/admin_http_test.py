@@ -109,6 +109,19 @@ class AdminHTTPTest(unittest.TestCase):
             raise RuntimeError("Fake device did not pair")
         return device
 
+    def test_quick_taiwanese_recognition(self):
+        # 即時翻譯的台語：配對過的裝置才能用；不排隊、直接回文字（假主機回固定句子）
+        self.assertEqual(self.request("asr")[0], 401)
+        status, info = self.request("asr", self.normal["token"])
+        self.assertEqual(status, 200)
+        self.assertEqual(info["langs"], ["nan"])
+        self.assertTrue(info["ready"])
+        wav = b"RIFF" + bytes(40) + bytes([0, 1]) * 16000      # 約 1 秒
+        status, out = self.request("asr", self.normal["token"], body=wav, method="POST")
+        self.assertEqual(status, 200)
+        self.assertTrue(out["text"])
+        self.assertEqual(self.request("asr", self.normal["token"], body=b"tiny", method="POST")[0], 400)
+
     def test_stats_are_admin_only_and_contain_only_aggregates(self):
         _, health = self.request("health", self.token)
         self.assertTrue(health["talk_stats"])

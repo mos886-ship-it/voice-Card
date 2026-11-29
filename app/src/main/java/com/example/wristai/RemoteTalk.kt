@@ -120,7 +120,8 @@ object RemoteTalk {
     fun isOnline(k: TalkStore.Contact) = _online.value[keyOf(k.id, k.base)] == true
 
     /** 我說的語言（辨識代碼）與我看的語言（ML Kit 代碼）。 */
-    private fun mySource(c: Context) = Settings.translateSource(c)
+    /** 我說的語言；台語（經大D的主機）對講機還不能用（放開後要等主機），先當國語。 */
+    private fun mySource(c: Context) = Settings.translateSource(c).let { if (HostTaigi.isHostLang(it)) "zh-TW" else it }
     private fun myReading(c: Context) = TranslateLangs.mlkitOf(mySource(c)) ?: "zh"
     private fun myName(c: Context) = c.getSharedPreferences("wristai_settings", 0).getString("talk_name", null) ?: Build.MODEL.take(20)
 

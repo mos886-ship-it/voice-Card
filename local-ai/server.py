@@ -47,6 +47,11 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
                        沒帶就用設定頁選的語音模型
                      回 {"text": "<Gemini 格式>", "model": "local-<asr>|<llm>"，例如 local-funasr|qwen3-8b}，失敗回 {"error": "..."}
                      （處理中每 20 秒先送一個空白保持連線，所以狀態碼一律 200，結果看 JSON）
+  即時翻譯的「台語（經大D的主機）」：
+  POST /v1/asr            → body 是一句話的音檔（WAV 16 kHz 單聲道，最多 30 秒）；X-Lang: nan（台語）
+                            → {"text": "…", "ms": 辨識花的毫秒}；不排隊（不等長錄音的工作）、不分說話者。
+                            模型在換／還沒載好 → 503；不支援的語言 → 400。
+  GET  /v1/asr            → {"langs": ["nan"], "ready": true|false}（App 顯示「可用」狀態）
   配對（pairing.py）：
   POST /v1/pair           → {"password": …} 或 {"code": QR 配對碼}，加 "name"（裝置名）；不用存取碼 → {"token", "id"}
   GET  /v1/devices        → {"devices": [{id, name, created, last_seen, via, current, admin}], "password_set", "admin"}
@@ -473,6 +478,31 @@ def breeze_segments(wav, asr="breeze", dialect=None, lang=None):
 
 
 WHISPER_ASR = ("breeze", "hakka", "hakka-nycu")
+
+# ---------- 即時翻譯用的一句話辨識（台語） ----------
+QUICK_LANGS = {"nan": "breeze"}      # 之後要加客語就放 "hak": "hakka"
+QUICK_MAX_BYTES = 30 * 16000 * 2 + 4096   # 30 秒 16 kHz 16-bit 單聲道
+QUICK_LOCK = threading.Lock()        # 一句一句來（不跟長錄音搶 GPU 鎖，長錄音做很久時一句話不用等它）
+
+
+def quick_ready(lang="nan"):
+    asr = QUICK_LANGS.get(lang)
+    return bool(asr) and CUR["state"] == "ready" and asr_ready(asr)
+
+
+def quick_asr(wav, lang="nan"):
+    """一句話（幾秒）→ 文字（台灣繁體）。不分說話者、不排隊。"""
+    import mlx_whisper
+    import torchaudio
+    asr = QUICK_LANGS[lang]
+    audio, _ = torchaudio.load(wav)
+    audio = audio.mean(dim=0).numpy().astype(np.float32)
+    with QUICK_LOCK:
+        r = mlx_whisper.transcribe(audio, path_or_hf_repo=ASR_OPTIONS[asr]["repo"], language=WHISPER_LANG.get(lang, "zh"),
+                                   condition_on_previous_text=False, hallucination_silence_threshold=2.0, verbose=None)
+    text = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "，", (r.get("text") or "").strip())
+    text = re.sub(r"(.{1,4}?)\1{3,}", r"\1", text)
+    return tw(text)
 
 
 def transcribe(wav, asr=None, dialect=None, lang=None):
@@ -941,6 +971,35 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _quick_asr(self):
+        """即時翻譯的一句話辨識（台語）：不排隊、不分說話者。"""
+        if not self._authorized():
+            return
+        lang = (self.headers.get("X-Lang", "") or "nan").strip().lower()
+        if lang not in QUICK_LANGS:
+            return self._json(400, {"error": "這個語言不能即時辨識"})
+        n = int(self.headers.get("Content-Length", "0") or 0)
+        if n <= 44 or n > QUICK_MAX_BYTES:
+            return self._json(400, {"error": "音檔太短或太長（最多 30 秒）"})
+        data = self.rfile.read(n)
+        if not quick_ready(lang):
+            return self._json(503, {"error": "大D的主機的台語模型還沒準備好"})
+        import tempfile
+        t0 = time.time()
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+            f.write(data)
+            path = f.name
+        try:
+            text = quick_asr(path, lang)
+        except Exception as e:   # noqa: BLE001
+            return self._json(500, {"error": f"辨識失敗：{e}"})
+        finally:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        return self._json(200, {"text": text, "ms": int((time.time() - t0) * 1000)})
+
     def _authorized(self):
         ip = self.client_address[0]
         now = time.time()
@@ -1174,6 +1233,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {"error": "用量資料庫不可用"})
 
     def do_GET(self):
+        if self.path == "/v1/asr":
+            if not self._authorized():
+                return
+            return self._json(200, {"langs": sorted(QUICK_LANGS), "ready": quick_ready("nan")})
         if self.path.startswith("/v1/usage"):
             from urllib.parse import parse_qs, urlsplit
             parsed = urlsplit(self.path)
@@ -1370,6 +1433,8 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
+        if self.path == "/v1/asr":
+            return self._quick_asr()
         if self.path == "/v1/usage/assign":
             if not self._authorized() or not self._admin_only():
                 return
