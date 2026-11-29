@@ -67,7 +67,9 @@ object RemoteTalk {
 
     /** 來電 / 未接：[live] = 還可以接（2 分鐘內、房間還在）。 */
     data class Call(val base: String, val room: String, val code: String, val from: String, val name: String, val lang: String,
-                    val live: Boolean, val at: Long)
+                    val live: Boolean, val at: Long,
+                    /** 群組通話：群組 id、名稱（一般通話是 null）。 */
+                    val group: String? = null, val gname: String? = null)
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -237,6 +239,22 @@ object RemoteTalk {
         joinRoom(c, call.base, k?.lan, call.room, call.code)
     }
 
+    /** 群組通話：主機開好房、其他人都在響（[TalkGroups.startCall]）；我直接進房等人加入。 */
+    fun callGroup(c: Context, g: TalkGroups.Group) {
+        val ctx = c.applicationContext
+        update { State(busy = true) }
+        scope.launch {
+            runCatching { TalkGroups.startCall(ctx, g) }
+                .onSuccess { j -> enter(ctx, g.base, TalkStore.contacts.value.firstOrNull { it.base == g.base }?.lan, j, null, calling = g.name) }
+                .onFailure { e -> update { State(error = e.message) } }
+        }
+    }
+
+    /** 加入群組聊天室裡的通話（3 小時內；一般的加入）。 */
+    fun joinGroupCall(c: Context, g: TalkGroups.Group, room: String, code: String) {
+        joinRoom(c, g.base, TalkStore.contacts.value.firstOrNull { it.base == g.base }?.lan, room, code)
+    }
+
     /** 看過的未接來電拿掉。 */
     fun dismiss(c: Context, call: Call) {
         _calls.value = _calls.value.filterNot { it.room == call.room }
@@ -314,6 +332,8 @@ object RemoteTalk {
         val ctx = c.applicationContext
         TalkStore.load(ctx)
         TalkProfile.load(ctx)
+        TalkGroups.load(ctx)
+        scope.launch(Dispatchers.IO) { TalkGroups.refresh(ctx) }
         presenceJob = scope.launch {
             while (isActive) {
                 val online = mutableMapOf<String, Boolean>()
@@ -352,6 +372,7 @@ object RemoteTalk {
                             }
                         }.orEmpty()
                         TalkFriends.onPresence(ctx, b, j, pendingIds, reqs)
+                        TalkGroups.onPresence(ctx, b, j)   // 群組：未讀、新群組
                         for (r in reqs) TalkAvatars.sync(ctx, b, r.id, r.av)
                         TalkAvatars.pushIfMissing(ctx, b, j.optLong("av"))
                         TalkProfile.pushIfNeeded(ctx, b)   // 主機上還沒有自己的資料（至少時區）就補傳
@@ -359,7 +380,8 @@ object RemoteTalk {
                             for (i in 0 until a.length()) {
                                 val o = a.getJSONObject(i)
                                 calls += Call(b, o.optString("room"), o.optString("code"), o.optString("from"), o.optString("name"),
-                                    o.optString("lang"), o.optBoolean("live"), (o.optDouble("at") * 1000).toLong())
+                                    o.optString("lang"), o.optBoolean("live"), (o.optDouble("at") * 1000).toLong(),
+                                    o.optString("group").ifBlank { null }, o.optString("gname").ifBlank { null })
                                 TalkAvatars.sync(ctx, b, o.optString("from"), o.optLong("av"))
                             }
                         }

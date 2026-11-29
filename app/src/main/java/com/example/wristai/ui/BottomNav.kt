@@ -228,9 +228,12 @@ internal fun TalkGlyph(color: Color, size: androidx.compose.ui.unit.Dp = 20.dp, 
         }
         // 通話還在進行（切到別的分頁）：綠點；有來電、未接、好友邀請：紅點
         val inCall by com.example.wristai.RemoteTalk.state.collectAsState()
+        val gl by com.example.wristai.TalkGroups.latest.collectAsState()
+        val gr by com.example.wristai.TalkGroups.read.collectAsState()
+        val groupUnread = remember(gl, gr) { com.example.wristai.TalkGroups.totalUnread() }
         if (badge && inCall.connected)
             Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(Brand.Success))
-        else if (badge && (calls.isNotEmpty() || requests.isNotEmpty()))
+        else if (badge && (calls.isNotEmpty() || requests.isNotEmpty() || groupUnread > 0))
             Box(Modifier.align(Alignment.TopEnd).size(8.dp).clip(CircleShape).background(Brand.Error))
     }
 }

@@ -73,6 +73,7 @@ import com.example.wristai.LiveCaptions
 import com.example.wristai.RemoteTalk
 import com.example.wristai.Settings
 import com.example.wristai.TalkFriends
+import com.example.wristai.TalkGroups
 import com.example.wristai.TalkAvatars
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.wristai.TalkStore
@@ -219,8 +220,12 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
         }
         Spacer(Modifier.height(14.dp))
         Box(Modifier.padding(horizontal = 20.dp)) {
+            val latest by TalkGroups.latest.collectAsState()
+            val read by TalkGroups.read.collectAsState()
+            val groupUnread = remember(latest, read) { TalkGroups.totalUnread() }
             Segmented(listOf(
                 "好友".tr + (if (requests.isNotEmpty()) " · ${requests.size}" else ""),
+                "群組".tr + (if (groupUnread > 0) " ●" else ""),
                 "最近".tr + (if (missed > 0) " · $missed" else ""),
                 "我的".tr,
             ), tab) { tab = it }
@@ -231,7 +236,8 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
         }
         when (tab) {
             0 -> FriendsTab(Modifier.weight(1f))
-            1 -> RecentTab(Modifier.weight(1f), onReplay)
+            1 -> GroupsTab(Modifier.weight(1f))
+            2 -> RecentTab(Modifier.weight(1f), onReplay)
             else -> MeTab(Modifier.weight(1f))
         }
     }
@@ -626,7 +632,7 @@ private fun IncomingCall(call: RemoteTalk.Call) {
     val pulse by t.animateFloat(1f, 1.15f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "pulse")
     Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(0.6f))
-        Text("遠距對話來電".tr, style = MaterialTheme.typography.labelLarge, color = Brand.Cyan)
+        Text(call.gname?.let { "群組：{0}".trf(it) } ?: "遠距對話來電".tr, style = MaterialTheme.typography.labelLarge, color = Brand.Cyan)
         Spacer(Modifier.height(28.dp))
         Box(Modifier.scale(pulse)) { Avatar(call.name, 120.dp, photo = { TalkAvatars.file(context, call.base, call.from) }) }
         Spacer(Modifier.height(24.dp))

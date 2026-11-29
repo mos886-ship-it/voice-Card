@@ -1,0 +1,369 @@
+package com.example.wristai.ui
+
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.voiceai.shared.GeoFix
+import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
+import com.example.wristai.RemoteTalk
+import com.example.wristai.TalkGroups
+import com.example.wristai.TalkProfile
+import com.example.wristai.TalkStore
+import com.example.wristai.ui.theme.Brand
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** 「群組」分頁：群組清單（未讀數）＋建立群組；點了進聊天室。 */
+@Composable
+fun GroupsTab(modifier: Modifier) {
+    val context = LocalContext.current
+    val groups by TalkGroups.groups.collectAsState()
+    val latest by TalkGroups.latest.collectAsState()
+    val read by TalkGroups.read.collectAsState()
+    var open by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { TalkGroups.refresh(context) }
+    val g = groups.firstOrNull { TalkGroups.key(it) == open }
+    if (g != null) { GroupChat(g, modifier) { open = null }; return }
+
+    Box(modifier) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Spacer(Modifier.height(4.dp)) }
+            if (groups.isEmpty()) item {
+                GlassCard {
+                    Text("還沒有群組".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+                    Spacer(Modifier.height(4.dp))
+                    Text("把幾位好友拉成一個群組（最多 6 人）：可以打字、傳貼圖、傳位置，也可以一起通話，每個人說自己的語言。".tr,
+                        style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                }
+            }
+            items(groups.sortedByDescending { latest[TalkGroups.key(it)] ?: it.seq }, key = { TalkGroups.key(it) }) { gr ->
+                val k = TalkGroups.key(gr)
+                val unread = ((latest[k] ?: gr.seq) - (read[k] ?: 0)).coerceAtLeast(0)
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
+                    .clickable { open = k }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GroupAvatar(gr, 46)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(gr.name, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val me = remember(gr.base) { TalkGroups.myId(context, gr.base) }
+                        Text(gr.members.sortedBy { it.id == me }.joinToString("、") { memberName(gr, it, me) }, style = MaterialTheme.typography.labelMedium,
+                            color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (unread > 0) Box(Modifier.size(24.dp).clip(CircleShape).background(Brand.Error), contentAlignment = Alignment.Center) {
+                        Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 11.sp)
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(96.dp)) }
+        }
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brand.Bg.copy(alpha = 0.92f)).padding(horizontal = 20.dp, vertical = 14.dp)) {
+            GradientButton("＋ " + "建立群組".tr, { creating = true }, Modifier.fillMaxWidth())
+        }
+    }
+    if (creating) PickFriendsDialog(title = "建立群組".tr, base = null, exclude = emptySet(), withName = true, onDismiss = { creating = false }) { base, name, ids ->
+        val gr = TalkGroups.create(context, base, name.ifBlank { "群組".tr }, ids)
+        creating = false; open = TalkGroups.key(gr)
+    }
+}
+
+/** 群組成員的名字（自己的好友有暱稱就用暱稱）。 */
+private fun memberName(g: TalkGroups.Group, m: TalkGroups.Member, me: String? = null): String =
+    if (m.id == me) "我".tr
+    else TalkStore.contacts.value.firstOrNull { it.id == m.id && it.base == g.base }?.let { TalkProfile.display(it) } ?: m.name
+
+@Composable
+private fun GroupAvatar(g: TalkGroups.Group, size: Int) {
+    val c = listOf(Brand.Cyan, Brand.Violet, Brand.Success, Brand.Warning)[(g.id.hashCode() and 0x7fffffff) % 4]
+    Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 3).dp)).background(c.copy(alpha = 0.18f)).border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape((size / 3).dp)),
+        contentAlignment = Alignment.Center) {
+        Text(g.name.trim().take(1).ifBlank { "#" }, color = c, fontSize = (size * 0.42f).sp)
+    }
+}
+
+/** 選好友（建立群組、加人）：同一台主機上的好友；[withName] 時多一格群組名稱。 */
+@Composable
+private fun PickFriendsDialog(title: String, base: String?, exclude: Set<String>, withName: Boolean, onDismiss: () -> Unit,
+                              onDone: suspend (base: String, name: String, ids: List<String>) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val contacts by TalkStore.contacts.collectAsState()
+    val pending by com.example.wristai.TalkFriends.pending.collectAsState()
+    val pickable = contacts.filter { (base == null || it.base == base) && it.id !in exclude && "${it.id}@${it.base}" !in pending }
+    val picked = remember { mutableStateListOf<TalkStore.Contact>() }
+    var name by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    // 群組最多 6 人：建立時可以選 5 位；加人時是 6 減掉現有人數
+    val max = if (base == null) 5 else (6 - exclude.size).coerceAtLeast(0)
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(Modifier.heightIn(max = 460.dp)) {
+                if (withName) {
+                    OutlinedTextField(name, { name = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("群組名稱".tr) },
+                        placeholder = { Text("例如：家人、專案小組".tr, color = Brand.TextFaint) }, shape = RoundedCornerShape(14.dp), colors = brandFieldColors())
+                    Spacer(Modifier.height(10.dp))
+                }
+                if (pickable.isEmpty()) Text("還沒有可以加的好友：先在「好友」加好友，對方接受後才能拉進群組。".tr,
+                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                else {
+                    Text("選好友（最多 {0} 位）".trf(max.coerceAtLeast(1)), style = MaterialTheme.typography.labelMedium, color = Brand.TextMuted)
+                    LazyColumn {
+                        items(pickable, key = { it.id + it.base }) { k ->
+                            val on = k in picked
+                            // 群組只能在同一台主機：選了第一位之後，別台主機的好友不能選
+                            val ok = on || (picked.size < max && (picked.isEmpty() || picked.first().base == k.base))
+                            Row(Modifier.fillMaxWidth().clickable(enabled = ok) { if (on) picked.remove(k) else picked.add(k) }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(on, { if (ok) { if (on) picked.remove(k) else picked.add(k) } }, enabled = ok,
+                                    colors = CheckboxDefaults.colors(checkedColor = Brand.Cyan))
+                                Text(TalkProfile.display(k), color = if (ok) Brand.Text else Brand.TextFaint)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton({
+                busy = true
+                scope.launch {
+                    runCatching { onDone(picked.first().base, name.trim(), picked.map { it.id }) }
+                        .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
+                    busy = false
+                }
+            }, enabled = !busy && picked.isNotEmpty()) { Text(if (busy) "…" else if (withName) "建立".tr else "加入".tr) }
+        },
+        dismissButton = { TextButton(onDismiss) { Text("取消".tr) } })
+}
+
+/** 群組聊天室：訊息（別人的字翻成我的語言）、打字、貼圖、位置、群組通話、⋯（改名、加人、退出）。 */
+@Composable
+private fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val all by TalkGroups.msgs.collectAsState()
+    val list = all[TalkGroups.key(g)].orEmpty()
+    val me = remember(g.base) { TalkGroups.myId(context, g.base) }
+    var text by remember { mutableStateOf("") }
+    var stickers by remember { mutableStateOf(false) }
+    var askLocation by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    BackHandler(onBack = onBack)
+    DisposableEffect(TalkGroups.key(g)) { TalkGroups.open(context, g); onDispose { TalkGroups.close() } }
+    fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
+    fun send(body: JSONObject) = scope.launch { runCatching { TalkGroups.send(context, g, body) }.onFailure { toast(it.message ?: "失敗".tr) } }
+
+    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) askLocation = true else toast("拿不到位置：請到手機設定 → 大D 打開「位置」".tr)
+    }
+
+    Column(modifier) {
+        // ---------- 頁首 ----------
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, onBack)
+            Spacer(Modifier.width(10.dp))
+            GroupAvatar(g, 40)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(g.name, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("{0} 人".trf(g.members.size), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+            }
+            Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Success).clickable { RemoteTalk.callGroup(context, g) },
+                contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, "群組通話".tr, tint = Brand.Bg, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(6.dp))
+            Box {
+                IconCircle(Icons.Filled.MoreVert, "更多".tr, { menu = true })
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
+                    if (g.members.size < 6) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
+                    DropdownMenuItem({ Text("退出群組".tr, color = Brand.Warning) }, { menu = false; leaving = true })
+                }
+            }
+        }
+        // ---------- 訊息 ----------
+        val ls = rememberLazyListState()
+        LaunchedEffect(list.size, list.lastOrNull()?.translated) { if (list.isNotEmpty()) ls.animateScrollToItem(list.size - 1) }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = ls, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { Spacer(Modifier.height(6.dp)) }
+            items(list, key = { it.seq }) { m -> GroupMsgRow(g, m, mine = m.from == me) }
+            item { Spacer(Modifier.height(6.dp)) }
+        }
+        // ---------- 貼圖 ----------
+        if (stickers) LazyVerticalGrid(GridCells.Fixed(6), Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(horizontal = 12.dp)) {
+            items(TalkGroups.STICKERS.size) { i ->
+                val s = TalkGroups.STICKERS[i]
+                Text(s, fontSize = 34.sp, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(12.dp))
+                    .clickable { stickers = false; send(JSONObject().put("kind", "sticker").put("sticker", "e:$s")) }.padding(8.dp))
+            }
+        }
+        // ---------- 輸入列 ----------
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
+                modifier = Modifier.clip(CircleShape).clickable { stickers = !stickers }.padding(8.dp))
+            Icon(Icons.Filled.LocationOn, "傳位置".tr, tint = Brand.TextMuted, modifier = Modifier.clip(CircleShape).clickable {
+                if (GeoFix.hasPermission(context)) askLocation = true
+                else locPerm.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+            }.padding(8.dp).size(24.dp))
+            OutlinedTextField(text, { text = it.take(1000) }, Modifier.weight(1f), placeholder = { Text("打字…".tr, color = Brand.TextFaint) },
+                maxLines = 4, shape = RoundedCornerShape(20.dp), colors = brandFieldColors())
+            Spacer(Modifier.width(6.dp))
+            Text("送出".tr, color = if (text.isNotBlank()) Brand.Cyan else Brand.TextFaint, style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = text.isNotBlank()) {
+                    val t = text.trim(); text = ""; send(JSONObject().put("kind", "text").put("text", t))
+                }.padding(horizontal = 12.dp, vertical = 10.dp))
+        }
+    }
+    if (askLocation) AlertDialog(onDismissRequest = { askLocation = false },
+        title = { Text("傳送你目前的位置給群組？".tr) },
+        text = { Text("只傳這一次的位置（不會持續分享）。".tr, color = Brand.TextMuted) },
+        confirmButton = {
+            TextButton({
+                askLocation = false
+                scope.launch {
+                    val fix = GeoFix.current(context, 20_000)
+                    if (fix == null) { toast("拿不到位置：請到手機設定 → 大D 打開「位置」".tr); return@launch }
+                    send(JSONObject().put("kind", "location").put("lat", fix.lat).put("lon", fix.lon).put("acc", fix.accuracy.toInt())
+                        .apply { fix.place?.let { put("place", it) } })
+                }
+            }) { Text("傳送位置".tr) }
+        },
+        dismissButton = { TextButton({ askLocation = false }) { Text("取消".tr) } })
+    if (renaming) {
+        var n by remember { mutableStateOf(g.name) }
+        AlertDialog(onDismissRequest = { renaming = false }, title = { Text("改群組名稱".tr) },
+            text = { OutlinedTextField(n, { n = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), colors = brandFieldColors()) },
+            confirmButton = { TextButton({ renaming = false; scope.launch { runCatching { TalkGroups.rename(context, g, n.trim()) }.onFailure { toast(it.message ?: "") } } },
+                enabled = n.isNotBlank()) { Text("儲存".tr) } },
+            dismissButton = { TextButton({ renaming = false }) { Text("取消".tr) } })
+    }
+    if (adding) PickFriendsDialog(title = "加人".tr, base = g.base, exclude = g.members.map { it.id }.toSet(), withName = false,
+        onDismiss = { adding = false }) { _, _, ids -> TalkGroups.add(context, g, ids); adding = false }
+    if (leaving) AlertDialog(onDismissRequest = { leaving = false }, title = { Text("退出群組？".tr) },
+        text = { Text("退出後就看不到這個群組的新訊息；手機上的聊天記錄會刪掉。".tr) },
+        confirmButton = { TextButton({ leaving = false; scope.launch { runCatching { TalkGroups.leave(context, g); onBack() }.onFailure { toast(it.message ?: "") } } }) {
+            Text("退出群組".tr, color = Brand.Warning) } },
+        dismissButton = { TextButton({ leaving = false }) { Text("取消".tr) } })
+}
+
+@Composable
+private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean) {
+    val context = LocalContext.current
+    val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
+    val who = g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
+    // 系統訊息：建立、加人、退出、改名
+    val sys = when (m.kind) {
+        "created" -> "{0} 建立了群組".trf(who)
+        "add" -> "{0} 把 {1} 加進群組".trf(who, m.whoName ?: "")
+        "leave" -> "{0} 退出了群組".trf(who)
+        "rename" -> "{0} 把群組改名為「{1}」".trf(who, m.text ?: "")
+        else -> null
+    }
+    if (sys != null) {
+        Text(sys, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        return
+    }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+        if (!mine) Text(who, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+        val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
+        when (m.kind) {
+            "sticker" -> Text(m.sticker?.removePrefix("e:").orEmpty(), fontSize = 56.sp)
+            "location" -> Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).background(Brand.SurfaceHigh)
+                .clickable {
+                    val lat = m.lat ?: return@clickable; val lon = m.lon ?: return@clickable
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
+                        .onFailure { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$lat,$lon"))) }
+                }.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.LocationOn, null, tint = Brand.Error, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(m.place ?: "位置".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                }
+                Text("%.5f, %.5f".format(Locale.US, m.lat ?: 0.0, m.lon ?: 0.0) + (m.acc?.let { " · ±${it} m" } ?: ""),
+                    style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+                Text("點了開地圖".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
+            }
+            "call" -> Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Success.copy(alpha = 0.14f))
+                .border(1.dp, Brand.Success.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                Text("{0} 開始了群組通話".trf(who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                val fresh = System.currentTimeMillis() - m.at < 3 * 3_600_000L
+                if (!mine && fresh && m.room != null && m.code != null) {
+                    Spacer(Modifier.height(6.dp))
+                    GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, m.room, m.code) }, tint = Brand.Success)
+                }
+            }
+            else -> Column(Modifier.widthIn(max = 300.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.16f) else Brand.SurfaceHigh).padding(12.dp)) {
+                Text(m.translated ?: m.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Brand.Text)
+                if (m.translated != null) Text(m.text.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+            }
+        }
+        Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, modifier = Modifier.padding(horizontal = 6.dp))
+    }
+}

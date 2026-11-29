@@ -7974,5 +7974,29 @@
  "沒列在這裡的語言會用 Apple 線上辨識。要下載手機上的語音：iPhone 設定 → 一般 → 鍵盤 → 聽寫語言。": {
   "en": "Languages not listed use Apple's online recognition. To download on-device speech: iPhone Settings → General → Keyboard → Dictation Languages.",
   "ko": "여기 없는 언어는 Apple 온라인 인식을 사용합니다. 휴대폰 음성 다운로드: iPhone 설정 → 일반 → 키보드 → 받아쓰기 언어."
+ },
+ "拿不到位置：請到手機設定 → 大D 打開「位置」": {
+  "en": "Can't get your location: turn on Location for Dylan in phone settings",
+  "ko": "위치를 가져올 수 없습니다: 휴대폰 설정에서 Dylan의 '위치'를 켜세요"
+ },
+ "{0} 人": {
+  "en": "{0} people",
+  "ko": "{0}명"
+ },
+ "更多": {
+  "en": "More",
+  "ko": "더보기"
+ },
+ "位置": {
+  "en": "Location",
+  "ko": "위치"
+ },
+ "點了開地圖": {
+  "en": "Tap to open the map",
+  "ko": "눌러서 지도 열기"
+ },
+ "{0} 開始了群組通話": {
+  "en": "{0} started a group call",
+  "ko": "{0}님이 그룹 통화를 시작했습니다"
  }
 }
