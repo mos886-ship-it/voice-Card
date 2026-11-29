@@ -1,5 +1,11 @@
 package com.example.wristai.ui
 
+import com.example.voiceai.talkcore.ChatFormat
+import com.example.voiceai.talkcore.TalkGroup
+import com.example.voiceai.talkcore.TalkText
+import com.example.voiceai.talkcore.TalkMember
+import com.example.voiceai.talkcore.TalkMsg
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -97,7 +103,7 @@ fun ChatsTab(modifier: Modifier) {
     LaunchedEffect(latest) { TalkGroups.sync(context) }
     fun open(k: String) { TalkGroups.chat.value = k }
     val sorted = remember(groups, all) {
-        groups.sortedByDescending { g -> all[TalkGroups.key(g)]?.lastOrNull()?.at ?: 0L }
+        ChatFormat.sorted(groups) { g -> all[TalkGroups.key(g)]?.lastOrNull()?.at }
     }
 
     Box(modifier) {
@@ -146,7 +152,7 @@ fun ChatsTab(modifier: Modifier) {
             items(sorted, key = { TalkGroups.key(it) }) { g ->
                 val k = TalkGroups.key(g)
                 val me = remember(g.base) { TalkGroups.myId(context, g.base) }
-                val unread = ((latest[k] ?: g.seq) - (read[k] ?: 0)).coerceAtLeast(0)
+                val unread = ChatFormat.unread(g, latest[k], read[k])
                 val last = all[k]?.lastOrNull()
                 val peer = if (g.dm) g.members.firstOrNull { it.id != me } else null
                 val peerContact = peer?.let { m -> contacts.firstOrNull { it.id == m.id && it.base == g.base } }
@@ -161,13 +167,13 @@ fun ChatsTab(modifier: Modifier) {
                                 modifier = Modifier.weight(1f, fill = false))
                             if (!g.dm) Text(" (${g.members.size})", style = MaterialTheme.typography.titleSmall, color = Brand.TextFaint)
                         }
-                        Text(last?.let { previewOf(g, it, me) } ?: if (g.dm) "開始聊天".tr else "{0} 人".trf(g.members.size),
+                        Text(last?.let { chatFormat.preview(g, it, me) } ?: if (g.dm) "開始聊天".tr else "{0} 人".trf(g.members.size),
                             style = MaterialTheme.typography.bodyMedium, color = if (unread > 0) Brand.Text else Brand.TextMuted,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(horizontalAlignment = Alignment.End) {
-                        last?.let { Text(listTime(it.at), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint) }
+                        last?.let { Text(chatFormat.listTime(it.at, System.currentTimeMillis()), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint) }
                         Spacer(Modifier.height(4.dp))
                         if (unread > 0) Box(Modifier.heightIn(min = 22.dp).widthIn(min = 22.dp).clip(RoundedCornerShape(11.dp)).background(Brand.Error)
                             .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
@@ -187,39 +193,19 @@ fun ChatsTab(modifier: Modifier) {
     }
 }
 
-/** 清單上的時間：今天 → 14:05、昨天 →「昨天」、今年 → 11/28、更早 → 2025/11/28。 */
-internal fun listTime(at: Long): String {
-    val now = java.util.Calendar.getInstance()
-    val t = java.util.Calendar.getInstance().apply { timeInMillis = at }
-    val sameYear = now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)
-    val days = now.get(java.util.Calendar.DAY_OF_YEAR) - t.get(java.util.Calendar.DAY_OF_YEAR)
-    return when {
-        sameYear && days == 0 -> SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
-        sameYear && days == 1 -> "昨天".tr
-        sameYear -> SimpleDateFormat("M/d", Locale.US).format(Date(at))
-        else -> SimpleDateFormat("yyyy/M/d", Locale.US).format(Date(at))
-    }
-}
+/**
+ * 聊天清單、聊天室的字（預覽、系統訊息、時間、日期分隔、暱稱）：共用程式庫 talkcore 的 [ChatFormat]，iOS 也用同一份。
+ * 這裡只接上 Android 的翻譯表、好友暱稱。
+ */
+internal val chatFormat = ChatFormat(
+    text = TalkText { key, args -> if (args.isEmpty()) key.tr else key.trf(*args) },
+    nickname = { base, id -> TalkProfile.alias(base, id) ?: TalkStore.contacts.value.firstOrNull { it.id == id && it.base == base }?.name },
+)
 
-/** 聊天清單的最後一則：文字（翻好的）、[貼圖]、[位置]、系統訊息。 */
-internal fun previewOf(g: TalkGroups.Group, m: TalkGroups.Msg, me: String?): String = when (m.kind) {
-    "text" -> (m.translated ?: m.text).orEmpty().replace('\n', ' ')
-    "sticker" -> "[" + "貼圖".tr + "]"
-    "location" -> "[" + "位置".tr + "]" + (m.place?.let { " $it" } ?: "")
-    "call" -> "[" + "群組通話".tr + "]"
-    else -> systemText(g, m, me).orEmpty()
-}.let { body -> if (!g.dm && m.from != me && m.kind in setOf("text", "sticker", "location")) memberShort(g, m) + "：" + body else body }
-
-private fun memberShort(g: TalkGroups.Group, m: TalkGroups.Msg) =
-    g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
-
-/** 群組成員的名字（自己的好友有暱稱就用暱稱）。 */
-private fun memberName(g: TalkGroups.Group, m: TalkGroups.Member, me: String? = null): String =
-    if (m.id == me) "我".tr
-    else TalkStore.contacts.value.firstOrNull { it.id == m.id && it.base == g.base }?.let { TalkProfile.display(it) } ?: m.name
+private fun memberName(g: TalkGroup, m: TalkMember, me: String? = null): String = chatFormat.memberName(g, m, me)
 
 @Composable
-private fun GroupAvatar(g: TalkGroups.Group, size: Int) {
+private fun GroupAvatar(g: TalkGroup, size: Int) {
     val c = listOf(Brand.Cyan, Brand.Violet, Brand.Success, Brand.Warning)[(g.id.hashCode() and 0x7fffffff) % 4]
     Box(Modifier.size(size.dp).clip(RoundedCornerShape((size / 3).dp)).background(c.copy(alpha = 0.18f)).border(1.dp, c.copy(alpha = 0.5f), RoundedCornerShape((size / 3).dp)),
         contentAlignment = Alignment.Center) {
@@ -285,7 +271,7 @@ private fun PickFriendsDialog(title: String, base: String?, exclude: Set<String>
 
 /** 群組聊天室：訊息（別人的字翻成我的語言）、打字、貼圖、位置、群組通話、⋯（改名、加人、退出）。 */
 @Composable
-internal fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Unit) {
+internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val all by TalkGroups.msgs.collectAsState()
@@ -349,9 +335,9 @@ internal fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Un
                 val m = list[i]
                 val prev = list.getOrNull(i - 1)
                 // 換日：日期分隔
-                if (prev == null || listTime(prev.at).let { a -> a != listTime(m.at) && !(a.contains(':') && listTime(m.at).contains(':')) }) DayDivider(m.at)
+                if (chatFormat.newDay(prev, m)) DayDivider(m.at)
                 // 同一個人 3 分鐘內連續的：只在第一則顯示頭貼、名字
-                val first = prev == null || prev.from != m.from || systemText(g, prev, me) != null || m.at - prev.at > 180_000
+                val first = ChatFormat.firstInRun(prev, m)
                 GroupMsgRow(g, m, mine = m.from == me, me = me, first = first)
             }
             item { Spacer(Modifier.height(6.dp)) }
@@ -415,22 +401,16 @@ internal fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Un
 }
 
 /** 系統訊息裡被邀請／被移出的人：我、好友暱稱、主機上的名字。 */
-private fun whoName(g: TalkGroups.Group, m: TalkGroups.Msg, me: String?): String = when {
-    m.who == null -> m.whoName ?: ""
-    m.who == me -> "我".tr
-    else -> TalkStore.contacts.value.firstOrNull { it.id == m.who && it.base == g.base }?.let { TalkProfile.display(it) } ?: m.whoName ?: ""
-}
-
 /** 群組成員：頭貼、名字（暱稱）、語言；建立者可以移出成員、收回邀請；還有空位可以加人。 */
 @Composable
-private fun MembersDialog(g: TalkGroups.Group, me: String?, onAdd: () -> Unit, onDismiss: () -> Unit) {
+private fun MembersDialog(g: TalkGroup, me: String?, onAdd: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val owner = g.owner == me
-    var confirm by remember { mutableStateOf<TalkGroups.Member?>(null) }
+    var confirm by remember { mutableStateOf<TalkMember?>(null) }
     var busy by remember { mutableStateOf(false) }
     @Composable
-    fun row(m: TalkGroups.Member, invited: Boolean) {
+    fun row(m: TalkMember, invited: Boolean) {
         val name = memberName(g, m, me)
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Avatar(name, 40.dp, photo = { com.example.wristai.TalkAvatars.file(context, g.base, m.id) })
@@ -489,28 +469,13 @@ private fun MembersDialog(g: TalkGroups.Group, me: String?, onAdd: () -> Unit, o
     }
 }
 
-/** 系統訊息（建立、邀請、加入、婉拒、移出、退出、改名）的一句話；不是系統訊息回 null。 */
-internal fun systemText(g: TalkGroups.Group, m: TalkGroups.Msg, me: String?): String? {
-    val who = if (m.from == me) "我".tr else g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
-    return when (m.kind) {
-        "created" -> "{0} 建立了群組".trf(who)
-        "add" -> "{0} 把 {1} 加進群組".trf(who, m.whoName ?: "")
-        "invite" -> "{0} 邀請了 {1}".trf(who, whoName(g, m, me))
-        "join" -> "{0} 加入了群組".trf(who)
-        "decline" -> "{0} 婉拒了邀請".trf(who)
-        "remove" -> "{0} 把 {1} 移出群組".trf(who, whoName(g, m, me))
-        "leave" -> "{0} 退出了群組".trf(who)
-        "rename" -> "{0} 把群組改名為「{1}」".trf(who, m.text ?: "")
-        else -> null
-    }
-}
-
-/** 日期分隔：今天、昨天、11/28（週五）。 */
+/** 日期分隔：今天、昨天、11/28（週五）（字由共用的 [ChatFormat.dayLabel] 決定）。 */
 @Composable
 private fun DayDivider(at: Long) {
     val label = remember(at) {
-        val t = listTime(at)
-        if (t.contains(':')) "今天".tr else if (t == "昨天".tr) t else t + SimpleDateFormat("（EEE）", com.example.voiceai.shared.I18n.locale).format(Date(at))
+        chatFormat.dayLabel(at, System.currentTimeMillis()) { i ->
+            java.time.DayOfWeek.of(i + 1).getDisplayName(java.time.format.TextStyle.SHORT, com.example.voiceai.shared.I18n.locale)
+        }
     }
     Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted,
@@ -523,11 +488,11 @@ private fun DayDivider(at: Long) {
  * 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
  */
 @Composable
-private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, me: String?, first: Boolean = true) {
+private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, first: Boolean = true) {
     val context = LocalContext.current
     val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
-    val who = g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
-    systemText(g, m, me)?.let { sys ->
+    val who = chatFormat.sender(g, m, me)
+    chatFormat.systemText(g, m, me)?.let { sys ->
         Text(sys, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
         return
     }
@@ -557,9 +522,10 @@ private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, m
                 .border(1.dp, Brand.Success.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp)) {
                 Text("{0} 開始了群組通話".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                 val fresh = System.currentTimeMillis() - m.at < 3 * 3_600_000L
-                if (!mine && fresh && m.room != null && m.code != null) {
+                val room = m.room; val code = m.code
+                if (!mine && fresh && room != null && code != null) {
                     Spacer(Modifier.height(6.dp))
-                    GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, m.room, m.code) }, tint = Brand.Success)
+                    GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, room, code) }, tint = Brand.Success)
                 }
             }
             else -> Column(Modifier.widthIn(max = 260.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.22f) else Brand.SurfaceHigh)

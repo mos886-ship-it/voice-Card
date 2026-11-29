@@ -1,5 +1,8 @@
 package com.example.wristai
 
+import com.example.voiceai.talkcore.TalkEcho
+import com.example.voiceai.talkcore.TalkGroup
+
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -242,7 +245,7 @@ object RemoteTalk {
     }
 
     /** 群組通話：主機開好房、其他人都在響（[TalkGroups.startCall]）；我直接進房等人加入。 */
-    fun callGroup(c: Context, g: TalkGroups.Group) {
+    fun callGroup(c: Context, g: TalkGroup) {
         val ctx = c.applicationContext
         update { State(busy = true) }
         scope.launch {
@@ -253,7 +256,7 @@ object RemoteTalk {
     }
 
     /** 加入群組聊天室裡的通話（3 小時內；一般的加入）。 */
-    fun joinGroupCall(c: Context, g: TalkGroups.Group, room: String, code: String) {
+    fun joinGroupCall(c: Context, g: TalkGroup, room: String, code: String) {
         joinRoom(c, g.base, TalkStore.contacts.value.firstOrNull { it.base == g.base }?.lan, room, code)
     }
 
@@ -438,7 +441,7 @@ object RemoteTalk {
                     val prev = sent[l.id]
                     if (prev != null && prev.first == l.original && prev.second == !l.partial) continue
                     // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示
-                    if (TalkEcho.isEcho(l.original)) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
+                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis())) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
                     val now = System.currentTimeMillis()
                     if (l.partial && now - (sentAt[l.id] ?: 0L) < 600) continue
                     sentAt[l.id] = now
@@ -614,7 +617,7 @@ object RemoteTalk {
         val tr = translate(c, text, lang)
         upsert(Line(key, from, name, text, lang, tr, false, final))
         if (!final) return@withLock
-        TalkEcho.remember(text); TalkEcho.remember(tr)   // 要播出來的：回音比對用
+        System.currentTimeMillis().let { now -> TalkEcho.remember(text, now); TalkEcho.remember(tr, now) }   // 要播出來的：回音比對用
         val tk = talk
         val clip = if (tk != null) clipOf(tk) else null
         TalkAudio.Player.enqueue(c, clip.takeIf { playOriginal(c) }, tr.takeIf { speakTranslation(c) && it != text }, myReading(c))

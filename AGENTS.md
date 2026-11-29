@@ -51,6 +51,7 @@
 - 不用台積電（TSMC）、Alan Walker 的商標或圖像。
 
 ## 產品規則
+- **不要兩邊各寫一份**：兩個平台都要的邏輯（資料格式、規則、要顯示的字怎麼組、排序、判斷）寫在 `talkcore/`（Kotlin），Android 直接用、iOS 透過 TalkCore.xcframework 用。各平台只寫畫面和平台功能（ML Kit／NaturalLanguage 偵測、Apple 翻譯、錄音、通知、HTTP 暫時也還在各平台）。改了 talkcore 要跑 `:talkcore:jvmTest`，iOS 那邊要重建框架。
 - 介面語言：繁體中文（台灣用語），另有 English、한국어；新字串要補 `shared/src/main/assets/i18n/strings.json`（en、ko），iOS 用 `python3 tools/i18n_ios.py --missing`／`--sync`。
 - 品牌：中文「大D」，英文、韓文「Dylan」（不要寫 Big D）；主機一律叫「大D的主機」（英文 Dylan Host）。
 - **iOS 最低版本維持 16.0**（使用者的 iPhone X）；需要新 API 時用 `#available` 降級。
@@ -60,9 +61,11 @@
 - `app/`、`wear/`、`shared/`：Android 手機、手錶、共用（`shared/src/main/assets/i18n/strings.json`、`report_domains.json` 兩邊共用）。
 - `ios/`：iPhone／iPad（`Dylan`）、Apple Watch（`DylanWatch`）、小工具（`DylanWidget`）、畫面廣播錄音（`DylanBroadcast`）。Xcode 專案用資料夾同步，新增 .swift 檔不用改專案檔。
 - `local-ai/`：大D的主機（`server.py`、`talk.py` 遠距對話、`jobs.py`、`pairing.py`、`fetchurl.py`、`stun.py`），部署到 `~/dylan-local`，由 launchd `com.dylan.localai` 執行。
+- `talkcore/`：**Android 與 iOS 共用的程式**（Kotlin Multiplatform，2026-11-29 使用者決定：程式碼不要重複寫）。遠距對話的邏輯放這裡：資料與 JSON（`TalkModels.kt`：TalkGroup／TalkMsg／TalkMember／TalkInvite、主機回應、聊天記錄存檔、合併）、送出的語言規則（`LangRules.kt`）、回音比對（`TalkEcho.kt`）、聊天清單與聊天室的字（`ChatFormat.kt`：預覽、系統訊息、時間、日期分隔、未讀、排序、連續訊息）。測試在 `commonTest`。
 - 版本號：`1.1.<git commit 數>`，自動產生。
 
 ## 常用指令
+- 共用程式 talkcore：測試 `./gradlew :talkcore:jvmTest`（Windows、Mac 都能跑）；iOS 用的框架只能在 Mac 建：`./gradlew :talkcore:assembleTalkCoreXCFramework` → `talkcore/build/XCFrameworks/release/TalkCore.xcframework`（Debug 版在 `.../debug/`）。
 - iOS 模擬器建置：`cd ios && xcodebuild -project Dylan.xcodeproj -scheme Dylan -destination "id=<模擬器 UDID>" -derivedDataPath build/sim build`
 - iOS 實機建置（免費團隊，描述檔約 7 天到期）：`xcodebuild ... -destination "generic/platform=iOS" -configuration Debug -allowProvisioningUpdates -derivedDataPath <暫存資料夾> build`
 - 安裝實機（要使用者同意）：`xcrun devicectl device install app --device <UDID> <Dylan.app>`；確認版本：`xcrun devicectl device info apps --device <UDID> --bundle-id tw.dylan.wristai`

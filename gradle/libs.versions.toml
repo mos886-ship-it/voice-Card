@@ -16,8 +16,13 @@ wearInput = "1.2.0"
 playServicesWear = "20.0.1"
 workRuntime = "2.10.0"
 anthropicJava = "3.9.0"
+kotlinxSerialization = "1.9.0"
+kotlinxDatetime = "0.7.1"
 
 [libraries]
+# 兩個平台共用的程式（talkcore）
+kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerialization" }
+kotlinx-datetime = { group = "org.jetbrains.kotlinx", name = "kotlinx-datetime", version.ref = "kotlinxDatetime" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }
@@ -50,6 +55,8 @@ androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "co
 androidx-compose-material-icons = { group = "androidx.compose.material", name = "material-icons-core" }
 
 [plugins]
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

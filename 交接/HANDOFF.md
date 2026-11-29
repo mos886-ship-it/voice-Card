@@ -918,3 +918,15 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 已做（2026-11-29）**：`RemoteTalk.swift` 的 `TalkHome`（分頁、齒輪 → `TalkMeTab` 整頁、好友頁自己／搜尋／可收合群組與好友）、`TalkGroups.swift` 的 `ChatsTab`、`GroupBadge`、`TalkGroups.sync/lastMsg/preview/systemText/listTime/memberName`，`GroupChatView.row`（左右排版、連續訊息、`dayDivider`）；打開與每次長輪詢都 markRead。
 - 模擬器＋假主機驗過：好友頁（自己、搜尋、群組 2、好友 3）、聊天清單（Ana 一對一 1 則未讀、群組 1 則未讀、預覽是翻好的中文、時間）、群組聊天室排版、通話分頁、齒輪到「我的」、打開後未讀數減少。
 
+## 共用程式 talkcore（Kotlin Multiplatform；2026-11-29，Claude Android）
+- 使用者選方案 2：Android、iOS 的邏輯不要重複寫。新增 Gradle 模組 `talkcore`（`org.jetbrains.kotlin.multiplatform` 2.2.10 ＋ AGP 的 `com.android.kotlin.multiplatform.library`；目標：android、jvm（只跑測試）、iosArm64、iosSimulatorArm64、iosX64 → XCFramework「TalkCore」，static）。依賴 kotlinx-serialization-json 1.9.0（api）、kotlinx-datetime 0.7.1。
+- 搬進去的（Android 已改用，舊的 Android 版本刪了）：
+  - `TalkModels.kt`：`TalkMember`、`TalkGroup`（`key` = base|id）、`TalkMsg`（`system`）、`TalkInvite`；`TalkProtocol`：group／groups／msg／msgs／invites／groupSeqs（解析主機回應）、saveMsgs／loadMsgs（手機上的聊天記錄，格式跟 Android 1.1.264 以前存的一樣，舊檔案讀得到）、merge（併新訊息、留住譯文與偵測語言）。
+  - `LangRules.kt`：cleanDetected（und、xx-Latn 不算）、scriptGuess、latinOnly、sendLang。平台只負責呼叫自己的偵測器（Android ML Kit、iOS NaturalLanguage），結果交給 sendLang。
+  - `TalkEcho.kt`：remember(text, now)、isEcho(text, now)、clear（20 秒、0.6、最少 4 字）。
+  - `ChatFormat.kt`：`ChatFormat(text: TalkText, nickname: (base, id) -> String?)`：memberName、title（一對一＝對方）、sender、whoName、systemText、preview、clock、listTime(at, now)、newDay、dayLabel(at, now, weekday)；companion：unread、sorted、firstInRun。介面文字用 `TalkText { key, args -> … }`（key 是中文，各平台查自己的翻譯表）。
+- 測試：`talkcore/src/commonTest`（11 項：回音、語言規則、解析與存檔（含 Android 舊存檔）、預覽、系統訊息、時間）。`tools/i18n_keys.py` 和 Android 的 I18nTest 也掃 talkcore 的 `text.t("…")`。
+- Android：`app` 依賴 `project(":talkcore")`；`TalkGroups.kt` 用 import 別名（Group = TalkGroup…），解析、存檔、合併、語言規則都改呼叫 talkcore；UI 用 `chatFormat`（TalkGroupsUi.kt）。HTTP、ML Kit、翻譯、畫面還在 Android。模擬器驗過：聊天清單（預覽、系統訊息、未讀、排序）、聊天室、日期分隔都跟之前一樣。
+- **iOS 要做（Mac 上）**：1) `./gradlew :talkcore:assembleTalkCoreXCFramework`（Mac 要有 JDK 17+；第一次會下載 Kotlin/Native）；2) 把 `talkcore/build/XCFrameworks/release/TalkCore.xcframework` 加進 Xcode（Dylan target，Embed: Do Not Embed，因為是 static）；最好加一個 Run Script build phase 先跑 Gradle 再編譯，免得框架過期；3) 刪掉 Swift 的重複實作，改用 TalkCore：TalkEcho.swift、TalkGroups.sendLang 的規則、群組／訊息的 JSON 解析與存檔、聊天清單的預覽／系統訊息／時間／日期分隔／未讀／排序。Swift 端類別名稱是 `TalkCoreTalkGroup` 之類（或用 `TalkCore.` 前綴）；`TalkText` 是 Kotlin fun interface，Swift 要實作 `t(key:args:)`（KotlinArray<NSString>）。
+- 下一步（之後）：把 HTTP（Ktor）和狀態（群組清單、訊息、未讀的 Flow）也搬進 talkcore，兩邊就只剩畫面。
+

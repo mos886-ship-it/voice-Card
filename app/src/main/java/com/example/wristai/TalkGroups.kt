@@ -23,6 +23,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import com.example.voiceai.talkcore.LangRules
+import com.example.voiceai.talkcore.TalkProtocol
+import com.example.voiceai.talkcore.TalkGroup as Group
+import com.example.voiceai.talkcore.TalkInvite as Invite
+import com.example.voiceai.talkcore.TalkMember as Member
+import com.example.voiceai.talkcore.TalkMsg as Msg
 import org.json.JSONObject
 import java.io.File
 
@@ -43,21 +49,7 @@ object TalkGroups {
     val STICKERS = listOf("👍", "🙏", "❤️", "😂", "😊", "😮", "😢", "😡", "🎉", "👋", "🙇", "💪",
         "👌", "🤔", "😴", "🍜", "☕️", "🍻", "🎂", "🌹", "⭐️", "✅", "❌", "🆗")
 
-    data class Member(val id: String, val name: String, val lang: String, val uid: String, val av: Long)
-    data class Group(val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<Member>,
-                     val dm: Boolean = false, val invited: List<Member> = emptyList())
-    /** 別人邀請我加入的群組（上線回報的 group_invites）。 */
-    data class Invite(val base: String, val id: String, val name: String, val from: String, val fromName: String, val av: Long, val members: List<String>)
-    data class Msg(
-        val seq: Int, val from: String, val name: String, val lang: String, val kind: String, val at: Long,
-        val text: String? = null, val sticker: String? = null,
-        val lat: Double? = null, val lon: Double? = null, val acc: Int? = null, val place: String? = null,
-        val room: String? = null, val code: String? = null, val who: String? = null, val whoName: String? = null,
-        /** 翻成我的語言（別人的文字）。 */
-        val translated: String? = null,
-        /** 翻譯時偵測到的原文語言（ML Kit 代碼）；顯示「EN → ZH」用。 */
-        val src: String? = null,
-    )
+    // 資料（Member、Group、Msg、Invite）、JSON、聊天記錄的存檔格式在共用程式庫 talkcore（iOS 也用同一份）
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _groups = MutableStateFlow<List<Group>>(emptyList())
@@ -78,7 +70,7 @@ object TalkGroups {
     @Volatile private var openKey: String? = null
 
     fun key(base: String, gid: String) = "$base|$gid"
-    fun key(g: Group) = key(g.base, g.id)
+    fun key(g: Group) = g.key
 
     private fun prefs(c: Context) = c.getSharedPreferences("talk_groups", 0)
     private fun dir(c: Context) = File(c.filesDir, "talk_groups").apply { mkdirs() }
@@ -103,30 +95,13 @@ object TalkGroups {
         return j
     }
 
-    private fun members(a: JSONArray?) = (a ?: JSONArray()).let { arr ->
-        (0 until arr.length()).map { arr.getJSONObject(it) }.map {
-            Member(it.optString("id"), it.optString("name"), it.optString("lang"), it.optString("uid"), it.optLong("av"))
-        }
-    }
-
-    private fun parseGroup(base: String, o: JSONObject) = Group(base, o.optString("id"), o.optString("name"), o.optString("owner"), o.optInt("seq"),
-        members(o.optJSONArray("members")), o.optBoolean("dm"), members(o.optJSONArray("invited")))
+    private fun parseGroup(base: String, o: JSONObject) = TalkProtocol.group(base, o.toString())
 
     private fun upsertGroup(g: Group) {
         _groups.value = if (_groups.value.any { key(it) == key(g) }) _groups.value.map { if (key(it) == key(g)) g else it } else listOf(g) + _groups.value
     }
 
-    private fun parseMsg(o: JSONObject) = Msg(
-        o.optInt("seq"), o.optString("from"), o.optString("name"), o.optString("lang"), o.optString("kind"), (o.optDouble("at") * 1000).toLong(),
-        o.optString("text").ifBlank { null }, o.optString("sticker").ifBlank { null },
-        if (o.has("lat")) o.optDouble("lat") else null, if (o.has("lon")) o.optDouble("lon") else null,
-        if (o.has("acc")) o.optInt("acc") else null, o.optString("place").ifBlank { null },
-        o.optString("room").ifBlank { null }, o.optString("code").ifBlank { null },
-        o.optString("who").ifBlank { null }, o.optString("who_name").ifBlank { null })
-
-    private fun msgJson(m: Msg) = JSONObject().put("seq", m.seq).put("from", m.from).put("name", m.name).put("lang", m.lang).put("kind", m.kind)
-        .put("at", m.at / 1000.0).put("text", m.text).put("sticker", m.sticker).put("lat", m.lat).put("lon", m.lon).put("acc", m.acc)
-        .put("place", m.place).put("room", m.room).put("code", m.code).put("who", m.who).put("who_name", m.whoName).put("tr", m.translated).put("src", m.src)
+    private fun parseMsgs(o: JSONObject) = TalkProtocol.msgs(o.toString())
 
     // ---------- 清單、未讀 ----------
     fun load(c: Context) {
@@ -138,8 +113,7 @@ object TalkGroups {
         val all = mutableListOf<Group>()
         for (b in TalkStore.bases(c)) {
             runCatching { call(c, b, "GET", "/v1/talk/groups") }.onSuccess { j ->
-                val a = j.optJSONArray("groups") ?: JSONArray()
-                for (i in 0 until a.length()) all += parseGroup(b, a.getJSONObject(i))
+                all += TalkProtocol.groups(b, j.toString())
             }.onFailure { Log.d(TAG, "groups $b: ${it.message}") }
         }
         _groups.value = all.sortedByDescending { _latest.value[key(it)] ?: it.seq }
@@ -149,11 +123,7 @@ object TalkGroups {
     /** 上線回報的 groups：更新最新序號；有沒看過的群組就重拿清單。 */
     internal fun onPresence(c: Context, base: String, j: JSONObject) {
         // 給我的群組邀請（舊主機沒有這欄就不動）
-        j.optJSONArray("group_invites")?.let { a ->
-            val mine = (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
-                Invite(base, o.optString("id"), o.optString("name"), o.optString("from"), o.optString("from_name"), o.optLong("av"),
-                    (o.optJSONArray("members") ?: JSONArray()).let { m -> (0 until m.length()).map { m.optString(it) } })
-            }
+        TalkProtocol.invites(base, TalkProtocol.obj(j.toString()))?.let { mine ->
             val next = _invites.value.filter { it.base != base } + mine
             if (next != _invites.value) _invites.value = next
         }
@@ -171,13 +141,11 @@ object TalkGroups {
     }
 
     // ---------- 打開一個群組 ----------
-    private fun loadLocal(c: Context, k: String): List<Msg> = runCatching {
-        val a = JSONArray(file(c, k).readText())
-        (0 until a.length()).map { a.getJSONObject(it) }.map { parseMsg(it).copy(translated = it.optString("tr").ifBlank { null }, src = it.optString("src").ifBlank { null }) }
-    }.getOrDefault(emptyList())
+    private fun loadLocal(c: Context, k: String): List<Msg> =
+        runCatching { TalkProtocol.loadMsgs(file(c, k).readText()) }.getOrDefault(emptyList())
 
     private fun saveLocal(c: Context, k: String, list: List<Msg>) = runCatching {
-        file(c, k).writeText(JSONArray(list.takeLast(KEEP).map { msgJson(it) }).toString())
+        file(c, k).writeText(TalkProtocol.saveMsgs(list.takeLast(KEEP)))
     }
 
     fun open(c: Context, g: Group) {
@@ -203,15 +171,12 @@ object TalkGroups {
                 val ng = parseGroup(g.base, j)
                 _groups.value = _groups.value.map { if (key(it) == k) ng else it }
                 markRead(ctx, k, ng.seq)   // 打開中：主機上最新的都算看過
-                val a = j.optJSONArray("msgs") ?: JSONArray()
-                val got = (0 until a.length()).map { parseMsg(a.getJSONObject(it)) }
+                val got = parseMsgs(j)
                 if (got.isEmpty()) continue
                 // 原子更新：翻譯同時寫回時不會互相蓋掉（舊的那則已經翻好就保留譯文）
                 var merged: List<Msg> = emptyList()
                 _msgs.update { all ->
-                    val old = all[k].orEmpty().associateBy { it.seq }
-                    merged = (old.values + got.map { m -> old[m.seq]?.translated?.let { m.copy(translated = it) } ?: m })
-                        .associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(KEEP)
+                    merged = TalkProtocol.merge(all[k].orEmpty(), got, KEEP)
                     all + (k to merged)
                 }
                 _latest.value = _latest.value + (k to maxOf(merged.last().seq, _latest.value[k] ?: 0))
@@ -249,14 +214,11 @@ object TalkGroups {
             val have = _msgs.value[k]?.lastOrNull()?.seq ?: 0
             if ((_latest.value[k] ?: g.seq) <= have) continue
             val j = runCatching { call(c, g.base, "GET", "/v1/talk/groups/${g.id}?after=$have&wait=0") }.getOrNull() ?: continue
-            val a = j.optJSONArray("msgs") ?: JSONArray()
-            val got = (0 until a.length()).map { parseMsg(a.getJSONObject(it)) }
+            val got = parseMsgs(j)
             if (got.isEmpty()) continue
             var merged: List<Msg> = emptyList()
             _msgs.update { all ->
-                val old = all[k].orEmpty().associateBy { it.seq }
-                merged = (old.values + got.map { m -> old[m.seq]?.let { o -> m.copy(translated = o.translated, src = o.src) } ?: m })
-                    .associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(KEEP)
+                merged = TalkProtocol.merge(all[k].orEmpty(), got, KEEP)
                 all + (k to merged)
             }
             saveLocal(c, k, merged)
@@ -272,44 +234,22 @@ object TalkGroups {
     /** 打的字是什麼語言：先用 ML Kit 偵測（設中文、打英文也會翻），偵測不出來才用對方設定的說話語言。 */
     private suspend fun detect(text: String, fallback: String): String? = detectCode(text) ?: TranslateLangs.mlkitOf(fallback)
 
-    /** ML Kit 偵測一段字的語言（翻譯支援的代碼，例如 en、zh、ja）；偵測不出來是 null。 */
-    suspend fun detectCode(text: String): String? {
+    /** ML Kit 偵測（規則在共用的 [LangRules]：不算 und、ar-Latn 這種羅馬拼音猜測），換成翻譯支援的代碼；偵測不出來 → null。 */
+    private suspend fun mlkitDetect(text: String): String? {
         val tag = runCatching {
             val id = LanguageIdentification.getClient()
             try { id.identifyLanguage(text).await() } finally { id.close() }
         }.getOrNull()
-        // 「ar-Latn」這種是羅馬拼音的猜測（短句常猜錯，例如 Hello Ana → ar-Latn）：不算
-        return tag?.takeIf { it != "und" && !it.endsWith("-Latn") }?.substringBefore('-')?.let { TranslateLanguage.fromLanguageTag(it) }
-            ?: scriptGuess(text)
+        return LangRules.cleanDetected(tag)?.let { TranslateLanguage.fromLanguageTag(it) }
     }
 
-    /** 偵測不出來（太短）時看文字：韓文字母 → ko、假名 → ja、漢字 → zh；只有拉丁字母的不猜（null）。 */
-    internal fun scriptGuess(text: String): String? {
-        var han = false
-        for (ch in text) {
-            val b = Character.UnicodeBlock.of(ch)
-            when {
-                b == Character.UnicodeBlock.HANGUL_SYLLABLES || b == Character.UnicodeBlock.HANGUL_JAMO -> return "ko"
-                b == Character.UnicodeBlock.HIRAGANA || b == Character.UnicodeBlock.KATAKANA -> return "ja"
-                b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS -> han = true
-            }
-        }
-        return if (han) "zh" else null
-    }
+    /** 這段字是什麼語言（ML Kit，偵測不出來看文字猜）；完全不知道 → null。 */
+    suspend fun detectCode(text: String): String? = mlkitDetect(text) ?: LangRules.scriptGuess(text)
 
-    /** 這段字只有拉丁字母（加數字、標點、空白）。 */
-    internal fun latinOnly(text: String) = text.any { it.isLetter() } && text.all { !it.isLetter() || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
-
-    /**
-     * 送出去的這則是什麼語言（放進訊息的 lang，讓對方看到「EN」之類的簡碼、選翻譯的來源語言）：
-     * 偵測到的跟我設定的說話語言一樣就用完整的設定（zh-TW），不一樣就用偵測到的；偵測不出來用設定。
-     */
+    /** 送出去的這則標什麼語言（規則在共用的 [LangRules.sendLang]）。 */
     suspend fun sendLang(c: Context, text: String): String {
         val mine = Settings.translateSource(c)
-        val mineCode = TranslateLangs.mlkitOf(mine)
-        // 偵測不出來的拉丁字母短句（Hi Ana）：我說的語言不是拉丁字母（中、日、韓…）就當英文，不要標成 ZH
-        val code = detectCode(text) ?: return if (latinOnly(text) && mineCode in setOf("zh", "ja", "ko", "th", "ar", "ru", "hi", "he", "el", "uk")) "en" else mine
-        return if (code == mineCode) mine else code
+        return LangRules.sendLang(text, mlkitDetect(text), mine, TranslateLangs.mlkitOf(mine))
     }
 
     /** 自己的訊息只記下偵測到的語言（標籤用），不翻。 */

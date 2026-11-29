@@ -77,6 +77,8 @@ dependencies {
     // 饮食同步到健康：Health Connect（Google 健康资料中心；Samsung Health 也跟它同步）
     implementation("androidx.health.connect:connect-client:1.1.0")
     // 即时翻译：装置端翻译（免费、离线，每种语言第一次用时下载约 30 MB）
+    // Android 與 iOS 共用的遠距對話邏輯（Kotlin Multiplatform）
+    implementation(project(":talkcore"))
     implementation("com.google.mlkit:translate:17.0.3")
     // 群組聊天：偵測打的字是什麼語言（裝置端、內建模型）
     implementation("com.google.mlkit:language-id:17.0.6")
