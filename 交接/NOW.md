@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Fold5 已裝 Android 1.1.285（使用者「更新兩邊的版本」，2026-11-30）；已請 iOS session 更新 iPhone／iPad。
 - Android（Claude Android session）：通話要音訊焦點、整通保持通話模式（無聲音軌），回應 Hermes 稽核報告。模擬器驗過；一般電話打進來時的暫停要真機驗。
 - 主機部署 bak24（Claude，Mac，2026-11-30）：撥號／鈴聲時間邏輯（presence wait／live、RING 60 秒、reason、一對一、decline）；talk_test 28、admin_http、jobs、stun、fetchurl、talkcore 17 項都通過；8765／STUN 起來了。
 - iOS（Claude，Mac，2026-11-30）照 Android 1.1.277–281：(1) 一次按住發話＝一則（`RemoteTalk.Press`、`pressUpdate`、`finishPress`，用 talkcore `PttText.join/joinTranslations`；按住中一個泡泡、每 0.6 秒更新同一則；放開送一次，原聲從按下前 0.2 秒剪到放開）；(2) 上線回報第一台主機帶 wait=20＋live、來電有變馬上再問；撥出 60 秒沒接 → 「對方未接聽」；結束原因（對方拒接／對方已掛斷／對方未接聽）；拒接帶 decline；沒接通的撥出留在通話記錄（`TalkStore.Talk.outcome`，紅字＋回撥）。(3) Xcode：TalkCore 改成獨立的 aggregate target（Dylan 依賴它），改了 talkcore 第一次建置不會再用舊框架。模擬器＋假主機驗過：拒接 → 「對方拒接」＋記錄；來電同一秒就響；拒接送 decline；沒人接 61 秒結束「對方未接聽」。**一次按住一則要真機驗**（模擬器麥克風壞）。還沒裝手機。
