@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 790)
+        .defaultSize(width: 1050, height: 720)
     }
 }
 
@@ -113,7 +113,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 780, alignment: .top)
+            .frame(minWidth: 930, minHeight: 700, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -289,12 +289,25 @@ private struct HostView: View {
             }
 
             Divider()
-            HStack {
-                sectionHeader("次要", icon: "chart.bar")
-                Spacer()
-                Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
-                    .font(.caption).foregroundStyle(.secondary)
+            DashboardColumns {
+                secondaryColumn(data)
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionHeader("使用者", icon: "person.2")
+                    if let data {
+                        usageModule(data)
+                        deviceModule(data.devices)
+                    } else {
+                        connectionPrompt
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+    }
+
+    private func secondaryColumn(_ data: HostSnapshot?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader("次要", icon: "chart.bar")
             SystemResourcesView()
             if let data {
                 HStack(alignment: .top, spacing: 8) {
@@ -304,6 +317,8 @@ private struct HostView: View {
                     modelModule("語言模型", current: data.models.llm, icon: "cpu",
                                 tint: .purple, options: data.models.llmOptions,
                                 currentID: data.models.llmId, speech: false)
+                }
+                HStack(alignment: .top, spacing: 8) {
                     TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
                                     canEndCall: canSubmitChange) { room in
                         pendingChange = AdminChange(
@@ -313,18 +328,11 @@ private struct HostView: View {
                     }
                     reportsModule(data)
                 }
-                Divider()
-                sectionHeader("使用者", icon: "person.2")
-                HStack(alignment: .top, spacing: 8) {
-                    usageModule(data)
-                    deviceModule(data.devices)
-                }
-            } else {
-                Divider()
-                sectionHeader("使用者", icon: "person.2")
-                connectionPrompt
             }
+            Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
+                .font(.caption).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func sectionHeader(_ title: String, icon: String) -> some View {
