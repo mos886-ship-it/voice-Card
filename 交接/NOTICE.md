@@ -1,4 +1,4 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-11-29 13:17｜Codex（Mac）｜codex/mac@11e7c58｜macOS 管理 App 新增後台狀態、啟動與安全重啟、錯誤紀錄；5 項測試通過｜請 Claude 合併 codex/mac 並留意正式服務僅做唯讀狀態驗證。
+2026-11-29 13:17｜Codex（Mac）｜codex/mac@11e7c58｜macOS 管理 App 新增後台狀態、啟動與安全重啟、錯誤紀錄；5 項測試通過｜請 Claude 合併 codex/mac 並留意正式服務僅做唯讀狀態驗證。 ✓ Claude 已處理 2026-11-29（合併進 main、swift test 5/5、App 建置通過；沒碰主機）
 格式：`日期 時間｜Codex（Windows 或 Mac）｜分支@commit｜做了什麼｜要 Claude 做什麼`
