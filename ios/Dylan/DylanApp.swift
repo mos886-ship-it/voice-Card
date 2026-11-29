@@ -15,6 +15,7 @@ struct DylanApp: App {
         WindowGroup {
             ThemedRoot()
                 .background(LiveTranslateHost())   // 即時翻譯的翻譯工作（不跟著換頁消失）
+                .background(GroupTranslateHost())   // 聊天（群組、一對一）的翻譯：只掛這一個
                 .environmentObject(MeetingStore.shared)
                 .environmentObject(PhoneLink.shared)
                 .task { await AiStatus.shared.refresh() } // 開 App 就偵測這支 iPhone 能用哪種 AI

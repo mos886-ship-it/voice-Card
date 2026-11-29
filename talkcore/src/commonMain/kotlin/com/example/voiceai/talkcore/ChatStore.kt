@@ -51,6 +51,9 @@ interface ChatPlatform {
     /** 翻成我的語言（[src] = 原文代碼）；翻不了 → null。 */
     fun translate(text: String, src: String, done: (String?) -> Unit)
     fun log(message: String) {}
+    /** 手機上存的聊天室清單（[TalkProtocol.saveGroups] 的格式），沒網路時清單也看得到；不存 → null（預設）。 */
+    fun readGroups(): String? = null
+    fun writeGroups(text: String) {}
 }
 
 /** 聊天的全部狀態（給畫面看）。key = base|gid。 */
@@ -113,24 +116,37 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
         return resp
     }
 
-    private fun upsert(g: TalkGroup) = _state.update { s ->
-        s.copy(groups = if (s.groups.any { it.key == g.key }) s.groups.map { if (it.key == g.key) g else it } else listOf(g) + s.groups)
+    private fun upsert(g: TalkGroup) {
+        _state.update { s -> s.copy(groups = if (s.groups.any { it.key == g.key }) s.groups.map { if (it.key == g.key) g else it } else listOf(g) + s.groups) }
+        saveGroups()
     }
 
     // ---------- 清單、未讀 ----------
-    /** App 啟動：讀已讀記號。 */
-    fun load() { _state.update { it.copy(read = p.readMarks()) } }
+    /** App 啟動：讀已讀記號、手機上存的聊天室清單。 */
+    fun load() {
+        val saved = p.readGroups()?.let { TalkProtocol.loadGroups(it) }.orEmpty()
+        _state.update { s -> s.copy(read = p.readMarks(), groups = s.groups.ifEmpty { saved },
+            latest = if (s.groups.isEmpty()) s.latest + saved.associate { it.key to maxOf(it.seq, s.latest[it.key] ?: 0) } else s.latest) }
+    }
+
+    private fun saveGroups() = p.writeGroups(TalkProtocol.saveGroups(_state.value.groups))
 
     /** 重新拿所有主機上的群組清單。 */
+    @Throws(Exception::class)
     suspend fun refresh() {
         val all = mutableListOf<TalkGroup>()
+        val failed = mutableSetOf<String>()
         for (b in p.bases()) {
-            runCatching { call(b, "GET", "/v1/talk/groups") }.onSuccess { all += TalkProtocol.groups(b, it) }.onFailure { p.log("groups $b: ${it.message}") }
+            runCatching { call(b, "GET", "/v1/talk/groups") }.onSuccess { all += TalkProtocol.groups(b, it) }
+                .onFailure { failed += b; p.log("groups $b: ${it.message}") }
         }
         _state.update { s ->
-            s.copy(groups = all.sortedByDescending { s.latest[it.key] ?: it.seq },
+            // 連不上的主機：它的聊天室先留著（不要因為一時斷線整個不見）
+            val keep = s.groups.filter { it.base in failed }
+            s.copy(groups = (all + keep).sortedByDescending { s.latest[it.key] ?: it.seq },
                 latest = s.latest + all.associate { it.key to maxOf(it.seq, s.latest[it.key] ?: 0) })
         }
+        saveGroups()
     }
 
     /** 上線回報（[presence] = 主機回應的 JSON 字串）：邀請、最新序號；有沒看過的聊天室就重拿清單。 */
@@ -184,9 +200,11 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     private suspend fun translateText(t: String, src: String): String? = suspendCancellableCoroutine { c -> p.translate(t, src) { if (c.isActive) c.resume(it) } }
 
     /** 這段字是什麼語言（平台偵測，偵測不出來看文字猜）。 */
+    @Throws(Exception::class)
     suspend fun detectCode(t: String): String? = detect(t) ?: LangRules.scriptGuess(t)
 
     /** 送出去的這則標什麼語言（規則 [LangRules.sendLang]）。 */
+    @Throws(Exception::class)
     suspend fun sendLang(t: String): String = p.mySpeak().let { mine -> LangRules.sendLang(t, detect(t), mine, p.codeOf(mine)) }
 
     /** 別人的字翻成我的語言（先記下原文語言）；我的字只記語言。 */
@@ -239,6 +257,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     fun close() { openKey = null; pollJob?.cancel(); pollJob = null }
 
     /** 清單畫面用：主機上有新的、但沒打開的聊天室，拉下來（不算已讀）。 */
+    @Throws(Exception::class)
     suspend fun sync() {
         loadAllLocal()
         for (g in _state.value.groups) {
@@ -258,18 +277,23 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     private suspend fun post(g: TalkGroup, body: JsonObject) { call(g.base, "POST", "/v1/talk/groups/${g.id}/msg", body) }
 
     /** 打字（帶上打的字的語言）。 */
+    @Throws(Exception::class)
     suspend fun sendText(g: TalkGroup, t: String) = post(g, buildJsonObject { put("kind", "text"); put("text", t); put("lang", sendLang(t)) })
     /** 貼圖（[emoji] 不含「e:」）。 */
+    @Throws(Exception::class)
     suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject { put("kind", "sticker"); put("sticker", "e:$emoji") })
+    @Throws(Exception::class)
     suspend fun sendLocation(g: TalkGroup, lat: Double, lon: Double, acc: Int, place: String?) =
         post(g, buildJsonObject { put("kind", "location"); put("lat", lat); put("lon", lon); put("acc", acc); place?.let { put("place", it) } })
 
+    @Throws(Exception::class)
     suspend fun create(base: String, name: String, members: List<String>): TalkGroup {
         val g = TalkProtocol.group(base, call(base, "POST", "/v1/talk/groups", buildJsonObject { put("name", name); putJsonArray("members") { members.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } }))
         upsert(g); return g
     }
 
     /** 接受（回傳加入的群組）／拒絕（null）群組邀請。 */
+    @Throws(Exception::class)
     suspend fun answer(inv: TalkInvite, accept: Boolean): TalkGroup? {
         val resp = call(inv.base, "POST", "/v1/talk/groups/${inv.id}/" + (if (accept) "accept" else "decline"), JsonObject(emptyMap()))
         _state.update { s -> s.copy(invites = s.invites.filterNot { it.base == inv.base && it.id == inv.id }) }
@@ -278,29 +302,36 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     }
 
     /** 跟好友一對一聊天：主機給同一對好友固定一間。 */
+    @Throws(Exception::class)
     suspend fun openDm(base: String, friend: String): TalkGroup =
         TalkProtocol.group(base, call(base, "POST", "/v1/talk/groups/dm", buildJsonObject { put("to", friend) })).also { upsert(it) }
 
+    @Throws(Exception::class)
     suspend fun add(g: TalkGroup, members: List<String>) =
         upsert(TalkProtocol.group(g.base, call(g.base, "POST", "/v1/talk/groups/${g.id}/add", buildJsonObject { putJsonArray("members") { members.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } } })))
 
     /** 建立者把成員移出群組，或收回邀請。 */
+    @Throws(Exception::class)
     suspend fun remove(g: TalkGroup, member: String) =
         upsert(TalkProtocol.group(g.base, call(g.base, "POST", "/v1/talk/groups/${g.id}/remove", buildJsonObject { put("member", member) })))
 
+    @Throws(Exception::class)
     suspend fun rename(g: TalkGroup, name: String) =
         upsert(TalkProtocol.group(g.base, call(g.base, "POST", "/v1/talk/groups/${g.id}/rename", buildJsonObject { put("name", name) })))
 
     /** 退出：手機上的記錄也刪掉。 */
+    @Throws(Exception::class)
     suspend fun leave(g: TalkGroup) {
         call(g.base, "POST", "/v1/talk/groups/${g.id}/leave", JsonObject(emptyMap()))
         val k = g.key
         if (openKey == k) close()
         _state.update { s -> s.copy(groups = s.groups.filterNot { it.key == k }, msgs = s.msgs - k) }
+        saveGroups()
         p.deleteMsgs(k)
     }
 
     /** 群組通話：開房並讓其他成員都響；回傳主機的回應（JSON 字串，進房用）。 */
+    @Throws(Exception::class)
     suspend fun startCall(g: TalkGroup): String =
         call(g.base, "POST", "/v1/talk/groups/${g.id}/call", buildJsonObject { put("name", p.myName()); put("lang", p.mySpeak()) })
 }

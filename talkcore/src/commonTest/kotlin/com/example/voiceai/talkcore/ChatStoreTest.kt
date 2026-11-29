@@ -36,6 +36,9 @@ private class FakePlatform : ChatPlatform {
     override fun saveReadMark(key: String, seq: Int) { marks[key] = seq }
     override fun detect(text: String, done: (String?) -> Unit) = done(if (text.any { it.code in 0x4E00..0x9FFF }) "zh" else "en")
     override fun translate(text: String, src: String, done: (String?) -> Unit) = done("譯:$text")
+    var groupsFile: String? = null
+    override fun readGroups() = groupsFile
+    override fun writeGroups(text: String) { groupsFile = text }
 }
 
 private val text = TalkText { key, args -> args.foldIndexed(key) { i, s, a -> s.replace("{$i}", a) } }
@@ -93,6 +96,21 @@ class ChatStoreTest {
         p.files[g.key] = "[]"
         s.leave(g)
         assertNull(p.files[g.key])
+    }
+
+    @Test fun savedListAndUnreachableHost() = runTest {
+        val p = FakePlatform()
+        p.routes["/v1/talk/groups"] = 200 to """{"groups":[$GROUP}]}"""
+        ChatStore(p, text).refresh()
+        // 下次開 App：沒網路也先看得到存著的清單
+        val p2 = FakePlatform().also { it.groupsFile = p.groupsFile }
+        val s2 = ChatStore(p2, text)
+        s2.load()
+        assertEquals(listOf("Trip"), s2.state.value.groups.map { it.name })
+        // 主機一時連不上：清單不要整個不見
+        p2.routes["/v1/talk/groups"] = 500 to """{"error":"boom"}"""
+        s2.refresh()
+        assertEquals(listOf("Trip"), s2.state.value.groups.map { it.name })
     }
 
     @Test fun hostErrors() = runTest {
