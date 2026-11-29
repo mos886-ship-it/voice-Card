@@ -8730,5 +8730,25 @@
  "模型設定": {
   "en": "Model settings",
   "ko": "모델 설정"
+ },
+ "還沒有聊天": {
+  "en": "No chats yet",
+  "ko": "아직 채팅이 없어요"
+ },
+ "在「好友」點好友的聊天鈕開始一對一聊天，或建立群組（最多 6 人）。別人打的字會翻成你的語言。": {
+  "en": "Tap a friend's chat button under Friends to start a 1:1 chat, or create a group (up to 6 people). What others type is translated into your language.",
+  "ko": "'친구'에서 친구의 채팅 버튼을 눌러 1:1 채팅을 시작하거나 그룹(최대 6명)을 만드세요. 다른 사람이 입력한 글은 내 언어로 번역돼요."
+ },
+ "開始聊天": {
+  "en": "Start chatting",
+  "ko": "채팅 시작"
+ },
+ "搜尋好友、群組、ID": {
+  "en": "Search friends, groups, ID",
+  "ko": "친구, 그룹, ID 검색"
+ },
+ "群組 · {0}": {
+  "en": "Groups · {0}",
+  "ko": "그룹 · {0}"
  }
 }

@@ -915,5 +915,6 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 聊天室訊息：別人的在左（頭貼 36dp＋名字（群組才有）＋泡泡，時間在泡泡右下）；自己的在右（時間在泡泡左下）；同一人 3 分鐘內連續的只在第一則顯示頭貼、名字；換日顯示日期分隔（今天／昨天／11/28（週五））。系統訊息文字抽成 `systemText`。
 - 修：清單已經先把新訊息拉下來時，打開聊天室不會算已讀 → 打開時、長輪詢每次回來都標已讀到最新。
 - iOS 要照做（同樣三個分頁、齒輪「我的」、聊天清單排序與預覽、訊息左右排版、日期分隔）。
+- **iOS 已做（2026-11-29）**：`RemoteTalk.swift` 的 `TalkHome`（分頁、齒輪 → `TalkMeTab` 整頁、好友頁自己／搜尋／可收合群組與好友）、`TalkGroups.swift` 的 `ChatsTab`、`GroupBadge`、`TalkGroups.sync/lastMsg/preview/systemText/listTime/memberName`，`GroupChatView.row`（左右排版、連續訊息、`dayDivider`）；打開與每次長輪詢都 markRead。
 - 模擬器＋假主機驗過：好友頁（自己、搜尋、群組 2、好友 3）、聊天清單（Ana 一對一 1 則未讀、群組 1 則未讀、預覽是翻好的中文、時間）、群組聊天室排版、通話分頁、齒輪到「我的」、打開後未讀數減少。
 
