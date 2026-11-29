@@ -14,7 +14,28 @@
 		AA00000000000000000000B1 /* TalkCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B0 /* TalkCore.xcframework */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXAggregateTarget section */
+		AA00000000000000000000B3 /* TalkCore */ = {
+			isa = PBXAggregateTarget;
+			buildConfigurationList = AA00000000000000000000B7 /* Build configuration list for PBXAggregateTarget "TalkCore" */;
+			buildPhases = (
+				AA00000000000000000000B2 /* Build TalkCore */,
+			);
+			dependencies = (
+			);
+			name = TalkCore;
+			productName = TalkCore;
+		};
+/* End PBXAggregateTarget section */
+
 /* Begin PBXContainerItemProxy section */
+		AA00000000000000000000B5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA00000000000000000000B3;
+			remoteInfo = TalkCore;
+		};
 		AA0000000000000000000051 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AA0000000000000000000001 /* Project object */;
@@ -165,7 +186,6 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA0000000000000000000061 /* Build configuration list for PBXNativeTarget "Dylan" */;
 			buildPhases = (
-				AA00000000000000000000B2 /* Build TalkCore */,
 				AA0000000000000000000040 /* Sources */,
 				AA0000000000000000000041 /* Frameworks */,
 				AA0000000000000000000042 /* Resources */,
@@ -176,6 +196,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				AA00000000000000000000B6 /* PBXTargetDependency */,
 				AA0000000000000000000052 /* PBXTargetDependency */,
 				AA0000000000000000000056 /* PBXTargetDependency */,
 				AA0000000000000000000059 /* PBXTargetDependency */,
@@ -302,6 +323,7 @@
 				AA0000000000000000000031 /* DylanWatch */,
 				AA0000000000000000000032 /* DylanBroadcast */,
 				AA0000000000000000000033 /* DylanWidget */,
+				AA00000000000000000000B3 /* TalkCore */,
 			);
 		};
 /* End PBXProject section */
@@ -476,6 +498,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		AA00000000000000000000B6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA00000000000000000000B3 /* TalkCore */;
+			targetProxy = AA00000000000000000000B5 /* PBXContainerItemProxy */;
+		};
 		AA0000000000000000000052 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000031 /* DylanWatch */;
@@ -494,6 +521,22 @@
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
+		AA00000000000000000000B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		AA00000000000000000000B9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
 		AA0000000000000000000070 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -781,6 +824,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		AA00000000000000000000B7 /* Build configuration list for PBXAggregateTarget "TalkCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000000000000000000B8 /* Debug */,
+				AA00000000000000000000B9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 		AA0000000000000000000060 /* Build configuration list for PBXProject "Dylan" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

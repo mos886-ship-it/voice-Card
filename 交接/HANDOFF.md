@@ -985,4 +985,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 撥出沒接通（拒接、未接聽）：通話記錄（TalkStore.Talk 多 `outcome`）留一筆，「通話」分頁紅字「未接通／對方拒接」，點了回撥。
 - 模擬器＋假主機驗過：拒接 → 撥的人看到「對方拒接」；Ana 接了又掛 → 「對方已掛斷」（不會留在通話裡）；不接 → 63 秒結束「對方未接聽」、Ana 那邊也不再響；通話分頁兩筆未接通；Ana 來電約 4 秒就響（含測試工具的延遲，以前最多 20 秒）。
 - **主機要在 Mac 上重新部署才有這些**（舊主機：App 照舊 20 秒一輪、沒有 reason，撥的人還是有 60 秒逾時）。**iOS 要照做**：presence 帶 wait、live；撥出 60 秒逾時；顯示 reason；拒接帶 decline；未接通的記錄。
+- **iOS 已做（2026-11-30，Claude iOS）**：一次按住一則（`RemoteTalk.Press`／`pttDown`／`pttUp`／`finishPress`／`pressUpdate`，`finishMine` 回傳 Task 讓剪原聲完才關 TalkClip）；presence `wait`／`live`（第一台主機、逾時 30 秒）、`ringTimeout` 60 秒 → `leave(reason: "no_answer")`、長輪詢 `ended`＋`reason` → `note`；`dismiss(_:decline:)`；`TalkStore.Talk.outcome` 與「通話」分頁 `failedRow`。
 

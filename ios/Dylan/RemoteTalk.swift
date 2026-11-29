@@ -84,6 +84,11 @@ final class RemoteTalk: ObservableObject {
     private var stunPort = 0
     /// 跟對方直連了（文字、原聲不經過主機）
     @Published private(set) var direct = false
+    /// 通話為什麼結束（對方拒接、對方已掛斷、對方未接聽）；對話頁上面顯示。
+    @Published var note: String?
+    /// 撥出去響多久沒人接就結束（跟主機的 RING_SECONDS 一樣 60 秒）。
+    private static let ringSeconds: UInt64 = 60
+    private var ringTimeout: Task<Void, Never>?
 
     /// 我說的（辨識代碼）與我看的（翻譯代碼）。
     var mySource: String { TranslateLangs.source }
@@ -92,6 +97,28 @@ final class RemoteTalk: ObservableObject {
     private func resetState() {
         room = nil; link = nil; me = nil; members = []; lines = []; connected = false; ended = false; error = nil
         calling = nil; joinedAt = nil; sent = [:]; sentAt = [:]; lineStart = [:]; toTranslate = []; finals = [:]
+        note = nil; ringTimeout?.cancel(); ringTimeout = nil
+    }
+
+    private static func noteOf(_ reason: String?) -> String? {
+        switch reason {
+        case "declined": return "對方拒接".tr
+        case "hangup": return "對方已掛斷".tr
+        case "no_answer": return "對方未接聽".tr
+        default: return nil
+        }
+    }
+
+    /// 通話結束（掛斷、對方掛斷、拒接、未接聽）：撥出去沒接通（拒接、未接聽）就在通話記錄留一筆（可以回撥），顯示原因。
+    private func noteEnd(_ reason: String?) {
+        ringTimeout?.cancel(); ringTimeout = nil
+        let neverConnected = calling != nil && !members.contains { $0.id != me }
+        if neverConnected, let who = calling, reason == "declined" || reason == "no_answer" {
+            let now = Date()
+            TalkStore.shared.save(TalkStore.Talk(id: "call_\(Int(now.timeIntervalSince1970 * 1000))", startedAt: now, endedAt: now,
+                                                 partners: [who], lines: [], outcome: reason))
+        }
+        note = Self.noteOf(reason)
     }
 
     func isOnline(_ k: TalkStore.Contact) -> Bool { online[k.key] == true }
@@ -227,11 +254,12 @@ final class RemoteTalk: ObservableObject {
     }
 
     /// 拒接／看過的未接來電拿掉。
-    func dismiss(_ call: Call) {
+    /// [decline] = 響著時按「拒接」（一對一的話撥的人會看到「對方拒接」）。
+    func dismiss(_ call: Call, decline: Bool = false) {
         TalkRing.stop()
         calls.removeAll { $0.room == call.room }
         guard let id = TalkStore.identity(call.base) else { return }
-        Task { _ = try? await http("POST", "\(call.base)/v1/talk/dismiss", body: ["room": call.room], contactToken: id.token) }
+        Task { _ = try? await http("POST", "\(call.base)/v1/talk/dismiss", body: ["room": call.room, "decline": decline], contactToken: id.token) }
     }
 
     /// 直接打給通話過的對象：開房並在對方那邊留來電。
@@ -253,6 +281,13 @@ final class RemoteTalk: ObservableObject {
                     guard code == 200 else { error = errorText(code, j); return }
                     enter(k.base, lan: k.lan, j, link: nil, calling: k.name, connectedURL: url)
                     TalkRing.startRingback()   // 等對方接：回鈴音
+                    // 響 60 秒沒人接：結束，顯示「對方未接聽」（主機那邊同時也不再響）
+                    ringTimeout?.cancel()
+                    ringTimeout = Task { [weak self] in
+                        try? await Task.sleep(nanoseconds: Self.ringSeconds * 1_000_000_000)
+                        guard let self, !Task.isCancelled, self.connected, !self.members.contains(where: { $0.id != self.me }) else { return }
+                        self.leave(reason: "no_answer")
+                    }
                     return
                 } catch { last = error.localizedDescription }
             }
@@ -260,7 +295,8 @@ final class RemoteTalk: ObservableObject {
         }
     }
 
-    func leave() {
+    func leave(reason: String? = nil) {
+        noteEnd(reason)
         let b = base, t = token, r = room
         pollTask?.cancel(); pollTask = nil
         captionSub = nil
@@ -300,19 +336,75 @@ final class RemoteTalk: ObservableObject {
 
     // MARK: 按住發話（對講機模式，照 Android pttDown／pttUp）
 
-    private var pttGen = 0
-    /// 按下：每次都開新的一段辨識（麥克風＋辨識器）。
-    func pttDown() {
-        pttGen += 1
-        if LiveCaptions.shared.running { return }
-        toggleMic()
+    /// 一次按住發話＝一則訊息（照 Android `Press`）：[id] 是這則的編號，[afterLine] 之後辨識出來的段落都併進來，
+    /// [startSample] = 按下前 0.2 秒的麥克風位置（原聲片段從這裡剪到放開）。
+    private struct Press { let id: Int; let afterLine: Int; let startSample: Int64; let lang: String }
+    private var press: Press?
+    private var pressSeq = 2_000_000
+    /// 併進發話的段落編號上限（之後一般的一句一句送要跳過）。
+    private var pressLinesUpTo = 0
+    private var pressSentAt = Date.distantPast
+    private var pressSentText = ""
+    /// 放開後正在送出（這時再按下是新的一次）。
+    private var pttFinishing = false
+    private var pttRelease: DispatchWorkItem?
+
+    private func pressPieces(_ p: Press, _ ls: [LiveCaptions.Line]) -> [LiveCaptions.Line] { ls.filter { $0.id > p.afterLine } }
+
+    /// 按住中：這次的段落接成一句（TalkCore 的 PttText），畫面一個泡泡；對方那邊每 0.6 秒更新同一則。
+    private func pressUpdate(_ p: Press, _ ls: [LiveCaptions.Line]) {
+        let pieces = pressPieces(p, ls)
+        if let m = pieces.map(\.id).max(), m > pressLinesUpTo { pressLinesUpTo = m }
+        let text = PttText.shared.join(pieces: pieces.map(\.original))
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs), let me else { return }
+        upsert(Line(key: "\(me):m\(p.id)", from: me, name: "", original: text, lang: p.lang, translated: nil, mine: true, final: false))
+        if text != pressSentText, Date().timeIntervalSince(pressSentAt) >= 0.6 {
+            pressSentAt = Date(); pressSentText = text
+            post(p.id, text, p.lang, false, nil)
+        }
     }
-    /// 放開：再聽 0.6 秒（最後一個字）→ 停辨識（還在說的那句變定稿，照原本流程剪原聲、送出、存進通話記錄）。
+
+    /// 按下：開始一次發話（每次都是新的一段辨識）。放開後 0.6 秒內又按下 → 接著同一次。
+    func pttDown() {
+        if press != nil && !pttFinishing { pttRelease?.cancel(); pttRelease = nil; return }   // 還在同一次
+        let after = LiveCaptions.shared.lines.map(\.id).max() ?? 0
+        pressLinesUpTo = max(pressLinesUpTo, after)
+        pressSentAt = .distantPast; pressSentText = ""
+        pressSeq += 1
+        press = Press(id: pressSeq, afterLine: after, startSample: max(0, TalkClip.samples - Int64(0.2 * TalkClip.sampleRate)), lang: mySource)
+        if !LiveCaptions.shared.running { toggleMic() }
+    }
+
+    /// 放開：再聽 0.6 秒（最後一個字），這次說的全部接成一句送出一次（原聲從按下剪到放開），然後關麥克風。
     func pttUp() {
-        let g = pttGen
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
-            guard let self, self.pttGen == g else { return }   // 又按下去了：不要停
-            self.stopMic()
+        guard let p = press else { return }
+        let w = DispatchWorkItem { [weak self] in self?.finishPress(p) }
+        pttRelease = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: w)
+    }
+
+    private func finishPress(_ p: Press) {
+        pttRelease = nil
+        pttFinishing = true
+        if LiveCaptions.shared.running { LiveCaptions.shared.stop() }   // 還在說的那段變成定稿（麥克風停，原聲緩衝還在）
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+            guard let self else { return }
+            let pieces = self.pressPieces(p, LiveCaptions.shared.lines)
+            if let m = pieces.map(\.id).max(), m > self.pressLinesUpTo { self.pressLinesUpTo = m }
+            if self.press?.id == p.id { self.press = nil }
+            let text = PttText.shared.join(pieces: pieces.map(\.original))
+            Task { @MainActor in
+                if !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs), let me = self.me {
+                    let tr = PttText.shared.joinTranslations(pieces: pieces.map(\.translated))
+                    self.upsert(Line(key: "\(me):m\(p.id)", from: me, name: "", original: text, lang: p.lang, translated: tr, mine: true, final: true))
+                    self.lineStart[p.id] = p.startSample
+                    await self.finishMine(p.id, text, p.lang, tr).value   // 剪原聲要緩衝還在
+                } else if let me = self.me {
+                    self.lines.removeAll { $0.key == "\(me):m\(p.id)" }
+                }
+                self.pttFinishing = false
+                if self.press == nil { self.stopMic() }   // 送出時又按了新的一次：麥克風留著
+            }
         }
     }
 
@@ -331,27 +423,36 @@ final class RemoteTalk: ObservableObject {
         guard presenceTask == nil, !TalkStore.bases.isEmpty else { return }
         presenceTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.presenceOnce()
-                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                guard let self else { return }
+                let started = Date()
+                let known = Set(self.calls.filter(\.live).map(\.room))
+                await self.presenceOnce(known: known)
+                // 來電有變（新來電、取消、響到時間）→ 馬上再問；主機有等的話已經過了快 20 秒；舊主機馬上回 → 照舊每 20 秒
+                if Set(self.calls.filter(\.live).map(\.room)) == known {
+                    let left = 20 - Date().timeIntervalSince(started)
+                    if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
+                }
             }
         }
     }
 
     func stopPresence() { presenceTask?.cancel(); presenceTask = nil }
 
-    private func presenceOnce() async {
+    private func presenceOnce(known: Set<String> = []) async {
         var on: [String: Bool] = [:]
         var found: [Call] = []
         let store = TalkStore.shared
-        for b in TalkStore.bases {
+        for (bi, b) in TalkStore.bases.enumerated() {
             guard let id = TalkStore.identity(b) else { continue }
             let watch = store.contacts.filter { $0.base == b }
+            // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
+            var pbody: [String: Any] = ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource]
+            if bi == 0 { pbody["wait"] = 20; pbody["live"] = calls.filter { $0.live && $0.base == b && known.contains($0.room) }.map(\.room) }
             var urls: [String] = []
             for u in [watch.compactMap(\.lan).first, b].compactMap({ $0 }) where !urls.contains(u) { urls.append(u) }
             for url in urls {
-                guard let (code, j) = try? await http("POST", url + "/v1/talk/presence",
-                                                      body: ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource],
-                                                      contactToken: id.token, timeout: 8) else { continue }
+                guard let (code, j) = try? await http("POST", url + "/v1/talk/presence", body: pbody,
+                                                      contactToken: id.token, timeout: bi == 0 ? 30 : 8) else { continue }
                 if code != 200 { break }
                 var pendingIds = Set<String>()
                 let avatars = TalkAvatars.shared
@@ -411,13 +512,17 @@ final class RemoteTalk: ObservableObject {
                     let (code, j) = try await self.http("GET", "\(b)/v1/talk/\(r)?after=\(after)&wait=25", talkToken: t, timeout: 35)
                     if code != 200 {
                         self.error = self.errorText(code, j)
-                        if code == 404 || code == 401 { self.connected = false; self.ended = true; self.error = nil; self.stopMic(); self.p2p?.close(); self.p2p = nil; self.direct = false; break }   // 房間沒了＝對話結束
+                        if code == 404 || code == 401 { self.noteEnd(nil); self.connected = false; self.ended = true; self.error = nil; self.stopMic(); self.p2p?.close(); self.p2p = nil; self.direct = false; break }   // 房間沒了＝對話結束
                         try? await Task.sleep(nanoseconds: 3_000_000_000); continue
                     }
                     fails = 0
                     after = (j["seq"] as? Int) ?? after
                     self.handle(j)
-                    if j["ended"] as? Bool == true { self.ended = true; self.connected = false; self.error = nil; self.stopMic(); break }
+                    if j["ended"] as? Bool == true {
+                        self.noteEnd(j["reason"] as? String)
+                        TalkRing.stop(); TalkPlayer.shared.stopAll()
+                        self.ended = true; self.connected = false; self.calling = nil; self.error = nil; self.stopMic(); break
+                    }
                 } catch {
                     if Task.isCancelled { break }
                     fails += 1
@@ -433,9 +538,12 @@ final class RemoteTalk: ObservableObject {
     }
 
     private func sendMine(_ ls: [LiveCaptions.Line]) {
+        // 對講機：按住發話的這一次整個當成一則（不照辨識器的分段一句一句送）
+        if let p = press { if connected { pressUpdate(p, ls) }; return }
         guard connected, LiveCaptions.shared.running else { return }
         let lang = LiveCaptions.shared.source
         for l in ls.suffix(6) {
+            if l.id <= pressLinesUpTo { continue }   // 已經併進某次發話的段落
             if lineStart[l.id] == nil {
                 // 辨識器出字比開口晚：往前抓 1.2 秒，但不早於上一句結束
                 lineStart[l.id] = max(lastEnd, TalkClip.samples - Int64(1.2 * TalkClip.sampleRate))
@@ -466,12 +574,13 @@ final class RemoteTalk: ObservableObject {
     }
 
     /// 自己說完一句：剪原聲 → 上傳 → 送定稿（帶原聲）→ 存進記錄。
-    private func finishMine(_ id: Int, _ text: String, _ lang: String, _ translated: String?) {
+    @discardableResult
+    private func finishMine(_ id: Int, _ text: String, _ lang: String, _ translated: String?) -> Task<Void, Never> {
         let start = lineStart[id] ?? lastEnd
         let end = TalkClip.samples
         lastEnd = end
         let b = base, t = token, r = room, tk = talk
-        Task {
+        return Task {
             var aid: String?
             var file: URL?
             if let tk {
@@ -551,7 +660,7 @@ final class RemoteTalk: ObservableObject {
                                      lang: $0["lang"] as? String ?? "", owner: $0["owner"] as? Bool ?? false,
                                      contact: ($0["contact"] as? String).flatMap { $0.isEmpty ? nil : $0 },
                                      p2p: $0["p2p"] as? Bool ?? false) }
-            if members.count > 1 { if calling != nil { TalkRing.stop() }; calling = nil; if joinedAt == nil { joinedAt = Date() } }
+            if members.count > 1 { if calling != nil { TalkRing.stop() }; ringTimeout?.cancel(); ringTimeout = nil; calling = nil; if joinedAt == nil { joinedAt = Date() } }
             // 記住通話對象（記在這台主機的代表位址下）
             if let host = canon {
                 for m in members where m.id != me {
@@ -910,7 +1019,7 @@ private struct TalkHome: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(talk.error != nil ? Brand.warning : Brand.cyan))
                             .onTapGesture { talk.error = nil; note = nil }
                     }
-                    if talk.ended { Text("對話已結束。".tr).font(.bodyMedium).foregroundStyle(Brand.textMuted) }
+                    if talk.ended { Text(talk.note ?? "對話已結束。".tr).font(.bodyMedium).foregroundStyle(talk.note != nil ? Brand.warning : Brand.textMuted) }
                     switch min(tab, 2) {
                     case 1: ChatsTab()
                     case 2: recent
@@ -1115,6 +1224,24 @@ private struct TalkHome: View {
         .overlay(RoundedRectangle(cornerRadius: Brand.cardRadius, style: .continuous).stroke(Brand.outline, lineWidth: 1))
     }
 
+    /// 撥出去沒接通：紅字「未接通／對方拒接」，右邊回撥。
+    private func failedRow(_ t: TalkStore.Talk) -> some View {
+        let name = t.partners.first ?? "?"
+        let k = store.contacts.first { $0.name == name }
+        return HStack(spacing: 12) {
+            TalkAvatar(name: name, base: k?.base, id: k?.id)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(k.map { profiles.display($0) } ?? name).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                Text(Fmt.stamp(t.startedAt, "HH:mm") + " · " + (t.outcome == "declined" ? "對方拒接".tr : "未接通".tr))
+                    .font(.labelMedium).foregroundStyle(Brand.warning)
+            }
+            Spacer()
+            if let k { RoundButton(systemImage: "phone.fill", size: 40, label: "回撥".tr) { talk.call(k) }.disabled(talk.busy) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .contextMenu { Button(role: .destructive) { store.delete(t.id) } label: { Label("刪除".tr, systemImage: "trash") } }
+    }
+
     private func answer(_ r: TalkFriends.Request, _ accept: Bool) {
         Task {
             do { try await friends.answer(r, accept: accept) } catch { talk.error = error.localizedDescription }
@@ -1153,6 +1280,7 @@ private struct TalkHome: View {
             PlainLabel(text: Fmt.stamp(day, "M 月 d 日 EEEE".tr))
             VStack(spacing: 0) {
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, t in
+                    if t.outcome != nil && t.lines.isEmpty { failedRow(t) } else {
                     Button { sheet = .record(t) } label: {
                         HStack(spacing: 12) {
                             let k = store.contacts.first { $0.name == t.partners.first }   // 依名字對到好友（有頭貼就顯示）
@@ -1177,6 +1305,7 @@ private struct TalkHome: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu { Button(role: .destructive) { store.delete(t.id) } label: { Label("刪除".tr, systemImage: "trash") } }
+                    }
                     if i < list.count - 1 { Rectangle().fill(Brand.outline).frame(height: 1).padding(.leading, 66) }
                 }
             }
@@ -1664,7 +1793,7 @@ struct IncomingCallView: View {
                 Spacer()
                 HStack(spacing: 80) {
                     VStack(spacing: 8) {
-                        Button { talk.dismiss(c) } label: {
+                        Button { talk.dismiss(c, decline: true) } label: {
                             Image(systemName: "phone.down.fill").font(.system(size: 28, weight: .semibold)).foregroundStyle(.white)
                                 .frame(width: 72, height: 72).background(Circle().fill(Brand.error))
                         }
