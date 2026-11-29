@@ -73,7 +73,10 @@ struct HostClient: Sendable {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8
         configuration.timeoutIntervalForResource = 12
-        configuration.connectionProxyDictionary = [:]
+        configuration.connectionProxyDictionary = [
+            "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
+            "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0
+        ]
         return URLSession(configuration: configuration, delegate: LocalSessionDelegate(), delegateQueue: nil)
     }()
 

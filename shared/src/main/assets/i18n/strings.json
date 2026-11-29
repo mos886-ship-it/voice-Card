@@ -8150,5 +8150,25 @@
  "傳送你目前的位置給 {0}？": {
   "en": "Send your current location to {0}?",
   "ko": "현재 위치를 {0}님에게 보낼까요?"
+ },
+ "使用本機主機設定": {
+  "en": "Use local host settings",
+  "ko": "로컬 호스트 설정 사용"
+ },
+ "手動連線": {
+  "en": "Connect manually",
+  "ko": "수동 연결"
+ },
+ "請檢查連接埠與存取碼格式。": {
+  "en": "Check the port and access token format.",
+  "ko": "포트와 액세스 토큰 형식을 확인하세요."
+ },
+ "本機服務啟動後會自動連線。也可手動指定連接埠及存取碼。": {
+  "en": "The app connects automatically when the local service starts. You can also specify the port and access token manually.",
+  "ko": "로컬 서비스가 시작되면 자동으로 연결됩니다. 포트와 액세스 토큰을 직접 입력할 수도 있습니다."
+ },
+ "無法讀取本機主機設定，可改用手動連線。": {
+  "en": "Could not read local host settings. Connect manually instead.",
+  "ko": "로컬 호스트 설정을 읽을 수 없습니다. 수동으로 연결할 수 있습니다."
  }
 }
