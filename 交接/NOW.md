@@ -21,12 +21,9 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
-<<<<<<< HEAD
+- Android（Claude Android session）：通話要音訊焦點、整通保持通話模式（無聲音軌），回應 Hermes 稽核報告。模擬器驗過；一般電話打進來時的暫停要真機驗。
 - 主機部署 bak24（Claude，Mac，2026-11-30）：撥號／鈴聲時間邏輯（presence wait／live、RING 60 秒、reason、一對一、decline）；talk_test 28、admin_http、jobs、stun、fetchurl、talkcore 17 項都通過；8765／STUN 起來了。
 - iOS（Claude，Mac，2026-11-30）照 Android 1.1.277–281：(1) 一次按住發話＝一則（`RemoteTalk.Press`、`pressUpdate`、`finishPress`，用 talkcore `PttText.join/joinTranslations`；按住中一個泡泡、每 0.6 秒更新同一則；放開送一次，原聲從按下前 0.2 秒剪到放開）；(2) 上線回報第一台主機帶 wait=20＋live、來電有變馬上再問；撥出 60 秒沒接 → 「對方未接聽」；結束原因（對方拒接／對方已掛斷／對方未接聽）；拒接帶 decline；沒接通的撥出留在通話記錄（`TalkStore.Talk.outcome`，紅字＋回撥）。(3) Xcode：TalkCore 改成獨立的 aggregate target（Dylan 依賴它），改了 talkcore 第一次建置不會再用舊框架。模擬器＋假主機驗過：拒接 → 「對方拒接」＋記錄；來電同一秒就響；拒接送 decline；沒人接 61 秒結束「對方未接聽」。**一次按住一則要真機驗**（模擬器麥克風壞）。還沒裝手機。
-=======
-- Android（Claude Android session）：通話要音訊焦點、整通保持通話模式（無聲音軌），回應 Hermes 稽核報告。模擬器驗過；一般電話打進來時的暫停要真機驗。
->>>>>>> 9e8563d (Calls hold audio focus (other apps' music pauses; playback waits while e.g. a phone call has focus) and keep communication mode for the whole call with a silent looping voice-call track, so the first sound after a quiet spell doesn't re-switch modes)
 - Android＋主機（Claude Android session）：對講機一次按住＝一則訊息；撥號／鈴聲／接通／掛斷的時間修正（來電馬上響、60 秒未接聽、拒接與掛斷告訴對方、未接通記錄、重撥 3 秒）。**主機要在 Mac 重新部署；iOS 要照 HANDOFF 最後兩節做。** 還沒裝 Fold5。
 - Fold5 已裝 Android 1.1.276（對講模式：按住發話、音量條；使用者同意，2026-11-29）；已傳訊息請 iOS 照做。
 - iOS 對講機模式（Claude，Mac，2026-11-29，照 Android 1.1.274–276）：通話中間改成發話鍵 `PushToTalkKey`（按住＝`RemoteTalk.pttDown` 開新一段辨識；放開＝`pttUp` 再聽 0.6 秒後停，還在說的那句變定稿照原本流程送出）；按鍵上方音量條 `MicLevelBar`（`LiveCaptions.micLevel`，-60～0 dBFS，青／綠／橘）；遠距對話不再每次存翻譯記錄；用詞：按住發話／放開結束、按住按鈕發話／發話中…放開結束／對方發話中…、呼叫中…、對講模式提示。另修兩個會讓 App 閃退的地方：模擬器開回音消除會讓音訊服務逾時（模擬器不開、也不用 .voiceChat）；麥克風格式是 0 Hz／0 聲道時 installTap 會丟例外 → 先檢查，顯示「麥克風打不開」。模擬器驗過：按住鍵變綠、字變「放開結束」，放開回來、不閃退。**模擬器麥克風壞掉（0 Hz），真的辨識、音量條、對方發話中…要真機驗。** 1.1.278 已裝 iPad（使用者同意，2026-11-29）；iPhone 13 Pro Max 還是連不到（CoreDevice 4016）。
