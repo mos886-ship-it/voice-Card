@@ -4,16 +4,15 @@ struct DashboardModule<Content: View>: View {
     let title: String
     let icon: String
     let tint: Color
-    let minHeight: CGFloat
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(tint)
-                    .frame(width: 28, height: 28)
+                    .frame(width: 23, height: 23)
                     .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityHidden(true)
                 Text(title).font(.callout.weight(.semibold))
@@ -21,10 +20,10 @@ struct DashboardModule<Content: View>: View {
             .accessibilityAddTraits(.isHeader)
 
             content
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)

@@ -4,9 +4,9 @@ struct SystemResourcesView: View {
     @State private var resources = SystemResources.read()
 
     var body: some View {
-        Grid(horizontalSpacing: 12, verticalSpacing: 12) {
+        Grid(horizontalSpacing: 8) {
             GridRow {
-                DashboardModule(title: "運作時間", icon: "clock", tint: .teal, minHeight: 206) {
+                DashboardModule(title: "運作時間", icon: "clock", tint: .teal) {
                     if let boot = resources.bootTime {
                         uptime(since: boot)
                     } else {
@@ -32,27 +32,24 @@ struct SystemResourcesView: View {
 
     private func uptime(since boot: Date) -> some View {
         let minutes = max(0, Int(Date.now.timeIntervalSince(boot)) / 60)
-        return VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 10) {
                 timeUnit(minutes / 1440, "天")
                 timeUnit(minutes % 1440 / 60, "小時")
                 timeUnit(minutes % 60, "分")
             }
             .accessibilityElement(children: .combine)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("開機時間").foregroundStyle(.secondary)
-                Text(boot, format: .dateTime.month().day().hour().minute())
-                    .monospacedDigit()
-                    .help(boot.formatted(date: .complete, time: .standard))
-            }
-            .font(.caption)
+            Text("開機 \(boot.formatted(date: .abbreviated, time: .shortened))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
         }
     }
 
     private func timeUnit(_ value: Int, _ unit: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value, format: .number)
-                .font(.system(size: 29, weight: .bold, design: .rounded))
+                .font(.system(size: 22, weight: .bold, design: .rounded))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -64,41 +61,45 @@ struct SystemResourcesView: View {
         _ title: String, icon: String, tint: Color,
         _ value: SystemResources.Capacity?, storage: Bool = false
     ) -> some View {
-        DashboardModule(title: title, icon: icon, tint: tint, minHeight: 206) {
+        DashboardModule(title: title, icon: icon, tint: tint) {
             if let value {
                 let percentage = value.fraction.formatted(.percent.precision(.fractionLength(0)))
                 let used = value.used.formatted(.byteCount(style: storage ? .file : .memory))
                 let total = value.total.formatted(.byteCount(style: storage ? .file : .memory))
-                VStack(spacing: 8) {
+                HStack(spacing: 10) {
                     ZStack {
-                        Circle().strokeBorder(tint.opacity(0.17), lineWidth: 8)
+                        Circle().strokeBorder(tint.opacity(0.17), lineWidth: 5)
                         if value.fraction > 0 {
                             Circle()
                                 .trim(from: 0, to: value.fraction)
-                                .stroke(tint.gradient, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                                .padding(4)
+                                .stroke(tint.gradient, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                                .padding(2.5)
                                 .rotationEffect(.degrees(-90))
                         }
                         Text(percentage)
-                            .font(.system(size: 23, weight: .bold, design: .rounded))
+                            .font(.system(size: 15, weight: .bold, design: .rounded))
                             .monospacedDigit()
                     }
-                    .frame(width: 82, height: 82)
+                    .frame(width: 47, height: 47)
                     .accessibilityHidden(true)
 
-                    Text("\(used) / \(total)")
-                        .font(.callout.weight(.semibold))
-                        .monospacedDigit()
-                    if storage {
-                        Text("可用 \(value.available.formatted(.byteCount(style: .file)))")
-                            .font(.caption).foregroundStyle(.secondary)
-                            .help("家目錄所在磁碟")
-                    } else {
-                        Text("實體記憶體用量估計")
-                            .font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(used) / \(total)")
+                            .font(.callout.weight(.semibold))
+                            .monospacedDigit()
+                        if storage {
+                            Text("可用 \(value.available.formatted(.byteCount(style: .file)))")
+                                .font(.caption).foregroundStyle(.secondary)
+                                .help("家目錄所在磁碟")
+                        } else {
+                            Text("實體記憶體用量估計")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
                     }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(Text(percentage))
             } else {
