@@ -81,6 +81,7 @@
 - 合併過 `codex/mac` 之後，`git pull --rebase` 會想把合併拆開重放而衝突：改用 `git pull --rebase=merges`（或 `git pull --no-rebase`）。
 - SwiftUI：同一個 view 掛好幾個 `.sheet` 會有的打不開 → 合成一個 `.sheet(item:)`。
 - SwiftUI `.translationTask(config)`：把 config 設成 nil 又馬上設回同一個值，任務不會重跑 → 一個 session 用迴圈一直翻，換語言才換 config。
+- Combine `@Published` 在值寫入「之前」就通知：`onReceive(x.$queue)` 裡再去讀 `x.queue` 會拿到舊值 → 用收到的值，或 `DispatchQueue.main.async` 後再讀（翻譯曾因此慢一則）。
 - 選單裡直接開相簿會被吃掉 → 用 `PhotosPicker` 當按鈕。
 - 模擬器：沒有 Apple 翻譯、沒有麥克風聲音、鍵盤是注音（打英文會變注音）；畫面剛出現時第一次點擊常常沒反應。
 - Xcode 下載 WebRTC（SPM binary）會卡住：把 zip 放到 `~/Library/Caches/org.swift.swiftpm/artifacts/`（檔名＝網址換底線）再建置。

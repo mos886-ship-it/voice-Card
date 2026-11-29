@@ -667,7 +667,7 @@ struct TalkTranslateHost: View {
         } else {
             Color.clear.onReceive(talk.$toTranslate) { q in
                 guard !q.isEmpty else { return }
-                for t in talk.takeTranslations() { talk.setTranslated(t.key, t.text) }
+                DispatchQueue.main.async { for t in talk.takeTranslations() { talk.setTranslated(t.key, t.text) } }
             }
         }
     }
@@ -683,8 +683,11 @@ struct TalkTranslateHost: View {
             Color.clear
                 .onReceive(talk.$toTranslate) { q in
                     guard !q.isEmpty else { return }
-                    waiting += talk.takeTranslations()
-                    if config == nil { pick() }
+                    // @Published 在值寫入「之前」就通知：等這一輪跑完再拿，不然要等下一句才翻
+                    DispatchQueue.main.async {
+                        waiting += talk.takeTranslations()
+                        if config == nil { pick() }
+                    }
                 }
                 // 一個 session 一直用（同一個來源語言），有新句子就翻；換語言才換 session。
                 // （以前每批翻完把 config 設回 nil 又馬上設同一個值，SwiftUI 看不出變化，第二句以後就不翻了）

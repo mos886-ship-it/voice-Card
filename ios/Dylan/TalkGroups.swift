@@ -337,8 +337,11 @@ struct GroupTranslateHost: View {
             Color.clear
                 .onReceive(groups.$toTranslate) { q in
                     guard !q.isEmpty else { return }
-                    waiting += groups.takeTranslations()
-                    if config == nil { pick() }
+                    // @Published 在值寫入「之前」就通知：等這一輪跑完再拿，不然拿到的是舊的（空的），要等下一則訊息才翻
+                    DispatchQueue.main.async {
+                        waiting += groups.takeTranslations()
+                        if config == nil { pick() }
+                    }
                 }
                 // 同一個來源語言的 session 一直用；換語言才換（不要設回 nil 再設同一個值，SwiftUI 看不出變化）
                 .translationTask(config) { session in
