@@ -8366,5 +8366,97 @@
  "深色": {
   "en": "Dark",
   "ko": "다크"
+ },
+ "AI 用量": {
+  "en": "AI usage",
+  "ko": "AI 사용량"
+ },
+ "查看用量與歸屬": {
+  "en": "View usage and assignments",
+  "ko": "사용량 및 할당 보기"
+ },
+ "主機未提供用量資料": {
+  "en": "Host has no usage data",
+  "ko": "호스트에 사용량 데이터가 없음"
+ },
+ "用量明細": {
+  "en": "Usage details",
+  "ko": "사용량 세부 정보"
+ },
+ "使用者與裝置": {
+  "en": "Users and devices",
+  "ko": "사용자 및 기기"
+ },
+ "截止日": {
+  "en": "End date",
+  "ko": "종료 날짜"
+ },
+ "這段期間沒有可見用量": {
+  "en": "No usage in this period",
+  "ko": "이 기간에 사용량이 없음"
+ },
+ "返回用量清單": {
+  "en": "Back to usage list",
+  "ko": "사용량 목록으로 돌아가기"
+ },
+ "模型 · 輸入 token · 輸出 token · 計量來源": {
+  "en": "Model · Input tokens · Output tokens · Count source",
+  "ko": "모델 · 입력 토큰 · 출력 토큰 · 집계 출처"
+ },
+ "無法讀取呼叫明細": {
+  "en": "Could not load call details",
+  "ko": "호출 세부 정보를 불러올 수 없음"
+ },
+ "裝置歸屬只影響之後送出的工作。": {
+  "en": "Device assignments affect future jobs only.",
+  "ko": "기기 할당은 이후에 제출한 작업에만 적용됩니다."
+ },
+ "選擇裝置": {
+  "en": "Select a device",
+  "ko": "기기 선택"
+ },
+ "未歸屬": {
+  "en": "Unassigned",
+  "ko": "미할당"
+ },
+ "共用／未歸屬": {
+  "en": "Shared / Unassigned",
+  "ko": "공유 / 미할당"
+ },
+ "建立使用者": {
+  "en": "Create a user",
+  "ko": "사용자 만들기"
+ },
+ "使用者名稱": {
+  "en": "User name",
+  "ko": "사용자 이름"
+ },
+ "儲存歸屬": {
+  "en": "Save assignment",
+  "ko": "할당 저장"
+ },
+ "無法讀取使用者與裝置歸屬": {
+  "en": "Could not load users and device assignments",
+  "ko": "사용자 및 기기 할당을 불러올 수 없음"
+ },
+ "無法讀取 AI 用量": {
+  "en": "Could not load AI usage",
+  "ko": "AI 사용량을 불러올 수 없음"
+ },
+ "無法儲存裝置歸屬": {
+  "en": "Could not save device assignment",
+  "ko": "기기 할당을 저장할 수 없음"
+ },
+ "模型回報": {
+  "en": "Model-reported",
+  "ko": "모델 보고"
+ },
+ "估算": {
+  "en": "Estimated",
+  "ko": "추정"
+ },
+ "未取得": {
+  "en": "Unavailable",
+  "ko": "확인할 수 없음"
  }
 }

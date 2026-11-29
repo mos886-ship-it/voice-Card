@@ -7,6 +7,7 @@ struct HostSnapshot: Sendable {
     let devices: Devices
     let talk: TalkStats?
     let activity: TalkActivity?
+    let usageToday: UsageTotals?
 
     struct Health: Decodable, Sendable {
         let state: String
@@ -18,6 +19,7 @@ struct HostSnapshot: Sendable {
         let modelsReadyAt: Date?
         let talkStats: Bool?
         let talkActivity: Bool?
+        let aiUsage: Bool?
     }
 
     struct TalkStats: Decodable, Sendable {
@@ -144,6 +146,31 @@ struct HostClient: Sendable {
         _ = try await send(endpoint, method: "POST", body: data)
     }
 
+    func usage(filter: UsageFilter) async throws -> UsageSummary {
+        try await get("usage", query: filter.query)
+    }
+
+    func usageEvents(operation: String) async throws -> UsageDetail {
+        try await get("usage/detail", query: [URLQueryItem(name: "operation", value: operation)])
+    }
+
+    func usageDirectory() async throws -> UsageDirectory {
+        try await get("usage/directory")
+    }
+
+    func assignUsage(device: String, person: String?, name: String?) async throws {
+        var body = ["device": device]
+        if let person { body["person"] = person }
+        if let name { body["name"] = name }
+        try await post("usage/assign", body: body)
+    }
+
+    private func todayUsage(available: Bool) async -> UsageTotals? {
+        guard available else { return nil }
+        let filter = UsageFilter(end: .now, days: 1, subject: "", feature: "", page: 0)
+        return try? await get("usage", query: filter.query + [URLQueryItem(name: "totals", value: "1")])
+    }
+
     func snapshot() async throws -> HostSnapshot {
         // Check credentials first so an authentication error is reported consistently.
         let health: HostSnapshot.Health = try await get("health")
@@ -154,8 +181,9 @@ struct HostClient: Sendable {
         async let activity: HostSnapshot.TalkActivity? = optionalAdminData(
             "talk/activity", available: health.admin && health.talkActivity == true
         )
+        async let usage = todayUsage(available: health.admin && health.aiUsage == true)
         return try await HostSnapshot(health: health, models: models, jobs: jobs.jobs, devices: devices,
-                                      talk: talk, activity: activity)
+                                      talk: talk, activity: activity, usageToday: usage)
     }
 
     private func optionalAdminData<Response: Decodable & Sendable>(
@@ -171,19 +199,27 @@ struct HostClient: Sendable {
         }
     }
 
-    private func get<Response: Decodable & Sendable>(_ endpoint: String) async throws -> Response {
-        let data = try await send(endpoint)
+    private func get<Response: Decodable & Sendable>(
+        _ endpoint: String, query: [URLQueryItem] = []
+    ) async throws -> Response {
+        let data = try await send(endpoint, query: query)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         decoder.dateDecodingStrategy = .secondsSince1970
         return try decoder.decode(Response.self, from: data)
     }
 
-    private func send(_ endpoint: String, method: String = "GET", body: Data? = nil) async throws -> Data {
-        guard (1...65535).contains(port),
-              let url = URL(string: "http://127.0.0.1:\(port)/v1/\(endpoint)") else {
-            throw HostError.invalidPort
-        }
+    private func send(
+        _ endpoint: String, method: String = "GET", body: Data? = nil, query: [URLQueryItem] = []
+    ) async throws -> Data {
+        guard (1...65535).contains(port) else { throw HostError.invalidPort }
+        var address = URLComponents()
+        address.scheme = "http"
+        address.host = "127.0.0.1"
+        address.port = port
+        address.path = "/v1/\(endpoint)"
+        if !query.isEmpty { address.queryItems = query }
+        guard let url = address.url else { throw HostError.invalidResponse }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.httpMethod = method
         request.httpBody = body

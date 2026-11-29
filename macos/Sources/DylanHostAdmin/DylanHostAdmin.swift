@@ -61,6 +61,7 @@ private struct HostView: View {
     @State private var pendingChange: AdminChange?
     @State private var adminBusy = false
     @State private var adminMessage: String?
+    @State private var showingUsage = false
 
     private struct AdminChange {
         let action: HostClient.Change
@@ -305,6 +306,7 @@ private struct HostView: View {
                     }
                     translationModule
                     reportsModule(data)
+                    usageModule(data)
                 }
                 HStack(alignment: .top, spacing: 8) {
                     workModule(data.jobs)
@@ -329,6 +331,33 @@ private struct HostView: View {
                 Text("主機沒有翻譯用量資料")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func usageModule(_ data: HostSnapshot) -> some View {
+        DashboardModule(title: "AI 用量", icon: "sum", tint: .teal) {
+            if data.health.admin, data.health.aiUsage == true, let client = activeConnection?.client {
+                VStack(alignment: .leading, spacing: 5) {
+                    if let total = data.usageToday {
+                        Text("\(total.inputTokens + total.outputTokens) token").font(.headline.monospacedDigit())
+                        if total.unknown > 0 {
+                            Text("今日已取得 · \(total.unknown) 次未取得").font(.caption).foregroundStyle(.secondary)
+                        } else if total.estimated > 0 {
+                            Text("今日 · 含 \(total.estimated) 次估算").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("今日 · \(total.calls) 次呼叫").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Button("查看用量與歸屬") { showingUsage = true }
+                        .controlSize(.small)
+                        .popover(isPresented: $showingUsage, arrowEdge: .bottom) {
+                            UsagePanel(client: client, devices: data.devices.devices)
+                        }
+                }
+            } else {
+                Text(data.health.admin ? "主機未提供用量資料" : "僅管理者可查看")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
     }

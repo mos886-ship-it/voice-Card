@@ -14,14 +14,29 @@ import urllib.request
 
 HERE = Path(__file__).resolve().parent
 LOOPBACK_LAUNCHER = """
-import runpy, socketserver, sys
+import os, runpy, socketserver, sys
 bind = socketserver.TCPServer.server_bind
 serve = socketserver.TCPServer.serve_forever
 def bind_local(server):
     server.server_address = ("127.0.0.1", server.server_address[1])
     bind(server)
+class TestModel:
+    def tokenize(self, raw, **kwargs):
+        return raw.split()
+
+    def create_chat_completion(self, messages, stream=False, **kwargs):
+        if stream:
+            return iter([{"choices": [{"delta": {"content": "synthetic reply"}}]},
+                         {"choices": [{"delta": {}, "finish_reason": "stop"}]}])
+        return {"choices": [{"message": {"content": "synthetic reply"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 11, "completion_tokens": 4}}
+
 def serve_without_models(server):
-    sys.modules["server"].load_llm = lambda _key: ("fake", None)
+    module = sys.modules["server"]
+    module.load_llm = lambda _key: ("gguf", TestModel())
+    module.CUR["llm_obj"] = module.load_llm(None)
+    if os.environ.get("DYLAN_TEST_METER_JOBS") == "1":
+        module.process = lambda *args: module.chat("system", "chunk one") + module.chat("system", "chunk two")
     serve(server)
 socketserver.TCPServer.server_bind = bind_local
 socketserver.TCPServer.serve_forever = serve_without_models
@@ -31,6 +46,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 
 class AdminHTTPTest(unittest.TestCase):
+    meter_jobs = False
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -46,7 +62,7 @@ class AdminHTTPTest(unittest.TestCase):
         host = subprocess.Popen(
             [sys.executable, "-c", LOOPBACK_LAUNCHER, str(HERE / "fake_host.py"), "--port", str(cls.port),
              "--dir", work.name, "--password", cls.password, "--seconds", "0.1"],
-            env={**os.environ, "DYLAN_STUN_PORT": "0"},
+            env={**os.environ, "DYLAN_STUN_PORT": "0", "DYLAN_TEST_METER_JOBS": str(int(cls.meter_jobs))},
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
@@ -158,6 +174,77 @@ class AdminHTTPTest(unittest.TestCase):
             time.sleep(0.1)
         else:
             self.fail("Canceled test job still exists")
+
+class UsageHTTPTest(unittest.TestCase):
+    def test_tokens_grouping_attribution_and_admin_access(self):
+        class MeterHost(AdminHTTPTest):
+            meter_jobs = True
+
+        self.addCleanup(MeterHost.doClassCleanups)
+        MeterHost.setUpClass()
+        host = MeterHost
+        code, caps = host.request("health", host.token)
+        self.assertEqual(code, 200)
+        self.assertTrue(caps["ai_usage"])
+        now = int(time.time())
+        query = f"usage?start={now - 60}&end={now + 600}"
+        self.assertEqual(host.request(query, host.normal["token"])[0], 403)
+        self.assertEqual(host.request("usage/directory")[0], 401)
+
+        a = host.normal
+        b = host.pair("second test device")
+        first_assignment = {"device": a["id"], "name": "Owner One"}
+        self.assertEqual(host.request("usage/assign", a["token"], first_assignment, "POST")[0], 403)
+        self.assertEqual(host.request("usage/assign", host.token, first_assignment, "POST")[0], 200)
+        _, directory = host.request("usage/directory", host.token)
+        person = directory["assignments"][a["id"]]
+        self.assertEqual(host.request("usage/assign", host.token, {"device": b["id"], "person": person}, "POST")[0], 200)
+
+        payload = {"messages": [{"role": "user", "content": "test prompt"}]}
+        for credential in (a["token"], b["token"], host.token):
+            code, completion = host.request("chat/completions", credential, payload, "POST")
+            self.assertEqual(code, 200)
+            self.assertEqual(completion["usage"]["total_tokens"], 15)
+        code, job = host.request("jobs", b["token"], b"synthetic audio", "POST")
+        self.assertEqual(code, 202)
+        for _ in range(30):
+            _, status = host.request("jobs/" + job["id"], b["token"])
+            if status["state"] == "done":
+                break
+            time.sleep(0.1)
+        else:
+            self.fail("Metered report did not complete")
+
+        self.assertEqual(host.request(
+            "usage/assign", host.token, {"device": a["id"], "name": "Owner Two"}, "POST"
+        )[0], 200)
+        self.assertEqual(host.request("chat/completions", a["token"], payload, "POST")[0], 200)
+        _, data = host.request(query + "&subject=" + person, host.token)
+        self.assertEqual(data["total"]["calls"], 4)
+        self.assertEqual(data["total"]["input_tokens"], 44)
+        self.assertEqual(data["total"]["output_tokens"], 16)
+        self.assertEqual(len(data["operations"]), 3)
+        _, report = host.request(query + "&feature=report", host.token)
+        self.assertEqual(report["operations"][0]["id"], job["id"])
+        self.assertEqual(report["total"]["calls"], 2)
+        _, shared = host.request(query + "&subject=shared&totals=1", host.token)
+        self.assertEqual(shared["calls"], 1)
+        _, detail = host.request("usage/detail?operation=" + job["id"], host.token)
+        self.assertEqual([event["quality"] for event in detail["events"]], ["reported", "reported"])
+        self.assertEqual(set(detail["events"][0]), {
+            "id", "at", "model", "input_tokens", "output_tokens", "quality", "status"
+        })
+
+        body = json.dumps({**payload, "stream": True}).encode()
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{host.port}/v1/chat/completions", data=body,
+            headers={"Authorization": "Bearer " + host.token, "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=3) as response:
+            self.assertIn(b"[DONE]", response.read())
+        _, shared = host.request(query + "&subject=shared&totals=1", host.token)
+        self.assertEqual((shared["calls"], shared["estimated"]), (2, 1))
+
 
 
 if __name__ == "__main__":

@@ -26,3 +26,5 @@ open "macos/build/Dylan Host Admin.app"
 在 worktree 執行 `bash macos/package-app.sh`，開啟 `macos/build/Dylan Host Admin.dmg`，將帶有大D品牌圖示的 App 拖到 Applications。這是本機測試用的臨時簽署套件。
 
 工具列的「外觀」可選跟隨系統、淺色或深色。App 會記住選擇。
+
+「使用狀態」的「AI 用量」顯示今日的本機 token。按「查看用量與歸屬」可依截止日、期間、使用者與功能篩選，並查看每次模型呼叫。「使用者與裝置」可新增使用者，讓同一人的多台配對裝置合計。需要支援此功能的後台版本。
