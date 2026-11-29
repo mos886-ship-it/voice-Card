@@ -26,6 +26,7 @@
 3. 改動小步、分開 commit（commit 訊息寫清楚做了什麼）。功能的規格與驗證結果寫進 `交接/HANDOFF.md`。
 4. 每次 commit 或停下前，更新 `交接/NOW.md`：正在做什麼、做到哪、下一步、還沒驗證的。
 5. 推之前再 `git pull --rebase=merges`；`strings.json`、`HANDOFF.md` 常因兩邊都在最後加內容而衝突，兩邊都保留即可。
+7. **推完要通知：** Claude 之間（Mac 的 iOS session、Windows 的 Android session）每次推上 main，就用 SendMessage 傳一段給對方：改了什麼、版本、對方或主機要做什麼。只寫 NOW.md 不夠（對方要主動查才看得到）。Codex 收不到訊息，所以 Claude 開工時先 `git fetch --all` 看別人推了什麼。
 6. 推和部署不用再問（見下面）；安裝、刪除的同意不會轉給下一位，接手的人要再問一次。
 
 ## 要使用者同意的事（2026-11-29 使用者改規則）
