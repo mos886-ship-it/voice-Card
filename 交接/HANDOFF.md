@@ -934,3 +934,15 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 舊資料搬家：清單改存 UserDefaults `talk_groups_v2`（TalkCore 格式），聊天室的鍵從 `id@base` 改成 TalkCore 的 `base|id`，聊天記錄檔、已讀序號跟著搬（只做一次）。
 - 下一步（之後）：把 HTTP（Ktor）和狀態（群組清單、訊息、未讀的 Flow）也搬進 talkcore，兩邊就只剩畫面。
 
+## talkcore 第二步：聊天的狀態與網路也共用（ChatStore；2026-11-29，Claude Android）
+- 使用者說「繼續」（程式碼不要重複寫）。`talkcore/ChatStore.kt`：群組與一對一聊天的全部邏輯（Android、iOS 共用）：
+  - `ChatState`（groups、msgs、latest、read、invites；unread／totalUnread／lastMsg／dmWith／group）＝ `ChatStore.state`（StateFlow）。Swift 用 `watch { state in … }`（背景執行緒，畫面自己切主執行緒；回傳 Job，cancel 停止）。
+  - load（已讀記號）、refresh（清單）、onPresence(base, 回應 JSON 字串)（邀請、最新序號、新聊天室就 refresh）、open(g)／close()（長輪詢 wait=25、打開＝已讀、舊訊息補翻譯／補語言）、sync()（沒打開的 wait=0 拉下來、不算已讀）、loadAllLocal()。
+  - sendText（帶 LangRules.sendLang 的 lang）、sendSticker(emoji)、sendLocation、create、answer（回傳加入的群組）、openDm(base, friendId)、add、remove、rename、leave（刪手機記錄）、startCall（回傳 JSON 字串）。錯誤是 `ChatError`（訊息已是介面文字：沒有通話身分／主機還沒有群組功能／主機的 error／連線失敗（code））。
+  - 別人的字：平台 detect → 沒有就 scriptGuess → 再沒有用訊息的 lang；先記 src，跟我的語言不同就平台 translate；我的字只記 src。
+- 平台介面 `ChatPlatform`（用回呼，Swift 好實作）：bases、token、myId、myName、mySpeak、codeOf(lang)、http(method, url, body JSON 字串?, token, readMs, done(code, 回應字串)；連不上 done(-1, 說明))、readMsgs／writeMsgs／deleteMsgs(key)、readMarks／saveReadMark、detect(text, done)（結果先過 LangRules.cleanDetected）、translate(text, src, done)、log。
+- 測試：`ChatStoreTest`（假平台＋假主機：清單、上線回報未讀、同步翻譯不算已讀、打開算已讀、存檔、送出帶語言、邀請接受、退出刪檔、主機錯誤訊息）。talkcore 共 15 項。
+- Android：`TalkGroups.kt` 變成薄薄一層：`AndroidChat`（ChatPlatform：TalkStore 身分、RemoteTalk.http、files/talk_groups、talk_groups 偏好的 read:、ML Kit 偵測與翻譯＋TranslateFixes＋繁體）＋ 畫面用的 StateFlow（groups、msgs、latest、read、invites）＋ `chat`（正在看哪個聊天室，畫面的事）。原本的函式名稱都保留，畫面不用改。
+- 模擬器＋假主機驗過：邀請卡 → 加入 → 聊天室、送出（主機收到 lang=en）、聊天清單（同步、翻好的預覽、未讀數）。（模擬器重開後要 `adb reverse tcp:8766 tcp:8766`，App 的主機位址是 127.0.0.1:8766。）
+- **iOS 要做**：實作 `ChatPlatform`（URLSession、檔案、UserDefaults 已讀、NaturalLanguage＋Apple 翻譯），把 TalkGroups.swift 的狀態與網路換成 `ChatStore`（用 watch 更新 @Published），刪掉 Swift 的重複。
+
