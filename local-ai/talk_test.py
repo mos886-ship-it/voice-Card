@@ -443,6 +443,16 @@ class ContactsTest(unittest.TestCase):
         msgs = self.r.group_poll(at, g["id"], 0, 0)["msgs"]
         self.assertEqual([m.get("who") for m in msgs if m["kind"] == "remove"], [c, b])
 
+    def test_group_text_carries_its_language(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        d = self.r.open_dm(at, b)
+        self.r.group_post(at, d["id"], {"kind": "text", "text": "hola", "lang": "es"})
+        self.r.group_post(at, d["id"], {"kind": "text", "text": "hi", "lang": "bad lang!"})
+        self.r.group_post(at, d["id"], {"kind": "text", "text": "嗨"})
+        msgs = self.r.group_poll(bt, d["id"], 0, 0)["msgs"]
+        mine = self.r.contacts[a].get("lang", "")
+        self.assertEqual([m["lang"] for m in msgs[-3:]], ["es", mine, mine])   # 不合格式、沒給 → 設定的說話語言
+
     def test_dm_is_fixed_per_pair(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         d1 = self.r.open_dm(at, b)

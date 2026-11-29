@@ -47,6 +47,7 @@
 - 原聲片段一段最多 400 KB、每間房最多 30 MB（超過丟最舊的）；只在記憶體。
 - 房間 3 小時沒人說話自動關閉；開房的人離開 = 關房。對話內容只在記憶體，不寫硬碟、不寫紀錄檔。
 """
+import re
 import hashlib
 import json
 import os
@@ -109,6 +110,9 @@ class TalkError(Exception):
     def __init__(self, code, msg):
         super().__init__(msg)
         self.code = code
+
+
+LANG_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
 
 
 class Rooms:
@@ -968,7 +972,10 @@ class Rooms:
                 text = str(body.get("text") or "").strip()
                 if not text:
                     raise TalkError(400, "訊息是空的")
-                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT])
+                # 這則的語言（傳送端偵測打的字）：只收像 en、zh-TW、nan-TW 的代碼；沒給就用對方設定的說話語言
+                lang = str(body.get("lang") or "").strip()
+                lang = lang if LANG_RE.fullmatch(lang) else None
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang)
             elif kind == "sticker":
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:

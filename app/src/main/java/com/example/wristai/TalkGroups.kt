@@ -55,6 +55,8 @@ object TalkGroups {
         val room: String? = null, val code: String? = null, val who: String? = null, val whoName: String? = null,
         /** 翻成我的語言（別人的文字）。 */
         val translated: String? = null,
+        /** 翻譯時偵測到的原文語言（ML Kit 代碼）；顯示「EN → ZH」用。 */
+        val src: String? = null,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -124,7 +126,7 @@ object TalkGroups {
 
     private fun msgJson(m: Msg) = JSONObject().put("seq", m.seq).put("from", m.from).put("name", m.name).put("lang", m.lang).put("kind", m.kind)
         .put("at", m.at / 1000.0).put("text", m.text).put("sticker", m.sticker).put("lat", m.lat).put("lon", m.lon).put("acc", m.acc)
-        .put("place", m.place).put("room", m.room).put("code", m.code).put("who", m.who).put("who_name", m.whoName).put("tr", m.translated)
+        .put("place", m.place).put("room", m.room).put("code", m.code).put("who", m.who).put("who_name", m.whoName).put("tr", m.translated).put("src", m.src)
 
     // ---------- 清單、未讀 ----------
     fun load(c: Context) {
@@ -171,7 +173,7 @@ object TalkGroups {
     // ---------- 打開一個群組 ----------
     private fun loadLocal(c: Context, k: String): List<Msg> = runCatching {
         val a = JSONArray(file(c, k).readText())
-        (0 until a.length()).map { a.getJSONObject(it) }.map { parseMsg(it).copy(translated = it.optString("tr").ifBlank { null }) }
+        (0 until a.length()).map { a.getJSONObject(it) }.map { parseMsg(it).copy(translated = it.optString("tr").ifBlank { null }, src = it.optString("src").ifBlank { null }) }
     }.getOrDefault(emptyList())
 
     private fun saveLocal(c: Context, k: String, list: List<Msg>) = runCatching {
@@ -186,8 +188,9 @@ object TalkGroups {
         if (_msgs.value[k] == null) _msgs.value = _msgs.value + (k to loadLocal(ctx, k))
         // 以前沒翻好的（例如當時還沒下載翻譯模型）：打開時重新翻
         val me = myId(ctx, g.base)
-        _msgs.value[k].orEmpty().takeLast(200).filter { it.kind == "text" && it.text != null && it.translated == null && it.from != me }
-            .forEach { translate(ctx, k, it) }
+        // 還沒標語言的（這版以前的訊息）：偵測一次，標籤才不會顯示成對方設定的語言
+        _msgs.value[k].orEmpty().takeLast(200).filter { it.kind == "text" && it.text != null && (it.src == null || (it.translated == null && it.from != me)) }
+            .forEach { if (it.from == me) tagOnly(ctx, k, it) else translate(ctx, k, it) }
         pollJob = scope.launch {
             var fails = 0
             while (isActive && openKey == k) {
@@ -212,7 +215,7 @@ object TalkGroups {
                 markRead(ctx, k, merged.last().seq)
                 saveLocal(ctx, k, merged)
                 // 別人的字翻成我的語言
-                for (m in got) if (m.kind == "text" && m.text != null && m.from != myId(ctx, g.base)) translate(ctx, k, m)
+                for (m in got) if (m.kind == "text" && m.text != null) { if (m.from != myId(ctx, g.base)) translate(ctx, k, m) else tagOnly(ctx, k, m) }
             }
         }
     }
@@ -224,18 +227,61 @@ object TalkGroups {
     private fun myLang(c: Context) = TranslateLangs.mlkitOf(Settings.translateSource(c)) ?: "zh"
 
     /** 打的字是什麼語言：先用 ML Kit 偵測（設中文、打英文也會翻），偵測不出來才用對方設定的說話語言。 */
-    private suspend fun detect(text: String, fallback: String): String? {
+    private suspend fun detect(text: String, fallback: String): String? = detectCode(text) ?: TranslateLangs.mlkitOf(fallback)
+
+    /** ML Kit 偵測一段字的語言（翻譯支援的代碼，例如 en、zh、ja）；偵測不出來是 null。 */
+    suspend fun detectCode(text: String): String? {
         val tag = runCatching {
             val id = LanguageIdentification.getClient()
             try { id.identifyLanguage(text).await() } finally { id.close() }
         }.getOrNull()
-        val code = tag?.takeIf { it != "und" }?.substringBefore('-')?.let { TranslateLanguage.fromLanguageTag(it) }
-        return code ?: TranslateLangs.mlkitOf(fallback)
+        // 「ar-Latn」這種是羅馬拼音的猜測（短句常猜錯，例如 Hello Ana → ar-Latn）：不算
+        return tag?.takeIf { it != "und" && !it.endsWith("-Latn") }?.substringBefore('-')?.let { TranslateLanguage.fromLanguageTag(it) }
+            ?: scriptGuess(text)
+    }
+
+    /** 偵測不出來（太短）時看文字：韓文字母 → ko、假名 → ja、漢字 → zh；只有拉丁字母的不猜（null）。 */
+    internal fun scriptGuess(text: String): String? {
+        var han = false
+        for (ch in text) {
+            val b = Character.UnicodeBlock.of(ch)
+            when {
+                b == Character.UnicodeBlock.HANGUL_SYLLABLES || b == Character.UnicodeBlock.HANGUL_JAMO -> return "ko"
+                b == Character.UnicodeBlock.HIRAGANA || b == Character.UnicodeBlock.KATAKANA -> return "ja"
+                b == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS -> han = true
+            }
+        }
+        return if (han) "zh" else null
+    }
+
+    /** 這段字只有拉丁字母（加數字、標點、空白）。 */
+    internal fun latinOnly(text: String) = text.any { it.isLetter() } && text.all { !it.isLetter() || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN }
+
+    /**
+     * 送出去的這則是什麼語言（放進訊息的 lang，讓對方看到「EN」之類的簡碼、選翻譯的來源語言）：
+     * 偵測到的跟我設定的說話語言一樣就用完整的設定（zh-TW），不一樣就用偵測到的；偵測不出來用設定。
+     */
+    suspend fun sendLang(c: Context, text: String): String {
+        val mine = Settings.translateSource(c)
+        val mineCode = TranslateLangs.mlkitOf(mine)
+        // 偵測不出來的拉丁字母短句（Hi Ana）：我說的語言不是拉丁字母（中、日、韓…）就當英文，不要標成 ZH
+        val code = detectCode(text) ?: return if (latinOnly(text) && mineCode in setOf("zh", "ja", "ko", "th", "ar", "ru", "hi", "he", "el", "uk")) "en" else mine
+        return if (code == mineCode) mine else code
+    }
+
+    /** 自己的訊息只記下偵測到的語言（標籤用），不翻。 */
+    private fun tagOnly(c: Context, k: String, m: Msg) = scope.launch {
+        val src = detectCode(m.text ?: return@launch) ?: return@launch
+        var list: List<Msg> = emptyList()
+        _msgs.update { all -> list = (all[k] ?: return@update all).map { if (it.seq == m.seq) it.copy(src = src) else it }; all + (k to list) }
+        if (list.isNotEmpty()) saveLocal(c, k, list)
     }
 
     private fun translate(c: Context, k: String, m: Msg) = scope.launch {
         val src = detect(m.text ?: return@launch, m.lang) ?: return@launch
         val dst = myLang(c)
+        // 先記下偵測到的語言（標籤馬上對；翻譯模型第一次下載要等一下）
+        if (m.src != src) _msgs.update { all -> all + (k to (all[k] ?: return@update all).map { if (it.seq == m.seq) it.copy(src = src) else it }) }
         if (src == dst) return@launch
         val tr = runCatching {
             val t = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(dst).build())
@@ -249,14 +295,18 @@ object TalkGroups {
         // 原子更新：好幾則同時翻好時不會互相蓋掉（以前會有一則一直沒譯文）
         var list: List<Msg> = emptyList()
         _msgs.update { all ->
-            list = (all[k] ?: return@update all).map { if (it.seq == m.seq) it.copy(translated = tr) else it }
+            list = (all[k] ?: return@update all).map { if (it.seq == m.seq) it.copy(translated = tr, src = src) else it }
             all + (k to list)
         }
         if (list.isNotEmpty()) saveLocal(c, k, list)
     }
 
     // ---------- 送、管理 ----------
-    suspend fun send(c: Context, g: Group, body: JSONObject) = withContext(Dispatchers.IO) { call(c, g.base, "POST", "/v1/talk/groups/${g.id}/msg", body) }
+    suspend fun send(c: Context, g: Group, body: JSONObject) = withContext(Dispatchers.IO) {
+        // 文字訊息帶上打的字的語言（主機舊版會忽略、改用設定的說話語言）
+        if (body.optString("kind") == "text" && !body.has("lang")) body.put("lang", sendLang(c, body.optString("text")))
+        call(c, g.base, "POST", "/v1/talk/groups/${g.id}/msg", body)
+    }
 
     suspend fun create(c: Context, base: String, name: String, members: List<String>): Group = withContext(Dispatchers.IO) {
         val g = parseGroup(base, call(c, base, "POST", "/v1/talk/groups", JSONObject().put("name", name).put("members", JSONArray(members))))

@@ -485,6 +485,15 @@ private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, m
                 if (m.translated != null) Text(m.text.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
         }
-        Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, modifier = Modifier.padding(horizontal = 6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
+            // 語言簡碼：原文語言（翻過的再加「→ 我的語言」），多人各說各的時知道誰打的是哪種
+            if (m.kind == "text") {
+                val from = com.example.wristai.TranslateLangs.code(m.src ?: m.lang)
+                val to = if (m.translated != null) com.example.wristai.TranslateLangs.code(
+                    com.example.wristai.TranslateLangs.mlkitOf(com.example.wristai.Settings.translateSource(context))) else null
+                from?.let { LangTag(if (to != null && to != it) "$it → $to" else it); Spacer(Modifier.width(6.dp)) }
+            }
+            Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+        }
     }
 }

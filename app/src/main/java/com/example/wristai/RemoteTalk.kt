@@ -567,10 +567,13 @@ object RemoteTalk {
         val text = raw.trim()
         if (text.isEmpty() || !_state.value.connected) return
         val id = System.currentTimeMillis()
-        val lang = mySource(c)
-        showMine(id, text, lang, null, true)
-        post(id, text, lang, true, null)
-        record(c, TalkStore.TalkLine(true, myName(c), text, lang, null, null, System.currentTimeMillis()))
+        scope.launch {
+            // 打的字是什麼語言就標什麼（對方看到簡碼、照這個翻）；貼圖用設定的語言
+            val lang = if (isSticker(text)) mySource(c) else TalkGroups.sendLang(c, text)
+            showMine(id, text, lang, null, true)
+            post(id, text, lang, true, null)
+            record(c, TalkStore.TalkLine(true, myName(c), text, lang, null, null, System.currentTimeMillis()))
+        }
     }
 
     /** 只有 emoji（貼圖）的一句：畫面放大顯示。 */

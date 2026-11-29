@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Android＋主機（Claude Android session）：訊息帶語言簡碼（聊天、通話泡泡顯示「EN → ZH」；傳送端偵測打的字的語言放進 lang）。**主機要在 Mac 重新部署才會存傳送端的 lang（舊主機相容）；iOS 要照 HANDOFF 最後一節做。** 模擬器驗過、已推；還沒裝 Fold5。
 - Android（Claude Android session）：車機（Android Auto）「對話」分頁：好友撥打、來電接聽／拒接、掛斷、麥克風；通話中的麥克風前景服務（`TalkCallService`）；群組翻譯同時翻好互相蓋掉的修正。模擬器驗過、已推；還沒裝 Fold5、沒在真的車上試。
 - iOS（Claude，Mac，2026-11-29）：翻譯 → 設定的語言下載照 Android：最上面「已下載可用的語言」（每個語言一列、我說的語言標籤、✓ 離線翻譯／翻譯模型、✓ 離線辨識），下面「離線翻譯模型」（目前使用＋已下載，每列「已下載」或「下載」→ 系統 prepareTranslation 下載視窗；「下載其他語言…」；刪除要到 iPhone 設定；iOS 沒有「只用 Wi-Fi」開關）。模擬器看過版面與下載流程（模擬器不支援翻譯，會顯示失敗）；真機下載還沒驗。
 - iOS（Claude，Mac，2026-11-29）：修「對話中的翻譯要等到下一則訊息才出現」：`@Published` 在值寫入前就通知，`onReceive` 裡馬上 `takeTranslations()` 拿到舊的（空的）佇列 → 改成 `DispatchQueue.main.async` 再拿（群組／一對一聊天、通話中都修）。模擬器沒有 Apple 翻譯，要真機驗。

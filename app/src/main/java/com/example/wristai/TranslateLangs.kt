@@ -67,6 +67,9 @@ object TranslateLangs {
     val targets: List<String> by lazy { TranslateLanguage.getAllLanguages().sorted() }
 
     /** 辨识语言代码 → ML Kit 代码（粤语、普通话都当中文翻；希伯来、印尼旧代码；菲律宾语）。 */
+    /** 顯示用的語言簡碼：zh-TW → ZH、en-US → EN、nan-TW → NAN（訊息上的小標籤，讓多方知道是哪種語言）。 */
+    fun code(tag: String?): String? = tag?.trim()?.substringBefore('-')?.substringBefore('_')?.takeIf { it.length in 2..3 }?.uppercase()
+
     fun mlkitOf(tag: String): String? {
         val lang = Locale.forLanguageTag(tag.replace('_', '-')).language.lowercase()
         val m = when (lang) {
