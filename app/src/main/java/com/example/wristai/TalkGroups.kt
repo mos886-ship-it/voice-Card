@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -199,8 +200,14 @@ object TalkGroups {
                 val a = j.optJSONArray("msgs") ?: JSONArray()
                 val got = (0 until a.length()).map { parseMsg(a.getJSONObject(it)) }
                 if (got.isEmpty()) continue
-                val merged = ((_msgs.value[k] ?: emptyList()) + got).associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(KEEP)
-                _msgs.value = _msgs.value + (k to merged)
+                // 原子更新：翻譯同時寫回時不會互相蓋掉（舊的那則已經翻好就保留譯文）
+                var merged: List<Msg> = emptyList()
+                _msgs.update { all ->
+                    val old = all[k].orEmpty().associateBy { it.seq }
+                    merged = (old.values + got.map { m -> old[m.seq]?.translated?.let { m.copy(translated = it) } ?: m })
+                        .associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(KEEP)
+                    all + (k to merged)
+                }
                 _latest.value = _latest.value + (k to maxOf(merged.last().seq, _latest.value[k] ?: 0))
                 markRead(ctx, k, merged.last().seq)
                 saveLocal(ctx, k, merged)
@@ -239,9 +246,13 @@ object TalkGroups {
             } finally { t.close() }
         }.getOrNull() ?: return@launch
         if (tr.trim() == m.text!!.trim()) return@launch
-        val list = (_msgs.value[k] ?: return@launch).map { if (it.seq == m.seq) it.copy(translated = tr) else it }
-        _msgs.value = _msgs.value + (k to list)
-        saveLocal(c, k, list)
+        // 原子更新：好幾則同時翻好時不會互相蓋掉（以前會有一則一直沒譯文）
+        var list: List<Msg> = emptyList()
+        _msgs.update { all ->
+            list = (all[k] ?: return@update all).map { if (it.seq == m.seq) it.copy(translated = tr) else it }
+            all + (k to list)
+        }
+        if (list.isNotEmpty()) saveLocal(c, k, list)
     }
 
     // ---------- 送、管理 ----------

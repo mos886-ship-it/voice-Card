@@ -155,6 +155,21 @@
             </intent-filter>
         </service>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 遠距對話通話中（麥克風前景服務：App 在背景、在車機上講也能收音） -->
+        <service
+            android:name=".TalkCallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <!-- 車機撥打／接聽遠距對話的透明跳板（在前面一下子開麥克風） -->
+        <activity
+            android:name=".TalkCarActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.WristAI_Project.Transparent" />
         <!-- 懸浮即時翻譯（浮在其他 App 上的字幕框；麥克風前景服務） -->
         <service
             android:name=".FloatingCaptionService"

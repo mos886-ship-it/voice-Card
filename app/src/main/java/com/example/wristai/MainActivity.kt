@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity() {
                 object : android.support.v4.media.MediaBrowserCompat.ConnectionCallback() {
                     override fun onConnected() {
                         val b = browser ?: return
-                        for (parent in listOf(b.root, "today", "reports")) b.subscribe(parent, object : android.support.v4.media.MediaBrowserCompat.SubscriptionCallback() {
+                        for (parent in listOf(b.root, "today", "talk", "reports")) b.subscribe(parent, object : android.support.v4.media.MediaBrowserCompat.SubscriptionCallback() {
                             override fun onChildrenLoaded(p: String, items: MutableList<android.support.v4.media.MediaBrowserCompat.MediaItem>) {
                                 android.util.Log.i("CarTest", "$p -> " + items.joinToString(" | ") { "${it.mediaId}: ${it.description.title} / ${it.description.subtitle}" })
                             }
@@ -145,7 +145,16 @@ class MainActivity : ComponentActivity() {
                         // 「delay:xxx」：5 秒后才播（先按 Home，测 App 在背景时车机按钮能不能用）
                         val delay = if (play.startsWith("delay:")) 5000L else 0L
                         val id = play.removePrefix("delay:")
-                        if (id.isNotBlank()) android.os.Handler(mainLooper).postDelayed({ ctl.transportControls.playFromMediaId(id, null) }, delay)
+                        // 「play」「pause」＝播放器的播放／暫停；「action:xxx」＝自訂按鈕（掛斷、麥克風、錄音）
+                        if (id.isNotBlank()) android.os.Handler(mainLooper).postDelayed({
+                            val t = ctl.transportControls
+                            when {
+                                id == "play" -> t.play()
+                                id == "pause" -> t.pause()
+                                id.startsWith("action:") -> t.sendCustomAction(id.removePrefix("action:"), null)
+                                else -> t.playFromMediaId(id, null)
+                            }
+                        }, delay)
                         android.os.Handler(mainLooper).postDelayed({
                             android.util.Log.i("CarTest", "state=${ctl.playbackState?.state} title=${ctl.metadata?.description?.title} err=${ctl.playbackState?.errorMessage}")
                         }, 2500 + delay)

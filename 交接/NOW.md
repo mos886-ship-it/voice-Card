@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Android（Claude Android session）：車機（Android Auto）「對話」分頁：好友撥打、來電接聽／拒接、掛斷、麥克風；通話中的麥克風前景服務（`TalkCallService`）；群組翻譯同時翻好互相蓋掉的修正。模擬器驗過、已推；還沒裝 Fold5、沒在真的車上試。
 - iOS（Claude，Mac，2026-11-29）：修「對話中的翻譯要等到下一則訊息才出現」：`@Published` 在值寫入前就通知，`onReceive` 裡馬上 `takeTranslations()` 拿到舊的（空的）佇列 → 改成 `DispatchQueue.main.async` 再拿（群組／一對一聊天、通話中都修）。模擬器沒有 Apple 翻譯，要真機驗。
 - iOS（Claude，Mac，2026-11-29）：群組成員名單（點聊天室副標題或 ⋯ →「成員」）、建立者移出／收回邀請、remove 系統訊息、被移出時群組、聊天室和表單自動關掉、分享 ID 新文字。模擬器＋假主機驗過非建立者名單、被移出流程；**建立者按「移出／收回邀請」的畫面還沒在模擬器實際點過**（API 與 Android 一樣，主機測試通過）。主機已部署 bak21（含 remove、Codex 的 stats／activity）。1.1.217 已裝 iPad、iPhone 13 Pro Max（使用者同意，2026-11-29）；Angelina 還是 1.1.183。
 - Android＋主機（Claude Android session）：群組成員名單、建立者移出成員／收回邀請（`/v1/talk/groups/<gid>/remove`，talk_test 22 項）。**主機要在 Mac 上重新部署才有 remove；iOS 要照 HANDOFF 最後一節做。** Android 模擬器驗過、已推；1.1.207 已裝 Fold5（使用者同意），已傳訊息請 iOS session 部署主機、做 iOS 成員名單。

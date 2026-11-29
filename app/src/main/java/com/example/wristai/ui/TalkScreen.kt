@@ -177,7 +177,11 @@ fun TalkScreen(onBack: () -> Unit, asTab: Boolean = false) {
     val groups by TalkGroups.groups.collectAsState()
     val chatGroup = groups.firstOrNull { TalkGroups.key(it) == chatKey }
     when {
-        s.connected && !minimized -> CallScreen(onMinimize = { minimized = true })
+        s.connected && !minimized -> {
+            // 通話中開麥克風前景服務：App 退到後面、螢幕關了也能繼續講
+            LaunchedEffect(s.room) { com.example.wristai.TalkCallService.start(context) }
+            CallScreen(onMinimize = { minimized = true })
+        }
         ringing != null && !s.busy && !s.connected -> IncomingCall(ringing)
         // 聊天室（群組或一對一）：整頁
         chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) { TalkGroups.chat.value = null }

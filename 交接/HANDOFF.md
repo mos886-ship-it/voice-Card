@@ -832,3 +832,18 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 遠距對話統計：`/v1/health` 宣告 `talk_stats` 能力，`GET /v1/talk/stats` 僅限管理者，回傳 90 秒內活躍、去重好友關係、群組與保留期訊息、群組檔案大小及 STUN 狀態。統計群組及訊息排除一對一，訊息計數包含文字／貼圖／位置。舊主機仍可顯示其餘資料。
 - macOS 自用安裝包：`bash macos/package-app.sh` 產生 DMG，內含附大D圖示的 App 與 Applications 捷徑。驗證：Swift 測試 8 項、jobs 10 項、talk 22 項、管理 HTTP 2 項、Swift 用戶端對假主機測試、最小視窗排版、DMG 掛載與簽署。正式主機尚未部署統計端點。
 - 遠距對話連線管理：管理者的唯讀 `GET /v1/talk/activity` 回通話參與者、最近 40 秒內有輪詢的文字聊天室，以及 90 秒內活躍的上線者與時間。文字聊天室狀態來自既有手機 API 的輪詢，沒有收集鍵盤輸入或訊息內容。管理者確認後可用 `POST /v1/talk/activity/end {room}` 結束通話，手機收到既有 `ended=true`，群組成員和已存訊息保留。macOS 頁面維持免捲動，連線明細使用彈出視窗。已驗證 talk 24 項、管理 HTTP 3 項、Swift 測試 8 項及假主機的 Swift 用戶端與版面。
+
+## 車機（Android Auto）上的遠距對話通話（2026-11-29，Claude Android）
+- 使用者問「車機上能用通話功能嗎」→ 做了。只有 Android（iOS 的 CarPlay 不在這次範圍）。
+- `CarMediaService` 多一個分頁「對話」（今天｜對話｜報告）：
+  - 通話中：「掛斷」、「開／關麥克風」。
+  - 來電：「接聽：○○」（群組通話副標題是「群組：名稱」）。
+  - 未接來電（一對一、對方是好友）：「未接：○○」，點了回撥。
+  - 好友（上線中在前，最多 20 位；還沒接受的不列）：點了撥打。
+- 播放器：來電時響鈴（`TalkRing`）＋標題「來電：○○」，按播放＝接聽、按暫停＝拒接（dismiss）。通話中標題「通話中：○○」，自訂按鈕「掛斷」「開／關麥克風」，按暫停＝掛斷。掛斷後標題回到「大D」。
+- 車機服務一開就 `RemoteTalk.startPresence`（App 沒開也收得到來電）。
+- Android 不讓 App 在背景開麥克風 → `TalkCarActivity`（透明跳板，跟 `RemoteRecordActivity` 同一招；鎖屏也能開）：撥打／接聽 → 等接上 → 開 `TalkCallService` → 自動開麥克風（開車不用按）→ 關掉。需要「顯示在其他應用程式上層」，沒有就發全螢幕通知，在手機點一下。
+- 新的 `TalkCallService`：遠距對話通話中的麥克風前景服務（通知「遠距對話通話中」＋「掛斷」）。通話畫面出現時也會開，所以在手機上通話時退到背景、關螢幕，麥克風也不會被系統靜音。通話結束自己關。
+- 測試用（debug 版）：`am start -n com.example.wristai/.MainActivity --es debug_car_play <id>`，id 可以是 `play`、`pause`、`action:talk_mic`、`action:talk_hangup`、`talk_call:<聯絡人 id>@<主機>`，前面加 `delay:` 會等 5 秒（先按 Home 測背景）；logcat「CarTest」印出各分頁內容。
+- 模擬器＋假主機驗過（App 在背景）：對話分頁清單；Ana 來電 → 播放器「來電：Ana」→ 播放接聽 → 通話中、麥克風自動開（AudioRecord active、silenced:false）→ 關／開麥克風 → 暫停掛斷（主機收到 DELETE、前景服務關、麥克風釋放）；從車機撥給 Ana → 接上、麥克風開 → 掛斷鈕。**還沒驗**：真的車機（Android Auto 要開發者模式「未知來源」）、車上喇叭／麥克風的回音、手機鎖著時的跳板。
+- 另修（iOS 回報「翻譯晚一則才出現」時順便查的）：Android 群組聊天好幾則同時翻好時，`_msgs` 讀改寫會互相蓋掉，有一則一直沒譯文 → 改成 `MutableStateFlow.update` 原子更新（輪詢合併時也保留已經翻好的譯文）。驗過：三則同時到，三則都有譯文。

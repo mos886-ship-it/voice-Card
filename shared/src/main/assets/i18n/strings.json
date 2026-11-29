@@ -8330,5 +8330,81 @@
  "通話會立即中斷，已儲存的聊天紀錄會保留。": {
   "en": "The call will end immediately. Saved chat history will be kept.",
   "ko": "통화가 즉시 종료됩니다. 저장된 채팅 기록은 유지됩니다."
+ },
+ "通話中：{0}": {
+  "en": "In a call: {0}",
+  "ko": "통화 중: {0}"
+ },
+ "關麥克風": {
+  "en": "Mic off",
+  "ko": "마이크 끄기"
+ },
+ "開麥克風": {
+  "en": "Mic on",
+  "ko": "마이크 켜기"
+ },
+ "正在聽你說話": {
+  "en": "Listening to you",
+  "ko": "듣고 있어요"
+ },
+ "接聽：{0}": {
+  "en": "Answer: {0}",
+  "ko": "받기: {0}"
+ },
+ "未接：{0}": {
+  "en": "Missed: {0}",
+  "ko": "부재중: {0}"
+ },
+ "點了回撥": {
+  "en": "Tap to call back",
+  "ko": "눌러서 다시 걸기"
+ },
+ "上線中 · 點了撥打": {
+  "en": "Online · tap to call",
+  "ko": "온라인 · 눌러서 전화"
+ },
+ "在手機的「對話」加好友": {
+  "en": "Add friends in Talk on your phone",
+  "ko": "휴대폰의 '대화'에서 친구를 추가하세요"
+ },
+ "請在手機點通知接聽。到 設定 → 車用 允許「顯示在其他應用程式上層」，之後在車機上就能直接接聽。": {
+  "en": "Tap the notification on your phone to answer. Allow \"Display over other apps\" in Settings → Car to answer straight from the car next time.",
+  "ko": "휴대폰 알림을 눌러 받으세요. 설정 → 차량에서 '다른 앱 위에 표시'를 허용하면 다음부터 차에서 바로 받을 수 있어요."
+ },
+ "來電：{0}": {
+  "en": "Incoming call: {0}",
+  "ko": "전화 수신: {0}"
+ },
+ "按播放接聽，按暫停拒接": {
+  "en": "Press play to answer, pause to decline",
+  "ko": "재생을 누르면 받고, 일시정지를 누르면 거절해요"
+ },
+ "請在手機點通知開始通話。到 設定 → 車用 允許「顯示在其他應用程式上層」，之後在車機上就能直接撥打。": {
+  "en": "Tap the notification on your phone to start the call. Allow \"Display over other apps\" in Settings → Car to call straight from the car next time.",
+  "ko": "휴대폰 알림을 눌러 통화를 시작하세요. 설정 → 차량에서 '다른 앱 위에 표시'를 허용하면 다음부터 차에서 바로 걸 수 있어요."
+ },
+ "遠距對話通話中": {
+  "en": "Remote talk call in progress",
+  "ko": "원격 대화 통화 중"
+ },
+ "車機要撥給 {0}": {
+  "en": "Car wants to call {0}",
+  "ko": "차에서 {0}님에게 전화하려고 해요"
+ },
+ "車機要接聽 {0}": {
+  "en": "Car wants to answer {0}",
+  "ko": "차에서 {0}님의 전화를 받으려고 해요"
+ },
+ "車機要打開麥克風": {
+  "en": "Car wants to turn on the mic",
+  "ko": "차에서 마이크를 켜려고 해요"
+ },
+ "車機通話": {
+  "en": "Car calls",
+  "ko": "차량 통화"
+ },
+ "點一下開始（到 設定 → 車用 允許「顯示在其他應用程式上層」就不用點）": {
+  "en": "Tap to start (allow \"Display over other apps\" in Settings → Car to skip this)",
+  "ko": "눌러서 시작 (설정 → 차량에서 '다른 앱 위에 표시'를 허용하면 누르지 않아도 돼요)"
  }
 }
