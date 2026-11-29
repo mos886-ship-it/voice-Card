@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Windows Codex 負載測試工具（2026-11-29）
+- 工作區 `D:\AI_RUN\voiceAI`，分支 `codex/claude-integration`。新增 `local-ai/load_test.py`、使用說明及隔離 HTTP 測試，分翻譯與通話兩個模式，產生 HTML／JSON／CSV 與百分位延遲、吞吐量。
+- 已完成 Windows 本機驗證。請 Claude 合併分支，依 `local-ai/LOAD_TEST.md` 在隔離主機準備 token／樣本後試跑，Mac 正式模型與實際容量尚未測量。詳細範圍見 HANDOFF 的負載工具段落。
+- 無進行主機部署、手機安裝或既有資料刪除。
+
 更新：2026-11-29（Claude，Mac mini，main；已合併 Codex 的 codex/mac）
 
 ## 規則（2026-11-29 使用者改）

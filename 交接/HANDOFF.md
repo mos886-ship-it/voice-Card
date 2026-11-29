@@ -832,3 +832,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 遠距對話統計：`/v1/health` 宣告 `talk_stats` 能力，`GET /v1/talk/stats` 僅限管理者，回傳 90 秒內活躍、去重好友關係、群組與保留期訊息、群組檔案大小及 STUN 狀態。統計群組及訊息排除一對一，訊息計數包含文字／貼圖／位置。舊主機仍可顯示其餘資料。
 - macOS 自用安裝包：`bash macos/package-app.sh` 產生 DMG，內含附大D圖示的 App 與 Applications 捷徑。驗證：Swift 測試 8 項、jobs 10 項、talk 22 項、管理 HTTP 2 項、Swift 用戶端對假主機測試、最小視窗排版、DMG 掛載與簽署。正式主機尚未部署統計端點。
 - 遠距對話連線管理：管理者的唯讀 `GET /v1/talk/activity` 回通話參與者、最近 40 秒內有輪詢的文字聊天室，以及 90 秒內活躍的上線者與時間。文字聊天室狀態來自既有手機 API 的輪詢，沒有收集鍵盤輸入或訊息內容。管理者確認後可用 `POST /v1/talk/activity/end {room}` 結束通話，手機收到既有 `ended=true`，群組成員和已存訊息保留。macOS 頁面維持免捲動，連線明細使用彈出視窗。已驗證 talk 24 項、管理 HTTP 3 項、Swift 測試 8 項及假主機的 Swift 用戶端與版面。
+
+## 翻譯與通話負載工具（2026-11-29，Codex Windows）
+
+- `local-ai/load_test.py`，Python 3.9+ 標準函式庫，Windows／Mac CLI。`translation` 透過既有 chat completions SSE 測主機 LLM 翻譯，記錄第一段非空文字與完整回應延遲；`call` 測房間建立、2～6 人加入、輪流發訊與其他成員並行長輪詢，可選原聲上下載逐位元組比對，finally 離開自己的測試房間。
+- 支援並行級別、每位次數、階段持續時間、句間停頓、暖機、請求逾時與失敗比例停止升壓。固定並行閉迴路，每兩秒測 health，輸出離線 HTML（含 P95 圖）、JSON、CSV。失敗與中止結束碼 1。報告省略憑證、URL、房號、文字與音檔內容，保存模型 ID、樣本字數與 SHA256 供比對。
+- 首版範圍：尚未測手機端辨識／翻譯、翻譯品質、好友來電通知、群組邀請、P2P SDP/ICE 或音訊延遲／抖動／遺失，無 CPU/GPU 採樣或混合模式。測試開房會依既有 API 建立聯絡人，建議用隔離主機。
+- 使用說明 `local-ai/LOAD_TEST.md`。驗證使用真實 `talk.Rooms` 加隔離 localhost HTTP，覆蓋並行串流、群組投遞、原聲完整性、503 脫敏、串流中斷、時限、暖機失敗、使用者中止與百分位計算。正式主機負載與 Mac 執行尚未驗證；未修改或部署主機 API。
