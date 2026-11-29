@@ -24,3 +24,5 @@ open "macos/build/Dylan Host Admin.app"
 ## 安裝到 Mac
 
 在 worktree 執行 `bash macos/package-app.sh`，開啟 `macos/build/Dylan Host Admin.dmg`，將帶有大D品牌圖示的 App 拖到 Applications。這是本機測試用的臨時簽署套件。
+
+工具列的「外觀」可選跟隨系統、淺色或深色。App 會記住選擇。

@@ -8346,5 +8346,25 @@
  "報告與飲食分析": {
   "en": "Reports and nutrition analysis",
   "ko": "보고서 및 식단 분석"
+ },
+ "外觀": {
+  "en": "Appearance",
+  "ko": "모양"
+ },
+ "切換外觀": {
+  "en": "Change appearance",
+  "ko": "모양 변경"
+ },
+ "跟隨系統": {
+  "en": "Follow system",
+  "ko": "시스템 설정 따르기"
+ },
+ "淺色": {
+  "en": "Light",
+  "ko": "라이트"
+ },
+ "深色": {
+  "en": "Dark",
+  "ko": "다크"
  }
 }

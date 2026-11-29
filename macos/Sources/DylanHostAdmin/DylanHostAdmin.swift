@@ -10,8 +10,31 @@ struct DylanHostAdmin: App {
     }
 }
 
+private enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    var id: Self { self }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "跟隨系統"
+        case .light: "淺色"
+        case .dark: "深色"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
 private struct HostView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("dashboardAppearance") private var appearance: AppAppearance = .system
     @State private var manualConnection: HostConnection?
     @State private var snapshot: HostSnapshot?
     @State private var updated: Date?
@@ -104,12 +127,23 @@ private struct HostView: View {
                 .help("重新整理")
                 .keyboardShortcut("r")
                 .disabled(loading || serviceBusy || adminBusy)
+                Menu {
+                    Picker("外觀", selection: $appearance) {
+                        ForEach(AppAppearance.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                } label: {
+                    Label("外觀", systemImage: "circle.lefthalf.filled")
+                }
+                .help("切換外觀")
                 Button(action: configureConnection) {
                     Label("本機連線設定", systemImage: "slider.horizontal.3")
                 }
                 .help("本機連線設定")
             }
         }
+        .preferredColorScheme(appearance.colorScheme)
         .sheet(isPresented: $showingConnection) {
             connectionSheet
         }
