@@ -75,7 +75,7 @@ object TalkProtocol {
     fun msg(o: JsonObject) = TalkMsg(
         o.int("seq"), o.str("from"), o.str("name"), o.str("lang"), o.str("kind"), ((o.dbl("at") ?: 0.0) * 1000).toLong(),
         o.s("text"), o.s("sticker"), o.dbl("lat"), o.dbl("lon"), o.dbl("acc")?.toInt(), o.s("place"),
-        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr"), o.s("src"))
+        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"))   // iOS 1.1.265 以前存的是 translated
 
     /** 長輪詢回應裡的 msgs。 */
     fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
@@ -109,6 +109,30 @@ object TalkProtocol {
     /** 讀手機存的聊天記錄；壞掉的檔案 → 空清單。 */
     fun loadMsgs(text: String): List<TalkMsg> = runCatching {
         json.parseToJsonElement(text).jsonArray.map { msg(it.jsonObject) }
+    }.getOrDefault(emptyList())
+
+    /** 換上譯文（和偵測到的語言）；Swift 用不到 Kotlin 的 copy，用這個。 */
+    fun withTranslation(m: TalkMsg, translated: String?, src: String? = m.src): TalkMsg = m.copy(translated = translated, src = src)
+
+    // ---------- 手機存檔（聊天室清單） ----------
+    private fun memberJson(m: TalkMember): JsonObject = buildJsonObject {
+        put("id", m.id); put("name", m.name); put("lang", m.lang); put("uid", m.uid); put("av", m.av)
+    }
+
+    /** 存到手機的聊天室清單（JSON 陣列；每項多一個 base）。 */
+    fun saveGroups(list: List<TalkGroup>): String = buildJsonArray {
+        list.forEach { g ->
+            add(buildJsonObject {
+                put("base", g.base); put("id", g.id); put("name", g.name); put("owner", g.owner); put("seq", g.seq); put("dm", g.dm)
+                put("members", buildJsonArray { g.members.forEach { add(memberJson(it)) } })
+                put("invited", buildJsonArray { g.invited.forEach { add(memberJson(it)) } })
+            })
+        }
+    }.toString()
+
+    /** 讀手機存的聊天室清單（iOS 1.1.265 以前存的格式也讀得到：欄位一樣）；壞掉的 → 空清單。 */
+    fun loadGroups(text: String): List<TalkGroup> = runCatching {
+        json.parseToJsonElement(text).jsonArray.map { val o = it.jsonObject; group(o.str("base"), o) }
     }.getOrDefault(emptyList())
 
     /** 把新拿到的訊息併進原本的（照 seq；舊的已經翻好的譯文、偵測到的語言留著），留最後 [keep] 則。 */

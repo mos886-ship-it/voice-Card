@@ -19,6 +19,9 @@ class ChatFormat(
     private val nickname: (base: String, id: String) -> String? = { _, _ -> null },
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) {
+    /** Swift 用（Kotlin 的預設參數到 Swift 就沒了）：時區用手機的。 */
+    constructor(text: TalkText, nickname: (base: String, id: String) -> String?) : this(text, nickname, { TimeZone.currentSystemDefault() })
+
     companion object {
         /** 未讀 = 主機上最新的序號 − 我看過的。 */
         fun unread(g: TalkGroup, latest: Int?, read: Int?): Int = ((latest ?: g.seq) - (read ?: 0)).coerceAtLeast(0)

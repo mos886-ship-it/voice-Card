@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import TalkCore
 import Combine
 #if canImport(Translation)
 import Translation
@@ -143,7 +144,7 @@ final class RemoteTalk: ObservableObject {
         connected = true
         let now = Date()
         talk = TalkStore.Talk(id: "\(room ?? "talk")_\(Int(now.timeIntervalSince1970 * 1000))", startedAt: now, endedAt: now, partners: [], lines: [])
-        TalkEcho.clear()
+        TalkEcho.shared.clear()
         if let a = j["members"] as? [[String: Any]] { handle(["members": a]) }
         startLoops()
         startPresence()
@@ -335,8 +336,7 @@ final class RemoteTalk: ObservableObject {
                 let avatars = TalkAvatars.shared
                 avatars.pushIfMissing(base: b, serverAv: (j["av"] as? NSNumber)?.int64Value ?? -1)
                 TalkProfile.shared.pushIfNeeded(b)   // 主機還沒有我的資料（至少時區）就補傳
-                TalkGroups.shared.onPresence(base: b, (j["groups"] as? [String: [String: Any]]) ?? [:],
-                                             invites: (j["group_invites"] as? [[String: Any]]) ?? [])   // 群組未讀、群組邀請
+                TalkGroups.shared.onPresence(base: b, presence: j)   // 群組未讀、群組邀請
                 for (k, v) in (j["peers"] as? [String: [String: Any]]) ?? [:] {
                     on["\(k)@\(b)"] = v["online"] as? Bool ?? false
                     avatars.sync(base: b, id: k, av: (v["av"] as? NSNumber)?.int64Value ?? 0)
@@ -429,7 +429,7 @@ final class RemoteTalk: ObservableObject {
                 continue
             }
             // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示（照 Android TalkEcho）
-            if TalkEcho.isEcho(l.original) {
+            if TalkEcho.shared.isEcho(mine: l.original, now: TalkGroups.nowMs) {
                 sent[l.id] = (l.original, final)
                 if let me { lines.removeAll { $0.key == "\(me):m\(l.id)" } }
                 NSLog("[RemoteTalk] echo dropped: \(l.original)")
@@ -643,7 +643,7 @@ final class RemoteTalk: ObservableObject {
                     if (try? data.write(to: out)) != nil { clip = out }
                 }
             }
-            TalkEcho.remember(l.original); TalkEcho.remember(text)   // 要播出來的：回音比對用
+            TalkEcho.shared.remember(text: l.original, now: TalkGroups.nowMs); TalkEcho.shared.remember(text: text, now: TalkGroups.nowMs)   // 要播出來的：回音比對用（TalkCore）
             TalkPlayer.shared.enqueue(clip: Self.playOriginal ? clip : nil,
                                       text: Self.speakTranslation && text != l.original ? text : nil, lang: reading, live: true)
             record(.init(mine: false, name: l.name, text: l.original, lang: l.lang, translated: text, audio: clip?.lastPathComponent, at: Date()))

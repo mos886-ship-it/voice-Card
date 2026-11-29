@@ -11,6 +11,7 @@
 		AA0000000000000000000054 /* DylanBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000022 /* DylanBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000000000000000000057 /* DylanWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* DylanWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA00000000000000000000A2 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000A1 /* WebRTC */; };
+		AA00000000000000000000B1 /* TalkCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B0 /* TalkCore.xcframework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -68,6 +69,7 @@
 		AA0000000000000000000021 /* DylanWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DylanWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000022 /* DylanBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DylanBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000023 /* DylanWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DylanWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA00000000000000000000B0 /* TalkCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TalkCore.xcframework; path = ../talkcore/build/XCFrameworks/release/TalkCore.xcframework; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -104,6 +106,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA00000000000000000000A2 /* WebRTC in Frameworks */,
+				AA00000000000000000000B1 /* TalkCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -139,6 +142,7 @@
 				AA0000000000000000000012 /* Shared */,
 				AA0000000000000000000013 /* DylanBroadcast */,
 				AA0000000000000000000014 /* DylanWidget */,
+				AA00000000000000000000B0 /* TalkCore.xcframework */,
 				AA0000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -161,6 +165,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = AA0000000000000000000061 /* Build configuration list for PBXNativeTarget "Dylan" */;
 			buildPhases = (
+				AA00000000000000000000B2 /* Build TalkCore */,
 				AA0000000000000000000040 /* Sources */,
 				AA0000000000000000000041 /* Frameworks */,
 				AA0000000000000000000042 /* Resources */,
@@ -333,6 +338,26 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		AA00000000000000000000B2 /* Build TalkCore */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build TalkCore";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# 共用的 Kotlin 程式（talkcore）→ TalkCore.xcframework。talkcore 的檔案比框架新（或還沒建）才跑 Gradle，平常很快。\n# 要 JDK 17+：先用 JAVA_HOME，再找系統的，最後用 Homebrew 的 openjdk@21。\nROOT=\"${SRCROOT}/..\"\nXCF=\"$ROOT/talkcore/build/XCFrameworks/release/TalkCore.xcframework\"\nif [ -d \"$XCF\" ] && [ -z \"$(find \"$ROOT/talkcore/src\" \"$ROOT/talkcore/build.gradle.kts\" \"$ROOT/gradle/libs.versions.toml\" -newer \"$XCF\" -print -quit 2>/dev/null)\" ]; then\n  echo \"TalkCore up to date\"; exit 0\nfi\nJH=\"${JAVA_HOME:-}\"\n[ -x \"$JH/bin/java\" ] || JH=$(/usr/libexec/java_home -v 17+ 2>/dev/null)\n[ -x \"$JH/bin/java\" ] || JH=/opt/homebrew/opt/openjdk@21\n[ -x \"$JH/bin/java\" ] || { echo \"error: TalkCore 要 JDK 17 以上（brew install openjdk@21）\"; exit 1; }\ncd \"$ROOT\" && env -i HOME=\"$HOME\" PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin\" JAVA_HOME=\"$JH\" sh ./gradlew --no-daemon -q :talkcore:assembleTalkCoreReleaseXCFramework || exit 1\ntouch \"$XCF\"\n";
+			showEnvVarsInLog = 0;
+		};
 		AA0000000000000000000080 /* Set Version */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
