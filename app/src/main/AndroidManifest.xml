@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- 手機麥克風錄音（前台服務） -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 遠距對話走系統的通話架構（自行管理的通話，不會出現在撥號 App；一般權限） -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 录音的 GPS 戳记（开始录音时的位置）；不给权限也能录音 -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -161,7 +164,17 @@
         <service
             android:name=".TalkCallService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|phoneCall" />
+        <!-- 系統的通話架構（Telecom）：大D的通話讓系統知道（藍牙、車上免持、一般電話打進來時保留、鎖定畫面來電） -->
+        <service
+            android:name=".TalkConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+        <receiver android:name=".TalkCallReceiver" android:exported="false" />
         <!-- 車機撥打／接聽遠距對話的透明跳板（在前面一下子開麥克風） -->
         <activity
             android:name=".TalkCarActivity"

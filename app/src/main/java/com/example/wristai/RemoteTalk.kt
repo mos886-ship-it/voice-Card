@@ -68,6 +68,8 @@ object RemoteTalk {
         val direct: Boolean = false,
         /** 通話為什麼結束（對方拒接、對方已掛斷、對方未接聽）；對話頁上面顯示。 */
         val note: String? = null,
+        /** 系統把這通保留了（一般電話打進來）；要按「繼續」才回來。 */
+        val held: Boolean = false,
     )
 
     /** 來電 / 未接：[live] = 還可以接（2 分鐘內、房間還在）。 */
@@ -185,6 +187,8 @@ object RemoteTalk {
         update { State(room = room, link = link, me = j.optString("member"), connected = true, calling = calling) }
         TalkEcho.clear()
         TalkAudio.Route.begin(c)   // 通話音訊模式（回音消除）、喇叭或耳機
+        // 系統的通話架構：撥出的告訴系統；接聽的（系統裡已經有那通來電）設成接通
+        if (calling != null) TalkTelecom.outgoing(c, room, calling) else TalkTelecom.active(room)
         startLoops(c)
     }
 
@@ -266,6 +270,7 @@ object RemoteTalk {
     /** 未接來電拿掉；[decline] = 響著時按「拒接」（一對一的話撥的人會看到「對方拒接」）。 */
     fun dismiss(c: Context, call: Call, decline: Boolean = false) {
         _calls.value = _calls.value.filterNot { it.room == call.room }
+        if (decline) TalkTelecom.ended(call.room, "declined") else TalkTelecom.ringStopped(call.room)
         val id = TalkStore.identity(c, call.base) ?: return
         scope.launch(Dispatchers.IO) {
             runCatching { http("POST", "${call.base}/v1/talk/dismiss", JSONObject().put("room", call.room).put("decline", decline), contactToken = id.token) }
@@ -325,6 +330,7 @@ object RemoteTalk {
     private fun endCall(reason: String? = null) {
         ringTimeout?.cancel(); ringTimeout = null
         val s0 = _state.value
+        TalkTelecom.ended(s0.room, reason)
         // 撥出去沒接通（對方拒接、未接聽）：通話記錄留一筆，可以回撥
         val neverConnected = s0.calling != null && s0.members.none { it.id != s0.me }
         if (neverConnected && reason in setOf("declined", "no_answer")) {
@@ -389,6 +395,7 @@ object RemoteTalk {
     /** 按下：開始一次發話（每次都是新的一段辨識，比一直開著穩定）。放開後 0.6 秒內又按下 → 接著同一次。 */
     fun pttDown(c: Context) {
         if (!_state.value.connected) return
+        if (_state.value.held) resume()   // 保留中按發話鍵＝繼續
         if (press != null && !pttFinishing) { pttJob?.cancel(); pttJob = null; return }   // 還在同一次
         if (!LiveCaptions.state.value.running) toggleMic(c)
         val after = LiveCaptions.state.value.lines.maxOfOrNull { it.id } ?: 0L
@@ -424,6 +431,20 @@ object RemoteTalk {
         }
     }
 
+    /** 系統把這通保留了（一般電話打進來）：停收音、先不播；回來再繼續。 */
+    fun setHeld(held: Boolean) {
+        TalkAudio.Route.held = held
+        update { it.copy(held = held) }
+        if (held) { press = null; pttJob?.cancel(); pttJob = null; stopMic(); TalkAudio.Player.pauseNow() }
+    }
+
+    /** 保留後繼續（使用者按「繼續」或按發話鍵）：系統裡這通改回接通。 */
+    fun resume() {
+        _state.value.room?.let { TalkTelecom.unhold(it) }
+        setHeld(false)
+        TalkAudio.Route.apply()
+    }
+
     /** 換自己說的語言（通話中也可以）：存成「翻譯 → 說的」；麥克風開著就用新語言重新聽。對方的話也改翻成這個語言。 */
     fun setMyLanguage(c: Context, tag: String) {
         Settings.setTranslateSource(c, tag)
@@ -441,6 +462,7 @@ object RemoteTalk {
 
     fun startPresence(c: Context) {
         appCtx = c.applicationContext
+        TalkTelecom.register(c)
         if (presenceJob?.isActive == true) return
         val ctx = c.applicationContext
         TalkStore.load(ctx)
@@ -510,6 +532,9 @@ object RemoteTalk {
                 _calls.value = calls.filterNot { it.room == _state.value.room }
                 // 來電有變（新來電、取消、響到時間）→ 馬上再問；主機有等的話已經過了快 20 秒；舊主機馬上回 → 照舊每 20 秒
                 val nowLive = _calls.value.filter { it.live }.map { it.room }.toSet()
+                // 系統的通話架構：新的來電交給系統（藍牙、鎖定畫面）；不響了（取消、響到時間）就結束
+                if (!_state.value.connected) _calls.value.filter { it.live && it.room !in knownLive }.forEach { TalkTelecom.incoming(ctx, it) }
+                (knownLive - nowLive).forEach { TalkTelecom.ringStopped(it) }
                 if (nowLive == knownLive) delay((PRESENCE_MS - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0))
             }
         }
@@ -640,6 +665,7 @@ object RemoteTalk {
         val me = j.optString("me").ifBlank { _state.value.me }
         update { it.copy(members = members, me = me, connected = true, error = null,
             calling = if (members.size > 1) null else it.calling) }
+        if (members.size > 1) _state.value.room?.let { TalkTelecom.active(it) }   // 對方接了：系統裡這通變成接通
         // 記住通話對象（記在這台主機的代表位址下）
         val b = base
         canon?.let { host ->

@@ -63,6 +63,8 @@ object TalkAudio {
         /** 別的 App（例如一般電話打進來）暫時拿走聲音：這時不播對方的聲音，等還回來再播。 */
         @Volatile var focusLost = false
             private set
+        /** 系統把通話保留了（一般電話打進來）：不播、不收音。 */
+        @Volatile var held = false
         private var focusReq: android.media.AudioFocusRequest? = null
         /** 整通電話都在「播」的無聲音軌：Android 才不會在按鍵之間（沒錄音也沒播放）把通話模式改回一般。 */
         private var keepAlive: android.media.AudioTrack? = null
@@ -136,7 +138,7 @@ object TalkAudio {
             if (!active) return
             active = false
             runCatching { keepAlive?.stop(); keepAlive?.release() }; keepAlive = null
-            focusLost = false
+            focusLost = false; held = false
             val ctx = app ?: return
             if (Build.VERSION.SDK_INT >= 26) focusReq?.let { r -> runCatching { am(ctx).abandonAudioFocusRequest(r) } }
             focusReq = null
@@ -296,7 +298,7 @@ object TalkAudio {
             scope.launch {
                 for (item in queue) {
                     // 一般電話打進來之類（音訊焦點被拿走）：先不播，還回來再播
-                    while (Route.focusLost && Route.active) delay(200)
+                    while ((Route.focusLost || Route.held) && Route.active) delay(200)
                     Route.apply()
                     // 排著的超過 2 句（對方連續說、我們也在說）：不播原聲、只唸翻譯，才跟得上
                     if (pending.get() <= 3) item.audio?.takeIf { it.exists() }?.let { play(it) }

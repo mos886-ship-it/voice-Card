@@ -858,6 +858,12 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 }
             }
         }
+        // 一般電話打進來，這通被保留了：點一下繼續
+        if (s.held) Row(Modifier.fillMaxWidth().background(Brand.Warning.copy(alpha = 0.18f)).clickable { RemoteTalk.resume() }
+            .padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("通話保留中（一般電話）".tr, style = MaterialTheme.typography.labelLarge, color = Brand.Text, modifier = Modifier.weight(1f))
+            Text("點這裡繼續".tr + " →", style = MaterialTheme.typography.labelLarge, color = Brand.Warning)
+        }
         // ---------- 中間：對話 ----------
         val list = rememberLazyListState()
         LaunchedEffect(s.lines.size, s.lines.lastOrNull()?.translated, s.lines.lastOrNull()?.original) {

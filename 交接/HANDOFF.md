@@ -996,3 +996,16 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 模擬器驗過：通話中 18 秒沒人說話還是 MODE_IN_COMMUNICATION，焦點在大D（GAIN_TRANSIENT、USAGE_VOICE_COMMUNICATION）；掛斷後 MODE_NORMAL、焦點還回、沒有音軌在播。**一般電話打進來時暫停要真機驗。**
 - iOS：AVAudioSession 本來就是整通 active，不用改（打斷用 AVAudioSession.interruptionNotification，要的話另外做）。
 
+## 遠距對話改走系統的通話架構（Telecom；2026-11-30，Claude Android）
+- 使用者同意的順序：先改 Telecom（對講模式維持），之後再加「對講｜即時」切換。
+- `TalkTelecom.kt`：自行管理的通話帳號（`CAPABILITY_SELF_MANAGED`，不會出現在撥號 App）＋ `TalkConnectionService` ＋ `TalkConnection` ＋ `TalkCallReceiver`（通知的拒接）。
+  - 撥出：主機開好房（enter，calling != null）→ `placeCall`（dylan:<room>）→ DIALING；對方加入（handle 看到 2 人以上）→ ACTIVE。
+  - 來電：上線回報看到新的來電、自己不在通話中 → `addNewIncomingCall` → RINGING；系統叫 `onShowIncomingCallUi` 時 App 不在前面 → 全螢幕 CallStyle 通知（接聽／拒接）。來電不響了（取消、響到時間）→ MISSED。
+  - 接聽（通知、藍牙、系統）→ `MainActivity` ACTION_ANSWER → `RemoteTalk.answer`；拒接 → `RemoteTalk.dismiss(decline = true)`；從系統掛斷 → `RemoteTalk.leave()`。通話結束（endCall 的 reason）→ setDisconnected（declined → REJECTED、hangup → REMOTE、no_answer → MISSED、cancel → CANCELED、其他 LOCAL）。
+  - 保留：一般電話打進來接了 → 系統叫 onHold → `RemoteTalk.setHeld(true)`（停收音、先不播），通話畫面「通話保留中（一般電話）・點這裡繼續」；按那條或按發話鍵 → `resume()` → setActive。系統不會自己恢復。
+  - `TalkCallService` 前景服務類型改成 microphone｜phoneCall；manifest 加 `MANAGE_OWN_CALLS`、`FOREGROUND_SERVICE_PHONE_CALL`（一般權限）、ConnectionService（BIND_TELECOM_CONNECTION_SERVICE）、receiver。
+- 模擬器驗過：撥出 DIALING → Ana 接 ACTIVE → Ana 掛 REMOTE、沒留下通話；App 在背景時來電 → 系統 RINGING ＋ CallStyle 通知 → 通知接聽 → App 打開通話、ACTIVE、通知消失；通知拒接 → 撥的人 reason=declined、不再響；`adb emu gsm call` 一般電話打進來並接聽 → 大D這通 ON_HOLD、畫面顯示保留條 → 一般電話掛掉、點「繼續」→ ACTIVE。
+- **還沒驗（要真機）**：藍牙耳機／車上方向盤的接聽、掛斷鍵；鎖定畫面的全螢幕來電；App 完全關掉時（沒有推播，還是收不到）。
+- 備註：Android 16 起標示自行管理的 ConnectionService 會改用 Jetpack `androidx.core:core-telecom`（CallsManager）；現在還能用，之後要搬。
+- iOS 對應：CallKit（免費）；App 開著時讓通話出現在系統通話介面、保留／繼續；App 關著要 PushKit（要付費開發者計畫）先不做。
+
