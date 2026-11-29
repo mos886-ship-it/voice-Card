@@ -43,10 +43,10 @@ struct TalkActivityView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(call.groupName ?? "一對一通話", systemImage: "phone")
-                            .font(.headline)
+                            .font(DashboardTypography.section)
                         Label(call.participants.count > 1 ? "通話中" : "單人連線", systemImage: "circle.fill")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(call.participants.joined(separator: "、")).font(.caption)
+                            .font(DashboardTypography.note).foregroundStyle(.secondary)
+                        Text(call.participants.joined(separator: "、")).font(DashboardTypography.note)
                     }
                     Spacer()
                     Button("結束通話", role: .destructive) { endCall(call) }
@@ -66,8 +66,8 @@ struct TalkActivityView: View {
             ForEach(activity.groupChats) { chat in
                 VStack(alignment: .leading, spacing: 4) {
                     Label(chat.direct ? "一對一聊天" : chat.name, systemImage: "text.bubble")
-                        .font(.headline)
-                    Text(chat.participants.joined(separator: "、")).font(.caption)
+                        .font(DashboardTypography.section)
+                    Text(chat.participants.joined(separator: "、")).font(DashboardTypography.note)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(8)

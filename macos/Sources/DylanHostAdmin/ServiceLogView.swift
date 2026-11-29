@@ -29,6 +29,7 @@ struct ServiceLogView: View {
                         }
                     }
                 }
+                .font(DashboardTypography.body)
                 .frame(height: 230)
             }
         }

@@ -35,7 +35,7 @@ struct UsagePanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("AI 用量").font(.headline)
+                Text("AI 用量").font(DashboardTypography.section)
                 Spacer()
                 Picker("顯示", selection: $assigning) {
                     Text("用量明細").tag(false)
@@ -110,7 +110,7 @@ struct UsagePanel: View {
                     if summary.total.unknown > 0 { Text("\(summary.total.unknown) 次未取得") }
                     if summary.total.failed > 0 { Text("\(summary.total.failed) 次未完成") }
                 }
-                .font(.caption.monospacedDigit())
+                .font(DashboardTypography.note.monospacedDigit())
                 if summary.operations.isEmpty {
                     ContentUnavailableView("這段期間沒有可見用量", systemImage: "chart.bar")
                 } else if let selection {
@@ -146,7 +146,7 @@ struct UsagePanel: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(UsageFeature(rawValue: operation.feature)?.title ?? operation.feature)
                     Text(directory.name(for: operation.subject, devices: devices))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(operation.at, format: .dateTime.month().day().hour().minute())
@@ -159,13 +159,14 @@ struct UsagePanel: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .font(DashboardTypography.body)
     }
 
     private func operationDetail(_ operation: UsageSummary.Operation) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Button("返回用量清單") { selection = nil }
-                Text(operation.id).font(.caption.monospaced()).textSelection(.enabled)
+                Text(operation.id).font(DashboardTypography.note.monospaced()).textSelection(.enabled)
             }
             if let detail {
                 ScrollView {
@@ -179,14 +180,14 @@ struct UsagePanel: View {
                                 Text(quality(event.quality)).foregroundStyle(.secondary)
                                 if event.status != "ok" { Text("未完成").foregroundStyle(.orange) }
                             }
-                            .font(.caption)
+                            .font(DashboardTypography.note)
                             .padding(5)
                         }
                     }
                 }
                 .safeAreaInset(edge: .top) {
                     Text("模型 · 輸入 token · 輸出 token · 計量來源")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else if detailError {

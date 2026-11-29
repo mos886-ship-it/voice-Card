@@ -38,7 +38,7 @@ struct SystemResourcesView: View {
             }
             .accessibilityElement(children: .combine)
             Text("開機 \(boot.formatted(date: .abbreviated, time: .shortened))")
-                .font(.caption)
+                .font(DashboardTypography.note)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -51,7 +51,7 @@ struct SystemResourcesView: View {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-            Text(unit).font(.caption).foregroundStyle(.secondary)
+            Text(unit).font(DashboardTypography.note).foregroundStyle(.secondary)
         }
     }
 
@@ -83,15 +83,15 @@ struct SystemResourcesView: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(used) / \(total)")
-                            .font(.callout.weight(.semibold))
+                            .font(DashboardTypography.body.weight(.semibold))
                             .monospacedDigit()
                         if storage {
                             Text("可用 \(value.available.formatted(.byteCount(style: .file)))")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(DashboardTypography.note).foregroundStyle(.secondary)
                                 .help("家目錄所在磁碟")
                         } else {
                             Text("實體記憶體用量估計")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(DashboardTypography.note).foregroundStyle(.secondary)
                         }
                     }
                     .lineLimit(1)

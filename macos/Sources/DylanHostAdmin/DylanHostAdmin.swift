@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 801)
+        .defaultSize(width: 1050, height: 840)
     }
 }
 
@@ -112,7 +112,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 785, alignment: .top)
+            .frame(minWidth: 930, minHeight: 820, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -182,7 +182,7 @@ private struct HostView: View {
 
     private var connectionSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("本機連線設定").font(.title2.bold())
+            Text("本機連線設定").font(DashboardTypography.title)
             Button("使用本機主機設定") {
                 Task {
                     manualConnection = nil
@@ -259,7 +259,7 @@ private struct HostView: View {
     private func dashboard(_ data: HostSnapshot?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text("主機總覽").font(.title2.bold())
+                Text("主機總覽").font(DashboardTypography.title)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if let updated {
@@ -327,14 +327,14 @@ private struct HostView: View {
                 reportsModule(data)
             }
             Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(DashboardTypography.note).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func sectionHeader(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
-            .font(.headline)
+            .font(DashboardTypography.section)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -346,7 +346,7 @@ private struct HostView: View {
         } else {
             DashboardModule(title: "使用者", icon: "person.2", tint: .teal) {
                 Text(data.health.admin ? "主機未提供用量資料" : "僅管理者可查看")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(DashboardTypography.note).foregroundStyle(.secondary)
             }
         }
     }
@@ -384,12 +384,12 @@ private struct HostView: View {
                     if let start = health?.serviceStartedAt {
                         compactElapsed(since: start, event: "啟動")
                     } else if health != nil {
-                        Text("尚未回報啟動時間").font(.caption).foregroundStyle(.secondary)
+                        Text("尚未回報啟動時間").font(DashboardTypography.note).foregroundStyle(.secondary)
                     }
                     if let health {
                         Spacer(minLength: 0)
                         Text(health.busy ? "處理中" : "閒置")
-                            .font(.caption)
+                            .font(DashboardTypography.note)
                             .foregroundStyle(.secondary)
                             .help(health.admin ? "管理者" : "一般裝置")
                     }
@@ -487,7 +487,7 @@ private struct HostView: View {
                 if let date = health?.modelsReadyAt {
                     compactElapsed(since: date, event: "就緒")
                 } else if health?.state == "ready" {
-                    Text("尚未回報就緒時間").font(.caption).foregroundStyle(.secondary)
+                    Text("尚未回報就緒時間").font(DashboardTypography.note).foregroundStyle(.secondary)
                 }
             }
         }
@@ -499,7 +499,7 @@ private struct HostView: View {
             Text(title).foregroundStyle(.secondary)
             Text(name).fontWeight(.semibold).help(model)
         }
-        .font(.caption)
+        .font(DashboardTypography.note)
         .lineLimit(1)
         .minimumScaleFactor(0.85)
     }
@@ -514,12 +514,12 @@ private struct HostView: View {
                     ServiceSignal(title: "尚未取得狀態", level: .pending)
                 }
                 Text("遠距通話直連輔助")
-                    .font(.caption.weight(.semibold))
+                    .font(DashboardTypography.note.weight(.semibold))
                 Text("預設連接埠 UDP 3478")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(DashboardTypography.note).foregroundStyle(.secondary)
                 if stats?.stunRunning == true {
                     Text("主機已啟動，外網可達性未檢測")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.8)
                 }
             }
@@ -529,13 +529,13 @@ private struct HostView: View {
     private func compactElapsed(since date: Date, event: String) -> some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let minutes = max(0, Int(context.date.timeIntervalSince(date)) / 60)
-            let timestamp = "\(event) \(date.formatted(date: .abbreviated, time: .shortened))"
+            let timestamp = "\(event) \(date.formatted(.dateTime.month().day().hour().minute()))"
             HStack(spacing: 6) {
                 Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
                     .monospacedDigit()
                 Text(timestamp).foregroundStyle(.secondary)
             }
-            .font(.caption)
+            .font(DashboardTypography.note)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .help(timestamp)
@@ -553,7 +553,7 @@ private struct HostView: View {
                         .help("新工作估計等待")
                         .accessibilityLabel("新工作估計等待 \(waitLabel(data.health.waitSec))")
                 }
-                .font(.caption)
+                .font(DashboardTypography.note)
                 workChart(data.jobs)
                 Button("工作佇列") { showingQueue = true }
                     .controlSize(.mini)
@@ -569,7 +569,7 @@ private struct HostView: View {
     @ViewBuilder
     private func workChart(_ jobs: [HostSnapshot.Job]) -> some View {
         if jobs.isEmpty {
-            Text("目前沒有工作").font(.caption).foregroundStyle(.secondary)
+            Text("目前沒有工作").font(DashboardTypography.note).foregroundStyle(.secondary)
         } else {
             let counts = Dictionary(grouping: jobs) { JobStatus(state: $0.state) }
                 .mapValues(\.count)
@@ -578,7 +578,7 @@ private struct HostView: View {
                 ForEach(JobStatus.allCases) { status in
                     if let count = counts[status] {
                         HStack(spacing: 6) {
-                            Text(status.title).frame(width: 34, alignment: .leading)
+                            Text(status.title).frame(width: 44, alignment: .leading)
                             GeometryReader { bar in
                                 Capsule().fill(status.color.opacity(0.14))
                                     .overlay(alignment: .leading) {
@@ -591,7 +591,7 @@ private struct HostView: View {
                             Text(count, format: .number).monospacedDigit()
                                 .frame(minWidth: 19, alignment: .trailing)
                         }
-                        .font(.caption2)
+                        .font(DashboardTypography.note)
                         .accessibilityElement(children: .combine)
                     }
                 }
@@ -604,10 +604,10 @@ private struct HostView: View {
         _ title: String, options: [HostSnapshot.Model], currentID: String?, speech: Bool
     ) -> some View {
         HStack {
-            Text(title).font(.callout.weight(.medium))
+            Text(title).font(DashboardTypography.body.weight(.medium))
             Spacer(minLength: 4)
             if options.isEmpty {
-                Text("主機未回報可用模型").font(.caption).foregroundStyle(.secondary)
+                Text("主機未回報可用模型").font(DashboardTypography.note).foregroundStyle(.secondary)
             } else {
                 ModelOptionsButton(
                     options: options, currentID: currentID,
@@ -641,7 +641,7 @@ private struct HostView: View {
                 }
                 if visible.isEmpty {
                     Text(jobFilter == nil ? "目前沒有工作" : "沒有符合篩選的工作")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                 } else {
                     ForEach(pageItems(visible, page: jobPage)) { job in jobRow(job) }
                 }
@@ -682,7 +682,7 @@ private struct HostView: View {
                 .disabled(!canSubmitChange)
             }
         }
-        .font(.caption)
+        .font(DashboardTypography.note)
         .padding(.vertical, 4)
         .padding(.horizontal, 6)
         .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
@@ -698,16 +698,16 @@ private struct HostView: View {
                           systemImage: data.passwordSet ? "lock.fill" : "lock.open")
                         .foregroundStyle(.secondary)
                 }
-                .font(.caption)
+                .font(DashboardTypography.note)
                 if data.devices.isEmpty {
-                    Text("沒有可見的配對裝置").font(.caption).foregroundStyle(.secondary)
+                    Text("沒有可見的配對裝置").font(DashboardTypography.note).foregroundStyle(.secondary)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 4) {
                             ForEach(data.devices) { device in
                                 HStack(spacing: 6) {
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(device.name).font(.callout.weight(.semibold))
+                                        Text(device.name).font(DashboardTypography.body.weight(.semibold))
                                             .lineLimit(1).help(device.name)
                                         HStack(spacing: 5) {
                                             Text(device.admin ? "管理者" : "一般裝置")
@@ -718,7 +718,7 @@ private struct HostView: View {
                                                 Text("無連線紀錄")
                                             }
                                         }
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.8)
                                     }
@@ -748,14 +748,14 @@ private struct HostView: View {
                                         .disabled(!canSubmitChange)
                                     }
                                 }
-                                .font(.caption)
+                                .font(DashboardTypography.note)
                                 .padding(.vertical, 4)
                                 .padding(.horizontal, 6)
                                 .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
                             }
                         }
                     }
-                    .frame(height: min(CGFloat(data.devices.count) * 46, 154))
+                    .frame(height: min(CGFloat(data.devices.count) * 50, 154))
                 }
             }
         }
@@ -789,7 +789,7 @@ private struct HostView: View {
                 .disabled(index == last)
             }
         }
-        .font(.caption)
+        .font(DashboardTypography.note)
         .controlSize(.mini)
     }
 
@@ -903,11 +903,11 @@ private struct ModelOptionsButton: View {
                             showing = false
                             select(option)
                         } label: {
-                            Label(option.label, systemImage: "cpu").font(.callout)
+                            Label(option.label, systemImage: "cpu").font(DashboardTypography.body)
                         }
                     } else {
                         Label(option.label, systemImage: option.id == currentID ? "checkmark.circle.fill" : "cpu")
-                            .font(.callout)
+                            .font(DashboardTypography.body)
                     }
                 }
             }

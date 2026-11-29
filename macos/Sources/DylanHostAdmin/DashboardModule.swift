@@ -16,7 +16,7 @@ struct DashboardModule<Content: View>: View {
                     .frame(width: 23, height: 23)
                     .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 8))
                     .accessibilityHidden(true)
-                Text(title).font(.callout.weight(.semibold))
+                Text(title).font(DashboardTypography.card)
             }
             .accessibilityAddTraits(.isHeader)
 

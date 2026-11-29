@@ -36,7 +36,7 @@ struct ServiceSignal: View {
                 }
                 .accessibilityHidden(true)
             Text(title)
-                .font(.title3.weight(.semibold))
+                .font(DashboardTypography.key)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
         }

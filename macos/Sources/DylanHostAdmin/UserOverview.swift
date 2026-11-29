@@ -23,7 +23,7 @@ struct UserOverview: View {
                     if let users {
                         Label {
                             Text("\(users.filter { $0.availability == .online }.count) 位上線")
-                                .font(.callout.weight(.semibold))
+                                .font(DashboardTypography.body.weight(.semibold))
                         } icon: {
                             Image(systemName: "circle.fill").foregroundStyle(.green)
                         }
@@ -37,7 +37,7 @@ struct UserOverview: View {
                     }
                     .controlSize(.small)
                 }
-                .font(.caption)
+                .font(DashboardTypography.note)
 
                 if users != nil {
                     HStack(spacing: 6) {
@@ -46,18 +46,18 @@ struct UserOverview: View {
                         Text("今日 token").frame(width: 96, alignment: .trailing)
                         Color.clear.frame(width: 10, height: 1)
                     }
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .font(DashboardTypography.note.weight(.semibold)).foregroundStyle(.secondary)
                     .padding(.horizontal, 6)
                     if filtered.isEmpty {
                         Text(onlineOnly ? "目前無人上線" : "目前沒有使用者資料")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(DashboardTypography.note).foregroundStyle(.secondary)
                     } else {
                         ScrollView {
                             LazyVStack(spacing: 4) {
                                 ForEach(filtered) { user in userRow(user) }
                             }
                         }
-                        .frame(height: min(CGFloat(filtered.count) * 50 - 4, 196))
+                        .frame(height: min(CGFloat(filtered.count) * 52 - 4, 204))
                     }
                     HStack {
                         Toggle("只看上線", isOn: $onlineOnly)
@@ -67,10 +67,10 @@ struct UserOverview: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    .font(.caption).controlSize(.mini)
+                    .font(DashboardTypography.note).controlSize(.small)
                 } else {
                     Text("主機尚未提供整合使用者狀態")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                 }
             }
         }
@@ -92,16 +92,16 @@ struct UserOverview: View {
         } label: {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(user.name).font(.system(size: 16, weight: .semibold))
+                    Text(user.name).font(DashboardTypography.key)
                     if !user.devices.isEmpty {
                         Text("\(user.devices.count) 台裝置")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(DashboardTypography.note).foregroundStyle(.secondary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 4) {
                     Label {
-                        Text(statusTitle(user.availability)).font(.callout.weight(.medium))
+                        Text(statusTitle(user.availability)).font(DashboardTypography.body.weight(.semibold))
                     } icon: {
                         Circle()
                             .fill(user.availability == .online ? Color.green : Color.secondary)
@@ -117,17 +117,17 @@ struct UserOverview: View {
                 }
                 .frame(width: 120, alignment: .leading)
                 Text(tokenLabel(user.usage))
-                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                    .font(DashboardTypography.key.monospacedDigit())
                     .minimumScaleFactor(0.8)
                     .frame(width: 96, alignment: .trailing)
                 Image(systemName: "chevron.right")
                     .foregroundStyle(.secondary)
                     .frame(width: 10)
             }
-            .font(.caption)
+            .font(DashboardTypography.note)
             .lineLimit(1)
             .padding(.horizontal, 7)
-            .frame(height: 46)
+            .frame(height: 48)
             .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 5))
             .contentShape(Rectangle())
         }
@@ -144,7 +144,7 @@ struct UserOverview: View {
             }
             if let seen = user.lastSeen {
                 Text("最後活動 \(seen.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(DashboardTypography.note).foregroundStyle(.secondary)
             }
             Divider()
             HStack {
@@ -160,7 +160,7 @@ struct UserOverview: View {
                 LabeledContent("本機 AI 呼叫", value: "\(usage.calls) 次")
                 if usage.estimated > 0 || usage.unknown > 0 {
                     Text("\(usage.estimated) 次估算 · \(usage.unknown) 次未取得")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(DashboardTypography.note).foregroundStyle(.secondary)
                 }
             }
             if user.tracksUsage {
@@ -168,7 +168,7 @@ struct UserOverview: View {
                     .buttonStyle(.borderedProminent)
             }
         }
-        .font(.callout)
+        .font(DashboardTypography.body)
         .padding(14)
         .frame(width: 360, alignment: .leading)
     }

@@ -30,7 +30,7 @@ struct TalkStatsModule: View {
                     Divider().frame(height: 35)
                     VStack(alignment: .trailing, spacing: 4) {
                         Label(stats.groupFileBytes.formatted(.byteCount(style: .file)), systemImage: "internaldrive")
-                            .font(.caption).monospacedDigit()
+                            .font(DashboardTypography.note).monospacedDigit()
                             .help("群組資料檔大小")
                             .accessibilityLabel("群組資料檔大小 \(stats.groupFileBytes.formatted(.byteCount(style: .file)))")
                         if activity != nil {
@@ -39,7 +39,7 @@ struct TalkStatsModule: View {
                     }
                 }
             } else {
-                Text(unavailableTitle).font(.caption).foregroundStyle(.secondary)
+                Text(unavailableTitle).font(DashboardTypography.note).foregroundStyle(.secondary)
             }
         }
     }
@@ -68,9 +68,9 @@ struct TalkStatsModule: View {
     private func metric(_ title: String, _ value: Int?, live: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(value?.formatted() ?? "—")
-                .font(live ? .title3.bold() : .callout.weight(.semibold))
+                .font(live ? DashboardTypography.key.bold() : DashboardTypography.card)
                 .monospacedDigit()
-            Text(title).font(.caption).foregroundStyle(.secondary)
+            Text(title).font(DashboardTypography.note).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
