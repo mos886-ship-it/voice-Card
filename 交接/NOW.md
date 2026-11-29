@@ -17,7 +17,7 @@
 - 做完一段就 commit 在 `codex/mac`，並更新本檔；Claude 會用 `git merge codex/mac` 拿你的改動。
 
 ## 下一步／待使用者決定
-- 使用者說 iOS 暫時不推、要持續增加內容；1.1.178 **還沒裝**到 iPhone 13 Pro Max、Angelina、iPad（裝要使用者同意）。
+- 使用者說 iOS 暫時不推、要持續增加內容。2026-11-29 已裝 1.1.183（＝main＋交接文件）到 iPhone 13 Pro Max、Angelina；iPad 當時鎖著沒裝上；iPhone X 的 IPA 已給使用者（Sideloadly）。描述檔 12/3～12/5 到期，到時要重裝。
 - 可以跟進：iOS 群組成員名單自己顯示「我」（跟 Android 一樣）。
 
 ## 還沒驗證
