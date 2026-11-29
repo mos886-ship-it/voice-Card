@@ -40,6 +40,8 @@ class Handler(BaseHTTPRequestHandler):
             chunks = [{"choices": [{"delta": {"role": "assistant"}}]},
                       {"choices": [{"delta": {"content": "Hello"}}]},
                       {"choices": [{"delta": {}, "finish_reason": "stop"}]}]
+            if self.server.stream_mode == "string_delta":
+                chunks[1]["choices"][0]["delta"] = "Hello"
             for chunk in chunks:
                 self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
                 self.wfile.flush()
@@ -104,7 +106,7 @@ class LoadTestTest(unittest.TestCase):
     def run_tool(self, mode, *extra):
         output = Path(self.work.name) / "reports"
         argv = [mode, "--url", f"http://127.0.0.1:{self.host.server_port}", "--output", str(output),
-                "--levels", "1,2", "--requests", "2", "--interval", "0", "--messages", "2", "--timeout", "2"]
+                "--levels", "1,2", "--requests", "2", "--interval", "0", "--messages", "2", "--timeout", "2", "--cooldown", "0"]
         with contextlib.redirect_stdout(io.StringIO()):
             result = load_test.main(argv + list(extra))
         folder = next(output.iterdir())
@@ -120,6 +122,12 @@ class LoadTestTest(unittest.TestCase):
         self.assertEqual([s["completed"] for s in data["stages"]], [2, 4])
         self.assertEqual(sum(r["operation"] == "first_text" for r in data["samples"]), 6)
         self.assertTrue(all(r["ok"] for r in data["samples"]))
+
+    def test_deployed_server_string_delta(self):
+        self.host.stream_mode = "string_delta"
+        result, data = self.run_tool("translation")
+        self.assertEqual(result, 0)
+        self.assertEqual(sum(r["operation"] == "first_text" for r in data["samples"]), 6)
 
     def test_group_delivery_and_audio_integrity(self):
         audio = Path(self.work.name) / "sample.m4a"
@@ -216,10 +224,25 @@ class LoadTestTest(unittest.TestCase):
 
     def test_call_capacity_reports_connected_people(self):
         result, data = self.run_tool("call", "--capacity", "--members", "3", "--start-users", "3",
-                                     "--max-users", "6", "--duration", ".3", "--min-samples", "1")
+                                     "--max-users", "6", "--duration", ".3", "--min-samples", "1", "--interval", ".05")
         self.assertEqual(result, 0)
         self.assertEqual(data["capacity"]["highest_passed_users"], 6)
         self.assertEqual([s["capacity"]["peak_concurrent_users"] for s in data["stages"]], [3, 6])
+        self.assertEqual(sum(s["completed"] for s in data["stages"]), 3)
+        self.assertEqual(len(self.host.rooms.rooms), 3)
+
+    def test_ended_rooms_remain_for_sixty_seconds(self):
+        clock = [1000.0]
+        rooms = talk.Rooms(clock=lambda: clock[0])
+        for _ in range(talk.MAX_ROOMS):
+            owner = rooms.create("load-device", "LoadTest", "en")
+            rooms.leave(owner["room"], owner["token"])
+        with self.assertRaises(talk.TalkError) as caught:
+            rooms.create("load-device", "LoadTest", "en")
+        self.assertEqual(caught.exception.code, 503)
+        clock[0] += 61
+        rooms.create("load-device", "LoadTest", "en")
+        self.assertEqual(len(rooms.rooms), 1)
 
     def test_profile_round_trip_omits_credentials_and_url(self):
         profile = Path(self.work.name) / "profile.json"

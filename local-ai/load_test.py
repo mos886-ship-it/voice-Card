@@ -4,6 +4,7 @@ import concurrent.futures
 import csv
 import html
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -120,7 +121,15 @@ def translate(client, args, recorder, users, text):
             if item.get("error"):
                 raise TestFailure("串流回傳錯誤")
             for choice in item.get("choices", []):
-                if choice.get("delta", {}).get("content") and first is None:
+                delta = choice.get("delta", {})
+                # 已部署主機可能直接把文字放在 delta；舊版使用 content 物件。
+                if isinstance(delta, str):
+                    content = delta
+                elif isinstance(delta, dict):
+                    content = delta.get("content")
+                else:
+                    raise TestFailure("不支援的翻譯片段格式")
+                if content and first is None:
                     first = time.perf_counter() - start
                 reason = choice.get("finish_reason")
                 if reason == "length":
@@ -132,7 +141,7 @@ def translate(client, args, recorder, users, text):
     recorder.add("translation", users, "first_text", first)
 
 
-def call(client, args, recorder, users, stop, audio):
+def call(client, args, recorder, users, stop, audio, until=None):
     measure = lambda op, action: recorder.measure("call", users, op, action)
     owner = None
     connected = False
@@ -149,8 +158,9 @@ def call(client, args, recorder, users, stop, audio):
         recorder.enter("call", users, "connected_call")
         connected = True
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.members - 1) as receivers:
-            for index in range(args.messages):
-                if stop.is_set():
+            rounds = itertools.count() if until is not None else range(args.messages)
+            for index in rounds:
+                if stop.is_set() or until is not None and time.perf_counter() >= until:
                     break
                 sender_index = index % len(members)
                 sender = members[sender_index]
@@ -293,6 +303,7 @@ def report(directory, recorder, stages, args, interrupted):
                     requests=args.requests, members=args.members, messages=args.messages,
                     interval=args.interval, timeout=args.timeout, max_tokens=args.max_tokens,
                     duration=args.duration, warmup=args.warmup,
+                    cooldown=args.cooldown,
                     workload=args.workload, model=args.model,
                     server_label=args.label, capacity_mode=args.capacity,
                     thresholds=dict(p95_limit=args.p95_limit, health_p95_limit=args.health_p95_limit,
@@ -368,12 +379,13 @@ def parser():
     p.add_argument("--label", default="未命名主機", help="報告使用的主機別名，請勿填 IP 或憑證")
     p.add_argument("--profile", type=Path, help="讀取可攜的 JSON 測試設定")
     p.add_argument("--save-profile", type=Path, help="儲存設定供其他主機重測，省略網址與憑證")
+    p.add_argument("--cooldown", type=float, help="容量模式各級間隔秒數，通話預設 65 秒以避開已結束房間保留期")
     return p
 
 
 PROFILE_KEYS = ("capacity", "levels", "requests", "members", "messages", "interval", "timeout",
                 "duration", "warmup", "max_tokens", "source", "target", "max_failure_rate",
-                "start_users", "max_users", "step_users", "p95_limit", "health_p95_limit", "min_samples")
+                "start_users", "max_users", "step_users", "p95_limit", "health_p95_limit", "min_samples", "cooldown")
 
 
 def main(argv=None):
@@ -390,7 +402,7 @@ def main(argv=None):
             for key, value in settings.items():
                 action = next(a for a in p._actions if a.dest == key)
                 expected = action.type or (bool if key == "capacity" else str)
-                if value is None and key != "p95_limit":
+                if value is None and key not in ("p95_limit", "cooldown"):
                     raise ValueError()
                 if value is not None and (isinstance(value, bool) and expected is not bool or
                                           not isinstance(value, (int, float) if expected is float else expected)):
@@ -401,6 +413,8 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.p95_limit is None:
         args.p95_limit = 10 if args.mode == "translation" else .5
+    if args.cooldown is None:
+        args.cooldown = 65 if args.capacity and args.mode == "call" else 0
     if args.capacity:
         if not args.duration:
             args.duration = 60
@@ -423,6 +437,8 @@ def main(argv=None):
         p.error("min-samples 與 max-users 須大於零，起始人數與增量須為非負")
     if any(not math.isfinite(v) or v <= 0 for v in (args.p95_limit, args.health_p95_limit)):
         p.error("延遲上限須為正有限秒數")
+    if not math.isfinite(args.cooldown) or args.cooldown < 0:
+        p.error("cooldown 須為非負有限秒數")
     if args.capacity:
         try:
             args.levels = capacity_levels(args)
@@ -459,6 +475,9 @@ def main(argv=None):
         for _ in range(args.warmup if args.mode == "translation" else 0):
             translate(client, args, Recorder(), 1, samples[0])
         for level_index, users in enumerate(args.levels):
+            if level_index and args.capacity and args.cooldown:
+                print(f"等待 {args.cooldown:g} 秒，讓上一級連線退出與房間到期。", flush=True)
+                stop.wait(args.cooldown)
             print(f"開始 {args.mode}，並行 {users}", flush=True)
             start = time.perf_counter()
             offset = len(recorder.rows)
@@ -488,7 +507,8 @@ def main(argv=None):
                                 client, args, recorder, users, samples[(number + attempt) % len(samples)]))
                         else:
                             recorder.measure(args.mode, users, "session", lambda: call(
-                                client, args, recorder, users, stop, audio))
+                                client, args, recorder, users, stop, audio,
+                                until=stage_deadline if args.capacity else None))
                     except Exception:
                         pass  # measure 已記錄，繼續收集本階段失敗率。
                     stop.wait(args.interval)
