@@ -210,6 +210,9 @@ final class TalkGroups: ObservableObject {
     }
 
     func send(_ g: Group, _ body: [String: Any]) async {
+        var body = body
+        // 打的字帶語言簡碼（照 Android `sendLang`）：對方翻譯時先偵測、偵測不出來就用這個
+        if body["kind"] as? String == "text", body["lang"] == nil, let t = body["text"] as? String { body["lang"] = Self.sendLang(t, mine: TranslateLangs.source) }
         do { _ = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/msg", body: body) }
         catch { self.error = error.localizedDescription }
     }
@@ -288,6 +291,26 @@ final class TalkGroups: ObservableObject {
         save(key)
         if openKey == key, let last = list.last?.seq { markRead(key, last) }
         error = nil
+    }
+
+    /// 送出打的字時帶的語言（照 Android `TalkGroups.sendLang`）：偵測到的跟我設定的說話語言一樣 → 送完整設定（zh-TW）；
+    /// 不一樣 → 送偵測到的（en、es…）。偵測不出來（太短）：韓文 ko、假名 ja、漢字 zh；只有拉丁字母而我說的是非拉丁文字的語言 → en；其他 → 我的設定。
+    nonisolated static func sendLang(_ text: String, mine: String) -> String {
+        let mineCode = String(mine.lowercased().split(separator: "-").first ?? "")
+        let pick: (String) -> String = { $0 == mineCode ? mine : $0 }
+        let r = NLLanguageRecognizer()
+        r.processString(text)
+        if let (lang, p) = r.languageHypotheses(withMaximum: 1).first, p >= 0.6 || text.count >= 12, lang != .undetermined {
+            return pick(String(lang.rawValue.split(separator: "-").first ?? ""))
+        }
+        let scalars = text.unicodeScalars
+        if scalars.contains(where: { (0xAC00...0xD7AF).contains($0.value) || (0x1100...0x11FF).contains($0.value) || (0x3130...0x318F).contains($0.value) }) { return pick("ko") }
+        if scalars.contains(where: { (0x3040...0x30FF).contains($0.value) }) { return pick("ja") }
+        if scalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }) { return pick("zh") }
+        let letters = scalars.filter { CharacterSet.letters.contains($0) }
+        let latinOnly = !letters.isEmpty && letters.allSatisfy { $0.value < 0x250 }
+        if latinOnly && ["zh", "ja", "ko", "th", "ar", "ru", "hi", "he", "el", "uk"].contains(mineCode) { return "en" }
+        return mine
     }
 
     /// 打的字可能跟對方設定的「說的」語言不一樣（例如設中文、打英文）：先偵測這段字的語言，偵測不出來才用對方的設定。

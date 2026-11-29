@@ -116,11 +116,27 @@ final class LiveCaptions: ObservableObject {
 
     /// PhoneRecorder 的音訊 tap 呼叫：開著字幕才送。
     nonisolated static func feed(_ buffer: AVAudioPCMBuffer) {
-        TalkClip.append(buffer, silent: Speaker.busy)   // 遠距對話的原聲（沒開時只記樣本數）
-        if Speaker.busy { return }   // 正在念譯文：聽到的是自己的聲音
+        // 遠距對話雙向（有回音消除）：播放時照樣聽；記下我有沒有在說話（對方原聲降低音量用）
+        let duplex = talkDuplex
+        if duplex, let ch = buffer.floatChannelData, buffer.frameLength > 0 {
+            let n = Int(buffer.frameLength)
+            var sum: Float = 0
+            for i in 0..<n { sum += ch[0][i] * ch[0][i] }
+            if (sum / Float(n)).squareRoot() > 0.05 { lock.lock(); lastLoud = Date(); lock.unlock() }
+        }
+        TalkClip.append(buffer, silent: Speaker.busy && !duplex)   // 遠距對話的原聲（沒開時只記樣本數）
+        if Speaker.busy && !duplex { return }   // 正在念譯文：聽到的是自己的聲音（沒有回音消除時）
         lock.lock(); let r = request; lock.unlock()
         r?.append(buffer)
     }
+
+    /// 遠距對話通話中（RemoteTalk 開麥克風前設 true）：麥克風用 .voiceChat（回音消除），開成功才算雙向。
+    nonisolated(unsafe) static var talkCall = false
+    /// 雙向：有回音消除（或戴耳機）→ 播對方的聲音時照樣聽我說話
+    nonisolated(unsafe) static var talkDuplex = false
+    nonisolated(unsafe) private static var lastLoud = Date.distantPast
+    /// 我 0.7 秒內有在說話（麥克風夠大聲）
+    nonisolated static var speakingNow: Bool { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(lastLoud) < 0.7 }
 
     // MARK: - 開始 / 停止
 
@@ -203,9 +219,27 @@ final class LiveCaptions: ObservableObject {
     private func startMic() -> Bool {
         let s = AVAudioSession.sharedInstance()
         do {
-            try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
-            try s.setActive(true)
             let input = micEngine.inputNode
+            if Self.talkCall {
+                // 遠距對話：通話模式（回音消除、降噪）、沒戴耳機用喇叭；播放時不停辨識（照 Android TalkAudio.Route）
+                try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+                try s.setActive(true)
+                var aec = (try? input.setVoiceProcessingEnabled(true)) != nil && input.isVoiceProcessingEnabled
+                if aec, #available(iOS 17.0, *) {
+                    // 不要把我們自己播的對方原聲／翻譯壓得很小聲
+                    input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+                }
+                #if targetEnvironment(simulator)
+                aec = false   // 模擬器沒有真的回音消除：照舊（播放時不聽）
+                #endif
+                let headset = s.currentRoute.outputs.contains { [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .usbAudio].contains($0.portType) }
+                Self.talkDuplex = aec || headset
+            } else {
+                if input.isVoiceProcessingEnabled { try? input.setVoiceProcessingEnabled(false) }
+                try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+                try s.setActive(true)
+                Self.talkDuplex = false
+            }
             let fmt = input.outputFormat(forBus: 0)
             input.removeTap(onBus: 0)
             input.installTap(onBus: 0, bufferSize: 4096, format: fmt) { buf, _ in LiveCaptions.feed(buf) }
@@ -225,6 +259,7 @@ final class LiveCaptions: ObservableObject {
         micRunning = false
         micEngine.inputNode.removeTap(onBus: 0)
         micEngine.stop()
+        Self.talkDuplex = false
         if !PhoneRecorder.shared.isRecording {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }

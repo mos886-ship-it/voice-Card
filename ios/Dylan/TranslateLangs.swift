@@ -202,7 +202,7 @@ struct DownloadedLangsCard: View {
             } else if let have = models.installed {
                 let myModel = !have.isEmpty
                 let langs = (have.union(speech).union([mine])).sorted { TranslateLangs.name($0).localizedCompare(TranslateLangs.name($1)) == .orderedAscending }
-                Text("沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有離線語音辨識。".tr)
+                Text("沒網路時：翻譯要「我的語言」和「對方的語言」兩個模型都在；說話要有本地語音辨識。".tr)
                     .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.bottom, 8)
                 ForEach(langs, id: \.self) { code in
                     HStack(spacing: 6) {
@@ -211,13 +211,13 @@ struct DownloadedLangsCard: View {
                             if code == mine { Text("我說的語言".tr).font(.labelSmall).foregroundStyle(Brand.cyan) }
                         }
                         Spacer(minLength: 4)
-                        LangBadge(label: code == mine ? "翻譯模型".tr : "離線翻譯".tr, ok: code == mine ? myModel : (myModel && have.contains(code)))
-                        LangBadge(label: "離線辨識".tr, ok: speech.contains(code))
+                        LangBadge(label: code == mine ? "翻譯模型".tr : "本地翻譯".tr, ok: code == mine ? myModel : (myModel && have.contains(code)))
+                        LangBadge(label: "本地辨識".tr, ok: speech.contains(code))
                     }
                     .padding(.vertical, 5)
                 }
                 if !myModel {
-                    Text("你說的語言（{0}）的翻譯模型還沒下載，下面「離線翻譯模型」可以下載。".trf(TranslateLangs.name(mine)))
+                    Text("你說的語言（{0}）的翻譯模型還沒下載，下面「本地翻譯模型」可以下載。".trf(TranslateLangs.name(mine)))
                         .font(.labelSmall).foregroundStyle(Brand.warning).padding(.top, 6)
                 }
             } else {
@@ -289,7 +289,7 @@ struct OfflineModelsCard: View {
     }
 }
 
-/// 「✓ 離線翻譯」「– 離線辨識」這種小標籤（照 Android `LangBadge`）。
+/// 「✓ 本地翻譯」「– 本地辨識」這種小標籤（照 Android `LangBadge`）。
 private struct LangBadge: View {
     let label: String
     let ok: Bool

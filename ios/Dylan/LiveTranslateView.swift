@@ -90,7 +90,7 @@ struct LiveTranslateView: View {
 
     private var sourceBadge: String {
         guard let r = SFSpeechRecognizerCache.onDevice(source) else { return "" }
-        return r ? "手機上".tr : "線上".tr
+        return r ? "本地".tr : "未下載".tr
     }
 
     private func langButton(_ side: Side, title: String, name: String, badge: String?) -> some View {
@@ -300,7 +300,7 @@ struct LangSheet: View {
     }
 
     private func sourceRow(_ s: TranslateLangs.Source) -> some View {
-        row(s.name, sub: s.onDevice ? "手機上".tr : "線上".tr, selected: s.id == current) { choose(s.id) }
+        row(s.name, sub: s.onDevice ? "本地".tr : "未下載".tr, selected: s.id == current) { choose(s.id) }
     }
 
     private func row(_ name: String, sub: String?, selected: Bool, _ action: @escaping () -> Void) -> some View {

@@ -833,7 +833,7 @@ struct TranslateSettingsView: View {
                         }
                     }
                 }
-                SectionLabel(text: "離線翻譯模型".tr)
+                SectionLabel(text: "本地翻譯模型".tr)
                 OfflineModelsCard()
                 FixesCard()
             }

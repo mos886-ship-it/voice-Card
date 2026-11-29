@@ -143,6 +143,7 @@ final class RemoteTalk: ObservableObject {
         connected = true
         let now = Date()
         talk = TalkStore.Talk(id: "\(room ?? "talk")_\(Int(now.timeIntervalSince1970 * 1000))", startedAt: now, endedAt: now, partners: [], lines: [])
+        TalkEcho.clear()
         if let a = j["members"] as? [[String: Any]] { handle(["members": a]) }
         startLoops()
         startPresence()
@@ -285,6 +286,7 @@ final class RemoteTalk: ObservableObject {
         if target.isEmpty || TranslateLangs.same(source: mySource, target: target) { target = myReading.hasPrefix("en") ? "zh-Hant" : "en" }
         TalkClip.enabled = true
         lastEnd = TalkClip.samples
+        LiveCaptions.talkCall = true   // 通話模式：回音消除、播放時照樣聽（雙方可以同時說話）
         lc.start(sourceId: mySource, targetId: target)
     }
 
@@ -297,6 +299,7 @@ final class RemoteTalk: ObservableObject {
 
     private func stopMic() {
         if LiveCaptions.shared.running { LiveCaptions.shared.stop() }
+        LiveCaptions.talkCall = false
         TalkClip.enabled = false
     }
 
@@ -425,6 +428,13 @@ final class RemoteTalk: ObservableObject {
                 }
                 continue
             }
+            // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示（照 Android TalkEcho）
+            if TalkEcho.isEcho(l.original) {
+                sent[l.id] = (l.original, final)
+                if let me { lines.removeAll { $0.key == "\(me):m\(l.id)" } }
+                NSLog("[RemoteTalk] echo dropped: \(l.original)")
+                continue
+            }
             if l.partial, let at = sentAt[l.id], Date().timeIntervalSince(at) < 0.6 { continue }
             sentAt[l.id] = Date()
             sent[l.id] = (l.original, final)
@@ -468,7 +478,8 @@ final class RemoteTalk: ObservableObject {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard connected, !text.isEmpty, let me else { return }
         typedId += 1
-        let id = typedId, lang = mySource
+        // 打的字帶偵測到的語言（照 Android）；貼圖用設定的語言
+        let id = typedId, lang = Self.isSticker(text) ? mySource : TalkGroups.sendLang(text, mine: mySource)
         upsert(Line(key: "\(me):m\(id)", from: me, name: "", original: text, lang: lang, translated: nil, mine: true, final: true))
         post(id, text, lang, true, nil)
         record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: nil, audio: nil, at: Date()))
@@ -632,8 +643,9 @@ final class RemoteTalk: ObservableObject {
                     if (try? data.write(to: out)) != nil { clip = out }
                 }
             }
+            TalkEcho.remember(l.original); TalkEcho.remember(text)   // 要播出來的：回音比對用
             TalkPlayer.shared.enqueue(clip: Self.playOriginal ? clip : nil,
-                                      text: Self.speakTranslation && text != l.original ? text : nil, lang: reading)
+                                      text: Self.speakTranslation && text != l.original ? text : nil, lang: reading, live: true)
             record(.init(mine: false, name: l.name, text: l.original, lang: l.lang, translated: text, audio: clip?.lastPathComponent, at: Date()))
         }
     }
