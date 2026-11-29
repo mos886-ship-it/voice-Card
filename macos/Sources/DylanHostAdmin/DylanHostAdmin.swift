@@ -326,6 +326,7 @@ private struct HostView: View {
                 }
                 reportsModule(data)
             }
+            SoftwareVersionsView()
             Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
                 .font(DashboardTypography.note).foregroundStyle(.secondary)
         }
