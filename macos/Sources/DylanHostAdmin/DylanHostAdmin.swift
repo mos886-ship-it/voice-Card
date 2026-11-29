@@ -19,29 +19,10 @@ private struct HostView: View {
     @State private var error: String?
     @State private var loading = false
 
-    @State private var page: Page? = .overview
     @State private var jobFilter: JobStatus?
     @State private var showingConnection = false
     @State private var draftPort = ""
     @State private var draftToken = ""
-
-    private enum Page: String, CaseIterable, Identifiable {
-        case overview = "主機概況"
-        case jobs = "工作佇列"
-        case devices = "配對裝置"
-        case models = "模型"
-
-        var id: Self { self }
-
-        var icon: String {
-            switch self {
-            case .overview: "gauge.with.dots.needle.50percent"
-            case .jobs: "list.bullet.rectangle"
-            case .devices: "desktopcomputer.and.iphone"
-            case .models: "cpu"
-            }
-        }
-    }
 
     private enum JobStatus: String, CaseIterable, Identifiable {
         case queued, running, done, error, unknown
@@ -71,68 +52,33 @@ private struct HostView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            List(Page.allCases, selection: $page) { item in
-                Label(item.rawValue, systemImage: item.icon).tag(item)
-            }
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 175, ideal: 205)
-            .safeAreaInset(edge: .bottom) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(snapshot == nil ? Color.secondary : Color.green)
-                        .frame(width: 7, height: 7)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(snapshot == nil ? "尚未連線" : "本機主機")
-                            .font(.callout.weight(.medium))
-                        if let updated {
-                            Text("更新於 \(updated.formatted(date: .omitted, time: .standard))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
+        ScrollView {
+            dashboard(snapshot)
+                .padding(22)
+                .frame(maxWidth: 1320)
+                .frame(maxWidth: .infinity)
+        }
+        .frame(minWidth: 760, minHeight: 520)
+        .toolbar {
+            ToolbarItemGroup {
+                if loading {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel("正在讀取主機")
                 }
-                .padding(14)
-            }
-        } detail: {
-            VStack(alignment: .leading, spacing: 0) {
-                if let error, !showingConnection {
-                    Label(error, systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.red)
-                        .padding(.horizontal, 22).padding(.top, 12)
+                Button {
+                    Task { await refresh() }
+                } label: {
+                    Label("重新整理", systemImage: "arrow.clockwise")
                 }
-                switch (page ?? .overview, snapshot) {
-                case (.overview, _): overview(snapshot)
-                case (.jobs, let data?): workPage(data.jobs)
-                case (.devices, let data?): devices(data.devices)
-                case (.models, let data?): models(data.models)
-                default: connectionPrompt
+                .help("重新整理")
+                .keyboardShortcut("r")
+                .disabled(loading || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button(action: configureConnection) {
+                    Label("本機連線設定", systemImage: "slider.horizontal.3")
                 }
-            }
-            .navigationTitle((page ?? .overview).rawValue)
-            .toolbar {
-                ToolbarItemGroup {
-                    if loading {
-                        ProgressView().controlSize(.small)
-                            .accessibilityLabel("正在讀取主機")
-                    }
-                    Button {
-                        Task { await refresh() }
-                    } label: {
-                        Label("重新整理", systemImage: "arrow.clockwise")
-                    }
-                    .help("重新整理")
-                    .keyboardShortcut("r")
-                    .disabled(loading || snapshot == nil)
-                    Button(action: configureConnection) {
-                        Label("本機連線設定", systemImage: "slider.horizontal.3")
-                    }
-                    .help("本機連線設定")
-                }
+                .help("本機連線設定")
             }
         }
-        .frame(minWidth: 810, minHeight: 520)
         .sheet(isPresented: $showingConnection) {
             connectionSheet
         }
@@ -200,17 +146,34 @@ private struct HostView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func overview(_ data: HostSnapshot?) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                SystemResourcesView()
-                if let data {
-                    hostOverview(data)
-                } else {
-                    connectionPrompt
+    private func dashboard(_ data: HostSnapshot?) -> some View {
+        LazyVStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("主機總覽").font(.largeTitle.bold())
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if let updated {
+                    Label("更新於 \(updated.formatted(date: .omitted, time: .standard))",
+                          systemImage: "checkmark.circle")
+                        .foregroundStyle(.secondary)
                 }
             }
-            .padding(22)
+
+            SystemResourcesView()
+
+            if let error, !showingConnection {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+            }
+
+            if let data {
+                hostOverview(data)
+                models(data.models)
+                workModule(data.jobs)
+                deviceModule(data.devices)
+            } else {
+                connectionPrompt
+            }
         }
     }
 
@@ -220,7 +183,7 @@ private struct HostView: View {
                 metric("模型狀態", modelState(data.health.state), "cpu")
                 metric("排隊與處理中", "\(data.health.queue) 筆", "tray.full")
                 metric("新工作估計等待", waitLabel(data.health.waitSec), "clock")
-                metric("可見裝置", "\(data.devices.devices.count) 台", "desktopcomputer.and.iphone")
+                metric("可見裝置", "\(data.devices.devices.count) 台", "iphone")
             }
 
             VStack(alignment: .leading, spacing: 14) {
@@ -272,14 +235,11 @@ private struct HostView: View {
     }
 
     private func models(_ models: HostSnapshot.Models) -> some View {
-        ScrollView {
-            HStack(alignment: .top, spacing: 12) {
-                modelModule("語音辨識", current: models.asr, icon: "waveform",
-                            tint: .teal, options: models.asrOptions)
-                modelModule("語言模型", current: models.llm, icon: "cpu",
-                            tint: .purple, options: models.llmOptions)
-            }
-            .padding(22)
+        HStack(alignment: .top, spacing: 12) {
+            modelModule("語音辨識", current: models.asr, icon: "waveform",
+                        tint: .teal, options: models.asrOptions)
+            modelModule("語言模型", current: models.llm, icon: "cpu",
+                        tint: .purple, options: models.llmOptions)
         }
     }
 
@@ -306,61 +266,87 @@ private struct HostView: View {
         }
     }
 
-    private func workPage(_ jobs: [HostSnapshot.Job]) -> some View {
+    private var detailColumns: [GridItem] {
+        [GridItem(.adaptive(minimum: 195), spacing: 12, alignment: .top)]
+    }
+
+    private func workModule(_ jobs: [HostSnapshot.Job]) -> some View {
         let visible = jobs.filter { jobFilter == nil || JobStatus(state: $0.state) == jobFilter }
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text("\(visible.count) 筆工作").foregroundStyle(.secondary)
-                Spacer()
-                Picker("狀態", selection: $jobFilter) {
-                    Text("全部").tag(nil as JobStatus?)
-                    ForEach(JobStatus.allCases) { Text($0.title).tag(Optional($0)) }
+            .sorted { $0.created > $1.created }
+
+        return DashboardModule(title: "工作佇列", icon: "list.bullet.rectangle", tint: .blue, minHeight: 120) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("\(visible.count) 筆工作").foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("狀態", selection: $jobFilter) {
+                        Text("全部").tag(nil as JobStatus?)
+                        ForEach(JobStatus.allCases) { Text($0.title).tag(Optional($0)) }
+                    }
+                    .fixedSize()
                 }
-                .fixedSize()
+                if visible.isEmpty {
+                    Label(jobFilter == nil ? "目前沒有工作" : "沒有符合篩選的工作", systemImage: "tray")
+                        .foregroundStyle(.secondary)
+                } else {
+                    LazyVGrid(columns: detailColumns, spacing: 12) {
+                        ForEach(visible) { job in
+                            let state = JobStatus(state: job.state)
+                            DashboardModule(title: state.title, icon: "circle.fill", tint: state.color, minHeight: 124) {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(job.id)
+                                        .font(.caption.monospaced())
+                                        .textSelection(.enabled)
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .help(job.id)
+                                    Label {
+                                        Text(job.created, format: .dateTime.month().day().hour().minute())
+                                    } icon: {
+                                        Image(systemName: "calendar")
+                                    }
+                                    .accessibilityLabel("建立時間 \(job.created.formatted())")
+                                    if let ahead = job.ahead {
+                                        Label("前方 \(ahead) 筆", systemImage: "tray.full")
+                                    }
+                                    if let seconds = job.waitSec {
+                                        Label("預估 \(waitLabel(seconds))", systemImage: "clock")
+                                    }
+                                }
+                                .font(.caption)
+                            }
+                        }
+                    }
+                }
             }
-            .padding(12)
-            Divider()
-            queue(visible)
         }
     }
 
-    @ViewBuilder
-    private func queue(_ jobs: [HostSnapshot.Job]) -> some View {
-        if jobs.isEmpty {
-            ContentUnavailableView("目前沒有工作", systemImage: "tray")
-        } else {
-            Table(jobs.sorted { $0.created > $1.created }) {
-                TableColumn("工作編號", value: \.id)
-                TableColumn("狀態") { job in
-                    let state = JobStatus(state: job.state)
-                    Label(state.title, systemImage: "circle.fill")
-                        .foregroundStyle(state.color)
-                }.width(85)
-                TableColumn("前方工作") { job in
-                    Text(job.ahead.map { "\($0) 筆" } ?? "—")
-                }.width(72)
-                TableColumn("預估剩餘") { Text(waitLabel($0.waitSec)) }.width(94)
-                TableColumn("建立時間") { Text($0.created, format: .dateTime.month().day().hour().minute()) }
-            }
-        }
-    }
-
-    private func devices(_ data: HostSnapshot.Devices) -> some View {
-        VStack(alignment: .leading) {
-            Label(data.passwordSet ? "配對密碼已設定" : "尚未設定配對密碼",
-                  systemImage: data.passwordSet ? "lock" : "lock.open")
-                .padding(10)
-            if data.devices.isEmpty {
-                ContentUnavailableView("沒有可見的配對裝置", systemImage: "iphone")
-            } else {
-                Table(data.devices) {
-                    TableColumn("裝置", value: \.name)
-                    TableColumn("權限") { Text($0.admin ? "管理者" : "一般裝置") }
-                    TableColumn("最後連線") { device in
-                        if let lastSeen = device.lastSeen {
-                            Text(lastSeen, format: .dateTime.month().day().hour().minute())
-                        } else {
-                            Text("—")
+    private func deviceModule(_ data: HostSnapshot.Devices) -> some View {
+        DashboardModule(title: "配對裝置", icon: "iphone", tint: .teal, minHeight: 120) {
+            VStack(alignment: .leading, spacing: 12) {
+                Label(data.passwordSet ? "配對密碼已設定" : "尚未設定配對密碼",
+                      systemImage: data.passwordSet ? "lock.fill" : "lock.open")
+                    .foregroundStyle(.secondary)
+                if data.devices.isEmpty {
+                    Label("沒有可見的配對裝置", systemImage: "iphone")
+                        .foregroundStyle(.secondary)
+                } else {
+                    LazyVGrid(columns: detailColumns, spacing: 12) {
+                        ForEach(data.devices) { device in
+                            DashboardModule(title: device.name, icon: "iphone", tint: .teal, minHeight: 103) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Label(device.admin ? "管理者" : "一般裝置",
+                                          systemImage: device.admin ? "person.badge.key" : "person")
+                                    if let lastSeen = device.lastSeen {
+                                        Text("最後連線 \(lastSeen.formatted(date: .abbreviated, time: .shortened))")
+                                            .foregroundStyle(.secondary)
+                                    } else {
+                                        Text("無最後連線紀錄").foregroundStyle(.secondary)
+                                    }
+                                }
+                                .font(.caption)
+                            }
                         }
                     }
                 }
