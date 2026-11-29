@@ -166,6 +166,57 @@ class ContactsTest(unittest.TestCase):
         self.r.dismiss(a["contact"]["token"], calls[0]["room"])
         self.assertEqual(self.r.presence(a["contact"]["token"], [])["calls"], [])
 
+    def test_call_outcomes_declined_hangup_cancel(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        # 拒接：撥的人的通話結束、知道是拒接
+        c1 = self.r.call(at, b, "A", "zh-TW")
+        self.r.dismiss(bt, c1["room"], decline=True)
+        got = self.r.poll(c1["room"], c1["token"], 0, 0)
+        self.assertTrue(got["ended"]); self.assertEqual(got["reason"], "declined")
+        # 接了以後對方掛斷：一對一整通結束（撥的人不會自己留在裡面）
+        self.clock.t += talk.CALL_GAP + 1
+        c2 = self.r.call(at, b, "A", "zh-TW")
+        ring = self.r.presence(bt, [])["calls"][-1]
+        j = self.r.join(c2["room"], ring["code"], "B", "en-US", contact=bt)
+        self.r.leave(c2["room"], j["token"])
+        got = self.r.poll(c2["room"], c2["token"], 0, 0)
+        self.assertTrue(got["ended"]); self.assertEqual(got["reason"], "hangup")
+        # 撥的人取消：來電不再響
+        self.clock.t += talk.CALL_GAP + 1
+        c3 = self.r.call(at, b, "A", "zh-TW")
+        self.assertTrue(self.r.presence(bt, [])["calls"][-1]["live"])
+        self.r.leave(c3["room"], c3["token"])
+        self.assertFalse([c for c in self.r.presence(bt, [])["calls"] if c["room"] == c3["room"]][0]["live"])
+        # 群組的拒接不會結束通話（別人還可以接）
+        self.assertEqual(talk.RING_SECONDS, 60)
+
+    def test_presence_waits_and_wakes_on_ring(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        out = {}
+        def waiter():
+            t0 = time.time()
+            out["p"] = self.r.presence(bt, [], wait=5, live=[])
+            out["dt"] = time.time() - t0
+        th = threading.Thread(target=waiter); th.start()
+        time.sleep(0.3)
+        c = self.r.call(at, b, "A", "zh-TW")                 # 一撥就叫醒
+        th.join(3)
+        self.assertFalse(th.is_alive())
+        self.assertLess(out["dt"], 2)
+        self.assertEqual([x["room"] for x in out["p"]["calls"] if x["live"]], [c["room"]])
+        # 知道正在響、沒變：等；撥的人取消 → 馬上回（不再響）
+        def waiter2():
+            out["p2"] = self.r.presence(bt, [], wait=5, live=[c["room"]])
+        th = threading.Thread(target=waiter2); th.start()
+        time.sleep(0.3)
+        self.assertTrue(th.is_alive())
+        self.r.leave(c["room"], c["token"])
+        th.join(3)
+        self.assertFalse(th.is_alive())
+        self.assertFalse(any(x["live"] for x in out["p2"]["calls"]))
+        # 舊 App（沒帶 wait／live）馬上回
+        self.assertIn("calls", self.r.presence(bt, []))
+
     def test_paired_device_keeps_identity(self):
         a = self.r.create("dev1", "A", "en-US")
         again = self.r.create("dev1", "A", "en-US")          # 沒帶 token（例如重裝 App）

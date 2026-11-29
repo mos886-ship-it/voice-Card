@@ -66,6 +66,8 @@ object RemoteTalk {
         val calling: String? = null,
         /** 跟對方點對點直連了（文字、原聲不經過主機）。 */
         val direct: Boolean = false,
+        /** 通話為什麼結束（對方拒接、對方已掛斷、對方未接聽）；對話頁上面顯示。 */
+        val note: String? = null,
     )
 
     /** 來電 / 未接：[live] = 還可以接（2 分鐘內、房間還在）。 */
@@ -261,10 +263,13 @@ object RemoteTalk {
     }
 
     /** 看過的未接來電拿掉。 */
-    fun dismiss(c: Context, call: Call) {
+    /** 未接來電拿掉；[decline] = 響著時按「拒接」（一對一的話撥的人會看到「對方拒接」）。 */
+    fun dismiss(c: Context, call: Call, decline: Boolean = false) {
         _calls.value = _calls.value.filterNot { it.room == call.room }
         val id = TalkStore.identity(c, call.base) ?: return
-        scope.launch(Dispatchers.IO) { runCatching { http("POST", "${call.base}/v1/talk/dismiss", JSONObject().put("room", call.room), contactToken = id.token) } }
+        scope.launch(Dispatchers.IO) {
+            runCatching { http("POST", "${call.base}/v1/talk/dismiss", JSONObject().put("room", call.room).put("decline", decline), contactToken = id.token) }
+        }
     }
 
     /** 直接打給通話過的對象：開房並在對方那邊留來電。 */
@@ -281,13 +286,20 @@ object RemoteTalk {
                 val (code, j) = res.getOrElse { last = it.message; continue }
                 if (code != 200) { update { State(error = errorText(code, j)) }; return@launch }
                 enter(ctx, k.base, k.lan, j, null, calling = k.name, connected = url)
+                // 響 60 秒沒人接：結束，顯示「對方未接聽」（主機那邊同時也不再響）
+                ringTimeout?.cancel()
+                ringTimeout = scope.launch {
+                    delay(RING_MS)
+                    val s = _state.value
+                    if (s.connected && s.members.none { it.id != s.me }) leave("no_answer")
+                }
                 return@launch
             }
             update { State(error = "連不到主機：{0}".trf(last)) }
         }
     }
 
-    fun leave() {
+    fun leave(reason: String? = null) {
         val b = base; val t = token; val r = _state.value.room
         pollJob?.cancel(); sendJob?.cancel()
         stopMic()
@@ -295,16 +307,38 @@ object RemoteTalk {
         if (b != null && t != null && r != null) scope.launch(Dispatchers.IO) { runCatching { http("DELETE", "$b/v1/talk/$r", talkToken = t) } }
         base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear()
         talk = null
-        endCall()
+        endCall(reason)
     }
 
     /** 通話結束（自己掛、對方掛、房間不在了）：停麥克風、關直連、清掉「重新連線中」之類的錯誤。 */
-    private fun endCall() {
+    /** 撥出去響多久沒人接就結束（跟主機的 RING_SECONDS 一樣 60 秒）。 */
+    private const val RING_MS = 60_000L
+    private var ringTimeout: Job? = null
+
+    private fun noteOf(reason: String?) = when (reason) {
+        "declined" -> "對方拒接".tr
+        "hangup" -> "對方已掛斷".tr
+        "no_answer" -> "對方未接聽".tr
+        else -> null
+    }
+
+    private fun endCall(reason: String? = null) {
+        ringTimeout?.cancel(); ringTimeout = null
+        val s0 = _state.value
+        // 撥出去沒接通（對方拒接、未接聽）：通話記錄留一筆，可以回撥
+        val neverConnected = s0.calling != null && s0.members.none { it.id != s0.me }
+        if (neverConnected && reason in setOf("declined", "no_answer")) {
+            val ctx = appCtx
+            val now = System.currentTimeMillis()
+            if (ctx != null) scope.launch(Dispatchers.IO) {
+                runCatching { TalkStore.save(ctx, TalkStore.Talk("call_$now", now, now, listOf(s0.calling!!), emptyList(), outcome = reason)) }
+            }
+        }
         press = null; pttJob?.cancel(); pttJob = null
         stopMic()
         TalkAudio.Route.end()
         p2p?.close(); p2p = null
-        update { it.copy(connected = false, ended = true, calling = null, direct = false, error = null) }
+        update { it.copy(connected = false, ended = true, calling = null, direct = false, error = null, note = noteOf(reason)) }
     }
 
     fun reset() { if (_state.value.connected) leave(); _state.value = State() }
@@ -403,7 +437,10 @@ object RemoteTalk {
     }
 
     // ---------- 上線回報（App 開著時；對話頁、首頁都會叫） ----------
+    @Volatile private var appCtx: Context? = null
+
     fun startPresence(c: Context) {
+        appCtx = c.applicationContext
         if (presenceJob?.isActive == true) return
         val ctx = c.applicationContext
         TalkStore.load(ctx)
@@ -414,15 +451,19 @@ object RemoteTalk {
             while (isActive) {
                 val online = mutableMapOf<String, Boolean>()
                 val calls = mutableListOf<Call>()
-                for (b in TalkStore.bases(ctx)) {
+                val startedAt = System.currentTimeMillis()
+                val knownLive = _calls.value.filter { it.live }.map { it.room }.toSet()
+                for ((bi, b) in TalkStore.bases(ctx).withIndex()) {
                     val id = TalkStore.identity(ctx, b) ?: continue
                     val watch = TalkStore.contacts.value.filter { it.base == b }
                     val lanUrl = watch.firstNotNullOfOrNull { it.lan }
                     for (url in listOfNotNull(lanUrl, b).distinct()) {
                         val res = withContext(Dispatchers.IO) {
                             runCatching {
-                                http("POST", "$url/v1/talk/presence", JSONObject().put("watch", JSONArray(watch.map { it.id }))
-                                    .put("name", myName(ctx)).put("lang", mySource(ctx)), contactToken = id.token, readMs = 8_000)
+                                // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
+                                val body = JSONObject().put("watch", JSONArray(watch.map { it.id })).put("name", myName(ctx)).put("lang", mySource(ctx))
+                                if (bi == 0) body.put("wait", 20).put("live", JSONArray(knownLive.filter { r -> _calls.value.any { it.room == r && it.base == b } }))
+                                http("POST", "$url/v1/talk/presence", body, contactToken = id.token, readMs = if (bi == 0) 30_000 else 8_000)
                             }
                         }
                         val (code, j) = res.getOrNull() ?: continue
@@ -467,7 +508,9 @@ object RemoteTalk {
                 _online.value = online
                 // 正在通話中的那通不算來電
                 _calls.value = calls.filterNot { it.room == _state.value.room }
-                delay(PRESENCE_MS)
+                // 來電有變（新來電、取消、響到時間）→ 馬上再問；主機有等的話已經過了快 20 秒；舊主機馬上回 → 照舊每 20 秒
+                val nowLive = _calls.value.filter { it.live }.map { it.room }.toSet()
+                if (nowLive == knownLive) delay((PRESENCE_MS - (System.currentTimeMillis() - startedAt)).coerceAtLeast(0))
             }
         }
     }
@@ -497,7 +540,7 @@ object RemoteTalk {
                 fails = 0
                 after = j.optInt("seq", after)
                 handle(c, j)
-                if (j.optBoolean("ended")) { endCall(); break }
+                if (j.optBoolean("ended")) { endCall(j.optString("reason").ifBlank { null }); break }
             }
         }
         // 送：看 LiveCaptions 的句子，有新的或變了就送（暫時句最多每 0.6 秒一次）；說完的那句連同原聲

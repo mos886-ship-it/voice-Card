@@ -67,8 +67,9 @@ MAX_AUDIO = 400_000
 MAX_ROOM_AUDIO = 30_000_000
 ONLINE_SECONDS = 90
 GROUP_ACTIVITY_SECONDS = 40
-RING_SECONDS = 120
-CALL_GAP = 10
+RING_SECONDS = 60       # 響 60 秒沒人接就算未接（App 那邊撥出的人也是等 60 秒）
+CALL_GAP = 3            # 每人 3 秒最多撥一通（按錯掛掉可以馬上重撥）
+PRESENCE_WAIT = 20      # 上線回報最多等幾秒（有來電、來電取消就馬上回）
 MAX_CONTACTS = 2000
 CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"   # 不用 0 O 1 I L，口頭念也不會搞混
 UID_LEN = 8
@@ -588,22 +589,26 @@ class Rooms:
                 msgs = [m for m in room["msgs"] if m["seq"] > after and m.get("to", mid) == mid]
                 if msgs or room["ended"] or self.clock() >= deadline:
                     return {"msgs": msgs, "members": self._public_members(room), "ended": room["ended"],
-                            "me": mid, "seq": room["seq"]}
+                            "reason": room.get("reason") if room["ended"] else None, "me": mid, "seq": room["seq"]}
                 self.cond.wait(timeout=max(0.05, deadline - self.clock()))
 
     def leave(self, rid, token):
         with self.cond:
             room, mid = self._room_for(rid, token)
             owner = room["members"][mid]["owner"]
+            joined = len(room["members"]) > 1
             self._system(room, "leave", mid)
             room["members"].pop(mid, None)
-            if owner or not room["members"]:
-                self._end_room(room)
+            # 開房的人走了 → 結束；一對一的通話剩一個人 → 也結束（不要讓另一個人自己留在裡面）
+            if owner or not room["members"] or (room.get("one") and len(room["members"]) <= 1):
+                self._end_room(room, "hangup" if joined else "cancel")
             self.cond.notify_all()
             return {"ended": room["ended"]}
 
-    def _end_room(self, room):
+    def _end_room(self, room, reason=None):
+        """結束通話；[reason] 告訴還在的人為什麼：declined（拒接）、hangup（對方掛斷）、cancel（撥的人取消）。"""
         room["ended"] = True
+        room["reason"] = room.get("reason") or reason
         room["last"] = self.clock()
         room["code"] = None
         room["audio"].clear()
@@ -663,7 +668,24 @@ class Rooms:
             return {"calls": calls, "group_chats": group_chats, "online_users": users}
 
     # ---------- 上線、來電 ----------
-    def presence(self, contact_token, watch, name=None, lang=None):
+    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None):
+        """上線回報。[wait] > 0 且給了 [live]（App 知道正在響的來電房間）：沒變就等（最多 PRESENCE_WAIT 秒），
+        有新來電、來電取消、響到時間就馬上回，鈴聲才不會晚 20 秒才響、取消了還一直響。"""
+        deadline = self.clock() + max(0.0, min(float(wait or 0), PRESENCE_WAIT))
+        known = set(str(x) for x in live) if isinstance(live, list) else None
+        with self.cond:
+            while True:
+                out = self._presence_once(contact_token, watch, name, lang)
+                now_live = {c["room"] for c in out["calls"] if c["live"]}
+                if known is None or now_live != known or self.clock() >= deadline:
+                    return out
+                # 響著的來電：到時間（變成未接）也要回
+                cid = out["me"]
+                ends = [r["at"] + RING_SECONDS for r in self.rings.get(cid, []) if r["room"] in now_live]
+                until = min([deadline] + ends)
+                self.cond.wait(timeout=max(0.05, until - self.clock()))
+
+    def _presence_once(self, contact_token, watch, name=None, lang=None):
         with self.cond:
             self._sweep()
             cid = self._contact(contact_token)
@@ -699,13 +721,17 @@ class Rooms:
             return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests,
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
-    def dismiss(self, contact_token, room_id):
-        """看過的未接來電拿掉。"""
+    def dismiss(self, contact_token, room_id, decline=False):
+        """看過的未接來電拿掉。[decline] = 響著的時候按「拒接」：一對一的通話結束，撥的人看到「對方拒接」。"""
         with self.cond:
             cid = self._contact(contact_token)
             if not cid:
                 raise TalkError(401, "不認得這個通話身分")
             self.rings[cid] = [r for r in self.rings.get(cid, []) if r["room"] != str(room_id)]
+            room = self.rooms.get(str(room_id))
+            if decline and room and room.get("one") and room.get("ring_to") == cid and not room["ended"] and len(room["members"]) <= 1:
+                self._end_room(room, "declined")
+            self.cond.notify_all()
             return {"ok": True}
 
     def call(self, contact_token, to, name, lang, p2p=False):
@@ -728,6 +754,8 @@ class Rooms:
                 c["lang"] = str(lang)[:20]
             self.seen[cid] = now
             room = self._new_room(c.get("dev"))
+            room["one"] = True          # 一對一的來電（拒接、有人掛斷就整通結束）
+            room["ring_to"] = to
             mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid, p2p=p2p)
             self.rings.setdefault(to, []).append({"room": room["id"], "code": room["code"], "from": cid,
                                                    "name": c["name"], "lang": c["lang"], "at": now})

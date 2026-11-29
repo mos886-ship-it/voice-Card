@@ -270,6 +270,11 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
             Text(err, style = MaterialTheme.typography.bodySmall, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
+        // 剛結束的通話為什麼結束（對方拒接／對方已掛斷／對方未接聽）
+        if (s.error == null) s.note?.let { n ->
+            Text(n, style = MaterialTheme.typography.bodyMedium, color = Brand.Warning,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
         when (tab.coerceAtMost(2)) {
             0 -> FriendsTab(Modifier.weight(1f), onMe = { showMe = true })
             1 -> ChatsTab(Modifier.weight(1f))
@@ -583,21 +588,27 @@ private fun RecentTab(modifier: Modifier, onReplay: (TalkStore.Talk) -> Unit) {
                 val who = t.partners.joinToString("、") { n -> contacts.firstOrNull { it.name == n }?.let { com.example.wristai.TalkProfile.display(it) } ?: n }
                     .ifBlank { "對話".tr }
                 val mins = ((t.endedAt.takeIf { it > 0 } ?: t.lines.lastOrNull()?.at ?: t.startedAt) - t.startedAt).coerceAtLeast(0) / 60_000
+                // 撥出去沒接通：紅字「未接通／對方拒接」，點了回撥
+                val failed = t.outcome != null && t.lines.isEmpty()
+                val callBack = contacts.firstOrNull { it.name == t.partners.firstOrNull() }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
-                    .clickable { onReplay(t) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .clickable { if (failed) callBack?.let { RemoteTalk.call(context, it) } else onReplay(t) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // 以前的對話：照名字找好友的頭貼
                     val k = contacts.firstOrNull { it.name == t.partners.firstOrNull() }
                     Avatar(who, 42.dp, photo = { k?.let { TalkAvatars.file(context, it.base, it.id) } })
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(who, style = MaterialTheme.typography.titleSmall, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(timeFmt.format(Date(t.startedAt)) + " · " + "{0} 句".trf(t.lines.size) + (if (mins > 0) " · " + "{0} 分鐘".trf(mins) else ""),
+                        if (failed) Text(timeFmt.format(Date(t.startedAt)) + " · " + (if (t.outcome == "declined") "對方拒接".tr else "未接通".tr),
+                            style = MaterialTheme.typography.labelSmall, color = Brand.Warning)
+                        else Text(timeFmt.format(Date(t.startedAt)) + " · " + "{0} 句".trf(t.lines.size) + (if (mins > 0) " · " + "{0} 分鐘".trf(mins) else ""),
                             style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
                         t.lines.lastOrNull { !it.mine }?.let { l ->
                             Text(l.translated ?: l.text, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Text("▶", fontSize = 18.sp, color = Brand.Cyan)
+                    if (failed) RoundAction(CALL, null, Brand.Cyan, size = 40.dp, filled = false) { callBack?.let { RemoteTalk.call(context, it) } }
+                    else Text("▶", fontSize = 18.sp, color = Brand.Cyan)
                 }
             }
         }
@@ -756,7 +767,7 @@ private fun IncomingCall(call: RemoteTalk.Call) {
         Text(langName(call.lang) + "  ⇄  " + langName(Settings.translateSource(context)), style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted)
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RoundAction(HANG_UP, "拒接".tr, Brand.Error, size = 72.dp) { RemoteTalk.dismiss(context, call) }
+            RoundAction(HANG_UP, "拒接".tr, Brand.Error, size = 72.dp) { RemoteTalk.dismiss(context, call, decline = true) }
             RoundAction(CALL, "接聽".tr, Brand.Success, size = 72.dp) { RemoteTalk.answer(context, call) }
         }
         Spacer(Modifier.height(32.dp))

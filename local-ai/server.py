@@ -37,9 +37,9 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     POST   /v1/talk/groups/<gid>/accept|decline  接受／拒絕群組邀請（被邀請的人要接受才加入）
     POST   /v1/talk/groups/<gid>/remove  {member} 建立者移出成員或收回邀請（msg kind remove）
     POST   /v1/talk/groups/dm            {to: 好友 id} 一對一聊天室（同一對好友固定一間；dm=true）
-    POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang} → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
+    POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang, wait?, live?:[正在響的房間]}（有 wait＋live：沒變就等最多 20 秒，來電、取消、響到時間馬上回） → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
-    POST   /v1/talk/dismiss   X-Contact-Token；{room} 看過的未接來電拿掉
+    POST   /v1/talk/dismiss   X-Contact-Token；{room, decline?} 看過的未接來電拿掉；decline=true（響著時拒接）→ 一對一的通話結束（reason declined）
                        X-Food-Country: TW | US | JP | KR …（飲食：這一餐所在的國家，份量依當地；沒有 = TW）
                        X-Domain: auto | off | legal | medical …（領域專家模式，見 report_domains.json；沒有 = auto）
                        X-Lang: zh（國語 → FunASR）| nan（台語・國台語 → Breeze-ASR-26）| hak（客語 → 數位部 Taiwan Tongues；
@@ -1430,10 +1430,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")
             if self.path == "/v1/talk/presence":
-                return self._talk(lambda: (lambda b: TALK.presence(ct, b.get("watch") or [], b.get("name"), b.get("lang")))(self._body()))
+                return self._talk(lambda: (lambda b: TALK.presence(ct, b.get("watch") or [], b.get("name"), b.get("lang"),
+                                                                    wait=b.get("wait") or 0, live=b.get("live")))(self._body()))
             if self.path == "/v1/talk/call":
                 return self._talk(lambda: (lambda b: TALK.call(ct, b.get("to"), b.get("name"), b.get("lang"), p2p=bool(b.get("p2p"))))(self._body()))
-            return self._talk(lambda: (lambda b: TALK.dismiss(ct, b.get("room")))(self._body()))
+            return self._talk(lambda: (lambda b: TALK.dismiss(ct, b.get("room"), decline=bool(b.get("decline"))))(self._body()))
         if self.path.startswith("/v1/talk/") and self.path.endswith("/audio"):
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n <= 0 or n > talk.MAX_AUDIO:
