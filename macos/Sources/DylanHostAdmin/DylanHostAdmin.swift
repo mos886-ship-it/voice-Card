@@ -102,23 +102,12 @@ private struct HostView: View {
                         .foregroundStyle(.red)
                         .padding(.horizontal, 22).padding(.top, 12)
                 }
-                if let snapshot {
-                    switch page ?? .overview {
-                    case .overview: overview(snapshot)
-                    case .jobs: workPage(snapshot.jobs)
-                    case .devices: devices(snapshot.devices)
-                    case .models: models(snapshot.models)
-                    }
-                } else {
-                    ContentUnavailableView {
-                        Label("連線至大D的主機", systemImage: "server.rack")
-                    } description: {
-                        Text("輸入本機連接埠及主機存取碼，開始查看服務狀態。")
-                    } actions: {
-                        Button("設定連線", action: configureConnection)
-                            .buttonStyle(.borderedProminent)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                switch (page ?? .overview, snapshot) {
+                case (.overview, _): overview(snapshot)
+                case (.jobs, let data?): workPage(data.jobs)
+                case (.devices, let data?): devices(data.devices)
+                case (.models, let data?): models(data.models)
+                default: connectionPrompt
                 }
             }
             .navigationTitle((page ?? .overview).rawValue)
@@ -199,56 +188,79 @@ private struct HostView: View {
         showingConnection = true
     }
 
-    private func overview(_ data: HostSnapshot) -> some View {
+    private var connectionPrompt: some View {
+        ContentUnavailableView {
+            Label("連線至大D的主機", systemImage: "server.rack")
+        } description: {
+            Text("輸入本機連接埠及主機存取碼，開始查看服務狀態。")
+        } actions: {
+            Button("設定連線", action: configureConnection)
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func overview(_ data: HostSnapshot?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 12) {
-                    metric("模型狀態", modelState(data.health.state), "cpu")
-                    metric("排隊與處理中", "\(data.health.queue) 筆", "tray.full")
-                    metric("新工作估計等待", waitLabel(data.health.waitSec), "clock")
-                    metric("可見裝置", "\(data.devices.devices.count) 台", "desktopcomputer.and.iphone")
-                }
-
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("可見工作的狀態分布").font(.headline)
-                    if data.jobs.isEmpty {
-                        ContentUnavailableView("目前沒有工作", systemImage: "chart.bar")
-                            .frame(height: 155)
-                    } else {
-                        let counts = Dictionary(grouping: data.jobs) { JobStatus(state: $0.state) }
-                        let statuses = JobStatus.allCases.filter { counts[$0] != nil }
-                        Chart(statuses) { status in
-                            BarMark(
-                                x: .value("筆數", counts[status]?.count ?? 0),
-                                y: .value("狀態", status.title)
-                            )
-                            .foregroundStyle(status.color.gradient)
-                            .cornerRadius(4)
-                            .annotation(position: .trailing) {
-                                Text("\(counts[status]?.count ?? 0)")
-                                    .font(.caption.monospacedDigit())
-                            }
-                        }
-                        .chartXScale(range: .plotDimension(endPadding: 30))
-                        .chartXAxis { AxisMarks(values: .automatic(minimumStride: 1, desiredCount: 4)) }
-                        .frame(height: 155)
-                    }
-                }
-                .padding(17)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-
-                GroupBox("服務資訊") {
-                    VStack(spacing: 10) {
-                        LabeledContent("工作狀態", value: data.health.busy ? "處理中" : "閒置")
-                        LabeledContent("存取權限", value: data.health.admin ? "管理者" : "一般裝置")
-                        LabeledContent("語音辨識", value: data.models.asr)
-                        LabeledContent("語言模型", value: data.models.llm)
-                    }
-                    .padding(10)
+                SystemResourcesView()
+                if let data {
+                    hostOverview(data)
+                } else {
+                    connectionPrompt
                 }
             }
             .padding(22)
+        }
+    }
+
+    private func hostOverview(_ data: HostSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 12) {
+                metric("模型狀態", modelState(data.health.state), "cpu")
+                metric("排隊與處理中", "\(data.health.queue) 筆", "tray.full")
+                metric("新工作估計等待", waitLabel(data.health.waitSec), "clock")
+                metric("可見裝置", "\(data.devices.devices.count) 台", "desktopcomputer.and.iphone")
+            }
+
+            VStack(alignment: .leading, spacing: 14) {
+                Text("可見工作的狀態分布").font(.headline)
+                if data.jobs.isEmpty {
+                    ContentUnavailableView("目前沒有工作", systemImage: "chart.bar")
+                        .frame(height: 155)
+                } else {
+                    let counts = Dictionary(grouping: data.jobs) { JobStatus(state: $0.state) }
+                    let statuses = JobStatus.allCases.filter { counts[$0] != nil }
+                    Chart(statuses) { status in
+                        BarMark(
+                            x: .value("筆數", counts[status]?.count ?? 0),
+                            y: .value("狀態", status.title)
+                        )
+                        .foregroundStyle(status.color.gradient)
+                        .cornerRadius(4)
+                        .annotation(position: .trailing) {
+                            Text("\(counts[status]?.count ?? 0)")
+                                .font(.caption.monospacedDigit())
+                        }
+                    }
+                    .chartXScale(range: .plotDimension(endPadding: 30))
+                    .chartXAxis { AxisMarks(values: .automatic(minimumStride: 1, desiredCount: 4)) }
+                    .frame(height: 155)
+                }
+            }
+            .padding(17)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+
+            GroupBox("服務資訊") {
+                VStack(spacing: 10) {
+                    LabeledContent("工作狀態", value: data.health.busy ? "處理中" : "閒置")
+                    LabeledContent("存取權限", value: data.health.admin ? "管理者" : "一般裝置")
+                    LabeledContent("語音辨識", value: data.models.asr)
+                    LabeledContent("語言模型", value: data.models.llm)
+                }
+                .padding(10)
+            }
         }
     }
 

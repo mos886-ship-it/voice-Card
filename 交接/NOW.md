@@ -7,6 +7,7 @@
 - 交接文件（AGENTS.md、CLAUDE.md、本檔）推在分支 `claude/handoff-docs`（使用者同意），`main` 沒動；Codex（Windows 與 Mac mini 都有）在 `codex/claude-integration` 合併。
 
 ## 最近完成
+- macOS 主機概況新增本機開機時間與持續運作時間、家目錄磁碟容量及全機實體記憶體用量估計。可在未連線時查看，每 5 秒更新。已在 Mac mini 實測讀值、面板渲染、App 建置與啟動。
 - macOS 管理介面：側欄、狀態卡、工作狀態分布圖、工作篩選、配對裝置、模型及獨立連線設定。新版編譯、簽署檢查、啟動通過。
 - macOS 主機管理 App（`macos/`）：唯讀概況、模型、工作、裝置。App 編譯、打包、簽署檢查、啟動及假主機 API 測試通過。
 - 主機：群組（talk.py、server.py）已部署到這台 Mac（備份 bak18），talk_test 19 項通過。
