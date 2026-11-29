@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-29 17:16｜Codex（Mac）｜codex/mac@44d0a43｜管理 App 顯示各平台版本與本機版本｜請 Claude 合併，各平台確認新版本時更新 macos/software-versions.json。
 2026-11-29 17:05｜Codex（Mac）｜codex/mac@1402f8e｜整體統一字級，放大狀態、使用者與設備資訊，已驗證深淺色與 DMG｜請 Claude 合併，無須部署後台。
 2026-11-29 16:58｜Codex（Mac）｜codex/mac@f199e6d｜遠距對話移到主要區第三整排，重新分配即時、統計及明細位置｜請 Claude 合併，無須部署後台。
 2026-11-29 16:55｜Codex（Mac）｜codex/mac@88ee350｜主要下方拆成次要、使用者、配對裝置三欄，次要卡片直排，已驗證版面與 DMG｜請 Claude 合併，無須部署後台。
