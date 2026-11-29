@@ -60,11 +60,54 @@ object TalkAudio {
             }
         }
 
-        /** 通話開始：通話模式＋選喇叭或耳機。 */
+        /** 別的 App（例如一般電話打進來）暫時拿走聲音：這時不播對方的聲音，等還回來再播。 */
+        @Volatile var focusLost = false
+            private set
+        private var focusReq: android.media.AudioFocusRequest? = null
+        /** 整通電話都在「播」的無聲音軌：Android 才不會在按鍵之間（沒錄音也沒播放）把通話模式改回一般。 */
+        private var keepAlive: android.media.AudioTrack? = null
+
+        /** 通話開始：要音訊焦點（別的 App 的音樂暫停）、通話模式＋選喇叭或耳機、無聲音軌撐住通話模式。 */
         fun begin(c: Context) {
             app = c.applicationContext
             active = true
+            requestFocus(c.applicationContext)
             apply()
+            startKeepAlive()
+        }
+
+        private val voiceAttrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+
+        private fun requestFocus(ctx: Context) {
+            if (Build.VERSION.SDK_INT < 26 || focusReq != null) return
+            runCatching {
+                val req = android.media.AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(voiceAttrs)
+                    .setOnAudioFocusChangeListener { change ->
+                        focusLost = change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                        if (focusLost) { runCatching { Player.pauseNow() } } else apply()
+                        Log.i(TAG, "audio focus $change")
+                    }.build()
+                focusReq = req
+                Log.i(TAG, "audio focus request: ${am(ctx).requestAudioFocus(req)}")
+            }.onFailure { Log.w(TAG, "focus: ${it.message}") }
+        }
+
+        /** 0.5 秒的無聲片段一直循環播（通話聲道），整通電話都在：通話模式不會掉。 */
+        private fun startKeepAlive() {
+            if (keepAlive != null) return
+            runCatching {
+                val frames = RATE / 2
+                val t = android.media.AudioTrack.Builder().setAudioAttributes(voiceAttrs)
+                    .setAudioFormat(AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC).setBufferSizeInBytes(frames * 2).build()
+                t.write(ShortArray(frames), 0, frames)
+                t.setLoopPoints(0, frames, -1)
+                t.play()
+                keepAlive = t
+            }.onFailure { Log.w(TAG, "keepAlive: ${it.message}") }
         }
 
         /**
@@ -88,11 +131,15 @@ object TalkAudio {
             }.onFailure { Log.w(TAG, "route apply: ${it.message}") }
         }
 
-        /** 通話結束：回到一般模式。 */
+        /** 通話結束：停無聲音軌、還音訊焦點、回到一般模式。 */
         fun end() {
             if (!active) return
             active = false
+            runCatching { keepAlive?.stop(); keepAlive?.release() }; keepAlive = null
+            focusLost = false
             val ctx = app ?: return
+            if (Build.VERSION.SDK_INT >= 26) focusReq?.let { r -> runCatching { am(ctx).abandonAudioFocusRequest(r) } }
+            focusReq = null
             runCatching {
                 val a = am(ctx)
                 if (Build.VERSION.SDK_INT >= 31) a.clearCommunicationDevice()
@@ -231,6 +278,12 @@ object TalkAudio {
             queue.trySend(Item(audio, text, lang))
         }
 
+        /** 音訊焦點被拿走：停掉正在播的（這句不重播）。 */
+        fun pauseNow() {
+            runCatching { current?.stop() }
+            Speaker.stop()
+        }
+
         fun stopAll() {
             while (queue.tryReceive().isSuccess) pending.decrementAndGet()
             runCatching { current?.stop() }
@@ -242,6 +295,8 @@ object TalkAudio {
             started = true
             scope.launch {
                 for (item in queue) {
+                    // 一般電話打進來之類（音訊焦點被拿走）：先不播，還回來再播
+                    while (Route.focusLost && Route.active) delay(200)
                     Route.apply()
                     // 排著的超過 2 句（對方連續說、我們也在說）：不播原聲、只唸翻譯，才跟得上
                     if (pending.get() <= 3) item.audio?.takeIf { it.exists() }?.let { play(it) }
