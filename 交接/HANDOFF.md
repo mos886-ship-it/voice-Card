@@ -861,6 +861,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 通話泡泡：下面一樣有「ES → ZH」／「ZH」。
 - 翻譯：接收端還是先偵測、偵測不出來才用訊息的 lang。
 - iOS 要照做（同樣的送出 lang、標籤；NaturalLanguage 偵測太短時的規則照上面）。
+- **iOS 已做（2026-11-29）**：`TalkGroups.sendLang(_:mine:)`（NLLanguageRecognizer；太短看文字：韓 ko、假名 ja、漢字 zh；拉丁字母＋我說非拉丁文字 → en），`TalkGroups.send` 的 text、`RemoteTalk.sendTyped` 都帶；不顯示標籤。
 - 模擬器＋假主機驗過：Ana 送 en（EN → ZH）、es（ES → ZH）、沒帶 lang 的法文（偵測 FR → ZH）；我打 Good night everyone → 主機存 en、標 EN；Ok thanks（太短偵測不出來）→ en、EN。**還沒驗**：通話泡泡的標籤畫面、真機。
 
 ## 遠距對話：雙方可以同時說話（2026-11-29，Claude Android）
@@ -874,6 +875,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - `Player`：原聲、翻譯朗讀都走 `USAGE_VOICE_COMMUNICATION`（`Speaker.speak` 多 `usage` 參數）；我在說話（麥克風 RMS > 1800，0.7 秒內）時原聲降到 30% 音量；排著的超過 2 句就只唸翻譯、不播原聲。
   - 漏網的回音：`TalkEcho`（新檔，純 Kotlin，`TalkEchoTest` 3 項）：記住最近 20 秒播出來的對方原文、翻譯；我辨識出來的句子跟其中一句的字兩兩組合（bigram）重疊 ≥ 60%（用短的那句當分母，聽到一部分也算）就當回音，不送、不顯示。少於 4 個字不判斷（「好」「OK」不會被吃掉）。
 - iOS 要照做：通話時 AVAudioSession `.playAndRecord` + `.voiceChat` 模式（內建回音消除）、`.defaultToSpeaker`，播放時不要停辨識；同樣的回音文字比對規則。
+- **iOS 已做（2026-11-29）**：`LiveCaptions.talkCall`（RemoteTalk 開麥克風時設）→ `.voiceChat`＋`inputNode.setVoiceProcessingEnabled(true)`（iOS 17 起不壓低我們自己的播放）；有回音消除或耳機 → `talkDuplex`：播放中照樣送辨識、原聲片段不再剪成靜音；`TalkPlayer`：我在說話（RMS > 0.05，0.7 秒內）原聲 30%、通話中排 ≥ 2 句就只唸翻譯；`TalkEcho.swift` 同 Android。模擬器沒有回音消除 → 照舊。真機還沒驗。
 - 模擬器驗過：撥出 → 開麥克風 → 音訊模式 `MODE_IN_COMMUNICATION`、走喇叭、收音 VOICE_COMMUNICATION 沒被靜音；過 10 秒還是通話模式；掛斷 → 回 `MODE_NORMAL`、麥克風放掉。模擬器沒有回音消除（`echoCancel=false`），所以模擬器上還是舊的播放時送靜音。**還沒驗（一定要真機）**：兩支真手機同時說話、喇叭模式的回音大小、回音比對有沒有誤吃真話、藍牙耳機／車上。
 
 ## 翻譯「說的語言」：「線上」標籤改成「未下載」（2026-11-29，Claude Android）

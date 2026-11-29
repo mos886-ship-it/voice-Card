@@ -21,6 +21,8 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- 主機（Claude，Mac，2026-11-29）：合併 codex/mac（到 c6fe342；正式主機原本已是 Codex 部署的 bak22）＋Android 的訊息 lang，部署 bak23；talk_test 26、admin_http、jobs、stun、fetchurl 都通過，8765／STUN 起來了。
+- iOS（Claude，Mac，2026-11-29）照 Android 1.1.220–226：(1) 打的字帶語言 `TalkGroups.sendLang`（群組／一對一聊天、通話中打字；不顯示簡碼標籤），10 個例子對過規則；(2) 通話雙方可以同時說話：麥克風 `.voiceChat`＋`setVoiceProcessingEnabled`（回音消除）、有回音消除或戴耳機就播放中照樣辨識（`LiveCaptions.talkDuplex`）、我說話時對方原聲 30%、排超過 2 句只唸翻譯、`TalkEcho.swift`（照 Android，7 個測試例子通過）；模擬器沒有回音消除 → 照舊播放時不聽；(3) 「離線」（在手機上處理）改「本地」、語言標籤「線上」改「未下載」、AI 模式「本地」；好友的「離線」不變。**還沒驗（要真機）**：兩支手機同時說話、喇叭回音、回音比對有沒有誤吃真話、藍牙。還沒裝到手機。
 - Android（Claude Android session）：遠距對話雙方可以同時說話（以前播對方的話時麥克風送靜音）：通話音訊模式＋回音消除、播放走通話聲道、我說話時對方原聲轉小、回音文字比對（`TalkEcho`）。模擬器驗過音訊模式；**要兩支真手機驗**；iOS 要照 HANDOFF 最後一節做。還沒裝 Fold5。
 - Android＋主機（Claude Android session）：訊息帶語言簡碼（傳送端偵測打的字的語言放進 lang；使用者說簡碼不用顯示，畫面標籤已拿掉）。**主機要在 Mac 重新部署才會存傳送端的 lang（舊主機相容）；iOS 要照 HANDOFF 最後一節做。** 模擬器驗過、已推；還沒裝 Fold5。
 - Android（Claude Android session）：車機（Android Auto）「對話」分頁：好友撥打、來電接聽／拒接、掛斷、麥克風；通話中的麥克風前景服務（`TalkCallService`）；群組翻譯同時翻好互相蓋掉的修正。模擬器驗過、已推；還沒裝 Fold5、沒在真的車上試。
