@@ -5,6 +5,8 @@ struct HostSnapshot: Sendable {
     let models: Models
     let jobs: [Job]
     let devices: Devices
+    let talk: TalkStats?
+    let activity: TalkActivity?
 
     struct Health: Decodable, Sendable {
         let state: String
@@ -14,11 +16,49 @@ struct HostSnapshot: Sendable {
         let waitSec: Int
         let serviceStartedAt: Date?
         let modelsReadyAt: Date?
+        let talkStats: Bool?
+        let talkActivity: Bool?
+    }
+
+    struct TalkStats: Decodable, Sendable {
+        let online: Int
+        let friendships: Int
+        let groups: Int
+        let groupMessages: Int
+        let groupFileBytes: Int64
+        let stunRunning: Bool
+    }
+
+    struct TalkActivity: Decodable, Sendable {
+        struct Call: Decodable, Identifiable, Sendable {
+            let id: String
+            let groupName: String?
+            let participants: [String]
+        }
+
+        struct Chat: Decodable, Identifiable, Sendable {
+            let id: String
+            let name: String
+            let direct: Bool
+            let participants: [String]
+        }
+
+        struct User: Decodable, Identifiable, Sendable {
+            let id: String
+            let name: String
+            let lastSeen: Date
+        }
+
+        let calls: [Call]
+        let groupChats: [Chat]
+        let onlineUsers: [User]
     }
 
     struct Models: Decodable, Sendable {
         let asr: String
         let llm: String
+        let asrId: String?
+        let llmId: String?
         let asrOptions: [Model]
         let llmOptions: [Model]
     }
@@ -73,9 +113,36 @@ struct HostClient: Sendable {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8
         configuration.timeoutIntervalForResource = 12
-        configuration.connectionProxyDictionary = [:]
+        configuration.connectionProxyDictionary = [
+            "HTTPEnable": 0, "HTTPSEnable": 0, "SOCKSEnable": 0,
+            "ProxyAutoConfigEnable": 0, "ProxyAutoDiscoveryEnable": 0
+        ]
         return URLSession(configuration: configuration, delegate: LocalSessionDelegate(), delegateQueue: nil)
     }()
+
+    enum Change: Sendable {
+        case asr(String), llm(String), deviceRole(String, Bool), revokeDevice(String), deleteJob(String), endCall(String)
+    }
+
+    func apply(_ change: Change) async throws {
+        switch change {
+        case .asr(let id): try await post("config", body: ["asr": id])
+        case .llm(let id): try await post("config", body: ["llm": id])
+        case .deviceRole(let id, let admin): try await post("devices/admin", body: ["id": id, "admin": admin])
+        case .revokeDevice(let id): try await post("devices/revoke", body: ["id": id])
+        case .endCall(let id): try await post("talk/activity/end", body: ["room": id])
+        case .deleteJob(let id):
+            guard id.range(of: #"^[A-Za-z0-9-]+$"#, options: .regularExpression) != nil else {
+                throw HostError.invalidResponse
+            }
+            _ = try await send("jobs/\(id)", method: "DELETE")
+        }
+    }
+
+    private func post(_ endpoint: String, body: [String: Any]) async throws {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        _ = try await send(endpoint, method: "POST", body: data)
+    }
 
     func snapshot() async throws -> HostSnapshot {
         // Check credentials first so an authentication error is reported consistently.
@@ -83,27 +150,53 @@ struct HostClient: Sendable {
         async let models: HostSnapshot.Models = get("models")
         async let jobs: HostSnapshot.Jobs = get("jobs")
         async let devices: HostSnapshot.Devices = get("devices")
-        return try await HostSnapshot(health: health, models: models, jobs: jobs.jobs, devices: devices)
+        async let talk: HostSnapshot.TalkStats? = optionalAdminData("talk/stats", available: health.admin && health.talkStats == true)
+        async let activity: HostSnapshot.TalkActivity? = optionalAdminData(
+            "talk/activity", available: health.admin && health.talkActivity == true
+        )
+        return try await HostSnapshot(health: health, models: models, jobs: jobs.jobs, devices: devices,
+                                      talk: talk, activity: activity)
+    }
+
+    private func optionalAdminData<Response: Decodable & Sendable>(
+        _ endpoint: String, available: Bool
+    ) async throws -> Response? {
+        guard available else { return nil }
+        do {
+            return try await get(endpoint)
+        } catch HostError.http(404) {
+            return nil
+        } catch HostError.accessDenied {
+            return nil
+        }
     }
 
     private func get<Response: Decodable & Sendable>(_ endpoint: String) async throws -> Response {
+        let data = try await send(endpoint)
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        decoder.dateDecodingStrategy = .secondsSince1970
+        return try decoder.decode(Response.self, from: data)
+    }
+
+    private func send(_ endpoint: String, method: String = "GET", body: Data? = nil) async throws -> Data {
         guard (1...65535).contains(port),
               let url = URL(string: "http://127.0.0.1:\(port)/v1/\(endpoint)") else {
             throw HostError.invalidPort
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpMethod = method
+        request.httpBody = body
+        if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await Self.session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw HostError.invalidResponse }
         switch response.statusCode {
-        case 200: break
+        case 200...299: break
         case 401, 403: throw HostError.accessDenied
         default: throw HostError.http(response.statusCode)
         }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .secondsSince1970
-        return try decoder.decode(Response.self, from: data)
+        return data
     }
 }
 

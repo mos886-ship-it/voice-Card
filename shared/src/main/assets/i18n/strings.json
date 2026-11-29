@@ -8194,5 +8194,141 @@
  "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）": {
   "en": "My Dylan remote talk ID: {0} (in Dylan → Talk → Add friend)",
   "ko": "Dylan 원격 대화 ID: {0} (Dylan → 대화 → 친구 추가에서 입력)"
+ },
+ "使用本機主機設定": {
+  "en": "Use local host settings",
+  "ko": "로컬 호스트 설정 사용"
+ },
+ "手動連線": {
+  "en": "Connect manually",
+  "ko": "수동 연결"
+ },
+ "請檢查連接埠與存取碼格式。": {
+  "en": "Check the port and access token format.",
+  "ko": "포트와 액세스 토큰 형식을 확인하세요."
+ },
+ "本機服務啟動後會自動連線。也可手動指定連接埠及存取碼。": {
+  "en": "The app connects automatically when the local service starts. You can also specify the port and access token manually.",
+  "ko": "로컬 서비스가 시작되면 자동으로 연결됩니다. 포트와 액세스 토큰을 직접 입력할 수도 있습니다."
+ },
+ "無法讀取本機主機設定，可改用手動連線。": {
+  "en": "Could not read local host settings. Connect manually instead.",
+  "ko": "로컬 호스트 설정을 읽을 수 없습니다. 수동으로 연결할 수 있습니다."
+ },
+ "確認操作": {
+  "en": "Confirm action",
+  "ko": "작업 확인"
+ },
+ "管理操作": {
+  "en": "Admin actions",
+  "ko": "관리 작업"
+ },
+ "切換模型": {
+  "en": "Switch model",
+  "ko": "모델 전환"
+ },
+ "刪除工作": {
+  "en": "Delete job",
+  "ko": "작업 삭제"
+ },
+ "將取消或刪除主機上的這筆工作與結果。此操作無法復原。": {
+  "en": "This cancels or deletes the host job and its result. This cannot be undone.",
+  "ko": "호스트의 작업과 결과를 취소하거나 삭제합니다. 이 작업은 되돌릴 수 없습니다."
+ },
+ "改為一般裝置": {
+  "en": "Change to standard device",
+  "ko": "일반 기기로 변경"
+ },
+ "設為管理者": {
+  "en": "Make administrator",
+  "ko": "관리자로 지정"
+ },
+ "停用裝置": {
+  "en": "Revoke device access",
+  "ko": "기기 액세스 해제"
+ },
+ "管理裝置": {
+  "en": "Manage device",
+  "ko": "기기 관리"
+ },
+ "主機拒絕這項變更，請檢查模型或裝置權限。": {
+  "en": "The host rejected this change. Check the model or device permissions.",
+  "ko": "호스트에서 변경을 거부했습니다. 모델 또는 기기 권한을 확인하세요."
+ },
+ "這筆資料已不存在，請重新整理。": {
+  "en": "This item no longer exists. Refresh to see the latest state.",
+  "ko": "이 항목이 더 이상 존재하지 않습니다. 새로고침하세요."
+ },
+ "操作未完成，請先重新整理以確認主機狀態。": {
+  "en": "The action did not complete. Refresh to check the host status.",
+  "ko": "작업을 완료하지 못했습니다. 새로고침하여 호스트 상태를 확인하세요."
+ },
+ "好友組合": {
+  "en": "Friend pairs",
+  "ko": "친구 관계 수"
+ },
+ "STUN 執行中": {
+  "en": "STUN running",
+  "ko": "STUN 실행 중"
+ },
+ "STUN 未啟動": {
+  "en": "STUN not running",
+  "ko": "STUN 중지됨"
+ },
+ "群組資料檔大小": {
+  "en": "Group data file size",
+  "ko": "그룹 데이터 파일 크기"
+ },
+ "主機未提供統計": {
+  "en": "Host does not provide statistics",
+  "ko": "호스트에서 통계를 제공하지 않음"
+ },
+ "僅管理者可查看": {
+  "en": "Administrators only",
+  "ko": "관리자만 볼 수 있음"
+ },
+ "文字聊天": {
+  "en": "Text chats",
+  "ko": "텍스트 채팅"
+ },
+ "連線明細": {
+  "en": "Connection details",
+  "ko": "연결 세부 정보"
+ },
+ "連線類型": {
+  "en": "Connection type",
+  "ko": "연결 유형"
+ },
+ "目前沒有通話房間": {
+  "en": "No active call rooms",
+  "ko": "활성 통화방 없음"
+ },
+ "一對一通話": {
+  "en": "One-to-one call",
+  "ko": "일대일 통화"
+ },
+ "單人連線": {
+  "en": "One participant connected",
+  "ko": "한 명 연결됨"
+ },
+ "結束通話": {
+  "en": "End call",
+  "ko": "통화 종료"
+ },
+ "目前沒有開啟的文字聊天室": {
+  "en": "No open text chats",
+  "ko": "열린 텍스트 채팅 없음"
+ },
+ "目前無人上線": {
+  "en": "Nobody is online",
+  "ko": "온라인 사용자 없음"
+ },
+ "最後活動時間": {
+  "en": "Last active",
+  "ko": "마지막 활동 시간"
+ },
+ "通話會立即中斷，已儲存的聊天紀錄會保留。": {
+  "en": "The call will end immediately. Saved chat history will be kept.",
+  "ko": "통화가 즉시 종료됩니다. 저장된 채팅 기록은 유지됩니다."
  }
 }

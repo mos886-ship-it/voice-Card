@@ -11,8 +11,8 @@ struct DylanHostAdmin: App {
 }
 
 private struct HostView: View {
-    @State private var port = "8765"
-    @State private var token = ""
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var manualConnection: HostConnection?
     @State private var snapshot: HostSnapshot?
     @State private var updated: Date?
     @State private var error: String?
@@ -23,7 +23,7 @@ private struct HostView: View {
     @State private var devicePage = 0
     private let pageSize = 2
     @State private var showingConnection = false
-    @State private var draftPort = ""
+    @State private var draftPort = "8765"
     @State private var draftToken = ""
     @State private var serviceState: LocalService.State?
     @State private var serviceBusy = false
@@ -33,6 +33,31 @@ private struct HostView: View {
     @State private var logEvents: [LocalService.LogEvent] = []
     @State private var logUnavailable = false
     private let localService = LocalService.shared
+
+    @State private var activeConnection: HostConnection?
+    @State private var pendingChange: AdminChange?
+    @State private var adminBusy = false
+    @State private var adminMessage: String?
+
+    private struct AdminChange {
+        let action: HostClient.Change
+        let title: String
+        let detail: String
+        var destructive: Bool {
+            switch action {
+            case .revokeDevice, .deleteJob, .endCall: true
+            default: false
+            }
+        }
+    }
+
+    private var canManage: Bool {
+        snapshot?.health.admin == true && activeConnection != nil
+    }
+
+    private var canSubmitChange: Bool {
+        canManage && !adminBusy && !serviceBusy
+    }
 
     private enum JobStatus: String, CaseIterable, Identifiable {
         case queued, running, done, error, unknown
@@ -78,7 +103,7 @@ private struct HostView: View {
                 }
                 .help("重新整理")
                 .keyboardShortcut("r")
-                .disabled(loading || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(loading || serviceBusy || adminBusy)
                 Button(action: configureConnection) {
                     Label("本機連線設定", systemImage: "slider.horizontal.3")
                 }
@@ -88,25 +113,52 @@ private struct HostView: View {
         .sheet(isPresented: $showingConnection) {
             connectionSheet
         }
-        .task {
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                serviceState = await localService.state()
-                do { try await Task.sleep(for: .seconds(5)) }
+                if !showingConnection && !serviceBusy && !adminBusy && pendingChange == nil { await refresh() }
+                do { try await Task.sleep(for: .seconds(8)) }
                 catch { break }
             }
         }
-        .confirmationDialog("重新啟動後台？", isPresented: $confirmRestart) {
-            Button("重新啟動", role: .destructive) {
-                Task { await recoverService(allowRestart: true) }
+        .confirmationDialog(
+            pendingChange?.title ?? "確認操作",
+            isPresented: Binding(
+                get: { pendingChange != nil },
+                set: { if !$0 { pendingChange = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingChange
+        ) { change in
+            Button(change.title, role: change.destructive ? .destructive : nil) {
+                Task { await apply(change) }
             }
-        } message: {
-            Text("後台會短暫中斷。有排隊、處理中或上傳中的工作時會取消操作。")
+            Button("取消", role: .cancel) {}
+        } message: { change in
+            Text(change.detail)
         }
+        .alert("管理操作", isPresented: Binding(
+            get: { adminMessage != nil },
+            set: { if !$0 { adminMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { adminMessage = nil }
+        } message: { Text(adminMessage ?? "") }
+
     }
 
     private var connectionSheet: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("本機連線設定").font(.title2.bold())
+            Button("使用本機主機設定") {
+                Task {
+                    manualConnection = nil
+                    clearSnapshot()
+                    await refresh()
+                    if snapshot != nil { showingConnection = false }
+                }
+            }
+            .disabled(loading || serviceBusy || adminBusy)
+            Divider()
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 12) {
                 GridRow {
                     Text("連接埠")
@@ -128,19 +180,23 @@ private struct HostView: View {
                 Spacer()
                 Button("關閉") { showingConnection = false }
                     .keyboardShortcut(.cancelAction)
-                Button("連線") {
+                Button("手動連線") {
+                    guard let port = Int(draftPort),
+                          let connection = HostConnection(
+                            port: port, token: draftToken.trimmingCharacters(in: .whitespacesAndNewlines)
+                          ) else {
+                        error = "請檢查連接埠與存取碼格式。"
+                        return
+                    }
                     Task {
-                        if port != draftPort || token != draftToken {
-                            clearSnapshot()
-                        }
-                        port = draftPort
-                        token = draftToken
+                        manualConnection = connection
+                        clearSnapshot()
                         await refresh()
                         if snapshot != nil { showingConnection = false }
                     }
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(loading || draftToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(loading || serviceBusy || adminBusy || draftToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(24)
@@ -149,8 +205,8 @@ private struct HostView: View {
     }
 
     private func configureConnection() {
-        draftPort = port
-        draftToken = token
+        draftPort = String(manualConnection?.port ?? 8765)
+        draftToken = ""
         showingConnection = true
     }
 
@@ -158,7 +214,7 @@ private struct HostView: View {
         ContentUnavailableView {
             Label("連線至大D的主機", systemImage: "server.rack")
         } description: {
-            Text("輸入本機連接埠及主機存取碼，開始查看服務狀態。")
+            Text("本機服務啟動後會自動連線。也可手動指定連接埠及存取碼。")
         } actions: {
             Button("設定連線", action: configureConnection)
                 .buttonStyle(.borderedProminent)
@@ -199,10 +255,19 @@ private struct HostView: View {
             if let data {
                 HStack(alignment: .top, spacing: 8) {
                     modelModule("語音辨識", current: data.models.asr, icon: "waveform",
-                                tint: .teal, options: data.models.asrOptions)
+                                tint: .teal, options: data.models.asrOptions,
+                                currentID: data.models.asrId, speech: true)
                     modelModule("語言模型", current: data.models.llm, icon: "cpu",
-                                tint: .purple, options: data.models.llmOptions)
+                                tint: .purple, options: data.models.llmOptions,
+                                currentID: data.models.llmId, speech: false)
                     workChart(data.jobs)
+                    TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
+                                    canEndCall: canSubmitChange) { room in
+                        pendingChange = AdminChange(
+                            action: .endCall(room.id), title: "結束通話",
+                            detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
+                        )
+                    }
                 }
                 HStack(alignment: .top, spacing: 8) {
                     workModule(data.jobs)
@@ -248,7 +313,7 @@ private struct HostView: View {
                     } label: {
                         Label(serviceState == .running ? "重新啟動" : "啟動", systemImage: "power")
                     }
-                    .disabled(serviceBusy || serviceState == nil || serviceState == .unavailable)
+                    .disabled(serviceBusy || loading || adminBusy || serviceState == nil || serviceState == .unavailable)
                     Button {
                         Task { await loadServiceLogs() }
                     } label: {
@@ -260,6 +325,13 @@ private struct HostView: View {
                 }
                 .controlSize(.small)
             }
+        }
+        .confirmationDialog("重新啟動後台？", isPresented: $confirmRestart) {
+            Button("重新啟動", role: .destructive) {
+                Task { await recoverService(allowRestart: true) }
+            }
+        } message: {
+            Text("後台會短暫中斷。有排隊、處理中或上傳中的工作時會取消操作。")
         }
         .alert("後台服務", isPresented: Binding(
             get: { serviceMessage != nil },
@@ -290,7 +362,7 @@ private struct HostView: View {
             serviceState = await localService.state()
             if recovered {
                 clearSnapshot()
-                if !token.isEmpty { await refresh() }
+                await refresh()
             }
         } catch {
             serviceState = await localService.state()
@@ -398,7 +470,8 @@ private struct HostView: View {
     }
 
     private func modelModule(
-        _ title: String, current: String, icon: String, tint: Color, options: [HostSnapshot.Model]
+        _ title: String, current: String, icon: String, tint: Color, options: [HostSnapshot.Model],
+        currentID: String?, speech: Bool
     ) -> some View {
         DashboardModule(title: title, icon: icon, tint: tint) {
             VStack(alignment: .leading, spacing: 4) {
@@ -409,7 +482,14 @@ private struct HostView: View {
                 if options.isEmpty {
                     Text("主機未回報可用模型").font(.caption).foregroundStyle(.secondary)
                 } else {
-                    ModelOptionsButton(options: options)
+                    ModelOptionsButton(
+                        options: options, currentID: currentID,
+                        select: canManage ? { model in
+                            pendingChange = AdminChange(action: speech ? .asr(model.id) : .llm(model.id),
+                                                        title: "切換模型", detail: model.label)
+                        } : nil
+                    )
+                    .disabled(adminBusy || serviceBusy || snapshot?.health.state == "loading")
                 }
             }
         }
@@ -461,6 +541,20 @@ private struct HostView: View {
             }
             Text(job.created, format: .dateTime.month().day().hour().minute())
                 .fixedSize().help("建立時間")
+            if canManage {
+                Button {
+                    pendingChange = AdminChange(
+                        action: .deleteJob(job.id), title: "刪除工作",
+                        detail: "將取消或刪除主機上的這筆工作與結果。此操作無法復原。"
+                    )
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("刪除工作")
+                .accessibilityLabel("刪除工作")
+                .disabled(!canSubmitChange)
+            }
         }
         .font(.caption)
         .padding(.vertical, 4)
@@ -495,6 +589,30 @@ private struct HostView: View {
                                     .fixedSize().help("最後連線")
                             } else {
                                 Text("無連線紀錄").foregroundStyle(.secondary).fixedSize()
+                            }
+                            if canManage {
+                                Menu {
+                                    Button(device.admin ? "改為一般裝置" : "設為管理者") {
+                                        pendingChange = AdminChange(
+                                            action: .deviceRole(device.id, !device.admin),
+                                            title: device.admin ? "改為一般裝置" : "設為管理者",
+                                            detail: device.name
+                                        )
+                                    }
+                                    Button("停用裝置", role: .destructive) {
+                                        pendingChange = AdminChange(
+                                            action: .revokeDevice(device.id), title: "停用裝置",
+                                            detail: "「\(device.name)」將失去存取權，必須重新配對。"
+                                        )
+                                    }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                }
+                                .menuStyle(.borderlessButton)
+                                .menuIndicator(.hidden)
+                                .fixedSize()
+                                .accessibilityLabel("管理裝置")
+                                .disabled(!canSubmitChange)
                             }
                         }
                         .font(.caption)
@@ -554,8 +672,29 @@ private struct HostView: View {
         return "\(seconds / 60) 分 \(seconds % 60) 秒"
     }
 
+    private func apply(_ change: AdminChange) async {
+        guard canSubmitChange, let connection = activeConnection else { return }
+        adminBusy = true
+        defer { adminBusy = false }
+        do {
+            try await connection.client.apply(change.action)
+            // Any in-flight foreground read may represent the pre-change state.
+            while loading {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            await refresh()
+        } catch HostError.http(400) {
+            adminMessage = "主機拒絕這項變更，請檢查模型或裝置權限。"
+        } catch HostError.http(404) {
+            adminMessage = "這筆資料已不存在，請重新整理。"
+        } catch {
+            adminMessage = "操作未完成，請先重新整理以確認主機狀態。"
+        }
+    }
+
     private func clearSnapshot() {
         snapshot = nil
+        activeConnection = nil
         updated = nil
         error = nil
         jobPage = 0
@@ -563,28 +702,41 @@ private struct HostView: View {
     }
 
     private func refresh() async {
-        guard !loading else { return }
-        error = nil
-        let submittedPort = port
-        let submittedToken = token
-        guard let number = Int(submittedPort), (1...65535).contains(number) else {
-            error = HostError.invalidPort.localizedDescription
-            return
-        }
+        guard !loading, !Task.isCancelled else { return }
         loading = true
         defer { loading = false }
 
+        let state = await localService.state()
+        guard !Task.isCancelled else { return }
+        serviceState = state
+
+        let connection: HostConnection
+        if let manualConnection {
+            connection = manualConnection
+        } else {
+            guard state == .running else {
+                clearSnapshot()
+                return
+            }
+            do {
+                connection = try HostConnection.local()
+            } catch {
+                clearSnapshot()
+                self.error = "無法讀取本機主機設定，可改用手動連線。"
+                return
+            }
+        }
+
         do {
-            let result = try await HostClient(
-                port: number, token: submittedToken.trimmingCharacters(in: .whitespacesAndNewlines)
-            ).snapshot()
-            guard port == submittedPort, token == submittedToken else { return }
+            let result = try await connection.client.snapshot()
+            guard !Task.isCancelled else { return }
             snapshot = result
+            activeConnection = connection
             updated = .now
+            error = nil
         } catch {
-            guard port == submittedPort, token == submittedToken else { return }
-            snapshot = nil
-            updated = nil
+            guard !Task.isCancelled else { return }
+            clearSnapshot()
             switch error {
             case let hostError as HostError: self.error = hostError.localizedDescription
             case is DecodingError: self.error = HostError.invalidResponse.localizedDescription
@@ -597,6 +749,8 @@ private struct HostView: View {
 
 private struct ModelOptionsButton: View {
     let options: [HostSnapshot.Model]
+    let currentID: String?
+    let select: ((HostSnapshot.Model) -> Void)?
     @State private var showing = false
 
     var body: some View {
@@ -609,7 +763,17 @@ private struct ModelOptionsButton: View {
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(options) { option in
-                    Label(option.label, systemImage: "cpu").font(.callout)
+                    if let select, option.id != currentID {
+                        Button {
+                            showing = false
+                            select(option)
+                        } label: {
+                            Label(option.label, systemImage: "cpu").font(.callout)
+                        }
+                    } else {
+                        Label(option.label, systemImage: option.id == currentID ? "checkmark.circle.fill" : "cpu")
+                            .font(.callout)
+                    }
                 }
             }
             .padding(12)
