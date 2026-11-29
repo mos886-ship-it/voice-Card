@@ -90,6 +90,26 @@ class ContactsTest(unittest.TestCase):
         self.path = os.path.join(tempfile.mkdtemp(), "c.json")
         self.r = talk.Rooms(clock=self.clock, contacts_path=self.path)
 
+    def test_admin_stats_are_aggregate_and_ignore_expired_messages(self):
+        a = self.r.create("a", "A", "zh")
+        b = self.r.join(a["room"], a["code"], "B", "zh")
+        self.r.presence(a["contact"]["token"], [])
+        self.r.presence(b["contact"]["token"], [])
+        self.r.groups = {
+            "test-group": {"msgs": [
+                {"at": self.clock(), "kind": "text", "text": "private fixture"},
+                {"at": self.clock() - talk.GROUP_KEEP - 1, "kind": "text"},
+                {"at": self.clock(), "kind": "join"},
+            ]},
+            "test-dm": {"dm": True, "msgs": [{"at": self.clock(), "kind": "text"}]},
+        }
+        self.r._save_groups()
+        stats = self.r.admin_stats()
+        self.assertEqual(set(stats), {"online", "friendships", "groups", "group_messages", "group_file_bytes"})
+        self.assertEqual((stats["online"], stats["friendships"], stats["groups"], stats["group_messages"]),
+                         (2, 1, 1, 1))
+        self.assertGreater(stats["group_file_bytes"], 0)
+
     def test_contacts_presence_call_audio(self):
         a = self.r.create("dev1", "大D", "cmn-Hant-TW")
         ca = a["contact"]

@@ -15,13 +15,14 @@
 1. **主機掛了能救（已完成）**（最常發生：部署後 launchd 服務常沒自己起來）：顯示 `com.dylan.localai` 有沒有在跑；「重新啟動」按鈕（`launchctl kickstart -k gui/<uid>/com.dylan.localai`，沒載入就 `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/com.dylan.localai.plist`），重啟前檢查 `~/dylan-local/jobs` 沒有工作在跑、有的話先警告；「錯誤紀錄」看 `~/dylan-local/server.log` 最後幾百行（可篩 error/失敗）。
 2. **不用每次輸入存取碼（已完成）**：App 就在主機那台 Mac 上，從 `~/dylan-local/config.json` 的 token 讀（或第一次輸入後存鑰匙圈）。不要把 token 印到畫面、紀錄或 repo。
 3. **自動更新（已完成）**：主機狀態、工作、裝置每 5～10 秒自動刷新（視窗在前景時），⌘R 保留。
-4. **能管理**（主機已有的 API）：換模型 `POST /v1/config {asr, llm}`（之後看 /v1/health 的 state 變回 ready）、停用裝置 `/v1/devices/revoke`、設管理者 `/v1/devices/admin`；刪除工作若主機有對應 API 再做。破壞性動作要先確認。
-5. **遠距對話狀況**：上線人數、好友／群組數、`talk_groups.json` 大小、群組訊息數、STUN 有沒有在跑。主機目前沒有這些統計，需要的話在 server.py 加一個只給管理者的唯讀端點（例如 `/v1/talk/stats`，要寫測試，不要回傳對話內容或 token）。
-6. **安裝**：可以裝到 /Applications、有圖示（品牌大D，不用 TSMC／Alan Walker 商標）。
+4. **能管理（已完成）**（主機已有的 API）：換模型 `POST /v1/config {asr, llm}`（之後看 /v1/health 的 state 變回 ready）、停用裝置 `/v1/devices/revoke`、設管理者 `/v1/devices/admin`；刪除工作若主機有對應 API 再做。破壞性動作要先確認。
+5. **遠距對話狀況（程式已完成，正式主機待部署）**：上線人數、好友／群組數、`talk_groups.json` 大小、群組訊息數、STUN 有沒有在跑。主機目前沒有這些統計，需要的話在 server.py 加一個只給管理者的唯讀端點（例如 `/v1/talk/stats`，要寫測試，不要回傳對話內容或 token）。
+6. **安裝（已完成 DMG）**：可以裝到 /Applications、有圖示（品牌大D，不用 TSMC／Alan Walker 商標）。
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
-- macOS 第 2、3 項完成：用本機主機設定免手動輸入存取碼，前景每 8 秒更新主機、模型、工作及裝置，保留手動連線與 ⌘R。8 項 Swift 測試通過；正式主機記錄確認 App 自動連線並完成兩輪更新。下一項是模型與裝置管理。
+- macOS 第 4～6 項已完成：模型切換、裝置權限／停用、工作刪除確認、管理者遠距對話統計、大D品牌圖示與 DMG。隔離假主機、Swift 端對端與 930 × 580 pt 版面驗證通過，DMG 已掛載檢查。正式主機未做管理變更或部署，統計需部署新版後台。
+- macOS 第 2、3 項完成：用本機主機設定免手動輸入存取碼，前景每 8 秒更新主機、模型、工作及裝置，保留手動連線與 ⌘R。8 項 Swift 測試通過；正式主機記錄確認 App 自動連線並完成兩輪更新。
 - macOS 第一階段完成：launchd 狀態、啟動／重新啟動保護、錯誤紀錄。Swift 隔離測試 5 項通過，App 已建置、簽署並啟動。正式服務僅唯讀查狀態，未實際重啟。
 - Android 1.1.198（Claude，Android session，Windows 上 `D:\AI_RUN\voiceAI-claude` 是 main 的 worktree；`D:\AI_RUN\voiceAI` 留給 Windows Codex 的 `codex/claude-integration`）：群組邀請、一對一聊天、通話中打字與貼圖、群組翻譯偵測語言。已推、模擬器驗過；1.1.199 已裝到 Fold5（使用者同意，2026-11-29）。
 - 合併 Codex 的 macOS 主機管理 App（`macos/`，`bash macos/build-app.sh`）；主機 /v1/health 多兩個時間欄位，已部署。

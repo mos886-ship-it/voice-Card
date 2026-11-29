@@ -28,6 +28,9 @@ bash local-ai/setup.sh
 
 ## 端點（埠 8765，都要 `Authorization: Bearer <token>`）
 
+- 新版 `GET /v1/health` 帶 `talk_stats: true`。管理者可讀 `GET /v1/talk/stats`，取得 90 秒內活躍人數、去重好友關係數、群組數、保留期內的群組文字／貼圖／位置訊息數、群組資料檔位元組及 STUN 狀態。群組數與訊息數不含一對一。回應只有彙總數值與布林值。
+- 管理 API 測試可執行 `python3 local-ai/admin_http_test.py`，它以隔離的本機假主機驗證權限與操作。
+
 - `GET /v1/health` 包含 `service_started_at`（後台程序開始初始化）與 `models_ready_at`（目前模型組最近就緒），單位為 Unix 秒。載入中或模型不可用時，`models_ready_at` 為 null。
 
 - `GET /v1/health` → `{"ok": true, "asr": 名稱, "llm": 名稱, "asr_id", "llm_id", "model", "state": "ready|loading|error", "error", "busy"}`

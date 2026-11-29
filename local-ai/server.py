@@ -811,7 +811,7 @@ def status(dev=None):
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "langs": sorted(LANG_ASR), **q}
+            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "langs": sorted(LANG_ASR), **q}
 
 
 sys.path.insert(0, HERE)
@@ -1098,6 +1098,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._talk(fn)
 
     def do_GET(self):
+        if self.path == "/v1/talk/stats":
+            if not self._authorized() or not self._admin_only():
+                return
+            return self._json(200, {**TALK.admin_stats(), "stun_running": STUN_OK})
         if self.path.split("?")[0] == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
             return self._group_get()
         if self.path.startswith("/v1/talk/profile/"):

@@ -673,6 +673,32 @@ class Rooms:
     def _groups_path(self):
         return os.path.join(os.path.dirname(os.path.abspath(self.path)), "talk_groups.json") if self.path else None
 
+    def admin_stats(self):
+        """只回傳彙總數字，不回傳身分、對話內容或存取碼。"""
+        with self.cond:
+            now = self.clock()
+            online = sum(cid in self.contacts and now - seen <= ONLINE_SECONDS
+                         for cid, seen in self.seen.items())
+            friendships = {
+                tuple(sorted((cid, peer)))
+                for cid, contact in self.contacts.items()
+                for peer in contact.get("peers", [])
+                if peer != cid and peer in self.contacts
+            }
+            groups = [group for group in self.groups.values() if not group.get("dm")]
+            cutoff = now - GROUP_KEEP
+            messages = sum(
+                msg.get("at", 0) >= cutoff and msg.get("kind") in {"text", "sticker", "location"}
+                for group in groups for msg in group.get("msgs", [])
+            )
+            path = self._groups_path()
+            try:
+                group_file_bytes = os.path.getsize(path) if path else 0
+            except OSError:
+                group_file_bytes = 0
+            return {"online": online, "friendships": len(friendships), "groups": len(groups),
+                    "group_messages": messages, "group_file_bytes": group_file_bytes}
+
     def _load_groups(self):
         p = self._groups_path()
         if not p or not os.path.exists(p):

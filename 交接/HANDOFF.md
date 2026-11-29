@@ -819,3 +819,6 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - macOS 緊湊總覽：移除主視窗 ScrollView，內容卡依內容高度配置。工作和裝置每頁兩筆，既有工作篩選保留，任一頁可用前後按鈕，模型選項在卡片內按鈕展開。已使用多筆資料測最小視窗 930 × 550 pt 的渲染，以及未連線畫面。
 - macOS 後台復原：`LocalService` 讀取本機使用者域 `com.dylan.localai` 狀態。停止時以不帶 `-k` 的 kickstart 啟動，未載入且存在該 LaunchAgent 設定時 bootstrap；執行中需確認且僅在工作檔與最近 API 狀態都未顯示忙碌時 kickstart -k。無法讀佇列或疑似上傳時阻擋中斷。錯誤紀錄讀取最後 128 KiB／250 行，只顯示分類和時間並可篩錯誤。測試以注入的 launchctl 驗證 5 項情況；真主機僅唯讀查狀態，未實際重啟。
 - macOS 自動連線與刷新：本機 launchd 服務執行時從 `~/dylan-local/config.json` 讀取連接埠和存取碼。App 不另存或顯示自動讀取的存取碼，只連本機回送位址。手動連線可供本機測試主機使用。前景立即抓取一輪，間隔 8 秒再抓取服務、模型、工作與裝置，離開前景時取消輪詢，保留 ⌘R。Swift 測試 8 項通過，正式主機已觀察到 App 完成兩輪本機認證與刷新。
+- macOS 管理操作：管理者可在模型卡切換語音／語言模型、由配對裝置列設定或取消管理者及停用裝置，以及從工作列取消／刪除工作。操作均需確認。App 使用既有 `/v1/config`、`/v1/devices/admin`、`/v1/devices/revoke` 與 `DELETE /v1/jobs/<id>`，成功後刷新，模型載入狀態由既有輪詢更新。
+- 遠距對話統計：`/v1/health` 宣告 `talk_stats` 能力，`GET /v1/talk/stats` 僅限管理者，回傳 90 秒內活躍、去重好友關係、群組與保留期訊息、群組檔案大小及 STUN 狀態。統計群組及訊息排除一對一，訊息計數包含文字／貼圖／位置。舊主機仍可顯示其餘資料。
+- macOS 自用安裝包：`bash macos/package-app.sh` 產生 DMG，內含附大D圖示的 App 與 Applications 捷徑。驗證：Swift 測試 8 項、jobs 10 項、talk 22 項、管理 HTTP 2 項、Swift 用戶端對假主機測試、最小視窗排版、DMG 掛載與簽署。正式主機尚未部署統計端點。
