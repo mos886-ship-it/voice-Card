@@ -13,7 +13,12 @@
 
 ## 交接規則（最重要）
 0. **在哪台電腦、哪個資料夾工作，要說清楚。**
-   - Mac mini：Claude 和 Codex 都可能在 `~/dylan-app` 工作，**同一時間只能一位**（共用同一個資料夾，會互相蓋掉）。大D的主機（`~/dylan-local`）和 iOS 實機建置、安裝只在 Mac mini 上做。
+   - Mac mini 上分兩個資料夾（同一個 git，用 worktree 分開，不會互相蓋掉）：
+     - `~/dylan-app`（分支 `main`）：Claude 的。
+     - `~/dylan-app-codex`（分支 `codex/mac`）：Codex 的。
+     - 互相拿對方的改動：`git merge main` 或 `git merge codex/mac`（同一個 git，不用推上 GitHub）；要給 Windows 的 Codex 就要推（使用者同意）。
+     - 大D的主機（`~/dylan-local`）只有一份：**部署前先問使用者、也確認對方沒在部署**。iOS 建置各用自己的 `-derivedDataPath`（Codex 用 `~/dylan-app-codex/ios/build/…`），不要共用。
+     - iOS 實機安裝、Xcode 簽章：同一時間只一位做（同一個 Apple 開發者團隊與描述檔）。
    - Windows：Codex 在分支 `codex/claude-integration` 工作，只能透過 GitHub 跟 Mac 交換；交給對方的東西一定要推上 GitHub（推要使用者同意）。Claude 的工作推到 `main`（使用者同意時）或 `claude/…` 分支。
    - 接手前先 `git status`、`git log -1`、讀 `交接/NOW.md`，確認上一位（不論在哪台）已經停下、改動已存好。
 1. 開工：`git pull --rebase`，看 `git status`（可能有上一位留下沒存的改動），讀 `交接/NOW.md`。

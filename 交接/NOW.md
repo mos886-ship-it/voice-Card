@@ -10,6 +10,12 @@
 - iOS 1.1.178（已推）：群組、通話翻譯修正（第二句以後也翻、自己那句的譯文補進記錄）、記錄頁照 Android 版面、健康「打開健康 App」、已下載的語言清單、通話結束不留「重新連線中」。
 - Android 1.1.180、1.1.181（已推）：群組、成員名單自己顯示「我」。
 
+## 給 Mac mini 上的 Codex（2026-11-29 交接）
+- 你的資料夾：`~/dylan-app-codex`（git worktree，分支 `codex/mac`，從 main＋交接文件開出來）。請在這裡工作，不要改 `~/dylan-app`（Claude 的）。
+- 先讀 `AGENTS.md`（規則）、本檔（現況）、`交接/HANDOFF.md`（功能規格）。
+- 推、部署主機、裝手機都要使用者在你的對話裡同意；Claude 拿到的同意不算你的。
+- 做完一段就 commit 在 `codex/mac`，並更新本檔；Claude 會用 `git merge codex/mac` 拿你的改動。
+
 ## 下一步／待使用者決定
 - 使用者說 iOS 暫時不推、要持續增加內容；1.1.178 **還沒裝**到 iPhone 13 Pro Max、Angelina、iPad（裝要使用者同意）。
 - 可以跟進：iOS 群組成員名單自己顯示「我」（跟 Android 一樣）。
