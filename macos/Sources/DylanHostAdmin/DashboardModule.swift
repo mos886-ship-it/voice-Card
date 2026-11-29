@@ -4,6 +4,7 @@ struct DashboardModule<Content: View>: View {
     let title: String
     let icon: String
     let tint: Color
+    var fillsHeight = false
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -23,7 +24,7 @@ struct DashboardModule<Content: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: fillsHeight ? .infinity : nil, alignment: .topLeading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .overlay {
             RoundedRectangle(cornerRadius: 14)

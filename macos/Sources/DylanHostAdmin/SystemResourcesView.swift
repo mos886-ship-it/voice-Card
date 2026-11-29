@@ -4,18 +4,16 @@ struct SystemResourcesView: View {
     @State private var resources = SystemResources.read()
 
     var body: some View {
-        Grid(horizontalSpacing: 8) {
-            GridRow {
-                DashboardModule(title: "運作時間", icon: "clock", tint: .teal) {
-                    if let boot = resources.bootTime {
-                        uptime(since: boot)
-                    } else {
-                        unavailable
-                    }
+        PrimaryModuleRow {
+            DashboardModule(title: "運作時間", icon: "clock", tint: .teal, fillsHeight: true) {
+                if let boot = resources.bootTime {
+                    uptime(since: boot)
+                } else {
+                    unavailable
                 }
-                capacityCard("儲存空間", icon: "internaldrive", tint: .blue, resources.storage, storage: true)
-                capacityCard("記憶體", icon: "memorychip", tint: .purple, resources.memory)
             }
+            capacityCard("儲存空間", icon: "internaldrive", tint: .blue, resources.storage, storage: true)
+            capacityCard("記憶體", icon: "memorychip", tint: .purple, resources.memory)
         }
         .task {
             resources = .read()
@@ -61,7 +59,7 @@ struct SystemResourcesView: View {
         _ title: String, icon: String, tint: Color,
         _ value: SystemResources.Capacity?, storage: Bool = false
     ) -> some View {
-        DashboardModule(title: title, icon: icon, tint: tint) {
+        DashboardModule(title: title, icon: icon, tint: tint, fillsHeight: true) {
             if let value {
                 let percentage = value.fraction.formatted(.percent.precision(.fractionLength(0)))
                 let used = value.used.formatted(.byteCount(style: storage ? .file : .memory))

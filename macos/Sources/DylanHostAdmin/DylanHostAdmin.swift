@@ -275,10 +275,10 @@ private struct HostView: View {
             }
 
             sectionHeader("主要", icon: "server.rack")
-            HStack(alignment: .top, spacing: 8) {
+            PrimaryModuleRow {
                 serviceModule(data?.health)
                 modelStatusModule(data?.health)
-                DashboardModule(title: "STUN", icon: "network", tint: .teal) {
+                DashboardModule(title: "STUN", icon: "network", tint: .teal, fillsHeight: true) {
                     if let up = data?.talk?.stunRunning {
                         ServiceSignal(title: up ? "執行中" : "未啟動", level: up ? .normal : .stopped)
                     } else {
@@ -355,7 +355,7 @@ private struct HostView: View {
     }
 
     private func serviceModule(_ health: HostSnapshot.Health?) -> some View {
-        DashboardModule(title: "後台服務", icon: "server.rack", tint: .blue) {
+        DashboardModule(title: "後台服務", icon: "server.rack", tint: .blue, fillsHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 ServiceSignal(title: serviceStateTitle, level: serviceSignalLevel)
                 if let health {
@@ -479,7 +479,7 @@ private struct HostView: View {
         case "error": .stopped
         default: .pending
         }
-        return DashboardModule(title: "模型上線", icon: "cpu", tint: .purple) {
+        return DashboardModule(title: "模型上線", icon: "cpu", tint: .purple, fillsHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 ServiceSignal(title: health.map { modelState($0.state) } ?? "等待主機連線", level: level)
                 if let date = health?.modelsReadyAt {
