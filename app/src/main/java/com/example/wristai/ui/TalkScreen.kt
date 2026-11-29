@@ -255,7 +255,7 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
 }
 
 private fun shareId(context: android.content.Context, uid: String) {
-    val text = "我在大D的遠距對話 ID：{0}（在大D → 翻譯 → 遠距對話 →「加好友」輸入）".trf(uid)
+    val text = "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享我的 ID".tr)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }

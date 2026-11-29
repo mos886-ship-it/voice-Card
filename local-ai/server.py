@@ -35,6 +35,7 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     POST   /v1/talk/groups/<gid>/msg     {kind: text|sticker|location, text | sticker | lat,lon,acc,place}（留 7 天）
     POST   /v1/talk/groups/<gid>/add|leave|rename|call   邀請、退出、改名、群組通話（開房並讓其他成員都響）
     POST   /v1/talk/groups/<gid>/accept|decline  接受／拒絕群組邀請（被邀請的人要接受才加入）
+    POST   /v1/talk/groups/<gid>/remove  {member} 建立者移出成員或收回邀請（msg kind remove）
     POST   /v1/talk/groups/dm            {to: 好友 id} 一對一聊天室（同一對好友固定一間；dm=true）
     POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang} → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
@@ -1090,6 +1091,7 @@ class Handler(BaseHTTPRequestHandler):
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
               "rename": lambda: TALK.group_rename(ct, gid, b.get("name")),
+              "remove": lambda: TALK.group_remove(ct, gid, b.get("member")),
               "accept": lambda: TALK.group_answer(ct, gid, True),
               "decline": lambda: TALK.group_answer(ct, gid, False),
               "call": lambda: TALK.group_call(ct, gid, b.get("name"), b.get("lang"))}.get(act)

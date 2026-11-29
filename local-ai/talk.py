@@ -843,6 +843,28 @@ class Rooms:
             self._save_groups()
             return {"ok": True}
 
+    def group_remove(self, contact_token, gid, member):
+        """建立者把成員移出群組，或收回還沒接受的邀請。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能移除成員")
+            if g["owner"] != cid:
+                raise TalkError(403, "只有建立群組的人可以移除成員")
+            m = str(member or "")
+            if m == cid:
+                raise TalkError(400, "要離開請用退出群組")
+            if m in g["members"]:
+                g["members"].remove(m)
+            elif m in g.get("invited", []):
+                g["invited"].remove(m)
+            else:
+                raise TalkError(404, "這個人不在群組裡")
+            self._gpost(g, cid, "remove", who=m, who_name=self.contacts.get(m, {}).get("name", ""))
+            self._save_groups()
+            return self._gbrief(g)
+
     def group_rename(self, contact_token, gid, name):
         with self.cond:
             cid = self._me(contact_token)

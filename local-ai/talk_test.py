@@ -364,6 +364,25 @@ class ContactsTest(unittest.TestCase):
         kinds = [m["kind"] for m in self.r.group_poll(at, g["id"], 0, 0)["msgs"]]
         self.assertIn("decline", kinds)
 
+    def test_group_owner_removes_member_or_invite(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        g = self.r.create_group(at, "g", [b, c])
+        self.r.group_answer(bt, g["id"], True)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_remove(bt, g["id"], a)                 # 不是建立者不能移除
+        with self.assertRaises(talk.TalkError):
+            self.r.group_remove(at, g["id"], a)                 # 自己要用退出
+        g2 = self.r.group_remove(at, g["id"], c)                # 收回邀請
+        self.assertEqual(g2["invited"], [])
+        self.assertEqual(self.r.presence(ct, [])["group_invites"], [])
+        g3 = self.r.group_remove(at, g["id"], b)                # 移出成員
+        self.assertEqual([m["id"] for m in g3["members"]], [a])
+        with self.assertRaises(talk.TalkError):
+            self.r.group_poll(bt, g["id"], 0, 0)                # 被移出就看不到
+        self.assertNotIn(g["id"], self.r.presence(bt, [])["groups"])
+        msgs = self.r.group_poll(at, g["id"], 0, 0)["msgs"]
+        self.assertEqual([m.get("who") for m in msgs if m["kind"] == "remove"], [c, b])
+
     def test_dm_is_fixed_per_pair(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         d1 = self.r.open_dm(at, b)

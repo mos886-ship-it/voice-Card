@@ -8150,5 +8150,49 @@
  "傳送你目前的位置給 {0}？": {
   "en": "Send your current location to {0}?",
   "ko": "현재 위치를 {0}님에게 보낼까요?"
+ },
+ "成員": {
+  "en": "Members",
+  "ko": "멤버"
+ },
+ "建立者": {
+  "en": "Creator",
+  "ko": "만든 사람"
+ },
+ "收回邀請": {
+  "en": "Cancel invite",
+  "ko": "초대 취소"
+ },
+ "移出": {
+  "en": "Remove",
+  "ko": "내보내기"
+ },
+ "成員（{0}/6）": {
+  "en": "Members ({0}/6)",
+  "ko": "멤버 ({0}/6)"
+ },
+ "只有建立群組的人可以移出成員。": {
+  "en": "Only the group's creator can remove members.",
+  "ko": "그룹을 만든 사람만 멤버를 내보낼 수 있어요."
+ },
+ "收回給 {0} 的邀請？": {
+  "en": "Cancel the invite to {0}?",
+  "ko": "{0}님에게 보낸 초대를 취소할까요?"
+ },
+ "把 {0} 移出群組？": {
+  "en": "Remove {0} from the group?",
+  "ko": "{0}님을 그룹에서 내보낼까요?"
+ },
+ "對方就看不到這個群組的新訊息，群組通話也不會響。": {
+  "en": "They won't see new messages in this group, and group calls won't ring for them.",
+  "ko": "새 메시지를 볼 수 없고 그룹 통화도 울리지 않아요."
+ },
+ "{0} 把 {1} 移出群組": {
+  "en": "{0} removed {1} from the group",
+  "ko": "{0}님이 {1}님을 그룹에서 내보냈어요"
+ },
+ "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）": {
+  "en": "My Dylan remote talk ID: {0} (in Dylan → Talk → Add friend)",
+  "ko": "Dylan 원격 대화 ID: {0} (Dylan → 대화 → 친구 추가에서 입력)"
  }
 }

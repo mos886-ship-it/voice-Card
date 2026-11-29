@@ -272,6 +272,12 @@ object TalkGroups {
         _groups.value = _groups.value.map { if (key(it) == key(ng)) ng else it }
     }
 
+    /** 建立者把成員移出群組，或收回還沒接受的邀請。 */
+    suspend fun remove(c: Context, g: Group, member: String) = withContext(Dispatchers.IO) {
+        val j = call(c, g.base, "POST", "/v1/talk/groups/${g.id}/remove", JSONObject().put("member", member))
+        upsertGroup(parseGroup(g.base, j))
+    }
+
     suspend fun rename(c: Context, g: Group, name: String) = withContext(Dispatchers.IO) {
         val ng = parseGroup(g.base, call(c, g.base, "POST", "/v1/talk/groups/${g.id}/rename", JSONObject().put("name", name)))
         _groups.value = _groups.value.map { if (key(it) == key(ng)) ng else it }
