@@ -8414,5 +8414,9 @@
  "要刪除已下載的語言：iPhone 設定 → App →「翻譯」→「下載的語言」。": {
   "en": "To delete downloaded languages: iPhone Settings → Apps → Translate → Downloaded Languages.",
   "ko": "다운로드한 언어 삭제: iPhone 설정 → 앱 → '번역' → '다운로드한 언어'."
+ },
+ "未下載": {
+  "en": "Not downloaded",
+  "ko": "다운로드 안 됨"
  }
 }

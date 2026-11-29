@@ -49,13 +49,14 @@ import com.example.wristai.TranslateModels
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.launch
 
-/** 辨识状态的小标签：离线（绿）/ 可下载离线（青）/ 只有线上（灰）。 */
+/** 辨识状态的小标签：离线（绿）/ 可下载离线（青）/ 未下载（灰，只有线上辨识）。 */
 @Composable
 fun RecogBadge(status: TranslateLangs.Status?) {
     val (text, color) = when (status) {
         TranslateLangs.Status.OFFLINE -> "離線" to Brand.Success
         TranslateLangs.Status.DOWNLOADABLE -> "可下載離線" to Brand.Cyan
-        TranslateLangs.Status.ONLINE -> "線上" to Brand.TextMuted
+        // 使用者要求：不要寫「線上」（會以為已經能用），寫「未下載」
+        TranslateLangs.Status.ONLINE -> "未下載" to Brand.TextMuted
         null -> return
     }
     Text(text.tr, style = MaterialTheme.typography.labelSmall, color = color,

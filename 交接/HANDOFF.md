@@ -875,3 +875,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 漏網的回音：`TalkEcho`（新檔，純 Kotlin，`TalkEchoTest` 3 項）：記住最近 20 秒播出來的對方原文、翻譯；我辨識出來的句子跟其中一句的字兩兩組合（bigram）重疊 ≥ 60%（用短的那句當分母，聽到一部分也算）就當回音，不送、不顯示。少於 4 個字不判斷（「好」「OK」不會被吃掉）。
 - iOS 要照做：通話時 AVAudioSession `.playAndRecord` + `.voiceChat` 模式（內建回音消除）、`.defaultToSpeaker`，播放時不要停辨識；同樣的回音文字比對規則。
 - 模擬器驗過：撥出 → 開麥克風 → 音訊模式 `MODE_IN_COMMUNICATION`、走喇叭、收音 VOICE_COMMUNICATION 沒被靜音；過 10 秒還是通話模式；掛斷 → 回 `MODE_NORMAL`、麥克風放掉。模擬器沒有回音消除（`echoCancel=false`），所以模擬器上還是舊的播放時送靜音。**還沒驗（一定要真機）**：兩支真手機同時說話、喇叭模式的回音大小、回音比對有沒有誤吃真話、藍牙耳機／車上。
+
+## 翻譯「說的語言」：「線上」標籤改成「未下載」（2026-11-29，Claude Android）
+- 使用者要求：語言清單的「線上」改為「未下載」，免得以為已經可以用。Android：`ui/TranslateLangPicker.kt` 的 `RecogBadge`（ONLINE → 「未下載」，灰色）；其他兩種不變（「離線」綠、「可下載離線」青）。新字串「未下載」（en、ko）。
+- iOS 要照做：`LiveTranslateView.swift` 語言列的「線上」（手機上／線上）改成「未下載」。
+- 模擬器上每種語言都能下載離線，看不到這個標籤；Fold5 上才有只有線上辨識的語言。
