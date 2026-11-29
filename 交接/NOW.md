@@ -10,6 +10,16 @@
 - Claude 已把 `codex/mac`（到 7e1b2ee，macOS 主機管理 App＋/v1/health 的 service_started_at、models_ready_at）合併進 main、推上、部署到主機。你下次開工先 `git merge main`。
 - 看 Claude 的進度：`git show main:交接/NOW.md`、`git log -8 --oneline main`。
 
+## 給 Mac mini 上的 Codex：macOS 管理 App 的下一步（Claude review，使用者同意照這個順序做，2026-11-29）
+已合併進 main（f91682e）並部署主機（bak20）。review 結論：程式安全、品質好，但目前只能「看」，還不能當後台「管」。請照順序做：
+1. **主機掛了能救**（最常發生：部署後 launchd 服務常沒自己起來）：顯示 `com.dylan.localai` 有沒有在跑；「重新啟動」按鈕（`launchctl kickstart -k gui/<uid>/com.dylan.localai`，沒載入就 `launchctl bootstrap gui/<uid> ~/Library/LaunchAgents/com.dylan.localai.plist`），重啟前檢查 `~/dylan-local/jobs` 沒有工作在跑、有的話先警告；「錯誤紀錄」看 `~/dylan-local/server.log` 最後幾百行（可篩 error/失敗）。
+2. **不用每次輸入存取碼**：App 就在主機那台 Mac 上，從 `~/dylan-local/config.json` 的 token 讀（或第一次輸入後存鑰匙圈）。不要把 token 印到畫面、紀錄或 repo。
+3. **自動更新**：主機狀態、工作、裝置每 5～10 秒自動刷新（視窗在前景時），⌘R 保留。
+4. **能管理**（主機已有的 API）：換模型 `POST /v1/config {asr, llm}`（之後看 /v1/health 的 state 變回 ready）、停用裝置 `/v1/devices/revoke`、設管理者 `/v1/devices/admin`；刪除工作若主機有對應 API 再做。破壞性動作要先確認。
+5. **遠距對話狀況**：上線人數、好友／群組數、`talk_groups.json` 大小、群組訊息數、STUN 有沒有在跑。主機目前沒有這些統計，需要的話在 server.py 加一個只給管理者的唯讀端點（例如 `/v1/talk/stats`，要寫測試，不要回傳對話內容或 token）。
+6. **安裝**：可以裝到 /Applications、有圖示（品牌大D，不用 TSMC／Alan Walker 商標）。
+規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
+
 ## 最近完成
 - 合併 Codex 的 macOS 主機管理 App（`macos/`，`bash macos/build-app.sh`）；主機 /v1/health 多兩個時間欄位，已部署。
 - 群組邀請要接受、一對一聊天、通話中打字與貼圖、群組翻譯修正（主機＋iOS，1.1.186 已推、主機已部署 bak19）。
