@@ -317,7 +317,28 @@ object RemoteTalk {
             ?: if (myReading(c) == "en") "zh" else "en"
         val own = LiveCaptions.canUseRecording && TalkAudio.Mic.start()
         lastEnd = TalkAudio.Mic.samples
-        LiveCaptions.start(c, mySource(c), target, fromRecording = own)
+        LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false)
+    }
+
+    // ---------- 按住說話（這一版：按住才收音，放開就送出；一直開著的即時對話之後另外做） ----------
+    private var pttJob: Job? = null
+
+    /** 按下：每次都是新的一段辨識（比一直開著穩定，不會卡住）。 */
+    fun pttDown(c: Context) {
+        pttJob?.cancel(); pttJob = null
+        if (!_state.value.connected) return
+        if (!LiveCaptions.state.value.running) toggleMic(c)
+    }
+
+    /** 放開：再聽 0.6 秒（最後一個字），把說到的定稿送出，然後關麥克風。 */
+    fun pttUp() {
+        pttJob?.cancel()
+        pttJob = scope.launch {
+            delay(600)
+            if (LiveCaptions.state.value.running) LiveCaptions.stop()   // 還在說的那句變成定稿 → 送出（剪原聲要麥克風還開著）
+            delay(500)
+            TalkAudio.Mic.stop()
+        }
     }
 
     /** 換自己說的語言（通話中也可以）：存成「翻譯 → 說的」；麥克風開著就用新語言重新聽。對方的話也改翻成這個語言。 */

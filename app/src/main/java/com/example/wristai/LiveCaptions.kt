@@ -90,6 +90,8 @@ object LiveCaptions {
     private var appContext: Context? = null
     /** 离线辨识没有这个语言 → 改用线上辨识（会传到 Google），画面上会写。 */
     private var online = false
+    /** 這次要不要存成翻譯記錄（遠距對話不存：通話有自己的記錄，按住說話每按一次就會多一筆）。 */
+    private var saveRecord = true
     /** 辨识服务候选（[engines]）里现在用第几个；这次开字幕有没有听到过字；连续出错几次。 */
     private var engine = 0
     @Volatile private var heard = false
@@ -124,8 +126,9 @@ object LiveCaptions {
     /**
      * 开始翻译。[fromRecording] = 用正在录的声音（录音中才可以）；否则辨识器自己开麦克风。
      */
-    fun start(context: Context, source: String, target: String, fromRecording: Boolean = PhoneRecorder.active.value != null) {
+    fun start(context: Context, source: String, target: String, fromRecording: Boolean = PhoneRecorder.active.value != null, save: Boolean = true) {
         if (_state.value.running) stop()
+        saveRecord = save
         val c = context.applicationContext
         appContext = c
         val srcMl = TranslateLangs.mlkitOf(source)
@@ -219,7 +222,7 @@ object LiveCaptions {
         WatchNotifier.sendCaption(c, "")
         // 存成一笔记录；最后几句的翻译可能还没回来，3 秒后再存一次（同一笔）
         val id = _state.value.sessionId
-        if (id != 0L && Settings.saveTranslations(c)) {
+        if (id != 0L && saveRecord && Settings.saveTranslations(c)) {
             val firstLine = startLineOf[id] ?: 0L
             saveSession(c, _state.value, firstLine)
             scope.launch { kotlinx.coroutines.delay(3_000); if (_state.value.sessionId == id) saveSession(c, _state.value, firstLine) }

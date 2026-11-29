@@ -947,3 +947,16 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 要做**：實作 `ChatPlatform`（URLSession、檔案、UserDefaults 已讀、NaturalLanguage＋Apple 翻譯），把 TalkGroups.swift 的狀態與網路換成 `ChatStore`（用 watch 更新 @Published），刪掉 Swift 的重複。
 - **iOS 已改用（2026-11-29，Claude iOS）**：`TalkGroups`（@MainActor）持有 `ChatStore(p: IOSChat(), text: AppTalkText())`，`store.watch` 回呼切主執行緒更新 @Published（groups、msgs、invites、serverSeq）；原本的函式名稱保留（refresh、sync、onPresence(base:presence:)、open、close、sendText、sendSticker、sendLocation、create、answer、openDM、add、remove、rename、leave、call），畫面幾乎沒改。`IOSChat`：`http` 用 URLSession（X-Contact-Token、逾時 readMs+5 秒）、記錄檔 Documents/talk_groups/<hash(key)>.json、已讀 UserDefaults `talk_group_read:<key>`、清單 `talk_groups_v2`、detect＝NaturalLanguage→`LangRules.cleanDetected`、translate＝排進 `TalkGroups.toTranslate`，`GroupTranslateHost`（App 最外層只掛一個）用 `.translationTask` 翻好叫 done（模擬器直接 done(nil)）。talkcore 為 Swift 加：`@Throws`、`readGroups/writeGroups`（Android 不實作也行，預設不存）、refresh 時連不上的主機保留它的聊天室。
 - Android 也實作了 `readGroups`／`writeGroups`（files/talk_groups/groups.json）：聊天室清單存在手機，沒網路也看得到。模擬器驗過：主機關掉、App 重開，聊天清單還在。
+
+## 遠距對話：這一版改成「按住說話」＋音量條（2026-11-29，Claude Android）
+- 使用者：對話功能常常呆住不反應 → 這一版先改成按住按鈕才說話、放開就停；一直開著的即時對話之後另外開版本。要有音量條看清楚收音。
+- Android 通話畫面：中間的麥克風鈕改成 `PushToTalk`（按住：綠色「放開送出」；沒按：「按住說話」）。
+  - 按下 `RemoteTalk.pttDown`：每次都開新的一段辨識（toggleMic → TalkAudio.Mic.start ＋ LiveCaptions.start(save = false)）。
+  - 放開 `RemoteTalk.pttUp`：再聽 0.6 秒（最後一個字）→ LiveCaptions.stop()（還在說的那句變定稿 → 照原本流程剪原聲、送出、存進通話記錄）→ 0.5 秒後關麥克風。
+  - LiveCaptions.start 多 `save` 參數：遠距對話不存成翻譯記錄（以前每開一次麥克風就多一筆翻譯記錄）。
+  - 音量條：`TalkAudio.Mic.level`（0～1，-60 dBFS → 0、0 dBFS → 1，約每 50 毫秒）；按鈕上面一條，青（小聲）／綠（正常）／橘（太大聲）。
+  - 狀態字：「正在聽…放開就送出」／「按住下面的按鈕說話」。
+- 車機（Android Auto）還是點一下開、再點一下關（開車不能按住），沒改。
+- iOS 要照做（按住說話、放開送出、音量條、不存翻譯記錄）。
+- 模擬器驗過：按住時麥克風開（VOICE_COMMUNICATION、沒被靜音）、字變「放開送出」；放開後麥克風關掉、回到「按住說話」。**模擬器麥克風沒聲音，音量條會動、說的話有送出要在 Fold5 上驗。**
+

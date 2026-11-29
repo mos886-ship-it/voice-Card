@@ -64,6 +64,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
@@ -883,7 +886,14 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
         // ---------- 下方：原聲｜麥克風｜掛斷 ----------
-        Text(if (live.running) "正在聽你說話…".tr else "麥克風關著".tr, style = MaterialTheme.typography.labelMedium,
+        // 音量條：按住時看得到收音大小（太小聲、太遠、被遮住一看就知道）
+        val level by com.example.wristai.TalkAudio.Mic.level.collectAsState()
+        val shown by androidx.compose.animation.core.animateFloatAsState(if (live.running) level else 0f, label = "micLevel")
+        Box(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brand.SurfaceHigh)) {
+            Box(Modifier.fillMaxWidth(shown).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                .background(when { shown > 0.85f -> Brand.Warning; shown > 0.25f -> Brand.Success; else -> Brand.Cyan }))
+        }
+        Text(if (live.running) "正在聽…放開就送出".tr else "按住下面的按鈕說話".tr, style = MaterialTheme.typography.labelMedium,
             color = if (live.running) Brand.Success else Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
@@ -891,10 +901,31 @@ private fun CallScreen(onMinimize: () -> Unit) {
             RoundAction("♪", if (orig) "原聲 開".tr else "原聲 關".tr, if (orig) Brand.Cyan else Brand.TextFaint, size = 56.dp, filled = false) {
                 orig = !orig; RemoteTalk.setPlayOriginal(context, orig)
             }
-            RoundAction(if (live.running) "■" else "🎤", if (live.running) "停止".tr else "說話".tr,
-                if (live.running) Brand.Warning else Brand.Cyan, size = 76.dp) { RemoteTalk.toggleMic(context) }
+            // 按住說話、放開送出
+            PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp() })
             RoundAction(HANG_UP, "掛斷".tr, Brand.Error, size = 56.dp) { RemoteTalk.leave() }
         }
+    }
+}
+
+/** 按住說話的大按鈕：按下開始收音，放開送出。 */
+@Composable
+private fun PushToTalk(listening: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val on = pressed || listening
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(84.dp).clip(CircleShape).background(if (on) Brand.Success else Brand.Cyan)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true; onDown()
+                    tryAwaitRelease()
+                    pressed = false; onUp()
+                })
+            }, contentAlignment = Alignment.Center) {
+            Text("🎤", fontSize = 34.sp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(if (on) "放開送出".tr else "按住說話".tr, style = MaterialTheme.typography.labelMedium, color = if (on) Brand.Success else Brand.TextMuted)
     }
 }
 

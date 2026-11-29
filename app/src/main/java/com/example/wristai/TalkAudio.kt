@@ -120,6 +120,10 @@ object TalkAudio {
         /** 最近一次聽到我在說話（音量夠大）的時間；播放時用來降低對方原聲的音量。 */
         @Volatile private var lastVoiceAt = 0L
         val talking get() = System.currentTimeMillis() - lastVoiceAt < 700
+        /** 麥克風音量 0～1（-60 dBFS → 0、0 dBFS → 1），畫面的音量條用；約每 50 毫秒更新。 */
+        private val _level = kotlinx.coroutines.flow.MutableStateFlow(0f)
+        val level: kotlinx.coroutines.flow.StateFlow<Float> = _level
+        @Volatile private var levelAt = 0L
 
         @SuppressLint("MissingPermission")
         fun start(): Boolean {
@@ -157,7 +161,14 @@ object TalkAudio {
                         sum += v.toDouble() * v
                         bytes[2 * i] = (v and 0xff).toByte(); bytes[2 * i + 1] = (v shr 8).toByte()
                     }
-                    if (kotlin.math.sqrt(sum / n) > VOICE_RMS) lastVoiceAt = System.currentTimeMillis()
+                    val rms = kotlin.math.sqrt(sum / n)
+                    if (rms > VOICE_RMS) lastVoiceAt = System.currentTimeMillis()
+                    val now = System.currentTimeMillis()
+                    if (now - levelAt >= 50) {
+                        levelAt = now
+                        val db = 20 * kotlin.math.log10(maxOf(rms, 1.0) / 32768.0)
+                        _level.value = ((db + 60) / 60).toFloat().coerceIn(0f, 1f)
+                    }
                     // 雙方可以同時說話：有回音消除或戴耳機就一直聽；兩個都沒有才在播放時送靜音（不然會把對方的話當成自己說的）
                     val gate = Player.busy && !echoCancel && !Route.headset(null)
                     LiveCaptions.feed(if (gate) silence else bytes, n * 2)
@@ -172,6 +183,7 @@ object TalkAudio {
             runCatching { aec?.release() }; aec = null
             runCatching { ns?.release() }; ns = null
             echoCancel = false
+            _level.value = 0f
             runCatching { record?.release() }
             record = null
             thread = null

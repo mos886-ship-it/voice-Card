@@ -8750,5 +8750,21 @@
  "群組 · {0}": {
   "en": "Groups · {0}",
   "ko": "그룹 · {0}"
+ },
+ "正在聽…放開就送出": {
+  "en": "Listening… release to send",
+  "ko": "듣고 있어요… 손을 떼면 보내요"
+ },
+ "按住下面的按鈕說話": {
+  "en": "Hold the button below to talk",
+  "ko": "아래 버튼을 누른 채 말하세요"
+ },
+ "放開送出": {
+  "en": "Release to send",
+  "ko": "떼면 전송"
+ },
+ "按住說話": {
+  "en": "Hold to talk",
+  "ko": "눌러서 말하기"
  }
 }
