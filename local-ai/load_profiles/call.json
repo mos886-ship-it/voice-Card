@@ -1,0 +1,17 @@
+{
+  "capacity": true,
+  "start_users": 2,
+  "max_users": 128,
+  "step_users": 0,
+  "members": 2,
+  "messages": 5,
+  "duration": 60,
+  "interval": 1,
+  "timeout": 30,
+  "source": "zh-TW",
+  "target": "en",
+  "p95_limit": 0.5,
+  "health_p95_limit": 2,
+  "max_failure_rate": 0.01,
+  "min_samples": 20
+}

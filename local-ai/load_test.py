@@ -63,6 +63,18 @@ class Recorder:
     def __init__(self):
         self.rows = []
         self.lock = threading.Lock()
+        self.active = {}
+        self.peaks = {}
+
+    def enter(self, mode, users, operation):
+        key = (mode, users, operation)
+        with self.lock:
+            self.active[key] = self.active.get(key, 0) + 1
+            self.peaks[key] = max(self.peaks.get(key, 0), self.active[key])
+
+    def exit(self, mode, users, operation):
+        with self.lock:
+            self.active[(mode, users, operation)] -= 1
 
     def add(self, mode, users, operation, elapsed, ok=True, error=""):
         with self.lock:
@@ -71,6 +83,7 @@ class Recorder:
 
     def measure(self, mode, users, operation, action):
         start = time.perf_counter()
+        self.enter(mode, users, operation)
         try:
             result = action()
         except Exception as error:
@@ -78,6 +91,8 @@ class Recorder:
             label = str(error) if isinstance(error, TestFailure) else type(error).__name__
             self.add(mode, users, operation, time.perf_counter() - start, False, label)
             raise
+        finally:
+            self.exit(mode, users, operation)
         self.add(mode, users, operation, time.perf_counter() - start)
         return result
 
@@ -120,6 +135,7 @@ def translate(client, args, recorder, users, text):
 def call(client, args, recorder, users, stop, audio):
     measure = lambda op, action: recorder.measure("call", users, op, action)
     owner = None
+    connected = False
     try:
         owner = measure("create", lambda: client.json("POST", "/v1/talk",
                         {"name": "LoadTest", "lang": args.source}))
@@ -130,6 +146,8 @@ def call(client, args, recorder, users, stop, audio):
                            {"room": owner["room"], "code": owner["code"],
                             "name": "LoadTest", "lang": args.target})))
         sequences = [client.json("GET", path + "?wait=0", token=m["token"])["seq"] for m in members]
+        recorder.enter("call", users, "connected_call")
+        connected = True
         with concurrent.futures.ThreadPoolExecutor(max_workers=args.members - 1) as receivers:
             for index in range(args.messages):
                 if stop.is_set():
@@ -176,6 +194,8 @@ def call(client, args, recorder, users, stop, audio):
                         measure("audio_download", download)
                 stop.wait(args.interval)
     finally:
+        if connected:
+            recorder.exit("call", users, "connected_call")
         if owner:
             measure("leave", lambda: client.json("DELETE", "/v1/talk/" + owner["room"], token=owner["token"]))
 
@@ -199,6 +219,73 @@ def summarize(rows):
     return output
 
 
+def capacity_levels(args):
+    """轉為既有引擎的並行數；通話容量以總人數輸入，整通測試。"""
+    unit = args.members if args.mode == "call" else 1
+    current = args.start_users or unit
+    if current % unit or args.step_users % unit:
+        raise ValueError("通話的起始人數與增量須為每通人數的整數倍")
+    if current < unit or args.max_users < current:
+        raise ValueError("最大人數須大於或等於起始人數")
+    maximum = args.max_users // unit * unit
+    levels = []
+    while True:
+        levels.append(current // unit)
+        if current == maximum:
+            return levels
+        current = min(maximum, current + args.step_users if args.step_users else current * 2)
+
+
+def assess_capacity(rows, users, args, peak):
+    primary = "complete" if args.mode == "translation" else "session"
+    latency_op = "complete" if args.mode == "translation" else "delivery"
+    completed = [r for r in rows if r["operation"] == primary]
+    successful_latencies = [r["seconds"] for r in rows if r["operation"] == latency_op and r["ok"]]
+    health = [r for r in rows if r["operation"] == "health"]
+    failure_rate = sum(not r["ok"] for r in completed) / max(1, len(completed))
+    p95 = percentile(successful_latencies, .95)
+    health_p95 = percentile([r["seconds"] for r in health if r["ok"]], .95)
+    reasons = []
+    if failure_rate > args.max_failure_rate:
+        reasons.append("完整操作失敗率超標")
+    if p95 is not None and p95 > args.p95_limit:
+        reasons.append("主要操作 P95 延遲超標")
+    if any(not r["ok"] for r in health) or health_p95 is not None and health_p95 > args.health_p95_limit:
+        reasons.append("健康 API 失敗或 P95 延遲超標")
+    status = "failed" if reasons else "passed"
+    if not reasons and (len(completed) < users or len(successful_latencies) < args.min_samples or not health or peak < users):
+        status = "inconclusive"
+        reasons.append("樣本不足或未達目標並行數，請延長階段時間重測")
+    return dict(status=status, reasons=reasons, failure_rate=failure_rate, latency_p95=p95,
+                health_p95=health_p95, peak_concurrency=peak)
+
+
+def capacity_conclusion(stages, args, interrupted):
+    passed = [s for s in stages if s.get("capacity", {}).get("status") == "passed"]
+    failed_stages = [s for s in stages if s.get("capacity", {}).get("status") == "failed"]
+    failed = min(failed_stages, key=lambda s: s["concurrent_users"], default=None)
+    largest = max((s["concurrent_users"] for s in passed), default=None)
+    if interrupted:
+        status = "interrupted"
+    elif any(s.get("capacity", {}).get("status") == "inconclusive" for s in stages) or not stages:
+        status = "inconclusive"
+    elif failed:
+        status = "bounded" if largest is not None else "baseline_failed"
+    else:
+        status = "at_least"
+    return dict(status=status, highest_passed_users=largest,
+                first_failed_users=failed["concurrent_users"] if failed else None,
+                requested_max_users=args.max_users,
+                note="通過級別為本次條件下已測下界；通過設定上限時仍未找到極限。峰值並行不代表全程維持，請留意測試端資源與網路瓶頸。")
+
+
+def check_health(client):
+    data = client.json("GET", "/v1/health")
+    if data.get("state", "ready") != "ready":
+        raise TestFailure("模型尚未就緒")
+    return data
+
+
 def report(directory, recorder, stages, args, interrupted):
     directory.mkdir(parents=True, exist_ok=False)
     summary = summarize(recorder.rows)
@@ -207,9 +294,16 @@ def report(directory, recorder, stages, args, interrupted):
                     interval=args.interval, timeout=args.timeout, max_tokens=args.max_tokens,
                     duration=args.duration, warmup=args.warmup,
                     workload=args.workload, model=args.model,
+                    server_label=args.label, capacity_mode=args.capacity,
+                    thresholds=dict(p95_limit=args.p95_limit, health_p95_limit=args.health_p95_limit,
+                                    max_failure_rate=args.max_failure_rate, min_samples=args.min_samples),
                     audio_enabled=bool(args.audio), interrupted=interrupted,
                     generated_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
     data = dict(settings=metadata, stages=stages, summary=summary, samples=recorder.rows)
+    if args.capacity:
+        data["capacity"] = capacity_conclusion(stages, args, interrupted)
+        if any(r["operation"] == "preflight" and not r["ok"] for r in recorder.rows):
+            data["capacity"]["status"] = "inconclusive"
     (directory / "results.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     with (directory / "samples.csv").open("w", newline="", encoding="utf-8-sig") as stream:
         writer = csv.DictWriter(stream, fieldnames=["mode", "users", "operation", "seconds", "ok", "error"])
@@ -230,7 +324,15 @@ call 的 users 是同時通話數，每通人數由 members 設定。delivery �
     bars = "".join(f'<p>{cell(r["users"])} 並行 · {cell(r["operation"])} '
                    f'<meter min="0" max="{maximum}" value="{r["p95"]}" style="width:45%"></meter> '
                    f'{cell(r["p95"])} 秒</p>' for r in chart_rows)
-    page += table + "</table><h2>P95 延遲隨負載變化</h2>" + bars
+    capacity_html = ""
+    if args.capacity:
+        conclusion = data["capacity"]
+        names = dict(bounded="已找到通過與失敗級別", baseline_failed="起始負載即超標",
+                     at_least="設定上限內全部通過，尚未找到極限", inconclusive="證據不足，請延長測試", interrupted="測試已中止")
+        capacity_html = "<h2>同時使用人數</h2><p>" + names[conclusion["status"]] + "</p><p>最高通過 " + cell(
+            conclusion["highest_passed_users"]) + " 人，第一個失敗級別 " + cell(conclusion["first_failed_users"]) + " 人。</p>"
+        capacity_html += "<p>" + html.escape(conclusion["note"]) + "</p>"
+    page += table + "</table>" + capacity_html + "<h2>P95 延遲隨負載變化</h2>" + bars
     page += "<h2>設定與各階段吞吐量</h2><pre>" + html.escape(json.dumps(
         dict(settings=metadata, stages=stages), ensure_ascii=False, indent=2)) + "</pre></html>"
     (directory / "report.html").write_text(page, encoding="utf-8")
@@ -255,19 +357,60 @@ def parser():
     p.add_argument("--samples", type=Path, help="UTF-8 文字檔，每行一句；未指定用內建短句")
     p.add_argument("--audio", type=Path, help="通話可選 m4a 片段，最多 400 KB")
     p.add_argument("--output", type=Path, default=Path("build/load-tests"))
-    p.add_argument("--max-failure-rate", type=float, default=.2)
+    p.add_argument("--max-failure-rate", type=float, default=.01)
+    p.add_argument("--capacity", action="store_true", help="自動升壓尋找同時使用人數上限")
+    p.add_argument("--start-users", type=int, default=0, help="起始總人數，0 為 1 人／一通")
+    p.add_argument("--max-users", type=int, default=64, help="容量測試最高總人數")
+    p.add_argument("--step-users", type=int, default=0, help="每級增加人數，0 表示倍增")
+    p.add_argument("--p95-limit", type=float, help="翻譯完成／通話送達 P95 上限秒數，預設 10／0.5")
+    p.add_argument("--health-p95-limit", type=float, default=2)
+    p.add_argument("--min-samples", type=int, default=20, help="每級至少成功的翻譯完成／訊息送達延遲樣本數")
+    p.add_argument("--label", default="未命名主機", help="報告使用的主機別名，請勿填 IP 或憑證")
+    p.add_argument("--profile", type=Path, help="讀取可攜的 JSON 測試設定")
+    p.add_argument("--save-profile", type=Path, help="儲存設定供其他主機重測，省略網址與憑證")
     return p
+
+
+PROFILE_KEYS = ("capacity", "levels", "requests", "members", "messages", "interval", "timeout",
+                "duration", "warmup", "max_tokens", "source", "target", "max_failure_rate",
+                "start_users", "max_users", "step_users", "p95_limit", "health_p95_limit", "min_samples")
 
 
 def main(argv=None):
     p = parser()
+    preliminary = argparse.ArgumentParser(add_help=False)
+    preliminary.add_argument("--profile", type=Path)
+    profile = preliminary.parse_known_args(argv)[0].profile
+    if profile:
+        try:
+            settings = json.loads(profile.read_text(encoding="utf-8"))
+            if not isinstance(settings, dict) or set(settings) - set(PROFILE_KEYS):
+                raise ValueError()
+            # 設定檔與 CLI 相同型別，避免布林值／清單變成錯誤並行數。
+            for key, value in settings.items():
+                action = next(a for a in p._actions if a.dest == key)
+                expected = action.type or (bool if key == "capacity" else str)
+                if value is None and key != "p95_limit":
+                    raise ValueError()
+                if value is not None and (isinstance(value, bool) and expected is not bool or
+                                          not isinstance(value, (int, float) if expected is float else expected)):
+                    raise ValueError()
+            p.set_defaults(**settings)
+        except (OSError, ValueError, TypeError):
+            p.error("測試設定檔無法讀取或含不支援的欄位／型別")
     args = p.parse_args(argv)
+    if args.p95_limit is None:
+        args.p95_limit = 10 if args.mode == "translation" else .5
+    if args.capacity:
+        if not args.duration:
+            args.duration = 60
+        args.requests = 1_000_000
     try:
         args.levels = [int(v) for v in args.levels.split(",")]
     except ValueError:
         p.error("levels 必須是以逗號分隔的整數")
-    if not args.levels or any(v < 1 or v > 100 for v in args.levels):
-        p.error("並行數須為 1 到 100")
+    if not args.levels or any(v < 1 for v in args.levels):
+        p.error("並行數須為正整數")
     if not 2 <= args.members <= 6 or min(args.requests, args.messages, args.max_tokens) < 1:
         p.error("人數須為 2 到 6，次數和 max-tokens 須大於零")
     if not math.isfinite(args.interval) or not math.isfinite(args.timeout) or args.interval < 0 or args.timeout <= 0:
@@ -276,6 +419,19 @@ def main(argv=None):
         p.error("失敗率須為 0 到 1")
     if not math.isfinite(args.duration) or args.duration < 0 or args.warmup < 0:
         p.error("duration 與 warmup 須為非負數")
+    if args.min_samples < 1 or args.start_users < 0 or args.step_users < 0 or args.max_users < 1:
+        p.error("min-samples 與 max-users 須大於零，起始人數與增量須為非負")
+    if any(not math.isfinite(v) or v <= 0 for v in (args.p95_limit, args.health_p95_limit)):
+        p.error("延遲上限須為正有限秒數")
+    if args.capacity:
+        try:
+            args.levels = capacity_levels(args)
+        except ValueError as error:
+            p.error(str(error))
+    if args.save_profile:
+        settings = {key: getattr(args, key) for key in PROFILE_KEYS}
+        settings["levels"] = ",".join(map(str, args.levels))
+        args.save_profile.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
     url = urllib.parse.urlsplit(args.url or "")
     if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password or url.query or url.fragment:
         p.error("請透過 DYLAN_TEST_URL 或 --url 提供 http(s) 主機，勿在網址內放憑證")
@@ -298,11 +454,11 @@ def main(argv=None):
     stages = []
     interrupted = False
     try:
-        health = client.json("GET", "/v1/health")
+        health = check_health(client)
         args.model = {key: health[key] for key in ("asr_id", "llm_id") if key in health}
         for _ in range(args.warmup if args.mode == "translation" else 0):
             translate(client, args, Recorder(), 1, samples[0])
-        for users in args.levels:
+        for level_index, users in enumerate(args.levels):
             print(f"開始 {args.mode}，並行 {users}", flush=True)
             start = time.perf_counter()
             offset = len(recorder.rows)
@@ -312,15 +468,17 @@ def main(argv=None):
             def monitor():
                 while not monitor_stop.is_set():
                     try:
-                        recorder.measure(args.mode, users, "health", lambda: client.json("GET", "/v1/health"))
+                        recorder.measure(args.mode, users, "health", lambda: check_health(client))
                     except Exception:
                         pass
                     monitor_stop.wait(2)
 
             monitor_thread = threading.Thread(target=monitor, daemon=True)
             monitor_thread.start()
+            ready = threading.Barrier(users)
 
             def worker(number):
+                ready.wait(timeout=args.timeout)
                 for attempt in range(args.requests):
                     if stop.is_set() or stage_deadline is not None and time.perf_counter() >= stage_deadline:
                         return
@@ -340,8 +498,9 @@ def main(argv=None):
                 futures = [pool.submit(worker, n) for n in range(users)]
                 for future in futures:
                     future.result()
-            except KeyboardInterrupt:
+            except BaseException:
                 stop.set()
+                ready.abort()
                 raise
             finally:
                 pool.shutdown(wait=True)
@@ -349,11 +508,32 @@ def main(argv=None):
                 monitor_thread.join()
             elapsed = time.perf_counter() - start
             operation = "complete" if args.mode == "translation" else "session"
-            completed = [r for r in recorder.rows[offset:] if r["operation"] == operation]
+            stage_rows = recorder.rows[offset:]
+            completed = [r for r in stage_rows if r["operation"] == operation]
             failed = sum(not r["ok"] for r in completed)
-            stages.append(dict(users=users, seconds=elapsed, completed=len(completed), failed=failed,
-                               successful_per_minute=60 * (len(completed) - failed) / elapsed))
+            stage = dict(users=users, concurrent_users=users * args.members if args.mode == "call" else users,
+                         seconds=elapsed, completed=len(completed), failed=failed,
+                         successful_per_minute=60 * (len(completed) - failed) / elapsed)
+            if args.capacity:
+                peak_op = "connected_call" if args.mode == "call" else "complete"
+                peak = recorder.peaks.get((args.mode, users, peak_op), 0)
+                stage["capacity"] = assess_capacity(stage_rows, users, args, peak)
+                stage["capacity"]["peak_concurrent_users"] = peak * args.members if args.mode == "call" else peak
+            stages.append(stage)
             print(f"完成 {len(completed)}，失敗 {failed}，耗時 {elapsed:.1f} 秒", flush=True)
+            if args.capacity:
+                print(f'總人數 {stage["concurrent_users"]}，容量判定 {stage["capacity"]["status"]}', flush=True)
+                if stage["capacity"]["status"] == "inconclusive":
+                    break
+                passed_users = [s["users"] for s in stages if s["capacity"]["status"] == "passed"]
+                failed_users = [s["users"] for s in stages if s["capacity"]["status"] == "failed"]
+                if failed_users:
+                    # 已找到失敗界線，改在通過／失敗之間二分搜尋。
+                    del args.levels[level_index + 1:]
+                    if not passed_users or min(failed_users) - max(passed_users) <= 1:
+                        break
+                    args.levels.append((min(failed_users) + max(passed_users)) // 2)
+                    continue
             if failed / max(1, len(completed)) > args.max_failure_rate:
                 print("超過失敗率門檻，停止升壓。", flush=True)
                 break
@@ -366,7 +546,14 @@ def main(argv=None):
     directory = args.output / (time.strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8])
     report(directory, recorder, stages, args, interrupted)
     print("報告已產生於 " + str(directory / "report.html"))
-    return 1 if interrupted or any(not r["ok"] for r in recorder.rows) else 0
+    capacity_failed = False
+    if args.capacity:
+        conclusion = capacity_conclusion(stages, args, interrupted)
+        if any(r["operation"] == "preflight" and not r["ok"] for r in recorder.rows):
+            conclusion["status"] = "inconclusive"
+        print(f'最高通過 {conclusion["highest_passed_users"]} 人，第一個失敗級別 {conclusion["first_failed_users"]} 人，{conclusion["status"]}')
+        capacity_failed = conclusion["status"] != "at_least"
+    return 1 if interrupted or capacity_failed or any(not r["ok"] for r in recorder.rows) else 0
 
 
 if __name__ == "__main__":

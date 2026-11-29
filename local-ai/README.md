@@ -103,3 +103,5 @@ venv/bin/python convert_whisper.py formospeech/whisper-large-v3-taiwanese-hakka 
 ## 翻譯與通話負載測試
 
 跨平台命令列工具 `load_test.py` 可分別測主機 LLM 文字翻譯與多人通話中繼，產生 HTML／JSON／CSV 報告。設定、指標範圍和隔離測試方式見 [LOAD_TEST.md](LOAD_TEST.md)。
+
+`--capacity` 會自動增加同時使用人數，依延遲／失敗率找出界線後二分細查，報告列出最高通過與最低失敗人數。可攜設定位於 `load_profiles/`，更換主機後沿用相同設定與樣本測試。

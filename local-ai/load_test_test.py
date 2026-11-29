@@ -27,6 +27,29 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def stream_reply(self):
+        limiter = getattr(self.server, "translation_slots", None)
+        acquired = limiter is None or limiter.acquire(blocking=False)
+        if not acquired:
+            return self.reply({"error": "capacity exceeded"}, 503)
+        try:
+            if self.server.stream_mode == "http_error":
+                return self.reply({"error": "secret-token"}, 503)
+            self.send_response(200)
+            self.end_headers()
+            chunks = [{"choices": [{"delta": {"role": "assistant"}}]},
+                      {"choices": [{"delta": {"content": "Hello"}}]},
+                      {"choices": [{"delta": {}, "finish_reason": "stop"}]}]
+            for chunk in chunks:
+                self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
+                self.wfile.flush()
+                time.sleep(getattr(self.server, "stream_delay", .002))
+            if self.server.stream_mode != "truncated":
+                self.wfile.write(b"data: [DONE]\n\n")
+        finally:
+            if limiter:
+                limiter.release()
+
     def do_GET(self):
         parsed = urllib.parse.urlsplit(self.path)
         if parsed.path == "/v1/health":
@@ -50,20 +73,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(self.server.rooms.put_audio(parts[3], token, raw))
         body = json.loads(raw)
         if self.path == "/v1/chat/completions":
-            if self.server.stream_mode == "http_error":
-                return self.reply({"error": "secret-token"}, 503)
-            self.send_response(200)
-            self.end_headers()
-            chunks = [{"choices": [{"delta": {"role": "assistant"}}]},
-                      {"choices": [{"delta": {"content": "Hello"}}]},
-                      {"choices": [{"delta": {}, "finish_reason": "stop"}]}]
-            for chunk in chunks:
-                self.wfile.write(b"data: " + json.dumps(chunk).encode() + b"\n\n")
-                self.wfile.flush()
-                time.sleep(.002)
-            if self.server.stream_mode != "truncated":
-                self.wfile.write(b"data: [DONE]\n\n")
-            return
+            return self.stream_reply()
         rooms = self.server.rooms
         if self.path == "/v1/talk":
             return self.reply(rooms.create("load-device", body["name"], body["lang"]))
@@ -156,6 +166,74 @@ class LoadTestTest(unittest.TestCase):
             result, data = self.run_tool("translation", "--warmup", "0")
         self.assertEqual(result, 1)
         self.assertTrue(data["settings"]["interrupted"])
+
+    def test_capacity_all_passed_reports_only_lower_bound(self):
+        result, data = self.run_tool("translation", "--capacity", "--max-users", "2",
+                                     "--duration", "0.12", "--min-samples", "1", "--warmup", "0")
+        self.assertEqual(result, 0)
+        self.assertEqual(data["capacity"]["status"], "at_least")
+        self.assertEqual(data["capacity"]["highest_passed_users"], 2)
+        self.assertIsNone(data["capacity"]["first_failed_users"])
+
+    def test_capacity_latency_threshold_and_minimum_samples(self):
+        args = load_test.parser().parse_args(["translation"])
+        args.p95_limit = .01
+        rows = [dict(operation="complete", ok=True, seconds=.1),
+                dict(operation="health", ok=True, seconds=.001)]
+        outcome = load_test.assess_capacity(rows, 1, args, 1)
+        self.assertEqual(outcome["status"], "failed")
+        args.p95_limit = 1
+        outcome = load_test.assess_capacity(rows, 1, args, 1)
+        self.assertEqual(outcome["status"], "inconclusive")
+
+    def test_capacity_failed_baseline_stops(self):
+        self.host.stream_mode = "http_error"
+        result, data = self.run_tool("translation", "--capacity", "--max-users", "8",
+                                     "--duration", ".03", "--min-samples", "1", "--warmup", "0")
+        self.assertEqual(result, 1)
+        self.assertEqual(data["capacity"]["status"], "baseline_failed")
+        self.assertEqual(data["capacity"]["first_failed_users"], 1)
+        self.assertEqual(len(data["stages"]), 1)
+
+    def test_capacity_call_levels_are_total_people(self):
+        args = load_test.parser().parse_args(["call", "--capacity", "--members", "3", "--max-users", "15"])
+        self.assertEqual(load_test.capacity_levels(args), [1, 2, 4, 5])
+        stages = [dict(concurrent_users=6, capacity={"status": "passed"}),
+                  dict(concurrent_users=12, capacity={"status": "failed"})]
+        outcome = load_test.capacity_conclusion(stages, args, False)
+        self.assertEqual(outcome["highest_passed_users"], 6)
+        self.assertEqual(outcome["first_failed_users"], 12)
+
+    def test_capacity_finds_known_concurrent_server_limit(self):
+        self.host.translation_slots = threading.BoundedSemaphore(2)
+        self.host.stream_delay = .03
+        result, data = self.run_tool("translation", "--capacity", "--max-users", "8",
+                                     "--duration", ".25", "--min-samples", "1", "--warmup", "0")
+        self.assertEqual(result, 1)
+        self.assertEqual(data["capacity"]["status"], "bounded")
+        self.assertEqual(data["capacity"]["highest_passed_users"], 2)
+        self.assertEqual(data["capacity"]["first_failed_users"], 3)
+
+    def test_call_capacity_reports_connected_people(self):
+        result, data = self.run_tool("call", "--capacity", "--members", "3", "--start-users", "3",
+                                     "--max-users", "6", "--duration", ".3", "--min-samples", "1")
+        self.assertEqual(result, 0)
+        self.assertEqual(data["capacity"]["highest_passed_users"], 6)
+        self.assertEqual([s["capacity"]["peak_concurrent_users"] for s in data["stages"]], [3, 6])
+
+    def test_profile_round_trip_omits_credentials_and_url(self):
+        profile = Path(self.work.name) / "profile.json"
+        result, _ = self.run_tool("translation", "--save-profile", str(profile))
+        self.assertEqual(result, 0)
+        text = profile.read_text(encoding="utf-8")
+        self.assertNotIn("secret-token", text)
+        self.assertNotIn("127.0.0.1", text)
+        self.assertNotIn('"url"', text)
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = load_test.main(["translation", "--profile", str(profile), "--levels", "1",
+                        "--requests", "1", "--url", f"http://127.0.0.1:{self.host.server_port}",
+                        "--output", str(Path(self.work.name) / "second")])
+        self.assertEqual(result, 0)
 
 
 if __name__ == "__main__":
