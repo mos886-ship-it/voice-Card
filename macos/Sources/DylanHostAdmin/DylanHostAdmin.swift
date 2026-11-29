@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 565)
+        .defaultSize(width: 1050, height: 595)
     }
 }
 
@@ -25,6 +25,14 @@ private struct HostView: View {
     @State private var showingConnection = false
     @State private var draftPort = ""
     @State private var draftToken = ""
+    @State private var serviceState: LocalService.State?
+    @State private var serviceBusy = false
+    @State private var confirmRestart = false
+    @State private var serviceMessage: String?
+    @State private var showingLogs = false
+    @State private var logEvents: [LocalService.LogEvent] = []
+    @State private var logUnavailable = false
+    private let localService = LocalService.shared
 
     private enum JobStatus: String, CaseIterable, Identifiable {
         case queued, running, done, error, unknown
@@ -56,7 +64,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 550, alignment: .top)
+            .frame(minWidth: 930, minHeight: 580, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -79,6 +87,20 @@ private struct HostView: View {
         }
         .sheet(isPresented: $showingConnection) {
             connectionSheet
+        }
+        .task {
+            while !Task.isCancelled {
+                serviceState = await localService.state()
+                do { try await Task.sleep(for: .seconds(5)) }
+                catch { break }
+            }
+        }
+        .confirmationDialog("重新啟動後台？", isPresented: $confirmRestart) {
+            Button("重新啟動", role: .destructive) {
+                Task { await recoverService(allowRestart: true) }
+            }
+        } message: {
+            Text("後台會短暫中斷。有排隊、處理中或上傳中的工作時會取消操作。")
         }
     }
 
@@ -164,19 +186,17 @@ private struct HostView: View {
                     .foregroundStyle(.red)
             }
 
-            if let data {
-                HStack(alignment: .top, spacing: 8) {
-                    timingModule("後台服務", icon: "server.rack", tint: .blue,
-                                 date: data.health.serviceStartedAt, event: "啟動",
-                                 fallback: "尚未回報啟動時間",
-                                 status: data.health.busy ? "處理中" : "閒置",
-                                 detail: data.health.admin ? "管理者" : "一般裝置")
+            HStack(alignment: .top, spacing: 8) {
+                serviceModule(data?.health)
+                if let data {
                     timingModule("模型上線", icon: "cpu", tint: .purple,
                                  date: data.health.modelsReadyAt, event: "就緒",
                                  fallback: "尚未回報就緒時間",
                                  status: modelState(data.health.state))
                     queueSummary(data.health)
                 }
+            }
+            if let data {
                 HStack(alignment: .top, spacing: 8) {
                     modelModule("語音辨識", current: data.models.asr, icon: "waveform",
                                 tint: .teal, options: data.models.asrOptions)
@@ -192,6 +212,112 @@ private struct HostView: View {
                 connectionPrompt
             }
         }
+    }
+
+    private func serviceModule(_ health: HostSnapshot.Health?) -> some View {
+        DashboardModule(title: "後台服務", icon: "server.rack", tint: .blue) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Label(serviceStateTitle, systemImage: "circle.fill")
+                        .foregroundStyle(serviceState == .running ? Color.green : Color.secondary)
+                    if let health {
+                        Text(health.busy ? "處理中" : "閒置").foregroundStyle(.secondary)
+                        Text(health.admin ? "管理者" : "一般裝置").foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 2)
+                }
+                .font(.caption)
+                if let start = health?.serviceStartedAt {
+                    Text("啟動 \(start.formatted(date: .abbreviated, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    TimelineView(.periodic(from: .now, by: 60)) { context in
+                        let minutes = max(0, Int(context.date.timeIntervalSince(start)) / 60)
+                        Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
+                            .font(.caption.monospacedDigit())
+                    }
+                } else if health != nil {
+                    Text("尚未回報啟動時間").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Button {
+                        if serviceState == .running {
+                            confirmRestart = true
+                        } else {
+                            Task { await recoverService(allowRestart: false) }
+                        }
+                    } label: {
+                        Label(serviceState == .running ? "重新啟動" : "啟動", systemImage: "power")
+                    }
+                    .disabled(serviceBusy || serviceState == nil || serviceState == .unavailable)
+                    Button {
+                        Task { await loadServiceLogs() }
+                    } label: {
+                        Label("錯誤紀錄", systemImage: "doc.text.magnifyingglass")
+                    }
+                    .popover(isPresented: $showingLogs, arrowEdge: .bottom) {
+                        ServiceLogView(events: logEvents, fileUnavailable: logUnavailable)
+                    }
+                }
+                .controlSize(.small)
+            }
+        }
+        .alert("後台服務", isPresented: Binding(
+            get: { serviceMessage != nil },
+            set: { if !$0 { serviceMessage = nil } }
+        )) {
+            Button("好", role: .cancel) { serviceMessage = nil }
+        } message: {
+            Text(serviceMessage ?? "")
+        }
+    }
+
+    private var serviceStateTitle: String {
+        switch serviceState {
+        case .running: "執行中"
+        case .loaded: "已載入・未執行"
+        case .unloaded: "尚未載入"
+        case .unavailable: "無法取得服務狀態"
+        case nil: "正在檢查"
+        }
+    }
+
+    private func recoverService(allowRestart: Bool) async {
+        guard !serviceBusy else { return }
+        serviceBusy = true
+        defer { serviceBusy = false }
+        do {
+            let recovered = try await localService.recover(allowRestart: allowRestart, hostBusy: snapshot?.health.busy == true)
+            serviceState = await localService.state()
+            if recovered {
+                clearSnapshot()
+                if !token.isEmpty { await refresh() }
+            }
+        } catch {
+            serviceState = await localService.state()
+            switch error {
+            case LocalService.ServiceError.activeJobs:
+                serviceMessage = "仍有工作在排隊或處理中。等工作完成後再重新啟動。"
+            case LocalService.ServiceError.unreadableJobs:
+                serviceMessage = "無法確認佇列是否空閒，可能仍有檔案上傳。這次沒有重新啟動。"
+            case LocalService.ServiceError.missingAgent:
+                serviceMessage = "找不到大D的主機啟動設定，請確認主機已安裝。"
+            case LocalService.ServiceError.statusUnavailable:
+                serviceMessage = "無法讀取 launchd 狀態，請確認正在使用安裝主機的 macOS 帳號。"
+            default:
+                serviceMessage = "launchd 未能啟動後台。請查看錯誤紀錄。"
+            }
+        }
+    }
+
+    private func loadServiceLogs() async {
+        do {
+            logEvents = try await localService.recentEvents()
+            logUnavailable = false
+        } catch {
+            logEvents = []
+            logUnavailable = true
+        }
+        showingLogs = true
     }
 
     private func timingModule(
