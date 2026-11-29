@@ -8458,5 +8458,69 @@
  "未取得": {
   "en": "Unavailable",
   "ko": "확인할 수 없음"
+ },
+ "姓名": {
+  "en": "Name",
+  "ko": "이름"
+ },
+ "遠距狀態": {
+  "en": "Remote presence",
+  "ko": "원격 연결 상태"
+ },
+ "今日 token": {
+  "en": "Tokens today",
+  "ko": "오늘의 토큰"
+ },
+ "用量與歸屬": {
+  "en": "Usage and assignments",
+  "ko": "사용량 및 할당"
+ },
+ "只看上線": {
+  "en": "Online only",
+  "ko": "온라인만 보기"
+ },
+ "目前沒有使用者資料": {
+  "en": "No user data yet",
+  "ko": "사용자 데이터 없음"
+ },
+ "主機尚未提供整合使用者狀態": {
+  "en": "Host does not provide integrated user status",
+  "ko": "호스트에서 통합 사용자 상태를 제공하지 않음"
+ },
+ "有通話連線": {
+  "en": "Connected to a call",
+  "ko": "통화에 연결됨"
+ },
+ "有文字聊天連線": {
+  "en": "Text chat open",
+  "ko": "텍스트 채팅이 열려 있음"
+ },
+ "未連結配對裝置": {
+  "en": "No linked paired devices",
+  "ko": "연결된 페어링 기기 없음"
+ },
+ "今日輸入 token": {
+  "en": "Input tokens today",
+  "ko": "오늘의 입력 토큰"
+ },
+ "今日輸出 token": {
+  "en": "Output tokens today",
+  "ko": "오늘의 출력 토큰"
+ },
+ "本機 AI 呼叫": {
+  "en": "Local AI calls",
+  "ko": "로컬 AI 호출"
+ },
+ "查看這位使用者的用量": {
+  "en": "View this user's usage",
+  "ko": "이 사용자의 사용량 보기"
+ },
+ "未連結狀態": {
+  "en": "Presence not linked",
+  "ko": "연결 상태 미연결"
+ },
+ "手機端翻譯尚未回報用量": {
+  "en": "Phone translation usage is not reported yet",
+  "ko": "휴대전화 번역 사용량이 아직 보고되지 않음"
  }
 }

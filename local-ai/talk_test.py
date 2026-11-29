@@ -341,6 +341,7 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual(len(self.r.admin_activity()["calls"]), 1)
         self.clock.t += talk.ONLINE_SECONDS
         self.assertEqual(self.r.admin_activity(), {"calls": [], "group_chats": [], "online_users": []})
+        self.assertTrue(all(not person["online"] for person in self.r.admin_activity(people=True)))
         self.r.poll(call["room"], joined["token"], 0, 0)
         self.assertEqual(self.r.admin_activity()["calls"][0]["participants"], ["B"])
 

@@ -8,6 +8,7 @@ struct HostSnapshot: Sendable {
     let talk: TalkStats?
     let activity: TalkActivity?
     let usageToday: UsageTotals?
+    let usageUsers: UsageUsers?
 
     struct Health: Decodable, Sendable {
         let state: String
@@ -20,6 +21,7 @@ struct HostSnapshot: Sendable {
         let talkStats: Bool?
         let talkActivity: Bool?
         let aiUsage: Bool?
+        let usageUsers: Bool?
     }
 
     struct TalkStats: Decodable, Sendable {
@@ -171,6 +173,12 @@ struct HostClient: Sendable {
         return try? await get("usage", query: filter.query + [URLQueryItem(name: "totals", value: "1")])
     }
 
+    private func todayUsers(available: Bool) async -> UsageUsers? {
+        guard available else { return nil }
+        let filter = UsageFilter(end: .now, days: 1, subject: "", feature: "", page: 0)
+        return try? await get("usage/users", query: filter.query)
+    }
+
     func snapshot() async throws -> HostSnapshot {
         // Check credentials first so an authentication error is reported consistently.
         let health: HostSnapshot.Health = try await get("health")
@@ -182,8 +190,9 @@ struct HostClient: Sendable {
             "talk/activity", available: health.admin && health.talkActivity == true
         )
         async let usage = todayUsage(available: health.admin && health.aiUsage == true)
+        async let users = todayUsers(available: health.admin && health.usageUsers == true)
         return try await HostSnapshot(health: health, models: models, jobs: jobs.jobs, devices: devices,
-                                      talk: talk, activity: activity, usageToday: usage)
+                                      talk: talk, activity: activity, usageToday: usage, usageUsers: users)
     }
 
     private func optionalAdminData<Response: Decodable & Sendable>(

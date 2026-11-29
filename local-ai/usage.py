@@ -120,6 +120,69 @@ class Usage:
             """, (*params, page * 25)).fetchall()
         return {"total": total, "subjects": subjects, "operations": [dict(row) for row in rows[:25]], "has_more": len(rows) > 25}
 
+    def users(self, start, end, devices, contacts):
+        if not 0 <= start < end <= start + 32 * 86400:
+            raise ValueError("用量查詢範圍無效")
+        with self.connect() as db:
+            db.execute("BEGIN")
+            people = {row["id"]: row["name"] for row in db.execute("SELECT * FROM people")}
+            assignments = {row["device"]: row["person"] for row in db.execute("SELECT * FROM assignments")}
+            totals = {row["subject"]: dict(row) for row in db.execute(
+                f"SELECT subject, {TOTALS} FROM events WHERE at >= ? AND at < ? GROUP BY subject", (start, end)
+            )}
+
+        users = {}
+
+        def row(subject, name, tracked):
+            if subject not in users:
+                users[subject] = {"id": subject, "name": name, "tracks_usage": tracked, "devices": [],
+                                  "availability": "untracked", "last_seen": None, "calls": set(), "chats": set()}
+            return users[subject]
+
+        for subject, name in people.items():
+            row(subject, name, True)
+        for device in devices:
+            device_id = device["id"]
+            subject = assignments.get(device_id, "device:" + device_id)
+            user = row(subject, device["name"], True)
+            user["devices"].append({"id": device_id, "name": device["name"]})
+        for contact in contacts:
+            device_id = contact["device"]
+            # A shared access code cannot identify the individual using it.
+            if device_id and device_id != "main":
+                subject = assignments.get(device_id, "device:" + device_id)
+                user = row(subject, contact["name"], True)
+            else:
+                user = row("talk:" + contact["id"], contact["name"], False)
+            if contact["online"]:
+                user["availability"] = "online"
+            elif user["availability"] == "untracked":
+                user["availability"] = "offline"
+            if contact["last_seen"] is not None:
+                user["last_seen"] = max(user["last_seen"] or 0, contact["last_seen"])
+            user["calls"].update(contact["call_rooms"])
+            if contact["chat_room"]:
+                user["chats"].add(contact["chat_room"])
+        for subject in totals:
+            if subject == "shared":
+                row(subject, "共用／未歸屬", True)
+            elif subject not in users:
+                row(subject, "未歸屬裝置 " + subject.removeprefix("device:"), True)
+
+        empty = dict(calls=0, input_tokens=0, output_tokens=0, estimated=0, unknown=0, failed=0)
+        for subject, user in users.items():
+            user["calls"] = len(user["calls"])
+            user["chats"] = len(user["chats"])
+            user["usage"] = {key: totals.get(subject, empty)[key] for key in empty} if user["tracks_usage"] else None
+            if subject.startswith("device:") and not user["devices"]:
+                user["tracks_usage"] = subject in totals
+                if not user["tracks_usage"]:
+                    user["usage"] = None
+        priority = {"online": 0, "offline": 1, "untracked": 2}
+        return {"users": sorted(users.values(), key=lambda user: (
+            priority[user["availability"]], user["name"].casefold(), user["id"]
+        ))}
+
     def detail(self, operation):
         with self.connect() as db:
             rows = db.execute("""

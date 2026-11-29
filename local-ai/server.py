@@ -840,7 +840,7 @@ def status(dev=None):
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "langs": sorted(LANG_ASR), **q}
+            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
 
 
 sys.path.insert(0, HERE)
@@ -1156,6 +1156,11 @@ class Handler(BaseHTTPRequestHandler):
                 result = USAGE.directory()
             elif path == "/v1/usage/detail":
                 result = USAGE.detail(query.get("operation", [""])[0])
+            elif path == "/v1/usage/users":
+                result = USAGE.users(
+                    int(query.get("start", ["0"])[0]), int(query.get("end", ["0"])[0]),
+                    PAIR.devices(self._dev()), TALK.admin_activity(people=True),
+                )
             else:
                 result = USAGE.summary(
                     int(query.get("start", ["0"])[0]), int(query.get("end", ["0"])[0]),
@@ -1172,7 +1177,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path.startswith("/v1/usage"):
             from urllib.parse import parse_qs, urlsplit
             parsed = urlsplit(self.path)
-            if parsed.path in ("/v1/usage", "/v1/usage/directory", "/v1/usage/detail"):
+            if parsed.path in ("/v1/usage", "/v1/usage/directory", "/v1/usage/detail", "/v1/usage/users"):
                 return self._usage(parsed.path, parse_qs(parsed.query))
         if self.path == "/v1/talk/activity":
             if not self._authorized() or not self._admin_only():

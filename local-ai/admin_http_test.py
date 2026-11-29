@@ -199,6 +199,33 @@ class UsageHTTPTest(unittest.TestCase):
         _, directory = host.request("usage/directory", host.token)
         person = directory["assignments"][a["id"]]
         self.assertEqual(host.request("usage/assign", host.token, {"device": b["id"], "person": person}, "POST")[0], 200)
+        code, room = host.request("talk", a["token"], {"name": "linked talk alias"}, "POST")
+        self.assertEqual(code, 200)
+        code, _ = host.request("talk/join", body={"room": room["room"], "code": room["code"], "name": "guest"},
+                               method="POST")
+        self.assertEqual(code, 200)
+        code, member = host.request("talk/register", b["token"], {"name": "other device alias"}, "POST")
+        self.assertEqual(code, 200)
+        code, _ = host.request("talk/join", body={
+            "room": room["room"], "code": room["code"], "name": "other device alias",
+            "contact": member["contact"]["token"],
+        }, method="POST")
+        self.assertEqual(code, 200)
+        user_query = query.replace("usage?", "usage/users?")
+        self.assertEqual(host.request(user_query, host.normal["token"])[0], 403)
+        _, users = host.request(user_query, host.token)
+        primary = next(item for item in users["users"] if item["id"] == person)
+        self.assertEqual(primary["name"], "Owner One")
+        self.assertEqual(primary["availability"], "online")
+        self.assertEqual(primary["calls"], 1)
+        self.assertEqual({device["id"] for device in primary["devices"]}, {a["id"], b["id"]})
+        guest = next(item for item in users["users"] if item["name"] == "guest")
+        self.assertEqual(guest["availability"], "online")
+        self.assertIsNone(guest["usage"])
+        self.assertFalse(guest["tracks_usage"])
+        unknown = next(item for item in users["users"] if item["id"] == "device:" + host.admin_device["id"])
+        self.assertEqual(unknown["availability"], "untracked")
+
 
         payload = {"messages": [{"role": "user", "content": "test prompt"}]}
         for credential in (a["token"], b["token"], host.token):
@@ -224,6 +251,14 @@ class UsageHTTPTest(unittest.TestCase):
         self.assertEqual(data["total"]["input_tokens"], 44)
         self.assertEqual(data["total"]["output_tokens"], 16)
         self.assertEqual(len(data["operations"]), 3)
+        _, joined = host.request(user_query, host.token)
+        former = next(item for item in joined["users"] if item["id"] == person)
+        current = next(item for item in joined["users"] if item["name"] == "Owner Two")
+        self.assertEqual(former["usage"]["calls"], 4)
+        self.assertEqual(current["usage"]["calls"], 1)
+        self.assertEqual(current["availability"], "online")
+        self.assertEqual(former["availability"], "online")
+
         _, report = host.request(query + "&feature=report", host.token)
         self.assertEqual(report["operations"][0]["id"], job["id"])
         self.assertEqual(report["total"]["calls"], 2)

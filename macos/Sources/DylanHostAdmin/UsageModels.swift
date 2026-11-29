@@ -94,3 +94,28 @@ enum UsageFeature: String, CaseIterable, Identifiable {
         }
     }
 }
+
+struct UsageUsers: Decodable, Sendable {
+    struct User: Decodable, Identifiable, Sendable {
+        struct Device: Decodable, Identifiable, Sendable {
+            let id: String
+            let name: String
+        }
+
+        enum Availability: String, Decodable, Sendable {
+            case online, offline, untracked
+        }
+
+        let id: String
+        let name: String
+        let tracksUsage: Bool
+        let devices: [Device]
+        let availability: Availability
+        let lastSeen: Date?
+        let calls: Int
+        let chats: Int
+        let usage: UsageTotals?
+    }
+
+    let users: [User]
+}

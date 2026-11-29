@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 675)
+        .defaultSize(width: 1050, height: 694)
     }
 }
 
@@ -61,7 +61,6 @@ private struct HostView: View {
     @State private var pendingChange: AdminChange?
     @State private var adminBusy = false
     @State private var adminMessage: String?
-    @State private var showingUsage = false
 
     private struct AdminChange {
         let action: HostClient.Change
@@ -113,7 +112,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 660, alignment: .top)
+            .frame(minWidth: 930, minHeight: 680, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -297,16 +296,22 @@ private struct HostView: View {
             sectionHeader("使用狀態", icon: "chart.bar")
             if let data {
                 HStack(alignment: .top, spacing: 8) {
-                    TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
-                                    canEndCall: canSubmitChange) { room in
-                        pendingChange = AdminChange(
-                            action: .endCall(room.id), title: "結束通話",
-                            detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
-                        )
-                    }
-                    translationModule
-                    reportsModule(data)
                     usageModule(data)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .top, spacing: 8) {
+                            TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
+                                            canEndCall: canSubmitChange) { room in
+                                pendingChange = AdminChange(
+                                    action: .endCall(room.id), title: "結束通話",
+                                    detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
+                                )
+                            }
+                            reportsModule(data)
+                        }
+                        Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .frame(width: 420)
                 }
                 HStack(alignment: .top, spacing: 8) {
                     workModule(data.jobs)
@@ -324,38 +329,13 @@ private struct HostView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var translationModule: some View {
-        DashboardModule(title: "翻譯", icon: "character.bubble", tint: .orange) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("裝置端使用").font(.callout.weight(.semibold))
-                Text("主機沒有翻譯用量資料")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
+    @ViewBuilder
     private func usageModule(_ data: HostSnapshot) -> some View {
-        DashboardModule(title: "AI 用量", icon: "sum", tint: .teal) {
-            if data.health.admin, data.health.aiUsage == true, let client = activeConnection?.client {
-                VStack(alignment: .leading, spacing: 5) {
-                    if let total = data.usageToday {
-                        Text("\(total.inputTokens + total.outputTokens) token").font(.headline.monospacedDigit())
-                        if total.unknown > 0 {
-                            Text("今日已取得 · \(total.unknown) 次未取得").font(.caption).foregroundStyle(.secondary)
-                        } else if total.estimated > 0 {
-                            Text("今日 · 含 \(total.estimated) 次估算").font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text("今日 · \(total.calls) 次呼叫").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Button("查看用量與歸屬") { showingUsage = true }
-                        .controlSize(.small)
-                        .popover(isPresented: $showingUsage, arrowEdge: .bottom) {
-                            UsagePanel(client: client, devices: data.devices.devices)
-                        }
-                }
-            } else {
+        if data.health.admin, data.health.aiUsage == true, let client = activeConnection?.client {
+            UserOverview(users: data.usageUsers?.users, total: data.usageToday,
+                         client: client, devices: data.devices.devices)
+        } else {
+            DashboardModule(title: "使用者", icon: "person.2", tint: .teal) {
                 Text(data.health.admin ? "主機未提供用量資料" : "僅管理者可查看")
                     .font(.caption).foregroundStyle(.secondary)
             }

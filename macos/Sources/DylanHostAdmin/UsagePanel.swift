@@ -8,7 +8,7 @@ struct UsagePanel: View {
     @State private var directory = UsageDirectory(people: [], assignments: [:])
     @State private var rangeEnd = Date.now
     @State private var days = 1
-    @State private var subject = ""
+    @State private var subject: String
     @State private var feature = ""
     @State private var page = 0
     @State private var summary: UsageSummary?
@@ -21,6 +21,12 @@ struct UsagePanel: View {
     @State private var saving = false
     @State private var error: String?
     @State private var revision = 0
+
+    init(client: HostClient, devices: [HostSnapshot.Device], subject: String = "") {
+        self.client = client
+        self.devices = devices
+        _subject = State(initialValue: subject)
+    }
 
     private var filter: UsageFilter {
         .init(end: rangeEnd, days: days, subject: subject, feature: feature, page: page)
@@ -54,6 +60,12 @@ struct UsagePanel: View {
         .task(id: selection?.id) { await loadDetail() }
     }
 
+    private var subjectOptions: [String] {
+        var options = summary?.subjects ?? []
+        if !subject.isEmpty && !options.contains(subject) { options.append(subject) }
+        return options
+    }
+
     private var usage: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -74,7 +86,7 @@ struct UsagePanel: View {
             HStack {
                 Picker("使用者", selection: $subject) {
                     Text("全部").tag("")
-                    ForEach(summary?.subjects ?? [], id: \.self) { id in
+                    ForEach(subjectOptions, id: \.self) { id in
                         Text(directory.name(for: id, devices: devices)).tag(id)
                     }
                 }
@@ -85,8 +97,8 @@ struct UsagePanel: View {
             }
             .onChange(of: subject) { page = 0 }
             .onChange(of: feature) { page = 0 }
-            .onChange(of: rangeEnd) { page = 0; subject = "" }
-            .onChange(of: days) { page = 0; subject = "" }
+            .onChange(of: rangeEnd) { page = 0 }
+            .onChange(of: days) { page = 0 }
 
             if let summary {
                 HStack {
