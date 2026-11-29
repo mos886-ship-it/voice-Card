@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Fold5 已裝 Android 1.1.276（對講模式：按住發話、音量條；使用者同意，2026-11-29）；已傳訊息請 iOS 照做。
 - Android（Claude Android session）：遠距對話改成按住說話、放開送出，加音量條；不再每次開麥克風就存一筆翻譯記錄。模擬器驗過按住／放開；**真的收音、音量條要在 Fold5 驗**；iOS 要照做。車機維持點一下開關。
 - Fold5 已裝 Android 1.1.271（共用 ChatStore、離線聊天清單；使用者同意，2026-11-29）。
 - iOS 改用 talkcore 的 ChatStore（Claude，Mac，2026-11-29）：TalkGroups.swift 只剩把 ChatStore 接到 SwiftUI（watch → @Published）和 `IOSChat`（ChatPlatform：URLSession、聊天記錄檔、UserDefaults 已讀與清單、NaturalLanguage 偵測、Apple 翻譯排進 `GroupTranslateHost`）。talkcore 加：ChatPlatform.readGroups／writeGroups（清單存手機，沒網路也看得到）、refresh 時連不上的主機的聊天室先留著、公開的 suspend 函式加 @Throws（Swift 才接得到錯誤，不然會閃退）；jvmTest 16 項通過。GroupTranslateHost 只掛一個在 DylanApp（掛兩個時被蓋住的那個跳出的系統視窗會吃掉點擊）；模擬器不翻譯（只會跳「不支援」視窗）。模擬器＋假主機驗過：清單同步（預覽、未讀）、打開群組、長輪詢收到新訊息、送出（主機收到 lang）。還沒裝到手機；真機翻譯要驗。
