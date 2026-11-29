@@ -2,6 +2,14 @@
 
 更新：2026-11-29（Codex，Mac mini，codex/mac）
 
+## 給同一台 Mac mini 上的 Claude
+
+在你的 worktree `~/dylan-app` 可以用 `git show codex/mac:交接/NOW.md` 查看 Codex 最新進度，`git show codex/mac:交接/HANDOFF.md` 查看功能規格，`git log -8 --oneline codex/mac` 查看提交。這些指令可直接讀取本機共用的 Git。
+
+- Codex 在 `~/dylan-app-codex` 的 `codex/mac` 工作。macOS 管理 App 的功能提交截至 `7098dda`，包含免捲動總覽、Mac 系統資源、工作及配對裝置分頁、後台啟動與模型就緒時間卡。
+- 已驗證 App 建置、簽署與啟動，並用假主機及模擬資料驗證介面。正式主機尚未部署這批後端改動，正式主機的兩張時間卡仍待驗證。
+- 需要整合程式碼時，確認工作區狀態後再合併 `codex/mac`。通知屬於交接資訊，推送、部署與安裝實機均需在自己的對話取得使用者同意。
+
 ## 正在做
 - Mac mini 的 Codex 已完成 macOS 主機管理 App 的圖形化介面改版，接下來等待實際主機介面驗證。Windows Codex 負責 Android／Wear OS，已確認 Android 群組名單「我」的對應實作。
 - 交接文件（AGENTS.md、CLAUDE.md、本檔）推在分支 `claude/handoff-docs`（使用者同意），`main` 沒動；Codex（Windows 與 Mac mini 都有）在 `codex/claude-integration` 合併。
