@@ -69,6 +69,10 @@ object TalkGroups {
         override fun readMsgs(key: String) = runCatching { file(key).takeIf { it.exists() }?.readText() }.getOrNull()
         override fun writeMsgs(key: String, text: String) { runCatching { file(key).writeText(text) } }
         override fun deleteMsgs(key: String) { file(key).delete() }
+        // 聊天室清單也存在手機（沒網路、主機一時連不上也看得到聊天室）
+        private fun listFile() = File(File(c().filesDir, "talk_groups").apply { mkdirs() }, "groups.json")
+        override fun readGroups() = runCatching { listFile().takeIf { it.exists() }?.readText() }.getOrNull()
+        override fun writeGroups(text: String) { runCatching { listFile().writeText(text) } }
         override fun readMarks() = prefs().all.filterKeys { it.startsWith("read:") }.mapNotNull { (k, v) -> (v as? Int)?.let { k.removePrefix("read:") to it } }.toMap()
         override fun saveReadMark(key: String, seq: Int) { prefs().edit().putInt("read:$key", seq).apply() }
 
