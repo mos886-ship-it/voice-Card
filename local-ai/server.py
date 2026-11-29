@@ -811,7 +811,7 @@ def status(dev=None):
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "langs": sorted(LANG_ASR), **q}
+            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "langs": sorted(LANG_ASR), **q}
 
 
 sys.path.insert(0, HERE)
@@ -1098,6 +1098,10 @@ class Handler(BaseHTTPRequestHandler):
         return self._talk(fn)
 
     def do_GET(self):
+        if self.path == "/v1/talk/activity":
+            if not self._authorized() or not self._admin_only():
+                return
+            return self._json(200, TALK.admin_activity())
         if self.path == "/v1/talk/stats":
             if not self._authorized() or not self._admin_only():
                 return
@@ -1282,6 +1286,14 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
+        if self.path == "/v1/talk/activity/end":
+            if not self._authorized() or not self._admin_only():
+                return
+            try:
+                room = self._body().get("room")
+            except (AttributeError, ValueError):
+                return self._json(400, {"error": "格式不對"})
+            return self._talk(lambda: TALK.admin_end_call(room))
         if self.path == "/v1/talk":
             if not self._authorized():
                 return

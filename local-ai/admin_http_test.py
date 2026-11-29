@@ -105,6 +105,25 @@ class AdminHTTPTest(unittest.TestCase):
         })
         self.assertTrue(stats["stun_running"])
 
+    def test_live_activity_access_and_end_call(self):
+        _, health = self.request("health", self.token)
+        self.assertTrue(health["talk_activity"])
+        self.assertEqual(self.request("talk/activity")[0], 401)
+        self.assertEqual(self.request("talk/activity", self.normal["token"])[0], 403)
+        code, call = self.request("talk", self.token, {"name": "活動測試"}, "POST")
+        self.assertEqual(code, 200)
+        body = {"room": call["room"]}
+        response, activity = self.request("talk/activity", self.admin_device["token"])
+        self.assertEqual(response, 200)
+        active = next(room for room in activity["calls"] if room["id"] == call["room"])
+        self.assertEqual(set(active), {"id", "group_name", "participants"})
+        self.assertEqual(active["participants"], ["活動測試"])
+        self.assertEqual(self.request("talk/activity/end", self.normal["token"], body, "POST")[0], 403)
+        self.assertEqual(self.request("talk/activity/end", self.token, body, "POST"), (200, {"ended": True}))
+        _, activity = self.request("talk/activity", self.token)
+        self.assertNotIn(call["room"], [room["id"] for room in activity["calls"]])
+        self.assertEqual(self.request("talk/activity/end", self.token, body, "POST")[0], 404)
+
     def test_desktop_management_operations(self):
         code, models = self.request("models", self.token)
         self.assertEqual(code, 200)

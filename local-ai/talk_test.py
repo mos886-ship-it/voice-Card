@@ -320,6 +320,46 @@ class ContactsTest(unittest.TestCase):
         with self.assertRaises(talk.TalkError):
             self.r.group_post(at, g["id"], {"kind": "location", "lat": 99, "lon": 0})
 
+    def test_admin_activity_tracks_group_viewers_and_expires(self):
+        (_, at, _), (b, bt, _) = self._friends("A", "B")
+        group = self.r.create_group(at, "家人", [b])
+        self.r.group_answer(bt, group["id"], True)
+        self.r.group_post(at, group["id"], {"kind": "text", "text": "private fixture"})
+        self.r.group_poll(bt, group["id"], 0, 0)
+        call = self.r.group_call(at, group["id"])
+        joined = self.r.join(call["room"], call["code"], "B", "zh", contact=bt)
+        activity = self.r.admin_activity()
+        self.assertEqual(activity["calls"], [
+            {"id": call["room"], "group_name": "家人", "participants": ["A", "B"]},
+        ])
+        self.assertEqual(activity["group_chats"], [
+            {"id": group["id"], "name": "家人", "direct": False, "participants": ["B"]},
+        ])
+        self.assertEqual({u["name"] for u in activity["online_users"]}, {"A", "B"})
+        self.clock.t += talk.GROUP_ACTIVITY_SECONDS + 1
+        self.assertEqual(self.r.admin_activity()["group_chats"], [])
+        self.assertEqual(len(self.r.admin_activity()["calls"]), 1)
+        self.clock.t += talk.ONLINE_SECONDS
+        self.assertEqual(self.r.admin_activity(), {"calls": [], "group_chats": [], "online_users": []})
+        self.r.poll(call["room"], joined["token"], 0, 0)
+        self.assertEqual(self.r.admin_activity()["calls"][0]["participants"], ["B"])
+
+    def test_admin_end_call_leaves_group_messages_and_membership(self):
+        (_, at, _), (b, bt, _) = self._friends("A", "B")
+        group = self.r.create_group(at, "家人", [b])
+        self.r.group_answer(bt, group["id"], True)
+        self.r.group_post(at, group["id"], {"kind": "text", "text": "keep this"})
+        call = self.r.group_call(at, group["id"])
+        joined = self.r.join(call["room"], call["code"], "B", "zh", contact=bt)
+        self.assertEqual(self.r.admin_end_call(call["room"]), {"ended": True})
+        self.assertEqual(self.r.admin_activity()["calls"], [])
+        self.assertTrue(self.r.poll(call["room"], joined["token"], 0, 0)["ended"])
+        with self.assertRaises(talk.TalkError) as closed:
+            self.r.admin_end_call(call["room"])
+        self.assertEqual(closed.exception.code, 404)
+        messages = self.r.group_poll(bt, group["id"], 0, 0)["msgs"]
+        self.assertIn("keep this", [message.get("text") for message in messages])
+
     def test_group_only_friends_and_members(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         with self.assertRaises(talk.TalkError):

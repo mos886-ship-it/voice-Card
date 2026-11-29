@@ -45,7 +45,7 @@ private struct HostView: View {
         let detail: String
         var destructive: Bool {
             switch action {
-            case .revokeDevice, .deleteJob: true
+            case .revokeDevice, .deleteJob, .endCall: true
             default: false
             }
         }
@@ -261,7 +261,13 @@ private struct HostView: View {
                                 tint: .purple, options: data.models.llmOptions,
                                 currentID: data.models.llmId, speech: false)
                     workChart(data.jobs)
-                    TalkStatsModule(stats: data.talk, admin: data.health.admin)
+                    TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
+                                    canEndCall: canSubmitChange) { room in
+                        pendingChange = AdminChange(
+                            action: .endCall(room.id), title: "結束通話",
+                            detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
+                        )
+                    }
                 }
                 HStack(alignment: .top, spacing: 8) {
                     workModule(data.jobs)

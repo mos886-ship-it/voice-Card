@@ -65,6 +65,7 @@ MAX_JOIN_FAILS = 10
 MAX_AUDIO = 400_000
 MAX_ROOM_AUDIO = 30_000_000
 ONLINE_SECONDS = 90
+GROUP_ACTIVITY_SECONDS = 40
 RING_SECONDS = 120
 CALL_GAP = 10
 MAX_CONTACTS = 2000
@@ -126,6 +127,7 @@ class Rooms:
         self.rings = {}         # id → [{room, code, from, name, lang, at}]（不存檔）
         self.last_call = {}
         self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
+        self.group_activity = {}  # contact → (group, last successful poll)
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
         self._load()
         self._load_groups()
@@ -449,7 +451,8 @@ class Rooms:
         mid = _rand(6)
         token = _rand(32)
         room["members"][mid] = {"name": (str(name or "")[:30] or "?"), "lang": str(lang or "")[:20], "token": token,
-                                "owner": owner, "sent": [], "contact": contact, "p2p": bool(p2p), "sigs": []}
+                                "owner": owner, "sent": [], "contact": contact, "p2p": bool(p2p), "sigs": [],
+                                "active_at": self.clock()}
         if contact:
             self._link(room, contact)
         self._system(room, "join", mid)
@@ -572,9 +575,12 @@ class Rooms:
         with self.cond:
             while True:
                 room, mid = self._room_for(rid, token)
-                cid = room["members"][mid].get("contact")
-                if cid:
-                    self.seen[cid] = self.clock()   # 在對話裡也算上線
+                member = room["members"][mid]
+                if not room["ended"]:
+                    active_at = self.clock()
+                    member["active_at"] = active_at
+                    if member.get("contact"):
+                        self.seen[member["contact"]] = active_at   # 在對話裡也算上線
                 msgs = [m for m in room["msgs"] if m["seq"] > after and m.get("to", mid) == mid]
                 if msgs or room["ended"] or self.clock() >= deadline:
                     return {"msgs": msgs, "members": self._public_members(room), "ended": room["ended"],
@@ -588,13 +594,55 @@ class Rooms:
             self._system(room, "leave", mid)
             room["members"].pop(mid, None)
             if owner or not room["members"]:
-                room["ended"] = True
-                room["code"] = None
-                room["audio"].clear()
-                room["audio_order"].clear()
-                room["audio_bytes"] = 0
+                self._end_room(room)
             self.cond.notify_all()
             return {"ended": room["ended"]}
+
+    def _end_room(self, room):
+        room["ended"] = True
+        room["last"] = self.clock()
+        room["code"] = None
+        room["audio"].clear()
+        room["audio_order"].clear()
+        room["audio_bytes"] = 0
+
+    def admin_end_call(self, rid):
+        with self.cond:
+            self._sweep()
+            room = self.rooms.get(str(rid))
+            if not room or room["ended"]:
+                raise TalkError(404, "通話已結束或不存在")
+            self._end_room(room)
+            self.cond.notify_all()
+            return {"ended": True}
+
+    def admin_activity(self):
+        with self.cond:
+            now = self.clock()
+            calls = []
+            for room in self.rooms.values():
+                if room["ended"] or now - room["last"] > IDLE_SECONDS:
+                    continue
+                members = [member["name"] for member in room["members"].values()
+                           if now - member.get("active_at", room["last"]) <= ONLINE_SECONDS]
+                if members:
+                    group = self.groups.get(room.get("group"))
+                    calls.append({"id": room["id"], "group_name": group["name"] if group else room.get("group_name"),
+                                  "participants": members})
+
+            chats = {}
+            for cid, (gid, seen) in self.group_activity.items():
+                group = self.groups.get(gid)
+                if (group and cid in group["members"] and cid in self.contacts
+                        and now - seen <= GROUP_ACTIVITY_SECONDS):
+                    chats.setdefault(gid, []).append(self.contacts[cid]["name"])
+            group_chats = [{"id": gid, "name": self.groups[gid]["name"],
+                            "direct": bool(self.groups[gid].get("dm")), "participants": participants}
+                           for gid, participants in chats.items()]
+            users = [{"id": cid, "name": self.contacts[cid]["name"], "last_seen": seen}
+                     for cid, seen in self.seen.items() if cid in self.contacts and now - seen <= ONLINE_SECONDS]
+            users.sort(key=lambda user: user["last_seen"], reverse=True)
+            return {"calls": calls, "group_chats": group_chats, "online_users": users}
 
     # ---------- 上線、來電 ----------
     def presence(self, contact_token, watch, name=None, lang=None):
@@ -923,8 +971,10 @@ class Rooms:
     def group_poll(self, contact_token, gid, after, wait):
         deadline = self.clock() + max(0.0, min(float(wait or 0), 25.0))
         with self.cond:
+            cid = self._me(contact_token)
+            group = self._group(gid, cid)
+            self.group_activity[cid] = (group["id"], self.clock())
             while True:
-                cid = self._me(contact_token)
                 g = self._group(gid, cid)
                 self._gtrim(g)
                 msgs = [m for m in g["msgs"] if m["seq"] > after]
@@ -948,6 +998,8 @@ class Rooms:
             if lang:
                 c["lang"] = str(lang)[:20]
             room = self._new_room(c.get("dev"))
+            room["group"] = g["id"]
+            room["group_name"] = g["name"]
             mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid, p2p=False)   # 群組不用直連
             for m in g["members"]:
                 if m != cid:

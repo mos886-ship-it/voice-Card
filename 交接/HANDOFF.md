@@ -822,3 +822,4 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - macOS 管理操作：管理者可在模型卡切換語音／語言模型、由配對裝置列設定或取消管理者及停用裝置，以及從工作列取消／刪除工作。操作均需確認。App 使用既有 `/v1/config`、`/v1/devices/admin`、`/v1/devices/revoke` 與 `DELETE /v1/jobs/<id>`，成功後刷新，模型載入狀態由既有輪詢更新。
 - 遠距對話統計：`/v1/health` 宣告 `talk_stats` 能力，`GET /v1/talk/stats` 僅限管理者，回傳 90 秒內活躍、去重好友關係、群組與保留期訊息、群組檔案大小及 STUN 狀態。統計群組及訊息排除一對一，訊息計數包含文字／貼圖／位置。舊主機仍可顯示其餘資料。
 - macOS 自用安裝包：`bash macos/package-app.sh` 產生 DMG，內含附大D圖示的 App 與 Applications 捷徑。驗證：Swift 測試 8 項、jobs 10 項、talk 22 項、管理 HTTP 2 項、Swift 用戶端對假主機測試、最小視窗排版、DMG 掛載與簽署。正式主機尚未部署統計端點。
+- 遠距對話連線管理：管理者的唯讀 `GET /v1/talk/activity` 回通話參與者、最近 40 秒內有輪詢的文字聊天室，以及 90 秒內活躍的上線者與時間。文字聊天室狀態來自既有手機 API 的輪詢，沒有收集鍵盤輸入或訊息內容。管理者確認後可用 `POST /v1/talk/activity/end {room}` 結束通話，手機收到既有 `ended=true`，群組成員和已存訊息保留。macOS 頁面維持免捲動，連線明細使用彈出視窗。已驗證 talk 24 項、管理 HTTP 3 項、Swift 測試 8 項及假主機的 Swift 用戶端與版面。

@@ -28,6 +28,8 @@ bash local-ai/setup.sh
 
 ## 端點（埠 8765，都要 `Authorization: Bearer <token>`）
 
+- `GET /v1/health` 宣告 `talk_activity`。管理者可用 `GET /v1/talk/activity` 讀取近期活躍的通話房間、最近 40 秒輪詢的文字聊天室及最近 90 秒內上線者。回應含顯示名稱、房間或聯絡人識別碼、最後活動時間，不含訊息、邀請碼或存取碼。管理者可用 `POST /v1/talk/activity/end` 與 `{room}` 結束通話。手機沿用原有結束訊號，群組成員與已儲存訊息維持原狀。
+
 - 新版 `GET /v1/health` 帶 `talk_stats: true`。管理者可讀 `GET /v1/talk/stats`，取得 90 秒內活躍人數、去重好友關係數、群組數、保留期內的群組文字／貼圖／位置訊息數、群組資料檔位元組及 STUN 狀態。群組數與訊息數不含一對一。回應只有彙總數值與布林值。
 - 管理 API 測試可執行 `python3 local-ai/admin_http_test.py`，它以隔離的本機假主機驗證權限與操作。
 

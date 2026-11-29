@@ -8242,5 +8242,49 @@
  "僅管理者可查看": {
   "en": "Administrators only",
   "ko": "관리자만 볼 수 있음"
+ },
+ "文字聊天": {
+  "en": "Text chats",
+  "ko": "텍스트 채팅"
+ },
+ "連線明細": {
+  "en": "Connection details",
+  "ko": "연결 세부 정보"
+ },
+ "連線類型": {
+  "en": "Connection type",
+  "ko": "연결 유형"
+ },
+ "目前沒有通話房間": {
+  "en": "No active call rooms",
+  "ko": "활성 통화방 없음"
+ },
+ "一對一通話": {
+  "en": "One-to-one call",
+  "ko": "일대일 통화"
+ },
+ "單人連線": {
+  "en": "One participant connected",
+  "ko": "한 명 연결됨"
+ },
+ "結束通話": {
+  "en": "End call",
+  "ko": "통화 종료"
+ },
+ "目前沒有開啟的文字聊天室": {
+  "en": "No open text chats",
+  "ko": "열린 텍스트 채팅 없음"
+ },
+ "目前無人上線": {
+  "en": "Nobody is online",
+  "ko": "온라인 사용자 없음"
+ },
+ "最後活動時間": {
+  "en": "Last active",
+  "ko": "마지막 활동 시간"
+ },
+ "通話會立即中斷，已儲存的聊天紀錄會保留。": {
+  "en": "The call will end immediately. Saved chat history will be kept.",
+  "ko": "통화가 즉시 종료됩니다. 저장된 채팅 기록은 유지됩니다."
  }
 }

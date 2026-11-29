@@ -6,6 +6,7 @@ struct HostSnapshot: Sendable {
     let jobs: [Job]
     let devices: Devices
     let talk: TalkStats?
+    let activity: TalkActivity?
 
     struct Health: Decodable, Sendable {
         let state: String
@@ -16,6 +17,7 @@ struct HostSnapshot: Sendable {
         let serviceStartedAt: Date?
         let modelsReadyAt: Date?
         let talkStats: Bool?
+        let talkActivity: Bool?
     }
 
     struct TalkStats: Decodable, Sendable {
@@ -25,6 +27,31 @@ struct HostSnapshot: Sendable {
         let groupMessages: Int
         let groupFileBytes: Int64
         let stunRunning: Bool
+    }
+
+    struct TalkActivity: Decodable, Sendable {
+        struct Call: Decodable, Identifiable, Sendable {
+            let id: String
+            let groupName: String?
+            let participants: [String]
+        }
+
+        struct Chat: Decodable, Identifiable, Sendable {
+            let id: String
+            let name: String
+            let direct: Bool
+            let participants: [String]
+        }
+
+        struct User: Decodable, Identifiable, Sendable {
+            let id: String
+            let name: String
+            let lastSeen: Date
+        }
+
+        let calls: [Call]
+        let groupChats: [Chat]
+        let onlineUsers: [User]
     }
 
     struct Models: Decodable, Sendable {
@@ -94,7 +121,7 @@ struct HostClient: Sendable {
     }()
 
     enum Change: Sendable {
-        case asr(String), llm(String), deviceRole(String, Bool), revokeDevice(String), deleteJob(String)
+        case asr(String), llm(String), deviceRole(String, Bool), revokeDevice(String), deleteJob(String), endCall(String)
     }
 
     func apply(_ change: Change) async throws {
@@ -103,6 +130,7 @@ struct HostClient: Sendable {
         case .llm(let id): try await post("config", body: ["llm": id])
         case .deviceRole(let id, let admin): try await post("devices/admin", body: ["id": id, "admin": admin])
         case .revokeDevice(let id): try await post("devices/revoke", body: ["id": id])
+        case .endCall(let id): try await post("talk/activity/end", body: ["room": id])
         case .deleteJob(let id):
             guard id.range(of: #"^[A-Za-z0-9-]+$"#, options: .regularExpression) != nil else {
                 throw HostError.invalidResponse
@@ -122,16 +150,22 @@ struct HostClient: Sendable {
         async let models: HostSnapshot.Models = get("models")
         async let jobs: HostSnapshot.Jobs = get("jobs")
         async let devices: HostSnapshot.Devices = get("devices")
-        async let talk = talkStats(available: health.admin && health.talkStats == true)
-        return try await HostSnapshot(health: health, models: models, jobs: jobs.jobs, devices: devices, talk: talk)
+        async let talk: HostSnapshot.TalkStats? = optionalAdminData("talk/stats", available: health.admin && health.talkStats == true)
+        async let activity: HostSnapshot.TalkActivity? = optionalAdminData(
+            "talk/activity", available: health.admin && health.talkActivity == true
+        )
+        return try await HostSnapshot(health: health, models: models, jobs: jobs.jobs, devices: devices,
+                                      talk: talk, activity: activity)
     }
 
-    private func talkStats(available: Bool) async throws -> HostSnapshot.TalkStats? {
+    private func optionalAdminData<Response: Decodable & Sendable>(
+        _ endpoint: String, available: Bool
+    ) async throws -> Response? {
         guard available else { return nil }
         do {
-            return try await get("talk/stats")
+            return try await get(endpoint)
         } catch HostError.http(404) {
-            return nil   // Older Dylan Hosts used the generic talk route.
+            return nil
         } catch HostError.accessDenied {
             return nil
         }
