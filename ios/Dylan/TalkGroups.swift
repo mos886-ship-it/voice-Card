@@ -142,6 +142,13 @@ final class TalkGroups: ObservableObject {
             Invite(base: base, id: $0["id"] as? String ?? "", name: $0["name"] as? String ?? "", from: $0["from"] as? String ?? "",
                    fromName: $0["from_name"] as? String ?? "", members: $0["members"] as? [String] ?? [])
         }
+        // 被移出（或群組沒了）：上線回報裡已經沒有 → 手機上也拿掉
+        let gone = groups.filter { $0.base == base && seqs["\($0.id)"] == nil }.map(\.key)
+        if !gone.isEmpty {
+            groups.removeAll { gone.contains($0.key) }
+            for k in gone { msgs[k] = nil; if openKey == k { close() } }
+            saveGroups()
+        }
         var unknown = false
         for (gid, v) in seqs {
             let key = "\(gid)@\(base)"
@@ -185,6 +192,12 @@ final class TalkGroups: ObservableObject {
 
     func rename(_ g: Group, _ name: String) async {
         do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/rename", body: ["name": name]))) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    /// 建立者移出成員，或收回還沒被接受的邀請。
+    func remove(_ g: Group, member: String) async {
+        do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/remove", body: ["member": member]))) }
         catch { self.error = error.localizedDescription }
     }
 
@@ -485,7 +498,8 @@ struct GroupChatView: View {
     @State private var askLocation = false
     @State private var renaming = false
     @State private var newName = ""
-    @State private var adding = false
+    enum ChatSheet: String, Identifiable { case add, members; var id: String { rawValue } }
+    @State private var chatSheet: ChatSheet?
     @State private var leaving = false
     @State private var sendingLocation = false
 
@@ -504,8 +518,9 @@ struct GroupChatView: View {
                     IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
                         .disabled(talk.connected || talk.busy)
                     Menu {
+                        Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
                         Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
-                        if g.members.count + (g.invited ?? []).count < 6 { Button { adding = true } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
+                        if g.members.count + (g.invited ?? []).count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
                         Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
                     } label: {
                         Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Brand.text)
@@ -515,9 +530,14 @@ struct GroupChatView: View {
             }
             .pageColumn().padding(.top, 8)
             if let g, !g.isDM {
-                Text(g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、")
-                     + ((g.invited ?? []).isEmpty ? "" : "　" + "邀請中：".tr + (g.invited ?? []).map(\.name).joined(separator: "、")))
-                    .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1).pageColumn()
+                // 點一下看成員名單
+                Button { chatSheet = .members } label: {
+                    HStack(spacing: 4) {
+                        Text(memberLine(g)).font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1)
+                        Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(Brand.cyan)
+                    }
+                }
+                .buttonStyle(.plain).pageColumn()
             }
             if let e = groups.error {
                 Text(e).font(.bodySmall).foregroundStyle(Brand.warning).pageColumn().onTapGesture { groups.error = nil }
@@ -557,7 +577,18 @@ struct GroupChatView: View {
             }
             Button("取消".tr, role: .cancel) {}
         } message: { Text("只傳這一次的位置（不會持續分享）。".tr) }
-        .sheet(isPresented: $adding) { if let g { PickFriendsSheet(group: g) } }
+        // 被移出或群組沒了：先收掉打開的表單（不然會剩一張空白頁），再離開聊天
+        .onChange(of: g != nil) { exists in
+            if !exists { chatSheet = nil; renaming = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { onBack() } }
+        }
+        .sheet(item: $chatSheet) { sh in
+            if let g {
+                switch sh {
+                case .add: PickFriendsSheet(group: g)
+                case .members: GroupMembersSheet(key: g.key) { chatSheet = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { chatSheet = .add } }
+                }
+            }
+        }
     }
 
     @ViewBuilder private func row(_ m: TalkGroups.Msg, mine: Bool, base: String?) -> some View {
@@ -588,6 +619,12 @@ struct GroupChatView: View {
         }
     }
 
+    private func memberLine(_ g: TalkGroups.Group) -> String {
+        let names = g.members.map { TalkProfile.shared.display(base: g.base, id: $0.id, name: $0.name) }.joined(separator: "、")
+        let inv = (g.invited ?? []).map(\.name)
+        return inv.isEmpty ? names : names + "　" + "邀請中：".tr + inv.joined(separator: "、")
+    }
+
     /// 一對一：標題是對方的名字（有暱稱用暱稱）。
     private func title(_ g: TalkGroups.Group, _ me: String?) -> String {
         guard g.isDM else { return g.name }
@@ -606,6 +643,7 @@ struct GroupChatView: View {
         case "invite": return "{0} 邀請了 {1}".trf(who, m.who_name ?? "")
         case "join": return "{0} 加入了群組".trf(who)
         case "decline": return "{0} 婉拒了邀請".trf(who)
+        case "remove": return "{0} 把 {1} 移出群組".trf(who, m.who_name ?? "")
         case "add": return "{0} 把 {1} 加進群組".trf(who, m.who_name ?? "")
         case "leave": return "{0} 退出了群組".trf(who)
         case "rename": return "{0} 把群組改名為「{1}」".trf(who, m.text ?? "")
@@ -696,5 +734,74 @@ struct GroupChatView: View {
         .pageColumn()
         .padding(.vertical, 8)
         .background(Brand.surface.opacity(0.95))
+    }
+}
+
+
+/// 群組成員名單：頭貼、名字（暱稱／我）、語言、ID、建立者；邀請中的人。建立者可以移出成員、收回邀請。
+struct GroupMembersSheet: View {
+    let key: String
+    let onAdd: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @ObservedObject private var groups = TalkGroups.shared
+    @State private var confirm: (id: String, name: String, invited: Bool)?
+
+    var body: some View {
+        let g = groups.group(key)
+        let me = g.flatMap { TalkStore.identity($0.base)?.id }
+        let owner = g?.owner == me
+        NavigationStack {
+            List {
+                if let g {
+                    Section("成員（{0}/6）".trf(g.members.count + (g.invited ?? []).count)) {
+                        ForEach(g.members) { m in row(g, m, me: me, owner: owner, invited: false) }
+                    }
+                    if let inv = g.invited, !inv.isEmpty {
+                        Section("邀請中：".tr.trimmingCharacters(in: CharacterSet(charactersIn: "：: "))) {
+                            ForEach(inv) { m in row(g, m, me: me, owner: owner, invited: true) }
+                        }
+                    }
+                    Section {
+                        if !owner { Text("只有建立群組的人可以移出成員。".tr).font(.footnote).foregroundStyle(.secondary) }
+                        if g.members.count + (g.invited ?? []).count < 6 {
+                            Button { onAdd() } label: { Label("加人".tr, systemImage: "person.badge.plus") }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("成員".tr).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成".tr) { dismiss() } } }
+            .confirmationDialog(confirm.map { $0.invited ? "收回給 {0} 的邀請？".trf($0.name) : "把 {0} 移出群組？".trf($0.name) } ?? "",
+                                isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }), titleVisibility: .visible) {
+                Button(confirm?.invited == true ? "收回邀請".tr : "移出".tr, role: .destructive) {
+                    if let c = confirm, let g { Task { await groups.remove(g, member: c.id) } }
+                    confirm = nil
+                }
+                Button("取消".tr, role: .cancel) { confirm = nil }
+            }
+        }
+    }
+
+    private func row(_ g: TalkGroups.Group, _ m: TalkGroups.Member, me: String?, owner: Bool, invited: Bool) -> some View {
+        let name = m.id == me ? "我".tr : TalkProfile.shared.display(base: g.base, id: m.id, name: m.name)
+        return HStack(spacing: 10) {
+            TalkAvatar(name: m.name, size: 36, base: g.base, id: m.id, me: m.id == me)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(name).font(.body)
+                    if m.id == g.owner {
+                        Text("建立者".tr).font(.caption2).padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.15)))
+                    }
+                }
+                Text(invited ? "等待對方接受".tr : [TranslateLangs.name(m.lang), m.uid].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if owner && m.id != me {
+                Button(invited ? "收回邀請".tr : "移出".tr) { confirm = (m.id, name, invited) }
+                    .font(.caption).tint(.red).buttonStyle(.bordered)
+            }
+        }
     }
 }

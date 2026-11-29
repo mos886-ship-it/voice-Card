@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 595)
+        .defaultSize(width: 1050, height: 675)
     }
 }
 
@@ -89,7 +89,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 580, alignment: .top)
+            .frame(minWidth: 930, minHeight: 660, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -235,13 +235,13 @@ private struct HostView: View {
                 }
             }
 
-            SystemResourcesView()
-
             if let error, !showingConnection {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
             }
 
+            sectionHeader("系統狀態", icon: "server.rack")
+            SystemResourcesView()
             HStack(alignment: .top, spacing: 8) {
                 serviceModule(data?.health)
                 if let data {
@@ -249,18 +249,19 @@ private struct HostView: View {
                                  date: data.health.modelsReadyAt, event: "就緒",
                                  fallback: "尚未回報就緒時間",
                                  status: modelState(data.health.state))
-                    queueSummary(data.health)
-                }
-            }
-            if let data {
-                HStack(alignment: .top, spacing: 8) {
                     modelModule("語音辨識", current: data.models.asr, icon: "waveform",
                                 tint: .teal, options: data.models.asrOptions,
                                 currentID: data.models.asrId, speech: true)
                     modelModule("語言模型", current: data.models.llm, icon: "cpu",
                                 tint: .purple, options: data.models.llmOptions,
                                 currentID: data.models.llmId, speech: false)
-                    workChart(data.jobs)
+                }
+            }
+
+            Divider().padding(.vertical, 2)
+            sectionHeader("使用狀態", icon: "chart.bar")
+            if let data {
+                HStack(alignment: .top, spacing: 8) {
                     TalkStatsModule(stats: data.talk, activity: data.activity, admin: data.health.admin,
                                     canEndCall: canSubmitChange) { room in
                         pendingChange = AdminChange(
@@ -268,6 +269,8 @@ private struct HostView: View {
                             detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
                         )
                     }
+                    translationModule
+                    reportsModule(data)
                 }
                 HStack(alignment: .top, spacing: 8) {
                     workModule(data.jobs)
@@ -275,6 +278,23 @@ private struct HostView: View {
                 }
             } else {
                 connectionPrompt
+            }
+        }
+    }
+
+    private func sectionHeader(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.headline)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private var translationModule: some View {
+        DashboardModule(title: "翻譯", icon: "character.bubble", tint: .orange) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("裝置端使用").font(.callout.weight(.semibold))
+                Text("主機沒有翻譯用量資料")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -418,54 +438,54 @@ private struct HostView: View {
         }
     }
 
-    private func queueSummary(_ health: HostSnapshot.Health) -> some View {
-        DashboardModule(title: "排隊與處理中", icon: "tray.full", tint: .blue) {
-            HStack(spacing: 16) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(health.queue) 筆").font(.title3.bold().monospacedDigit())
-                    Text("進行中").font(.caption).foregroundStyle(.secondary)
+    private func reportsModule(_ data: HostSnapshot) -> some View {
+        DashboardModule(title: "報告與飲食分析", icon: "doc.text", tint: .blue) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("排隊與處理中 \(data.health.queue) 筆").fontWeight(.semibold)
+                    Spacer(minLength: 4)
+                    Label(waitLabel(data.health.waitSec), systemImage: "clock")
+                        .foregroundStyle(.secondary)
+                        .help("新工作估計等待")
+                        .accessibilityLabel("新工作估計等待 \(waitLabel(data.health.waitSec))")
                 }
-                Divider().frame(height: 30)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(waitLabel(health.waitSec)).font(.title3.bold().monospacedDigit())
-                    Text("新工作估計等待").font(.caption).foregroundStyle(.secondary)
-                }
+                .font(.caption)
+                workChart(data.jobs)
             }
         }
     }
 
+    @ViewBuilder
     private func workChart(_ jobs: [HostSnapshot.Job]) -> some View {
-        DashboardModule(title: "工作分布", icon: "chart.bar", tint: .blue) {
-            if jobs.isEmpty {
-                Text("目前沒有工作").font(.caption).foregroundStyle(.secondary)
-            } else {
-                let counts = Dictionary(grouping: jobs) { JobStatus(state: $0.state) }
-                    .mapValues(\.count)
-                let largest = counts.values.max() ?? 1
-                VStack(spacing: 2) {
-                    ForEach(JobStatus.allCases) { status in
-                        if let count = counts[status] {
-                            HStack(spacing: 6) {
-                                Text(status.title).frame(width: 34, alignment: .leading)
-                                GeometryReader { bar in
-                                    Capsule().fill(status.color.opacity(0.14))
-                                        .overlay(alignment: .leading) {
-                                            Capsule().fill(status.color.gradient)
-                                                .frame(width: bar.size.width * CGFloat(count) / CGFloat(largest))
-                                        }
-                                }
-                                .frame(height: 4)
-                                .accessibilityHidden(true)
-                                Text(count, format: .number).monospacedDigit()
-                                    .frame(minWidth: 19, alignment: .trailing)
+        if jobs.isEmpty {
+            Text("目前沒有工作").font(.caption).foregroundStyle(.secondary)
+        } else {
+            let counts = Dictionary(grouping: jobs) { JobStatus(state: $0.state) }
+                .mapValues(\.count)
+            let largest = counts.values.max() ?? 1
+            VStack(spacing: 2) {
+                ForEach(JobStatus.allCases) { status in
+                    if let count = counts[status] {
+                        HStack(spacing: 6) {
+                            Text(status.title).frame(width: 34, alignment: .leading)
+                            GeometryReader { bar in
+                                Capsule().fill(status.color.opacity(0.14))
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(status.color.gradient)
+                                            .frame(width: bar.size.width * CGFloat(count) / CGFloat(largest))
+                                    }
                             }
-                            .font(.caption2)
-                            .accessibilityElement(children: .combine)
+                            .frame(height: 4)
+                            .accessibilityHidden(true)
+                            Text(count, format: .number).monospacedDigit()
+                                .frame(minWidth: 19, alignment: .trailing)
                         }
+                        .font(.caption2)
+                        .accessibilityElement(children: .combine)
                     }
                 }
-                .accessibilityLabel("可見工作的狀態分布")
             }
+            .accessibilityLabel("可見工作的狀態分布")
         }
     }
 

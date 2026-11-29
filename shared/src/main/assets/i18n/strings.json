@@ -8330,5 +8330,21 @@
  "通話會立即中斷，已儲存的聊天紀錄會保留。": {
   "en": "The call will end immediately. Saved chat history will be kept.",
   "ko": "통화가 즉시 종료됩니다. 저장된 채팅 기록은 유지됩니다."
+ },
+ "使用狀態": {
+  "en": "Usage",
+  "ko": "사용 현황"
+ },
+ "裝置端使用": {
+  "en": "On-device use",
+  "ko": "기기에서 사용"
+ },
+ "主機沒有翻譯用量資料": {
+  "en": "The host has no translation usage data",
+  "ko": "호스트에 번역 사용량 데이터가 없음"
+ },
+ "報告與飲食分析": {
+  "en": "Reports and nutrition analysis",
+  "ko": "보고서 및 식단 분석"
  }
 }

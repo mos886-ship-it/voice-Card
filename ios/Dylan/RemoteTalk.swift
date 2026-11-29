@@ -906,7 +906,7 @@ private struct TalkHome: View {
             }
             Spacer()
             if let uid = friends.myUid, !uid.isEmpty {
-                ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D → 翻譯 → 遠距對話 →「加好友」輸入）".trf(uid)) {
+                ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)) {
                     VStack(alignment: .trailing, spacing: 0) {
                         Text("我的 ID".tr).font(.labelSmall).foregroundStyle(Brand.textFaint)
                         Text(uid).font(.system(size: 15, weight: .semibold, design: .monospaced)).foregroundStyle(Brand.cyan)
@@ -1118,7 +1118,7 @@ private struct TalkMeTab: View {
                         .textSelection(.enabled).padding(.vertical, 4)
                     Text("朋友輸入這個 ID 就能加你；你接受後才能互相撥打。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
                     HStack(spacing: 8) {
-                        ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D → 翻譯 → 遠距對話 →「加好友」輸入）".trf(uid)) {
+                        ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)) {
                             Label("分享".tr, systemImage: "square.and.arrow.up")
                         }
                         .tint(Brand.cyan)
