@@ -77,79 +77,105 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 「群組」分頁：群組清單（未讀數）＋建立群組；點了進聊天室。 */
+/**
+ * 「聊天」分頁（像通訊軟體的聊天清單）：一對一和群組都在這裡，照最後一則的時間排；每列頭貼、名字、最後一則（翻好的）、時間、未讀數。
+ * 上面是群組邀請卡；下面「＋ 建立群組」。點了打開聊天室（[TalkGroups.chat]，對話頁整頁顯示）。
+ */
 @Composable
-fun GroupsTab(modifier: Modifier) {
+fun ChatsTab(modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val all by TalkGroups.groups.collectAsState()
-    val groups = all.filter { !it.dm }   // 一對一聊天在好友那邊
+    val groups by TalkGroups.groups.collectAsState()
+    val all by TalkGroups.msgs.collectAsState()
     val invites by TalkGroups.invites.collectAsState()
     val latest by TalkGroups.latest.collectAsState()
     val read by TalkGroups.read.collectAsState()
+    val contacts by TalkStore.contacts.collectAsState()
     var creating by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { TalkGroups.refresh(context) }
+    // 進來先重拿清單、讀手機上的記錄；之後主機有新的就把沒打開的聊天室也拉下來（清單才看得到最後一則）
+    LaunchedEffect(Unit) { TalkGroups.refresh(context); TalkGroups.sync(context) }
+    LaunchedEffect(latest) { TalkGroups.sync(context) }
     fun open(k: String) { TalkGroups.chat.value = k }
+    val sorted = remember(groups, all) {
+        groups.sortedByDescending { g -> all[TalkGroups.key(g)]?.lastOrNull()?.at ?: 0L }
+    }
 
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Spacer(Modifier.height(4.dp)) }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
             // 給我的群組邀請：接受才加入
             items(invites, key = { "inv" + it.base + it.id }) { inv ->
                 var busy by remember { mutableStateOf(false) }
-                GlassCard(highlight = true, contentPadding = 14.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val from = TalkStore.contacts.value.firstOrNull { it.id == inv.from && it.base == inv.base }?.let { TalkProfile.display(it) } ?: inv.fromName
-                        Avatar(from, 44.dp, photo = { com.example.wristai.TalkAvatars.file(context, inv.base, inv.from) })
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("{0} 邀請你加入「{1}」".trf(from, inv.name), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-                            if (inv.members.isNotEmpty()) Text("成員：".tr + inv.members.joinToString("、"),
-                                style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fun answer(ok: Boolean) {
-                            busy = true
-                            scope.launch {
-                                runCatching { TalkGroups.answer(context, inv, ok) }
-                                    .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
-                                busy = false
+                Box(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    GlassCard(highlight = true, contentPadding = 14.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            val from = TalkStore.contacts.value.firstOrNull { it.id == inv.from && it.base == inv.base }?.let { TalkProfile.display(it) } ?: inv.fromName
+                            Avatar(from, 44.dp, photo = { com.example.wristai.TalkAvatars.file(context, inv.base, inv.from) })
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("{0} 邀請你加入「{1}」".trf(from, inv.name), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                                if (inv.members.isNotEmpty()) Text("成員：".tr + inv.members.joinToString("、"),
+                                    style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        GhostButton("加入".tr, { if (!busy) answer(true) }, Modifier.weight(1f), tint = Brand.Success)
-                        GhostButton("拒絕".tr, { if (!busy) answer(false) }, Modifier.weight(1f), tint = Brand.Warning)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            fun answer(ok: Boolean) {
+                                busy = true
+                                scope.launch {
+                                    runCatching { TalkGroups.answer(context, inv, ok) }
+                                        .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
+                                    busy = false
+                                }
+                            }
+                            GhostButton("加入".tr, { if (!busy) answer(true) }, Modifier.weight(1f), tint = Brand.Success)
+                            GhostButton("拒絕".tr, { if (!busy) answer(false) }, Modifier.weight(1f), tint = Brand.Warning)
+                        }
                     }
                 }
             }
-            if (groups.isEmpty() && invites.isEmpty()) item {
-                GlassCard {
-                    Text("還沒有群組".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
-                    Spacer(Modifier.height(4.dp))
-                    Text("把幾位好友拉成一個群組（最多 6 人）：可以打字、傳貼圖、傳位置，也可以一起通話，每個人說自己的語言。".tr,
-                        style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+            if (sorted.isEmpty() && invites.isEmpty()) item {
+                Box(Modifier.padding(20.dp)) {
+                    GlassCard {
+                        Text("還沒有聊天".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+                        Spacer(Modifier.height(4.dp))
+                        Text("在「好友」點好友的聊天鈕開始一對一聊天，或建立群組（最多 6 人）。別人打的字會翻成你的語言。".tr,
+                            style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                    }
                 }
             }
-            items(groups.sortedByDescending { latest[TalkGroups.key(it)] ?: it.seq }, key = { TalkGroups.key(it) }) { gr ->
-                val k = TalkGroups.key(gr)
-                val unread = ((latest[k] ?: gr.seq) - (read[k] ?: 0)).coerceAtLeast(0)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
-                    .clickable { open(k) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GroupAvatar(gr, 46)
-                    Spacer(Modifier.width(12.dp))
+            items(sorted, key = { TalkGroups.key(it) }) { g ->
+                val k = TalkGroups.key(g)
+                val me = remember(g.base) { TalkGroups.myId(context, g.base) }
+                val unread = ((latest[k] ?: g.seq) - (read[k] ?: 0)).coerceAtLeast(0)
+                val last = all[k]?.lastOrNull()
+                val peer = if (g.dm) g.members.firstOrNull { it.id != me } else null
+                val peerContact = peer?.let { m -> contacts.firstOrNull { it.id == m.id && it.base == g.base } }
+                val title = if (g.dm) peerContact?.let { TalkProfile.display(it) } ?: peer?.name.orEmpty() else g.name
+                Row(Modifier.fillMaxWidth().clickable { open(k) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (g.dm) Avatar(title, 52.dp, photo = { peer?.let { com.example.wristai.TalkAvatars.file(context, g.base, it.id) } })
+                    else GroupAvatar(g, 52)
+                    Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(gr.name, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        val me = remember(gr.base) { TalkGroups.myId(context, gr.base) }
-                        Text(gr.members.sortedBy { it.id == me }.joinToString("、") { memberName(gr, it, me) }, style = MaterialTheme.typography.labelMedium,
-                            color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false))
+                            if (!g.dm) Text(" (${g.members.size})", style = MaterialTheme.typography.titleSmall, color = Brand.TextFaint)
+                        }
+                        Text(last?.let { previewOf(g, it, me) } ?: if (g.dm) "開始聊天".tr else "{0} 人".trf(g.members.size),
+                            style = MaterialTheme.typography.bodyMedium, color = if (unread > 0) Brand.Text else Brand.TextMuted,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (unread > 0) Box(Modifier.size(24.dp).clip(CircleShape).background(Brand.Error), contentAlignment = Alignment.Center) {
-                        Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 11.sp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        last?.let { Text(listTime(it.at), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint) }
+                        Spacer(Modifier.height(4.dp))
+                        if (unread > 0) Box(Modifier.heightIn(min = 22.dp).widthIn(min = 22.dp).clip(RoundedCornerShape(11.dp)).background(Brand.Error)
+                            .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
+                            Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 11.sp)
+                        } else Spacer(Modifier.height(22.dp))
                     }
                 }
             }
-            item { Spacer(Modifier.height(96.dp)) }
         }
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brand.Bg.copy(alpha = 0.92f)).padding(horizontal = 20.dp, vertical = 14.dp)) {
             GradientButton("＋ " + "建立群組".tr, { creating = true }, Modifier.fillMaxWidth())
@@ -160,6 +186,32 @@ fun GroupsTab(modifier: Modifier) {
         creating = false; open(TalkGroups.key(gr))
     }
 }
+
+/** 清單上的時間：今天 → 14:05、昨天 →「昨天」、今年 → 11/28、更早 → 2025/11/28。 */
+internal fun listTime(at: Long): String {
+    val now = java.util.Calendar.getInstance()
+    val t = java.util.Calendar.getInstance().apply { timeInMillis = at }
+    val sameYear = now.get(java.util.Calendar.YEAR) == t.get(java.util.Calendar.YEAR)
+    val days = now.get(java.util.Calendar.DAY_OF_YEAR) - t.get(java.util.Calendar.DAY_OF_YEAR)
+    return when {
+        sameYear && days == 0 -> SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
+        sameYear && days == 1 -> "昨天".tr
+        sameYear -> SimpleDateFormat("M/d", Locale.US).format(Date(at))
+        else -> SimpleDateFormat("yyyy/M/d", Locale.US).format(Date(at))
+    }
+}
+
+/** 聊天清單的最後一則：文字（翻好的）、[貼圖]、[位置]、系統訊息。 */
+internal fun previewOf(g: TalkGroups.Group, m: TalkGroups.Msg, me: String?): String = when (m.kind) {
+    "text" -> (m.translated ?: m.text).orEmpty().replace('\n', ' ')
+    "sticker" -> "[" + "貼圖".tr + "]"
+    "location" -> "[" + "位置".tr + "]" + (m.place?.let { " $it" } ?: "")
+    "call" -> "[" + "群組通話".tr + "]"
+    else -> systemText(g, m, me).orEmpty()
+}.let { body -> if (!g.dm && m.from != me && m.kind in setOf("text", "sticker", "location")) memberShort(g, m) + "：" + body else body }
+
+private fun memberShort(g: TalkGroups.Group, m: TalkGroups.Msg) =
+    g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
 
 /** 群組成員的名字（自己的好友有暱稱就用暱稱）。 */
 private fun memberName(g: TalkGroups.Group, m: TalkGroups.Member, me: String? = null): String =
@@ -291,9 +343,17 @@ internal fun GroupChat(g: TalkGroups.Group, modifier: Modifier, onBack: () -> Un
         // ---------- 訊息 ----------
         val ls = rememberLazyListState()
         LaunchedEffect(list.size, list.lastOrNull()?.translated) { if (list.isNotEmpty()) ls.animateScrollToItem(list.size - 1) }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp), state = ls, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = ls) {
             item { Spacer(Modifier.height(6.dp)) }
-            items(list, key = { it.seq }) { m -> GroupMsgRow(g, m, mine = m.from == me, me = me) }
+            items(list.size, key = { list[it].seq }) { i ->
+                val m = list[i]
+                val prev = list.getOrNull(i - 1)
+                // 換日：日期分隔
+                if (prev == null || listTime(prev.at).let { a -> a != listTime(m.at) && !(a.contains(':') && listTime(m.at).contains(':')) }) DayDivider(m.at)
+                // 同一個人 3 分鐘內連續的：只在第一則顯示頭貼、名字
+                val first = prev == null || prev.from != m.from || systemText(g, prev, me) != null || m.at - prev.at > 180_000
+                GroupMsgRow(g, m, mine = m.from == me, me = me, first = first)
+            }
             item { Spacer(Modifier.height(6.dp)) }
         }
         // ---------- 貼圖 ----------
@@ -429,14 +489,10 @@ private fun MembersDialog(g: TalkGroups.Group, me: String?, onAdd: () -> Unit, o
     }
 }
 
-@Composable
-private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, me: String?) {
-    val context = LocalContext.current
-    val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
-    // 系統訊息裡的自己寫「我」；泡泡上面的名字只出現在別人的訊息
-    val who = if (m.from == me && m.kind != "text") "我".tr else g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
-    // 系統訊息：建立、加人、退出、改名
-    val sys = when (m.kind) {
+/** 系統訊息（建立、邀請、加入、婉拒、移出、退出、改名）的一句話；不是系統訊息回 null。 */
+internal fun systemText(g: TalkGroups.Group, m: TalkGroups.Msg, me: String?): String? {
+    val who = if (m.from == me) "我".tr else g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
+    return when (m.kind) {
         "created" -> "{0} 建立了群組".trf(who)
         "add" -> "{0} 把 {1} 加進群組".trf(who, m.whoName ?: "")
         "invite" -> "{0} 邀請了 {1}".trf(who, whoName(g, m, me))
@@ -447,16 +503,42 @@ private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, m
         "rename" -> "{0} 把群組改名為「{1}」".trf(who, m.text ?: "")
         else -> null
     }
-    if (sys != null) {
-        Text(sys, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+}
+
+/** 日期分隔：今天、昨天、11/28（週五）。 */
+@Composable
+private fun DayDivider(at: Long) {
+    val label = remember(at) {
+        val t = listTime(at)
+        if (t.contains(':')) "今天".tr else if (t == "昨天".tr) t else t + SimpleDateFormat("（EEE）", com.example.voiceai.shared.I18n.locale).format(Date(at))
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted,
+            modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Brand.SurfaceHigh).padding(horizontal = 10.dp, vertical = 3.dp))
+    }
+}
+
+/**
+ * 一則訊息（像通訊軟體）：別人的在左邊，頭貼＋名字（群組才有名字）＋泡泡，時間在泡泡右下；
+ * 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
+ */
+@Composable
+private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, me: String?, first: Boolean = true) {
+    val context = LocalContext.current
+    val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
+    val who = g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it) } ?: m.name
+    systemText(g, m, me)?.let { sys ->
+        Text(sys, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
         return
     }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        if (!mine) Text(who, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan, modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+    @Composable
+    fun timeText() = Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, modifier = Modifier.padding(horizontal = 6.dp))
+    @Composable
+    fun body() {
         val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
         when (m.kind) {
             "sticker" -> Text(m.sticker?.removePrefix("e:").orEmpty(), fontSize = 56.sp)
-            "location" -> Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).background(Brand.SurfaceHigh)
+            "location" -> Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Brand.SurfaceHigh)
                 .clickable {
                     val lat = m.lat ?: return@clickable; val lon = m.lon ?: return@clickable
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
@@ -471,20 +553,34 @@ private fun GroupMsgRow(g: TalkGroups.Group, m: TalkGroups.Msg, mine: Boolean, m
                     style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
                 Text("點了開地圖".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
             }
-            "call" -> Column(Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Success.copy(alpha = 0.14f))
+            "call" -> Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Success.copy(alpha = 0.14f))
                 .border(1.dp, Brand.Success.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp)) {
-                Text("{0} 開始了群組通話".trf(who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("{0} 開始了群組通話".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                 val fresh = System.currentTimeMillis() - m.at < 3 * 3_600_000L
                 if (!mine && fresh && m.room != null && m.code != null) {
                     Spacer(Modifier.height(6.dp))
                     GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, m.room, m.code) }, tint = Brand.Success)
                 }
             }
-            else -> Column(Modifier.widthIn(max = 300.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.16f) else Brand.SurfaceHigh).padding(12.dp)) {
+            else -> Column(Modifier.widthIn(max = 260.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.22f) else Brand.SurfaceHigh)
+                .padding(horizontal = 12.dp, vertical = 9.dp)) {
                 Text(m.translated ?: m.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Brand.Text)
                 if (m.translated != null) Text(m.text.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
         }
-        Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, modifier = Modifier.padding(horizontal = 6.dp))
+    }
+    if (mine) {
+        Row(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 2.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
+            timeText(); body()
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 2.dp), verticalAlignment = Alignment.Top) {
+            if (first) Avatar(who, 36.dp, photo = { com.example.wristai.TalkAvatars.file(context, g.base, m.from) }) else Spacer(Modifier.width(36.dp))
+            Spacer(Modifier.width(8.dp))
+            Column {
+                if (first && !g.dm) Text(who, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp))
+                Row(verticalAlignment = Alignment.Bottom) { body(); timeText() }
+            }
+        }
     }
 }

@@ -186,6 +186,8 @@ object TalkGroups {
         openKey = k
         pollJob?.cancel()
         if (_msgs.value[k] == null) _msgs.value = _msgs.value + (k to loadLocal(ctx, k))
+        // 打開＝看過了（清單已經先把新訊息拉下來的話，長輪詢不會再有新的，要在這裡算已讀）
+        (_msgs.value[k]?.lastOrNull()?.seq)?.let { markRead(ctx, k, it) }
         // 以前沒翻好的（例如當時還沒下載翻譯模型）：打開時重新翻
         val me = myId(ctx, g.base)
         // 還沒標語言的（這版以前的訊息）：偵測一次，標籤才不會顯示成對方設定的語言
@@ -200,6 +202,7 @@ object TalkGroups {
                 fails = 0
                 val ng = parseGroup(g.base, j)
                 _groups.value = _groups.value.map { if (key(it) == k) ng else it }
+                markRead(ctx, k, ng.seq)   // 打開中：主機上最新的都算看過
                 val a = j.optJSONArray("msgs") ?: JSONArray()
                 val got = (0 until a.length()).map { parseMsg(a.getJSONObject(it)) }
                 if (got.isEmpty()) continue
@@ -221,6 +224,46 @@ object TalkGroups {
     }
 
     fun close() { openKey = null; pollJob?.cancel(); pollJob = null }
+
+    // ---------- 聊天清單（像通訊軟體：每個聊天室最後一則、未讀） ----------
+    /** 手機上存的聊天記錄全部讀進來（清單要顯示最後一則）。 */
+    fun loadAllLocal(c: Context) {
+        val missing = _groups.value.map { key(it) }.filter { _msgs.value[it] == null }
+        if (missing.isEmpty()) return
+        val loaded = missing.associateWith { loadLocal(c, it) }
+        _msgs.update { all -> all + loaded.filterKeys { all[it] == null } }
+    }
+
+    /** 這個聊天室最後一則（清單的預覽、排序）。 */
+    fun lastMsg(g: Group): Msg? = _msgs.value[key(g)]?.lastOrNull()
+
+    /**
+     * 清單畫面用：主機上有新訊息、但沒打開的聊天室，把新的拿下來（不算已讀）；別人的字照樣翻成我的語言。
+     * 打開中的那個由 [open] 的長輪詢處理。
+     */
+    suspend fun sync(c: Context) = withContext(Dispatchers.IO) {
+        loadAllLocal(c)
+        for (g in _groups.value) {
+            val k = key(g)
+            if (k == openKey) continue
+            val have = _msgs.value[k]?.lastOrNull()?.seq ?: 0
+            if ((_latest.value[k] ?: g.seq) <= have) continue
+            val j = runCatching { call(c, g.base, "GET", "/v1/talk/groups/${g.id}?after=$have&wait=0") }.getOrNull() ?: continue
+            val a = j.optJSONArray("msgs") ?: JSONArray()
+            val got = (0 until a.length()).map { parseMsg(a.getJSONObject(it)) }
+            if (got.isEmpty()) continue
+            var merged: List<Msg> = emptyList()
+            _msgs.update { all ->
+                val old = all[k].orEmpty().associateBy { it.seq }
+                merged = (old.values + got.map { m -> old[m.seq]?.let { o -> m.copy(translated = o.translated, src = o.src) } ?: m })
+                    .associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(KEEP)
+                all + (k to merged)
+            }
+            saveLocal(c, k, merged)
+            val me = myId(c, g.base)
+            for (m in got) if (m.kind == "text" && m.text != null) { if (m.from != me) translate(c, k, m) else tagOnly(c, k, m) }
+        }
+    }
 
     fun myId(c: Context, base: String) = TalkStore.identity(c, base)?.id
 
