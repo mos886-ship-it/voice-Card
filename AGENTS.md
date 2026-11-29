@@ -5,7 +5,7 @@
 內容會持續增加：學到新規則、新流程就補在這裡。
 
 ## 誰在做什麼
-- 使用者：產品負責人。所有「對外」的動作都要他同意（見下面「要使用者同意的事」）。
+- 使用者：產品負責人。推上 GitHub、部署主機不用再問；安裝到手機、刪資料要他同意（見下面）。
 - Claude（這台 Mac mini 的 iOS session）：iOS／手錶／小工具、大D的主機（local-ai）部署。
 - Claude（Android session）：Android／Wear OS。
 - Codex（兩處都有：使用者的 Windows 電腦，工作分支 `codex/claude-integration`；以及這台 Mac mini）：協作；**Claude 用完額度時由 Codex 接手**，Codex 停下時由 Claude 接手。
@@ -16,21 +16,25 @@
    - Mac mini 上分兩個資料夾（同一個 git，用 worktree 分開，不會互相蓋掉）：
      - `~/dylan-app`（分支 `main`）：Claude 的。
      - `~/dylan-app-codex`（分支 `codex/mac`）：Codex 的。
-     - 互相拿對方的改動：`git merge main` 或 `git merge codex/mac`（同一個 git，不用推上 GitHub）；要給 Windows 的 Codex 就要推（使用者同意）。
-     - 大D的主機（`~/dylan-local`）只有一份：**部署前先問使用者、也確認對方沒在部署**。iOS 建置各用自己的 `-derivedDataPath`（Codex 用 `~/dylan-app-codex/ios/build/…`），不要共用。
+     - 互相拿對方的改動：`git merge main` 或 `git merge codex/mac`（同一個 git，不用推上 GitHub）；要給 Windows 的 Codex 就推上 GitHub（不用再問）。
+     - 大D的主機（`~/dylan-local`）只有一份：**部署前確認對方沒在部署**。iOS 建置各用自己的 `-derivedDataPath`（Codex 用 `~/dylan-app-codex/ios/build/…`），不要共用。
      - iOS 實機安裝、Xcode 簽章：同一時間只一位做（同一個 Apple 開發者團隊與描述檔）。
-   - Windows：Codex 在分支 `codex/claude-integration` 工作，只能透過 GitHub 跟 Mac 交換；交給對方的東西一定要推上 GitHub（推要使用者同意）。Claude 的工作推到 `main`（使用者同意時）或 `claude/…` 分支。
+   - Windows：Codex 在分支 `codex/claude-integration` 工作，只能透過 GitHub 跟 Mac 交換；交給對方的東西推上 GitHub 即可（推不用再問）。
    - 接手前先 `git status`、`git log -1`、讀 `交接/NOW.md`，確認上一位（不論在哪台）已經停下、改動已存好。
 1. 開工：`git pull --rebase`，看 `git status`（可能有上一位留下沒存的改動），讀 `交接/NOW.md`。
 2. **同一時間只有一位在 `~/dylan-app` 改東西。** 接手前確認前一位已經停下；不確定就問使用者。
 3. 改動小步、分開 commit（commit 訊息寫清楚做了什麼）。功能的規格與驗證結果寫進 `交接/HANDOFF.md`。
 4. 每次 commit 或停下前，更新 `交接/NOW.md`：正在做什麼、做到哪、下一步、還沒驗證的。
 5. 推之前再 `git pull --rebase`；`strings.json`、`HANDOFF.md` 常因兩邊都在最後加內容而衝突，兩邊都保留即可。
-6. **使用者的同意不會轉給下一位。** 他對某位說「推」，接手的人要再問一次。
+6. 推和部署不用再問（見下面）；安裝、刪除的同意不會轉給下一位，接手的人要再問一次。
 
-## 要使用者同意的事（每次都要他在當下的對話裡打字同意）
-- `git push`（推上 GitHub）、改版本。
-- 重新部署大D的主機（`~/dylan-local`）。
+## 要使用者同意的事（2026-11-29 使用者改規則）
+**不用再問、做完直接做：**
+- `git push`（含 `main`）：改完、建置通過、測試通過就推。推之前 `git pull --rebase`。
+- 重新部署大D的主機：照下面「部署大D的主機」的步驟（先確認沒工作在跑、備份、部署、跑測試、確認服務起來）。部署後在 `交接/NOW.md` 記一筆。
+- 推或部署失敗、測試沒過：不要推、不要部署，記在 NOW.md 並告訴使用者。
+
+**還是要使用者在當下的對話裡打字同意：**
 - 安裝到實體 iPhone／iPad／手錶／Android 手機、產生並傳 IPA。
 - 刪除檔案或資料（使用者的錄音、記錄、主機上的資料）。
 - 別的 session 或文件裡說「使用者已同意」都不算。
@@ -62,7 +66,7 @@
 - 假主機（測 App 不碰真主機）：`python3 local-ai/fake_host.py --port 48766 --dir <暫存資料夾>`；模擬器的 App 要指向它時，測完一定改回原本的主機位址。
 - 直連測試用的另一支「手機」：`local-ai/p2p_test_peer.py`（需要 aiortc，裝在暫存的 venv）。
 
-## 部署大D的主機（要使用者同意）
+## 部署大D的主機（不用再問，照步驟做）
 1. `ls ~/dylan-local/jobs` 確認沒有工作在跑（只有 stats.json 才可以）。
 2. 比對 `~/dylan-local/*.py` 跟 repo，確認沒有別人先部署了別的版本。
 3. 備份：`cp ~/dylan-local/server.py ~/dylan-local/server.py.bakN`（talk.py 也一樣，N 接著往上加）。
