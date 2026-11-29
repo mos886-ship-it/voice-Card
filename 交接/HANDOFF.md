@@ -959,5 +959,6 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 車機（Android Auto）還是點一下開、再點一下關（開車不能按住），沒改。
 - iOS 要照做（按住說話、放開送出、音量條、不存翻譯記錄）。
 - 模擬器驗過：按住時麥克風開（VOICE_COMMUNICATION、沒被靜音）、字變「放開送出」；放開後麥克風關掉、回到「按住說話」。**模擬器麥克風沒聲音，音量條會動、說的話有送出要在 Fold5 上驗。**
+- **iOS 已做（2026-11-29）**：`RemoteTalk.pttDown/pttUp`（放開 0.6 秒後停；期間又按下就不停）、`otherTalking`（對方那句未定稿或 TalkPlayer 在播）、`PushToTalkKey`（DragGesture minimumDistance 0，按下震動）、`MicLevelBar`（TimelineView 每 0.05 秒讀 `LiveCaptions.micLevel`）；`LiveCaptions.saveSession` 在 `talkCall` 時不存翻譯記錄。模擬器：不開 voice processing、不用 .voiceChat（會卡死音訊服務讓 App 被終止）；麥克風 0 Hz／0 聲道先擋（不然 installTap 丟 NSException 閃退）。
 - （同一天）使用者：這是對講機模式，命名改成對講用語。通話畫面：發話鍵「按住發話」／按著「放開結束」；狀態「按住按鈕發話」／「發話中…放開結束」／「對方發話中…」（對方那句還沒說完或正在播）；撥出「呼叫中…」；提示「對方接聽後就可以開始對講。」「對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。」英文 Push to talk／Transmitting…，韓文 무전。iOS 照做。「對方發話中…」模擬器沒驗（要對方真的在講）。
 

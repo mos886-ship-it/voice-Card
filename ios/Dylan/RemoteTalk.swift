@@ -298,6 +298,27 @@ final class RemoteTalk: ObservableObject {
         if LiveCaptions.shared.running { stopMic(); toggleMic() }
     }
 
+    // MARK: 按住發話（對講機模式，照 Android pttDown／pttUp）
+
+    private var pttGen = 0
+    /// 按下：每次都開新的一段辨識（麥克風＋辨識器）。
+    func pttDown() {
+        pttGen += 1
+        if LiveCaptions.shared.running { return }
+        toggleMic()
+    }
+    /// 放開：再聽 0.6 秒（最後一個字）→ 停辨識（還在說的那句變定稿，照原本流程剪原聲、送出、存進通話記錄）。
+    func pttUp() {
+        let g = pttGen
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self, self.pttGen == g else { return }   // 又按下去了：不要停
+            self.stopMic()
+        }
+    }
+
+    /// 對方發話中：對方那句還沒說完，或正在播對方的話。
+    var otherTalking: Bool { lines.contains { !$0.mine && !$0.final } || TalkPlayer.shared.playing }
+
     private func stopMic() {
         if LiveCaptions.shared.running { LiveCaptions.shared.stop() }
         LiveCaptions.talkCall = false
@@ -1391,7 +1412,7 @@ private struct InCallView: View {
                                 Text(Fmt.clock(ctx.date.timeIntervalSince(t))).monospacedDigit()
                             }
                         } else {
-                            Text(talk.calling != nil ? "撥號中…".tr : "等對方加入…".tr)
+                            Text(talk.calling != nil ? "呼叫中…".tr : "等對方加入…".tr)
                         }
                         if let o = other { Text("· " + TranslateLangs.name(talk.mySource) + " ⇄ " + TranslateLangs.name(o.lang)).lineLimit(1) }
                         if other != nil {   // 直連（文字、原聲不經過主機）或經主機轉送
@@ -1434,7 +1455,7 @@ private struct InCallView: View {
                         }
                         ForEach(talk.lines) { l in bubble(l).id(l.id) }
                         if talk.lines.isEmpty {
-                            Text(talk.members.count < 2 ? "對方接聽後就可以開始說話。".tr : "按下面的麥克風開始說話；對方說的話會翻成你的語言。".tr)
+                            Text(talk.members.count < 2 ? "對方接聽後就可以開始對講。".tr : "對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。".tr)
                                 .font(.bodyMedium).foregroundStyle(Brand.textFaint).frame(maxWidth: .infinity).padding(.top, 30)
                         }
                     }
@@ -1467,8 +1488,9 @@ private struct InCallView: View {
                     .buttonStyle(.plain).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel("送出".tr)
                 }
                 .pageColumn()
-                Text(captions.error ?? captions.status ?? (captions.running ? "正在聽你說話…".tr : "麥克風關著".tr))
-                    .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(2)
+                Text(captions.error ?? captions.status ?? (captions.running ? "發話中…放開結束".tr : talk.otherTalking ? "對方發話中…".tr : "按住按鈕發話".tr))
+                    .font(.labelMedium).foregroundStyle(captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
+                MicLevelBar(active: captions.running).pageColumn()
                 HStack(spacing: 34) {
                     VStack(spacing: 4) {
                         RoundButton(systemImage: "waveform", fill: Brand.cyan, size: 52, outline: !playOriginal,
@@ -1476,10 +1498,9 @@ private struct InCallView: View {
                         Text("原聲".tr).font(.labelSmall).foregroundStyle(Brand.textMuted)
                     }
                     VStack(spacing: 4) {
-                        RoundButton(systemImage: captions.running ? "pause.fill" : "mic.fill",
-                                    fill: captions.running ? Brand.recording : Brand.blue, size: 76,
-                                    label: captions.running ? "停止".tr : "說話".tr) { talk.toggleMic() }
-                        Text(captions.running ? "停止".tr : "說話".tr).font(.labelSmall).foregroundStyle(Brand.textMuted)
+                        PushToTalkKey(held: captions.running, down: { talk.pttDown() }, up: { talk.pttUp() })
+                        Text(captions.running ? "放開結束".tr : "按住發話".tr).font(.labelSmall)
+                            .foregroundStyle(captions.running ? Brand.success : Brand.textMuted)
                     }
                     VStack(spacing: 4) {
                         RoundButton(systemImage: "phone.down.fill", fill: Brand.error, size: 52, label: "掛斷".tr) { talk.leave() }
@@ -1683,3 +1704,46 @@ final class TalkPage: ObservableObject {
 private extension View {
     @ViewBuilder func italic(_ on: Bool) -> some View { if on { self.italic() } else { self } }
 }
+
+/// 發話鍵（對講機）：按住開麥克風、放開送出。用跟錄音鍵一樣的麥克風圖示。
+private struct PushToTalkKey: View {
+    let held: Bool
+    let down: () -> Void
+    let up: () -> Void
+    @State private var pressing = false
+    var body: some View {
+        Image(systemName: "mic.fill")
+            .font(.system(size: 30, weight: .semibold)).foregroundStyle(.white)
+            .frame(width: 84, height: 84)
+            .background(Circle().fill(held || pressing ? Brand.success : Brand.blue))
+            .overlay(Circle().stroke(Brand.success.opacity(held ? 0.45 : 0), lineWidth: 8).scaleEffect(1.18))
+            .scaleEffect(pressing ? 1.06 : 1)
+            .animation(.easeOut(duration: 0.12), value: pressing)
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if !pressing { pressing = true; UIImpactFeedbackGenerator(style: .medium).impactOccurred(); down() } }
+                .onEnded { _ in pressing = false; up() })
+            .accessibilityLabel(held ? "放開結束".tr : "按住發話".tr)
+            .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// 麥克風音量條（照 Android）：青＝小聲、綠＝正常、橘＝太大聲；約每 50 毫秒更新。
+private struct MicLevelBar: View {
+    let active: Bool
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.05)) { _ in
+            let v = active ? CGFloat(LiveCaptions.micLevel) : 0
+            let c = v > 0.9 ? Brand.warning : v > 0.45 ? Brand.success : Brand.cyan
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Brand.outline.opacity(0.5))
+                    Capsule().fill(c).frame(width: max(0, geo.size.width * v))
+                }
+            }
+            .frame(height: 6)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
