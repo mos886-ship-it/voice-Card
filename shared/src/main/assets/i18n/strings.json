@@ -8766,5 +8766,37 @@
  "按住說話": {
   "en": "Hold to talk",
   "ko": "눌러서 말하기"
+ },
+ "對方接聽後就可以開始對講。": {
+  "en": "You can start talking once they answer.",
+  "ko": "상대가 받으면 무전을 시작할 수 있어요."
+ },
+ "對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。": {
+  "en": "Walkie-talkie mode: hold the button below to talk, release to let them talk. What they say is translated into your language.",
+  "ko": "무전 모드: 아래 버튼을 누른 채 말하고, 놓으면 상대 차례예요. 상대의 말은 내 언어로 번역돼요."
+ },
+ "發話中…放開結束": {
+  "en": "Transmitting… release to end",
+  "ko": "송신 중… 놓으면 종료"
+ },
+ "對方發話中…": {
+  "en": "They're talking…",
+  "ko": "상대 송신 중…"
+ },
+ "按住按鈕發話": {
+  "en": "Hold the button to talk",
+  "ko": "버튼을 누른 채 말하세요"
+ },
+ "放開結束": {
+  "en": "Release to end",
+  "ko": "놓으면 종료"
+ },
+ "按住發話": {
+  "en": "Push to talk",
+  "ko": "눌러서 송신"
+ },
+ "呼叫中…": {
+  "en": "Calling…",
+  "ko": "호출 중…"
  }
 }

@@ -815,7 +815,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 Text(partner.ifBlank { "等對方加入…".tr }, style = MaterialTheme.typography.titleMedium, color = Brand.Text,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
-                    others.isEmpty() && s.calling != null -> "撥號中…".tr
+                    others.isEmpty() && s.calling != null -> "呼叫中…".tr
                     others.isEmpty() -> "等對方加入…".tr
                     else -> "%02d:%02d".format(sec / 60, sec % 60) + " · " + (others.firstOrNull()?.let { langName(it.lang) } ?: "") +
                         " · " + (if (s.direct) "直連".tr else "經主機".tr)
@@ -854,7 +854,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (s.lines.none { it.system == null }) Text(
-                if (others.isEmpty()) "對方接聽後就可以開始說話。".tr else "按下面的麥克風開始說話；對方說的話會翻成你的語言。".tr,
+                if (others.isEmpty()) "對方接聽後就可以開始對講。".tr else "對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。".tr,
                 style = MaterialTheme.typography.bodyMedium, color = Brand.TextFaint, textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp))
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -893,22 +893,25 @@ private fun CallScreen(onMinimize: () -> Unit) {
             Box(Modifier.fillMaxWidth(shown).fillMaxHeight().clip(RoundedCornerShape(4.dp))
                 .background(when { shown > 0.85f -> Brand.Warning; shown > 0.25f -> Brand.Success; else -> Brand.Cyan }))
         }
-        Text(if (live.running) "正在聽…放開就送出".tr else "按住下面的按鈕說話".tr, style = MaterialTheme.typography.labelMedium,
-            color = if (live.running) Brand.Success else Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        // 對講機的狀態：我發話中／對方發話中（還在說或正在播）／待命
+        val incoming = !live.running && (com.example.wristai.TalkAudio.Player.busy || s.lines.lastOrNull()?.let { !it.mine && !it.final && it.system == null } == true)
+        Text(when { live.running -> "發話中…放開結束".tr; incoming -> "對方發話中…".tr; else -> "按住按鈕發話".tr },
+            style = MaterialTheme.typography.labelMedium,
+            color = when { live.running -> Brand.Success; incoming -> Brand.Cyan; else -> Brand.TextFaint }, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             // 原聲：外框樣式的開關（不要跟紅色的掛斷混在一起）
             RoundAction("♪", if (orig) "原聲 開".tr else "原聲 關".tr, if (orig) Brand.Cyan else Brand.TextFaint, size = 56.dp, filled = false) {
                 orig = !orig; RemoteTalk.setPlayOriginal(context, orig)
             }
-            // 按住說話、放開送出
+            // 對講：按住發話、放開結束（PTT）
             PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp() })
             RoundAction(HANG_UP, "掛斷".tr, Brand.Error, size = 56.dp) { RemoteTalk.leave() }
         }
     }
 }
 
-/** 按住說話的大按鈕：按下開始收音，放開送出。 */
+/** 對講機的發話鍵（PTT）：按住發話（收音），放開結束（送出）。 */
 @Composable
 private fun PushToTalk(listening: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
     var pressed by remember { mutableStateOf(false) }
@@ -925,7 +928,7 @@ private fun PushToTalk(listening: Boolean, onDown: () -> Unit, onUp: () -> Unit)
             MicGlyph(Brand.Bg, 40.dp)
         }
         Spacer(Modifier.height(6.dp))
-        Text(if (on) "放開送出".tr else "按住說話".tr, style = MaterialTheme.typography.labelMedium, color = if (on) Brand.Success else Brand.TextMuted)
+        Text(if (on) "放開結束".tr else "按住發話".tr, style = MaterialTheme.typography.labelMedium, color = if (on) Brand.Success else Brand.TextMuted)
     }
 }
 
