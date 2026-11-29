@@ -3,7 +3,7 @@
 更新：2026-11-29（Claude，iOS session）
 
 ## 正在做
-- 沒有進行中的改動。交接文件（AGENTS.md、CLAUDE.md、本檔）推在分支 `claude/handoff-docs`（使用者同意），`main` 沒動；Codex 在 Windows 的 `codex/claude-integration` 合併。
+- 沒有進行中的改動。交接文件（AGENTS.md、CLAUDE.md、本檔）推在分支 `claude/handoff-docs`（使用者同意），`main` 沒動；Codex（Windows 與 Mac mini 都有）在 `codex/claude-integration` 合併。
 
 ## 最近完成
 - 主機：群組（talk.py、server.py）已部署到這台 Mac（備份 bak18），talk_test 19 項通過。

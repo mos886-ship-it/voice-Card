@@ -8,13 +8,14 @@
 - 使用者：產品負責人。所有「對外」的動作都要他同意（見下面「要使用者同意的事」）。
 - Claude（這台 Mac mini 的 iOS session）：iOS／手錶／小工具、大D的主機（local-ai）部署。
 - Claude（Android session）：Android／Wear OS。
-- Codex（在使用者的 Windows 電腦，工作分支 `codex/claude-integration`）：協作；**Claude 用完額度時由 Codex 接手**，Codex 停下時由 Claude 接手。
+- Codex（兩處都有：使用者的 Windows 電腦，工作分支 `codex/claude-integration`；以及這台 Mac mini）：協作；**Claude 用完額度時由 Codex 接手**，Codex 停下時由 Claude 接手。
 - 各 session 之間：Claude 之間可以互傳訊息，但 **Codex 收不到**，所以一律靠 git 與交接文件溝通。
 
 ## 交接規則（最重要）
-0. **Codex 在 Windows、Claude 在 Mac mini，兩邊不共用資料夾，只靠 GitHub 交換。** 交給對方的東西一定要推上 GitHub（推要使用者同意）：
-   - Claude 的工作推到 `main`（使用者同意時）或 `claude/…` 分支；Codex 在 `codex/claude-integration` 合併、解衝突、測試。
-   - 大D的主機與 iOS 實機只在 Mac mini 上：要部署主機、建置 iOS、裝到 iPhone 的工作，交給 Mac 上的 Claude（或使用者）。
+0. **在哪台電腦、哪個資料夾工作，要說清楚。**
+   - Mac mini：Claude 和 Codex 都可能在 `~/dylan-app` 工作，**同一時間只能一位**（共用同一個資料夾，會互相蓋掉）。大D的主機（`~/dylan-local`）和 iOS 實機建置、安裝只在 Mac mini 上做。
+   - Windows：Codex 在分支 `codex/claude-integration` 工作，只能透過 GitHub 跟 Mac 交換；交給對方的東西一定要推上 GitHub（推要使用者同意）。Claude 的工作推到 `main`（使用者同意時）或 `claude/…` 分支。
+   - 接手前先 `git status`、`git log -1`、讀 `交接/NOW.md`，確認上一位（不論在哪台）已經停下、改動已存好。
 1. 開工：`git pull --rebase`，看 `git status`（可能有上一位留下沒存的改動），讀 `交接/NOW.md`。
 2. **同一時間只有一位在 `~/dylan-app` 改東西。** 接手前確認前一位已經停下；不確定就問使用者。
 3. 改動小步、分開 commit（commit 訊息寫清楚做了什麼）。功能的規格與驗證結果寫進 `交接/HANDOFF.md`。
