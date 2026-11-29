@@ -6,7 +6,7 @@ struct DylanHostAdmin: App {
         WindowGroup("大D的主機") {
             HostView()
         }
-        .defaultSize(width: 1050, height: 760)
+        .defaultSize(width: 1050, height: 790)
     }
 }
 
@@ -113,7 +113,7 @@ private struct HostView: View {
     var body: some View {
         dashboard(snapshot)
             .padding(12)
-            .frame(minWidth: 930, minHeight: 745, alignment: .top)
+            .frame(minWidth: 930, minHeight: 780, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
                 if loading {
@@ -278,22 +278,12 @@ private struct HostView: View {
             sectionHeader("主要", icon: "server.rack")
             HStack(alignment: .top, spacing: 8) {
                 serviceModule(data?.health)
-                if let data {
-                    timingModule("模型上線", icon: "cpu", tint: .purple,
-                                 date: data.health.modelsReadyAt, event: "就緒",
-                                 fallback: "尚未回報就緒時間",
-                                 status: modelState(data.health.state))
-                } else {
-                    DashboardModule(title: "模型上線", icon: "cpu", tint: .purple) {
-                        Text("等待主機連線").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+                modelStatusModule(data?.health)
                 DashboardModule(title: "STUN", icon: "network", tint: .teal) {
                     if let up = data?.talk?.stunRunning {
-                        Label(up ? "執行中" : "未啟動", systemImage: up ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .font(.headline).foregroundStyle(up ? Color.green : Color.orange)
+                        ServiceSignal(title: up ? "執行中" : "未啟動", level: up ? .normal : .stopped)
                     } else {
-                        Text("尚未取得狀態").font(.caption).foregroundStyle(.secondary)
+                        ServiceSignal(title: "尚未取得狀態", level: .pending)
                     }
                 }
             }
@@ -359,17 +349,14 @@ private struct HostView: View {
     private func serviceModule(_ health: HostSnapshot.Health?) -> some View {
         DashboardModule(title: "後台服務", icon: "server.rack", tint: .blue) {
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 5) {
-                    Label(serviceStateTitle, systemImage: "circle.fill")
-                        .font(.headline)
-                        .foregroundStyle(serviceState == .running ? Color.green : Color.secondary)
-                    if let health {
-                        Text(health.busy ? "處理中" : "閒置").foregroundStyle(.secondary)
-                        Text(health.admin ? "管理者" : "一般裝置").foregroundStyle(.secondary)
+                ServiceSignal(title: serviceStateTitle, level: serviceSignalLevel)
+                if let health {
+                    HStack(spacing: 6) {
+                        Text(health.busy ? "處理中" : "閒置")
+                        Text(health.admin ? "管理者" : "一般裝置")
                     }
-                    Spacer(minLength: 2)
+                    .font(.caption).foregroundStyle(.secondary)
                 }
-                .font(.caption)
                 if let start = health?.serviceStartedAt {
                     Text("啟動 \(start.formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption).foregroundStyle(.secondary)
@@ -418,6 +405,14 @@ private struct HostView: View {
             Button("好", role: .cancel) { serviceMessage = nil }
         } message: {
             Text(serviceMessage ?? "")
+        }
+    }
+
+    private var serviceSignalLevel: ServiceSignal.Level {
+        switch serviceState {
+        case .running: .normal
+        case .loaded, .unloaded: .stopped
+        case .unavailable, nil: .pending
         }
     }
 
@@ -470,28 +465,26 @@ private struct HostView: View {
         showingLogs = true
     }
 
-    private func timingModule(
-        _ title: String, icon: String, tint: Color, date: Date?,
-        event: String, fallback: String, status: String, detail: String? = nil
-    ) -> some View {
-        DashboardModule(title: title, icon: icon, tint: tint) {
+    private func modelStatusModule(_ health: HostSnapshot.Health?) -> some View {
+        let level: ServiceSignal.Level = switch health?.state {
+        case "ready": .normal
+        case "error": .stopped
+        default: .pending
+        }
+        return DashboardModule(title: "模型上線", icon: "cpu", tint: .purple) {
             VStack(alignment: .leading, spacing: 4) {
-                if let date {
+                ServiceSignal(title: health.map { modelState($0.state) } ?? "等待主機連線", level: level)
+                if let date = health?.modelsReadyAt {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         let minutes = max(0, Int(context.date.timeIntervalSince(date)) / 60)
                         Text("\(minutes / 1440) 天 \(minutes % 1440 / 60) 時 \(minutes % 60) 分")
                             .font(.headline.monospacedDigit())
                     }
-                    Text("\(event) \(date.formatted(date: .abbreviated, time: .shortened))")
+                    Text("就緒 \(date.formatted(date: .abbreviated, time: .shortened))")
                         .font(.caption).foregroundStyle(.secondary)
-                } else {
-                    Text(fallback).font(.caption).foregroundStyle(.secondary)
+                } else if health?.state == "ready" {
+                    Text("尚未回報就緒時間").font(.caption).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 8) {
-                    Label(status, systemImage: "circle.fill").foregroundStyle(tint)
-                    if let detail { Text(detail).foregroundStyle(.secondary) }
-                }
-                .font(.caption)
             }
         }
     }
