@@ -36,3 +36,5 @@ xcuserdata/
 local-ai/config.json
 __pycache__/
 *.pyc
+
+local-ai/usage.sqlite3*

@@ -99,3 +99,16 @@ launchctl kickstart -k gui/$(id -u)/com.dylan.localai
 ```
 venv/bin/python convert_whisper.py formospeech/whisper-large-v3-taiwanese-hakka models/hakka-mlx-8bit --bits 8 --delete-source
 ```
+
+## 本機模型用量
+
+`usage.py` 將每次本機模型呼叫的時間、功能、工作或請求編號、發起裝置、當時歸屬、模型與輸入輸出 token 記入主機的 `usage.sqlite3`。計數可為模型回報、估算或未取得。報告及飲食工作可包含多次模型呼叫。輸入、輸出和存取碼不寫入用量庫。既有工作可以繼續跑，尚未計量的歷史不回填。
+
+支援時 `GET /v1/health` 回 `ai_usage: true`。以下端點只供管理者使用。
+
+- `GET /v1/usage?start=...&end=...` 使用 Unix 秒與半開區間，可選 `subject`、`feature`、`page`、`totals=1`。
+- `GET /v1/usage/detail?operation=...` 取得單筆動作的模型呼叫計數。 `GET /v1/usage/directory` 取得使用者與裝置對應。
+- `GET /v1/usage/users?start=...&end=...` 整合當期用量、配對裝置、上線狀態與活躍房間數。支援時健康端點回 `usage_users: true`。遠距身分依服務已驗證的配對裝置關係連結，未配對的身分及共用主存取碼用量各自列出。
+- `POST /v1/usage/assign` 帶已配對的 `device` 與既有 `person` 或新 `name`。只帶 `device` 可解除歸屬。此變更只影響之後的請求。共用主存取碼單列為 `shared`。
+
+用量功能使用標準函式庫 SQLite。部署時須將 `usage.py` 與 `server.py` 一起更新，`setup.sh` 已包含。手機端翻譯和手機直連雲端的用量需由各 App 另行回報。
