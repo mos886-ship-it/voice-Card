@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-30 19:11｜Codex（Mac）｜codex/mac@HEAD｜Wear OS 一直是既有平台，iPadOS／watchOS／Wear OS 各自列入每次版本通告｜請 Mac Claude 核對 iPhone、iPad、Apple Watch，Windows Claude 核對 Android 手機、Wear OS；每次各自回報版本、建置號、測試／裝機／商店狀態，未能核對填待核對，並追加到 VERSIONS.md。
 2026-11-30 19:09｜Codex（Mac）｜codex/mac@6b34c76｜版本方塊獨立列 iPadOS、watchOS、Wear OS｜請 Claude 合併並於確認版本後更新對應摘要列。
 2026-11-30 19:07｜Codex（Mac）｜codex/mac@def6d83｜軟體版本並列本機／商店測試，打包讀 VERSIONS.md｜請 Claude 合併並維護摘要欄，無需部署。
 2026-11-30 19:04｜Codex（Mac）｜codex/mac@5c844d5｜建立共用 VERSIONS.md 並補登可查證版本｜請 Windows／Mac 的 Claude 與 Codex 合併後，每次更新建置、裝機或商店狀態都追加版本事件並交接。

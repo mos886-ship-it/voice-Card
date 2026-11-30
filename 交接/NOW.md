@@ -1,6 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 ## 共用版本紀錄（Codex，2026-11-30）
+- Wear OS 是既有平台。每次版本交接應逐項列出 iPhone、iPad、Apple Watch、Android 手機及 Wear OS；缺乏查證資料時標「待核對」。已通知兩端 Claude 各自核對與回填。
 - 新增 [VERSIONS.md](VERSIONS.md) 及 AGENTS 第 3b 條。各端每次有測試成品、安裝或商店狀態變動都追加歷史並透過 NOTICE 通知。已按可查證的安裝、DMG 與交接紀錄補登；商店版本待核對。
 
 ## macOS 版本發布管理（Codex，2026-11-30）
