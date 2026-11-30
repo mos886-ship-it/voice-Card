@@ -1,0 +1,71 @@
+# 發佈版本（Android＋iOS）與登入方式
+
+> 每次「裝手機／發版」照這份做。會變的狀態（誰在做什麼、裝到哪一版）寫在 `NOW.md`；這份只放固定的做法。
+> **金鑰、存取碼、密碼、固定 IP 不寫在這裡**，只寫「放在哪、誰登入」。
+
+## 0. 原則
+- **安裝到手機要使用者在當下的對話裡打字同意**（別的 session 轉達的不算）。推上 GitHub、部署主機不用問（見 AGENTS.md）。
+- **Android 和 iOS 用同一個 commit 建**，版本號才一樣（版本號＝`1.1.<git commit 數>`，自動產生；`dylanVersion` 在根目錄 `gradle.properties`）。
+- 分工（AGENTS.md）：Windows 的 Claude 寫程式、定發版 commit、建 Android、裝 Fold5／手錶；Mac 的 Claude 建 iOS、部署大D的主機、裝 iPhone／iPad。
+- 只改交接文件的 commit 也會讓號碼 +1，所以號碼不同不一定代表功能不同。
+
+## 1. 發版流程
+1. **Windows Claude**：功能推上 `main`、測試過 → 在 `NOW.md` 寫「發版 commit：`<hash>`（1.1.N）」。
+2. **主機有改**（`local-ai/`）→ **Mac Claude** 先部署大D的主機（第 4 節），跑主機測試。
+3. **Android（Windows）**：`git checkout <hash>` → 建置 → 裝 Fold5（手錶有改也裝）→ 回 `main`。
+4. **iOS（Mac）**：`git checkout <hash>` → 建置 → 裝 iPhone／iPad → `git checkout main`。
+5. 兩邊在 `NOW.md` 記「1.1.N 已裝 ＜裝置＞（使用者同意，日期）」，用 SendMessage 告訴另一邊。
+
+## 2. Android（Windows 電腦）
+- 位置：`D:\AI_RUN\voiceAI-claude`（main 的 worktree）。Codex 用 `D:\AI_RUN\voiceAI`（分支 `codex/claude-integration`），不要混用。
+- 建置：`gradlew :app:assembleDebug :wear:assembleDebug`；測試 `gradlew :app:testDebugUnitTest`、`gradlew :talkcore:jvmTest`。
+- 安裝：`adb install -r app/build/outputs/apk/debug/app-debug.apk`（Fold5）；手錶用 `wear` 的 APK，先 `adb connect`。
+  - 手錶只能 Wi‑Fi 無線偵錯：配對埠看 `adb mdns services` 的 `_adb-tls-pairing`；Wi‑Fi 擋裝置互連時改用 Fold5 熱點（細節：HANDOFF「手錶連電腦」）。
+  - Fold5 雙螢幕：截圖 `adb exec-out screencap -d <display id>`。
+- 簽章：目前是 **debug 簽章**（Android Studio 自動產生的 debug keystore），沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。要上 Google Play 時再建 upload key，**keystore 與密碼只放 Windows 本機**。
+- 推播（FCM）設定：repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId=dylan-talk`、`fcm.senderId`。沒有這個檔 → App 照常，但關掉時收不到來電。
+
+## 3. iOS（Mac mini）
+- 位置：`~/dylan-app`（main）。Codex 用 `~/dylan-app-codex`（`codex/mac`）。
+- 需要：Xcode、JDK 17+（Homebrew `openjdk@21`；Xcode 的「TalkCore」target 會自己跑 Gradle 建共用框架）。
+- 建置（實機）：
+  ```
+  cd ios && xcodebuild -project Dylan.xcodeproj -scheme Dylan -destination "generic/platform=iOS" \
+    -configuration Debug -allowProvisioningUpdates -derivedDataPath <暫存資料夾> build
+  ```
+  模擬器：`-destination "id=<模擬器 UDID>" -derivedDataPath build/sim`。
+- 安裝與確認：
+  ```
+  xcrun devicectl list devices
+  xcrun devicectl device install app --device <UDID> <暫存資料夾>/Build/Products/Debug-iphoneos/Dylan.app
+  xcrun devicectl device info apps --device <UDID> --bundle-id tw.dylan.wristai
+  ```
+  - 裝置：iPad Pro 11（2nd）、iPhone 13 Pro Max、Angelina（iPhone 15 Pro Max）。UDID 用 `devicectl list devices` 查。
+  - 常見錯誤：CoreDevice 4016／4000／3002＝裝置鎖住、睡著或 Wi‑Fi 斷 → 請使用者解鎖、靠近 Mac，最穩是**插線**。
+- 簽章：**付費 Apple Developer Program（個人），Team ID `PBG6YY45S2`**（2026-11-30 由原本的免費團隊升級，Xcode 不用換團隊）；Automatic signing、`-allowProvisioningUpdates` 自動拿描述檔，**一年有效**（到 2027-11-30）。Bundle ID `tw.dylan.wristai`（＋`.watchkitapp`、`.widget`、`.broadcast`）。年費續約日見 Apple Developer → Membership。
+- 推播（APNs VoIP）：Xcode 直接裝的走 **sandbox**；TestFlight／App Store 走 **prod**（App 登記時自己帶 env）。
+- 還沒做：TestFlight／App Store（要 App Store Connect 建 App；上架前 Debug 改 Release、aps-environment 會自動變 production）。
+- 推播出問題時：App 的 `Documents/push_log.txt` 可拿回 Mac：
+  `xcrun devicectl device copy from --device <UDID> --domain-type appDataContainer --domain-identifier tw.dylan.wristai --source Documents/push_log.txt --destination <檔案>`
+
+## 4. 大D的主機（Mac mini，`~/dylan-local`，launchd `com.dylan.localai`）
+照 AGENTS.md「部署大D的主機」：確認 `~/dylan-local/jobs` 只有 `stats.json` → 比對檔案沒被別人先部署 → `cp server.py server.py.bakN`（talk.py 也是）→ `bash local-ai/setup.sh` → 沒起來就 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist` → `curl localhost:8765/v1/health`（401＝有在跑）→ `server.log` 有 `listening on :8765`、`stun on udp :3478`。開機後約 40 秒模型才載完。
+測試：`cd local-ai && ~/dylan-local/venv/bin/python talk_test.py`（還有 push_test、admin_http_test、jobs_test、stun_test、fetchurl_test）。
+
+## 5. 登入方式與金鑰放哪（不寫金鑰內容）
+
+| 用途 | 帳號／登入方式 | 誰操作 | 金鑰／設定放哪 |
+|---|---|---|---|
+| GitHub（`mos886-ship-it/voice-Card`） | HTTPS，認證存在各電腦的認證管理（Mac：macOS 鑰匙圈 `osxkeychain`）；Mac 沒裝 `gh` | 使用者第一次登入 | 只在各電腦的鑰匙圈 |
+| Apple Developer／Xcode 簽章 | 使用者的 Apple ID，登在 Xcode → Settings → Accounts（付費團隊 `PBG6YY45S2`） | **使用者**（Apple ID、密碼、雙重認證、條款都由使用者做） | 簽章憑證在 Mac 鑰匙圈；描述檔 `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` |
+| iPhone／iPad 裝 App | 裝置已和這台 Mac 配對（開發者模式開著） | 使用者（第一次信任這台 Mac） | — |
+| APNs（iOS 來電推播） | Apple Developer → Keys，Key ID `U989NDBS28` | 使用者建金鑰；Mac Claude 放設定 | `~/dylan-local/push/AuthKey_U989NDBS28.p8`＋`apns.json`（權限 600） |
+| Google Cloud／Firebase | `gcloud auth login`（使用者的 Google 帳號，Mac 已登入）；Firebase 專案 **`dylan-talk`**（組織 mos886-org，免費方案），Android App `com.example.wristai` | 使用者登入；建金鑰要使用者同意 | 主機：`~/dylan-local/push/fcm.json`（firebase-adminsdk 服務帳號金鑰，600）；App：Windows 的 `firebase.properties` |
+| Google 雲端硬碟備份（Android） | App 內「連結」用 Google 自己的帳號畫面，只拿 `drive.file` 權限 | 使用者在手機上授權 | 授權在手機上；一次性 Cloud 專案設定見 `DRIVE_BACKUP.md` |
+| 大D的主機（App 連線） | 配對：掃主機的 QR 碼或輸入配對密碼（`HOST_CONNECT.md`） | 使用者在手機上配對 | 主機：`~/dylan-local/config.json`（主存取碼、配對密碼雜湊，600）；手機：iOS 鑰匙圈／Android 加密儲存 |
+| 主機管理（macOS 管理 App） | 在主機那台 Mac 上自動讀 `config.json` 的存取碼 | — | 不另外存 |
+| Gemini、Notion 金鑰 | 使用者在 App 設定裡貼上 | 使用者 | 只在手機的鑰匙圈／加密儲存 |
+| Android 手機／手錶偵錯 | Fold5：USB 或無線偵錯；手錶：Wi‑Fi 無線偵錯配對碼 | 使用者在裝置上允許 | — |
+
+- **不能做**：替使用者登入 Apple ID、接受條款、按權限視窗、輸入密碼；把上表任何金鑰印出、寫進 repo、貼進對話。
+- 固定 IP、主存取碼只在主機本機和使用者手上（`HOST_CONNECT.md`）。
