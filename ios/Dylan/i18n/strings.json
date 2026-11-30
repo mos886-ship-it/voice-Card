@@ -8858,5 +8858,29 @@
  "長按一句可以複製。台語由大D的主機辨識＋裝置端翻譯，僅供參考。": {
   "en": "Long-press a line to copy. Taiwanese is recognized by Dylan Host and translated on the device; for reference only.",
   "ko": "문장을 길게 눌러 복사하세요. 대만어는 Dylan Host가 인식하고 기기에서 번역해요. 참고용이에요."
+ },
+ "對講": {
+  "en": "Walkie-talkie",
+  "ko": "무전"
+ },
+ "即時（測試版）": {
+  "en": "Live (beta)",
+  "ko": "실시간 (베타)"
+ },
+ "即時對話中：直接說，停頓就送出": {
+  "en": "Live: just talk, each pause sends",
+  "ko": "실시간: 그냥 말하세요, 멈추면 전송돼요"
+ },
+ "點下面的按鈕開始即時對話": {
+  "en": "Tap the button below to start live talk",
+  "ko": "아래 버튼을 눌러 실시간 대화를 시작하세요"
+ },
+ "開始即時": {
+  "en": "Start live",
+  "ko": "실시간 시작"
+ },
+ "即時對話不太穩定，已切回對講模式（按住發話）": {
+  "en": "Live talk wasn't stable, so it switched back to walkie-talkie (hold to talk)",
+  "ko": "실시간 대화가 불안정해서 무전 모드(눌러서 송신)로 돌아갔어요"
  }
 }

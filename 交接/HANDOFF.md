@@ -1030,4 +1030,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 看門狗（以前會卡住）：每 3 秒看一次——辨識停了（不是保留中）、出錯、或我一直在說（10 秒內有音量）但 12 秒沒有新字 → 重開一次辨識（logcat「TalkLive」）；2 分鐘內重開 3 次 → 停掉、切回對講、顯示「即時對話不太穩定，已切回對講模式（按住發話）」。
 - 模擬器＋假主機驗過：切到即時 → 開始 → 餵有停頓的 pause_zh.wav → 主機收到兩句（m1、m2，各有原聲）；停止後 8 秒麥克風關著、看門狗沒有重開；切回對講正常。**看門狗重開／切回對講要真機驗（模擬器做不出卡住）。**
 - iOS 要照做。
+- **iOS 已做（2026-11-30，Claude iOS）**：`RemoteTalk.liveMode`（talk_input）／`liveOn`／`setLiveMode`／`toggleLive`／`stopLive`／`liveNote`（切回對講的說明，狀態列最優先；這版的 talk.error 會被通話輪詢清掉所以另開欄位）；看門狗用 `LiveCaptions.lastVoice`（RMS > 0.02）與 sendMine 看到的最後一句變化時間。保留恢復時即時開著會重開麥克風。
 

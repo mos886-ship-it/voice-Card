@@ -133,6 +133,7 @@ final class LiveCaptions: ObservableObject {
             lock.lock()
             micLevelValue = min(1, max(0, (db + 60) / 60))
             if duplex && rms > 0.05 { lastLoud = Date() }
+            if rms > 0.02 { lastVoiceAt = Date() }   // 即時對話的看門狗：我最近有沒有在說
             lock.unlock()
         }
         TalkClip.append(buffer, silent: Speaker.busy && !duplex)   // 遠距對話的原聲（沒開時只記樣本數）
@@ -150,6 +151,9 @@ final class LiveCaptions: ObservableObject {
     /// 遠距對話麥克風的音量（0～1）；畫面約每 50 毫秒讀一次畫音量條。
     nonisolated static var micLevel: Float { lock.lock(); defer { lock.unlock() }; return micLevelValue }
     /// 我 0.7 秒內有在說話（麥克風夠大聲）
+    nonisolated(unsafe) private static var lastVoiceAt = Date.distantPast
+    /// 遠距對話：最後一次聽到我在說話（麥克風夠大聲）的時間
+    nonisolated static var lastVoice: Date { lock.lock(); defer { lock.unlock() }; return lastVoiceAt }
     nonisolated static var speakingNow: Bool { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(lastLoud) < 0.7 }
 
     // MARK: - 開始 / 停止

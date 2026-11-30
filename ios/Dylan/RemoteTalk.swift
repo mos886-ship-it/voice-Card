@@ -131,7 +131,7 @@ final class RemoteTalk: ObservableObject {
         held = on
         if on {
             pttRelease?.cancel(); pttRelease = nil
-            if let p = press { finishPress(p) } else { stopMic() }
+            if let p = press { finishPress(p) } else { stopMic() }   // 即時開著的話看門狗保留中不會重開
             TalkPlayer.shared.stopAll()
         }
     }
@@ -141,6 +141,7 @@ final class RemoteTalk: ObservableObject {
         guard held else { return }
         held = false
         TalkCallKit.shared.resume(room: room)
+        if liveOn && !LiveCaptions.shared.running { toggleMic() }
     }
 
     func isOnline(_ k: TalkStore.Contact) -> Bool { online[k.key] == true }
@@ -319,6 +320,7 @@ final class RemoteTalk: ObservableObject {
     }
 
     func leave(reason: String? = nil) {
+        liveOn = false; watchdog?.cancel(); watchdog = nil
         noteEnd(reason)
         let b = base, t = token, r = room
         pollTask?.cancel(); pollTask = nil
@@ -390,6 +392,7 @@ final class RemoteTalk: ObservableObject {
     /// 按下：開始一次發話（每次都是新的一段辨識）。放開後 0.6 秒內又按下 → 接著同一次。
     func pttDown() {
         if held { resumeFromHold() }
+        liveNote = nil
         if press != nil && !pttFinishing { pttRelease?.cancel(); pttRelease = nil; return }   // 還在同一次
         let after = LiveCaptions.shared.lines.map(\.id).max() ?? 0
         pressLinesUpTo = max(pressLinesUpTo, after)
@@ -434,6 +437,71 @@ final class RemoteTalk: ObservableObject {
 
     /// 對方發話中：對方那句還沒說完，或正在播對方的話。
     var otherTalking: Bool { lines.contains { !$0.mine && !$0.final } || TalkPlayer.shared.playing }
+
+    // MARK: 對講｜即時（測試版）（照 Android：talk_input = ptt／live）
+
+    static let inputKey = "talk_input"
+    /// 即時對話模式（一直聽，停頓就送出一句）；預設對講（按住發話）
+    @Published var liveMode = UserDefaults.standard.string(forKey: RemoteTalk.inputKey) == "live"
+    /// 即時對話開著（按了「開始即時」）
+    @Published private(set) var liveOn = false
+    /// 即時對話自動切回對講時的說明（狀態列最優先顯示；換模式或再開始就清掉）
+    @Published var liveNote: String?
+    private var watchdog: Task<Void, Never>?
+    private var restarts: [Date] = []
+    private var lastTextAt = Date()
+
+    /// 換模式：先停掉正在收的。
+    func setLiveMode(_ on: Bool) {
+        guard on != liveMode else { return }
+        liveNote = nil
+        if liveOn { stopLive() }
+        if press != nil { pttRelease?.cancel(); pttRelease = nil; if let p = press { finishPress(p) } }
+        else if LiveCaptions.shared.running { stopMic() }
+        liveMode = on
+        UserDefaults.standard.set(on ? "live" : "ptt", forKey: Self.inputKey)
+    }
+
+    /// 即時：點一下開始（一直聽，停頓就送出；走原本逐句送的流程），再點停止。
+    func toggleLive() {
+        if liveOn { stopLive(); return }
+        if held { resumeFromHold() }
+        liveNote = nil
+        liveOn = true
+        restarts = []
+        lastTextAt = Date()
+        if !LiveCaptions.shared.running { toggleMic() }
+        watchdog?.cancel()
+        // 看門狗（以前會卡住）：每 3 秒看一次；辨識停了、出錯、或我一直在說但 12 秒沒新字 → 重開；2 分鐘內 3 次 → 切回對講
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard let self, self.liveOn, self.connected else { return }
+                if self.held { continue }
+                let lc = LiveCaptions.shared
+                let stuck = Date().timeIntervalSince(LiveCaptions.lastVoice) < 10 && Date().timeIntervalSince(self.lastTextAt) > 12
+                guard !lc.running || lc.error != nil || stuck else { continue }
+                self.restarts = self.restarts.filter { Date().timeIntervalSince($0) < 120 } + [Date()]
+                NSLog("[TalkLive] restart (running=\(lc.running) error=\(lc.error ?? "-") stuck=\(stuck)) #\(self.restarts.count)")
+                if self.restarts.count >= 3 {
+                    self.stopLive()
+                    self.setLiveMode(false)
+                    self.liveNote = "即時對話不太穩定，已切回對講模式（按住發話）".tr
+                    return
+                }
+                self.stopMic()
+                self.lastTextAt = Date()
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                if self.liveOn, self.connected { self.toggleMic() }
+            }
+        }
+    }
+
+    func stopLive() {
+        liveOn = false
+        watchdog?.cancel(); watchdog = nil
+        stopMic()
+    }
 
     private func stopMic() {
         if LiveCaptions.shared.running { LiveCaptions.shared.stop() }
@@ -562,7 +630,10 @@ final class RemoteTalk: ObservableObject {
         }
     }
 
+    private var lastSeenText = ""
     private func sendMine(_ ls: [LiveCaptions.Line]) {
+        let snap = ls.last.map { "\($0.id):\($0.original)" } ?? ""
+        if snap != lastSeenText { lastSeenText = snap; lastTextAt = Date() }
         // 對講機：按住發話的這一次整個當成一則（不照辨識器的分段一句一句送）
         if let p = press { if connected { pressUpdate(p, ls) }; return }
         guard connected, LiveCaptions.shared.running else { return }
@@ -1557,6 +1628,14 @@ private struct InCallView: View {
 
     private var other: RemoteTalk.Member? { talk.members.first { $0.id != talk.me } }
 
+    private var statusLine: String {
+        if talk.liveMode {
+            return talk.liveOn ? (talk.otherTalking && !captions.running ? "對方發話中…".tr : "即時對話中：直接說，停頓就送出".tr)
+                : talk.otherTalking ? "對方發話中…".tr : "點下面的按鈕開始即時對話".tr
+        }
+        return captions.running ? "發話中…放開結束".tr : talk.otherTalking ? "對方發話中…".tr : "按住按鈕發話".tr
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -1658,8 +1737,14 @@ private struct InCallView: View {
                     }
                     .buttonStyle(.plain).pageColumn()
                 }
-                Text(captions.error ?? captions.status ?? (captions.running ? "發話中…放開結束".tr : talk.otherTalking ? "對方發話中…".tr : "按住按鈕發話".tr))
-                    .font(.labelMedium).foregroundStyle(captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
+                // 對講｜即時（測試版）
+                Picker("", selection: Binding(get: { talk.liveMode }, set: { talk.setLiveMode($0) })) {
+                    Text("對講".tr).tag(false)
+                    Text("即時（測試版）".tr).tag(true)
+                }
+                .pickerStyle(.segmented).pageColumn()
+                Text(talk.liveNote ?? captions.error ?? captions.status ?? statusLine)
+                    .font(.labelMedium).foregroundStyle(talk.liveNote != nil ? Brand.warning : captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
                 MicLevelBar(active: captions.running).pageColumn()
                 HStack(spacing: 34) {
                     VStack(spacing: 4) {
@@ -1668,9 +1753,16 @@ private struct InCallView: View {
                         Text("原聲".tr).font(.labelSmall).foregroundStyle(Brand.textMuted)
                     }
                     VStack(spacing: 4) {
-                        PushToTalkKey(held: captions.running, down: { talk.pttDown() }, up: { talk.pttUp() })
-                        Text(captions.running ? "放開結束".tr : "按住發話".tr).font(.labelSmall)
-                            .foregroundStyle(captions.running ? Brand.success : Brand.textMuted)
+                        if talk.liveMode {
+                            RoundButton(systemImage: talk.liveOn ? "stop.fill" : "mic.fill", fill: talk.liveOn ? Brand.recording : Brand.blue, size: 84,
+                                        label: talk.liveOn ? "停止".tr : "開始即時".tr) { talk.toggleLive() }
+                            Text(talk.liveOn ? "停止".tr : "開始即時".tr).font(.labelSmall)
+                                .foregroundStyle(talk.liveOn ? Brand.success : Brand.textMuted)
+                        } else {
+                            PushToTalkKey(held: captions.running, down: { talk.pttDown() }, up: { talk.pttUp() })
+                            Text(captions.running ? "放開結束".tr : "按住發話".tr).font(.labelSmall)
+                                .foregroundStyle(captions.running ? Brand.success : Brand.textMuted)
+                        }
                     }
                     VStack(spacing: 4) {
                         RoundButton(systemImage: "phone.down.fill", fill: Brand.error, size: 52, label: "掛斷".tr) { talk.leave() }
