@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Mac 接手總機＋工作機（2026-11-30）
+- Mac 專用工作樹 `~/dylan-worker-site` 已切至 `feature/worker-host`，同步 Windows 基線 `70fc85d`。本機隔離回歸 92 項通過。
+- 16 GiB Mac 的唯讀採樣顯示系統記憶體可用指標 33%、Swap 已用約 2.7 GB。下一輪先用隔離假總機（TCP 48766）驗跨機派工。請 Windows 端在 NOTICE 回報 RTX 工作機與台語句組就緒時間，再經受控管道交換隔離測試連線資料。
+- 跨機派工、Mac 真模型回退、逐字稿與吞吐比較待驗。正式主機未部署。
+
 ## Windows Codex 負載測試工具（2026-11-29）
 - 已加入 memory_probe.py 與 --server-pid 本機採樣，報告含每級 RAM／RSS／可得Footprint／Swap／壓力、每分鐘成功次數與固定樣本字元量，20項隔離HTTP＋6項採樣測試通過。正式Mac本輪僅空載及唯讀量測：全機近似占用12.44～12.50GiB、餘裕約3.5GiB、壓力warning、Swap約9.3GiB；服務Footprint8.79GiB（峰值8.91），RSS只有19.41MiB。繼續正式加壓被自動審核拒絕，需使用者針對已知warning／Swap風險明確同意，沒有進行新的負載複測。舊短測7人對應41.7句／分鐘、約667輸入字元／分鐘，不是本輪記憶體驗證後的上限。
 - 正式 Mac 實測已讀回：M4／16GB／Qwen3-8B-4bit 的 16 字中翻英短測，7 人 20 次成功、0 失敗，完成 P95 9.04 秒；8 人 20 成功、1 失敗，P95 10.97 秒、失敗比例 4.76%，超 10 秒／1% 門檻。186 字中翻英單人完成 P95 14.50 秒，16 字中翻韓單人 1.75 秒。短測每級 20 秒、至少 3 筆，不是長時容量保證。細節已寫 HANDOFF，Windows 綜合報告位於 build/load-tests/scenario-matrix/matrix-report.html。
