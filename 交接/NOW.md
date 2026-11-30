@@ -4,6 +4,9 @@
 - Wear OS 是既有平台。每次版本交接應逐項列出 iPhone、iPad、Apple Watch、Android 手機及 Wear OS；缺乏查證資料時標「待核對」。已通知兩端 Claude 各自核對與回填。
 - 新增 [VERSIONS.md](VERSIONS.md) 及 AGENTS 第 3b 條。各端每次有測試成品、安裝或商店狀態變動都追加歷史並透過 NOTICE 通知。已按可查證的安裝、DMG 與交接紀錄補登；商店版本待核對。
 
+## macOS 自訂總覽（Codex，2026-11-30）
+- 12 個方塊改成統一版面，移除區域標題。工具列「排列方塊」可拖曳互換並儲存，可還原預設。Swift 13 項通過；尚未以滑鼠操作逐一實測。
+
 ## macOS 版本發布管理（Codex，2026-11-30）
 - 版本方塊及 VERSIONS.md 最近確認表獨立列出 iPadOS、watchOS 和 Wear OS。本機 iPadOS 1.1.327，手錶版本待核對；iPad 商店通路和 iOS 共用。Swift 11 項通過。
 - 主要區的測試版改為本機／商店並列；打包時帶入共用版本表摘要，本機目前為 iOS 1.1.327、Android 1.1.325。商店與正式發布仍讀發布管理，建置號另行顯示。Swift 11 項通過。

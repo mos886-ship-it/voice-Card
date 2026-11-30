@@ -1,30 +1,25 @@
 import SwiftUI
 
 struct SystemResourcesView: View {
-    @State private var resources = SystemResources.read()
+    let tile: DashboardTile
+    let resources: SystemResources
 
-    var body: some View {
-        PrimaryModuleRow {
-            DashboardModule(title: "Mac 開機至今", icon: "clock", tint: .teal, fillsHeight: true) {
+    @ViewBuilder var body: some View {
+        switch tile {
+        case .uptime:
+            DashboardModule(title: tile.title, icon: "clock", tint: .teal) {
                 if let boot = resources.bootTime {
                     uptime(since: boot)
                 } else {
                     unavailable
                 }
             }
-            capacityCard("儲存空間", icon: "internaldrive", tint: .blue, resources.storage, storage: true)
-            capacityCard("記憶體", icon: "memorychip", tint: .purple, resources.memory)
-        }
-        .task {
-            resources = .read()
-            while !Task.isCancelled {
-                do {
-                    try await Task.sleep(for: .seconds(5))
-                } catch {
-                    break
-                }
-                resources = .read()
-            }
+        case .storage:
+            capacityCard(tile.title, icon: "internaldrive", tint: .blue, resources.storage, storage: true)
+        case .memory:
+            capacityCard(tile.title, icon: "memorychip", tint: .purple, resources.memory)
+        default:
+            EmptyView()
         }
     }
 

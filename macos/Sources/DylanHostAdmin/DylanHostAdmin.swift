@@ -41,6 +41,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 private struct HostView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("dashboardAppearance") private var appearance: AppAppearance = .system
+    @AppStorage("dashboardTileOrder") private var savedTileOrder = ""
+    @State private var editingLayout = false
+    @State private var systemResources = SystemResources.read()
     @State private var manualConnection: HostConnection?
     @State private var snapshot: HostSnapshot?
     @State private var updated: Date?
@@ -121,6 +124,15 @@ private struct HostView: View {
             .frame(minWidth: 930, minHeight: 820, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
+                if editingLayout {
+                    Button("還原排列", systemImage: "arrow.uturn.backward") { savedTileOrder = "" }
+                        .disabled(savedTileOrder.isEmpty)
+                }
+                Button(editingLayout ? "完成" : "排列方塊",
+                       systemImage: editingLayout ? "checkmark" : "square.grid.2x2") {
+                    editingLayout.toggle()
+                }
+                .help(editingLayout ? "完成排列" : "拖曳排列方塊")
                 if loading {
                     ProgressView().controlSize(.small)
                         .accessibilityLabel("正在讀取主機")
@@ -152,6 +164,14 @@ private struct HostView: View {
         .preferredColorScheme(appearance.colorScheme)
         .sheet(isPresented: $showingConnection) {
             connectionSheet
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                systemResources = .read()
+                do { try await Task.sleep(for: .seconds(5)) }
+                catch { break }
+            }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -250,18 +270,6 @@ private struct HostView: View {
         showingConnection = true
     }
 
-    private var connectionPrompt: some View {
-        ContentUnavailableView {
-            Label("連線至大D的主機", systemImage: "server.rack")
-        } description: {
-            Text("本機服務啟動後會自動連線。也可手動指定連接埠及存取碼。")
-        } actions: {
-            Button("設定連線", action: configureConnection)
-                .buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
     private func dashboard(_ data: HostSnapshot?) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
@@ -280,73 +288,85 @@ private struct HostView: View {
                     .foregroundStyle(.red)
             }
 
-            sectionHeader("主要", icon: "server.rack")
-            PrimaryModuleRow(leadingColumns: 3) {
-                VStack(spacing: 8) {
-                    PrimaryModuleRow {
-                        serviceModule(data?.health)
-                        modelStatusModule(data)
-                        stunStatusModule(data?.talk)
-                    }
-                    SystemResourcesView()
-                }
-                SoftwareVersionsView()
-            }
-
-            TalkStatsModule(stats: data?.talk, activity: data?.activity, admin: data?.health.admin,
-                            canEndCall: canSubmitChange) { room in
-                pendingChange = AdminChange(
-                    action: .endCall(room.id), title: "結束通話",
-                    detail: "通話會立即中斷，已儲存的聊天紀錄會保留。"
-                )
-            }
-
-            Divider()
-            DashboardColumns {
-                secondaryColumn(data)
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionHeader("使用者", icon: "person.2")
-                    if let data {
-                        usageModule(data)
-                    } else {
-                        connectionPrompt
+            ScrollView {
+                DashboardArrangement {
+                    ForEach(DashboardTile.arrangement(from: savedTileOrder)) { tile in
+                        dashboardTile(tile, data: data)
+                            .layoutValue(key: DashboardTileColumns.self, value: tile.columns)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    sectionHeader("配對裝置", icon: "iphone")
-                    if let data { deviceModule(data.devices) }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 2)
             }
         }
     }
 
-    private func secondaryColumn(_ data: HostSnapshot?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionHeader("次要", icon: "chart.bar")
-            if let data {
-                DashboardModule(title: "模型設定", icon: "cpu", tint: .purple) {
+    @ViewBuilder
+    private func dashboardTile(_ tile: DashboardTile, data: HostSnapshot?) -> some View {
+        DashboardTileEditor(tile: tile, editing: editingLayout, move: { swap($0, with: tile) }, nudge: { offset in
+            let order = DashboardTile.arrangement(from: savedTileOrder)
+            guard let index = order.firstIndex(of: tile), order.indices.contains(index + offset) else { return }
+            _ = swap(tile, with: order[index + offset])
+        }) {
+            tileContent(tile, data: data)
+        }
+    }
+
+    private func swap(_ source: DashboardTile, with target: DashboardTile) -> Bool {
+        guard source != target else { return false }
+        var order = DashboardTile.arrangement(from: savedTileOrder)
+        guard let from = order.firstIndex(of: source), let to = order.firstIndex(of: target) else { return false }
+        order.swapAt(from, to)
+        withAnimation(.easeInOut(duration: 0.2)) {
+            savedTileOrder = order.map(\.rawValue).joined(separator: ",")
+        }
+        return true
+    }
+
+    @ViewBuilder
+    private func tileContent(_ tile: DashboardTile, data: HostSnapshot?) -> some View {
+        switch tile {
+        case .service: serviceModule(data?.health)
+        case .models: modelStatusModule(data)
+        case .stun: stunStatusModule(data?.talk)
+        case .versions: SoftwareVersionsView()
+        case .uptime, .storage, .memory: SystemResourcesView(tile: tile, resources: systemResources)
+        case .talk:
+            TalkStatsModule(stats: data?.talk, activity: data?.activity, admin: data?.health.admin,
+                            canEndCall: canSubmitChange) { room in
+                pendingChange = AdminChange(action: .endCall(room.id), title: "結束通話",
+                                            detail: "通話會立即中斷，已儲存的聊天紀錄會保留。")
+            }
+        case .modelSettings:
+            DashboardModule(title: "模型設定", icon: "cpu", tint: .purple) {
+                if let data {
                     VStack(alignment: .leading, spacing: 5) {
                         modelOptionRow("語音辨識", options: data.models.asrOptions,
                                        currentID: data.models.asrId, speech: true)
                         modelOptionRow("語言模型", options: data.models.llmOptions,
                                        currentID: data.models.llmId, speech: false)
                     }
+                } else {
+                    waitingForConnection
                 }
-                reportsModule(data)
             }
-            Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
-                .font(DashboardTypography.note).foregroundStyle(.secondary)
+        case .reports:
+            if let data { reportsModule(data) }
+            else { DashboardModule(title: "報告與工作", icon: "doc.text", tint: .orange) { waitingForConnection } }
+        case .users:
+            if let data { usageModule(data) }
+            else {
+                DashboardModule(title: "使用者", icon: "person.2", tint: .teal) {
+                    Button("設定連線", action: configureConnection)
+                }
+            }
+        case .devices:
+            if let data { deviceModule(data.devices) }
+            else { DashboardModule(title: "配對裝置", icon: "iphone", tint: .blue) { waitingForConnection } }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func sectionHeader(_ title: String, icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(DashboardTypography.section)
-            .accessibilityAddTraits(.isHeader)
+    private var waitingForConnection: some View {
+        Text("等待主機連線").font(DashboardTypography.note).foregroundStyle(.secondary)
     }
 
     @ViewBuilder

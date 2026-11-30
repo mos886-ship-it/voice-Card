@@ -209,4 +209,5 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 | 功能 | 入口 | 平台 | 說明 |
 |---|---|---|---|
 | 版本發布管理 | 軟體版本 → 版本發布管理 | macOS | 記錄 iOS／Android 正式及測試通路的版本、審查、發布、歷程和跟進事項。 |
-| 軟體版本 | 總覽 → 主要區最右欄 | macOS | 單一方塊分「測試版」與「登錄版」。測試版並列本機與商店測試，平台列為 iOS、iPadOS、Android、watchOS、Wear OS；商店版本另列建置號。 |
+| 軟體版本 | 主機總覽 | macOS | 單一方塊分「測試版」與「登錄版」。測試版並列本機與商店測試，平台列為 iOS、iPadOS、Android、watchOS、Wear OS；商店版本另列建置號。 |
+| 自訂方塊排列 | 主機總覽工具列 → 排列方塊 | macOS | 獨立拖曳、互換方塊，記住排列並支援還原。 |
