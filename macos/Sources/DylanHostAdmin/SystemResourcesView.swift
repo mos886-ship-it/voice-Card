@@ -14,6 +14,7 @@ struct SystemResourcesView: View {
             }
             capacityCard("儲存空間", icon: "internaldrive", tint: .blue, resources.storage, storage: true)
             capacityCard("記憶體", icon: "memorychip", tint: .purple, resources.memory)
+            TestingVersionModule(isApple: false)
         }
         .task {
             resources = .read()

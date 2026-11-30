@@ -15,6 +15,7 @@ enum ReleaseChannel: String, Codable, CaseIterable, Identifiable {
         case .playInternal: "Google Play 內部測試"
         }
     }
+    var isTesting: Bool { self != .appStore && self != .playProduction }
     var isApple: Bool { self == .appStore || self == .testFlight }
     var console: URL {
         // Fixed HTTPS destinations. Store authentication stays in the browser.
@@ -100,7 +101,15 @@ final class ReleaseLedger {
     }
 
     func publishedRelease(in channel: ReleaseChannel) -> ReleaseRecord? {
-        records.filter { $0.channel == channel && $0.current?.status == .available }
+        latestAvailable { $0 == channel }
+    }
+
+    func latestTestingRelease(isApple: Bool) -> ReleaseRecord? {
+        latestAvailable { $0.isTesting && $0.isApple == isApple }
+    }
+
+    private func latestAvailable(includes: (ReleaseChannel) -> Bool) -> ReleaseRecord? {
+        records.filter { includes($0.channel) && $0.current?.status == .available }
             .max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }
     }
 

@@ -31,6 +31,12 @@ struct ReleaseLedgerTests {
         #expect(reopened.publishedRelease(in: .appStore)?.version == "1.2")
         #expect(reopened.publishedRelease(in: .testFlight)?.version == "1.3")
         #expect(reopened.publishedRelease(in: .playProduction) == nil)
+        _ = try reopened.save(id: nil, channel: .playClosed, version: "2.1", build: "50",
+                              update: ReleaseUpdate(status: .available))
+        _ = try reopened.save(id: nil, channel: .playInternal, version: "2.2", build: "51",
+                              update: ReleaseUpdate(status: .uploaded))
+        #expect(reopened.latestTestingRelease(isApple: true)?.version == "1.3")
+        #expect(reopened.latestTestingRelease(isApple: false)?.version == "2.1")
         let export = folder.appending(path: "export.json")
         try reopened.export(to: export)
         #expect(try Data(contentsOf: export) == Data(contentsOf: file))

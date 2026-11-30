@@ -45,3 +45,29 @@ struct SoftwareVersionsView: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+
+struct TestingVersionModule: View {
+    @Environment(ReleaseLedger.self) private var ledger
+    @Environment(\.openWindow) private var openWindow
+    let isApple: Bool
+
+    var body: some View {
+        DashboardModule(title: isApple ? "iOS 最新測試版" : "Android 最新測試版",
+                        icon: "testtube.2", tint: isApple ? .blue : .green, fillsHeight: true) {
+            let release = ledger.latestTestingRelease(isApple: isApple)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(release?.label ?? (ledger.readError ? "紀錄讀取失敗" : "尚未登錄"))
+                    .font(DashboardTypography.key)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Button(release?.channel.title ?? (isApple ? "TestFlight" : "Google Play 測試通路")) {
+                    openWindow(id: "release-tracker")
+                }
+                .buttonStyle(.link)
+                .font(DashboardTypography.note)
+            }
+        }
+    }
+}

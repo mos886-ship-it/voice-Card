@@ -285,6 +285,7 @@ private struct HostView: View {
                 serviceModule(data?.health)
                 modelStatusModule(data)
                 stunStatusModule(data?.talk)
+                TestingVersionModule(isApple: true)
             }
 
             SystemResourcesView()
