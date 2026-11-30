@@ -40,7 +40,9 @@ class Client:
         else:
             headers["X-Talk-Token"] = token
         if body is not None:
-            headers["Content-Type"] = "audio/mp4" if binary else "application/json"
+            headers["Content-Type"] = "application/json"
+            if binary:
+                headers["Content-Type"] = "audio/wav" if path == "/v1/asr" else "audio/mp4"
             if not binary:
                 body = json.dumps(body).encode("utf-8")
         request = urllib.request.Request(self.url + path, data=body, headers=headers, method=method)
@@ -248,8 +250,8 @@ def capacity_levels(args):
 
 
 def assess_capacity(rows, users, args, peak, memory=None):
-    primary = "complete" if args.mode == "translation" else "session"
-    latency_op = "complete" if args.mode == "translation" else "delivery"
+    primary = "session" if args.mode == "call" else "complete"
+    latency_op = "delivery" if args.mode == "call" else "complete"
     completed = [r for r in rows if r["operation"] == primary]
     successful_latencies = [r["seconds"] for r in rows if r["operation"] == latency_op and r["ok"]]
     health = [r for r in rows if r["operation"] == "health"]
@@ -352,7 +354,7 @@ def report(directory, recorder, stages, args, interrupted):
     page = '''<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>大D 負載測試</title>
 <style>body{font:16px system-ui;max-width:1100px;margin:40px auto;padding:16px}table{border-collapse:collapse;width:100%}td,th{padding:10px;border-bottom:1px solid #ccc;text-align:left}pre{white-space:pre-wrap}</style>
 <h1>大D 負載測試報告</h1><p>時間單位為秒，百分位僅統計成功樣本。少量樣本的 P99 僅供參考。</p>
-<p>translation 使用主機 LLM 文字翻譯，包含網路與 GPU 等待。手機端語音辨識與翻譯、P2P 音訊品質及來電推播未測量。
+<p>translation 測主機 LLM 文字翻譯，asr 測主機台語短句辨識，兩者都包含網路與 GPU 等待。手機端語音辨識與翻譯、P2P 音訊品質及來電推播未測量。
 call 的 users 是同時通話數，每通人數由 members 設定。delivery 包含發送與收件端輪詢時間。</p>
 <table><tr><th>模式</th><th>並行數</th><th>操作</th><th>樣本</th><th>失敗</th><th>P50</th><th>P95</th><th>P99</th></tr>'''
     chart_rows = [r for r in summary if r["operation"] in ("complete", "delivery") and r["p95"] is not None]
@@ -380,8 +382,8 @@ call 的 users 是同時通話數，每通人數由 members 設定。delivery �
 
 
 def parser():
-    p = argparse.ArgumentParser(description="大D 翻譯／通話負載測試（Python 3.9+）")
-    p.add_argument("mode", choices=["translation", "call"])
+    p = argparse.ArgumentParser(description="大D 翻譯／台語辨識／通話負載測試（Python 3.9+）")
+    p.add_argument("mode", choices=["translation", "asr", "call"])
     p.add_argument("--url", default=os.environ.get("DYLAN_TEST_URL"))
     p.add_argument("--token-env", default="DYLAN_TEST_TOKEN")
     p.add_argument("--levels", default="1,2,5", help="逐級並行使用者／通話數")
@@ -389,14 +391,14 @@ def parser():
     p.add_argument("--members", type=int, default=2, help="每通人數，2 到 6")
     p.add_argument("--messages", type=int, default=5, help="每通傳送幾句")
     p.add_argument("--interval", type=float, default=1, help="每句／每次翻譯之間等待秒數")
-    p.add_argument("--timeout", type=float, default=120)
+    p.add_argument("--timeout", type=float)
     p.add_argument("--duration", type=float, default=0, help="每級停止新增工作的秒數，0 表示僅以 requests 限制")
     p.add_argument("--warmup", type=int, default=1, help="翻譯暖機次數，不計入統計")
     p.add_argument("--max-tokens", type=int, default=512)
     p.add_argument("--source", default="zh-TW")
     p.add_argument("--target", default="en")
     p.add_argument("--samples", type=Path, help="UTF-8 文字檔，每行一句；未指定用內建短句")
-    p.add_argument("--audio", type=Path, help="通話可選 m4a 片段，最多 400 KB")
+    p.add_argument("--audio", type=Path, help="asr 必填台語 WAV，通話可選 m4a 片段")
     p.add_argument("--output", type=Path, default=Path("build/load-tests"))
     p.add_argument("--max-failure-rate", type=float, default=.01)
     p.add_argument("--capacity", action="store_true", help="自動升壓尋找同時使用人數上限")
@@ -447,8 +449,10 @@ def main(argv=None):
         except (OSError, ValueError, TypeError):
             p.error("測試設定檔無法讀取或含不支援的欄位／型別")
     args = p.parse_args(argv)
+    if args.timeout is None:
+        args.timeout = 30 if args.mode == "asr" else 120
     if args.p95_limit is None:
-        args.p95_limit = 10 if args.mode == "translation" else .5
+        args.p95_limit = {"translation": 10, "asr": 6, "call": .5}[args.mode]
     if args.cooldown is None:
         args.cooldown = 65 if args.capacity and args.mode == "call" else 0
     if args.capacity:
@@ -504,15 +508,37 @@ def main(argv=None):
         audio = args.audio.read_bytes() if args.audio else None
     except OSError:
         p.error("無法讀取測試樣本")
-    if not samples or audio is not None and not 0 < len(audio) <= 400_000:
+    if args.mode == "asr":
+        import io
+        import wave
+        if not audio or not 44 < len(audio) <= 30 * 16000 * 2 + 4096:
+            p.error("asr 需要 --audio 指定 30 秒以內的 WAV")
+        try:
+            with wave.open(io.BytesIO(audio), "rb") as wav:
+                if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
+                    raise ValueError
+                frames = wav.getnframes()
+                if not 0 < frames <= 30 * 16000 or len(wav.readframes(frames)) != frames * 2:
+                    raise ValueError
+        except (EOFError, ValueError, wave.Error):
+            p.error("asr 音檔必須是完整的 16 kHz 單聲道 16-bit PCM WAV")
+    elif not samples or audio is not None and not 0 < len(audio) <= 400_000:
         p.error("樣本不可為空，音檔須為 1 到 400000 bytes")
     args.workload = dict(sample_count=len(samples), characters=[len(s) for s in samples],
                          samples_sha256=hashlib.sha256("\n".join(samples).encode()).hexdigest(),
                          audio_bytes=len(audio) if audio else 0)
+    if args.mode == "asr":
+        args.workload = dict(sample_count=1, audio_bytes=len(audio), audio_seconds=frames / 16000,
+                             samples_sha256=hashlib.sha256(audio).hexdigest())
     args.model = {}
     client, recorder, stop = Client(args.url, token, args.timeout), Recorder(), threading.Event()
     stages = []
     interrupted = False
+
+    def recognize_sample():
+        reply = client.json("POST", "/v1/asr", audio, binary=True)
+        if not isinstance(reply.get("text"), str) or not reply["text"].strip():
+            raise TestFailure("辨識回應沒有文字")
 
     def memory_sample(phase, users=0):
         if args.server_pid:
@@ -531,8 +557,11 @@ def main(argv=None):
         health = check_health(client)
         args.model = {key: health[key] for key in ("asr_id", "llm_id") if key in health}
         memory_period(args.memory_baseline, "baseline")
-        for _ in range(args.warmup if args.mode == "translation" else 0):
-            translate(client, args, Recorder(), 1, samples[0])
+        for _ in range(args.warmup if args.mode != "call" else 0):
+            if args.mode == "asr":
+                recognize_sample()
+            else:
+                translate(client, args, Recorder(), 1, samples[0])
         for level_index, users in enumerate(args.levels):
             if level_index and args.capacity and args.cooldown:
                 print(f"等待 {args.cooldown:g} 秒，讓上一級連線退出與房間到期。", flush=True)
@@ -573,6 +602,8 @@ def main(argv=None):
                         if args.mode == "translation":
                             recorder.measure(args.mode, users, "complete", lambda: translate(
                                 client, args, recorder, users, samples[(number + attempt) % len(samples)]))
+                        elif args.mode == "asr":
+                            recorder.measure(args.mode, users, "complete", recognize_sample)
                         else:
                             recorder.measure(args.mode, users, "session", lambda: call(
                                 client, args, recorder, users, stop, audio,
@@ -598,7 +629,7 @@ def main(argv=None):
                     memory_thread.join()
                     memory_sample("load", users)
             elapsed = time.perf_counter() - start
-            operation = "complete" if args.mode == "translation" else "session"
+            operation = "session" if args.mode == "call" else "complete"
             stage_rows = recorder.rows[offset:]
             completed = [r for r in stage_rows if r["operation"] == operation]
             failed = sum(not r["ok"] for r in completed)

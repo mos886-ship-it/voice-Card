@@ -1,0 +1,184 @@
+"""Windows quick ASR worker. Configuration belongs outside the repository."""
+
+import argparse
+import getpass
+import io
+import json
+import os
+from pathlib import Path
+import re
+import sysconfig
+import time
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+import warnings
+import wave
+
+
+DEFAULT_MODEL = "WizardForest/faster-whisper-Breeze-ASR-26-int8"
+MAX_AUDIO = 30 * 16000 * 2 + 4096
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+class WorkerClient:
+    def __init__(self, host, token):
+        url = urlsplit(host)
+        if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+                or url.path not in ("", "/") or url.query or url.fragment):
+            raise ValueError("總機網址格式不符")
+        self.host = host.rstrip("/")
+        self.token = token
+        self.opener = build_opener(ProxyHandler({}), NoRedirect())
+
+    def request(self, path, body=None, lease="", audio=False):
+        headers = {"X-Worker-Token": self.token, "X-Worker-Lease": lease}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            body = json.dumps(body).encode("utf-8")
+        with self.opener.open(Request(self.host + "/v1/worker/" + path, body, headers),
+                              timeout=24 if path == "next" else 5) as response:
+            if response.status == 204:
+                return None
+            if audio:
+                data = response.read(MAX_AUDIO + 1)
+                if not 44 < len(data) <= MAX_AUDIO:
+                    raise ValueError("音檔大小不符")
+                return data
+            return json.load(response)
+
+    def run_task(self, task, recognize):
+        task_id = task["id"]
+        lease = task["lease"]
+        if not (re.fullmatch(r"[0-9a-f]{32}", task_id) and re.fullmatch(r"[0-9a-f]{32}", lease)):
+            raise ValueError("工作識別碼或租約格式不符")
+        if task["type"] != "quick_asr" or task["params"]["lang"] != "nan":
+            result = {"error": "unsupported_task"}
+        else:
+            try:
+                data = self.request(f"input/{task_id}", lease=lease, audio=True)
+            except HTTPError as exc:
+                exc.close()
+                if exc.code == 404:
+                    return True
+                raise
+            try:
+                result = {"text": recognize(data), "model": "breeze-ct2-int8"}
+            except Exception:
+                result = {"error": "recognition_failed"}
+        try:
+            self.request(f"result/{task_id}", result, lease=lease)
+        except HTTPError as exc:
+            exc.close()
+            if exc.code != 404:
+                raise
+        return "error" not in result
+
+    def run(self, recognize):
+        delay = 1
+        caps = {"caps": {"quick": True, "asr": ["breeze"]}}
+        while True:
+            try:
+                self.request("hello", caps)
+                while True:
+                    task = self.request("next", caps)
+                    if task is not None and not self.run_task(task, recognize):
+                        print("辨識失敗，稍後重試。", flush=True)
+                        break
+                    delay = 1
+            except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
+                if isinstance(exc, HTTPError):
+                    exc.close()
+                # urllib errors can contain the coordinator URL.
+                print(f"工作機連線或協定失敗（{type(exc).__name__}），稍後重試。", flush=True)
+            time.sleep(delay)
+            delay = min(delay * 2, 60)
+
+
+def load_recognizer(model_name):
+    import numpy as np
+    from faster_whisper import WhisperModel
+    from opencc import OpenCC
+    from workers import normalize_quick_text
+
+    model = WhisperModel(model_name, device="cuda", compute_type="int8_float16")
+    converter = OpenCC("s2twp")
+
+    def recognize(data):
+        with wave.open(io.BytesIO(data), "rb") as wav:
+            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
+                raise ValueError("音檔必須是 16 kHz 單聲道 16-bit PCM WAV")
+            frames = wav.getnframes()
+            if not 0 < frames <= 30 * 16000:
+                raise ValueError("音檔長度不符")
+            pcm = wav.readframes(frames)
+            if len(pcm) != frames * 2:
+                raise ValueError("音檔不完整")
+        audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+        segments, _ = model.transcribe(audio, language="zh", beam_size=1,
+                                       condition_on_previous_text=False,
+                                       hallucination_silence_threshold=2.0)
+        return normalize_quick_text("".join(segment.text for segment in segments), converter.convert)
+
+    return recognize
+
+
+def configure(path):
+    host = input("測試總機網址：").strip()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        token = getpass.getpass("工作機專用存取碼：")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token):
+        raise ValueError("工作機存取碼格式不符")
+    WorkerClient(host, token)
+    with path.open("x", encoding="utf-8") as config:
+        json.dump({"host": host, "token": token}, config, indent=2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=Path.home() / "dylan-worker" / "worker.json")
+    parser.add_argument("--configure", action="store_true")
+    parser.add_argument("--check-model", action="store_true")
+    parser.add_argument("--cuda-bin", action="append", default=[])
+    args = parser.parse_args()
+    if args.configure:
+        try:
+            configure(args.config)
+        except (ValueError, OSError, EOFError, getpass.GetPassWarning) as exc:
+            parser.exit(1, f"工作機設定失敗（{type(exc).__name__}）。\n")
+        return
+    dll_handles = []
+    try:
+        if os.name == "nt":
+            wheel_home = Path(sysconfig.get_path("platlib")) / "nvidia"
+            dll_dirs = args.cuda_bin or [str(path) for path in sorted(wheel_home.glob("*/bin"))]
+            os.environ["PATH"] = os.pathsep.join([*dll_dirs, os.environ.get("PATH", "")])
+            for path in dll_dirs:
+                dll_handles.append(os.add_dll_directory(path))
+        settings = {} if args.check_model else json.loads(args.config.read_text(encoding="utf-8"))
+        recognize = load_recognizer(settings.get("model", DEFAULT_MODEL))
+        sample = io.BytesIO()
+        with wave.open(sample, "wb") as output:
+            output.setparams((1, 2, 16000, 0, "NONE", ""))
+            output.writeframes(bytes(16000))
+        recognize(sample.getvalue())
+        if args.check_model:
+            print("Breeze CUDA 推論檢查通過。")
+            return
+        WorkerClient(settings["host"], settings["token"]).run(recognize)
+    except KeyboardInterrupt:
+        return
+    except Exception as exc:
+        parser.exit(1, f"工作機啟動失敗（{type(exc).__name__}）。\n")
+    finally:
+        for handle in dll_handles:
+            handle.close()
+
+
+if __name__ == "__main__":
+    main()

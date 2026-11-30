@@ -1098,3 +1098,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 主機端：`~/dylan-local/push/fcm.json`＝服務帳號 firebase-adminsdk 的金鑰（權限 600）。組織政策預設禁止服務帳戶建金鑰（`iam.disableServiceAccountKeyCreation`、`iam.managed.…`），這次是 Mac 用 gcloud（使用者登入）建的。
 - **金鑰都不在 repo、不貼對話**：`.p8`、`fcm.json` 只在 Mac 的 `~/dylan-local/push/`；`firebase.properties` 只在 Windows。
 - **檢查**：主機 log 有 `push: apns/sandbox ring <room> → ok`、`push: fcm/prod ring … → ok`；回 `gone` 表示 token 失效、主機自動刪掉（App 下次打開會重新登記）。App 開在前面時主機不推（直接從上線回報響）。
+
+## Mac 總機、Windows 工作機階段 1（2026-11-30，Codex Windows）
+
+- `feature/worker-host` 的 `/v1/asr` 可讓專用存取碼驗證的 Windows CUDA 工作機長輪詢領取台語短句。暫存音檔在記憶體，只有持有正確工作機身分和當前租約才能下載或交結果。過期結果會拒絕，逾時可重派兩次，沒在線工作機或遠端失敗時回退總機。有空的本機辨識可在工作機忙時並行處理。
+- 佇列最多八筆，未領取上限六秒，台語短句租約八秒，遠端等待上限 22 秒。留給手機 30 秒請求逾時前的本機回退時間，實際時限待跨機驗收。現行 App 的輸入與回應格式沿用。
+- Windows 安裝腳本建立 Python 3.12 虛擬環境，載入 Breeze-ASR-26 CTranslate2 int8，使用 CUDA 和台灣繁體文字正規化。實測 PyAV 19 對 faster-whisper 1.2 的 WAV 讀取參數不相容，所以工作機直接讀取 App 的 PCM WAV 並送聲音樣本給模型。合成靜音在這台 RTX 3080 通過 CUDA 暖機。隔離 HTTP 涵蓋身分隔離、租約、成功結果、失敗回退及 Mac 與工作機的並行路徑。
+- `load_test.py asr` 以固定 WAV 比較成功句數／分鐘、P95 與失敗率。跨機、Windows 關閉後 Mac 回退、台語逐字稿準確度和真實吞吐增益待驗。安裝步驟與正式部署前的驗收見 WORKER_PLAN。正式主機未部署。

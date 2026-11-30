@@ -5,7 +5,7 @@
 
 - 每筆「處理」等 --seconds 秒，回固定格式的報告（標題寫第幾筆、哪台裝置送的）。
 - server.py / pairing.py / jobs.py 複製到暫存資料夾再載入：config.json、jobs/ 都寫在那裡，不會弄髒 repo。
-- 啟動時印出主存取碼；有給 --password 就設好配對密碼。
+- 測試主存取碼存於隔離資料夾的 config.json。有給 --password 就設好配對密碼。
 """
 import argparse
 import os
@@ -19,15 +19,19 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8765)
+ap.add_argument("--bind", default="0.0.0.0")
 ap.add_argument("--seconds", type=float, default=8)
 ap.add_argument("--password", default="")
 ap.add_argument("--dir", default="", help="用這個資料夾（重開時保留佇列，測重開機接著做）")
+ap.add_argument("--add-worker", help="在隔離資料夾登記測試工作機後結束")
 args = ap.parse_args()
+if args.add_worker and not args.dir:
+    ap.error("--add-worker 需要 --dir 指定隔離資料夾")
 
 work = args.dir or tempfile.mkdtemp(prefix="dylan-fake-")
 os.makedirs(work, exist_ok=True)
 shutil.copy(os.path.join(HERE, "..", "shared", "src", "main", "assets", "report_domains.json"), work)   # 領域專家模式清單
-for f in ("server.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "fetchurl.py", "stun.py", "push.py"):
+for f in ("server.py", "workers.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "fetchurl.py", "stun.py", "push.py"):
     shutil.copy(os.path.join(HERE, f), work)
 cfg = os.path.join(work, "config.json")
 if not os.path.exists(cfg):
@@ -42,6 +46,8 @@ funasr = types.ModuleType("funasr")
 funasr.AutoModel = lambda **_: None
 sys.modules["funasr"] = funasr
 sys.argv = [sys.argv[0]]
+if args.add_worker:
+    sys.argv.extend(["--add-worker", args.add_worker])
 sys.path.insert(0, work)
 import server as S  # noqa: E402
 
@@ -81,9 +87,8 @@ S.quick_asr = lambda path, lang="nan": FAKE_TAIGI[(os.path.getsize(path) // 3200
 if args.password:
     S.PAIR.set_password(args.password)
 print("work dir:", work, flush=True)
-print("main token:", S.CFG["token"], flush=True)
 S.JOBS.start()
 S.start_stun()
-srv = S.ThreadingHTTPServer(("0.0.0.0", args.port), S.Handler)
+srv = S.ThreadingHTTPServer((args.bind, args.port), S.Handler)
 print(f"fake host on :{args.port}, {args.seconds}s per job", flush=True)
 srv.serve_forever()

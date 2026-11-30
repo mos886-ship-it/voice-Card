@@ -1,5 +1,6 @@
 """在隔離的本機假主機測試管理 API。"""
 import json
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import secrets
@@ -11,6 +12,10 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import wave
+
+from worker import WorkerClient
+from workers import token_digest
 
 HERE = Path(__file__).resolve().parent
 LOOPBACK_LAUNCHER = """
@@ -54,10 +59,13 @@ class AdminHTTPTest(unittest.TestCase):
             cls.port = sock.getsockname()[1]
         cls.token = secrets.token_hex(24)
         cls.password = secrets.token_hex(12)
+        cls.worker_tokens = [secrets.token_hex(24), secrets.token_hex(24)]
         work = tempfile.TemporaryDirectory(prefix="dylan-admin-test-")
         cls.addClassCleanup(work.cleanup)
         config = Path(work.name) / "config.json"
-        config.write_text(json.dumps({"token": cls.token, "port": cls.port}))
+        config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_tokens": {
+            f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
+        }}))
         config.chmod(0o600)
         host = subprocess.Popen(
             [sys.executable, "-c", LOOPBACK_LAUNCHER, str(HERE / "fake_host.py"), "--port", str(cls.port),
@@ -121,6 +129,65 @@ class AdminHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(out["text"])
         self.assertEqual(self.request("asr", self.normal["token"], body=b"tiny", method="POST")[0], 400)
+
+    def test_worker_dispatch_lease_and_fallback(self):
+        host = f"http://127.0.0.1:{self.port}"
+        worker, other = [WorkerClient(host, token) for token in self.worker_tokens]
+        caps = {"caps": {"quick": True}}
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            WorkerClient(host, self.token).request("hello", caps)
+        self.assertEqual(denied.exception.code, 401)
+        self.assertEqual(self.request("asr", self.worker_tokens[0])[0], 401)
+        worker.request("hello", caps)
+        audio = b"RIFF" + bytes(32040)
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(self.request, "asr", self.normal["token"], audio, "POST")
+            task = worker.request("next", caps)
+            code, parallel = self.request("asr", self.normal["token"], audio, "POST")
+            self.assertEqual(code, 200)
+            self.assertEqual(parallel["text"], "今天的天氣很好")
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                other.request(f"input/{task['id']}", lease=task["lease"], audio=True)
+            self.assertEqual(denied.exception.code, 404)
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                worker.request(f"input/{task['id']}", audio=True)
+            self.assertEqual(denied.exception.code, 404)
+
+            def recognize(data):
+                if data != audio:
+                    raise AssertionError("worker input differs from submitted audio")
+                return "工作機辨識"
+
+            self.assertTrue(worker.run_task(task, recognize))
+            self.assertEqual(pending.result(timeout=2)[1]["text"], "工作機辨識")
+            with self.assertRaises(urllib.error.HTTPError) as denied:
+                worker.request(f"input/{task['id']}", lease=task["lease"], audio=True)
+            self.assertEqual(denied.exception.code, 404)
+
+            pending = pool.submit(self.request, "asr", self.normal["token"], audio, "POST")
+            task = worker.request("next", caps)
+            worker.request(f"result/{task['id']}", {"error": "test-failure"}, lease=task["lease"])
+            code, result = pending.result(timeout=2)
+            self.assertEqual(code, 200)
+            self.assertEqual(result["text"], "今天的天氣很好")
+
+    def test_load_cli_measures_taigi_wav(self):
+        with tempfile.TemporaryDirectory(prefix="dylan-asr-load-test-") as directory:
+            root = Path(directory)
+            audio = root / "sample.wav"
+            output = root / "report"
+            with wave.open(str(audio), "wb") as wav:
+                wav.setparams((1, 2, 16000, 0, "NONE", ""))
+                wav.writeframes(bytes(32000))
+            subprocess.run([sys.executable, str(HERE / "load_test.py"), "asr", "--audio", str(audio),
+                            "--levels", "1", "--requests", "2", "--interval", "0", "--output", str(output)],
+                           env={**os.environ, "DYLAN_TEST_URL": f"http://127.0.0.1:{self.port}",
+                                "DYLAN_TEST_TOKEN": self.normal["token"]},
+                           capture_output=True, check=True, timeout=10)
+            report = json.loads(next(output.glob("*/results.json")).read_text(encoding="utf-8"))
+            self.assertEqual(report["settings"]["workload"]["audio_seconds"], 1)
+            self.assertEqual(report["stages"][0]["completed"], 2)
+            self.assertEqual(report["stages"][0]["failed"], 0)
 
     def test_stats_are_admin_only_and_contain_only_aggregates(self):
         _, health = self.request("health", self.token)

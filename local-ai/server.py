@@ -82,6 +82,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from workers import Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -150,6 +151,30 @@ def load_config():
 # ---------------- 模型 ----------------
 
 CFG = load_config()
+
+if len(sys.argv) > 1 and sys.argv[1] == "--add-worker":
+    if len(sys.argv) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", sys.argv[2]):
+        sys.exit("用法：python server.py --add-worker <工作機名稱>")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            worker_token = getpass.getpass("輸入工作機專用存取碼（至少 32 個 URL-safe 字元）：")
+    except (getpass.GetPassWarning, EOFError):
+        sys.exit("請從可隱藏輸入的終端機執行")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", worker_token):
+        sys.exit("工作機存取碼格式不符")
+    if secrets.compare_digest(worker_token, CFG.get("token", "")):
+        sys.exit("請使用獨立的工作機存取碼")
+    worker_tokens = CFG.setdefault("worker_tokens", {})
+    digest = token_digest(worker_token)
+    if any(value == digest for name, value in worker_tokens.items() if name != sys.argv[2]):
+        sys.exit("此工作機存取碼已登記給另一台工作機")
+    worker_tokens[sys.argv[2]] = digest
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump(CFG, f, indent=2, ensure_ascii=False)
+    os.chmod(CONFIG, 0o600)
+    print("已登記工作機。重啟測試總機後生效。")
+    sys.exit(0)
 
 if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載入模型）
     from pairing import Pairing
@@ -484,6 +509,7 @@ WHISPER_ASR = ("breeze", "hakka", "hakka-nycu")
 QUICK_LANGS = {"nan": "breeze"}      # 之後要加客語就放 "hak": "hakka"
 QUICK_MAX_BYTES = 30 * 16000 * 2 + 4096   # 30 秒 16 kHz 16-bit 單聲道
 QUICK_LOCK = threading.Lock()        # 一句一句來（不跟長錄音搶 GPU 鎖，長錄音做很久時一句話不用等它）
+QUICK_LOCAL_SLOT = threading.Lock()
 
 
 def quick_ready(lang="nan"):
@@ -501,9 +527,7 @@ def quick_asr(wav, lang="nan"):
     with QUICK_LOCK:
         r = mlx_whisper.transcribe(audio, path_or_hf_repo=ASR_OPTIONS[asr]["repo"], language=WHISPER_LANG.get(lang, "zh"),
                                    condition_on_previous_text=False, hallucination_silence_threshold=2.0, verbose=None)
-    text = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "，", (r.get("text") or "").strip())
-    text = re.sub(r"(.{1,4}?)\1{3,}", r"\1", text)
-    return tw(text)
+    return normalize_quick_text(r.get("text") or "", tw)
 
 
 def transcribe(wav, asr=None, dialect=None, lang=None):
@@ -973,6 +997,8 @@ def start_stun():
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
 FAILS_LOCK = threading.Lock()
+WORKERS = Workers()
+WORKER_FAILS = {}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -987,20 +1013,39 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _quick_asr(self):
-        """即時翻譯的一句話辨識（台語）：不排隊、不分說話者。"""
+        """即時翻譯的一句話辨識（台語），保留本機回退。"""
         if not self._authorized():
             return
         lang = (self.headers.get("X-Lang", "") or "nan").strip().lower()
         if lang not in QUICK_LANGS:
             return self._json(400, {"error": "這個語言不能即時辨識"})
-        n = int(self.headers.get("Content-Length", "0") or 0)
+        try:
+            n = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            n = 0
         if n <= 44 or n > QUICK_MAX_BYTES:
             return self._json(400, {"error": "音檔太短或太長（最多 30 秒）"})
         data = self.rfile.read(n)
+        if len(data) != n:
+            return self._json(400, {"error": "音檔未傳完"})
+        t0 = time.monotonic()
+        if WORKERS.all_online_workers_busy() and quick_ready(lang) and QUICK_LOCAL_SLOT.acquire(False):
+            try:
+                return self._quick_local(data, lang, t0)
+            finally:
+                QUICK_LOCAL_SLOT.release()
+        state, text = WORKERS.recognize(data, lang)
+        if state == "result":
+            return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)})
+        if state == "busy":
+            return self._json(503, {"error": "大D的主機忙，請稍後再說一次"})
+        with QUICK_LOCAL_SLOT:
+            return self._quick_local(data, lang, t0)
+
+    def _quick_local(self, data, lang, t0):
         if not quick_ready(lang):
             return self._json(503, {"error": "大D的主機的台語模型還沒準備好"})
         import tempfile
-        t0 = time.time()
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
             f.write(data)
             path = f.name
@@ -1013,35 +1058,94 @@ class Handler(BaseHTTPRequestHandler):
                 os.remove(path)
             except OSError:
                 pass
-        return self._json(200, {"text": text, "ms": int((time.time() - t0) * 1000)})
+        return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)})
 
-    def _authorized(self):
+    def _worker_route(self, method):
+        if not self._authorized(worker=True):
+            return
+        worker = self.worker_name
+        path = self.path.removeprefix("/v1/worker/")
+        lease = self.headers.get("X-Worker-Lease", "")
+        if method == "GET" and path.startswith("input/"):
+            audio = WORKERS.input(worker, path[6:], lease)
+            if audio is not None:
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Length", str(len(audio)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return self.wfile.write(audio)
+        if method == "POST":
+            self.connection.settimeout(25)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 0 <= length <= 10_000:
+                    raise ValueError
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError
+            except (ValueError, TimeoutError):
+                return self._json(400, {"error": "格式不對"})
+            caps = body.get("caps")
+            if path in ("hello", "next") and (not isinstance(caps, dict) or caps.get("quick") is not True):
+                return self._json(400, {"error": "工作機需支援台語短句"})
+            if path == "hello":
+                WORKERS.hello(worker)
+                return self._json(200, {"ok": True, "poll_wait": 20})
+            if path == "next":
+                task = WORKERS.next(worker)
+                if task is not None:
+                    return self._json(200, task)
+                self.send_response(204)
+                self.end_headers()
+                return
+            if path.startswith("result/"):
+                if not (isinstance(body.get("text"), str) ^ isinstance(body.get("error"), str)):
+                    return self._json(400, {"error": "結果格式不對"})
+                result = {"error": body["error"]} if isinstance(body.get("error"), str) else {"text": body["text"]}
+                if WORKERS.finish(worker, path[7:], lease, result):
+                    log(f"quick_asr worker {worker}: {'fallback' if 'error' in result else 'done'}")
+                    return self._json(200, {"ok": True})
+        return self._json(404, {"error": "找不到工作或租約"})
+
+    def _authorized(self, worker=False):
         ip = self.client_address[0]
         now = time.time()
+        fails = WORKER_FAILS if worker else FAILS
         with FAILS_LOCK:
-            rec = FAILS.get(ip)
+            rec = fails.get(ip)
             if rec and rec[1] > now:
                 blocked = True
             else:
                 blocked = False
                 if rec and rec[1] and rec[1] <= now:
-                    FAILS.pop(ip, None)   # 封鎖時間過了，重新計算
+                    fails.pop(ip, None)   # 封鎖時間過了，重新計算
         if blocked:
             self._json(429, {"error": "存取碼錯太多次，請一小時後再試"})
             return False
         # 主存取碼或配對過的裝置存取碼（固定時間比對：不能從回應快慢猜出存取碼）
-        ok, dev = PAIR.check(self.headers.get("Authorization", ""))
+        if worker:
+            digest = token_digest(self.headers.get("X-Worker-Token", ""))
+            dev = next((name for name, value in CFG.get("worker_tokens", {}).items()
+                        if secrets.compare_digest(digest, value)), None)
+            ok = dev is not None
+        else:
+            ok, dev = PAIR.check(self.headers.get("Authorization", ""))
         if ok:
-            self.device_id = dev
+            if worker:
+                self.worker_name = dev
+            else:
+                self.device_id = dev
             with FAILS_LOCK:
-                FAILS.pop(ip, None)
+                fails.pop(ip, None)
             return True
         with FAILS_LOCK:
-            rec = FAILS.setdefault(ip, [0, 0])
+            rec = fails.setdefault(ip, [0, 0])
             rec[0] += 1
             if rec[0] >= MAX_FAILS:
                 rec[1] = now + BLOCK_SECONDS
-                log(f"blocked {ip} for {BLOCK_SECONDS // 60} min after {rec[0]} wrong codes")
+                if not worker:
+                    log(f"blocked {ip} for {BLOCK_SECONDS // 60} min after {rec[0]} wrong codes")
         self._json(401, {"error": "存取碼不對"})
         return False
 
@@ -1248,10 +1352,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {"error": "用量資料庫不可用"})
 
     def do_GET(self):
+        if self.path.startswith("/v1/worker/"):
+            return self._worker_route("GET")
         if self.path == "/v1/asr":
             if not self._authorized():
                 return
-            return self._json(200, {"langs": sorted(QUICK_LANGS), "ready": quick_ready("nan")})
+            return self._json(200, {"langs": sorted(QUICK_LANGS),
+                                    "ready": quick_ready("nan") or WORKERS.available()})
         if self.path.startswith("/v1/usage"):
             from urllib.parse import parse_qs, urlsplit
             parsed = urlsplit(self.path)
@@ -1448,6 +1555,8 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
+        if self.path.startswith("/v1/worker/"):
+            return self._worker_route("POST")
         if self.path == "/v1/asr":
             return self._quick_asr()
         if self.path == "/v1/usage/assign":
@@ -1633,6 +1742,8 @@ class Handler(BaseHTTPRequestHandler):
         self._json(200, {"ok": True})
 
     def log_message(self, fmt, *args):
+        if getattr(self, "path", "").startswith("/v1/worker/"):
+            return
         log(f"http {self.client_address[0]} " + fmt % args)
 
 

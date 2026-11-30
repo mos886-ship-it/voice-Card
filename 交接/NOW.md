@@ -47,7 +47,7 @@
 ## 下一個大工作：總機＋工作機（交給 Codex／Hermes 接手）
 - 計畫書：`交接/WORKER_PLAN.md`（2026-11-30，使用者選 A：Mac 當總機、Windows 當第一台工作機，工作機主動領工作）。
 - **只在分支 `feature/worker-host` 做，不在 main 上推進**（使用者 11-30）；合併回 main、部署到正式主機都要使用者同意。**Claude Windows 額度快用完，由 Codex（或 Hermes）照計畫書接手**；這項工作 Codex 可以直接改主機程式（不用先寫 NOTICE 等 Claude 回），但每階段完成要在 NOTICE.md 通知。
-- 還沒開始寫程式。先做階段 1（協定＋台語一句辨識給工作機）。
+- 階段 1 已在 Windows `D:\AI_RUN\voiceAI\.worker-host`（`feature/worker-host`）實作。總機可將台語短句派給 Windows，工作機離線或失敗時回退，並有隔離測試與 asr 負載工具。跨機驗收、台語逐字稿比較、Mac 單機與兩機的吞吐比較待完成。Windows 安裝與隔離主機步驟見 WORKER_PLAN。
 
 ## 最近完成
 - iPhone X（iPhone10,6，iOS 16；UDID 使用者已在 Apple Developer 登記）：devicectl 只支援 iOS 17+、這支也沒跟 Mac 配對好 → 改做 development IPA（1.1.331，Debug 封存，描述檔含 iPhone X，到 2027-11-30）傳給使用者，用 Finder 拖進去裝（使用者「ipa」，2026-11-30）。做法寫在 RELEASE.md。

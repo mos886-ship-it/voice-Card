@@ -1,6 +1,17 @@
-# 大D 翻譯與通話負載測試
+# 大D 翻譯、台語辨識與通話負載測試
 
 Python 3.9 以上，Windows 與 Mac 均可執行，不需安裝套件。從專案根目錄執行。
+
+## 台語短句辨識
+
+用同一段 30 秒內的 16 kHz、單聲道、16-bit PCM 台語 WAV，比較隔離測試總機單機與加入 Windows 工作機的結果。兩次使用相同並行級別、間隔、音檔與延遲門檻，輸出到不同目錄。
+
+```bash
+python local-ai/load_test.py asr --audio sample.wav --levels 1,2,4 --requests 20 --interval 0 --label Mac-only --output build/asr-mac
+python local-ai/load_test.py asr --audio sample.wav --levels 1,2,4 --requests 20 --interval 0 --label Mac-and-Windows --output build/asr-mac-windows
+```
+
+比較每級的成功句數／分鐘、完成 P95 和失敗率，並查測試總機的 `quick_asr worker` 紀錄以確認派工。預設 P95 門檻 6 秒、單次逾時 30 秒，`--capacity` 可啟用容量搜尋。報告保存音檔的雜湊與長度，未保存轉錄文字。辨識準確度用另外一組具有人工逐字稿的音檔比對。
 
 ## 自動尋找同時使用上限
 

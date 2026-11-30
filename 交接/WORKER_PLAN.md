@@ -1,6 +1,6 @@
 # 計畫書：大D的主機「總機＋工作機」（Windows 當第一台工作機）
 
-> 狀態：**計畫，還沒開始寫程式**（2026-11-30，Claude Windows 寫；使用者選 A 方案）。
+> 狀態：**階段 1 已實作，跨機驗收待完成**（2026-11-30，使用者選 A 方案）。
 > Claude 的額度快用完，**由 Codex（或 Hermes）照這份接手**。每完成一個階段：commit、更新本檔的「進度」與 `交接/NOW.md`、在 `交接/NOTICE.md` 最上面寫一行通知 Claude。
 > 規則照 AGENTS.md（金鑰不進 repo、推和部署不用問、裝手機要使用者當下同意）。
 >
@@ -63,7 +63,7 @@
 - 新 `workers.py`：工作機名單（在線判斷、能力）、即時佇列（quick_asr、chat）、租約、重試。純 Python，**不碰模型**，好測。
 - `jobs.py`：`run_next` 拆成「領一筆」與「交結果」兩半，讓工作機也能領錄音報告（保留現在的本機 worker 執行緒）。注意：錄音做完刪檔、`purged`、`stats.json` 的速度估計都要照舊。
 - `server.py`：
-  - 新路由 `/v1/worker/*`（驗 `X-Worker-Token`；token 存 `config.json` 的 `worker_tokens`（雜湊），用 `python server.py --add-worker <名字>` 產生、只印一次）。
+  - 新路由 `/v1/worker/*`（驗 `X-Worker-Token`；用 `python server.py --add-worker <名字>` 隱藏輸入並登記，總機只將雜湊存到 `config.json` 的 `worker_tokens`）。
   - `/v1/asr`：先丟即時佇列；有在線工作機就等它的結果（最多 X 秒），沒有就本機做（現在的 `QUICK_LOCK` 路徑）。
   - `/v1/chat/completions`：同上（第一階段先不串流，第二階段再做分段）。
   - `/v1/health` 加 `workers: [{name, online, busy, caps}]`（管理者才看得到細節；macOS 管理 App 可以顯示）。
@@ -109,7 +109,17 @@
 4. 部署 Mac 主機照 AGENTS.md「部署大D的主機」（Mac 的 Claude 或 Codex Mac 做；部署前確認沒有工作在跑）。
 
 ## 進度
-- [ ] 階段 1：協定＋台語一句
+- [ ] 階段 1：協定＋台語一句。實作已在 `feature/worker-host`，以下是隔離環境操作與驗收。
 - [ ] 階段 2：AI 翻譯
 - [ ] 階段 3：錄音報告
 - [ ] 階段 4：管理與上線
+
+### 階段 1 試跑
+
+1. 先在密碼管理器產生至少 32 個 URL-safe 字元的獨立隨機存取碼，於互動終端隱藏輸入。總機保存雜湊，Windows 工作機設定保存在使用者資料夾。
+   - 假主機可執行 `python local-ai/fake_host.py --dir <隔離資料夾> --port <測試埠> --add-worker windows-3080`。登記後，以同一資料夾、同一埠及 `--bind 127.0.0.1` 啟動假主機。
+   - Mac 隔離測試總機在服務停止時，對隔離目錄中的程式執行 `python server.py --add-worker windows-3080`，再啟動隔離服務。重新登記同名工作機會更換其存取碼。
+2. Windows 以 Python 3.12 執行 `local-ai/setup_windows.ps1 -Configure`，輸入隔離總機位置和同一組工作機存取碼。腳本建立虛擬環境，安裝辨識和 NVIDIA 套件，執行 CUDA 推論暖機。已有 DLL 可用 `-CudaBin` 指定資料夾。可用虛擬環境的 Python 執行安裝目錄內的 `worker.py`，或加 `-RegisterAtLogon` 啟用登入後的排程。自訂 DLL 路徑也要傳給手動啟動的工作機。
+3. 用一段 16 kHz 單聲道 16-bit PCM 台語 WAV 發送既有 `/v1/asr`，確認總機記錄 `quick_asr worker windows-3080: done`。測工作機關閉後的逾時重派與 Mac 回退。使用 `local-ai/LOAD_TEST.md` 的 asr 模式比較 Mac 單機與兩台一起運作的每分鐘成功句數，再以具人工逐字稿的台語句組比較準確度。
+
+本階段使用 6 秒未領取上限、8 秒租約、22 秒遠端請求預算及最多 8 筆遠端請求。Android 和 iOS 都在 30 秒後放棄等待，因此先採較短租約，留時間給總機回退。工作機忙時，總機可同時處理另一筆。8 秒租約與佇列上限待跨機測量後調整。長工作 heartbeat、AI 翻譯、錄音報告及管理介面留在後續階段。

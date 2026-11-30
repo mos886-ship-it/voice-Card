@@ -1,0 +1,75 @@
+from concurrent.futures import ThreadPoolExecutor
+import unittest
+
+from workers import Workers
+
+
+class WorkersTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 0
+        self.workers = Workers(clock=lambda: self.now, capacity=1, request_seconds=60)
+        self.workers.hello("first")
+        self.pool = ThreadPoolExecutor()
+        self.addCleanup(self.pool.shutdown)
+        self.addCleanup(self.advance, 100)
+
+    def advance(self, seconds):
+        with self.workers.condition:
+            self.now += seconds
+            self.workers.condition.notify_all()
+
+    def submit(self, count=1):
+        task = self.pool.submit(self.workers.recognize, b"audio", "nan")
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == count, timeout=1))
+        return task
+
+    def test_queue_capacity_and_wait_deadline(self):
+        pending = self.submit()
+        self.assertEqual(self.workers.recognize(b"other", "nan"), ("busy", None))
+        self.advance(6)
+        self.assertEqual(pending.result(timeout=1), ("fallback", None))
+        self.assertEqual(self.workers.tasks, {})
+
+    def test_busy_worker_queue_wait_returns_backpressure(self):
+        self.workers.capacity = 2
+        first = self.submit()
+        lease = self.workers.next("first", wait=0)
+        queued = self.submit(count=2)
+        self.advance(6)
+        self.assertEqual(queued.result(timeout=1), ("busy", None))
+        self.workers.finish("first", lease["id"], lease["lease"], {"text": "done"})
+        self.assertEqual(first.result(timeout=1), ("result", "done"))
+
+    def test_expired_lease_reassigned_and_rejected(self):
+        pending = self.submit()
+        first = self.workers.next("first", wait=0)
+        self.assertIsNone(self.workers.next("first", wait=0))
+        self.assertTrue(self.workers.all_online_workers_busy())
+        self.advance(8)
+        second = self.workers.next("second", wait=0)
+        self.assertEqual(first["id"], second["id"])
+        self.assertNotEqual(first["lease"], second["lease"])
+        self.assertIsNone(self.workers.input("first", first["id"], first["lease"]))
+        self.assertFalse(self.workers.finish("first", first["id"], first["lease"], {"text": "stale"}))
+        self.assertEqual(self.workers.input("second", second["id"], second["lease"]), b"audio")
+        self.assertTrue(self.workers.finish("second", second["id"], second["lease"], {"text": "new"}))
+        self.assertEqual(pending.result(timeout=1), ("result", "new"))
+
+    def test_max_two_retries_then_fallback(self):
+        pending = self.submit()
+        for _ in range(3):
+            leased = self.workers.next("first", wait=0)
+            self.assertIsNotNone(leased)
+            self.advance(8)
+        self.assertIsNone(self.workers.next("first", wait=0))
+        self.assertEqual(pending.result(timeout=1), ("fallback", None))
+
+    def test_offline_worker_falls_back_immediately(self):
+        self.advance(25)
+        self.assertFalse(self.workers.available())
+        self.assertEqual(self.workers.recognize(b"audio", "nan"), ("fallback", None))
+
+
+if __name__ == "__main__":
+    unittest.main()
