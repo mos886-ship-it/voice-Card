@@ -19,11 +19,20 @@
 ## 2. Android（Windows 電腦）
 - 位置：`D:\AI_RUN\voiceAI-claude`（main 的 worktree）。Codex 用 `D:\AI_RUN\voiceAI`（分支 `codex/claude-integration`），不要混用。
 - 建置：`gradlew :app:assembleDebug :wear:assembleDebug`；測試 `gradlew :app:testDebugUnitTest`、`gradlew :talkcore:jvmTest`。
-- 安裝：`adb install -r app/build/outputs/apk/debug/app-debug.apk`（Fold5）；手錶用 `wear` 的 APK，先 `adb connect`。
+- 安裝（Fold5，無線偵錯；IP 和連接埠每次會變）：
+  ```
+  adb mdns services | grep RFCW71          # 找 Fold5 的 _adb-tls-connect 位址（IP:埠）
+  adb connect <IP:埠>
+  adb -s <IP:埠> install -r app/build/outputs/apk/debug/app-debug.apk
+  adb -s <IP:埠> shell dumpsys package com.example.wristai | grep versionName   # 確認版本
+  ```
+  - 一定要 `-s`：模擬器常常同時開著。找不到 Fold5 → 請使用者打開「開發人員選項 → 無線偵錯」。
+  - 確認推播有登記：打開 App 後 `adb -s <IP:埠> logcat -d -s TalkPush` 要看到 `register on host: 200`。
+  - 手錶用 `wear/build/outputs/apk/debug/wear-debug.apk`，同樣先 `adb connect`。
   - 手錶只能 Wi‑Fi 無線偵錯：配對埠看 `adb mdns services` 的 `_adb-tls-pairing`；Wi‑Fi 擋裝置互連時改用 Fold5 熱點（細節：HANDOFF「手錶連電腦」）。
   - Fold5 雙螢幕：截圖 `adb exec-out screencap -d <display id>`。
-- 簽章：目前是 **debug 簽章**（Android Studio 自動產生的 debug keystore），沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。要上 Google Play 時再建 upload key，**keystore 與密碼只放 Windows 本機**。
-- 推播（FCM）設定：repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId=dylan-talk`、`fcm.senderId`。沒有這個檔 → App 照常，但關掉時收不到來電。
+- 簽章：目前是 **debug 簽章**，沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。debug keystore 在 Windows 的 `%USERPROFILE%\.android\debug.keystore`：**這個檔不能弄丟、別台電腦建的 APK 簽章不同**，蓋不過 Fold5 上現有的 App（要先解除安裝＝手機上的資料會不見）。所以 Android 一律在這台 Windows 建。要上 Google Play 時再建 upload key，**keystore 與密碼只放 Windows 本機**。
+- 推播（FCM）設定：repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId=dylan-talk`、`fcm.senderId`（從哪裡抄見 HANDOFF「來電推播：設定完成」）。沒有這個檔 → App 照常，但關掉時收不到來電。
 
 ## 3. iOS（Mac mini）
 - 位置：`~/dylan-app`（main）。Codex 用 `~/dylan-app-codex`（`codex/mac`）。
@@ -56,7 +65,7 @@
 
 | 用途 | 帳號／登入方式 | 誰操作 | 金鑰／設定放哪 |
 |---|---|---|---|
-| GitHub（`mos886-ship-it/voice-Card`） | HTTPS，認證存在各電腦的認證管理（Mac：macOS 鑰匙圈 `osxkeychain`）；Mac 沒裝 `gh` | 使用者第一次登入 | 只在各電腦的鑰匙圈 |
+| GitHub（`mos886-ship-it/voice-Card`） | HTTPS。Windows：GitHub CLI 登入（`gh auth login`，帳號 mos886-ship-it），git 用 `gh auth git-credential` 當認證（設在 `~/.gitconfig`）；Mac：macOS 鑰匙圈 `osxkeychain`，沒裝 `gh` | 使用者第一次登入 | 只在各電腦的鑰匙圈（Windows 認證管理員／macOS 鑰匙圈） |
 | Apple Developer／Xcode 簽章 | 使用者的 Apple ID，登在 Xcode → Settings → Accounts（付費團隊 `PBG6YY45S2`） | **使用者**（Apple ID、密碼、雙重認證、條款都由使用者做） | 簽章憑證在 Mac 鑰匙圈；描述檔 `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` |
 | iPhone／iPad 裝 App | 裝置已和這台 Mac 配對（開發者模式開著） | 使用者（第一次信任這台 Mac） | — |
 | APNs（iOS 來電推播） | Apple Developer → Keys，Key ID `U989NDBS28` | 使用者建金鑰；Mac Claude 放設定 | `~/dylan-local/push/AuthKey_U989NDBS28.p8`＋`apns.json`（權限 600） |
@@ -65,7 +74,8 @@
 | 大D的主機（App 連線） | 配對：掃主機的 QR 碼或輸入配對密碼（`HOST_CONNECT.md`） | 使用者在手機上配對 | 主機：`~/dylan-local/config.json`（主存取碼、配對密碼雜湊，600）；手機：iOS 鑰匙圈／Android 加密儲存 |
 | 主機管理（macOS 管理 App） | 在主機那台 Mac 上自動讀 `config.json` 的存取碼 | — | 不另外存 |
 | Gemini、Notion 金鑰 | 使用者在 App 設定裡貼上 | 使用者 | 只在手機的鑰匙圈／加密儲存 |
-| Android 手機／手錶偵錯 | Fold5：USB 或無線偵錯；手錶：Wi‑Fi 無線偵錯配對碼 | 使用者在裝置上允許 | — |
+| Android 手機／手錶偵錯 | Fold5：無線偵錯（這台 Windows 已配對過，重開無線偵錯後用 `adb mdns services` 找）；手錶：Wi‑Fi 無線偵錯配對碼 | 使用者在裝置上允許 | 配對記錄在 Windows `%USERPROFILE%\.android\` |
+| Android 簽章（debug） | 不用登入 | — | Windows `%USERPROFILE%\.android\debug.keystore`（見第 2 節，不能弄丟） |
 
 - **不能做**：替使用者登入 Apple ID、接受條款、按權限視窗、輸入密碼；把上表任何金鑰印出、寫進 repo、貼進對話。
 - 固定 IP、主存取碼只在主機本機和使用者手上（`HOST_CONNECT.md`）。
