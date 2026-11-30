@@ -116,6 +116,36 @@ class WorkersTest(unittest.TestCase):
             self.assertTrue(self.workers.finish(owner, task["id"], task["lease"], {"text": "done"}))
         self.assertEqual([task.result(timeout=1) for task in pending], [("result", "done")] * 3)
 
+    def test_report_reserves_a_slot_and_queued_asr_gets_priority(self):
+        self.assertTrue(self.workers.reserve_background("first"))
+        pending = self.submit()
+        self.assertIsNone(self.workers.next("first", wait=0))
+        self.workers.release_background("first")
+        self.assertFalse(self.workers.reserve_background("first"))
+        claimed = self.workers.next("first", wait=0)
+        self.assertIsNotNone(claimed)
+        self.assertTrue(self.workers.finish("first", claimed["id"], claimed["lease"], {"text": "done"}))
+        self.assertEqual(pending.result(timeout=1), ("result", "done"))
+
+    def test_chat_lost_lease_reissues_before_output_to_other_worker(self):
+        caps = ("chat",)
+        self.workers.hello("first", caps)
+        pending = self.pool.submit(lambda: list(self.workers.chat({"messages": []}, strict=True)))
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: self.workers.tasks, timeout=1))
+        first = self.workers.next("first", wait=0, caps=caps)
+        self.advance(5)
+        self.workers.hello("second", caps)
+        second = self.workers.next("second", wait=0, caps=caps)
+        self.assertEqual(first["id"], second["id"])
+        self.assertNotEqual(first["lease"], second["lease"])
+        event = {"event": "delta", "seq": 0, "text": "ready", "model": "model"}
+        self.assertEqual(self.workers.chat_event("first", first["id"], first["lease"], event), 404)
+        self.assertEqual(self.workers.chat_event("second", second["id"], second["lease"], event), 200)
+        done = {"event": "done", "seq": 1}
+        self.assertEqual(self.workers.chat_event("second", second["id"], second["lease"], done), 200)
+        self.assertEqual(pending.result(timeout=1), [event, done])
+
     def test_offline_worker_falls_back_immediately(self):
         self.advance(25)
         self.assertFalse(self.workers.available())

@@ -1122,8 +1122,12 @@ def start_jobs():
                 candidates = WORKERS.online_names("report")
                 try:
                     with JOBS.cond:
-                        routing = {job["id"]: candidates for job in JOBS.jobs.values() if job.get("lease")}
-                    JOBS.recover_expired(routing, REPORT_LEASE, reserve=False)
+                        owners = {job["id"]: job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
+                    recovered = JOBS.recover_expired({jid: candidates for jid in owners}, REPORT_LEASE,
+                                                     reserve=False)
+                    for jid, _, _ in recovered:
+                        if jid in owners:
+                            WORKERS.release_background(owners[jid])
                 except OSError:
                     log("jobs: could not save remote recovery")
         threading.Thread(target=recover, daemon=True).start()
@@ -1265,6 +1269,7 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("error") is True:
                     others = set(WORKERS.online_names("report")) - {worker}
                     if JOBS.release_remote(jid, worker, lease, local_only=not others):
+                        WORKERS.release_background(worker)
                         return self._json(200, {"ok": True})
                 elif (isinstance(body.get("text"), str) and body["text"].strip()
                       and isinstance(body.get("model"), str)
@@ -1275,6 +1280,7 @@ class Handler(BaseHTTPRequestHandler):
                             transcript = handle.read().decode("utf-8", errors="replace").strip()
                         result = normalize_report(body["text"]) + f"\n\n{TRANSCRIPT_MARKER}\n{transcript}"
                         if JOBS.finish_remote(jid, worker, lease, text=result, model="local-text|" + body["model"]):
+                            WORKERS.release_background(worker)
                             return self._json(200, {"ok": True})
             if path.startswith("result/"):
                 if "event" in body:
@@ -1305,8 +1311,15 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(404, {"error": "找不到工作或租約"})
 
     def _report_offer(self, worker):
-        claimed = JOBS.claim_remote(worker, REPORT_LEASE, eligible=report_eligible)
+        if not WORKERS.reserve_background(worker):
+            return None
+        try:
+            claimed = JOBS.claim_remote(worker, REPORT_LEASE, eligible=report_eligible)
+        except Exception:
+            WORKERS.release_background(worker)
+            raise
         if claimed is None:
+            WORKERS.release_background(worker)
             return None
         jid, lease = claimed
         job = JOBS.get(jid, "", admin=True)
@@ -1317,6 +1330,7 @@ class Handler(BaseHTTPRequestHandler):
             transcript = handle.read().decode("utf-8", errors="replace").strip()
         if not transcript:
             JOBS.release_remote(jid, worker, lease, local_only=True)
+            WORKERS.release_background(worker)
             return None
         system, user, budget = short_report_prompt(transcript, imported_report_header(job.get("recorded_at", "")),
                                                    job["kind"], job.get("report_lang"), job.get("domain"),
@@ -2051,8 +2065,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
             return
-        if not JOBS.cancel(self._job_id(), self._dev(), PAIR.is_admin(self._dev())):
+        jid, admin = self._job_id(), PAIR.is_admin(self._dev())
+        with JOBS.cond:
+            job = JOBS.get(jid, self._dev(), admin)
+            worker = ((job or {}).get("lease") or {}).get("worker")
+            cancelled = JOBS.cancel(jid, self._dev(), admin)
+        if not cancelled:
             return self._json(404, {"error": "找不到這筆工作"})
+        if worker:
+            WORKERS.release_background(worker)
         self._json(200, {"ok": True})
 
     def log_message(self, fmt, *args):

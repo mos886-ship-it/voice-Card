@@ -73,6 +73,7 @@ class Task:
     kind: str = "quick_asr"
     events: list = field(default_factory=list)
     first_deadline: float = 0
+    first_attempt_deadline: float = 0
     tried_workers: set = field(default_factory=set)
 
 
@@ -89,6 +90,7 @@ class Workers:
         self.seen = {}
         self.caps = {}
         self.slots = {}
+        self.background = set()
         self.tasks = {}
 
     def hello(self, worker, caps=("quick_asr",), slots=1):
@@ -123,7 +125,24 @@ class Workers:
                     for worker, caps in sorted(self.caps.items())]
 
     def _active(self, worker):
-        return sum(task.owner == worker and task.outcome is None for task in self.tasks.values())
+        return (worker in self.background) + sum(task.owner == worker and task.outcome is None
+                                                 for task in self.tasks.values())
+
+    def reserve_background(self, worker):
+        with self.condition:
+            self._expire(self.clock())
+            if worker in self.background or self._active(worker) >= self.slots.get(worker, 1):
+                return False
+            if any(not task.owner and task.outcome is None and task.kind in self.caps.get(worker, ())
+                   and worker not in task.tried_workers for task in self.tasks.values()):
+                return False
+            self.background.add(worker)
+            return True
+
+    def release_background(self, worker):
+        with self.condition:
+            self.background.discard(worker)
+            self.condition.notify_all()
 
     def _alternative(self, task, now):
         excluded = task.tried_workers | {task.owner}
@@ -159,6 +178,9 @@ class Workers:
                 continue
             if now >= task.deadline:
                 task.outcome = ("fallback", None)
+                changed = True
+            elif (task.kind != "quick_asr" and task.owner and not task.events
+                  and now >= task.first_attempt_deadline and self._retry_chat(task, now)):
                 changed = True
             elif task.kind != "quick_asr" and ((not task.events and now >= task.first_deadline)
                                                 or (task.owner and now >= task.expires)):
@@ -223,8 +245,7 @@ class Workers:
                         task.tried_workers.add(worker)
                         task.lease = secrets.token_hex(16)
                         lease_time = self.lease_seconds if task.kind == "quick_asr" else 20
-                        if task.kind != "quick_asr" and self._alternative(task, now):
-                            lease_time = 4
+                        task.first_attempt_deadline = min(now + 4, task.first_deadline)
                         task.expires = min(now + lease_time, task.deadline)
                         task.attempts += 1
                         self.condition.notify_all()
@@ -300,6 +321,8 @@ class Workers:
                         until = min(task.deadline, task.expires if task.owner else task.queued_until)
                         if not task.events:
                             until = min(until, task.first_deadline)
+                            if task.owner and now < task.first_attempt_deadline:
+                                until = min(until, task.first_attempt_deadline)
                         self.condition.wait(until - now)
                     event = task.events[index]
                     index += 1
