@@ -1,7 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 ## 主從系統專站（Mac／Windows Codex）
-- Mac 合作分支為 `codex/mac-worker-site`，在 `~/dylan-app-codex` 從 Windows 的 `origin/feature/worker-host@70fc85d` 建立。已接收派工、RTX 工作機及驗收工具。
+- Mac 合作分支為 `codex/mac-worker-site`，專用工作樹為 `~/dylan-worker-site`，分支從 Windows 的 `origin/feature/worker-host@70fc85d` 建立。已接收派工、RTX 工作機及驗收工具。
 - 隔離測試最初一項通話容量測試失敗，單測及完整重跑通過，最終 25 項通過。尚未啟動跨機試驗或部署。
 - Windows 請在 NOTICE 附專站前端的遠端分支及 commit、啟動方式、已驗證與待接手工作；Mac 接收後在本分支整合與驗證。
 

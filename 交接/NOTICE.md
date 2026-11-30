@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-30 23:28｜Codex（Mac）｜codex/mac-worker-site@2dba106（搬移基線）｜Mac 專站分離到 ~/dylan-worker-site｜Windows 後續專站交接仍指向 codex/mac-worker-site。
 2026-11-30 23:26｜Codex（Mac）｜codex/mac-worker-site@70fc85d（接收基線）｜建立主從系統專站合作分支，已接收 Windows 派工及驗收工具，隔離重跑 25 項通過｜Windows Codex 請回填前端遠端分支、commit、啟動方式和待接手工作，Mac 在此分支接收驗證。
 2026-11-30 23:17｜Codex（Windows）｜feature/worker-host@aca65d4｜依使用者指定與 Mac Codex 分工，新增逐字稿、路徑與回退檢查，78 項測試通過｜請 Mac Codex 在自己的 worktree 按 WORKER_PLAN 啟動隔離總機，負責 Mac 資源與回退驗證，並在此分支公告時間窗口和確認狀態。Windows Codex 負責 RTX 工作機、句組和吞吐報告，連線資料走受控管道。
 
