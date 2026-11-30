@@ -563,6 +563,10 @@ def tw(text):
 def chat(system, user, max_tokens=2500):
     messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
     out, _, _, _ = metered_generate(messages, max_tokens, 0.2, False)
+    return normalize_report(out)
+
+
+def normalize_report(out):
     out = re.sub(r"<think>.*?</think>", "", out, flags=re.S).strip()
     # 有的模型寫成「TITLE : …」「**TITLE:** …」，統一成 App 認得的「TITLE: …」
     out = re.sub(r"(?m)^[*#\s]*(TITLE|SUMMARY|NUTRITION)[*\s]*[:：][*\s]*", r"\1: ", out)
@@ -833,16 +837,29 @@ def localize(prompt, lang):
             f"飲食的 NUTRITION 與 ITEM 行維持原本的欄位格式（欄位名稱與餐別用中文），只有標題、摘要與報告文字用 {name}。")
 
 
+def short_report_prompt(transcript, header, kind, rlang, domain, country, goal, vocab):
+    if kind == "food":
+        return localize(food_system(country, goal), rlang), f"{header}\n\n逐字稿：\n{transcript}", 1500
+    system = localize(with_vocab(with_domain(REPORT_SYSTEM, domain), vocab), rlang)
+    return system, f"{header}\n\n<transcript>\n{transcript}\n</transcript>", 2500
+
+
+def imported_report_header(recorded_at):
+    return f"這是一份匯入的文字記錄（會議紀錄、逐字稿或筆記，不是錄音），時間：{recorded_at}。"
+
+
 def process(audio_path, kind, recorded_at, duration, text_input=False, asr=None, dialect=None, rlang="zh", lang=None, domain="auto",
-            country=None, goal=None, vocab=None):
+            country=None, goal=None, vocab=None, *, generate=None, speech=None):
+    generate = generate or chat
+    speech = speech or transcribe
     t0 = time.time()
     if text_input:
         with open(audio_path, encoding="utf-8", errors="replace") as f:
             transcript = f.read().strip()
-        header = f"這是一份匯入的文字記錄（會議紀錄、逐字稿或筆記，不是錄音），時間：{recorded_at}。"
+        header = imported_report_header(recorded_at)
     else:
         wav = to_wav(audio_path)
-        transcript = transcribe(wav, asr, dialect, lang)
+        transcript = speech(wav, asr, dialect, lang)
         if report_lang(rlang) != "zh":   # 逐字稿的說話者代號跟報告語言一樣（Speaker A / 화자 A）
             transcript = re.sub(r"說話者([A-Z?0-9]+)", lambda m: speaker_code(rlang, m.group(1)), transcript)
         header = f"錄音時間：{recorded_at}，長度約 {duration / 60:.1f} 分鐘。"
@@ -858,18 +875,17 @@ def process(audio_path, kind, recorded_at, duration, text_input=False, asr=None,
     t1 = time.time()
     if not transcript.strip():
         report = "TITLE: 沒有聽到內容\nSUMMARY: 這段錄音沒有辨識到說話內容。\n## 摘要\n這段錄音沒有辨識到說話內容。"
-    elif kind == "food":
-        report = chat(localize(food_system(country, goal), rlang), f"{header}\n\n逐字稿：\n{transcript}", max_tokens=1500)
-    elif len(transcript) <= chunk_chars():
-        report = chat(localize(with_vocab(with_domain(REPORT_SYSTEM, domain), vocab), rlang), f"{header}\n\n<transcript>\n{transcript}\n</transcript>")
+    elif kind == "food" or len(transcript) <= chunk_chars():
+        system, user, budget = short_report_prompt(transcript, header, kind, rlang, domain, country, goal, vocab)
+        report = generate(system, user, max_tokens=budget)
     else:
         # 長錄音：分段做筆記再合併（照 Android LongMeeting 的做法）
         parts = chunks(transcript, chunk_chars())
         notes = []
         for i, p in enumerate(parts):
             log(f"  notes {i + 1}/{len(parts)}")
-            notes.append(f"【第 {i + 1} 部分】\n" + chat(localize(NOTES_SYSTEM, rlang), p, max_tokens=1200))
-        report = chat(localize(with_vocab(with_domain(REPORT_SYSTEM, domain), vocab), rlang), f"{header}\n以下是長錄音各部分整理好的筆記（不是逐字稿），請整合成一份報告：\n\n" + "\n\n".join(notes))
+            notes.append(f"【第 {i + 1} 部分】\n" + generate(localize(NOTES_SYSTEM, rlang), p, max_tokens=1200))
+        report = generate(localize(with_vocab(with_domain(REPORT_SYSTEM, domain), vocab), rlang), f"{header}\n以下是長錄音各部分整理好的筆記（不是逐字稿），請整合成一份報告：\n\n" + "\n\n".join(notes))
     t2 = time.time()
     log(f"  asr {t1 - t0:.1f}s, llm {t2 - t1:.1f}s, transcript {len(transcript)} chars")
     return f"{report}\n\n{TRANSCRIPT_MARKER}\n{transcript}"
@@ -890,13 +906,24 @@ def status(dev=None):
         n = BUSY["n"]
     q = JOBS.preview(dev or "main")
     current = CUR.copy()
-    return {"ok": True, "asr": ASR_OPTIONS.get(CUR["asr"], {}).get("label", CUR["asr"]),
+    admin = PAIR.is_admin(dev)
+    result = {"ok": True, "asr": ASR_OPTIONS.get(CUR["asr"], {}).get("label", CUR["asr"]),
             "llm": LLM_OPTIONS.get(CUR["llm"], {}).get("label", CUR["llm"]),
             "asr_id": CUR["asr"], "llm_id": CUR["llm"], "model": model_tag(),
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
+            "admin": admin, "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
+    if admin:
+        workers = WORKERS.status()
+        with JOBS.cond:
+            reporting = {job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
+        for worker in workers:
+            worker["busy"] |= worker["name"] in reporting
+        result.update(workers=workers, worker_dispatch={"asr": CFG.get("worker_asr") is not False,
+                      "chat": CFG.get("worker_chat") is True,
+                      "reports": CFG.get("worker_reports") is True or CFG.get("worker_audio_reports") is True})
+    return result
 
 
 sys.path.insert(0, HERE)
@@ -929,6 +956,8 @@ def run_job(j, path):
     scope = USAGE_CURRENT.set((j["id"], "nutrition" if j["kind"] == "food" else "report", device, subject))
     busy(1)
     try:
+        if CFG.get("worker_audio_reports") is True and not j.get("text_input"):
+            return run_audio_report(j, path, asr)
         with GPU.slot():
             if not CUR["llm_obj"]:
                 raise RuntimeError(CUR["error"] or "模型還沒載入")
@@ -947,6 +976,55 @@ def run_job(j, path):
     finally:
         USAGE_CURRENT.reset(scope)
         busy(-1)
+
+
+def run_audio_report(job, path, asr):
+    # Keep the original media and speech processing on the Mac. Offload only report generation.
+    def speech(*args):
+        with GPU.slot():
+            return transcribe(*args)
+
+    last_model = None
+
+    def generate(system, user, max_tokens=2500):
+        nonlocal last_model
+        params = {"messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+                  "max_tokens": max_tokens, "temperature": .2, "think": False}
+        events = WORKERS.chat(params, kind="report")
+        parts, model = [], None
+        try:
+            for event in events:
+                if job.get("cancel"):
+                    raise RuntimeError("工作已取消")
+                if event["event"] == "delta":
+                    model = model or event["model"]
+                    parts.append(event["text"])
+                elif event["event"] == "done" and event["finish"] == "stop" and parts:
+                    last_model = model
+                    try:
+                        USAGE.record(USAGE_CURRENT.get(), model,
+                                     (event["prompt_tokens"], event["completion_tokens"], "reported"), "ok")
+                    except sqlite3.Error:
+                        log("usage: could not record worker report usage")
+                    return normalize_report("".join(parts))
+        finally:
+            events.close()
+        if job.get("cancel"):
+            raise RuntimeError("工作已取消")
+        last_model = None
+        with GPU.slot():
+            if not CUR["llm_obj"]:
+                raise RuntimeError(CUR["error"] or "模型還沒載入")
+            return chat(system, user, max_tokens)
+
+    tag = model_tag(asr)
+    text = process(path, job["kind"], job.get("recorded_at", ""), float(job.get("duration") or 0),
+                   False, asr, job.get("dialect"), job.get("report_lang") or "zh", job.get("lang"),
+                   job.get("domain") or "auto", job.get("country"), job.get("goal"), job.get("vocab"),
+                   generate=generate, speech=speech)
+    if last_model:
+        tag = tag.split("|", 1)[0] + "|" + last_model
+    return {"text": text, "model": tag}
 
 
 JOBS = Jobs(os.path.join(HERE, "jobs"), run_job, log)
@@ -1000,6 +1078,34 @@ FAILS = {}   # ip → [錯幾次, 封到何時]
 FAILS_LOCK = threading.Lock()
 WORKERS = Workers()
 WORKER_FAILS = {}
+REPORT_LEASE = 30
+
+
+def report_eligible(job):
+    return CFG.get("worker_reports") is True and job.get("text_input") and 0 < job.get("size", 0) <= 4000
+
+
+def can_defer_report(job):
+    return (report_eligible(job) and not job.get("local_only")
+            and time.time() - job.get("remote_ready", job["created"]) < 4
+            and any(worker not in job.get("remote_attempts", ()) for worker in WORKERS.online_names("report")))
+
+
+def start_jobs():
+    JOBS.defer_remote = can_defer_report
+    JOBS.start()
+    if CFG.get("worker_reports") is True:
+        def recover():
+            while True:
+                time.sleep(.5)
+                candidates = WORKERS.online_names("report")
+                try:
+                    with JOBS.cond:
+                        routing = {job["id"]: candidates for job in JOBS.jobs.values() if job.get("lease")}
+                    JOBS.recover_expired(routing, REPORT_LEASE, reserve=False)
+                except OSError:
+                    log("jobs: could not save remote recovery")
+        threading.Thread(target=recover, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1032,12 +1138,13 @@ class Handler(BaseHTTPRequestHandler):
         if len(data) != n:
             return self._json(400, {"error": "音檔未傳完"})
         t0 = time.monotonic()
-        if WORKERS.all_online_workers_busy() and quick_ready(lang) and QUICK_LOCAL_SLOT.acquire(False):
+        allow_worker = CFG.get("worker_asr") is not False
+        if allow_worker and WORKERS.all_online_workers_busy() and quick_ready(lang) and QUICK_LOCAL_SLOT.acquire(False):
             try:
                 return self._quick_local(data, lang, t0)
             finally:
                 QUICK_LOCAL_SLOT.release()
-        state, text = WORKERS.recognize(data, lang)
+        state, text = WORKERS.recognize(data, lang) if allow_worker else ("fallback", None)
         if state == "result":
             return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)},
                               asr_route="worker")
@@ -1084,16 +1191,17 @@ class Handler(BaseHTTPRequestHandler):
             self.connection.settimeout(25)
             try:
                 length = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= length <= 10_000:
+                limit = 128_000 if path.startswith("report-result/") else 10_000
+                if not 0 <= length <= limit:
                     raise ValueError
-                body = self._body()
+                body = self._body(limit)
                 if not isinstance(body, dict):
                     raise ValueError
             except (ValueError, TimeoutError):
                 return self._json(400, {"error": "格式不對"})
             caps = body.get("caps")
             if path in ("hello", "next"):
-                kinds = tuple(kind for key, kind in (("quick", "quick_asr"), ("chat", "chat"))
+                kinds = tuple(kind for key, kind in (("quick", "quick_asr"), ("chat", "chat"), ("report", "report"))
                               if isinstance(caps, dict) and caps.get(key) is True)
                 if not kinds:
                     return self._json(400, {"error": "工作機未宣告支援的工作"})
@@ -1101,12 +1209,41 @@ class Handler(BaseHTTPRequestHandler):
                 WORKERS.hello(worker, kinds)
                 return self._json(200, {"ok": True, "poll_wait": 20})
             if path == "next":
-                task = WORKERS.next(worker, caps=kinds)
+                if "report" in kinds and CFG.get("worker_reports") is True:
+                    deadline = time.monotonic() + 20
+                    task = None
+                    while task is None and time.monotonic() < deadline:
+                        task = WORKERS.next(worker, wait=min(.5, max(0, deadline-time.monotonic())), caps=kinds)
+                        if task is None:
+                            task = self._report_offer(worker)
+                else:
+                    task = WORKERS.next(worker, caps=kinds)
                 if task is not None:
                     return self._json(200, task)
                 self.send_response(204)
                 self.end_headers()
                 return
+            if path.startswith("report-heartbeat/"):
+                jid = path.split("/", 1)[1]
+                if JOBS.heartbeat_remote(jid, worker, lease, REPORT_LEASE):
+                    WORKERS.touch(worker)
+                    return self._json(200, {"ok": True})
+            if path.startswith("report-result/"):
+                jid = path.split("/", 1)[1]
+                if body.get("error") is True:
+                    others = set(WORKERS.online_names("report")) - {worker}
+                    if JOBS.release_remote(jid, worker, lease, local_only=not others):
+                        return self._json(200, {"ok": True})
+                elif (isinstance(body.get("text"), str) and body["text"].strip()
+                      and isinstance(body.get("model"), str)
+                      and re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", body["model"])):
+                    handle = JOBS.remote_input(jid, worker, lease)
+                    if handle:
+                        with handle:
+                            transcript = handle.read().decode("utf-8", errors="replace").strip()
+                        result = normalize_report(body["text"]) + f"\n\n{TRANSCRIPT_MARKER}\n{transcript}"
+                        if JOBS.finish_remote(jid, worker, lease, text=result, model="local-text|" + body["model"]):
+                            return self._json(200, {"ok": True})
             if path.startswith("result/"):
                 if "event" in body:
                     kind, seq = body.get("event"), body.get("seq")
@@ -1134,6 +1271,28 @@ class Handler(BaseHTTPRequestHandler):
                     log(f"quick_asr worker {worker}: {'fallback' if 'error' in result else 'done'}")
                     return self._json(200, {"ok": True})
         return self._json(404, {"error": "找不到工作或租約"})
+
+    def _report_offer(self, worker):
+        claimed = JOBS.claim_remote(worker, REPORT_LEASE, eligible=report_eligible)
+        if claimed is None:
+            return None
+        jid, lease = claimed
+        job = JOBS.get(jid, "", admin=True)
+        handle = JOBS.remote_input(jid, worker, lease)
+        if job is None or handle is None:
+            return None
+        with handle:
+            transcript = handle.read().decode("utf-8", errors="replace").strip()
+        if not transcript:
+            JOBS.release_remote(jid, worker, lease, local_only=True)
+            return None
+        system, user, budget = short_report_prompt(transcript, imported_report_header(job.get("recorded_at", "")),
+                                                   job["kind"], job.get("report_lang"), job.get("domain"),
+                                                   job.get("country"), job.get("goal"), job.get("vocab"))
+        return {"id": jid, "type": "report", "lease": lease,
+                "params": {"messages": [{"role": "system", "content": system},
+                                        {"role": "user", "content": user}],
+                           "max_tokens": budget, "temperature": .2, "think": False}}
 
     def _authorized(self, worker=False):
         ip = self.client_address[0]
@@ -1176,9 +1335,9 @@ class Handler(BaseHTTPRequestHandler):
         self._json(401, {"error": "存取碼不對"})
         return False
 
-    def _body(self):
+    def _body(self, limit=10_000):
         n = int(self.headers.get("Content-Length", "0") or 0)
-        if n > 10_000:
+        if n > limit:
             raise ValueError("too big")
         return json.loads(self.rfile.read(n) or b"{}")
 
@@ -1385,7 +1544,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized():
                 return
             return self._json(200, {"langs": sorted(QUICK_LANGS),
-                                    "ready": quick_ready("nan") or WORKERS.available()})
+                                    "ready": quick_ready("nan") or
+                                    (CFG.get("worker_asr") is not False and WORKERS.available())})
         if self.path.startswith("/v1/usage"):
             from urllib.parse import parse_qs, urlsplit
             parsed = urlsplit(self.path)
@@ -1833,7 +1993,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
+    start_jobs()
     start_stun()
     http_port = int(os.environ.get("DYLAN_HTTP_PORT", CFG.get("port", PORT)))
     srv = ThreadingHTTPServer((os.environ.get("DYLAN_HTTP_BIND", "0.0.0.0"), http_port), Handler)

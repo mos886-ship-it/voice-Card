@@ -255,11 +255,14 @@ class Jobs:
             self._save(purged)
             j.update(purged)
 
-    def claim_remote(self, worker, lease_seconds):
+    def claim_remote(self, worker, lease_seconds, eligible=None):
         """Claim the next report; callers choose eligible workers and lease duration."""
         self._check_lease_seconds(lease_seconds)
         with self.cond:
-            job = next((job for job in self._order() if self._can_claim(job, worker)), None)
+            if any((j.get("lease") or {}).get("worker") == worker for j in self.jobs.values()):
+                return None
+            job = next((job for job in self._order() if self._can_claim(job, worker)
+                        and (eligible is None or eligible(job))), None)
             if job is not None:
                 return self._claim_remote(job, worker, lease_seconds)
 
@@ -274,8 +277,9 @@ class Jobs:
         return not job.get("local_only") and len(tried) < MAX_REMOTE_ATTEMPTS and worker not in tried
 
     def _claim_remote(self, job, worker, lease_seconds):
+        now = time.monotonic()
         lease = {"worker": worker, "token": secrets.token_urlsafe(24),
-                 "deadline": time.monotonic() + lease_seconds}
+                 "deadline": now + lease_seconds, "max_deadline": now + max(300, lease_seconds)}
         self._start_job(job, lease=lease, remote_attempts=[*job.get("remote_attempts", ()), worker])
         return job["id"], lease["token"]
 
@@ -303,12 +307,13 @@ class Jobs:
             if job is None:
                 return False
             lease = job["lease"]
-            extended = {**lease, "deadline": max(lease["deadline"], time.monotonic() + lease_seconds)}
+            deadline = min(lease["max_deadline"], max(lease["deadline"], time.monotonic() + lease_seconds))
+            extended = {**lease, "deadline": deadline}
             self._save({**job, "lease": extended})
             job["lease"] = extended
             return True
 
-    def recover_expired(self, eligible_workers, lease_seconds):
+    def recover_expired(self, eligible_workers, lease_seconds, *, reserve=True):
         """Resolve expired leases atomically. Return (job ID, worker, new lease).
 
         A result with worker and lease both None is queued for Mac only.
@@ -327,6 +332,9 @@ class Jobs:
                 worker = next((name for name in eligible_workers.get(jid, ()) if self._can_claim(job, name)), None)
                 if worker is None:
                     self._requeue_remote(job, local_only=True)
+                    recovered.append((jid, None, None))
+                elif not reserve:
+                    self._requeue_remote(job)
                     recovered.append((jid, None, None))
                 else:
                     _, token = self._claim_remote(job, worker, lease_seconds)
@@ -348,14 +356,13 @@ class Jobs:
             self._finish(job, {"state": "done", "text": text, "model": model}, measure_local=False)
             return True
 
-    def release_remote(self, jid, worker, token):
-        """Return a failed or expired attempt to the queue without changing the ID."""
+    def release_remote(self, jid, worker, token, *, local_only=False):
+        """Return an active failed attempt to the queue without changing the ID."""
         with self.cond:
-            job = self.jobs.get(jid)
-            lease = (job or {}).get("lease")
-            if not lease or lease["worker"] != worker or lease["token"] != token:
+            job = self._active_lease(jid, worker, token)
+            if job is None:
                 return False
-            self._requeue_remote(job)
+            self._requeue_remote(job, local_only=local_only)
             return True
 
     def _requeue_remote(self, job, *, local_only=False):
@@ -364,6 +371,7 @@ class Jobs:
             queued["local_only"] = True
         queued.pop("lease")
         queued.pop("started")
+        queued["remote_ready"] = time.time()
         self._save(queued)
         job.clear()
         job.update(queued)
@@ -402,7 +410,7 @@ class Jobs:
             if j["state"] in DONE_STATES and now - j.get("finished", now) > KEEP_SECONDS:
                 self._remove(j)
 
-    def run_next(self, block=True):
+    def run_next(self, block=True, defer_remote=None):
         """處理下一筆（worker 執行緒用；測試可以直接呼叫）。沒有排隊的 → False。"""
         with self.cond:
             self._cleanup()
@@ -411,7 +419,11 @@ class Jobs:
                 if block:
                     self.cond.wait(60)
                 return False
-            j = order[0]
+            j = next((job for job in order if defer_remote is None or not defer_remote(job)), None)
+            if j is None:
+                if block:
+                    self.cond.wait(.5)
+                return False
             self._start_job(j)
         try:
             res = self.run(j, self.input_path(j["id"]))
@@ -425,7 +437,7 @@ class Jobs:
     def _worker(self):
         while True:
             try:
-                self.run_next()
+                self.run_next(defer_remote=getattr(self, "defer_remote", None))
             except Exception as e:  # noqa: BLE001   佇列本身出錯也不能讓執行緒停掉
                 self.log(f"jobs worker error: {e}")
                 time.sleep(5)

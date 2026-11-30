@@ -48,7 +48,8 @@ class JobsTest(unittest.TestCase):
         with patch.object(J.time, "monotonic", return_value=15):
             self.assertIsNone(self.q.remote_input(jid, "first", old))
             self.assertFalse(self.q.finish_remote(jid, "first", old, text="stale", model="remote"))
-            self.assertTrue(self.q.release_remote(jid, "first", old))
+            self.assertFalse(self.q.release_remote(jid, "first", old))
+            self.assertEqual(self.q.recover_expired({jid: ["second"]}, 5, reserve=False), [(jid, None, None)])
             new_id, new = self.q.claim_remote("second", 5)
             self.assertEqual(new_id, jid)
             self.assertFalse(self.q.release_remote(jid, "first", old))

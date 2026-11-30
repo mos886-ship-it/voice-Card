@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import sysconfig
+import threading
 import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
@@ -56,9 +57,14 @@ class WorkerClient:
     def run_task(self, task, recognize, translate=None):
         task_id = task["id"]
         lease = task["lease"]
+        if task["type"] == "report" and translate is not None:
+            if not (re.fullmatch(r"\d{14}-[0-9a-f]{8}", task_id)
+                    and re.fullmatch(r"[A-Za-z0-9_-]{32}", lease)):
+                raise ValueError("報告識別碼或租約格式不符")
+            return self.run_report(task, translate)
         if not (re.fullmatch(r"[0-9a-f]{32}", task_id) and re.fullmatch(r"[0-9a-f]{32}", lease)):
             raise ValueError("工作識別碼或租約格式不符")
-        if task["type"] == "chat" and translate is not None:
+        if task["type"] in ("chat", "report_llm") and translate is not None:
             return self.run_chat(task, translate)
         if task["type"] != "quick_asr" or task["params"]["lang"] != "nan":
             result = {"error": "unsupported_task"}
@@ -109,11 +115,55 @@ class WorkerClient:
                 seq += 1
         return True
 
+    def run_report(self, task, translate):
+        task_id, lease = task["id"], task["lease"]
+        stopped = threading.Event()
+        revoked = threading.Event()
+
+        def heartbeat():
+            while not stopped.wait(5):
+                try:
+                    self.request("report-heartbeat/" + task_id, {}, lease=lease)
+                except HTTPError as exc:
+                    exc.close()
+                    if exc.code == 404:
+                        revoked.set()
+                        return
+                except (URLError, TimeoutError, OSError):
+                    continue
+
+        thread = threading.Thread(target=heartbeat, daemon=True)
+        thread.start()
+        try:
+            parts, model, result = [], None, {"error": True}
+            with closing(translate(task["params"])) as events:
+                for event in events:
+                    if revoked.is_set():
+                        return True
+                    if event["event"] == "delta":
+                        model = model or event["model"]
+                        parts.append(event["text"])
+                    elif event["event"] == "done" and event["finish"] == "stop" and parts:
+                        result = {"text": "".join(parts), "model": model}
+            if revoked.is_set():
+                return True
+            try:
+                self.request("report-result/" + task_id, result, lease=lease)
+            except HTTPError as exc:
+                exc.close()
+                if exc.code != 404:
+                    raise
+            return True
+        finally:
+            stopped.set()
+            thread.join(timeout=6)
+
     def run(self, recognize, translate=None):
         delay = 1
         caps = {"caps": {"quick": True, "asr": ["breeze"]}}
         if translate is not None:
             caps["caps"]["chat"] = True
+            caps["caps"]["report"] = True
         announced = False
         while True:
             try:

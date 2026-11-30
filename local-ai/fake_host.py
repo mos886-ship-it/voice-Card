@@ -79,7 +79,11 @@ def fake_process(path, kind, recorded_at, duration, text_input=False, asr=None, 
             f"## 重點\n- 排隊第 {n} 筆\n\n{S.TRANSCRIPT_MARKER}\n[00:00] 說話者A：這是第 {n} 筆測試錄音。")
 
 
-S.process = fake_process
+if S.CFG.get("worker_audio_reports") is True:
+    S.to_wav = lambda path: path
+    S.transcribe = lambda *_args: "[00:00] 說話者A：測試錄音逐字稿"
+else:
+    S.process = fake_process
 # 即時翻譯的台語：假辨識（依音檔長度回固定的句子），模型當作已經準備好
 S.asr_ready = lambda *_a, **_k: True
 FAKE_TAIGI = ["我們明天去夜市吃東西", "今天的天氣很好", "你吃飽了嗎", "這個多少錢"]
@@ -87,7 +91,7 @@ S.quick_asr = lambda path, lang="nan": FAKE_TAIGI[(os.path.getsize(path) // 3200
 if args.password:
     S.PAIR.set_password(args.password)
 print("work dir:", work, flush=True)
-S.JOBS.start()
+S.start_jobs()
 S.start_stun()
 srv = S.ThreadingHTTPServer((args.bind, args.port), S.Handler)
 print(f"fake host on :{args.port}, {args.seconds}s per job", flush=True)

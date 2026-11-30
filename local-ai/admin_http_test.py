@@ -55,6 +55,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 class AdminHTTPTest(unittest.TestCase):
     meter_jobs = False
     worker_chat = False
+    worker_reports = False
+    worker_audio_reports = False
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -66,7 +68,9 @@ class AdminHTTPTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory(prefix="dylan-admin-test-")
         cls.addClassCleanup(work.cleanup)
         config = Path(work.name) / "config.json"
-        config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_chat": cls.worker_chat, "worker_tokens": {
+        config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_chat": cls.worker_chat,
+                                      "worker_reports": cls.worker_reports, "worker_audio_reports": cls.worker_audio_reports,
+                                      "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
         config.chmod(0o600)
@@ -310,6 +314,79 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             result = request.result(timeout=2)
             self.assertEqual(result["choices"][0]["message"]["content"], "remote text")
             self.assertEqual(result["usage"]["total_tokens"], 7)
+
+    def test_worker_text_report_preserves_job_and_falls_back(self):
+        class ReportHost(AdminHTTPTest):
+            _class_cleanups = []
+            worker_reports = True
+            worker_audio_reports = True
+
+        self.addCleanup(ReportHost.doClassCleanups)
+        ReportHost.setUpClass()
+        host = f"http://127.0.0.1:{ReportHost.port}"
+        worker = WorkerClient(host, ReportHost.worker_tokens[0])
+        other = WorkerClient(host, ReportHost.worker_tokens[1])
+        client = Client(host, ReportHost.token, 10)
+        caps = {"caps": {"report": True}}
+        worker.request("hello", caps)
+
+        def submit():
+            req = urllib.request.Request(host+"/v1/jobs", data="逐字稿內容".encode(),
+                                         headers={"Authorization": "Bearer "+ReportHost.token, "X-Input": "text"})
+            with urllib.request.urlopen(req, timeout=2) as response:
+                self.assertEqual(response.status, 202)
+                return json.load(response)["id"]
+
+        job = submit()
+        task = worker.request("next", caps)
+        self.assertEqual((task["type"], task["id"]), ("report", job))
+        self.assertIn("逐字稿內容", task["params"]["messages"][1]["content"])
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            other.request(f"report-heartbeat/{job}", {}, lease=task["lease"])
+        self.assertEqual(denied.exception.code, 404)
+        denied.exception.close()
+        worker.request(f"report-heartbeat/{job}", {}, lease=task["lease"])
+        info = client.json("GET", "/v1/health")
+        self.assertTrue(info["workers"][0]["busy"])
+        self.assertTrue(info["worker_dispatch"]["reports"])
+        normal = Client(host, ReportHost.normal["token"], 2)
+        self.assertNotIn("workers", normal.json("GET", "/v1/health"))
+
+        def report(_params):
+            yield {"event": "delta", "text": "TITLE: 遠端報告\nSUMMARY: 摘要", "model": "qwen-test"}
+            yield {"event": "done", "finish": "stop"}
+        self.assertTrue(worker.run_task(task, None, report))
+        result = client.json("GET", f"/v1/jobs/{job}?wait=3")
+        self.assertEqual(result["id"], job)
+        self.assertTrue(result["purged"])
+        self.assertIn("逐字稿內容", result["text"])
+        self.assertEqual(result["model"], "local-text|qwen-test")
+
+        job = submit()
+        task = worker.request("next", caps)
+        self.assertEqual(task["id"], job)
+        worker.request(f"report-result/{job}", {"error": True}, lease=task["lease"])
+        result = client.json("GET", f"/v1/jobs/{job}?wait=3")
+        self.assertEqual(result["id"], job)
+        self.assertEqual(result["state"], "done")
+        self.assertNotEqual(result.get("model"), "local-text|qwen-test")
+
+        req = urllib.request.Request(host+"/v1/jobs", data=b"test-audio",
+                                     headers={"Authorization": "Bearer "+ReportHost.token, "X-Duration": "1"})
+        with urllib.request.urlopen(req, timeout=2) as response:
+            audio_job = json.load(response)["id"]
+        task = worker.request("next", caps)
+        self.assertEqual(task["type"], "report_llm")
+        self.assertIn("測試錄音逐字稿", task["params"]["messages"][1]["content"])
+        def generate_audio_report(_params):
+            yield {"event": "delta", "text": "TITLE: 錄音報告\nSUMMARY: 測試", "model": "qwen-test"}
+            yield {"event": "done", "finish": "stop", "prompt_tokens": 4, "completion_tokens": 2}
+        self.assertTrue(worker.run_task(task, None, generate_audio_report))
+        result = client.json("GET", f"/v1/jobs/{audio_job}?wait=3")
+        self.assertEqual(result["id"], audio_job)
+        self.assertTrue(result["purged"])
+        self.assertIn("測試錄音逐字稿", result["text"])
+        self.assertTrue(result["model"].endswith("|qwen-test"))
 
     def test_stats_are_admin_only_and_contain_only_aggregates(self):
         _, health = self.request("health", self.token)

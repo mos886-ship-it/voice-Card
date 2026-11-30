@@ -206,6 +206,12 @@ python local-ai/worker_asr_check.py cases.json cycle acceptance.json --isolated 
 
 隔離版遠端翻譯的排隊、首段、整筆上限分別為 4、8、90 秒，有文字活動時租約延展最多 20 秒。切回總機時，已有翻譯優先於等待的錄音報告，總機近期已在跑的工作可以做完。翻譯排隊上限 8 筆、最多 6 秒。手機斷線在寫入 SSE 失敗時撤銷租約，尚未輸出時由首段時限收斂。Mac 短句仍維持既有獨立辨識路徑；混合負載的記憶體和優先順序須在正式啟用前驗收。
 
+### 階段 3 文字報告與派工狀態隔離試跑
+
+Windows 使用同一個本機模型後端。隔離總機設 `"worker_reports": true`，以既有 `/v1/jobs` 的 `X-Input: text` 送一段最多 4,000 bytes 的測試文字。等原 ID 返回 `done`、`purged=true`，核對原逐字稿和 `local-text|<模型>`。再讓同一工作機回失敗，從同 ID 確認總機接手。管理者可在 `/v1/health` 看 `workers` 及 `worker_dispatch`，一般裝置無這些欄位。隔離設定的 `worker_asr`、`worker_chat`、`worker_reports` 可各自關閉後重啟隔離總機，驗證回到本機。
+
+音訊報告採 `"worker_audio_reports": true`。Mac 保留音檔、辨識與說話者標記，Windows 負責逐字稿的報告生成。長錄音的分段筆記和整合可各自派工，失敗的步驟由 Mac 生成。這樣能沿用現行語音模型與既有輸出格式，也減少跨機搬移音檔。跨機音訊驗收需使用真錄音與原格式，並驗證 Windows 離線後原音檔仍能由 Mac 完成及清理。
+
 ### Mac 單句 Breeze 隔離基準（2026-12-01）
 
 `local-ai/breeze_isolated_check.py` 用暫存目錄和隨機回送埠，執行原有 `/v1/asr` 的本機路徑一次。啟動器跳過 LLM 與 FunASR 載入，Breeze 在第一次請求才載入。只從既有模型快取讀取，執行完即關閉隔離服務。報告包含逐字稿、HTTP 結果、ASR 與端到端毫秒數及程序峰值 RSS。首筆時間包含冷載入。macOS RSS 無法單獨代表整體模型記憶體，應同時記錄整機壓力與 Swap。

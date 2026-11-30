@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Optional
 
+ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
 
 def token_digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -93,9 +94,28 @@ class Workers:
         return any(now - seen < self.online_seconds and kind in self.caps.get(worker, ())
                    for worker, seen in self.seen.items())
 
-    def available(self):
+    def online_names(self, kind):
         with self.condition:
-            return self._online(self.clock())
+            now = self.clock()
+            return tuple(name for name, seen in self.seen.items()
+                         if now - seen < self.online_seconds and kind in self.caps.get(name, ()))
+
+    def touch(self, worker):
+        with self.condition:
+            if worker in self.caps:
+                self.seen[worker] = self.clock()
+
+    def status(self):
+        with self.condition:
+            now = self.clock()
+            self._expire(now)
+            busy = {task.owner for task in self.tasks.values() if task.owner and task.outcome is None}
+            return [{"name": worker, "online": now - self.seen.get(worker, -float("inf")) < self.online_seconds,
+                     "busy": worker in busy, "caps": list(caps)}
+                    for worker, caps in sorted(self.caps.items())]
+
+    def available(self):
+        return bool(self.online_names("quick_asr"))
 
     def all_online_workers_busy(self):
         with self.condition:
@@ -116,8 +136,8 @@ class Workers:
             if now >= task.deadline:
                 task.outcome = ("fallback", None)
                 changed = True
-            elif task.kind == "chat" and ((not task.events and now >= task.first_deadline)
-                                          or (task.owner and now >= task.expires)):
+            elif task.kind != "quick_asr" and ((not task.events and now >= task.first_deadline)
+                                                or (task.owner and now >= task.expires)):
                 task.outcome = ("fallback", None)
                 changed = True
             elif task.owner and now >= task.expires:
@@ -170,17 +190,20 @@ class Workers:
                 self._expire(now)
                 self.seen[worker] = now
                 if not any(t.owner == worker and t.outcome is None for t in self.tasks.values()):
-                    for task_id, task in sorted(self.tasks.items(), key=lambda entry: entry[1].kind != "quick_asr"):
+                    for task_id, task in sorted(self.tasks.items(), key=lambda entry: ORDER[entry[1].kind]):
                         if (task.owner or task.outcome is not None or task.previous_owner == worker
                                 or task.kind not in caps):
                             continue
                         task.owner = worker
                         task.lease = secrets.token_hex(16)
-                        task.expires = min(now + (20 if task.kind == "chat" else self.lease_seconds), task.deadline)
+                        task.expires = min(now + (self.lease_seconds if task.kind == "quick_asr" else 20),
+                                           task.deadline)
                         task.attempts += 1
                         self.condition.notify_all()
                         offer = {"id": task_id, "type": task.kind, "lease": task.lease}
-                        if task.kind == "chat":
+                        if task.kind != "quick_asr":
+                            if task.kind == "report":
+                                offer["type"] = "report_llm"
                             offer["params"] = task.params
                         else:
                             offer.update(params={"lang": task.lang}, input_url=f"/v1/worker/input/{task_id}")
@@ -214,14 +237,15 @@ class Workers:
             self.condition.notify_all()
             return True
 
-    def chat(self, params):
+    def chat(self, params, *, kind="chat"):
         """Yield ordered events. Closing the iterator revokes the job."""
         task_id = secrets.token_hex(16)
         with self.condition:
             now = self.clock()
-            if not self._online(now, "chat") or len(self.tasks) >= self.capacity:
+            if not self._online(now, kind) or len(self.tasks) >= self.capacity:
                 return
-            task = Task(b"", "", now + 4, now + 90, params=params, kind="chat", first_deadline=now + 8)
+            seconds, first = (120, 18) if kind == "report" else (90, 8)
+            task = Task(b"", "", now + 4, now + seconds, params=params, kind=kind, first_deadline=now + first)
             self.tasks[task_id] = task
             self.condition.notify_all()
         index = 0
@@ -251,7 +275,7 @@ class Workers:
         with self.condition:
             self._expire(self.clock())
             task = self.tasks.get(task_id)
-            if not task or task.kind != "chat" or task.owner != worker or task.lease != lease:
+            if not task or task.kind == "quick_asr" or task.owner != worker or task.lease != lease:
                 return 404
             seq = event["seq"]
             if seq < len(task.events):
@@ -261,6 +285,7 @@ class Workers:
             if seq != len(task.events) or seq >= 4096:
                 return 409
             task.events.append(event)
+            self.seen[worker] = self.clock()
             if event["event"] == "delta":
                 task.expires = min(self.clock() + 20, task.deadline)
             else:
