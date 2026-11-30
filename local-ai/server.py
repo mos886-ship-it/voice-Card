@@ -1004,11 +1004,13 @@ WORKER_FAILS = {}
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
-    def _json(self, code, obj):
+    def _json(self, code, obj, *, asr_route=None):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if asr_route and PAIR.is_admin(self._dev()):
+            self.send_header("X-Dylan-ASR-Route", asr_route)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1036,7 +1038,8 @@ class Handler(BaseHTTPRequestHandler):
                 QUICK_LOCAL_SLOT.release()
         state, text = WORKERS.recognize(data, lang)
         if state == "result":
-            return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)})
+            return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)},
+                              asr_route="worker")
         if state == "busy":
             return self._json(503, {"error": "大D的主機忙，請稍後再說一次"})
         with QUICK_LOCAL_SLOT:
@@ -1058,7 +1061,8 @@ class Handler(BaseHTTPRequestHandler):
                 os.remove(path)
             except OSError:
                 pass
-        return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)})
+        return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)},
+                          asr_route="local")
 
     def _worker_route(self, method):
         if not self._authorized(worker=True):
@@ -1750,6 +1754,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
     start_stun()
-    srv = ThreadingHTTPServer(("0.0.0.0", CFG.get("port", PORT)), Handler)
-    log(f"listening on :{CFG.get('port', PORT)}")
+    http_port = int(os.environ.get("DYLAN_HTTP_PORT", CFG.get("port", PORT)))
+    srv = ThreadingHTTPServer((os.environ.get("DYLAN_HTTP_BIND", "0.0.0.0"), http_port), Handler)
+    log(f"listening on :{srv.server_port}")
     srv.serve_forever()

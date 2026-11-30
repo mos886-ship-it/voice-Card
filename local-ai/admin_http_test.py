@@ -16,6 +16,8 @@ import wave
 
 from worker import WorkerClient
 from workers import token_digest
+from worker_asr_check import read_cases, run
+from load_test import Client
 
 HERE = Path(__file__).resolve().parent
 LOOPBACK_LAUNCHER = """
@@ -188,6 +190,38 @@ class AdminHTTPTest(unittest.TestCase):
             self.assertEqual(report["settings"]["workload"]["audio_seconds"], 1)
             self.assertEqual(report["stages"][0]["completed"], 2)
             self.assertEqual(report["stages"][0]["failed"], 0)
+
+    def test_isolated_asr_check_requires_admin_and_expected_route(self):
+        host = f"http://127.0.0.1:{self.port}"
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "cases.json"
+            manifest.write_text(json.dumps([{"id": "sample", "wav": "test.wav", "text": "今天的天氣很好。"}]),
+                                encoding="utf-8")
+            with wave.open(str(manifest.parent / "test.wav"), "wb") as wav:
+                wav.setparams((1, 2, 16000, 0, "NONE", ""))
+                wav.writeframes(bytes(32000))
+            cases = list(read_cases(manifest))
+            admin = Client(host, self.token, 2)
+            normal = Client(host, self.normal["token"], 2)
+            report = run(admin, cases, "local")
+            self.assertEqual(report["route_passed"], 1)
+            self.assertEqual(report["cer"], 0)
+            self.assertEqual(run(normal, cases, "local")["route_passed"], 0)
+
+            worker = WorkerClient(host, self.worker_tokens[0])
+            caps = {"caps": {"quick": True}}
+            worker.request("hello", caps)
+            with ThreadPoolExecutor() as pool:
+                result = pool.submit(run, admin, cases, "worker")
+                task = worker.request("next", caps)
+                worker.run_task(task, lambda _data: "今天的天氣很好")
+                report = result.result(timeout=2)
+                self.assertEqual(report["route_passed"], 1)
+                self.assertEqual(report["cer"], 0)
+                result = pool.submit(run, admin, cases, "local")
+                task = worker.request("next", caps)
+                worker.request(f"result/{task['id']}", {"error": "test-failure"}, lease=task["lease"])
+                self.assertEqual(result.result(timeout=2)["route_passed"], 1)
 
     def test_stats_are_admin_only_and_contain_only_aggregates(self):
         _, health = self.request("health", self.token)

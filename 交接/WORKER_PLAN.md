@@ -125,3 +125,32 @@
 本階段使用 6 秒未領取上限、8 秒租約、22 秒遠端請求預算及最多 8 筆遠端請求。Android 和 iOS 都在 30 秒後放棄等待，因此先採較短租約，留時間給總機回退。工作機忙時，總機可同時處理另一筆。8 秒租約與佇列上限待跨機測量後調整。長工作 heartbeat、AI 翻譯、錄音報告及管理介面留在後續階段。
 
 Windows 同機已完成假總機與 RTX 3080 的語音派工、靜音過濾和停止後回退驗證。Mac 隔離總機的同樣流程、台語逐字稿比較及吞吐對照尚待執行。結果見 HANDOFF。
+
+### Mac Codex 與 Windows Codex 分工
+
+- **Mac Codex** 在自己的 Mac worktree 查閱此分支，先判斷有無足夠資源啟動隔離模型。正式主機近期出現過記憶體 warning 與 Swap，資源不足時先使用假總機驗網路，並把真模型驗收標為待做。開放隔離總機供 Windows 工作機連線後，負責記錄 Mac 記憶體、真模型單機基準與 Windows 停止時的實際回退。
+- **Windows Codex** 維護工作機及驗收工具，負責準備有逐字稿的同一批台語 WAV，在驗收窗口啟停 RTX 工作機並跑兩種路徑的報告。兩邊將時間窗口、使用的分支版本和摘要寫在 NOTICE；測試網址、存取碼、音檔及含逐字稿的完整報告留在本機或使用者指定的受控位置。
+
+在 Mac 的分支根目錄以同一個終端執行以下命令。隔離總機使用新的目錄和測試埠，不會經過 launchd。只有需要跨機時才將 `DYLAN_HTTP_BIND` 的回送值改成測試用的 Mac 區網介面位址。
+
+```bash
+trial_dir="$(mktemp -d)"
+chmod 700 "$trial_dir"
+cp local-ai/{server,workers,pairing,jobs,usage,talk,fetchurl,stun,push,convert_whisper}.py "$trial_dir/"
+cp shared/src/main/assets/report_domains.json "$trial_dir/"
+python="$HOME/dylan-local/venv/bin/python"
+"$python" "$trial_dir/server.py" --add-worker windows-3080
+DYLAN_HTTP_BIND=127.0.0.1 DYLAN_HTTP_PORT=48766 DYLAN_STUN_PORT=0 "$python" "$trial_dir/server.py"
+```
+
+用 `worker_asr_check.py` 比對同一組樣本。句組 `cases.json` 格式如 `[{"id":"sentence-01","wav":"sentence-01.wav","text":"人工核對後的字幕"}]`，音檔放同一資料夾，採 16 kHz 單聲道 16-bit PCM。測試工具從 `DYLAN_TEST_URL` 取隔離總機網址，管理者存取碼可隱藏輸入。
+
+已驗過的公開煙霧測試樣本是 Koika 的閩南語錄音。用 `ffmpeg -i sample.ogg -ac 1 -ar 16000 -c:a pcm_s16le sentence-01.wav` 轉成 App 的 WAV 格式。這筆可用「老師說，學生靜靜聽」核對字幕。正式句組應另包含不同講者、音長和台語夾國語的錄音，並在 Windows 與 Mac 兩條路徑使用同一份逐字稿基準。[原始錄音](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg)
+
+```bash
+python local-ai/worker_asr_check.py cases.json local mac-only.json --isolated
+python local-ai/worker_asr_check.py cases.json worker windows-worker.json --isolated
+python local-ai/worker_asr_check.py cases.json local mac-fallback.json --isolated
+```
+
+依序在 Windows 未啟動、已啟動、直接停止後執行，每次使用同一組樣本。報告的路徑以管理者限定的回應標頭為準，並顯示耗時及去除標點和空白後的字元錯誤率。吞吐量請另用 LOAD_TEST.md 的 asr 模式比較同一 WAV、同樣並行數，並在測試總機日誌確認有 Windows 承接。完成隔離測試後在該終端停止隔離程序。

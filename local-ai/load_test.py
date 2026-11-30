@@ -23,7 +23,7 @@ class TestFailure(Exception):
 
 
 class Client:
-    def __init__(self, url, token, timeout):
+    def __init__(self, url, token, timeout, *, use_proxy=True):
         self.url = url.rstrip("/")
         self.token = token
         self.timeout = timeout
@@ -31,7 +31,10 @@ class Client:
         class NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, *args, **kwargs):
                 return None
-        self.opener = urllib.request.build_opener(NoRedirect)
+        handlers = [NoRedirect]
+        if not use_proxy:
+            handlers.append(urllib.request.ProxyHandler({}))
+        self.opener = urllib.request.build_opener(*handlers)
 
     def open(self, method, path, body=None, token=None, binary=False):
         headers = {}
