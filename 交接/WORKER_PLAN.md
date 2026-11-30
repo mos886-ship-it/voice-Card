@@ -37,6 +37,14 @@
 
 Windows Codex 負責工作機、跨機測試與報告，Mac Codex 負責隔離總機、服務端契約和 Mac 真模型基準。兩邊分享每一階段的結果與阻礙。
 
+### 服務端驗收契約
+
+- **翻譯對手機**：總機等到第一段非空文字才送成功狀態與第一個 SSE role／model 框。此前遠端錯誤或超時可以切回 Mac。首次送出非空文字後固定同一次執行，發生錯誤便關閉該 SSE，不送 `[DONE]` 或另一個 HTTP 回應。成功維持既有 role、字串 delta、finish 和 `[DONE]`，非串流維持既有 JSON。發版前用 Android、iOS 各驗完整、首段前失敗及缺 `[DONE]` 三種回應。
+- **翻譯對工作機**：以工作 ID、租約、從 0 起算的序號以及 `delta`、`done`、`error` 事件傳遞。相同租約與序號的同內容重送只確認一次。拒絕缺序、內容衝突或舊租約；每筆只接收一個終止事件。工作機重連可重送尚未確認的事件，前提是租約仍有效。手機中斷或超時就撤銷租約及丟棄後續結果。設定獨立的排隊、首段、整體時限，把可回退時間保留在手機逾時預算內；隔離測完後再固定正式數值。
+- **GPU 排程**：在取得 GPU 資源之前按短句辨識、翻譯、錄音報告的順序選工作，同一優先層依到達順序。已在運算的報告可以做完；不以強制中斷取得即時性。即時工作超過佇列上限或排隊時限，依現行 API 回忙碌。分別驗證每種工作和三種混合負載，確認長報告期間的即時延遲。
+- **持久報告**：派工關閉或無合格工作機時由 Mac 執行。有遠端失敗或租約逾時時，原子撤銷租約，先確認尚未取消，再用同一 job ID 重派給另一台合格工作機，重派預算用完即交 Mac。Mac 失敗才進最終錯誤。取消、成功與本機回退都由總機提交狀態，舊租約或重複回覆無法改狀態、清檔或追加計量。重啟使舊租約失效，保留既有 `GET`、`wait`、`purged` 語意。
+- **報告復原順序**：先原子保存結果與待清理狀態，再清原音及派生音檔，最後保存實際 `purged` 狀態。服務重啟繼續未完成的清理或重排未提交的有效工作，保留必要輸入；已提交結果不重算，計量按 job ID 去重。驗收在結果寫入、清檔及標記完成三個邊界各模擬一次崩潰。
+
 ## 0. 目標與為什麼
 - **現況**：大D的主機只有一台 Mac mini（M4、16 GB），辨識、寫報告、AI 翻譯、遠距對話中繼都在它上面。Codex 實測：AI 翻譯同時 7 人 P95 9 秒，8 人開始失敗；記憶體 warning、swap 約 9 GB（HANDOFF「負載測試」）。台語一句辨識 `/v1/asr` 一次只做一句（`QUICK_LOCK`），約 1.3 秒一句。
 - **目標**：Mac 當**總機**（一直開著：配對、遠距對話、推播、STUN、工作排隊），**工作機**只做重的運算（台語辨識、錄音報告、AI 翻譯、台語 12B）。Windows 筆電（i7-11800H、64 GB、RTX 3080 Laptop 16 GB）是第一台工作機；之後可以再加（別台電腦、租的雲端顯卡）。
@@ -75,12 +83,12 @@ Windows Codex 負責工作機、跨機測試與報告，Mac Codex 負責隔離�
 | 端點 | 誰叫 | 說明 |
 |---|---|---|
 | `POST /v1/worker/hello` | 工作機 | `{name, caps: {asr: ["breeze","funasr"], llm: ["gguf:…"], quick: true}, gpu, ram_gb, version}` → `{ok, poll_wait}`。總機記住這台在線（最後一次看到的時間）。 |
-| `POST /v1/worker/next` | 工作機（長輪詢，最多等 20 秒） | `{caps}` → 有工作就回 `{id, type: "quick_asr"|"chat"|"job", params, input_url}`；沒有回 204。總機把那筆標成「工作機 X 在做」，**租約 lease**（quick 30 秒、chat 120 秒、job 依長度估）。 |
+| `POST /v1/worker/next` | 工作機（長輪詢，最多等 20 秒） | `{caps}` → 有工作就回 `{id, type, params, input_url, lease}`；沒有回 204。現行 quick 租約 8 秒；chat 與 job 依上方服務端契約另定時限。 |
 | `GET /v1/worker/input/<id>` | 工作機 | 下載音檔（WAV／原始上傳）。 |
-| `POST /v1/worker/result/<id>` | 工作機 | `{text, model}` 或 `{error}`；chat 可以分段 `{delta}`（串流給 App 用，第二階段再做）。 |
+| `POST /v1/worker/result/<id>` | 工作機 | quick 使用 `{text, model}` 或 `{error}`；翻譯的 `delta`、`done`、`error` 依上方事件契約。 |
 | `POST /v1/worker/heartbeat/<id>` | 工作機 | 長工作每 15 秒延長租約。 |
 
-- **租約到期沒交**（工作機當掉、睡著）→ 那筆放回佇列，總機或別台再做。同一筆最多重試 2 次。
+- **短句租約到期**：有其他在線工作機才重派，否則交總機。同一筆最多重派 2 次。
 - **隱私**：工作機做完就刪本機的暫存音檔（跟總機現在一樣）；`/v1/worker/input` 只在租約期間可以下載。總機與工作機之間在家裡區網傳；工作機放外網時要 HTTPS（之後）。
 - **不給工作機**：配對資料、聯絡人、群組訊息、推播金鑰。工作機只看得到「這一筆要處理的音檔／文字」。
 
@@ -92,7 +100,7 @@ Windows Codex 負責工作機、跨機測試與報告，Mac Codex 負責隔離�
 - `server.py`：
   - 新路由 `/v1/worker/*`（驗 `X-Worker-Token`；用 `python server.py --add-worker <名字>` 隱藏輸入並登記，總機只將雜湊存到 `config.json` 的 `worker_tokens`）。
   - `/v1/asr`：先丟即時佇列；有在線工作機就等它的結果（最多 X 秒），沒有就本機做（現在的 `QUICK_LOCK` 路徑）。
-  - `/v1/chat/completions`：同上（第一階段先不串流，第二階段再做分段）。
+  - `/v1/chat/completions`：第二階段接工作機事件，保留既有 SSE 與非串流回應。
   - `/v1/health` 加 `workers: [{name, online, busy, caps}]`（管理者才看得到細節；macOS 管理 App 可以顯示）。
 - 測試：新 `workers_test.py`（假時鐘：領工作、租約到期放回、重試上限、優先順序、背壓、token 錯誤 401、工作機只拿得到自己租的 input）；`admin_http_test.py` 加端點測試。
 
@@ -116,7 +124,7 @@ Windows Codex 負責工作機、跨機測試與報告，Mac Codex 負責隔離�
 | 階段 | 內容 | 驗收 |
 |---|---|---|
 | **1. 協定＋台語一句** | `workers.py`、`/v1/worker/*`、`worker.py`（只做 quick_asr，Breeze faster-whisper CUDA）、`setup_windows.ps1` | `workers_test.py` 全過；fake_host（Windows 跑總機）＋ worker 同機測；正式：Mac 總機＋Windows 工作機，`/v1/asr` 由 Windows 回（log 有 `worker windows-3080`），關掉 Windows 後自動退回 Mac；`load_test.py` 台語一句的每分鐘句數比只有 Mac 時高 |
-| **2. AI 翻譯** | chat 給工作機（先整段回，之後再分段串流） | Codex 的翻譯負載測試：同時人數上限比 7 人高；失敗率 < 1% |
+| **2. AI 翻譯** | chat 給工作機，維持 SSE 與非串流契約 | 既有雙平台可播放完整串流、辨別中斷，翻譯負載同時人數上限高於單機對照，失敗率 < 1% |
 | **3. 錄音報告** | `pipeline.py` 抽出共用流程；jobs 可被工作機領 | 同一段錄音在 Mac、Windows 做出的報告格式一樣（model 標籤寫哪台）；長錄音中途關 Windows → 放回佇列由 Mac 做完 |
 | **4. 管理與上線** | `/v1/health` 的 workers 狀態；macOS 管理 App 顯示工作機；FEATURES「隱私」章節補「錄音可能交給你家的另一台電腦處理」；RELEASE.md 補工作機安裝 | 使用者看得到哪台在做什麼 |
 | 之後 | 總機搬雲端、工作機外網要 HTTPS、中繼改非同步（上千人同時在線時） | — |
