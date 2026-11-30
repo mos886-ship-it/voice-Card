@@ -9,6 +9,18 @@
 - 分工（AGENTS.md）：Windows 的 Claude 寫程式、定發版 commit、建 Android、裝 Fold5／手錶；Mac 的 Claude 建 iOS、部署大D的主機、裝 iPhone／iPad。
 - 只改交接文件的 commit 也會讓號碼 +1，所以號碼不同不一定代表功能不同。
 
+## 0.5 切回「目前使用的版本」（隨時可以）
+- **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
+- **目前使用的版本：`v1.1.327`**（655bb4c，2026-11-30）：iOS 1.1.327（iPad、13 Pro Max、Angelina）、Fold5 Android 1.1.325（程式跟 327 一樣，只差文件）、大D的主機 bak26（來電推播）。
+- **切回步驟**（只在新版出問題時；裝手機仍要使用者當下同意）：
+  1. 程式：另開資料夾，不影響手上的工作——`git worktree add ../voiceAI-v1.1.327 v1.1.327`（Mac：`git worktree add ~/dylan-app-v1.1.327 v1.1.327`）。
+  2. Android（Windows）：在那個資料夾建 `gradlew :app:assembleDebug`（`firebase.properties` 從 `D:\AI_RUNoiceAI-claude` 複製過去；同一台 Windows 建，簽章才一樣、不用解除安裝），照第 2 節裝。
+     注意：舊版號碼較小，`adb install -r` 會說版本降級 → 加 `-d`（`adb install -r -d …`，保留資料）。
+  3. iOS（Mac）：在那個資料夾照第 3 節建、裝（舊版號碼較小也能裝，資料保留）。
+  4. 主機：照 AGENTS.md 部署步驟，但用那個資料夾的 `local-ai/setup.sh`；或直接還原備份 `cp ~/dylan-local/server.py.bakN ~/dylan-local/server.py`（talk.py 等同理）再重啟。`push/`、`config.json`、`talk_contacts.json` 不會被動到。
+  5. 回到新版：刪掉那個資料夾（`git worktree remove …`），照平常發版。
+- 資料（錄音、聊天記錄、好友）在手機和主機上，切版本不會刪；但新版改過資料格式時舊版可能讀不懂新資料 → 新功能要改格式，要在 HANDOFF 寫清楚「能不能退回」。
+
 ## 1. 發版流程
 1. **Windows Claude**：功能推上 `main`、測試過 → 在 `NOW.md` 寫「發版 commit：`<hash>`（1.1.N）」。
 2. **主機有改**（`local-ai/`）→ **Mac Claude** 先部署大D的主機（第 4 節），跑主機測試。
