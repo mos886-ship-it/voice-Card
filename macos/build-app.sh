@@ -43,7 +43,7 @@ PLIST
 awk -F '|' '
     /^## 最近確認$/ { in_summary = 1; print; next }
     in_summary && /^## / { exit }
-    in_summary && ($2 == " iOS／iPadOS " || $2 == " Android ") {
+    in_summary && $2 ~ /^ (iOS|iPadOS|Android|watchOS|Wear OS) $/ {
         print "|" $2 "|" $3 "|"
     }
 ' "$project/../交接/VERSIONS.md" > "$app/Contents/Resources/VERSIONS.md"

@@ -2,7 +2,10 @@ import SwiftUI
 
 struct LocalTestingVersions {
     let iOS: String?
+    let iPadOS: String?
     let android: String?
+    let watchOS: String?
+    let wearOS: String?
 
     init(markdown: String) {
         let summary = markdown.components(separatedBy: "## 最近確認").dropFirst().first?
@@ -19,8 +22,11 @@ struct LocalTestingVersions {
             }
             return nil
         }
-        iOS = version(for: "iOS／iPadOS")
+        iOS = version(for: "iOS")
+        iPadOS = version(for: "iPadOS")
         android = version(for: "Android")
+        watchOS = version(for: "watchOS")
+        wearOS = version(for: "Wear OS")
     }
 
     static let bundled: Self = {
@@ -52,15 +58,30 @@ struct SoftwareVersionsView: View {
                         releaseVersion(ledger.latestTestingRelease(isApple: true))
                     }
                     GridRow {
+                        platform("iPadOS")
+                        version(local.iPadOS ?? "待核對")
+                        platform("同 iOS").help("iPhone 與 iPad 共用 TestFlight 發行")
+                    }
+                    GridRow {
                         platform("Android")
                         version(local.android ?? "待核對")
                         releaseVersion(ledger.latestTestingRelease(isApple: false))
+                    }
+                    GridRow {
+                        platform("watchOS")
+                        version(local.watchOS ?? "待核對")
+                        platform("待核對")
+                    }
+                    GridRow {
+                        platform("Wear OS")
+                        version(local.wearOS ?? "待核對")
+                        platform("待核對")
                     }
                 }
                 Divider()
                 Text("登錄版").font(DashboardTypography.card).accessibilityAddTraits(.isHeader)
                 HStack(alignment: .top, spacing: 6) {
-                    registered("iOS", ledger.publishedRelease(in: .appStore))
+                    registered("iOS／iPadOS", ledger.publishedRelease(in: .appStore))
                     registered("Android", ledger.publishedRelease(in: .playProduction))
                 }
                 Divider()
