@@ -199,3 +199,14 @@ python local-ai/worker_asr_check.py cases.json cycle acceptance.json --isolated 
 ```
 
 這個模式先跑總機單機句組，啟動並等候這次的工作機，完成工作機句組後停止該子程序，立即重送第一筆，並把三段寫進同一份報告。若有一步失敗，報告會記錄停在哪一步，已啟動的工作機仍會結束。自訂 CUDA DLL 目錄可重複提供 `--cuda-bin`。
+
+
+### Mac 單句 Breeze 隔離基準（2026-12-01）
+
+`local-ai/breeze_isolated_check.py` 用暫存目錄和隨機回送埠，執行原有 `/v1/asr` 的本機路徑一次。啟動器跳過 LLM 與 FunASR 載入，Breeze 在第一次請求才載入。只從既有模型快取讀取，執行完即關閉隔離服務。報告包含逐字稿、HTTP 結果、ASR 與端到端毫秒數及程序峰值 RSS。首筆時間包含冷載入。macOS RSS 無法單獨代表整體模型記憶體，應同時記錄整機壓力與 Swap。
+
+```bash
+"$HOME/dylan-local/venv/bin/python" local-ai/breeze_isolated_check.py <台語樣本.wav>
+```
+
+使用與 Windows 驗收相同的 16 kHz 單聲道 16-bit PCM 台語 WAV。執行前先查整機資源，確認正式服務可同時容納另一份 Breeze。現在的 Mac 16 GiB，系統可用指標 35%、Swap 約 2.75 GiB、壓縮區約 7.57 GiB。這輪只用替身驗證原 HTTP handler 回 200/local 及保留逐字稿。真模型單句、回退與吞吐尚待可用資源的時段。
