@@ -203,3 +203,9 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - App 關掉也會響：Android 真的來電還沒驗（iOS 已驗）。
 - Android 的通話架構改用 Jetpack Core-Telecom（新 Android 版本建議）。
 - CarPlay（要 Apple 核准）。
+
+## macOS 管理 App
+
+| 功能 | 入口 | 平台 | 說明 |
+|---|---|---|---|
+| 版本發布管理 | 軟體版本 → 版本發布管理 | macOS | 記錄 iOS／Android 正式及測試通路的版本、審查、發布、歷程和跟進事項。 |

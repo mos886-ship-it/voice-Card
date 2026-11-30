@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SoftwareVersionsView: View {
+    @Environment(\.openWindow) private var openWindow
     private let versions: [String: String] = {
         guard let url = Bundle.main.url(forResource: "software-versions", withExtension: "json"),
               let data = try? Data(contentsOf: url),
@@ -28,6 +29,10 @@ struct SoftwareVersionsView: View {
                     versionCell("Wear OS", versions["wearos"])
                 }
             }
+            Button("版本發布管理", systemImage: "arrow.up.right.square") {
+                openWindow(id: "release-tracker")
+            }
+            .buttonStyle(.link)
         }
     }
 

@@ -1098,3 +1098,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 主機端：`~/dylan-local/push/fcm.json`＝服務帳號 firebase-adminsdk 的金鑰（權限 600）。組織政策預設禁止服務帳戶建金鑰（`iam.disableServiceAccountKeyCreation`、`iam.managed.…`），這次是 Mac 用 gcloud（使用者登入）建的。
 - **金鑰都不在 repo、不貼對話**：`.p8`、`fcm.json` 只在 Mac 的 `~/dylan-local/push/`；`firebase.properties` 只在 Windows。
 - **檢查**：主機 log 有 `push: apns/sandbox ring <room> → ok`、`push: fcm/prod ring … → ok`；回 `gone` 表示 token 失效、主機自動刪掉（App 下次打開會重新登記）。App 開在前面時主機不推（直接從上線回報響）。
+
+## macOS 版本發布管理
+
+由「軟體版本」模組開啟獨立視窗。可按通路／狀態篩選或搜尋版本、建置號及負責人。支援 App Store、TestFlight 與 Google Play 四種通路。狀態更新以時間序列保留，包含跟進日期、下一步、負責人、備註及分階段比例。正式版卡片採最近確認上架的版本；逾期以本機日曆、日期早於今日為準。人工登錄，兩個官方控制台可直接開啟。資料原子寫入 Application Support 的 Dylan Host Admin/releases.json，並可匯出完整 JSON。未匯入裝機版本，未整合商店 API。Swift 10 項測試通過，涵蓋歷程、重開、匯出、重複防護與損毀檔案保護。

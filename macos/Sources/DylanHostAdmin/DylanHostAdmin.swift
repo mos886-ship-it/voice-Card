@@ -7,10 +7,14 @@ struct DylanHostAdmin: App {
             HostView()
         }
         .defaultSize(width: 1050, height: 840)
+        Window("版本發布管理", id: "release-tracker") {
+            ReleaseTrackerView()
+        }
+        .defaultSize(width: 1020, height: 650)
     }
 }
 
-private enum AppAppearance: String, CaseIterable, Identifiable {
+enum AppAppearance: String, CaseIterable, Identifiable {
     case system, light, dark
 
     var id: Self { self }
