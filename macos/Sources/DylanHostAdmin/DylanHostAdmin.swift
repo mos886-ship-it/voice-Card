@@ -327,7 +327,7 @@ private struct HostView: View {
     private struct DashboardDrag {
         let tile: DashboardTile
         let frames: [DashboardTile: CGRect]
-        var origin: CGPoint
+        var positions: [String: CGPoint]
     }
 
     private var storedTilePositions: [String: CGPoint] {
@@ -336,20 +336,26 @@ private struct HostView: View {
 
     private var tilePositions: [String: CGPoint] {
         guard let tileDrag else { return storedTilePositions }
-        return storedTilePositions.merging([tileDrag.tile.rawValue: tileDrag.origin]) { _, new in new }
+        return tileDrag.positions
     }
 
     private func dragTile(_ tile: DashboardTile, by translation: CGSize, finished: Bool) {
         guard editingLayout, tileDrag == nil || tileDrag?.tile == tile,
               let original = (tileDrag?.frames ?? tileFrames)[tile] else { return }
-        var drag = tileDrag ?? DashboardDrag(tile: tile, frames: tileFrames, origin: original.origin)
-        let proposed = original.offsetBy(dx: translation.width, dy: translation.height)
-        let neighbors = DashboardTile.allCases.filter { $0 != tile }.compactMap { drag.frames[$0] }
-        drag.origin = DashboardSnap.origin(for: proposed, near: neighbors)
+        var drag = tileDrag ?? DashboardDrag(tile: tile, frames: tileFrames, positions: storedTilePositions)
+        let ordered = DashboardTile.arrangement(from: savedTileOrder).filter { drag.frames[$0] != nil }
+        guard let index = ordered.firstIndex(of: tile) else { return }
+        var frames = ordered.compactMap { drag.frames[$0] }
+        var proposed = original.offsetBy(dx: translation.width, dy: translation.height)
+        let neighbors = frames.enumerated().filter { $0.offset != index }.map(\.element)
+        proposed.origin = DashboardSnap.origin(for: proposed, near: neighbors)
+        frames[index] = proposed
+        let resolved = DashboardSnap.avoidingOverlaps(frames, prioritizing: index)
+        for (item, frame) in zip(ordered, resolved) {
+            drag.positions[item.rawValue] = frame.origin
+        }
         if finished {
-            var positions = storedTilePositions
-            positions[tile.rawValue] = drag.origin
-            if let data = try? JSONEncoder().encode(positions) {
+            if let data = try? JSONEncoder().encode(drag.positions) {
                 savedTilePositions = String(decoding: data, as: UTF8.self)
             }
             tileDrag = nil

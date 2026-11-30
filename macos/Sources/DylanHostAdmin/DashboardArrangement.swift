@@ -74,6 +74,33 @@ enum DashboardSnap {
         return CGPoint(x: max(0, frame.minX + closest(horizontal)),
                        y: max(0, frame.minY + closest(vertical)))
     }
+
+    static func avoidingOverlaps(_ frames: [CGRect], prioritizing index: Int? = nil) -> [CGRect] {
+        let order = frames.indices.sorted { left, right in
+            if left == right { return false }
+            if left == index { return true }
+            if right == index { return false }
+            if frames[left].minY == frames[right].minY { return left < right }
+            return frames[left].minY < frames[right].minY
+        }
+        var resolved = frames
+        var placed: [CGRect] = []
+        for item in order {
+            var frame = frames[item]
+            while let nextY = placed.compactMap({ other -> CGFloat? in
+                guard frame.minX < other.maxX, frame.maxX > other.minX,
+                      frame.minY < other.maxY + spacing, frame.maxY + spacing > other.minY else {
+                    return nil
+                }
+                return other.maxY + spacing
+            }).max() {
+                frame.origin.y = nextY
+            }
+            resolved[item] = frame
+            placed.append(frame)
+        }
+        return resolved
+    }
 }
 
 struct DashboardArrangement: Layout {
@@ -98,7 +125,7 @@ struct DashboardArrangement: Layout {
     private func frames(subviews: Subviews) -> [CGRect] {
         let unit = max(0, (viewportWidth - CGFloat(columns - 1) * spacing) / CGFloat(columns))
         var bottoms = Array(repeating: CGFloat.zero, count: columns)
-        return subviews.map { tile in
+        let preferred = subviews.map { tile in
             let identity = tile[DashboardTileIdentity.self]
             let span = identity?.columns ?? 1
             let candidates = (0...(columns - span)).map { start in
@@ -114,6 +141,7 @@ struct DashboardArrangement: Layout {
             let origin = identity.flatMap { positions[$0.rawValue] } ?? fallback
             return CGRect(origin: origin, size: CGSize(width: tileWidth, height: height))
         }
+        return DashboardSnap.avoidingOverlaps(preferred)
     }
 }
 
@@ -129,18 +157,23 @@ struct DashboardTileEditor<Content: View>: View {
             .disabled(editing)
             .overlay {
                 if editing {
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(moving ? Color.accentColor : .secondary.opacity(0.35),
-                                      style: StrokeStyle(lineWidth: moving ? 2 : 1, dash: [5, 3]))
+                    RoundedRectangle(cornerRadius: 15)
+                        .strokeBorder(moving ? Color.accentColor : .secondary.opacity(0.30),
+                                      lineWidth: moving ? 2 : 1)
+                        .shadow(color: moving ? .accentColor.opacity(0.28) : .clear, radius: 7)
                         .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if editing {
-                    Image(systemName: "line.3.horizontal")
+                    Image(systemName: "line.3.horizontal.decrease")
                         .font(.callout.weight(.semibold))
-                        .padding(7)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                        .foregroundStyle(moving ? Color.accentColor : .secondary)
+                        .frame(width: 27, height: 24)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7).strokeBorder(.secondary.opacity(0.18))
+                        }
                         .padding(5)
                         .gesture(
                             DragGesture(coordinateSpace: .named("dashboardCanvas"))
