@@ -1,7 +1,33 @@
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 
-from workers import Workers
+from workers import PriorityGate, Workers
+
+
+class PriorityGateTest(unittest.TestCase):
+    def test_waiting_interactive_job_runs_before_waiting_report(self):
+        gate = PriorityGate()
+        order = []
+
+        def use(label, priority):
+            with gate.slot(priority=priority) as admitted:
+                if admitted:
+                    order.append(label)
+
+        with ThreadPoolExecutor() as pool:
+            with gate.slot() as admitted:
+                self.assertTrue(admitted)
+                background = pool.submit(use, "report", 1)
+                with gate.condition:
+                    self.assertTrue(gate.condition.wait_for(lambda: len(gate.waiting) == 1, timeout=1))
+                interactive = pool.submit(use, "chat", 0)
+                with gate.condition:
+                    self.assertTrue(gate.condition.wait_for(lambda: len(gate.waiting) == 2, timeout=1))
+                with gate.slot(priority=0, limit=1) as full:
+                    self.assertFalse(full)
+            interactive.result(timeout=2)
+            background.result(timeout=2)
+        self.assertEqual(order, ["chat", "report"])
 
 
 class WorkersTest(unittest.TestCase):

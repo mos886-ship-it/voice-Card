@@ -1,6 +1,7 @@
 """Windows quick ASR worker. Configuration belongs outside the repository."""
 
 import argparse
+from contextlib import closing
 import getpass
 import io
 import json
@@ -52,11 +53,13 @@ class WorkerClient:
                 return data
             return json.load(response)
 
-    def run_task(self, task, recognize):
+    def run_task(self, task, recognize, translate=None):
         task_id = task["id"]
         lease = task["lease"]
         if not (re.fullmatch(r"[0-9a-f]{32}", task_id) and re.fullmatch(r"[0-9a-f]{32}", lease)):
             raise ValueError("工作識別碼或租約格式不符")
+        if task["type"] == "chat" and translate is not None:
+            return self.run_chat(task, translate)
         if task["type"] != "quick_asr" or task["params"]["lang"] != "nan":
             result = {"error": "unsupported_task"}
         else:
@@ -79,9 +82,38 @@ class WorkerClient:
                 raise
         return "error" not in result
 
-    def run(self, recognize):
+    def run_chat(self, task, translate):
+        path = "result/" + task["id"]
+        lease = task["lease"]
+
+        def send(event, seq):
+            body = {**event, "seq": seq}
+            for attempt in range(2):
+                try:
+                    self.request(path, body, lease=lease)
+                    return True
+                except HTTPError as exc:
+                    exc.close()
+                    if exc.code == 404:
+                        return False
+                    raise
+                except (URLError, TimeoutError, OSError):
+                    if attempt:
+                        raise
+
+        seq = 0
+        with closing(translate(task["params"])) as events:
+            for event in events:
+                if not send(event, seq):
+                    return True
+                seq += 1
+        return True
+
+    def run(self, recognize, translate=None):
         delay = 1
         caps = {"caps": {"quick": True, "asr": ["breeze"]}}
+        if translate is not None:
+            caps["caps"]["chat"] = True
         announced = False
         while True:
             try:
@@ -91,7 +123,7 @@ class WorkerClient:
                     announced = True
                 while True:
                     task = self.request("next", caps)
-                    if task is not None and not self.run_task(task, recognize):
+                    if task is not None and not self.run_task(task, recognize, translate):
                         print("辨識失敗，稍後重試。", flush=True)
                         break
                     delay = 1
@@ -102,6 +134,52 @@ class WorkerClient:
                 print(f"工作機連線或協定失敗（{type(exc).__name__}），稍後重試。", flush=True)
             time.sleep(delay)
             delay = min(delay * 2, 60)
+
+
+def local_chat_backend(host, model):
+    parsed = urlsplit(host)
+    if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost")
+            or not parsed.port or parsed.username is not None or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", model)):
+        raise ValueError("翻譯後端必須在本機回送位址")
+    opener = build_opener(ProxyHandler({}), NoRedirect())
+
+    def translate(params):
+        body = {"messages": params["messages"], "model": model, "max_tokens": params["max_tokens"],
+                "temperature": params["temperature"], "stream": True, "stream_options": {"include_usage": True},
+                "chat_template_kwargs": {"enable_thinking": params["think"]}}
+        request = Request(host.rstrip("/") + "/v1/chat/completions", json.dumps(body).encode(),
+                          {"Content-Type": "application/json"})
+        finish, usage = None, None
+        try:
+            with opener.open(request, timeout=20) as response:
+                for line in response:
+                    if not line.startswith(b"data:"):
+                        continue
+                    event = line[5:].strip()
+                    if event == b"[DONE]":
+                        if finish in ("stop", "length") and usage is not None:
+                            yield {"event": "done", "finish": finish,
+                                   "prompt_tokens": int(usage["prompt_tokens"]),
+                                   "completion_tokens": int(usage["completion_tokens"])}
+                            return
+                        break
+                    chunk = json.loads(event)
+                    if chunk.get("error"):
+                        break
+                    usage = chunk.get("usage") or usage
+                    for choice in chunk.get("choices", ()):
+                        finish = choice.get("finish_reason") or finish
+                        text = choice.get("delta", {}).get("content")
+                        if isinstance(text, str):
+                            for i in range(0, len(text), 400):
+                                yield {"event": "delta", "text": text[i:i+400], "model": model}
+        except (URLError, TimeoutError, OSError, KeyError, TypeError, ValueError) as exc:
+            if isinstance(exc, HTTPError):
+                exc.close()
+        yield {"event": "error"}
+
+    return translate
 
 
 def load_recognizer(model_name):
@@ -177,7 +255,9 @@ def main():
         if args.check_model:
             print("Breeze CUDA 推論檢查通過。")
             return
-        WorkerClient(settings["host"], settings["token"]).run(recognize)
+        backend = settings.get("chat_backend")
+        translate = local_chat_backend(backend["url"], backend["model"]) if backend else None
+        WorkerClient(settings["host"], settings["token"]).run(recognize, translate)
     except KeyboardInterrupt:
         return
     except Exception as exc:

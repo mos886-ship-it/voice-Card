@@ -54,6 +54,7 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 class AdminHTTPTest(unittest.TestCase):
     meter_jobs = False
+    worker_chat = False
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -65,7 +66,7 @@ class AdminHTTPTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory(prefix="dylan-admin-test-")
         cls.addClassCleanup(work.cleanup)
         config = Path(work.name) / "config.json"
-        config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_tokens": {
+        config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_chat": cls.worker_chat, "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
         config.chmod(0o600)
@@ -225,7 +226,7 @@ class AdminHTTPTest(unittest.TestCase):
 
     def test_isolated_cycle_starts_and_stops_worker_process(self):
         class CycleHost(AdminHTTPTest):
-            pass
+            _class_cleanups = []
 
         self.addCleanup(CycleHost.doClassCleanups)
         CycleHost.setUpClass()
@@ -248,6 +249,67 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
         self.assertEqual(report["baseline"]["route_passed"], 1)
         self.assertEqual(report["worker"]["cer"], 0)
         self.assertEqual(report["fallback"]["route_passed"], 1)
+
+    def test_worker_chat_preserves_stream_and_fallback_boundary(self):
+        class ChatHost(AdminHTTPTest):
+            _class_cleanups = []
+            worker_chat = True
+
+        self.addCleanup(ChatHost.doClassCleanups)
+        ChatHost.setUpClass()
+        host = f"http://127.0.0.1:{ChatHost.port}"
+        worker = WorkerClient(host, ChatHost.worker_tokens[0])
+        client = Client(host, ChatHost.token, 15)
+        caps = {"caps": {"chat": True}}
+        worker.request("hello", caps)
+        body = {"messages": [{"role": "user", "content": "translate"}], "stream": True}
+
+        def stream():
+            with client.open("POST", "/v1/chat/completions", body) as response:
+                return response.read().decode()
+
+        delta = {"event": "delta", "seq": 0, "text": "remote text", "model": "win-test"}
+        done = {"event": "done", "seq": 1, "finish": "stop", "prompt_tokens": 5, "completion_tokens": 2}
+        with ThreadPoolExecutor() as pool:
+            request = pool.submit(stream)
+            task = worker.request("next", caps)
+            path, lease = f"result/{task['id']}", task["lease"]
+            self.assertEqual(task["type"], "chat")
+            with self.assertRaises(urllib.error.HTTPError) as out_of_order:
+                worker.request(path, {**delta, "seq": 1}, lease=lease)
+            self.assertEqual(out_of_order.exception.code, 409)
+            out_of_order.exception.close()
+            worker.request(path, delta, lease=lease)
+            worker.request(path, delta, lease=lease)
+            worker.request(path, done, lease=lease)
+            output = request.result(timeout=2)
+            self.assertEqual(output.count("remote text"), 1)
+            self.assertTrue(output.endswith("data: [DONE]\n\n"))
+
+            request = pool.submit(stream)
+            task = worker.request("next", caps)
+            worker.request(f"result/{task['id']}", {"event": "error", "seq": 0}, lease=task["lease"])
+            self.assertIn("synthetic reply", request.result(timeout=2))
+
+            request = pool.submit(stream)
+            task = worker.request("next", caps)
+            path, lease = f"result/{task['id']}", task["lease"]
+            worker.request(path, delta, lease=lease)
+            worker.request(path, {"event": "error", "seq": 1}, lease=lease)
+            output = request.result(timeout=2)
+            self.assertIn("remote text", output)
+            self.assertNotIn("[DONE]", output)
+            self.assertNotIn("synthetic reply", output)
+
+            request = pool.submit(client.json, "POST", "/v1/chat/completions", {**body, "stream": False})
+            task = worker.request("next", caps)
+            def translate(_params):
+                yield {key: value for key, value in delta.items() if key != "seq"}
+                yield {key: value for key, value in done.items() if key != "seq"}
+            self.assertTrue(worker.run_task(task, None, translate))
+            result = request.result(timeout=2)
+            self.assertEqual(result["choices"][0]["message"]["content"], "remote text")
+            self.assertEqual(result["usage"]["total_tokens"], 7)
 
     def test_stats_are_admin_only_and_contain_only_aggregates(self):
         _, health = self.request("health", self.token)

@@ -1,6 +1,7 @@
 """In-memory dispatch for interactive ASR requests."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from contextlib import contextmanager
 import hashlib
 import re
 import secrets
@@ -18,6 +19,38 @@ def normalize_quick_text(text, to_traditional):
     return to_traditional(re.sub(r"(.{1,4}?)\1{3,}", r"\1", text))
 
 
+class PriorityGate:
+    def __init__(self):
+        self.condition = threading.Condition()
+        self.waiting = []
+        self.active = False
+
+    @contextmanager
+    def slot(self, priority=1, timeout=None, limit=None):
+        ticket = (priority, object())
+        acquired = False
+        with self.condition:
+            if limit is None or sum(item[0] == priority for item in self.waiting) < limit:
+                self.waiting.append(ticket)
+                self.condition.notify_all()
+                acquired = self.condition.wait_for(
+                    lambda: not self.active and min(self.waiting, key=lambda item: item[0]) is ticket,
+                    timeout=timeout,
+                )
+                self.waiting.remove(ticket)
+                if acquired:
+                    self.active = True
+                else:
+                    self.condition.notify_all()
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                with self.condition:
+                    self.active = False
+                    self.condition.notify_all()
+
+
 @dataclass
 class Task:
     audio: bytes
@@ -30,6 +63,10 @@ class Task:
     expires: float = 0
     attempts: int = 0
     outcome: Optional[tuple] = None
+    params: dict = field(default_factory=dict)
+    kind: str = "quick_asr"
+    events: list = field(default_factory=list)
+    first_deadline: float = 0
 
 
 class Workers:
@@ -43,15 +80,18 @@ class Workers:
         self.online_seconds = online_seconds
         self.condition = threading.Condition()
         self.seen = {}
+        self.caps = {}
         self.tasks = {}
 
-    def hello(self, worker):
+    def hello(self, worker, caps=("quick_asr",)):
         with self.condition:
             self.seen[worker] = self.clock()
+            self.caps[worker] = caps
             self.condition.notify_all()
 
-    def _online(self, now):
-        return any(now - seen < self.online_seconds for seen in self.seen.values())
+    def _online(self, now, kind="quick_asr"):
+        return any(now - seen < self.online_seconds and kind in self.caps.get(worker, ())
+                   for worker, seen in self.seen.items())
 
     def available(self):
         with self.condition:
@@ -61,7 +101,8 @@ class Workers:
         with self.condition:
             now = self.clock()
             self._expire(now)
-            online = {worker for worker, seen in self.seen.items() if now - seen < self.online_seconds}
+            online = {worker for worker, seen in self.seen.items()
+                      if now - seen < self.online_seconds and "quick_asr" in self.caps.get(worker, ())}
             busy = {task.owner for task in self.tasks.values() if task.outcome is None}
             return bool(online) and online <= busy
 
@@ -75,6 +116,10 @@ class Workers:
             if now >= task.deadline:
                 task.outcome = ("fallback", None)
                 changed = True
+            elif task.kind == "chat" and ((not task.events and now >= task.first_deadline)
+                                          or (task.owner and now >= task.expires)):
+                task.outcome = ("fallback", None)
+                changed = True
             elif task.owner and now >= task.expires:
                 task.previous_owner = task.owner
                 # A timed-out lease is stronger evidence than a stale hello.
@@ -85,7 +130,8 @@ class Workers:
                     task.outcome = ("fallback", None)
                 changed = True
             elif not task.owner and now >= task.queued_until:
-                task.outcome = ("busy" if has_live_lease and not task.attempts else "fallback", None)
+                task.outcome = ("busy" if has_live_lease and not task.attempts
+                                and task.kind == "quick_asr" else "fallback", None)
                 changed = True
         if changed:
             self.condition.notify_all()
@@ -113,27 +159,32 @@ class Workers:
                 del self.tasks[task_id]
                 self.condition.notify_all()
 
-    def next(self, worker, wait=20):
+    def next(self, worker, wait=20, caps=("quick_asr",)):
         with self.condition:
             now = self.clock()
             self.seen[worker] = now
+            self.caps[worker] = caps
             deadline = now + wait
             while True:
                 now = self.clock()
                 self._expire(now)
                 self.seen[worker] = now
                 if not any(t.owner == worker and t.outcome is None for t in self.tasks.values()):
-                    for task_id, task in self.tasks.items():
-                        if task.owner or task.outcome is not None or task.previous_owner == worker:
+                    for task_id, task in sorted(self.tasks.items(), key=lambda entry: entry[1].kind != "quick_asr"):
+                        if (task.owner or task.outcome is not None or task.previous_owner == worker
+                                or task.kind not in caps):
                             continue
                         task.owner = worker
                         task.lease = secrets.token_hex(16)
-                        task.expires = min(now + self.lease_seconds, task.deadline)
+                        task.expires = min(now + (20 if task.kind == "chat" else self.lease_seconds), task.deadline)
                         task.attempts += 1
                         self.condition.notify_all()
-                        return {"id": task_id, "type": "quick_asr", "lease": task.lease,
-                                "params": {"lang": task.lang},
-                                "input_url": f"/v1/worker/input/{task_id}"}
+                        offer = {"id": task_id, "type": task.kind, "lease": task.lease}
+                        if task.kind == "chat":
+                            offer["params"] = task.params
+                        else:
+                            offer.update(params={"lang": task.lang}, input_url=f"/v1/worker/input/{task_id}")
+                        return offer
                 if now >= deadline:
                     return None
                 self.condition.wait(deadline - now)
@@ -148,12 +199,12 @@ class Workers:
     def input(self, worker, task_id, lease):
         with self.condition:
             task = self._leased(worker, task_id, lease)
-            return task.audio if task else None
+            return task.audio if task and task.kind == "quick_asr" else None
 
     def finish(self, worker, task_id, lease, result):
         with self.condition:
             task = self._leased(worker, task_id, lease)
-            if task is None:
+            if task is None or task.kind != "quick_asr":
                 return False
             if "error" in result:
                 self.seen.pop(worker, None)
@@ -162,3 +213,57 @@ class Workers:
                 task.outcome = ("result", result["text"])
             self.condition.notify_all()
             return True
+
+    def chat(self, params):
+        """Yield ordered events. Closing the iterator revokes the job."""
+        task_id = secrets.token_hex(16)
+        with self.condition:
+            now = self.clock()
+            if not self._online(now, "chat") or len(self.tasks) >= self.capacity:
+                return
+            task = Task(b"", "", now + 4, now + 90, params=params, kind="chat", first_deadline=now + 8)
+            self.tasks[task_id] = task
+            self.condition.notify_all()
+        index = 0
+        try:
+            while True:
+                with self.condition:
+                    while index >= len(task.events):
+                        now = self.clock()
+                        self._expire(now)
+                        if task.outcome is not None:
+                            return
+                        until = min(task.deadline, task.expires if task.owner else task.queued_until)
+                        if not task.events:
+                            until = min(until, task.first_deadline)
+                        self.condition.wait(until - now)
+                    event = task.events[index]
+                    index += 1
+                yield event
+                if event["event"] != "delta":
+                    return
+        finally:
+            with self.condition:
+                del self.tasks[task_id]
+                self.condition.notify_all()
+
+    def chat_event(self, worker, task_id, lease, event):
+        with self.condition:
+            self._expire(self.clock())
+            task = self.tasks.get(task_id)
+            if not task or task.kind != "chat" or task.owner != worker or task.lease != lease:
+                return 404
+            seq = event["seq"]
+            if seq < len(task.events):
+                return 200 if task.events[seq] == event else 409
+            if task.outcome is not None:
+                return 404
+            if seq != len(task.events) or seq >= 4096:
+                return 409
+            task.events.append(event)
+            if event["event"] == "delta":
+                task.expires = min(self.clock() + 20, task.deadline)
+            else:
+                task.outcome = ("complete", None)
+            self.condition.notify_all()
+            return 200

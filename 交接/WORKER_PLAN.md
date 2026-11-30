@@ -199,3 +199,9 @@ python local-ai/worker_asr_check.py cases.json cycle acceptance.json --isolated 
 ```
 
 這個模式先跑總機單機句組，啟動並等候這次的工作機，完成工作機句組後停止該子程序，立即重送第一筆，並把三段寫進同一份報告。若有一步失敗，報告會記錄停在哪一步，已啟動的工作機仍會結束。自訂 CUDA DLL 目錄可重複提供 `--cuda-bin`。
+
+### 階段 2 翻譯隔離試跑
+
+在隔離總機的 `config.json` 設 `"worker_chat": true`。Windows 的 `worker.json` 可加入 `"chat_backend":{"url":"http://127.0.0.1:48901","model":"qwen3-8b"}`；沒有這項設定時只宣告台語短句。測試用 llama-server 在 Windows 回送介面啟動，用 Qwen3-8B GGUF 並設定相同 model alias，確認 CUDA 圖層已載入。測試先以 `load_test.py translation` 或隔離 HTTP 測試確認原有 SSE 與 JSON，再進行相同樣本的兩機對照。
+
+隔離版遠端翻譯的排隊、首段、整筆上限分別為 4、8、90 秒，有文字活動時租約延展最多 20 秒。切回總機時，已有翻譯優先於等待的錄音報告，總機近期已在跑的工作可以做完。翻譯排隊上限 8 筆、最多 6 秒。手機斷線在寫入 SSE 失敗時撤銷租約，尚未輸出時由首段時限收斂。Mac 短句仍維持既有獨立辨識路徑；混合負載的記憶體和優先順序須在正式啟用前驗收。

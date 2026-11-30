@@ -72,6 +72,7 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
 import getpass
 import ipaddress
 import json
+import math
 import os
 import re
 import secrets
@@ -82,7 +83,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from workers import Workers, normalize_quick_text, token_digest
+from workers import PriorityGate, Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -207,7 +208,7 @@ from funasr import AutoModel  # noqa: E402
 FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
                    disable_update=True, device="cpu", log_level="ERROR")
 S2TW = opencc.OpenCC("s2twp")
-GPU = threading.Lock()   # 一次一筆；換模型也要拿這把鎖，處理到一半不會被換掉
+GPU = PriorityGate()   # 即時翻譯優先於等待的錄音報告，正在運算的工作繼續
 BUSY = {"n": 0}
 BUSY_LOCK = threading.Lock()
 # 目前用的模型與狀態（state: ready / loading / error）
@@ -928,7 +929,7 @@ def run_job(j, path):
     scope = USAGE_CURRENT.set((j["id"], "nutrition" if j["kind"] == "food" else "report", device, subject))
     busy(1)
     try:
-        with GPU:
+        with GPU.slot():
             if not CUR["llm_obj"]:
                 raise RuntimeError(CUR["error"] or "模型還沒載入")
             tag = model_tag(asr)
@@ -1091,19 +1092,41 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TimeoutError):
                 return self._json(400, {"error": "格式不對"})
             caps = body.get("caps")
-            if path in ("hello", "next") and (not isinstance(caps, dict) or caps.get("quick") is not True):
-                return self._json(400, {"error": "工作機需支援台語短句"})
+            if path in ("hello", "next"):
+                kinds = tuple(kind for key, kind in (("quick", "quick_asr"), ("chat", "chat"))
+                              if isinstance(caps, dict) and caps.get(key) is True)
+                if not kinds:
+                    return self._json(400, {"error": "工作機未宣告支援的工作"})
             if path == "hello":
-                WORKERS.hello(worker)
+                WORKERS.hello(worker, kinds)
                 return self._json(200, {"ok": True, "poll_wait": 20})
             if path == "next":
-                task = WORKERS.next(worker)
+                task = WORKERS.next(worker, caps=kinds)
                 if task is not None:
                     return self._json(200, task)
                 self.send_response(204)
                 self.end_headers()
                 return
             if path.startswith("result/"):
+                if "event" in body:
+                    kind, seq = body.get("event"), body.get("seq")
+                    valid = type(seq) is int and 0 <= seq < 4096
+                    if kind == "delta":
+                        valid = (valid and set(body) == {"event", "seq", "text", "model"}
+                                 and isinstance(body.get("text"), str) and 0 < len(body["text"]) <= 400
+                                 and isinstance(body.get("model"), str)
+                                 and re.fullmatch(r"[A-Za-z0-9_.:-]{1,100}", body["model"]))
+                    elif kind == "done":
+                        valid = (valid and set(body) == {"event", "seq", "finish", "prompt_tokens", "completion_tokens"}
+                                 and body.get("finish") in ("stop", "length")
+                                 and all(type(body.get(key)) is int and 0 <= body[key] <= 1_000_000
+                                         for key in ("prompt_tokens", "completion_tokens")))
+                    else:
+                        valid = valid and kind == "error" and set(body) == {"event", "seq"}
+                    if not valid:
+                        return self._json(400, {"error": "串流事件格式不對"})
+                    code = WORKERS.chat_event(worker, path[7:], lease, body)
+                    return self._json(code, {"ok": True} if code == 200 else {"error": "串流事件或租約無效"})
                 if not (isinstance(body.get("text"), str) ^ isinstance(body.get("error"), str)):
                     return self._json(400, {"error": "結果格式不對"})
                 result = {"error": body["error"]} if isinstance(body.get("error"), str) else {"text": body["text"]}
@@ -1474,7 +1497,7 @@ class Handler(BaseHTTPRequestHandler):
         CUR.update(state="loading", ready_at=None)
 
         def work():
-            with GPU:   # 正在處理的那筆做完才換
+            with GPU.slot():   # 正在處理的那筆做完才換
                 apply_models(asr, llm)
         threading.Thread(target=work, daemon=True).start()
         self._json(202, status(self._dev()))
@@ -1502,12 +1525,19 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(n))
         except ValueError:
             return err(400, "格式不對（要 JSON）")
+        if not isinstance(body, dict):
+            return err(400, "格式不對（要 JSON 物件）")
         messages = oa_messages(body.get("messages"))
         if not messages:
             return err(400, "messages 是空的")
-        max_tokens = int(body.get("max_tokens") or body.get("max_completion_tokens") or 1024)
+        try:
+            max_tokens = int(body.get("max_tokens") or body.get("max_completion_tokens") or 1024)
+            temperature = float(body["temperature"]) if body.get("temperature") is not None else 0.7
+        except (TypeError, ValueError, OverflowError):
+            return err(400, "生成參數格式不對")
+        if not math.isfinite(temperature):
+            return err(400, "生成參數格式不對")
         max_tokens = max(1, min(max_tokens, OA_MAX_TOKENS))
-        temperature = float(body.get("temperature", 0.7) if body.get("temperature") is not None else 0.7)
         think = bool(body.get("enable_thinking", False))
         stream = bool(body.get("stream", False))
         cid = "chatcmpl-" + secrets.token_hex(12)
@@ -1515,42 +1545,93 @@ class Handler(BaseHTTPRequestHandler):
         context = (cid, "ai_api", device, usage_subject(device))
         created = int(time.time())
         t0 = time.time()
+        committed = False
+
+        def send(tag, delta, finish=None):
+            chunk = {"id": cid, "object": "chat.completion.chunk", "created": created, "model": tag,
+                     "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+            self.wfile.write(b"data: " + json.dumps(chunk, ensure_ascii=False).encode("utf-8") + b"\n\n")
+            self.wfile.flush()
+
+        def start_stream(tag):
+            nonlocal committed
+            committed = True
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            send(tag, {"role": "assistant", "content": ""})
+
+        def send_text(tag, text):
+            if not committed:
+                start_stream(tag)
+            send(tag, text)
+
+        def complete(tag, text, n_p, n_g, finish):
+            if stream:
+                if not committed:
+                    start_stream(tag)
+                send(tag, {}, finish)
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+            else:
+                self._json(200, {"id": cid, "object": "chat.completion", "created": created, "model": tag,
+                                 "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
+                                              "finish_reason": finish}],
+                                 "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}})
+
         busy(1)
         try:
-            with GPU:   # 跟 App 的錄音報告排同一個隊
+            if CFG.get("worker_chat") is True and not think:
+                events = WORKERS.chat({"messages": messages, "max_tokens": max_tokens,
+                                       "temperature": temperature, "think": think})
+                parts = []
+                tag = None
+                try:
+                    for event in events:
+                        if event["event"] == "delta":
+                            tag = tag or event["model"]
+                            if stream:
+                                send_text(tag, event["text"])
+                            else:
+                                parts.append(event["text"])
+                        elif event["event"] == "done" and tag:
+                            try:
+                                USAGE.record(context, tag, (event["prompt_tokens"], event["completion_tokens"],
+                                                           "reported"), "ok")
+                            except sqlite3.Error:
+                                log("usage: could not record worker model usage")
+                            complete(tag, "".join(parts), event["prompt_tokens"],
+                                     event["completion_tokens"], event["finish"])
+                            log("  chat worker done")
+                            return
+                finally:
+                    events.close()
+                if committed:
+                    self.close_connection = True
+                    return
+            enable_worker = CFG.get("worker_chat") is True
+            with GPU.slot(priority=0, timeout=6 if enable_worker else None,
+                          limit=8 if enable_worker else None) as acquired:
+                if not acquired:
+                    return err(429, "大D的主機忙，請稍後再試", "server_error")
                 if not CUR["llm_obj"]:
                     return err(503, CUR["error"] or "模型還沒載入，請稍後再試", "server_error")
                 tag = llm_tag()
-                if not stream:
-                    text, n_p, n_g, finish = metered_generate(messages, max_tokens, temperature, think, context=context)
-                    self._json(200, {"id": cid, "object": "chat.completion", "created": created, "model": tag,
-                                     "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
-                                                  "finish_reason": finish}],
-                                     "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}})
-                else:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream; charset=utf-8")
-                    self.send_header("Cache-Control", "no-cache")
-                    self.send_header("Connection", "close")
-                    self.end_headers()
-
-                    def send(delta, finish=None):
-                        chunk = {"id": cid, "object": "chat.completion.chunk", "created": created, "model": tag,
-                                 "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
-                        self.wfile.write(b"data: " + json.dumps(chunk, ensure_ascii=False).encode("utf-8") + b"\n\n")
-                        self.wfile.flush()
-                    send({"role": "assistant", "content": ""})
-                    _, n_p, n_g, finish = metered_generate(
-                        messages, max_tokens, temperature, think, on_text=lambda text: send(text), context=context
-                    )
-                    send({}, finish)
-                    self.wfile.write(b"data: [DONE]\n\n")
-                    self.wfile.flush()
+                on_text = (lambda text: send_text(tag, text)) if stream else None
+                text, n_p, n_g, finish = metered_generate(
+                    messages, max_tokens, temperature, think, on_text=on_text, context=context
+                )
+                complete(tag, text, n_p, n_g, finish)
                 log(f"  chat {len(messages)} msgs, {n_p}+{n_g} tokens, {time.time() - t0:.1f}s{' stream' if stream else ''}")
         except (BrokenPipeError, ConnectionResetError):
             log("  chat client gone")
         except Exception as e:  # noqa: BLE001
-            log(f"  chat failed: {e}")
+            log(f"  chat failed: {type(e).__name__}")
+            if committed:
+                self.close_connection = True
+                return
             try:
                 err(500, f"大D的主機處理失敗：{e}", "server_error")
             except OSError:
