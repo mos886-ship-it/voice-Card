@@ -13,6 +13,7 @@
 這個檔案不載入任何模型，可以單獨測試（jobs_test.py）。
 """
 import json
+import math
 import os
 import secrets
 import shutil
@@ -23,6 +24,7 @@ KEEP_SECONDS = 24 * 3600      # 做完的結果留多久（沒人拿就刪）
 MAX_PER_DEVICE = 20           # 每台裝置最多排幾筆
 MIN_FREE_BYTES = 1 << 30      # 收檔後至少要留 1 GB 硬碟空間
 DONE_STATES = ("done", "error")
+MAX_REMOTE_ATTEMPTS = 3  # 初次派工 + 最多兩次重派
 
 
 class QueueFull(Exception):
@@ -255,17 +257,27 @@ class Jobs:
 
     def claim_remote(self, worker, lease_seconds):
         """Claim the next report; callers choose eligible workers and lease duration."""
-        if lease_seconds <= 0:
-            raise ValueError("lease_seconds must be positive")
+        self._check_lease_seconds(lease_seconds)
         with self.cond:
-            order = self._order()
-            if not order:
-                return None
-            job = order[0]
-            lease = {"worker": worker, "token": secrets.token_urlsafe(24),
-                     "deadline": time.monotonic() + lease_seconds}
-            self._start_job(job, lease=lease)
-            return job["id"], lease["token"]
+            job = next((job for job in self._order() if self._can_claim(job, worker)), None)
+            if job is not None:
+                return self._claim_remote(job, worker, lease_seconds)
+
+    @staticmethod
+    def _check_lease_seconds(seconds):
+        if not math.isfinite(seconds) or seconds <= 0:
+            raise ValueError("lease_seconds must be finite and positive")
+
+    @staticmethod
+    def _can_claim(job, worker):
+        tried = job.get("remote_attempts", ())
+        return not job.get("local_only") and len(tried) < MAX_REMOTE_ATTEMPTS and worker not in tried
+
+    def _claim_remote(self, job, worker, lease_seconds):
+        lease = {"worker": worker, "token": secrets.token_urlsafe(24),
+                 "deadline": time.monotonic() + lease_seconds}
+        self._start_job(job, lease=lease, remote_attempts=[*job.get("remote_attempts", ()), worker])
+        return job["id"], lease["token"]
 
     def _start_job(self, job, **fields):
         running = {**job, **fields, "state": "running", "started": time.time()}
@@ -282,6 +294,44 @@ class Jobs:
                 and lease["deadline"] > time.monotonic()):
             return job
         return None
+
+    def heartbeat_remote(self, jid, worker, token, lease_seconds):
+        """Extend an active lease without shortening it or reviving an expired one."""
+        self._check_lease_seconds(lease_seconds)
+        with self.cond:
+            job = self._active_lease(jid, worker, token)
+            if job is None:
+                return False
+            lease = job["lease"]
+            extended = {**lease, "deadline": max(lease["deadline"], time.monotonic() + lease_seconds)}
+            self._save({**job, "lease": extended})
+            job["lease"] = extended
+            return True
+
+    def recover_expired(self, eligible_workers, lease_seconds):
+        """Resolve expired leases atomically. Return (job ID, worker, new lease).
+
+        A result with worker and lease both None is queued for Mac only.
+        eligible_workers maps each job ID to available, compatible worker names
+        in dispatch order. The caller delivers the new lease to that worker.
+        """
+        self._check_lease_seconds(lease_seconds)
+        recovered = []
+        with self.cond:
+            now = time.monotonic()
+            for job in self.jobs.values():
+                lease = job.get("lease")
+                if not lease or lease["deadline"] > now:
+                    continue
+                jid = job["id"]
+                worker = next((name for name in eligible_workers.get(jid, ()) if self._can_claim(job, name)), None)
+                if worker is None:
+                    self._requeue_remote(job, local_only=True)
+                    recovered.append((jid, None, None))
+                else:
+                    _, token = self._claim_remote(job, worker, lease_seconds)
+                    recovered.append((jid, worker, token))
+        return recovered
 
     def remote_input(self, jid, worker, token):
         """Open a leased input under the queue lock; the caller closes the file."""
@@ -305,14 +355,19 @@ class Jobs:
             lease = (job or {}).get("lease")
             if not lease or lease["worker"] != worker or lease["token"] != token:
                 return False
-            queued = {**job, "state": "queued"}
-            queued.pop("lease")
-            queued.pop("started")
-            self._save(queued)
-            job.clear()
-            job.update(queued)
-            self.cond.notify_all()
+            self._requeue_remote(job)
             return True
+
+    def _requeue_remote(self, job, *, local_only=False):
+        queued = {**job, "state": "queued"}
+        if local_only:
+            queued["local_only"] = True
+        queued.pop("lease")
+        queued.pop("started")
+        self._save(queued)
+        job.clear()
+        job.update(queued)
+        self.cond.notify_all()
 
     def _finish(self, job, update, *, measure_local):
         if job.get("cancel"):
