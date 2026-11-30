@@ -1081,3 +1081,20 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   2. Xcode：Dylan target → Signing & Capabilities → Team 選付費團隊（Push Notifications 會照 entitlements 自動加）。
   3. Firebase 主控台（免費 Spark 方案）建專案 → 加 Android App（套件名稱 `com.example.wristai`）→ 從 google-services.json 抄 appId（mobilesdk_app_id）、apiKey（current_key）、projectId、senderId（project_number）到 Windows repo 根目錄的 `firebase.properties`；專案設定 → 服務帳號 → 產生新的私密金鑰 → 存到 Mac `~/dylan-local/push/fcm.json`。
 - 還沒做：Android 推播被叫醒時 Android 14+ 的全螢幕來電權限（USE_FULL_SCREEN_INTENT）檢查；手錶。
+
+### 來電推播：設定完成、可以用了（2026-11-30）
+**現況：iOS、Android 的來電推播都已啟用。** 主機 `push.py` 狀態 apns ✓、fcm ✓。
+- iOS：iPad 真機驗過（App 在前面、App 關掉都會響）。
+- Android：Fold5 1.1.325 打開後 token 已登記到主機（兩個位址都 200）；**真的有人打來、App 關掉時響不響還要驗**（從 iPad 打給 Fold5）。
+
+**怎麼設定的（之後換主機、換手機、重建時照這個做）**：
+- **iOS（APNs）**：
+  - Apple Developer → Keys → 新金鑰，只勾 Apple Push Notifications service；Environment＝Sandbox & Production；Team Scoped。Key ID `U989NDBS28`，Team `PBG6YY45S2`（付費團隊就是原本的免費團隊升級，Xcode 不用換團隊）。
+  - `.p8` 放 Mac `~/dylan-local/push/`；`apns.json`＝`{key_file, key_id, team_id, topic: "tw.dylan.wristai.voip"}`（權限 600）。
+  - Xcode 直接裝的 App 走 sandbox，TestFlight／App Store 走 prod（App 登記 token 時會帶 env，主機照它選 Apple 的伺服器）。
+- **Android（FCM）**：
+  - Firebase 專案 **dylan-talk**（使用者帳號，組織 mos886-org，免費 Spark 方案；Gemini、Google Analytics 都關）→ Android App `com.example.wristai`（暱稱 Dylan Android）。
+  - App 端：Windows repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`（Firebase 專案設定的應用程式 ID）、`fcm.projectId=dylan-talk`、`fcm.senderId`（專案編號）、`fcm.apiKey`（Google Cloud 主控台 → API 和服務 → 憑證 →「Android key (auto created by Firebase)」→ 顯示金鑰）。沒有這個檔建出來的 App 不會登記推播。**在別台電腦建 Android 要先放這個檔**（找 Windows 那份，或照上面從主控台抄）。
+  - 主機端：`~/dylan-local/push/fcm.json`＝服務帳號 firebase-adminsdk 的金鑰（權限 600）。組織政策預設禁止服務帳戶建金鑰（`iam.disableServiceAccountKeyCreation`、`iam.managed.…`），這次是 Mac 用 gcloud（使用者登入）建的。
+- **金鑰都不在 repo、不貼對話**：`.p8`、`fcm.json` 只在 Mac 的 `~/dylan-local/push/`；`firebase.properties` 只在 Windows。
+- **檢查**：主機 log 有 `push: apns/sandbox ring <room> → ok`、`push: fcm/prod ring … → ok`；回 `gone` 表示 token 失效、主機自動刪掉（App 下次打開會重新登記）。App 開在前面時主機不推（直接從上線回報響）。

@@ -45,6 +45,7 @@
 4. 分工見 AGENTS.md「分工」：寫功能程式集中在 Claude Windows。
 
 ## 最近完成
+- **來電推播可以用了**（2026-11-30）：主機 apns ✓、fcm ✓；iOS iPad 真機驗過；Fold5 已裝 Android 1.1.325（帶 Firebase 設定，使用者同意），token 已登記到主機。**待驗：Fold5 的大D關掉、從 iPad 打過去會不會響。** 設定方式（金鑰在哪、怎麼重建）寫在 HANDOFF「來電推播：設定完成、可以用了」。
 - FCM（Android 推播）主機端設定好（Claude，Mac，2026-11-30）：Mac 裝了 gcloud（使用者登入）；Firebase 專案 `dylan-talk` 已有 Android App（com.example.wristai）、FCM 已開；用 gcloud 建了 firebase-adminsdk 服務帳號金鑰 → `~/dylan-local/push/fcm.json`（600，不進 repo，使用者同意）。主機 push status：apns ✓、fcm ✓，拿得到 FCM access token。**Windows 還要 `firebase.properties`**：fcm.appId=1:1020497853313:android:6f312be6a8d7814cb08680、fcm.projectId=dylan-talk、fcm.senderId=1020497853313、fcm.apiKey 從 Firebase 主控台的 google-services.json（current_key）抄。
 - Fold5 已裝 Android 1.1.323（含來電推播程式、Codex 負載測試工具合併後；使用者同意，2026-11-30）。這次建置沒有 firebase.properties → Android 推播還不會動，要等 Firebase 專案。
 - **iOS 來電推播真機驗過**（Claude，Mac，2026-11-30）：APNs 金鑰 U989NDBS28 放好（~/dylan-local/push/，apns.json，權限 600，不進 repo），主機 apns 啟用。iPad 裝診斷版（Documents/push_log.txt，Mac 用 `xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier tw.dylan.wristai --source Documents/push_log.txt` 拿）：App 在前面、App 被關掉（冷啟動）各送一次測試推播 → 收到、對到身分、CallKit report ok，之後上線回報。第一次（1.1.304、沒有記錄）沒反應，原因不明。還沒驗：真的通話打進來、Angelina／13 Pro Max、Android（要 Firebase）。
