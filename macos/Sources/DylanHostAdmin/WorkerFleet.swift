@@ -61,6 +61,18 @@ struct WorkerFleet {
 
     let nodes: [HostSnapshot.Health.Worker]
 
+    func onlineSlots(for capability: WorkerCapability) -> (active: Int, total: Int)? {
+        let compatible = nodes.filter { $0.online && $0.caps.contains(capability.rawValue) }
+        guard !compatible.isEmpty, compatible.allSatisfy({ node in
+            guard let active = node.active, let slots = node.slots, (0...8).contains(active),
+                  (1...8).contains(slots) else { return false }
+            return !node.busy || active > 0
+        }) else {
+            return nil
+        }
+        return (compatible.compactMap(\.active).reduce(0, +), compatible.compactMap(\.slots).reduce(0, +))
+    }
+
     func counts(for capability: WorkerCapability? = nil) -> Counts {
         let relevant = capability.map { capability in
             nodes.filter { $0.caps.contains(capability.rawValue) }

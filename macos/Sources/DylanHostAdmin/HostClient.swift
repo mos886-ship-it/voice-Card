@@ -16,6 +16,8 @@ struct HostSnapshot: Sendable {
             let online: Bool
             let busy: Bool
             let caps: [String]
+            var active: Int? = nil
+            var slots: Int? = nil
 
             var id: String { name }
         }
@@ -43,6 +45,7 @@ struct HostSnapshot: Sendable {
         let llmId: String?
         let workers: [Worker]?
         let workerDispatch: WorkerDispatch?
+        let coordinatorOnly: Bool?
 
         var showsWorkers: Bool {
             admin && (workers != nil || workerDispatch != nil)

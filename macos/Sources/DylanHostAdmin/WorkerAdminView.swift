@@ -117,7 +117,7 @@ struct WorkerAdminView: View {
                 HStack(spacing: 10) {
                     ForEach(WorkerCapability.allCases) { capability in
                         route(capability, enabled: capability.enabled(in: configuration),
-                              counts: fleet?.counts(for: capability))
+                              counts: fleet?.counts(for: capability), slots: fleet?.onlineSlots(for: capability))
                     }
                 }
             } else {
@@ -126,16 +126,19 @@ struct WorkerAdminView: View {
         }
     }
 
-    private func route(_ capability: WorkerCapability, enabled: Bool, counts: WorkerFleet.Counts?) -> some View {
+    private func route(_ capability: WorkerCapability, enabled: Bool, counts: WorkerFleet.Counts?, slots: (active: Int, total: Int)?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Label(capability.title, systemImage: capability.icon).font(.headline)
             if let counts {
+                let freeSlots = slots.map { max(0, $0.total - $0.active) }
+                let available = freeSlots.map { $0 > 0 } ?? (counts.idle > 0)
                 let title = !enabled ? "未啟用" : counts.online == 0 ? "沒有相容工作機在線"
-                    : counts.idle == 0 ? "相容工作機全忙碌" : "\(counts.idle) 台可接工作"
+                    : freeSlots.map { $0 > 0 ? "\($0) 個回報空槽" : "相容工作機已滿載" }
+                        ?? (counts.idle == 0 ? "相容工作機全忙碌" : "\(counts.idle) 台可接工作")
                 let icon = !enabled ? "minus.circle" : counts.online == 0 ? "exclamationmark.triangle"
-                    : counts.idle == 0 ? "clock" : "checkmark.circle.fill"
+                    : !available ? "clock" : "checkmark.circle.fill"
                 Label(title, systemImage: icon)
-                    .foregroundStyle(!enabled ? Color.secondary : counts.idle == 0 ? .orange : .green)
+                    .foregroundStyle(!enabled ? Color.secondary : !available ? .orange : .green)
                 Text("\(counts.online) 在線 · \(counts.busy) 忙碌 · \(counts.offline) 離線")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
@@ -173,7 +176,7 @@ struct WorkerAdminView: View {
                 nodeHeading(name, profile: profile, key: key, status: state(status.state), editModels: false,
                             color: status.state == "ready" ? .green : .orange)
                 detail("位置", profile.location.nilIfBlank ?? "本機 Mac · 位置未登錄")
-                detail("工作", "派工協調、本機語音辨識、翻譯與報告生成")
+                detail("工作", status.coordinatorOnly == true ? "純協調總機 · 由工作機推論" : "派工協調、本機語音辨識、翻譯與報告生成")
                 detail("語音辨識模型", modelLabel(status.asr, id: status.asrId))
                 detail("語言模型", modelLabel(status.llm, id: status.llmId))
             }
@@ -230,6 +233,9 @@ struct WorkerAdminView: View {
                         status: node.online ? (node.busy ? "忙碌" : "可接工作") : "離線",
                         color: node.online ? (node.busy ? .orange : .green) : .secondary)
             detail("位置", profile.location.nilIfBlank ?? "未登錄")
+            if let active = node.active, let slots = node.slots {
+                detail("回報使用中／並行槽", "\(active)／\(slots)")
+            }
             detail("回報功能", node.caps.isEmpty ? "未回報" : node.caps.map(capability).joined(separator: "、"))
             DisclosureGroup("模型明細", isExpanded: Binding(get: { openNodes.contains(key) }, set: { expanded in
                 if expanded { openNodes.insert(key) } else { openNodes.remove(key) }

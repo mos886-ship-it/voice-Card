@@ -14,14 +14,19 @@ struct HostWorkerHealthTests {
     @Test func decodesWorkerStatesAndDispatchFlags() throws {
         let health = try decode(admin: true, extra: [
             "workers": [
-                ["name": "windows", "online": true, "busy": true, "caps": ["quick", "chat"]],
+                ["name": "windows", "online": true, "busy": true, "caps": ["quick", "chat"], "active": 1, "slots": 3],
                 ["name": "backup", "online": false, "busy": false, "caps": []]
             ],
             "asr": "Breeze", "asr_id": "breeze",
             "llm": "Qwen3 8B", "llm_id": "mlx:fixture",
+            "coordinator_only": true,
             "worker_dispatch": ["asr": true, "chat": false, "reports": true]
         ])
         #expect(health.showsWorkers)
+        #expect(health.coordinatorOnly == true)
+        #expect(health.workers?.first?.active == 1)
+        #expect(health.workers?.first?.slots == 3)
+        #expect(WorkerFleet(nodes: health.workers ?? []).onlineSlots(for: .chat)?.total == 3)
         #expect(health.asr == "Breeze")
         #expect(health.asrId == "breeze")
         #expect(health.llm == "Qwen3 8B")
