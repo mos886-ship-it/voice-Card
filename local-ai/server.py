@@ -985,6 +985,7 @@ def run_audio_report(job, path, asr):
             return transcribe(*args)
 
     last_model = None
+    origins = set()
 
     def generate(system, user, max_tokens=2500):
         nonlocal last_model
@@ -1001,6 +1002,7 @@ def run_audio_report(job, path, asr):
                     parts.append(event["text"])
                 elif event["event"] == "done" and event["finish"] == "stop" and parts:
                     last_model = model
+                    origins.add("worker")
                     try:
                         USAGE.record(USAGE_CURRENT.get(), model,
                                      (event["prompt_tokens"], event["completion_tokens"], "reported"), "ok")
@@ -1012,6 +1014,7 @@ def run_audio_report(job, path, asr):
         if job.get("cancel"):
             raise RuntimeError("工作已取消")
         last_model = None
+        origins.add("local")
         with GPU.slot():
             if not CUR["llm_obj"]:
                 raise RuntimeError(CUR["error"] or "模型還沒載入")
@@ -1024,7 +1027,8 @@ def run_audio_report(job, path, asr):
                    generate=generate, speech=speech)
     if last_model:
         tag = tag.split("|", 1)[0] + "|" + last_model
-    return {"text": text, "model": tag}
+    route = "mixed" if len(origins) > 1 else next(iter(origins), "local")
+    return {"text": text, "model": tag, "route": route}
 
 
 JOBS = Jobs(os.path.join(HERE, "jobs"), run_job, log)
@@ -1111,13 +1115,18 @@ def start_jobs():
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
-    def _json(self, code, obj, *, asr_route=None):
+    def _json(self, code, obj, *, asr_route=None, chat_route=None, report_route=None):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        if asr_route and PAIR.is_admin(self._dev()):
-            self.send_header("X-Dylan-ASR-Route", asr_route)
+        if (asr_route or chat_route or report_route) and PAIR.is_admin(self._dev()):
+            if asr_route:
+                self.send_header("X-Dylan-ASR-Route", asr_route)
+            if chat_route:
+                self.send_header("X-Dylan-Chat-Route", chat_route)
+            if report_route in ("local", "worker", "mixed"):
+                self.send_header("X-Dylan-Report-Route", report_route)
         self.end_headers()
         self.wfile.write(body)
 
@@ -1622,7 +1631,9 @@ class Handler(BaseHTTPRequestHandler):
                 if j and m and j["state"] not in ("done", "error"):
                     JOBS.wait(j["id"], min(int(m.group(1)), 1500))
                     j = JOBS.get(self._job_id(), self._dev(), admin)
-                return self._json(200, JOBS.view(j)) if j else self._json(404, {"error": "找不到這筆工作（可能已經過期被刪掉）"})
+                if j:
+                    return self._json(200, JOBS.view(j), report_route=j.get("route"))
+                return self._json(404, {"error": "找不到這筆工作（可能已經過期被刪掉）"})
             with JOBS.cond:
                 mine = [j for j in JOBS.jobs.values() if admin or j["dev"] == self._dev()]
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
@@ -1713,25 +1724,27 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"data: " + json.dumps(chunk, ensure_ascii=False).encode("utf-8") + b"\n\n")
             self.wfile.flush()
 
-        def start_stream(tag):
+        def start_stream(tag, route):
             nonlocal committed
             committed = True
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
+            if PAIR.is_admin(self._dev()):
+                self.send_header("X-Dylan-Chat-Route", route)
             self.end_headers()
             send(tag, {"role": "assistant", "content": ""})
 
-        def send_text(tag, text):
+        def send_text(tag, text, route):
             if not committed:
-                start_stream(tag)
+                start_stream(tag, route)
             send(tag, text)
 
-        def complete(tag, text, n_p, n_g, finish):
+        def complete(tag, text, n_p, n_g, finish, route):
             if stream:
                 if not committed:
-                    start_stream(tag)
+                    start_stream(tag, route)
                 send(tag, {}, finish)
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
@@ -1739,7 +1752,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"id": cid, "object": "chat.completion", "created": created, "model": tag,
                                  "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
                                               "finish_reason": finish}],
-                                 "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}})
+                                 "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}},
+                           chat_route=route)
 
         busy(1)
         try:
@@ -1753,7 +1767,7 @@ class Handler(BaseHTTPRequestHandler):
                         if event["event"] == "delta":
                             tag = tag or event["model"]
                             if stream:
-                                send_text(tag, event["text"])
+                                send_text(tag, event["text"], "worker")
                             else:
                                 parts.append(event["text"])
                         elif event["event"] == "done" and tag:
@@ -1763,7 +1777,7 @@ class Handler(BaseHTTPRequestHandler):
                             except sqlite3.Error:
                                 log("usage: could not record worker model usage")
                             complete(tag, "".join(parts), event["prompt_tokens"],
-                                     event["completion_tokens"], event["finish"])
+                                     event["completion_tokens"], event["finish"], "worker")
                             log("  chat worker done")
                             return
                 finally:
@@ -1779,11 +1793,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not CUR["llm_obj"]:
                     return err(503, CUR["error"] or "模型還沒載入，請稍後再試", "server_error")
                 tag = llm_tag()
-                on_text = (lambda text: send_text(tag, text)) if stream else None
+                on_text = (lambda text: send_text(tag, text, "local")) if stream else None
                 text, n_p, n_g, finish = metered_generate(
                     messages, max_tokens, temperature, think, on_text=on_text, context=context
                 )
-                complete(tag, text, n_p, n_g, finish)
+                complete(tag, text, n_p, n_g, finish, "local")
                 log(f"  chat {len(messages)} msgs, {n_p}+{n_g} tokens, {time.time() - t0:.1f}s{' stream' if stream else ''}")
         except (BrokenPipeError, ConnectionResetError):
             log("  chat client gone")

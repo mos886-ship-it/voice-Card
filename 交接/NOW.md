@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-01 跨機 Windows Qwen 翻譯與文字報告已驗過。Mac 隔離總機 health 200，SSE 125 ms 完成且保有 `[DONE]`，短文字 8.078 秒保留原 ID、原逐字稿及 purged。Mac 已驗整合管理 App 建置、工作機面板與 11 項測試。
+- 跨機加驗 Mac 假 ASR＋Windows 真 Qwen 音訊報告 6.250 秒（保留原 ID、逐字稿、purged）。文字報告失敗回退 47 ms，SSE 首字前失敗回退 31 ms、首字後 47 ms 收線。管理者路徑標記與負載工具來源限制已補。Mac 資源仍不足以在正式服務旁跑真模型比較。
+- RTX 3080／Qwen3-8B Windows 隔離翻譯測 1、2、4、8 並行，180 次零失敗且全走工作機。8 人完成 P95 3.062 秒，192.1 句／分鐘。這筆可作雙機比較的 Windows 單機基準。
+
 - 2026-12-01 Mac 獨立分支 `codex/mac-worker-breeze` 新增回送 Breeze 單句啟動器，替身驗證 HTTP 200/local。整機仍有約 2.75 GiB Swap 與 7.57 GiB 壓縮區，未執行真模型。
 - 2026-12-01 Mac 在 `codex/mac-report-jobs` 完成報告租約、取消與結果先存後清檔的狀態層。新增四個暫存資料測試。分開執行的 29 項通過；基線與此分支的完整 HTTP 測試在同一程序皆出現 cycle 清理關閉共享假主機，故將 cycle 單獨執行。遠端 HTTP、heartbeat 與重派政策待整合。
 

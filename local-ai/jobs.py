@@ -353,7 +353,7 @@ class Jobs:
             job = self._active_lease(jid, worker, token)
             if job is None:
                 return False
-            self._finish(job, {"state": "done", "text": text, "model": model}, measure_local=False)
+            self._finish(job, {"state": "done", "text": text, "model": model, "route": "worker"}, measure_local=False)
             return True
 
     def release_remote(self, jid, worker, token, *, local_only=False):
@@ -427,7 +427,7 @@ class Jobs:
             self._start_job(j)
         try:
             res = self.run(j, self.input_path(j["id"]))
-            upd = {"state": "done", "text": res["text"], "model": res["model"]}
+            upd = {"state": "done", "text": res["text"], "model": res["model"], "route": res.get("route", "local")}
         except Exception as e:  # noqa: BLE001
             upd = {"state": "error", "error": str(e) or e.__class__.__name__}
         with self.cond:

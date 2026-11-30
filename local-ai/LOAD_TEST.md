@@ -13,6 +13,8 @@ python local-ai/load_test.py asr --audio sample.wav --levels 1,2,4 --requests 20
 
 比較每級的成功句數／分鐘、完成 P95 和失敗率，並查測試總機的 `quick_asr worker` 紀錄以確認派工。預設 P95 門檻 6 秒、單次逾時 30 秒，`--capacity` 可啟用容量搜尋。報告保存音檔的雜湊與長度，未保存轉錄文字。辨識準確度用另外一組具有人工逐字稿的音檔比對。
 
+`asr` 和 `translation` 的單一路徑測試可加 `--require-route worker` 或 `--require-route local`。搭配隔離總機的管理者測試存取碼，回應標記與指定路徑不同時，該次計為失敗。兩台混合作業的吞吐測試通常省略此選項。
+
 ## 自動尋找同時使用上限
 
 ```bash

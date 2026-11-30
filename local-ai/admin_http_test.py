@@ -187,9 +187,10 @@ class AdminHTTPTest(unittest.TestCase):
                 wav.setparams((1, 2, 16000, 0, "NONE", ""))
                 wav.writeframes(bytes(32000))
             subprocess.run([sys.executable, str(HERE / "load_test.py"), "asr", "--audio", str(audio),
-                            "--levels", "1", "--requests", "2", "--interval", "0", "--output", str(output)],
+                            "--levels", "1", "--requests", "2", "--interval", "0", "--require-route", "local",
+                            "--output", str(output)],
                            env={**os.environ, "DYLAN_TEST_URL": f"http://127.0.0.1:{self.port}",
-                                "DYLAN_TEST_TOKEN": self.normal["token"]},
+                                "DYLAN_TEST_TOKEN": self.token},
                            capture_output=True, check=True, timeout=10)
             report = json.loads(next(output.glob("*/results.json")).read_text(encoding="utf-8"))
             self.assertEqual(report["settings"]["workload"]["audio_seconds"], 1)
@@ -270,7 +271,7 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
 
         def stream():
             with client.open("POST", "/v1/chat/completions", body) as response:
-                return response.read().decode()
+                return response.headers.get("X-Dylan-Chat-Route"), response.read().decode()
 
         delta = {"event": "delta", "seq": 0, "text": "remote text", "model": "win-test"}
         done = {"event": "done", "seq": 1, "finish": "stop", "prompt_tokens": 5, "completion_tokens": 2}
@@ -286,21 +287,25 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             worker.request(path, delta, lease=lease)
             worker.request(path, delta, lease=lease)
             worker.request(path, done, lease=lease)
-            output = request.result(timeout=2)
+            route, output = request.result(timeout=2)
+            self.assertEqual(route, "worker")
             self.assertEqual(output.count("remote text"), 1)
             self.assertTrue(output.endswith("data: [DONE]\n\n"))
 
             request = pool.submit(stream)
             task = worker.request("next", caps)
             worker.request(f"result/{task['id']}", {"event": "error", "seq": 0}, lease=task["lease"])
-            self.assertIn("synthetic reply", request.result(timeout=2))
+            route, output = request.result(timeout=2)
+            self.assertEqual(route, "local")
+            self.assertIn("synthetic reply", output)
 
             request = pool.submit(stream)
             task = worker.request("next", caps)
             path, lease = f"result/{task['id']}", task["lease"]
             worker.request(path, delta, lease=lease)
             worker.request(path, {"event": "error", "seq": 1}, lease=lease)
-            output = request.result(timeout=2)
+            route, output = request.result(timeout=2)
+            self.assertEqual(route, "worker")
             self.assertIn("remote text", output)
             self.assertNotIn("[DONE]", output)
             self.assertNotIn("synthetic reply", output)
@@ -356,7 +361,9 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             yield {"event": "delta", "text": "TITLE: 遠端報告\nSUMMARY: 摘要", "model": "qwen-test"}
             yield {"event": "done", "finish": "stop"}
         self.assertTrue(worker.run_task(task, None, report))
-        result = client.json("GET", f"/v1/jobs/{job}?wait=3")
+        with client.open("GET", f"/v1/jobs/{job}?wait=3") as response:
+            self.assertEqual(response.headers.get("X-Dylan-Report-Route"), "worker")
+            result = json.load(response)
         self.assertEqual(result["id"], job)
         self.assertTrue(result["purged"])
         self.assertIn("逐字稿內容", result["text"])
@@ -366,7 +373,9 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
         task = worker.request("next", caps)
         self.assertEqual(task["id"], job)
         worker.request(f"report-result/{job}", {"error": True}, lease=task["lease"])
-        result = client.json("GET", f"/v1/jobs/{job}?wait=3")
+        with client.open("GET", f"/v1/jobs/{job}?wait=3") as response:
+            self.assertEqual(response.headers.get("X-Dylan-Report-Route"), "local")
+            result = json.load(response)
         self.assertEqual(result["id"], job)
         self.assertEqual(result["state"], "done")
         self.assertNotEqual(result.get("model"), "local-text|qwen-test")
@@ -382,7 +391,9 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             yield {"event": "delta", "text": "TITLE: 錄音報告\nSUMMARY: 測試", "model": "qwen-test"}
             yield {"event": "done", "finish": "stop", "prompt_tokens": 4, "completion_tokens": 2}
         self.assertTrue(worker.run_task(task, None, generate_audio_report))
-        result = client.json("GET", f"/v1/jobs/{audio_job}?wait=3")
+        with client.open("GET", f"/v1/jobs/{audio_job}?wait=3") as response:
+            self.assertEqual(response.headers.get("X-Dylan-Report-Route"), "worker")
+            result = json.load(response)
         self.assertEqual(result["id"], audio_job)
         self.assertTrue(result["purged"])
         self.assertIn("測試錄音逐字稿", result["text"])
