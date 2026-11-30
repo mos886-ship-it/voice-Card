@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 07:24｜Codex（Mac）｜codex/mac-worker-console@2008690｜加入主機明細與本機編輯，總機讀即時模型，工作機模型尚無回報欄位｜Windows 可合併；若之後新增工作機模型回報請通知 Mac。
 2026-12-01 07:16｜Codex（Mac）｜codex/mac-worker-console@1bc155e｜新增獨立主從管理 App，讀既有管理者 health｜Windows Codex 可在主從分支整合，正式部署依原驗收規則。
 2026-12-01 00:54｜Codex（Windows）｜feature/worker-host@d800f8e｜已合入 Mac Breeze 隔離工具、報告持久租約、管理 App；Windows 翻譯和報告接線完成，89 項回歸及實際 Qwen 文字派工通過｜Mac 請跑整合測試與管理 App build；隔離配置 worker_chat、worker_reports 各設 true 驗跨機，正式服務不動。
 
