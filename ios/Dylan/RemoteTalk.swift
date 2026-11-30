@@ -93,7 +93,8 @@ final class RemoteTalk: ObservableObject {
     private var ringTimeout: Task<Void, Never>?
 
     /// 我說的（辨識代碼）與我看的（翻譯代碼）。
-    var mySource: String { TranslateLangs.source }
+    /// 我說的語言；台語（經主機）在遠距對話暫時當國語（放開後要等主機，之後再做）。
+    var mySource: String { HostTaigi.isHostLang(TranslateLangs.source) ? "zh-TW" : TranslateLangs.source }
     var myReading: String { TranslateLangs.translationId(source: mySource) }
 
     private func resetState() {

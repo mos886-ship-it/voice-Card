@@ -49,6 +49,7 @@ enum TranslateLangs {
 
     /// 顯示名稱（照 App 介面語言）。
     nonisolated static func name(_ id: String) -> String {
+        if HostTaigi.isHostLang(id) { return "台語（經大D的主機）".tr }
         let ui = Locale(identifier: I18n.lang == "zh" ? "zh-Hant-TW" : I18n.lang)
         return ui.localizedString(forIdentifier: id) ?? id
     }
@@ -56,6 +57,7 @@ enum TranslateLangs {
     /// 辨識代碼 → 翻譯框架的來源語言（中文、粵語都當繁體中文翻；zh-CN 當簡體）。
     nonisolated static func translationId(source id: String) -> String {
         let l = id.lowercased()
+        if HostTaigi.isHostLang(l) { return "zh-Hant" }   // 台語經主機辨識成中文字，照中文翻
         if l.hasPrefix("zh-cn") || l.hasPrefix("zh-hans") { return "zh-Hans" }
         if l.hasPrefix("zh") || l.hasPrefix("yue") || l.hasPrefix("cmn") { return "zh-Hant" }
         return String(id.split(separator: "-").first ?? Substring(id))

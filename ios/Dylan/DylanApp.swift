@@ -53,7 +53,7 @@ struct DylanApp: App {
                     }
                 }
                 #if DEBUG
-                // 測試即時翻譯：Documents/debug_caption.json = {"file": "en.m4a", "lang": "en", "target": "zh"}（讀完就刪）
+                // 測試即時翻譯：Documents/debug_caption.json = {"file": "en.m4a", "lang": "en", "target": "zh"}，或 {"file": "x.wav", "source": "nan-TW", "targetId": "en"}（讀完就刪）
                 .task {
                     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     let cfg = docs.appendingPathComponent("debug_caption.json")
@@ -63,9 +63,13 @@ struct DylanApp: App {
                     let url = docs.appendingPathComponent(name)
                     let src = SpeechLang(rawValue: d["lang"] ?? "en") ?? .en
                     let tgt = LiveCaptions.Target(rawValue: d["target"] ?? "zh") ?? .zh
-                    LangSettings.shared.lang = src
                     TranslatePage.shared.open()
-                    LiveCaptions.shared.start(source: src, target: tgt)
+                    if let sid = d["source"] {   // 例如 "nan-TW"（台語經大D的主機）、"zh-TW"
+                        LiveCaptions.shared.start(sourceId: sid, targetId: d["targetId"] ?? "en")
+                    } else {
+                        LangSettings.shared.lang = src
+                        LiveCaptions.shared.start(source: src, target: tgt)
+                    }
                     await LiveCaptions.shared.debugFeed(url)
                 }
                 // 測試用：simctl launch <iPhone> tw.dylan.wristai -processId 20261122_000000（背景分析測試）

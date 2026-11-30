@@ -1021,4 +1021,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 遠距對話（對講機）：我說的語言是台語時先當國語（放開後要等主機，之後再做）。
 - 模擬器＋假主機驗過：選語言列顯示「可用」；選了台語、餵 pause_zh.wav → 主機收到兩句、顯示並翻成英文；主機關掉 → 「連不到大D的主機」。**真的台語辨識要等 Mac 重新部署後在 Fold5 驗。**
 - iOS 要照做（同一個 /v1/asr；限制說明、可用狀態一樣）。
+- **iOS 已做（2026-11-30，Claude iOS）**：`HostTaigi.swift`（ObservableObject：status／refresh(force:)／recognize([Int16])／Segmenter（AVAudioConverter 轉 16 kHz Int16））；`LiveCaptions.hostSegmenter`（feed 時交給切句器）、`startHost`、`hostSentence`；`LangSheet(hostLangs: true)` 只有即時翻譯頁用；`RemoteTalk.mySource` 台語時回 zh-TW。debug：Documents/debug_caption.json 可用 {"file":"x.wav","source":"nan-TW","targetId":"en"}；模擬器（Mac mini 沒麥克風）台語模式麥克風打不開也照跑，好讓音檔餵進去。
 

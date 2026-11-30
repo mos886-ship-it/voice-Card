@@ -115,7 +115,12 @@ final class LiveCaptions: ObservableObject {
     nonisolated(unsafe) private static var request: SFSpeechAudioBufferRecognitionRequest?
 
     /// PhoneRecorder 的音訊 tap 呼叫：開著字幕才送。
+    /// 台語（經大D的主機）：聲音交給切句器，不用手機的辨識器
+    nonisolated(unsafe) static var hostSegmenter: HostTaigi.Segmenter?
+
     nonisolated static func feed(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); let hs = hostSegmenter; lock.unlock()
+        if let hs { hs.push(buffer); return }
         // 遠距對話雙向（有回音消除）：播放時照樣聽；記下我有沒有在說話（對方原聲降低音量用）
         let duplex = talkDuplex
         if talkCall, let ch = buffer.floatChannelData, buffer.frameLength > 0 {
@@ -169,6 +174,7 @@ final class LiveCaptions: ObservableObject {
         session = (TranslationStore.newId(), Date(), nextId, mid)
         online = false
         generation += 1
+        if HostTaigi.isHostLang(sourceId) { startHost(); return }
         SFSpeechRecognizer.requestAuthorization { auth in
             Task { @MainActor in
                 guard self.running else { return }
@@ -197,6 +203,50 @@ final class LiveCaptions: ObservableObject {
             }
         }
         if #unavailable(iOS 18.0) { status = "翻譯需要 iOS 18 以上；這支 iPhone 只顯示原文".tr }
+    }
+
+    // MARK: - 台語（經大D的主機）
+
+    private func startHost() {
+        status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr
+        let seg = HostTaigi.Segmenter { [weak self] pcm in
+            DispatchQueue.main.async { self?.hostSentence(pcm) }
+        }
+        Self.lock.lock(); Self.hostSegmenter = seg; Self.lock.unlock()
+        if micMode && !startMic() {
+            #if targetEnvironment(simulator)
+            running = true; error = nil   // 模擬器（Mac mini 沒有麥克風）：讓 debug 音檔照樣能餵進切句器
+            #else
+            Self.lock.lock(); Self.hostSegmenter = nil; Self.lock.unlock(); return
+            #endif
+        }
+        UIApplication.shared.isIdleTimerDisabled = true
+        WidgetBridge.translateStarted(pair: TranslateLangs.name(source) + " → " + TranslateLangs.name(target))
+        Task { await HostTaigi.shared.refresh() }
+    }
+
+    /// 一句說完：先顯示「…」，主機辨識回來換成文字，再照中文翻成目標語言（翻成中文就直接顯示）。
+    private func hostSentence(_ pcm: [Int16]) {
+        let id = nextId
+        nextId += 1
+        lines.append(Line(id: id, original: "…", translated: nil))
+        if lines.count > Self.maxLines { lines.removeFirst(lines.count - Self.maxLines) }
+        let gen = generation
+        Task { [weak self] in
+            do {
+                let text = try await HostTaigi.shared.recognize(pcm)
+                guard let self, self.generation == gen, let i = self.lines.firstIndex(where: { $0.id == id }) else { return }
+                if text.isEmpty { self.lines.remove(at: i); return }
+                self.lines[i].original = text
+                if TranslateLangs.same(source: self.source, target: self.target) { self.translated(id, text) }
+                else { self.queue.append((id, text)); self.queueChanged?() }
+                if self.status != nil, self.error == nil { self.status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr }
+            } catch {
+                guard let self, let i = self.lines.firstIndex(where: { $0.id == id }) else { return }
+                self.lines.remove(at: i)
+                self.status = error.localizedDescription
+            }
+        }
     }
 
     /// 對調方向（翻譯中也可以）：字幕保留，記錄各自分開存。
@@ -288,6 +338,8 @@ final class LiveCaptions: ObservableObject {
     func stop() {
         guard running else { return }
         running = false
+        Self.lock.lock(); let hs = Self.hostSegmenter; Self.hostSegmenter = nil; Self.lock.unlock()
+        hs?.flush()   // 還在說的那句也送出
         stopMic()
         UIApplication.shared.isIdleTimerDisabled = false
         WidgetBridge.translateStopped()

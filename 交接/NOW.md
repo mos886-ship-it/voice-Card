@@ -22,6 +22,8 @@
 
 ## 最近完成
 - Fold5 已裝 Android 1.1.293（台語即時翻譯經大D的主機；使用者同意，2026-11-30）；已請 iOS session 重新部署主機、做 iOS。
+- 主機部署 bak25（Claude，Mac，2026-11-30）：`/v1/asr`（台語一句辨識，Breeze）；talk 28、admin_http 5、jobs、stun、fetchurl 通過；8765／STUN 起來了。
+- iOS 台語即時翻譯（Claude，Mac，2026-11-30，照 Android）：`HostTaigi.swift`（狀態、refresh、recognize、Segmenter：16 kHz、噪音自調門檻、靜 0.7 秒一句、最長 15 秒、< 0.4 秒不算、留開口前 0.3 秒）；`LiveCaptions` nan-TW 走切句＋主機（先「…」再換成文字再照中文翻）；`TranslateLangs` nan → 中文、名稱「台語（經大D的主機）」；`LangSheet(hostLangs:)` 最上面一列＋可用狀態＋限制說明；頁尾改台語說明；遠距對話我的語言台語時當國語。模擬器（Mac mini 沒有麥克風 → debug 音檔餵入）＋正式主機驗過：選台語、狀態「可用」、切句後主機辨識正確（約 1.3 秒）、填回字幕。翻譯模擬器不能做；**真機說台語要驗**。還沒裝手機。
 - Android＋主機（Claude Android session）：即時翻譯可以說台語（經大D的主機，`POST /v1/asr`），選語言時顯示可用狀態與限制。**主機要在 Mac 重新部署；iOS 要照 HANDOFF 最後一節做。** 還沒裝 Fold5。
 - 新增 `交接/FEATURES.md`（App 功能總覽，Claude Android session，2026-11-30）：Codex 不知道有對講機功能 → 使用者要一份隨時更新的功能文件。AGENTS.md 加規則：功能有變就同一個 commit 更新它。
 - iOS 接上系統通話（CallKit；Claude，Mac，2026-11-30，照 Android 1.1.287 Telecom）：`TalkCallKit.swift`。撥出：開好房 → CXStartCallAction（撥號中）→ 對方加入 → 接通；來電：App 不在前面時報給系統（系統來電畫面），App 在前面用 App 自己的來電畫面；來電不響了 → 未接；系統／藍牙／車上的接聽、拒接（decline）、掛斷 → RemoteTalk；結束原因對應 remoteEnded／unanswered；一般電話打進來 → 保留（停收音、不播），通話畫面「通話保留中（一般電話）・點這裡繼續」，按那條或發話鍵恢復。App 關著時收不到來電要 PushKit（付費開發者計畫），沒做。模擬器沒有 CallKit（請求回錯誤 1）→ 通話照常；驗過撥出→接通→對方掛斷「對方已掛斷」不受影響。**系統通話畫面、保留、藍牙要真機驗。** 1.1.290 已裝 iPad、iPhone 13 Pro Max（使用者同意，2026-11-30）；Angelina 經 Wi-Fi 傳檔失敗兩次（CoreDevice 3002／IXRemote 7），還是 1.1.183。
