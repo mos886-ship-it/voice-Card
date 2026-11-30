@@ -1127,3 +1127,6 @@ Windows 使用原隔離窗口從區網連 Mac，健康檢查 HTTP 200。用兩�
 ### Windows 翻譯工作機（2026-12-01）
 
 隔離總機以 `worker_chat` 啟用 Windows 翻譯，工作機對本機 llama-server 串流。HTTP 回歸覆蓋非串流 JSON、既有 SSE 完整結尾、事件去重、序號錯誤、首字前切回 Mac 及首字後結束回應。啟用思考的請求走既有本機路徑。Windows 隔離總機與實際 Qwen3-8B Q4_K_M CUDA 設定以「早安」中翻英各送一筆，非串流 141 ms 且輸出 Good morning，串流 109 ms 且有 `[DONE]`。這兩筆是功能驗證，Mac 跨機、混合負載與並行上限待測。
+### Phase 3 Mac 錄音報告持久佇列（2026-12-01）
+
+`Jobs.claim_remote` 以原 job ID 建立新租約。`remote_input` 回傳已開啟的檔案，由呼叫方關閉。`finish_remote` 驗證工作機、租約、到期及取消狀態。`release_remote` 由派工層在失敗或逾時後呼叫，保留原 ID 與輸入並重新列隊。成功結果先以原子替換寫進 job.json，清檔完成後才標 purged。主機重啟會撤銷進行中的舊租約；已保存結果但未完成清檔的工作會補清理。遠端結果不更新本機耗時估計。派工端點、heartbeat、重派預算和合格工作機選擇待整合。

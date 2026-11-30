@@ -1,6 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 - 2026-12-01 Mac 獨立分支 `codex/mac-worker-breeze` 新增回送 Breeze 單句啟動器，替身驗證 HTTP 200/local。整機仍有約 2.75 GiB Swap 與 7.57 GiB 壓縮區，未執行真模型。
+- 2026-12-01 Mac 在 `codex/mac-report-jobs` 完成報告租約、取消與結果先存後清檔的狀態層。新增四個暫存資料測試。分開執行的 29 項通過；基線與此分支的完整 HTTP 測試在同一程序皆出現 cycle 清理關閉共享假主機，故將 cycle 單獨執行。遠端 HTTP、heartbeat 與重派政策待整合。
 
 - 2026-12-01 Mac ↔ Windows 的隔離跨機驗收已通過。Windows 查 Mac health HTTP 200，公開台語樣本依序走 Mac 假總機 16 ms、Windows RTX 3080 547 ms（參考字幕相符）、停 Windows 後 Mac 假總機回退 6.031 秒。真模型準確度與吞吐對照待測，先由 Mac 評估記憶體餘裕。
 

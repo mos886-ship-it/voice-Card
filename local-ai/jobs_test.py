@@ -1,9 +1,11 @@
 """jobs.py 的測試（不用模型，哪台電腦都能跑）：python jobs_test.py"""
+import json
 import os
 import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
 import jobs as J
 
@@ -37,6 +39,57 @@ class JobsTest(unittest.TestCase):
 
     def add(self, dev, name, duration=60):
         return self.q.submit(dev, {"size": len(name), "kind": "meeting", "duration": duration}, write_bytes(name.encode()))
+
+    def test_remote_expiry_reassigns_same_id_and_rejects_old_result(self):
+        job = self.add("A", "report")
+        with patch.object(J.time, "monotonic", return_value=10):
+            jid, old = self.q.claim_remote("first", 5)
+        self.assertEqual(jid, job["id"])
+        with patch.object(J.time, "monotonic", return_value=15):
+            self.assertIsNone(self.q.remote_input(jid, "first", old))
+            self.assertFalse(self.q.finish_remote(jid, "first", old, text="stale", model="remote"))
+            self.assertTrue(self.q.release_remote(jid, "first", old))
+            new_id, new = self.q.claim_remote("second", 5)
+            self.assertEqual(new_id, jid)
+            self.assertFalse(self.q.release_remote(jid, "first", old))
+            self.assertIsNone(self.q.remote_input(jid, "first", new))
+            with self.q.remote_input(jid, "second", new) as input_file:
+                self.assertEqual(input_file.read(), b"report")
+            self.assertTrue(self.q.finish_remote(jid, "second", new, text="fresh", model="remote"))
+            self.assertFalse(self.q.finish_remote(jid, "second", new, text="duplicate", model="remote"))
+        self.assertEqual(self.q.view(job)["text"], "fresh")
+        self.assertEqual(self.q.stats["ratio"], 0.5)
+
+    def test_remote_cancel_wins_over_result(self):
+        job = self.add("A", "cancel")
+        jid, lease = self.q.claim_remote("worker", 5)
+        self.assertTrue(self.q.cancel(jid, "A"))
+        self.assertFalse(self.q.finish_remote(jid, "worker", lease, text="late", model="remote"))
+        self.assertIsNone(self.q.get(job["id"], "A"))
+        self.assertFalse(os.path.exists(self.q.input_path(jid)))
+
+    def test_restart_invalidates_remote_lease(self):
+        self.add("A", "retry")
+        jid, lease = self.q.claim_remote("worker", 30)
+        recovered = J.Jobs(self.tmp.name, self.run)
+        self.assertFalse(recovered.finish_remote(jid, "worker", lease, text="stale", model="remote"))
+        self.assertTrue(recovered.run_next(block=False))
+        self.assertEqual(recovered.view(recovered.get(jid, "A"))["text"], "TITLE: retry")
+
+    def test_restart_completes_purge_after_result_commit(self):
+        job = self.add("A", "report")
+        jid, lease = self.q.claim_remote("worker", 5)
+        with patch.object(self.q, "_purge_input", side_effect=RuntimeError("stopped")):
+            with self.assertRaisesRegex(RuntimeError, "stopped"):
+                self.q.finish_remote(jid, "worker", lease, text="kept", model="remote")
+        with open(os.path.join(self.tmp.name, jid, "job.json"), encoding="utf-8") as saved:
+            data = json.load(saved)
+        self.assertEqual((data["state"], data["text"], data["purged"]), ("done", "kept", False))
+        self.assertTrue(os.path.isfile(self.q.input_path(jid)))
+        recovered = J.Jobs(self.tmp.name, self.run)
+        view = recovered.view(recovered.get(job["id"], "A"))
+        self.assertEqual((view["state"], view["text"], view["purged"]), ("done", "kept", True))
+        self.assertFalse(os.path.exists(self.q.input_path(jid)))
 
     def test_round_robin(self):
         """A 一次丟 3 筆、B 之後丟 1 筆：B 不用等 A 全部做完。"""
