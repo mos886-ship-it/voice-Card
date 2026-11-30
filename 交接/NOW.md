@@ -33,9 +33,9 @@
 ## 現在誰在做什麼（2026-11-30 協調，Claude Windows 寫）
 | 誰 | 在哪 | 做什麼 | 現在 |
 |---|---|---|---|
-| Claude Windows | `D:\AI_RUNoiceAI-claude`（main） | 寫功能程式：Android、talkcore、主機、iOS 程式 | 來電推播做完；合併了 Codex 的負載測試工具 |
+| Claude Windows | `D:\AI_RUN\voiceAI-claude`（main） | 寫功能程式：Android、talkcore、主機、iOS 程式 | 來電推播做完；合併了 Codex 的負載測試工具 |
 | Claude Mac | `~/dylan-app`（main） | 建置／修 iOS、部署主機、裝 iPhone／iPad | 推播 iOS 建置成功、主機 bak26；手機都還沒裝 |
-| Codex Windows | `D:\AI_RUNoiceAI`（codex/claude-integration） | 負載測試、設計提案 | 有沒 commit 的設計稿（`docs/dylan-home-preview.html`）；它的 `git pull` 被權限擋住，停在 f7645a3，**不知道後面的改動** |
+| Codex Windows | `D:\AI_RUN\voiceAI`（codex/claude-integration） | 負載測試、設計提案 | 有沒 commit 的設計稿（`docs/dylan-home-preview.html`）；它的 `git pull` 被權限擋住，停在 f7645a3，**不知道後面的改動** |
 | Codex Mac | `~/dylan-app-codex`（codex/mac） | macOS 管理 App | codex/mac 已全部併進 main，沒有新的 |
 
 **給 Codex（Windows）**：
