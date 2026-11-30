@@ -46,7 +46,9 @@ class WorkersTest(unittest.TestCase):
         first = self.workers.next("first", wait=0)
         self.assertIsNone(self.workers.next("first", wait=0))
         self.assertTrue(self.workers.all_online_workers_busy())
+        self.workers.hello("second")
         self.advance(8)
+        self.assertIsNone(self.workers.next("first", wait=0))
         second = self.workers.next("second", wait=0)
         self.assertEqual(first["id"], second["id"])
         self.assertNotEqual(first["lease"], second["lease"])
@@ -57,13 +59,24 @@ class WorkersTest(unittest.TestCase):
         self.assertEqual(pending.result(timeout=1), ("result", "new"))
 
     def test_max_two_retries_then_fallback(self):
+        self.workers.hello("second")
+        self.workers.hello("third")
         pending = self.submit()
-        for _ in range(3):
-            leased = self.workers.next("first", wait=0)
+        for worker in ("first", "second", "third"):
+            leased = self.workers.next(worker, wait=0)
             self.assertIsNotNone(leased)
             self.advance(8)
         self.assertIsNone(self.workers.next("first", wait=0))
         self.assertEqual(pending.result(timeout=1), ("fallback", None))
+
+    def test_sole_worker_timeout_falls_back_at_lease_deadline(self):
+        pending = self.submit()
+        task = self.workers.next("first", wait=0)
+        self.assertIsNotNone(task)
+        self.advance(8)
+        self.assertEqual(pending.result(timeout=1), ("fallback", None))
+        self.assertFalse(self.workers.available())
+        self.assertFalse(self.workers.finish("first", task["id"], task["lease"], {"text": "late"}))
 
     def test_offline_worker_falls_back_immediately(self):
         self.advance(25)

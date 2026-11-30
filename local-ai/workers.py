@@ -25,6 +25,7 @@ class Task:
     queued_until: float
     deadline: float
     owner: str = ""
+    previous_owner: str = ""
     lease: str = ""
     expires: float = 0
     attempts: int = 0
@@ -75,6 +76,9 @@ class Workers:
                 task.outcome = ("fallback", None)
                 changed = True
             elif task.owner and now >= task.expires:
+                task.previous_owner = task.owner
+                # A timed-out lease is stronger evidence than a stale hello.
+                self.seen.pop(task.owner, None)
                 task.owner = task.lease = ""
                 task.queued_until = min(now + self.queue_seconds, task.deadline)
                 if task.attempts >= 3 or not self._online(now):
@@ -120,7 +124,7 @@ class Workers:
                 self.seen[worker] = now
                 if not any(t.owner == worker and t.outcome is None for t in self.tasks.values()):
                     for task_id, task in self.tasks.items():
-                        if task.owner or task.outcome is not None:
+                        if task.owner or task.outcome is not None or task.previous_owner == worker:
                             continue
                         task.owner = worker
                         task.lease = secrets.token_hex(16)
