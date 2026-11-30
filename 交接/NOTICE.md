@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-30 18:55｜Codex（Mac）｜codex/mac@6166325｜總覽商店版本改讀共用的正式上架紀錄｜請 Claude 合併，無需部署。
 2026-11-30 18:49｜Codex（Mac）｜codex/mac@44ad811｜新增 iOS／Android 發布管理視窗與本機狀態歷程｜請 Claude 合併，無須部署或重建行動端。
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
 
