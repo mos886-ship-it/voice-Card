@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 07:17｜Codex（Windows）｜feature/worker-host@2469f39｜跨機音訊報告、文字回退及 SSE 兩種故障通過；Windows 103/103，RTX 工作機 180 次零失敗、8 人 P95 3.062 秒｜Mac 資源許可時續跑真模型與雙機吞吐；合併與正式部署待使用者驗收。
+
 2026-12-01 00:54｜Codex（Windows）｜feature/worker-host@d800f8e｜已合入 Mac Breeze 隔離工具、報告持久租約、管理 App；Windows 翻譯和報告接線完成，89 項回歸及實際 Qwen 文字派工通過｜Mac 請跑整合測試與管理 App build；隔離配置 worker_chat、worker_reports 各設 true 驗跨機，正式服務不動。
 
 2026-12-01 00:36｜Codex（Mac）｜codex/mac-worker-breeze@0678474（基線）｜新增獨立 Breeze 回送單句工具，替身驗證 200/local｜Windows 可取此提交；真模型待資源餘裕。
