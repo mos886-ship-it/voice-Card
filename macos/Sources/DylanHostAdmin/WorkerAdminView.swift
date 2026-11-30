@@ -4,6 +4,9 @@ import UniformTypeIdentifiers
 struct WorkerAdminView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("workerNodeProfiles") private var serializedProfiles = Data()
+    @State private var nodeQuery = ""
+    @State private var nodeStatus: WorkerAvailability?
+    @State private var openNodes: Set<String> = []
     @State private var editor: NodeEditor?
     @State private var coordinatorPort: Int?
     @State private var selectedConfig: URL?
@@ -20,7 +23,7 @@ struct WorkerAdminView: View {
                 header
                 if let health {
                     metrics(health)
-                    dispatch(health.workerDispatch)
+                    dispatch(health.workerDispatch, fleet: health.workers.map(WorkerFleet.init))
                     coordinator(health)
                     workers(health.workers)
                 } else {
@@ -90,15 +93,15 @@ struct WorkerAdminView: View {
     }
 
     private func metrics(_ status: HostSnapshot.Health) -> some View {
-        let online = status.workers?.filter(\.online)
+        let counts = status.workers.map(WorkerFleet.init)?.counts()
         return HStack(alignment: .top, spacing: 10) {
             DashboardModule(title: "總機狀態", icon: "server.rack", tint: .blue) {
                 Text(state(status.state)).font(.title2.bold())
                 Text(status.busy ? "總機忙碌" : "總機閒置").foregroundStyle(.secondary)
             }
             DashboardModule(title: "工作機上線", icon: "desktopcomputer", tint: .teal) {
-                Text(online.map { "\($0.count) 台" } ?? "未回報").font(.title2.bold()).monospacedDigit()
-                Text(online.map { "\($0.filter(\.busy).count) 台忙碌" } ?? "等待工作機資料")
+                Text(counts.map { "\($0.online) 台" } ?? "未回報").font(.title2.bold()).monospacedDigit()
+                Text(counts.map { "\($0.idle) 可接 · \($0.busy) 忙碌 · \($0.offline) 離線" } ?? "等待工作機資料")
                     .foregroundStyle(.secondary)
             }
             DashboardModule(title: "工作佇列", icon: "tray.full", tint: .orange) {
@@ -108,13 +111,14 @@ struct WorkerAdminView: View {
         }
     }
 
-    private func dispatch(_ configuration: HostSnapshot.Health.WorkerDispatch?) -> some View {
-        DashboardModule(title: "派工設定", icon: "arrow.triangle.branch", tint: .indigo) {
+    private func dispatch(_ configuration: HostSnapshot.Health.WorkerDispatch?, fleet: WorkerFleet?) -> some View {
+        DashboardModule(title: "派工與工作機覆蓋", icon: "arrow.triangle.branch", tint: .indigo) {
             if let configuration {
                 HStack(spacing: 10) {
-                    route("台語辨識", icon: "waveform", enabled: configuration.asr)
-                    route("AI 翻譯", icon: "character.bubble", enabled: configuration.chat)
-                    route("報告生成", icon: "doc.text", enabled: configuration.reports)
+                    ForEach(WorkerCapability.allCases) { capability in
+                        route(capability, enabled: capability.enabled(in: configuration),
+                              counts: fleet?.counts(for: capability))
+                    }
                 }
             } else {
                 Text("總機未回報派工設定").foregroundStyle(.secondary)
@@ -122,11 +126,22 @@ struct WorkerAdminView: View {
         }
     }
 
-    private func route(_ title: String, icon: String, enabled: Bool) -> some View {
+    private func route(_ capability: WorkerCapability, enabled: Bool, counts: WorkerFleet.Counts?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Label(title, systemImage: icon).font(.headline)
-            Label(enabled ? "已啟用" : "未啟用", systemImage: enabled ? "checkmark.circle.fill" : "minus.circle")
-                .foregroundStyle(enabled ? Color.green : .secondary)
+            Label(capability.title, systemImage: capability.icon).font(.headline)
+            if let counts {
+                let title = !enabled ? "未啟用" : counts.online == 0 ? "沒有相容工作機在線"
+                    : counts.idle == 0 ? "相容工作機全忙碌" : "\(counts.idle) 台可接工作"
+                let icon = !enabled ? "minus.circle" : counts.online == 0 ? "exclamationmark.triangle"
+                    : counts.idle == 0 ? "clock" : "checkmark.circle.fill"
+                Label(title, systemImage: icon)
+                    .foregroundStyle(!enabled ? Color.secondary : counts.idle == 0 ? .orange : .green)
+                Text("\(counts.online) 在線 · \(counts.busy) 忙碌 · \(counts.offline) 離線")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(enabled ? "已啟用 · 未回報工作機" : "未啟用")
+                    .foregroundStyle(.secondary)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
@@ -169,13 +184,42 @@ struct WorkerAdminView: View {
         DashboardModule(title: "工作機明細", icon: "desktopcomputer", tint: .teal) {
             if let nodes, !nodes.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(nodes) { node in workerDetails(node) }
+                    HStack {
+                        TextField("搜尋名稱、位置或功能", text: $nodeQuery)
+                            .textFieldStyle(.roundedBorder)
+                        Picker("狀態", selection: $nodeStatus) {
+                            Text("全部").tag(nil as WorkerAvailability?)
+                            ForEach(WorkerAvailability.allCases) { state in
+                                Text(state.title).tag(Optional(state))
+                            }
+                        }
+                    }
+                    let matching = nodes.filter(matchesFilter).sorted {
+                        let order = WorkerAvailability.allCases
+                        let left = order.firstIndex(of: WorkerAvailability($0))
+                        let right = order.firstIndex(of: WorkerAvailability($1))
+                        if left != right { return (left ?? 0) < (right ?? 0) }
+                        return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+                    }
+                    if matching.isEmpty {
+                        Text("沒有符合條件的工作機").foregroundStyle(.secondary)
+                    }
+                    ForEach(matching) { node in workerDetails(node) }
                 }
             } else {
                 Text(nodes == nil ? "這個總機未提供工作機資訊" : "尚無工作機上線回報")
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func matchesFilter(_ node: HostSnapshot.Health.Worker) -> Bool {
+        guard nodeStatus == nil || nodeStatus == WorkerAvailability(node) else { return false }
+        let query = nodeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        let profile = nodeProfiles[profileKey(worker: node.name)] ?? WorkerNodeProfile()
+        return ([node.name, profile.alias, profile.location] + node.caps.map(capability))
+            .contains { $0.localizedStandardContains(query) }
     }
 
     private func workerDetails(_ node: HostSnapshot.Health.Worker) -> some View {
@@ -187,6 +231,18 @@ struct WorkerAdminView: View {
                         color: node.online ? (node.busy ? .orange : .green) : .secondary)
             detail("位置", profile.location.nilIfBlank ?? "未登錄")
             detail("回報功能", node.caps.isEmpty ? "未回報" : node.caps.map(capability).joined(separator: "、"))
+            DisclosureGroup("模型明細", isExpanded: Binding(get: { openNodes.contains(key) }, set: { expanded in
+                if expanded { openNodes.insert(key) } else { openNodes.remove(key) }
+            })) {
+                modelDetails(node, profile: profile)
+            }
+        }
+        .padding(10)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func modelDetails(_ node: HostSnapshot.Health.Worker, profile: WorkerNodeProfile) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             if node.caps.contains("quick_asr") || profile.asr.nilIfBlank != nil {
                 detail("台語辨識模型（本機登錄）", profile.asr.nilIfBlank ?? "未登錄")
             }
@@ -197,8 +253,7 @@ struct WorkerAdminView: View {
                 detail("報告模型（本機登錄）", profile.report.nilIfBlank ?? "未登錄")
             }
         }
-        .padding(10)
-        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+        .padding(.top, 4)
     }
 
     private func nodeHeading(_ name: String, profile: WorkerNodeProfile, key: String,
@@ -242,12 +297,7 @@ struct WorkerAdminView: View {
     }
 
     private func capability(_ value: String) -> String {
-        switch value {
-        case "quick_asr": "台語辨識"
-        case "chat": "AI 翻譯"
-        case "report": "報告生成"
-        default: value
-        }
+        WorkerCapability(rawValue: value)?.title ?? value
     }
 
     private func selectConfiguration(_ file: URL?) {
