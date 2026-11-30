@@ -1,0 +1,17 @@
+{
+  "capacity": true,
+  "start_users": 1,
+  "max_users": 64,
+  "step_users": 0,
+  "duration": 60,
+  "interval": 1,
+  "timeout": 120,
+  "warmup": 1,
+  "source": "zh-TW",
+  "target": "en",
+  "max_tokens": 512,
+  "p95_limit": 10,
+  "health_p95_limit": 2,
+  "max_failure_rate": 0.01,
+  "min_samples": 20
+}
