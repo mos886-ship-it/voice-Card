@@ -60,6 +60,48 @@ class JobsTest(unittest.TestCase):
         self.assertEqual(self.q.view(job)["text"], "fresh")
         self.assertEqual(self.q.stats["ratio"], 0.5)
 
+    def test_heartbeat_extends_only_active_lease(self):
+        job = self.add("A", "heartbeat")
+        with patch.object(J.time, "monotonic", return_value=10):
+            jid, token = self.q.claim_remote("worker", 5)
+        self.assertEqual(jid, job["id"])
+        with patch.object(J.time, "monotonic", return_value=14):
+            self.assertFalse(self.q.heartbeat_remote(jid, "other", token, 10))
+            self.assertTrue(self.q.heartbeat_remote(jid, "worker", token, 10))
+            self.assertTrue(self.q.heartbeat_remote(jid, "worker", token, 1))
+        with patch.object(J.time, "monotonic", return_value=15):
+            self.assertEqual(self.q.recover_expired({}, 5), [])
+        with patch.object(J.time, "monotonic", return_value=24):
+            self.assertFalse(self.q.heartbeat_remote(jid, "worker", token, 10))
+            self.assertEqual(self.q.recover_expired({}, 5), [(jid, None, None)])
+            self.assertIsNone(self.q.claim_remote("other", 5))
+        self.assertTrue(self.q.run_next(block=False))
+        self.assertEqual(self.q.view(job)["text"], "TITLE: heartbeat")
+
+    def test_expiry_reassigns_until_budget_then_local_text(self):
+        job = self.q.submit("A", {"text_input": True}, write_bytes(b"meeting notes"))
+        jid = job["id"]
+        with patch.object(J.time, "monotonic", return_value=10):
+            _, first = self.q.claim_remote("first", 5)
+        prior = "first", first
+        for now, worker in [(15, "second"), (20, "third")]:
+            with patch.object(J.time, "monotonic", return_value=now):
+                [(reissued, assignee, token)] = self.q.recover_expired({jid: [prior[0], worker]}, 5)
+                self.assertEqual((reissued, assignee), (jid, worker))
+                self.assertFalse(self.q.finish_remote(jid, *prior, text="stale", model="remote"))
+                self.assertFalse(self.q.run_next(block=False))
+                with self.q.remote_input(jid, assignee, token) as source:
+                    self.assertEqual(source.read(), b"meeting notes")
+                prior = assignee, token
+        with patch.object(J.time, "monotonic", return_value=25):
+            self.assertEqual(self.q.recover_expired({jid: ["fourth"]}, 5), [(jid, None, None)])
+            self.assertIsNone(self.q.claim_remote("fourth", 5))
+        recovered = J.Jobs(self.tmp.name, self.run, log=lambda *_: None)
+        self.assertIsNone(recovered.claim_remote("fourth", 5))
+        self.assertTrue(recovered.run_next(block=False))
+        result = recovered.view(recovered.get(jid, "A"))
+        self.assertEqual((result["id"], result["text"], result["purged"]), (jid, "TITLE: meeting notes", True))
+
     def test_remote_cancel_wins_over_result(self):
         job = self.add("A", "cancel")
         jid, lease = self.q.claim_remote("worker", 5)
