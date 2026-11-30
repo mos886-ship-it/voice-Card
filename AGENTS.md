@@ -65,7 +65,7 @@
 - `ios/`：iPhone／iPad（`Dylan`）、Apple Watch（`DylanWatch`）、小工具（`DylanWidget`）、畫面廣播錄音（`DylanBroadcast`）。Xcode 專案用資料夾同步，新增 .swift 檔不用改專案檔。
 - `local-ai/`：大D的主機（`server.py`、`talk.py` 遠距對話、`jobs.py`、`pairing.py`、`fetchurl.py`、`stun.py`），部署到 `~/dylan-local`，由 launchd `com.dylan.localai` 執行。
 - `talkcore/`：**Android 與 iOS 共用的程式**（Kotlin Multiplatform，2026-11-29 使用者決定：程式碼不要重複寫）。遠距對話的邏輯放這裡：資料與 JSON（`TalkModels.kt`：TalkGroup／TalkMsg／TalkMember／TalkInvite、主機回應、聊天記錄存檔、合併）、送出的語言規則（`LangRules.kt`）、回音比對（`TalkEcho.kt`）、聊天清單與聊天室的字（`ChatFormat.kt`：預覽、系統訊息、時間、日期分隔、未讀、排序、連續訊息）。聊天的狀態與網路（`ChatStore.kt`：清單、未讀、邀請、長輪詢、同步、送訊息、管理；平台只實作 `ChatPlatform`）。測試在 `commonTest`。
-- 版本號：`1.1.<git commit 數>`，自動產生。
+- 版本號：`1.1.<git commit 數>`，自動產生。**發版（裝手機）時 Android 和 iOS 用同一個 commit 建**，號碼才會一樣：先由 Windows 的 Claude 定好 commit（寫在 NOW.md），Mac 的 Claude `git checkout` 那個 commit 建 iOS，兩邊裝完再回 main。只改交接文件的 commit 也會讓號碼變，所以版本不同不一定代表功能不同。
 
 ## 常用指令
 - 共用程式 talkcore：測試 `./gradlew :talkcore:jvmTest`（Windows、Mac 都能跑）；iOS 用的框架只能在 Mac 建：`./gradlew :talkcore:assembleTalkCoreXCFramework` → `talkcore/build/XCFrameworks/release/TalkCore.xcframework`（Debug 版在 `.../debug/`）。
