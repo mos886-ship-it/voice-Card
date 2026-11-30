@@ -3,6 +3,12 @@
 > 狀態：**計畫，還沒開始寫程式**（2026-11-30，Claude Windows 寫；使用者選 A 方案）。
 > Claude 的額度快用完，**由 Codex（或 Hermes）照這份接手**。每完成一個階段：commit、更新本檔的「進度」與 `交接/NOW.md`、在 `交接/NOTICE.md` 最上面寫一行通知 Claude。
 > 規則照 AGENTS.md（金鑰不進 repo、推和部署不用問、裝手機要使用者當下同意）。
+>
+> **分支（使用者 2026-11-30：「要開不同分支版本，不在這個版本上推進」）**：這項工作**只在分支 `feature/worker-host` 做**，不要 commit 到 `main`。
+> - 開工：`git fetch origin && git checkout -b feature/worker-host origin/feature/worker-host`（Windows Codex 另開一個 worktree，不要在 `codex/claude-integration` 上做）。
+> - 定期 `git merge origin/main` 把 main 的修正拉進來（不要反過來）。
+> - **合併回 main 要使用者同意**（每個階段驗收過、使用者說可以才併）。在那之前：**正式的大D的主機（Mac `~/dylan-local`）不部署這個分支**；測試用 fake_host 或另一個資料夾／連接埠的測試主機。
+> - App 不用改；如果真的要改 App，也只在這個分支，不發版到手機。
 
 ## 0. 目標與為什麼
 - **現況**：大D的主機只有一台 Mac mini（M4、16 GB），辨識、寫報告、AI 翻譯、遠距對話中繼都在它上面。Codex 實測：AI 翻譯同時 7 人 P95 9 秒，8 人開始失敗；記憶體 warning、swap 約 9 GB（HANDOFF「負載測試」）。台語一句辨識 `/v1/asr` 一次只做一句（`QUICK_LOCK`），約 1.3 秒一句。
