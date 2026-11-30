@@ -1053,6 +1053,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - presence 帶 `fg`（applicationState == .active）；到背景 → `reportBackground()`（背景任務送 fg:false）。
   - `Config/Dylan.entitlements` 加 `aps-environment: development`（上架、TestFlight 時 Xcode 自動換 production）；`Phone-Info.plist` UIBackgroundModes 加 `voip`。
   - **Xcode 的簽章團隊要換成付費團隊**（專案現在是 PBG6YY45S2；個人免費團隊不能有 Push Notifications）。使用者在 Xcode 自己換。
+  - **（2026-11-30 Claude Mac）不用換**：Membership 頁的 Team ID 就是 PBG6YY45S2（同一個團隊從免費升級），Xcode 重新整理後 isFreeProvisioningTeam = 0，描述檔重拿到 2027-11-30，內含 aps-environment: development。iOS 模擬器、實機都建置成功；主機已部署（bak26，push.py 在）。真的推播要等 APNs 金鑰（使用者做第 1 步）。
 - **使用者要做的（帳號、金鑰都是使用者的，Claude 不碰）**：
   1. Apple Developer → Certificates, IDs & Profiles → Keys → 新增，勾 Apple Push Notifications service (APNs) → 下載 `AuthKey_XXXXXXXXXX.p8`（只能下載一次），記下 Key ID；Membership 頁看 Team ID。放到 Mac `~/dylan-local/push/`，寫 `apns.json`。
   2. Xcode：Dylan target → Signing & Capabilities → Team 選付費團隊（Push Notifications 會照 entitlements 自動加）。

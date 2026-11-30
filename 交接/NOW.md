@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- 付費開發者團隊確認（Claude，Mac，2026-11-30）：Team ID 還是 PBG6YY45S2（免費團隊升級，不用換、App 不用刪重裝）；描述檔一年（到 2027-11-30）、有 aps-environment。來電推播的 iOS 程式在 Mac 建置成功（模擬器＋實機）；主機部署 bak26（talk 29、push 5、admin_http 通過）。**等使用者建 APNs 金鑰放 ~/dylan-local/push/ 才會真的推。**還沒裝手機。
 - **來電推播：App 關掉也會響**（Claude Windows，2026-11-30；HANDOFF 最後一節）：主機 `push.py`＋`/v1/talk/push`（talk_test 29、push_test 5 通過）；Android FCM（模擬器驗過：App 被關掉、推播叫醒 → 系統來電響、對方取消 → 停）；iOS PushKit → CallKit 程式寫好，**還沒在 Mac 建置**。**下一步（Mac）**：Xcode 換付費團隊後建置 iOS；部署主機（push.py 是新檔，setup.sh 已會複製）；使用者建 APNs 金鑰、Firebase 專案（步驟在 HANDOFF）。沒有金鑰設定時主機不送推播，其他照舊。
 - Fold5 已裝 Android 1.1.298（對講｜即時切換；使用者同意，2026-11-30）；已請 iOS session 做即時模式切換。
 - iOS「對講｜即時（測試版）」（Claude，Mac，2026-11-30，照 Android 1.1.298）：通話畫面分段切換（UserDefaults `talk_input` ptt／live，換模式先停收音）；即時＝「開始即時」一直聽、停頓送一句（原本逐句流程），「停止」；看門狗每 3 秒（辨識停了且不在保留、出錯、或 10 秒內有音量但 12 秒沒新字 → 重開，log「TalkLive」；2 分鐘內 3 次 → 停、切回對講、狀態列顯示「即時對話不太穩定，已切回對講模式（按住發話）」）。模擬器驗過切換、狀態字、按鈕，以及（這台 Mac 沒麥克風 → 辨識開不起來）看門狗重開 3 次後切回對講並顯示說明。**真機一直聽、停頓送出、卡住重開要驗。** 1.1.300 已裝 iPad、iPhone 13 Pro Max、Angelina（使用者同意，2026-11-30；Angelina 終於從 1.1.183 更新）。
