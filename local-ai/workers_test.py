@@ -104,6 +104,18 @@ class WorkersTest(unittest.TestCase):
         self.assertFalse(self.workers.available())
         self.assertFalse(self.workers.finish("first", task["id"], task["lease"], {"text": "late"}))
 
+    def test_worker_slots_limit_concurrent_assignments(self):
+        self.workers.capacity = 3
+        pending = [self.submit(count=i) for i in (1, 2, 3)]
+        assigned = [self.workers.next("first", wait=0, slots=2) for _ in range(2)]
+        self.assertTrue(all(assigned))
+        self.assertIsNone(self.workers.next("first", wait=0, slots=2))
+        other = self.workers.next("second", wait=0)
+        self.assertNotIn(other["id"], [task["id"] for task in assigned])
+        for task, owner in zip([*assigned, other], ("first", "first", "second")):
+            self.assertTrue(self.workers.finish(owner, task["id"], task["lease"], {"text": "done"}))
+        self.assertEqual([task.result(timeout=1) for task in pending], [("result", "done")] * 3)
+
     def test_offline_worker_falls_back_immediately(self):
         self.advance(25)
         self.assertFalse(self.workers.available())

@@ -11,6 +11,12 @@ from typing import Optional
 
 ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
 
+
+class DispatchUnavailable(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
 def token_digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -59,7 +65,6 @@ class Task:
     queued_until: float
     deadline: float
     owner: str = ""
-    previous_owner: str = ""
     lease: str = ""
     expires: float = 0
     attempts: int = 0
@@ -68,6 +73,7 @@ class Task:
     kind: str = "quick_asr"
     events: list = field(default_factory=list)
     first_deadline: float = 0
+    tried_workers: set = field(default_factory=set)
 
 
 class Workers:
@@ -82,12 +88,14 @@ class Workers:
         self.condition = threading.Condition()
         self.seen = {}
         self.caps = {}
+        self.slots = {}
         self.tasks = {}
 
-    def hello(self, worker, caps=("quick_asr",)):
+    def hello(self, worker, caps=("quick_asr",), slots=1):
         with self.condition:
             self.seen[worker] = self.clock()
             self.caps[worker] = caps
+            self.slots[worker] = slots
             self.condition.notify_all()
 
     def _online(self, now, kind="quick_asr"):
@@ -109,10 +117,27 @@ class Workers:
         with self.condition:
             now = self.clock()
             self._expire(now)
-            busy = {task.owner for task in self.tasks.values() if task.owner and task.outcome is None}
             return [{"name": worker, "online": now - self.seen.get(worker, -float("inf")) < self.online_seconds,
-                     "busy": worker in busy, "caps": list(caps)}
+                     "busy": bool(self._active(worker)), "active": self._active(worker),
+                     "slots": self.slots.get(worker, 1), "caps": list(caps)}
                     for worker, caps in sorted(self.caps.items())]
+
+    def _active(self, worker):
+        return sum(task.owner == worker and task.outcome is None for task in self.tasks.values())
+
+    def _alternative(self, task, now):
+        excluded = task.tried_workers | {task.owner}
+        return any(name not in excluded and now - seen < self.online_seconds
+                   and task.kind in self.caps.get(name, ()) and self._active(name) < self.slots.get(name, 1)
+                   for name, seen in self.seen.items())
+
+    def _retry_chat(self, task, now):
+        if (task.events or task.attempts >= 3 or now >= task.first_deadline
+                or not self._alternative(task, now)):
+            return False
+        task.owner = task.lease = ""
+        task.queued_until = min(now + self.queue_seconds, task.first_deadline)
+        return True
 
     def available(self):
         return bool(self.online_names("quick_asr"))
@@ -123,8 +148,7 @@ class Workers:
             self._expire(now)
             online = {worker for worker, seen in self.seen.items()
                       if now - seen < self.online_seconds and "quick_asr" in self.caps.get(worker, ())}
-            busy = {task.owner for task in self.tasks.values() if task.outcome is None}
-            return bool(online) and online <= busy
+            return bool(online) and all(self._active(worker) >= self.slots.get(worker, 1) for worker in online)
 
     def _expire(self, now):
         changed = False
@@ -138,10 +162,10 @@ class Workers:
                 changed = True
             elif task.kind != "quick_asr" and ((not task.events and now >= task.first_deadline)
                                                 or (task.owner and now >= task.expires)):
-                task.outcome = ("fallback", None)
+                if not self._retry_chat(task, now):
+                    task.outcome = ("fallback", None)
                 changed = True
             elif task.owner and now >= task.expires:
-                task.previous_owner = task.owner
                 # A timed-out lease is stronger evidence than a stale hello.
                 self.seen.pop(task.owner, None)
                 task.owner = task.lease = ""
@@ -179,25 +203,29 @@ class Workers:
                 del self.tasks[task_id]
                 self.condition.notify_all()
 
-    def next(self, worker, wait=20, caps=("quick_asr",)):
+    def next(self, worker, wait=20, caps=("quick_asr",), slots=1):
         with self.condition:
             now = self.clock()
             self.seen[worker] = now
             self.caps[worker] = caps
+            self.slots[worker] = slots
             deadline = now + wait
             while True:
                 now = self.clock()
                 self._expire(now)
                 self.seen[worker] = now
-                if not any(t.owner == worker and t.outcome is None for t in self.tasks.values()):
+                if self._active(worker) < slots:
                     for task_id, task in sorted(self.tasks.items(), key=lambda entry: ORDER[entry[1].kind]):
-                        if (task.owner or task.outcome is not None or task.previous_owner == worker
+                        if (task.owner or task.outcome is not None or worker in task.tried_workers
                                 or task.kind not in caps):
                             continue
                         task.owner = worker
+                        task.tried_workers.add(worker)
                         task.lease = secrets.token_hex(16)
-                        task.expires = min(now + (self.lease_seconds if task.kind == "quick_asr" else 20),
-                                           task.deadline)
+                        lease_time = self.lease_seconds if task.kind == "quick_asr" else 20
+                        if task.kind != "quick_asr" and self._alternative(task, now):
+                            lease_time = 4
+                        task.expires = min(now + lease_time, task.deadline)
                         task.attempts += 1
                         self.condition.notify_all()
                         offer = {"id": task_id, "type": task.kind, "lease": task.lease}
@@ -237,12 +265,18 @@ class Workers:
             self.condition.notify_all()
             return True
 
-    def chat(self, params, *, kind="chat"):
+    def chat(self, params, *, kind="chat", strict=False):
         """Yield ordered events. Closing the iterator revokes the job."""
         task_id = secrets.token_hex(16)
         with self.condition:
             now = self.clock()
-            if not self._online(now, kind) or len(self.tasks) >= self.capacity:
+            if not self._online(now, kind):
+                if strict:
+                    raise DispatchUnavailable(503, "Windows 工作機離線或未開啟翻譯")
+                return
+            if len(self.tasks) >= self.capacity:
+                if strict:
+                    raise DispatchUnavailable(429, "Windows 工作機忙碌，請稍後再試")
                 return
             seconds, first = (120, 18) if kind == "report" else (90, 8)
             task = Task(b"", "", now + 4, now + seconds, params=params, kind=kind, first_deadline=now + first)
@@ -256,6 +290,12 @@ class Workers:
                         now = self.clock()
                         self._expire(now)
                         if task.outcome is not None:
+                            if strict:
+                                if not self._online(now, kind):
+                                    raise DispatchUnavailable(503, "Windows 工作機離線")
+                                if not task.attempts:
+                                    raise DispatchUnavailable(429, "Windows 工作機排隊逾時，請稍後再試")
+                                raise DispatchUnavailable(504, "Windows 工作機處理逾時")
                             return
                         until = min(task.deadline, task.expires if task.owner else task.queued_until)
                         if not task.events:
@@ -284,6 +324,9 @@ class Workers:
                 return 404
             if seq != len(task.events) or seq >= 4096:
                 return 409
+            if event["event"] == "error" and self._retry_chat(task, self.clock()):
+                self.condition.notify_all()
+                return 200
             task.events.append(event)
             self.seen[worker] = self.clock()
             if event["event"] == "delta":

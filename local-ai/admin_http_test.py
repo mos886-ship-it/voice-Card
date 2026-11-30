@@ -41,7 +41,8 @@ class TestModel:
 def serve_without_models(server):
     module = sys.modules["server"]
     module.load_llm = lambda _key: ("gguf", TestModel())
-    module.CUR["llm_obj"] = module.load_llm(None)
+    if not module.COORDINATOR_ONLY:
+        module.CUR["llm_obj"] = module.load_llm(None)
     if os.environ.get("DYLAN_TEST_METER_JOBS") == "1":
         module.process = lambda *args: module.chat("system", "chunk one") + module.chat("system", "chunk two")
     serve(server)
@@ -57,6 +58,8 @@ class AdminHTTPTest(unittest.TestCase):
     worker_chat = False
     worker_reports = False
     worker_audio_reports = False
+    coordinator_only = False
+    worker_queue_capacity = 8
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -70,6 +73,8 @@ class AdminHTTPTest(unittest.TestCase):
         config = Path(work.name) / "config.json"
         config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_chat": cls.worker_chat,
                                       "worker_reports": cls.worker_reports, "worker_audio_reports": cls.worker_audio_reports,
+                                      "coordinator_only": cls.coordinator_only,
+                                      "worker_queue_capacity": cls.worker_queue_capacity,
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
@@ -319,6 +324,51 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             result = request.result(timeout=2)
             self.assertEqual(result["choices"][0]["message"]["content"], "remote text")
             self.assertEqual(result["usage"]["total_tokens"], 7)
+
+    def test_coordinator_never_infers_and_reassigns_before_first_text(self):
+        class Coordinator(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_chat = True
+            worker_queue_capacity = 1
+            worker_audio_reports = True  # Must remain unavailable in a pure coordinator.
+
+        self.addCleanup(Coordinator.doClassCleanups)
+        Coordinator.setUpClass()
+        host = f"http://127.0.0.1:{Coordinator.port}"
+        client = Client(host, Coordinator.token, 12)
+        first, second = (WorkerClient(host, token) for token in Coordinator.worker_tokens)
+        chat = {"messages": [{"role": "user", "content": "Test"}]}
+        path = "/v1/chat/completions"
+        self.assertTrue(client.json("GET", "/v1/health")["coordinator_only"])
+        self.assertEqual(client.json("GET", "/v1/models")["data"], [])
+        self.assertEqual(client.json("GET", "/v1/asr")["ready"], False)
+        self.assertEqual(Coordinator.request("chat/completions", Coordinator.token, chat, "POST")[0], 503)
+        self.assertEqual(Coordinator.request("config", Coordinator.token, {}, "POST")[0], 409)
+        for endpoint in ("process", "jobs"):
+            self.assertEqual(Coordinator.request(endpoint, Coordinator.token, b"audio", "POST")[0], 503)
+        caps = {"caps": {"chat": True}}
+        first.request("hello", caps)
+        second.request("hello", {"caps": {"quick": True}})
+        self.assertTrue(client.json("GET", "/v1/asr")["ready"])
+
+        def send(task, worker, event):
+            return worker.request(f"result/{task['id']}", event, lease=task["lease"])
+
+        delta = {"event": "delta", "seq": 0, "text": "worker result", "model": "remote-test"}
+        done = {"event": "done", "seq": 1, "finish": "stop", "prompt_tokens": 2, "completion_tokens": 2}
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(client.json, "POST", path, chat)
+            claimed = first.request("next", caps)
+            self.assertEqual(Coordinator.request("chat/completions", Coordinator.token, chat, "POST")[0], 429)
+            second.request("hello", caps)
+            send(claimed, first, {"event": "error", "seq": 0})
+            reassigned = second.request("next", caps)
+            self.assertEqual(reassigned["id"], claimed["id"])
+            self.assertNotEqual(reassigned["lease"], claimed["lease"])
+            send(reassigned, second, delta)
+            send(reassigned, second, done)
+            self.assertEqual(pending.result(timeout=3)["choices"][0]["message"]["content"], "worker result")
 
     def test_worker_text_report_preserves_job_and_falls_back(self):
         class ReportHost(AdminHTTPTest):

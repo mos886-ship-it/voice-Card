@@ -83,7 +83,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from workers import PriorityGate, Workers, normalize_quick_text, token_digest
+from workers import DispatchUnavailable, PriorityGate, Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -152,6 +152,9 @@ def load_config():
 # ---------------- 模型 ----------------
 
 CFG = load_config()
+COORDINATOR_ONLY = CFG.get("coordinator_only") is True
+WORKER_CHAT = CFG.get("worker_chat", COORDINATOR_ONLY) is True
+WORKER_REPORTS = CFG.get("worker_reports", COORDINATOR_ONLY) is True
 
 if len(sys.argv) > 1 and sys.argv[1] == "--add-worker":
     if len(sys.argv) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", sys.argv[2]):
@@ -197,17 +200,17 @@ if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載�
 LLM_OPTIONS.update(CFG.get("extra_llm", {}))
 ASR_OPTIONS.update(CFG.get("extra_asr", {}))
 
-log("loading models…")
 import gc  # noqa: E402
 
-import numpy as np  # noqa: E402
-import opencc  # noqa: E402
-from funasr import AutoModel  # noqa: E402
+if not COORDINATOR_ONLY:
+    log("loading models…")
+    import numpy as np  # noqa: E402
+    import opencc  # noqa: E402
+    from funasr import AutoModel  # noqa: E402
 
-# FunASR 一直載著：選 Breeze 時也用它的 cam++ 分說話者。CPU 比 GPU 快（實測 3.6s vs 5.9s）
-FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
-                   disable_update=True, device="cpu", log_level="ERROR")
-S2TW = opencc.OpenCC("s2twp")
+    FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
+                       disable_update=True, device="cpu", log_level="ERROR")
+    S2TW = opencc.OpenCC("s2twp")
 GPU = PriorityGate()   # 即時翻譯優先於等待的錄音報告，正在運算的工作繼續
 BUSY = {"n": 0}
 BUSY_LOCK = threading.Lock()
@@ -310,7 +313,11 @@ def model_tag(asr=None):
 
 _asr = CFG.get("asr", DEFAULT_ASR)
 _llm = CFG.get("llm", DEFAULT_LLM)
-apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
+if COORDINATOR_ONLY:
+    CUR.update(state="ready", ready_at=SERVICE_STARTED_AT)
+    log("coordinator only; local inference disabled")
+else:
+    apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
 
 # ---------------- 提示詞（照 Android；逐字稿版） ----------------
 
@@ -515,7 +522,7 @@ QUICK_LOCAL_SLOT = threading.Lock()
 
 def quick_ready(lang="nan"):
     asr = QUICK_LANGS.get(lang)
-    return bool(asr) and CUR["state"] == "ready" and asr_ready(asr)
+    return not COORDINATOR_ONLY and bool(asr) and CUR["state"] == "ready" and asr_ready(asr)
 
 
 def quick_asr(wav, lang="nan"):
@@ -557,7 +564,7 @@ def transcribe(wav, asr=None, dialect=None, lang=None):
 
 def tw(text):
     """簡體 → 台灣繁體；「臺」統一成「台」。"""
-    return S2TW.convert(text).replace("臺", "台")
+    return (text if COORDINATOR_ONLY else S2TW.convert(text)).replace("臺", "台")
 
 
 def chat(system, user, max_tokens=2500):
@@ -914,15 +921,19 @@ def status(dev=None):
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
             "admin": admin, "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
+    if COORDINATOR_ONLY:
+        asr_online = CFG.get("worker_asr") is not False and WORKERS.available()
+        result.update(asr="遠端工作機", llm="遠端工作機", asr_id="worker", llm_id="worker",
+                      model="worker", langs=sorted(QUICK_LANGS) if asr_online else [], models_ready_at=None)
     if admin:
         workers = WORKERS.status()
         with JOBS.cond:
             reporting = {job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
         for worker in workers:
             worker["busy"] |= worker["name"] in reporting
-        result.update(workers=workers, worker_dispatch={"asr": CFG.get("worker_asr") is not False,
-                      "chat": CFG.get("worker_chat") is True,
-                      "reports": CFG.get("worker_reports") is True or CFG.get("worker_audio_reports") is True})
+        result.update(workers=workers, coordinator_only=COORDINATOR_ONLY,
+                      worker_dispatch={"asr": CFG.get("worker_asr") is not False, "chat": WORKER_CHAT,
+                      "reports": WORKER_REPORTS or (not COORDINATOR_ONLY and CFG.get("worker_audio_reports") is True)})
     return result
 
 
@@ -947,6 +958,8 @@ def usage_subject(device):
 
 
 def run_job(j, path):
+    if COORDINATOR_ONLY:
+        raise RuntimeError("遠端工作機無法完成報告")
     """佇列裡的一筆：拿 GPU 鎖處理（換模型、OpenAI 相容的請求也用這把鎖，輪流用）。"""
     asr = j.get("asr")
     if asr and asr not in ASR_OPTIONS:
@@ -1080,16 +1093,20 @@ def start_stun():
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
 FAILS_LOCK = threading.Lock()
-WORKERS = Workers()
+worker_queue_capacity = CFG.get("worker_queue_capacity", 8)
+WORKERS = Workers(capacity=max(1, min(128, worker_queue_capacity))
+                  if type(worker_queue_capacity) is int else 8)
 WORKER_FAILS = {}
 REPORT_LEASE = 30
 
 
 def report_eligible(job):
-    return CFG.get("worker_reports") is True and job.get("text_input") and 0 < job.get("size", 0) <= 4000
+    return WORKER_REPORTS and job.get("text_input") and 0 < job.get("size", 0) <= 4000
 
 
 def can_defer_report(job):
+    if COORDINATOR_ONLY and not report_eligible(job):
+        return True    # Preserve pre-existing audio jobs while this mode is active.
     return (report_eligible(job) and not job.get("local_only")
             and time.time() - job.get("remote_ready", job["created"]) < 4
             and any(worker not in job.get("remote_attempts", ()) for worker in WORKERS.online_names("report")))
@@ -1098,7 +1115,7 @@ def can_defer_report(job):
 def start_jobs():
     JOBS.defer_remote = can_defer_report
     JOBS.start()
-    if CFG.get("worker_reports") is True:
+    if WORKER_REPORTS:
         def recover():
             while True:
                 time.sleep(.5)
@@ -1158,7 +1175,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)},
                               asr_route="worker")
         if state == "busy":
-            return self._json(503, {"error": "大D的主機忙，請稍後再說一次"})
+            return self._json(429 if COORDINATOR_ONLY else 503, {"error": "大D的主機忙，請稍後再說一次"})
+        if COORDINATOR_ONLY:
+            return self._json(503, {"error": "辨識工作機離線或無法完成辨識"})
         with QUICK_LOCAL_SLOT:
             return self._quick_local(data, lang, t0)
 
@@ -1214,19 +1233,23 @@ class Handler(BaseHTTPRequestHandler):
                               if isinstance(caps, dict) and caps.get(key) is True)
                 if not kinds:
                     return self._json(400, {"error": "工作機未宣告支援的工作"})
+                slots = caps.get("slots", 1)
+                if type(slots) is not int or not 1 <= slots <= 8:
+                    return self._json(400, {"error": "工作機並行槽須為 1 到 8"})
             if path == "hello":
-                WORKERS.hello(worker, kinds)
+                WORKERS.hello(worker, kinds, slots)
                 return self._json(200, {"ok": True, "poll_wait": 20})
             if path == "next":
-                if "report" in kinds and CFG.get("worker_reports") is True:
+                if "report" in kinds and WORKER_REPORTS:
                     deadline = time.monotonic() + 20
                     task = None
                     while task is None and time.monotonic() < deadline:
-                        task = WORKERS.next(worker, wait=min(.5, max(0, deadline-time.monotonic())), caps=kinds)
+                        task = WORKERS.next(worker, wait=min(.5, max(0, deadline-time.monotonic())),
+                                            caps=kinds, slots=slots)
                         if task is None:
                             task = self._report_offer(worker)
                 else:
-                    task = WORKERS.next(worker, caps=kinds)
+                    task = WORKERS.next(worker, caps=kinds, slots=slots)
                 if task is not None:
                     return self._json(200, task)
                 self.send_response(204)
@@ -1439,6 +1462,8 @@ class Handler(BaseHTTPRequestHandler):
         params, err = self._upload()
         if err:
             return self._json(400, {"error": err})
+        if self._coordinator_job_rejected(params):
+            return
         try:
             j = self._receive(params)
         except QueueFull as e:
@@ -1447,6 +1472,17 @@ class Handler(BaseHTTPRequestHandler):
             log(f"  upload failed: {e}")
             return
         self._json(202, JOBS.view(j))
+
+    def _coordinator_job_rejected(self, params):
+        if not COORDINATOR_ONLY:
+            return False
+        if not report_eligible(params):
+            self._json(503, {"error": "純調度模式目前只支援 4,000 bytes 以內的文字報告"})
+            return True
+        if not WORKERS.online_names("report"):
+            self._json(503, {"error": "報告工作機離線"})
+            return True
+        return False
 
     def _job_id(self):
         return self.path.split("?")[0][len("/v1/jobs/"):]
@@ -1643,6 +1679,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/v1/health":
             return self._json(200, status(self._dev()))
+        if COORDINATOR_ONLY:
+            available = WORKER_CHAT and WORKERS.online_names("chat")
+            data = [{"id": "dylan-worker", "object": "model", "created": 0, "owned_by": "dylan"}] if available else []
+            return self._json(200, {**status(self._dev()), "asr_options": [], "llm_options": [],
+                                    "object": "list", "data": data})
         opts = lambda d: [{"id": k, "label": v["label"]} for k, v in d.items() if asr_ready(k)]  # noqa: E731
         oa = [{"id": llm_tag(), "object": "model", "created": 0, "owned_by": "dylan"}]
         self._json(200, {**status(self._dev()), "asr_options": opts(ASR_OPTIONS), "llm_options": opts(LLM_OPTIONS),
@@ -1651,6 +1692,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _config(self):
         """POST /v1/config {"asr": id, "llm": id} → 存起來，背景換模型（可能要下載，先回 202，App 用 /v1/health 看進度）。"""
+        if COORDINATOR_ONLY:
+            return self._json(409, {"error": "純調度模式不載入本機模型"})
         try:
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n > 10_000:
@@ -1710,6 +1753,8 @@ class Handler(BaseHTTPRequestHandler):
             return err(400, "生成參數格式不對")
         max_tokens = max(1, min(max_tokens, OA_MAX_TOKENS))
         think = bool(body.get("enable_thinking", False))
+        if COORDINATOR_ONLY and think:
+            return err(400, "純調度模式目前不支援思考模式")
         stream = bool(body.get("stream", False))
         cid = "chatcmpl-" + secrets.token_hex(12)
         device = self._dev() or "main"
@@ -1757,9 +1802,9 @@ class Handler(BaseHTTPRequestHandler):
 
         busy(1)
         try:
-            if CFG.get("worker_chat") is True and not think:
+            if WORKER_CHAT and not think:
                 events = WORKERS.chat({"messages": messages, "max_tokens": max_tokens,
-                                       "temperature": temperature, "think": think})
+                                       "temperature": temperature, "think": think}, strict=COORDINATOR_ONLY)
                 parts = []
                 tag = None
                 try:
@@ -1785,9 +1830,12 @@ class Handler(BaseHTTPRequestHandler):
                 if committed:
                     self.close_connection = True
                     return
-            enable_worker = CFG.get("worker_chat") is True
-            with GPU.slot(priority=0, timeout=6 if enable_worker else None,
-                          limit=8 if enable_worker else None) as acquired:
+                if COORDINATOR_ONLY:
+                    return err(502, "遠端工作機未能完成翻譯", "server_error")
+            if COORDINATOR_ONLY:
+                return err(503, "翻譯派工已關閉", "server_error")
+            with GPU.slot(priority=0, timeout=6 if WORKER_CHAT else None,
+                          limit=8 if WORKER_CHAT else None) as acquired:
                 if not acquired:
                     return err(429, "大D的主機忙，請稍後再試", "server_error")
                 if not CUR["llm_obj"]:
@@ -1799,6 +1847,11 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 complete(tag, text, n_p, n_g, finish, "local")
                 log(f"  chat {len(messages)} msgs, {n_p}+{n_g} tokens, {time.time() - t0:.1f}s{' stream' if stream else ''}")
+        except DispatchUnavailable as unavailable:
+            if committed:
+                self.close_connection = True
+            else:
+                err(unavailable.status, str(unavailable), "server_error")
         except (BrokenPipeError, ConnectionResetError):
             log("  chat client gone")
         except Exception as e:  # noqa: BLE001
@@ -1953,6 +2006,8 @@ class Handler(BaseHTTPRequestHandler):
         params, err = self._upload()
         if err:
             return self._json(400, {"error": err})
+        if self._coordinator_job_rejected(params):
+            return
         try:
             j = self._receive(params)
         except QueueFull as e:
