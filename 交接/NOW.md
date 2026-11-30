@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-01 Mac 在 `codex/mac-worker-console` 完成獨立「大D主從管理」App，讀取管理者 health 的總機、佇列、派工及工作機狀態。Swift 11 項、隔離 HTTP 1 項通過；正式主機未部署。
+
+
 - 2026-12-01 Mac 獨立分支 `codex/mac-worker-breeze` 新增回送 Breeze 單句啟動器，替身驗證 HTTP 200/local。整機仍有約 2.75 GiB Swap 與 7.57 GiB 壓縮區，未執行真模型。
 - 2026-12-01 Mac 在 `codex/mac-report-jobs` 完成報告租約、取消與結果先存後清檔的狀態層。新增四個暫存資料測試。分開執行的 29 項通過；基線與此分支的完整 HTTP 測試在同一程序皆出現 cycle 清理關閉共享假主機，故將 cycle 單獨執行。遠端 HTTP、heartbeat 與重派政策待整合。
 

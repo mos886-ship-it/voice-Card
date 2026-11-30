@@ -3,7 +3,12 @@ set -euo pipefail
 
 project="$(cd "$(dirname "$0")" && pwd)"
 output="$project/build"
-app="$output/Dylan Host Admin.app"
+case "${1:-host}" in
+    host) name="Dylan Host Admin" ;;
+    worker) name="Dylan Worker Admin" ;;
+    *) printf 'Usage: %s [host|worker]\n' "$0" >&2; exit 2 ;;
+esac
+app="$output/$name.app"
 swift build --package-path "$project" --scratch-path "$output/swift"
 binary_dir="$(swift build --package-path "$project" --scratch-path "$output/swift" --show-bin-path)"
 
@@ -45,5 +50,12 @@ base="$(sed -n 's/^dylanVersion=//p' "$project/../gradle.properties")"
 build="$(git -C "$project" rev-list --count HEAD)"
 /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $base.$build" "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $build" "$app/Contents/Info.plist"
+if [ "${1:-host}" = worker ]; then
+    plist="$app/Contents/Info.plist"
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier tw.dylan.wristai.workeradmin' "$plist"
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleName Dylan Worker Admin' "$plist"
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName 大D主從管理' "$plist"
+    /usr/libexec/PlistBuddy -c 'Add :DylanWorkerEdition bool true' "$plist"
+fi
 codesign --force --sign - "$app"
 printf '%s\n' "$app"

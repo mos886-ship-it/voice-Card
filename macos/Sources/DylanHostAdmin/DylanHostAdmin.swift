@@ -2,11 +2,13 @@ import SwiftUI
 
 @main
 struct DylanHostAdmin: App {
+    private let workerEdition = Bundle.main.object(forInfoDictionaryKey: "DylanWorkerEdition") as? Bool == true
+
     var body: some Scene {
-        WindowGroup("大D的主機") {
-            HostView()
+        WindowGroup(workerEdition ? "大D主從管理" : "大D的主機") {
+            if workerEdition { WorkerAdminView() } else { HostView() }
         }
-        .defaultSize(width: 1050, height: 840)
+        .defaultSize(width: workerEdition ? 940 : 1050, height: workerEdition ? 640 : 840)
     }
 }
 

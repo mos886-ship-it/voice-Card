@@ -13,7 +13,10 @@ struct HostConnection: Equatable, Sendable {
     }
 
     static func local(home: URL = FileManager.default.homeDirectoryForCurrentUser) throws -> Self {
-        let url = home.appending(path: "dylan-local/config.json")
+        try configuration(at: home.appending(path: "dylan-local/config.json"))
+    }
+
+    static func configuration(at url: URL) throws -> Self {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let limit = 1024 * 1024

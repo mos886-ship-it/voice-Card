@@ -200,9 +200,13 @@ struct HostClient: Sendable {
         return try? await get("usage/users", query: filter.query)
     }
 
+    func health() async throws -> HostSnapshot.Health {
+        try await get("health")
+    }
+
     func snapshot() async throws -> HostSnapshot {
         // Check credentials first so an authentication error is reported consistently.
-        let health: HostSnapshot.Health = try await get("health")
+        let health = try await health()
         async let models: HostSnapshot.Models = get("models")
         async let jobs: HostSnapshot.Jobs = get("jobs")
         async let devices: HostSnapshot.Devices = get("devices")

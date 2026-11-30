@@ -1134,3 +1134,7 @@ Windows 使用原隔離窗口從區網連 Mac，健康檢查 HTTP 200。用兩�
 整合後以 `worker_reports` 選擇啟用短文字匯入派工，沿用相同的報告提示詞和正規化。工作機每 5 秒 heartbeat，原租約 30 秒、整次遠端嘗試最多 5 分鐘。合法結果由 Mac 補回原逐字稿，保留原 job ID，先保存結果再清檔。過期與失敗由總機重新排程；未開啟此功能時保留既有路徑。這一版只開放最多 4,000 bytes 的文字，長文字與音檔走原本 Mac 流程。
 
 Windows 實際 Qwen3-8B 短文字報告跑完約 7.313 秒，確認原 ID、原逐字稿、實際報告內容與 `purged=true`。隔離選項 `worker_audio_reports` 可讓 Mac 照原流程辨識音檔及分辨說話者，把生成報告用的逐字稿或分段筆記交給 Windows。Mac 不把原音送給 Windows 的報告模型。生成失敗時從該段回退 Mac；持久工作仍由 Mac 保有。測試音訊入口使用假辨識；真錄音跨機與混合負載仍待驗。
+
+## macOS 獨立主從管理 App
+
+在 Mac 專站工作樹以 `bash macos/package-app.sh worker` 產生 Dylan Worker Admin.dmg，Bundle ID 為 `tw.dylan.wristai.workeradmin`，可與原版並存。預設讀本機總機設定，也可用工具列暫選隔離總機 JSON。每五秒刷新管理者 `GET /v1/health`；狀態含總機是否就緒、佇列、台語辨識／翻譯／報告派工旗標、工作機上線／忙碌／能力。連線失敗清除舊狀態。此版本透過唯讀 API 監看，管理 App 不更改派工開關或重啟總機。Swift 11 項及隔離 HTTP 工作機管理者權限／報告回退驗證通過。

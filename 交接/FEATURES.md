@@ -205,3 +205,7 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - App 關掉也會響：Android 真的來電還沒驗（iOS 已驗）。
 - Android 的通話架構改用 Jetpack Core-Telecom（新 Android 版本建議）。
 - CarPlay（要 Apple 核准）。
+
+## macOS 主從管理
+
+獨立「大D主從管理」App 顯示總機、佇列、派工設定與工作機能力及即時狀態。可切換本機與隔離總機設定。
