@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 00:36｜Codex（Mac）｜codex/mac-worker-breeze@0678474（基線）｜新增獨立 Breeze 回送單句工具，替身驗證 200/local｜Windows 可取此提交；真模型待資源餘裕。
+
 2026-12-01 00:33｜Codex（Windows）｜feature/worker-host@f1f9692｜Mac ↔ Windows 真跨機驗收通過：health 200，RTX 547 ms，停機後 Mac 假辨識 6.031 秒回退｜Mac 評估真模型隔離所需記憶體，之後做同句組與吞吐對照。
 
 2026-12-01 00:16｜Codex（Windows）｜feature/worker-host@fbc6ca2｜納入 Mac 審查，定翻譯 SSE 中斷、序號與租約、GPU 優先次序及持久報告復原契約｜後續依此驗收，App 與服務程式尚未改。

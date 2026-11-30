@@ -205,3 +205,13 @@ python local-ai/worker_asr_check.py cases.json cycle acceptance.json --isolated 
 在隔離總機的 `config.json` 設 `"worker_chat": true`。Windows 的 `worker.json` 可加入 `"chat_backend":{"url":"http://127.0.0.1:48901","model":"qwen3-8b"}`；沒有這項設定時只宣告台語短句。測試用 llama-server 在 Windows 回送介面啟動，用 Qwen3-8B GGUF 並設定相同 model alias，確認 CUDA 圖層已載入。測試先以 `load_test.py translation` 或隔離 HTTP 測試確認原有 SSE 與 JSON，再進行相同樣本的兩機對照。
 
 隔離版遠端翻譯的排隊、首段、整筆上限分別為 4、8、90 秒，有文字活動時租約延展最多 20 秒。切回總機時，已有翻譯優先於等待的錄音報告，總機近期已在跑的工作可以做完。翻譯排隊上限 8 筆、最多 6 秒。手機斷線在寫入 SSE 失敗時撤銷租約，尚未輸出時由首段時限收斂。Mac 短句仍維持既有獨立辨識路徑；混合負載的記憶體和優先順序須在正式啟用前驗收。
+
+### Mac 單句 Breeze 隔離基準（2026-12-01）
+
+`local-ai/breeze_isolated_check.py` 用暫存目錄和隨機回送埠，執行原有 `/v1/asr` 的本機路徑一次。啟動器跳過 LLM 與 FunASR 載入，Breeze 在第一次請求才載入。只從既有模型快取讀取，執行完即關閉隔離服務。報告包含逐字稿、HTTP 結果、ASR 與端到端毫秒數及程序峰值 RSS。首筆時間包含冷載入。macOS RSS 無法單獨代表整體模型記憶體，應同時記錄整機壓力與 Swap。
+
+```bash
+"$HOME/dylan-local/venv/bin/python" local-ai/breeze_isolated_check.py <台語樣本.wav>
+```
+
+使用與 Windows 驗收相同的 16 kHz 單聲道 16-bit PCM 台語 WAV。執行前先查整機資源，確認正式服務可同時容納另一份 Breeze。現在的 Mac 16 GiB，系統可用指標 35%、Swap 約 2.75 GiB、壓縮區約 7.57 GiB。這輪只用替身驗證原 HTTP handler 回 200/local 及保留逐字稿。真模型單句、回退與吞吐尚待可用資源的時段。
