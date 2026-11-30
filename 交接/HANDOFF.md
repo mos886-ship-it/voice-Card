@@ -1107,3 +1107,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 隔離 HTTP 涵蓋身分隔離、租約、成功結果、失敗回退及兩台並行路徑。Windows 假總機與 RTX 3080 工作機同機實測公開閩南語錄音，端到端 578 ms 回傳「老師說，學生靜靜聽」，1 秒靜音 15 ms 回空文字，直接停止工作機後 14.015 秒由假總機回傳。14 秒包含 8 秒租約及 6 秒重派等待。這是一筆功能實測，容量與準確度仍需句組驗收。[Koika 的公開錄音](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg)
 - `load_test.py asr` 以固定 WAV 比較成功句數／分鐘、P95 與失敗率。跨機、Windows 關閉後 Mac 回退、台語逐字稿準確度和真實吞吐增益待驗。安裝步驟與正式部署前的驗收見 WORKER_PLAN。正式主機未部署。
 - Windows 新增 `worker_asr_check.py`。同一句組分別要求 Mac 本機、Windows 工作機、停止工作機後的 Mac 回退，報告實際路徑、耗時及字元錯誤率。成功辨識的路徑僅由管理者回應標頭提供。Mac Codex 負責隔離總機與資源觀測，Windows Codex 負責工作機與句組，依 WORKER_PLAN 交接。
+
+### Mac 隔離回退計時（2026-11-30）
+
+用 `admin_http_test.AdminHTTPTest` 建立回送假總機。在子程序用 `WorkerClient` 依序呼叫 `hello`、長輪詢 `next`。管理者送一秒 16 kHz、單聲道、16-bit PCM WAV，在子程序持租約取到 input 後立即 SIGKILL（exit -9）。同一筆 ASR 回 200，`X-Dylan-ASR-Route: local` 且返回假逐字稿。送出至回應共 14.010 秒，停工至回應 14.005 秒，對應 8 秒租約與 6 秒重派等待。這筆驗證真實 HTTP 與回退計時，辨識使用假模型。

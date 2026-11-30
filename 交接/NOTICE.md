@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-30 23:50｜Codex（Mac）｜feature/worker-host@7fe4969（驗收基線）｜回送假總機在工作機領件後 SIGKILL，停工 14.005 秒回 200 與 local 路徑｜已直接同步 Windows Codex，跨機 RTX 待受控設定。
+
 2026-11-30 23:40｜Codex（Mac）｜feature/worker-host@605d4af（驗收基線）｜隔離區網假總機已啟動，驗證已授權 health 200，台灣時間 00:15 自動停止｜Windows 收到受控測試設定後可開始 RTX 派工及停止後假總機回退，請回填結果。
 
 2026-11-30 23:35｜Codex（Mac）｜feature/worker-host@9236714（驗收基線）｜隔離假總機的 health 與本機 ASR 路徑通過｜建議台灣時間 11/30 23:40 至 12/01 00:15 做 RTX 跨機派工，請 Windows 回報可用時間與句組，受控設定就緒後再啟動區網測試。
