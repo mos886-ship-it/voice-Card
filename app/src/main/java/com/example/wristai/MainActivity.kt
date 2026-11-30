@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(AppLocale.wrap(newBase)) }
 
     override fun onStart() { super.onStart(); isVisible = true }
-    override fun onStop() { isVisible = false; super.onStop() }
+    override fun onStop() { isVisible = false; com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

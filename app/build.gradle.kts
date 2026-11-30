@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -18,6 +20,16 @@ val dylanBuild: Int = runCatching {
 }.getOrNull() ?: 1
 val dylanVersion: String = (findProperty("dylanVersion") as String?) ?: "1.0"
 
+/**
+ * 來電推播（FCM）：Firebase 專案的設定放在 repo 根目錄的 firebase.properties（不進 git，見 交接/HANDOFF.md「來電推播」）：
+ *   fcm.appId=1:…:android:…   fcm.apiKey=…   fcm.projectId=…   fcm.senderId=…
+ * 沒有這個檔 → 建出來的 App 不登記推播（App 開著才收得到來電，跟以前一樣）。
+ */
+val fcm = Properties().apply {
+    rootProject.file("firebase.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun fcmField(k: String) = "\"" + (fcm.getProperty(k) ?: "").replace("\"", "") + "\""
+
 android {
     namespace = "com.example.wristai"
     compileSdk {
@@ -32,6 +44,10 @@ android {
         versionName = "$dylanVersion.$dylanBuild"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "FCM_APP_ID", fcmField("fcm.appId"))
+        buildConfigField("String", "FCM_API_KEY", fcmField("fcm.apiKey"))
+        buildConfigField("String", "FCM_PROJECT_ID", fcmField("fcm.projectId"))
+        buildConfigField("String", "FCM_SENDER_ID", fcmField("fcm.senderId"))
     }
 
     buildTypes {
@@ -53,6 +69,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -86,6 +103,8 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     // 遠距對話點對點直連（WebRTC 資料通道；主機只做 STUN 跟信令）
     implementation("io.github.webrtc-sdk:android:150.7871.04")
+    // 來電推播（App 關掉也響）：FCM，免費；沒有 firebase.properties 就不啟用
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     testImplementation(libs.junit)
     // 单元测试用真正的 org.json（Android 的版本在 JVM 测试里是空壳）
     testImplementation("org.json:json:20240303")

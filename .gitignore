@@ -25,6 +25,10 @@ build/
 
 .idea/
 
+# 來電推播：Firebase 專案設定（見 app/build.gradle.kts）
+firebase.properties
+google-services.json
+
 # Claude Code local settings
 .claude/settings.local.json
 

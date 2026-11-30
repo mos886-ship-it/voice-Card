@@ -10,6 +10,8 @@ class WristAiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         I18n.init(this)
+        // 來電推播：被推播叫醒時 Firebase 要先準備好（沒有設定就不做）
+        TalkPush.init(this)
         // 上次即时翻译时被关掉：把暂时静音的声音恢复
         runCatching { QuietMode.restoreLeftover(this) }
         // 旧的饮食记录：脂肪等数字是 0 但表格有 → 补上（只做一次）

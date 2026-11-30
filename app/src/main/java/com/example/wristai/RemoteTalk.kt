@@ -531,6 +531,7 @@ object RemoteTalk {
     fun startPresence(c: Context) {
         appCtx = c.applicationContext
         TalkTelecom.register(c)
+        TalkPush.register(c)   // 來電推播 token 登記到主機（每次啟動一次）
         if (presenceJob?.isActive == true) return
         val ctx = c.applicationContext
         TalkStore.load(ctx)
@@ -552,6 +553,7 @@ object RemoteTalk {
                             runCatching {
                                 // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
                                 val body = JSONObject().put("watch", JSONArray(watch.map { it.id })).put("name", myName(ctx)).put("lang", mySource(ctx))
+                                    .put("fg", MainActivity.isVisible)   // App 在前面：主機直接從這裡給來電，不推播
                                 if (bi == 0) body.put("wait", 20).put("live", JSONArray(knownLive.filter { r -> _calls.value.any { it.room == r && it.base == b } }))
                                 http("POST", "$url/v1/talk/presence", body, contactToken = id.token, readMs = if (bi == 0) 30_000 else 8_000)
                             }
@@ -609,6 +611,21 @@ object RemoteTalk {
     }
 
     fun stopPresence() { presenceJob?.cancel(); presenceJob = null }
+
+    /** App 到背景了（[MainActivity.onStop]）：告訴主機，之後的來電要推播（不然主機以為我還在前面長輪詢）。 */
+    fun reportBackground(c: Context) {
+        val ctx = c.applicationContext
+        if (!TalkPush.enabled) return
+        scope.launch(Dispatchers.IO) {
+            for (b in TalkStore.bases(ctx)) {
+                val id = TalkStore.identity(ctx, b) ?: continue
+                runCatching {
+                    http("POST", "$b/v1/talk/presence", JSONObject().put("watch", JSONArray()).put("fg", false),
+                        contactToken = id.token, readMs = 8_000)
+                }
+            }
+        }
+    }
 
     // ---------- 背景回圈 ----------
     private fun startLoops(c: Context) {

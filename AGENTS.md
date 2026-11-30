@@ -89,4 +89,4 @@
 - 選單裡直接開相簿會被吃掉 → 用 `PhotosPicker` 當按鈕。
 - 模擬器：沒有 Apple 翻譯、沒有麥克風聲音、鍵盤是注音（打英文會變注音）；畫面剛出現時第一次點擊常常沒反應。
 - Xcode 下載 WebRTC（SPM binary）會卡住：把 zip 放到 `~/Library/Caches/org.swift.swiftpm/artifacts/`（檔名＝網址換底線）再建置。
-- App 不在前景時收不到遠距對話來電：iOS 要 PushKit（VoIP 推播）＋ CallKit、Android 要 FCM 推播。使用者 2026-11-30 已加入付費 Apple Developer Program，iOS 可以做了（還沒做）。
+- App 不在前景時收不到遠距對話來電：來電推播（2026-11-30 做好）：主機 `push.py` 送 APNs VoIP／FCM，金鑰在 `~/dylan-local/push/`、Android 的 Firebase 設定在 `firebase.properties`，都不進 repo；沒設定就不送。

@@ -2,8 +2,8 @@ import AVFoundation
 import CallKit
 import UIKit
 
-/// 遠距對話接上 iOS 的通話系統（CallKit，照 Android `TalkTelecom.kt`）：只在 App 開著（或還在背景執行）時有用；
-/// App 關掉時收不到來電要 PushKit，需要付費開發者計畫，先不做。
+/// 遠距對話接上 iOS 的通話系統（CallKit，照 Android `TalkTelecom.kt`）。
+/// App 關掉時：大D的主機送 VoIP 推播 → `TalkPushKit` → [reportPushed]（2026-11-30 起，付費開發者團隊）。
 /// - 撥出：主機開好房 → 系統「撥號中」；對方加入 → 通話中。
 /// - 來電：App 不在前面時看到新的來電 → 系統來電畫面（接聽／拒接）；App 在前面用 App 自己的來電畫面。來電不響了 → 未接。
 /// - 系統畫面、藍牙、車上按接聽／拒接／掛斷 → RemoteTalk 的 answer／dismiss(decline:)／leave。
@@ -78,6 +78,36 @@ final class TalkCallKit: NSObject, CXProviderDelegate {
             u.supportsHolding = true; u.supportsGrouping = false; u.supportsUngrouping = false; u.supportsDTMF = false
             provider.reportNewIncomingCall(with: id, update: u) { [weak self] err in
                 if let err { NSLog("[CallKit] incoming: \(err)"); Task { @MainActor in self?.ringing[id] = nil; self?.uuids[c.room] = nil } }
+            }
+        }
+    }
+
+    /// 推播叫醒的來電（`TalkPushKit`）：iOS 規定每則 VoIP 推播都要**馬上**報一通來電。
+    /// 已經在響的同一通（上線回報先看到了）→ 報同一個 UUID（系統回「已存在」，沒關係）；
+    /// 我在通話中、或認不得這通（[c] 是 nil）→ 報了就馬上結束。
+    func reportPushed(_ c: RemoteTalk.Call?, room: String, name: String, completion: @escaping () -> Void) {
+        let existing = uuids[room]
+        let id = existing ?? UUID()
+        let busy = c == nil || RemoteTalk.shared.connected || RemoteTalk.shared.room == room
+        if existing == nil, let c, !busy { uuids[room] = id; ringing[id] = c }
+        let u = CXCallUpdate()
+        u.remoteHandle = Self.handle(name)
+        if let c {
+            u.localizedCallerName = c.gname.map { "\(c.name)（\($0)）" } ?? TalkProfile.shared.display(base: c.base, id: c.from, name: c.name)
+        } else {
+            u.localizedCallerName = name
+        }
+        u.hasVideo = false
+        u.supportsHolding = true; u.supportsGrouping = false; u.supportsUngrouping = false; u.supportsDTMF = false
+        provider.reportNewIncomingCall(with: id, update: u) { [weak self] err in
+            Task { @MainActor in
+                if let err {
+                    NSLog("[CallKit] pushed incoming: \(err)")
+                    if existing == nil { self?.ringing[id] = nil; if self?.uuids[room] == id { self?.uuids[room] = nil } }
+                } else if busy && existing == nil {
+                    self?.provider.reportCall(with: id, endedAt: Date(), reason: .unanswered)
+                }
+                completion()
             }
         }
     }

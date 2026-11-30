@@ -505,6 +505,49 @@ class ContactsTest(unittest.TestCase):
         mine = self.r.contacts[a].get("lang", "")
         self.assertEqual([m["lang"] for m in msgs[-3:]], ["es", mine, mine])   # 不合格式、沒給 → 設定的說話語言
 
+    def test_push_on_ring_unless_app_in_front(self):
+        import threading
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        sent, done = [], threading.Event()
+        self.r.on_ring = lambda jobs: (sent.extend(jobs), done.set())
+        self.r.set_push(bt, "apns", "ab" * 32, "sandbox")
+        self.r.set_push(bt, "fcm", "fcm-b", None)
+        # 同一個 token 換人登記 → 只屬於新的人
+        self.r.set_push(ct, "fcm", "fcm-b", None)
+        self.assertEqual([t["p"] for t in self.r.contacts[b]["push"]], ["apns"])
+        with self.assertRaises(talk.TalkError):
+            self.r.set_push(bt, "sms", "x")
+        # B 不在前面 → 打給 B 會推播（帶來電的資料，不帶通話內容）
+        call = self.r.call(at, b, "A", "zh-TW")
+        self.assertTrue(done.wait(2))
+        target, payload = sent[0]
+        self.assertEqual((target["p"], target["env"]), ("apns", "sandbox"))
+        self.assertEqual((payload["t"], payload["me"], payload["room"], payload["from"]), ("ring", b, call["room"], a))
+        self.assertEqual(payload["code"], self.r.presence(bt, [])["calls"][0]["code"])
+        # B 的 App 在前面長輪詢 → 不推播（直接從長輪詢收到）
+        sent.clear(); done.clear()
+        self.r.leave(call["room"], call["token"])
+        self.r.presence(bt, [], fg=True)
+        self.clock.t += talk.CALL_GAP + 1
+        self.r.call(at, b, "A", "zh-TW")
+        self.assertFalse(done.wait(0.3))
+        # B 說到背景了 → 又會推播；群組通話也會
+        self.r.presence(bt, [], fg=False)
+        g = self.r.create_group(at, "家", [b])
+        self.r.group_answer(bt, g["id"], True)
+        self.clock.t += talk.CALL_GAP + 1
+        self.r.group_call(at, g["id"], "A", "zh-TW")
+        self.assertTrue(done.wait(2))
+        self.assertEqual(sent[0][1]["gname"], "家")
+        # 推播服務說 token 失效 → 刪掉；token 空 = 取消；存檔重開還在
+        self.r.drop_push("ab" * 32)
+        self.assertEqual(self.r.contacts[b]["push"], [])
+        self.r.set_push(ct, "fcm", "", None)
+        self.assertEqual(self.r.contacts[c]["push"], [])
+        self.r.set_push(bt, "fcm", "fcm-b2", "prod")
+        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        self.assertEqual(r2.contacts[b]["push"][0]["t"], "fcm-b2")
+
     def test_dm_is_fixed_per_pair(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         d1 = self.r.open_dm(at, b)

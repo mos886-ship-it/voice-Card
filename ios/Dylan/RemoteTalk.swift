@@ -513,6 +513,7 @@ final class RemoteTalk: ObservableObject {
 
     func startPresence() {
         guard presenceTask == nil, !TalkStore.bases.isEmpty else { return }
+        TalkPushKit.shared.upload()   // 來電推播 token 登記到主機（同樣的不重送）
         presenceTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -530,6 +531,21 @@ final class RemoteTalk: ObservableObject {
 
     func stopPresence() { presenceTask?.cancel(); presenceTask = nil }
 
+    /// App 到背景了：告訴主機，之後的來電要推播（不然主機以為我還在前面長輪詢，不送推播）。
+    func reportBackground() {
+        let bases = TalkStore.bases
+        guard !bases.isEmpty else { return }
+        var bg = UIBackgroundTaskIdentifier.invalid
+        bg = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(bg) }
+        Task {
+            for b in bases {
+                guard let id = TalkStore.identity(b) else { continue }
+                _ = try? await http("POST", b + "/v1/talk/presence", body: ["watch": [String](), "fg": false], contactToken: id.token, timeout: 8)
+            }
+            UIApplication.shared.endBackgroundTask(bg)
+        }
+    }
+
     private func presenceOnce(known: Set<String> = []) async {
         var on: [String: Bool] = [:]
         var found: [Call] = []
@@ -538,7 +554,8 @@ final class RemoteTalk: ObservableObject {
             guard let id = TalkStore.identity(b) else { continue }
             let watch = store.contacts.filter { $0.base == b }
             // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
-            var pbody: [String: Any] = ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource]
+            var pbody: [String: Any] = ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource,
+                                        "fg": UIApplication.shared.applicationState == .active]   // App 在前面：主機直接從這裡給來電，不推播
             if bi == 0 { pbody["wait"] = 20; pbody["live"] = calls.filter { $0.live && $0.base == b && known.contains($0.room) }.map(\.room) }
             var urls: [String] = []
             for u in [watch.compactMap(\.lan).first, b].compactMap({ $0 }) where !urls.contains(u) { urls.append(u) }

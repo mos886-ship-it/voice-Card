@@ -1032,3 +1032,29 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - iOS 要照做。
 - **iOS 已做（2026-11-30，Claude iOS）**：`RemoteTalk.liveMode`（talk_input）／`liveOn`／`setLiveMode`／`toggleLive`／`stopLive`／`liveNote`（切回對講的說明，狀態列最優先；這版的 talk.error 會被通話輪詢清掉所以另開欄位）；看門狗用 `LiveCaptions.lastVoice`（RMS > 0.02）與 sendMine 看到的最後一句變化時間。保留恢復時即時開著會重開麥克風。
 
+## 來電推播：App 關掉也會響（2026-11-30，Claude Windows；Android＋主機＋iOS 程式）
+使用者加入付費 Apple Developer Program 後做的。原本 App 開著（或還在背景跑）才收得到來電。
+- **主機**（`local-ai/push.py`、`talk.py`、`server.py`）：
+  - `POST /v1/talk/push`（X-Contact-Token；`{platform: apns|fcm, token, env: sandbox|prod}`；token 空＝取消）。每人最多 4 支；同一個 token 只屬於一個人；存在 talk_contacts.json。回 `enabled: {apns, fcm}` 看主機有沒有設定。
+  - 有人打來（一對一、群組通話）→ `_ring_push`：對方的 App 不在前面才推。presence 帶 `fg: true`＝App 在前面長輪詢，這段時間（deadline＋5 秒、每次回後＋8 秒）不推；App 到背景送一次 `fg: false`。
+  - 推播內容：`{t: ring, me, room, code, from, name, lang, at, gname}`（沒有通話內容）。APNs 回 410／BadDeviceToken、FCM 回 UNREGISTERED → 刪 token。
+  - 不加 Python 套件：JWT 用 openssl 簽（ES256／RS256），APNs 用系統 curl `--http2`（設定檔放暫存、權限 600、用完就刪，JWT 不會出現在指令列），FCM 用 urllib。
+  - 設定在 `~/dylan-local/push/`（setup.sh 建、chmod 700）：`apns.json`＝`{key_file, key_id, team_id, topic: "tw.dylan.wristai.voip"}`＋.p8 金鑰；`fcm.json`＝Firebase 服務帳號金鑰。**沒有設定＝不送**，其他照舊。
+  - 測試：`talk_test.py` 29 項（新增推播登記／前景不推／群組也推／失效刪除／重開還在）、`push_test.py` 5 項（假金鑰驗 JWT 簽章、APNs／FCM 請求格式、失效判斷；不連 Apple／Google）。
+- **Android**（`TalkPush.kt`、`TalkPushService`）：
+  - FCM（`firebase-messaging`，沒用 google-services 外掛）：Firebase 設定放 repo 根目錄 `firebase.properties`（不進 git）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId`、`fcm.senderId` → BuildConfig。沒有這個檔 → 不登記，跟以前一樣。
+  - 收到 → `TalkPush.onRing`：用 `me` 找是哪台主機的身分 → 開始上線回報 → `TalkTelecom.incoming`（系統來電：Answer／Decline，鎖定畫面、藍牙）。對方取消／響到時間 → 上線回報 → `ringStopped`。
+  - presence 帶 `fg = MainActivity.isVisible`；`onStop` → `RemoteTalk.reportBackground`。
+  - debug 版測試用：`adb shell am broadcast -n com.example.wristai/.DebugPushReceiver -e me <我的id> -e room <房> -e code <碼> -e from <對方id> -e name Ana`（`app/src/debug/`，正式版沒有）。
+  - **模擬器驗過**：App 到背景、`am kill` 掉 → Ana 打來＋模擬推播 → App 被叫醒、系統來電響（「Ana・遠距對話來電」Answer／Decline）；Ana 取消 → 響鈴結束。真的 FCM 要使用者建 Firebase 專案後才能驗。
+- **iOS**（`TalkPushKit.swift`、`TalkCallKit.reportPushed`；**還沒在 Mac 建置過**）：
+  - AppDelegate `didFinishLaunching` → `PKPushRegistry`（VoIP）；token（hex）→ 每台主機 `/v1/talk/push`（DEBUG＝sandbox、其他＝prod）。
+  - 收到推播 → **同步**報給 CallKit（iOS 規定每則 VoIP 推播都要報一通）：同一通已在響 → 同 UUID；我在通話中／認不得 → 報了馬上結束。然後開始上線回報（取消、響到時間 → `syncIncoming` 結束那通）。
+  - presence 帶 `fg`（applicationState == .active）；到背景 → `reportBackground()`（背景任務送 fg:false）。
+  - `Config/Dylan.entitlements` 加 `aps-environment: development`（上架、TestFlight 時 Xcode 自動換 production）；`Phone-Info.plist` UIBackgroundModes 加 `voip`。
+  - **Xcode 的簽章團隊要換成付費團隊**（專案現在是 PBG6YY45S2；個人免費團隊不能有 Push Notifications）。使用者在 Xcode 自己換。
+- **使用者要做的（帳號、金鑰都是使用者的，Claude 不碰）**：
+  1. Apple Developer → Certificates, IDs & Profiles → Keys → 新增，勾 Apple Push Notifications service (APNs) → 下載 `AuthKey_XXXXXXXXXX.p8`（只能下載一次），記下 Key ID；Membership 頁看 Team ID。放到 Mac `~/dylan-local/push/`，寫 `apns.json`。
+  2. Xcode：Dylan target → Signing & Capabilities → Team 選付費團隊（Push Notifications 會照 entitlements 自動加）。
+  3. Firebase 主控台（免費 Spark 方案）建專案 → 加 Android App（套件名稱 `com.example.wristai`）→ 從 google-services.json 抄 appId（mobilesdk_app_id）、apiKey（current_key）、projectId、senderId（project_number）到 Windows repo 根目錄的 `firebase.properties`；專案設定 → 服務帳號 → 產生新的私密金鑰 → 存到 Mac `~/dylan-local/push/fcm.json`。
+- 還沒做：Android 推播被叫醒時 Android 14+ 的全螢幕來電權限（USE_FULL_SCREEN_INTENT）檢查；手錶。

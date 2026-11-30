@@ -134,6 +134,8 @@ class Rooms:
         self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
         self.group_activity = {}  # contact → (group, last successful poll)
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
+        self.fg = {}            # cid → App 開在前面、正在長輪詢到這個時間（不存檔；這段時間來電不推播）
+        self.on_ring = None     # 來電推播：fn([(目標, 內容)])，主機設定；在另一個執行緒叫
         self._load()
         self._load_groups()
 
@@ -668,14 +670,23 @@ class Rooms:
             return {"calls": calls, "group_chats": group_chats, "online_users": users}
 
     # ---------- 上線、來電 ----------
-    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None):
+    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None, fg=None):
         """上線回報。[wait] > 0 且給了 [live]（App 知道正在響的來電房間）：沒變就等（最多 PRESENCE_WAIT 秒），
         有新來電、來電取消、響到時間就馬上回，鈴聲才不會晚 20 秒才響、取消了還一直響。"""
         deadline = self.clock() + max(0.0, min(float(wait or 0), PRESENCE_WAIT))
         known = set(str(x) for x in live) if isinstance(live, list) else None
         with self.cond:
+            me = self._contact(contact_token)
+            # App 在前面（fg）：長輪詢的這段時間來電直接回給它，不用推播；App 說到背景了 → 之後的來電要推播
+            if me and fg is not None:
+                if fg:
+                    self.fg[me] = deadline + 5
+                else:
+                    self.fg.pop(me, None)
             while True:
                 out = self._presence_once(contact_token, watch, name, lang)
+                if me and fg and self.fg.get(me, 0) > self.clock():
+                    self.fg[me] = max(self.fg[me], self.clock() + 8)   # 回了之後 App 馬上會再問
                 now_live = {c["room"] for c in out["calls"] if c["live"]}
                 if known is None or now_live != known or self.clock() >= deadline:
                     return out
@@ -721,6 +732,55 @@ class Rooms:
             return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests,
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
+    # ---------- 來電推播（App 關掉也能響） ----------
+    def set_push(self, contact_token, platform, token, env=None):
+        """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。"""
+        platform = str(platform or "")
+        if platform not in ("apns", "fcm"):
+            raise TalkError(400, "不認得的推播平台")
+        token = str(token or "").strip()[:512]
+        env = "sandbox" if env == "sandbox" else "prod"
+        with self.cond:
+            cid = self._contact(contact_token)
+            if not cid:
+                raise TalkError(401, "不認得這個通話身分")
+            # 同一個 token 只屬於一個人（手機換帳號、重裝）
+            for other in self.contacts.values():
+                if other.get("push"):
+                    other["push"] = [t for t in other["push"] if t["t"] != token]
+            c = self.contacts[cid]
+            lst = c.get("push", [])
+            if token:
+                lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock())}]
+            else:
+                lst = [t for t in lst if t["p"] != platform]
+            c["push"] = lst[-4:]
+            self._save()
+            return {"ok": True, "count": len(c["push"])}
+
+    def drop_push(self, token):
+        """推播服務說這個 token 失效了 → 刪掉。"""
+        with self.cond:
+            changed = False
+            for c in self.contacts.values():
+                if any(t["t"] == token for t in c.get("push", [])):
+                    c["push"] = [t for t in c["push"] if t["t"] != token]
+                    changed = True
+            if changed:
+                self._save()
+
+    def _ring_push(self, to, ring):
+        """在 self.cond 裡叫：對方的 App 不在前面 → 把來電推到他的手機（另一個執行緒送）。"""
+        if not self.on_ring or self.fg.get(to, 0) > self.clock():
+            return
+        targets = list(self.contacts.get(to, {}).get("push", []))
+        if not targets:
+            return
+        payload = {"t": "ring", "me": to, "room": ring["room"], "code": ring["code"], "from": ring["from"],
+                   "name": ring["name"], "lang": ring["lang"], "at": ring["at"], "gname": ring.get("gname")}
+        jobs = [(t, payload) for t in targets]
+        threading.Thread(target=self.on_ring, args=(jobs,), daemon=True, name="talk-push").start()
+
     def dismiss(self, contact_token, room_id, decline=False):
         """看過的未接來電拿掉。[decline] = 響著的時候按「拒接」：一對一的通話結束，撥的人看到「對方拒接」。"""
         with self.cond:
@@ -759,6 +819,7 @@ class Rooms:
             mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid, p2p=p2p)
             self.rings.setdefault(to, []).append({"room": room["id"], "code": room["code"], "from": cid,
                                                    "name": c["name"], "lang": c["lang"], "at": now})
+            self._ring_push(to, self.rings[to][-1])
             self.cond.notify_all()
             return {"room": room["id"], "code": room["code"], "member": mid, "token": token,
                     "members": self._public_members(room), "contact": {"id": cid}}
@@ -1077,6 +1138,7 @@ class Rooms:
                     self.rings.setdefault(m, []).append({"room": room["id"], "code": room["code"], "from": cid,
                                                           "name": c["name"], "lang": c["lang"], "at": now,
                                                           "group": g["id"], "gname": g["name"]})
+                    self._ring_push(m, self.rings[m][-1])
             self._gpost(g, cid, "call", room=room["id"], code=room["code"])
             self._save_groups()
             return {"room": room["id"], "code": room["code"], "member": mid, "token": token,
