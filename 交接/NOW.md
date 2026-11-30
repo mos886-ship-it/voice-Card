@@ -45,6 +45,7 @@
 4. 分工見 AGENTS.md「分工」：寫功能程式集中在 Claude Windows。
 
 ## 最近完成
+- iPhone X（iPhone10,6，iOS 16；UDID 使用者已在 Apple Developer 登記）：devicectl 只支援 iOS 17+、這支也沒跟 Mac 配對好 → 改做 development IPA（1.1.331，Debug 封存，描述檔含 iPhone X，到 2027-11-30）傳給使用者，用 Finder 拖進去裝（使用者「ipa」，2026-11-30）。做法寫在 RELEASE.md。
 - iOS 1.1.327（commit 655bb4c）已裝 iPad、iPhone 13 Pro Max、Angelina（使用者「安裝」，2026-11-30）。
 - **來電推播可以用了**（2026-11-30）：主機 apns ✓、fcm ✓；iOS iPad 真機驗過；Fold5 已裝 Android 1.1.325（帶 Firebase 設定，使用者同意），token 已登記到主機。**待驗：Fold5 的大D關掉、從 iPad 打過去會不會響。** 設定方式（金鑰在哪、怎麼重建）寫在 HANDOFF「來電推播：設定完成、可以用了」。
 - FCM（Android 推播）主機端設定好（Claude，Mac，2026-11-30）：Mac 裝了 gcloud（使用者登入）；Firebase 專案 `dylan-talk` 已有 Android App（com.example.wristai）、FCM 已開；用 gcloud 建了 firebase-adminsdk 服務帳號金鑰 → `~/dylan-local/push/fcm.json`（600，不進 repo，使用者同意）。主機 push status：apns ✓、fcm ✓，拿得到 FCM access token。**Windows 還要 `firebase.properties`**：fcm.appId=1:1020497853313:android:6f312be6a8d7814cb08680、fcm.projectId=dylan-talk、fcm.senderId=1020497853313、fcm.apiKey 從 Firebase 主控台的 google-services.json（current_key）抄。

@@ -57,6 +57,20 @@
 - 推播出問題時：App 的 `Documents/push_log.txt` 可拿回 Mac：
   `xcrun devicectl device copy from --device <UDID> --domain-type appDataContainer --domain-identifier tw.dylan.wristai --source Documents/push_log.txt --destination <檔案>`
 
+### iOS 16 的手機（iPhone X）／要給別人裝：做 IPA
+- `devicectl` 只支援 iOS 17 以上；iPhone X 最高 iOS 16 → 改給 IPA，使用者用 Finder（側欄選手機、把 IPA 拖進去）或 Apple Configurator 裝。
+- 新手機要先登記：USB 序號就是 UDID（`ioreg -p IOUSB -l -w0 | grep -A60 "o iPhone@" | grep '"USB Serial Number"'`）→ **使用者**在 developer.apple.com → Devices → + 登記。
+- 封存用 **Debug**（Release 的 App 會報 env=prod，但 development 簽章走 sandbox，推播會失敗）：
+  ```
+  xcodebuild -project Dylan.xcodeproj -scheme Dylan -configuration Debug -destination "generic/platform=iOS" \
+    -archivePath <暫存>/Dylan.xcarchive -allowProvisioningUpdates archive
+  xcodebuild -exportArchive -archivePath <暫存>/Dylan.xcarchive -exportPath <暫存>/out \
+    -exportOptionsPlist <export.plist> -allowProvisioningUpdates
+  ```
+  export.plist：`method=debugging`、`teamID=PBG6YY45S2`、`signingStyle=automatic`。
+- 檢查：解開 IPA，`security cms -D -i Payload/Dylan.app/embedded.mobileprovision` 裡要有那支手機的 UDID（擴充功能、手錶的描述檔也要有）。
+- 傳 IPA 也要使用者同意。
+
 ## 4. 大D的主機（Mac mini，`~/dylan-local`，launchd `com.dylan.localai`）
 照 AGENTS.md「部署大D的主機」：確認 `~/dylan-local/jobs` 只有 `stats.json` → 比對檔案沒被別人先部署 → `cp server.py server.py.bakN`（talk.py 也是）→ `bash local-ai/setup.sh` → 沒起來就 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist` → `curl localhost:8765/v1/health`（401＝有在跑）→ `server.log` 有 `listening on :8765`、`stun on udp :3478`。開機後約 40 秒模型才載完。
 測試：`cd local-ai && ~/dylan-local/venv/bin/python talk_test.py`（還有 push_test、admin_http_test、jobs_test、stun_test、fetchurl_test）。
