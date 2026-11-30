@@ -74,6 +74,10 @@ def fake_process(path, kind, recorded_at, duration, text_input=False, asr=None, 
 
 
 S.process = fake_process
+# 即時翻譯的台語：假辨識（依音檔長度回固定的句子），模型當作已經準備好
+S.asr_ready = lambda *_a, **_k: True
+FAKE_TAIGI = ["我們明天去夜市吃東西", "今天的天氣很好", "你吃飽了嗎", "這個多少錢"]
+S.quick_asr = lambda path, lang="nan": FAKE_TAIGI[(os.path.getsize(path) // 32000) % len(FAKE_TAIGI)]
 if args.password:
     S.PAIR.set_password(args.password)
 print("work dir:", work, flush=True)

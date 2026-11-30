@@ -21,7 +21,9 @@ object TalkStore {
     data class Identity(val id: String, val token: String)
     data class TalkLine(val mine: Boolean, val name: String, val text: String, val lang: String, val translated: String?,
                         val audio: String?, val at: Long)
-    data class Talk(val id: String, val startedAt: Long, val endedAt: Long, val partners: List<String>, val lines: List<TalkLine>)
+    data class Talk(val id: String, val startedAt: Long, val endedAt: Long, val partners: List<String>, val lines: List<TalkLine>,
+                    /** 撥出去沒接通：no_answer（對方未接聽）、declined（對方拒接）；有接通是 null。 */
+                    val outcome: String? = null)
 
     private fun prefs(c: Context) = c.getSharedPreferences("talk_store", Context.MODE_PRIVATE)
 
@@ -77,7 +79,7 @@ object TalkStore {
     fun reloadTalks(c: Context) {
         val root = File(c.filesDir, "talks")
         _talks.value = (root.listFiles() ?: emptyArray()).mapNotNull { d -> runCatching { read(File(d, "talk.json")) }.getOrNull() }
-            .filter { it.lines.isNotEmpty() }.sortedByDescending { it.startedAt }
+            .filter { it.lines.isNotEmpty() || it.outcome != null }.sortedByDescending { it.startedAt }
     }
 
     private fun read(f: File): Talk {
@@ -88,7 +90,7 @@ object TalkStore {
             (0 until arr.length()).map { arr.getJSONObject(it) }.map { l ->
                 TalkLine(l.optBoolean("mine"), l.optString("name"), l.optString("text"), l.optString("lang"),
                     l.optString("tr").ifBlank { null }, l.optString("audio").ifBlank { null }, l.optLong("at"))
-            })
+            }, o.optString("outcome").ifBlank { null })
     }
 
     @Synchronized
@@ -99,7 +101,7 @@ object TalkStore {
                 .put("tr", l.translated).put("audio", l.audio).put("at", l.at))
         }
         File(dir(c, t.id), "talk.json").writeText(JSONObject().put("id", t.id).put("started", t.startedAt).put("ended", t.endedAt)
-            .put("partners", JSONArray(t.partners)).put("lines", arr).toString())
+            .put("partners", JSONArray(t.partners)).put("lines", arr).put("outcome", t.outcome).toString())
         reloadTalks(c)
     }
 

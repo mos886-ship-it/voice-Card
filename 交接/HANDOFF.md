@@ -955,3 +955,93 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - Swift：`TalkGroups.Group/Msg/Member/Invite` = TalkCore 的 `TalkGroup/TalkMsg/TalkMember/TalkInvite`（typealias；`Identifiable` 擴充在 TalkGroups.swift 最後）；解析、存檔、合併用 `TalkProtocol.shared`；`TalkGroups.fmt` = `ChatFormat(text: AppTalkText(), nickname:)`（AppTalkText 查 App 的翻譯表）；`LangRules.shared`、`TalkEcho.shared`。Kotlin 的 Int → Int32、Long → Int64（at 是毫秒，`m.date` 換成 Date）、`Double?` → `KotlinDouble?`；`newDay` 在 Swift 叫 `doNewDay`。
   - 舊資料搬家：清單改存 UserDefaults `talk_groups_v2`（TalkCore 格式），聊天室的鍵從 `id@base` 改成 TalkCore 的 `base|id`，聊天記錄檔、已讀序號跟著搬（只做一次）。
 - 下一步（之後）：把 HTTP（Ktor）和狀態（群組清單、訊息、未讀的 Flow）也搬進 talkcore，兩邊就只剩畫面。
+
+## talkcore 第二步：聊天的狀態與網路也共用（ChatStore；2026-11-29，Claude Android）
+- 使用者說「繼續」（程式碼不要重複寫）。`talkcore/ChatStore.kt`：群組與一對一聊天的全部邏輯（Android、iOS 共用）：
+  - `ChatState`（groups、msgs、latest、read、invites；unread／totalUnread／lastMsg／dmWith／group）＝ `ChatStore.state`（StateFlow）。Swift 用 `watch { state in … }`（背景執行緒，畫面自己切主執行緒；回傳 Job，cancel 停止）。
+  - load（已讀記號）、refresh（清單）、onPresence(base, 回應 JSON 字串)（邀請、最新序號、新聊天室就 refresh）、open(g)／close()（長輪詢 wait=25、打開＝已讀、舊訊息補翻譯／補語言）、sync()（沒打開的 wait=0 拉下來、不算已讀）、loadAllLocal()。
+  - sendText（帶 LangRules.sendLang 的 lang）、sendSticker(emoji)、sendLocation、create、answer（回傳加入的群組）、openDm(base, friendId)、add、remove、rename、leave（刪手機記錄）、startCall（回傳 JSON 字串）。錯誤是 `ChatError`（訊息已是介面文字：沒有通話身分／主機還沒有群組功能／主機的 error／連線失敗（code））。
+  - 別人的字：平台 detect → 沒有就 scriptGuess → 再沒有用訊息的 lang；先記 src，跟我的語言不同就平台 translate；我的字只記 src。
+- 平台介面 `ChatPlatform`（用回呼，Swift 好實作）：bases、token、myId、myName、mySpeak、codeOf(lang)、http(method, url, body JSON 字串?, token, readMs, done(code, 回應字串)；連不上 done(-1, 說明))、readMsgs／writeMsgs／deleteMsgs(key)、readMarks／saveReadMark、detect(text, done)（結果先過 LangRules.cleanDetected）、translate(text, src, done)、log。
+- 測試：`ChatStoreTest`（假平台＋假主機：清單、上線回報未讀、同步翻譯不算已讀、打開算已讀、存檔、送出帶語言、邀請接受、退出刪檔、主機錯誤訊息）。talkcore 共 15 項。
+- Android：`TalkGroups.kt` 變成薄薄一層：`AndroidChat`（ChatPlatform：TalkStore 身分、RemoteTalk.http、files/talk_groups、talk_groups 偏好的 read:、ML Kit 偵測與翻譯＋TranslateFixes＋繁體）＋ 畫面用的 StateFlow（groups、msgs、latest、read、invites）＋ `chat`（正在看哪個聊天室，畫面的事）。原本的函式名稱都保留，畫面不用改。
+- 模擬器＋假主機驗過：邀請卡 → 加入 → 聊天室、送出（主機收到 lang=en）、聊天清單（同步、翻好的預覽、未讀數）。（模擬器重開後要 `adb reverse tcp:8766 tcp:8766`，App 的主機位址是 127.0.0.1:8766。）
+- **iOS 要做**：實作 `ChatPlatform`（URLSession、檔案、UserDefaults 已讀、NaturalLanguage＋Apple 翻譯），把 TalkGroups.swift 的狀態與網路換成 `ChatStore`（用 watch 更新 @Published），刪掉 Swift 的重複。
+- **iOS 已改用（2026-11-29，Claude iOS）**：`TalkGroups`（@MainActor）持有 `ChatStore(p: IOSChat(), text: AppTalkText())`，`store.watch` 回呼切主執行緒更新 @Published（groups、msgs、invites、serverSeq）；原本的函式名稱保留（refresh、sync、onPresence(base:presence:)、open、close、sendText、sendSticker、sendLocation、create、answer、openDM、add、remove、rename、leave、call），畫面幾乎沒改。`IOSChat`：`http` 用 URLSession（X-Contact-Token、逾時 readMs+5 秒）、記錄檔 Documents/talk_groups/<hash(key)>.json、已讀 UserDefaults `talk_group_read:<key>`、清單 `talk_groups_v2`、detect＝NaturalLanguage→`LangRules.cleanDetected`、translate＝排進 `TalkGroups.toTranslate`，`GroupTranslateHost`（App 最外層只掛一個）用 `.translationTask` 翻好叫 done（模擬器直接 done(nil)）。talkcore 為 Swift 加：`@Throws`、`readGroups/writeGroups`（Android 不實作也行，預設不存）、refresh 時連不上的主機保留它的聊天室。
+- Android 也實作了 `readGroups`／`writeGroups`（files/talk_groups/groups.json）：聊天室清單存在手機，沒網路也看得到。模擬器驗過：主機關掉、App 重開，聊天清單還在。
+
+## 遠距對話：這一版改成「按住說話」＋音量條（2026-11-29，Claude Android）
+- 使用者：對話功能常常呆住不反應 → 這一版先改成按住按鈕才說話、放開就停；一直開著的即時對話之後另外開版本。要有音量條看清楚收音。
+- Android 通話畫面：中間的麥克風鈕改成 `PushToTalk`（按住：綠色「放開送出」；沒按：「按住說話」）。
+  - 按下 `RemoteTalk.pttDown`：每次都開新的一段辨識（toggleMic → TalkAudio.Mic.start ＋ LiveCaptions.start(save = false)）。
+  - 放開 `RemoteTalk.pttUp`：再聽 0.6 秒（最後一個字）→ LiveCaptions.stop()（還在說的那句變定稿 → 照原本流程剪原聲、送出、存進通話記錄）→ 0.5 秒後關麥克風。
+  - LiveCaptions.start 多 `save` 參數：遠距對話不存成翻譯記錄（以前每開一次麥克風就多一筆翻譯記錄）。
+  - 音量條：`TalkAudio.Mic.level`（0～1，-60 dBFS → 0、0 dBFS → 1，約每 50 毫秒）；按鈕上面一條，青（小聲）／綠（正常）／橘（太大聲）。
+  - 狀態字：「正在聽…放開就送出」／「按住下面的按鈕說話」。
+- 車機（Android Auto）還是點一下開、再點一下關（開車不能按住），沒改。
+- iOS 要照做（按住說話、放開送出、音量條、不存翻譯記錄）。
+- 模擬器驗過：按住時麥克風開（VOICE_COMMUNICATION、沒被靜音）、字變「放開送出」；放開後麥克風關掉、回到「按住說話」。**模擬器麥克風沒聲音，音量條會動、說的話有送出要在 Fold5 上驗。**
+- **iOS 已做（2026-11-29）**：`RemoteTalk.pttDown/pttUp`（放開 0.6 秒後停；期間又按下就不停）、`otherTalking`（對方那句未定稿或 TalkPlayer 在播）、`PushToTalkKey`（DragGesture minimumDistance 0，按下震動）、`MicLevelBar`（TimelineView 每 0.05 秒讀 `LiveCaptions.micLevel`）；`LiveCaptions.saveSession` 在 `talkCall` 時不存翻譯記錄。模擬器：不開 voice processing、不用 .voiceChat（會卡死音訊服務讓 App 被終止）；麥克風 0 Hz／0 聲道先擋（不然 installTap 丟 NSException 閃退）。
+- （同一天）使用者：這是對講機模式，命名改成對講用語。通話畫面：發話鍵「按住發話」／按著「放開結束」；狀態「按住按鈕發話」／「發話中…放開結束」／「對方發話中…」（對方那句還沒說完或正在播）；撥出「呼叫中…」；提示「對方接聽後就可以開始對講。」「對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。」英文 Push to talk／Transmitting…，韓文 무전。iOS 照做。「對方發話中…」模擬器沒驗（要對方真的在講）。
+
+## 對講機：一次按住發話＝一則訊息（2026-11-30，Claude Android）
+- 使用者：對講機模式應該一次按鈕流程只送出一次。以前：辨識器在一次按住裡會分好幾段（停頓 0.7 秒、長句照標點切、辨識器自己分段），每段各自送出、各有原聲、對方各翻各唸、記錄各一行。
+- 共用規則 talkcore `PttText`：join(段落)（中日韓字之間不加空格、其他加一格；空段不算）、joinTranslations（每段都翻好才接，不然 null）。測試 PttTextTest（talkcore 共 17 項）。
+- Android `RemoteTalk`：`Press`（id、afterLine、startSample、lang）。按住中：這次之後辨識出的所有段落接成一句，畫面一個泡泡，對方那邊每 0.6 秒更新同一則（line = m<id>，所以對方也是一個泡泡、「對方發話中…」照樣有）；一般的逐句送出會跳過這些段落。放開：0.6 秒後停辨識 → 整句定稿送出一次（原聲從按下前 0.2 秒剪到放開，翻譯、朗讀、記錄各一次）→ 關麥克風。放開後 0.6 秒內又按下 → 接著同一則。送出中又按 → 新的一則（麥克風不關）。車機的點一下開關（一直開著的模式）不變，還是逐句。
+- 測試用（debug）：`am start ... --es debug_feed_wav <路徑>` 把 WAV 餵進正在進行的辨識（餵的時候麥克風不餵）。
+- 模擬器＋假主機驗過：Ana 接聽，按住 18 秒餵有停頓的中文 pause_zh.wav → 主機只有一則定稿（整段文字＋原聲）。
+- iOS 要照做（同樣用 PttText.join）。
+
+## 撥號、鈴聲、接通、掛斷的時間邏輯修正（2026-11-30，Claude Android＋主機）
+- 使用者要「列出時間設定邏輯並檢討」，然後「Fix all」。原本的問題：鈴聲靠每 20 秒的上線回報（最多晚 20 秒才響、取消了還響 20 秒）；撥的人沒有逾時（回鈴音一直響）；拒接只刪自己的來電、撥的人不知道；一對一接聽的人先掛，撥的人自己留在通話裡；響 120 秒太久；撥的人沒有未接通的記錄；重撥要等 10 秒。
+- 主機（talk.py、server.py；talk_test 28 項）：
+  - `RING_SECONDS` 60、`CALL_GAP` 3、`PRESENCE_WAIT` 20。
+  - presence 多 `wait`、`live`（App 知道正在響的房間）：沒變就等最多 20 秒，有新來電、來電取消、響到 60 秒就馬上回。舊 App（沒帶）照舊馬上回。
+  - 房間結束有 `reason`（長輪詢回應多 `reason`）：declined（拒接）、hangup（對方掛斷）、cancel（撥的人在接通前取消）。
+  - `/v1/talk/call` 開的房間是一對一（`one`、`ring_to`）：剩一個人就整通結束（hangup）。
+  - `/v1/talk/dismiss` 多 `decline`：響著的時候拒接 → 一對一的通話結束（declined）。群組通話的拒接照舊只是不響。
+- Android：
+  - 上線回報：第一台主機帶 wait=20、live（readMs 30 秒）；來電有變就馬上再問，沒變照舊 20 秒一輪（主機有等的話等於一直在等）。
+  - 撥出：60 秒沒人接 → leave("no_answer")，顯示「對方未接聽」。通話結束時顯示原因（State.note）：對方拒接／對方已掛斷／對方未接聽。
+  - 拒接（來電畫面、車機）帶 decline=true。
+  - 撥出沒接通（拒接、未接聽）：通話記錄（TalkStore.Talk 多 `outcome`）留一筆，「通話」分頁紅字「未接通／對方拒接」，點了回撥。
+- 模擬器＋假主機驗過：拒接 → 撥的人看到「對方拒接」；Ana 接了又掛 → 「對方已掛斷」（不會留在通話裡）；不接 → 63 秒結束「對方未接聽」、Ana 那邊也不再響；通話分頁兩筆未接通；Ana 來電約 4 秒就響（含測試工具的延遲，以前最多 20 秒）。
+- **主機要在 Mac 上重新部署才有這些**（舊主機：App 照舊 20 秒一輪、沒有 reason，撥的人還是有 60 秒逾時）。**iOS 要照做**：presence 帶 wait、live；撥出 60 秒逾時；顯示 reason；拒接帶 decline；未接通的記錄。
+- **iOS 已做（2026-11-30，Claude iOS）**：一次按住一則（`RemoteTalk.Press`／`pttDown`／`pttUp`／`finishPress`／`pressUpdate`，`finishMine` 回傳 Task 讓剪原聲完才關 TalkClip）；presence `wait`／`live`（第一台主機、逾時 30 秒）、`ringTimeout` 60 秒 → `leave(reason: "no_answer")`、長輪詢 `ended`＋`reason` → `note`；`dismiss(_:decline:)`；`TalkStore.Talk.outcome` 與「通話」分頁 `failedRow`。
+
+## 通話：音訊焦點＋通話模式整通保持（2026-11-30，Claude Android；Hermes 稽核報告的回應）
+- 使用者請我讀 Hermes 的稽核報告（D:\AI_RUN\voiceAI\docs\audit_report.md）並回應。結論：採用兩個小修正；「用 WebRTC 重做回音消除、兩階段 VAD、時間緩衝」不採用（語音不是 WebRTC 音訊串流、對講機模式已大幅減少回音、TalkEcho 只是事後安全網）；「背景服務競爭條件」沒有證據；Telecom（自行管理的 ConnectionService）之後跟一直開著的即時對話版本一起做。
+- `TalkAudio.Route`：
+  - begin：要音訊焦點（AUDIOFOCUS_GAIN_TRANSIENT、USAGE_VOICE_COMMUNICATION）→ 別的 App 的音樂暫停。焦點被拿走（例如一般電話打進來）→ `focusLost`，停掉正在播的、排著的等還回來再播。
+  - begin：一個無聲音軌（0.5 秒、MODE_STATIC 循環、通話聲道）整通電話都在播 → Android 不會在按鍵之間（沒錄音、沒播放）把通話模式改回一般，安靜後第一個聲音不用重新切模式（不會延遲或「啵」一聲）。
+  - end：停無聲音軌、還焦點、回一般模式。
+- 模擬器驗過：通話中 18 秒沒人說話還是 MODE_IN_COMMUNICATION，焦點在大D（GAIN_TRANSIENT、USAGE_VOICE_COMMUNICATION）；掛斷後 MODE_NORMAL、焦點還回、沒有音軌在播。**一般電話打進來時暫停要真機驗。**
+- iOS：AVAudioSession 本來就是整通 active，不用改（打斷用 AVAudioSession.interruptionNotification，要的話另外做）。
+
+## 遠距對話改走系統的通話架構（Telecom；2026-11-30，Claude Android）
+- 使用者同意的順序：先改 Telecom（對講模式維持），之後再加「對講｜即時」切換。
+- `TalkTelecom.kt`：自行管理的通話帳號（`CAPABILITY_SELF_MANAGED`，不會出現在撥號 App）＋ `TalkConnectionService` ＋ `TalkConnection` ＋ `TalkCallReceiver`（通知的拒接）。
+  - 撥出：主機開好房（enter，calling != null）→ `placeCall`（dylan:<room>）→ DIALING；對方加入（handle 看到 2 人以上）→ ACTIVE。
+  - 來電：上線回報看到新的來電、自己不在通話中 → `addNewIncomingCall` → RINGING；系統叫 `onShowIncomingCallUi` 時 App 不在前面 → 全螢幕 CallStyle 通知（接聽／拒接）。來電不響了（取消、響到時間）→ MISSED。
+  - 接聽（通知、藍牙、系統）→ `MainActivity` ACTION_ANSWER → `RemoteTalk.answer`；拒接 → `RemoteTalk.dismiss(decline = true)`；從系統掛斷 → `RemoteTalk.leave()`。通話結束（endCall 的 reason）→ setDisconnected（declined → REJECTED、hangup → REMOTE、no_answer → MISSED、cancel → CANCELED、其他 LOCAL）。
+  - 保留：一般電話打進來接了 → 系統叫 onHold → `RemoteTalk.setHeld(true)`（停收音、先不播），通話畫面「通話保留中（一般電話）・點這裡繼續」；按那條或按發話鍵 → `resume()` → setActive。系統不會自己恢復。
+  - `TalkCallService` 前景服務類型改成 microphone｜phoneCall；manifest 加 `MANAGE_OWN_CALLS`、`FOREGROUND_SERVICE_PHONE_CALL`（一般權限）、ConnectionService（BIND_TELECOM_CONNECTION_SERVICE）、receiver。
+- 模擬器驗過：撥出 DIALING → Ana 接 ACTIVE → Ana 掛 REMOTE、沒留下通話；App 在背景時來電 → 系統 RINGING ＋ CallStyle 通知 → 通知接聽 → App 打開通話、ACTIVE、通知消失；通知拒接 → 撥的人 reason=declined、不再響；`adb emu gsm call` 一般電話打進來並接聽 → 大D這通 ON_HOLD、畫面顯示保留條 → 一般電話掛掉、點「繼續」→ ACTIVE。
+- **還沒驗（要真機）**：藍牙耳機／車上方向盤的接聽、掛斷鍵；鎖定畫面的全螢幕來電；App 完全關掉時（沒有推播，還是收不到）。
+- 備註：Android 16 起標示自行管理的 ConnectionService 會改用 Jetpack `androidx.core:core-telecom`（CallsManager）；現在還能用，之後要搬。
+- iOS 對應：CallKit（免費）；App 開著時讓通話出現在系統通話介面、保留／繼續；App 關著要 PushKit（要付費開發者計畫）先不做。
+- **iOS 已做（2026-11-30，Claude iOS）**：`TalkCallKit`（CXProvider，includesCallsInRecents false、不支援視訊、一通）：`outgoing(room:name:)`（call 後）、`connected`（handle 看到 2 人；在 App 裡接的來電也補報成撥出並接通，系統才會保留／藍牙掛斷）、`syncIncoming`（presence 後；App 不在前面才 reportNewIncomingCall，避免跟 App 的來電畫面、鈴聲重複）、`ended(room:reason:)`（RemoteTalk.noteEnd 呼叫；自己掛的走 CXEndCallAction）、`resume`；delegate 的 answer → `RemoteTalk.answer`、end（響著）→ `dismiss(decline: true)`、end（通話中）→ `leave()`、held → `RemoteTalk.setHeld`、muted → 放開發話。音訊工作階段仍由 App 自己設（沒等 didActivate）；真機若有衝突再改。
+
+## 即時翻譯：台語（經大D的主機）（2026-11-30，Claude Android＋主機）
+- 使用者：翻譯的選項裡無法選台語 → 加，也要說明限制、顯示可用狀態。原因：即時翻譯只列手機語音辨識＋ML Kit 都支援的語言，兩個都沒有台語。
+- 主機（server.py）：`POST /v1/asr`（配對過的裝置；body＝一句 WAV 16 kHz 單聲道、最多 30 秒；X-Lang: nan）→ {text, ms}。Breeze-ASR-26，**不排隊、不拿 GPU 鎖**（長錄音做很久時一句話不用等它），自己一把 QUICK_LOCK 一句一句來；簡轉台灣繁體。模型在換／沒準備好 → 503。`GET /v1/asr` → {langs:["nan"], ready}。`QUICK_LANGS` 之後可加客語。fake_host 有假辨識（依音檔大小回固定句子）。測試 admin_http_test 的 test_quick_taiwanese_recognition（admin_http 5 項、talk 28、jobs 通過）。**要在 Mac 重新部署才能用。**
+- Android：
+  - `HostTaigi.kt`：狀態（檢查中／可用／沒有配對大D的主機／連不到大D的主機／主機的台語模型還沒準備好）、`refresh`、`recognize`（POST /v1/asr）、`Segmenter`（依背景噪音自動調門檻；說話後安靜 0.7 秒＝一句；最長 15 秒；太短 < 0.4 秒不算；保留開口前 0.3 秒）、`Mic`（自己開麥克風，VOICE_RECOGNITION）。
+  - `LiveCaptions`：說的語言是 nan-TW → 不用手機辨識器，自己收音切句（同時錄音時用錄音的聲音），每句先顯示「…」，主機回來換成文字再照中文翻成目標語言（翻成中文就直接顯示）。狀態列「台語經大D的主機辨識：每句說完約 2～5 秒才出現」，失敗顯示原因。
+  - `TranslateLangs`：nan → 翻譯當中文；名稱「台語（經大D的主機）」、短名「台語」。
+  - 選語言：`TranslateLangSheet(hostLangs = true)`（即時翻譯頁、翻譯設定）最上面一列「台語（經大D的主機）」＋可用狀態標籤（每次打開重新問主機）＋限制說明（每句約 2～5 秒；要連得到主機；只能說台語、不能翻成台語；遠距對話暫時不能用）。頁尾說明也改成「台語由大D的主機辨識」。
+  - 遠距對話（對講機）：我說的語言是台語時先當國語（放開後要等主機，之後再做）。
+- 模擬器＋假主機驗過：選語言列顯示「可用」；選了台語、餵 pause_zh.wav → 主機收到兩句、顯示並翻成英文；主機關掉 → 「連不到大D的主機」。**真的台語辨識要等 Mac 重新部署後在 Fold5 驗。**
+- iOS 要照做（同一個 /v1/asr；限制說明、可用狀態一樣）。
+- **iOS 已做（2026-11-30，Claude iOS）**：`HostTaigi.swift`（ObservableObject：status／refresh(force:)／recognize([Int16])／Segmenter（AVAudioConverter 轉 16 kHz Int16））；`LiveCaptions.hostSegmenter`（feed 時交給切句器）、`startHost`、`hostSentence`；`LangSheet(hostLangs: true)` 只有即時翻譯頁用；`RemoteTalk.mySource` 台語時回 zh-TW。debug：Documents/debug_caption.json 可用 {"file":"x.wav","source":"nan-TW","targetId":"en"}；模擬器（Mac mini 沒麥克風）台語模式麥克風打不開也照跑，好讓音檔餵進去。
+

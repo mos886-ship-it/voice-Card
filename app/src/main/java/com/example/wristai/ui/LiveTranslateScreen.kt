@@ -231,14 +231,15 @@ fun LiveTranslateScreen(onBack: (() -> Unit)? = null) {
             }
         }
         Text(
-            "長按一句可以複製。手機內建辨識＋裝置端翻譯，僅供參考。".tr,
+            if (com.example.wristai.HostTaigi.isHostLang(source)) "長按一句可以複製。台語由大D的主機辨識＋裝置端翻譯，僅供參考。".tr
+            else "長按一句可以複製。手機內建辨識＋裝置端翻譯，僅供參考。".tr,
             style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }
 
     picking?.let { src ->
-        TranslateLangSheet(source = src, current = if (src) source else target, onDismiss = { picking = null }) { code ->
+        TranslateLangSheet(source = src, current = if (src) source else target, onDismiss = { picking = null }, hostLangs = true) { code ->
             picking = null
             if (src) { source = code; Settings.setTranslateSource(context, code) }
             else { target = code; Settings.setTranslateTarget(context, code) }

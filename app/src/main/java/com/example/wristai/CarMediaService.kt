@@ -358,7 +358,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
 
         override fun onPause() {
             val c = this@CarMediaService
-            ringing()?.let { r -> ringingRoom = null; TalkRing.stop(); RemoteTalk.dismiss(c, r); refreshState(); return }   // 拒接
+            ringing()?.let { r -> ringingRoom = null; TalkRing.stop(); RemoteTalk.dismiss(c, r, decline = true); refreshState(); return }   // 拒接
             if (RemoteTalk.state.value.connected) { hangUp(); return }
             Speaker.stop(); playing = null; refreshState()
         }

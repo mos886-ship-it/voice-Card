@@ -27,6 +27,8 @@ final class TalkStore: ObservableObject {
         var id: String, startedAt: Date, endedAt: Date
         var partners: [String]
         var lines: [TalkLine]
+        /// 撥出去沒接通：no_answer（對方未接聽）、declined（對方拒接）；有接通是 nil。
+        var outcome: String? = nil
     }
 
     @Published private(set) var contacts: [Contact] = []
@@ -111,7 +113,7 @@ final class TalkStore: ObservableObject {
         talks = dirs.compactMap { d in
             (try? Data(contentsOf: d.appendingPathComponent("talk.json"))).flatMap { try? dec.decode(Talk.self, from: $0) }
         }
-        .filter { !$0.lines.isEmpty }
+        .filter { !$0.lines.isEmpty || $0.outcome != nil }
         .sorted { $0.startedAt > $1.startedAt }
     }
 

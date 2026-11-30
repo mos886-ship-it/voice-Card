@@ -1,5 +1,6 @@
 package com.example.wristai.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +50,35 @@ import com.example.wristai.TranslateModels
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.launch
 
+/** 「台語（經大D的主機）」：可用狀態（問主機）＋限制說明。 */
+@Composable
+private fun HostTaigiRow(selected: Boolean, onPick: () -> Unit) {
+    val context = LocalContext.current
+    val status by com.example.wristai.HostTaigi.status.collectAsState()
+    LaunchedEffect(Unit) { com.example.wristai.HostTaigi.refresh(context, force = true) }
+    val ok = status == com.example.wristai.HostTaigi.Status.READY
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(12.dp))
+        .background(if (selected) Brand.SurfaceHigher else Color.Transparent)
+        .border(1.dp, if (selected) Brand.Cyan else Brand.Outline, RoundedCornerShape(12.dp))
+        .clickable(onClick = onPick).padding(horizontal = 12.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("台語（經大D的主機）".tr, style = MaterialTheme.typography.bodyLarge, color = Brand.Text, modifier = Modifier.weight(1f))
+            val color = when (status) {
+                com.example.wristai.HostTaigi.Status.READY -> Brand.Success
+                com.example.wristai.HostTaigi.Status.CHECKING -> Brand.TextMuted
+                else -> Brand.Warning
+            }
+            Text(com.example.wristai.HostTaigi.statusText(status), style = MaterialTheme.typography.labelSmall, color = color,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.dp))
+            if (selected) { Spacer(Modifier.width(8.dp)); Box(Modifier.size(8.dp).clip(CircleShape).background(Brand.Cyan)) }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text("手機的語音辨識沒有台語，改由大D的主機一句一句辨識。限制：每句說完約 2～5 秒才出現；要連得到大D的主機；只能說台語、不能翻成台語；遠距對話暫時不能用。".tr,
+            style = MaterialTheme.typography.bodySmall, color = if (ok) Brand.TextMuted else Brand.TextFaint)
+    }
+}
+
 /** 辨识状态的小标签：离线（绿）/ 可下载离线（青）/ 未下载（灰，只有线上辨识）。 */
 @Composable
 fun RecogBadge(status: TranslateLangs.Status?) {
@@ -71,7 +101,7 @@ fun RecogBadge(status: TranslateLangs.Status?) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TranslateLangSheet(source: Boolean, current: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+fun TranslateLangSheet(source: Boolean, current: String, onDismiss: () -> Unit, hostLangs: Boolean = false, onPick: (String) -> Unit) {
     val context = LocalContext.current
     val support by TranslateLangs.support.collectAsState()
     val models by TranslateModels.downloaded.collectAsState()
@@ -114,6 +144,10 @@ fun TranslateLangSheet(source: Boolean, current: String, onDismiss: () -> Unit, 
                 Spacer(Modifier.height(10.dp))
             }
             LazyColumn(Modifier.weight(1f)) {
+                // 台語（經大D的主機）：手機沒有台語辨識，交給主機一句一句辨識（即時翻譯才有）
+                if (source && hostLangs && (q.isEmpty() || listOf("台", "taigi", "taiwanese", "nan", "閩南", "大d").any { k -> k.contains(q) || q.contains(k) })) item(key = "host-nan") {
+                    HostTaigiRow(selected = com.example.wristai.HostTaigi.isHostLang(current)) { onPick(com.example.wristai.HostTaigi.TAG_NAN) }
+                }
                 items(shown, key = { it.first }) { (code, name) ->
                     val on = code == currentMl
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))

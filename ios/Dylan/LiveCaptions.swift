@@ -115,14 +115,25 @@ final class LiveCaptions: ObservableObject {
     nonisolated(unsafe) private static var request: SFSpeechAudioBufferRecognitionRequest?
 
     /// PhoneRecorder 的音訊 tap 呼叫：開著字幕才送。
+    /// 台語（經大D的主機）：聲音交給切句器，不用手機的辨識器
+    nonisolated(unsafe) static var hostSegmenter: HostTaigi.Segmenter?
+
     nonisolated static func feed(_ buffer: AVAudioPCMBuffer) {
+        lock.lock(); let hs = hostSegmenter; lock.unlock()
+        if let hs { hs.push(buffer); return }
         // 遠距對話雙向（有回音消除）：播放時照樣聽；記下我有沒有在說話（對方原聲降低音量用）
         let duplex = talkDuplex
-        if duplex, let ch = buffer.floatChannelData, buffer.frameLength > 0 {
+        if talkCall, let ch = buffer.floatChannelData, buffer.frameLength > 0 {
             let n = Int(buffer.frameLength)
             var sum: Float = 0
             for i in 0..<n { sum += ch[0][i] * ch[0][i] }
-            if (sum / Float(n)).squareRoot() > 0.05 { lock.lock(); lastLoud = Date(); lock.unlock() }
+            let rms = (sum / Float(n)).squareRoot()
+            // 音量條：-60 dBFS → 0、0 dBFS → 1（照 Android TalkAudio.Mic.level）
+            let db = 20 * log10(max(rms, 1e-6))
+            lock.lock()
+            micLevelValue = min(1, max(0, (db + 60) / 60))
+            if duplex && rms > 0.05 { lastLoud = Date() }
+            lock.unlock()
         }
         TalkClip.append(buffer, silent: Speaker.busy && !duplex)   // 遠距對話的原聲（沒開時只記樣本數）
         if Speaker.busy && !duplex { return }   // 正在念譯文：聽到的是自己的聲音（沒有回音消除時）
@@ -135,6 +146,9 @@ final class LiveCaptions: ObservableObject {
     /// 雙向：有回音消除（或戴耳機）→ 播對方的聲音時照樣聽我說話
     nonisolated(unsafe) static var talkDuplex = false
     nonisolated(unsafe) private static var lastLoud = Date.distantPast
+    nonisolated(unsafe) private static var micLevelValue: Float = 0
+    /// 遠距對話麥克風的音量（0～1）；畫面約每 50 毫秒讀一次畫音量條。
+    nonisolated static var micLevel: Float { lock.lock(); defer { lock.unlock() }; return micLevelValue }
     /// 我 0.7 秒內有在說話（麥克風夠大聲）
     nonisolated static var speakingNow: Bool { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(lastLoud) < 0.7 }
 
@@ -160,6 +174,7 @@ final class LiveCaptions: ObservableObject {
         session = (TranslationStore.newId(), Date(), nextId, mid)
         online = false
         generation += 1
+        if HostTaigi.isHostLang(sourceId) { startHost(); return }
         SFSpeechRecognizer.requestAuthorization { auth in
             Task { @MainActor in
                 guard self.running else { return }
@@ -188,6 +203,50 @@ final class LiveCaptions: ObservableObject {
             }
         }
         if #unavailable(iOS 18.0) { status = "翻譯需要 iOS 18 以上；這支 iPhone 只顯示原文".tr }
+    }
+
+    // MARK: - 台語（經大D的主機）
+
+    private func startHost() {
+        status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr
+        let seg = HostTaigi.Segmenter { [weak self] pcm in
+            DispatchQueue.main.async { self?.hostSentence(pcm) }
+        }
+        Self.lock.lock(); Self.hostSegmenter = seg; Self.lock.unlock()
+        if micMode && !startMic() {
+            #if targetEnvironment(simulator)
+            running = true; error = nil   // 模擬器（Mac mini 沒有麥克風）：讓 debug 音檔照樣能餵進切句器
+            #else
+            Self.lock.lock(); Self.hostSegmenter = nil; Self.lock.unlock(); return
+            #endif
+        }
+        UIApplication.shared.isIdleTimerDisabled = true
+        WidgetBridge.translateStarted(pair: TranslateLangs.name(source) + " → " + TranslateLangs.name(target))
+        Task { await HostTaigi.shared.refresh() }
+    }
+
+    /// 一句說完：先顯示「…」，主機辨識回來換成文字，再照中文翻成目標語言（翻成中文就直接顯示）。
+    private func hostSentence(_ pcm: [Int16]) {
+        let id = nextId
+        nextId += 1
+        lines.append(Line(id: id, original: "…", translated: nil))
+        if lines.count > Self.maxLines { lines.removeFirst(lines.count - Self.maxLines) }
+        let gen = generation
+        Task { [weak self] in
+            do {
+                let text = try await HostTaigi.shared.recognize(pcm)
+                guard let self, self.generation == gen, let i = self.lines.firstIndex(where: { $0.id == id }) else { return }
+                if text.isEmpty { self.lines.remove(at: i); return }
+                self.lines[i].original = text
+                if TranslateLangs.same(source: self.source, target: self.target) { self.translated(id, text) }
+                else { self.queue.append((id, text)); self.queueChanged?() }
+                if self.status != nil, self.error == nil { self.status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr }
+            } catch {
+                guard let self, let i = self.lines.firstIndex(where: { $0.id == id }) else { return }
+                self.lines.remove(at: i)
+                self.status = error.localizedDescription
+            }
+        }
     }
 
     /// 對調方向（翻譯中也可以）：字幕保留，記錄各自分開存。
@@ -222,15 +281,21 @@ final class LiveCaptions: ObservableObject {
             let input = micEngine.inputNode
             if Self.talkCall {
                 // 遠距對話：通話模式（回音消除、降噪）、沒戴耳機用喇叭；播放時不停辨識（照 Android TalkAudio.Route）
+                #if targetEnvironment(simulator)
+                try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])   // 模擬器的通話模式麥克風是 0 聲道
+                #else
                 try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+                #endif
                 try s.setActive(true)
-                var aec = (try? input.setVoiceProcessingEnabled(true)) != nil && input.isVoiceProcessingEnabled
+                #if targetEnvironment(simulator)
+                // 模擬器開回音消除會卡住音訊服務、逾時後整個 App 被終止（真機沒事）：不開，照舊（播放時不聽）
+                let aec = false
+                #else
+                let aec = (try? input.setVoiceProcessingEnabled(true)) != nil && input.isVoiceProcessingEnabled
                 if aec, #available(iOS 17.0, *) {
                     // 不要把我們自己播的對方原聲／翻譯壓得很小聲
                     input.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
                 }
-                #if targetEnvironment(simulator)
-                aec = false   // 模擬器沒有真的回音消除：照舊（播放時不聽）
                 #endif
                 let headset = s.currentRoute.outputs.contains { [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .usbAudio].contains($0.portType) }
                 Self.talkDuplex = aec || headset
@@ -241,6 +306,10 @@ final class LiveCaptions: ObservableObject {
                 Self.talkDuplex = false
             }
             let fmt = input.outputFormat(forBus: 0)
+            // 沒有收音（0 聲道／0 Hz）：installTap 會丟 Objective-C 例外讓整個 App 閃退 → 先擋下來，顯示錯誤
+            guard fmt.channelCount > 0, fmt.sampleRate > 0 else {
+                throw NSError(domain: "Dylan", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(Int(fmt.sampleRate)) Hz / \(fmt.channelCount) ch"])
+            }
             input.removeTap(onBus: 0)
             input.installTap(onBus: 0, bufferSize: 4096, format: fmt) { buf, _ in LiveCaptions.feed(buf) }
             micEngine.prepare()
@@ -260,6 +329,7 @@ final class LiveCaptions: ObservableObject {
         micEngine.inputNode.removeTap(onBus: 0)
         micEngine.stop()
         Self.talkDuplex = false
+        Self.lock.lock(); Self.micLevelValue = 0; Self.lock.unlock()
         if !PhoneRecorder.shared.isRecording {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
@@ -268,6 +338,8 @@ final class LiveCaptions: ObservableObject {
     func stop() {
         guard running else { return }
         running = false
+        Self.lock.lock(); let hs = Self.hostSegmenter; Self.hostSegmenter = nil; Self.lock.unlock()
+        hs?.flush()   // 還在說的那句也送出
         stopMic()
         UIApplication.shared.isIdleTimerDisabled = false
         WidgetBridge.translateStopped()
@@ -281,7 +353,8 @@ final class LiveCaptions: ObservableObject {
 
     /// 存翻譯記錄：停止時存一次，3 秒後補存晚到的翻譯（同一個 id 覆寫）。
     private func saveSession() {
-        guard let s = session, TranslationStore.autoSave else { session = nil; return }
+        // 遠距對話（按住發話）每次放開都會停一次：不要存成翻譯記錄（通話記錄另外存）
+        guard let s = session, TranslationStore.autoSave, !Self.talkCall else { session = nil; return }
         session = nil
         let src = source, tgt = target
         func snapshot() -> TranslationRecord {

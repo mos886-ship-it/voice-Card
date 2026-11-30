@@ -146,3 +146,14 @@ class ChatFormatTest {
         assertEquals(3, ChatFormat.unread(g, 8, 5))
     }
 }
+
+class PttTextTest {
+    @Test fun joinsPiecesOfOnePress() {
+        assertEquals("我們明天見，記得帶傘", PttText.join(listOf("我們明天見，", "記得帶傘")))
+        assertEquals("See you tomorrow and bring an umbrella", PttText.join(listOf("See you tomorrow", " and bring an umbrella ")))
+        assertEquals("明天 Taipei 101 見", PttText.join(listOf("明天", "Taipei 101", "見")))
+        assertEquals("", PttText.join(listOf(" ", "")))
+        assertEquals("明天見 OK", PttText.joinTranslations(listOf("明天見", "OK")))
+        assertEquals(null, PttText.joinTranslations(listOf("明天見", null)))
+    }
+}

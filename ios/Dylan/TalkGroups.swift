@@ -6,211 +6,128 @@ import TalkCore
 import Translation
 #endif
 
-/// 遠距對話的群組（好友組成，最多 6 人）：打字、貼圖、傳位置、群組通話（不傳照片）。
-/// 訊息放在大D的主機 7 天（沒開 App 的人上線再看）；手機也留一份聊天記錄。
-/// 別人打的字在自己手機上用 Apple 翻譯翻成自己的語言（跟遠距對話一樣，主機不翻譯）。
+/// 遠距對話的群組與一對一聊天（好友組成，最多 6 人）：打字、貼圖、傳位置、群組通話（不傳照片）。
+/// 狀態、網路、存檔、未讀、翻譯流程都在共用的 TalkCore `ChatStore`（跟 Android 同一份）；
+/// 這裡只是把它接到 SwiftUI（@Published）和 iOS 的平台功能（`IOSChat`：URLSession、檔案、NaturalLanguage、Apple 翻譯）。
 @MainActor
 final class TalkGroups: ObservableObject {
     static let shared = TalkGroups()
 
-    // 資料型別、解析、存檔、合併都在共用的 TalkCore（Kotlin Multiplatform，跟 Android 同一份）
     typealias Member = TalkMember
     typealias Group = TalkGroup
     typealias Invite = TalkInvite
     typealias Msg = TalkMsg
-    private var proto: TalkProtocol { TalkProtocol.shared }
+
+    /// 內建貼圖（只傳代號）
+    static let stickers: [String] = ChatStore.companion.STICKERS
+
+    let store: ChatStore
     /// 聊天清單、聊天室的字（預覽、系統訊息、時間、日期分隔）：TalkCore 的 ChatFormat
     let fmt = ChatFormat(text: AppTalkText(), nickname: { base, id in MainActor.assumeIsolated { TalkProfile.shared.alias(base, id) } })
-
-    /// 內建貼圖（只傳代號，主機與網路幾乎沒負擔）。
-    static let stickers: [String] = ["👍", "🙏", "❤️", "😂", "😊", "😮", "😢", "😡", "🎉", "👋", "🙇", "💪",
-                                     "👌", "🤔", "😴", "🍜", "☕️", "🍻", "🎂", "🌹", "⭐️", "✅", "❌", "🆗"]
+    private var st = ChatState(groups: [], msgs: [:], latest: [:], read: [:], invites: [])
+    private var watchJob: Kotlinx_coroutines_coreJob?
 
     @Published private(set) var groups: [Group] = []
     @Published private(set) var invites: [Invite] = []
-    /// 群組（不含一對一聊天）
-    var realGroups: [Group] { groups.filter { !$0.isDM } }
     @Published private(set) var msgs: [String: [Msg]] = [:]
+    /// 主機上最新的序號（算未讀）
     @Published private(set) var serverSeq: [String: Int] = [:]
     @Published var error: String?
-    /// 正在看的群組（長輪詢這一個）
+    /// 正在看的聊天室
     @Published private(set) var openKey: String?
-    private var pollTask: Task<Void, Never>?
-    @Published private(set) var toTranslate: [(key: String, seq: Int, text: String, lang: String)] = []
+    /// 等著用 Apple 翻譯翻的句子（GroupTranslateHost 拿去翻，翻好叫 done）
+    @Published private(set) var toTranslate: [TranslateJob] = []
 
-    private let d = UserDefaults.standard
-    private static var dir: URL {
-        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("talk_groups", isDirectory: true)
-        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
-        return u
-    }
-    private static func file(_ key: String) -> URL {
-        var h: UInt32 = 5381
-        for b in key.utf8 { h = (h &* 33) ^ UInt32(b) }
-        return dir.appendingPathComponent(String(h, radix: 16) + ".json")
-    }
+    struct TranslateJob { let text: String; let src: String; let done: (String?) -> Void }
+
+    /// 群組（不含一對一聊天）
+    var realGroups: [Group] { groups.filter { !$0.dm } }
 
     init() {
-        migrate()
-        if let s = d.string(forKey: Self.groupsKey) { groups = proto.loadGroups(text: s) }
-        for g in groups { msgs[g.key] = load(g.key); serverSeq[g.key] = Int(g.seq) }
+        IOSChat.migrate()
+        store = ChatStore(p: IOSChat(), text: AppTalkText())
+        store.load()
+        store.loadAllLocal()
+        if let s = store.state.value as? ChatState { apply(s) }
+        // 狀態變了（背景執行緒）→ 切回主執行緒更新畫面
+        watchJob = store.watch { [weak self] s in DispatchQueue.main.async { self?.apply(s) } }
     }
 
-    private static let groupsKey = "talk_groups_v2"
-
-    /// 1.1.265 以前：清單存 Swift 格式（Data）、鍵是 id@base → 換成 TalkCore 的格式與鍵（base|id），聊天記錄檔和已讀跟著搬（只做一次）。
-    private func migrate() {
-        guard d.string(forKey: Self.groupsKey) == nil else { return }
-        let list = d.data(forKey: "talk_groups").flatMap { String(data: $0, encoding: .utf8) }.map { proto.loadGroups(text: $0) } ?? []
-        for g in list {
-            let old = "\(g.id)@\(g.base)"
-            let of = Self.file(old), nf = Self.file(g.key)
-            if FileManager.default.fileExists(atPath: of.path), !FileManager.default.fileExists(atPath: nf.path) {
-                try? FileManager.default.moveItem(at: of, to: nf)   // 檔案內容 TalkCore 讀得懂（譯文欄位叫 translated 也行）
-            }
-            let r = d.integer(forKey: "talk_group_read:" + old)
-            if r > 0 { d.set(r, forKey: "talk_group_read:" + g.key) }
-        }
-        d.set(proto.saveGroups(list: list), forKey: Self.groupsKey)
+    private func apply(_ s: ChatState) {
+        st = s
+        if groups != s.groups { groups = s.groups }
+        if invites != s.invites { invites = s.invites }
+        if msgs != s.msgs { msgs = s.msgs }
+        let latest = s.latest.mapValues { Int(truncating: $0) }
+        if serverSeq != latest { serverSeq = latest }
+        objectWillChange.send()   // 已讀變了也要重畫（未讀數）
     }
 
-    private func saveGroups() { d.set(proto.saveGroups(list: groups), forKey: Self.groupsKey) }
-    private func load(_ key: String) -> [Msg] {
-        (try? String(contentsOf: Self.file(key), encoding: .utf8)).map { proto.loadMsgs(text: $0) } ?? []
+    func group(_ key: String) -> Group? { st.group(key: key) }
+    func unread(_ key: String) -> Int { group(key).map { Int(st.unread(g: $0)) } ?? 0 }
+    var totalUnread: Int { Int(st.totalUnread()) + invites.count }
+    var groupUnread: Int { realGroups.reduce(0) { $0 + unread($1.key) } + invites.count }
+    /// 跟這位好友的一對一聊天室
+    func dm(with k: TalkStore.Contact) -> Group? { st.dmWith(base: k.base, friend: k.id) }
+    /// 這個聊天室最後一則（清單的預覽、排序）。
+    func lastMsg(_ g: Group) -> Msg? { st.lastMsg(g: g) }
+    /// 聊天清單排序（最後一則新的在前）。
+    var sortedChats: [Group] {
+        ChatFormat.companion.sorted(groups: groups) { [msgs] g in (msgs[g.key]?.last?.at).map { KotlinLong(value: $0) } }
     }
-    private func save(_ key: String) {
-        try? proto.saveMsgs(list: Array((msgs[key] ?? []).suffix(2000))).write(to: Self.file(key), atomically: true, encoding: .utf8)
-    }
+    /// 毫秒（TalkCore 的時間）。
+    static var nowMs: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
-    /// 主機回的 JSON（RemoteTalk.http 解成字典了）→ 文字，交給 TalkCore 解析。
-    private static func json(_ o: Any) -> String {
+    /// 主機回的 JSON（RemoteTalk.http 解成字典了）→ 文字。
+    static func json(_ o: Any) -> String {
         (try? JSONSerialization.data(withJSONObject: o)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 
-    func group(_ key: String) -> Group? { groups.first { $0.key == key } }
-    func readSeq(_ key: String) -> Int { d.integer(forKey: "talk_group_read:" + key) }
-    func unread(_ key: String) -> Int {
-        guard let g = group(key) else { return 0 }
-        return Int(ChatFormat.companion.unread(g: g, latest: serverSeq[key].map { KotlinInt(int: Int32($0)) }, read: KotlinInt(int: Int32(readSeq(key)))))
-    }
-    var totalUnread: Int { groups.reduce(0) { $0 + unread($1.key) } + invites.count }
-    var groupUnread: Int { realGroups.reduce(0) { $0 + unread($1.key) } + invites.count }
-    /// 跟這位好友的一對一聊天室
-    func dm(with k: TalkStore.Contact) -> Group? { groups.first { $0.dm && $0.base == k.base && $0.members.contains { $0.id == k.id } } }
-    private func markRead(_ key: String, _ seq: Int) {
-        if seq > readSeq(key) { d.set(seq, forKey: "talk_group_read:" + key); objectWillChange.send() }
+    /// TalkCore 丟出來的錯誤 → 畫面上的字（ChatError 的訊息本來就是介面文字）。
+    private func fail(_ e: Error) {
+        let m = (e as NSError).userInfo[NSLocalizedDescriptionKey] as? String ?? e.localizedDescription
+        error = m
     }
 
-    // MARK: 主機
+    // MARK: 清單、上線回報
 
-    private func http(_ method: String, _ base: String, _ path: String, body: [String: Any]? = nil, timeout: TimeInterval = 15) async throws -> [String: Any] {
-        guard let id = TalkStore.identity(base) else { throw TalkFriends.Failure(message: "沒有通話身分".tr) }
-        let (code, j) = try await RemoteTalk.shared.http(method, base + path, body: body, contactToken: id.token, timeout: timeout)
-        guard code == 200 else {
-            let e = j["error"] as? String ?? ""
-            throw TalkFriends.Failure(message: code == 404 && (e.isEmpty || e == "not found")
-                                      ? "大D的主機還沒有群組功能：請在 Mac 上重新部署大D的主機".tr : (e.isEmpty ? "連線失敗（{0}）".trf(code) : e))
-        }
-        return j
-    }
+    func refresh() async { do { try await store.refresh() } catch { fail(error) } }
+    /// 清單畫面用：沒打開的聊天室有新的就拉下來（不算已讀；別人的字照樣翻）。
+    func sync() async { do { try await store.sync() } catch { fail(error) } }
+    /// 上線回報（邀請、最新序號；有新聊天室就重拿清單）。
+    func onPresence(base: String, presence j: [String: Any]) { store.onPresence(base: base, presence: Self.json(j)) }
 
-    private func parseGroup(_ base: String, _ o: [String: Any]) -> Group { proto.group(base: base, text: Self.json(o)) }
-
-    private func upsert(_ g: Group) {
-        if let i = groups.firstIndex(where: { $0.key == g.key }) { groups[i] = g } else { groups.append(g) }
-        serverSeq[g.key] = max(serverSeq[g.key] ?? 0, Int(g.seq))
-        saveGroups()
-    }
-
-    /// 重新拿我的群組清單（每台有身分的主機）。
-    func refresh() async {
-        var seen = Set<String>()
-        for b in TalkStore.bases {
-            guard let j = try? await http("GET", b, "/v1/talk/groups", timeout: 8) else { continue }
-            for g in proto.groups(base: b, text: Self.json(j)) { upsert(g); seen.insert(g.key) }
-            // 這台主機上已經沒有的（退出了、被解散）就拿掉
-            groups.removeAll { $0.base == b && !seen.contains($0.key) }
-        }
-        saveGroups()
-    }
-
-    /// 上線回報帶回每個群組最新的序號（算未讀用）與群組邀請；有不認得的群組就重拿清單。舊主機沒有這些欄位 → 不動。
-    func onPresence(base: String, presence j: [String: Any]) {
-        let p = proto.obj(text: Self.json(j))
-        if let inv = proto.invites(base: base, presence: p) { invites = invites.filter { $0.base != base } + inv }
-        guard let seqs = proto.groupSeqs(presence: p) else { return }
-        // 被移出（或群組沒了）：上線回報裡已經沒有 → 手機上也拿掉
-        let gone = groups.filter { $0.base == base && seqs[$0.id] == nil }.map(\.key)
-        if !gone.isEmpty {
-            groups.removeAll { gone.contains($0.key) }
-            for k in gone { msgs[k] = nil; if openKey == k { close() } }
-            saveGroups()
-        }
-        var unknown = false
-        for (gid, v) in seqs {
-            if let g = groups.first(where: { $0.base == base && $0.id == gid }) { serverSeq[g.key] = Int(v.int32Value) } else { unknown = true }
-        }
-        if unknown { Task { await refresh() } }
-    }
+    // MARK: 建立、邀請、管理
 
     func create(name: String, members: [TalkStore.Contact]) async -> Group? {
         guard let base = members.first?.base else { return nil }
-        do {
-            let j = try await http("POST", base, "/v1/talk/groups", body: ["name": name, "members": members.map(\.id)])
-            let g = parseGroup(base, j); upsert(g); return g
-        } catch { self.error = error.localizedDescription; return nil }
+        do { return try await store.create(base: base, name: name, members: members.map(\.id)) } catch { fail(error); return nil }
     }
 
-    /// 接受／拒絕群組邀請。
+    /// 接受／拒絕群組邀請；接受了就打開聊天室。
     func answer(_ i: Invite, accept: Bool) async {
-        do {
-            let j = try await http("POST", i.base, "/v1/talk/groups/\(i.id)/\(accept ? "accept" : "decline")", body: [:])
-            invites.removeAll { $0.key == i.key }
-            if accept { let g = parseGroup(i.base, j); upsert(g); GroupPage.shared.openKey = g.key }
-        } catch { self.error = error.localizedDescription }
+        do { if let g = try await store.answer(inv: i, accept: accept) { GroupPage.shared.openKey = g.key } } catch { fail(error) }
     }
 
     /// 打開跟好友的一對一聊天（主機上同一對好友固定一間）。
     func openDM(_ k: TalkStore.Contact) async {
         if let g = dm(with: k) { GroupPage.shared.openKey = g.key; return }
-        do {
-            let g = parseGroup(k.base, try await http("POST", k.base, "/v1/talk/groups/dm", body: ["to": k.id]))
-            upsert(g)
-            GroupPage.shared.openKey = g.key
-        } catch { self.error = error.localizedDescription; RemoteTalk.shared.error = error.localizedDescription }
+        do { GroupPage.shared.openKey = try await store.openDm(base: k.base, friend: k.id).key }
+        catch { fail(error); RemoteTalk.shared.error = self.error }
     }
 
-    func add(_ g: Group, _ members: [TalkStore.Contact]) async {
-        do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/add", body: ["members": members.map(\.id)]))) }
-        catch { self.error = error.localizedDescription }
-    }
-
-    func rename(_ g: Group, _ name: String) async {
-        do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/rename", body: ["name": name]))) }
-        catch { self.error = error.localizedDescription }
-    }
-
+    func add(_ g: Group, _ members: [TalkStore.Contact]) async { do { try await store.add(g: g, members: members.map(\.id)) } catch { fail(error) } }
+    func rename(_ g: Group, _ name: String) async { do { try await store.rename(g: g, name: name) } catch { fail(error) } }
     /// 建立者移出成員，或收回還沒被接受的邀請。
-    func remove(_ g: Group, member: String) async {
-        do { upsert(parseGroup(g.base, try await http("POST", g.base, "/v1/talk/groups/\(g.id)/remove", body: ["member": member]))) }
-        catch { self.error = error.localizedDescription }
-    }
+    func remove(_ g: Group, member: String) async { do { try await store.remove(g: g, member: member) } catch { fail(error) } }
+    /// 退出（手機上的記錄也刪掉）。
+    func leave(_ g: Group) async { do { try await store.leave(g: g); if openKey == g.key { openKey = nil } } catch { fail(error) } }
 
-    func leave(_ g: Group) async {
-        do {
-            _ = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/leave", body: [:])
-            groups.removeAll { $0.key == g.key }; msgs[g.key] = nil; saveGroups()
-            try? FileManager.default.removeItem(at: Self.file(g.key))
-        } catch { self.error = error.localizedDescription }
-    }
+    // MARK: 送出
 
-    func send(_ g: Group, _ body: [String: Any]) async {
-        var body = body
-        // 打的字帶語言簡碼（照 Android `sendLang`）：對方翻譯時先偵測、偵測不出來就用這個
-        if body["kind"] as? String == "text", body["lang"] == nil, let t = body["text"] as? String { body["lang"] = Self.sendLang(t, mine: TranslateLangs.source) }
-        do { _ = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/msg", body: body) }
-        catch { self.error = error.localizedDescription }
-    }
+    /// 打字（TalkCore 會帶上打的字的語言）。
+    func sendText(_ g: Group, _ t: String) async { do { try await store.sendText(g: g, t: t) } catch { fail(error) } }
+    func sendSticker(_ g: Group, _ emoji: String) async { do { try await store.sendSticker(g: g, emoji: emoji) } catch { fail(error) } }
 
     /// 傳目前位置（一次）：定位 → 地名 → 送出。
     func sendLocation(_ g: Group) async {
@@ -221,117 +138,45 @@ final class TalkGroups: ObservableObject {
             let n = GeoStore.placeName([p.administrativeArea, p.locality, p.subLocality, p.thoroughfare].compactMap { $0 })
             place = n.isEmpty ? p.name : n
         }
-        var body: [String: Any] = ["kind": "location", "lat": loc.coordinate.latitude, "lon": loc.coordinate.longitude,
-                                   "acc": Int(max(0, loc.horizontalAccuracy))]
-        if let place { body["place"] = place }
-        await send(g, body)
+        do {
+            try await store.sendLocation(g: g, lat: loc.coordinate.latitude, lon: loc.coordinate.longitude,
+                                         acc: Int32(max(0, loc.horizontalAccuracy)), place: place)
+        } catch { fail(error) }
     }
 
     /// 群組通話：開房、讓其他人都響，自己進通話畫面。
     func call(_ g: Group) async {
         do {
-            let j = try await http("POST", g.base, "/v1/talk/groups/\(g.id)/call",
-                                   body: ["name": RemoteTalk.myName, "lang": RemoteTalk.shared.mySource])
+            let s = try await store.startCall(g: g)
+            let j = (try? JSONSerialization.jsonObject(with: Data(s.utf8))) as? [String: Any] ?? [:]
             RemoteTalk.shared.enterGroupCall(base: g.base, j, name: g.name)
             TalkPage.shared.presented = true
-        } catch { self.error = error.localizedDescription }
+        } catch { fail(error) }
     }
 
     // MARK: 聊天室
 
+    /// 打開（長輪詢、打開＝已讀、補翻譯）：TalkCore 的 open。
     func open(_ key: String) {
         guard let g = group(key) else { return }
         openKey = key
-        if msgs[key] == nil { msgs[key] = load(key) }
-        // 打開＝看過了（清單已經先把新訊息拉下來的話，長輪詢不會再有新的，要在這裡算已讀）
-        if let last = msgs[key]?.last?.seq { markRead(key, Int(last)) }
-        // 以前沒翻好的（例如當時語言還沒下載）再排一次
-        let me = TalkStore.identity(g.base)?.id, reading = RemoteTalk.shared.myReading
-        for m in (msgs[key] ?? []).suffix(100) where m.kind == "text" && m.from != me && m.translated == nil {
-            if let t = m.text { queueTranslation(key, Int(m.seq), t, m.lang, reading) }
-        }
-        pollTask?.cancel()
-        pollTask = Task { [weak self] in
-            var fails = 0
-            while !Task.isCancelled {
-                guard let self else { return }
-                let after = self.msgs[key]?.last?.seq ?? 0
-                do {
-                    let j = try await self.http("GET", g.base, "/v1/talk/groups/\(g.id)?after=\(after)&wait=25", timeout: 35)
-                    fails = 0
-                    let ng = self.parseGroup(g.base, j)
-                    self.upsert(ng)
-                    self.receive(key, j)
-                    if self.openKey == key { self.markRead(key, Int(max(ng.seq, self.msgs[key]?.last?.seq ?? 0))) }   // 打開中：主機上最新的都算看過
-                } catch {
-                    if Task.isCancelled { return }
-                    fails += 1
-                    if fails >= 2 { self.error = error.localizedDescription }
-                    try? await Task.sleep(nanoseconds: UInt64(min(10.0, 2.0 * Double(fails)) * 1_000_000_000))
-                }
-            }
-        }
+        store.open(g: g)
     }
 
-    func close() { pollTask?.cancel(); pollTask = nil; openKey = nil }
+    func close() { store.close(); openKey = nil }
 
-    // MARK: 聊天清單（像通訊軟體：每個聊天室最後一則、未讀）
+    // MARK: 翻譯佇列（Apple 翻譯要在 SwiftUI 的 .translationTask 裡做）
 
-    /// 這個聊天室最後一則（清單的預覽、排序）。
-    func lastMsg(_ g: Group) -> Msg? { msgs[g.key]?.last }
+    func enqueueTranslation(_ job: TranslateJob) { toTranslate.append(job) }
 
-    /// 清單畫面用：主機上有新訊息、但沒打開的聊天室，把新的拿下來（不算已讀）；別人的字照樣翻成我的語言。打開中的那個由長輪詢處理。
-    func sync() async {
-        for g in groups where g.key != openKey {
-            if msgs[g.key] == nil { msgs[g.key] = load(g.key) }
-            let have = msgs[g.key]?.last?.seq ?? 0
-            guard (serverSeq[g.key] ?? Int(g.seq)) > Int(have),
-                  let j = try? await http("GET", g.base, "/v1/talk/groups/\(g.id)?after=\(have)&wait=0", timeout: 10) else { continue }
-            receive(g.key, j)
-        }
+    func takeTranslations() -> [TranslateJob] {
+        guard !toTranslate.isEmpty else { return [] }
+        defer { toTranslate = [] }
+        return toTranslate
     }
 
-    /// 聊天清單排序（最後一則新的在前）。
-    var sortedChats: [Group] {
-        ChatFormat.companion.sorted(groups: groups) { [msgs] g in (msgs[g.key]?.last?.at).map { KotlinLong(value: $0) } }
-    }
-
-    /// 毫秒（TalkCore 的時間）。
-    static var nowMs: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
-
-    /// 主機回來的新訊息併進來（TalkCore 的 merge：照 seq、留住譯文），別人的字排去翻譯。
-    private func receive(_ key: String, _ j: [String: Any]) {
-        let got = proto.msgs(text: Self.json(j))
-        guard !got.isEmpty else { return }
-        let old = msgs[key] ?? []
-        let have = Set(old.map(\.seq))
-        let me = group(key).flatMap { TalkStore.identity($0.base)?.id }
-        let reading = RemoteTalk.shared.myReading
-        let list = proto.merge(old: old, got: got, keep: 2000)
-        for m in got where !have.contains(m.seq) && m.kind == "text" && m.from != me {
-            if let t = m.text { queueTranslation(key, Int(m.seq), t, m.lang, reading) }
-        }
-        msgs[key] = list
-        save(key)
-        if openKey == key, let last = list.last?.seq { markRead(key, Int(last)) }
-        error = nil
-    }
-
-    /// 送出打的字時帶的語言（照 Android `TalkGroups.sendLang`）：偵測到的跟我設定的說話語言一樣 → 送完整設定（zh-TW）；
-    /// 不一樣 → 送偵測到的（en、es…）。偵測不出來（太短）：韓文 ko、假名 ja、漢字 zh；只有拉丁字母而我說的是非拉丁文字的語言 → en；其他 → 我的設定。
-    /// 偵測用 iOS 的 NaturalLanguage；偵測結果怎麼用、偵測不出來怎麼猜，是 TalkCore 的 LangRules（跟 Android 同一份）。
-    nonisolated static func sendLang(_ text: String, mine: String) -> String {
-        let r = NLLanguageRecognizer()
-        r.processString(text)
-        var detected: String?
-        if let (lang, p) = r.languageHypotheses(withMaximum: 1).first, p >= 0.6 || text.count >= 12 {
-            detected = LangRules.shared.cleanDetected(tag: lang.rawValue)
-        }
-        return LangRules.shared.sendLang(text: text, detected: detected, mine: mine, mineCode: LangRules.shared.cleanDetected(tag: mine))
-    }
-
-    /// 打的字可能跟對方設定的「說的」語言不一樣（例如設中文、打英文）：先偵測這段字的語言，偵測不出來才用對方的設定。
-    static func textLanguage(_ text: String, fallback: String) -> String {
+    /// 打的字可能跟對方設定的「說的」語言不一樣：先偵測這段字的語言（NaturalLanguage），偵測不出來回 fallback。
+    nonisolated static func textLanguage(_ text: String, fallback: String) -> String {
         let r = NLLanguageRecognizer()
         r.processString(text)
         guard let (lang, p) = r.languageHypotheses(withMaximum: 1).first, p >= 0.6 || text.count >= 12 else { return fallback }
@@ -342,25 +187,114 @@ final class TalkGroups: ObservableObject {
         }
     }
 
-    private func queueTranslation(_ key: String, _ seq: Int, _ text: String, _ lang: String, _ reading: String) {
-        let src = Self.textLanguage(text, fallback: lang)
-        if !TranslateLangs.same(source: src, target: reading) { toTranslate.append((key, seq, text, src)) }
-    }
-
-    func takeTranslations() -> [(key: String, seq: Int, text: String, lang: String)] {
-        guard !toTranslate.isEmpty else { return [] }
-        defer { toTranslate = [] }
-        return toTranslate
-    }
-
-    func setTranslated(_ key: String, _ seq: Int, _ text: String) {
-        guard let i = msgs[key]?.firstIndex(where: { Int($0.seq) == seq }), let m = msgs[key]?[i] else { return }
-        msgs[key]?[i] = proto.withTranslation(m: m, translated: TranslateFixes.apply(text, lang: RemoteTalk.shared.myReading), src: m.src)
-        save(key)
+    /// 送出的 lang（RemoteTalk 通話中打字用）：偵測用 NaturalLanguage，規則是 TalkCore 的 LangRules。
+    nonisolated static func sendLang(_ text: String, mine: String) -> String {
+        LangRules.shared.sendLang(text: text, detected: IOSChat.detectCode(text), mine: mine, mineCode: LangRules.shared.cleanDetected(tag: mine))
     }
 }
 
-/// 群組訊息翻成自己的語言（iOS 18 以上 Apple 翻譯；同一個來源語言一起翻）。
+/// TalkCore 的 ChatPlatform（iOS）：通話身分、網路、聊天記錄檔、已讀、語言偵測、Apple 翻譯。
+/// TalkCore 可能在背景執行緒叫這些；碰到主執行緒的東西就切過去。
+final class IOSChat: NSObject, ChatPlatform {
+    private static func onMain<T>(_ f: @MainActor () -> T) -> T {
+        if Thread.isMainThread { return MainActor.assumeIsolated { f() } }
+        return DispatchQueue.main.sync { MainActor.assumeIsolated { f() } }
+    }
+    private let d = UserDefaults.standard
+    private static let groupsKey = "talk_groups_v2", readPrefix = "talk_group_read:"
+
+    private static var dir: URL {
+        let u = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("talk_groups", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+    static func file(_ key: String) -> URL {
+        var h: UInt32 = 5381
+        for b in key.utf8 { h = (h &* 33) ^ UInt32(b) }
+        return dir.appendingPathComponent(String(h, radix: 16) + ".json")
+    }
+
+    /// 1.1.265 以前：清單存 Swift 格式（Data）、鍵是 id@base → TalkCore 的格式與鍵（base|id），聊天記錄檔和已讀跟著搬（只做一次）。
+    static func migrate() {
+        let d = UserDefaults.standard
+        guard d.string(forKey: groupsKey) == nil else { return }
+        let proto = TalkProtocol.shared
+        let list = d.data(forKey: "talk_groups").flatMap { String(data: $0, encoding: .utf8) }.map { proto.loadGroups(text: $0) } ?? []
+        for g in list {
+            let old = "\(g.id)@\(g.base)"
+            let of = file(old), nf = file(g.key)
+            if FileManager.default.fileExists(atPath: of.path), !FileManager.default.fileExists(atPath: nf.path) { try? FileManager.default.moveItem(at: of, to: nf) }
+            let r = d.integer(forKey: readPrefix + old)
+            if r > 0 { d.set(r, forKey: readPrefix + g.key) }
+        }
+        d.set(proto.saveGroups(list: list), forKey: groupsKey)
+    }
+
+    /// NaturalLanguage 偵測 → 語言代碼（先過 LangRules.cleanDetected）；太短、不確定 → nil。
+    static func detectCode(_ text: String) -> String? {
+        let r = NLLanguageRecognizer()
+        r.processString(text)
+        guard let (lang, p) = r.languageHypotheses(withMaximum: 1).first, p >= 0.6 || text.count >= 12 else { return nil }
+        return LangRules.shared.cleanDetected(tag: lang.rawValue)
+    }
+
+    func bases() -> [String] { Self.onMain { TalkStore.bases } }
+    func token(base: String) -> String? { Self.onMain { TalkStore.identity(base)?.token } }
+    func myId(base: String) -> String? { Self.onMain { TalkStore.identity(base)?.id } }
+    func myName() -> String { Self.onMain { RemoteTalk.myName } }
+    func mySpeak() -> String { Self.onMain { TranslateLangs.source } }
+    func codeOf(lang: String) -> String? { LangRules.shared.cleanDetected(tag: lang) }
+
+    func http(method: String, url: String, body: String?, token: String, readMs: Int32, done: @escaping (KotlinInt, String) -> Void) {
+        guard let u = URL(string: url) else { done(-1, "連線失敗".tr); return }
+        var r = URLRequest(url: u, timeoutInterval: Double(readMs) / 1000 + 5)
+        r.httpMethod = method
+        r.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        r.setValue(token, forHTTPHeaderField: "X-Contact-Token")
+        if let body { r.httpBody = Data(body.utf8) }
+        URLSession.shared.dataTask(with: r) { data, resp, err in
+            if let err { done(-1, err.localizedDescription); return }
+            done(KotlinInt(int: Int32((resp as? HTTPURLResponse)?.statusCode ?? -1)), data.flatMap { String(data: $0, encoding: .utf8) } ?? "")
+        }.resume()
+    }
+
+    func readMsgs(key: String) -> String? { try? String(contentsOf: Self.file(key), encoding: .utf8) }
+    func writeMsgs(key: String, text: String) { try? text.write(to: Self.file(key), atomically: true, encoding: .utf8) }
+    func deleteMsgs(key: String) { try? FileManager.default.removeItem(at: Self.file(key)) }
+
+    func readMarks() -> [String: KotlinInt] {
+        var out: [String: KotlinInt] = [:]
+        for (k, v) in d.dictionaryRepresentation() where k.hasPrefix(Self.readPrefix) {
+            if let n = v as? Int { out[String(k.dropFirst(Self.readPrefix.count))] = KotlinInt(int: Int32(n)) }
+        }
+        return out
+    }
+    func saveReadMark(key: String, seq: Int32) { d.set(Int(seq), forKey: Self.readPrefix + key) }
+    func readGroups() -> String? { d.string(forKey: Self.groupsKey) }
+    func writeGroups(text: String) { d.set(text, forKey: Self.groupsKey) }
+
+    func detect(text: String, done: @escaping (String?) -> Void) { done(Self.detectCode(text)) }
+
+    /// Apple 翻譯（iOS 18 以上）要在 SwiftUI 的 .translationTask 裡做：排進 TalkGroups 的佇列，GroupTranslateHost 翻好叫 done。
+    func translate(text: String, src: String, done: @escaping (String?) -> Void) {
+        guard #available(iOS 18.0, *) else { done(nil); return }
+        #if targetEnvironment(simulator)
+        done(nil); return   // 模擬器沒有 Apple 翻譯，每次都會跳「不支援」的系統視窗擋住畫面
+        #endif
+        let from = src == "zh" ? "zh-Hant" : src
+        DispatchQueue.main.async {
+            let reading = RemoteTalk.shared.myReading
+            TalkGroups.shared.enqueueTranslation(.init(text: text, src: from) { out in
+                done(out.map { TranslateFixes.apply($0, lang: reading) })
+            })
+        }
+    }
+
+    func log(message: String) { NSLog("[TalkCore] \(message)") }
+}
+
+/// 聊天訊息翻成自己的語言（iOS 18 以上 Apple 翻譯；同一個來源語言一起翻）。只掛一個，在 App 最外層（DylanApp）：
+/// 掛兩個的話兩個都會開翻譯 session，被蓋住的那個跳出的系統視窗看不到卻會吃掉點擊。
 struct GroupTranslateHost: View {
     @ObservedObject private var groups = TalkGroups.shared
     var body: some View {
@@ -371,33 +305,33 @@ struct GroupTranslateHost: View {
     private struct Worker: View {
         @ObservedObject var groups: TalkGroups
         @State private var config: TranslationSession.Configuration?
-        @State private var waiting: [(key: String, seq: Int, text: String, lang: String)] = []
+        @State private var waiting: [TalkGroups.TranslateJob] = []
         @State private var source = ""
         var body: some View {
             Color.clear
                 .onReceive(groups.$toTranslate) { q in
                     guard !q.isEmpty else { return }
-                    // @Published 在值寫入「之前」就通知：等這一輪跑完再拿，不然拿到的是舊的（空的），要等下一則訊息才翻
+                    // @Published 在值寫入「之前」就通知：等這一輪跑完再拿
                     DispatchQueue.main.async {
                         waiting += groups.takeTranslations()
                         if config == nil { pick() }
                     }
                 }
-                // 同一個來源語言的 session 一直用；換語言才換（不要設回 nil 再設同一個值，SwiftUI 看不出變化）
+                // 同一個來源語言的 session 一直用；換語言才換
                 .translationTask(config) { session in
                     let src = source
                     while !Task.isCancelled {
-                        let batch = waiting.filter { TranslateLangs.translationId(source: $0.lang) == src }
-                        waiting.removeAll { TranslateLangs.translationId(source: $0.lang) == src }
-                        for it in batch { if let r = try? await session.translate(it.text) { groups.setTranslated(it.key, it.seq, r.targetText) } }
-                        if waiting.contains(where: { TranslateLangs.translationId(source: $0.lang) != src }) { pick(force: true); return }
+                        let batch = waiting.filter { $0.src == src }
+                        waiting.removeAll { $0.src == src }
+                        for it in batch { it.done((try? await session.translate(it.text))?.targetText) }
+                        if waiting.contains(where: { $0.src != src }) { pick(force: true); return }
                         try? await Task.sleep(nanoseconds: 300_000_000)
                     }
                 }
         }
         private func pick(force: Bool = false) {
             guard force || config == nil, let f = waiting.first else { return }
-            source = TranslateLangs.translationId(source: f.lang)
+            source = f.src
             config = TranslationSession.Configuration(source: Locale.Language(identifier: source),
                                                       target: Locale.Language(identifier: RemoteTalk.shared.myReading))
         }
@@ -639,7 +573,6 @@ struct GroupChatView: View {
             composer(g)
         }
         .background(AppBackdrop())
-        .background(GroupTranslateHost())
         .onAppear { groups.open(key) }
         .onDisappear { groups.close() }
         .alert("改群組名稱".tr, isPresented: $renaming) {
@@ -807,7 +740,7 @@ struct GroupChatView: View {
             if stickers, let g {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                     ForEach(TalkGroups.stickers, id: \.self) { s in
-                        Button { Task { await groups.send(g, ["kind": "sticker", "sticker": "e:" + s]) }; stickers = false } label: {
+                        Button { Task { await groups.sendSticker(g, s) }; stickers = false } label: {
                             Text(s).font(.system(size: 34))
                         }
                         .buttonStyle(.plain)
@@ -829,7 +762,7 @@ struct GroupChatView: View {
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard let g, !t.isEmpty else { return }
                     text = ""
-                    Task { await groups.send(g, ["kind": "text", "text": t]) }
+                    Task { await groups.sendText(g, t) }
                 } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(text.isEmpty ? Brand.textFaint : Brand.cyan)
                 }

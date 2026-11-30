@@ -90,6 +90,8 @@ object LiveCaptions {
     private var appContext: Context? = null
     /** 离线辨识没有这个语言 → 改用线上辨识（会传到 Google），画面上会写。 */
     private var online = false
+    /** 這次要不要存成翻譯記錄（遠距對話不存：通話有自己的記錄，按住說話每按一次就會多一筆）。 */
+    private var saveRecord = true
     /** 辨识服务候选（[engines]）里现在用第几个；这次开字幕有没有听到过字；连续出错几次。 */
     private var engine = 0
     @Volatile private var heard = false
@@ -117,6 +119,11 @@ object LiveCaptions {
 
     /** 录音回圈呼叫：用录音的声音翻译时才送。 */
     fun feed(buf: ByteArray, n: Int) {
+        // 台語（經大D的主機）同時錄音：錄音的聲音直接給切句
+        hostSeg?.let { seg ->
+            if (hostMic == null && n > 1) { val s = ShortArray(n / 2); for (k in s.indices) s[k] = ((buf[2 * k].toInt() and 0xff) or (buf[2 * k + 1].toInt() shl 8)).toShort(); seg.push(s, s.size) }
+            return
+        }
         if (sink == null || n <= 0) return
         queue.offer(buf.copyOf(n))
     }
@@ -124,15 +131,17 @@ object LiveCaptions {
     /**
      * 开始翻译。[fromRecording] = 用正在录的声音（录音中才可以）；否则辨识器自己开麦克风。
      */
-    fun start(context: Context, source: String, target: String, fromRecording: Boolean = PhoneRecorder.active.value != null) {
+    fun start(context: Context, source: String, target: String, fromRecording: Boolean = PhoneRecorder.active.value != null, save: Boolean = true) {
         if (_state.value.running) stop()
+        saveRecord = save
         val c = context.applicationContext
         appContext = c
         val srcMl = TranslateLangs.mlkitOf(source)
         val base = State(source = source, target = target, fromRecording = fromRecording)
+        val viaHost = HostTaigi.isHostLang(source)
         when {
             srcMl == null -> { _state.value = base.copy(error = "手機的翻譯不支援{0}".trf(TranslateLangs.name(source))); return }
-            srcMl == target -> { _state.value = base.copy(error = "說的語言和翻成的語言一樣".tr); return }
+            srcMl == target && !viaHost -> { _state.value = base.copy(error = "說的語言和翻成的語言一樣".tr); return }
             fromRecording && !canUseRecording -> { _state.value = base.copy(error = "這支手機（Android 13 以下）錄音中不能同時翻譯；請先停止錄音，改用只翻譯".tr); return }
         }
         online = source in offlineMissing
@@ -144,6 +153,18 @@ object LiveCaptions {
         _state.value = base.copy(running = true,
             sessionId = System.currentTimeMillis(), meetingId = PhoneRecorder.active.value?.meetingId,
             status = if (online) onlineNote(source) else "準備翻譯模型…".tr)
+        // 台語（經大D的主機）：自己收音切句、一句一句送主機辨識（翻成中文就不用翻譯模型）
+        if (viaHost) {
+            _state.value = _state.value.copy(status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr)
+            translator?.close(); translator = null
+            if (srcMl != target) {
+                val t = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(srcMl!!).setTargetLanguage(target).build())
+                translator = t
+                scope.launch { runCatching { t.downloadModelIfNeeded(DownloadConditions.Builder().build()).await() } }
+            }
+            startHost(c, fromRecording)
+            return
+        }
         // 翻译模型：第一次要下载（约 30 MB）
         translator?.close()
         val t = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(srcMl!!).setTargetLanguage(target).build())
@@ -203,6 +224,9 @@ object LiveCaptions {
     }
 
     fun stop() {
+        // 台語（經大D的主機）：還在說的那句也送出（結果晚一點才回來）
+        hostMic?.stop(); hostMic = null
+        hostSeg?.flush(); hostSeg = null
         pauseJob?.cancel()
         update { it.copy(running = false, status = null) }
         sink = null
@@ -219,7 +243,7 @@ object LiveCaptions {
         WatchNotifier.sendCaption(c, "")
         // 存成一笔记录；最后几句的翻译可能还没回来，3 秒后再存一次（同一笔）
         val id = _state.value.sessionId
-        if (id != 0L && Settings.saveTranslations(c)) {
+        if (id != 0L && saveRecord && Settings.saveTranslations(c)) {
             val firstLine = startLineOf[id] ?: 0L
             saveSession(c, _state.value, firstLine)
             scope.launch { kotlinx.coroutines.delay(3_000); if (_state.value.sessionId == id) saveSession(c, _state.value, firstLine) }
@@ -239,7 +263,12 @@ object LiveCaptions {
     }
 
     /** 测试用（只有 debug 版会呼叫）：把一个 16 kHz 单声道 WAV 照实际速度送进字幕，不用真的对麦克风说话。 */
+    /** 測試用：正在餵檔案（通話的麥克風這時不要餵，免得夾進模擬器的靜音）。 */
+    @Volatile var debugFeeding = false
+        private set
+
     fun debugFeedWav(file: java.io.File) {
+        debugFeeding = true
         Thread {
             file.inputStream().use { input ->
                 input.skip(44)
@@ -253,6 +282,7 @@ object LiveCaptions {
                 val silence = ByteArray(4096)
                 repeat(16) { feed(silence, silence.size); Thread.sleep(128) }
             }
+            debugFeeding = false
         }.apply { isDaemon = true }.start()
     }
 
@@ -270,6 +300,43 @@ object LiveCaptions {
                 }
             } catch (_: InterruptedException) { }
         }.apply { isDaemon = true; name = "live-captions"; start() }
+    }
+
+    // ---------- 台語（經大D的主機） ----------
+    @Volatile private var hostSeg: HostTaigi.Segmenter? = null
+    @Volatile private var hostMic: HostTaigi.Mic? = null
+
+    private fun startHost(c: Context, fromRecording: Boolean) {
+        val seg = HostTaigi.Segmenter(onSentence = { pcm -> hostSentence(c, pcm) })
+        hostSeg = seg
+        if (!fromRecording) {
+            val mic = HostTaigi.Mic(seg)
+            if (!mic.start()) { update { it.copy(error = "麥克風打不開".tr) }; stop(); return }
+            hostMic = mic
+        }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val st = HostTaigi.refresh(c)
+            if (st != HostTaigi.Status.READY) update { it.copy(status = HostTaigi.statusText(st)) }
+        }
+    }
+
+    /** 一句話：先放「辨識中…」，主機回來換成文字再翻。 */
+    private fun hostSentence(c: Context, pcm: ShortArray) {
+        val id = nextId++
+        update { s -> s.copy(lines = (s.lines + Line(id, "…", null, partial = true)).takeLast(MAX_LINES)) }
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val r = runCatching { HostTaigi.recognize(c, pcm) }
+            val text = r.getOrNull().orEmpty()
+            if (text.isBlank()) {
+                update { s -> s.copy(lines = s.lines.filterNot { it.id == id },
+                    status = r.exceptionOrNull()?.message ?: s.status) }
+                return@launch
+            }
+            update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(original = text, partial = false) else it },
+                status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr) }
+            if (translator == null) update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(translated = text) else it }) }
+            else translate(id, text)
+        }
     }
 
     /** 开一段新的辨识（录音模式：pipe 的读端交给辨识器，写端给 [feed]；麦克风模式：辨识器自己听）。 */

@@ -1,7 +1,7 @@
 # 大D 專案：給所有 AI 協作者的規則（Codex、Claude）
 
 這份是共用的固定規則。Codex 開工會自動讀這個檔；Claude Code 透過 `CLAUDE.md` 讀同一份。
-**開工前先讀 `交接/NOW.md`（現在做到哪），做功能前讀 `交接/HANDOFF.md`（各功能的規格與歷史）。**
+**開工前先讀 `交接/NOW.md`（現在做到哪）和 `交接/FEATURES.md`（App 有哪些功能、在哪裡、哪個平台有），做功能前讀 `交接/HANDOFF.md`（各功能的規格與歷史）。**
 內容會持續增加：學到新規則、新流程就補在這裡。
 
 ## 誰在做什麼
@@ -24,6 +24,7 @@
 1. 開工：`git pull --rebase=merges`，看 `git status`（可能有上一位留下沒存的改動），讀 `交接/NOW.md`。
 2. **同一時間只有一位在 `~/dylan-app` 改東西。** 接手前確認前一位已經停下；不確定就問使用者。
 3. 改動小步、分開 commit（commit 訊息寫清楚做了什麼）。功能的規格與驗證結果寫進 `交接/HANDOFF.md`。
+3a. **新增、改名、拿掉任何使用者看得到的功能，同一個 commit 更新 `交接/FEATURES.md`**（功能總覽：在哪一頁、Android／iOS 有沒有、一句話說明）。這份是給大家快速了解 App 的，要一直是最新的。
 4. 每次 commit 或停下前，更新 `交接/NOW.md`：正在做什麼、做到哪、下一步、還沒驗證的。
 5. 推之前再 `git pull --rebase=merges`；`strings.json`、`HANDOFF.md` 常因兩邊都在最後加內容而衝突，兩邊都保留即可。
 7. **推完要通知：**
@@ -61,7 +62,7 @@
 - `app/`、`wear/`、`shared/`：Android 手機、手錶、共用（`shared/src/main/assets/i18n/strings.json`、`report_domains.json` 兩邊共用）。
 - `ios/`：iPhone／iPad（`Dylan`）、Apple Watch（`DylanWatch`）、小工具（`DylanWidget`）、畫面廣播錄音（`DylanBroadcast`）。Xcode 專案用資料夾同步，新增 .swift 檔不用改專案檔。
 - `local-ai/`：大D的主機（`server.py`、`talk.py` 遠距對話、`jobs.py`、`pairing.py`、`fetchurl.py`、`stun.py`），部署到 `~/dylan-local`，由 launchd `com.dylan.localai` 執行。
-- `talkcore/`：**Android 與 iOS 共用的程式**（Kotlin Multiplatform，2026-11-29 使用者決定：程式碼不要重複寫）。遠距對話的邏輯放這裡：資料與 JSON（`TalkModels.kt`：TalkGroup／TalkMsg／TalkMember／TalkInvite、主機回應、聊天記錄存檔、合併）、送出的語言規則（`LangRules.kt`）、回音比對（`TalkEcho.kt`）、聊天清單與聊天室的字（`ChatFormat.kt`：預覽、系統訊息、時間、日期分隔、未讀、排序、連續訊息）。測試在 `commonTest`。
+- `talkcore/`：**Android 與 iOS 共用的程式**（Kotlin Multiplatform，2026-11-29 使用者決定：程式碼不要重複寫）。遠距對話的邏輯放這裡：資料與 JSON（`TalkModels.kt`：TalkGroup／TalkMsg／TalkMember／TalkInvite、主機回應、聊天記錄存檔、合併）、送出的語言規則（`LangRules.kt`）、回音比對（`TalkEcho.kt`）、聊天清單與聊天室的字（`ChatFormat.kt`：預覽、系統訊息、時間、日期分隔、未讀、排序、連續訊息）。聊天的狀態與網路（`ChatStore.kt`：清單、未讀、邀請、長輪詢、同步、送訊息、管理；平台只實作 `ChatPlatform`）。測試在 `commonTest`。
 - 版本號：`1.1.<git commit 數>`，自動產生。
 
 ## 常用指令

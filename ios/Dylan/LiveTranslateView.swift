@@ -50,7 +50,8 @@ struct LiveTranslateView: View {
 
             captionList.padding(.top, 8)
 
-            Text("手機內建辨識＋裝置端翻譯，僅供參考；完整、準確的內容以錄完的報告為準。".tr)
+            Text(HostTaigi.isHostLang(source) ? "長按一句可以複製。台語由大D的主機辨識＋裝置端翻譯，僅供參考。".tr
+                 : "手機內建辨識＋裝置端翻譯，僅供參考；完整、準確的內容以錄完的報告為準。".tr)
                 .font(.labelSmall).foregroundStyle(Brand.textFaint)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .pageColumn()
@@ -64,7 +65,7 @@ struct LiveTranslateView: View {
         .onChange(of: captions.source) { s in source = s }
         .onChange(of: captions.target) { t in target = t }
         .sheet(item: $picking) { side in
-            LangSheet(side: side, current: side == .source ? source : target) { id in
+            LangSheet(side: side, current: side == .source ? source : target, hostLangs: true) { id in
                 if side == .source { source = id; TranslateLangs.source = id }
                 else { target = id; UserDefaults.standard.set(id, forKey: LiveCaptions.targetKey) }
                 if captions.running { captions.start(sourceId: source, targetId: target) }   // 換語言：重新開始
@@ -259,7 +260,10 @@ enum SFSpeechRecognizerCache {
 struct LangSheet: View {
     let side: LiveTranslateView.Side
     let current: String
+    /// 即時翻譯才有：最上面多「台語（經大D的主機）」（遠距對話暫時不能用）
+    var hostLangs = false
     let pick: (String) -> Void
+    @ObservedObject private var taigi = HostTaigi.shared
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var sources: [TranslateLangs.Source] = []
@@ -268,6 +272,21 @@ struct LangSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if side == .source && hostLangs && query.isEmpty {
+                    Section {
+                        Button { choose(HostTaigi.tag) } label: {
+                            HStack {
+                                Text("台語（經大D的主機）".tr).foregroundStyle(.primary)
+                                Spacer()
+                                Text(HostTaigi.text(taigi.status)).font(.footnote)
+                                    .foregroundStyle(taigi.status == .ready ? Brand.success : taigi.status == .checking ? Color.secondary : Brand.warning)
+                                if HostTaigi.isHostLang(current) { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                            }
+                        }
+                    } footer: {
+                        Text("手機的語音辨識沒有台語，改由大D的主機一句一句辨識。限制：每句說完約 2～5 秒才出現；要連得到大D的主機；只能說台語、不能翻成台語；遠距對話暫時不能用。".tr)
+                    }
+                }
                 if side == .source {
                     let recent = TranslateLangs.recent.compactMap { id in sources.first { $0.id == id } }
                     if query.isEmpty && !recent.isEmpty {
@@ -288,6 +307,7 @@ struct LangSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { dismiss() } } }
         }
         .task {
+            if side == .source && hostLangs { Task { await taigi.refresh(force: true) } }   // 每次打開都重新問主機
             if side == .source { sources = TranslateLangs.sources() } else { targets = await TranslateLangs.targets() }
         }
     }

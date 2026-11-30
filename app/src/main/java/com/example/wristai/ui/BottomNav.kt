@@ -280,13 +280,13 @@ private fun ListGlyph(color: Color) {
     }
 }
 
-/** 麦克风（录音键上）。 */
+/** 麦克风（录音键上；远距对话的「按住说话」也用同一个，大小可调）。 */
 @Composable
-private fun MicGlyph(color: Color) {
-    Canvas(Modifier.size(22.dp)) {
-        val w = size.width
-        val h = size.height
-        val s = 2.dp.toPx()
+internal fun MicGlyph(color: Color, size: androidx.compose.ui.unit.Dp = 22.dp) {
+    Canvas(Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val s = w * 0.09f
         drawRoundRect(color, Offset(w * 0.34f, h * 0.06f), Size(w * 0.32f, h * 0.52f), CornerRadius(w * 0.16f))
         drawArc(color, 0f, 180f, false, Offset(w * 0.2f, h * 0.24f), Size(w * 0.6f, h * 0.5f), style = Stroke(s, cap = StrokeCap.Round))
         drawLine(color, Offset(w * 0.5f, h * 0.74f), Offset(w * 0.5f, h * 0.92f), s, StrokeCap.Round)

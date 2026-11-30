@@ -64,6 +64,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material.icons.filled.Email
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
@@ -265,6 +268,11 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
         }
         s.error?.let { err ->
             Text(err, style = MaterialTheme.typography.bodySmall, color = Brand.Warning,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+        // 剛結束的通話為什麼結束（對方拒接／對方已掛斷／對方未接聽）
+        if (s.error == null) s.note?.let { n ->
+            Text(n, style = MaterialTheme.typography.bodyMedium, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
         when (tab.coerceAtMost(2)) {
@@ -580,21 +588,27 @@ private fun RecentTab(modifier: Modifier, onReplay: (TalkStore.Talk) -> Unit) {
                 val who = t.partners.joinToString("、") { n -> contacts.firstOrNull { it.name == n }?.let { com.example.wristai.TalkProfile.display(it) } ?: n }
                     .ifBlank { "對話".tr }
                 val mins = ((t.endedAt.takeIf { it > 0 } ?: t.lines.lastOrNull()?.at ?: t.startedAt) - t.startedAt).coerceAtLeast(0) / 60_000
+                // 撥出去沒接通：紅字「未接通／對方拒接」，點了回撥
+                val failed = t.outcome != null && t.lines.isEmpty()
+                val callBack = contacts.firstOrNull { it.name == t.partners.firstOrNull() }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Surface).border(1.dp, Brand.Outline, RoundedCornerShape(16.dp))
-                    .clickable { onReplay(t) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .clickable { if (failed) callBack?.let { RemoteTalk.call(context, it) } else onReplay(t) }.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     // 以前的對話：照名字找好友的頭貼
                     val k = contacts.firstOrNull { it.name == t.partners.firstOrNull() }
                     Avatar(who, 42.dp, photo = { k?.let { TalkAvatars.file(context, it.base, it.id) } })
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(who, style = MaterialTheme.typography.titleSmall, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(timeFmt.format(Date(t.startedAt)) + " · " + "{0} 句".trf(t.lines.size) + (if (mins > 0) " · " + "{0} 分鐘".trf(mins) else ""),
+                        if (failed) Text(timeFmt.format(Date(t.startedAt)) + " · " + (if (t.outcome == "declined") "對方拒接".tr else "未接通".tr),
+                            style = MaterialTheme.typography.labelSmall, color = Brand.Warning)
+                        else Text(timeFmt.format(Date(t.startedAt)) + " · " + "{0} 句".trf(t.lines.size) + (if (mins > 0) " · " + "{0} 分鐘".trf(mins) else ""),
                             style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
                         t.lines.lastOrNull { !it.mine }?.let { l ->
                             Text(l.translated ?: l.text, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Text("▶", fontSize = 18.sp, color = Brand.Cyan)
+                    if (failed) RoundAction(CALL, null, Brand.Cyan, size = 40.dp, filled = false) { callBack?.let { RemoteTalk.call(context, it) } }
+                    else Text("▶", fontSize = 18.sp, color = Brand.Cyan)
                 }
             }
         }
@@ -753,7 +767,7 @@ private fun IncomingCall(call: RemoteTalk.Call) {
         Text(langName(call.lang) + "  ⇄  " + langName(Settings.translateSource(context)), style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted)
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            RoundAction(HANG_UP, "拒接".tr, Brand.Error, size = 72.dp) { RemoteTalk.dismiss(context, call) }
+            RoundAction(HANG_UP, "拒接".tr, Brand.Error, size = 72.dp) { RemoteTalk.dismiss(context, call, decline = true) }
             RoundAction(CALL, "接聽".tr, Brand.Success, size = 72.dp) { RemoteTalk.answer(context, call) }
         }
         Spacer(Modifier.height(32.dp))
@@ -812,7 +826,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 Text(partner.ifBlank { "等對方加入…".tr }, style = MaterialTheme.typography.titleMedium, color = Brand.Text,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(when {
-                    others.isEmpty() && s.calling != null -> "撥號中…".tr
+                    others.isEmpty() && s.calling != null -> "呼叫中…".tr
                     others.isEmpty() -> "等對方加入…".tr
                     else -> "%02d:%02d".format(sec / 60, sec % 60) + " · " + (others.firstOrNull()?.let { langName(it.lang) } ?: "") +
                         " · " + (if (s.direct) "直連".tr else "經主機".tr)
@@ -844,6 +858,12 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 }
             }
         }
+        // 一般電話打進來，這通被保留了：點一下繼續
+        if (s.held) Row(Modifier.fillMaxWidth().background(Brand.Warning.copy(alpha = 0.18f)).clickable { RemoteTalk.resume() }
+            .padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("通話保留中（一般電話）".tr, style = MaterialTheme.typography.labelLarge, color = Brand.Text, modifier = Modifier.weight(1f))
+            Text("點這裡繼續".tr + " →", style = MaterialTheme.typography.labelLarge, color = Brand.Warning)
+        }
         // ---------- 中間：對話 ----------
         val list = rememberLazyListState()
         LaunchedEffect(s.lines.size, s.lines.lastOrNull()?.translated, s.lines.lastOrNull()?.original) {
@@ -851,7 +871,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (s.lines.none { it.system == null }) Text(
-                if (others.isEmpty()) "對方接聽後就可以開始說話。".tr else "按下面的麥克風開始說話；對方說的話會翻成你的語言。".tr,
+                if (others.isEmpty()) "對方接聽後就可以開始對講。".tr else "對講模式：按住下面的按鈕發話，放開換對方；對方的話會翻成你的語言。".tr,
                 style = MaterialTheme.typography.bodyMedium, color = Brand.TextFaint, textAlign = TextAlign.Center,
                 modifier = Modifier.align(Alignment.Center).padding(32.dp))
             LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -883,18 +903,49 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
         // ---------- 下方：原聲｜麥克風｜掛斷 ----------
-        Text(if (live.running) "正在聽你說話…".tr else "麥克風關著".tr, style = MaterialTheme.typography.labelMedium,
-            color = if (live.running) Brand.Success else Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        // 音量條：按住時看得到收音大小（太小聲、太遠、被遮住一看就知道）
+        val level by com.example.wristai.TalkAudio.Mic.level.collectAsState()
+        val shown by androidx.compose.animation.core.animateFloatAsState(if (live.running) level else 0f, label = "micLevel")
+        Box(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 6.dp).height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brand.SurfaceHigh)) {
+            Box(Modifier.fillMaxWidth(shown).fillMaxHeight().clip(RoundedCornerShape(4.dp))
+                .background(when { shown > 0.85f -> Brand.Warning; shown > 0.25f -> Brand.Success; else -> Brand.Cyan }))
+        }
+        // 對講機的狀態：我發話中／對方發話中（還在說或正在播）／待命
+        val incoming = !live.running && (com.example.wristai.TalkAudio.Player.busy || s.lines.lastOrNull()?.let { !it.mine && !it.final && it.system == null } == true)
+        Text(when { live.running -> "發話中…放開結束".tr; incoming -> "對方發話中…".tr; else -> "按住按鈕發話".tr },
+            style = MaterialTheme.typography.labelMedium,
+            color = when { live.running -> Brand.Success; incoming -> Brand.Cyan; else -> Brand.TextFaint }, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             // 原聲：外框樣式的開關（不要跟紅色的掛斷混在一起）
             RoundAction("♪", if (orig) "原聲 開".tr else "原聲 關".tr, if (orig) Brand.Cyan else Brand.TextFaint, size = 56.dp, filled = false) {
                 orig = !orig; RemoteTalk.setPlayOriginal(context, orig)
             }
-            RoundAction(if (live.running) "■" else "🎤", if (live.running) "停止".tr else "說話".tr,
-                if (live.running) Brand.Warning else Brand.Cyan, size = 76.dp) { RemoteTalk.toggleMic(context) }
+            // 對講：按住發話、放開結束（PTT）
+            PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp(context) })
             RoundAction(HANG_UP, "掛斷".tr, Brand.Error, size = 56.dp) { RemoteTalk.leave() }
         }
+    }
+}
+
+/** 對講機的發話鍵（PTT）：按住發話（收音），放開結束（送出）。 */
+@Composable
+private fun PushToTalk(listening: Boolean, onDown: () -> Unit, onUp: () -> Unit) {
+    var pressed by remember { mutableStateOf(false) }
+    val on = pressed || listening
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(84.dp).clip(CircleShape).background(if (on) Brand.Success else Brand.Cyan)
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true; onDown()
+                    tryAwaitRelease()
+                    pressed = false; onUp()
+                })
+            }, contentAlignment = Alignment.Center) {
+            MicGlyph(Brand.Bg, 40.dp)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(if (on) "放開結束".tr else "按住發話".tr, style = MaterialTheme.typography.labelMedium, color = if (on) Brand.Success else Brand.TextMuted)
     }
 }
 
