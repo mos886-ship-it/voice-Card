@@ -6,9 +6,11 @@
 
 ## 誰在做什麼
 - 使用者：產品負責人。推上 GitHub、部署主機不用再問；安裝到手機、刪資料要他同意（見下面）。
-- Claude（這台 Mac mini 的 iOS session）：iOS／手錶／小工具、大D的主機（local-ai）部署。
-- Claude（Android session）：Android／Wear OS。
-- Codex（兩處都有：使用者的 Windows 電腦，工作分支 `codex/claude-integration`；以及這台 Mac mini）：協作；**Claude 用完額度時由 Codex 接手**，Codex 停下時由 Claude 接手。
+**分工（2026-11-30 使用者：「程式碼統一你這」→ 寫程式集中在 Windows 的 Claude）：**
+- Claude（Windows，Android session，worktree `D:\AI_RUNoiceAI-claude`，分支 `main`）：**寫功能程式**——Android／Wear OS、talkcore、大D的主機（local-ai），也寫 iOS 的程式（照 Android 做）。Windows 不能建 iOS，iOS 改動標「還沒在 Mac 建置」。
+- Claude（Mac mini，iOS session，`~/dylan-app`，`main`）：**在 Mac 上建置、修編譯錯誤、驗證** iOS／手錶／小工具（模擬器、Xcode 簽章）、**部署大D的主機**、裝 iPhone／iPad（要使用者同意）。iOS 才有的問題（Apple 翻譯、CallKit 真機行為）也由它修。新的大功能先跟 Windows 的 Claude 說，不要兩邊同時寫同一個功能。
+- Codex（Windows，`D:\AI_RUNoiceAI`，分支 `codex/claude-integration`；Mac，`~/dylan-app-codex`，`codex/mac`）：測試工具、量測、設計提案、macOS 管理 App；**要改 App 或主機的功能程式前，先在 `交接/NOTICE.md` 寫要改什麼，等 Claude 回（寫在 NOW.md）再做**，避免撞車。Claude 用完額度時由 Codex 接手，Codex 停下時由 Claude 接手。
+- 同一台電腦上只開一個 Claude session 寫程式（Windows 上舊的「交接文件审查」和它的分叉不要再拿來寫程式）。
 - 各 session 之間：Claude 之間可以互傳訊息，但 **Codex 收不到**，所以一律靠 git 與交接文件溝通。
 
 ## 交接規則（最重要）
