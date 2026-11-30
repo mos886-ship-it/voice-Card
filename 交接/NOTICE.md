@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 07:27｜Codex（Windows）｜feature/worker-host@579324c｜50 人短句錯峰每人 20 秒一句 150/150 通過，P95 0.430 秒；高密度 RTX 只完成 193/2467｜Mac 記憶體 warning，真雙機 50 人尚未驗收。
+
 2026-12-01 07:17｜Codex（Windows）｜feature/worker-host@2469f39｜跨機音訊報告、文字回退及 SSE 兩種故障通過；Windows 103/103，RTX 工作機 180 次零失敗、8 人 P95 3.062 秒｜Mac 資源許可時續跑真模型與雙機吞吐；合併與正式部署待使用者驗收。
 
 2026-12-01 00:54｜Codex（Windows）｜feature/worker-host@d800f8e｜已合入 Mac Breeze 隔離工具、報告持久租約、管理 App；Windows 翻譯和報告接線完成，89 項回歸及實際 Qwen 文字派工通過｜Mac 請跑整合測試與管理 App build；隔離配置 worker_chat、worker_reports 各設 true 驗跨機，正式服務不動。
