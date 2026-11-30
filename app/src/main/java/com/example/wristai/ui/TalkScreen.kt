@@ -902,6 +902,18 @@ private fun CallScreen(onMinimize: () -> Unit) {
                     RemoteTalk.sendTyped(context, typed); typed = ""
                 }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
+        // ---------- 收音模式：對講（按住發話）｜即時（一直聽，測試版） ----------
+        var liveMode by remember { mutableStateOf(RemoteTalk.liveMode(context)) }
+        val fallback by RemoteTalk.liveFallback.collectAsState()
+        LaunchedEffect(fallback) { if (fallback != null) liveMode = false }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 4.dp)) {
+            Segmented(listOf("對講".tr, "即時（測試版）".tr), if (liveMode) 1 else 0) { i ->
+                val live = i == 1
+                if (live != liveMode) { liveMode = live; RemoteTalk.setLiveMode(context, live) }
+            }
+        }
+        fallback?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Brand.Warning, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) }
         // ---------- 下方：原聲｜麥克風｜掛斷 ----------
         // 音量條：按住時看得到收音大小（太小聲、太遠、被遮住一看就知道）
         val level by com.example.wristai.TalkAudio.Mic.level.collectAsState()
@@ -912,7 +924,10 @@ private fun CallScreen(onMinimize: () -> Unit) {
         }
         // 對講機的狀態：我發話中／對方發話中（還在說或正在播）／待命
         val incoming = !live.running && (com.example.wristai.TalkAudio.Player.busy || s.lines.lastOrNull()?.let { !it.mine && !it.final && it.system == null } == true)
-        Text(when { live.running -> "發話中…放開結束".tr; incoming -> "對方發話中…".tr; else -> "按住按鈕發話".tr },
+        Text(when {
+                liveMode && live.running -> "即時對話中：直接說，停頓就送出".tr
+                liveMode -> if (incoming) "對方發話中…".tr else "點下面的按鈕開始即時對話".tr
+                live.running -> "發話中…放開結束".tr; incoming -> "對方發話中…".tr; else -> "按住按鈕發話".tr },
             style = MaterialTheme.typography.labelMedium,
             color = when { live.running -> Brand.Success; incoming -> Brand.Cyan; else -> Brand.TextFaint }, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(10.dp))
@@ -921,8 +936,17 @@ private fun CallScreen(onMinimize: () -> Unit) {
             RoundAction("♪", if (orig) "原聲 開".tr else "原聲 關".tr, if (orig) Brand.Cyan else Brand.TextFaint, size = 56.dp, filled = false) {
                 orig = !orig; RemoteTalk.setPlayOriginal(context, orig)
             }
-            // 對講：按住發話、放開結束（PTT）
-            PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp(context) })
+            // 對講：按住發話、放開結束（PTT）；即時：點一下開始、再點一下停
+            if (liveMode) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(84.dp).clip(CircleShape).background(if (live.running) Brand.Success else Brand.Cyan)
+                    .clickable { RemoteTalk.toggleLive(context) }, contentAlignment = Alignment.Center) {
+                    if (live.running) Text("■", fontSize = 30.sp, color = Brand.Bg) else MicGlyph(Brand.Bg, 40.dp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(if (live.running) "停止".tr else "開始即時".tr, style = MaterialTheme.typography.labelMedium,
+                    color = if (live.running) Brand.Success else Brand.TextMuted)
+            }
+            else PushToTalk(live.running, onDown = { RemoteTalk.pttDown(context) }, onUp = { RemoteTalk.pttUp(context) })
             RoundAction(HANG_UP, "掛斷".tr, Brand.Error, size = 56.dp) { RemoteTalk.leave() }
         }
     }

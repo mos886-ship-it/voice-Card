@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Android（Claude Android session）：FEATURES.md 加「隱私：資料去哪裡」；遠距對話「對講｜即時（測試版）」切換＋看門狗（卡住重開、不行就切回對講）。模擬器驗過；**iOS 要照做**；還沒裝 Fold5。
 - Fold5 已裝 Android 1.1.293（台語即時翻譯經大D的主機；使用者同意，2026-11-30）；已請 iOS session 重新部署主機、做 iOS。
 - 主機部署 bak25（Claude，Mac，2026-11-30）：`/v1/asr`（台語一句辨識，Breeze）；talk 28、admin_http 5、jobs、stun、fetchurl 通過；8765／STUN 起來了。
 - iOS 台語即時翻譯（Claude，Mac，2026-11-30，照 Android）：`HostTaigi.swift`（狀態、refresh、recognize、Segmenter：16 kHz、噪音自調門檻、靜 0.7 秒一句、最長 15 秒、< 0.4 秒不算、留開口前 0.3 秒）；`LiveCaptions` nan-TW 走切句＋主機（先「…」再換成文字再照中文翻）；`TranslateLangs` nan → 中文、名稱「台語（經大D的主機）」；`LangSheet(hostLangs:)` 最上面一列＋可用狀態＋限制說明；頁尾改台語說明；遠距對話我的語言台語時當國語。模擬器（Mac mini 沒有麥克風 → debug 音檔餵入）＋正式主機驗過：選台語、狀態「可用」、切句後主機辨識正確（約 1.3 秒）、填回字幕。翻譯模擬器不能做；**真機說台語要驗**。1.1.295 已裝 iPad、iPhone 13 Pro Max（使用者同意，2026-11-30）；Angelina 連不上（CoreDevice 4000／4016），還是 1.1.183。

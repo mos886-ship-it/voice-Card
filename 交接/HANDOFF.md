@@ -1023,3 +1023,11 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - iOS 要照做（同一個 /v1/asr；限制說明、可用狀態一樣）。
 - **iOS 已做（2026-11-30，Claude iOS）**：`HostTaigi.swift`（ObservableObject：status／refresh(force:)／recognize([Int16])／Segmenter（AVAudioConverter 轉 16 kHz Int16））；`LiveCaptions.hostSegmenter`（feed 時交給切句器）、`startHost`、`hostSentence`；`LangSheet(hostLangs: true)` 只有即時翻譯頁用；`RemoteTalk.mySource` 台語時回 zh-TW。debug：Documents/debug_caption.json 可用 {"file":"x.wav","source":"nan-TW","targetId":"en"}；模擬器（Mac mini 沒麥克風）台語模式麥克風打不開也照跑，好讓音檔餵進去。
 
+## 遠距對話：「對講｜即時（測試版）」切換（2026-11-30，Claude Android）
+- 使用者同意 Hermes 的建議做「即時對話模式」（先 Telecom、再這個）。
+- 通話畫面音量條上面一個切換：對講（預設，按住發話）｜即時（測試版）。存在 wristai_settings `talk_input`（ptt／live）。換模式會先停掉正在收的。
+- 即時：中間鈕「開始即時」點一下開始（一直聽，停頓就送出一句；原本的逐句流程＝車機用的那套），再點「停止」。狀態字：「即時對話中：直接說，停頓就送出」／「點下面的按鈕開始即時對話」／「對方發話中…」。
+- 看門狗（以前會卡住）：每 3 秒看一次——辨識停了（不是保留中）、出錯、或我一直在說（10 秒內有音量）但 12 秒沒有新字 → 重開一次辨識（logcat「TalkLive」）；2 分鐘內重開 3 次 → 停掉、切回對講、顯示「即時對話不太穩定，已切回對講模式（按住發話）」。
+- 模擬器＋假主機驗過：切到即時 → 開始 → 餵有停頓的 pause_zh.wav → 主機收到兩句（m1、m2，各有原聲）；停止後 8 秒麥克風關著、看門狗沒有重開；切回對講正常。**看門狗重開／切回對講要真機驗（模擬器做不出卡住）。**
+- iOS 要照做。
+

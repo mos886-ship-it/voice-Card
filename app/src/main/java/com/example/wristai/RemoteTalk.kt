@@ -330,6 +330,7 @@ object RemoteTalk {
 
     private fun endCall(reason: String? = null) {
         ringTimeout?.cancel(); ringTimeout = null
+        stopLive()
         val s0 = _state.value
         TalkTelecom.ended(s0.room, reason)
         // 撥出去沒接通（對方拒接、未接聽）：通話記錄留一筆，可以回撥
@@ -360,6 +361,72 @@ object RemoteTalk {
         val own = LiveCaptions.canUseRecording && TalkAudio.Mic.start()
         lastEnd = TalkAudio.Mic.samples
         LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false)
+    }
+
+    // ---------- 即時模式（測試版）：麥克風一直開著，停頓就送出一句 ----------
+    /** 通話的收音模式：對講（按住發話，預設）或即時（一直聽，測試版）。 */
+    fun liveMode(c: Context) = c.getSharedPreferences("wristai_settings", 0).getString("talk_input", "ptt") == "live"
+
+    fun setLiveMode(c: Context, live: Boolean) {
+        c.getSharedPreferences("wristai_settings", 0).edit().putString("talk_input", if (live) "live" else "ptt").apply()
+        // 換模式：先把正在收的停掉（對講的那次、即時的麥克風）
+        press = null; pttJob?.cancel(); pttJob = null
+        stopLive(); stopMic()
+        _liveFallback.value = null
+    }
+
+    private var liveWatch: Job? = null
+    /** 即時模式撐不住、自動切回對講時的說明（畫面顯示一次）。 */
+    private val _liveFallback = MutableStateFlow<String?>(null)
+    val liveFallback: StateFlow<String?> = _liveFallback.asStateFlow()
+    private val liveRestarts = ArrayDeque<Long>()
+
+    /** 即時模式：點一下開始（一直聽、停頓就送出），再點一下停。 */
+    fun toggleLive(c: Context) {
+        if (!_state.value.connected) return
+        if (_state.value.held) resume()
+        if (LiveCaptions.state.value.running) { stopLive(); stopMic(); return }
+        toggleMic(c)
+        startLiveWatch(c)
+    }
+
+    private fun stopLive() { liveWatch?.cancel(); liveWatch = null }
+
+    /**
+     * 看門狗（即時模式以前會卡住）：每 3 秒看一次——
+     * - 辨識器出錯停了、或我一直在說（音量有）但 12 秒都沒有新字 → 重開一次辨識（記在 logcat「TalkLive」）。
+     * - 2 分鐘內重開 3 次 → 撐不住：停掉、切回對講、告訴使用者。
+     */
+    private fun startLiveWatch(c: Context) {
+        stopLive()
+        liveRestarts.clear()
+        liveWatch = scope.launch {
+            var lastSig = LiveCaptions.state.value.lines.lastOrNull()?.let { it.id to it.original }
+            var lastChange = System.currentTimeMillis()
+            while (isActive && _state.value.connected) {
+                delay(3_000)
+                val ls = LiveCaptions.state.value
+                val sig = ls.lines.lastOrNull()?.let { it.id to it.original }
+                val now = System.currentTimeMillis()
+                if (sig != lastSig) { lastSig = sig; lastChange = now }
+                val spokeRecently = now - TalkAudio.Mic.lastVoice < 10_000
+                val stuck = (!ls.running && !_state.value.held) || ls.error != null || (spokeRecently && now - lastChange > 12_000)
+                if (!stuck) continue
+                Log.w("TalkLive", "restart: running=${ls.running} error=${ls.error} silentFor=${now - lastChange}ms")
+                while (liveRestarts.isNotEmpty() && now - liveRestarts.first() > 120_000) liveRestarts.removeFirst()
+                liveRestarts.addLast(now)
+                if (liveRestarts.size >= 3) {
+                    Log.w("TalkLive", "falling back to push-to-talk")
+                    setLiveMode(c, false)
+                    _liveFallback.value = "即時對話不太穩定，已切回對講模式（按住發話）".tr
+                    break
+                }
+                if (ls.running) LiveCaptions.stop()
+                delay(300)
+                if (_state.value.connected) toggleMic(c)
+                lastChange = System.currentTimeMillis()
+            }
+        }
     }
 
     // ---------- 對講機（這一版：按住發話、放開結束；一直開著的即時對話之後另外做） ----------

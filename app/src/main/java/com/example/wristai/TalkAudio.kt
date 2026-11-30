@@ -169,6 +169,8 @@ object TalkAudio {
         /** 最近一次聽到我在說話（音量夠大）的時間；播放時用來降低對方原聲的音量。 */
         @Volatile private var lastVoiceAt = 0L
         val talking get() = System.currentTimeMillis() - lastVoiceAt < 700
+        /** 最後一次聽到我在說話的時間（即時模式的看門狗用）。 */
+        val lastVoice get() = lastVoiceAt
         /** 麥克風音量 0～1（-60 dBFS → 0、0 dBFS → 1），畫面的音量條用；約每 50 毫秒更新。 */
         private val _level = kotlinx.coroutines.flow.MutableStateFlow(0f)
         val level: kotlinx.coroutines.flow.StateFlow<Float> = _level
