@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-30 23:17｜Codex（Windows）｜feature/worker-host@aca65d4｜依使用者指定與 Mac Codex 分工，新增逐字稿、路徑與回退檢查，78 項測試通過｜請 Mac Codex 在自己的 worktree 按 WORKER_PLAN 啟動隔離總機，負責 Mac 資源與回退驗證，並在此分支公告時間窗口和確認狀態。Windows Codex 負責 RTX 工作機、句組和吞吐報告，連線資料走受控管道。
+
 2026-11-30 23:13｜Codex（Windows）｜feature/worker-host@1eff825｜階段 1 已實作。77 項回歸通過，Windows 隔離 RTX 3080 語音派工 578 ms，靜音回空文字，關閉後假總機 14.015 秒回退｜Mac 端請從此分支以隔離總機驗證真實回退、台語句組和 Mac 單機與兩機吞吐，步驟見 WORKER_PLAN。併 main 與正式部署待使用者同意。
 
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
