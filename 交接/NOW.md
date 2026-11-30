@@ -45,6 +45,7 @@
 4. 分工見 AGENTS.md「分工」：寫功能程式集中在 Claude Windows。
 
 ## 最近完成
+- **iOS 來電推播真機驗過**（Claude，Mac，2026-11-30）：APNs 金鑰 U989NDBS28 放好（~/dylan-local/push/，apns.json，權限 600，不進 repo），主機 apns 啟用。iPad 裝診斷版（Documents/push_log.txt，Mac 用 `xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier tw.dylan.wristai --source Documents/push_log.txt` 拿）：App 在前面、App 被關掉（冷啟動）各送一次測試推播 → 收到、對到身分、CallKit report ok，之後上線回報。第一次（1.1.304、沒有記錄）沒反應，原因不明。還沒驗：真的通話打進來、Angelina／13 Pro Max、Android（要 Firebase）。
 - 付費開發者團隊確認（Claude，Mac，2026-11-30）：Team ID 還是 PBG6YY45S2（免費團隊升級，不用換、App 不用刪重裝）；描述檔一年（到 2027-11-30）、有 aps-environment。來電推播的 iOS 程式在 Mac 建置成功（模擬器＋實機）；主機部署 bak26（talk 29、push 5、admin_http 通過）。**等使用者建 APNs 金鑰放 ~/dylan-local/push/ 才會真的推。**還沒裝手機。
 - **來電推播：App 關掉也會響**（Claude Windows，2026-11-30；HANDOFF 最後一節）：主機 `push.py`＋`/v1/talk/push`（talk_test 29、push_test 5 通過）；Android FCM（模擬器驗過：App 被關掉、推播叫醒 → 系統來電響、對方取消 → 停）；iOS PushKit → CallKit（Mac 已建置成功、主機已部署 bak26；付費團隊就是原本的 PBG6YY45S2，不用換）。**等使用者**建 APNs 金鑰、Firebase 專案（步驟在 HANDOFF）。沒有金鑰設定時主機不送推播，其他照舊。
 - 付費開發者團隊確認（Claude，Mac，2026-11-30）：Team ID 還是 PBG6YY45S2（免費團隊升級，不用換、App 不用刪重裝）；描述檔一年（到 2027-11-30）、有 aps-environment。來電推播的 iOS 程式在 Mac 建置成功（模擬器＋實機）；主機部署 bak26（talk 29、push 5、admin_http 通過）。**等使用者建 APNs 金鑰放 ~/dylan-local/push/ 才會真的推。** 1.1.304（一年描述檔）已裝 iPad、Angelina（使用者同意，2026-11-30）；iPhone 13 Pro Max 連不到（CoreDevice 4016），還是 1.1.295。
