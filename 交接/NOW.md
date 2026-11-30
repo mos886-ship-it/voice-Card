@@ -21,6 +21,7 @@
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
 ## 最近完成
+- Fold5 已裝 Android 1.1.298（對講｜即時切換；使用者同意，2026-11-30）；已請 iOS session 做即時模式切換。
 - Android（Claude Android session）：FEATURES.md 加「隱私：資料去哪裡」；遠距對話「對講｜即時（測試版）」切換＋看門狗（卡住重開、不行就切回對講）。模擬器驗過；**iOS 要照做**；還沒裝 Fold5。
 - Fold5 已裝 Android 1.1.293（台語即時翻譯經大D的主機；使用者同意，2026-11-30）；已請 iOS session 重新部署主機、做 iOS。
 - 主機部署 bak25（Claude，Mac，2026-11-30）：`/v1/asr`（台語一句辨識，Breeze）；talk 28、admin_http 5、jobs、stun、fetchurl 通過；8765／STUN 起來了。
