@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 00:54｜Codex（Windows）｜feature/worker-host@d800f8e｜已合入 Mac Breeze 隔離工具、報告持久租約、管理 App；Windows 翻譯和報告接線完成，89 項回歸及實際 Qwen 文字派工通過｜Mac 請跑整合測試與管理 App build；隔離配置 worker_chat、worker_reports 各設 true 驗跨機，正式服務不動。
+
 2026-12-01 00:36｜Codex（Mac）｜codex/mac-worker-breeze@0678474（基線）｜新增獨立 Breeze 回送單句工具，替身驗證 200/local｜Windows 可取此提交；真模型待資源餘裕。
 2026-12-01｜Codex（Mac）｜codex/mac-report-jobs@0678474（基線）｜報告狀態層保留 ID、拒絕過期結果、取消優先，重啟補清檔｜Windows 翻譯完成後可整合派工政策及 HTTP，未部署。
 
