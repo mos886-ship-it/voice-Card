@@ -37,6 +37,10 @@ struct HostSnapshot: Sendable {
         let talkActivity: Bool?
         let aiUsage: Bool?
         let usageUsers: Bool?
+        let asr: String?
+        let llm: String?
+        let asrId: String?
+        let llmId: String?
         let workers: [Worker]?
         let workerDispatch: WorkerDispatch?
 

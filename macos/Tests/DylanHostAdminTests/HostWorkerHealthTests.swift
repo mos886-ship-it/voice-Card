@@ -8,6 +8,7 @@ struct HostWorkerHealthTests {
         #expect(health.workers == nil)
         #expect(health.workerDispatch == nil)
         #expect(!health.showsWorkers)
+        #expect(health.llmId == nil)
     }
 
     @Test func decodesWorkerStatesAndDispatchFlags() throws {
@@ -16,9 +17,15 @@ struct HostWorkerHealthTests {
                 ["name": "windows", "online": true, "busy": true, "caps": ["quick", "chat"]],
                 ["name": "backup", "online": false, "busy": false, "caps": []]
             ],
+            "asr": "Breeze", "asr_id": "breeze",
+            "llm": "Qwen3 8B", "llm_id": "mlx:fixture",
             "worker_dispatch": ["asr": true, "chat": false, "reports": true]
         ])
         #expect(health.showsWorkers)
+        #expect(health.asr == "Breeze")
+        #expect(health.asrId == "breeze")
+        #expect(health.llm == "Qwen3 8B")
+        #expect(health.llmId == "mlx:fixture")
         #expect(health.workers?.map(\.name) == ["windows", "backup"])
         #expect(health.workers?.first?.busy == true)
         #expect(health.workers?.first?.caps == ["quick", "chat"])

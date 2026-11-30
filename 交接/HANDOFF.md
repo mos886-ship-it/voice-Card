@@ -1138,3 +1138,5 @@ Windows 實際 Qwen3-8B 短文字報告跑完約 7.313 秒，確認原 ID、原�
 ## macOS 獨立主從管理 App
 
 在 Mac 專站工作樹以 `bash macos/package-app.sh worker` 產生 Dylan Worker Admin.dmg，Bundle ID 為 `tw.dylan.wristai.workeradmin`，可與原版並存。預設讀本機總機設定，也可用工具列暫選隔離總機 JSON。每五秒刷新管理者 `GET /v1/health`；狀態含總機是否就緒、佇列、台語辨識／翻譯／報告派工旗標、工作機上線／忙碌／能力。連線失敗清除舊狀態。此版本透過唯讀 API 監看，管理 App 不更改派工開關或重啟總機。Swift 11 項及隔離 HTTP 工作機管理者權限／報告回退驗證通過。
+
+主從管理的總機明細顯示 Mac 名稱、位置、職責，以及 health 的 ASR／LLM 名稱與 ID。工作機按其登記名稱顯示狀態和能力。別名、位置及工作機模型可在各機資料卡編輯，本機保存，依總機連接埠與節點名稱區分。未曾回報的工作機以及未提供的模型、實體位置無法自動取得。
