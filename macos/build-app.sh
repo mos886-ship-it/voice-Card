@@ -40,6 +40,13 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+awk -F '|' '
+    /^## 最近確認$/ { in_summary = 1; print; next }
+    in_summary && /^## / { exit }
+    in_summary && ($2 == " iOS／iPadOS " || $2 == " Android ") {
+        print "|" $2 "|" $3 "|"
+    }
+' "$project/../交接/VERSIONS.md" > "$app/Contents/Resources/VERSIONS.md"
 base="$(sed -n 's/^dylanVersion=//p' "$project/../gradle.properties")"
 build="$(git -C "$project" rev-list --count HEAD)"
 /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $base.$build" "$app/Contents/Info.plist"
