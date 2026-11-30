@@ -282,6 +282,9 @@ private struct HostView: View {
             }
 
             SystemResourcesView()
+            if let health = data?.health, health.showsWorkers {
+                WorkersModule(health: health)
+            }
             TalkStatsModule(stats: data?.talk, activity: data?.activity, admin: data?.health.admin,
                             canEndCall: canSubmitChange) { room in
                 pendingChange = AdminChange(

@@ -11,6 +11,21 @@ struct HostSnapshot: Sendable {
     let usageUsers: UsageUsers?
 
     struct Health: Decodable, Sendable {
+        struct Worker: Decodable, Identifiable, Sendable {
+            let name: String
+            let online: Bool
+            let busy: Bool
+            let caps: [String]
+
+            var id: String { name }
+        }
+
+        struct WorkerDispatch: Decodable, Sendable {
+            let asr: Bool
+            let chat: Bool
+            let reports: Bool
+        }
+
         let state: String
         let busy: Bool
         let admin: Bool
@@ -22,6 +37,12 @@ struct HostSnapshot: Sendable {
         let talkActivity: Bool?
         let aiUsage: Bool?
         let usageUsers: Bool?
+        let workers: [Worker]?
+        let workerDispatch: WorkerDispatch?
+
+        var showsWorkers: Bool {
+            admin && (workers != nil || workerDispatch != nil)
+        }
     }
 
     struct TalkStats: Decodable, Sendable {
