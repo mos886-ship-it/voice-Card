@@ -108,7 +108,7 @@ def load_recognizer(model_name):
     model = WhisperModel(model_name, device="cuda", compute_type="int8_float16")
     converter = OpenCC("s2twp")
 
-    def recognize(data):
+    def recognize(data, *, vad=True):
         with wave.open(io.BytesIO(data), "rb") as wav:
             if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
                 raise ValueError("音檔必須是 16 kHz 單聲道 16-bit PCM WAV")
@@ -119,9 +119,11 @@ def load_recognizer(model_name):
             if len(pcm) != frames * 2:
                 raise ValueError("音檔不完整")
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+        # Bound decoding for short clips, including audio with no intelligible speech.
+        token_budget = min(256, max(32, (frames * 12 + 15999) // 16000))
         segments, _ = model.transcribe(audio, language="zh", beam_size=1,
                                        condition_on_previous_text=False,
-                                       hallucination_silence_threshold=2.0)
+                                       temperature=0.0, max_new_tokens=token_budget, vad_filter=vad)
         return normalize_quick_text("".join(segment.text for segment in segments), converter.convert)
 
     return recognize
@@ -166,7 +168,7 @@ def main():
         with wave.open(sample, "wb") as output:
             output.setparams((1, 2, 16000, 0, "NONE", ""))
             output.writeframes(bytes(16000))
-        recognize(sample.getvalue())
+        recognize(sample.getvalue(), vad=False)
         if args.check_model:
             print("Breeze CUDA 推論檢查通過。")
             return

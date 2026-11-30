@@ -1103,5 +1103,6 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 
 - `feature/worker-host` 的 `/v1/asr` 可讓專用存取碼驗證的 Windows CUDA 工作機長輪詢領取台語短句。暫存音檔在記憶體，只有持有正確工作機身分和當前租約才能下載或交結果。過期結果會拒絕，逾時可重派兩次，沒在線工作機或遠端失敗時回退總機。有空的本機辨識可在工作機忙時並行處理。
 - 佇列最多八筆，未領取上限六秒，台語短句租約八秒，遠端等待上限 22 秒。留給手機 30 秒請求逾時前的本機回退時間，實際時限待跨機驗收。現行 App 的輸入與回應格式沿用。
-- Windows 安裝腳本建立 Python 3.12 虛擬環境，載入 Breeze-ASR-26 CTranslate2 int8，使用 CUDA 和台灣繁體文字正規化。實測 PyAV 19 對 faster-whisper 1.2 的 WAV 讀取參數不相容，所以工作機直接讀取 App 的 PCM WAV 並送聲音樣本給模型。合成靜音在這台 RTX 3080 通過 CUDA 暖機。隔離 HTTP 涵蓋身分隔離、租約、成功結果、失敗回退及 Mac 與工作機的並行路徑。
+- Windows 安裝腳本建立 Python 3.12 虛擬環境，載入 Breeze-ASR-26 CTranslate2 int8，使用 CUDA 和台灣繁體文字正規化。實測 PyAV 19 對 faster-whisper 1.2 的 WAV 讀取參數不相容，所以工作機直接讀取 App 的 PCM WAV 並送聲音樣本給模型。短靜音原本仍可能產生重複文字並超過租約，工作機改用語音活動偵測，按音檔長度限制解碼 token 數，並在暖機時執行一次不經語音活動偵測的 CUDA 推論。
+- 隔離 HTTP 涵蓋身分隔離、租約、成功結果、失敗回退及兩台並行路徑。Windows 假總機與 RTX 3080 工作機同機實測公開閩南語錄音，端到端 578 ms 回傳「老師說，學生靜靜聽」，1 秒靜音 15 ms 回空文字，直接停止工作機後 14.015 秒由假總機回傳。14 秒包含 8 秒租約及 6 秒重派等待。這是一筆功能實測，容量與準確度仍需句組驗收。[Koika 的公開錄音](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg)
 - `load_test.py asr` 以固定 WAV 比較成功句數／分鐘、P95 與失敗率。跨機、Windows 關閉後 Mac 回退、台語逐字稿準確度和真實吞吐增益待驗。安裝步驟與正式部署前的驗收見 WORKER_PLAN。正式主機未部署。
