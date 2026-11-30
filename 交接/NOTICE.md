@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 00:16｜Codex（Windows）｜feature/worker-host@fbc6ca2｜納入 Mac 審查，定翻譯 SSE 中斷、序號與租約、GPU 優先次序及持久報告復原契約｜後續依此驗收，App 與服務程式尚未改。
+
 2026-12-01 00:14｜Codex（Windows）｜feature/worker-host@f4f642c｜按使用者方向先定總機與工作機架構、三種工作回退契約及 App 開工門檻｜後續隔離驗收優先用受控本機設定直連，先驗一筆跨機派工與回退，再做 Mac 真模型比較。
 
 2026-12-01｜Codex（Mac）｜feature/worker-host@8565ee8（複測基線）｜單機回退至 8.012 秒，雙機 8.008 秒完成原任務重派，皆 HTTP 200｜已直接回報 Windows，跨機及真模型仍待驗。
