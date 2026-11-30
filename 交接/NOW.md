@@ -44,6 +44,10 @@
 3. UI 設計：Claude 也做了一份網頁互動預覽（claude.ai artifact「大D App 互動預覽」，使用者有連結）。兩份都是提案，**App 的 UI 改動等使用者選定方向**；改 App 程式前先寫 NOTICE。
 4. 分工見 AGENTS.md「分工」：寫功能程式集中在 Claude Windows。
 
+## 下一個大工作：總機＋工作機（交給 Codex／Hermes 接手）
+- 計畫書：`交接/WORKER_PLAN.md`（2026-11-30，使用者選 A：Mac 當總機、Windows 當第一台工作機，工作機主動領工作）。**Claude Windows 額度快用完，由 Codex（或 Hermes）照計畫書接手**；這項工作 Codex 可以直接改主機程式（不用先寫 NOTICE 等 Claude 回），但每階段完成要在 NOTICE.md 通知。
+- 還沒開始寫程式。先做階段 1（協定＋台語一句辨識給工作機）。
+
 ## 最近完成
 - iPhone X（iPhone10,6，iOS 16；UDID 使用者已在 Apple Developer 登記）：devicectl 只支援 iOS 17+、這支也沒跟 Mac 配對好 → 改做 development IPA（1.1.331，Debug 封存，描述檔含 iPhone X，到 2027-11-30）傳給使用者，用 Finder 拖進去裝（使用者「ipa」，2026-11-30）。做法寫在 RELEASE.md。
 - iOS 1.1.327（commit 655bb4c）已裝 iPad、iPhone 13 Pro Max、Angelina（使用者「安裝」，2026-11-30）。

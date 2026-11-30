@@ -1,0 +1,109 @@
+# 計畫書：大D的主機「總機＋工作機」（Windows 當第一台工作機）
+
+> 狀態：**計畫，還沒開始寫程式**（2026-11-30，Claude Windows 寫；使用者選 A 方案）。
+> Claude 的額度快用完，**由 Codex（或 Hermes）照這份接手**。每完成一個階段：commit、更新本檔的「進度」與 `交接/NOW.md`、在 `交接/NOTICE.md` 最上面寫一行通知 Claude。
+> 規則照 AGENTS.md（金鑰不進 repo、推和部署不用問、裝手機要使用者當下同意）。
+
+## 0. 目標與為什麼
+- **現況**：大D的主機只有一台 Mac mini（M4、16 GB），辨識、寫報告、AI 翻譯、遠距對話中繼都在它上面。Codex 實測：AI 翻譯同時 7 人 P95 9 秒，8 人開始失敗；記憶體 warning、swap 約 9 GB（HANDOFF「負載測試」）。台語一句辨識 `/v1/asr` 一次只做一句（`QUICK_LOCK`），約 1.3 秒一句。
+- **目標**：Mac 當**總機**（一直開著：配對、遠距對話、推播、STUN、工作排隊），**工作機**只做重的運算（台語辨識、錄音報告、AI 翻譯、台語 12B）。Windows 筆電（i7-11800H、64 GB、RTX 3080 Laptop 16 GB）是第一台工作機；之後可以再加（別台電腦、租的雲端顯卡）。
+- **為什麼不是兩台獨立主機（B）**：遠距對話的身分、好友、群組存在各自的主機，分開會讓好友不能互打；也不能互相分擔。
+- **上線考量**：工作機**主動向總機領工作**（pull），所以工作機不用開防火牆、放哪裡都行；總機以後要搬雲端時，工作機不用改。
+
+## 1. 架構
+
+```
+手機 App ──HTTP──> 總機（Mac，server.py）
+                     ├─ 配對、遠距對話、推播、STUN（不變）
+                     ├─ 工作佇列 jobs.py（錄音報告）
+                     ├─ 即時佇列（台語一句、AI 翻譯）  ← 新
+                     └─ /v1/worker/*（工作機來領工作、交結果） ← 新
+工作機（Windows，worker.py）──主動連線──> 總機
+                     └─ 本機模型：Breeze（faster-whisper，CUDA）、FunASR、llama.cpp（GGUF，CUDA）
+```
+
+- **App 完全不用改**，還是只連 Mac、只配對 Mac。
+- 工作機不在線（關機、睡著、斷網）→ 總機照現在一樣自己做。
+- 工作機在線 → 依優先順序把工作給工作機；總機自己也可以同時做（兩台一起消化）。
+
+### 優先順序（高 → 低）
+1. **台語一句辨識**（`/v1/asr`，有人在等字幕）
+2. **AI 翻譯**（`/v1/chat/completions`，有人在等）
+3. **錄音報告**（`jobs.py`，晚幾分鐘可以）
+
+### 滿了怎麼辦（背壓）
+- 即時佇列每種有上限（建議：台語一句 等候 > 6 秒就回 503 `{"error": "大D的主機忙，請稍後再說一次"}`；AI 翻譯同時 > N 就 429）。數字用 Codex 的 `load_test.py` 量完再定。
+- App 已經會顯示主機回的 error 文字（不用改 App）。
+
+## 2. 協定（總機 ↔ 工作機）
+
+全部走 HTTP（跟現有 server.py 同一個連接埠），用 **工作機專用存取碼**（`X-Worker-Token`），跟主存取碼、App 的裝置 token 分開。
+
+| 端點 | 誰叫 | 說明 |
+|---|---|---|
+| `POST /v1/worker/hello` | 工作機 | `{name, caps: {asr: ["breeze","funasr"], llm: ["gguf:…"], quick: true}, gpu, ram_gb, version}` → `{ok, poll_wait}`。總機記住這台在線（最後一次看到的時間）。 |
+| `POST /v1/worker/next` | 工作機（長輪詢，最多等 20 秒） | `{caps}` → 有工作就回 `{id, type: "quick_asr"|"chat"|"job", params, input_url}`；沒有回 204。總機把那筆標成「工作機 X 在做」，**租約 lease**（quick 30 秒、chat 120 秒、job 依長度估）。 |
+| `GET /v1/worker/input/<id>` | 工作機 | 下載音檔（WAV／原始上傳）。 |
+| `POST /v1/worker/result/<id>` | 工作機 | `{text, model}` 或 `{error}`；chat 可以分段 `{delta}`（串流給 App 用，第二階段再做）。 |
+| `POST /v1/worker/heartbeat/<id>` | 工作機 | 長工作每 15 秒延長租約。 |
+
+- **租約到期沒交**（工作機當掉、睡著）→ 那筆放回佇列，總機或別台再做。同一筆最多重試 2 次。
+- **隱私**：工作機做完就刪本機的暫存音檔（跟總機現在一樣）；`/v1/worker/input` 只在租約期間可以下載。總機與工作機之間在家裡區網傳；工作機放外網時要 HTTPS（之後）。
+- **不給工作機**：配對資料、聯絡人、群組訊息、推播金鑰。工作機只看得到「這一筆要處理的音檔／文字」。
+
+## 3. 要改的檔案
+
+### 總機（Mac，`local-ai/`）
+- 新 `workers.py`：工作機名單（在線判斷、能力）、即時佇列（quick_asr、chat）、租約、重試。純 Python，**不碰模型**，好測。
+- `jobs.py`：`run_next` 拆成「領一筆」與「交結果」兩半，讓工作機也能領錄音報告（保留現在的本機 worker 執行緒）。注意：錄音做完刪檔、`purged`、`stats.json` 的速度估計都要照舊。
+- `server.py`：
+  - 新路由 `/v1/worker/*`（驗 `X-Worker-Token`；token 存 `config.json` 的 `worker_tokens`（雜湊），用 `python server.py --add-worker <名字>` 產生、只印一次）。
+  - `/v1/asr`：先丟即時佇列；有在線工作機就等它的結果（最多 X 秒），沒有就本機做（現在的 `QUICK_LOCK` 路徑）。
+  - `/v1/chat/completions`：同上（第一階段先不串流，第二階段再做分段）。
+  - `/v1/health` 加 `workers: [{name, online, busy, caps}]`（管理者才看得到細節；macOS 管理 App 可以顯示）。
+- 測試：新 `workers_test.py`（假時鐘：領工作、租約到期放回、重試上限、優先順序、背壓、token 錯誤 401、工作機只拿得到自己租的 input）；`admin_http_test.py` 加端點測試。
+
+### 工作機（Windows，新）
+- 新 `local-ai/worker.py`：hello → 迴圈 next → 下載 input → 本機跑 → result。斷線自動重連、退避。
+- 新 `local-ai/backends_cuda.py`（或在 server.py 的模型層加 CUDA 分支）：
+  - 台語辨識 Breeze-ASR-26：**faster-whisper**（CTranslate2，CUDA）。Hugging Face 已有 `WizardForest/faster-whisper-Breeze-ASR-26-int8`（Apache 2.0 的原模型轉檔；用前確認模型卡）。或自己用 `ct2-transformers-converter` 轉 `MediaTek-Research/Breeze-ASR-26`。
+  - 國語 FunASR：原本就跨平台（torch CUDA 版）。
+  - 寫報告／翻譯：**llama.cpp**（`llama_cpp_python` CUDA 版），GGUF 模型：Qwen3-8B Q4_K_M（跟 Mac 同一個模型，報告才一致）、SARC-Taigi-LLM-12b Q4_K_M（Gemma 條款）。
+  - 共用的處理流程（`process()`：辨識 → 分說話者 → 寫報告）要能在工作機跑：建議把 server.py 裡「模型無關」的流程抽到 `pipeline.py`，總機和工作機共用；模型呼叫走介面（mlx 或 cuda）。**這是最大的工**，先做 quick_asr，再做 chat，最後才是錄音報告。
+- 新 `local-ai/setup_windows.ps1`：
+  - Python **3.12**（這台預設是 3.15，torch 還不支援）：用 `py -3.12` 或 `uv python install 3.12`，venv 放 `%USERPROFILE%\dylan-worker\venv`。
+  - 裝 CUDA 版 torch、faster-whisper、llama-cpp-python（CUDA wheel）、funasr。
+  - 設定檔 `%USERPROFILE%\dylan-worker\worker.json`：`{"host": "http://<Mac 區網位址>:8765", "token": "<工作機存取碼>", "name": "windows-3080"}`（**不進 repo**）。
+  - 開機（登入）自動啟動：工作排程器（`Register-ScheduledTask`，使用者登入時、失敗重啟）。
+  - 電源：提醒使用者插電、「接上電源時不睡眠」（系統設定是使用者的，不要替他改）。
+- 工作機**不需要開防火牆**（只往外連總機）。
+
+## 4. 分階段（每階段可以單獨上線、單獨回退）
+
+| 階段 | 內容 | 驗收 |
+|---|---|---|
+| **1. 協定＋台語一句** | `workers.py`、`/v1/worker/*`、`worker.py`（只做 quick_asr，Breeze faster-whisper CUDA）、`setup_windows.ps1` | `workers_test.py` 全過；fake_host（Windows 跑總機）＋ worker 同機測；正式：Mac 總機＋Windows 工作機，`/v1/asr` 由 Windows 回（log 有 `worker windows-3080`），關掉 Windows 後自動退回 Mac；`load_test.py` 台語一句的每分鐘句數比只有 Mac 時高 |
+| **2. AI 翻譯** | chat 給工作機（先整段回，之後再分段串流） | Codex 的翻譯負載測試：同時人數上限比 7 人高；失敗率 < 1% |
+| **3. 錄音報告** | `pipeline.py` 抽出共用流程；jobs 可被工作機領 | 同一段錄音在 Mac、Windows 做出的報告格式一樣（model 標籤寫哪台）；長錄音中途關 Windows → 放回佇列由 Mac 做完 |
+| **4. 管理與上線** | `/v1/health` 的 workers 狀態；macOS 管理 App 顯示工作機；FEATURES「隱私」章節補「錄音可能交給你家的另一台電腦處理」；RELEASE.md 補工作機安裝 | 使用者看得到哪台在做什麼 |
+| 之後 | 總機搬雲端、工作機外網要 HTTPS、中繼改非同步（上千人同時在線時） | — |
+
+## 5. 風險與注意
+- **報告要一致**：Mac 用 MLX 的 Qwen3-8B-4bit、Windows 用 GGUF 的 Qwen3-8B Q4，結果會有些差異。報告的 `model` 標籤寫清楚哪台、哪個格式。
+- **台語辨識結果要一致**：faster-whisper 版 Breeze 跟 MLX 8bit 版要用同一組音檔比對（可以順便做「台語辨識準確度測試句組」，見 NOW.md）。
+- **筆電睡眠**：租約機制處理；不要為了它改使用者的系統設定。
+- **記憶體**：Windows 64 GB 夠同時放 Breeze＋FunASR＋Qwen3-8B＋SARC 12B；顯示記憶體 16 GB：Breeze int8（約 2 GB）＋ Qwen3-8B Q4（約 5 GB）＋ SARC 12B Q4（約 8 GB）會滿，SARC 要用時再載入。
+- **授權**：Breeze-ASR-26 Apache 2.0；Qwen3 Apache 2.0；SARC 12B Gemma 條款；**不要**用 CC BY-NC 的模型當預設（Taigi-Llama-2-Translator 只能當選配）。
+- **安全**：工作機 token 只給工作機；錯 token 一律 401，失敗太多次鎖 IP（照 pairing.py 的做法）。
+
+## 6. 開工前要做的
+1. `git pull --rebase=merges`（Codex Windows：你的 pull 之前被 `.git/FETCH_HEAD` 權限擋住，先請使用者解）。
+2. 讀 `local-ai/server.py`（`ASR_OPTIONS`、`LLM_OPTIONS`、`load_llm`、`transcribe`、`_asr_quick`、`run_job`、`process`、`_chat`）、`jobs.py`、`talk_test.py` 的測試寫法。
+3. 讀 HANDOFF「負載測試」「台語（經大D的主機）」「來電推播」、`交接/RELEASE.md`（主機部署步驟）。
+4. 部署 Mac 主機照 AGENTS.md「部署大D的主機」（Mac 的 Claude 或 Codex Mac 做；部署前確認沒有工作在跑）。
+
+## 進度
+- [ ] 階段 1：協定＋台語一句
+- [ ] 階段 2：AI 翻譯
+- [ ] 階段 3：錄音報告
+- [ ] 階段 4：管理與上線
