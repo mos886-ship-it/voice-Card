@@ -281,14 +281,18 @@ private struct HostView: View {
             }
 
             sectionHeader("主要", icon: "server.rack")
-            PrimaryModuleRow {
-                serviceModule(data?.health)
-                modelStatusModule(data)
-                stunStatusModule(data?.talk)
-                TestingVersionModule(isApple: true)
+            PrimaryModuleRow(leadingColumns: 3) {
+                VStack(spacing: 8) {
+                    PrimaryModuleRow {
+                        serviceModule(data?.health)
+                        modelStatusModule(data)
+                        stunStatusModule(data?.talk)
+                    }
+                    SystemResourcesView()
+                }
+                SoftwareVersionsView()
             }
 
-            SystemResourcesView()
             TalkStatsModule(stats: data?.talk, activity: data?.activity, admin: data?.health.admin,
                             canEndCall: canSubmitChange) { room in
                 pendingChange = AdminChange(
@@ -333,7 +337,6 @@ private struct HostView: View {
                 }
                 reportsModule(data)
             }
-            SoftwareVersionsView()
             Label("手機端翻譯尚未回報用量", systemImage: "character.bubble")
                 .font(DashboardTypography.note).foregroundStyle(.secondary)
         }
