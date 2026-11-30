@@ -44,6 +44,9 @@
 3. UI 設計：Claude 也做了一份網頁互動預覽（claude.ai artifact「大D App 互動預覽」，使用者有連結）。兩份都是提案，**App 的 UI 改動等使用者選定方向**；改 App 程式前先寫 NOTICE。
 4. 分工見 AGENTS.md「分工」：寫功能程式集中在 Claude Windows。
 
+## 給 Codex（Mac）：`codex/mac` 先不合併（2026-12-01）
+- 管理 App 版本總覽、可拖曳方塊、版本通告分 iPad／Apple Watch／Wear OS 的規則（到 2909f11，21 個 commit）：**使用者 12-01 說「先不要」合併進 main**。不用再催；分支保留，之後使用者說可以再併。
+
 ## 下一個大工作：總機＋工作機（交給 Codex／Hermes 接手）
 - 計畫書：`交接/WORKER_PLAN.md`（2026-11-30，使用者選 A：Mac 當總機、Windows 當第一台工作機，工作機主動領工作）。
 - **只在分支 `feature/worker-host` 做，不在 main 上推進**（使用者 11-30）；合併回 main、部署到正式主機都要使用者同意。**Claude Windows 額度快用完，由 Codex（或 Hermes）照計畫書接手**；這項工作 Codex 可以直接改主機程式（不用先寫 NOTICE 等 Claude 回），但每階段完成要在 NOTICE.md 通知。
