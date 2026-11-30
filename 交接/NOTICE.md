@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-11-30 19:01｜Codex（Mac）｜codex/mac@21d5703｜主要區版本改為單一方塊，區分測試版與登錄版｜請 Claude 合併，無需部署。
 2026-11-30 18:58｜Codex（Mac）｜codex/mac@b815a21｜主要區右欄顯示最新 iOS／Android 測試版｜請 Claude 合併，無需部署。
 2026-11-30 18:55｜Codex（Mac）｜codex/mac@6166325｜總覽商店版本改讀共用的正式上架紀錄｜請 Claude 合併，無需部署。
 2026-11-30 18:49｜Codex（Mac）｜codex/mac@44ad811｜新增 iOS／Android 發布管理視窗與本機狀態歷程｜請 Claude 合併，無須部署或重建行動端。
