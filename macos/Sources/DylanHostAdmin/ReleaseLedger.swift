@@ -99,6 +99,11 @@ final class ReleaseLedger {
         }
     }
 
+    func publishedRelease(in channel: ReleaseChannel) -> ReleaseRecord? {
+        records.filter { $0.channel == channel && $0.current?.status == .available }
+            .max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }
+    }
+
     func save(id: UUID?, channel: ReleaseChannel, version: String, build: String,
               update: ReleaseUpdate) throws -> UUID {
         guard !readError else { throw ReleaseLedgerError.unreadable }

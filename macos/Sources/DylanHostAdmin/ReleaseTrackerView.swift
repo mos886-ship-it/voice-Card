@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 struct ReleaseTrackerView: View {
     @AppStorage("dashboardAppearance") private var appearance: AppAppearance = .system
-    @State private var ledger = ReleaseLedger()
+    @Environment(ReleaseLedger.self) private var ledger
     @State private var selection: UUID?
     @State private var channel: ReleaseChannel?
     @State private var status: ReleaseStatus?
@@ -116,8 +116,7 @@ struct ReleaseTrackerView: View {
     }
 
     private func overview(_ channel: ReleaseChannel, icon: String) -> some View {
-        let published = ledger.records.filter { $0.channel == channel && $0.current?.status == .available }
-            .max { ($0.publishedAt ?? .distantPast) < ($1.publishedAt ?? .distantPast) }
+        let published = ledger.publishedRelease(in: channel)
         let progress = ledger.records.filter { $0.channel == channel && $0.current?.status.actionable == true }
             .max { ($0.current?.date ?? .distantPast) < ($1.current?.date ?? .distantPast) }
         return DashboardModule(title: channel.isApple ? "iOS · App Store" : "Android · Google Play",

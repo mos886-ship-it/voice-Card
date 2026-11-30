@@ -925,7 +925,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 
 ## macOS 管理 App 的軟體版本
 
-總覽次要欄顯示 iOS、iPadOS、Android、watchOS、Wear OS，以及本機 macOS 管理 App 的版本。行動端數字以各平台最近確認的發行或安裝紀錄為準；未有紀錄時顯示「未回報」。各平台確認新版本後更新 `macos/software-versions.json`，管理 App 重新打包後即顯示新紀錄。macOS 本機版本由打包腳本依共用版本前綴及 Git commit 數寫入 Info.plist。
+「軟體版本」與「版本發布管理」共用本機發行紀錄。iOS 與 Android 顯示最近登錄為已上架的 App Store 與 Google Play 正式版，沒有紀錄時顯示「尚未登錄」，讀取失敗會另外標示。macOS 版本由本機 App 的 Info.plist 讀取。商店版本由管理者在官方控制台確認後，於發布管理視窗登錄。
 
 ## 對話頁改成通訊軟體的架構（2026-11-29，Claude Android）
 - 使用者要求：對話的 UI、架構採 LINE-like（只學架構，不用 LINE 的商標、顏色）。

@@ -24,6 +24,13 @@ struct ReleaseLedgerTests {
         let reopened = ReleaseLedger(file: file)
         #expect(reopened.records.first?.updates.map(\.status) == [.inReview, .available])
         #expect(reopened.records.first?.current?.owner == "QA")
+        _ = try reopened.save(id: nil, channel: .testFlight, version: "1.3", build: "46",
+                              update: ReleaseUpdate(status: .available))
+        _ = try reopened.save(id: nil, channel: .appStore, version: "1.4", build: "47",
+                              update: ReleaseUpdate(status: .inReview))
+        #expect(reopened.publishedRelease(in: .appStore)?.version == "1.2")
+        #expect(reopened.publishedRelease(in: .testFlight)?.version == "1.3")
+        #expect(reopened.publishedRelease(in: .playProduction) == nil)
         let export = folder.appending(path: "export.json")
         try reopened.export(to: export)
         #expect(try Data(contentsOf: export) == Data(contentsOf: file))

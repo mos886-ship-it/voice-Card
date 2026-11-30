@@ -2,13 +2,15 @@ import SwiftUI
 
 @main
 struct DylanHostAdmin: App {
+    @State private var releases = ReleaseLedger()
+
     var body: some Scene {
         WindowGroup("大D的主機") {
-            HostView()
+            HostView().environment(releases)
         }
         .defaultSize(width: 1050, height: 840)
         Window("版本發布管理", id: "release-tracker") {
-            ReleaseTrackerView()
+            ReleaseTrackerView().environment(releases)
         }
         .defaultSize(width: 1020, height: 650)
     }
