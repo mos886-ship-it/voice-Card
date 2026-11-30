@@ -14,7 +14,7 @@
 - **目前使用的版本：`v1.1.327`**（655bb4c，2026-11-30）：iOS 1.1.327（iPad、13 Pro Max、Angelina）、Fold5 Android 1.1.325（程式跟 327 一樣，只差文件）、大D的主機 bak26（來電推播）。
 - **切回步驟**（只在新版出問題時；裝手機仍要使用者當下同意）：
   1. 程式：另開資料夾，不影響手上的工作——`git worktree add ../voiceAI-v1.1.327 v1.1.327`（Mac：`git worktree add ~/dylan-app-v1.1.327 v1.1.327`）。
-  2. Android（Windows）：在那個資料夾建 `gradlew :app:assembleDebug`（`firebase.properties` 從 `D:\AI_RUNoiceAI-claude` 複製過去；同一台 Windows 建，簽章才一樣、不用解除安裝），照第 2 節裝。
+  2. Android（Windows）：在那個資料夾建 `gradlew :app:assembleDebug`（`firebase.properties` 從 `D:\AI_RUN\voiceAI-claude` 複製過去；同一台 Windows 建，簽章才一樣、不用解除安裝），照第 2 節裝。
      注意：舊版號碼較小，`adb install -r` 會說版本降級 → 加 `-d`（`adb install -r -d …`，保留資料）。
   3. iOS（Mac）：在那個資料夾照第 3 節建、裝（舊版號碼較小也能裝，資料保留）。
   4. 主機：照 AGENTS.md 部署步驟，但用那個資料夾的 `local-ai/setup.sh`；或直接還原備份 `cp ~/dylan-local/server.py.bakN ~/dylan-local/server.py`（talk.py 等同理）再重啟。`push/`、`config.json`、`talk_contacts.json` 不會被動到。
