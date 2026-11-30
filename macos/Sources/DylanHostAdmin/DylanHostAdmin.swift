@@ -42,6 +42,9 @@ private struct HostView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("dashboardAppearance") private var appearance: AppAppearance = .system
     @AppStorage("dashboardTileOrder") private var savedTileOrder = ""
+    @AppStorage("dashboardTilePositions") private var savedTilePositions = ""
+    @State private var tileFrames: [DashboardTile: CGRect] = [:]
+    @State private var tileDrag: DashboardDrag?
     @State private var editingLayout = false
     @State private var systemResources = SystemResources.read()
     @State private var manualConnection: HostConnection?
@@ -125,11 +128,16 @@ private struct HostView: View {
         .toolbar {
             ToolbarItemGroup {
                 if editingLayout {
-                    Button("還原排列", systemImage: "arrow.uturn.backward") { savedTileOrder = "" }
-                        .disabled(savedTileOrder.isEmpty)
+                    Button("還原排列", systemImage: "arrow.uturn.backward") {
+                        tileDrag = nil
+                        savedTileOrder = ""
+                        savedTilePositions = ""
+                    }
+                    .disabled(savedTileOrder.isEmpty && savedTilePositions.isEmpty)
                 }
                 Button(editingLayout ? "完成" : "排列方塊",
                        systemImage: editingLayout ? "checkmark" : "square.grid.2x2") {
+                    tileDrag = nil
                     editingLayout.toggle()
                 }
                 .help(editingLayout ? "完成排列" : "拖曳排列方塊")
@@ -288,38 +296,66 @@ private struct HostView: View {
                     .foregroundStyle(.red)
             }
 
-            ScrollView {
-                DashboardArrangement {
-                    ForEach(DashboardTile.arrangement(from: savedTileOrder)) { tile in
-                        dashboardTile(tile, data: data)
-                            .layoutValue(key: DashboardTileColumns.self, value: tile.columns)
+            GeometryReader { viewport in
+                ScrollView([.horizontal, .vertical]) {
+                    DashboardArrangement(viewportWidth: viewport.size.width, positions: tilePositions) {
+                        ForEach(DashboardTile.arrangement(from: savedTileOrder)) { tile in
+                            DashboardTileEditor(tile: tile, editing: editingLayout,
+                                                moving: tileDrag?.tile == tile, drag: { translation, finished in
+                                dragTile(tile, by: translation, finished: finished)
+                            }) {
+                                tileContent(tile, data: data)
+                            }
+                            .background {
+                                GeometryReader { geometry in
+                                    Color.clear.preference(key: DashboardTileFrames.self,
+                                                           value: [tile: geometry.frame(in: .named("dashboardCanvas"))])
+                                }
+                            }
+                            .layoutValue(key: DashboardTileIdentity.self, value: tile)
+                            .zIndex(tileDrag?.tile == tile ? 1 : 0)
+                        }
                     }
+                    .coordinateSpace(name: "dashboardCanvas")
+                    .onPreferenceChange(DashboardTileFrames.self) { tileFrames = $0 }
+                    .padding(.bottom, 2)
                 }
-                .padding(.bottom, 2)
             }
         }
     }
 
-    @ViewBuilder
-    private func dashboardTile(_ tile: DashboardTile, data: HostSnapshot?) -> some View {
-        DashboardTileEditor(tile: tile, editing: editingLayout, move: { swap($0, with: tile) }, nudge: { offset in
-            let order = DashboardTile.arrangement(from: savedTileOrder)
-            guard let index = order.firstIndex(of: tile), order.indices.contains(index + offset) else { return }
-            _ = swap(tile, with: order[index + offset])
-        }) {
-            tileContent(tile, data: data)
-        }
+    private struct DashboardDrag {
+        let tile: DashboardTile
+        let frames: [DashboardTile: CGRect]
+        var origin: CGPoint
     }
 
-    private func swap(_ source: DashboardTile, with target: DashboardTile) -> Bool {
-        guard source != target else { return false }
-        var order = DashboardTile.arrangement(from: savedTileOrder)
-        guard let from = order.firstIndex(of: source), let to = order.firstIndex(of: target) else { return false }
-        order.swapAt(from, to)
-        withAnimation(.easeInOut(duration: 0.2)) {
-            savedTileOrder = order.map(\.rawValue).joined(separator: ",")
+    private var storedTilePositions: [String: CGPoint] {
+        (try? JSONDecoder().decode([String: CGPoint].self, from: Data(savedTilePositions.utf8))) ?? [:]
+    }
+
+    private var tilePositions: [String: CGPoint] {
+        guard let tileDrag else { return storedTilePositions }
+        return storedTilePositions.merging([tileDrag.tile.rawValue: tileDrag.origin]) { _, new in new }
+    }
+
+    private func dragTile(_ tile: DashboardTile, by translation: CGSize, finished: Bool) {
+        guard editingLayout, tileDrag == nil || tileDrag?.tile == tile,
+              let original = (tileDrag?.frames ?? tileFrames)[tile] else { return }
+        var drag = tileDrag ?? DashboardDrag(tile: tile, frames: tileFrames, origin: original.origin)
+        let proposed = original.offsetBy(dx: translation.width, dy: translation.height)
+        let neighbors = DashboardTile.allCases.filter { $0 != tile }.compactMap { drag.frames[$0] }
+        drag.origin = DashboardSnap.origin(for: proposed, near: neighbors)
+        if finished {
+            var positions = storedTilePositions
+            positions[tile.rawValue] = drag.origin
+            if let data = try? JSONEncoder().encode(positions) {
+                savedTilePositions = String(decoding: data, as: UTF8.self)
+            }
+            tileDrag = nil
+        } else {
+            tileDrag = drag
         }
-        return true
     }
 
     @ViewBuilder

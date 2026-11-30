@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import DylanHostAdmin
 
@@ -10,8 +11,13 @@ struct DashboardTileTests {
         #expect(DashboardTile.arrangement(from: "") == DashboardTile.allCases)
     }
 
-    @Test func dropPayloadOnlyAcceptsDashboardTiles() {
-        #expect(DashboardTile(dragValue: DashboardTile.versions.dragValue) == .versions)
-        #expect(DashboardTile(dragValue: "versions") == nil)
+    @Test func snapsNearEdgesAndPreservesDistantPositions() {
+        let neighbor = CGRect(x: 100, y: 125, width: 90, height: 75)
+        let nearRight = CGRect(x: 201, y: 129, width: 95, height: 85)
+        #expect(DashboardSnap.origin(for: nearRight, near: [neighbor]) == CGPoint(x: 198, y: 125))
+        let nearTop = CGRect(x: 105, y: 30, width: 75, height: 85)
+        #expect(DashboardSnap.origin(for: nearTop, near: [neighbor]) == CGPoint(x: 100, y: 32))
+        let distant = CGRect(x: 600, y: 129, width: 95, height: 85)
+        #expect(DashboardSnap.origin(for: distant, near: [neighbor]) == distant.origin)
     }
 }

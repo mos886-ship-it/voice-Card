@@ -30,15 +30,6 @@ enum DashboardTile: String, CaseIterable, Identifiable {
         }
     }
 
-    private static let dragPrefix = "tw.dylan.hostadmin.dashboard/"
-
-    var dragValue: String { Self.dragPrefix + rawValue }
-
-    init?(dragValue: String) {
-        guard dragValue.hasPrefix(Self.dragPrefix) else { return nil }
-        self.init(rawValue: String(dragValue.dropFirst(Self.dragPrefix.count)))
-    }
-
     static func arrangement(from saved: String) -> [Self] {
         var seen = Set<Self>()
         let existing = saved.split(separator: ",").compactMap { Self(rawValue: String($0)) }
@@ -46,32 +37,70 @@ enum DashboardTile: String, CaseIterable, Identifiable {
     }
 }
 
-struct DashboardTileColumns: LayoutValueKey {
-    static let defaultValue = 1
+struct DashboardTileIdentity: LayoutValueKey {
+    static let defaultValue: DashboardTile? = nil
+}
+
+struct DashboardTileFrames: PreferenceKey {
+    static let defaultValue: [DashboardTile: CGRect] = [:]
+
+    static func reduce(value: inout [DashboardTile: CGRect], nextValue: () -> [DashboardTile: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+enum DashboardSnap {
+    static let spacing: CGFloat = 8
+    private static let threshold: CGFloat = 10
+
+    static func origin(for frame: CGRect, near neighbors: [CGRect]) -> CGPoint {
+        func closest(_ candidates: [CGFloat]) -> CGFloat {
+            candidates.filter { abs($0) <= threshold }.min { abs($0) < abs($1) } ?? 0
+        }
+
+        var horizontal: [CGFloat] = []
+        var vertical: [CGFloat] = []
+        let nearby = threshold + spacing
+        for other in neighbors {
+            if frame.minY <= other.maxY + nearby && frame.maxY >= other.minY - nearby {
+                horizontal += [other.minX - frame.minX, other.maxX - frame.maxX,
+                               other.maxX + spacing - frame.minX, other.minX - spacing - frame.maxX]
+            }
+            if frame.minX <= other.maxX + nearby && frame.maxX >= other.minX - nearby {
+                vertical += [other.minY - frame.minY, other.maxY - frame.maxY,
+                             other.maxY + spacing - frame.minY, other.minY - spacing - frame.maxY]
+            }
+        }
+        return CGPoint(x: max(0, frame.minX + closest(horizontal)),
+                       y: max(0, frame.minY + closest(vertical)))
+    }
 }
 
 struct DashboardArrangement: Layout {
-    private let spacing: CGFloat = 8
+    let viewportWidth: CGFloat
+    let positions: [String: CGPoint]
+    private let spacing = DashboardSnap.spacing
     private let columns = 4
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? 906
-        let items = frames(width: width, subviews: subviews)
-        return CGSize(width: width, height: items.map(\.maxY).max() ?? 0)
+        let items = frames(subviews: subviews)
+        return CGSize(width: max(viewportWidth, items.map(\.maxX).max() ?? 0),
+                      height: items.map(\.maxY).max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (tile, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
+        for (tile, frame) in zip(subviews, frames(subviews: subviews)) {
             tile.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
         }
     }
 
-    private func frames(width: CGFloat, subviews: Subviews) -> [CGRect] {
-        let unit = max(0, (width - CGFloat(columns - 1) * spacing) / CGFloat(columns))
+    private func frames(subviews: Subviews) -> [CGRect] {
+        let unit = max(0, (viewportWidth - CGFloat(columns - 1) * spacing) / CGFloat(columns))
         var bottoms = Array(repeating: CGFloat.zero, count: columns)
         return subviews.map { tile in
-            let span = min(columns, max(1, tile[DashboardTileColumns.self]))
+            let identity = tile[DashboardTileIdentity.self]
+            let span = identity?.columns ?? 1
             let candidates = (0...(columns - span)).map { start in
                 (start: start, y: bottoms[start..<(start + span)].max() ?? 0)
             }
@@ -81,8 +110,9 @@ struct DashboardArrangement: Layout {
             for column in position.start..<(position.start + span) {
                 bottoms[column] = position.y + height + spacing
             }
-            return CGRect(x: CGFloat(position.start) * (unit + spacing), y: position.y,
-                          width: tileWidth, height: height)
+            let fallback = CGPoint(x: CGFloat(position.start) * (unit + spacing), y: position.y)
+            let origin = identity.flatMap { positions[$0.rawValue] } ?? fallback
+            return CGRect(origin: origin, size: CGSize(width: tileWidth, height: height))
         }
     }
 }
@@ -90,50 +120,36 @@ struct DashboardArrangement: Layout {
 struct DashboardTileEditor<Content: View>: View {
     let tile: DashboardTile
     let editing: Bool
-    let move: (DashboardTile) -> Bool
-    let nudge: (Int) -> Void
+    let moving: Bool
+    let drag: (CGSize, Bool) -> Void
     @ViewBuilder let content: Content
-    @State private var targeted = false
 
     var body: some View {
         content
             .disabled(editing)
-            .overlay(alignment: .topTrailing) {
-                if editing {
-                    dragHandle
-                }
-            }
             .overlay {
                 if editing {
                     RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(targeted ? Color.accentColor : .secondary.opacity(0.35),
-                                      style: StrokeStyle(lineWidth: targeted ? 3 : 1, dash: [5, 3]))
+                        .strokeBorder(moving ? Color.accentColor : .secondary.opacity(0.35),
+                                      style: StrokeStyle(lineWidth: moving ? 2 : 1, dash: [5, 3]))
                         .allowsHitTesting(false)
                 }
             }
-            .dropDestination(for: String.self) { values, _ in
-                guard editing, let value = values.first,
-                      let source = DashboardTile(dragValue: value) else { return false }
-                return move(source)
-            } isTargeted: {
-                targeted = editing && $0
+            .overlay(alignment: .topTrailing) {
+                if editing {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.callout.weight(.semibold))
+                        .padding(7)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
+                        .padding(5)
+                        .gesture(
+                            DragGesture(coordinateSpace: .named("dashboardCanvas"))
+                                .onChanged { drag($0.translation, false) }
+                                .onEnded { drag($0.translation, true) }
+                        )
+                        .help("拖曳\(tile.title)")
+                        .accessibilityLabel("移動\(tile.title)")
+                }
             }
-    }
-
-    private var dragHandle: some View {
-        Image(systemName: "line.3.horizontal")
-            .font(.callout.weight(.semibold))
-            .padding(7)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 6))
-            .padding(5)
-            .draggable(tile.dragValue)
-            .help("拖曳\(tile.title)")
-            .accessibilityLabel("移動\(tile.title)")
-            .contextMenu {
-                Button("往前移") { nudge(-1) }
-                Button("往後移") { nudge(1) }
-            }
-            .accessibilityAction(named: "往前移") { nudge(-1) }
-            .accessibilityAction(named: "往後移") { nudge(1) }
     }
 }
