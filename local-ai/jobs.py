@@ -91,6 +91,10 @@ class Jobs:
             if j.get("state") == "running":   # 主機重開時正在做的：重新排隊
                 j["state"] = "queued"
                 j.pop("started", None)
+                j.pop("lease", None)
+                self._save(j)
+            elif j["state"] in DONE_STATES and not j.get("purged"):
+                self._purge_input(j)
             self.jobs[j["id"]] = j
         n = sum(1 for j in self.jobs.values() if j["state"] == "queued")
         if n:
@@ -209,8 +213,11 @@ class Jobs:
             if not j or not (admin or j["dev"] == dev):
                 return False
             if j["state"] == "running":
-                j["cancel"] = True
-                self._save(j)
+                cancelled = {**j, "cancel": True}
+                self._save(cancelled)
+                j.update(cancelled)
+                if j.get("lease"):
+                    self._remove(j)
             else:
                 self._remove(j)
             self.cond.notify_all()
@@ -233,6 +240,107 @@ class Jobs:
 
     # ---------------- 處理 ----------------
 
+    def _purge_input(self, j):
+        directory = self._dir(j["id"])
+        for name in os.listdir(directory):
+            if name != "job.json":
+                try:
+                    os.remove(os.path.join(directory, name))
+                except OSError:
+                    pass
+        if os.listdir(directory) == ["job.json"]:
+            purged = {**j, "purged": True}
+            self._save(purged)
+            j.update(purged)
+
+    def claim_remote(self, worker, lease_seconds):
+        """Claim the next report; callers choose eligible workers and lease duration."""
+        if lease_seconds <= 0:
+            raise ValueError("lease_seconds must be positive")
+        with self.cond:
+            order = self._order()
+            if not order:
+                return None
+            job = order[0]
+            lease = {"worker": worker, "token": secrets.token_urlsafe(24),
+                     "deadline": time.monotonic() + lease_seconds}
+            self._start_job(job, lease=lease)
+            return job["id"], lease["token"]
+
+    def _start_job(self, job, **fields):
+        running = {**job, **fields, "state": "running", "started": time.time()}
+        self._save(running)
+        job.update(running)
+        self.counter += 1
+        self.served[job["dev"]] = self.counter
+
+    def _active_lease(self, jid, worker, token):
+        job = self.jobs.get(jid)
+        lease = (job or {}).get("lease")
+        if (lease and job["state"] == "running" and not job.get("cancel")
+                and lease["worker"] == worker and lease["token"] == token
+                and lease["deadline"] > time.monotonic()):
+            return job
+        return None
+
+    def remote_input(self, jid, worker, token):
+        """Open a leased input under the queue lock; the caller closes the file."""
+        with self.cond:
+            if self._active_lease(jid, worker, token) is not None:
+                return open(self.input_path(jid), "rb")
+        return None
+
+    def finish_remote(self, jid, worker, token, *, text, model):
+        with self.cond:
+            job = self._active_lease(jid, worker, token)
+            if job is None:
+                return False
+            self._finish(job, {"state": "done", "text": text, "model": model}, measure_local=False)
+            return True
+
+    def release_remote(self, jid, worker, token):
+        """Return a failed or expired attempt to the queue without changing the ID."""
+        with self.cond:
+            job = self.jobs.get(jid)
+            lease = (job or {}).get("lease")
+            if not lease or lease["worker"] != worker or lease["token"] != token:
+                return False
+            queued = {**job, "state": "queued"}
+            queued.pop("lease")
+            queued.pop("started")
+            self._save(queued)
+            job.clear()
+            job.update(queued)
+            self.cond.notify_all()
+            return True
+
+    def _finish(self, job, update, *, measure_local):
+        if job.get("cancel"):
+            self._remove(job)
+            self.cond.notify_all()
+            return
+        finished = {**job, **update, "finished": time.time(), "purged": False}
+        finished.pop("lease", None)
+        # Publish the result before removing the only copy of its input.
+        self._save(finished)
+        job.clear()
+        job.update(finished)
+        try:
+            self._purge_input(job)
+        finally:
+            self.cond.notify_all()
+        elapsed = job["finished"] - job["started"]
+        duration = float(job.get("duration") or 0)
+        if measure_local and job["state"] == "done" and not job.get("text_input") and duration >= 30:
+            ratio = max(0.05, min(5.0, (elapsed - self.stats["overhead"]) / duration))
+            self.stats["ratio"] = round(0.7 * self.stats["ratio"] + 0.3 * ratio, 4)
+            try:
+                with open(os.path.join(self.root, "stats.json"), "w", encoding="utf-8") as f:
+                    json.dump(self.stats, f)
+            except OSError:
+                pass
+        self.log(f"job {job['id']} {job['state']} in {elapsed:.1f}s")
+
     def _cleanup(self):
         now = time.time()
         for j in list(self.jobs.values()):
@@ -249,43 +357,14 @@ class Jobs:
                     self.cond.wait(60)
                 return False
             j = order[0]
-            self.counter += 1
-            self.served[j["dev"]] = self.counter
-            j["state"], j["started"] = "running", time.time()
-            self._save(j)
+            self._start_job(j)
         try:
             res = self.run(j, self.input_path(j["id"]))
             upd = {"state": "done", "text": res["text"], "model": res["model"]}
         except Exception as e:  # noqa: BLE001
             upd = {"state": "error", "error": str(e) or e.__class__.__name__}
         with self.cond:
-            j.update(upd)
-            j["finished"] = time.time()
-            # 錄音做完就刪（含轉檔的 input.wav 等暫存），只留 job.json 的結果
-            for name in os.listdir(self._dir(j["id"])):
-                if name != "job.json":
-                    try:
-                        os.remove(os.path.join(self._dir(j["id"]), name))
-                    except OSError:
-                        pass
-            # 告訴 App 錄音真的刪掉了（App 的處理步驟顯示「主機刪除錄音」）
-            j["purged"] = os.listdir(self._dir(j["id"])) == ["job.json"]
-            elapsed = j["finished"] - j["started"]
-            dur = float(j.get("duration") or 0)
-            if j["state"] == "done" and not j.get("text_input") and dur >= 30:
-                r = max(0.05, min(5.0, (elapsed - self.stats["overhead"]) / dur))
-                self.stats["ratio"] = round(0.7 * self.stats["ratio"] + 0.3 * r, 4)
-                try:
-                    with open(os.path.join(self.root, "stats.json"), "w", encoding="utf-8") as f:
-                        json.dump(self.stats, f)
-                except OSError:
-                    pass
-            self.log(f"job {j['id']} {j['state']} in {elapsed:.1f}s")
-            if j.get("cancel"):
-                self._remove(j)
-            else:
-                self._save(j)
-            self.cond.notify_all()
+            self._finish(j, upd, measure_local=True)
         return True
 
     def _worker(self):
