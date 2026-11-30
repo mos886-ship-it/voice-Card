@@ -154,3 +154,11 @@ python local-ai/worker_asr_check.py cases.json local mac-fallback.json --isolate
 ```
 
 依序在 Windows 未啟動、已啟動、直接停止後執行，每次使用同一組樣本。報告的路徑以管理者限定的回應標頭為準，並顯示耗時及去除標點和空白後的字元錯誤率。吞吐量請另用 LOAD_TEST.md 的 asr 模式比較同一 WAV、同樣並行數，並在測試總機日誌確認有 Windows 承接。完成隔離測試後在該終端停止隔離程序。
+
+Windows 也可用工作機的 Python 虛擬環境一次跑完。先確認隔離總機只有這台測試工作機可領件，並將本機工作機設定的 `host` 與 `DYLAN_TEST_URL` 指向同一個隔離總機。
+
+```bash
+python local-ai/worker_asr_check.py cases.json cycle acceptance.json --isolated --worker-config <本機工作機設定路徑>
+```
+
+這個模式先跑總機單機句組，啟動並等候這次的工作機，完成工作機句組後停止該子程序，立即重送第一筆，並把三段寫進同一份報告。若有一步失敗，報告會記錄停在哪一步，已啟動的工作機仍會結束。自訂 CUDA DLL 目錄可重複提供 `--cuda-bin`。

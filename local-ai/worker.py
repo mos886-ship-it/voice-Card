@@ -18,6 +18,7 @@ import wave
 
 DEFAULT_MODEL = "WizardForest/faster-whisper-Breeze-ASR-26-int8"
 MAX_AUDIO = 30 * 16000 * 2 + 4096
+READY_LINE = "Dylan ASR worker ready"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -81,9 +82,13 @@ class WorkerClient:
     def run(self, recognize):
         delay = 1
         caps = {"caps": {"quick": True, "asr": ["breeze"]}}
+        announced = False
         while True:
             try:
                 self.request("hello", caps)
+                if not announced:
+                    print(READY_LINE, flush=True)
+                    announced = True
                 while True:
                     task = self.request("next", caps)
                     if task is not None and not self.run_task(task, recognize):

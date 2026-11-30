@@ -1111,3 +1111,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 ### Mac 隔離回退計時（2026-11-30）
 
 用 `admin_http_test.AdminHTTPTest` 建立回送假總機。在子程序用 `WorkerClient` 依序呼叫 `hello`、長輪詢 `next`。管理者送一秒 16 kHz、單聲道、16-bit PCM WAV，在子程序持租約取到 input 後立即 SIGKILL（exit -9）。同一筆 ASR 回 200，`X-Dylan-ASR-Route: local` 且返回假逐字稿。送出至回應共 14.010 秒，停工至回應 14.005 秒，對應 8 秒租約與 6 秒重派等待。這筆驗證真實 HTTP 與回退計時，辨識使用假模型。
+
+### Windows 自動驗收（2026-11-30）
+
+`worker_asr_check.py cycle` 使用同一份句組取本機基準、啟動工作機子程序、驗證派工、停止子程序並立即重送首句。Windows 回送假總機＋RTX 3080 對公開閩南語樣本的三段結果為 local 16 ms、worker 578 ms（逐字稿符合參考）、local 6.016 秒。Windows 在首筆工作完成後停止工作機，Mac 計時則在持租約處理期間強制停止，兩者對應不同回退情境。79 項回歸通過。

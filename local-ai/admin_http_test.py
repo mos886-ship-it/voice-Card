@@ -16,7 +16,7 @@ import wave
 
 from worker import WorkerClient
 from workers import token_digest
-from worker_asr_check import read_cases, run
+from worker_asr_check import cycle, read_cases, run
 from load_test import Client
 
 HERE = Path(__file__).resolve().parent
@@ -222,6 +222,32 @@ class AdminHTTPTest(unittest.TestCase):
                 task = worker.request("next", caps)
                 worker.request(f"result/{task['id']}", {"error": "test-failure"}, lease=task["lease"])
                 self.assertEqual(result.result(timeout=2)["route_passed"], 1)
+
+    def test_isolated_cycle_starts_and_stops_worker_process(self):
+        class CycleHost(AdminHTTPTest):
+            pass
+
+        self.addCleanup(CycleHost.doClassCleanups)
+        CycleHost.setUpClass()
+        host = f"http://127.0.0.1:{CycleHost.port}"
+        script = """
+import json
+import sys
+from worker import WorkerClient
+with open(sys.argv[1], encoding="utf-8") as stream:
+    config = json.load(stream)
+WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收")
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "worker.json"
+            config.write_text(json.dumps({"host": host, "token": CycleHost.worker_tokens[0]}), encoding="utf-8")
+            cases = [("sample", "工作機驗收", b"RIFF" + bytes(32040))]
+            report = cycle(Client(host, CycleHost.token, 30), cases,
+                           [sys.executable, "-B", "-c", script, str(config)], ready_timeout=5)
+        self.assertIsNone(report["error"])
+        self.assertEqual(report["baseline"]["route_passed"], 1)
+        self.assertEqual(report["worker"]["cer"], 0)
+        self.assertEqual(report["fallback"]["route_passed"], 1)
 
     def test_stats_are_admin_only_and_contain_only_aggregates(self):
         _, health = self.request("health", self.token)
