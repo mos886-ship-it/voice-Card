@@ -22,9 +22,20 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
     static let env = "prod"
     #endif
 
+    /// 推播診斷記錄（Documents/push_log.txt，最多 200 行）：真機上看不到 Xcode 主控台，Mac 用 devicectl 拿回來看。不記 token、通話內容。
+    nonisolated static func log(_ m: String) {
+        NSLog("[TalkPush] \(m)")
+        let f = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("push_log.txt")
+        let line = ISO8601DateFormatter().string(from: Date()) + " " + m + "\n"
+        var lines = ((try? String(contentsOf: f, encoding: .utf8)) ?? "").split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        lines.append(line.trimmingCharacters(in: .newlines))
+        try? (lines.suffix(200).joined(separator: "\n") + "\n").write(to: f, atomically: true, encoding: .utf8)
+    }
+
     /// App 一啟動就叫（AppDelegate）：被推播叫醒的冷啟動也要先接上。
     func start() {
         guard registry == nil else { return }
+        Self.log("start (state=\(UIApplication.shared.applicationState.rawValue))")
         let r = PKPushRegistry(queue: .main)
         r.delegate = self
         r.desiredPushTypes = [.voIP]
@@ -43,7 +54,7 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
                 guard let id = TalkStore.identity(b) else { continue }
                 let code = (try? await RemoteTalk.shared.http("POST", b + "/v1/talk/push",
                     body: ["platform": "apns", "token": token, "env": Self.env], contactToken: id.token, timeout: 10))?.0 ?? 0
-                NSLog("[TalkPush] register on host: \(code)")
+                Self.log("register on host: \(code)")
                 if code != 200 { ok = false }   // 舊主機沒有這個功能（404）：下次再試
             }
             if ok { sentSig = sig }
@@ -55,13 +66,14 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
     nonisolated func pushRegistry(_ registry: PKPushRegistry, didUpdate pushCredentials: PKPushCredentials, for type: PKPushType) {
         let hex = pushCredentials.token.map { String(format: "%02x", $0) }.joined()
         MainActor.assumeIsolated {
+            Self.log("token \(hex == self.token ? "same" : "new") (\(hex.prefix(6))…)")
             self.token = hex
             self.upload(force: true)
         }
     }
 
     nonisolated func pushRegistry(_ registry: PKPushRegistry, didInvalidatePushTokenFor type: PKPushType) {
-        MainActor.assumeIsolated { self.token = nil; self.sentSig = "" }
+        MainActor.assumeIsolated { Self.log("token invalidated"); self.token = nil; self.sentSig = "" }
     }
 
     nonisolated func pushRegistry(_ registry: PKPushRegistry, didReceiveIncomingPushWith payload: PKPushPayload,
@@ -69,6 +81,7 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
         let d = payload.dictionaryPayload
         MainActor.assumeIsolated {
             let call = Self.call(from: d)
+            Self.log("push received t=\(d["t"] ?? "-") room=\(d["room"] ?? "-") matched=\(call != nil) state=\(UIApplication.shared.applicationState.rawValue) bases=\(TalkStore.bases.count)")
             // 一定要在這裡（同步）報一通給 CallKit
             TalkCallKit.shared.reportPushed(call, room: d["room"] as? String ?? UUID().uuidString,
                                             name: d["name"] as? String ?? "大D".tr, completion: completion)

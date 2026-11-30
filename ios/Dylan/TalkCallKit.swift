@@ -101,6 +101,7 @@ final class TalkCallKit: NSObject, CXProviderDelegate {
         u.supportsHolding = true; u.supportsGrouping = false; u.supportsUngrouping = false; u.supportsDTMF = false
         provider.reportNewIncomingCall(with: id, update: u) { [weak self] err in
             Task { @MainActor in
+                TalkPushKit.log("CallKit report: \(err.map { "\(($0 as NSError).domain) \(($0 as NSError).code)" } ?? "ok") busy=\(busy)")
                 if let err {
                     NSLog("[CallKit] pushed incoming: \(err)")
                     if existing == nil { self?.ringing[id] = nil; if self?.uuids[room] == id { self?.uuids[room] = nil } }
