@@ -68,7 +68,7 @@
 ## 常用指令
 - 共用程式 talkcore：測試 `./gradlew :talkcore:jvmTest`（Windows、Mac 都能跑）；iOS 用的框架只能在 Mac 建：`./gradlew :talkcore:assembleTalkCoreXCFramework` → `talkcore/build/XCFrameworks/release/TalkCore.xcframework`（Debug 版在 `.../debug/`）。
 - iOS 模擬器建置：`cd ios && xcodebuild -project Dylan.xcodeproj -scheme Dylan -destination "id=<模擬器 UDID>" -derivedDataPath build/sim build`
-- iOS 實機建置（免費團隊，描述檔約 7 天到期）：`xcodebuild ... -destination "generic/platform=iOS" -configuration Debug -allowProvisioningUpdates -derivedDataPath <暫存資料夾> build`
+- iOS 實機建置（2026-11-30 起是付費 Apple Developer Program 團隊，描述檔一年；簽章、憑證、團隊設定由使用者在 Xcode 操作）：`xcodebuild ... -destination "generic/platform=iOS" -configuration Debug -allowProvisioningUpdates -derivedDataPath <暫存資料夾> build`
 - 安裝實機（要使用者同意）：`xcrun devicectl device install app --device <UDID> <Dylan.app>`；確認版本：`xcrun devicectl device info apps --device <UDID> --bundle-id tw.dylan.wristai`
 - 主機測試：`cd local-ai && ~/dylan-local/venv/bin/python talk_test.py`（也有 stun_test.py、fetchurl_test.py）
 - 假主機（測 App 不碰真主機）：`python3 local-ai/fake_host.py --port 48766 --dir <暫存資料夾>`；模擬器的 App 要指向它時，測完一定改回原本的主機位址。
@@ -89,4 +89,4 @@
 - 選單裡直接開相簿會被吃掉 → 用 `PhotosPicker` 當按鈕。
 - 模擬器：沒有 Apple 翻譯、沒有麥克風聲音、鍵盤是注音（打英文會變注音）；畫面剛出現時第一次點擊常常沒反應。
 - Xcode 下載 WebRTC（SPM binary）會卡住：把 zip 放到 `~/Library/Caches/org.swift.swiftpm/artifacts/`（檔名＝網址換底線）再建置。
-- App 不在前景時收不到遠距對話來電：iOS 要 Apple 通話推播（需要付費開發者計畫，使用者還沒加入）。
+- App 不在前景時收不到遠距對話來電：iOS 要 PushKit（VoIP 推播）＋ CallKit、Android 要 FCM 推播。使用者 2026-11-30 已加入付費 Apple Developer Program，iOS 可以做了（還沒做）。

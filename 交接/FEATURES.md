@@ -199,6 +199,6 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 ## 還沒做／規劃中
 
 - iOS 的「即時對話模式」切換。
-- App 完全關掉時收得到來電（Android 推播；iOS PushKit 要付費開發者計畫）。
+- App 完全關掉時收得到來電（Android 推播；iOS PushKit：使用者已加入付費開發者計畫，可以做了）。
 - Android 的通話架構改用 Jetpack Core-Telecom（新 Android 版本建議）。
 - CarPlay（要 Apple 核准）。
