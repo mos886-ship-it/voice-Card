@@ -72,6 +72,8 @@ class WorkerClient:
         if task["type"] != "quick_asr" or task["params"]["lang"] != "nan":
             result = {"error": "unsupported_task"}
         else:
+            timing = {} if task.get("asr_timing") is True else None
+            started = time.monotonic()
             try:
                 data = self.request(f"input/{task_id}", lease=lease, audio=True)
             except HTTPError as exc:
@@ -80,7 +82,14 @@ class WorkerClient:
                     return True
                 raise
             try:
-                result = {"text": recognize(data), "model": "breeze-ct2-int8"}
+                if timing is not None:
+                    timing["fetch_ms"] = int((time.monotonic() - started) * 1000)
+                    text = recognize(data, timing=timing)
+                else:
+                    text = recognize(data)
+                result = {"text": text, "model": "breeze-ct2-int8"}
+                if timing is not None:
+                    result["timing"] = timing
             except Exception:
                 result = {"error": "recognition_failed"}
         try:
@@ -177,9 +186,13 @@ class WorkerClient:
             caps["caps"].update(chat=True, report=True)
         asr_gate = threading.BoundedSemaphore(asr_slots)
 
-        def recognize_with_limit(audio):
+        def recognize_with_limit(audio, *, timing=None):
+            started = time.monotonic()
             with asr_gate:
-                return recognize(audio)
+                if timing is None:
+                    return recognize(audio)
+                timing["gate_ms"] = int((time.monotonic() - started) * 1000)
+                return recognize(audio, timing=timing)
 
         def process(task):
             try:
@@ -274,7 +287,8 @@ def load_recognizer(model_name, *, asr_slots=1):
     converter = OpenCC("s2twp")
     converter_lock = threading.Lock()
 
-    def recognize(data, *, vad=True):
+    def recognize(data, *, vad=True, timing=None):
+        started = time.monotonic()
         with wave.open(io.BytesIO(data), "rb") as wav:
             if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
                 raise ValueError("音檔必須是 16 kHz 單聲道 16-bit PCM WAV")
@@ -287,12 +301,19 @@ def load_recognizer(model_name, *, asr_slots=1):
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
         # Bound decoding for short clips, including audio with no intelligible speech.
         token_budget = min(256, max(32, (frames * 12 + 15999) // 16000))
+        model_start = time.monotonic()
         segments, _ = model.transcribe(audio, language="zh", beam_size=1,
                                        condition_on_previous_text=False,
                                        temperature=0.0, max_new_tokens=token_budget, vad_filter=vad)
         raw = "".join(segment.text for segment in segments)
+        model_end = time.monotonic()
         with converter_lock:
-            return normalize_quick_text(raw, converter.convert)
+            text = normalize_quick_text(raw, converter.convert)
+        if timing is not None:
+            timing.update(preprocess_ms=int((model_start - started) * 1000),
+                          model_ms=int((model_end - model_start) * 1000),
+                          postprocess_ms=int((time.monotonic() - model_end) * 1000))
+        return text
 
     return recognize
 

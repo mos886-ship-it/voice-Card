@@ -1178,12 +1178,22 @@ class Handler(BaseHTTPRequestHandler):
                 return self._quick_local(data, lang, t0)
             finally:
                 QUICK_LOCAL_SLOT.release()
-        state, text = WORKERS.recognize(data, lang) if allow_worker else ("fallback", None)
+        telemetry = ({} if COORDINATOR_ONLY and CFG.get("worker_asr_timing") is True
+                     and PAIR.is_admin(self._dev()) else None)
+        state, text = WORKERS.recognize(data, lang, telemetry=telemetry) if allow_worker else ("fallback", None)
         if state == "result":
-            return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)},
-                              asr_route="worker")
+            elapsed = int((time.monotonic() - t0) * 1000)
+            result = {"text": text, "ms": elapsed}
+            if telemetry is not None:
+                if "postprocess_ms" in telemetry:
+                    telemetry["residual_ms"] = max(0, elapsed - sum(telemetry.values()))
+                result["timing"] = telemetry
+            return self._json(200, result, asr_route="worker")
         if state == "busy":
-            return self._json(429 if COORDINATOR_ONLY else 503, {"error": "大D的主機忙，請稍後再說一次"})
+            result = {"error": "大D的主機忙，請稍後再說一次"}
+            if telemetry is not None:
+                result["timing"] = telemetry
+            return self._json(429 if COORDINATOR_ONLY else 503, result)
         if COORDINATOR_ONLY:
             return self._json(503, {"error": "辨識工作機離線或無法完成辨識"})
         with QUICK_LOCAL_SLOT:
@@ -1312,6 +1322,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not (isinstance(body.get("text"), str) ^ isinstance(body.get("error"), str)):
                     return self._json(400, {"error": "結果格式不對"})
                 result = {"error": body["error"]} if isinstance(body.get("error"), str) else {"text": body["text"]}
+                if CFG.get("worker_asr_timing") is True and "error" not in result:
+                    result["timing"] = body.get("timing")
                 if WORKERS.finish(worker, path[7:], lease, result):
                     log(f"quick_asr worker {worker}: {'fallback' if 'error' in result else 'done'}")
                     return self._json(200, {"ok": True})

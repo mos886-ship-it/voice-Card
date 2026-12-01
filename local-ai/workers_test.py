@@ -67,6 +67,29 @@ class WorkersTest(unittest.TestCase):
         self.workers.finish("first", lease["id"], lease["lease"], {"text": "done"})
         self.assertEqual(first.result(timeout=1), ("result", "done"))
 
+    def test_asr_timing_records_first_claim_and_queue_expiry(self):
+        self.workers.capacity = 2
+        timing, expired = {}, {}
+        first = self.pool.submit(self.workers.recognize, b"audio", "nan", telemetry=timing)
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == 1, timeout=1))
+        self.advance(1)
+        lease = self.workers.next("first", wait=0)
+        self.assertIs(lease["asr_timing"], True)
+        self.assertEqual(timing, {"queue_ms": 1000})
+
+        queued = self.pool.submit(self.workers.recognize, b"audio", "nan", telemetry=expired)
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == 2, timeout=1))
+        self.advance(6)
+        self.assertEqual(queued.result(timeout=1), ("busy", None))
+        self.assertEqual(expired, {"queue_ms": 6000, "reason": "queue_expired"})
+        stages = {"fetch_ms": 5, "gate_ms": 0, "preprocess_ms": 2, "model_ms": 120, "postprocess_ms": 1}
+        self.assertTrue(self.workers.finish("first", lease["id"], lease["lease"],
+                                           {"text": "done", "timing": {**stages, "ignored": 3}}))
+        self.assertEqual(first.result(timeout=1), ("result", "done"))
+        self.assertEqual(timing, {"queue_ms": 1000, **stages})
+
     def test_expired_lease_reassigned_and_rejected(self):
         pending = self.submit()
         first = self.workers.next("first", wait=0)

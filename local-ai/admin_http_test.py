@@ -61,6 +61,7 @@ class AdminHTTPTest(unittest.TestCase):
     coordinator_only = False
     worker_queue_capacity = 8
     worker_chat_admission_limit = None
+    worker_asr_timing = False
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -77,6 +78,7 @@ class AdminHTTPTest(unittest.TestCase):
                                       "coordinator_only": cls.coordinator_only,
                                       "worker_queue_capacity": cls.worker_queue_capacity,
                                       "worker_chat_admission_limit": cls.worker_chat_admission_limit,
+                                      "worker_asr_timing": cls.worker_asr_timing,
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))

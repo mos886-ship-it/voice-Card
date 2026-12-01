@@ -78,6 +78,8 @@ class Task:
     first_deadline: float = 0
     first_attempt_deadline: float = 0
     tried_workers: set = field(default_factory=set)
+    telemetry: Optional[dict] = None
+    accepted_at: float = 0
 
 
 class Workers:
@@ -210,19 +212,24 @@ class Workers:
             elif not task.owner and now >= task.queued_until:
                 task.outcome = ("busy" if has_live_lease and not task.attempts
                                 and task.kind == "quick_asr" else "fallback", None)
+                if task.telemetry is not None and not task.attempts:
+                    task.telemetry.update(reason="queue_expired", queue_ms=int((now - task.accepted_at) * 1000))
                 changed = True
         if changed:
             self.condition.notify_all()
 
-    def recognize(self, audio, lang):
+    def recognize(self, audio, lang, *, telemetry=None):
         with self.condition:
             now = self.clock()
             if not self._online(now):
                 return "fallback", None
             if len(self.tasks) >= self.capacity:
+                if telemetry is not None:
+                    telemetry["reason"] = "admission_full"
                 return "busy", None
             task_id = secrets.token_hex(16)
-            task = Task(audio, lang, now + self.queue_seconds, now + self.request_seconds)
+            task = Task(audio, lang, now + self.queue_seconds, now + self.request_seconds,
+                        telemetry=telemetry, accepted_at=now)
             self.tasks[task_id] = task
             self.condition.notify_all()
             try:
@@ -275,6 +282,10 @@ class Workers:
                                 offer["remaining_ms"] = int((task.deadline - now) * 1000)
                         else:
                             offer.update(params={"lang": task.lang}, input_url=f"/v1/worker/input/{task_id}")
+                            if task.telemetry is not None:
+                                if task.attempts == 1:
+                                    task.telemetry["queue_ms"] = int((now - task.accepted_at) * 1000)
+                                offer["asr_timing"] = True
                         return offer
                 if now >= deadline:
                     return None
@@ -301,6 +312,11 @@ class Workers:
                 self.seen.pop(worker, None)
                 task.outcome = ("fallback", None)
             else:
+                if task.telemetry is not None and isinstance(result.get("timing"), dict):
+                    keys = ("fetch_ms", "gate_ms", "preprocess_ms", "model_ms", "postprocess_ms")
+                    values = result["timing"]
+                    if all(type(values.get(key)) is int and 0 <= values[key] <= 22_000 for key in keys):
+                        task.telemetry.update({key: values[key] for key in keys})
                 task.outcome = ("result", result["text"])
             self.condition.notify_all()
             return True
