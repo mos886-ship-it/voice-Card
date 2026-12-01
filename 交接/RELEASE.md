@@ -92,6 +92,7 @@
 - Mac 連過去：`ssh dylan@dylan-ubuntu.local`（Mac 的 `~/.ssh/id_ed25519`，標籤 `dylan-mac-mini-to-ubuntu`，免密碼）。密碼只有使用者知道（sudo 要用）。
 - 開機選單：BIOS 開機順序 ubuntu 要排在 Windows Boot Manager 前面才會出現 GRUB。
 - Claude Code 2.1.333 已裝（2026-12-01，官方安裝程式，`~/.local/bin/claude`，`~/.profile` 會加進 PATH）；登入（`claude` → /login）由使用者做。
+- 桌面：`ubuntu-desktop-minimal`（GNOME，2026-12-01），開機進圖形登入畫面（graphical.target）。
 - 還沒做：Android 建置環境、GitHub 登入與 repo、Codex、排程（04:48 腳本備份在 Mac `~/dylan-backup-windows/codex-wake/`）。
 
 ## 5. 登入方式與金鑰放哪（不寫金鑰內容）
