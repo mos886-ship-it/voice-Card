@@ -233,3 +233,17 @@ Windows 使用同一個本機模型後端。隔離總機設 `"worker_reports": t
 ```
 
 使用與 Windows 驗收相同的 16 kHz 單聲道 16-bit PCM 台語 WAV。執行前先查整機資源，確認正式服務可同時容納另一份 Breeze。現在的 Mac 16 GiB，系統可用指標 35%、Swap 約 2.75 GiB、壓縮區約 7.57 GiB。這輪只用替身驗證原 HTTP handler 回 200/local 及保留逐字稿。真模型單句、回退與吞吐尚待可用資源的時段。
+
+### 雙系統的 Ubuntu 工作子機（2026-12-01）
+
+Ubuntu 是獨立工作子機 `ubuntu-3080`。在隔離 Mac 總機另登記同名身分並核發獨立工作機存取碼。雙系統共用實體 RTX，同一時間只會有一個系統在線，因此容量報告只計當時實際上線的系統。
+
+Ubuntu 從自己的 checkout 執行 `bash local-ai/start_ubuntu_worker.sh`。啟動器使用 Ubuntu 使用者的 `${XDG_DATA_HOME:-~/.local/share}/dylan-worker-ubuntu/venv` 和 `${XDG_CONFIG_HOME:-~/.config}/dylan-worker-ubuntu/worker.json`。先在 Ubuntu 確認 `nvidia-smi` 正常，建立並驗證該虛擬環境的 Breeze CUDA 相依套件，再依序執行：
+
+```bash
+bash local-ai/start_ubuntu_worker.sh configure
+bash local-ai/start_ubuntu_worker.sh check
+bash local-ai/start_ubuntu_worker.sh run
+```
+
+若要啟用翻譯，在 Ubuntu 啟動自己的本機 CUDA llama-server，並於 Ubuntu 專用設定加入 `chat_backend.url` 與 `chat_backend.model`。Ubuntu 的首次驗收使用新身分，在隔離總機驗證一句台語和一句 SSE 翻譯，核對管理者路徑及工作機名稱，再做獨立負載測試。Windows 組態與既有工作機登記均維持原樣。

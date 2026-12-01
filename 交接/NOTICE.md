@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01｜Codex（Mac）｜feature/worker-host@4801448（基線）｜備妥 Ubuntu 專用啟動器與獨立工作機設定路徑｜Ubuntu 上線後驗 RTX 與隔離派工，保留 Windows 設定。
+
 2026-12-01｜Codex（Windows）｜feature/worker-host@779366c｜Mac 真隔離 HTTP 複驗，硬斷線後已在線或晚到替手皆可領原 ID、新租約並正常結束 SSE｜純調度真多機容量與全遠端音訊報告仍待驗收。
 
 2026-12-01 07:37｜Codex（Windows）｜feature/worker-host@0baf78d｜補替手晚到的首字前重派、報告共用槽位；107 項通過。純調度 50 人錯峰 150/150、高密度 180/2451，其餘全回 429｜Mac 請再核對無進度硬斷線與替手晚到。
