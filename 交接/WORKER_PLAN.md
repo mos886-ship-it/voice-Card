@@ -12,6 +12,15 @@
 
 ## App 開發前的網路架構決策（2026-12-01）
 
+### 純調度模式
+
+使用者指定 Mac 只調度，第一台運算工作機是 Windows RTX 3080，之後可逐台加入其他平台的工作機。以隔離總機設定 `"coordinator_only": true` 啟用。Mac 啟動不載 FunASR、Breeze 或 LLM，手機仍使用現有入口。原先有 Mac 本機回退的混合模式保留為既有設定的行為。
+
+- 工作機使用獨立身分與存取碼，送能力及 `caps.slots`（預設 1、最多 32）。工作機宣告的槽數限制互動派工，每台可獨立上／下線。純調度隔離測試採獨立設定，`worker_queue_capacity` 需能容納本次子機槽數及預留隊列。16／24／32 為量測級別。
+- `worker_queue_capacity` 預設 8，可在 1–128 之間設定。超過進行中與等待工作總上限或未領取超時回 429，無相容工作機回 503，已領取而未完成的逾時回 504，工作機明確失敗且無法重派回 502。首字前可換另一台有空槽的相容工作機，同 ID 換新租約；首字後中斷直接關閉 SSE。
+- 可派台語短句、翻譯與最多 4,000 bytes 的文字報告。現行音訊報告仍依賴 Mac ASR，因此純調度拒絕新的音訊／長文字工作；既有未完的這類工作保留輸入，待重新啟用原本處理路徑。純調度禁止本機模型切換。
+- 驗收用管理者的回應路徑標記，成功翻譯一律為 `worker`。高密度模式以 429／503／504 分開計數，避免混合模式的假總機回覆掩蓋負載。
+
 | 元件 | 固定責任 |
 |---|---|
 | Mac 總機 | 手機唯一入口。保留配對、通話、中繼、推播、工作狀態及使用者資料。決定派工、背壓、重派和本機回退。 |
@@ -144,10 +153,13 @@ Windows Codex 負責工作機、跨機測試與報告，Mac Codex 負責隔離�
 4. 部署 Mac 主機照 AGENTS.md「部署大D的主機」（Mac 的 Claude 或 Codex Mac 做；部署前確認沒有工作在跑）。
 
 ## 進度
-- [ ] 階段 1：協定＋台語一句。實作已在 `feature/worker-host`，以下是隔離環境操作與驗收。
-- [ ] 階段 2：AI 翻譯
-- [ ] 階段 3：錄音報告
-- [ ] 階段 4：管理與上線
+
+| 階段 | 已驗收 | 尚待驗收 |
+|---|---|---|
+| 台語短句 | Mac 隔離總機 → Windows RTX → 停機回退。單失聯與雙工作機重派已驗。 | Mac 真 Breeze 句組、單機／雙機吞吐與準確度。 |
+| AI 翻譯 | 真 Windows Qwen 跨機 SSE。首字前／後故障語意已驗。 | Mac 真模型下的單機／雙機與混合負載。 |
+| 錄音報告 | 短文字、Mac 假 ASR＋真 Windows Qwen 音訊報告，保留原 ID、原逐字稿、清檔及文字故障回退。 | Mac 真 ASR 的長錄音與分段報告，停機復原與真錄音容量。 |
+| 管理與上線 | 管理者狀態 API、macOS 工作機介面 build、測試和渲染。 | 完成真模型驗收後再決定啟用與正式部署。 |
 
 ### 階段 1 試跑
 
@@ -221,3 +233,34 @@ Windows 使用同一個本機模型後端。隔離總機設 `"worker_reports": t
 ```
 
 使用與 Windows 驗收相同的 16 kHz 單聲道 16-bit PCM 台語 WAV。執行前先查整機資源，確認正式服務可同時容納另一份 Breeze。現在的 Mac 16 GiB，系統可用指標 35%、Swap 約 2.75 GiB、壓縮區約 7.57 GiB。這輪只用替身驗證原 HTTP handler 回 200/local 及保留逐字稿。真模型單句、回退與吞吐尚待可用資源的時段。
+
+### 雙系統的 Ubuntu 工作子機（2026-12-01）
+
+Ubuntu 是獨立工作子機 `ubuntu-3080`。在隔離 Mac 總機另登記同名身分並核發獨立工作機存取碼。雙系統共用實體 RTX，同一時間只會有一個系統在線，因此容量報告只計當時實際上線的系統。
+
+Ubuntu 從自己的 checkout 執行 `bash local-ai/start_ubuntu_worker.sh`。啟動器使用 Ubuntu 使用者的 `${XDG_DATA_HOME:-~/.local/share}/dylan-worker-ubuntu/venv` 和 `${XDG_CONFIG_HOME:-~/.config}/dylan-worker-ubuntu/worker.json`。先在 Ubuntu 確認 `nvidia-smi` 正常，建立並驗證該虛擬環境的 Breeze CUDA 相依套件，再依序執行：
+
+```bash
+bash local-ai/start_ubuntu_worker.sh configure
+bash local-ai/start_ubuntu_worker.sh check
+bash local-ai/start_ubuntu_worker.sh run
+```
+
+若要啟用翻譯，在 Ubuntu 啟動自己的本機 CUDA llama-server，並於 Ubuntu 專用設定加入 `chat_backend.url` 與 `chat_backend.model`。Ubuntu 的首次驗收使用新身分，在隔離總機驗證一句台語和一句 SSE 翻譯，核對管理者路徑及工作機名稱，再做獨立負載測試。Windows 組態與既有工作機登記均維持原樣。
+
+#### Ubuntu 推論引擎直測
+
+在 Ubuntu 啟動一個監聽回送位址的 OpenAI 相容串流引擎。每次只跑一個引擎，使用相同模型版本、句組、輸出上限。記錄量化格式差異。執行：
+
+```bash
+python3 local-ai/ubuntu_engine_bench.py --url http://127.0.0.1:8000 \
+  --model translator --samples samples.txt --duration 60 > ubuntu-engine.md
+```
+
+句組 UTF-8，每行一句。需要 API 存取碼時從本機環境變數 `DYLAN_ENGINE_TOKEN` 取用。工具暖機一筆後依序直打 8／16／24／32 並行，每級按成功筆計算首字與整句 P95，成功句／分以發送加收尾時間計算。每 250 毫秒採樣整張指定 GPU 的顯存，報告是觀測峰值，漏採樣的級別顯示空值。基準用純譯文及完整 SSE 結尾；各引擎先驗相同提示下的譯文品質。Mac 排隊、派工與取消由後續跨機測試量測。
+
+### Breeze 跨請求微批次驗收
+
+Windows 測試工作機以獨立設定跑 `asr_batch_size` 1／2／4，總槽維持 24。Mac 純調度開啟 `worker_asr_jobs`，保留同步 ASR。每級先跑 20 張同時送件的短句，再加 500 人每 40 秒固定錯峰翻譯。用相同句組比較收件 P95、觀測完成 P95、排空、逐字稿字元錯誤率、翻譯延遲與整卡顯存。使用至少兩段不同逐字稿，以便發現批次內結果對錯票。
+
+沿用隔離環境變數 `DYLAN_TEST_URL` 和 `DYLAN_TEST_TOKEN`，執行 `python3 local-ai/asr_ticket_bench.py --cases cases.json`。工具每 100 毫秒開始一輪查詢，完成時間含觀測延遲，不回傳原音或逐字稿。實際批次大小與組批等待另由工作機量測。

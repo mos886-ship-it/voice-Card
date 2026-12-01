@@ -83,7 +83,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from workers import PriorityGate, Workers, normalize_quick_text, token_digest
+from workers import MAX_ASR_SLOTS, MAX_WORKER_SLOTS, DispatchUnavailable, ExactTranslationCache, PriorityGate, Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -152,6 +152,9 @@ def load_config():
 # ---------------- 模型 ----------------
 
 CFG = load_config()
+COORDINATOR_ONLY = CFG.get("coordinator_only") is True
+WORKER_CHAT = CFG.get("worker_chat", COORDINATOR_ONLY) is True
+WORKER_REPORTS = CFG.get("worker_reports", COORDINATOR_ONLY) is True
 
 if len(sys.argv) > 1 and sys.argv[1] == "--add-worker":
     if len(sys.argv) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", sys.argv[2]):
@@ -197,17 +200,17 @@ if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載�
 LLM_OPTIONS.update(CFG.get("extra_llm", {}))
 ASR_OPTIONS.update(CFG.get("extra_asr", {}))
 
-log("loading models…")
 import gc  # noqa: E402
 
-import numpy as np  # noqa: E402
-import opencc  # noqa: E402
-from funasr import AutoModel  # noqa: E402
+if not COORDINATOR_ONLY:
+    log("loading models…")
+    import numpy as np  # noqa: E402
+    import opencc  # noqa: E402
+    from funasr import AutoModel  # noqa: E402
 
-# FunASR 一直載著：選 Breeze 時也用它的 cam++ 分說話者。CPU 比 GPU 快（實測 3.6s vs 5.9s）
-FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
-                   disable_update=True, device="cpu", log_level="ERROR")
-S2TW = opencc.OpenCC("s2twp")
+    FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
+                       disable_update=True, device="cpu", log_level="ERROR")
+    S2TW = opencc.OpenCC("s2twp")
 GPU = PriorityGate()   # 即時翻譯優先於等待的錄音報告，正在運算的工作繼續
 BUSY = {"n": 0}
 BUSY_LOCK = threading.Lock()
@@ -310,7 +313,11 @@ def model_tag(asr=None):
 
 _asr = CFG.get("asr", DEFAULT_ASR)
 _llm = CFG.get("llm", DEFAULT_LLM)
-apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
+if COORDINATOR_ONLY:
+    CUR.update(state="ready", ready_at=SERVICE_STARTED_AT)
+    log("coordinator only; local inference disabled")
+else:
+    apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
 
 # ---------------- 提示詞（照 Android；逐字稿版） ----------------
 
@@ -515,7 +522,7 @@ QUICK_LOCAL_SLOT = threading.Lock()
 
 def quick_ready(lang="nan"):
     asr = QUICK_LANGS.get(lang)
-    return bool(asr) and CUR["state"] == "ready" and asr_ready(asr)
+    return not COORDINATOR_ONLY and bool(asr) and CUR["state"] == "ready" and asr_ready(asr)
 
 
 def quick_asr(wav, lang="nan"):
@@ -557,7 +564,7 @@ def transcribe(wav, asr=None, dialect=None, lang=None):
 
 def tw(text):
     """簡體 → 台灣繁體；「臺」統一成「台」。"""
-    return S2TW.convert(text).replace("臺", "台")
+    return (text if COORDINATOR_ONLY else S2TW.convert(text)).replace("臺", "台")
 
 
 def chat(system, user, max_tokens=2500):
@@ -914,15 +921,21 @@ def status(dev=None):
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
             "admin": admin, "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
+    if COORDINATOR_ONLY:
+        asr_online = CFG.get("worker_asr") is not False and WORKERS.available()
+        result.update(asr="遠端工作機", llm="遠端工作機", asr_id="worker", llm_id="worker",
+                      model="worker", langs=sorted(QUICK_LANGS) if asr_online else [], models_ready_at=None)
     if admin:
+        if TRANSLATION_CACHE is not None:
+            result["translation_cache"] = TRANSLATION_CACHE.status()
         workers = WORKERS.status()
         with JOBS.cond:
             reporting = {job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
         for worker in workers:
             worker["busy"] |= worker["name"] in reporting
-        result.update(workers=workers, worker_dispatch={"asr": CFG.get("worker_asr") is not False,
-                      "chat": CFG.get("worker_chat") is True,
-                      "reports": CFG.get("worker_reports") is True or CFG.get("worker_audio_reports") is True})
+        result.update(workers=workers, coordinator_only=COORDINATOR_ONLY,
+                      worker_dispatch={"asr": CFG.get("worker_asr") is not False, "chat": WORKER_CHAT,
+                      "reports": WORKER_REPORTS or (not COORDINATOR_ONLY and CFG.get("worker_audio_reports") is True)})
     return result
 
 
@@ -931,7 +944,7 @@ from pairing import Pairing  # noqa: E402
 
 PAIR = Pairing(CFG, save_config, log)
 
-from jobs import Jobs, QueueFull  # noqa: E402
+from jobs import ASRJobs, IdempotencyConflict, Jobs, QueueFull  # noqa: E402
 from usage import CURRENT as USAGE_CURRENT, Usage  # noqa: E402
 
 USAGE = Usage(os.path.join(HERE, "usage.sqlite3"))
@@ -947,6 +960,8 @@ def usage_subject(device):
 
 
 def run_job(j, path):
+    if COORDINATOR_ONLY:
+        raise RuntimeError("遠端工作機無法完成報告")
     """佇列裡的一筆：拿 GPU 鎖處理（換模型、OpenAI 相容的請求也用這把鎖，輪流用）。"""
     asr = j.get("asr")
     if asr and asr not in ASR_OPTIONS:
@@ -985,6 +1000,7 @@ def run_audio_report(job, path, asr):
             return transcribe(*args)
 
     last_model = None
+    origins = set()
 
     def generate(system, user, max_tokens=2500):
         nonlocal last_model
@@ -1001,6 +1017,7 @@ def run_audio_report(job, path, asr):
                     parts.append(event["text"])
                 elif event["event"] == "done" and event["finish"] == "stop" and parts:
                     last_model = model
+                    origins.add("worker")
                     try:
                         USAGE.record(USAGE_CURRENT.get(), model,
                                      (event["prompt_tokens"], event["completion_tokens"], "reported"), "ok")
@@ -1012,6 +1029,7 @@ def run_audio_report(job, path, asr):
         if job.get("cancel"):
             raise RuntimeError("工作已取消")
         last_model = None
+        origins.add("local")
         with GPU.slot():
             if not CUR["llm_obj"]:
                 raise RuntimeError(CUR["error"] or "模型還沒載入")
@@ -1024,7 +1042,8 @@ def run_audio_report(job, path, asr):
                    generate=generate, speech=speech)
     if last_model:
         tag = tag.split("|", 1)[0] + "|" + last_model
-    return {"text": text, "model": tag}
+    route = "mixed" if len(origins) > 1 else next(iter(origins), "local")
+    return {"text": text, "model": tag, "route": route}
 
 
 JOBS = Jobs(os.path.join(HERE, "jobs"), run_job, log)
@@ -1076,33 +1095,78 @@ def start_stun():
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
 FAILS_LOCK = threading.Lock()
-WORKERS = Workers()
+worker_queue_capacity = CFG.get("worker_queue_capacity", 8)
+WORKERS = Workers(capacity=max(1, min(128, worker_queue_capacity))
+                  if type(worker_queue_capacity) is int else 8)
+chat_admission_limit = CFG.get("worker_chat_admission_limit")
+CHAT_ADMISSION = (threading.BoundedSemaphore(min(chat_admission_limit, WORKERS.capacity))
+                  if COORDINATOR_ONLY and type(chat_admission_limit) is int and chat_admission_limit > 0
+                  else None)
 WORKER_FAILS = {}
 REPORT_LEASE = 30
 
 
+# Rotate this identifier whenever eligible workers change translation models.
+TRANSLATION_CACHE_REVISION = CFG.get("worker_translation_cache_revision")
+TRANSLATION_CACHE = (ExactTranslationCache()
+                     if COORDINATOR_ONLY and WORKER_CHAT and isinstance(TRANSLATION_CACHE_REVISION, str)
+                     and TRANSLATION_CACHE_REVISION.strip() else None)
+
+
 def report_eligible(job):
-    return CFG.get("worker_reports") is True and job.get("text_input") and 0 < job.get("size", 0) <= 4000
+    return WORKER_REPORTS and job.get("text_input") and 0 < job.get("size", 0) <= 4000
 
 
 def can_defer_report(job):
+    if COORDINATOR_ONLY and not report_eligible(job):
+        return True    # Preserve pre-existing audio jobs while this mode is active.
     return (report_eligible(job) and not job.get("local_only")
             and time.time() - job.get("remote_ready", job["created"]) < 4
             and any(worker not in job.get("remote_attempts", ()) for worker in WORKERS.online_names("report")))
 
 
+def run_asr_ticket(job, path, cancelled):
+    with open(path, "rb") as stream:
+        audio = stream.read()
+    if cancelled.is_set():
+        return None
+    metadata = {}
+    state, text = WORKERS.recognize(audio, job["lang"], cancelled=cancelled, metadata=metadata)
+    if state == "result":
+        return {"state": "done", "text": text, "model": metadata["model"]}
+    if state == "failed":
+        return {"state": "error", "error": "工作機無法辨識此音檔"}
+    return None
+
+
+ASR_JOBS = (ASRJobs(os.path.join(HERE, "asr-jobs"), run_asr_ticket, WORKERS.available, log)
+            if CFG.get("worker_asr_jobs") is True and CFG.get("worker_asr") is not False else None)
+
+
 def start_jobs():
     JOBS.defer_remote = can_defer_report
     JOBS.start()
-    if CFG.get("worker_reports") is True:
+    if ASR_JOBS is not None:
+        ASR_JOBS.start()
+    if TRANSLATION_CACHE is not None:
+        def prune_translation_cache():
+            while True:
+                time.sleep(5)
+                TRANSLATION_CACHE.prune()
+        threading.Thread(target=prune_translation_cache, name="translation-cache", daemon=True).start()
+    if WORKER_REPORTS:
         def recover():
             while True:
                 time.sleep(.5)
                 candidates = WORKERS.online_names("report")
                 try:
                     with JOBS.cond:
-                        routing = {job["id"]: candidates for job in JOBS.jobs.values() if job.get("lease")}
-                    JOBS.recover_expired(routing, REPORT_LEASE, reserve=False)
+                        owners = {job["id"]: job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
+                    recovered = JOBS.recover_expired({jid: candidates for jid in owners}, REPORT_LEASE,
+                                                     reserve=False)
+                    for jid, _, _ in recovered:
+                        if jid in owners:
+                            WORKERS.release_background(owners[jid])
                 except OSError:
                     log("jobs: could not save remote recovery")
         threading.Thread(target=recover, daemon=True).start()
@@ -1111,15 +1175,75 @@ def start_jobs():
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
-    def _json(self, code, obj, *, asr_route=None):
+    def _json(self, code, obj, *, asr_route=None, chat_route=None, report_route=None):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        if asr_route and PAIR.is_admin(self._dev()):
-            self.send_header("X-Dylan-ASR-Route", asr_route)
+        if (asr_route or chat_route or report_route) and PAIR.is_admin(self._dev()):
+            if asr_route:
+                self.send_header("X-Dylan-ASR-Route", asr_route)
+            if chat_route:
+                self.send_header("X-Dylan-Chat-Route", chat_route)
+            if report_route in ("local", "worker", "mixed"):
+                self.send_header("X-Dylan-Report-Route", report_route)
         self.end_headers()
         self.wfile.write(body)
+
+    def _asr_job(self, method):
+        from urllib.parse import urlsplit
+
+        if not self._authorized():
+            return
+        if ASR_JOBS is None:
+            return self._json(404, {"error": "非同步辨識未啟用"})
+        path = urlsplit(self.path).path
+        if method == "POST":
+            import io
+            import wave
+
+            lang = self.headers.get("X-Lang", "nan").strip().lower()
+            key = self.headers.get("Idempotency-Key")
+            if lang != "nan" or (key is not None and not re.fullmatch(r"[!-~]{1,128}", key)):
+                return self._json(400, {"error": "語言或冪等鍵格式不對"})
+            self.connection.settimeout(15)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 44 < length <= QUICK_MAX_BYTES:
+                    raise ValueError
+                audio = self.rfile.read(length)
+                if len(audio) != length:
+                    raise ValueError
+                with wave.open(io.BytesIO(audio), "rb") as wav:
+                    if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
+                        raise ValueError
+                    frames = wav.getnframes()
+                    if not 0 < frames <= 30 * 16000 or len(wav.readframes(frames)) != frames * 2:
+                        raise ValueError
+            except (ValueError, wave.Error, EOFError, TimeoutError):
+                return self._json(400, {"error": "需為 30 秒以內的 16 kHz 單聲道 PCM WAV"})
+            try:
+                ticket, created = ASR_JOBS.submit_audio(self._dev(), lang, audio, key)
+            except IdempotencyConflict:
+                return self._json(409, {"error": "同一冪等鍵不能用於不同音檔"})
+            except QueueFull as exc:
+                return self._json(429, {"error": str(exc)})
+            except OSError:
+                return self._json(503, {"error": "辨識工作暫時無法儲存"})
+            return self._json(202 if created else 200, ticket)
+
+        jid = path.removeprefix("/v1/asr/jobs/")
+        if re.fullmatch(r"[0-9]{14}-[a-f0-9]{24}", jid):
+            if method == "DELETE":
+                if ASR_JOBS.cancel_ticket(jid, self._dev()):
+                    return self._json(200, {"ok": True})
+            else:
+                with ASR_JOBS.cond:
+                    ticket = ASR_JOBS.get(jid, self._dev())
+                    result = ASR_JOBS.view(ticket) if ticket is not None else None
+                if result is not None:
+                    return self._json(200, result)
+        return self._json(404, {"error": "找不到這筆辨識工作"})
 
     def _quick_asr(self):
         """即時翻譯的一句話辨識（台語），保留本機回退。"""
@@ -1144,12 +1268,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._quick_local(data, lang, t0)
             finally:
                 QUICK_LOCAL_SLOT.release()
-        state, text = WORKERS.recognize(data, lang) if allow_worker else ("fallback", None)
+        telemetry = ({} if COORDINATOR_ONLY and CFG.get("worker_asr_timing") is True
+                     and PAIR.is_admin(self._dev()) else None)
+        state, text = WORKERS.recognize(data, lang, telemetry=telemetry) if allow_worker else ("fallback", None)
         if state == "result":
-            return self._json(200, {"text": text, "ms": int((time.monotonic() - t0) * 1000)},
-                              asr_route="worker")
+            elapsed = int((time.monotonic() - t0) * 1000)
+            result = {"text": text, "ms": elapsed}
+            if telemetry is not None:
+                if "postprocess_ms" in telemetry:
+                    telemetry["residual_ms"] = max(0, elapsed - sum(telemetry.values()))
+                result["timing"] = telemetry
+            return self._json(200, result, asr_route="worker")
         if state == "busy":
-            return self._json(503, {"error": "大D的主機忙，請稍後再說一次"})
+            result = {"error": "大D的主機忙，請稍後再說一次"}
+            if telemetry is not None:
+                result["timing"] = telemetry
+            return self._json(429 if COORDINATOR_ONLY else 503, result)
+        if COORDINATOR_ONLY:
+            return self._json(503, {"error": "辨識工作機離線或無法完成辨識"})
         with QUICK_LOCAL_SLOT:
             return self._quick_local(data, lang, t0)
 
@@ -1205,19 +1341,26 @@ class Handler(BaseHTTPRequestHandler):
                               if isinstance(caps, dict) and caps.get(key) is True)
                 if not kinds:
                     return self._json(400, {"error": "工作機未宣告支援的工作"})
+                slots = caps.get("slots", 1)
+                if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
+                    return self._json(400, {"error": f"工作機並行槽須為 1 到 {MAX_WORKER_SLOTS}"})
+                asr_slots = caps.get("asr_slots", 1)
+                if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
+                    return self._json(400, {"error": f"辨識槽須為 1 到 {min(slots, MAX_ASR_SLOTS)}"})
             if path == "hello":
-                WORKERS.hello(worker, kinds)
+                WORKERS.hello(worker, kinds, slots, asr_slots)
                 return self._json(200, {"ok": True, "poll_wait": 20})
             if path == "next":
-                if "report" in kinds and CFG.get("worker_reports") is True:
+                if "report" in kinds and WORKER_REPORTS:
                     deadline = time.monotonic() + 20
                     task = None
                     while task is None and time.monotonic() < deadline:
-                        task = WORKERS.next(worker, wait=min(.5, max(0, deadline-time.monotonic())), caps=kinds)
+                        task = WORKERS.next(worker, wait=min(.5, max(0, deadline-time.monotonic())),
+                                            caps=kinds, slots=slots, asr_slots=asr_slots)
                         if task is None:
                             task = self._report_offer(worker)
                 else:
-                    task = WORKERS.next(worker, caps=kinds)
+                    task = WORKERS.next(worker, caps=kinds, slots=slots, asr_slots=asr_slots)
                 if task is not None:
                     return self._json(200, task)
                 self.send_response(204)
@@ -1233,6 +1376,7 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("error") is True:
                     others = set(WORKERS.online_names("report")) - {worker}
                     if JOBS.release_remote(jid, worker, lease, local_only=not others):
+                        WORKERS.release_background(worker)
                         return self._json(200, {"ok": True})
                 elif (isinstance(body.get("text"), str) and body["text"].strip()
                       and isinstance(body.get("model"), str)
@@ -1243,6 +1387,7 @@ class Handler(BaseHTTPRequestHandler):
                             transcript = handle.read().decode("utf-8", errors="replace").strip()
                         result = normalize_report(body["text"]) + f"\n\n{TRANSCRIPT_MARKER}\n{transcript}"
                         if JOBS.finish_remote(jid, worker, lease, text=result, model="local-text|" + body["model"]):
+                            WORKERS.release_background(worker)
                             return self._json(200, {"ok": True})
             if path.startswith("result/"):
                 if "event" in body:
@@ -1267,14 +1412,25 @@ class Handler(BaseHTTPRequestHandler):
                 if not (isinstance(body.get("text"), str) ^ isinstance(body.get("error"), str)):
                     return self._json(400, {"error": "結果格式不對"})
                 result = {"error": body["error"]} if isinstance(body.get("error"), str) else {"text": body["text"]}
+                if "text" in result and isinstance(body.get("model"), str):
+                    result["model"] = body["model"]
+                if CFG.get("worker_asr_timing") is True and "error" not in result:
+                    result["timing"] = body.get("timing")
                 if WORKERS.finish(worker, path[7:], lease, result):
                     log(f"quick_asr worker {worker}: {'fallback' if 'error' in result else 'done'}")
                     return self._json(200, {"ok": True})
         return self._json(404, {"error": "找不到工作或租約"})
 
     def _report_offer(self, worker):
-        claimed = JOBS.claim_remote(worker, REPORT_LEASE, eligible=report_eligible)
+        if not WORKERS.reserve_background(worker):
+            return None
+        try:
+            claimed = JOBS.claim_remote(worker, REPORT_LEASE, eligible=report_eligible)
+        except Exception:
+            WORKERS.release_background(worker)
+            raise
         if claimed is None:
+            WORKERS.release_background(worker)
             return None
         jid, lease = claimed
         job = JOBS.get(jid, "", admin=True)
@@ -1285,6 +1441,7 @@ class Handler(BaseHTTPRequestHandler):
             transcript = handle.read().decode("utf-8", errors="replace").strip()
         if not transcript:
             JOBS.release_remote(jid, worker, lease, local_only=True)
+            WORKERS.release_background(worker)
             return None
         system, user, budget = short_report_prompt(transcript, imported_report_header(job.get("recorded_at", "")),
                                                    job["kind"], job.get("report_lang"), job.get("domain"),
@@ -1430,6 +1587,8 @@ class Handler(BaseHTTPRequestHandler):
         params, err = self._upload()
         if err:
             return self._json(400, {"error": err})
+        if self._coordinator_job_rejected(params):
+            return
         try:
             j = self._receive(params)
         except QueueFull as e:
@@ -1438,6 +1597,17 @@ class Handler(BaseHTTPRequestHandler):
             log(f"  upload failed: {e}")
             return
         self._json(202, JOBS.view(j))
+
+    def _coordinator_job_rejected(self, params):
+        if not COORDINATOR_ONLY:
+            return False
+        if not report_eligible(params):
+            self._json(503, {"error": "純調度模式目前只支援 4,000 bytes 以內的文字報告"})
+            return True
+        if not WORKERS.online_names("report"):
+            self._json(503, {"error": "報告工作機離線"})
+            return True
+        return False
 
     def _job_id(self):
         return self.path.split("?")[0][len("/v1/jobs/"):]
@@ -1538,6 +1708,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {"error": "用量資料庫不可用"})
 
     def do_GET(self):
+        if self.path.startswith("/v1/asr/jobs/"):
+            return self._asr_job("GET")
         if self.path.startswith("/v1/worker/"):
             return self._worker_route("GET")
         if self.path == "/v1/asr":
@@ -1622,7 +1794,9 @@ class Handler(BaseHTTPRequestHandler):
                 if j and m and j["state"] not in ("done", "error"):
                     JOBS.wait(j["id"], min(int(m.group(1)), 1500))
                     j = JOBS.get(self._job_id(), self._dev(), admin)
-                return self._json(200, JOBS.view(j)) if j else self._json(404, {"error": "找不到這筆工作（可能已經過期被刪掉）"})
+                if j:
+                    return self._json(200, JOBS.view(j), report_route=j.get("route"))
+                return self._json(404, {"error": "找不到這筆工作（可能已經過期被刪掉）"})
             with JOBS.cond:
                 mine = [j for j in JOBS.jobs.values() if admin or j["dev"] == self._dev()]
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
@@ -1632,6 +1806,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/v1/health":
             return self._json(200, status(self._dev()))
+        if COORDINATOR_ONLY:
+            available = WORKER_CHAT and WORKERS.online_names("chat")
+            data = [{"id": "dylan-worker", "object": "model", "created": 0, "owned_by": "dylan"}] if available else []
+            return self._json(200, {**status(self._dev()), "asr_options": [], "llm_options": [],
+                                    "object": "list", "data": data})
         opts = lambda d: [{"id": k, "label": v["label"]} for k, v in d.items() if asr_ready(k)]  # noqa: E731
         oa = [{"id": llm_tag(), "object": "model", "created": 0, "owned_by": "dylan"}]
         self._json(200, {**status(self._dev()), "asr_options": opts(ASR_OPTIONS), "llm_options": opts(LLM_OPTIONS),
@@ -1640,6 +1819,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _config(self):
         """POST /v1/config {"asr": id, "llm": id} → 存起來，背景換模型（可能要下載，先回 202，App 用 /v1/health 看進度）。"""
+        if COORDINATOR_ONLY:
+            return self._json(409, {"error": "純調度模式不載入本機模型"})
         try:
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n > 10_000:
@@ -1676,8 +1857,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat(self):
         """POST /v1/chat/completions（OpenAI 相容）。"""
-        def err(code, msg, kind="invalid_request_error"):
-            self._json(code, {"error": {"message": msg, "type": kind}})
+        def err(code, msg, kind="invalid_request_error", reason=None):
+            error = {"message": msg, "type": kind}
+            if reason is not None:
+                error["code"] = reason
+            self._json(code, {"error": error})
         try:
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n <= 0 or n > 400_000:
@@ -1699,6 +1883,8 @@ class Handler(BaseHTTPRequestHandler):
             return err(400, "生成參數格式不對")
         max_tokens = max(1, min(max_tokens, OA_MAX_TOKENS))
         think = bool(body.get("enable_thinking", False))
+        if COORDINATOR_ONLY and think:
+            return err(400, "純調度模式目前不支援思考模式")
         stream = bool(body.get("stream", False))
         cid = "chatcmpl-" + secrets.token_hex(12)
         device = self._dev() or "main"
@@ -1713,25 +1899,27 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(b"data: " + json.dumps(chunk, ensure_ascii=False).encode("utf-8") + b"\n\n")
             self.wfile.flush()
 
-        def start_stream(tag):
+        def start_stream(tag, route):
             nonlocal committed
             committed = True
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream; charset=utf-8")
             self.send_header("Cache-Control", "no-cache")
             self.send_header("Connection", "close")
+            if PAIR.is_admin(self._dev()):
+                self.send_header("X-Dylan-Chat-Route", route)
             self.end_headers()
             send(tag, {"role": "assistant", "content": ""})
 
-        def send_text(tag, text):
+        def send_text(tag, text, route):
             if not committed:
-                start_stream(tag)
+                start_stream(tag, route)
             send(tag, text)
 
-        def complete(tag, text, n_p, n_g, finish):
+        def complete(tag, text, n_p, n_g, finish, route):
             if stream:
                 if not committed:
-                    start_stream(tag)
+                    start_stream(tag, route)
                 send(tag, {}, finish)
                 self.wfile.write(b"data: [DONE]\n\n")
                 self.wfile.flush()
@@ -1739,13 +1927,37 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"id": cid, "object": "chat.completion", "created": created, "model": tag,
                                  "choices": [{"index": 0, "message": {"role": "assistant", "content": text},
                                               "finish_reason": finish}],
-                                 "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}})
+                                 "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}},
+                           chat_route=route)
 
+        cache_key = None
+        if (TRANSLATION_CACHE is not None and device != "main" and not think and temperature == 0
+                and n <= 16_384 and self.headers.get("X-Dylan-Translation-Cache") == "exact"):
+            # Keep request options including language, prompt, and glossary in the key.
+            # Stream changes only the response transport, not the translation.
+            cache_body = {key: value for key, value in body.items() if key != "stream"}
+            fingerprint = json.dumps([device, TRANSLATION_CACHE_REVISION, cache_body],
+                                     sort_keys=True, separators=(",", ":"))
+            cache_key = token_digest(fingerprint)
+            cached = TRANSLATION_CACHE.get(cache_key)
+            if cached is not None:
+                tag, text, n_p, n_g = cached
+                try:
+                    if stream:
+                        send_text(tag, text, "cache")
+                    complete(tag, text, n_p, n_g, "stop", "cache")
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+                return
+
+        admission = CHAT_ADMISSION if WORKER_CHAT else None
+        if admission is not None and not admission.acquire(blocking=False):
+            return err(429, "工作機忙碌，請稍後再試", "server_error", "admission_full")
         busy(1)
         try:
-            if CFG.get("worker_chat") is True and not think:
+            if WORKER_CHAT and not think:
                 events = WORKERS.chat({"messages": messages, "max_tokens": max_tokens,
-                                       "temperature": temperature, "think": think})
+                                       "temperature": temperature, "think": think}, strict=COORDINATOR_ONLY)
                 parts = []
                 tag = None
                 try:
@@ -1753,8 +1965,8 @@ class Handler(BaseHTTPRequestHandler):
                         if event["event"] == "delta":
                             tag = tag or event["model"]
                             if stream:
-                                send_text(tag, event["text"])
-                            else:
+                                send_text(tag, event["text"], "worker")
+                            if not stream or cache_key is not None:
                                 parts.append(event["text"])
                         elif event["event"] == "done" and tag:
                             try:
@@ -1762,8 +1974,12 @@ class Handler(BaseHTTPRequestHandler):
                                                            "reported"), "ok")
                             except sqlite3.Error:
                                 log("usage: could not record worker model usage")
-                            complete(tag, "".join(parts), event["prompt_tokens"],
-                                     event["completion_tokens"], event["finish"])
+                            text = "".join(parts)
+                            complete(tag, text, event["prompt_tokens"],
+                                     event["completion_tokens"], event["finish"], "worker")
+                            if cache_key is not None and text and event["finish"] == "stop":
+                                TRANSLATION_CACHE.put(cache_key, (tag, text, event["prompt_tokens"],
+                                                                 event["completion_tokens"]))
                             log("  chat worker done")
                             return
                 finally:
@@ -1771,20 +1987,28 @@ class Handler(BaseHTTPRequestHandler):
                 if committed:
                     self.close_connection = True
                     return
-            enable_worker = CFG.get("worker_chat") is True
-            with GPU.slot(priority=0, timeout=6 if enable_worker else None,
-                          limit=8 if enable_worker else None) as acquired:
+                if COORDINATOR_ONLY:
+                    return err(502, "遠端工作機未能完成翻譯", "server_error")
+            if COORDINATOR_ONLY:
+                return err(503, "翻譯派工已關閉", "server_error")
+            with GPU.slot(priority=0, timeout=6 if WORKER_CHAT else None,
+                          limit=8 if WORKER_CHAT else None) as acquired:
                 if not acquired:
                     return err(429, "大D的主機忙，請稍後再試", "server_error")
                 if not CUR["llm_obj"]:
                     return err(503, CUR["error"] or "模型還沒載入，請稍後再試", "server_error")
                 tag = llm_tag()
-                on_text = (lambda text: send_text(tag, text)) if stream else None
+                on_text = (lambda text: send_text(tag, text, "local")) if stream else None
                 text, n_p, n_g, finish = metered_generate(
                     messages, max_tokens, temperature, think, on_text=on_text, context=context
                 )
-                complete(tag, text, n_p, n_g, finish)
+                complete(tag, text, n_p, n_g, finish, "local")
                 log(f"  chat {len(messages)} msgs, {n_p}+{n_g} tokens, {time.time() - t0:.1f}s{' stream' if stream else ''}")
+        except DispatchUnavailable as unavailable:
+            if committed:
+                self.close_connection = True
+            else:
+                err(unavailable.status, str(unavailable), "server_error", unavailable.reason)
         except (BrokenPipeError, ConnectionResetError):
             log("  chat client gone")
         except Exception as e:  # noqa: BLE001
@@ -1798,8 +2022,12 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         finally:
             busy(-1)
+            if admission is not None:
+                admission.release()
 
     def do_POST(self):
+        if self.path == "/v1/asr/jobs":
+            return self._asr_job("POST")
         if self.path.startswith("/v1/worker/"):
             return self._worker_route("POST")
         if self.path == "/v1/asr":
@@ -1939,6 +2167,8 @@ class Handler(BaseHTTPRequestHandler):
         params, err = self._upload()
         if err:
             return self._json(400, {"error": err})
+        if self._coordinator_job_rejected(params):
+            return
         try:
             j = self._receive(params)
         except QueueFull as e:
@@ -1976,14 +2206,23 @@ class Handler(BaseHTTPRequestHandler):
         return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
 
     def do_DELETE(self):
+        if self.path.startswith("/v1/asr/jobs/"):
+            return self._asr_job("DELETE")
         if self.path.startswith("/v1/talk/"):
             return self._talk(lambda: TALK.leave(self._talk_room(), self.headers.get("X-Talk-Token", "")))
         if not self.path.startswith("/v1/jobs/"):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
             return
-        if not JOBS.cancel(self._job_id(), self._dev(), PAIR.is_admin(self._dev())):
+        jid, admin = self._job_id(), PAIR.is_admin(self._dev())
+        with JOBS.cond:
+            job = JOBS.get(jid, self._dev(), admin)
+            worker = ((job or {}).get("lease") or {}).get("worker")
+            cancelled = JOBS.cancel(jid, self._dev(), admin)
+        if not cancelled:
             return self._json(404, {"error": "找不到這筆工作"})
+        if worker:
+            WORKERS.release_background(worker)
         self._json(200, {"ok": True})
 
     def log_message(self, fmt, *args):

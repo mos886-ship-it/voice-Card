@@ -8,6 +8,7 @@
 - 測試主存取碼存於隔離資料夾的 config.json。有給 --password 就設好配對密碼。
 """
 import argparse
+import json
 import os
 import shutil
 import sys
@@ -38,20 +39,27 @@ if not os.path.exists(cfg):
     with open(cfg, "w", encoding="utf-8") as f:
         f.write('{"token": "fake-main-token-' + os.urandom(6).hex() + '", "port": %d}' % args.port)
 
-# 模型相關的套件換成空殼（server.py 載入時會用到）
-for name in ("numpy", "opencc"):
-    sys.modules[name] = types.ModuleType(name)
-sys.modules["opencc"].OpenCC = lambda *_: types.SimpleNamespace(convert=lambda t: t)
-funasr = types.ModuleType("funasr")
-funasr.AutoModel = lambda **_: None
-sys.modules["funasr"] = funasr
+with open(cfg, encoding="utf-8") as f:
+    coordinator_only = json.load(f).get("coordinator_only") is True
+if coordinator_only:
+    for name in ("numpy", "opencc", "funasr", "mlx_lm", "mlx_whisper", "torch"):
+        sys.modules[name] = None
+else:
+    for name in ("numpy", "opencc"):
+        sys.modules[name] = types.ModuleType(name)
+    sys.modules["opencc"].OpenCC = lambda *_: types.SimpleNamespace(convert=lambda t: t)
+    funasr = types.ModuleType("funasr")
+    funasr.AutoModel = lambda **_: None
+    sys.modules["funasr"] = funasr
 sys.argv = [sys.argv[0]]
 if args.add_worker:
     sys.argv.extend(["--add-worker", args.add_worker])
 sys.path.insert(0, work)
 import server as S  # noqa: E402
 
-S.CUR.update({"asr": "funasr", "llm": S.DEFAULT_LLM, "llm_obj": ("fake", None), "state": "ready", "error": "", "ready_at": time.time()})
+if not coordinator_only:
+    S.CUR.update({"asr": "funasr", "llm": S.DEFAULT_LLM, "llm_obj": ("fake", None),
+                  "state": "ready", "error": "", "ready_at": time.time()})
 COUNT = {"n": 0}
 LOCK = threading.Lock()
 

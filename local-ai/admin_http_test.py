@@ -1,4 +1,5 @@
 """在隔離的本機假主機測試管理 API。"""
+import io
 import json
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -8,13 +9,14 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 import wave
 
-from worker import WorkerClient
+from worker import ASRMicrobatch, WorkerClient
 from workers import token_digest
 from worker_asr_check import cycle, read_cases, run
 from load_test import Client
@@ -26,6 +28,7 @@ bind = socketserver.TCPServer.server_bind
 serve = socketserver.TCPServer.serve_forever
 def bind_local(server):
     server.server_address = ("127.0.0.1", server.server_address[1])
+    server.request_queue_size = 64  # Allow the 20-client burst to reach the handler.
     bind(server)
 class TestModel:
     def tokenize(self, raw, **kwargs):
@@ -41,7 +44,8 @@ class TestModel:
 def serve_without_models(server):
     module = sys.modules["server"]
     module.load_llm = lambda _key: ("gguf", TestModel())
-    module.CUR["llm_obj"] = module.load_llm(None)
+    if not module.COORDINATOR_ONLY:
+        module.CUR["llm_obj"] = module.load_llm(None)
     if os.environ.get("DYLAN_TEST_METER_JOBS") == "1":
         module.process = lambda *args: module.chat("system", "chunk one") + module.chat("system", "chunk two")
     serve(server)
@@ -52,11 +56,42 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
 
+class ASRMicrobatchTest(unittest.TestCase):
+    def test_one_decode_with_distinct_outputs_and_expired_row_excluded(self):
+        batches = []
+
+        def decode(features, budget):
+            batches.append((list(features), budget))
+            return [f"result-{feature}" for feature in features]
+
+        batch = ASRMicrobatch(2, decode, window=.3)
+        gate = threading.Barrier(2)
+
+        def call(feature):
+            gate.wait(timeout=2)
+            return batch.transcribe((4, 32), feature, time.monotonic() + 2)
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(list(pool.map(call, ("a", "b"))), ["result-a", "result-b"])
+        self.assertEqual(len(batches), 1)
+        self.assertCountEqual(batches[0][0], ["a", "b"])
+        self.assertEqual(batches[0][1], 32)
+        with self.assertRaises(TimeoutError):
+            batch.transcribe((4, 32), "expired", time.monotonic() - 1)
+        self.assertEqual(len(batches), 1)
+
+
 class AdminHTTPTest(unittest.TestCase):
     meter_jobs = False
     worker_chat = False
     worker_reports = False
     worker_audio_reports = False
+    coordinator_only = False
+    worker_queue_capacity = 8
+    worker_chat_admission_limit = None
+    worker_asr_timing = False
+    worker_asr_jobs = False
+    worker_translation_cache_revision = None
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -70,6 +105,12 @@ class AdminHTTPTest(unittest.TestCase):
         config = Path(work.name) / "config.json"
         config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_chat": cls.worker_chat,
                                       "worker_reports": cls.worker_reports, "worker_audio_reports": cls.worker_audio_reports,
+                                      "coordinator_only": cls.coordinator_only,
+                                      "worker_queue_capacity": cls.worker_queue_capacity,
+                                      "worker_chat_admission_limit": cls.worker_chat_admission_limit,
+                                      "worker_asr_timing": cls.worker_asr_timing,
+                                      "worker_asr_jobs": cls.worker_asr_jobs,
+                                      "worker_translation_cache_revision": cls.worker_translation_cache_revision,
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
@@ -137,6 +178,24 @@ class AdminHTTPTest(unittest.TestCase):
         self.assertTrue(out["text"])
         self.assertEqual(self.request("asr", self.normal["token"], body=b"tiny", method="POST")[0], 400)
 
+    def test_accepts_up_to_32_worker_slots(self):
+        class SlotHost(AdminHTTPTest):
+            _class_cleanups = []
+
+        self.addCleanup(SlotHost.doClassCleanups)
+        SlotHost.setUpClass()
+        worker = WorkerClient(f"http://127.0.0.1:{SlotHost.port}", SlotHost.worker_tokens[0])
+        for slots in (8, 16, 24, 32):
+            result = worker.request("hello", {"caps": {"quick": True, "slots": slots}})
+            self.assertTrue(result["ok"])
+            _, health = SlotHost.request("health", SlotHost.token)
+            self.assertEqual(health["workers"][0]["slots"], slots)
+        for slots in (0, 33, True, "32"):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                worker.request("hello", {"caps": {"quick": True, "slots": slots}})
+            self.assertEqual(error.exception.code, 400)
+            error.exception.close()
+
     def test_worker_dispatch_lease_and_fallback(self):
         host = f"http://127.0.0.1:{self.port}"
         worker, other = [WorkerClient(host, token) for token in self.worker_tokens]
@@ -187,14 +246,73 @@ class AdminHTTPTest(unittest.TestCase):
                 wav.setparams((1, 2, 16000, 0, "NONE", ""))
                 wav.writeframes(bytes(32000))
             subprocess.run([sys.executable, str(HERE / "load_test.py"), "asr", "--audio", str(audio),
-                            "--levels", "1", "--requests", "2", "--interval", "0", "--output", str(output)],
+                            "--levels", "1", "--requests", "2", "--interval", "0", "--require-route", "local",
+                            "--output", str(output)],
                            env={**os.environ, "DYLAN_TEST_URL": f"http://127.0.0.1:{self.port}",
-                                "DYLAN_TEST_TOKEN": self.normal["token"]},
+                                "DYLAN_TEST_TOKEN": self.token},
                            capture_output=True, check=True, timeout=10)
             report = json.loads(next(output.glob("*/results.json")).read_text(encoding="utf-8"))
             self.assertEqual(report["settings"]["workload"]["audio_seconds"], 1)
             self.assertEqual(report["stages"][0]["completed"], 2)
             self.assertEqual(report["stages"][0]["failed"], 0)
+
+    def test_asr_tickets_accept_twenty_and_reuse_quick_workers(self):
+        class TicketHost(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_asr_jobs = True
+
+        self.addCleanup(TicketHost.doClassCleanups)
+        TicketHost.setUpClass()
+        host = f"http://127.0.0.1:{TicketHost.port}"
+        token = TicketHost.normal["token"]
+        worker = WorkerClient(host, TicketHost.worker_tokens[0])
+        audio = io.BytesIO()
+        with wave.open(audio, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(b"\x00\x00" * 1600)
+
+        def submit(key, wav=audio.getvalue()):
+            request = urllib.request.Request(host + "/v1/asr/jobs", data=wav, headers={
+                "Authorization": "Bearer " + token, "Idempotency-Key": key})
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.load(response)["id"]
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            tickets = list(pool.map(lambda i: submit(str(i)), range(20)))
+        self.assertTrue(all(status == 202 for status, _ in tickets))
+        self.assertEqual(len({jid for _, jid in tickets}), 20)
+        jid = tickets[0][1]
+        self.assertEqual(submit("0"), (200, jid))
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            submit("0", audio.getvalue()[:-1] + b"\x01")
+        self.assertEqual(error.exception.code, 409)
+        error.exception.close()
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, TicketHost.token)[0], 404)
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, TicketHost.token, method="DELETE")[0], 404)
+
+        caps = {"caps": {"quick": True}}
+        for index in range(20):
+            claim = worker.request("next", caps)
+            self.assertEqual(claim["type"], "quick_asr")
+            if index < 10:
+                reply = worker.request(f"result/{claim['id']}", {"text": "測試文字", "model": "qwen3-asr-1.7b"},
+                                       lease=claim["lease"])
+                self.assertTrue(reply["ok"])
+            else:
+                self.assertTrue(worker.run_task(claim, lambda data: "測試文字"))
+        deadline = time.monotonic() + 4
+        while True:
+            results = [TicketHost.request("asr/jobs/" + jid, token)[1] for _, jid in tickets]
+            if all(result.get("purged") for result in results) or time.monotonic() >= deadline:
+                break
+            time.sleep(.05)
+        self.assertTrue(all(result.get("purged") and result.get("text") == "測試文字" for result in results))
+        self.assertEqual(sum(result.get("model") == "qwen3-asr-1.7b" for result in results), 10)
+        self.assertEqual(sum(result.get("model") == "breeze-ct2-int8" for result in results), 10)
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, token, method="DELETE")[0], 200)
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, token)[1]["state"], "cancelled")
+        self.assertEqual(submit("0"), (200, jid))
 
     def test_isolated_asr_check_requires_admin_and_expected_route(self):
         host = f"http://127.0.0.1:{self.port}"
@@ -254,6 +372,56 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
         self.assertEqual(report["worker"]["cer"], 0)
         self.assertEqual(report["fallback"]["route_passed"], 1)
 
+    def test_exact_translation_cache_is_paired_opt_in_and_replays_sse(self):
+        class CacheHost(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_chat = True
+            worker_translation_cache_revision = "test-model-v1"
+
+        self.addCleanup(CacheHost.doClassCleanups)
+        CacheHost.setUpClass()
+        host = f"http://127.0.0.1:{CacheHost.port}"
+        worker = WorkerClient(host, CacheHost.worker_tokens[0])
+        caps = {"caps": {"chat": True}}
+        worker.request("hello", caps)
+        body = {"messages": [{"role": "user", "content": "Test source"}], "temperature": 0}
+
+        def request(token, *, data=None, stream=False, opt_in=True):
+            headers = {"Authorization": "Bearer " + token}
+            if opt_in:
+                headers["X-Dylan-Translation-Cache"] = "exact"
+            payload = json.dumps({**(body if data is None else data), "stream": stream}).encode()
+            req = urllib.request.Request(host + "/v1/chat/completions", data=payload, headers=headers)
+            with urllib.request.urlopen(req, timeout=9) as response:
+                return response.read().decode()
+
+        def dispatch(pending):
+            task = worker.request("next", caps)
+            def translate(_params):
+                yield {"event": "delta", "text": "Test answer", "model": "test-model"}
+                yield {"event": "done", "prompt_tokens": 1, "completion_tokens": 2, "finish": "stop"}
+            worker.run_task(task, None, translate)
+            return pending.result(timeout=2)
+
+        token = CacheHost.normal["token"]
+        with ThreadPoolExecutor() as pool:
+            self.assertIn("Test answer", dispatch(pool.submit(request, token)))
+            cached = request(token, stream=True)
+            self.assertIn("Test answer", cached)
+            self.assertIn("[DONE]", cached)
+            health = CacheHost.request("health", CacheHost.token)[1]["translation_cache"]
+            self.assertEqual((health["hit"], health["miss"]), (1, 1))
+            self.assertNotIn("translation_cache", CacheHost.request("health", token)[1])
+            for credential, options in ((CacheHost.admin_device["token"], {}),
+                                        (token, {"data": {**body, "target_language": "ko"}}),
+                                        (token, {"data": {"messages": body["messages"]}}),
+                                        (token, {"opt_in": False}),
+                                        (CacheHost.token, {})):
+                dispatch(pool.submit(request, credential, **options))
+            health = CacheHost.request("health", CacheHost.token)[1]["translation_cache"]
+            self.assertEqual((health["hit"], health["miss"]), (1, 3))
+
     def test_worker_chat_preserves_stream_and_fallback_boundary(self):
         class ChatHost(AdminHTTPTest):
             _class_cleanups = []
@@ -270,7 +438,7 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
 
         def stream():
             with client.open("POST", "/v1/chat/completions", body) as response:
-                return response.read().decode()
+                return response.headers.get("X-Dylan-Chat-Route"), response.read().decode()
 
         delta = {"event": "delta", "seq": 0, "text": "remote text", "model": "win-test"}
         done = {"event": "done", "seq": 1, "finish": "stop", "prompt_tokens": 5, "completion_tokens": 2}
@@ -286,21 +454,25 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             worker.request(path, delta, lease=lease)
             worker.request(path, delta, lease=lease)
             worker.request(path, done, lease=lease)
-            output = request.result(timeout=2)
+            route, output = request.result(timeout=2)
+            self.assertEqual(route, "worker")
             self.assertEqual(output.count("remote text"), 1)
             self.assertTrue(output.endswith("data: [DONE]\n\n"))
 
             request = pool.submit(stream)
             task = worker.request("next", caps)
             worker.request(f"result/{task['id']}", {"event": "error", "seq": 0}, lease=task["lease"])
-            self.assertIn("synthetic reply", request.result(timeout=2))
+            route, output = request.result(timeout=2)
+            self.assertEqual(route, "local")
+            self.assertIn("synthetic reply", output)
 
             request = pool.submit(stream)
             task = worker.request("next", caps)
             path, lease = f"result/{task['id']}", task["lease"]
             worker.request(path, delta, lease=lease)
             worker.request(path, {"event": "error", "seq": 1}, lease=lease)
-            output = request.result(timeout=2)
+            route, output = request.result(timeout=2)
+            self.assertEqual(route, "worker")
             self.assertIn("remote text", output)
             self.assertNotIn("[DONE]", output)
             self.assertNotIn("synthetic reply", output)
@@ -314,6 +486,58 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             result = request.result(timeout=2)
             self.assertEqual(result["choices"][0]["message"]["content"], "remote text")
             self.assertEqual(result["usage"]["total_tokens"], 7)
+
+    def test_coordinator_never_infers_and_reassigns_before_first_text(self):
+        class Coordinator(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_chat = True
+            worker_queue_capacity = 2
+            worker_chat_admission_limit = 1
+            worker_audio_reports = True  # Must remain unavailable in a pure coordinator.
+
+        self.addCleanup(Coordinator.doClassCleanups)
+        Coordinator.setUpClass()
+        host = f"http://127.0.0.1:{Coordinator.port}"
+        client = Client(host, Coordinator.token, 12)
+        first, second = (WorkerClient(host, token) for token in Coordinator.worker_tokens)
+        chat = {"messages": [{"role": "user", "content": "Test"}]}
+        path = "/v1/chat/completions"
+        self.assertTrue(client.json("GET", "/v1/health")["coordinator_only"])
+        self.assertEqual(client.json("GET", "/v1/models")["data"], [])
+        self.assertEqual(client.json("GET", "/v1/asr")["ready"], False)
+        self.assertEqual(Coordinator.request("chat/completions", Coordinator.token, chat, "POST")[0], 503)
+        self.assertEqual(Coordinator.request("config", Coordinator.token, {}, "POST")[0], 409)
+        for endpoint in ("process", "jobs"):
+            self.assertEqual(Coordinator.request(endpoint, Coordinator.token, b"audio", "POST")[0], 503)
+        caps = {"caps": {"chat": True}}
+        first.request("hello", caps)
+        second.request("hello", {"caps": {"quick": True}})
+        self.assertTrue(client.json("GET", "/v1/asr")["ready"])
+
+        def send(task, worker, event):
+            return worker.request(f"result/{task['id']}", event, lease=task["lease"])
+
+        delta = {"event": "delta", "seq": 0, "text": "worker result", "model": "remote-test"}
+        done = {"event": "done", "seq": 1, "finish": "stop", "prompt_tokens": 2, "completion_tokens": 2}
+        with ThreadPoolExecutor() as pool:
+            pending = pool.submit(client.json, "POST", path, chat)
+            claimed = first.request("next", caps)
+            status, rejection = Coordinator.request("chat/completions", Coordinator.token, chat, "POST")
+            self.assertEqual(status, 429)
+            self.assertEqual(rejection["error"]["code"], "admission_full")
+            self.assertGreater(claimed["first_remaining_ms"], 0)
+            self.assertGreater(claimed["remaining_ms"], claimed["first_remaining_ms"])
+            self.assertTrue(first.run_chat({**claimed, "first_remaining_ms": 0},
+                                           lambda _: self.fail("Expired task started inference")))
+            second.request("hello", caps)
+            send(claimed, first, {"event": "error", "seq": 0})
+            reassigned = second.request("next", caps)
+            self.assertEqual(reassigned["id"], claimed["id"])
+            self.assertNotEqual(reassigned["lease"], claimed["lease"])
+            send(reassigned, second, delta)
+            send(reassigned, second, done)
+            self.assertEqual(pending.result(timeout=3)["choices"][0]["message"]["content"], "worker result")
 
     def test_worker_text_report_preserves_job_and_falls_back(self):
         class ReportHost(AdminHTTPTest):
@@ -356,7 +580,9 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             yield {"event": "delta", "text": "TITLE: 遠端報告\nSUMMARY: 摘要", "model": "qwen-test"}
             yield {"event": "done", "finish": "stop"}
         self.assertTrue(worker.run_task(task, None, report))
-        result = client.json("GET", f"/v1/jobs/{job}?wait=3")
+        with client.open("GET", f"/v1/jobs/{job}?wait=3") as response:
+            self.assertEqual(response.headers.get("X-Dylan-Report-Route"), "worker")
+            result = json.load(response)
         self.assertEqual(result["id"], job)
         self.assertTrue(result["purged"])
         self.assertIn("逐字稿內容", result["text"])
@@ -366,7 +592,9 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
         task = worker.request("next", caps)
         self.assertEqual(task["id"], job)
         worker.request(f"report-result/{job}", {"error": True}, lease=task["lease"])
-        result = client.json("GET", f"/v1/jobs/{job}?wait=3")
+        with client.open("GET", f"/v1/jobs/{job}?wait=3") as response:
+            self.assertEqual(response.headers.get("X-Dylan-Report-Route"), "local")
+            result = json.load(response)
         self.assertEqual(result["id"], job)
         self.assertEqual(result["state"], "done")
         self.assertNotEqual(result.get("model"), "local-text|qwen-test")
@@ -382,7 +610,9 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             yield {"event": "delta", "text": "TITLE: 錄音報告\nSUMMARY: 測試", "model": "qwen-test"}
             yield {"event": "done", "finish": "stop", "prompt_tokens": 4, "completion_tokens": 2}
         self.assertTrue(worker.run_task(task, None, generate_audio_report))
-        result = client.json("GET", f"/v1/jobs/{audio_job}?wait=3")
+        with client.open("GET", f"/v1/jobs/{audio_job}?wait=3") as response:
+            self.assertEqual(response.headers.get("X-Dylan-Report-Route"), "worker")
+            result = json.load(response)
         self.assertEqual(result["id"], audio_job)
         self.assertTrue(result["purged"])
         self.assertIn("測試錄音逐字稿", result["text"])

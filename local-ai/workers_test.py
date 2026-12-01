@@ -1,7 +1,24 @@
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 
-from workers import PriorityGate, Workers
+from workers import ExactTranslationCache, PriorityGate, Workers
+
+
+class ExactTranslationCacheTest(unittest.TestCase):
+    def test_capacity_and_expiration(self):
+        now = 0
+        cache = ExactTranslationCache(capacity=2, ttl=10, clock=lambda: now)
+        value = ("test-model", "test result", 1, 1)
+        cache.put("first", value)
+        cache.put("second", value)
+        self.assertEqual(cache.get("first"), value)
+        cache.put("third", value)
+        self.assertIsNone(cache.get("second"))
+        now = 10
+        cache.prune()
+        self.assertIsNone(cache.get("first"))
+        self.assertEqual(cache.status(), {"entries": 0, "eligible": 3, "hit": 1, "miss": 2,
+                                         "evicted": 1, "expired": 2})
 
 
 class PriorityGateTest(unittest.TestCase):
@@ -67,6 +84,29 @@ class WorkersTest(unittest.TestCase):
         self.workers.finish("first", lease["id"], lease["lease"], {"text": "done"})
         self.assertEqual(first.result(timeout=1), ("result", "done"))
 
+    def test_asr_timing_records_first_claim_and_queue_expiry(self):
+        self.workers.capacity = 2
+        timing, expired = {}, {}
+        first = self.pool.submit(self.workers.recognize, b"audio", "nan", telemetry=timing)
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == 1, timeout=1))
+        self.advance(1)
+        lease = self.workers.next("first", wait=0)
+        self.assertIs(lease["asr_timing"], True)
+        self.assertEqual(timing, {"queue_ms": 1000})
+
+        queued = self.pool.submit(self.workers.recognize, b"audio", "nan", telemetry=expired)
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == 2, timeout=1))
+        self.advance(6)
+        self.assertEqual(queued.result(timeout=1), ("busy", None))
+        self.assertEqual(expired, {"queue_ms": 6000, "reason": "queue_expired"})
+        stages = {"fetch_ms": 5, "gate_ms": 0, "preprocess_ms": 2, "model_ms": 120, "postprocess_ms": 1}
+        self.assertTrue(self.workers.finish("first", lease["id"], lease["lease"],
+                                           {"text": "done", "timing": {**stages, "ignored": 3}}))
+        self.assertEqual(first.result(timeout=1), ("result", "done"))
+        self.assertEqual(timing, {"queue_ms": 1000, **stages})
+
     def test_expired_lease_reassigned_and_rejected(self):
         pending = self.submit()
         first = self.workers.next("first", wait=0)
@@ -103,6 +143,75 @@ class WorkersTest(unittest.TestCase):
         self.assertEqual(pending.result(timeout=1), ("fallback", None))
         self.assertFalse(self.workers.available())
         self.assertFalse(self.workers.finish("first", task["id"], task["lease"], {"text": "late"}))
+
+    def test_worker_slots_limit_concurrent_assignments(self):
+        self.workers.capacity = 3
+        pending = [self.submit(count=i) for i in (1, 2, 3)]
+        assigned = [self.workers.next("first", wait=0, slots=2, asr_slots=2) for _ in range(2)]
+        self.assertTrue(all(assigned))
+        self.assertIsNone(self.workers.next("first", wait=0, slots=2, asr_slots=2))
+        other = self.workers.next("second", wait=0)
+        self.assertNotIn(other["id"], [task["id"] for task in assigned])
+        for task, owner in zip([*assigned, other], ("first", "first", "second")):
+            self.assertTrue(self.workers.finish(owner, task["id"], task["lease"], {"text": "done"}))
+        self.assertEqual([task.result(timeout=1) for task in pending], [("result", "done")] * 3)
+
+    def test_asr_quota_leaves_slots_for_chat(self):
+        self.workers.capacity = 4
+        caps = ("quick_asr", "chat")
+        self.workers.hello("first", caps, slots=3, asr_slots=2)
+        audio = [self.submit(count=i) for i in (1, 2, 3)]
+        chat = self.pool.submit(lambda: list(self.workers.chat({}, strict=True)))
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == 4, timeout=1))
+
+        def claim():
+            return self.workers.next("first", wait=0, caps=caps, slots=3, asr_slots=2)
+
+        first, second, translation = claim(), claim(), claim()
+        self.assertEqual([task["type"] for task in (first, second, translation)],
+                         ["quick_asr", "quick_asr", "chat"])
+        self.assertEqual(self.workers.status()[0]["asr_active"], 2)
+        self.assertIsNone(claim())
+        self.assertTrue(self.workers.finish("first", first["id"], first["lease"], {"text": "done"}))
+        third = claim()
+        self.assertEqual(third["type"], "quick_asr")
+        for task in (second, third):
+            self.assertTrue(self.workers.finish("first", task["id"], task["lease"], {"text": "done"}))
+        done = {"event": "done", "seq": 0}
+        self.assertEqual(self.workers.chat_event("first", translation["id"], translation["lease"], done), 200)
+        self.assertEqual(chat.result(timeout=1), [done])
+        self.assertEqual([task.result(timeout=1) for task in audio], [("result", "done")] * 3)
+
+    def test_report_reserves_a_slot_and_queued_asr_gets_priority(self):
+        self.assertTrue(self.workers.reserve_background("first"))
+        pending = self.submit()
+        self.assertIsNone(self.workers.next("first", wait=0))
+        self.workers.release_background("first")
+        self.assertFalse(self.workers.reserve_background("first"))
+        claimed = self.workers.next("first", wait=0)
+        self.assertIsNotNone(claimed)
+        self.assertTrue(self.workers.finish("first", claimed["id"], claimed["lease"], {"text": "done"}))
+        self.assertEqual(pending.result(timeout=1), ("result", "done"))
+
+    def test_chat_lost_lease_reissues_before_output_to_other_worker(self):
+        caps = ("chat",)
+        self.workers.hello("first", caps)
+        pending = self.pool.submit(lambda: list(self.workers.chat({"messages": []}, strict=True)))
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: self.workers.tasks, timeout=1))
+        first = self.workers.next("first", wait=0, caps=caps)
+        self.advance(5)
+        self.workers.hello("second", caps)
+        second = self.workers.next("second", wait=0, caps=caps)
+        self.assertEqual(first["id"], second["id"])
+        self.assertNotEqual(first["lease"], second["lease"])
+        event = {"event": "delta", "seq": 0, "text": "ready", "model": "model"}
+        self.assertEqual(self.workers.chat_event("first", first["id"], first["lease"], event), 404)
+        self.assertEqual(self.workers.chat_event("second", second["id"], second["lease"], event), 200)
+        done = {"event": "done", "seq": 1}
+        self.assertEqual(self.workers.chat_event("second", second["id"], second["lease"], done), 200)
+        self.assertEqual(pending.result(timeout=1), [event, done])
 
     def test_offline_worker_falls_back_immediately(self):
         self.advance(25)

@@ -104,16 +104,20 @@ class Recorder:
         return result
 
 
-def translate(client, args, recorder, users, text):
+def translate(client, args, recorder, users, text, *, model=None):
     start = time.perf_counter()
     body = {"messages": [
         {"role": "system", "content": f"Translate from {args.source} to {args.target}. Return only the translation."},
         {"role": "user", "content": text}], "stream": True,
         "temperature": 0, "max_tokens": args.max_tokens}
+    if model:
+        body["model"] = model
     first = None
     finished = False
     done = False
     with client.open("POST", "/v1/chat/completions", body) as response:
+        if args.require_route and response.headers.get("X-Dylan-Chat-Route") != args.require_route:
+            raise TestFailure("翻譯處理路徑與預期不符")
         for line in response:
             if time.perf_counter() - start > args.timeout:
                 raise TestFailure("翻譯總時間逾時")
@@ -329,7 +333,7 @@ def report(directory, recorder, stages, args, interrupted):
                     memory_sampling=bool(args.server_pid), memory_baseline_seconds=args.memory_baseline,
                     memory_recovery_seconds=args.memory_recovery,
                     min_memory_headroom=args.min_memory_headroom, max_swap_growth_mb=args.max_swap_growth_mb,
-                    workload=args.workload, model=args.model,
+                    workload=args.workload, model=args.model, require_route=args.require_route,
                     server_label=args.label, capacity_mode=args.capacity,
                     thresholds=dict(p95_limit=args.p95_limit, health_p95_limit=args.health_p95_limit,
                                     max_failure_rate=args.max_failure_rate, min_samples=args.min_samples),
@@ -402,6 +406,8 @@ def parser():
     p.add_argument("--target", default="en")
     p.add_argument("--samples", type=Path, help="UTF-8 文字檔，每行一句；未指定用內建短句")
     p.add_argument("--audio", type=Path, help="asr 必填台語 WAV，通話可選 m4a 片段")
+    p.add_argument("--require-route", choices=("local", "worker"),
+                   help="使用管理者測試存取碼，將未經指定路徑的翻譯或 ASR 計為失敗")
     p.add_argument("--output", type=Path, default=Path("build/load-tests"))
     p.add_argument("--max-failure-rate", type=float, default=.01)
     p.add_argument("--capacity", action="store_true", help="自動升壓尋找同時使用人數上限")
@@ -452,6 +458,8 @@ def main(argv=None):
         except (OSError, ValueError, TypeError):
             p.error("測試設定檔無法讀取或含不支援的欄位／型別")
     args = p.parse_args(argv)
+    if args.require_route and args.mode == "call":
+        p.error("--require-route 只用於 translation 或 asr")
     if args.timeout is None:
         args.timeout = 30 if args.mode == "asr" else 120
     if args.p95_limit is None:
@@ -539,8 +547,11 @@ def main(argv=None):
     interrupted = False
 
     def recognize_sample():
-        reply = client.json("POST", "/v1/asr", audio, binary=True)
-        if not isinstance(reply.get("text"), str) or not reply["text"].strip():
+        with client.open("POST", "/v1/asr", audio, binary=True) as response:
+            if args.require_route and response.headers.get("X-Dylan-ASR-Route") != args.require_route:
+                raise TestFailure("ASR 處理路徑與預期不符")
+            reply = json.load(response)
+        if not isinstance(reply, dict) or not isinstance(reply.get("text"), str) or not reply["text"].strip():
             raise TestFailure("辨識回應沒有文字")
 
     def memory_sample(phase, users=0):

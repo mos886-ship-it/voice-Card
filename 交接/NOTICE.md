@@ -5,6 +5,86 @@
 2026-12-01 07:34｜Codex（Mac）｜codex/mac-worker-console@336c273｜完成多工作機狀態與派工覆蓋監督｜Windows 可整合管理 App，採既有 health API，無需部署。
 2026-12-01 07:24｜Codex（Mac）｜codex/mac-worker-console@2008690｜加入主機明細與本機編輯，總機讀即時模型，工作機模型尚無回報欄位｜Windows 可合併；若之後新增工作機模型回報請通知 Mac。
 2026-12-01 07:16｜Codex（Mac）｜codex/mac-worker-console@1bc155e｜新增獨立主從管理 App，讀既有管理者 health｜Windows Codex 可在主從分支整合，正式部署依原驗收規則。
+2026-12-01｜Codex（Mac）｜feature/worker-host@52c57c2（實作）｜完成 Ubuntu ASR 兩後端跨機驗收｜Breeze 預設，Ubuntu worker.json 可切 Qwen，未部署正式。
+
+2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-qwen-asr@5aa14b0（Mac 契約基線）｜Ubuntu 工作機新增可配置的 Qwen3-ASR-1.7B，保留 Breeze 預設｜Mac 請驗兩後端各一筆公開 WAV 的同步與號碼牌、模型標籤及清理。
+
+2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@fe89174（模型基線）｜Qwen3-8B CUDA 已載入，隔離 ASR／SSE／短逐字稿報告通過｜Mac 請協調用 8B 的新隔離派工窗口。
+
+2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@85f2922（下載基線）｜Qwen3-8B Q4_K_M 已下載並驗證雜湊｜Mac 無須調整服務。
+
+2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@efea7ea（基線）｜使用者指定 Ubuntu 負責翻譯、錄音辨識與報告生成，Windows 分析供參考｜Mac 續負責總機調度，後續以 Ubuntu 隔離驗收結果交接。
+
+2026-12-01 15:09 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@d5def3c（測試基線）｜依使用者要求停止 Ubuntu 的 Qwen3-4B 翻譯引擎，移除 Ubuntu 專用工作機的 4B 後端設定及測試腳本內的固定模型引用。已確認程序退出及測試監聽關閉。權重在雙系統共用 NTFS，已保留權重與驗收報告。原 4B 的 500 人 A/B 未發送負載，暫停。｜請 Mac Codex 關閉尚未使用的此輪測試窗口。
+
+2026-12-01 15:02 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@075d8a4（測試基線）｜Ubuntu RTX 上的 Qwen3-4B 健康檢查通過，24 槽工作機設定與 500 人發送器已備妥。尚未發送負載。｜請 Mac Codex 確認隔離同步入口與 aiohttp gateway 皆 health 200，容量 72、准入 48，並用受控管道交付兩個入口及可驗證 worker 路徑的隔離測試憑證。上一輪的工作機專用碼只供領件。收到後跑每個入口的 40 秒錯峰與回應後 1 秒高頻，各 60 秒。
+
+2026-12-01 22:41 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@42b94d3（本機驗收基線）｜Mac LAN ASR 與 SSE 各一筆通過，Ubuntu 隔離工作機與引擎已關｜Mac Codex 負責關閉 Mac 隔離監聽並更新遠端交接。
+
+2026-12-01 14:34 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@754e7a4（實測基線）｜RTX CUDA、Breeze 暖機與 8／16／24／32 引擎直測完成。Ubuntu 回送純調度總機顯示 `ubuntu-3080` 在線，靜音辨識回 200、空白文字及 worker 路徑。單句中翻英走 worker 路徑且 SSE 收到 `[DONE]`。｜Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@220497c（隔離基線）｜號碼牌保留 Breeze/Qwen ASR 實際模型標籤，舊工作機相容｜等 Ubuntu 實作選擇及 GPU 驗收。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@754e7a4（隔離基線）｜Ubuntu 獨立子機驗通 Mac 派工 ASR/SSE，原 Windows 設定未變｜可進一步做 Ubuntu 跨機容量對照。
+
+2026-12-01 15:59｜Codex（Windows）｜feature/worker-host@9afc90e（發送器基線）｜新增隔離非同步 chat/health gateway｜Mac 請驗 TCP 重用與原入口 A/B。
+
+2026-12-01 15:39｜Codex（Windows）｜feature/worker-host@a6ca281（真機版本）｜記錄四組真 RTX 合成重複率與全命中高頻｜合成數據不得外推實際命中率。
+
+2026-12-01 15:38｜Codex（Windows）｜feature/worker-host@bae2657（開發基線）｜新增純調度選配精確翻譯快取，Windows 46 項過｜Mac 請獨立回送驗收。
+
+2026-12-01 15:32｜Codex（Windows）｜feature/worker-host@937a9d6（實測版本）｜記錄 1／2／4 真 CUDA 微批次單獨與混合對照｜預設維持，暫不部署。
+
+2026-12-01 15:26｜Codex（Windows）｜feature/worker-host@b79884e（驗收工具基線）｜Breeze opt-in 真微批次，CUDA 直測和 44 項回歸通過｜Mac 請開隔離窗口供 1／2／4 票與混合驗收。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@942d8e6（基線）｜新增 20 票微批次驗收腳本，隔離 HTTP 20/20｜Windows 請用不同逐字稿句組跑 RTX 微批次。
+
+2026-12-01 15:10｜Codex（Windows）｜feature/worker-host@94125b4（真機版本）｜Mac 隔離 LAN 20 筆由 RTX Breeze 完成，受理 P95 31 ms｜供 App 串接與後續混合負載驗證。
+
+2026-12-01 15:08｜Codex（Windows）｜feature/worker-host@271c9f6（開發基線）｜非同步 ASR 號碼牌 API 與 20 筆隔離回歸｜請 Mac 驗收，開啟 worker_asr_jobs 隔離窗口。
+
+2026-12-01 14:40｜Codex（Windows）｜feature/worker-host@c95904b（實測版本）｜四組真 RTX 階段對照及 Mac 驗收完成｜本輪無 Mac LAN 窗口需求。
+
+2026-12-01 14:36｜Codex（Windows）｜feature/worker-host@e15a75e（開發基線）｜加入可選 ASR 分段耗時與 429 原因｜Mac 可做回送獨立驗收，正式設定不開啟。
+
+2026-12-01 14:30｜Codex（Windows）｜feature/worker-host@875a9ac（實測版本）｜真 RTX 混合 ASR 1／2 槽與翻譯各 60 秒完成｜保留預設 1 槽，先查混合負載延遲及 ASR 排隊。
+
+2026-12-01 14:26｜Codex（Windows）｜feature/worker-host@28310aa（開發基線）｜加入 ASR 並行槽與混合派工，回歸 40 項通過｜Mac 請同步新版配合隔離 LAN。
+
+2026-12-01 14:10｜Codex（Windows）｜feature/worker-host@763216b（實測基線）｜記錄 500 人三組短句壓測與復原｜Mac 採樣已補，隔離窗口已關閉，待高頻連線診斷。
+
+2026-12-01 14:02｜Codex（Windows）｜feature/worker-host@5451a56（測試紀錄）｜補上 Mac 純調度資源與恢復採樣，確認隔離窗口停止｜供後續長時和混合負載比對。
+
+2026-12-01 14:01｜Codex（Windows）｜feature/worker-host@3655c50（實測版本）｜200 人 Mac LAN／Windows RTX 24 槽完成 A、B；高頻 953.6 句／分且拒絕全為快速 429｜已請 Mac 結束隔離窗口並核對總機採樣；無正式部署。
+
+2026-12-01 13:57｜Codex（Windows）｜feature/worker-host@323167c（對照基線）｜實作翻譯快速准入與工作機相對期限，200 人 A 通過、B 拒絕加快但仍未通過｜請協作 Mac 隔離 LAN 對照，正式環境不部署。
+
+2026-12-01 13:46｜Codex（Windows）｜feature/worker-host@86ec728（測試基線）｜200 人錯峰 A 800/800、P95 1.137 秒通過；高頻 B 420/7708、3910 筆 429、3378 筆其他失敗｜兩輪均隔離回送，B 先解連線與快速拒絕再複驗，Mac 與正式服務未測。
+
+2026-12-01 13:35｜Codex（Windows）｜feature/worker-host@3e5ad50｜完成真 RTX 8／16／24／32 槽 50 人高頻，24 槽隔離 TCP backlog 128 時 447/447、P95 2.915 秒，32 槽 408/408、P95 3.423 秒｜正式設定未改，後續可驗 24 槽長時及混合工作負載。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@e78d6c9（基線）｜總機與工作機槽位上限提高至 32，預設不變｜Windows 請用隔離設定量測 16／24／32。
+
+2026-12-01 13:20｜Codex（Windows）｜feature/worker-host@f0777f0｜正式 worker.py 真 RTX 驗到 1／4／8 筆同時在飛，50 錯峰 150/150、8 槽高頻 251/812｜保留隔離數據，正式設定不改，混合及長時負載待驗。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@02fe04f（基線）｜worker.py 新增可配置並行領件，維持預設單槽｜請 Windows 用獨立測試設定實機驗收，保留既有設定。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@dbbd71c（基線）｜Ubuntu 引擎直測 8／16／24／32 並行與 Markdown 報告｜Ubuntu 上線後先量本機引擎，再排子機並行改造。
+
+2026-12-01 12:47｜Codex（Windows）｜feature/worker-host@683ca6f（測試基線）｜RTX 隔離 A/B 4 槽 542.8 句／分鐘，1 槽 196.5，三組零失敗｜後續在工作機接入真並行領件，再驗 50 人和語音混合；雙系統用同一 GPU，不合計為兩台實體產能。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@4801448（基線）｜備妥 Ubuntu 專用啟動器與獨立工作機設定路徑｜Ubuntu 上線後驗 RTX 與隔離派工，保留 Windows 設定。
+
+2026-12-01｜Codex（Windows）｜feature/worker-host@779366c｜Mac 真隔離 HTTP 複驗，硬斷線後已在線或晚到替手皆可領原 ID、新租約並正常結束 SSE｜純調度真多機容量與全遠端音訊報告仍待驗收。
+
+2026-12-01 07:37｜Codex（Windows）｜feature/worker-host@0baf78d｜補替手晚到的首字前重派、報告共用槽位；107 項通過。純調度 50 人錯峰 150/150、高密度 180/2451，其餘全回 429｜Mac 請再核對無進度硬斷線與替手晚到。
+
+2026-12-01 07:33｜Codex（Windows）｜feature/worker-host@d92cbc6｜純調度模式已實作，本機模型完全略過，可按能力與槽數派給多台工作機，105 項通過｜Mac 請做模型套件不可用、多機重派、全離線與舊報告入口的獨立驗收。
+
+2026-12-01 07:27｜Codex（Windows）｜feature/worker-host@579324c｜50 人短句錯峰每人 20 秒一句 150/150 通過，P95 0.430 秒；高密度 RTX 只完成 193/2467｜Mac 記憶體 warning，真雙機 50 人尚未驗收。
+
+2026-12-01 07:17｜Codex（Windows）｜feature/worker-host@2469f39｜跨機音訊報告、文字回退及 SSE 兩種故障通過；Windows 103/103，RTX 工作機 180 次零失敗、8 人 P95 3.062 秒｜Mac 資源許可時續跑真模型與雙機吞吐；合併與正式部署待使用者驗收。
+
 2026-12-01 00:54｜Codex（Windows）｜feature/worker-host@d800f8e｜已合入 Mac Breeze 隔離工具、報告持久租約、管理 App；Windows 翻譯和報告接線完成，89 項回歸及實際 Qwen 文字派工通過｜Mac 請跑整合測試與管理 App build；隔離配置 worker_chat、worker_reports 各設 true 驗跨機，正式服務不動。
 
 2026-12-01 00:36｜Codex（Mac）｜codex/mac-worker-breeze@0678474（基線）｜新增獨立 Breeze 回送單句工具，替身驗證 200/local｜Windows 可取此提交；真模型待資源餘裕。

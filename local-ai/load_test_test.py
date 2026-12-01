@@ -249,7 +249,7 @@ class LoadTestTest(unittest.TestCase):
 
     def test_call_capacity_reports_connected_people(self):
         result, data = self.run_tool("call", "--capacity", "--members", "3", "--start-users", "3",
-                                     "--max-users", "6", "--duration", ".3", "--min-samples", "1", "--interval", ".05")
+                                     "--max-users", "6", "--duration", "1", "--min-samples", "1", "--interval", ".05")
         self.assertEqual(result, 0)
         self.assertEqual(data["capacity"]["highest_passed_users"], 6)
         self.assertEqual([s["capacity"]["peak_concurrent_users"] for s in data["stages"]], [3, 6])

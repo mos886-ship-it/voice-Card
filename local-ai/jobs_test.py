@@ -231,5 +231,26 @@ class JobsTest(unittest.TestCase):
         self.assertEqual(self.q.wait(j["id"], 1)["state"], "error")   # 已刪：不會卡住
 
 
+class ASRTicketTest(unittest.TestCase):
+    def test_restart_requeues_running_ticket_and_preserves_cancelled_key(self):
+        from jobs import ASRJobs
+
+        with tempfile.TemporaryDirectory() as root:
+            tickets = ASRJobs(root, None, lambda: False, log=lambda _: None)
+            created, _ = tickets.submit_audio("a", "nan", b"wav", "retry")
+            active = tickets.get(created["id"], "a")
+            tickets._start_job(active)
+            reopened = ASRJobs(root, None, lambda: False, log=lambda _: None)
+            repeated, fresh = reopened.submit_audio("a", "nan", b"wav", "retry")
+            self.assertFalse(fresh)
+            self.assertEqual((repeated["id"], repeated["state"]), (created["id"], "queued"))
+            self.assertTrue(reopened.cancel_ticket(created["id"], "a"))
+            recovered = ASRJobs(root, None, lambda: False, log=lambda _: None)
+            job = recovered.view(recovered.get(created["id"], "a"))
+            self.assertEqual(job["state"], "cancelled")
+            self.assertTrue(job["purged"])
+            self.assertIsNone(recovered.get(created["id"], "b"))
+
+
 if __name__ == "__main__":
     unittest.main()
