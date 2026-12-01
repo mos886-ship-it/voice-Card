@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>大D · 互動設計預覽</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e9e8e1;color:#252b24;font:16px/1.5 system-ui,sans-serif}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible{outline:3px solid #a56431;outline-offset:3px}[hidden]{display:none!important}
+.frame{width:min(100%,460px);min-height:100dvh;margin:auto;display:flex;flex-direction:column;background:#faf9f4;box-shadow:0 0 50px #24382b15}main{padding:26px 22px 18px;flex:1}header,.heading,.row,.call-head{display:flex;align-items:center;justify-content:space-between;gap:12px}header{font-weight:800;letter-spacing:.04em;color:#28523d}.preview{font-size:.75rem;color:#536553;letter-spacing:0;font-weight:600}h1{font-size:2.7rem;line-height:1.1;margin:24px 0}h2{font-size:1.15rem;margin:0}section{margin:24px 0}.link,.flat{background:none;border:0;padding:10px 0;color:#29543e}.row{padding:12px 0;border-bottom:1px solid #e0e2d8}.chat{text-align:left;border:0;background:none;padding:0;flex:1;min-width:0;display:flex;align-items:center;gap:11px}.avatar{width:43px;height:43px;display:grid;place-items:center;border-radius:50%;background:#dce8d8;color:#244632;flex:none;font-weight:700}.avatar.alt{background:#f1e0cc;color:#754c2a}.excerpt{display:block;color:#525a50;font-size:.88rem;margin-top:3px}.badge{font-size:.75rem;background:#315c45;color:white;border-radius:99px;padding:2px 7px;margin-left:6px}.icon,.action{border:0;border-radius:14px;background:#e9eee2;min-width:44px;min-height:44px}.actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.action{padding:12px 3px;font-size:.92rem;font-weight:650}.action span{display:block;font-size:1.35rem;margin-bottom:5px}.notice{width:100%;border:0;border-radius:14px;background:#e6ecdf;text-align:left;padding:12px 14px;margin-bottom:8px}.recording{background:#f6e5dd;color:#7c3421;font-weight:700}.log{color:#50594f;border-left:2px solid #a6b6a0;padding-left:12px;margin-top:12px}
+nav{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);padding:8px 8px max(8px,env(safe-area-inset-bottom));background:#faf9f4;border-top:1px solid #e0e2d8}nav button{border:0;background:none;border-radius:14px;padding:8px 0;color:#525d52;font-size:.85rem}nav button[aria-current=page]{color:#234a36;background:#e6eddf;font-weight:750}nav span{display:block;font-size:1.15rem}
+.call{background:#102a30;color:#eef7f3}.call main{display:flex;flex-direction:column;min-height:100dvh}.call-head{justify-content:flex-start}.call-head h1{font-size:1.6rem;margin:0}.call-head p{margin:2px 0 0;color:#abcec0}.call-head button{color:inherit}.call-body{flex:1}.bubble{background:#1e4046;border-radius:18px;padding:14px 16px;margin:16px 0}.bubble small{display:block;color:#b8d7ce}.bubble strong{display:block;font-size:1.3rem;margin-top:5px}.mine{background:#214c3f;margin-left:24px}.controls{margin-top:24px;text-align:center}.control-row{display:flex;gap:9px;justify-content:center}.press{flex:1;min-height:66px;border:0;border-radius:36px;background:#95e6b8;color:#102a30;font-weight:800;font-size:1.2rem;touch-action:none;user-select:none}.press[data-holding=true]{animation:pulse .8s infinite alternate;background:#b5f4cf}.press:disabled{opacity:.65}.end{border:0;border-radius:24px;padding:0 13px;background:#a3353b;color:white}.status{min-height:24px;color:#c0d9d0}.primary{background:#315c45;color:white;border:0;border-radius:13px;padding:12px 16px}.secondary{border:1px solid #a3b19f;border-radius:13px;background:transparent;padding:11px 14px}.demo-controls{margin-top:10px;color:#b8d7ce;font-size:.86rem}.demo-controls button{border:0;background:none;color:inherit;text-decoration:underline;padding:8px}.demo-controls button[aria-pressed=true]{background:#315c45;border-radius:8px}@keyframes pulse{to{box-shadow:0 0 0 7px #95e6b836}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<div class="frame" id="frame">
+  <main id="main"></main>
+  <nav id="nav" aria-label="主要導覽">
+    <button data-page="home"><span aria-hidden="true">⌂</span>今天</button>
+    <button data-page="inbox"><span aria-hidden="true">▤</span>對話</button>
+    <button data-page="translate"><span aria-hidden="true">文</span>翻譯</button>
+    <button data-page="records"><span aria-hidden="true">◫</span>記錄</button>
+  </nav>
+</div>
+<script>
+const main = document.querySelector('#main');
+const frame = document.querySelector('#frame');
+const nav = document.querySelector('#nav');
+const contacts = [
+  {name:'門市交班', initial:'門', preview:'明早開店前，再確認一下庫存。', unread:2, original:'Please check the inventory before opening.'},
+  {name:'Mina', initial:'M', preview:'我現在出發。', unread:1, original:'지금 출발할게요.'}
+];
+let page = 'home', from = 'home', contact = 0, missed = true, recording = null, saved = false, callTimer, holding = false, noAudio = false;
+const header = '<header><span>大D</span><span class="preview">互動設計預覽</span></header>';
+const selected = () => contacts[contact];
+const elapsed = () => {
+  const seconds = Math.floor((Date.now() - recording) / 1000);
+  return String(Math.floor(seconds / 60)).padStart(2,'0') + ':' + String(seconds % 60).padStart(2,'0');
+};
+const list = () => contacts.map((person,index) => `
+  <div class="row"><button class="chat" data-chat="${index}">
+    <span aria-hidden="true" class="avatar ${index ? 'alt' : ''}">${person.initial}</span>
+    <span><strong>${person.name}</strong>${person.unread ? `<span class="badge" aria-label="${person.unread} 則未讀">${person.unread}</span>` : ''}
+    <span class="excerpt">${person.preview}</span></span>
+  </button><button class="icon" aria-label="打給${person.name}" data-call="${index}">☎</button></div>`).join('');
+function render() {
+  clearTimeout(callTimer);
+  holding = false;
+  noAudio = false;
+  frame.classList.toggle('call', page === 'call');
+  nav.hidden = page === 'call';
+  nav.querySelectorAll('button').forEach(button => {
+    if (button.dataset.page === page) button.setAttribute('aria-current','page');
+    else button.removeAttribute('aria-current');
+  });
+  if (page === 'home') main.innerHTML = `${header}<h1>今天</h1>
+    ${recording !== null ? '<button class="notice recording" data-page="record">● 錄音中 <span data-clock></span>　›</button>' : ''}
+    ${missed ? '<button class="notice" data-call="1"><strong>Mina 的未接來電</strong>　回撥 ›</button>' : ''}
+    <section aria-labelledby="recent"><div class="heading"><h2 id="recent">最近對話</h2><button class="link" data-page="inbox">查看全部 ›</button></div>${list()}</section>
+    <section><h2>快速開始</h2><div class="actions"><button class="action" data-page="translate"><span aria-hidden="true">文</span>面對面翻譯</button><button class="action" data-page="record"><span aria-hidden="true">◉</span>錄會議</button><button class="action" data-page="food"><span aria-hidden="true">＋</span>記飲食</button></div></section>
+    <section><h2>今天的記錄</h2><div class="log">${saved ? '剛剛　會議錄音已儲存<br>' : ''}12:10　午餐 · 雞肉便當</div></section>`;
+  if (page === 'inbox') main.innerHTML = `${header}<h1>對話</h1>${list()}`;
+  if (page === 'chat') main.innerHTML = `${header}<button class="link" data-page="${from}">‹ 返回</button><h1>${selected().name}</h1><div class="row"><span>${selected().preview}</span></div><p><button class="primary" data-call="${contact}">跨語通話</button></p>`;
+  if (page === 'records') main.innerHTML = `${header}<h1>記錄</h1><p><button class="primary" data-page="record">錄會議</button> <button class="secondary" data-page="food">記飲食</button></p><div class="log">${saved ? '剛剛　會議錄音已儲存<br>' : ''}12:10　午餐 · 雞肉便當</div>`;
+  if (page === 'record') main.innerHTML = `${header}<button class="link" data-page="home">‹ 今天</button><h1>會議錄音</h1><p>${recording === null ? '準備錄音' : '● 錄音中 <span data-clock></span>'}</p><button class="primary" data-record>${recording === null ? '開始錄音' : '停止並儲存'}</button>`;
+  if (page === 'translate') main.innerHTML = `${header}<h1>面對面翻譯</h1><p>中文 ⇄ 한국어</p><p class="log">譯文預覽<br>請問捷運站怎麼走？</p>`;
+  if (page === 'food') main.innerHTML = `${header}<button class="link" data-page="home">‹ 今天</button><h1>記飲食</h1><p>正式版可用語音描述餐點，或拍照記錄。</p>`;
+  if (page === 'call') main.innerHTML = `
+    <div class="call-head"><span class="avatar" aria-hidden="true">${selected().initial}</span><div><h1>${selected().name}</h1><p>已接通 · 我說中文</p></div></div>
+    <section class="call-body" aria-label="通話內容"><div class="bubble"><small>${selected().original}</small><strong>${selected().preview}</strong></div><div id="sent" aria-live="polite"></div></section>
+    <div class="controls"><p class="status" id="status" role="status">按住發話，放開送出</p><div class="control-row">
+    <button class="press" id="press">按住發話</button><button class="end" data-page="${from}">掛斷</button></div>
+    <div class="demo-controls"><button data-peer>模擬對方發話</button><button data-no-audio aria-pressed="false">模擬未收音</button></div></div>`;
+  updateClock();
+}
+function go(next) {
+  page = next;
+  render();
+  window.scrollTo(0,0);
+  const target = page === 'call' ? document.querySelector('#press') : main.querySelector('h1');
+  if (target) {
+    if (target.tagName === 'H1') target.tabIndex = -1;
+    target.focus({preventScroll:true});
+  }
+}
+function updateClock() {
+  if (recording !== null) document.querySelectorAll('[data-clock]').forEach(clock => clock.textContent = elapsed());
+}
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.page) go(button.dataset.page);
+  if (button.dataset.chat !== undefined) {
+    from = page;
+    contact = Number(button.dataset.chat);
+    selected().unread = 0;
+    go('chat');
+  }
+  if (button.dataset.call !== undefined) {
+    if (page !== 'chat') from = page;
+    contact = Number(button.dataset.call);
+    if (contact === 1) missed = false;
+    go('call');
+  }
+  if ('record' in button.dataset) {
+    if (recording === null) { recording = Date.now(); go('record'); }
+    else { recording = null; saved = true; go('home'); }
+  }
+  if ('noAudio' in button.dataset) {
+    noAudio = !noAudio;
+    button.setAttribute('aria-pressed', String(noAudio));
+  }
+  if ('peer' in button.dataset) {
+    const press = document.querySelector('#press');
+    if (holding || press.disabled) return;
+    press.disabled = true;
+    document.querySelector('#status').textContent = selected().name + ' 發話中…';
+    callTimer = setTimeout(() => {
+      press.disabled = false;
+      document.querySelector('#status').textContent = '按住發話，放開送出';
+    }, 1600);
+  }
+});
+function startPress(button) {
+  if (holding || button.disabled) return;
+  holding = true;
+  button.dataset.holding = 'true';
+  button.textContent = '發話中';
+  document.querySelector('#status').textContent = '收音中 · 放開送出';
+}
+function releasePress(button, canceled) {
+  if (!holding) return;
+  holding = false;
+  button.dataset.holding = 'false';
+  button.textContent = '按住發話';
+  const status = document.querySelector('#status');
+  if (canceled || noAudio) {
+    status.textContent = canceled ? '按住發話，放開送出' : '剛才沒收到聲音，再按住試一次。';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = '已送出';
+  const message = document.createElement('div');
+  message.className = 'bubble mine';
+  message.innerHTML = '<small>好的，我知道了。</small><strong>翻譯中…</strong>';
+  document.querySelector('#sent').append(message);
+  callTimer = setTimeout(() => {
+    message.querySelector('strong').textContent = contact === 0 ? 'Okay, got it.' : '네, 알겠어요.';
+    button.disabled = false;
+    status.textContent = '譯文已完成';
+    button.focus({preventScroll:true});
+  }, 1100);
+}
+main.addEventListener('pointerdown', event => {
+  if (event.target.id !== 'press' || !event.isPrimary || event.button !== 0) return;
+  event.target.setPointerCapture(event.pointerId);
+  startPress(event.target);
+});
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+  main.addEventListener(type, event => {
+    if (event.target.id === 'press' && event.isPrimary) releasePress(event.target, type !== 'pointerup');
+  });
+}
+for (const type of ['keydown','keyup']) {
+  main.addEventListener(type, event => {
+    if (event.target.id !== 'press' || ![' ','Enter'].includes(event.key)) return;
+    event.preventDefault();
+    if (type === 'keydown') { if (!event.repeat) startPress(event.target); }
+    else releasePress(event.target, false);
+  });
+}
+main.addEventListener('focusout', event => {
+  if (event.target.id === 'press') releasePress(event.target, true);
+});
+setInterval(updateClock, 1000);
+render();
+</script>
+</html>

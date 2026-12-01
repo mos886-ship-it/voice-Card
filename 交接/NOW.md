@@ -1,5 +1,12 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Windows Codex UI 設計（2026-11-30）
+
+- 新增可獨立開啟的 `docs/dylan-home-preview.html`，用示範資料呈現今天首頁、會議錄音計時與對講翻譯。App 程式未改。內建瀏覽器無法開啟本機頁面，待確認實際呈現與觸控手感。
+
+- 在 `D:\AI_RUN\voiceAI` 的 `codex/claude-integration` 依功能總覽和交接規格盤點導覽，於獨立設計聊天提出資訊架構及三張手機概念圖。等待使用者選定方向後再改 App。概念尚未以真機、模擬器或三語版面驗證。
+- 這輪以本機快照 `f7645a3` 為據，`git pull --rebase=merges` 受 `.git/FETCH_HEAD` 寫入權限阻擋。
+
 ## Windows Codex 負載測試工具（2026-11-29）
 - 已加入 memory_probe.py 與 --server-pid 本機採樣，報告含每級 RAM／RSS／可得Footprint／Swap／壓力、每分鐘成功次數與固定樣本字元量，20項隔離HTTP＋6項採樣測試通過。正式Mac本輪僅空載及唯讀量測：全機近似占用12.44～12.50GiB、餘裕約3.5GiB、壓力warning、Swap約9.3GiB；服務Footprint8.79GiB（峰值8.91），RSS只有19.41MiB。繼續正式加壓被自動審核拒絕，需使用者針對已知warning／Swap風險明確同意，沒有進行新的負載複測。舊短測7人對應41.7句／分鐘、約667輸入字元／分鐘，不是本輪記憶體驗證後的上限。
 - 正式 Mac 實測已讀回：M4／16GB／Qwen3-8B-4bit 的 16 字中翻英短測，7 人 20 次成功、0 失敗，完成 P95 9.04 秒；8 人 20 成功、1 失敗，P95 10.97 秒、失敗比例 4.76%，超 10 秒／1% 門檻。186 字中翻英單人完成 P95 14.50 秒，16 字中翻韓單人 1.75 秒。短測每級 20 秒、至少 3 筆，不是長時容量保證。細節已寫 HANDOFF，Windows 綜合報告位於 build/load-tests/scenario-matrix/matrix-report.html。
