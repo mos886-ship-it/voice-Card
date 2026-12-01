@@ -91,6 +91,7 @@ class AdminHTTPTest(unittest.TestCase):
     worker_chat_admission_limit = None
     worker_asr_timing = False
     worker_asr_jobs = False
+    worker_translation_cache_revision = None
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -109,6 +110,7 @@ class AdminHTTPTest(unittest.TestCase):
                                       "worker_chat_admission_limit": cls.worker_chat_admission_limit,
                                       "worker_asr_timing": cls.worker_asr_timing,
                                       "worker_asr_jobs": cls.worker_asr_jobs,
+                                      "worker_translation_cache_revision": cls.worker_translation_cache_revision,
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
@@ -362,6 +364,56 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
         self.assertEqual(report["baseline"]["route_passed"], 1)
         self.assertEqual(report["worker"]["cer"], 0)
         self.assertEqual(report["fallback"]["route_passed"], 1)
+
+    def test_exact_translation_cache_is_paired_opt_in_and_replays_sse(self):
+        class CacheHost(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_chat = True
+            worker_translation_cache_revision = "test-model-v1"
+
+        self.addCleanup(CacheHost.doClassCleanups)
+        CacheHost.setUpClass()
+        host = f"http://127.0.0.1:{CacheHost.port}"
+        worker = WorkerClient(host, CacheHost.worker_tokens[0])
+        caps = {"caps": {"chat": True}}
+        worker.request("hello", caps)
+        body = {"messages": [{"role": "user", "content": "Test source"}], "temperature": 0}
+
+        def request(token, *, data=None, stream=False, opt_in=True):
+            headers = {"Authorization": "Bearer " + token}
+            if opt_in:
+                headers["X-Dylan-Translation-Cache"] = "exact"
+            payload = json.dumps({**(body if data is None else data), "stream": stream}).encode()
+            req = urllib.request.Request(host + "/v1/chat/completions", data=payload, headers=headers)
+            with urllib.request.urlopen(req, timeout=9) as response:
+                return response.read().decode()
+
+        def dispatch(pending):
+            task = worker.request("next", caps)
+            def translate(_params):
+                yield {"event": "delta", "text": "Test answer", "model": "test-model"}
+                yield {"event": "done", "prompt_tokens": 1, "completion_tokens": 2, "finish": "stop"}
+            worker.run_task(task, None, translate)
+            return pending.result(timeout=2)
+
+        token = CacheHost.normal["token"]
+        with ThreadPoolExecutor() as pool:
+            self.assertIn("Test answer", dispatch(pool.submit(request, token)))
+            cached = request(token, stream=True)
+            self.assertIn("Test answer", cached)
+            self.assertIn("[DONE]", cached)
+            health = CacheHost.request("health", CacheHost.token)[1]["translation_cache"]
+            self.assertEqual((health["hit"], health["miss"]), (1, 1))
+            self.assertNotIn("translation_cache", CacheHost.request("health", token)[1])
+            for credential, options in ((CacheHost.admin_device["token"], {}),
+                                        (token, {"data": {**body, "target_language": "ko"}}),
+                                        (token, {"data": {"messages": body["messages"]}}),
+                                        (token, {"opt_in": False}),
+                                        (CacheHost.token, {})):
+                dispatch(pool.submit(request, credential, **options))
+            health = CacheHost.request("health", CacheHost.token)[1]["translation_cache"]
+            self.assertEqual((health["hit"], health["miss"]), (1, 3))
 
     def test_worker_chat_preserves_stream_and_fallback_boundary(self):
         class ChatHost(AdminHTTPTest):

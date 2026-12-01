@@ -1,5 +1,6 @@
 """In-memory dispatch for interactive ASR requests."""
 
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from contextlib import contextmanager
 import hashlib
@@ -12,6 +13,52 @@ from typing import Optional
 MAX_WORKER_SLOTS = 32
 MAX_ASR_SLOTS = 4
 ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
+
+
+class ExactTranslationCache:
+    """A bounded process-local TTL cache. Keys contain no plaintext request."""
+
+    def __init__(self, capacity=256, ttl=600, clock=time.monotonic):
+        self.entries = OrderedDict()
+        self.capacity = capacity
+        self.ttl = ttl
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.counts = dict(hit=0, miss=0, evicted=0, expired=0)
+
+    def get(self, key):
+        with self.lock:
+            entry = self.entries.pop(key, None)
+            if entry is None or entry[0] <= self.clock():
+                self.counts["miss"] += 1
+                self.counts["expired"] += int(entry is not None)
+                return None
+            self.counts["hit"] += 1
+            self.entries[key] = entry
+            return entry[1]
+
+    def prune(self):
+        with self.lock:
+            now = self.clock()
+            expired = [key for key, entry in self.entries.items() if entry[0] <= now]
+            for key in expired:
+                del self.entries[key]
+            self.counts["expired"] += len(expired)
+
+    def status(self):
+        with self.lock:
+            return {**self.counts, "entries": len(self.entries),
+                    "eligible": self.counts["hit"] + self.counts["miss"]}
+
+    def put(self, key, value):
+        if len(value[1].encode("utf-8")) > 8192:
+            return
+        with self.lock:
+            self.entries[key] = (self.clock() + self.ttl, value)
+            self.entries.move_to_end(key)
+            if len(self.entries) > self.capacity:
+                self.entries.popitem(last=False)
+                self.counts["evicted"] += 1
 
 
 class DispatchUnavailable(Exception):

@@ -1,7 +1,24 @@
 from concurrent.futures import ThreadPoolExecutor
 import unittest
 
-from workers import PriorityGate, Workers
+from workers import ExactTranslationCache, PriorityGate, Workers
+
+
+class ExactTranslationCacheTest(unittest.TestCase):
+    def test_capacity_and_expiration(self):
+        now = 0
+        cache = ExactTranslationCache(capacity=2, ttl=10, clock=lambda: now)
+        value = ("test-model", "test result", 1, 1)
+        cache.put("first", value)
+        cache.put("second", value)
+        self.assertEqual(cache.get("first"), value)
+        cache.put("third", value)
+        self.assertIsNone(cache.get("second"))
+        now = 10
+        cache.prune()
+        self.assertIsNone(cache.get("first"))
+        self.assertEqual(cache.status(), {"entries": 0, "eligible": 3, "hit": 1, "miss": 2,
+                                         "evicted": 1, "expired": 2})
 
 
 class PriorityGateTest(unittest.TestCase):

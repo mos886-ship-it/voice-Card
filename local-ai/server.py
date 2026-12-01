@@ -83,7 +83,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from workers import MAX_ASR_SLOTS, MAX_WORKER_SLOTS, DispatchUnavailable, PriorityGate, Workers, normalize_quick_text, token_digest
+from workers import MAX_ASR_SLOTS, MAX_WORKER_SLOTS, DispatchUnavailable, ExactTranslationCache, PriorityGate, Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -926,6 +926,8 @@ def status(dev=None):
         result.update(asr="遠端工作機", llm="遠端工作機", asr_id="worker", llm_id="worker",
                       model="worker", langs=sorted(QUICK_LANGS) if asr_online else [], models_ready_at=None)
     if admin:
+        if TRANSLATION_CACHE is not None:
+            result["translation_cache"] = TRANSLATION_CACHE.status()
         workers = WORKERS.status()
         with JOBS.cond:
             reporting = {job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
@@ -1104,6 +1106,13 @@ WORKER_FAILS = {}
 REPORT_LEASE = 30
 
 
+# Rotate this identifier whenever eligible workers change translation models.
+TRANSLATION_CACHE_REVISION = CFG.get("worker_translation_cache_revision")
+TRANSLATION_CACHE = (ExactTranslationCache()
+                     if COORDINATOR_ONLY and WORKER_CHAT and isinstance(TRANSLATION_CACHE_REVISION, str)
+                     and TRANSLATION_CACHE_REVISION.strip() else None)
+
+
 def report_eligible(job):
     return WORKER_REPORTS and job.get("text_input") and 0 < job.get("size", 0) <= 4000
 
@@ -1138,6 +1147,12 @@ def start_jobs():
     JOBS.start()
     if ASR_JOBS is not None:
         ASR_JOBS.start()
+    if TRANSLATION_CACHE is not None:
+        def prune_translation_cache():
+            while True:
+                time.sleep(5)
+                TRANSLATION_CACHE.prune()
+        threading.Thread(target=prune_translation_cache, name="translation-cache", daemon=True).start()
     if WORKER_REPORTS:
         def recover():
             while True:
@@ -1912,6 +1927,26 @@ class Handler(BaseHTTPRequestHandler):
                                  "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}},
                            chat_route=route)
 
+        cache_key = None
+        if (TRANSLATION_CACHE is not None and device != "main" and not think and temperature == 0
+                and n <= 16_384 and self.headers.get("X-Dylan-Translation-Cache") == "exact"):
+            # Keep request options including language, prompt, and glossary in the key.
+            # Stream changes only the response transport, not the translation.
+            cache_body = {key: value for key, value in body.items() if key != "stream"}
+            fingerprint = json.dumps([device, TRANSLATION_CACHE_REVISION, cache_body],
+                                     sort_keys=True, separators=(",", ":"))
+            cache_key = token_digest(fingerprint)
+            cached = TRANSLATION_CACHE.get(cache_key)
+            if cached is not None:
+                tag, text, n_p, n_g = cached
+                try:
+                    if stream:
+                        send_text(tag, text, "cache")
+                    complete(tag, text, n_p, n_g, "stop", "cache")
+                except (BrokenPipeError, ConnectionResetError):
+                    self.close_connection = True
+                return
+
         admission = CHAT_ADMISSION if WORKER_CHAT else None
         if admission is not None and not admission.acquire(blocking=False):
             return err(429, "工作機忙碌，請稍後再試", "server_error", "admission_full")
@@ -1928,7 +1963,7 @@ class Handler(BaseHTTPRequestHandler):
                             tag = tag or event["model"]
                             if stream:
                                 send_text(tag, event["text"], "worker")
-                            else:
+                            if not stream or cache_key is not None:
                                 parts.append(event["text"])
                         elif event["event"] == "done" and tag:
                             try:
@@ -1936,8 +1971,12 @@ class Handler(BaseHTTPRequestHandler):
                                                            "reported"), "ok")
                             except sqlite3.Error:
                                 log("usage: could not record worker model usage")
-                            complete(tag, "".join(parts), event["prompt_tokens"],
+                            text = "".join(parts)
+                            complete(tag, text, event["prompt_tokens"],
                                      event["completion_tokens"], event["finish"], "worker")
+                            if cache_key is not None and text and event["finish"] == "stop":
+                                TRANSLATION_CACHE.put(cache_key, (tag, text, event["prompt_tokens"],
+                                                                 event["completion_tokens"]))
                             log("  chat worker done")
                             return
                 finally:
