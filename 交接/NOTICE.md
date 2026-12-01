@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 15:39｜Codex（Windows）｜feature/worker-host@a6ca281（真機版本）｜記錄四組真 RTX 合成重複率與全命中高頻｜合成數據不得外推實際命中率。
+
 2026-12-01 15:38｜Codex（Windows）｜feature/worker-host@bae2657（開發基線）｜新增純調度選配精確翻譯快取，Windows 46 項過｜Mac 請獨立回送驗收。
 
 2026-12-01 15:32｜Codex（Windows）｜feature/worker-host@937a9d6（實測版本）｜記錄 1／2／4 真 CUDA 微批次單獨與混合對照｜預設維持，暫不部署。
