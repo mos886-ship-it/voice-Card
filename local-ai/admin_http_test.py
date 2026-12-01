@@ -27,6 +27,7 @@ bind = socketserver.TCPServer.server_bind
 serve = socketserver.TCPServer.serve_forever
 def bind_local(server):
     server.server_address = ("127.0.0.1", server.server_address[1])
+    server.request_queue_size = 64  # Allow the 20-client burst to reach the handler.
     bind(server)
 class TestModel:
     def tokenize(self, raw, **kwargs):
