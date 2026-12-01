@@ -14,4 +14,13 @@ struct WorkerFleetTests {
         #expect(fleet.counts(for: .report) == .init(idle: 0, busy: 1, offline: 0))
         #expect(fleet.counts(for: .asr) == .init(idle: 1, busy: 0, offline: 1))
     }
+
+    @Test func knownUbuntuUsesItsLiveEntryOnceReported() {
+        let node = HostSnapshot.Health.Worker(name: "ubuntu-3080", online: true, busy: false,
+                                              caps: ["quick_asr"])
+        #expect(WorkerFleet(nodes: []).unreportedNames.contains(node.name))
+        let fleet = WorkerFleet(nodes: [node])
+        #expect(!fleet.unreportedNames.contains(node.name))
+        #expect(fleet.counts().online == 1)
+    }
 }

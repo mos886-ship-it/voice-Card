@@ -185,43 +185,63 @@ struct WorkerAdminView: View {
 
     private func workers(_ nodes: [HostSnapshot.Health.Worker]?) -> some View {
         DashboardModule(title: "工作機明細", icon: "desktopcomputer", tint: .teal) {
-            if let nodes, !nodes.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        TextField("搜尋名稱、位置或功能", text: $nodeQuery)
-                            .textFieldStyle(.roundedBorder)
-                        Picker("狀態", selection: $nodeStatus) {
-                            Text("全部").tag(nil as WorkerAvailability?)
-                            ForEach(WorkerAvailability.allCases) { state in
-                                Text(state.title).tag(Optional(state))
-                            }
+            VStack(alignment: .leading, spacing: 8) {
+                if nodes == nil {
+                    Label("目前總機未提供工作機回報", systemImage: "exclamationmark.circle")
+                        .foregroundStyle(.secondary)
+                    Text("下列已知工作機的即時狀態需由支援派工的總機回報。")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                HStack {
+                    TextField("搜尋名稱、位置或功能", text: $nodeQuery)
+                        .textFieldStyle(.roundedBorder)
+                    Picker("狀態", selection: $nodeStatus) {
+                        Text("全部").tag(nil as WorkerAvailability?)
+                        ForEach(WorkerAvailability.allCases) { state in
+                            Text(state.title).tag(Optional(state))
                         }
                     }
-                    let matching = nodes.filter(matchesFilter).sorted {
-                        let order = WorkerAvailability.allCases
-                        let left = order.firstIndex(of: WorkerAvailability($0))
-                        let right = order.firstIndex(of: WorkerAvailability($1))
-                        if left != right { return (left ?? 0) < (right ?? 0) }
-                        return $0.name.localizedStandardCompare($1.name) == .orderedAscending
-                    }
-                    if matching.isEmpty {
-                        Text("沒有符合條件的工作機").foregroundStyle(.secondary)
-                    }
-                    ForEach(matching) { node in workerDetails(node) }
                 }
-            } else {
-                Text(nodes == nil ? "這個總機未提供工作機資訊" : "尚無工作機上線回報")
-                    .foregroundStyle(.secondary)
+                let matching = (nodes ?? []).filter {
+                    (nodeStatus == nil || nodeStatus == WorkerAvailability($0)) &&
+                    matchesQuery(name: $0.name, capabilities: $0.caps)
+                }.sorted {
+                    let order = WorkerAvailability.allCases
+                    let left = order.firstIndex(of: WorkerAvailability($0))
+                    let right = order.firstIndex(of: WorkerAvailability($1))
+                    if left != right { return (left ?? 0) < (right ?? 0) }
+                    return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+                }
+                let unreported = nodeStatus == nil ? WorkerFleet(nodes: nodes ?? []).unreportedNames
+                    .filter { matchesQuery(name: $0, capabilities: []) } : []
+                if matching.isEmpty && unreported.isEmpty {
+                    Text("沒有符合條件的工作機").foregroundStyle(.secondary)
+                }
+                ForEach(matching) { node in workerDetails(node) }
+                ForEach(unreported, id: \.self) { name in
+                    unreportedWorker(name)
+                }
             }
         }
     }
 
-    private func matchesFilter(_ node: HostSnapshot.Health.Worker) -> Bool {
-        guard nodeStatus == nil || nodeStatus == WorkerAvailability(node) else { return false }
+    private func unreportedWorker(_ name: String) -> some View {
+        let key = profileKey(worker: name)
+        let profile = nodeProfiles[key] ?? WorkerNodeProfile()
+        return VStack(alignment: .leading, spacing: 8) {
+            nodeHeading(name, profile: profile, key: key, status: "未回報", color: .secondary)
+            detail("位置", profile.location.nilIfBlank ?? "未登錄")
+            detail("來源", "隔離驗收紀錄")
+        }
+        .padding(10)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func matchesQuery(name: String, capabilities: [String]) -> Bool {
         let query = nodeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return true }
-        let profile = nodeProfiles[profileKey(worker: node.name)] ?? WorkerNodeProfile()
-        return ([node.name, profile.alias, profile.location] + node.caps.map(capability))
+        let profile = nodeProfiles[profileKey(worker: name)] ?? WorkerNodeProfile()
+        return ([name, profile.alias, profile.location] + capabilities.map(capability))
             .contains { $0.localizedStandardContains(query) }
     }
 

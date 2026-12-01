@@ -61,6 +61,14 @@ struct WorkerFleet {
 
     let nodes: [HostSnapshot.Health.Worker]
 
+    // Identities already used by the project's Windows and Ubuntu acceptance runs.
+    static let knownNames = ["ubuntu-3080", "windows-3080"]
+
+    var unreportedNames: [String] {
+        let reported = Set(nodes.map(\.name))
+        return Self.knownNames.filter { !reported.contains($0) }
+    }
+
     func onlineSlots(for capability: WorkerCapability) -> (active: Int, total: Int)? {
         let compatible = nodes.filter { $0.online && $0.caps.contains(capability.rawValue) }
         guard !compatible.isEmpty, compatible.allSatisfy({ node in
