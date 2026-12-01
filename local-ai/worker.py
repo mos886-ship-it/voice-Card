@@ -58,7 +58,7 @@ class WorkerClient:
                 return data
             return json.load(response)
 
-    def run_task(self, task, recognize, translate=None, *, batch=False):
+    def run_task(self, task, recognize, translate=None, *, batch=False, asr_model="breeze-ct2-int8"):
         task_id = task["id"]
         lease = task["lease"]
         if task["type"] == "report" and translate is not None:
@@ -95,7 +95,7 @@ class WorkerClient:
                     text = recognize(data, timing=timing)
                 else:
                     text = recognize(data)
-                result = {"text": text, "model": "breeze-ct2-int8"}
+                result = {"text": text, "model": asr_model}
                 if timing is not None:
                     result["timing"] = timing
             except TimeoutError:
@@ -188,7 +188,8 @@ class WorkerClient:
             stopped.set()
             thread.join(timeout=6)
 
-    def run(self, recognize, translate=None, *, slots=1, asr_slots=1, asr_batch_size=1):
+    def run(self, recognize, translate=None, *, slots=1, asr_slots=1, asr_batch_size=1,
+            asr_model="breeze-ct2-int8"):
         if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
             raise ValueError(f"工作機 slots 必須是 1 到 {MAX_WORKER_SLOTS} 的整數")
         if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
@@ -210,7 +211,8 @@ class WorkerClient:
 
         def process(task):
             try:
-                if not self.run_task(task, recognize_with_limit, translate, batch=asr_batch_size > 1):
+                if not self.run_task(task, recognize_with_limit, translate, batch=asr_batch_size > 1,
+                                     asr_model=asr_model):
                     print("辨識失敗，稍後重試。", flush=True)
             except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
                 log_failure(exc)
@@ -357,6 +359,19 @@ class ASRMicrobatch:
         return future.result()
 
 
+def read_quick_wav(data):
+    with wave.open(io.BytesIO(data), "rb") as wav:
+        if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
+            raise ValueError("音檔必須是 16 kHz 單聲道 16-bit PCM WAV")
+        frames = wav.getnframes()
+        if not 0 < frames <= 30 * 16000:
+            raise ValueError("音檔長度不符")
+        pcm = wav.readframes(frames)
+        if len(pcm) != frames * 2:
+            raise ValueError("音檔不完整")
+    return frames, pcm
+
+
 def load_recognizer(model_name, *, asr_slots=1, asr_batch_size=1, batch_metrics=False):
     import numpy as np
     from faster_whisper import WhisperModel
@@ -397,15 +412,7 @@ def load_recognizer(model_name, *, asr_slots=1, asr_batch_size=1, batch_metrics=
 
     def recognize(data, *, vad=True, timing=None, deadline=float("inf")):
         started = time.monotonic()
-        with wave.open(io.BytesIO(data), "rb") as wav:
-            if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
-                raise ValueError("音檔必須是 16 kHz 單聲道 16-bit PCM WAV")
-            frames = wav.getnframes()
-            if not 0 < frames <= 30 * 16000:
-                raise ValueError("音檔長度不符")
-            pcm = wav.readframes(frames)
-            if len(pcm) != frames * 2:
-                raise ValueError("音檔不完整")
+        frames, pcm = read_quick_wav(data)
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
         # Bound decoding for short clips, including audio with no intelligible speech.
         token_budget = min(256, max(32, (frames * 12 + 15999) // 16000))
@@ -436,6 +443,45 @@ def load_recognizer(model_name, *, asr_slots=1, asr_batch_size=1, batch_metrics=
     return recognize
 
 
+def load_qwen_recognizer(model_path):
+    import numpy as np
+    import torch
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+    from opencc import OpenCC
+    from qwen_asr import Qwen3ASRModel
+    from workers import normalize_quick_text
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("Qwen3-ASR 需要 CUDA")
+    if not Path(model_path).is_dir():
+        raise FileNotFoundError("Qwen3-ASR 模型目錄不存在")
+    model = Qwen3ASRModel.from_pretrained(
+        str(model_path), dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+        device_map="cuda:0", max_inference_batch_size=1, max_new_tokens=256,
+    )
+    converter = OpenCC("s2twp")
+    vad_options = VadOptions()
+
+    def recognize(data, *, vad=True, timing=None, deadline=float("inf")):
+        started = time.monotonic()
+        _, pcm = read_quick_wav(data)
+        audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
+        speech = not vad or bool(get_speech_timestamps(audio, vad_options))
+        model_start = time.monotonic()
+        if model_start >= deadline:
+            raise TimeoutError
+        raw = model.transcribe(audio=(audio, 16000), language=None)[0].text if speech else ""
+        model_end = time.monotonic()
+        text = normalize_quick_text(raw, converter.convert)
+        if timing is not None:
+            timing.update(preprocess_ms=int((model_start - started) * 1000),
+                          model_ms=int((model_end - model_start) * 1000),
+                          postprocess_ms=int((time.monotonic() - model_end) * 1000))
+        return text
+
+    return recognize
+
+
 def configure(path):
     host = input("測試總機網址：").strip()
     with warnings.catch_warnings():
@@ -450,14 +496,15 @@ def configure(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path.home() / "dylan-worker" / "worker.json")
+    parser.add_argument("--config", type=Path)
     parser.add_argument("--configure", action="store_true")
     parser.add_argument("--check-model", action="store_true")
     parser.add_argument("--cuda-bin", action="append", default=[])
     args = parser.parse_args()
+    config = args.config or Path.home() / "dylan-worker" / "worker.json"
     if args.configure:
         try:
-            configure(args.config)
+            configure(config)
         except (ValueError, OSError, EOFError, getpass.GetPassWarning) as exc:
             parser.exit(1, f"工作機設定失敗（{type(exc).__name__}）。\n")
         return
@@ -469,7 +516,8 @@ def main():
             os.environ["PATH"] = os.pathsep.join([*dll_dirs, os.environ.get("PATH", "")])
             for path in dll_dirs:
                 dll_handles.append(os.add_dll_directory(path))
-        settings = {} if args.check_model else json.loads(args.config.read_text(encoding="utf-8"))
+        settings = ({} if args.check_model and (args.config is None or not config.exists())
+                    else json.loads(config.read_text(encoding="utf-8")))
         slots = settings.get("slots", 1)
         asr_slots = settings.get("asr_slots", 1)
         if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
@@ -477,21 +525,34 @@ def main():
         if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
             raise ValueError("工作機 asr_slots 設定無效")
         asr_batch_size = settings.get("asr_batch_size", 1)
-        recognize = load_recognizer(settings.get("model", DEFAULT_MODEL), asr_slots=asr_slots,
-                                     asr_batch_size=asr_batch_size,
-                                     batch_metrics=settings.get("asr_batch_metrics") is True)
+        asr_backend = settings.get("asr_backend", "breeze")
+        if asr_backend == "breeze":
+            asr_model = "breeze-ct2-int8"
+            recognize = load_recognizer(settings.get("model", DEFAULT_MODEL), asr_slots=asr_slots,
+                                         asr_batch_size=asr_batch_size,
+                                         batch_metrics=settings.get("asr_batch_metrics") is True)
+        elif asr_backend == "qwen3-asr-1.7b":
+            if type(asr_batch_size) is not int or asr_slots != 1 or asr_batch_size != 1:
+                raise ValueError("Qwen3-ASR 僅支援單槽、單筆辨識")
+            asr_model = asr_backend
+            data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+            default_path = data_home / "dylan-worker-ubuntu/models/Qwen3-ASR-1.7B"
+            recognize = load_qwen_recognizer(settings.get("qwen_asr_model", default_path))
+        else:
+            raise ValueError("未知的 asr_backend")
         sample = io.BytesIO()
         with wave.open(sample, "wb") as output:
             output.setparams((1, 2, 16000, 0, "NONE", ""))
             output.writeframes(bytes(16000))
         recognize(sample.getvalue(), vad=False)
         if args.check_model:
-            print("Breeze CUDA 推論檢查通過。")
+            print(f"{asr_model} CUDA 推論檢查通過。")
             return
         backend = settings.get("chat_backend")
         translate = local_chat_backend(backend["url"], backend["model"]) if backend else None
         WorkerClient(settings["host"], settings["token"]).run(
             recognize, translate, slots=slots, asr_slots=asr_slots, asr_batch_size=asr_batch_size,
+            asr_model=asr_model,
         )
     except KeyboardInterrupt:
         return

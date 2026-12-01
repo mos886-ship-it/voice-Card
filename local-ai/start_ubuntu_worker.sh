@@ -19,6 +19,15 @@ ubuntu_worker_config="${XDG_CONFIG_HOME:-$HOME/.config}/dylan-worker-ubuntu"
 python="$ubuntu_worker_root/venv/bin/python"
 config="$ubuntu_worker_config/worker.json"
 
+if [[ "${1:-run}" != configure && -f "$config" ]]; then
+    # Read only the backend name so credentials stay out of the shell.
+    backend="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("asr_backend", "breeze"))' "$config" 2>/dev/null)" ||
+        { echo "Ubuntu 工作機設定無法讀取。" >&2; exit 1; }
+    if [[ "$backend" == qwen3-asr-1.7b ]]; then
+        python="$ubuntu_worker_root/venv-qwen-asr/bin/python"
+    fi
+fi
+
 if [[ ! -x "$python" ]]; then
     echo "請先建立 Ubuntu 工作機的 Python 環境。" >&2
     exit 1
@@ -42,7 +51,7 @@ case "${1:-run}" in
         exec "$python" "$worker_source/worker.py" --config "$config" --configure
         ;;
     check)
-        exec "$python" "$worker_source/worker.py" --check-model
+        exec "$python" "$worker_source/worker.py" --config "$config" --check-model
         ;;
     run)
         if [[ ! -f "$config" ]]; then

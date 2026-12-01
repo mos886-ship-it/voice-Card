@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu 台語短句辨識後端（2026-12-01）
+
+- 新增 Ubuntu 工作機 `asr_backend`，預設 Breeze，亦可選 Qwen3-ASR-1.7B 單槽。同步 API 沿用原欄位，非同步號碼牌依 Mac 端基線回報實際模型。
+- 同一公開台語短句、同一人工參考各跑 10 次。Breeze CER 62.5%、P95 330 ms、整卡峰值 2363 MiB。Qwen CER 25.0%、P95 404 ms、峰值 4709 MiB。兩者皆用 RTX CUDA。Ubuntu 回送已驗 Qwen 同步及號碼牌模型標籤，46 項回歸通過，CUDA 不可用時啟動中止。待 Mac 隔離區網驗收。
+
 - 2026-12-01 Ubuntu 自用磁碟已下載 Qwen 官方文字版 Qwen3-8B Q4_K_M GGUF，大小 5,027,783,488 bytes，核對官方 SHA-256 通過。Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 槽。回送純調度驗過工作機上線、靜音 ASR、短句 SSE 翻譯及合成短逐字稿報告，均由 worker 完成。兩模型同時駐留時整卡取樣約 9147 MiB。Ubuntu 本次隔離服務持續運作，等待新的 Mac 驗收或正式派工設定。
 
 ## Ubuntu 的翻譯與錄音運算（2026-12-01）
@@ -17,6 +22,8 @@
 - Mac 隔離純調度總機與 Ubuntu 的區網驗收通過。公開台語樣本 ASR HTTP 200／worker，字元錯誤率 0，Mac 派工日誌確認由 ubuntu-3080 完成。SSE 中翻英 HTTP 200／worker，譯文 Good morning，收到 [DONE]，Mac 回報 281 ms。Ubuntu 隔離工作機和本輪 llama-server 已停止，回送監聽已關閉。
 
 - Ubuntu GitHub 裝置授權完成，已確認 voice-Card 的 ADMIN 權限。完整驗收交接在 codex/ubuntu-worker。
+
+- 2026-12-01 Mac 已補非同步 ASR 實際模型標籤，隔離 46 項通過。Ubuntu Qwen3-ASR-1.7B 與 Breeze 後端選擇及真機驗收進行中。
 
 - 2026-12-01 Ubuntu RTX 引擎直測 5,018/5,018。Mac 純調度 → ubuntu-3080 台語 ASR 與 SSE 皆通過，隔離總機已關。
 

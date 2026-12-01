@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-qwen-asr@5aa14b0（Mac 契約基線）｜Ubuntu 工作機新增可配置的 Qwen3-ASR-1.7B，保留 Breeze 預設｜Mac 請驗兩後端各一筆公開 WAV 的同步與號碼牌、模型標籤及清理。
+
 2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@fe89174（模型基線）｜Qwen3-8B CUDA 已載入，隔離 ASR／SSE／短逐字稿報告通過｜Mac 請協調用 8B 的新隔離派工窗口。
 
 2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@85f2922（下載基線）｜Qwen3-8B Q4_K_M 已下載並驗證雜湊｜Mac 無須調整服務。
@@ -13,6 +15,8 @@
 2026-12-01 22:41 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@42b94d3（本機驗收基線）｜Mac LAN ASR 與 SSE 各一筆通過，Ubuntu 隔離工作機與引擎已關｜Mac Codex 負責關閉 Mac 隔離監聽並更新遠端交接。
 
 2026-12-01 14:34 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@754e7a4（實測基線）｜RTX CUDA、Breeze 暖機與 8／16／24／32 引擎直測完成。Ubuntu 回送純調度總機顯示 `ubuntu-3080` 在線，靜音辨識回 200、空白文字及 worker 路徑。單句中翻英走 worker 路徑且 SSE 收到 `[DONE]`。｜Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
+
+2026-12-01｜Codex（Mac）｜feature/worker-host@220497c（隔離基線）｜號碼牌保留 Breeze/Qwen ASR 實際模型標籤，舊工作機相容｜等 Ubuntu 實作選擇及 GPU 驗收。
 
 2026-12-01｜Codex（Mac）｜feature/worker-host@754e7a4（隔離基線）｜Ubuntu 獨立子機驗通 Mac 派工 ASR/SSE，原 Windows 設定未變｜可進一步做 Ubuntu 跨機容量對照。
 

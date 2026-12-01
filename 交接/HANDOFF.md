@@ -1259,3 +1259,28 @@ Ubuntu 獨立環境以 llama-server 52f6e0247、CUDA 12、Qwen3-4B-Instruct-2507
 ### Ubuntu Qwen3-8B 啟動驗收（2026-12-01）
 
 Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 槽。回送純調度驗過工作機上線、靜音 ASR、短句 SSE 翻譯及合成短逐字稿報告，均由 worker 完成。兩模型同時駐留時整卡取樣約 9147 MiB。Ubuntu 本次隔離服務持續運作，等待新的 Mac 驗收或正式派工設定。
+
+
+### Ubuntu 短句辨識可選 Qwen3-ASR（2026-12-01）
+
+在 Ubuntu 專用 `worker.json` 設 `"asr_backend": "qwen3-asr-1.7b"`。省略或設 `"breeze"` 會走既有 Breeze。Qwen 設 `asr_slots: 1`、`asr_batch_size: 1`，翻譯總槽可獨立配置。啟動器只用選定 venv，一次載入一個 ASR 模型。兩個後端共用 WAV 格式驗證、繁體正規化與既有 quick ASR 能力。Qwen 使用本地 VAD 過濾無語音，官方 Python Transformers runtime 自動偵測語言。短句模型標籤在既有結果 JSON 傳遞，號碼牌可看到 `breeze-ct2-int8` 或 `qwen3-asr-1.7b`。同步 API 仍回 `text`、`ms`。
+
+Ubuntu 安裝至獨立 Python 3.12 環境。目錄預設為 `${XDG_DATA_HOME:-~/.local/share}/dylan-worker-ubuntu`。
+
+```bash
+data="${XDG_DATA_HOME:-$HOME/.local/share}/dylan-worker-ubuntu"
+python3.12 -m venv "$data/venv-qwen-asr"
+"$data/venv-qwen-asr/bin/pip" install 'torch==2.11.0' --index-url https://download.pytorch.org/whl/cu128
+"$data/venv-qwen-asr/bin/pip" install 'qwen-asr==0.0.6' opencc-python-reimplemented faster-whisper
+"$data/venv-qwen-asr/bin/hf" download Qwen/Qwen3-ASR-1.7B --revision 7278e1e70fe206f11671096ffdd38061171dd6e5 --local-dir "$data/models/Qwen3-ASR-1.7B"
+bash local-ai/start_ubuntu_worker.sh check
+```
+
+RTX 3080 Laptop 比較兩個隔離模型。公開 2.728 秒台語 WAV 使用來源羅馬字轉寫的人工參考「先生講學生恬恬聽」，去標點比對，先暖機，再各跑 10 次。先前跨機記錄的 CER 0% 使用華語措辭基準，本次以台語逐字為準。
+
+| 後端 | 輸出 | CER | 首次推論 | 暖機後中位數／P95 | 整卡峰值 |
+|---|---|---:|---:|---:|---:|
+| Breeze CT2 CUDA int8_float16 | 老師說，學生靜靜聽 | 62.5% | 727 ms | 324／330 ms | 2363 MiB |
+| Qwen3-ASR PyTorch CUDA 12.8 BF16 | 先生講，學生點點聽。 | 25.0% | 1045 ms | 355／404 ms | 4709 MiB |
+
+兩者無語音回空字串，無效 WAV 與已過期推論期限會拒絕。Qwen 在 CUDA 不可用時中止啟動。Ubuntu 純調度回送驗證 Qwen 同步 HTTP 200/worker 與相容欄位、非同步號碼牌完成及模型標籤。工作機、管理 HTTP、jobs 46 項回歸通過。單一樣本用於功能驗收，後續需擴大到不同說話者與錄音條件。 [公開樣本](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg) · [官方模型](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)

@@ -1130,9 +1130,10 @@ def run_asr_ticket(job, path, cancelled):
         audio = stream.read()
     if cancelled.is_set():
         return None
-    state, text = WORKERS.recognize(audio, job["lang"], cancelled=cancelled)
+    metadata = {}
+    state, text = WORKERS.recognize(audio, job["lang"], cancelled=cancelled, metadata=metadata)
     if state == "result":
-        return {"state": "done", "text": text, "model": "breeze-ct2-int8"}
+        return {"state": "done", "text": text, "model": metadata["model"]}
     if state == "failed":
         return {"state": "error", "error": "工作機無法辨識此音檔"}
     return None
@@ -1411,6 +1412,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not (isinstance(body.get("text"), str) ^ isinstance(body.get("error"), str)):
                     return self._json(400, {"error": "結果格式不對"})
                 result = {"error": body["error"]} if isinstance(body.get("error"), str) else {"text": body["text"]}
+                if "text" in result and isinstance(body.get("model"), str):
+                    result["model"] = body["model"]
                 if CFG.get("worker_asr_timing") is True and "error" not in result:
                     result["timing"] = body.get("timing")
                 if WORKERS.finish(worker, path[7:], lease, result):
