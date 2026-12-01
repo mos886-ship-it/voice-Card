@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 14:30｜Codex（Windows）｜feature/worker-host@875a9ac（實測版本）｜真 RTX 混合 ASR 1／2 槽與翻譯各 60 秒完成｜保留預設 1 槽，先查混合負載延遲及 ASR 排隊。
+
 2026-12-01 14:26｜Codex（Windows）｜feature/worker-host@28310aa（開發基線）｜加入 ASR 並行槽與混合派工，回歸 40 項通過｜Mac 請同步新版配合隔離 LAN。
 
 2026-12-01 14:10｜Codex（Windows）｜feature/worker-host@763216b（實測基線）｜記錄 500 人三組短句壓測與復原｜Mac 採樣已補，隔離窗口已關閉，待高頻連線診斷。
