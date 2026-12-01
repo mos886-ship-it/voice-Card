@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 14:26｜Codex（Windows）｜feature/worker-host@28310aa（開發基線）｜加入 ASR 並行槽與混合派工，回歸 40 項通過｜Mac 請同步新版配合隔離 LAN。
+
 2026-12-01 14:10｜Codex（Windows）｜feature/worker-host@763216b（實測基線）｜記錄 500 人三組短句壓測與復原｜Mac 採樣已補，隔離窗口已關閉，待高頻連線診斷。
 
 2026-12-01 14:02｜Codex（Windows）｜feature/worker-host@5451a56（測試紀錄）｜補上 Mac 純調度資源與恢復採樣，確認隔離窗口停止｜供後續長時和混合負載比對。

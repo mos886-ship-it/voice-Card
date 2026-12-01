@@ -107,14 +107,41 @@ class WorkersTest(unittest.TestCase):
     def test_worker_slots_limit_concurrent_assignments(self):
         self.workers.capacity = 3
         pending = [self.submit(count=i) for i in (1, 2, 3)]
-        assigned = [self.workers.next("first", wait=0, slots=2) for _ in range(2)]
+        assigned = [self.workers.next("first", wait=0, slots=2, asr_slots=2) for _ in range(2)]
         self.assertTrue(all(assigned))
-        self.assertIsNone(self.workers.next("first", wait=0, slots=2))
+        self.assertIsNone(self.workers.next("first", wait=0, slots=2, asr_slots=2))
         other = self.workers.next("second", wait=0)
         self.assertNotIn(other["id"], [task["id"] for task in assigned])
         for task, owner in zip([*assigned, other], ("first", "first", "second")):
             self.assertTrue(self.workers.finish(owner, task["id"], task["lease"], {"text": "done"}))
         self.assertEqual([task.result(timeout=1) for task in pending], [("result", "done")] * 3)
+
+    def test_asr_quota_leaves_slots_for_chat(self):
+        self.workers.capacity = 4
+        caps = ("quick_asr", "chat")
+        self.workers.hello("first", caps, slots=3, asr_slots=2)
+        audio = [self.submit(count=i) for i in (1, 2, 3)]
+        chat = self.pool.submit(lambda: list(self.workers.chat({}, strict=True)))
+        with self.workers.condition:
+            self.assertTrue(self.workers.condition.wait_for(lambda: len(self.workers.tasks) == 4, timeout=1))
+
+        def claim():
+            return self.workers.next("first", wait=0, caps=caps, slots=3, asr_slots=2)
+
+        first, second, translation = claim(), claim(), claim()
+        self.assertEqual([task["type"] for task in (first, second, translation)],
+                         ["quick_asr", "quick_asr", "chat"])
+        self.assertEqual(self.workers.status()[0]["asr_active"], 2)
+        self.assertIsNone(claim())
+        self.assertTrue(self.workers.finish("first", first["id"], first["lease"], {"text": "done"}))
+        third = claim()
+        self.assertEqual(third["type"], "quick_asr")
+        for task in (second, third):
+            self.assertTrue(self.workers.finish("first", task["id"], task["lease"], {"text": "done"}))
+        done = {"event": "done", "seq": 0}
+        self.assertEqual(self.workers.chat_event("first", translation["id"], translation["lease"], done), 200)
+        self.assertEqual(chat.result(timeout=1), [done])
+        self.assertEqual([task.result(timeout=1) for task in audio], [("result", "done")] * 3)
 
     def test_report_reserves_a_slot_and_queued_asr_gets_priority(self):
         self.assertTrue(self.workers.reserve_background("first"))

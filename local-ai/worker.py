@@ -18,7 +18,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 import warnings
 import wave
 
-from workers import MAX_WORKER_SLOTS
+from workers import MAX_ASR_SLOTS, MAX_WORKER_SLOTS
 
 
 DEFAULT_MODEL = "WizardForest/faster-whisper-Breeze-ASR-26-int8"
@@ -167,21 +167,23 @@ class WorkerClient:
             stopped.set()
             thread.join(timeout=6)
 
-    def run(self, recognize, translate=None, *, slots=1):
+    def run(self, recognize, translate=None, *, slots=1, asr_slots=1):
         if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
             raise ValueError(f"工作機 slots 必須是 1 到 {MAX_WORKER_SLOTS} 的整數")
-        caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots}}
+        if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
+            raise ValueError(f"工作機 asr_slots 必須是 1 到 {min(slots, MAX_ASR_SLOTS)} 的整數")
+        caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots, "asr_slots": asr_slots}}
         if translate is not None:
             caps["caps"].update(chat=True, report=True)
-        asr_lock = threading.Lock()
+        asr_gate = threading.BoundedSemaphore(asr_slots)
 
-        def recognize_serially(audio):
-            with asr_lock:
+        def recognize_with_limit(audio):
+            with asr_gate:
                 return recognize(audio)
 
         def process(task):
             try:
-                if not self.run_task(task, recognize_serially, translate):
+                if not self.run_task(task, recognize_with_limit, translate):
                     print("辨識失敗，稍後重試。", flush=True)
             except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
                 log_failure(exc)
@@ -262,14 +264,15 @@ def local_chat_backend(host, model):
     return translate
 
 
-def load_recognizer(model_name):
+def load_recognizer(model_name, *, asr_slots=1):
     import numpy as np
     from faster_whisper import WhisperModel
     from opencc import OpenCC
     from workers import normalize_quick_text
 
-    model = WhisperModel(model_name, device="cuda", compute_type="int8_float16")
+    model = WhisperModel(model_name, device="cuda", compute_type="int8_float16", num_workers=asr_slots)
     converter = OpenCC("s2twp")
+    converter_lock = threading.Lock()
 
     def recognize(data, *, vad=True):
         with wave.open(io.BytesIO(data), "rb") as wav:
@@ -287,7 +290,9 @@ def load_recognizer(model_name):
         segments, _ = model.transcribe(audio, language="zh", beam_size=1,
                                        condition_on_previous_text=False,
                                        temperature=0.0, max_new_tokens=token_budget, vad_filter=vad)
-        return normalize_quick_text("".join(segment.text for segment in segments), converter.convert)
+        raw = "".join(segment.text for segment in segments)
+        with converter_lock:
+            return normalize_quick_text(raw, converter.convert)
 
     return recognize
 
@@ -326,7 +331,13 @@ def main():
             for path in dll_dirs:
                 dll_handles.append(os.add_dll_directory(path))
         settings = {} if args.check_model else json.loads(args.config.read_text(encoding="utf-8"))
-        recognize = load_recognizer(settings.get("model", DEFAULT_MODEL))
+        slots = settings.get("slots", 1)
+        asr_slots = settings.get("asr_slots", 1)
+        if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
+            raise ValueError("工作機 slots 設定無效")
+        if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
+            raise ValueError("工作機 asr_slots 設定無效")
+        recognize = load_recognizer(settings.get("model", DEFAULT_MODEL), asr_slots=asr_slots)
         sample = io.BytesIO()
         with wave.open(sample, "wb") as output:
             output.setparams((1, 2, 16000, 0, "NONE", ""))
@@ -338,7 +349,7 @@ def main():
         backend = settings.get("chat_backend")
         translate = local_chat_backend(backend["url"], backend["model"]) if backend else None
         WorkerClient(settings["host"], settings["token"]).run(
-            recognize, translate, slots=settings.get("slots", 1),
+            recognize, translate, slots=slots, asr_slots=asr_slots,
         )
     except KeyboardInterrupt:
         return

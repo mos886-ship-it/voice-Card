@@ -10,6 +10,7 @@ import time
 from typing import Optional
 
 MAX_WORKER_SLOTS = 32
+MAX_ASR_SLOTS = 4
 ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
 
 
@@ -92,14 +93,16 @@ class Workers:
         self.seen = {}
         self.caps = {}
         self.slots = {}
+        self.asr_slots = {}
         self.background = set()
         self.tasks = {}
 
-    def hello(self, worker, caps=("quick_asr",), slots=1):
+    def hello(self, worker, caps=("quick_asr",), slots=1, asr_slots=1):
         with self.condition:
             self.seen[worker] = self.clock()
             self.caps[worker] = caps
             self.slots[worker] = slots
+            self.asr_slots[worker] = asr_slots
             self.condition.notify_all()
 
     def _online(self, now, kind="quick_asr"):
@@ -123,8 +126,13 @@ class Workers:
             self._expire(now)
             return [{"name": worker, "online": now - self.seen.get(worker, -float("inf")) < self.online_seconds,
                      "busy": bool(self._active(worker)), "active": self._active(worker),
-                     "slots": self.slots.get(worker, 1), "caps": list(caps)}
+                     "slots": self.slots.get(worker, 1), "asr_slots": self.asr_slots.get(worker, 1),
+                     "asr_active": self._active_asr(worker), "caps": list(caps)}
                     for worker, caps in sorted(self.caps.items())]
+
+    def _active_asr(self, worker):
+        return sum(task.owner == worker and task.outcome is None and task.kind == "quick_asr"
+                   for task in self.tasks.values())
 
     def _active(self, worker):
         return (worker in self.background) + sum(task.owner == worker and task.outcome is None
@@ -169,7 +177,9 @@ class Workers:
             self._expire(now)
             online = {worker for worker, seen in self.seen.items()
                       if now - seen < self.online_seconds and "quick_asr" in self.caps.get(worker, ())}
-            return bool(online) and all(self._active(worker) >= self.slots.get(worker, 1) for worker in online)
+            return bool(online) and all(self._active(worker) >= self.slots.get(worker, 1)
+                                        or self._active_asr(worker) >= self.asr_slots.get(worker, 1)
+                                        for worker in online)
 
     def _expire(self, now):
         changed = False
@@ -227,21 +237,25 @@ class Workers:
                 del self.tasks[task_id]
                 self.condition.notify_all()
 
-    def next(self, worker, wait=20, caps=("quick_asr",), slots=1):
+    def next(self, worker, wait=20, caps=("quick_asr",), slots=1, asr_slots=1):
         with self.condition:
             now = self.clock()
             self.seen[worker] = now
             self.caps[worker] = caps
             self.slots[worker] = slots
+            self.asr_slots[worker] = asr_slots
             deadline = now + wait
             while True:
                 now = self.clock()
                 self._expire(now)
                 self.seen[worker] = now
-                if self._active(worker) < slots:
+                if self._active(worker) < self.slots[worker]:
+                    eligible = self.caps[worker]
+                    if "quick_asr" in eligible and self._active_asr(worker) >= self.asr_slots[worker]:
+                        eligible = tuple(kind for kind in eligible if kind != "quick_asr")
                     for task_id, task in sorted(self.tasks.items(), key=lambda entry: ORDER[entry[1].kind]):
                         if (task.owner or task.outcome is not None or worker in task.tried_workers
-                                or task.kind not in caps):
+                                or task.kind not in eligible):
                             continue
                         task.owner = worker
                         task.tried_workers.add(worker)

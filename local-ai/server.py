@@ -83,7 +83,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from workers import MAX_WORKER_SLOTS, DispatchUnavailable, PriorityGate, Workers, normalize_quick_text, token_digest
+from workers import MAX_ASR_SLOTS, MAX_WORKER_SLOTS, DispatchUnavailable, PriorityGate, Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -1244,8 +1244,11 @@ class Handler(BaseHTTPRequestHandler):
                 slots = caps.get("slots", 1)
                 if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
                     return self._json(400, {"error": f"工作機並行槽須為 1 到 {MAX_WORKER_SLOTS}"})
+                asr_slots = caps.get("asr_slots", 1)
+                if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
+                    return self._json(400, {"error": f"辨識槽須為 1 到 {min(slots, MAX_ASR_SLOTS)}"})
             if path == "hello":
-                WORKERS.hello(worker, kinds, slots)
+                WORKERS.hello(worker, kinds, slots, asr_slots)
                 return self._json(200, {"ok": True, "poll_wait": 20})
             if path == "next":
                 if "report" in kinds and WORKER_REPORTS:
@@ -1253,11 +1256,11 @@ class Handler(BaseHTTPRequestHandler):
                     task = None
                     while task is None and time.monotonic() < deadline:
                         task = WORKERS.next(worker, wait=min(.5, max(0, deadline-time.monotonic())),
-                                            caps=kinds, slots=slots)
+                                            caps=kinds, slots=slots, asr_slots=asr_slots)
                         if task is None:
                             task = self._report_offer(worker)
                 else:
-                    task = WORKERS.next(worker, caps=kinds, slots=slots)
+                    task = WORKERS.next(worker, caps=kinds, slots=slots, asr_slots=asr_slots)
                 if task is not None:
                     return self._json(200, task)
                 self.send_response(204)
