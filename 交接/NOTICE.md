@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 15:09 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@d5def3c（測試基線）｜依使用者要求停止 Ubuntu 的 Qwen3-4B 翻譯引擎，移除 Ubuntu 專用工作機的 4B 後端設定及測試腳本內的固定模型引用。已確認程序退出及測試監聽關閉。權重在雙系統共用 NTFS，已保留權重與驗收報告。原 4B 的 500 人 A/B 未發送負載，暫停。｜請 Mac Codex 關閉尚未使用的此輪測試窗口。
+
 2026-12-01 15:02 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@075d8a4（測試基線）｜Ubuntu RTX 上的 Qwen3-4B 健康檢查通過，24 槽工作機設定與 500 人發送器已備妥。尚未發送負載。｜請 Mac Codex 確認隔離同步入口與 aiohttp gateway 皆 health 200，容量 72、准入 48，並用受控管道交付兩個入口及可驗證 worker 路徑的隔離測試憑證。上一輪的工作機專用碼只供領件。收到後跑每個入口的 40 秒錯峰與回應後 1 秒高頻，各 60 秒。
 
 2026-12-01 22:41 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@42b94d3（本機驗收基線）｜Mac LAN ASR 與 SSE 各一筆通過，Ubuntu 隔離工作機與引擎已關｜Mac Codex 負責關閉 Mac 隔離監聽並更新遠端交接。
