@@ -1096,6 +1096,10 @@ FAILS_LOCK = threading.Lock()
 worker_queue_capacity = CFG.get("worker_queue_capacity", 8)
 WORKERS = Workers(capacity=max(1, min(128, worker_queue_capacity))
                   if type(worker_queue_capacity) is int else 8)
+chat_admission_limit = CFG.get("worker_chat_admission_limit")
+CHAT_ADMISSION = (threading.BoundedSemaphore(min(chat_admission_limit, WORKERS.capacity))
+                  if COORDINATOR_ONLY and type(chat_admission_limit) is int and chat_admission_limit > 0
+                  else None)
 WORKER_FAILS = {}
 REPORT_LEASE = 30
 
@@ -1744,8 +1748,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def _chat(self):
         """POST /v1/chat/completions（OpenAI 相容）。"""
-        def err(code, msg, kind="invalid_request_error"):
-            self._json(code, {"error": {"message": msg, "type": kind}})
+        def err(code, msg, kind="invalid_request_error", reason=None):
+            error = {"message": msg, "type": kind}
+            if reason is not None:
+                error["code"] = reason
+            self._json(code, {"error": error})
         try:
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n <= 0 or n > 400_000:
@@ -1814,6 +1821,9 @@ class Handler(BaseHTTPRequestHandler):
                                  "usage": {"prompt_tokens": n_p, "completion_tokens": n_g, "total_tokens": n_p + n_g}},
                            chat_route=route)
 
+        admission = CHAT_ADMISSION if WORKER_CHAT else None
+        if admission is not None and not admission.acquire(blocking=False):
+            return err(429, "工作機忙碌，請稍後再試", "server_error", "admission_full")
         busy(1)
         try:
             if WORKER_CHAT and not think:
@@ -1865,7 +1875,7 @@ class Handler(BaseHTTPRequestHandler):
             if committed:
                 self.close_connection = True
             else:
-                err(unavailable.status, str(unavailable), "server_error")
+                err(unavailable.status, str(unavailable), "server_error", unavailable.reason)
         except (BrokenPipeError, ConnectionResetError):
             log("  chat client gone")
         except Exception as e:  # noqa: BLE001
@@ -1879,6 +1889,8 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         finally:
             busy(-1)
+            if admission is not None:
+                admission.release()
 
     def do_POST(self):
         if self.path.startswith("/v1/worker/"):

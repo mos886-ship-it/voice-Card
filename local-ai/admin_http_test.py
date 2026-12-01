@@ -60,6 +60,7 @@ class AdminHTTPTest(unittest.TestCase):
     worker_audio_reports = False
     coordinator_only = False
     worker_queue_capacity = 8
+    worker_chat_admission_limit = None
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -75,6 +76,7 @@ class AdminHTTPTest(unittest.TestCase):
                                       "worker_reports": cls.worker_reports, "worker_audio_reports": cls.worker_audio_reports,
                                       "coordinator_only": cls.coordinator_only,
                                       "worker_queue_capacity": cls.worker_queue_capacity,
+                                      "worker_chat_admission_limit": cls.worker_chat_admission_limit,
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
@@ -348,7 +350,8 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             _class_cleanups = []
             coordinator_only = True
             worker_chat = True
-            worker_queue_capacity = 1
+            worker_queue_capacity = 2
+            worker_chat_admission_limit = 1
             worker_audio_reports = True  # Must remain unavailable in a pure coordinator.
 
         self.addCleanup(Coordinator.doClassCleanups)
@@ -378,7 +381,13 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
         with ThreadPoolExecutor() as pool:
             pending = pool.submit(client.json, "POST", path, chat)
             claimed = first.request("next", caps)
-            self.assertEqual(Coordinator.request("chat/completions", Coordinator.token, chat, "POST")[0], 429)
+            status, rejection = Coordinator.request("chat/completions", Coordinator.token, chat, "POST")
+            self.assertEqual(status, 429)
+            self.assertEqual(rejection["error"]["code"], "admission_full")
+            self.assertGreater(claimed["first_remaining_ms"], 0)
+            self.assertGreater(claimed["remaining_ms"], claimed["first_remaining_ms"])
+            self.assertTrue(first.run_chat({**claimed, "first_remaining_ms": 0},
+                                           lambda _: self.fail("Expired task started inference")))
             second.request("hello", caps)
             send(claimed, first, {"event": "error", "seq": 0})
             reassigned = second.request("next", caps)

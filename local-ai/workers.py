@@ -14,9 +14,10 @@ ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
 
 
 class DispatchUnavailable(Exception):
-    def __init__(self, status, message):
+    def __init__(self, status, message, reason=None):
         super().__init__(message)
         self.status = status
+        self.reason = reason
 
 def token_digest(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -255,6 +256,9 @@ class Workers:
                             if task.kind == "report":
                                 offer["type"] = "report_llm"
                             offer["params"] = task.params
+                            if task.kind == "chat":
+                                offer["first_remaining_ms"] = int((task.first_deadline - now) * 1000)
+                                offer["remaining_ms"] = int((task.deadline - now) * 1000)
                         else:
                             offer.update(params={"lang": task.lang}, input_url=f"/v1/worker/input/{task_id}")
                         return offer
@@ -298,7 +302,7 @@ class Workers:
                 return
             if len(self.tasks) >= self.capacity:
                 if strict:
-                    raise DispatchUnavailable(429, "Windows 工作機忙碌，請稍後再試")
+                    raise DispatchUnavailable(429, "Windows 工作機忙碌，請稍後再試", "admission_full")
                 return
             seconds, first = (120, 18) if kind == "report" else (90, 8)
             task = Task(b"", "", now + 4, now + seconds, params=params, kind=kind, first_deadline=now + first)
@@ -316,8 +320,8 @@ class Workers:
                                 if not self._online(now, kind):
                                     raise DispatchUnavailable(503, "Windows 工作機離線")
                                 if not task.attempts:
-                                    raise DispatchUnavailable(429, "Windows 工作機排隊逾時，請稍後再試")
-                                raise DispatchUnavailable(504, "Windows 工作機處理逾時")
+                                    raise DispatchUnavailable(429, "Windows 工作機排隊逾時，請稍後再試", "queue_expired")
+                                raise DispatchUnavailable(504, "Windows 工作機處理逾時", "worker_timeout")
                             return
                         until = min(task.deadline, task.expires if task.owner else task.queued_until)
                         if not task.events:

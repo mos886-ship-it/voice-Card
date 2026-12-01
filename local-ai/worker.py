@@ -110,10 +110,16 @@ class WorkerClient:
                     if attempt:
                         raise
 
+        received = time.monotonic()
+        first_deadline = received + task.get("first_remaining_ms", float("inf")) / 1000
+        deadline = received + task.get("remaining_ms", float("inf")) / 1000
+        if time.monotonic() >= min(first_deadline, deadline):
+            return True
         seq = 0
         with closing(translate(task["params"])) as events:
             for event in events:
-                if not send(event, seq):
+                expires = deadline if seq else min(first_deadline, deadline)
+                if time.monotonic() >= expires or not send(event, seq):
                     return True
                 seq += 1
         return True
