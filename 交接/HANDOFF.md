@@ -1254,3 +1254,8 @@ Mac 隔離純調度總機與 Ubuntu 的區網驗收通過。公開台語樣本 A
 ### Ubuntu RTX 子機初驗（2026-12-01）
 
 Ubuntu 獨立環境以 llama-server 52f6e0247、CUDA 12、Qwen3-4B-Instruct-2507 Q4_K_M 直測 8／16／24／32 並行，各級送出 60 秒，共 5,018 筆全數成功。含收尾成功句／分 1,033.9／1,270.7／1,300.9／1,346.9，整句 P95 0.600／0.975／1.438／1.870 秒，整卡峰值約 7,269 MiB。此組模型與 Windows 的 8B 不同。Mac 純調度使用獨立 Ubuntu 測試身分，以區網加密方式交付工作機設定。Mac 送公開台語音檔得到 HTTP 200/worker、CER 0，日誌確認 ubuntu-3080。Mac 送「早安」中翻英得到 HTTP 200/worker、正確譯文與 DONE，總計 281 ms。隔離總機驗後關閉。未部署正式主機或更動 Windows。 [公開測試錄音](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg)
+
+
+### Ubuntu Qwen3-8B 啟動驗收（2026-12-01）
+
+Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 槽。回送純調度驗過工作機上線、靜音 ASR、短句 SSE 翻譯及合成短逐字稿報告，均由 worker 完成。兩模型同時駐留時整卡取樣約 9147 MiB。Ubuntu 本次隔離服務持續運作，等待新的 Mac 驗收或正式派工設定。

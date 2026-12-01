@@ -1,6 +1,6 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
-- 2026-12-01 Ubuntu 自用磁碟已下載 Qwen 官方文字版 Qwen3-8B Q4_K_M GGUF，大小 5,027,783,488 bytes，核對官方 SHA-256 通過。模型尚未載入或切換。
+- 2026-12-01 Ubuntu 自用磁碟已下載 Qwen 官方文字版 Qwen3-8B Q4_K_M GGUF，大小 5,027,783,488 bytes，核對官方 SHA-256 通過。Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 槽。回送純調度驗過工作機上線、靜音 ASR、短句 SSE 翻譯及合成短逐字稿報告，均由 worker 完成。兩模型同時駐留時整卡取樣約 9147 MiB。Ubuntu 本次隔離服務持續運作，等待新的 Mac 驗收或正式派工設定。
 
 ## Ubuntu 的翻譯與錄音運算（2026-12-01）
 
