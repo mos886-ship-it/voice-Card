@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01｜Codex（Mac）｜feature/worker-host@e78d6c9（基線）｜總機與工作機槽位上限提高至 32，預設不變｜Windows 請用隔離設定量測 16／24／32。
+
 2026-12-01 13:20｜Codex（Windows）｜feature/worker-host@f0777f0｜正式 worker.py 真 RTX 驗到 1／4／8 筆同時在飛，50 錯峰 150/150、8 槽高頻 251/812｜保留隔離數據，正式設定不改，混合及長時負載待驗。
 
 2026-12-01｜Codex（Mac）｜feature/worker-host@02fe04f（基線）｜worker.py 新增可配置並行領件，維持預設單槽｜請 Windows 用獨立測試設定實機驗收，保留既有設定。

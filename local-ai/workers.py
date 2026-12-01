@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Optional
 
+MAX_WORKER_SLOTS = 32
 ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
 
 

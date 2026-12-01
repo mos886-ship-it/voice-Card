@@ -83,7 +83,7 @@ import threading
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from workers import DispatchUnavailable, PriorityGate, Workers, normalize_quick_text, token_digest
+from workers import MAX_WORKER_SLOTS, DispatchUnavailable, PriorityGate, Workers, normalize_quick_text, token_digest
 
 warnings.filterwarnings("ignore")
 
@@ -1238,8 +1238,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not kinds:
                     return self._json(400, {"error": "工作機未宣告支援的工作"})
                 slots = caps.get("slots", 1)
-                if type(slots) is not int or not 1 <= slots <= 8:
-                    return self._json(400, {"error": "工作機並行槽須為 1 到 8"})
+                if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
+                    return self._json(400, {"error": f"工作機並行槽須為 1 到 {MAX_WORKER_SLOTS}"})
             if path == "hello":
                 WORKERS.hello(worker, kinds, slots)
                 return self._json(200, {"ok": True, "poll_wait": 20})

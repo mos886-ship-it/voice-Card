@@ -18,6 +18,8 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 import warnings
 import wave
 
+from workers import MAX_WORKER_SLOTS
+
 
 DEFAULT_MODEL = "WizardForest/faster-whisper-Breeze-ASR-26-int8"
 MAX_AUDIO = 30 * 16000 * 2 + 4096
@@ -160,8 +162,8 @@ class WorkerClient:
             thread.join(timeout=6)
 
     def run(self, recognize, translate=None, *, slots=1):
-        if type(slots) is not int or not 1 <= slots <= 8:
-            raise ValueError("工作機 slots 必須是 1 到 8 的整數")
+        if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
+            raise ValueError(f"工作機 slots 必須是 1 到 {MAX_WORKER_SLOTS} 的整數")
         caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots}}
         if translate is not None:
             caps["caps"].update(chat=True, report=True)

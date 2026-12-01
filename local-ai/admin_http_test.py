@@ -142,6 +142,24 @@ class AdminHTTPTest(unittest.TestCase):
         self.assertTrue(out["text"])
         self.assertEqual(self.request("asr", self.normal["token"], body=b"tiny", method="POST")[0], 400)
 
+    def test_accepts_up_to_32_worker_slots(self):
+        class SlotHost(AdminHTTPTest):
+            _class_cleanups = []
+
+        self.addCleanup(SlotHost.doClassCleanups)
+        SlotHost.setUpClass()
+        worker = WorkerClient(f"http://127.0.0.1:{SlotHost.port}", SlotHost.worker_tokens[0])
+        for slots in (8, 16, 24, 32):
+            result = worker.request("hello", {"caps": {"quick": True, "slots": slots}})
+            self.assertTrue(result["ok"])
+            _, health = SlotHost.request("health", SlotHost.token)
+            self.assertEqual(health["workers"][0]["slots"], slots)
+        for slots in (0, 33, True, "32"):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                worker.request("hello", {"caps": {"quick": True, "slots": slots}})
+            self.assertEqual(error.exception.code, 400)
+            error.exception.close()
+
     def test_worker_dispatch_lease_and_fallback(self):
         host = f"http://127.0.0.1:{self.port}"
         worker, other = [WorkerClient(host, token) for token in self.worker_tokens]
