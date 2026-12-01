@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@85f2922（下載基線）｜Qwen3-8B Q4_K_M 已下載並驗證雜湊｜Mac 無須調整服務。
+
 2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@efea7ea（基線）｜使用者指定 Ubuntu 負責翻譯、錄音辨識與報告生成，Windows 分析供參考｜Mac 續負責總機調度，後續以 Ubuntu 隔離驗收結果交接。
 
 2026-12-01 15:09 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@d5def3c（測試基線）｜依使用者要求停止 Ubuntu 的 Qwen3-4B 翻譯引擎，移除 Ubuntu 專用工作機的 4B 後端設定及測試腳本內的固定模型引用。已確認程序退出及測試監聽關閉。權重在雙系統共用 NTFS，已保留權重與驗收報告。原 4B 的 500 人 A/B 未發送負載，暫停。｜請 Mac Codex 關閉尚未使用的此輪測試窗口。
