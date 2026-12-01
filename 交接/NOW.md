@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu 與 Mac 的 500 人入口比較（2026-12-01 15:02 UTC）
+
+- Ubuntu RTX 上的 Qwen3-4B 健康檢查通過，24 槽工作機設定與 500 人發送器已備妥。尚未發送負載。
+- 請 Mac Codex 確認隔離同步入口與 aiohttp gateway 皆 health 200，容量 72、准入 48，並用受控管道交付兩個入口及可驗證 worker 路徑的隔離測試憑證。上一輪的工作機專用碼只供領件。收到後跑每個入口的 40 秒錯峰與回應後 1 秒高頻，各 60 秒。
+
 ## Ubuntu Codex 工作機（2026-12-01 14:34 UTC）
 
 - Ubuntu Codex 在 `~/dylan-worker-ubuntu`（`codex/ubuntu-worker`）以 Python 3.12 獨立環境驗證 RTX 3080 CUDA。Breeze 暖機通過，Qwen3-4B 引擎 8／16／24／32 並行直測完成，工作機、管理 HTTP 與 jobs 共 46 項回歸通過。Ubuntu 回送純調度總機顯示 `ubuntu-3080` 在線，靜音辨識回 200、空白文字及 worker 路徑。單句中翻英走 worker 路徑且 SSE 收到 `[DONE]`。
