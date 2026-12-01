@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01｜Codex（Mac）｜feature/worker-host@02fe04f（基線）｜worker.py 新增可配置並行領件，維持預設單槽｜請 Windows 用獨立測試設定實機驗收，保留既有設定。
+
 2026-12-01｜Codex（Mac）｜feature/worker-host@dbbd71c（基線）｜Ubuntu 引擎直測 8／16／24／32 並行與 Markdown 報告｜Ubuntu 上線後先量本機引擎，再排子機並行改造。
 
 2026-12-01 12:47｜Codex（Windows）｜feature/worker-host@683ca6f（測試基線）｜RTX 隔離 A/B 4 槽 542.8 句／分鐘，1 槽 196.5，三組零失敗｜後續在工作機接入真並行領件，再驗 50 人和語音混合；雙系統用同一 GPU，不合計為兩台實體產能。

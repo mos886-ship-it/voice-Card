@@ -1,6 +1,7 @@
 """Windows quick ASR worker. Configuration belongs outside the repository."""
 
 import argparse
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import closing
 import getpass
 import io
@@ -158,32 +159,53 @@ class WorkerClient:
             stopped.set()
             thread.join(timeout=6)
 
-    def run(self, recognize, translate=None):
-        delay = 1
-        caps = {"caps": {"quick": True, "asr": ["breeze"]}}
+    def run(self, recognize, translate=None, *, slots=1):
+        if type(slots) is not int or not 1 <= slots <= 8:
+            raise ValueError("工作機 slots 必須是 1 到 8 的整數")
+        caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots}}
         if translate is not None:
-            caps["caps"]["chat"] = True
-            caps["caps"]["report"] = True
-        announced = False
-        while True:
+            caps["caps"].update(chat=True, report=True)
+        asr_lock = threading.Lock()
+
+        def recognize_serially(audio):
+            with asr_lock:
+                return recognize(audio)
+
+        def process(task):
             try:
-                self.request("hello", caps)
-                if not announced:
-                    print(READY_LINE, flush=True)
-                    announced = True
-                while True:
-                    task = self.request("next", caps)
-                    if task is not None and not self.run_task(task, recognize, translate):
-                        print("辨識失敗，稍後重試。", flush=True)
-                        break
-                    delay = 1
+                if not self.run_task(task, recognize_serially, translate):
+                    print("辨識失敗，稍後重試。", flush=True)
             except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
-                if isinstance(exc, HTTPError):
-                    exc.close()
-                # urllib errors can contain the coordinator URL.
-                print(f"工作機連線或協定失敗（{type(exc).__name__}），稍後重試。", flush=True)
-            time.sleep(delay)
-            delay = min(delay * 2, 60)
+                log_failure(exc)
+
+        def log_failure(exc):
+            if isinstance(exc, HTTPError):
+                exc.close()
+            # urllib errors can contain the coordinator URL.
+            print(f"工作機連線或協定失敗（{type(exc).__name__}），稍後重試。", flush=True)
+
+        announced = False
+        delay = 1
+        active = set()
+        with ThreadPoolExecutor(max_workers=slots, thread_name_prefix="dylan-task") as pool:
+            while True:
+                try:
+                    self.request("hello", caps)
+                    if not announced:
+                        print(READY_LINE, flush=True)
+                        announced = True
+                    while True:
+                        active = {future for future in active if not future.done()}
+                        if len(active) == slots:
+                            _, active = wait(active, return_when=FIRST_COMPLETED)
+                        task = self.request("next", caps)
+                        if task is not None:
+                            active.add(pool.submit(process, task))
+                        delay = 1
+                except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
+                    log_failure(exc)
+                time.sleep(delay)
+                delay = min(delay * 2, 60)
 
 
 def local_chat_backend(host, model):
@@ -307,7 +329,9 @@ def main():
             return
         backend = settings.get("chat_backend")
         translate = local_chat_backend(backend["url"], backend["model"]) if backend else None
-        WorkerClient(settings["host"], settings["token"]).run(recognize, translate)
+        WorkerClient(settings["host"], settings["token"]).run(
+            recognize, translate, slots=settings.get("slots", 1),
+        )
     except KeyboardInterrupt:
         return
     except Exception as exc:
