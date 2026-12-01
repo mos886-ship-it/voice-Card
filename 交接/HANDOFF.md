@@ -1227,3 +1227,7 @@ Mac 端本機保存音檔與狀態，結果先持久化才清檔。重啟復原�
 
 **第四步：非同步 HTTP 與連線複用（2026-12-01）**：隔離 opt-in，獨立安裝 `requirements-async.txt`，以 Python 3.11+ 執行 `async_gateway.py --upstream-port <原總機埠>`。啟動器預設只綁回送，隔離區網才明示選擇介面；既有總機、工作機及其他 API 仍走原入口，可直接切回。gateway 僅提供 chat POST、health GET，使用 aiohttp 非同步上下游、HTTP/1.1 keep-alive、逐段背壓，chat 預設 128 並行，health 另保留 8 條，滿額回 gateway_full 429。保留原總機授權、HTTP 拒絕與串流資料；首字後中斷不補 DONE，客戶端離線會取消 gateway 並關閉上游。原同步總機仍使用後端執行緒及派工鎖，等待期間不一定即時撤銷工作。未啟用正式或 App。
 Windows 隔離 HTTP 測試驗同一實體 TCP 依序處理 JSON/SSE/429/401/health、未完成 SSE 中斷、取消釋放、健康保留與輸入限制。Mac 區網容量 A/B 待驗。
+
+### Ubuntu RTX 子機初驗（2026-12-01）
+
+Ubuntu 獨立環境以 llama-server 52f6e0247、CUDA 12、Qwen3-4B-Instruct-2507 Q4_K_M 直測 8／16／24／32 並行，各級送出 60 秒，共 5,018 筆全數成功。含收尾成功句／分 1,033.9／1,270.7／1,300.9／1,346.9，整句 P95 0.600／0.975／1.438／1.870 秒，整卡峰值約 7,269 MiB。此組模型與 Windows 的 8B 不同。Mac 純調度使用獨立 Ubuntu 測試身分，以區網加密方式交付工作機設定。Mac 送公開台語音檔得到 HTTP 200/worker、CER 0，日誌確認 ubuntu-3080。Mac 送「早安」中翻英得到 HTTP 200/worker、正確譯文與 DONE，總計 281 ms。隔離總機驗後關閉。未部署正式主機或更動 Windows。 [公開測試錄音](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg)
