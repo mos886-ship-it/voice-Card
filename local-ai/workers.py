@@ -285,7 +285,8 @@ class Workers:
                                 offer["first_remaining_ms"] = int((task.first_deadline - now) * 1000)
                                 offer["remaining_ms"] = int((task.deadline - now) * 1000)
                         else:
-                            offer.update(params={"lang": task.lang}, input_url=f"/v1/worker/input/{task_id}")
+                            offer.update(params={"lang": task.lang}, input_url=f"/v1/worker/input/{task_id}",
+                                         asr_remaining_ms=int((task.expires - now) * 1000))
                             if task.telemetry is not None:
                                 if task.attempts == 1:
                                     task.telemetry["queue_ms"] = int((now - task.accepted_at) * 1000)

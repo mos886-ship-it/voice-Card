@@ -9,13 +9,14 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
 import urllib.request
 import wave
 
-from worker import WorkerClient
+from worker import ASRMicrobatch, WorkerClient
 from workers import token_digest
 from worker_asr_check import cycle, read_cases, run
 from load_test import Client
@@ -53,6 +54,31 @@ socketserver.TCPServer.serve_forever = serve_without_models
 sys.argv = sys.argv[1:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
+
+
+class ASRMicrobatchTest(unittest.TestCase):
+    def test_one_decode_with_distinct_outputs_and_expired_row_excluded(self):
+        batches = []
+
+        def decode(features, budget):
+            batches.append((list(features), budget))
+            return [f"result-{feature}" for feature in features]
+
+        batch = ASRMicrobatch(2, decode, window=.3)
+        gate = threading.Barrier(2)
+
+        def call(feature):
+            gate.wait(timeout=2)
+            return batch.transcribe((4, 32), feature, time.monotonic() + 2)
+
+        with ThreadPoolExecutor(2) as pool:
+            self.assertEqual(list(pool.map(call, ("a", "b"))), ["result-a", "result-b"])
+        self.assertEqual(len(batches), 1)
+        self.assertCountEqual(batches[0][0], ["a", "b"])
+        self.assertEqual(batches[0][1], 32)
+        with self.assertRaises(TimeoutError):
+            batch.transcribe((4, 32), "expired", time.monotonic() - 1)
+        self.assertEqual(len(batches), 1)
 
 
 class AdminHTTPTest(unittest.TestCase):

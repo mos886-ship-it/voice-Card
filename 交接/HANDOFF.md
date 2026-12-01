@@ -1207,3 +1207,5 @@ A 通過。B 的其他失敗包含 2,874 筆連線失敗或逾時、486 筆 503�
 **非同步短句 ASR 號碼牌（2026-12-01）**：`worker_asr_jobs: true` 開啟。沿用工作機 quick ASR，原 `/v1/asr` 保持相容。POST `/v1/asr/jobs` 送 30 秒內 16 kHz 單聲道 PCM WAV，`X-Lang: nan` 為預設，收件回 202 和 id；同裝置/同 `Idempotency-Key`/同內容重送回 200 與原 id，異內容回 409。GET `/v1/asr/jobs/<id>` 查 queued/ahead、running、done/text/model、error 或 cancelled。DELETE 同路徑可重複取消，撤銷活躍租約並清除輸入與逐字稿，保留取消占位給重試。只有原送件裝置能讀或取消。
 Mac 端本機保存音檔與狀態，結果先持久化才清檔。重啟復原未完成工作，舊租約失效，15 分鐘未完成的排隊工作過期，終態保留 24 小時。每裝置最多 20 筆未完成、總共 256 筆未完成與 2,048 筆保留；無工作機時收件仍可排隊。Windows 派工／HTTP／jobs 43 項通過，包含 20 筆並行收件／完成、所有權、冪等、取消與重啟，真 RTX LAN 待驗。
 - 真機隔離 LAN（94125b4，台灣時間 15:09:31）Mac 純調度、Windows RTX 3080 真 Breeze 單 ASR 槽、無其他流量。20 筆同時送件，20/20 HTTP 202，收件 P95 31 ms，冪等重送取得原 ID。20/20 done、20/20 輸入已清、20/20 與同一短 WAV 的人工參考文字相符，完成觀測 P95 9.625 秒，最後完成 9.985 秒。
+
+**Breeze 跨請求微批次（2026-12-01）**：Windows 工作者設定 `asr_batch_size` 預設 1，選用 2／4 時不可大於 `asr_slots`。最多 8 秒的短音維持既有 VAD，按音長與解碼預算分桶，最多等 50 ms 再將不同請求的 mel 特徵堆成同一 CTranslate2 encode／generate 呼叫。8–30 秒及既有預設仍用原路徑。各票保有獨立結果、租約及期限；已開始的 GPU 批次可跑完，取消或到期租約由總機拒絕回寫。隔離診斷可開 `asr_batch_metrics`，只印批次大小和組批等待。Windows 44 項通過，真 CUDA 直測已看到 2、4 筆批次並正確對回原音。

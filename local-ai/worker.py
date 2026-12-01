@@ -1,11 +1,12 @@
 """Windows quick ASR worker. Configuration belongs outside the repository."""
 
 import argparse
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import closing
 import getpass
 import io
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -57,7 +58,7 @@ class WorkerClient:
                 return data
             return json.load(response)
 
-    def run_task(self, task, recognize, translate=None):
+    def run_task(self, task, recognize, translate=None, *, batch=False):
         task_id = task["id"]
         lease = task["lease"]
         if task["type"] == "report" and translate is not None:
@@ -74,6 +75,8 @@ class WorkerClient:
         else:
             timing = {} if task.get("asr_timing") is True else None
             started = time.monotonic()
+            remaining = task.get("asr_remaining_ms")
+            deadline = task.get("_received_at", started) + remaining / 1000 if type(remaining) is int else float("inf")
             try:
                 data = self.request(f"input/{task_id}", lease=lease, audio=True)
             except HTTPError as exc:
@@ -84,12 +87,21 @@ class WorkerClient:
             try:
                 if timing is not None:
                     timing["fetch_ms"] = int((time.monotonic() - started) * 1000)
+                if batch:
+                    text = recognize(data, timing=timing, deadline=deadline)
+                    if time.monotonic() >= deadline:
+                        return True
+                elif timing is not None:
                     text = recognize(data, timing=timing)
                 else:
                     text = recognize(data)
                 result = {"text": text, "model": "breeze-ct2-int8"}
                 if timing is not None:
                     result["timing"] = timing
+            except TimeoutError:
+                if batch and time.monotonic() >= deadline:
+                    return True
+                result = {"error": "recognition_failed"}
             except Exception:
                 result = {"error": "recognition_failed"}
         try:
@@ -176,27 +188,29 @@ class WorkerClient:
             stopped.set()
             thread.join(timeout=6)
 
-    def run(self, recognize, translate=None, *, slots=1, asr_slots=1):
+    def run(self, recognize, translate=None, *, slots=1, asr_slots=1, asr_batch_size=1):
         if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
             raise ValueError(f"工作機 slots 必須是 1 到 {MAX_WORKER_SLOTS} 的整數")
         if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
             raise ValueError(f"工作機 asr_slots 必須是 1 到 {min(slots, MAX_ASR_SLOTS)} 的整數")
+        check_asr_batch_size(asr_batch_size, asr_slots)
         caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots, "asr_slots": asr_slots}}
         if translate is not None:
             caps["caps"].update(chat=True, report=True)
         asr_gate = threading.BoundedSemaphore(asr_slots)
 
-        def recognize_with_limit(audio, *, timing=None):
+        def recognize_with_limit(audio, *, timing=None, deadline=None):
             started = time.monotonic()
             with asr_gate:
-                if timing is None:
-                    return recognize(audio)
-                timing["gate_ms"] = int((time.monotonic() - started) * 1000)
-                return recognize(audio, timing=timing)
+                if timing is not None:
+                    timing["gate_ms"] = int((time.monotonic() - started) * 1000)
+                if deadline is not None:
+                    return recognize(audio, timing=timing, deadline=deadline)
+                return recognize(audio, timing=timing) if timing is not None else recognize(audio)
 
         def process(task):
             try:
-                if not self.run_task(task, recognize_with_limit, translate):
+                if not self.run_task(task, recognize_with_limit, translate, batch=asr_batch_size > 1):
                     print("辨識失敗，稍後重試。", flush=True)
             except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
                 log_failure(exc)
@@ -223,6 +237,7 @@ class WorkerClient:
                             _, active = wait(active, return_when=FIRST_COMPLETED)
                         task = self.request("next", caps)
                         if task is not None:
+                            task["_received_at"] = time.monotonic()
                             active.add(pool.submit(process, task))
                         delay = 1
                 except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
@@ -277,17 +292,110 @@ def local_chat_backend(host, model):
     return translate
 
 
-def load_recognizer(model_name, *, asr_slots=1):
+def check_asr_batch_size(size, asr_slots):
+    if type(size) is not int or size not in (1, 2, 4) or size > asr_slots:
+        raise ValueError("工作機 asr_batch_size 須為 1、2 或 4，且不可大於 asr_slots")
+
+
+class ASRMicrobatch:
+    """Coalesce compatible clips. The first caller leads each batch."""
+
+    def __init__(self, size, decode, *, window=.05, metrics=False):
+        self.size = size
+        self.decode = decode
+        self.window = window
+        self.metrics = metrics
+        self.condition = threading.Condition()
+        self.buckets = {}
+
+    def transcribe(self, key, features, deadline):
+        future = Future()
+        with self.condition:
+            now = time.monotonic()
+            group, cutoff = self.buckets.get(key, (None, 0))
+            leader = group is None or len(group) == self.size or now >= cutoff
+            if leader:
+                group = []
+                cutoff = min(now + self.window, deadline)
+                self.buckets[key] = (group, cutoff)
+            group.append((features, deadline, future))
+            self.condition.notify_all()
+            if leader:
+                opened = now
+                while len(group) < self.size:
+                    remaining = min(cutoff, *(item[1] for item in group)) - time.monotonic()
+                    if remaining <= 0:
+                        break
+                    self.condition.wait(remaining)
+                if self.buckets.get(key, (None, 0))[0] is group:
+                    del self.buckets[key]
+
+        if not leader:
+            timeout = max(0, deadline - time.monotonic()) if math.isfinite(deadline) else None
+            return future.result(timeout=timeout)
+
+        now = time.monotonic()
+        valid = []
+        for item in group:
+            if item[1] <= now:
+                item[2].set_exception(TimeoutError())
+            else:
+                valid.append(item)
+        if valid:
+            if self.metrics:
+                print(f"Breeze CT2 batch size={len(valid)} wait_ms={round((now - opened) * 1000)}", flush=True)
+            try:
+                results = self.decode([item[0] for item in valid], key[1])
+                if len(results) != len(valid):
+                    raise RuntimeError("ASR batch result count mismatch")
+            except Exception as exc:
+                for _, _, result in valid:
+                    result.set_exception(exc)
+            else:
+                for (_, _, result), value in zip(valid, results):
+                    result.set_result(value)
+        return future.result()
+
+
+def load_recognizer(model_name, *, asr_slots=1, asr_batch_size=1, batch_metrics=False):
     import numpy as np
     from faster_whisper import WhisperModel
     from opencc import OpenCC
     from workers import normalize_quick_text
 
-    model = WhisperModel(model_name, device="cuda", compute_type="int8_float16", num_workers=asr_slots)
+    check_asr_batch_size(asr_batch_size, asr_slots)
+    model = WhisperModel(model_name, device="cuda", compute_type="int8_float16",
+                         num_workers=1 if asr_batch_size > 1 else asr_slots)
     converter = OpenCC("s2twp")
     converter_lock = threading.Lock()
 
-    def recognize(data, *, vad=True, timing=None):
+    if asr_batch_size > 1:
+        from faster_whisper.audio import pad_or_trim
+        from faster_whisper.tokenizer import Tokenizer
+        from faster_whisper.transcribe import get_suppressed_tokens
+        from faster_whisper.vad import VadOptions, collect_chunks, get_speech_timestamps
+
+        tokenizer = Tokenizer(model.hf_tokenizer, model.model.is_multilingual, task="transcribe", language="zh")
+        prompt = model.get_prompt(tokenizer, [])
+        suppressed = get_suppressed_tokens(tokenizer, [-1])
+
+        def decode_batch(features, token_budget):
+            encoder = model.encode(np.stack(features))
+            generated = model.model.generate(
+                encoder, [prompt.copy() for _ in features], beam_size=1,
+                max_length=len(prompt) + token_budget, suppress_tokens=suppressed,
+                max_initial_timestamp_index=50, return_scores=True, return_no_speech_prob=True,
+            )
+            output = []
+            for result in generated:
+                tokens = result.sequences_ids[0]
+                average = result.scores[0] * len(tokens) / (len(tokens) + 1)
+                output.append("" if result.no_speech_prob > .6 and average <= -1 else tokenizer.decode(tokens))
+            return output
+
+        microbatch = ASRMicrobatch(asr_batch_size, decode_batch, metrics=batch_metrics)
+
+    def recognize(data, *, vad=True, timing=None, deadline=float("inf")):
         started = time.monotonic()
         with wave.open(io.BytesIO(data), "rb") as wav:
             if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
@@ -301,11 +409,21 @@ def load_recognizer(model_name, *, asr_slots=1):
         audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
         # Bound decoding for short clips, including audio with no intelligible speech.
         token_budget = min(256, max(32, (frames * 12 + 15999) // 16000))
-        model_start = time.monotonic()
-        segments, _ = model.transcribe(audio, language="zh", beam_size=1,
-                                       condition_on_previous_text=False,
-                                       temperature=0.0, max_new_tokens=token_budget, vad_filter=vad)
-        raw = "".join(segment.text for segment in segments)
+        if time.monotonic() >= deadline:
+            raise TimeoutError
+        if asr_batch_size > 1 and vad and frames <= 8 * 16000:
+            chunks, _ = collect_chunks(audio, get_speech_timestamps(audio, VadOptions()))
+            speech = np.concatenate(chunks)
+            features = pad_or_trim(model.feature_extractor(speech)) if speech.size else None
+            model_start = time.monotonic()
+            bucket = 2 if frames <= 2 * 16000 else 4 if frames <= 4 * 16000 else 8
+            raw = microbatch.transcribe((bucket, token_budget), features, deadline) if features is not None else ""
+        else:
+            model_start = time.monotonic()
+            segments, _ = model.transcribe(audio, language="zh", beam_size=1,
+                                           condition_on_previous_text=False, temperature=0.0,
+                                           max_new_tokens=token_budget, vad_filter=vad)
+            raw = "".join(segment.text for segment in segments)
         model_end = time.monotonic()
         with converter_lock:
             text = normalize_quick_text(raw, converter.convert)
@@ -358,7 +476,10 @@ def main():
             raise ValueError("工作機 slots 設定無效")
         if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
             raise ValueError("工作機 asr_slots 設定無效")
-        recognize = load_recognizer(settings.get("model", DEFAULT_MODEL), asr_slots=asr_slots)
+        asr_batch_size = settings.get("asr_batch_size", 1)
+        recognize = load_recognizer(settings.get("model", DEFAULT_MODEL), asr_slots=asr_slots,
+                                     asr_batch_size=asr_batch_size,
+                                     batch_metrics=settings.get("asr_batch_metrics") is True)
         sample = io.BytesIO()
         with wave.open(sample, "wb") as output:
             output.setparams((1, 2, 16000, 0, "NONE", ""))
@@ -370,7 +491,7 @@ def main():
         backend = settings.get("chat_backend")
         translate = local_chat_backend(backend["url"], backend["model"]) if backend else None
         WorkerClient(settings["host"], settings["token"]).run(
-            recognize, translate, slots=slots, asr_slots=asr_slots,
+            recognize, translate, slots=slots, asr_slots=asr_slots, asr_batch_size=asr_batch_size,
         )
     except KeyboardInterrupt:
         return
