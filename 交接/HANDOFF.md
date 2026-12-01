@@ -1244,11 +1244,13 @@ Ubuntu Codex 在 `~/dylan-worker-ubuntu`（`codex/ubuntu-worker`）以 Python 3.
 
 這是單一引擎的回送閉環吞吐，Windows 先前使用 Qwen3-8B，跨系統對照要重跑相同模型、句組與引擎設定。Breeze 暖機在直測後單獨執行。Ubuntu 設定權限為 600，目前對應回送 fixture。正式服務和 Windows 組態維持原樣。
 
-Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
-
 
 ### Mac 與 Ubuntu 隔離區網驗收（2026-12-01 台灣時間）
 
 Mac 隔離純調度總機與 Ubuntu 的區網驗收通過。公開台語樣本 ASR HTTP 200／worker，字元錯誤率 0，Mac 派工日誌確認由 ubuntu-3080 完成。SSE 中翻英 HTTP 200／worker，譯文 Good morning，收到 [DONE]，Mac 回報 281 ms。Ubuntu 隔離工作機和本輪 llama-server 已停止，回送監聽已關閉。
 
 專用設定經受控區網加密交付，保存於 Ubuntu 獨立測試目錄。Mac 隔離環境只有 ubuntu-3080 可領件。正式環境和 Windows 設定保持原樣。
+
+### Ubuntu RTX 子機初驗（2026-12-01）
+
+Ubuntu 獨立環境以 llama-server 52f6e0247、CUDA 12、Qwen3-4B-Instruct-2507 Q4_K_M 直測 8／16／24／32 並行，各級送出 60 秒，共 5,018 筆全數成功。含收尾成功句／分 1,033.9／1,270.7／1,300.9／1,346.9，整句 P95 0.600／0.975／1.438／1.870 秒，整卡峰值約 7,269 MiB。此組模型與 Windows 的 8B 不同。Mac 純調度使用獨立 Ubuntu 測試身分，以區網加密方式交付工作機設定。Mac 送公開台語音檔得到 HTTP 200/worker、CER 0，日誌確認 ubuntu-3080。Mac 送「早安」中翻英得到 HTTP 200/worker、正確譯文與 DONE，總計 281 ms。隔離總機驗後關閉。未部署正式主機或更動 Windows。 [公開測試錄音](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg)
