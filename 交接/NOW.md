@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-01 Mac 已補非同步 ASR 實際模型標籤，隔離 46 項通過。Ubuntu Qwen3-ASR-1.7B 與 Breeze 後端選擇及真機驗收進行中。
+
 - 2026-12-01 Ubuntu RTX 引擎直測 5,018/5,018。Mac 純調度 → ubuntu-3080 台語 ASR 與 SSE 皆通過，隔離總機已關。
 
 - 2026-12-01 第四步 async chat/health opt-in gateway 已實作，通過 Windows TCP 重用／中斷／取消／背壓測試；Mac 隔離原入口對照待跑。

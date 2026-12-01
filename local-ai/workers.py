@@ -11,6 +11,8 @@ import time
 from typing import Optional
 
 MAX_WORKER_SLOTS = 32
+DEFAULT_ASR_MODEL_TAG = "breeze-ct2-int8"
+ASR_MODEL_TAGS = frozenset((DEFAULT_ASR_MODEL_TAG, "qwen3-asr-1.7b"))
 MAX_ASR_SLOTS = 4
 ORDER = {"quick_asr": 0, "chat": 1, "report": 2}
 
@@ -122,6 +124,7 @@ class Task:
     params: dict = field(default_factory=dict)
     kind: str = "quick_asr"
     events: list = field(default_factory=list)
+    result_model: str = DEFAULT_ASR_MODEL_TAG
     first_deadline: float = 0
     first_attempt_deadline: float = 0
     tried_workers: set = field(default_factory=set)
@@ -266,7 +269,7 @@ class Workers:
         if changed:
             self.condition.notify_all()
 
-    def recognize(self, audio, lang, *, telemetry=None, cancelled=None):
+    def recognize(self, audio, lang, *, telemetry=None, cancelled=None, metadata=None):
         with self.condition:
             now = self.clock()
             if not self._online(now):
@@ -287,6 +290,8 @@ class Workers:
                     if cancelled is not None and cancelled.is_set():
                         return "cancelled", None
                     if task.outcome is not None:
+                        if metadata is not None and task.outcome[0] == "result":
+                            metadata["model"] = task.result_model
                         return task.outcome
                     until = task.expires if task.owner else task.queued_until
                     remaining = min(until, task.deadline) - now
@@ -370,6 +375,8 @@ class Workers:
                     values = result["timing"]
                     if all(type(values.get(key)) is int and 0 <= values[key] <= 22_000 for key in keys):
                         task.telemetry.update({key: values[key] for key in keys})
+                model = result.get("model")
+                task.result_model = model if isinstance(model, str) and model in ASR_MODEL_TAGS else DEFAULT_ASR_MODEL_TAG
                 task.outcome = ("result", result["text"])
             self.condition.notify_all()
             return True

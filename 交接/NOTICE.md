@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01｜Codex（Mac）｜feature/worker-host@220497c（隔離基線）｜號碼牌保留 Breeze/Qwen ASR 實際模型標籤，舊工作機相容｜等 Ubuntu 實作選擇及 GPU 驗收。
+
 2026-12-01｜Codex（Mac）｜feature/worker-host@754e7a4（隔離基線）｜Ubuntu 獨立子機驗通 Mac 派工 ASR/SSE，原 Windows 設定未變｜可進一步做 Ubuntu 跨機容量對照。
 
 2026-12-01 15:59｜Codex（Windows）｜feature/worker-host@9afc90e（發送器基線）｜新增隔離非同步 chat/health gateway｜Mac 請驗 TCP 重用與原入口 A/B。

@@ -292,10 +292,15 @@ class AdminHTTPTest(unittest.TestCase):
         self.assertEqual(TicketHost.request("asr/jobs/" + jid, TicketHost.token, method="DELETE")[0], 404)
 
         caps = {"caps": {"quick": True}}
-        for _ in range(20):
+        for index in range(20):
             claim = worker.request("next", caps)
             self.assertEqual(claim["type"], "quick_asr")
-            self.assertTrue(worker.run_task(claim, lambda data: "測試文字"))
+            if index < 10:
+                reply = worker.request(f"result/{claim['id']}", {"text": "測試文字", "model": "qwen3-asr-1.7b"},
+                                       lease=claim["lease"])
+                self.assertTrue(reply["ok"])
+            else:
+                self.assertTrue(worker.run_task(claim, lambda data: "測試文字"))
         deadline = time.monotonic() + 4
         while True:
             results = [TicketHost.request("asr/jobs/" + jid, token)[1] for _, jid in tickets]
@@ -303,6 +308,8 @@ class AdminHTTPTest(unittest.TestCase):
                 break
             time.sleep(.05)
         self.assertTrue(all(result.get("purged") and result.get("text") == "測試文字" for result in results))
+        self.assertEqual(sum(result.get("model") == "qwen3-asr-1.7b" for result in results), 10)
+        self.assertEqual(sum(result.get("model") == "breeze-ct2-int8" for result in results), 10)
         self.assertEqual(TicketHost.request("asr/jobs/" + jid, token, method="DELETE")[0], 200)
         self.assertEqual(TicketHost.request("asr/jobs/" + jid, token)[1]["state"], "cancelled")
         self.assertEqual(submit("0"), (200, jid))
