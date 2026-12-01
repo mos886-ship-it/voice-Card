@@ -94,6 +94,7 @@ struct WorkerAdminView: View {
 
     private func metrics(_ status: HostSnapshot.Health) -> some View {
         let counts = status.workers.map(WorkerFleet.init)?.counts()
+        let unreported = status.workers?.filter { $0.reported == false }.count
         return HStack(alignment: .top, spacing: 10) {
             DashboardModule(title: "總機狀態", icon: "server.rack", tint: .blue) {
                 Text(state(status.state)).font(.title2.bold())
@@ -103,6 +104,9 @@ struct WorkerAdminView: View {
                 Text(counts.map { "\($0.online) 台" } ?? "未回報").font(.title2.bold()).monospacedDigit()
                 Text(counts.map { "\($0.idle) 可接 · \($0.busy) 忙碌 · \($0.offline) 離線" } ?? "等待工作機資料")
                     .foregroundStyle(.secondary)
+                if let unreported, unreported > 0 {
+                    Text("\(unreported) 台已登記、未回報").font(.caption).foregroundStyle(.secondary)
+                }
             }
             DashboardModule(title: "工作佇列", icon: "tray.full", tint: .orange) {
                 Text("\(status.queue) 筆").font(.title2.bold()).monospacedDigit()
@@ -189,7 +193,7 @@ struct WorkerAdminView: View {
                 if nodes == nil {
                     Label("目前總機未提供工作機回報", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.secondary)
-                    Text("下列已知工作機的即時狀態需由支援派工的總機回報。")
+                    Text("請連線到支援工作機清冊的總機。")
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 HStack {
@@ -204,7 +208,7 @@ struct WorkerAdminView: View {
                 }
                 let matching = (nodes ?? []).filter {
                     (nodeStatus == nil || nodeStatus == WorkerAvailability($0)) &&
-                    matchesQuery(name: $0.name, capabilities: $0.caps)
+                    matchesQuery($0)
                 }.sorted {
                     let order = WorkerAvailability.allCases
                     let left = order.firstIndex(of: WorkerAvailability($0))
@@ -212,49 +216,39 @@ struct WorkerAdminView: View {
                     if left != right { return (left ?? 0) < (right ?? 0) }
                     return $0.name.localizedStandardCompare($1.name) == .orderedAscending
                 }
-                let unreported = nodeStatus == nil ? WorkerFleet(nodes: nodes ?? []).unreportedNames
-                    .filter { matchesQuery(name: $0, capabilities: []) } : []
-                if matching.isEmpty && unreported.isEmpty {
-                    Text("沒有符合條件的工作機").foregroundStyle(.secondary)
+                if matching.isEmpty, nodes != nil {
+                    Text(nodes?.isEmpty == true ? "總機沒有已登記的工作機" : "沒有符合條件的工作機")
+                        .foregroundStyle(.secondary)
                 }
                 ForEach(matching) { node in workerDetails(node) }
-                ForEach(unreported, id: \.self) { name in
-                    unreportedWorker(name)
-                }
             }
         }
     }
 
-    private func unreportedWorker(_ name: String) -> some View {
-        let key = profileKey(worker: name)
-        let profile = nodeProfiles[key] ?? WorkerNodeProfile()
-        return VStack(alignment: .leading, spacing: 8) {
-            nodeHeading(name, profile: profile, key: key, status: "未回報", color: .secondary)
-            detail("位置", profile.location.nilIfBlank ?? "未登錄")
-            detail("來源", "隔離驗收紀錄")
-        }
-        .padding(10)
-        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
-    }
-
-    private func matchesQuery(name: String, capabilities: [String]) -> Bool {
+    private func matchesQuery(_ node: HostSnapshot.Health.Worker) -> Bool {
         let query = nodeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return true }
-        let profile = nodeProfiles[profileKey(worker: name)] ?? WorkerNodeProfile()
-        return ([name, profile.alias, profile.location] + capabilities.map(capability))
+        let profile = mergedProfile(node)
+        return ([node.name, profile.alias, profile.location] + (node.caps + (node.configuredCaps ?? [])).map(capability))
             .contains { $0.localizedStandardContains(query) }
     }
 
     private func workerDetails(_ node: HostSnapshot.Health.Worker) -> some View {
         let key = profileKey(worker: node.name)
-        let profile = nodeProfiles[key] ?? WorkerNodeProfile()
+        let profile = mergedProfile(node)
         return VStack(alignment: .leading, spacing: 8) {
             nodeHeading(node.name, profile: profile, key: key,
-                        status: node.online ? (node.busy ? "忙碌" : "可接工作") : "離線",
-                        color: node.online ? (node.busy ? .orange : .green) : .secondary)
+                        status: WorkerAvailability(node).title,
+                        color: node.online ? (node.busy ? .orange : .green) : .secondary, centrallyManaged: node.profile != nil)
             detail("位置", profile.location.nilIfBlank ?? "未登錄")
             if let active = node.active, let slots = node.slots {
                 detail("回報使用中／並行槽", "\(active)／\(slots)")
+            }
+            if let active = node.asrActive, let slots = node.asrSlots {
+                detail("辨識使用中／專用槽", "\(active)／\(slots)")
+            }
+            if let configured = node.configuredCaps, !configured.isEmpty {
+                detail("規劃功能", configured.map(capability).joined(separator: "、"))
             }
             detail("回報功能", node.caps.isEmpty ? "未回報" : node.caps.map(capability).joined(separator: "、"))
             DisclosureGroup("模型明細", isExpanded: Binding(get: { openNodes.contains(key) }, set: { expanded in
@@ -267,23 +261,35 @@ struct WorkerAdminView: View {
         .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
     }
 
+    private func mergedProfile(_ node: HostSnapshot.Health.Worker) -> WorkerNodeProfile {
+        var profile = nodeProfiles[profileKey(worker: node.name)] ?? WorkerNodeProfile()
+        if let central = node.profile {
+            profile.alias = central.alias ?? profile.alias
+            profile.location = central.location ?? profile.location
+            profile.asr = central.asr ?? profile.asr
+            profile.chat = central.chat ?? profile.chat
+            profile.report = central.report ?? profile.report
+        }
+        return profile
+    }
+
     private func modelDetails(_ node: HostSnapshot.Health.Worker, profile: WorkerNodeProfile) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if node.caps.contains("quick_asr") || profile.asr.nilIfBlank != nil {
-                detail("台語辨識模型（本機登錄）", profile.asr.nilIfBlank ?? "未登錄")
+                detail("台語辨識模型（登記）", profile.asr.nilIfBlank ?? "未登錄")
             }
             if node.caps.contains("chat") || profile.chat.nilIfBlank != nil {
-                detail("翻譯模型（本機登錄）", profile.chat.nilIfBlank ?? "未登錄")
+                detail("翻譯模型（登記）", profile.chat.nilIfBlank ?? "未登錄")
             }
             if node.caps.contains("report") || profile.report.nilIfBlank != nil {
-                detail("報告模型（本機登錄）", profile.report.nilIfBlank ?? "未登錄")
+                detail("報告模型（登記）", profile.report.nilIfBlank ?? "未登錄")
             }
         }
         .padding(.top, 4)
     }
 
     private func nodeHeading(_ name: String, profile: WorkerNodeProfile, key: String,
-                             status: String, editModels: Bool = true, color: Color) -> some View {
+                             status: String, editModels: Bool = true, color: Color, centrallyManaged: Bool = false) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(profile.alias.nilIfBlank ?? name).font(.headline)
@@ -293,10 +299,14 @@ struct WorkerAdminView: View {
             }
             Spacer()
             Label(status, systemImage: "circle.fill").font(.callout.weight(.medium)).foregroundStyle(color)
-            Button("編輯資料", systemImage: "pencil") {
-                editor = NodeEditor(id: key, title: name, profile: profile, editModels: editModels)
+            if centrallyManaged {
+                Text("總機清冊").font(.caption).foregroundStyle(.secondary)
+            } else {
+                Button("編輯資料", systemImage: "pencil") {
+                    editor = NodeEditor(id: key, title: name, profile: profile, editModels: editModels)
+                }
+                .controlSize(.small)
             }
-            .controlSize(.small)
         }
     }
 

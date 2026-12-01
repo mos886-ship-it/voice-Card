@@ -1297,3 +1297,7 @@ RTX 3080 Laptop 比較兩個隔離模型。公開 2.728 秒台語 WAV 使用來�
 兩者無語音回空字串，無效 WAV 與已過期推論期限會拒絕。Qwen 在 CUDA 不可用時中止啟動。Ubuntu 純調度回送驗證 Qwen 同步 HTTP 200/worker 與相容欄位、非同步號碼牌完成及模型標籤。工作機、管理 HTTP、jobs 46 項回歸通過。單一樣本用於功能驗收，後續需擴大到不同說話者與錄音條件。 [公開樣本](https://commons.wikimedia.org/wiki/File:Taiwanese_Kana_Example.ogg) · [官方模型](https://huggingface.co/Qwen/Qwen3-ASR-1.7B)
 
 - Mac 純調度跨機複驗 Ubuntu 的兩個可選 ASR 後端，各送同一公開短句一張號碼牌，兩筆 HTTP 202 後 done、逐字稿非空，分別驗證 model=breeze-ct2-int8 與 qwen3-asr-1.7b。持久資料確認兩份皆 purged、無輸入殘留，隔離總機已停。Mac 46 項回歸通過。
+
+## 總機工作機清冊
+
+管理者 health 的 workers 由總機 worker_tokens 已登記名稱組成，合併本次運行期間的狀態。未曾回報時不提供虛構槽位。可在總機設定 worker_profiles，使用同一名稱為鍵，欄位 alias、location、asr、chat、report、capabilities（quick_asr、chat、report）；這些資料不改變實際派工資格。App 標示登記模型與回報功能，移除固定 Ubuntu／Windows 名單，並支援 32 槽與 ASR 專用槽。

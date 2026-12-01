@@ -12,12 +12,25 @@ struct HostSnapshot: Sendable {
 
     struct Health: Decodable, Sendable {
         struct Worker: Decodable, Identifiable, Sendable {
+            struct Profile: Decodable, Sendable {
+                let alias: String?
+                let location: String?
+                let asr: String?
+                let chat: String?
+                let report: String?
+            }
+
             let name: String
             let online: Bool
             let busy: Bool
             let caps: [String]
             var active: Int? = nil
             var slots: Int? = nil
+            var asrActive: Int? = nil
+            var asrSlots: Int? = nil
+            var reported: Bool? = nil
+            var configuredCaps: [String]? = nil
+            var profile: Profile? = nil
 
             var id: String { name }
         }

@@ -928,7 +928,26 @@ def status(dev=None):
     if admin:
         if TRANSLATION_CACHE is not None:
             result["translation_cache"] = TRANSLATION_CACHE.status()
-        workers = WORKERS.status()
+        live = {worker["name"]: worker for worker in WORKERS.status()}
+        profiles = CFG.get("worker_profiles")
+        profiles = profiles if isinstance(profiles, dict) else {}
+        workers = []
+        for name in sorted(CFG.get("worker_tokens", {})):
+            worker = live.get(name, {"name": name, "online": False, "busy": False, "caps": []})
+            worker["reported"] = name in live
+            entry = profiles.get(name)
+            if isinstance(entry, dict):
+                worker["profile"] = {
+                    key: entry[key].strip()[:160]
+                    for key in ("alias", "location", "asr", "chat", "report")
+                    if isinstance(entry.get(key), str) and entry[key].strip()
+                }
+                configured = entry.get("capabilities")
+                if isinstance(configured, list):
+                    worker["configured_caps"] = [
+                        kind for kind in ("quick_asr", "chat", "report") if kind in configured
+                    ]
+            workers.append(worker)
         with JOBS.cond:
             reporting = {job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
         for worker in workers:

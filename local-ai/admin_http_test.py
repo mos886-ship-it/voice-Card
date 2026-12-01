@@ -111,6 +111,10 @@ class AdminHTTPTest(unittest.TestCase):
                                       "worker_asr_timing": cls.worker_asr_timing,
                                       "worker_asr_jobs": cls.worker_asr_jobs,
                                       "worker_translation_cache_revision": cls.worker_translation_cache_revision,
+                                      "worker_profiles": {"test-worker-1": {
+                                          "location": "test-rack", "capabilities": ["quick_asr", "fake"],
+                                          "asr": "test-model", "token": "never-expose"
+                                      }},
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
@@ -177,6 +181,19 @@ class AdminHTTPTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(out["text"])
         self.assertEqual(self.request("asr", self.normal["token"], body=b"tiny", method="POST")[0], 400)
+
+    def test_admin_inventory_includes_registered_workers_before_first_contact(self):
+        status, health = self.request("health", self.token)
+        self.assertEqual(status, 200)
+        known = {item["name"]: item for item in health["workers"]}
+        worker = known["test-worker-1"]
+        self.assertFalse(worker["reported"])
+        self.assertFalse(worker["online"])
+        self.assertEqual(worker["configured_caps"], ["quick_asr"])
+        self.assertEqual(worker["profile"], {"location": "test-rack", "asr": "test-model"})
+        self.assertNotIn("slots", worker)
+        _, ordinary = self.request("health", self.normal["token"])
+        self.assertNotIn("workers", ordinary)
 
     def test_accepts_up_to_32_worker_slots(self):
         class SlotHost(AdminHTTPTest):

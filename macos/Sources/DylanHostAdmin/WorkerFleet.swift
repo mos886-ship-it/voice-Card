@@ -1,7 +1,7 @@
 import Foundation
 
 enum WorkerAvailability: String, CaseIterable, Identifiable {
-    case idle, busy, offline
+    case idle, busy, offline, unreported
 
     var id: Self { self }
 
@@ -10,11 +10,12 @@ enum WorkerAvailability: String, CaseIterable, Identifiable {
         case .idle: "可接工作"
         case .busy: "忙碌"
         case .offline: "離線"
+        case .unreported: "已登記・未回報"
         }
     }
 
     init(_ node: HostSnapshot.Health.Worker) {
-        self = node.online ? (node.busy ? .busy : .idle) : .offline
+        self = node.reported == false ? .unreported : node.online ? (node.busy ? .busy : .idle) : .offline
     }
 }
 
@@ -61,24 +62,25 @@ struct WorkerFleet {
 
     let nodes: [HostSnapshot.Health.Worker]
 
-    // Identities already used by the project's Windows and Ubuntu acceptance runs.
-    static let knownNames = ["ubuntu-3080", "windows-3080"]
-
-    var unreportedNames: [String] {
-        let reported = Set(nodes.map(\.name))
-        return Self.knownNames.filter { !reported.contains($0) }
-    }
-
     func onlineSlots(for capability: WorkerCapability) -> (active: Int, total: Int)? {
         let compatible = nodes.filter { $0.online && $0.caps.contains(capability.rawValue) }
-        guard !compatible.isEmpty, compatible.allSatisfy({ node in
-            guard let active = node.active, let slots = node.slots, (0...8).contains(active),
-                  (1...8).contains(slots) else { return false }
-            return !node.busy || active > 0
-        }) else {
-            return nil
+        var active = 0
+        var total = 0
+        guard !compatible.isEmpty else { return nil }
+        for node in compatible {
+            guard let used = node.active, let slots = node.slots, (1...32).contains(slots),
+                  (0...slots).contains(used), !node.busy || used > 0 else { return nil }
+            if capability == .asr {
+                guard let asrUsed = node.asrActive, let asrSlots = node.asrSlots,
+                      (1...slots).contains(asrSlots), (0...asrSlots).contains(asrUsed) else { return nil }
+                active += asrUsed
+                total += asrUsed + min(asrSlots - asrUsed, slots - used)
+            } else {
+                active += used
+                total += slots
+            }
         }
-        return (compatible.compactMap(\.active).reduce(0, +), compatible.compactMap(\.slots).reduce(0, +))
+        return (active, total)
     }
 
     func counts(for capability: WorkerCapability? = nil) -> Counts {
