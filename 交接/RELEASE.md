@@ -87,6 +87,12 @@
 照 AGENTS.md「部署大D的主機」：確認 `~/dylan-local/jobs` 只有 `stats.json` → 比對檔案沒被別人先部署 → `cp server.py server.py.bakN`（talk.py 也是）→ `bash local-ai/setup.sh` → 沒起來就 `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist` → `curl localhost:8765/v1/health`（401＝有在跑）→ `server.log` 有 `listening on :8765`、`stun on udp :3478`。開機後約 40 秒模型才載完。
 測試：`cd local-ai && ~/dylan-local/venv/bin/python talk_test.py`（還有 push_test、admin_http_test、jobs_test、stun_test、fetchurl_test）。
 
+## 4b. Ubuntu 機器（原 Windows 電腦，2026-12-01 起雙系統）
+- 名稱 `dylan-ubuntu`（區網 `dylan-ubuntu.local`，avahi-daemon），使用者 `dylan`。Ubuntu 26.04.1 LTS、x86_64、16 核、61 GB RAM。
+- Mac 連過去：`ssh dylan@dylan-ubuntu.local`（Mac 的 `~/.ssh/id_ed25519`，標籤 `dylan-mac-mini-to-ubuntu`，免密碼）。密碼只有使用者知道（sudo 要用）。
+- 開機選單：BIOS 開機順序 ubuntu 要排在 Windows Boot Manager 前面才會出現 GRUB。
+- 還沒做：Android 建置環境、Codex／Claude、排程（04:48 腳本備份在 Mac `~/dylan-backup-windows/codex-wake/`）。
+
 ## 5. 登入方式與金鑰放哪（不寫金鑰內容）
 
 | 用途 | 帳號／登入方式 | 誰操作 | 金鑰／設定放哪 |
