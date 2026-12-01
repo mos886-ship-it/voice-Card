@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-01 Mac 跨機實測 Breeze 與 Qwen3-ASR-1.7B 各一筆真 RTX 號碼牌，模型標籤與清理皆驗證，46 項回歸通過，隔離已關。
+
 ## Ubuntu 台語短句辨識後端（2026-12-01）
 
 - 新增 Ubuntu 工作機 `asr_backend`，預設 Breeze，亦可選 Qwen3-ASR-1.7B 單槽。同步 API 沿用原欄位，非同步號碼牌依 Mac 端基線回報實際模型。
