@@ -1245,3 +1245,10 @@ Ubuntu Codex 在 `~/dylan-worker-ubuntu`（`codex/ubuntu-worker`）以 Python 3.
 這是單一引擎的回送閉環吞吐，Windows 先前使用 Qwen3-8B，跨系統對照要重跑相同模型、句組與引擎設定。Breeze 暖機在直測後單獨執行。Ubuntu 設定權限為 600，目前對應回送 fixture。正式服務和 Windows 組態維持原樣。
 
 Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
+
+
+### Mac 與 Ubuntu 隔離區網驗收（2026-12-01 台灣時間）
+
+Mac 隔離純調度總機與 Ubuntu 的區網驗收通過。公開台語樣本 ASR HTTP 200／worker，字元錯誤率 0，Mac 派工日誌確認由 ubuntu-3080 完成。SSE 中翻英 HTTP 200／worker，譯文 Good morning，收到 [DONE]，Mac 回報 281 ms。Ubuntu 隔離工作機和本輪 llama-server 已停止，回送監聽已關閉。
+
+專用設定經受控區網加密交付，保存於 Ubuntu 獨立測試目錄。Mac 隔離環境只有 ubuntu-3080 可領件。正式環境和 Windows 設定保持原樣。
