@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 15:10｜Codex（Windows）｜feature/worker-host@94125b4（真機版本）｜Mac 隔離 LAN 20 筆由 RTX Breeze 完成，受理 P95 31 ms｜供 App 串接與後續混合負載驗證。
+
 2026-12-01 15:08｜Codex（Windows）｜feature/worker-host@271c9f6（開發基線）｜非同步 ASR 號碼牌 API 與 20 筆隔離回歸｜請 Mac 驗收，開啟 worker_asr_jobs 隔離窗口。
 
 2026-12-01 14:40｜Codex（Windows）｜feature/worker-host@c95904b（實測版本）｜四組真 RTX 階段對照及 Mac 驗收完成｜本輪無 Mac LAN 窗口需求。
