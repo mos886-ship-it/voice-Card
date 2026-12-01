@@ -942,7 +942,7 @@ from pairing import Pairing  # noqa: E402
 
 PAIR = Pairing(CFG, save_config, log)
 
-from jobs import Jobs, QueueFull  # noqa: E402
+from jobs import ASRJobs, IdempotencyConflict, Jobs, QueueFull  # noqa: E402
 from usage import CURRENT as USAGE_CURRENT, Usage  # noqa: E402
 
 USAGE = Usage(os.path.join(HERE, "usage.sqlite3"))
@@ -1116,9 +1116,28 @@ def can_defer_report(job):
             and any(worker not in job.get("remote_attempts", ()) for worker in WORKERS.online_names("report")))
 
 
+def run_asr_ticket(job, path, cancelled):
+    with open(path, "rb") as stream:
+        audio = stream.read()
+    if cancelled.is_set():
+        return None
+    state, text = WORKERS.recognize(audio, job["lang"], cancelled=cancelled)
+    if state == "result":
+        return {"state": "done", "text": text, "model": "breeze-ct2-int8"}
+    if state == "failed":
+        return {"state": "error", "error": "工作機無法辨識此音檔"}
+    return None
+
+
+ASR_JOBS = (ASRJobs(os.path.join(HERE, "asr-jobs"), run_asr_ticket, WORKERS.available, log)
+            if CFG.get("worker_asr_jobs") is True and CFG.get("worker_asr") is not False else None)
+
+
 def start_jobs():
     JOBS.defer_remote = can_defer_report
     JOBS.start()
+    if ASR_JOBS is not None:
+        ASR_JOBS.start()
     if WORKER_REPORTS:
         def recover():
             while True:
@@ -1154,6 +1173,61 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("X-Dylan-Report-Route", report_route)
         self.end_headers()
         self.wfile.write(body)
+
+    def _asr_job(self, method):
+        from urllib.parse import urlsplit
+
+        if not self._authorized():
+            return
+        if ASR_JOBS is None:
+            return self._json(404, {"error": "非同步辨識未啟用"})
+        path = urlsplit(self.path).path
+        if method == "POST":
+            import io
+            import wave
+
+            lang = self.headers.get("X-Lang", "nan").strip().lower()
+            key = self.headers.get("Idempotency-Key")
+            if lang != "nan" or (key is not None and not re.fullmatch(r"[!-~]{1,128}", key)):
+                return self._json(400, {"error": "語言或冪等鍵格式不對"})
+            self.connection.settimeout(15)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if not 44 < length <= QUICK_MAX_BYTES:
+                    raise ValueError
+                audio = self.rfile.read(length)
+                if len(audio) != length:
+                    raise ValueError
+                with wave.open(io.BytesIO(audio), "rb") as wav:
+                    if (wav.getnchannels(), wav.getsampwidth(), wav.getframerate()) != (1, 2, 16000):
+                        raise ValueError
+                    frames = wav.getnframes()
+                    if not 0 < frames <= 30 * 16000 or len(wav.readframes(frames)) != frames * 2:
+                        raise ValueError
+            except (ValueError, wave.Error, EOFError, TimeoutError):
+                return self._json(400, {"error": "需為 30 秒以內的 16 kHz 單聲道 PCM WAV"})
+            try:
+                ticket, created = ASR_JOBS.submit_audio(self._dev(), lang, audio, key)
+            except IdempotencyConflict:
+                return self._json(409, {"error": "同一冪等鍵不能用於不同音檔"})
+            except QueueFull as exc:
+                return self._json(429, {"error": str(exc)})
+            except OSError:
+                return self._json(503, {"error": "辨識工作暫時無法儲存"})
+            return self._json(202 if created else 200, ticket)
+
+        jid = path.removeprefix("/v1/asr/jobs/")
+        if re.fullmatch(r"[0-9]{14}-[a-f0-9]{24}", jid):
+            if method == "DELETE":
+                if ASR_JOBS.cancel_ticket(jid, self._dev()):
+                    return self._json(200, {"ok": True})
+            else:
+                with ASR_JOBS.cond:
+                    ticket = ASR_JOBS.get(jid, self._dev())
+                    result = ASR_JOBS.view(ticket) if ticket is not None else None
+                if result is not None:
+                    return self._json(200, result)
+        return self._json(404, {"error": "找不到這筆辨識工作"})
 
     def _quick_asr(self):
         """即時翻譯的一句話辨識（台語），保留本機回退。"""
@@ -1616,6 +1690,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {"error": "用量資料庫不可用"})
 
     def do_GET(self):
+        if self.path.startswith("/v1/asr/jobs/"):
+            return self._asr_job("GET")
         if self.path.startswith("/v1/worker/"):
             return self._worker_route("GET")
         if self.path == "/v1/asr":
@@ -1908,6 +1984,8 @@ class Handler(BaseHTTPRequestHandler):
                 admission.release()
 
     def do_POST(self):
+        if self.path == "/v1/asr/jobs":
+            return self._asr_job("POST")
         if self.path.startswith("/v1/worker/"):
             return self._worker_route("POST")
         if self.path == "/v1/asr":
@@ -2086,6 +2164,8 @@ class Handler(BaseHTTPRequestHandler):
         return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
 
     def do_DELETE(self):
+        if self.path.startswith("/v1/asr/jobs/"):
+            return self._asr_job("DELETE")
         if self.path.startswith("/v1/talk/"):
             return self._talk(lambda: TALK.leave(self._talk_room(), self.headers.get("X-Talk-Token", "")))
         if not self.path.startswith("/v1/jobs/"):

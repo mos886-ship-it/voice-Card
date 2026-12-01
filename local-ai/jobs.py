@@ -12,6 +12,7 @@
 舊的 POST /v1/process（連著等結果）照樣可以用：它也是排進同一個佇列，再等結果。
 這個檔案不載入任何模型，可以單獨測試（jobs_test.py）。
 """
+import hashlib
 import json
 import math
 import os
@@ -32,6 +33,7 @@ class QueueFull(Exception):
 
 
 class Jobs:
+    durable = False
     def __init__(self, root, run, log=print):
         """[run](job, 檔案路徑) → {"text", "model"}；失敗丟例外（訊息給使用者看）。"""
         self.root = root
@@ -66,6 +68,9 @@ class Jobs:
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(j, f, ensure_ascii=False)
+            if self.durable:
+                f.flush()
+                os.fsync(f.fileno())
         os.replace(tmp, path)
 
     def _remove(self, j):
@@ -392,7 +397,7 @@ class Jobs:
             self._purge_input(job)
         finally:
             self.cond.notify_all()
-        elapsed = job["finished"] - job["started"]
+        elapsed = job["finished"] - job.get("started", job["finished"])
         duration = float(job.get("duration") or 0)
         if measure_local and job["state"] == "done" and not job.get("text_input") and duration >= 30:
             ratio = max(0.05, min(5.0, (elapsed - self.stats["overhead"]) / duration))
@@ -441,3 +446,143 @@ class Jobs:
             except Exception as e:  # noqa: BLE001   佇列本身出錯也不能讓執行緒停掉
                 self.log(f"jobs worker error: {e}")
                 time.sleep(5)
+
+
+class IdempotencyConflict(Exception):
+    """A device reused an idempotency key for a different request."""
+
+
+class ASRJobs(Jobs):
+    """Persistent short ASR tickets backed by the normal quick ASR dispatcher."""
+
+    durable = True
+    MAX_ACTIVE = 256
+    MAX_STORED = 2048
+    MAX_AGE = 15 * 60
+
+    def __init__(self, root, run, ready, log=print):
+        self.ready = ready
+        self.inflight = {}
+        super().__init__(root, run, log)
+
+    def start(self):
+        for i in range(4):
+            threading.Thread(target=self._worker, daemon=True, name=f"asr-jobs-{i}").start()
+        return self
+
+    def submit_audio(self, dev, lang, audio, key):
+        key_hash = hashlib.sha256(key.encode("ascii")).hexdigest() if key else None
+        digest = hashlib.sha256(lang.encode("ascii") + b":" + audio).hexdigest()
+        with self.cond:
+            self._cleanup()
+            if key_hash is not None:
+                existing = next((j for j in self.jobs.values() if j["dev"] == dev
+                                 and j.get("key_hash") == key_hash), None)
+                if existing is not None:
+                    if existing["digest"] != digest:
+                        raise IdempotencyConflict
+                    return self.view(existing), False
+            active = sum(j["state"] in ("queued", "running") for j in self.jobs.values())
+            if active >= self.MAX_ACTIVE or len(self.jobs) >= self.MAX_STORED:
+                raise QueueFull("辨識佇列已滿，請稍後再試")
+            self.check_room(dev, len(audio))
+            jid = time.strftime("%Y%m%d%H%M%S") + "-" + secrets.token_hex(12)
+            os.mkdir(self._dir(jid), 0o700)
+            job = {"id": jid, "dev": dev, "lang": lang, "state": "queued", "created": time.time(),
+                   "key_hash": key_hash, "digest": digest}
+            try:
+                with open(self.input_path(jid), "wb") as stream:
+                    stream.write(audio)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                self._save(job)
+            except BaseException:
+                self._remove(job)
+                raise
+            self.jobs[jid] = job
+            self.cond.notify_all()
+            return self.view(job), True
+
+    def view(self, job):
+        with self.cond:
+            out = {"id": job["id"], "state": job["state"], "created": int(job["created"])}
+            if job["state"] == "queued":
+                out["ahead"] = next((i for i, other in enumerate(self._order()) if other is job), 0)
+            elif job["state"] == "done":
+                out.update(text=job["text"], model=job["model"])
+            elif job["state"] == "error":
+                out["error"] = job["error"]
+            if job["state"] in (*DONE_STATES, "cancelled"):
+                out["purged"] = bool(job.get("purged"))
+            return out
+
+    def cancel_ticket(self, jid, dev):
+        with self.cond:
+            job = self.get(jid, dev)
+            if job is None:
+                return False
+            if job["state"] != "cancelled":
+                cancelled = {k: v for k, v in job.items() if k not in ("text", "model", "error")}
+                cancelled.update(state="cancelled", finished=time.time(), purged=False)
+                self._save(cancelled)
+                job.clear()
+                job.update(cancelled)
+            if jid in self.inflight:
+                self.inflight[jid].set()
+            if not job["purged"]:
+                self._purge_input(job)
+            self.cond.notify_all()
+            return True
+
+    def _cleanup(self):
+        super()._cleanup()
+        now = time.time()
+        for job in list(self.jobs.values()):
+            if job["state"] == "cancelled":
+                if now - job["finished"] > KEEP_SECONDS:
+                    self._remove(job)
+                elif not job.get("purged"):
+                    self._purge_input(job)
+            elif job["state"] == "queued" and now - job["created"] >= self.MAX_AGE:
+                self._finish(job, {"state": "error", "error": "辨識工作等候逾時"}, measure_local=False)
+
+    def _worker(self):
+        while True:
+            try:
+                self._dispatch_ticket()
+            except Exception as exc:
+                self.log(f"asr jobs: dispatch failed ({type(exc).__name__})")
+                time.sleep(2)
+
+    def _dispatch_ticket(self):
+        with self.cond:
+            self._cleanup()
+            job = next((j for j in self._order() if j.get("retry_at", 0) <= time.time()), None)
+            if job is None or not self.ready():
+                self.cond.wait(.5)
+                return
+            self._start_job(job)
+            cancelled = self.inflight[job["id"]] = threading.Event()
+        try:
+            try:
+                result = self.run(job, self.input_path(job["id"]), cancelled)
+            except FileNotFoundError:
+                result = {"state": "error", "error": "辨識音檔不存在"}
+            with self.cond:
+                if job["state"] == "cancelled":
+                    return
+                if result is None:
+                    queued = {**job, "state": "queued", "retry_at": time.time() + 1}
+                    queued.pop("started", None)
+                    self._save(queued)
+                    job.update(queued)
+                    job.pop("started", None)
+                else:
+                    self._finish(job, result, measure_local=False)
+        finally:
+            with self.cond:
+                self.inflight.pop(job["id"], None)
+                if job["state"] == "running":
+                    job.update(state="queued", retry_at=time.time() + 1)
+                    job.pop("started", None)
+                self.cond.notify_all()

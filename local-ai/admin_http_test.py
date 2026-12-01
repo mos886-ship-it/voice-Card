@@ -1,4 +1,5 @@
 """在隔離的本機假主機測試管理 API。"""
+import io
 import json
 from concurrent.futures import ThreadPoolExecutor
 import os
@@ -62,6 +63,7 @@ class AdminHTTPTest(unittest.TestCase):
     worker_queue_capacity = 8
     worker_chat_admission_limit = None
     worker_asr_timing = False
+    worker_asr_jobs = False
     @classmethod
     def setUpClass(cls):
         with socket.socket() as sock:
@@ -79,6 +81,7 @@ class AdminHTTPTest(unittest.TestCase):
                                       "worker_queue_capacity": cls.worker_queue_capacity,
                                       "worker_chat_admission_limit": cls.worker_chat_admission_limit,
                                       "worker_asr_timing": cls.worker_asr_timing,
+                                      "worker_asr_jobs": cls.worker_asr_jobs,
                                       "worker_tokens": {
             f"test-worker-{i}": token_digest(token) for i, token in enumerate(cls.worker_tokens)
         }}))
@@ -223,6 +226,57 @@ class AdminHTTPTest(unittest.TestCase):
             self.assertEqual(report["settings"]["workload"]["audio_seconds"], 1)
             self.assertEqual(report["stages"][0]["completed"], 2)
             self.assertEqual(report["stages"][0]["failed"], 0)
+
+    def test_asr_tickets_accept_twenty_and_reuse_quick_workers(self):
+        class TicketHost(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_asr_jobs = True
+
+        self.addCleanup(TicketHost.doClassCleanups)
+        TicketHost.setUpClass()
+        host = f"http://127.0.0.1:{TicketHost.port}"
+        token = TicketHost.normal["token"]
+        worker = WorkerClient(host, TicketHost.worker_tokens[0])
+        audio = io.BytesIO()
+        with wave.open(audio, "wb") as wav:
+            wav.setparams((1, 2, 16000, 0, "NONE", ""))
+            wav.writeframes(b"\x00\x00" * 1600)
+
+        def submit(key, wav=audio.getvalue()):
+            request = urllib.request.Request(host + "/v1/asr/jobs", data=wav, headers={
+                "Authorization": "Bearer " + token, "Idempotency-Key": key})
+            with urllib.request.urlopen(request, timeout=5) as response:
+                return response.status, json.load(response)["id"]
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            tickets = list(pool.map(lambda i: submit(str(i)), range(20)))
+        self.assertTrue(all(status == 202 for status, _ in tickets))
+        self.assertEqual(len({jid for _, jid in tickets}), 20)
+        jid = tickets[0][1]
+        self.assertEqual(submit("0"), (200, jid))
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            submit("0", audio.getvalue()[:-1] + b"\x01")
+        self.assertEqual(error.exception.code, 409)
+        error.exception.close()
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, TicketHost.token)[0], 404)
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, TicketHost.token, method="DELETE")[0], 404)
+
+        caps = {"caps": {"quick": True}}
+        for _ in range(20):
+            claim = worker.request("next", caps)
+            self.assertEqual(claim["type"], "quick_asr")
+            self.assertTrue(worker.run_task(claim, lambda data: "測試文字"))
+        deadline = time.monotonic() + 4
+        while True:
+            results = [TicketHost.request("asr/jobs/" + jid, token)[1] for _, jid in tickets]
+            if all(result.get("purged") for result in results) or time.monotonic() >= deadline:
+                break
+            time.sleep(.05)
+        self.assertTrue(all(result.get("purged") and result.get("text") == "測試文字" for result in results))
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, token, method="DELETE")[0], 200)
+        self.assertEqual(TicketHost.request("asr/jobs/" + jid, token)[1]["state"], "cancelled")
+        self.assertEqual(submit("0"), (200, jid))
 
     def test_isolated_asr_check_requires_admin_and_expected_route(self):
         host = f"http://127.0.0.1:{self.port}"

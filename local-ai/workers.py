@@ -80,6 +80,7 @@ class Task:
     tried_workers: set = field(default_factory=set)
     telemetry: Optional[dict] = None
     accepted_at: float = 0
+    cancel_event: Optional[threading.Event] = None
 
 
 class Workers:
@@ -218,7 +219,7 @@ class Workers:
         if changed:
             self.condition.notify_all()
 
-    def recognize(self, audio, lang, *, telemetry=None):
+    def recognize(self, audio, lang, *, telemetry=None, cancelled=None):
         with self.condition:
             now = self.clock()
             if not self._online(now):
@@ -229,17 +230,20 @@ class Workers:
                 return "busy", None
             task_id = secrets.token_hex(16)
             task = Task(audio, lang, now + self.queue_seconds, now + self.request_seconds,
-                        telemetry=telemetry, accepted_at=now)
+                        telemetry=telemetry, accepted_at=now, cancel_event=cancelled)
             self.tasks[task_id] = task
             self.condition.notify_all()
             try:
                 while True:
                     now = self.clock()
                     self._expire(now)
+                    if cancelled is not None and cancelled.is_set():
+                        return "cancelled", None
                     if task.outcome is not None:
                         return task.outcome
                     until = task.expires if task.owner else task.queued_until
-                    self.condition.wait(min(until, task.deadline) - now)
+                    remaining = min(until, task.deadline) - now
+                    self.condition.wait(min(remaining, .1) if cancelled is not None else remaining)
             finally:
                 del self.tasks[task_id]
                 self.condition.notify_all()
@@ -262,7 +266,7 @@ class Workers:
                         eligible = tuple(kind for kind in eligible if kind != "quick_asr")
                     for task_id, task in sorted(self.tasks.items(), key=lambda entry: ORDER[entry[1].kind]):
                         if (task.owner or task.outcome is not None or worker in task.tried_workers
-                                or task.kind not in eligible):
+                                or task.kind not in eligible or (task.cancel_event is not None and task.cancel_event.is_set())):
                             continue
                         task.owner = worker
                         task.tried_workers.add(worker)
@@ -294,7 +298,8 @@ class Workers:
     def _leased(self, worker, task_id, lease):
         self._expire(self.clock())
         task = self.tasks.get(task_id)
-        if task and task.outcome is None and task.owner == worker and task.lease == lease:
+        if (task and task.outcome is None and task.owner == worker and task.lease == lease
+                and (task.cancel_event is None or not task.cancel_event.is_set())):
             return task
         return None
 
@@ -310,7 +315,7 @@ class Workers:
                 return False
             if "error" in result:
                 self.seen.pop(worker, None)
-                task.outcome = ("fallback", None)
+                task.outcome = ("failed" if task.cancel_event is not None else "fallback", None)
             else:
                 if task.telemetry is not None and isinstance(result.get("timing"), dict):
                     keys = ("fetch_ms", "gate_ms", "preprocess_ms", "model_ms", "postprocess_ms")
