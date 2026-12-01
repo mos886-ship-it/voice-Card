@@ -104,12 +104,14 @@ class Recorder:
         return result
 
 
-def translate(client, args, recorder, users, text):
+def translate(client, args, recorder, users, text, *, model=None):
     start = time.perf_counter()
     body = {"messages": [
         {"role": "system", "content": f"Translate from {args.source} to {args.target}. Return only the translation."},
         {"role": "user", "content": text}], "stream": True,
         "temperature": 0, "max_tokens": args.max_tokens}
+    if model:
+        body["model"] = model
     first = None
     finished = False
     done = False

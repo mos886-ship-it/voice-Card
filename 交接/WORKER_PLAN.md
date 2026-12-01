@@ -247,3 +247,14 @@ bash local-ai/start_ubuntu_worker.sh run
 ```
 
 若要啟用翻譯，在 Ubuntu 啟動自己的本機 CUDA llama-server，並於 Ubuntu 專用設定加入 `chat_backend.url` 與 `chat_backend.model`。Ubuntu 的首次驗收使用新身分，在隔離總機驗證一句台語和一句 SSE 翻譯，核對管理者路徑及工作機名稱，再做獨立負載測試。Windows 組態與既有工作機登記均維持原樣。
+
+#### Ubuntu 推論引擎直測
+
+在 Ubuntu 啟動一個監聽回送位址的 OpenAI 相容串流引擎。每次只跑一個引擎，使用相同模型版本、句組、輸出上限。記錄量化格式差異。執行：
+
+```bash
+python3 local-ai/ubuntu_engine_bench.py --url http://127.0.0.1:8000 \
+  --model translator --samples samples.txt --duration 60 > ubuntu-engine.md
+```
+
+句組 UTF-8，每行一句。需要 API 存取碼時從本機環境變數 `DYLAN_ENGINE_TOKEN` 取用。工具暖機一筆後依序直打 8／16／24／32 並行，每級按成功筆計算首字與整句 P95，成功句／分以發送加收尾時間計算。每 250 毫秒採樣整張指定 GPU 的顯存，報告是觀測峰值，漏採樣的級別顯示空值。基準用純譯文及完整 SSE 結尾；各引擎先驗相同提示下的譯文品質。Mac 排隊、派工與取消由後續跨機測試量測。
