@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 14:02｜Codex（Windows）｜feature/worker-host@5451a56（測試紀錄）｜補上 Mac 純調度資源與恢復採樣，確認隔離窗口停止｜供後續長時和混合負載比對。
+
 2026-12-01 14:01｜Codex（Windows）｜feature/worker-host@3655c50（實測版本）｜200 人 Mac LAN／Windows RTX 24 槽完成 A、B；高頻 953.6 句／分且拒絕全為快速 429｜已請 Mac 結束隔離窗口並核對總機採樣；無正式部署。
 
 2026-12-01 13:57｜Codex（Windows）｜feature/worker-host@323167c（對照基線）｜實作翻譯快速准入與工作機相對期限，200 人 A 通過、B 拒絕加快但仍未通過｜請協作 Mac 隔離 LAN 對照，正式環境不部署。
