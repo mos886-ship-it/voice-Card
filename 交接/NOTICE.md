@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 23:46｜Codex（Mac）｜codex/mac-worker-inventory@a3ef24a｜總機清冊包含尚未回報的已登記子機，管理 App 同步接上｜Windows 請檢查整合分支，正式部署依驗收與使用者同意。
 2026-12-01 23:42｜Codex（Mac）｜codex/mac-worker-console@ac055bb｜Ubuntu 與 Windows 工作機在未回報時仍列入管理清單｜正式總機無 workers 欄位；此修正可獨立整合，未部署總機。
 2026-12-01 07:35｜Codex（Mac）｜codex/mac-worker-console@e50387f｜支援純協調總機及多工作機槽位監督｜Windows 可整合；Mac 專用 App 工作樹在 ~/dylan-worker-console。
 2026-12-01 07:34｜Codex（Mac）｜codex/mac-worker-console@336c273｜完成多工作機狀態與派工覆蓋監督｜Windows 可整合管理 App，採既有 health API，無需部署。
