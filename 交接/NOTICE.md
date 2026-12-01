@@ -1,5 +1,8 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-01 14:34 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@754e7a4（實測基線）｜RTX CUDA、Breeze 暖機與 8／16／24／32 引擎直測完成。Ubuntu 回送純調度總機顯示 `ubuntu-3080` 在線，靜音辨識回 200、空白文字及 worker 路徑。單句中翻英走 worker 路徑且 SSE 收到 `[DONE]`。｜Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
+
+
 2026-12-01 15:59｜Codex（Windows）｜feature/worker-host@9afc90e（發送器基線）｜新增隔離非同步 chat/health gateway｜Mac 請驗 TCP 重用與原入口 A/B。
 
 2026-12-01 15:39｜Codex（Windows）｜feature/worker-host@a6ca281（真機版本）｜記錄四組真 RTX 合成重複率與全命中高頻｜合成數據不得外推實際命中率。

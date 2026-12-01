@@ -1,5 +1,13 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu Codex 工作機（2026-12-01 14:34 UTC）
+
+- Ubuntu Codex 在 `~/dylan-worker-ubuntu`（`codex/ubuntu-worker`）以 Python 3.12 獨立環境驗證 RTX 3080 CUDA。Breeze 暖機通過，Qwen3-4B 引擎 8／16／24／32 並行直測完成，工作機、管理 HTTP 與 jobs 共 46 項回歸通過。Ubuntu 回送純調度總機顯示 `ubuntu-3080` 在線，靜音辨識回 200、空白文字及 worker 路徑。單句中翻英走 worker 路徑且 SSE 收到 `[DONE]`。
+- Mac LAN 驗收待開隔離窗口。Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
+
+- 交接已提交至本機分支。Git HTTPS 缺寫入憑證，GitHub 連接器寫入回 403，遠端交接待有寫入權的帳號完成。
+
+
 - 2026-12-01 第四步 async chat/health opt-in gateway 已實作，通過 Windows TCP 重用／中斷／取消／背壓測試；Mac 隔離原入口對照待跑。
 - 2026-12-01 精確翻譯快取已接上，Windows 46 項回歸通過；真 RTX Windows 隔離合成 0／25／50／90% 重複各 100/100，命中精確對應，Mac 獨立 46 項通過並驗裝置隔離、SSE、切修訂重啟。
 - 2026-12-01 RTX Breeze 微批次 1／2／4 區網六組皆 20/20、CER 0%。4 混合真 5 次四票、ASR 完成 P95 14.282 秒；三級翻譯整句仍超 4.5 秒，預設 1。Mac 44 項回歸通過，隔離已關。

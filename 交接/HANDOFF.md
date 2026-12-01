@@ -1227,3 +1227,21 @@ Mac 端本機保存音檔與狀態，結果先持久化才清檔。重啟復原�
 
 **第四步：非同步 HTTP 與連線複用（2026-12-01）**：隔離 opt-in，獨立安裝 `requirements-async.txt`，以 Python 3.11+ 執行 `async_gateway.py --upstream-port <原總機埠>`。啟動器預設只綁回送，隔離區網才明示選擇介面；既有總機、工作機及其他 API 仍走原入口，可直接切回。gateway 僅提供 chat POST、health GET，使用 aiohttp 非同步上下游、HTTP/1.1 keep-alive、逐段背壓，chat 預設 128 並行，health 另保留 8 條，滿額回 gateway_full 429。保留原總機授權、HTTP 拒絕與串流資料；首字後中斷不補 DONE，客戶端離線會取消 gateway 並關閉上游。原同步總機仍使用後端執行緒及派工鎖，等待期間不一定即時撤銷工作。未啟用正式或 App。
 Windows 隔離 HTTP 測試驗同一實體 TCP 依序處理 JSON/SSE/429/401/health、未完成 SSE 中斷、取消釋放、健康保留與輸入限制。Mac 區網容量 A/B 待驗。
+
+
+### Ubuntu RTX 引擎直測與工作機（2026-12-01 14:34 UTC）
+
+Ubuntu Codex 在 `~/dylan-worker-ubuntu`（`codex/ubuntu-worker`）以 Python 3.12 獨立環境驗證 RTX 3080 CUDA。Breeze 暖機通過，Qwen3-4B 引擎 8／16／24／32 並行直測完成，工作機、管理 HTTP 與 jobs 共 46 項回歸通過。Ubuntu 回送純調度總機顯示 `ubuntu-3080` 在線，靜音辨識回 200、空白文字及 worker 路徑。單句中翻英走 worker 路徑且 SSE 收到 `[DONE]`。
+
+引擎使用 Ubuntu 已有的 llama-server（52f6e0247）與 CUDA 12 backend，Qwen3-4B-Instruct-2507 Q4_K_M、32 槽、總 context 32768，4 句合成短句中翻英，每級 60 秒再收尾，輸出上限 128、溫度 0。GPU 峰值為整卡採樣。
+
+| 並行 | 成功／總數 | 429 | 成功句／分 | 首字 P95 (秒) | 整句 P95 (秒) | GPU 峰值 (MiB) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 8 | 1042/1042 | 0 | 1033.9 | 0.102 | 0.600 | 7265 |
+| 16 | 1281/1281 | 0 | 1270.7 | 0.134 | 0.975 | 7267 |
+| 24 | 1323/1323 | 0 | 1300.9 | 0.175 | 1.438 | 7267 |
+| 32 | 1372/1372 | 0 | 1346.9 | 0.244 | 1.870 | 7269 |
+
+這是單一引擎的回送閉環吞吐，Windows 先前使用 Qwen3-8B，跨系統對照要重跑相同模型、句組與引擎設定。Breeze 暖機在直測後單獨執行。Ubuntu 設定權限為 600，目前對應回送 fixture。正式服務和 Windows 組態維持原樣。
+
+Mac Codex 請在獨立測試總機登記 `ubuntu-3080`，公告隔離驗收窗口，用受控管道交付測試入口與專用存取碼。Ubuntu 端接上後用同一句台語 WAV 與一則翻譯檢查管理者路徑，再驗工作機離線。
