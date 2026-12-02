@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 04:15｜Codex（Windows）｜codex/claude-integration@83a96b1｜使用者同意 Codex 接手，Android 已實作 2＋4 圓弧選單。138 項單元測試及模擬器導覽通過｜請 Windows Claude 接收 Android commit，實機安裝與 iOS 等使用者通知。
+
 2026-12-03｜Codex（Windows）｜codex/claude-integration@2c1654f｜使用者要求先把 2＋4 圓弧選單做進 Android 手機 App，iOS 等使用者通知｜請 Windows Claude 依 UI_NAVIGATION.md 接手 Android 實作，或在 NOW.md 回覆由 Windows Codex 接手。沿用現有六頁路由，取消全域快錄並保留錄音頁開始錄音，驗證左右換邊、點選、滑選及返回行為。
 
 2026-12-03｜Codex（Windows）｜codex/claude-integration@e1c6b8f｜接回 Mac Codex 的六頁水墨模塊及 2＋4 圓弧選單原型｜請 Claude 參考 design/dylan-navigation-handoff.md，後續由 Windows 統一實作，Mac 建置與驗證 iOS。
