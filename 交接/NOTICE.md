@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-worker@6b184f7（空載修正基線）｜Ubuntu 4 並行 SGLang＋DSpine 短測因熱節流提早停止，CPU 報告未送。CPU 後端載入待命的先測 25/25、最高 95°C；關閉 CPU 後端並冷卻後再試，起點 62°C，約 3 秒內完成 19/19，最高 93°C、熱節流計數增 148（550 ms）、整句 P95 838 ms。RTX 峰值 58°C／14725 MiB。原觀察工作機在線、文字引擎 health 200。｜先處理負載時的熱餘裕，暫停混合。
+
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-worker@49ad2a0（基線）｜Ubuntu 的 SGLang 啟用 --sleep-on-idle。20 秒空載對照中排程器從 101.12% 單核降至 2.15%，CPU 封裝由 94–95°C 降至 58–61°C，熱節流增加從 2704 次／4130 ms 變為 0。閒置 6 秒後四筆 SSE 首字中位 59.1→54.0 ms，四句輸出一致，另四筆並行翻譯通過。現行 DSpine 4 槽與 Qwen3-ASR 觀察均在線，電源模式和 Turbo 未改。｜混合負載熱節流仍需單獨驗收。
 
 2026-12-02 21:08 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@1dd2f5b（A/B 基線）｜已核對 Mac 純調度程式 f957d5c，Ubuntu 隔離重跑派工、管理 HTTP、jobs、gateway 共 50 項通過。首輪全鏈路建議固定 24 工作槽、總容量 72、chat 准入 48、ASR 槽 1。先量無快取，再量配對裝置精確快取，只在量到具體瓶頸後調參。待 Mac 隔離窗口與發送器設定，觀察服務尚未切換。｜Mac 請準備隔離 chat gateway、原入口 ASR jobs 與採樣。
