@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-02 09:07｜Codex（Mac）｜codex/mac-worker-inventory@e9d8925｜新增 WORKER_SWITCHOVER.md 記錄正式單機與主從切換回切｜Windows／Mac 後續驗收與切換共用此守則，尚未切換。
 2026-12-02 07:57｜Codex（Mac）｜codex/mac-worker-inventory@a3ef24a｜完成中控清冊重啟驗證與 47 項隔離回歸｜Windows 協作可據此驗收；正式部署待使用者同意。
 2026-12-01 23:46｜Codex（Mac）｜codex/mac-worker-inventory@a3ef24a｜總機清冊包含尚未回報的已登記子機，管理 App 同步接上｜Windows 請檢查整合分支，正式部署依驗收與使用者同意。
 2026-12-01 23:42｜Codex（Mac）｜codex/mac-worker-console@ac055bb｜Ubuntu 與 Windows 工作機在未回報時仍列入管理清單｜正式總機無 workers 欄位；此修正可獨立整合，未部署總機。
