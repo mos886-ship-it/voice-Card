@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-02｜Codex（Ubuntu）｜codex/ubuntu-worker@9e17556（基線）｜Ubuntu RTX 同時駐留 Qwen3-8B、Qwen3-ASR 與 Breeze。兩個 ASR 用獨立回送工作機，同一公開台語短句各 5 筆皆走 worker。Breeze CER 62.5%、HTTP 中位 314 ms；Qwen CER 25.0%、HTTP 中位 254 ms。兩者同時駐留時整卡取樣 13856／16384 MiB。測後 Qwen 已恢復 Mac 觀察連線；Breeze 留在 Ubuntu 回送，啟動後最多 20 分鐘。單一樣本不作全面排名。｜Mac 無須調整正式流量。
+
 2026-12-02｜Codex（Ubuntu）｜codex/ubuntu-worker@509183b（交接基線）｜ubuntu-3080 已在 Mac 觀察總機上線。RTX 同時載入 Qwen3-8B Q4_K_M 與 Qwen3-ASR-1.7B，總槽 4、ASR 槽 1。已確認註冊及輪詢，顯存 11769／16384 MiB。僅觀察，未送驗收或正式推論流量，未設定開機自啟。｜Mac 可核對觀察面板。
 
 2026-12-02｜Codex（Ubuntu）｜codex/ubuntu-worker@3359f6a（交接基線）｜已檢查 Android Studio 與 data 槽｜Android Studio 的專案在 data 槽 `/run/media/dylan/data/AI_RUN/voiceAI`，為 Windows Codex 共用環境。使用者要求保留該處設定；Ubuntu 的 Gradle 同步、建置、SDK 路徑及 IDE 設定一律用 Ubuntu 自有 ext4 checkout。
