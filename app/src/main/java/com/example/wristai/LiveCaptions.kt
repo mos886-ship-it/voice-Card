@@ -454,13 +454,23 @@ object LiveCaptions {
         }
         if (engine >= list.size) engine = 0
         val eng = list[engine]
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "round=$round start input=$input pcm=${s.fromRecording} offset=$resumePcmAt")
+        }
         val listener = object : RecognitionListener {
             private var publishedText = false
+            private var gotResult = false
+
+            private fun noteResult() {
+                if (!gotResult && BuildConfig.DEBUG) Log.d(TAG, "round=$round first_text")
+                gotResult = true
+            }
             fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
 
             override fun onPartialResults(b: Bundle?) {
                 if (!rounds.owns(round)) return
                 val t = text(b); if (t.isEmpty() || Speaker.speaking) return
+                noteResult()
                 rounds.progress(round); errorsInRow = 0
                 turnJob?.cancel()   // 還在說：不換邊
                 // 已经切出去的前段拿掉；还在说的这段太长就先切一句出去翻
@@ -508,6 +518,7 @@ object LiveCaptions {
                 if (!rounds.owns(round)) return
                 val t = text(b)
                 if (t.isNotEmpty()) {
+                    noteResult()
                     publishedText = true
                     rounds.progress(round)
                     errorsInRow = 0
@@ -561,6 +572,9 @@ object LiveCaptions {
                 if (!rounds.finish(round)) return
                 val cursor = pcmPipe?.cursor
                 if (cursor != null) resumePcmAt = cursor.resumeFrom(recovery, publishedText)
+                if (BuildConfig.DEBUG) {
+                    Log.d(TAG, "round=$round finish recovery=$recovery text=$gotResult next=$resumePcmAt")
+                }
                 if (cursor == null || !recovery || publishedText) {
                     _state.value.lines.lastOrNull()?.takeIf { it.partial }?.let { commitPiece(it.original) }
                 }
