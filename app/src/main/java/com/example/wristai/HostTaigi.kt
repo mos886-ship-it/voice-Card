@@ -168,7 +168,11 @@ object HostTaigi {
             record = r; running = true
             Thread {
                 val b = ShortArray(1600)   // 0.1 秒
-                while (running) { val n = r.read(b, 0, b.size); if (n > 0) seg.push(b, n) }
+                while (running) {
+                    val n = r.read(b, 0, b.size)
+                    if (n < 0) break
+                    if (n > 0 && !Speaker.blocksRecognition) seg.push(b, n)
+                }
             }.apply { isDaemon = true; name = "host-taigi"; start() }
             return true
         }

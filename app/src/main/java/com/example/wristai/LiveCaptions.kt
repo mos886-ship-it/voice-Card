@@ -25,6 +25,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
@@ -92,6 +93,8 @@ object LiveCaptions {
     private val rounds = RecognitionRounds()
     private var restartJob: kotlinx.coroutines.Job? = null
     private var watchdogJob: kotlinx.coroutines.Job? = null
+    private var playbackJob: kotlinx.coroutines.Job? = null
+    private var recognizerPlaybackGeneration = 0L
     private var micLease: MicrophoneControl.Lease? = null
     @Volatile private var recordedVoiceAt = 0L
     @Volatile private var input = Input.PHONE_RECORDING
@@ -128,6 +131,8 @@ object LiveCaptions {
     /** 录音回圈呼叫：用录音的声音翻译时才送。 */
     fun feed(buf: ByteArray, n: Int, source: Input) {
         if (source != input || !_state.value.fromRecording || !_state.value.running) return
+        // Keep playback out of phone captions. The original recording still writes its own PCM.
+        if (source == Input.PHONE_RECORDING && Speaker.blocksRecognition) return
         // 台語（經大D的主機）同時錄音：錄音的聲音直接給切句
         hostSeg?.let { seg ->
             if (hostMic == null && n > 1) { val s = ShortArray(n / 2); for (k in s.indices) s[k] = ((buf[2 * k].toInt() and 0xff) or (buf[2 * k + 1].toInt() shl 8)).toShort(); seg.push(s, s.size) }
@@ -223,6 +228,8 @@ object LiveCaptions {
             recordedVoiceAt = 0L
             pcmBuffer = buffer
             startWriter(buffer)
+        } else {
+            watchPlayback(c)
         }
         startRecognizer(c)
     }
@@ -280,6 +287,7 @@ object LiveCaptions {
 
     fun stop() {
         rounds.stop()
+        playbackJob?.cancel(); playbackJob = null
         restartJob?.cancel(); restartJob = null
         turnJob?.cancel(); turnJob = null
         // 台語（經大D的主機）：還在說的那句也送出（結果晚一點才回來）
@@ -430,9 +438,37 @@ object LiveCaptions {
         runCatching { output?.close() }
     }
 
+    /** Android's direct recognizer can return its own playback late, even after TTS has stopped. */
+    private fun watchPlayback(c: Context) {
+        playbackJob?.cancel()
+        playbackJob = scope.launch {
+            Speaker.playback.collectLatest { playback ->
+                if (!_state.value.running || _state.value.fromRecording) return@collectLatest
+                if (playback.active || recognizer != null && recognizerPlaybackGeneration != playback.generation) {
+                    if (BuildConfig.DEBUG) Log.d(TAG, "tts hold generation=${playback.generation}")
+                    rounds.stop()
+                    restartJob?.cancel(); restartJob = null
+                    // Any visible partial was accepted before playback began.
+                    _state.value.lines.lastOrNull()?.takeIf { it.partial }?.let { commitPiece(it.original) }
+                    closeRound()
+                }
+                if (!playback.active) {
+                    kotlinx.coroutines.delay(Speaker.RECOGNITION_TAIL_MS)
+                    if (recognizer == null && restartJob?.isActive != true) {
+                        if (BuildConfig.DEBUG) Log.d(TAG, "tts resume generation=${playback.generation}")
+                        startRecognizer(c)
+                    }
+                }
+            }
+        }
+    }
+
     private fun startRecognizer(c: Context) {
         val s = _state.value
         if (!s.running) return
+        if (!s.fromRecording && Speaker.blocksRecognition) return
+        val playbackGeneration = Speaker.playback.value.generation
+        recognizerPlaybackGeneration = playbackGeneration
         val round = rounds.open(SystemClock.elapsedRealtime())
         val startedAt = SystemClock.elapsedRealtime()
         cut = ""; pauseJob?.cancel()
@@ -461,6 +497,9 @@ object LiveCaptions {
             private var publishedText = false
             private var gotResult = false
 
+            private fun acceptsCallback(): Boolean = rounds.owns(round) &&
+                (s.fromRecording || Speaker.playback.value.generation == playbackGeneration)
+
             private fun noteResult() {
                 if (!gotResult && BuildConfig.DEBUG) Log.d(TAG, "round=$round first_text")
                 gotResult = true
@@ -468,8 +507,8 @@ object LiveCaptions {
             fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
 
             override fun onPartialResults(b: Bundle?) {
-                if (!rounds.owns(round)) return
-                val t = text(b); if (t.isEmpty() || Speaker.speaking) return
+                if (!acceptsCallback()) return
+                val t = text(b); if (t.isEmpty()) return
                 noteResult()
                 rounds.progress(round); errorsInRow = 0
                 turnJob?.cancel()   // 還在說：不換邊
@@ -488,7 +527,7 @@ object LiveCaptions {
                 pauseJob = scope.launch {
                     kotlinx.coroutines.delay(PAUSE_MS)
                     val last = _state.value.lines.lastOrNull()
-                    if (rounds.owns(round) && last != null && last.partial && lastPartial == t) {
+                    if (acceptsCallback() && last != null && last.partial && lastPartial == t) {
                         commitPiece(last.original)
                         publishedText = true
                         cut = t.trimEnd()
@@ -505,7 +544,7 @@ object LiveCaptions {
 
             override fun onSegmentResults(b: Bundle) = acceptResult(b)
             override fun onResults(b: Bundle?) {
-                if (!rounds.owns(round)) return
+                if (!acceptsCallback()) return
                 if (text(b).isEmpty() && (rounds.hasVoice(round) || recordedVoiceAt >= startedAt)) {
                     onError(SpeechRecognizer.ERROR_NO_MATCH)
                     return
@@ -515,7 +554,7 @@ object LiveCaptions {
             }
 
             private fun acceptResult(b: Bundle?) {
-                if (!rounds.owns(round)) return
+                if (!acceptsCallback()) return
                 val t = text(b)
                 if (t.isNotEmpty()) {
                     noteResult()
@@ -528,7 +567,7 @@ object LiveCaptions {
             override fun onEndOfSegmentedSession() = restart()
 
             override fun onError(error: Int) {
-                if (!rounds.owns(round)) return
+                if (!acceptsCallback()) return
                 Log.d(TAG, "recognizer error $error on $eng")
                 when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
@@ -569,7 +608,7 @@ object LiveCaptions {
             }
 
             fun restart(recovery: Boolean = false) {
-                if (!rounds.finish(round)) return
+                if (!acceptsCallback() || !rounds.finish(round)) return
                 val cursor = pcmPipe?.cursor
                 if (cursor != null) resumePcmAt = cursor.resumeFrom(recovery, publishedText)
                 if (BuildConfig.DEBUG) {
@@ -700,7 +739,7 @@ object LiveCaptions {
     /** 一句说完：定下原文、开始翻译。朗读中听到的（自己的朗读）不算。 */
     private fun finishLine(t0: String) {
         pauseJob?.cancel()
-        val t = if (Speaker.speaking) "" else Chunker.remainder(t0, cut)
+        val t = Chunker.remainder(t0, cut)
         cut = ""
         update { s ->
             val last = s.lines.lastOrNull()
