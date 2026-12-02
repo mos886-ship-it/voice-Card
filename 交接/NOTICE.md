@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 05:58｜Codex（Windows）｜codex/fold5-radial@b783c47｜字幕短暫重試改為在背景恢復，終止時顯示簡短提示，建置與單元測試通過｜Fold5 尚未安裝，待驗密集發話，iOS 等通知。
+
 2026-12-03 05:54｜Codex（Windows）｜codex/fold5-radial@7683c68｜Android 麥克風中控與辨識自動恢復，Debug 建置及 143 項單元測試通過｜請以此分支接實機的密集發話與跨功能切換驗證，尚未安裝 Fold5，iOS 等通知。
 
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
