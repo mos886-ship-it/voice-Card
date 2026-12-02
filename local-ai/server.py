@@ -155,6 +155,14 @@ CFG = load_config()
 COORDINATOR_ONLY = CFG.get("coordinator_only") is True
 WORKER_CHAT = CFG.get("worker_chat", COORDINATOR_ONLY) is True
 WORKER_REPORTS = CFG.get("worker_reports", COORDINATOR_ONLY) is True
+REPORT_WORKER_NAMES = CFG.get("worker_report_workers")
+if REPORT_WORKER_NAMES is not None and (
+    not isinstance(REPORT_WORKER_NAMES, list)
+    or any(not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", name)
+           for name in REPORT_WORKER_NAMES)
+):
+    raise SystemExit("worker_report_workers 須為工作機名稱清單")
+
 
 if len(sys.argv) > 1 and sys.argv[1] == "--add-worker":
     if len(sys.argv) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}", sys.argv[2]):
@@ -1113,6 +1121,14 @@ TRANSLATION_CACHE = (ExactTranslationCache()
                      and TRANSLATION_CACHE_REVISION.strip() else None)
 
 
+def report_worker_allowed(worker):
+    return REPORT_WORKER_NAMES is None or worker in REPORT_WORKER_NAMES
+
+
+def online_report_workers():
+    return [worker for worker in WORKERS.online_names("report") if report_worker_allowed(worker)]
+
+
 def report_eligible(job):
     return WORKER_REPORTS and job.get("text_input") and 0 < job.get("size", 0) <= 4000
 
@@ -1122,7 +1138,7 @@ def can_defer_report(job):
         return True    # Preserve pre-existing audio jobs while this mode is active.
     return (report_eligible(job) and not job.get("local_only")
             and time.time() - job.get("remote_ready", job["created"]) < 4
-            and any(worker not in job.get("remote_attempts", ()) for worker in WORKERS.online_names("report")))
+            and any(worker not in job.get("remote_attempts", ()) for worker in online_report_workers()))
 
 
 def run_asr_ticket(job, path, cancelled):
@@ -1158,7 +1174,7 @@ def start_jobs():
         def recover():
             while True:
                 time.sleep(.5)
-                candidates = WORKERS.online_names("report")
+                candidates = online_report_workers()
                 try:
                     with JOBS.cond:
                         owners = {job["id"]: job["lease"]["worker"] for job in JOBS.jobs.values() if job.get("lease")}
@@ -1351,7 +1367,7 @@ class Handler(BaseHTTPRequestHandler):
                 WORKERS.hello(worker, kinds, slots, asr_slots)
                 return self._json(200, {"ok": True, "poll_wait": 20})
             if path == "next":
-                if "report" in kinds and WORKER_REPORTS:
+                if "report" in kinds and WORKER_REPORTS and report_worker_allowed(worker):
                     deadline = time.monotonic() + 20
                     task = None
                     while task is None and time.monotonic() < deadline:
@@ -1374,7 +1390,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("report-result/"):
                 jid = path.split("/", 1)[1]
                 if body.get("error") is True:
-                    others = set(WORKERS.online_names("report")) - {worker}
+                    others = set(online_report_workers()) - {worker}
                     if JOBS.release_remote(jid, worker, lease, local_only=not others):
                         WORKERS.release_background(worker)
                         return self._json(200, {"ok": True})
@@ -1604,7 +1620,7 @@ class Handler(BaseHTTPRequestHandler):
         if not report_eligible(params):
             self._json(503, {"error": "純調度模式目前只支援 4,000 bytes 以內的文字報告"})
             return True
-        if not WORKERS.online_names("report"):
+        if not online_report_workers():
             self._json(503, {"error": "報告工作機離線"})
             return True
         return False

@@ -85,6 +85,7 @@ class AdminHTTPTest(unittest.TestCase):
     meter_jobs = False
     worker_chat = False
     worker_reports = False
+    worker_report_workers = None
     worker_audio_reports = False
     coordinator_only = False
     worker_queue_capacity = 8
@@ -104,6 +105,7 @@ class AdminHTTPTest(unittest.TestCase):
         cls.addClassCleanup(work.cleanup)
         config = Path(work.name) / "config.json"
         config.write_text(json.dumps({"token": cls.token, "port": cls.port, "worker_chat": cls.worker_chat,
+                                      "worker_report_workers": cls.worker_report_workers,
                                       "worker_reports": cls.worker_reports, "worker_audio_reports": cls.worker_audio_reports,
                                       "coordinator_only": cls.coordinator_only,
                                       "worker_queue_capacity": cls.worker_queue_capacity,
@@ -538,6 +540,43 @@ WorkerClient(config["host"], config["token"]).run(lambda _data: "工作機驗收
             send(reassigned, second, delta)
             send(reassigned, second, done)
             self.assertEqual(pending.result(timeout=3)["choices"][0]["message"]["content"], "worker result")
+
+    def test_persistent_reports_only_use_configured_workers(self):
+        class ReportHost(AdminHTTPTest):
+            _class_cleanups = []
+            coordinator_only = True
+            worker_reports = True
+            worker_report_workers = ["test-worker-1"]
+
+        self.addCleanup(ReportHost.doClassCleanups)
+        ReportHost.setUpClass()
+        host = f"http://127.0.0.1:{ReportHost.port}"
+        gpu, cpu = (WorkerClient(host, token) for token in ReportHost.worker_tokens)
+        caps = {"caps": {"report": True}}
+        gpu.request("hello", caps)
+
+        def submit():
+            req = urllib.request.Request(
+                host + "/v1/jobs", data=b"synthetic transcript",
+                headers={"Authorization": "Bearer " + ReportHost.token, "X-Input": "text"},
+            )
+            with urllib.request.urlopen(req, timeout=2) as response:
+                self.assertEqual(response.status, 202)
+                return json.load(response)["id"]
+
+        with self.assertRaises(urllib.error.HTTPError) as unavailable:
+            submit()
+        self.assertEqual(unavailable.exception.code, 503)
+        unavailable.exception.close()
+        cpu.request("hello", caps)
+        jid = submit()
+        claim = cpu.request("next", caps)
+        self.assertEqual((claim["type"], claim["id"]), ("report", jid))
+        cpu.request("report-result/" + jid, {"text": "TITLE: CPU report", "model": "cpu-test"},
+                    lease=claim["lease"])
+        status, result = ReportHost.request(f"jobs/{jid}", ReportHost.token)
+        self.assertEqual((status, result["state"], result["model"]), (200, "done", "local-text|cpu-test"))
+        self.assertTrue(result["purged"])
 
     def test_worker_text_report_preserves_job_and_falls_back(self):
         class ReportHost(AdminHTTPTest):
