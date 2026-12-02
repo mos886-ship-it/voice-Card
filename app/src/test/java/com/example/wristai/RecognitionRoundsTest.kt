@@ -35,11 +35,9 @@ class RecognitionRoundsTest {
         sessions.ready(round)
         assertFalse(sessions.stalled(round, 10_000))
         sessions.voice(round, 10_500)
-        assertTrue(sessions.awaitingText(round, 12_500))
         assertFalse(sessions.stalled(round, 13_000))
         assertTrue(sessions.stalled(round, 14_500))
         sessions.progress(round)
-        assertFalse(sessions.awaitingText(round, 20_000))
         assertFalse(sessions.stalled(round, 20_000))
     }
 

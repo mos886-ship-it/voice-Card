@@ -400,7 +400,7 @@ object RemoteTalk {
                 if (_state.value.held) continue
                 if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) continue
                 setLiveMode(c, false)
-                _liveFallback.value = "即時對話不太穩定，已切回對講模式（按住發話）".tr
+                _liveFallback.value = "已切回對講，按住即可發話。".tr
                 break
             }
         }

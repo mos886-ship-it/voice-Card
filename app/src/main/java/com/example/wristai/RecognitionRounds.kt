@@ -60,9 +60,6 @@ internal class RecognitionRounds {
 
     fun hasVoice(round: Long): Boolean = owns(round) && voiceSince != null
 
-    fun awaitingText(round: Long, now: Long): Boolean =
-        owns(round) && voiceSince?.let { now - it >= 2_000L } == true
-
     fun stalled(round: Long, now: Long): Boolean {
         if (!owns(round)) return false
         if (!ready && now - openedAt >= READY_TIMEOUT_MS) return true

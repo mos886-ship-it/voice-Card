@@ -385,8 +385,8 @@ object LiveCaptions {
             if (_state.value.sessionId != session) return@launch
             val text = r.getOrNull().orEmpty()
             if (text.isBlank()) {
-                update { s -> s.copy(lines = s.lines.filterNot { it.id == id },
-                    status = r.exceptionOrNull()?.message ?: "有收到聲音，還沒辨識出文字。".tr) }
+                r.exceptionOrNull()?.let { Log.w(TAG, "host speech recognition failed", it) }
+                update { s -> s.copy(lines = s.lines.filterNot { it.id == id }) }
                 return@launch
             }
             update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(original = text, partial = false) else it },
@@ -440,7 +440,6 @@ object LiveCaptions {
                 if (!rounds.owns(round)) return
                 val t = text(b); if (t.isEmpty() || Speaker.speaking) return
                 rounds.progress(round); errorsInRow = 0
-                clearRecognitionStatus()
                 turnJob?.cancel()   // 還在說：不換邊
                 // 已经切出去的前段拿掉；还在说的这段太长就先切一句出去翻
                 var rest = Chunker.remainder(t, cut)
@@ -482,7 +481,6 @@ object LiveCaptions {
                 if (t.isNotEmpty()) {
                     rounds.progress(round)
                     errorsInRow = 0
-                    clearRecognitionStatus()
                 }
                 finishLine(t)
             }
@@ -507,7 +505,6 @@ object LiveCaptions {
                     // 麦克风模式：没听到、没说话是常态 → 接着听
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                         if (!rounds.hasVoice(round) && recordedVoiceAt == 0L) { restart(); return }
-                        update { it.copy(status = "有收到聲音，還沒辨識出文字。".tr) }
                     }
                 }
                 // 这个辨识服务一直出错、一句都没听到（例如三星的服务不接受直接送录音）→ 换下一个
@@ -539,22 +536,7 @@ object LiveCaptions {
                 }
             }
 
-            override fun onReadyForSpeech(params: Bundle?) {
-                if (!rounds.owns(round)) return
-                rounds.ready(round)
-                if (_state.value.status == "正在重新連接語音辨識…".tr) {
-                    update { it.copy(status = "語音辨識已重新連接。".tr) }
-                }
-            }
-            private fun clearRecognitionStatus() {
-                if (_state.value.status in listOf(
-                        "正在重新連接語音辨識…".tr,
-                        "語音辨識已重新連接。".tr,
-                        "有收到聲音，還沒辨識出文字。".tr,
-                    )) {
-                    update { it.copy(status = if (online) onlineNote(source) else null) }
-                }
-            }
+            override fun onReadyForSpeech(params: Bundle?) = rounds.ready(round)
             override fun onBeginningOfSpeech() {
                 rounds.ready(round)
                 if (!s.fromRecording && !Speaker.speaking) rounds.voice(round, SystemClock.elapsedRealtime())
@@ -614,12 +596,8 @@ object LiveCaptions {
                 }
                 val now = SystemClock.elapsedRealtime()
                 if (Speaker.speaking) continue
-                if (rounds.awaitingText(round, now) && _state.value.status == null) {
-                    update { it.copy(status = "有收到聲音，還沒辨識出文字。".tr) }
-                }
                 if (rounds.stalled(round, now)) {
                     Log.w(TAG, "speech recognizer stalled; closing round before retry")
-                    update { it.copy(status = "正在重新連接語音辨識…".tr) }
                     listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
                     break
                 }
