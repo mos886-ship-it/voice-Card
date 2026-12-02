@@ -210,6 +210,13 @@ object TalkAudio {
                 val buf = ShortArray(1024)
                 val bytes = ByteArray(2048)
                 val silence = ByteArray(2048)
+                var reportAt = android.os.SystemClock.elapsedRealtime()
+                var lastReadAt = reportAt
+                var captured = 0
+                var captionMuted = 0
+                var playback = 0
+                var voiced = 0
+                var maxReadGap = 0L
                 while (record === r && running) {
                     val n = r.read(buf, 0, buf.size)
                     if (n < 0) {
@@ -243,6 +250,21 @@ object TalkAudio {
                     }
                     // 雙方可以同時說話：有回音消除或戴耳機就一直聽；兩個都沒有才在播放時送靜音（不然會把對方的話當成自己說的）
                     val gate = Player.busy && !echoCancel && !Route.headset(null)
+                    if (BuildConfig.DEBUG) {
+                        val readAt = android.os.SystemClock.elapsedRealtime()
+                        maxReadGap = maxOf(maxReadGap, readAt - lastReadAt)
+                        lastReadAt = readAt
+                        captured += n
+                        if (rms > VOICE_RMS) voiced += n
+                        if (Player.busy) playback += n
+                        if (gate) captionMuted += n
+                        if (readAt - reportAt >= 2_000) {
+                            Log.d(TAG, "call capture elapsedMs=${readAt - reportAt} samples=$captured " +
+                                "voiced=$voiced playback=$playback captionMuted=$captionMuted maxReadGapMs=$maxReadGap")
+                            reportAt = readAt
+                            captured = 0; voiced = 0; playback = 0; captionMuted = 0; maxReadGap = 0
+                        }
+                    }
                     if (!LiveCaptions.debugFeeding) {
                         LiveCaptions.feed(if (gate) silence else bytes, n * 2, LiveCaptions.Input.REMOTE_TALK)
                     }
@@ -260,6 +282,7 @@ object TalkAudio {
             echoCancel = false
             _level.value = 0f
             runCatching { record?.release() }
+            if (BuildConfig.DEBUG && record != null) Log.d(TAG, "call capture stopped samples=$samples")
             record = null
             thread = null
             MicrophoneControl.app.release(micLease); micLease = null
@@ -328,7 +351,9 @@ object TalkAudio {
                     while ((Route.focusLost || Route.held) && Route.active) delay(200)
                     Route.apply()
                     // 排著的超過 2 句（對方連續說、我們也在說）：不播原聲、只唸翻譯，才跟得上
-                    if (pending.get() <= 3) item.audio?.takeIf { it.exists() }?.let { play(it) }
+                    val audio = item.audio?.takeIf { it.exists() }
+                    if (pending.get() <= 3) audio?.let { play(it) }
+                    else if (BuildConfig.DEBUG && audio != null) Log.d(TAG, "call playback skipped original: backlog")
                     item.text?.takeIf { it.isNotBlank() }?.let { t ->
                         // 通話中走通話聲道（回音消除才消得掉）
                         if (Speaker.speak(c, t, item.lang, usage = if (Route.active) AudioAttributes.USAGE_VOICE_COMMUNICATION else null)) {
@@ -358,6 +383,7 @@ object TalkAudio {
                 }.getOrNull()
             } ?: return
             current = mp
+            if (BuildConfig.DEBUG) Log.d(TAG, "call playback started")
             // 我在說話時把對方的原聲轉小聲（字還在畫面上）
             kotlinx.coroutines.withTimeoutOrNull(40_000) {
                 var ducked = false
@@ -368,6 +394,7 @@ object TalkAudio {
                 }
             }
             runCatching { mp.release() }
+            if (BuildConfig.DEBUG) Log.d(TAG, "call playback ended callback=${done.isCompleted}")
             current = null
         }
     }
