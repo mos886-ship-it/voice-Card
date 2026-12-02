@@ -1331,3 +1331,5 @@ Ubuntu 隔離端到端使用總機完整提示和既有 API，4 執行緒首次 
 ### CPU 報告 Mac LAN 與混合前熱條件
 
 Mac 隔離 CPU 真報告 110.13 秒通過，確認原 Job ID、worker 路徑、CPU 模型和清檔。準備混合前，Ubuntu 未送負載的 10 筆每秒取樣已見 CPU 封裝 94–95°C、package thermal throttle 計數增加 1005，CPU 報告引擎 CPU ticks 不變。RTX 58°C、14715 MiB、取樣利用率 0%；RAM 可用約 47 GiB。依停測條件未開隔離 GPU 工作機，保留現行服務。 最高核心讀值約 4.0–4.2 GHz，仍觀察到 package 節流計數連續增加，原因尚未確認。
+
+Mac 以獨立區網純調度實測 CPU 報告，HTTP 202 → 原 ID done，model local-text|qwen3-8b-cpu、worker 路徑與已清除輸入，110.13 秒。Mac 驗收 47 項後端、4 項 gateway（各使用原驗收 Python 環境）通過。Ubuntu 實測熱節流仍增加，未啟 GPU 隔離引擎或 30 分鐘混合。Mac 已關兩個測試入口，原觀察 listener 維持上線。
