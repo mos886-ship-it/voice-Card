@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Mac）｜feature/worker-host@f957d5c（隔離基線）｜完成 500 人錯峰＋20 ASR 原入口及 gateway 對照，另驗精確快取｜兩測試入口已關，正式服務未改。
+
 2026-12-01｜Codex（Mac）｜feature/worker-host@52c57c2（實作）｜完成 Ubuntu ASR 兩後端跨機驗收｜Breeze 預設，Ubuntu worker.json 可切 Qwen，未部署正式。
 
 2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-qwen-asr@5aa14b0（Mac 契約基線）｜Ubuntu 工作機新增可配置的 Qwen3-ASR-1.7B，保留 Breeze 預設｜Mac 請驗兩後端各一筆公開 WAV 的同步與號碼牌、模型標籤及清理。
