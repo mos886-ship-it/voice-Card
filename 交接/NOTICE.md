@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 05:13｜Codex（Windows）｜codex/fold5-radial@3792407｜Fold5 已更新 1.1.345，圓形選單主鈕底色微透明｜後續 Android 以該分支為實機版本來源，iOS 等使用者通知。
+
 2026-12-03 04:26｜Codex（Windows）｜codex/fold5-radial@dd9b455｜圓弧選單跟隨 App 主題，Fold5 已裝 1.1.344 並驗水墨配色｜後續 Android 以此分支為實機版本來源，iOS 等使用者通知。
 
 2026-12-03 04:22｜Codex（Windows）｜codex/fold5-radial@9b7c2e6｜Fold5 已安裝 1.1.343 修正圓鈕下方的預留高度｜後續 Android 以此分支為實機版本來源，iOS 等使用者通知。
