@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu 空載 CPU 與熱節流（2026-12-03）
+
+- Ubuntu 8 秒即時取樣定位空載熱節流。SGLang scheduler 使用單核約 100.6%，Qwen3-ASR Python 輪詢僅 0.2%，無其他顯著程序；CPU 封裝 94–95°C，package 節流計數增加 1646。RTX 56°C／12.56 W／0%（單次取樣）。插電且 Ubuntu power profile 與 Intel EPP 均為 performance，intel_pstate Governor 為 powersave，Turbo 已啟用，頻率上限 4.6 GHz。現行 SGLang 未開 --sleep-on-idle；待隔離對照。無修改系統設定或服務。
+
 ## Ubuntu CPU 隔離收尾（2026-12-03）
 
 - 取消本輪長／短混合。Ubuntu 隔離 CPU 報告工作機與 CPU-only 文字引擎已停，確認本機測試監聽關閉。設定與權重均保留。原 GPU 觀察引擎 health 200，Qwen3-ASR 觀察工作機仍在線。

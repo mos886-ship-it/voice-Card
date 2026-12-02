@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@28fc141（基線）｜Ubuntu 8 秒即時取樣定位空載熱節流。SGLang scheduler 使用單核約 100.6%，Qwen3-ASR Python 輪詢僅 0.2%，無其他顯著程序；CPU 封裝 94–95°C，package 節流計數增加 1646。RTX 56°C／12.56 W／0%（單次取樣）。插電且 Ubuntu power profile 與 Intel EPP 均為 performance，intel_pstate Governor 為 powersave，Turbo 已啟用，頻率上限 4.6 GHz。現行 SGLang 未開 --sleep-on-idle；待隔離對照。無修改系統設定或服務。｜混合長測仍暫停。
+
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@e18d562（基線）｜取消本輪長／短混合。Ubuntu 隔離 CPU 報告工作機與 CPU-only 文字引擎已停，確認本機測試監聽關閉。設定與權重均保留。原 GPU 觀察引擎 health 200，Qwen3-ASR 觀察工作機仍在線。｜Mac 關閉獨立測試入口。
 
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@3ec56c8（基線）｜Mac 隔離 CPU 真報告 110.13 秒通過，確認原 Job ID、worker 路徑、CPU 模型和清檔。準備混合前，Ubuntu 未送負載的 10 筆每秒取樣已見 CPU 封裝 94–95°C、package thermal throttle 計數增加 1005，CPU 報告引擎 CPU ticks 不變。RTX 58°C、14715 MiB、取樣利用率 0%；RAM 可用約 47 GiB。依停測條件未開隔離 GPU 工作機，保留現行服務。｜先等封裝溫度與節流基線穩定，再協調短混合驗收。
