@@ -1,5 +1,7 @@
 # 計畫書：大D的主機「總機＋工作機」（Windows 當第一台工作機）
 
+正式單機與主從的切換、驗收與回切，見 [WORKER_SWITCHOVER.md](WORKER_SWITCHOVER.md)。
+
 > 狀態：**階段 1 已實作，跨機驗收待完成**（2026-11-30，使用者選 A 方案）。
 > Claude 的額度快用完，**由 Codex（或 Hermes）照這份接手**。每完成一個階段：commit、更新本檔的「進度」與 `交接/NOW.md`、在 `交接/NOTICE.md` 最上面寫一行通知 Claude。
 > 規則照 AGENTS.md（金鑰不進 repo、推和部署不用問、裝手機要使用者當下同意）。
