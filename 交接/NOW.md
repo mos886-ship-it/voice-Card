@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu 並行文字引擎準備（2026-12-02 20:32 台灣時間）
+
+- Ubuntu 的 vLLM 0.24.0、SGLang 0.5.22 和 DSpine 已就緒。新增 `local-ai/ubuntu_text_engine.sh` 管理啟動、停止、狀態、日誌及回切。三種模式各在同一 RTX 用既有工作機介面送四筆並行 SSE 翻譯，全數通過。測後原 llama-server 恢復 health 200，Mac 派工未切換，16／24／32 並行容量待測。
+
 ## Ubuntu DSpine A/B（2026-12-02 20:20 台灣時間）
 
 - Ubuntu RTX 3080 的 Qwen3-8B AWQ／SGLang DSpine 隔離 A/B 通過。輸出完成時間中位數短翻譯 571→359 ms，會議報告 8.29→4.48 秒；首字變慢。與 Qwen3-ASR 同時駐留，整卡就緒時 11555→14715 MiB。測後原觀察用 GGUF 引擎已恢復。

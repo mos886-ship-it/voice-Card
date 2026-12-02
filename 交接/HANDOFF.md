@@ -1298,3 +1298,24 @@ SGLang 0.5.22、DSpine 0.2.0（75cade7）、官方 Qwen3-8B-AWQ、騰訊 DSpine 
 | 短逐字稿生成報告 | 43／85 ms | 8.289／4.476 秒 | 430／420 |
 
 翻譯文字一致，兩邊報告文字及 token 數有差異，未做人工品質評分。整卡是就緒時取樣，非峰值。未測併行吞吐、正式流量或 App。 [DSpine 原廠](https://github.com/Tencent/DSpine)
+
+### Ubuntu vLLM／SGLang 啟停與回切
+
+Ubuntu 自用 checkout 的 `local-ai/ubuntu_text_engine.sh` 管理文字引擎。同一張 GPU 上一次啟動一個文字引擎，工作機沿用回送 API 和 `qwen3-8b` 模型別名。這套程序為觀察與隔離驗收使用，沒有設定開機自啟。切換前確認觀察端沒有進行中的文字請求。
+
+| 操作 | 指令 |
+|---|---|
+| 查看現有引擎與健康 | `bash local-ai/ubuntu_text_engine.sh status` |
+| 從既有觀察用 llama-server 切到 vLLM | `bash local-ai/ubuntu_text_engine.sh switch vllm` |
+| 從既有觀察用 llama-server 切到 SGLang | `bash local-ai/ubuntu_text_engine.sh switch sglang` |
+| 從既有觀察用 llama-server 切到 SGLang＋DSpine | `bash local-ai/ubuntu_text_engine.sh switch sglang-dspine` |
+| 埠空閒時啟動 | `bash local-ai/ubuntu_text_engine.sh start vllm`，亦可選其他模式 |
+| 停止受管理的新引擎 | `bash local-ai/ubuntu_text_engine.sh stop` |
+| 停止新引擎並恢復原 GGUF | `bash local-ai/ubuntu_text_engine.sh restore` |
+| 查最近啟動錯誤 | `bash local-ai/ubuntu_text_engine.sh logs` |
+
+在 vLLM 和 SGLang 之間切換先執行 `stop` 再 `start`。從 llama-server 使用 `switch` 時，新引擎健康檢查失敗會回切。預設 4 並行，可在啟動前設 `DYLAN_LLM_SLOTS`，增加槽數需另外驗證排隊延遲、KV 容量和顯存。SGLang 目前總 KV token 上限 4096，vLLM 使用 768 MiB 固定 KV 預算及 4096 模型上下文上限。首輪 CUDA 核心編譯可能需數分鐘。
+
+環境在 Ubuntu ext4。vLLM 0.24.0 使用既有 `~/vllm`，可用 `DYLAN_VLLM_VENV` 指定等效環境。SGLang 0.5.22／DSpine 0.2.0 在 Ubuntu 工作機資料目錄的 `dspine-lab/venv`。兩套引擎使用相同的官方 Qwen3-8B AWQ 權重。DSpine 另外載入騰訊 b16 草稿模型。兩套引擎共用測試環境中已對齊的 CUDA 工具鏈，原 GGUF 和原 llama-server 保留供回切。
+
+Ubuntu 的 vLLM 0.24.0、SGLang 0.5.22 和 DSpine 已就緒。新增 `local-ai/ubuntu_text_engine.sh` 管理啟動、停止、狀態、日誌及回切。三種模式各在同一 RTX 用既有工作機介面送四筆並行 SSE 翻譯，全數通過。測後原 llama-server 恢復 health 200，Mac 派工未切換，16／24／32 並行容量待測。 首輪以 vLLM 啟動失敗確認自動回切，再為兩個環境指定本機 CUDA 工具鏈和 Ninja 路徑。
