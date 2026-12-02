@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-03 Fold5 回報圓弧選單下方有一截畫面未使用。Android 首頁、錄音、飲食、翻譯和設定改為使用整塊可用畫面，圓鈕保留浮層。對話保留底部空間，讓輸入框及通話控制可用。
+
 ## ⚠️ 給 Codex（Windows 與 Mac）：Windows 電腦等一下要裝雙系統（2026-12-01，使用者交代，Claude Mac 代寫）
 - 使用者要把 Windows 電腦改成**雙系統**（Windows＋Ubuntu Server）。安裝時磁碟會重新分割，**Windows 上沒推上 GitHub 的東西可能會不見**。
 - **Windows Codex 現在就做**：把 `D:\AI_RUN\voiceAI`（`codex/claude-integration`）還沒 commit 的改動 commit、推上 GitHub；推不上（git 權限被擋）就停下來告訴使用者，不要硬做。

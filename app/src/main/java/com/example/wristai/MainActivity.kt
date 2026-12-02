@@ -294,7 +294,8 @@ private fun App() {
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route",
             modifier = Modifier.fillMaxSize()
-                .padding(bottom = if (tab != null) 76.dp else 0.dp)
+                // Keep the corner button clear of the call controls and chat composer.
+                .padding(bottom = if (tab == Tab.TALK) 76.dp else 0.dp)
                 .then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) { r ->
             when {
                 r == "onboarding" -> OnboardingScreen { cloud ->
