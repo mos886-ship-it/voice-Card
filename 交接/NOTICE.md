@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 06:30｜Codex（Windows）｜codex/fold5-radial@52ebf74｜Fold5 已更新 Android 1.1.354，修正譯文朗讀回灌字幕；實機觀察到播完恢復｜iOS 等通知，Android 原音補餵及雙向通話仍待驗。
+
 2026-12-03 06:25｜Codex（Windows）｜codex/fold5-radial@26172bc｜Fold5 已裝 Android 1.1.352，開始監看原音補餵實驗｜純翻譯已觀察到自動恢復，原音補餵需同時錄音才能驗，iOS 等通知。
 
 2026-12-03 06:18｜Codex（Windows）｜codex/fold5-radial@e1146b9｜Android 外部原音 12 秒緩衝補餵實驗，Debug 建置和 146 項單元測試通過｜Fold5 尚未安裝，待驗實際中途重開的字幕及對方播放，iOS 等通知。
