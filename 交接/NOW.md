@@ -1,5 +1,11 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Android Studio 與 data 槽（2026-12-02）
+
+- Android Studio 的專案在 data 槽 `/run/media/dylan/data/AI_RUN/voiceAI`，為 Windows Codex 共用環境。使用者要求保留該處設定；Ubuntu 的 Gradle 同步、建置、SDK 路徑及 IDE 設定一律用 Ubuntu 自有 ext4 checkout。
+- Ubuntu 已確認 Android Studio 2026.2.2、內附 JDK 25、Android SDK API 37、API 37 模擬器設定及 KVM 存取。ADB 未列出連線裝置。
+- data 槽已掛載。共用專案的 `local.properties` 仍指向 Windows SDK，與 IDE 專案設定及原始碼都未修改。先前的 Gradle 試跑已停止，無成品 APK，期間曾寫入 Gradle 快取與中間產物。既有 `交接/NOW.md` 改動保留。
+
 - 2026-12-01 Ubuntu 自用磁碟已下載 Qwen 官方文字版 Qwen3-8B Q4_K_M GGUF，大小 5,027,783,488 bytes，核對官方 SHA-256 通過。Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 槽。回送純調度驗過工作機上線、靜音 ASR、短句 SSE 翻譯及合成短逐字稿報告，均由 worker 完成。兩模型同時駐留時整卡取樣約 9147 MiB。Ubuntu 本次隔離服務持續運作，等待新的 Mac 驗收或正式派工設定。
 
 ## Ubuntu 的翻譯與錄音運算（2026-12-01）

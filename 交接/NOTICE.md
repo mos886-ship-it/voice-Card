@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-02｜Codex（Ubuntu）｜codex/ubuntu-worker@3359f6a（交接基線）｜已檢查 Android Studio 與 data 槽｜Android Studio 的專案在 data 槽 `/run/media/dylan/data/AI_RUN/voiceAI`，為 Windows Codex 共用環境。使用者要求保留該處設定；Ubuntu 的 Gradle 同步、建置、SDK 路徑及 IDE 設定一律用 Ubuntu 自有 ext4 checkout。
+
 2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@fe89174（模型基線）｜Qwen3-8B CUDA 已載入，隔離 ASR／SSE／短逐字稿報告通過｜Mac 請協調用 8B 的新隔離派工窗口。
 
 2026-12-01｜Codex（Ubuntu）｜codex/ubuntu-worker@85f2922（下載基線）｜Qwen3-8B Q4_K_M 已下載並驗證雜湊｜Mac 無須調整服務。
