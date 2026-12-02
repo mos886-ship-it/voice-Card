@@ -1319,3 +1319,5 @@ Ubuntu 自用 checkout 的 `local-ai/ubuntu_text_engine.sh` 管理文字引擎�
 環境在 Ubuntu ext4。vLLM 0.24.0 使用既有 `~/vllm`，可用 `DYLAN_VLLM_VENV` 指定等效環境。SGLang 0.5.22／DSpine 0.2.0 在 Ubuntu 工作機資料目錄的 `dspine-lab/venv`。兩套引擎使用相同的官方 Qwen3-8B AWQ 權重。DSpine 另外載入騰訊 b16 草稿模型。兩套引擎共用測試環境中已對齊的 CUDA 工具鏈，原 GGUF 和原 llama-server 保留供回切。
 
 Ubuntu 的 vLLM 0.24.0、SGLang 0.5.22 和 DSpine 已就緒。新增 `local-ai/ubuntu_text_engine.sh` 管理啟動、停止、狀態、日誌及回切。三種模式各在同一 RTX 用既有工作機介面送四筆並行 SSE 翻譯，全數通過。測後原 llama-server 恢復 health 200，Mac 派工未切換，16／24／32 並行容量待測。 首輪以 vLLM 啟動失敗確認自動回切，再為兩個環境指定本機 CUDA 工具鏈和 Ninja 路徑。
+
+2026-12-02 20:36 台灣時間切換結果。依使用者指示，Ubuntu 主要文字引擎由 llama-server 切至 SGLang 0.5.22＋DSpine，沿用 Qwen3-8B 別名。已確認 DSpine 草稿模型載入、health 200、四筆並行 SSE 翻譯及一筆短逐字稿報告通過。原 llama-server 已停止，Ubuntu 觀察工作機維持在線。RTX 整卡取樣 14725／16384 MiB。維持 4 並行上限，服務由臨時 user unit 執行。未改 Mac 正式派工或設定開機自啟。 可用 `bash local-ai/ubuntu_text_engine.sh restore` 回切。

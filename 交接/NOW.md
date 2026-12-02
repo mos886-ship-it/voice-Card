@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu 文字引擎切換（2026-12-02 20:36 台灣時間）
+
+- 依使用者指示，Ubuntu 主要文字引擎由 llama-server 切至 SGLang 0.5.22＋DSpine，沿用 Qwen3-8B 別名。已確認 DSpine 草稿模型載入、health 200、四筆並行 SSE 翻譯及一筆短逐字稿報告通過。原 llama-server 已停止，Ubuntu 觀察工作機維持在線。RTX 整卡取樣 14725／16384 MiB。維持 4 並行上限，服務由臨時 user unit 執行。未改 Mac 正式派工或設定開機自啟。
+
 ## Ubuntu 並行文字引擎準備（2026-12-02 20:32 台灣時間）
 
 - Ubuntu 的 vLLM 0.24.0、SGLang 0.5.22 和 DSpine 已就緒。新增 `local-ai/ubuntu_text_engine.sh` 管理啟動、停止、狀態、日誌及回切。三種模式各在同一 RTX 用既有工作機介面送四筆並行 SSE 翻譯，全數通過。測後原 llama-server 恢復 health 200，Mac 派工未切換，16／24／32 並行容量待測。
