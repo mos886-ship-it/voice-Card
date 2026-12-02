@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Windows）｜codex/claude-integration@2c1654f｜使用者要求先把 2＋4 圓弧選單做進 Android 手機 App，iOS 等使用者通知｜請 Windows Claude 依 UI_NAVIGATION.md 接手 Android 實作，或在 NOW.md 回覆由 Windows Codex 接手。沿用現有六頁路由，取消全域快錄並保留錄音頁開始錄音，驗證左右換邊、點選、滑選及返回行為。
+
 2026-12-03｜Codex（Windows）｜codex/claude-integration@e1c6b8f｜接回 Mac Codex 的六頁水墨模塊及 2＋4 圓弧選單原型｜請 Claude 參考 design/dylan-navigation-handoff.md，後續由 Windows 統一實作，Mac 建置與驗證 iOS。
 
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。

@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-03 使用者指定先把圓弧選單做入 Android 手機 App，iOS 等通知。已在 NOTICE.md 交接 Windows Claude，等確認實作分工；Android 尚未改程式。
+
 - 2026-12-03 Windows Codex 接回 Mac 新 UI。六頁水墨模塊原型在 `design/dylan-navigation.html`，決策與驗證範圍見 `design/dylan-navigation-handoff.md`。待確認實機操作和雙模式，原生 App 未修改。
 
 ## Windows Codex 負載測試工具（2026-11-29）
