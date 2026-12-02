@@ -35,9 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.wristai.ui.DetailScreen
-import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.dp
 import com.example.wristai.ui.DashboardScreen
 import com.example.wristai.ui.RadialNavigation
 import com.example.wristai.ui.Tab
@@ -294,9 +292,7 @@ private fun App() {
     Box(Modifier.fillMaxSize()) {
         AnimatedContent(route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route",
             modifier = Modifier.fillMaxSize()
-                // Keep the corner button clear of the call controls and chat composer.
-                .padding(bottom = if (tab == Tab.TALK) 76.dp else 0.dp)
-                .then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) { r ->
+                .then(if (navigationOpen && tab != Tab.TALK) Modifier.clearAndSetSemantics { } else Modifier)) { r ->
             when {
                 r == "onboarding" -> OnboardingScreen { cloud ->
                     Settings.setOnboarded(context)
@@ -327,7 +323,16 @@ private fun App() {
                     onOpen = { route = "detail:${it}" },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
-                r == Tab.TALK.route -> com.example.wristai.ui.TalkScreen(onBack = { go(Tab.HOME.route) }, asTab = true)
+                r == Tab.TALK.route -> com.example.wristai.ui.TalkScreen(
+                    onBack = { go(Tab.HOME.route) },
+                    asTab = true,
+                    navigationOpen = navigationOpen,
+                    onHideNavigation = { navigationOpen = false },
+                ) {
+                    RadialNavigation(Tab.TALK, navigationLeft, navigationOpen, { navigationOpen = it }, ::setNavigationLeft) {
+                        go(it.route)
+                    }
+                }
                 r.startsWith("detail:") -> DetailScreen(
                     id = r.removePrefix("detail:"),
                     onBack = { route = lastTab },
@@ -341,7 +346,7 @@ private fun App() {
                 )
             }
         }
-        if (tab != null) {
+        if (tab != null && tab != Tab.TALK) {
             RadialNavigation(tab, navigationLeft, navigationOpen, { navigationOpen = it }, ::setNavigationLeft) {
                 go(it.route)
             }

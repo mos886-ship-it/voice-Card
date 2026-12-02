@@ -16,6 +16,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
@@ -164,7 +167,13 @@ private fun RoundAction(glyph: String, label: String?, color: Color, size: Dp = 
  * - 來電：整頁的來電畫面（接聽 / 拒接）。通話中：對方頭像、計時、對話泡泡、下方三顆圓鈕（原聲、麥克風、掛斷）。
  */
 @Composable
-fun TalkScreen(onBack: () -> Unit, asTab: Boolean = false) {
+fun TalkScreen(
+    onBack: () -> Unit,
+    asTab: Boolean = false,
+    navigationOpen: Boolean = false,
+    onHideNavigation: () -> Unit = {},
+    navigation: @Composable BoxScope.() -> Unit = {},
+) {
     val context = LocalContext.current
     val s by RemoteTalk.state.collectAsState()
     val calls by RemoteTalk.calls.collectAsState()
@@ -174,22 +183,35 @@ fun TalkScreen(onBack: () -> Unit, asTab: Boolean = false) {
     BackHandler { if (s.connected && !minimized) minimized = true else onBack() }
     DisposableEffect(Unit) { RemoteTalk.startPresence(context); onDispose { } }
     var replaying by remember { mutableStateOf<TalkStore.Talk?>(null) }
-    replaying?.let { t -> TalkReplay(t) { RemoteTalk.stopReplay(); replaying = null }; return }
-
     val ringing = calls.firstOrNull { it.live }
     val chatKey by TalkGroups.chat.collectAsState()
     val groups by TalkGroups.groups.collectAsState()
     val chatGroup = groups.firstOrNull { TalkGroups.key(it) == chatKey }
+    val activeCall = s.connected && !minimized
+    val incomingCall = ringing != null && !s.busy && !s.connected
+    val replay = replaying
+    val showNavigation = !activeCall && !incomingCall && chatGroup == null && replay == null
+    LaunchedEffect(showNavigation, navigationOpen) {
+        if (!showNavigation && navigationOpen) onHideNavigation()
+    }
     when {
-        s.connected && !minimized -> {
+        replay != null -> TalkReplay(replay) { RemoteTalk.stopReplay(); replaying = null }
+        activeCall -> {
             // 通話中開麥克風前景服務：App 退到後面、螢幕關了也能繼續講
             LaunchedEffect(s.room) { com.example.wristai.TalkCallService.start(context) }
             CallScreen(onMinimize = { minimized = true })
         }
-        ringing != null && !s.busy && !s.connected -> IncomingCall(ringing)
+        incomingCall && ringing != null -> IncomingCall(ringing)
         // 聊天室（群組或一對一）：整頁
         chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) { TalkGroups.chat.value = null }
-        else -> TalkHome(onBack, showBack = !asTab, onResumeCall = if (s.connected) ({ minimized = false }) else null) { replaying = it }
+        else -> Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
+                TalkHome(onBack, showBack = !asTab, onResumeCall = if (s.connected) ({ minimized = false }) else null) {
+                    replaying = it
+                }
+            }
+            navigation()
+        }
     }
 }
 
@@ -556,7 +578,11 @@ private fun RecentTab(modifier: Modifier, onReplay: (TalkStore.Talk) -> Unit) {
     val missed = calls.filter { !it.live }
     val dayFmt = remember { SimpleDateFormat("M/d EEEE", com.example.voiceai.shared.I18n.locale) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
-    LazyColumn(modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(
+        modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         item { Spacer(Modifier.height(4.dp)) }
         if (missed.isEmpty() && talks.isEmpty()) item {
             EmptyNote("還沒有通話記錄。每次通話的文字和雙方的原聲都存在這支手機，可以回播。".tr)
@@ -651,7 +677,11 @@ private fun MeTab(modifier: Modifier) {
             }) { Text("選照片".tr) }
         },
         dismissButton = { if (TalkAvatars.mine(context) != null) TextButton({ avatarMenu = false; saveAvatar(null) }) { Text("移除頭貼".tr, color = Brand.Warning) } })
-    LazyColumn(modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item { Spacer(Modifier.height(4.dp)) }
         item {
             GlassCard(highlight = true) {
