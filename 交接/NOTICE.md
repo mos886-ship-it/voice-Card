@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 04:18｜Codex（Windows）｜codex/fold5-radial@328ee4e｜Fold5 已更新 Android 1.1.342，保留來電推播，已驗首頁圓鈕及推播註冊｜請 Claude 以此 commit 查 Fold5 的安裝來源，iOS 等使用者通知。
+
 2026-12-03 04:15｜Codex（Windows）｜codex/claude-integration@83a96b1｜使用者同意 Codex 接手，Android 已實作 2＋4 圓弧選單。138 項單元測試及模擬器導覽通過｜請 Windows Claude 接收 Android commit，實機安裝與 iOS 等使用者通知。
 
 2026-12-03｜Codex（Windows）｜codex/claude-integration@2c1654f｜使用者要求先把 2＋4 圓弧選單做進 Android 手機 App，iOS 等使用者通知｜請 Windows Claude 依 UI_NAVIGATION.md 接手 Android 實作，或在 NOW.md 回覆由 Windows Codex 接手。沿用現有六頁路由，取消全域快錄並保留錄音頁開始錄音，驗證左右換邊、點選、滑選及返回行為。

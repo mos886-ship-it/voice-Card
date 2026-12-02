@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-03 Fold5 已依使用者同意原地更新至 Android 1.1.342（`codex/fold5-radial@328ee4e`，基於當時的 `origin/main` 加上 Android 圓弧選單）。Debug 建置與單元測試通過。實機確認版本、啟動、首頁圓鈕與來電推播註冊 HTTP 200。iOS 等通知。
+
 - 2026-12-03 使用者同意 Windows Codex 接手。Android 手機已接入 2＋4 圓弧選單，Debug 建置及 138 項單元測試通過，模擬器驗過六頁、點選、滑選、返回收合、設定與手勢換邊及重開保留。尚未在實體手機驗證。iOS 等使用者通知。
 
 - 2026-12-03 Windows Codex 接回 Mac 新 UI。六頁水墨模塊原型在 `design/dylan-navigation.html`，決策與驗證範圍見 `design/dylan-navigation-handoff.md`。待確認實機操作和雙模式，原生 App 未修改。
