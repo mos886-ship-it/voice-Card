@@ -1259,3 +1259,8 @@ Ubuntu 獨立環境以 llama-server 52f6e0247、CUDA 12、Qwen3-4B-Instruct-2507
 ### Ubuntu Qwen3-8B 啟動驗收（2026-12-01）
 
 Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 槽。回送純調度驗過工作機上線、靜音 ASR、短句 SSE 翻譯及合成短逐字稿報告，均由 worker 完成。兩模型同時駐留時整卡取樣約 9147 MiB。Ubuntu 本次隔離服務持續運作，等待新的 Mac 驗收或正式派工設定。
+
+
+### Ubuntu Qwen3-ASR 客語初測（2026-12-02）
+
+Ubuntu RTX 的 Qwen3-ASR-1.7B 使用現行短句前處理與自動語言偵測。教育部辭典「承蒙你」海陸、大埔、饒平分別回「新夢妮」「新蒙你」「心滿意」。「飽飽」四縣、海陸、大埔分別回「抱抱」「寶寶」「包包」。去標點合計 13/15 字元錯誤，六段均未完全正確。147–195 ms 為工作機直接呼叫時間。測後恢復 Mac 觀察，無正式路由變更。 [承蒙你](https://hakkadict.moe.edu.tw/search_result/?id=14752) · [飽飽](https://hakkadict.moe.edu.tw/search_result/?id=5784)

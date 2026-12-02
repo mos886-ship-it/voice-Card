@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-02 Ubuntu Qwen3-ASR-1.7B 客語初測。教育部辭典「承蒙你」「飽飽」共六段，涵蓋四縣、海陸、大埔、饒平，CER 13/15（86.7%）、0/6 完全正確，推論 147–195 ms。只測朗讀詞條，尚未驗句子或 App 路徑。測完已恢復 Mac 觀察連線。
+
 ## Ubuntu 台語 ASR 同時駐留比較（2026-12-02）
 
 - Ubuntu RTX 同時駐留 Qwen3-8B、Qwen3-ASR 與 Breeze。兩個 ASR 用獨立回送工作機，同一公開台語短句各 5 筆皆走 worker。Breeze CER 62.5%、HTTP 中位 314 ms；Qwen CER 25.0%、HTTP 中位 254 ms。兩者同時駐留時整卡取樣 13856／16384 MiB。測後 Qwen 已恢復 Mac 觀察連線；Breeze 留在 Ubuntu 回送，啟動後最多 20 分鐘。單一樣本不作全面排名。
