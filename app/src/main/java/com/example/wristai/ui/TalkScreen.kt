@@ -914,6 +914,13 @@ private fun CallScreen(onMinimize: () -> Unit) {
         }
         fallback?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Brand.Warning, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) }
+        if (LiveCaptions.usesInput(LiveCaptions.Input.REMOTE_TALK)) {
+            (live.error ?: live.status)?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium,
+                    color = if (live.error != null) Brand.Warning else Brand.TextMuted,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            }
+        }
         // ---------- 下方：原聲｜麥克風｜掛斷 ----------
         // 音量條：按住時看得到收音大小（太小聲、太遠、被遮住一看就知道）
         val level by com.example.wristai.TalkAudio.Mic.level.collectAsState()

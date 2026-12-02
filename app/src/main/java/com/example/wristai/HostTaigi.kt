@@ -160,9 +160,12 @@ object HostTaigi {
             val min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             val r = runCatching {
                 AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min * 2, 8192))
-            }.getOrNull()?.takeIf { it.state == AudioRecord.STATE_INITIALIZED } ?: return false
+            }.getOrNull() ?: return false
+            if (r.state != AudioRecord.STATE_INITIALIZED || runCatching { r.startRecording() }.isFailure) {
+                r.release()
+                return false
+            }
             record = r; running = true
-            r.startRecording()
             Thread {
                 val b = ShortArray(1600)   // 0.1 秒
                 while (running) { val n = r.read(b, 0, b.size); if (n > 0) seg.push(b, n) }

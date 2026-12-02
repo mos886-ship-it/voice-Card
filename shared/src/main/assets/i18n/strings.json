@@ -1,4 +1,20 @@
 {
+ "麥克風正在被大D的其他功能使用，請先停止該功能。": {
+  "en": "Another Dylan feature is using the microphone. Stop it before trying again.",
+  "ko": "Dylan의 다른 기능이 마이크를 사용 중입니다. 먼저 해당 기능을 중지하세요."
+ },
+ "有收到聲音，還沒辨識出文字。": {
+  "en": "Audio received. No text recognized yet.",
+  "ko": "소리가 감지됐지만 아직 인식된 텍스트가 없습니다."
+ },
+ "語音辨識已重新連接。": {
+  "en": "Speech recognition reconnected.",
+  "ko": "음성 인식이 다시 연결되었습니다."
+ },
+ "正在重新連接語音辨識…": {
+  "en": "Reconnecting speech recognition…",
+  "ko": "음성 인식을 다시 연결하는 중…"
+ },
  "在「錄音」頁或手錶開始錄音，錄完會自動整理出重點、待辦與逐字稿。": {
   "en": "Start a recording on the Recordings page or on your watch. Dylan will organize the key points, action items, and transcript.",
   "ko": "녹음 페이지나 워치에서 녹음을 시작하세요. 녹음 후 핵심 내용, 할 일, 녹취록이 자동으로 정리됩니다."

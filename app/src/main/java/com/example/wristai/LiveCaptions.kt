@@ -6,11 +6,13 @@ import android.media.AudioFormat
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.example.voiceai.shared.AudioSpec
+import com.example.voiceai.shared.AudioLevel
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.google.mlkit.common.model.DownloadConditions
@@ -39,6 +41,7 @@ import java.util.concurrent.TimeUnit
  * 每句翻好推给手表（[WatchNotifier.sendCaption]），可以自动朗读（[Speaker]）。
  */
 object LiveCaptions {
+    enum class Input { PHONE_RECORDING, REMOTE_TALK }
     private const val TAG = "LiveCaptions"
     private const val MAX_LINES = 300
 
@@ -84,8 +87,15 @@ object LiveCaptions {
     private var translator: Translator? = null
     @Volatile private var sink: OutputStream? = null
     private var readEnd: ParcelFileDescriptor? = null
+    private val rounds = RecognitionRounds()
+    private var restartJob: kotlinx.coroutines.Job? = null
+    private var watchdogJob: kotlinx.coroutines.Job? = null
+    private var micLease: MicrophoneControl.Lease? = null
+    @Volatile private var recordedVoiceAt = 0L
+    @Volatile private var input = Input.PHONE_RECORDING
     /** 录音回圈 → 写进 pipe 的执行绪（辨识器读慢了也不会卡住录音；满了就丢）。 */
-    private val queue = ArrayBlockingQueue<ByteArray>(64)
+    private data class AudioChunk(val output: OutputStream, val bytes: ByteArray)
+    private val queue = ArrayBlockingQueue<AudioChunk>(64)
     private var writer: Thread? = null
     private var appContext: Context? = null
     /** 离线辨识没有这个语言 → 改用线上辨识（会传到 Google），画面上会写。 */
@@ -94,7 +104,6 @@ object LiveCaptions {
     private var saveRecord = true
     /** 辨识服务候选（[engines]）里现在用第几个；这次开字幕有没有听到过字；连续出错几次。 */
     private var engine = 0
-    @Volatile private var heard = false
     private var errorsInRow = 0
     private const val ON_DEVICE = "on-device"
     /** 这次开 App 已经知道离线没有的语言（不要每次都跳「下载离线语音」）。 */
@@ -118,22 +127,37 @@ object LiveCaptions {
     }
 
     /** 录音回圈呼叫：用录音的声音翻译时才送。 */
-    fun feed(buf: ByteArray, n: Int) {
+    fun feed(buf: ByteArray, n: Int, source: Input) {
+        if (source != input || !_state.value.fromRecording || !_state.value.running) return
         // 台語（經大D的主機）同時錄音：錄音的聲音直接給切句
         hostSeg?.let { seg ->
             if (hostMic == null && n > 1) { val s = ShortArray(n / 2); for (k in s.indices) s[k] = ((buf[2 * k].toInt() and 0xff) or (buf[2 * k + 1].toInt() shl 8)).toShort(); seg.push(s, s.size) }
             return
         }
-        if (sink == null || n <= 0) return
-        queue.offer(buf.copyOf(n))
+        val output = sink ?: return
+        if (n <= 0) return
+        var sum = 0.0
+        var samples = 0
+        for (i in 0 until (n - 1) step 8) {
+            val sample = ((buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xff)).toShort() / 32768.0
+            sum += sample * sample
+            samples++
+        }
+        if (samples > 0 && AudioLevel.dB(sum / samples) > -45f) recordedVoiceAt = SystemClock.elapsedRealtime()
+        queue.offer(AudioChunk(output, buf.copyOf(n)))
     }
 
     /**
      * 开始翻译。[fromRecording] = 用正在录的声音（录音中才可以）；否则辨识器自己开麦克风。
      */
-    fun start(context: Context, source: String, target: String, fromRecording: Boolean = PhoneRecorder.active.value != null, save: Boolean = true) {
+    fun start(
+        context: Context, source: String, target: String,
+        fromRecording: Boolean = PhoneRecorder.active.value != null,
+        save: Boolean = true, input: Input = Input.PHONE_RECORDING,
+    ) {
         if (_state.value.running) stop()
         saveRecord = save
+        this.input = input
         val c = context.applicationContext
         appContext = c
         val srcMl = TranslateLangs.mlkitOf(source)
@@ -144,10 +168,19 @@ object LiveCaptions {
             srcMl == target && !viaHost -> { _state.value = base.copy(error = "說的語言和翻成的語言一樣".tr); return }
             fromRecording && !canUseRecording -> { _state.value = base.copy(error = "這支手機（Android 13 以下）錄音中不能同時翻譯；請先停止錄音，改用只翻譯".tr); return }
         }
+        if (!fromRecording) {
+            val owner = if (input == Input.REMOTE_TALK) MicrophoneControl.Owner.REMOTE_TALK
+                else MicrophoneControl.Owner.LIVE_TRANSLATION
+            micLease = MicrophoneControl.app.acquire(owner)
+            if (micLease == null) {
+                _state.value = base.copy(error = "麥克風正在被大D的其他功能使用，請先停止該功能。".tr)
+                return
+            }
+        }
         online = source in offlineMissing
         lastMeetingId = null
         if (Settings.quietTranslate(c)) QuietMode.on(c)
-        engine = 0; heard = false; errorsInRow = 0
+        engine = 0; errorsInRow = 0
         Settings.addRecentTranslateLang(c, source)
         Settings.addRecentTranslateLang(c, target)
         _state.value = base.copy(running = true,
@@ -173,10 +206,12 @@ object LiveCaptions {
             try {
                 val cond = DownloadConditions.Builder().apply { if (Settings.translateModelsWifiOnly(c)) requireWifi() }.build()
                 t.downloadModelIfNeeded(cond).await()
+                if (translator !== t || !_state.value.running) return@launch
                 update { it.copy(status = if (online) it.status else null) }
                 // 先前没翻到的补翻
                 for (l in _state.value.lines) if (!l.partial && l.translated == null) translate(l.id, l.original)
             } catch (e: Exception) {
+                if (translator !== t || !_state.value.running) return@launch
                 Log.w(TAG, "model download failed", e)
                 update { it.copy(status = if (Settings.translateModelsWifiOnly(c)) "翻譯模型還沒下載（設定為只用 Wi-Fi 下載），先只顯示原文".tr
                     else "翻譯模型下載失敗，只顯示原文（{0}）".trf(e.message)) }
@@ -198,7 +233,7 @@ object LiveCaptions {
         if (s.running) {
             // 同一次对话：字幕留着（存记录时各自那一段分开存）
             val keep = s.lines
-            start(context, newSource, newTarget, s.fromRecording)
+            start(context, newSource, newTarget, s.fromRecording, saveRecord, input)
             update { it.copy(lines = (keep + it.lines).takeLast(MAX_LINES)) }
         } else update { it.copy(source = newSource, target = newTarget) }
     }
@@ -223,19 +258,32 @@ object LiveCaptions {
         }
     }
 
+    fun isRunningFor(source: Input): Boolean = input == source && _state.value.running
+    fun usesInput(source: Input): Boolean = input == source
+
+    fun captureFailed(source: Input, error: Int) {
+        if (!isRunningFor(source)) return
+        update { it.copy(error = "錄音中斷：{0}".trf(error)) }
+        stop()
+    }
+
+    fun stopInput(source: Input) {
+        if (isRunningFor(source) &&
+            (source == Input.REMOTE_TALK || _state.value.fromRecording)) stop()
+    }
+
     fun stop() {
+        rounds.stop()
+        restartJob?.cancel(); restartJob = null
+        turnJob?.cancel(); turnJob = null
         // 台語（經大D的主機）：還在說的那句也送出（結果晚一點才回來）
         hostMic?.stop(); hostMic = null
         hostSeg?.flush(); hostSeg = null
         pauseJob?.cancel()
         update { it.copy(running = false, status = null) }
-        sink = null
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
-        recognizer = null
+        closeRound()
+        MicrophoneControl.app.release(micLease); micLease = null
         writer?.interrupt(); writer = null
-        queue.clear()
-        runCatching { readEnd?.close() }; readEnd = null
         appContext?.let { QuietMode.off(it) }
         // 还在说的那句留下来当成一句
         update { s -> s.copy(lines = s.lines.map { if (it.partial) it.copy(partial = false) else it }) }
@@ -269,18 +317,19 @@ object LiveCaptions {
 
     fun debugFeedWav(file: java.io.File) {
         debugFeeding = true
+        val source = input
         Thread {
             file.inputStream().use { input ->
                 input.skip(44)
                 val buf = ByteArray(4096)
                 while (true) {
                     val n = input.read(buf); if (n <= 0) break
-                    feed(buf, n)
+                    feed(buf, n, source)
                     Thread.sleep(n * 1000L / AudioSpec.BYTES_PER_SECOND)
                 }
                 // 结尾补 2 秒静音，让最后一句结束
                 val silence = ByteArray(4096)
-                repeat(16) { feed(silence, silence.size); Thread.sleep(128) }
+                repeat(16) { feed(silence, silence.size, source); Thread.sleep(128) }
             }
             debugFeeding = false
         }.apply { isDaemon = true }.start()
@@ -296,7 +345,8 @@ object LiveCaptions {
             try {
                 while (!Thread.currentThread().isInterrupted) {
                     val b = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
-                    try { sink?.write(b) } catch (_: IOException) { /* 辨识器换段时 pipe 关了：这段丢掉 */ }
+                    if (b.output !== sink) continue
+                    try { b.output.write(b.bytes) } catch (_: IOException) { /* 辨识器换段时 pipe 关了：这段丢掉 */ }
                 }
             } catch (_: InterruptedException) { }
         }.apply { isDaemon = true; name = "live-captions"; start() }
@@ -307,29 +357,36 @@ object LiveCaptions {
     @Volatile private var hostMic: HostTaigi.Mic? = null
 
     private fun startHost(c: Context, fromRecording: Boolean) {
-        val seg = HostTaigi.Segmenter(onSentence = { pcm -> hostSentence(c, pcm) })
+        val session = _state.value.sessionId
+        val seg = HostTaigi.Segmenter(onSentence = { pcm -> hostSentence(c, pcm, session) })
         hostSeg = seg
         if (!fromRecording) {
             val mic = HostTaigi.Mic(seg)
             if (!mic.start()) { update { it.copy(error = "麥克風打不開".tr) }; stop(); return }
             hostMic = mic
         }
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val st = HostTaigi.refresh(c)
-            if (st != HostTaigi.Status.READY) update { it.copy(status = HostTaigi.statusText(st)) }
+        scope.launch {
+            val st = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HostTaigi.refresh(c) }
+            if (_state.value.sessionId == session && _state.value.running && st != HostTaigi.Status.READY) {
+                update { it.copy(status = HostTaigi.statusText(st)) }
+            }
         }
     }
 
     /** 一句話：先放「辨識中…」，主機回來換成文字再翻。 */
-    private fun hostSentence(c: Context, pcm: ShortArray) {
-        val id = nextId++
-        update { s -> s.copy(lines = (s.lines + Line(id, "…", null, partial = true)).takeLast(MAX_LINES)) }
-        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val r = runCatching { HostTaigi.recognize(c, pcm) }
+    private fun hostSentence(c: Context, pcm: ShortArray, session: Long) {
+        scope.launch {
+            if (_state.value.sessionId != session) return@launch
+            val id = nextId++
+            update { s -> s.copy(lines = (s.lines + Line(id, "…", null, partial = true)).takeLast(MAX_LINES)) }
+            val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { HostTaigi.recognize(c, pcm) }
+            }
+            if (_state.value.sessionId != session) return@launch
             val text = r.getOrNull().orEmpty()
             if (text.isBlank()) {
                 update { s -> s.copy(lines = s.lines.filterNot { it.id == id },
-                    status = r.exceptionOrNull()?.message ?: s.status) }
+                    status = r.exceptionOrNull()?.message ?: "有收到聲音，還沒辨識出文字。".tr) }
                 return@launch
             }
             update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(original = text, partial = false) else it },
@@ -340,8 +397,24 @@ object LiveCaptions {
     }
 
     /** 开一段新的辨识（录音模式：pipe 的读端交给辨识器，写端给 [feed]；麦克风模式：辨识器自己听）。 */
+    private fun closeRound() {
+        watchdogJob?.cancel(); watchdogJob = null
+        pauseJob?.cancel()
+        val output = sink
+        sink = null
+        queue.clear()
+        runCatching { recognizer?.cancel() }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+        runCatching { readEnd?.close() }; readEnd = null
+        runCatching { output?.close() }
+    }
+
     private fun startRecognizer(c: Context) {
         val s = _state.value
+        if (!s.running) return
+        val round = rounds.open(SystemClock.elapsedRealtime())
+        recordedVoiceAt = 0L
         cut = ""; pauseJob?.cancel()
         if (!startLineOf.containsKey(s.sessionId)) startLineOf[s.sessionId] = nextId
         val source = s.source
@@ -349,13 +422,9 @@ object LiveCaptions {
         if (s.fromRecording) {
             if (Build.VERSION.SDK_INT < 33) return
             val pipe = ParcelFileDescriptor.createPipe()
-            runCatching { readEnd?.close() }
             readEnd = pipe[0]; pipeRead = pipe[0]
-            val oldSink = sink
             sink = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
-            runCatching { oldSink?.close() }
         }
-        runCatching { recognizer?.destroy() }
         val list = engines(c)
         if (list.isEmpty()) {
             update { it.copy(error = if (!Settings.allowOnlineRecognition(c)) "{0}沒有本地語音辨識，而且線上辨識已關閉（翻譯 → 設定）".trf(TranslateLangs.name(source))
@@ -364,17 +433,14 @@ object LiveCaptions {
         }
         if (engine >= list.size) engine = 0
         val eng = list[engine]
-        val r = when {
-            eng == ON_DEVICE && Build.VERSION.SDK_INT >= 31 -> SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
-            else -> SpeechRecognizer.createSpeechRecognizer(c, android.content.ComponentName.unflattenFromString(eng))
-        }
-        recognizer = r
-        r.setRecognitionListener(object : RecognitionListener {
+        val listener = object : RecognitionListener {
             fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
 
             override fun onPartialResults(b: Bundle?) {
+                if (!rounds.owns(round)) return
                 val t = text(b); if (t.isEmpty() || Speaker.speaking) return
-                heard = true; errorsInRow = 0
+                rounds.progress(round); errorsInRow = 0
+                clearRecognitionStatus()
                 turnJob?.cancel()   // 還在說：不換邊
                 // 已经切出去的前段拿掉；还在说的这段太长就先切一句出去翻
                 var rest = Chunker.remainder(t, cut)
@@ -390,7 +456,7 @@ object LiveCaptions {
                 pauseJob = scope.launch {
                     kotlinx.coroutines.delay(PAUSE_MS)
                     val last = _state.value.lines.lastOrNull()
-                    if (_state.value.running && last != null && last.partial && lastPartial == t) {
+                    if (rounds.owns(round) && last != null && last.partial && lastPartial == t) {
                         commitPiece(last.original)
                         cut = t.trimEnd()
                     }
@@ -404,11 +470,26 @@ object LiveCaptions {
                 draft()
             }
 
-            override fun onSegmentResults(b: Bundle) { val t = text(b); if (t.isNotEmpty()) { heard = true; errorsInRow = 0 }; finishLine(t) }
-            override fun onResults(b: Bundle?) { val t = text(b); if (t.isNotEmpty()) { heard = true; errorsInRow = 0 }; finishLine(t); restart() }
+            override fun onSegmentResults(b: Bundle) = acceptResult(b)
+            override fun onResults(b: Bundle?) {
+                acceptResult(b)
+                restart()
+            }
+
+            private fun acceptResult(b: Bundle?) {
+                if (!rounds.owns(round)) return
+                val t = text(b)
+                if (t.isNotEmpty()) {
+                    rounds.progress(round)
+                    errorsInRow = 0
+                    clearRecognitionStatus()
+                }
+                finishLine(t)
+            }
             override fun onEndOfSegmentedSession() = restart()
 
             override fun onError(error: Int) {
+                if (!rounds.owns(round)) return
                 Log.d(TAG, "recognizer error $error on $eng")
                 when (error) {
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
@@ -424,12 +505,14 @@ object LiveCaptions {
                         nextEngine(list, error); return
                     }
                     // 麦克风模式：没听到、没说话是常态 → 接着听
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT, SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> if (!_state.value.fromRecording) { restart(); return }   // 麦克风：安静、没说话是常态
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                        if (!rounds.hasVoice(round) && recordedVoiceAt == 0L) { restart(); return }
+                        update { it.copy(status = "有收到聲音，還沒辨識出文字。".tr) }
+                    }
                 }
                 // 这个辨识服务一直出错、一句都没听到（例如三星的服务不接受直接送录音）→ 换下一个
                 errorsInRow++
-                if (!heard && errorsInRow >= 3) { nextEngine(list, error); return }
+                if (errorsInRow >= 3) { nextEngine(list, error); return }
                 restart()   // 没听到、逾时、忙碌 → 接着听
             }
 
@@ -447,17 +530,55 @@ object LiveCaptions {
             }
 
             fun restart() {
-                if (!_state.value.running) return
-                scope.launch { kotlinx.coroutines.delay(150); if (_state.value.running) startRecognizer(c) }
+                if (!rounds.finish(round)) return
+                _state.value.lines.lastOrNull()?.takeIf { it.partial }?.let { commitPiece(it.original) }
+                closeRound()
+                restartJob = scope.launch {
+                    kotlinx.coroutines.delay(150)
+                    if (rounds.takeRestart(round)) startRecognizer(c)
+                }
             }
 
-            override fun onReadyForSpeech(params: Bundle?) {}
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (!rounds.owns(round)) return
+                rounds.ready(round)
+                if (_state.value.status == "正在重新連接語音辨識…".tr) {
+                    update { it.copy(status = "語音辨識已重新連接。".tr) }
+                }
+            }
+            private fun clearRecognitionStatus() {
+                if (_state.value.status in listOf(
+                        "正在重新連接語音辨識…".tr,
+                        "語音辨識已重新連接。".tr,
+                        "有收到聲音，還沒辨識出文字。".tr,
+                    )) {
+                    update { it.copy(status = if (online) onlineNote(source) else null) }
+                }
+            }
+            override fun onBeginningOfSpeech() {
+                rounds.ready(round)
+                if (!s.fromRecording && !Speaker.speaking) rounds.voice(round, SystemClock.elapsedRealtime())
+            }
+            override fun onRmsChanged(rmsdB: Float) {
+                rounds.ready(round)
+                if (!s.fromRecording && rmsdB > 4f && !Speaker.speaking) {
+                    rounds.voice(round, SystemClock.elapsedRealtime())
+                }
+            }
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
+        }
+        val r = try {
+            if (eng == ON_DEVICE && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
+            else SpeechRecognizer.createSpeechRecognizer(c, android.content.ComponentName.unflattenFromString(eng))
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "could not create speech recognizer", e)
+            listener.onError(SpeechRecognizer.ERROR_CLIENT)
+            return
+        }
+        recognizer = r
+        r.setRecognitionListener(listener)
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, source)
@@ -475,7 +596,35 @@ object LiveCaptions {
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
             }
         }
-        r.startListening(intent)
+        try {
+            r.startListening(intent)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "recognizer failed to start", e)
+            listener.onError(SpeechRecognizer.ERROR_CLIENT)
+            return
+        }
+        watchdogJob = scope.launch {
+            var lastObservedVoice = 0L
+            while (rounds.owns(round)) {
+                kotlinx.coroutines.delay(1_000)
+                val voice = recordedVoiceAt
+                if (s.fromRecording && voice > lastObservedVoice && !Speaker.speaking) {
+                    rounds.voice(round, voice)
+                    lastObservedVoice = voice
+                }
+                val now = SystemClock.elapsedRealtime()
+                if (Speaker.speaking) continue
+                if (rounds.awaitingText(round, now) && _state.value.status == null) {
+                    update { it.copy(status = "有收到聲音，還沒辨識出文字。".tr) }
+                }
+                if (rounds.stalled(round, now)) {
+                    Log.w(TAG, "speech recognizer stalled; closing round before retry")
+                    update { it.copy(status = "正在重新連接語音辨識…".tr) }
+                    listener.onError(SpeechRecognizer.ERROR_SERVER_DISCONNECTED)
+                    break
+                }
+            }
+        }
     }
 
     /** 这段话（辨识器的一次结果）里已经切出去翻好的前段；辨识器给最终结果时清掉。 */
