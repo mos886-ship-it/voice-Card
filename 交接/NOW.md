@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu Qwen 觀察上線（2026-12-02）
+
+- ubuntu-3080 已在 Mac 觀察總機上線。RTX 同時載入 Qwen3-8B Q4_K_M 與 Qwen3-ASR-1.7B，總槽 4、ASR 槽 1。已確認註冊及輪詢，顯存 11769／16384 MiB。僅觀察，未送驗收或正式推論流量，未設定開機自啟。
+
 ## Android Studio 與 data 槽（2026-12-02）
 
 - Android Studio 的專案在 data 槽 `/run/media/dylan/data/AI_RUN/voiceAI`，為 Windows Codex 共用環境。使用者要求保留該處設定；Ubuntu 的 Gradle 同步、建置、SDK 路徑及 IDE 設定一律用 Ubuntu 自有 ext4 checkout。
