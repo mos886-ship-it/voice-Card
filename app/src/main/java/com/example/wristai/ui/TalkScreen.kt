@@ -867,7 +867,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
         // ---------- 中間：對話 ----------
         val list = rememberLazyListState()
         LaunchedEffect(s.lines.size, s.lines.lastOrNull()?.translated, s.lines.lastOrNull()?.original) {
-            if (s.lines.isNotEmpty()) list.animateScrollToItem(s.lines.size - 1)
+            if (s.lines.isNotEmpty()) list.animateScrollToItem(s.lines.size)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (s.lines.none { it.system == null }) Text(
@@ -995,7 +995,12 @@ private fun TalkBubble(mine: Boolean, name: String, original: String, translated
         return
     }
     val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    // 留出另一側的空間，窄螢幕上的長字幕也看得出是哪一方發話。
+    val gutter = 48.dp
+    Box(
+        Modifier.fillMaxWidth().padding(start = if (mine) gutter else 0.dp, end = if (mine) 0.dp else gutter),
+        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
         Column(Modifier.widthIn(max = 320.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.16f) else Brand.SurfaceHigh)
             .then(if (onPlay != null) Modifier.clickable(onClick = onPlay) else Modifier).padding(12.dp)) {
             if (!mine && name.isNotBlank()) Text(name, style = MaterialTheme.typography.labelSmall, color = avatarColor(name))
