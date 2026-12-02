@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu balanced 降溫重測（2026-12-03）
+
+- Ubuntu 以 63°C 為起跑上限重測 balanced，實際起點 56°C。4 路 SGLang＋DSpine、CPU 報告後端關閉。約 4.12 秒因熱節流停止，封裝峰值 92°C、節流增加 36 次／54 ms。26/26 SSE 成功，首字／整句 P95 為 109／805 ms。RTX 峰值 54°C／14725 MiB。已恢復 performance，Turbo 仍啟用，文字引擎 health 200、ASR 觀察在線。未進入混合負載。
+
 ## Ubuntu balanced 短測（2026-12-02 UTC）
 
 - Ubuntu 暫切 balanced，沿用 4 路 SGLang＋DSpine SSE 與原熱停止條件，CPU 報告後端關閉。起點 68°C，約 13.4 秒後因熱節流停止，封裝峰值 96°C、節流增加 310 次／858 ms，RTX 59°C／14725 MiB。78/78 成功，首字 P95 128 ms、整句 P95 834 ms；先前 performance 為 112／838 ms，起點 62°C 且約 3 秒停止，樣本量與起溫不同，無法據此推定吞吐等效。兩組均未進入混合測試。Ubuntu 已恢復 performance，文字引擎 health 200，ASR 觀察在線。Turbo 仍啟用，本執行環境無權寫入 no_turbo。

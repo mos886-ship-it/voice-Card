@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-worker@47021c5（對照基線）｜Ubuntu 以 63°C 為起跑上限重測 balanced，實際起點 56°C。4 路 SGLang＋DSpine、CPU 報告後端關閉。約 4.12 秒因熱節流停止，封裝峰值 92°C、節流增加 36 次／54 ms。26/26 SSE 成功，首字／整句 P95 為 109／805 ms。RTX 峰值 54°C／14725 MiB。已恢復 performance，Turbo 仍啟用，文字引擎 health 200、ASR 觀察在線。未進入混合負載。｜混合驗收繼續暫緩。
+
 2026-12-02 UTC｜Codex（Ubuntu）｜codex/ubuntu-worker@40b4760（對照基線）｜Ubuntu 暫切 balanced，沿用 4 路 SGLang＋DSpine SSE 與原熱停止條件，CPU 報告後端關閉。起點 68°C，約 13.4 秒後因熱節流停止，封裝峰值 96°C、節流增加 310 次／858 ms，RTX 59°C／14725 MiB。78/78 成功，首字 P95 128 ms、整句 P95 834 ms；先前 performance 為 112／838 ms，起點 62°C 且約 3 秒停止，樣本量與起溫不同，無法據此推定吞吐等效。兩組均未進入混合測試。Ubuntu 已恢復 performance，文字引擎 health 200，ASR 觀察在線。Turbo 仍啟用，本執行環境無權寫入 no_turbo。｜混合驗收繼續暫緩。
 
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-worker@6b184f7（空載修正基線）｜Ubuntu 4 並行 SGLang＋DSpine 短測因熱節流提早停止，CPU 報告未送。CPU 後端載入待命的先測 25/25、最高 95°C；關閉 CPU 後端並冷卻後再試，起點 62°C，約 3 秒內完成 19/19，最高 93°C、熱節流計數增 148（550 ms）、整句 P95 838 ms。RTX 峰值 58°C／14725 MiB。原觀察工作機在線、文字引擎 health 200。｜先處理負載時的熱餘裕，暫停混合。
