@@ -1284,3 +1284,17 @@ Breeze 使用相同 8 段台語／華語混語、4 組雙段拼接及同一華�
 ### 國語與台語分輪辨識（2026-12-02）
 
 國語和台語輪流發話模擬，公開錄音各四段，每組國語與台語不同問句以 500 ms 靜音接合，兩種起始語各兩組。以華語書面參考計分。兩模型國語均 0/51 字元差異；台語 Breeze 17/51、Qwen 28/51；逐段合計 17/102、28/102；整段拼接 16/102、25/102。 語料缺可核對的說話者身分，拼接未驗真人對話、重疊或自動分人。台語採華語書面參考，差異同時包含口語措辭。 [樣本來源](https://huggingface.co/datasets/TonyFANgr/localaiiaasr)
+
+
+### Ubuntu RTX 3080 DSpine A/B
+
+Ubuntu RTX 3080 的 Qwen3-8B AWQ／SGLang DSpine 隔離 A/B 通過。輸出完成時間中位數短翻譯 571→359 ms，會議報告 8.29→4.48 秒；首字變慢。與 Qwen3-ASR 同時駐留，整卡就緒時 11555→14715 MiB。測後原觀察用 GGUF 引擎已恢復。
+
+SGLang 0.5.22、DSpine 0.2.0（75cade7）、官方 Qwen3-8B-AWQ、騰訊 DSpine b16、BF16 未量化輸出層、Triton attention、4096 總 token、4 槽上限、關 CUDA graph。CUDA 13.0.88 工具鏈在獨立 venv 對齊，兩處 rsqrt 宣告加 noexcept 以相容 Ubuntu glibc，檔案只改在測試 venv。每種請求串行 5 次，採中位數。
+
+| 情境 | DSpine 關／開首字 | DSpine 關／開整筆 | 完成 token 中位數 |
+|---|---:|---:|---:|
+| 短翻譯 | 42／83 ms | 571／359 ms | 29／29 |
+| 短逐字稿生成報告 | 43／85 ms | 8.289／4.476 秒 | 430／420 |
+
+翻譯文字一致，兩邊報告文字及 token 數有差異，未做人工品質評分。整卡是就緒時取樣，非峰值。未測併行吞吐、正式流量或 App。 [DSpine 原廠](https://github.com/Tencent/DSpine)
