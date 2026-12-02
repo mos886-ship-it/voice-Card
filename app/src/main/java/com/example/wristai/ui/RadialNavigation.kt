@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,8 +47,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.graphics.luminance
 import kotlin.math.abs
 
 private data class ArcItem(val tab: Tab, val x: Int, val y: Int, val inner: Boolean = false)
@@ -61,8 +60,6 @@ private val arcItems = listOf(
     ArcItem(Tab.SETTINGS, 120, 0),
 )
 
-private val navigationBlue = Color(0xFF2563EB)
-
 @Composable
 internal fun BoxScope.RadialNavigation(
     current: Tab,
@@ -75,7 +72,7 @@ internal fun BoxScope.RadialNavigation(
     val anchor = if (left) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
     val inward = if (left) 1 else -1
     val haptic = LocalHapticFeedback.current
-    val dark = MaterialTheme.colorScheme.background.luminance() < .5f
+    val colors = MaterialTheme.colorScheme
     var hovered by remember { mutableStateOf<Tab?>(null) }
     val latestOpen by rememberUpdatedState(open)
     val setOpen by rememberUpdatedState(onOpen)
@@ -102,8 +99,9 @@ internal fun BoxScope.RadialNavigation(
             label = "arcPosition",
         )
         val scale by animateFloatAsState(if (hovered == item.tab) 1.18f else 1f, label = "arcSelection")
-        val surface = if (item.inner) navigationBlue else if (dark) Color(0xFF2C2C2E) else Color.White
-        val ink = if (item.inner || dark) Color.White else Color(0xFF171B24)
+        val surface = if (item.inner) colors.primary else colors.surface
+        val ink = if (item.inner) colors.onPrimary else colors.onSurface
+        val highlight = if (item.inner) colors.onPrimary else colors.primary
         AnimatedVisibility(
             visible = open,
             modifier = Modifier.align(anchor).padding(20.dp)
@@ -113,8 +111,12 @@ internal fun BoxScope.RadialNavigation(
         ) {
             Box(
                 Modifier.size(50.dp).scale(scale * (.4f + .6f * progress))
-                    .then(if (hovered == item.tab) Modifier.border(3.dp, Color(0xFF93C5FD), CircleShape) else Modifier)
                     .shadow(6.dp, CircleShape).clip(CircleShape).background(surface)
+                    .border(
+                        if (hovered == item.tab) 3.dp else 1.dp,
+                        if (hovered == item.tab) highlight else colors.outline.copy(alpha = .6f),
+                        CircleShape,
+                    )
                     .clickable(enabled = open, role = Role.Button) { select(item.tab) }
                     .semantics { contentDescription = item.tab.label; selected = current == item.tab },
                 contentAlignment = Alignment.Center,
@@ -122,7 +124,7 @@ internal fun BoxScope.RadialNavigation(
                 NavigationGlyph(item.tab, ink)
                 if (current == item.tab) {
                     Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(8.dp)
-                        .background(Color(0xFFF59E0B), CircleShape))
+                        .background(highlight, CircleShape))
                 }
             }
         }
@@ -131,7 +133,7 @@ internal fun BoxScope.RadialNavigation(
     Box(
         Modifier.align(anchor).padding(15.dp).size(60.dp)
             .shadow(7.dp, CircleShape).clip(CircleShape)
-            .background(if (open) Color(0xFF25262A) else navigationBlue)
+            .background(if (open) colors.surfaceVariant else colors.primary)
             .pointerInput(left, haptic) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -196,9 +198,9 @@ internal fun BoxScope.RadialNavigation(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (open) Icon(Icons.Filled.Close, null, tint = Color.White)
+        if (open) Icon(Icons.Filled.Close, null, tint = colors.onSurface)
         else {
-            NavigationGlyph(current, Color.White)
+            NavigationGlyph(current, colors.onPrimary)
             if (current != Tab.TALK) TalkStatusDot(Modifier.align(Alignment.TopEnd).padding(9.dp))
         }
     }
