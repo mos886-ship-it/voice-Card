@@ -1305,3 +1305,24 @@ Ubuntu 12 月 3 日唯讀確認隔離純 SGLang 24 槽與 Breeze 工作機已停
 ### Ubuntu CPU 背景報告（階段實作，2026-12-03）
 
 純調度隔離總機可在設定指定 `"worker_report_workers": ["ubuntu-cpu-reports"]`。持久短文字報告只由列名且有 report 能力的工作機領取，包含新工作受理與失敗／過期重派。省略此選項保留既有派工。純調度下只有非列名 GPU 工作機在線時，短文字報告回 503。Mac HTTP 替身已驗 CPU 角色可完成原 job ID 與清檔，47 項通過。Ubuntu 真 CPU 基準和長時混合尚待驗。
+
+
+### Ubuntu CPU 純報告工作機（2026-12-03）
+
+`ubuntu_cpu_report.sh` 啟動 Ubuntu 自用的 CPU-only llama-server 和 opt-in 工作機。使用 Qwen3-8B Q4_K_M GGUF、回送限定、`CUDA_VISIBLE_DEVICES=-1`、`--device none`、`--n-gpu-layers 0`、單報告並行及 `Nice=10`。預設 4 個 CPU 推論執行緒，可用 `DYLAN_CPU_REPORT_THREADS=2|4|6` 覆寫。模型別名為 `qwen3-8b-cpu`。
+
+獨立的 `dylan-worker-ubuntu/cpu-report-worker.json` 由受控管道寫在專用 `XDG_CONFIG_HOME`，權限 600。用新的 CPU 專用身分與存取碼。設定 `worker_mode: "report-only"`、`slots: 1`，`report_backend` 指本機 CPU 引擎及上述別名。工作機只宣告 `report`，沿用既有持久短文字報告的領件、心跳、租約撤銷與結果回傳。只連同一台 Ubuntu 的 CPU 後端，不載 ASR 或 CUDA。CPU 後端容許較長首段等待，套接字逾時為 120 秒。一般 GPU 工作機仍用原始 20 秒逾時。Mac 隔離總機在 `worker_report_workers` 指定 CPU 身分。
+
+從 Ubuntu CPU 報告 checkout 執行 `XDG_CONFIG_HOME=<隔離設定根目錄> bash local-ai/ubuntu_cpu_report.sh start`，以 `status` 查詢，以 `stop` 關閉 CPU 工作機與引擎。單獨測本機引擎可用 `start-engine`。啟動不設定開機自啟。
+
+RTX 3080 GPU 觀察服務全程保留。Intel i7-11800H 使用同一組三篇合成短報告提示，每級先暖機，再各跑一遍。CPU 百分比以單核 100% 計算。
+
+| CPU 執行緒 | 完成中位數 | CPU 使用率 | 引擎 RSS 取樣峰值 | CPU 封裝溫度取樣峰值 |
+|---:|---:|---:|---:|---:|
+| 2 | 13.19 秒 | 200% | 8671 MiB | 97°C |
+| 4 | 9.02 秒 | 400% | 8673 MiB | 95°C |
+| 6 | 8.09 秒 | 600% | 8674 MiB | 95°C |
+
+三個執行緒配置都保留前兩篇的指定事實，第三篇都漏掉測試筆數 24 和 23。第一篇另生成了未明示的預算確認事項。這是報告提示的品質限度。CPU 測試各級前後 GPU 取樣均 14715 MiB、GPU 利用率 0%，並非混合負載。30 分鐘混合測試應量 CPU 熱、GPU 翻譯與報告完成，不從短輪結果推定持續容量。
+
+Ubuntu 隔離端到端使用總機完整提示和既有 API，4 執行緒首次 136.6 秒。驗證同一 Job ID、worker 路徑、CPU 模型標籤、輸入清理以及取消已領件的工作。使用者端取消已生效，模型在收到下一個串流事件後離開，未量停止推論的時間。51 項回歸通過。

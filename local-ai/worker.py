@@ -195,9 +195,14 @@ class WorkerClient:
         if type(asr_slots) is not int or not 1 <= asr_slots <= min(slots, MAX_ASR_SLOTS):
             raise ValueError(f"工作機 asr_slots 必須是 1 到 {min(slots, MAX_ASR_SLOTS)} 的整數")
         check_asr_batch_size(asr_batch_size, asr_slots)
-        caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots, "asr_slots": asr_slots}}
-        if translate is not None:
-            caps["caps"].update(chat=True, report=True)
+        if recognize is None:
+            if translate is None or slots != 1:
+                raise ValueError("純報告工作機需要文字後端及單槽")
+            caps = {"caps": {"report": True, "slots": 1}}
+        else:
+            caps = {"caps": {"quick": True, "asr": ["breeze"], "slots": slots, "asr_slots": asr_slots}}
+            if translate is not None:
+                caps["caps"].update(chat=True, report=True)
         asr_gate = threading.BoundedSemaphore(asr_slots)
 
         def recognize_with_limit(audio, *, timing=None, deadline=None):
@@ -211,9 +216,11 @@ class WorkerClient:
 
         def process(task):
             try:
+                if recognize is None and task["type"] != "report":
+                    raise ValueError("純報告工作機收到不支援的工作")
                 if not self.run_task(task, recognize_with_limit, translate, batch=asr_batch_size > 1,
                                      asr_model=asr_model):
-                    print("辨識失敗，稍後重試。", flush=True)
+                    print("工作未完成，稍後重試。", flush=True)
             except (URLError, TimeoutError, ValueError, KeyError, OSError) as exc:
                 log_failure(exc)
 
@@ -231,7 +238,7 @@ class WorkerClient:
                 try:
                     self.request("hello", caps)
                     if not announced:
-                        print(READY_LINE, flush=True)
+                        print("Dylan report-only worker ready" if recognize is None else READY_LINE, flush=True)
                         announced = True
                     while True:
                         active = {future for future in active if not future.done()}
@@ -248,7 +255,7 @@ class WorkerClient:
                 delay = min(delay * 2, 60)
 
 
-def local_chat_backend(host, model):
+def local_chat_backend(host, model, *, timeout=20):
     parsed = urlsplit(host)
     if (parsed.scheme != "http" or parsed.hostname not in ("127.0.0.1", "::1", "localhost")
             or not parsed.port or parsed.username is not None or parsed.path not in ("", "/")
@@ -264,7 +271,7 @@ def local_chat_backend(host, model):
                           {"Content-Type": "application/json"})
         finish, usage = None, None
         try:
-            with opener.open(request, timeout=20) as response:
+            with opener.open(request, timeout=timeout) as response:
                 for line in response:
                     if not line.startswith(b"data:"):
                         continue
@@ -494,6 +501,25 @@ def configure(path):
         json.dump({"host": host, "token": token}, config, indent=2)
 
 
+def run_report_only(settings, *, check=False):
+    slots = settings.get("slots", 1)
+    if type(slots) is not int or slots != 1:
+        raise ValueError("純報告工作機僅支援單槽")
+    if not isinstance(settings.get("report_backend"), dict):
+        raise ValueError("純報告工作機需要 report_backend 設定")
+    backend = settings["report_backend"]
+    generate = local_chat_backend(backend["url"], backend["model"], timeout=120)
+    if check:
+        events = generate({"messages": [{"role": "user", "content": "Reply with OK."}],
+                           "max_tokens": 16, "temperature": 0, "think": False})
+        with closing(events):
+            if not any(event["event"] == "done" and event["finish"] == "stop" for event in events):
+                raise RuntimeError("純報告後端未完成文字推論")
+        print("純報告後端推論檢查通過。")
+        return
+    WorkerClient(settings["host"], settings["token"]).run(None, generate)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path)
@@ -510,14 +536,20 @@ def main():
         return
     dll_handles = []
     try:
+        settings = ({} if args.check_model and (args.config is None or not config.exists())
+                    else json.loads(config.read_text(encoding="utf-8")))
+        worker_mode = settings.get("worker_mode", "default")
+        if worker_mode == "report-only":
+            run_report_only(settings, check=args.check_model)
+            return
+        if worker_mode != "default":
+            raise ValueError("未知的 worker_mode")
         if os.name == "nt":
             wheel_home = Path(sysconfig.get_path("platlib")) / "nvidia"
             dll_dirs = args.cuda_bin or [str(path) for path in sorted(wheel_home.glob("*/bin"))]
             os.environ["PATH"] = os.pathsep.join([*dll_dirs, os.environ.get("PATH", "")])
             for path in dll_dirs:
                 dll_handles.append(os.add_dll_directory(path))
-        settings = ({} if args.check_model and (args.config is None or not config.exists())
-                    else json.loads(config.read_text(encoding="utf-8")))
         slots = settings.get("slots", 1)
         asr_slots = settings.get("asr_slots", 1)
         if type(slots) is not int or not 1 <= slots <= MAX_WORKER_SLOTS:
