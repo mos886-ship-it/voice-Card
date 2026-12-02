@@ -133,7 +133,7 @@ internal fun BoxScope.RadialNavigation(
     Box(
         Modifier.align(anchor).padding(15.dp).size(60.dp)
             .shadow(7.dp, CircleShape).clip(CircleShape)
-            .background(if (open) colors.surfaceVariant else colors.primary)
+            .background((if (open) colors.surfaceVariant else colors.primary).copy(alpha = .82f))
             .pointerInput(left, haptic) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
