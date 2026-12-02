@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## CPU／GPU 短混合熱條件（2026-12-03）
+
+- Mac 隔離 CPU 真報告 110.13 秒通過，確認原 Job ID、worker 路徑、CPU 模型和清檔。準備混合前，Ubuntu 未送負載的 10 筆每秒取樣已見 CPU 封裝 94–95°C、package thermal throttle 計數增加 1005，CPU 報告引擎 CPU ticks 不變。RTX 58°C、14715 MiB、取樣利用率 0%；RAM 可用約 47 GiB。依停測條件未開隔離 GPU 工作機，保留現行服務。
+
 ## Ubuntu CPU 純報告（2026-12-03）
 
 - Ubuntu CPU-only Qwen3-8B 短文字報告工作機已完成，僅 report 能力、單槽。CPU 2／4／6 執行緒的短提示完成中位 13.19／9.02／8.09 秒。Ubuntu 隔離完整報告首筆 136.6 秒，已驗同一 Job ID、CPU 模型、清檔及領件後取消。51 項回歸通過。Mac 使用獨立 CPU 身分，尚待跨機報告與 30 分鐘混合。

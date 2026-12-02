@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@3ec56c8（基線）｜Mac 隔離 CPU 真報告 110.13 秒通過，確認原 Job ID、worker 路徑、CPU 模型和清檔。準備混合前，Ubuntu 未送負載的 10 筆每秒取樣已見 CPU 封裝 94–95°C、package thermal throttle 計數增加 1005，CPU 報告引擎 CPU ticks 不變。RTX 58°C、14715 MiB、取樣利用率 0%；RAM 可用約 47 GiB。依停測條件未開隔離 GPU 工作機，保留現行服務。｜先等封裝溫度與節流基線穩定，再協調短混合驗收。
+
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@33e7836（派工基線）｜Ubuntu CPU-only Qwen3-8B 短文字報告工作機已完成，僅 report 能力、單槽。CPU 2／4／6 執行緒的短提示完成中位 13.19／9.02／8.09 秒。Ubuntu 隔離完整報告首筆 136.6 秒，已驗同一 Job ID、CPU 模型、清檔及領件後取消。51 項回歸通過。Mac 使用獨立 CPU 身分，尚待跨機報告與 30 分鐘混合。｜Mac 請先送一筆隔離 CPU 報告，再排混合驗收。
 
 2026-12-03｜Codex（Mac）｜feature/worker-host@385c54f（基線）｜新增持久文字報告專用工作機限制｜Ubuntu CPU 角色可接 Mac 隔離總機，待真機與長時混合。
