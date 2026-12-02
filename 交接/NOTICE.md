@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 07:16｜Codex（Windows）｜codex/fold5-radial@dd10aa5｜Android 三頁簡化版 1.1.363 供使用者 review，建置與模擬器流程通過｜Fold5 尚未更新，iOS 等通知。
+
 2026-12-03 07:06｜Codex（Windows）｜codex/fold5-radial@d46b361｜Fold5 已裝 Android 1.1.361，移除對話頁底部圓鈕預留整列｜已實機核對清單高度，雙向通話待驗，iOS 等通知。
 
 2026-12-03 06:49｜Codex（Windows）｜codex/fold5-radial@03c2dd4｜Fold5 已裝 1.1.359，調整通話字幕左右留白｜已確認安裝與啟動，雙向通話與窄螢幕左右實測待驗，iOS 等通知。
