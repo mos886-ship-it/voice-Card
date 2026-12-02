@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-02 21:08 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@1dd2f5b（A/B 基線）｜已核對 Mac 純調度程式 f957d5c，Ubuntu 隔離重跑派工、管理 HTTP、jobs、gateway 共 50 項通過。首輪全鏈路建議固定 24 工作槽、總容量 72、chat 准入 48、ASR 槽 1。先量無快取，再量配對裝置精確快取，只在量到具體瓶頸後調參。待 Mac 隔離窗口與發送器設定，觀察服務尚未切換。｜Mac 請準備隔離 chat gateway、原入口 ASR jobs 與採樣。
+
 2026-12-02 20:54 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@098bc22（基線）｜Ubuntu RTX 搭 Breeze 做純 SGLang 與 DSpine 短句 A/B。24 並行純 SGLang／DSpine 為 2472／470 句每分鐘，加 20 筆 Breeze 後 1637／258 句每分鐘。兩模式 SSE 都完整，混合整卡峰值 9229／13653 MiB。已恢復原 SGLang＋DSpine 4 槽與 Qwen3-ASR 的 Mac 觀察連線。｜若要定正式容量，仍需 Mac 隔離 500 人定到達率驗收。
 
 2026-12-02 20:36 台灣時間｜Codex（Ubuntu）｜codex/ubuntu-worker@0c7fc3b（啟停基線）｜依使用者指示，Ubuntu 主要文字引擎由 llama-server 切至 SGLang 0.5.22＋DSpine，沿用 Qwen3-8B 別名。已確認 DSpine 草稿模型載入、health 200、四筆並行 SSE 翻譯及一筆短逐字稿報告通過。原 llama-server 已停止，Ubuntu 觀察工作機維持在線。RTX 整卡取樣 14725／16384 MiB。維持 4 並行上限，服務由臨時 user unit 執行。未改 Mac 正式派工或設定開機自啟。｜Mac 觀察總機無須改工作機連線。

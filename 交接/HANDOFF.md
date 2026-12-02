@@ -1339,3 +1339,13 @@ Ubuntu RTX 搭 Breeze 做純 SGLang 與 DSpine 短句 A/B。24 並行純 SGLang�
 | 24＋ASR | 1636.7 | 257.8 | 0.161／1.462 | 1.033／10.695 | 9229／13653 |
 
 DSpine 日誌接受長度取樣中位 2.12（20 個紀錄，非全請求平均）。
+
+
+### Mac 與 Ubuntu 全鏈路驗收的准入核對
+
+已核對 Mac 純調度程式 f957d5c，Ubuntu 隔離重跑派工、管理 HTTP、jobs、gateway 共 50 項通過。首輪全鏈路建議固定 24 工作槽、總容量 72、chat 准入 48、ASR 槽 1。先量無快取，再量配對裝置精確快取，只在量到具體瓶頸後調參。待 Mac 隔離窗口與發送器設定，觀察服務尚未切換。
+
+- 500 人每 40 秒錯峰，發送 60 秒共 750 筆。第 35 秒再送 20 筆 Breeze 號碼牌；翻譯走隔離 aiohttp gateway，ASR 走同步總機入口的非同步 jobs API。另比較原 chat 入口時保持同一發送器、相同樣本與槽位。
+- 先以無命中量真正 worker 容量。再用配對測試裝置送明確 temperature 0 和 exact 快取旗標，設定新的快取修訂，清楚分開 worker 和 cache 路徑、首字／整句 P95。不能用快取命中填補 worker 吞吐。
+- 記 gateway_full 與 admission_full、首字前的派工等待、首字逾時、活躍租約、Mac CPU／thread、SGLang running／queued、RTX 顯存、ASR 各票終態與排空。工作機有空槽才領件，ASR 優先但不能搶占現有租約；若 24 槽全滿造成 ASR 延遲，先對照 23 個 chat 與 1 個 ASR 槽位的效果，再決定是否實作保留槽。
+- 945 句／分是較早完整鏈路不同負載，2472 句／分是 Ubuntu 回送引擎直測。不能當正式鏈路加速倍率。純調度目前短逐字稿報告上限 4000 bytes；長錄音與長報告對即時性的影響另驗。
