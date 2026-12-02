@@ -1,4 +1,12 @@
 {
+ "翻譯工具": {
+  "en": "Translation tools",
+  "ko": "번역 도구"
+ },
+ "補一句": {
+  "en": "Add a voice note",
+  "ko": "음성 메모 추가"
+ },
  "已切回對講，按住即可發話。": {
   "en": "Switched to push-to-talk. Press and hold to speak.",
   "ko": "눌러서 말하기로 전환했습니다. 길게 눌러 말하세요."

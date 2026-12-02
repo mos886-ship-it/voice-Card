@@ -366,6 +366,9 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
                 OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
                     placeholder = { Text("搜尋好友、群組、ID".tr, color = Brand.TextFaint) }, shape = RoundedCornerShape(24.dp), colors = brandFieldColors())
             }
+            item(key = "add-friend") {
+                GhostButton("＋ " + "加好友".tr, { adding = true }, tint = Brand.Cyan)
+            }
             // 收到的邀請連結
             invite?.let { link ->
                 item(key = "invite") {
@@ -455,11 +458,7 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
                         modifier = Modifier.clickable { linkMenu = true }.padding(vertical = 4.dp))
                 }
             }
-            item { Spacer(Modifier.height(96.dp)) }   // 讓最後一列不被下面的按鈕擋住
-        }
-        // ---------- 下方固定：加好友 ----------
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brand.Bg.copy(alpha = 0.92f)).padding(horizontal = 20.dp, vertical = 14.dp)) {
-            GradientButton("＋ " + "加好友".tr, { adding = true }, Modifier.fillMaxWidth())
+            item { Spacer(Modifier.height(96.dp)) }   // 最後一列可捲到浮動選單上方
         }
     }
     if (adding) AddFriendDialog { adding = false }

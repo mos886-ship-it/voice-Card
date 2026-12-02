@@ -107,15 +107,12 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
         Spacer(Modifier.height(10.dp))
         GradientButton("記錄這一餐".tr, { com.example.wristai.FoodPhotos.pendingForVoice = null; start(food = true) },
             Modifier.fillMaxWidth().height(56.dp), recordDot = true)
-        // 在飲食頁保留拍照和拍照後補一句。
-        var photo by remember { mutableStateOf<Boolean?>(null) }
+        var photo by remember { mutableStateOf(false) }
         Spacer(Modifier.height(8.dp))
-        GhostButton("拍照記錄（最多 3 張）".tr, { photo = false }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(8.dp))
-        GhostButton("拍＋說：拍照再補一句".tr, { photo = true }, Modifier.fillMaxWidth())
-        photo?.let { voice ->
-            FoodPhotoCapture(withVoice = voice, onDismiss = { photo = null },
-                onStartVoice = { start(food = true) }, onFinished = { photo = null })
+        GhostButton("拍照記錄（最多 3 張）".tr, { photo = true }, Modifier.fillMaxWidth())
+        if (photo) {
+            FoodPhotoCapture(onDismiss = { photo = false },
+                onStartVoice = { start(food = true) }, onFinished = { photo = false })
         }
         error?.let {
             Spacer(Modifier.height(8.dp))

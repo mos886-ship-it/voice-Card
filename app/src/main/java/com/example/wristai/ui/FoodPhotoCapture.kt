@@ -53,12 +53,12 @@ import java.io.File
 
 /**
  * 拍照记录饮食：一餐最多 3 张（相机或相簿），可以「只拍照」或「拍照＋口述」。
- * [withVoice] = 一开始选「拍照＋口述」；[autoCamera] = 打开就先开相机。
+ * [autoCamera] = 打开就先开相机。
  * 只拍照：送出后建立饮食记录（[FoodPhotos.createPhotoOnly]）；拍照＋口述：照片交给接下来的手机录音。
  */
 @Composable
 fun FoodPhotoCapture(
-    withVoice: Boolean, autoCamera: Boolean = true, onDismiss: () -> Unit,
+    autoCamera: Boolean = true, onDismiss: () -> Unit,
     /** 「拍照＋口述」：照片已交给 [FoodPhotos.pendingForVoice]，由呼叫端开始饮食录音（麦克风权限的结果才收得到） */
     onStartVoice: () -> Unit,
     onFinished: () -> Unit,
@@ -66,7 +66,7 @@ fun FoodPhotoCapture(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val staged = remember { mutableStateListOf<File>() }
-    var voice by remember { mutableStateOf(withVoice) }
+    var voice by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var capture by remember { mutableStateOf<File?>(null) }
 
@@ -120,8 +120,6 @@ fun FoodPhotoCapture(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text("拍照記錄飲食".tr, style = MaterialTheme.typography.titleLarge, color = Brand.Text)
-            Segmented(listOf("只拍照".tr, "拍照＋口述".tr), if (voice) 1 else 0) { voice = it == 1 }
-
             // ---------- 已拍的照片（最多 3 张） ----------
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (f in staged.toList()) {
@@ -148,11 +146,13 @@ fun FoodPhotoCapture(
                 }, Modifier.weight(1f), tint = if (room) Brand.Text else Brand.TextFaint)
             }
 
-            Text(
-                if (voice) "按下一步後直接說，例如「大杯半糖」「飯吃一半」；照片和口述會合成一筆記錄。".tr
-                else "照片看不出份量和甜度，選「拍照＋口述」補一句話，熱量會準很多。包裝食品可以拍營養標示。".tr,
-                style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted,
-            )
+            if (staged.isNotEmpty()) {
+                Segmented(listOf("只拍照".tr, "補一句".tr), if (voice) 1 else 0) { voice = it == 1 }
+                if (voice) Text(
+                    "按下一步後直接說，例如「大杯半糖」「飯吃一半」；照片和口述會合成一筆記錄。".tr,
+                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted,
+                )
+            }
             Text("照片會縮小、去掉位置資訊後交給 Gemini 辨識；照片和拍攝地點留在這支手機的記錄裡。",
                 style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
 
