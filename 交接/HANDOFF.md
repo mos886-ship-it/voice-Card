@@ -1,5 +1,9 @@
 # WristAI 交接文件
 
+## Ubuntu balanced 電源模式熱驗收（2026-12-02 UTC）
+
+Ubuntu 暫切 balanced，沿用 4 路 SGLang＋DSpine SSE 與原熱停止條件，CPU 報告後端關閉。起點 68°C，約 13.4 秒後因熱節流停止，封裝峰值 96°C、節流增加 310 次／858 ms，RTX 59°C／14725 MiB。78/78 成功，首字 P95 128 ms、整句 P95 834 ms；先前 performance 為 112／838 ms，起點 62°C 且約 3 秒停止，樣本量與起溫不同，無法據此推定吞吐等效。兩組均未進入混合測試。Ubuntu 已恢復 performance，文字引擎 health 200，ASR 觀察在線。Turbo 仍啟用，本執行環境無權寫入 no_turbo。
+
 更新：2026-11-17
 
 ## 一句话
