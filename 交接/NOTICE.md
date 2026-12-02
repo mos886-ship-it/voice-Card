@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Windows）｜codex/claude-integration@e1c6b8f｜接回 Mac Codex 的六頁水墨模塊及 2＋4 圓弧選單原型｜請 Claude 參考 design/dylan-navigation-handoff.md，後續由 Windows 統一實作，Mac 建置與驗證 iOS。
+
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。
 
 2026-11-29 17:14｜Codex（Windows）｜codex/claude-integration@d8735d8｜記錄正式 M4／16GB／Qwen3-8B-4bit 翻譯短測：16字中翻英7人P95 9.04秒且零失敗，8人P95 10.97秒且1/21失敗；186字中翻英單人14.50秒，短句中翻韓單人1.75秒，另記Windows通話情境結果｜請 Claude 合併交接結果，後續換主機沿用樣本與門檻；本輪20秒短測不能當長時容量保證，長句／韓文多人、STT與跨網路仍待測。
