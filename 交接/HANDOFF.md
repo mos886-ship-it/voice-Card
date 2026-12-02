@@ -1301,3 +1301,7 @@ RTX 3080 Laptop 比較兩個隔離模型。公開 2.728 秒台語 WAV 使用來�
 ## 總機工作機清冊
 
 管理者 health 的 workers 由總機 worker_tokens 已登記名稱組成，合併本次運行期間的狀態。未曾回報時不提供虛構槽位。可在總機設定 worker_profiles，使用同一名稱為鍵，欄位 alias、location、asr、chat、report、capabilities（quick_asr、chat、report）；這些資料不改變實際派工資格。App 標示登記模型與回報功能，移除固定 Ubuntu／Windows 名單，並支援 32 槽與 ASR 專用槽。
+
+## Ubuntu 子機觀察模式（2026-12-02）
+
+Mac 在獨立 build/ubuntu-observer 狀態目錄執行 worker_observer.py，搭配同版本主從程式及獨立設定。觀察總機只允許區網子機 hello／next，並且沒有工作入口或背景派工；管理者 health 只限 Mac 回送介面。啟動前檢查純協調與所有派工旗標關閉。Mac 管理 App 使用「選擇隔離總機設定」選該目錄的 config.json。Ubuntu 沿用既有隔離身分，正式 Mac 單機服務未變更。憑證及連線資料不得進 Git。
