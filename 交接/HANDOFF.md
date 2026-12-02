@@ -1269,3 +1269,8 @@ Ubuntu RTX 的 Qwen3-ASR-1.7B 使用現行短句前處理與自動語言偵測�
 ### Qwen3-ASR 香港粵語初測（2026-12-02）
 
 Ubuntu Qwen3-ASR-1.7B 在 RTX 測香港粵語 FLEURS 12 段，33/455 字元錯誤（CER 7.25%），4/12 逐字吻合，推論中位 702 ms。測後恢復 Mac 觀察連線。 依序取測試集索引 0、61、122 至 671，共 158.28 秒朗讀。沿用 Ubuntu 工作機短句前處理與自動語言偵測。計分以相同繁體正規化處理參考與輸出，忽略標點及空白。結果只描述此 12 段，未驗生活對話或 App 派工。 [Google FLEURS](https://huggingface.co/datasets/google/fleurs) · [音檔與逐字稿鏡像](https://huggingface.co/datasets/FluidInference/fleurs-full/tree/main/yue_hant_hk)
+
+
+### Qwen3-ASR 台語與華語混語初測（2026-12-02）
+
+Ubuntu Qwen3-ASR-1.7B 台語／華語混語初測。公開資料集的 8 段混語問句逐段跑，與華語書面參考差 52/119 字元（43.7%），每段中位 270 ms；每兩段以 250 ms 靜音接成一段，差 51/119（42.9%），中位 567 ms。逐段及接段均無完全吻合，語言轉換有部分被保留。 原始 8 段共 35.032 秒，拼接共 36.032 秒。參考是資料集的華語書面文字，包含台語忠實轉寫與華語參考的差異，因此數字不能視為口語逐字 CER。拼接是模擬連續輪次，未驗自然雙人對話或 App 路徑。 [資料集來源](https://huggingface.co/datasets/TonyFANgr/localaiiaasr)
