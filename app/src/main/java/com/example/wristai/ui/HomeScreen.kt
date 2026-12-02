@@ -279,7 +279,7 @@ fun HomeScreen(onOpen: (String) -> Unit, onOpenSettings: () -> Unit, onImport: (
         }
 
         // ---------- 總覽排布：手机录音卡（快錄用底部中间的录音键） ----------
-        if (overview) item { PhoneRecordCard(onOpenMeeting = onOpen) }
+        if (overview || embedded) item { PhoneRecordCard(onOpenMeeting = onOpen) }
 
         // ---------- 列表 ----------
         if (meetings.isNotEmpty()) {

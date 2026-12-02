@@ -148,7 +148,7 @@ fun OverviewDashboardScreen(
                 LangChooser()
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    QuickTile("開始錄音".tr, "會議、課堂、訪談、靈感".tr, filled = true, modifier = Modifier.weight(1f)) { start(false) }
+                    QuickTile("錄音報告".tr, "會議、課堂、訪談、靈感".tr, filled = true, modifier = Modifier.weight(1f), onClick = onOpenRecords)
                     QuickTile("記錄飲食".tr, "說出吃了什麼".tr, filled = false, modifier = Modifier.weight(1f)) { start(true) }
                 }
             }
@@ -192,7 +192,7 @@ fun OverviewDashboardScreen(
                 GlassCard {
                     Text("開始第一段錄音".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
                     Spacer(Modifier.height(4.dp))
-                    Text("按上面的「開始錄音」，或在手錶按下錄音。錄完會自動整理出重點、待辦與逐字稿。".tr,
+                    Text("在「錄音」頁或手錶開始錄音，錄完會自動整理出重點、待辦與逐字稿。".tr,
                         style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
                 }
             }
