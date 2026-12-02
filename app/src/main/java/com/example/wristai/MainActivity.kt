@@ -35,9 +35,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.wristai.ui.DetailScreen
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
 import com.example.wristai.ui.DashboardScreen
-import com.example.wristai.ui.BottomNav
+import com.example.wristai.ui.RadialNavigation
 import com.example.wristai.ui.Tab
 import com.example.wristai.ui.OnboardingScreen
 import com.example.wristai.ui.SettingsScreen
@@ -222,6 +224,11 @@ private fun App() {
     var route by rememberSaveable { mutableStateOf(if (Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
     // 从详情返回时回到原本的分页
     var lastTab by rememberSaveable { mutableStateOf(Tab.HOME.route) }
+    var navigationLeft by remember { mutableStateOf(Settings.navigationLeft(context)) }
+    fun setNavigationLeft(left: Boolean) {
+        navigationLeft = left
+        Settings.setNavigationLeft(context, left)
+    }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(Unit) {
         if (!Settings.onboarded(context)) return@LaunchedEffect  // 引导页会自己要权限
@@ -269,6 +276,7 @@ private fun App() {
     if (route == "translate") route = Tab.TRANSLATE.route
     if (route == "talk") route = Tab.TALK.route
     val tab = Tab.entries.firstOrNull { it.route == route }
+    var navigationOpen by remember(route) { mutableStateOf(false) }
     // 返回键：详情 → 原分页；其他分页 → 主页
     if (route.startsWith("detail:")) BackHandler { route = lastTab }
     else if (tab != null && tab != Tab.HOME) BackHandler { go(Tab.HOME.route) }
@@ -283,28 +291,34 @@ private fun App() {
         go(t.route)
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         AnimatedContent(route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route",
-            modifier = Modifier.weight(1f)) { r ->
+            modifier = Modifier.fillMaxSize()
+                .padding(bottom = if (tab != null) 76.dp else 0.dp)
+                .then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) { r ->
             when {
                 r == "onboarding" -> OnboardingScreen { cloud ->
                     Settings.setOnboarded(context)
                     go(if (cloud) Tab.SETTINGS.route else Tab.HOME.route)
                 }
-                r == Tab.SETTINGS.route -> SettingsScreen(onOpenPillar = ::openPillarSettings)
+                r == Tab.SETTINGS.route -> SettingsScreen(
+                    navigationLeft = navigationLeft,
+                    onNavigationSide = ::setNavigationLeft,
+                    onOpenPillar = ::openPillarSettings,
+                )
                 r == Tab.TRANSLATE.route -> com.example.wristai.ui.TranslateHub(
                     onOpen = { route = "detail:${it}" },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
                 r == Tab.HOME.route && overview -> com.example.wristai.ui.OverviewDashboardScreen(
                     onOpen = { route = "detail:${it}" },
-                    onOpenRecords = { go(Tab.RECORDS.route) },
+                    onOpenRecords = { com.example.wristai.ui.Hubs.records = 0; go(Tab.RECORDS.route) },
                     onOpenFood = { go(Tab.FOOD.route) },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
                 r == Tab.HOME.route -> DashboardScreen(
                     onOpen = { route = "detail:${it}" },
-                    onOpenRecords = { go(Tab.RECORDS.route) },
+                    onOpenRecords = { com.example.wristai.ui.Hubs.records = 0; go(Tab.RECORDS.route) },
                     onOpenFood = { go(Tab.FOOD.route) },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
@@ -326,7 +340,11 @@ private fun App() {
                 )
             }
         }
-        if (tab != null) BottomNav(tab) { go(it.route) }
+        if (tab != null) {
+            RadialNavigation(tab, navigationLeft, navigationOpen, { navigationOpen = it }, ::setNavigationLeft) {
+                go(it.route)
+            }
+        }
     }
 }
 

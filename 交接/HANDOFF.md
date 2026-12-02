@@ -1045,3 +1045,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - iOS 要照做（同一個 /v1/asr；限制說明、可用狀態一樣）。
 - **iOS 已做（2026-11-30，Claude iOS）**：`HostTaigi.swift`（ObservableObject：status／refresh(force:)／recognize([Int16])／Segmenter（AVAudioConverter 轉 16 kHz Int16））；`LiveCaptions.hostSegmenter`（feed 時交給切句器）、`startHost`、`hostSentence`；`LangSheet(hostLangs: true)` 只有即時翻譯頁用；`RemoteTalk.mySource` 台語時回 zh-TW。debug：Documents/debug_caption.json 可用 {"file":"x.wav","source":"nan-TW","targetId":"en"}；模擬器（Mac mini 沒麥克風）台語模式麥克風打不開也照跑，好讓音檔餵進去。
 
+## Android 2＋4 圓弧選單（2026-12-03）
+
+- 使用者同意由 Windows Codex 接手 Android，iOS 等使用者通知。Android 手機六個主頁沿用既有路由。右下預設的主圓鈕收合顯示目前頁圖示，展開有 55% 遮罩及關閉圖示，錄音與對話在內圈。
+- 支援點選、按住主鈕滑入後放開選取、收合時往內橫滑換邊。「設定 → 介面 → 圓形選單位置」可切換並記住位置。返回鍵先收合，開啟選單時下方頁面不接收點擊。原有通話與未讀提示延伸到收合主鈕。
+- 首頁錄音入口改為開啟錄音報告，錄音頁保留手機錄音控制。首頁保留進行中的計時卡。飲食頁保留口述、拍照和拍照後補一句。
+- Windows 驗證：`:app:assembleDebug`、`:app:testDebugUnitTest`（138 項）通過。Android 模擬器核對六頁路由、錄音頁開始按鈕、返回先收合、橫滑與設定換邊、按住滑選、重開保留位置。實體手機的拇指觸及範圍與觸覺待驗。
+

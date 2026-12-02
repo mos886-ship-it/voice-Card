@@ -1,4 +1,36 @@
 {
+ "在「錄音」頁或手錶開始錄音，錄完會自動整理出重點、待辦與逐字稿。": {
+  "en": "Start a recording on the Recordings page or on your watch. Dylan will organize the key points, action items, and transcript.",
+  "ko": "녹음 페이지나 워치에서 녹음을 시작하세요. 녹음 후 핵심 내용, 할 일, 녹취록이 자동으로 정리됩니다."
+ },
+ "圓形選單位置": {
+  "en": "Circular menu position",
+  "ko": "원형 메뉴 위치"
+ },
+ "左下": {
+  "en": "Bottom left",
+  "ko": "왼쪽 아래"
+ },
+ "右下": {
+  "en": "Bottom right",
+  "ko": "오른쪽 아래"
+ },
+ "開啟選單": {
+  "en": "Open menu",
+  "ko": "메뉴 열기"
+ },
+ "關閉選單": {
+  "en": "Close menu",
+  "ko": "메뉴 닫기"
+ },
+ "首頁顯示最近的記錄與快捷入口，手機錄音可在「錄音」頁開始。": {
+  "en": "Home shows recent records and shortcuts. Start a phone recording on the Recordings page.",
+  "ko": "홈에 최근 기록과 바로가기가 표시됩니다. 휴대전화 녹음은 녹음 페이지에서 시작할 수 있습니다."
+ },
+ "主頁有問候、快捷方塊、今日統計與最新報告。": {
+  "en": "Home shows a greeting, shortcuts, today's stats, and the latest report.",
+  "ko": "홈에 인사말, 바로가기, 오늘의 통계와 최신 보고서가 표시됩니다."
+ },
  "音檔太短或無法解碼（{0} 秒）": {
   "en": "Audio is too short or can't be decoded ({0} s)",
   "ko": "오디오가 너무 짧거나 디코딩할 수 없습니다({0}초)"

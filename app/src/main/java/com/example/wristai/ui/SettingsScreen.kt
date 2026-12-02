@@ -69,7 +69,12 @@ import com.example.wristai.ui.theme.ThemeMode
 
 @Composable
 /** [onBack] = null 时是底部分页（没有返回键）。 */
-fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {}) {
+fun SettingsScreen(
+    navigationLeft: Boolean,
+    onNavigationSide: (Boolean) -> Unit,
+    onBack: (() -> Unit)? = null,
+    onOpenPillar: (Tab) -> Unit = {},
+) {
     val context = LocalContext.current
     var gemini by remember { mutableStateOf(Settings.geminiKey(context)) }
     var claude by remember { mutableStateOf(Settings.apiKey(context)) }
@@ -139,6 +144,13 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(AppTheme.layout.note, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+
+                InterfaceDivider()
+                Text("圓形選單位置".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Spacer(Modifier.height(8.dp))
+                Segmented(listOf("左下".tr, "右下".tr), if (navigationLeft) 0 else 1) { i ->
+                    onNavigationSide(i == 0)
+                }
 
                 // 資訊量：商用（简洁）/ 科技（细节），哪个排布都适用
                 InterfaceDivider()

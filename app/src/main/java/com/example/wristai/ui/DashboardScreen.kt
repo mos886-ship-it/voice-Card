@@ -188,12 +188,12 @@ fun DashboardScreen(
             }
         }
 
-        // ---------- 录音：一张卡放开始录音、语言、其他记录方式；录音中 → 计时卡 ----------
+        // 錄音報告入口與其他記錄方式。錄音中顯示計時卡。
         item {
             if (active != null) PhoneRecordCard(onOpenMeeting = onOpen, foodMode = FoodLog.isFood(active!!.meetingId))
             else CaptureCard(
                 error = error,
-                record = { starter(false) },
+                record = onOpenRecords,
                 food = { starter(true) },
                 call = {
                     if (CallRecordingWatcher.isEnabled(context)) {
@@ -236,7 +236,7 @@ fun DashboardScreen(
                 GlassCard {
                     Text("今天還沒有記錄".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                     Spacer(Modifier.height(4.dp))
-                    Text("按「開始錄音」或手錶的錄音鍵，錄完會自動整理出重點、待辦與逐字稿。".tr,
+                    Text("在「錄音」頁或手錶開始錄音，錄完會自動整理出重點、待辦與逐字稿。".tr,
                         style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
                 }
             } else {
@@ -275,21 +275,21 @@ private fun clockText(sec: Double): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** 「开始录音」卡：主要动作一个（红色录音键）、辨识语言、其他记录方式（饮食／通话／汇入）。 */
+/** 錄音報告入口和飲食、通話、匯入等快捷操作。 */
 @Composable
 private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, call: () -> Unit, importFile: () -> Unit) {
     GlassCard {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = record)
-                .semantics { contentDescription = "開始錄音".tr },
+                .semantics { contentDescription = "錄音報告".tr },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Recording), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Cyan.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                MicGlyph(Brand.Cyan)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("開始錄音".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+                Text("錄音報告".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
                 Text("會議、課堂、訪談、靈感".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
         }
