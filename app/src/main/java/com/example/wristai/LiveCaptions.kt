@@ -29,8 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.io.OutputStream
-import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
 
 /**
  * 即时翻译（字幕）：手机内建语音辨识 → ML Kit 装置端翻译。语言不限：手机辨识得了、ML Kit 翻得了的都可以（[TranslateLangs]）。
@@ -85,7 +84,10 @@ object LiveCaptions {
     private var nextId = 1L
     private var recognizer: SpeechRecognizer? = null
     private var translator: Translator? = null
-    @Volatile private var sink: OutputStream? = null
+    private data class PcmPipe(val output: OutputStream, val cursor: PcmReadCursor)
+    @Volatile private var pcmPipe: PcmPipe? = null
+    @Volatile private var pcmBuffer: PcmReplayBuffer? = null
+    private var resumePcmAt = 0L
     private var readEnd: ParcelFileDescriptor? = null
     private val rounds = RecognitionRounds()
     private var restartJob: kotlinx.coroutines.Job? = null
@@ -93,10 +95,7 @@ object LiveCaptions {
     private var micLease: MicrophoneControl.Lease? = null
     @Volatile private var recordedVoiceAt = 0L
     @Volatile private var input = Input.PHONE_RECORDING
-    /** 录音回圈 → 写进 pipe 的执行绪（辨识器读慢了也不会卡住录音；满了就丢）。 */
-    private data class AudioChunk(val output: OutputStream, val bytes: ByteArray)
-    private val queue = ArrayBlockingQueue<AudioChunk>(64)
-    private var writer: Thread? = null
+    @Volatile private var writer: Thread? = null
     private var appContext: Context? = null
     /** 离线辨识没有这个语言 → 改用线上辨识（会传到 Google），画面上会写。 */
     private var online = false
@@ -134,7 +133,7 @@ object LiveCaptions {
             if (hostMic == null && n > 1) { val s = ShortArray(n / 2); for (k in s.indices) s[k] = ((buf[2 * k].toInt() and 0xff) or (buf[2 * k + 1].toInt() shl 8)).toShort(); seg.push(s, s.size) }
             return
         }
-        val output = sink ?: return
+        val buffer = pcmBuffer ?: return
         if (n <= 0) return
         var sum = 0.0
         var samples = 0
@@ -144,7 +143,8 @@ object LiveCaptions {
             samples++
         }
         if (samples > 0 && AudioLevel.dB(sum / samples) > -45f) recordedVoiceAt = SystemClock.elapsedRealtime()
-        queue.offer(AudioChunk(output, buf.copyOf(n)))
+        buffer.append(buf, n)
+        LockSupport.unpark(writer)
     }
 
     /**
@@ -217,7 +217,13 @@ object LiveCaptions {
                     else "翻譯模型下載失敗，只顯示原文（{0}）".trf(e.message)) }
             }
         }
-        if (fromRecording) startWriter()
+        if (fromRecording) {
+            val buffer = PcmReplayBuffer(12 * AudioSpec.BYTES_PER_SECOND)
+            resumePcmAt = 0L
+            recordedVoiceAt = 0L
+            pcmBuffer = buffer
+            startWriter(buffer)
+        }
         startRecognizer(c)
     }
 
@@ -283,6 +289,7 @@ object LiveCaptions {
         update { it.copy(running = false, status = null) }
         closeRound()
         MicrophoneControl.app.release(micLease); micLease = null
+        pcmBuffer = null
         writer?.interrupt(); writer = null
         appContext?.let { QuietMode.off(it) }
         // 还在说的那句留下来当成一句
@@ -339,17 +346,30 @@ object LiveCaptions {
 
     private fun update(f: (State) -> State) { _state.value = f(_state.value) }
 
-    private fun startWriter() {
+    private fun startWriter(buffer: PcmReplayBuffer) {
         writer?.interrupt()
-        writer = Thread {
-            try {
-                while (!Thread.currentThread().isInterrupted) {
-                    val b = queue.poll(500, TimeUnit.MILLISECONDS) ?: continue
-                    if (b.output !== sink) continue
-                    try { b.output.write(b.bytes) } catch (_: IOException) { /* 辨识器换段时 pipe 关了：这段丢掉 */ }
+        val thread = Thread {
+            var failedPipe: PcmPipe? = null
+            while (!Thread.currentThread().isInterrupted && pcmBuffer === buffer) {
+                val current = pcmPipe
+                val chunk = current?.takeUnless { it === failedPipe }?.let { buffer.readFrom(it.cursor.writtenThrough) }
+                if (current == null || chunk == null || pcmPipe !== current) {
+                    LockSupport.parkNanos(20_000_000L)
+                    continue
                 }
-            } catch (_: InterruptedException) { }
-        }.apply { isDaemon = true; name = "live-captions"; start() }
+                if (chunk.startByte > current.cursor.writtenThrough) {
+                    Log.w(TAG, "PCM recovery window overrun")
+                }
+                try {
+                    current.output.write(chunk.bytes)
+                    current.cursor.markWritten(chunk)
+                } catch (_: IOException) {
+                    failedPipe = current
+                }
+            }
+        }.apply { isDaemon = true; name = "live-captions" }
+        writer = thread
+        thread.start()
     }
 
     // ---------- 台語（經大D的主機） ----------
@@ -400,9 +420,9 @@ object LiveCaptions {
     private fun closeRound() {
         watchdogJob?.cancel(); watchdogJob = null
         pauseJob?.cancel()
-        val output = sink
-        sink = null
-        queue.clear()
+        val output = pcmPipe?.output
+        pcmPipe = null
+        LockSupport.unpark(writer)
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
@@ -414,7 +434,7 @@ object LiveCaptions {
         val s = _state.value
         if (!s.running) return
         val round = rounds.open(SystemClock.elapsedRealtime())
-        recordedVoiceAt = 0L
+        val startedAt = SystemClock.elapsedRealtime()
         cut = ""; pauseJob?.cancel()
         if (!startLineOf.containsKey(s.sessionId)) startLineOf[s.sessionId] = nextId
         val source = s.source
@@ -423,7 +443,8 @@ object LiveCaptions {
             if (Build.VERSION.SDK_INT < 33) return
             val pipe = ParcelFileDescriptor.createPipe()
             readEnd = pipe[0]; pipeRead = pipe[0]
-            sink = ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])
+            pcmPipe = PcmPipe(ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]), PcmReadCursor(resumePcmAt))
+            LockSupport.unpark(writer)
         }
         val list = engines(c)
         if (list.isEmpty()) {
@@ -434,6 +455,7 @@ object LiveCaptions {
         if (engine >= list.size) engine = 0
         val eng = list[engine]
         val listener = object : RecognitionListener {
+            private var publishedText = false
             fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
 
             override fun onPartialResults(b: Bundle?) {
@@ -445,6 +467,7 @@ object LiveCaptions {
                 var rest = Chunker.remainder(t, cut)
                 Chunker.split(rest)?.let { (piece, after) ->
                     commitPiece(piece)
+                    publishedText = true
                     cut = Chunker.newCut(t, cut, piece, after)
                     rest = after
                 }
@@ -457,6 +480,7 @@ object LiveCaptions {
                     val last = _state.value.lines.lastOrNull()
                     if (rounds.owns(round) && last != null && last.partial && lastPartial == t) {
                         commitPiece(last.original)
+                        publishedText = true
                         cut = t.trimEnd()
                     }
                 }
@@ -471,6 +495,11 @@ object LiveCaptions {
 
             override fun onSegmentResults(b: Bundle) = acceptResult(b)
             override fun onResults(b: Bundle?) {
+                if (!rounds.owns(round)) return
+                if (text(b).isEmpty() && (rounds.hasVoice(round) || recordedVoiceAt >= startedAt)) {
+                    onError(SpeechRecognizer.ERROR_NO_MATCH)
+                    return
+                }
                 acceptResult(b)
                 restart()
             }
@@ -479,6 +508,7 @@ object LiveCaptions {
                 if (!rounds.owns(round)) return
                 val t = text(b)
                 if (t.isNotEmpty()) {
+                    publishedText = true
                     rounds.progress(round)
                     errorsInRow = 0
                 }
@@ -504,31 +534,36 @@ object LiveCaptions {
                     }
                     // 麦克风模式：没听到、没说话是常态 → 接着听
                     SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
-                        if (!rounds.hasVoice(round) && recordedVoiceAt == 0L) { restart(); return }
+                        if (!rounds.hasVoice(round) && recordedVoiceAt < startedAt) { restart(); return }
                     }
                 }
                 // 这个辨识服务一直出错、一句都没听到（例如三星的服务不接受直接送录音）→ 换下一个
                 errorsInRow++
                 if (errorsInRow >= 3) { nextEngine(list, error); return }
-                restart()   // 没听到、逾时、忙碌 → 接着听
+                restart(recovery = true)   // 没听到、逾时、忙碌 → 接着听
             }
 
             fun nextEngine(list: List<String>, error: Int) {
                 errorsInRow = 0
                 if (engine + 1 < list.size) {
                     engine++
-                    restart()
+                    restart(recovery = true)
                 } else {
-                    update { it.copy(error = if (_state.value.fromRecording)
-                        "手機的語音辨識沒辦法邊錄邊辨識（錯誤 {0}）。錄音照常，錄完的報告不受影響。".trf(error)
-                        else "手機的語音辨識不能用（錯誤 {0}）".trf(error)) }
+                    Log.w(TAG, "no recognition engine remains after error $error")
+                    update { it.copy(error = if (s.fromRecording && input == Input.PHONE_RECORDING)
+                        "字幕暫停，錄音仍在繼續。".tr
+                        else "字幕暫停，請重新開始。".tr) }
                     stop()
                 }
             }
 
-            fun restart() {
+            fun restart(recovery: Boolean = false) {
                 if (!rounds.finish(round)) return
-                _state.value.lines.lastOrNull()?.takeIf { it.partial }?.let { commitPiece(it.original) }
+                val cursor = pcmPipe?.cursor
+                if (cursor != null) resumePcmAt = cursor.resumeFrom(recovery, publishedText)
+                if (cursor == null || !recovery || publishedText) {
+                    _state.value.lines.lastOrNull()?.takeIf { it.partial }?.let { commitPiece(it.original) }
+                }
                 closeRound()
                 restartJob = scope.launch {
                     kotlinx.coroutines.delay(150)
@@ -586,7 +621,7 @@ object LiveCaptions {
             return
         }
         watchdogJob = scope.launch {
-            var lastObservedVoice = 0L
+            var lastObservedVoice = maxOf(0L, startedAt - 150)
             while (rounds.owns(round)) {
                 kotlinx.coroutines.delay(1_000)
                 val voice = recordedVoiceAt
