@@ -1264,3 +1264,8 @@ Ubuntu 已載入 Qwen3-8B Q4_K_M 至 RTX，4 槽、總 context 16384，Breeze 1 
 ### Ubuntu Qwen3-ASR 客語初測（2026-12-02）
 
 Ubuntu RTX 的 Qwen3-ASR-1.7B 使用現行短句前處理與自動語言偵測。教育部辭典「承蒙你」海陸、大埔、饒平分別回「新夢妮」「新蒙你」「心滿意」。「飽飽」四縣、海陸、大埔分別回「抱抱」「寶寶」「包包」。去標點合計 13/15 字元錯誤，六段均未完全正確。147–195 ms 為工作機直接呼叫時間。測後恢復 Mac 觀察，無正式路由變更。 [承蒙你](https://hakkadict.moe.edu.tw/search_result/?id=14752) · [飽飽](https://hakkadict.moe.edu.tw/search_result/?id=5784)
+
+
+### Qwen3-ASR 香港粵語初測（2026-12-02）
+
+Ubuntu Qwen3-ASR-1.7B 在 RTX 測香港粵語 FLEURS 12 段，33/455 字元錯誤（CER 7.25%），4/12 逐字吻合，推論中位 702 ms。測後恢復 Mac 觀察連線。 依序取測試集索引 0、61、122 至 671，共 158.28 秒朗讀。沿用 Ubuntu 工作機短句前處理與自動語言偵測。計分以相同繁體正規化處理參考與輸出，忽略標點及空白。結果只描述此 12 段，未驗生活對話或 App 派工。 [Google FLEURS](https://huggingface.co/datasets/google/fleurs) · [音檔與逐字稿鏡像](https://huggingface.co/datasets/FluidInference/fleurs-full/tree/main/yue_hant_hk)
