@@ -13,6 +13,7 @@ model="$lab/target-awq"
 ready_url="http://127.0.0.1:$port/health"
 slots="${DYLAN_LLM_SLOTS:-4}"
 ready_seconds="${DYLAN_LLM_READY_SECONDS:-450}"
+sleep_on_idle="${DYLAN_SGLANG_SLEEP_ON_IDLE:-1}"
 
 healthy() {
     curl --max-time 5 -fs "$ready_url" >/dev/null
@@ -65,6 +66,7 @@ start() {
             options+=(--attention-backend triton --page-size 1 --context-length 4096
                       --max-total-tokens 4096 --max-running-requests "$slots"
                       --disable-cuda-graph --mem-fraction-static 0.93)
+            if [[ "$sleep_on_idle" == 1 ]]; then options+=(--sleep-on-idle); fi
             if [[ "$mode" == sglang-dspine ]]; then
                 options+=(--speculative-algorithm DSPINE --speculative-draft-model-path "$lab/draft"
                           --speculative-num-draft-tokens 16 --speculative-draft-attention-backend triton)
@@ -111,7 +113,7 @@ stop() {
 case "${1:-status}" in
     start|switch)
         [[ $# == 2 && "$slots" =~ ^([1-9]|[12][0-9]|3[0-2])$ &&
-           "$ready_seconds" =~ ^[1-9][0-9]{0,3}$ ]] || exit 2
+           "$ready_seconds" =~ ^[1-9][0-9]{0,3}$ && "$sleep_on_idle" =~ ^[01]$ ]] || exit 2
         validate "$2"
         if [[ "$1" == switch ]] && systemctl --user is-active --quiet "$legacy"; then
             systemctl --user stop "$legacy"

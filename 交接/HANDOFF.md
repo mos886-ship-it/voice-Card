@@ -1349,3 +1349,8 @@ DSpine 日誌接受長度取樣中位 2.12（20 個紀錄，非全請求平均�
 - 先以無命中量真正 worker 容量。再用配對測試裝置送明確 temperature 0 和 exact 快取旗標，設定新的快取修訂，清楚分開 worker 和 cache 路徑、首字／整句 P95。不能用快取命中填補 worker 吞吐。
 - 記 gateway_full 與 admission_full、首字前的派工等待、首字逾時、活躍租約、Mac CPU／thread、SGLang running／queued、RTX 顯存、ASR 各票終態與排空。工作機有空槽才領件，ASR 優先但不能搶占現有租約；若 24 槽全滿造成 ASR 延遲，先對照 23 個 chat 與 1 個 ASR 槽位的效果，再決定是否實作保留槽。
 - 945 句／分是較早完整鏈路不同負載，2472 句／分是 Ubuntu 回送引擎直測。不能當正式鏈路加速倍率。純調度目前短逐字稿報告上限 4000 bytes；長錄音與長報告對即時性的影響另驗。
+
+
+### Ubuntu SGLang 空載休眠驗證（2026-12-03）
+
+Ubuntu 的 SGLang 啟用 --sleep-on-idle。20 秒空載對照中排程器從 101.12% 單核降至 2.15%，CPU 封裝由 94–95°C 降至 58–61°C，熱節流增加從 2704 次／4130 ms 變為 0。閒置 6 秒後四筆 SSE 首字中位 59.1→54.0 ms，四句輸出一致，另四筆並行翻譯通過。現行 DSpine 4 槽與 Qwen3-ASR 觀察均在線，電源模式和 Turbo 未改。 兩組都是 SGLang 0.5.22、DSpine 4 槽及 Qwen3-ASR 同時駐留。啟用組先等 40 秒散熱，再採 20 秒。整卡取樣 14715 MiB、RTX 55°C。SGLang 模式預設開啟，必要時可用 `DYLAN_SGLANG_SLEEP_ON_IDLE=0` 停止再啟動。這是空載短測，未重跑 30 分鐘混合。
