@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 06:18｜Codex（Windows）｜codex/fold5-radial@e1146b9｜Android 外部原音 12 秒緩衝補餵實驗，Debug 建置和 146 項單元測試通過｜Fold5 尚未安裝，待驗實際中途重開的字幕及對方播放，iOS 等通知。
+
 2026-12-03 05:58｜Codex（Windows）｜codex/fold5-radial@b783c47｜字幕短暫重試改為在背景恢復，終止時顯示簡短提示，建置與單元測試通過｜Fold5 尚未安裝，待驗密集發話，iOS 等通知。
 
 2026-12-03 05:54｜Codex（Windows）｜codex/fold5-radial@7683c68｜Android 麥克風中控與辨識自動恢復，Debug 建置及 143 項單元測試通過｜請以此分支接實機的密集發話與跨功能切換驗證，尚未安裝 Fold5，iOS 等通知。
