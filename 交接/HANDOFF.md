@@ -1321,3 +1321,21 @@ Ubuntu 自用 checkout 的 `local-ai/ubuntu_text_engine.sh` 管理文字引擎�
 Ubuntu 的 vLLM 0.24.0、SGLang 0.5.22 和 DSpine 已就緒。新增 `local-ai/ubuntu_text_engine.sh` 管理啟動、停止、狀態、日誌及回切。三種模式各在同一 RTX 用既有工作機介面送四筆並行 SSE 翻譯，全數通過。測後原 llama-server 恢復 health 200，Mac 派工未切換，16／24／32 並行容量待測。 首輪以 vLLM 啟動失敗確認自動回切，再為兩個環境指定本機 CUDA 工具鏈和 Ninja 路徑。
 
 2026-12-02 20:36 台灣時間切換結果。依使用者指示，Ubuntu 主要文字引擎由 llama-server 切至 SGLang 0.5.22＋DSpine，沿用 Qwen3-8B 別名。已確認 DSpine 草稿模型載入、health 200、四筆並行 SSE 翻譯及一筆短逐字稿報告通過。原 llama-server 已停止，Ubuntu 觀察工作機維持在線。RTX 整卡取樣 14725／16384 MiB。維持 4 並行上限，服務由臨時 user unit 執行。未改 Mac 正式派工或設定開機自啟。 可用 `bash local-ai/ubuntu_text_engine.sh restore` 回切。
+
+
+### Ubuntu DSpine 與 Breeze 並行 A/B
+
+Ubuntu RTX 搭 Breeze 做純 SGLang 與 DSpine 短句 A/B。24 並行純 SGLang／DSpine 為 2472／470 句每分鐘，加 20 筆 Breeze 後 1637／258 句每分鐘。兩模式 SSE 都完整，混合整卡峰值 9229／13653 MiB。已恢復原 SGLang＋DSpine 4 槽與 Qwen3-ASR 的 Mac 觀察連線。
+
+同一 Qwen3-8B AWQ 權重，BF16 未量化輸出層、SGLang 0.5.22、Triton、4096 KV 總 token、停用 CUDA graph。每級固定閉環並行發送 12 秒並收尾，翻英／韓／日。每組均暖機；混合在第 2 秒開始讓 Breeze 單槽處理 20 筆同一短 WAV。兩套文字引擎在日誌中都達 24 筆同時執行。這是 Ubuntu 回送直測，沒有 Mac 網路、准入和 App 端成本。
+
+| 並行 | 純 SGLang 句／分 | DSpine 句／分 | 純 SGLang 首字／整句 P95（秒） | DSpine 首字／整句 P95（秒） | 顯存峰值（MiB）關／開 |
+|---|---:|---:|---:|---:|---:|
+| 1 | 147.7 | 172.8 | 0.046／0.599 | 0.084／0.670 | 8957／12449 |
+| 8 | 973.2 | 421.4 | 0.074／0.728 | 0.230／2.240 | 8977／12457 |
+| 12 | 1380.8 | 428.3 | 0.080／0.772 | 0.322／3.326 | 8977／12681 |
+| 16 | 1745.7 | 398.0 | 0.081／0.799 | 2.131／4.126 | 8977／12981 |
+| 24 | 2471.8 | 469.9 | 0.112／0.843 | 0.562／5.905 | 9005／13429 |
+| 24＋ASR | 1636.7 | 257.8 | 0.161／1.462 | 1.033／10.695 | 9229／13653 |
+
+DSpine 日誌接受長度取樣中位 2.12（20 個紀錄，非全請求平均）。

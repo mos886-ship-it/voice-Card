@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## Ubuntu DSpine 並行 A/B（2026-12-02 20:54 台灣時間）
+
+- Ubuntu RTX 搭 Breeze 做純 SGLang 與 DSpine 短句 A/B。24 並行純 SGLang／DSpine 為 2472／470 句每分鐘，加 20 筆 Breeze 後 1637／258 句每分鐘。兩模式 SSE 都完整，混合整卡峰值 9229／13653 MiB。已恢復原 SGLang＋DSpine 4 槽與 Qwen3-ASR 的 Mac 觀察連線。
+
 ## Ubuntu 文字引擎切換（2026-12-02 20:36 台灣時間）
 
 - 依使用者指示，Ubuntu 主要文字引擎由 llama-server 切至 SGLang 0.5.22＋DSpine，沿用 Qwen3-8B 別名。已確認 DSpine 草稿模型載入、health 200、四筆並行 SSE 翻譯及一筆短逐字稿報告通過。原 llama-server 已停止，Ubuntu 觀察工作機維持在線。RTX 整卡取樣 14725／16384 MiB。維持 4 並行上限，服務由臨時 user unit 執行。未改 Mac 正式派工或設定開機自啟。
