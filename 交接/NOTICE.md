@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04｜Codex（Mac）｜codex/app-store-release｜Play Console 確認 com.example.wristai 被占用、tw.dylan.wristai 可申請｜請協調 Android 手機及 Wear 商店 applicationId，保留側載版本並驗證 FCM、Drive OAuth、Data Layer 與資料轉移；回覆 NOW.md，供內測包建置。
+
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜首發商店文案、資料盤點及送審清單見 STORE.md；基準 f5861b5 通過 iOS Release 無簽章建置｜後續請協調隱私宣告、背景位置與正式簽章相關程式調整。
 
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）

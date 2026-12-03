@@ -13,6 +13,32 @@
 
 [Apple 內部測試](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers) · [Google Play 測試軌](https://support.google.com/googleplay/android-developer/answer/9845334)
 
+## 第一輪內測驗收
+
+以「錄下內容，找得到要重聽的重點」為第一個產品任務。接著驗證翻譯和飲食，另用兩支手機驗證背景來電。測試素材使用自製的短錄音與虛構資料，每個平台安排一位沒用過大D的測試者獨立完成前三項，再由熟悉流程的人跑升級及失敗情境。
+
+| 任務 | 通過條件 |
+|---|---|
+| 初次開啟 | 從內測管道安裝後可啟動；拒絕麥克風權限時知道如何重試，且仍可瀏覽其他功能 |
+| 錄音與報告 | 錄一段包含決議與待辦的短會議，儲存後重新開啟仍可播放；配對主機後能產出摘要並從重點跳回原音；主機離線時原音保留並可重試 |
+| 翻譯與飲食 | 完成一組支援語言的雙語字幕；新增一筆餐點並在重開 App 後仍找得到；健康同步拒絕授權時仍可記錄 |
+| 遠距對話 | 兩支手機配對測試主機；接收方鎖屏時能收到來電；接聽和拒接結果正確 |
+| 安裝與升級 | 各平台驗證首次安裝與同一商店測試軌更新，更新前後的測試錄音仍可讀取；另驗證 Android 側載版與商店版並存及匯出／匯入路徑 |
+
+遇到啟動崩潰、錄音遺失、誤傳資料、無法安裝或主要任務無法完成，先停在內測並修復。每筆回報記錄平台、裝置、OS、大D版本、重現步驟、預期與結果。畫面與附件只用測試資料。
+
+**測試者說明草稿**
+
+這一版請先錄一段約一分鐘的模擬會議，包含一個決定和一個待辦。儲存後找回錄音、產出報告，再從摘要跳回原音。接著試一次雙語翻譯和新增餐點。若有步驟卡住，請回報做到哪一步、畫面上看到什麼，以及手機型號和大D版本。
+
+## 已確認的上傳缺口
+
+- iOS 候選基準 `76eb58c`（1.1.343，build 343）已通過 Release 無簽章封存，內含手機、手錶、小工具及廣播擴充功能。封存可見 WebRTC 的隱私宣告，App 自身宣告尚待補核。
+
+- App Store Connect 停在 Apple 帳號登入頁。使用者完成登入與 Xcode 分發簽章後，再核對既有 App 記錄和內部測試群組。
+- Play Console 的個人開發者帳戶尚無 App 記錄。Google Play 查詢確認 `com.example.wristai` 已被占用，`tw.dylan.wristai` 可申請，尚未保留。建議作為手機與 Wear OS 共用的商店 applicationId，保留目前的程式 namespace 與既有 debug 版本識別碼。協調實作後驗證 Data Layer、Firebase／FCM、Google Drive OAuth、依套件名稱衍生的 authority 或回呼，並驗證側載版資料如何轉移。
+- Play Console 建立 App 時要求開發者政策、Play App Signing 條款及出口法規聲明。由帳戶持有人核對後提交。售價決策留待確定商業模式；本輪只驗證內測分發。
+
 ## 後續公開階段備用資料
 
 ## 商店文案草稿（繁體中文）
@@ -61,7 +87,7 @@
 | 平台 | 套件識別碼 | 候選版本／商店進度 |
 |---|---|---|
 | App Store | `tw.dylan.wristai` | 待選候選版，App Store Connect 狀態待查 |
-| Google Play | `com.example.wristai` | 待確認 Play 上架使用的套件名稱與 upload key，Play Console 狀態待查 |
+| Google Play | `com.example.wristai` | 現用 ID 已被占用，候選商店 ID 為 `tw.dylan.wristai`；待建立 App 記錄與 upload key |
 
 [Apple 審查說明](https://developer.apple.com/app-store/review/) · [Apple 隱私標籤](https://developer.apple.com/app-store/app-privacy-details/) · [Apple 隱私宣告檔](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
 
