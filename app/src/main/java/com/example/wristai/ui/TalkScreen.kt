@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -88,6 +90,7 @@ import com.example.wristai.TalkGroups
 import com.example.wristai.TalkAvatars
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import com.example.wristai.TalkStore
 import com.example.wristai.TranslateLangs
 import com.example.wristai.ui.theme.Brand
@@ -95,7 +98,9 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -584,13 +589,29 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
 private val friendQrId = Regex("[A-Z0-9]{4}-?[A-Z0-9]{4}")
 
 @Composable
-private fun rememberFriendQr(uid: String): Bitmap = remember(uid) {
-    val size = 232
-    val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size)
-    val pixels = IntArray(size * size) { index ->
-        if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+private fun rememberFriendQr(uid: String): Bitmap {
+    val context = LocalContext.current
+    return remember(uid, context) {
+        val size = 232
+        val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size,
+            mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H))
+        val pixels = IntArray(size * size) { index ->
+            if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        val qr = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        qr.setPixels(pixels, 0, size, 0, 0, size, size)
+        ContextCompat.getDrawable(context, com.example.wristai.R.drawable.ic_logo)?.let { logo ->
+            // A five-module backing clears only the QR center.
+            val canvas = Canvas(qr)
+            val center = size / 2f
+            canvas.drawCircle(center, center, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+            })
+            logo.setBounds(98, 98, 134, 134)
+            logo.draw(canvas)
+        }
+        qr
     }
-    Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
 }
 
 @Composable
