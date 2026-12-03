@@ -51,7 +51,7 @@ iOS 1.1.397（build 397，`14aa55d`）包含新版圓弧 Home 鈕與首頁手錶
 ./gradlew -PdylanPlayBuild=true :app:bundleRelease
 ```
 
-在既有的 Windows 簽章環境用 upload key 簽署 AAB，再以 Play Console 的 Internal testing 軌上傳。Play 版推播使用獨立的 `firebase.play.properties`，需先登記新套件的 Firebase Android App；Google Drive OAuth 需核對 Play 簽署憑證。先驗收手機，Wear OS 發行另依裝置類別配置。帳戶持有人已建立 Play Console 的「大D」，已核對 Internal testing 軌可用。SDK 安裝待帳戶持有人確認 Android SDK 授權；之後才能建置和簽署 AAB。
+使用者已指定由 Mac 保管 Play upload key，私鑰檔與密碼在版本庫外，密碼放 macOS 登入鑰匙圈。用 upload key 簽署 AAB，再以 Play Console 的 Internal testing 軌上傳。Play 版推播使用獨立的 `firebase.play.properties`，需先登記新套件的 Firebase Android App；Google Drive OAuth 需核對 Play 簽署憑證。先驗收手機，Wear OS 發行另依裝置類別配置。帳戶持有人已建立 Play Console 的「大D」，已核對 Internal testing 軌可用。Mac 已安裝 SDK 37 並成功建置。1.1.397（build 397，基準 `330ce01`）通過 146 項單元測試，合併後 manifest 的套件與版號正確，AAB 已簽署並通過 jarsigner 驗證。Google Play 內測草稿已接收上傳，待確認平台驗證結果及推出。
 
 ## 後續公開階段備用資料
 

@@ -45,7 +45,7 @@
   - 手錶用 `wear/build/outputs/apk/debug/wear-debug.apk`，同樣先 `adb connect`。
   - 手錶只能 Wi‑Fi 無線偵錯：配對埠看 `adb mdns services` 的 `_adb-tls-pairing`；Wi‑Fi 擋裝置互連時改用 Fold5 熱點（細節：HANDOFF「手錶連電腦」）。
   - Fold5 雙螢幕：截圖 `adb exec-out screencap -d <display id>`。
-- 簽章：目前是 **debug 簽章**，沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。debug keystore 在 Windows 的 `%USERPROFILE%\.android\debug.keystore`：**這個檔不能弄丟、別台電腦建的 APK 簽章不同**，蓋不過 Fold5 上現有的 App（要先解除安裝＝手機上的資料會不見）。所以 Android 一律在這台 Windows 建。要上 Google Play 時再建 upload key，**keystore 與密碼只放 Windows 本機**。
+- 簽章：目前是 **debug 簽章**，沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。debug keystore 在 Windows 的 `%USERPROFILE%\.android\debug.keystore`：**這個檔不能弄丟、別台電腦建的 APK 簽章不同**，蓋不過 Fold5 上現有的 App（要先解除安裝＝手機上的資料會不見）。所以 Android 一律在這台 Windows 建。要上 Google Play 時再建 upload key，Play 上傳金鑰已由使用者指定改在 Mac 建立與保管（2026-12-04）。私鑰檔留在 Mac 的 Dylan 專用簽章資料夾，密碼在 macOS 登入鑰匙圈。Windows 側載用 debug keystore 沿用原位置。
 - 推播（FCM）設定：repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId=dylan-talk`、`fcm.senderId`（從哪裡抄見 HANDOFF「來電推播：設定完成」）。沒有這個檔 → App 照常，但關掉時收不到來電。
 
 ## 3. iOS（Mac mini）
