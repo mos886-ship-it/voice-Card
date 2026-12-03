@@ -72,7 +72,7 @@ object Hubs {
     private val recordingSections = listOf(Section("錄音", Icons.Filled.List), analysis, Section("管理", Icons.Filled.Build), settings)
     private val foodSections = listOf(Section("今天", Icons.Filled.DateRange), history, analysis, settings)
     private val translationSections = listOf(Section("翻譯", Icons.Filled.Email), history, analysis, settings)
-    private val talkSections = listOf(Section("好友", Icons.Filled.Person), Section("聊天", Icons.Filled.Email), Section("通話", Icons.Filled.Call))
+    private val talkSections = listOf(Section("好友", Icons.Filled.Person), Section("聊天", Icons.Filled.Email), Section("通話", Icons.Filled.Call), settings)
 
     fun sections(tab: Tab): List<Section> = when (tab) {
         Tab.RECORDS -> recordingSections

@@ -70,7 +70,6 @@ import androidx.compose.material.icons.filled.Email
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -183,7 +182,6 @@ fun TalkScreen(
     BackHandler { if (s.connected && !minimized) minimized = true else onBack() }
     DisposableEffect(Unit) { RemoteTalk.startPresence(context); onDispose { } }
     var replaying by remember { mutableStateOf<TalkStore.Talk?>(null) }
-    var showMe by rememberSaveable { mutableStateOf(false) }
     val ringing = calls.firstOrNull { it.live }
     val chatKey by TalkGroups.chat.collectAsState()
     val groups by TalkGroups.groups.collectAsState()
@@ -191,7 +189,7 @@ fun TalkScreen(
     val activeCall = s.connected && !minimized
     val incomingCall = ringing != null && !s.busy && !s.connected
     val replay = replaying
-    val showNavigation = !activeCall && !incomingCall && chatGroup == null && replay == null && !showMe
+    val showNavigation = !activeCall && !incomingCall && chatGroup == null && replay == null
     LaunchedEffect(showNavigation, navigationOpen) {
         if (!showNavigation && navigationOpen) onHideNavigation()
     }
@@ -208,7 +206,7 @@ fun TalkScreen(
         else -> Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
                 TalkHome(
-                    onBack, showBack = !asTab, showMe = showMe, onShowMe = { showMe = it },
+                    onBack, showBack = !asTab,
                     onResumeCall = if (s.connected) ({ minimized = false }) else null,
                 ) { replaying = it }
             }
@@ -222,8 +220,6 @@ fun TalkScreen(
 private fun TalkHome(
     onBack: () -> Unit,
     showBack: Boolean,
-    showMe: Boolean,
-    onShowMe: (Boolean) -> Unit,
     onResumeCall: (() -> Unit)? = null,
     onReplay: (TalkStore.Talk) -> Unit,
 ) {
@@ -232,13 +228,10 @@ private fun TalkHome(
     val myUid by TalkFriends.myUid.collectAsState()
     val tab = Hubs.talk
     LaunchedEffect(Unit) { TalkFriends.loadCached(context) }
-    if (showMe) {
-        BackHandler { onShowMe(false) }
+    if (tab == Hubs.SETTINGS) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, { onShowMe(false) })
-                Spacer(Modifier.width(14.dp))
-                Text("我的".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
+                Text(Hubs.title(Tab.TALK, "遠距對話".tr), style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
             }
             MeTab(Modifier.weight(1f))
         }
@@ -266,9 +259,6 @@ private fun TalkHome(
                 Text("遠距對話".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
                 Text(if (tab == 0) "各說各的語言，即時翻譯".tr else Hubs.sections(Tab.TALK)[tab].label, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
-            // 設定（我的）
-            IconCircle(Icons.Filled.Settings, "我的".tr, { onShowMe(true) })
-            Spacer(Modifier.width(10.dp))
             // 我的 ID：點了分享
             myUid?.let { uid ->
                 Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh).border(1.dp, Brand.Outline, RoundedCornerShape(12.dp))
@@ -288,8 +278,8 @@ private fun TalkHome(
             Text(n, style = MaterialTheme.typography.bodyMedium, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
-        when (tab.coerceAtMost(2)) {
-            0 -> FriendsTab(Modifier.weight(1f), onMe = { onShowMe(true) })
+        when (tab) {
+            0 -> FriendsTab(Modifier.weight(1f))
             1 -> ChatsTab(Modifier.weight(1f))
             else -> RecentTab(Modifier.weight(1f), onReplay)
         }
@@ -307,7 +297,7 @@ private fun myName(context: android.content.Context) =
 
 // ---------------- 好友 ----------------
 @Composable
-private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
+private fun FriendsTab(modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val contacts by TalkStore.contacts.collectAsState()
@@ -338,9 +328,9 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { Spacer(Modifier.height(4.dp)) }
-            // 最上面是自己（點了到「我的」）
+            // 最上面顯示自己的資料。
             item(key = "me") {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onMe).padding(vertical = 6.dp),
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Avatar(myName(context), 56.dp, photo = { TalkAvatars.mine(context) })
                     Spacer(Modifier.width(14.dp))
@@ -349,7 +339,6 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
                         Text(com.example.wristai.TalkProfile.mine(context).bio.ifBlank { myUid?.let { "ID $it" } ?: "" },
                             style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text("›", fontSize = 22.sp, color = Brand.TextFaint)
                 }
             }
             // 搜尋好友、群組
