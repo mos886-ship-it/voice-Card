@@ -35,7 +35,7 @@
 
 - iOS 候選基準 `76eb58c`（1.1.343，build 343）已通過 Release 無簽章封存，內含手機、手錶、小工具及廣播擴充功能。封存可見 WebRTC 的隱私宣告，App 自身宣告尚待補核。後續基準 `d49988e`（1.1.344，build 344）已完成開發簽章封存。以 TestFlight Internal Only 模式嘗試分發時，Xcode 回報缺 Apple Distribution 憑證或可用的私鑰，以及手機、手錶、小工具和廣播擴充功能共四份 App Store 描述檔；上傳未完成。
 
-- App Store Connect 已建立「大D」（Apple ID 6842674882、Bundle ID `tw.dylan.wristai`、主要語言繁體中文、SKU `dylan-ios`）。TestFlight 已建立「大D 內部測試」群組，關閉自動分發，目前 0 位測試者；1.1.346 已上傳，待後台處理及加入群組。
+- App Store Connect 已建立「大D」（Apple ID 6842674882、Bundle ID `tw.dylan.wristai`、主要語言繁體中文、SKU `dylan-ios`）。TestFlight 已建立「大D 內部測試」群組，關閉自動分發，帳戶持有人完成 build 346 的出口合規設定。已驗證 1.1.346 加入群組，群組有 1 個組建、0 位測試者，待確認邀請名單。
 - Play Console 的個人開發者帳戶尚無 App 記錄。Google Play 查詢確認 `com.example.wristai` 已被占用，`tw.dylan.wristai` 可申請，尚未保留。建議作為手機與 Wear OS 共用的商店 applicationId，保留目前的程式 namespace 與既有 debug 版本識別碼。協調實作後驗證 Data Layer、Firebase／FCM、Google Drive OAuth、依套件名稱衍生的 authority 或回呼，並驗證側載版資料如何轉移。
 - Play Console 建立 App 時要求開發者政策、Play App Signing 條款及出口法規聲明。由帳戶持有人核對後提交。售價決策留待確定商業模式；本輪只驗證內測分發。
 
@@ -88,7 +88,7 @@ Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `W
 
 | 平台 | 套件識別碼 | 候選版本／商店進度 |
 |---|---|---|
-| App Store | `tw.dylan.wristai` | 1.1.346 已用 TestFlight Internal Only 上傳，待加入內部測試群組 |
+| App Store | `tw.dylan.wristai` | 1.1.346 已加入「大D 內部測試」，待確認邀請名單 |
 | Google Play | `com.example.wristai` | 現用 ID 已被占用，候選商店 ID 為 `tw.dylan.wristai`；待建立 App 記錄與 upload key |
 
 [Apple 審查說明](https://developer.apple.com/app-store/review/) · [Apple 隱私標籤](https://developer.apple.com/app-store/app-privacy-details/) · [Apple 隱私宣告檔](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
