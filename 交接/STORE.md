@@ -9,7 +9,7 @@
 
 兩站驗收時確認上傳版本號與候選 commit 一致，並在後台確認組建只出現在指定內測群組或軌道。公開發行、外部邀請及其他測試軌暫緩。
 
-上傳前先核對 App 記錄和簽章。Mac 鑰匙圈目前未找到有效的本機 Apple Distribution 身分，需由使用者在 Xcode 確認分發簽章（含 Organizer 可用的雲端簽章）。Android 需使用具 SDK 37 及 Play upload key 的建置環境。兩站均待首次內測上傳。
+上傳前先核對 App 記錄和簽章。Mac 鑰匙圈目前未找到有效的本機 Apple Distribution 身分，需由使用者在 Xcode 確認分發簽章（含 Organizer 可用的雲端簽章）。Android 需使用具 SDK 37 及 Play upload key 的建置環境。iOS 1.1.346 已完成首次內測上傳；Android 待上傳。
 
 [Apple 內部測試](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers) · [Google Play 測試軌](https://support.google.com/googleplay/android-developer/answer/9845334)
 
@@ -35,11 +35,11 @@
 
 - iOS 候選基準 `76eb58c`（1.1.343，build 343）已通過 Release 無簽章封存，內含手機、手錶、小工具及廣播擴充功能。封存可見 WebRTC 的隱私宣告，App 自身宣告尚待補核。後續基準 `d49988e`（1.1.344，build 344）已完成開發簽章封存。以 TestFlight Internal Only 模式嘗試分發時，Xcode 回報缺 Apple Distribution 憑證或可用的私鑰，以及手機、手錶、小工具和廣播擴充功能共四份 App Store 描述檔；上傳未完成。
 
-- App Store Connect 已建立「大D」（Apple ID 6842674882、Bundle ID `tw.dylan.wristai`、主要語言繁體中文、SKU `dylan-ios`）。TestFlight 已建立「大D 內部測試」群組，關閉自動分發，目前 0 位測試者、0 個組建。
+- App Store Connect 已建立「大D」（Apple ID 6842674882、Bundle ID `tw.dylan.wristai`、主要語言繁體中文、SKU `dylan-ios`）。TestFlight 已建立「大D 內部測試」群組，關閉自動分發，目前 0 位測試者；1.1.346 已上傳，待後台處理及加入群組。
 - Play Console 的個人開發者帳戶尚無 App 記錄。Google Play 查詢確認 `com.example.wristai` 已被占用，`tw.dylan.wristai` 可申請，尚未保留。建議作為手機與 Wear OS 共用的商店 applicationId，保留目前的程式 namespace 與既有 debug 版本識別碼。協調實作後驗證 Data Layer、Firebase／FCM、Google Drive OAuth、依套件名稱衍生的 authority 或回呼，並驗證側載版資料如何轉移。
 - Play Console 建立 App 時要求開發者政策、Play App Signing 條款及出口法規聲明。由帳戶持有人核對後提交。售價決策留待確定商業模式；本輪只驗證內測分發。
 
-Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `WKBackgroundModes=audio`。上架分支改用 `UIBackgroundModes=audio`。WebRTC 缺 dSYM 為獨立警告，尚待取得相同 UUID 的供應商符號檔。
+Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `WKBackgroundModes=audio`。上架分支改用 `UIBackgroundModes=audio`。build 346 重建後 Xcode 顯示上傳完成。WebRTC 缺 dSYM 為獨立警告，尚待取得相同 UUID 的供應商符號檔。
 
 ## 後續公開階段備用資料
 
@@ -88,7 +88,7 @@ Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `W
 
 | 平台 | 套件識別碼 | 候選版本／商店進度 |
 |---|---|---|
-| App Store | `tw.dylan.wristai` | 已建立 App 記錄與內部測試群組，待分發簽章及上傳 |
+| App Store | `tw.dylan.wristai` | 1.1.346 已用 TestFlight Internal Only 上傳，待加入內部測試群組 |
 | Google Play | `com.example.wristai` | 現用 ID 已被占用，候選商店 ID 為 `tw.dylan.wristai`；待建立 App 記錄與 upload key |
 
 [Apple 審查說明](https://developer.apple.com/app-store/review/) · [Apple 隱私標籤](https://developer.apple.com/app-store/app-privacy-details/) · [Apple 隱私宣告檔](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)

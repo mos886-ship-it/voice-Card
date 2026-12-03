@@ -3,8 +3,8 @@
 ## 商店內部測試（2026-12-04，Codex）
 
 - `codex/app-store-release` 已補 [STORE.md](STORE.md) 的繁中商店文案、隱私頁草稿、資料流與送審檢查表。
-- iOS build 344 已通過 Organizer 分發簽章，Apple 驗證拒絕 watchOS 的 `WKBackgroundModes=audio`。上架分支改用 Apple 文件所列的 `UIBackgroundModes=audio`。新封存需驗證上傳及實機背景錄音；WebRTC dSYM 警告另記。
-- Play Console 已確認舊 Android ID 被占用，候選 `tw.dylan.wristai` 可申請。商店版的 ID、FCM、Drive OAuth、Wear OS 與舊版資料轉移需協調；Apple 後台已建立大D及「大D 內部測試」群組，關閉自動分發，待上傳首個組建。第一輪內測驗收與測試者說明見 STORE.md。
+- iOS build 344 已通過 Organizer 分發簽章，Apple 驗證拒絕 watchOS 的 `WKBackgroundModes=audio`。上架分支改用 Apple 文件所列的 `UIBackgroundModes=audio`。build 346 已從 Organizer 完成 TestFlight Internal Only 上傳，實機背景錄音待驗；WebRTC dSYM 上傳警告仍在。
+- Play Console 已確認舊 Android ID 被占用，候選 `tw.dylan.wristai` 可申請。商店版的 ID、FCM、Drive OAuth、Wear OS 與舊版資料轉移需協調；Apple 後台已建立大D及「大D 內部測試」群組，關閉自動分發，待 Apple 處理 build 346 並加入群組。第一輪內測驗收與測試者說明見 STORE.md。
 - 基準 `f5861b5`（1.1.341）通過 iOS Release 無簽章建置。下一步確認分發簽章及 Android AAB，並把候選版上傳至 TestFlight Internal Only 和 Google Play Internal testing。公開上架事宜暫緩。
 
 
