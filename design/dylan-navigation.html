@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>大D｜導覽原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e4ded0;color:#23211c;font:16px system-ui,sans-serif}
+.app{max-width:440px;height:100dvh;margin:auto;background:radial-gradient(ellipse at 112% 0%,#a8a39255,transparent 32%),#eee8d8;position:relative;overflow:hidden}
+main{height:100%;overflow:auto;padding:34px 24px 110px}h1{font-size:38px;margin:12px 0 24px;letter-spacing:-.06em}h2{font-size:18px;margin:0 0 12px}p{line-height:1.6}.brand{color:#575143;font-weight:800}.summary{padding:20px;background:#f6f1e4;border-radius:20px;margin-bottom:28px}.summary p{margin:0;color:#514938}
+.entry{padding:16px 0;border-bottom:1px solid #d9e2db;display:flex;justify-content:space-between;gap:12px}.entry small{display:block;color:#526359;margin-bottom:4px}.entry time{color:#526359;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;border:0}button:focus-visible,input:focus-visible{outline:3px solid #35785b;outline-offset:4px}
+.controls{position:absolute;right:18px;bottom:max(18px,env(safe-area-inset-bottom));display:grid;justify-items:end;gap:10px;z-index:2}
+.app[data-side=left] .controls{left:18px;right:auto;justify-items:start}
+.toggle{height:60px;width:60px;position:relative;z-index:1;border-radius:50%;background:#2563eb;color:#fff;box-shadow:0 4px 12px #0004;display:grid;place-items:center;touch-action:none}
+.toggle[aria-expanded=true]{background:#25262a}
+.toggle svg,nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.toggle .close-icon{display:none;transform:rotate(0)}
+.toggle[aria-expanded=true] .page-icon{display:none}
+.toggle[aria-expanded=true] .close-icon{display:block;transform:rotate(45deg);animation:turn 180ms ease-out}
+@keyframes turn{from{transform:rotate(0)}}
+nav{position:absolute;bottom:30px;right:30px;width:0;height:0;--inward:-1;visibility:hidden;transition:visibility 0s linear 150ms}
+.app[data-side=left] nav{right:auto;left:30px;--inward:1}
+nav[data-open]{visibility:visible;transition-delay:0s}
+nav button{position:absolute;top:-25px;left:-25px;width:50px;height:50px;--scale:1;--face:#fff;--ink:#171b24;background:var(--face);color:var(--ink);border:1px solid #ffffff33;border-radius:50%;display:grid;place-items:center;padding:0;box-shadow:0 4px 12px #0004;opacity:0;pointer-events:none;transform:scale(.4);transition:transform 150ms ease-in,opacity 125ms,background 120ms,box-shadow 120ms;touch-action:manipulation}
+nav button[data-inner]{--face:#2563eb;--ink:#fff}
+nav[data-open] button{pointer-events:auto;opacity:1;transform:translate(calc(var(--inward) * var(--offset-x)),var(--offset-y)) scale(var(--scale));transition:transform 215ms cubic-bezier(.19,.8,.35,1.12),opacity 125ms,background 120ms,box-shadow 120ms;transition-delay:var(--open-delay),var(--open-delay),0s,0s}
+nav[data-open] button[data-drag-over],nav[data-open] button:focus-visible{--scale:1.18;z-index:1;box-shadow:0 0 0 4px #60a5fa99,0 4px 12px #0004;transition-delay:0s}
+nav button[data-drag-over] svg{stroke-width:2.8}
+nav[data-open] button:active,nav[data-open] button[data-pressed]{--scale:.92;filter:brightness(.85);transition-delay:0s}
+nav button[aria-current=page]::after,nav button[aria-pressed=true]::after{content:"";position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:#f59e0b;border:1px solid #392900}
+nav button[aria-pressed=true]{--face:#f59e0b;--ink:#171b24}
+nav button:disabled{--scale:1;--face:#4b5563;--ink:#9ca3af;box-shadow:none;pointer-events:none}
+nav[data-open] button:disabled{opacity:.38;pointer-events:none}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:1;opacity:0;pointer-events:none;transition:opacity 150ms}
+.scrim[data-open]{opacity:1;pointer-events:auto}
+@media(prefers-color-scheme:dark){nav button:not([data-inner]):not(:disabled):not([aria-pressed=true]){--face:#2c2c2e;--ink:#fff}}
+@media(prefers-reduced-motion:reduce){nav,nav button,.scrim{transition:none}.toggle[aria-expanded=true] .close-icon{animation:none}}
+fieldset{border:0;padding:0;margin:0}legend{font-weight:700;padding:0;margin-bottom:12px}label{display:flex;align-items:center;gap:10px;min-height:48px;border-bottom:1px solid #d9e2db}input{accent-color:#164b38}
+.page-subtitle{margin:-14px 0 18px;color:#5b5345}
+.module{background:#faf6eb;border:1px solid #cfc4af;border-radius:21px;padding:16px;margin:0 0 14px}
+.module p{margin:5px 0;color:#5b5345}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.actions > *{margin:0}
+.action{display:block;min-height:48px;padding:10px 14px;border-radius:14px;color:#211e19;background:#f8f3e6;border:1px solid #cfc4af;text-align:center}
+.primary{background:#201f1d;color:#fff;border-color:#201f1d}
+.full{width:100%;margin-bottom:12px}
+.switch select{display:block;width:100%;min-height:44px;margin-top:4px;border:0;background:transparent;font:inherit;font-weight:700;color:inherit}
+.switch label{display:block;border:0}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:0}
+.metrics div{background:#efe8d7;border-radius:12px;padding:10px}
+.metrics dt{font-size:13px;color:#5b5345}.metrics dd{margin:4px 0 0;font-weight:750}
+.contact{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #d9ceba}
+.contact button{min-width:44px;padding:8px}
+.module summary{cursor:pointer;min-height:44px;padding:10px 0;font-weight:700}
+.output{min-height:112px}
+.status{min-height:1.6em;color:#5b5345}
+</style>
+</head><body>
+<div class="app" data-side="right">
+<main id="content">
+<div class="brand">大D</div>
+<h1 tabindex="-1">今天</h1>
+<section id="today" aria-label="今日概況">
+<div class="summary"><h2>今日摘要</h2><p>1 段錄音 · 2 筆飲食 · 1 筆翻譯</p></div>
+<h2>今天的記錄</h2>
+<div class="entry"><div><small>翻譯</small>中文 → 英文</div><time>14:20</time></div>
+<div class="entry"><div><small>飲食</small>午餐</div><time>12:35</time></div>
+<div class="entry"><div><small>錄音</small>專案進度會議</div><time>10:00</time></div>
+<div class="entry"><div><small>飲食</small>早餐</div><time>08:30</time></div>
+</section>
+<section id="recording" hidden>
+<p class="page-subtitle">錄音與 AI 報告</p>
+<div class="module switch"><label>錄音語言<select><option>國語</option><option>台語</option><option>客語</option><option>英語</option></select></label></div>
+<button class="action primary full" data-demo="已進入手機錄音示意。">開始手機錄音</button>
+<div class="module"><h2>最近一筆</h2><p>專案進度會議 · 12 分鐘</p></div>
+<p class="status" aria-live="polite"></p>
+</section>
+<section id="food" hidden>
+<p class="page-subtitle">記錄吃了什麼，查看今天的營養</p>
+<div class="actions">
+<button class="action primary" data-demo="已進入口述餐點示意。">記錄這一餐</button>
+<button class="action" data-demo="已進入拍照記錄示意。">拍照記錄</button>
+</div>
+<div class="module"><h2>今日飲食</h2><p><strong>1,240</strong> ／ 2,000 大卡</p>
+<dl class="metrics"><div><dt>蛋白質</dt><dd>62 g</dd></div><div><dt>碳水</dt><dd>148 g</dd></div><div><dt>脂肪</dt><dd>42 g</dd></div><div><dt>纖維</dt><dd>14 g</dd></div></dl></div>
+<div class="module"><h2>最近一餐</h2><p>午餐 · 雞肉便當</p></div>
+<p class="status" aria-live="polite"></p>
+</section>
+<section id="translation" hidden>
+<p class="page-subtitle">選擇語言，開始即時翻譯</p>
+<div class="actions switch">
+<label class="module">說的語言<select id="source"><option>中文</option><option>韓文</option><option>英文</option></select></label>
+<label class="module">翻成<select id="target"><option>韓文</option><option>中文</option><option>英文</option></select></label>
+</div>
+<button id="swap" class="action full">⇄ 對調語言</button>
+<button id="translate" class="action primary full">開始翻譯</button>
+<div class="module output"><h2>譯文</h2><p class="status" aria-live="polite">按「開始翻譯」查看畫面示意。</p></div>
+</section>
+<section id="conversation" hidden>
+<p class="page-subtitle">各說自己的語言，即時翻譯</p>
+<button class="action primary full" data-demo="已進入加好友示意。">＋ 加好友</button>
+<div class="module"><h2>好友</h2>
+<div class="contact"><span>小安</span><button class="action" data-demo="已進入與小安的訊息示意。">訊息</button><button class="action" data-demo="已進入與小安的通話示意。">通話</button></div>
+<div class="contact"><span>小林</span><button class="action" data-demo="已進入與小林的訊息示意。">訊息</button><button class="action" data-demo="已進入與小林的通話示意。">通話</button></div>
+</div>
+<div class="module"><h2>群組</h2><p>家人 · 4 人</p></div>
+<p class="status" aria-live="polite"></p>
+</section>
+<section id="settings" hidden>
+<div class="module"><h2>系統狀態</h2><p>AI 報告引擎 · 裝置端</p><p>智慧手錶 · 已連線（示例）</p></div>
+<div class="module"><h2>介面</h2>
+<fieldset><legend>圓形選單位置</legend>
+<label><input type="radio" name="side" value="left">左下角</label>
+<label><input type="radio" name="side" value="right" checked>右下角</label>
+</fieldset></div>
+<div class="module"><h2>功能設定</h2>
+<details><summary>錄音報告</summary><p>錄音語言、報告語言、手錶遙控</p></details>
+<details><summary>飲食記錄</summary><p>每日目標、健康同步</p></details>
+<details><summary>即時翻譯</summary><p>預設語言、字幕大小</p></details>
+<details><summary>車用</summary><p>車上麥克風、報告朗讀</p></details>
+</div>
+</section>
+</main>
+<div class="scrim" aria-hidden="true"></div>
+<div class="controls">
+<nav id="navigation" aria-label="頁面選單" inert>
+<button aria-label="今天" aria-current="page" style="--offset-x:0px;--offset-y:-120px;--open-delay:50ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></svg></button>
+<button aria-label="錄音" data-inner style="--offset-x:25px;--offset-y:-61px;--open-delay:0ms"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M6 11v1a6 6 0 0 0 12 0v-1m-6 7v3m-3 0h6"/></svg></button>
+<button aria-label="飲食" style="--offset-x:60px;--offset-y:-104px;--open-delay:75ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 21V3c-3 1-5 4-5 8h5"/></svg></button>
+<button aria-label="翻譯" style="--offset-x:104px;--offset-y:-60px;--open-delay:100ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h10M8 3v2m3 0c0 4-3 7-7 9m1-6c1 2 3 4 6 5m2 7 4-9 4 9m-7-3h6"/></svg></button>
+<button aria-label="對話" data-inner style="--offset-x:61px;--offset-y:-25px;--open-delay:25ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a7 7 0 0 1-7 7H9l-5 3v-5a7 7 0 0 1 5-12h5a7 7 0 0 1 7 7Z"/><path d="M8 11h.01m4 0h.01m4 0h.01"/></svg></button>
+<button aria-label="設定" style="--offset-x:120px;--offset-y:0px;--open-delay:125ms"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3-.6 2.3-2 .9-2.1-.9-2 3.4 1.8 1.5v2.6l-1.8 1.5 2 3.4 2.1-.9 2 .9.6 2.3h4l.6-2.3 2-.9 2.1.9 2-3.4-1.8-1.5v-2.6l1.8-1.5-2-3.4-2.1.9-2-.9L14 3z"/><circle cx="12" cy="11.5" r="3"/></svg></button>
+</nav>
+<button class="toggle" aria-label="開啟頁面選單，目前在今天" aria-controls="navigation" aria-expanded="false"><span class="page-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10H3zM9 20v-6h6v6"/></svg></span><svg class="close-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+</div>
+</div>
+<script>
+const app = document.querySelector('.app');
+const toggle = document.querySelector('.toggle');
+const scrim = document.querySelector('.scrim');
+const navigation = document.querySelector('nav');
+const content = document.querySelector('main');
+const heading = content.querySelector('h1');
+const sections = new Map([
+  ['今天', 'today'], ['錄音', 'recording'], ['飲食', 'food'],
+  ['翻譯', 'translation'], ['對話', 'conversation'], ['設定', 'settings']
+].map(([page, id]) => [page, document.getElementById(id)]));
+const titles = {錄音: '錄音報告', 飲食: '飲食記錄', 翻譯: '即時翻譯', 對話: '遠距對話'};
+const pages = [...navigation.querySelectorAll('button')];
+const sideInputs = [...document.querySelectorAll('[name=side]')];
+const preferenceKey = 'dylan-prototype-menu-side';
+
+function setSide(side) {
+  app.dataset.side = side;
+  sideInputs.forEach(input => { input.checked = input.value === side; });
+}
+try {
+  setSide(localStorage.getItem(preferenceKey) === 'left' ? 'left' : 'right');
+} catch {
+  setSide('right');
+}
+function saveSide(side) {
+  setSide(side);
+  try { localStorage.setItem(preferenceKey, side); } catch {}
+}
+sideInputs.forEach(input => input.addEventListener('change', () => saveSide(input.value)));
+
+function setOpen(open) {
+  navigation.toggleAttribute('data-open', open);
+  scrim.toggleAttribute('data-open', open);
+  navigation.inert = !open;
+  content.inert = open;
+  toggle.setAttribute('aria-expanded', String(open));
+  const currentPage = navigation.querySelector('[aria-current=page]');
+  const pageName = currentPage.getAttribute('aria-label');
+  const action = open ? '關閉頁面選單' : '開啟頁面選單';
+  toggle.setAttribute('aria-label', `${action}，目前在${pageName}`);
+  toggle.querySelector('.page-icon').replaceChildren(currentPage.querySelector('svg').cloneNode(true));
+  if (open) currentPage.focus();
+  else toggle.focus();
+}
+
+const haptic = duration => navigator.vibrate?.(duration);
+let gesture;
+let hovered;
+let suppressClick = false;
+
+function highlight(button) {
+  if (button === hovered) return;
+  hovered?.removeAttribute('data-drag-over');
+  hovered = button;
+  if (button) {
+    button.setAttribute('data-drag-over', '');
+    haptic(10);
+  }
+}
+
+function hitTest(event) {
+  const anchor = toggle.getBoundingClientRect();
+  const direction = app.dataset.side === 'left' ? 1 : -1;
+  return pages.find(button => {
+    if (button.disabled) return false;
+    const x = anchor.left + anchor.width / 2 + direction * parseFloat(button.style.getPropertyValue('--offset-x'));
+    const y = anchor.top + anchor.height / 2 + parseFloat(button.style.getPropertyValue('--offset-y'));
+    return Math.hypot(event.clientX - x, event.clientY - y) <= 25;
+  });
+}
+
+toggle.addEventListener('pointerdown', event => {
+  suppressClick = false;
+  if (!event.isPrimary || event.button !== 0 || !navigation.inert) return;
+  toggle.setPointerCapture(event.pointerId);
+  gesture = {id: event.pointerId, x: event.clientX, y: event.clientY, mode: 'pending'};
+  gesture.timer = setTimeout(() => {
+    gesture.mode = 'select';
+    setOpen(true);
+  }, 230);
+});
+toggle.addEventListener('pointermove', event => {
+  if (gesture?.id !== event.pointerId) return;
+  const dx = event.clientX - gesture.x;
+  const dy = event.clientY - gesture.y;
+  if (gesture.mode === 'pending' && Math.hypot(dx,dy) > 14) {
+    clearTimeout(gesture.timer);
+    if (Math.abs(dx) > 1.8 * Math.abs(dy)) gesture.mode = 'move';
+    else {
+      gesture.mode = 'select';
+      setOpen(true);
+    }
+  }
+  if (gesture.mode === 'select') highlight(hitTest(event));
+  if (gesture.mode === 'move') {
+    const appRect = app.getBoundingClientRect();
+    const origin = app.dataset.side === 'left' ? appRect.left + 48 : appRect.right - 48;
+    const x = Math.max(appRect.left + 48, Math.min(appRect.right - 48,event.clientX));
+    toggle.style.transform = `translateX(${x-origin}px)`;
+  }
+});
+function finishGesture(event) {
+  if (gesture?.id !== event.pointerId) return;
+  clearTimeout(gesture.timer);
+  const {mode} = gesture;
+  gesture = undefined;
+  const cancelled = event.type === 'pointercancel';
+  suppressClick = mode !== 'pending' || cancelled;
+  toggle.style.transform = '';
+  if (mode === 'move' && !cancelled) {
+    const rect = app.getBoundingClientRect();
+    saveSide(event.clientX < rect.left + rect.width / 2 ? 'left' : 'right');
+  }
+  if (mode === 'select') {
+    const button = !cancelled && hitTest(event);
+    highlight(undefined);
+    if (button) button.click();
+    else if (cancelled) setOpen(false);
+  }
+}
+toggle.addEventListener('pointerup', finishGesture);
+toggle.addEventListener('pointercancel', finishGesture);
+toggle.addEventListener('click', event => {
+  if (event.detail && suppressClick) {
+    suppressClick = false;
+    return;
+  }
+  setOpen(navigation.inert);
+});
+scrim.addEventListener('click', () => setOpen(false));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !navigation.inert) setOpen(false);
+});
+pages.forEach(button => button.addEventListener('click', () => {
+  if (button.disabled || navigation.inert) return;
+  const page = button.getAttribute('aria-label');
+  haptic(25);
+  button.setAttribute('data-pressed', '');
+  setTimeout(() => {
+    button.removeAttribute('data-pressed');
+    setOpen(false);
+    heading.focus();
+  }, 65);
+  pages.forEach(item => item.removeAttribute('aria-current'));
+  button.setAttribute('aria-current', 'page');
+  heading.textContent = titles[page] ?? page;
+  sections.forEach((section, name) => { section.hidden = name !== page; });
+  content.scrollTop = 0;
+}));
+document.querySelectorAll('[data-demo]').forEach(button => {
+  button.addEventListener('click', () => {
+    button.closest('section').querySelector('.status').textContent = button.dataset.demo;
+  });
+});
+const source = document.querySelector('#source');
+const target = document.querySelector('#target');
+document.querySelector('#swap').addEventListener('click', () => {
+  [source.value, target.value] = [target.value, source.value];
+});
+document.querySelector('#translate').addEventListener('click', () => {
+  const samples = {中文: '你好，很高興認識你。', 韓文: '안녕하세요. 만나서 반갑습니다.', 英文: 'Hello, nice to meet you.'};
+  sections.get('翻譯').querySelector('.status').textContent = source.value === target.value
+    ? '請選擇不同的語言。'
+    : samples[target.value];
+});
+</script>
+</body>
+</html>

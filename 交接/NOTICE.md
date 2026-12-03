@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03｜Codex（Mac）｜feature/worker-host@34a2ca1（基線）｜大D水墨六頁原型與 2＋4 圓弧導覽交接，見 UI_NAVIGATION.md｜Windows Codex 接手原型及設計驗證，與 Windows Claude 協調 Android 實作。
+
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@e18d562（基線）｜取消本輪長／短混合。Ubuntu 隔離 CPU 報告工作機與 CPU-only 文字引擎已停，確認本機測試監聽關閉。設定與權重均保留。原 GPU 觀察引擎 health 200，Qwen3-ASR 觀察工作機仍在線。｜Mac 關閉獨立測試入口。
 
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@3ec56c8（基線）｜Mac 隔離 CPU 真報告 110.13 秒通過，確認原 Job ID、worker 路徑、CPU 模型和清檔。準備混合前，Ubuntu 未送負載的 10 筆每秒取樣已見 CPU 封裝 94–95°C、package thermal throttle 計數增加 1005，CPU 報告引擎 CPU ticks 不變。RTX 58°C、14715 MiB、取樣利用率 0%；RAM 可用約 47 GiB。依停測條件未開隔離 GPU 工作機，保留現行服務。｜先等封裝溫度與節流基線穩定，再協調短混合驗收。
