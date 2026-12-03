@@ -18,9 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -173,7 +174,10 @@ internal fun BoxScope.RadialNavigation(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    item.action == ArcAction.UP -> Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = ink)
+                    item.action == ArcAction.UP -> Icon(
+                        Icons.Filled.Refresh, null, tint = ink,
+                        modifier = Modifier.graphicsLayer { scaleX = -1f },
+                    )
                     item.action == ArcAction.HOME -> NavigationGlyph(Tab.HOME, ink)
                     child != null -> SectionGlyph(child, ink)
                     else -> NavigationGlyph(item.tab, ink)
