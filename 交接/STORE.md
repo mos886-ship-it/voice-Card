@@ -1,4 +1,19 @@
-# 大D 首次商店上架
+# 大D 商店內部測試
+
+2026-12-04 使用者指定目前只發內測版。公開商店資料與送審清單留待後續階段。
+
+| 平台 | 本階段上傳目的地 | 測試者 |
+|---|---|---|
+| iOS | Xcode Organizer → Distribute App → TestFlight Internal Only | App Store Connect 內部測試群組的指定成員 |
+| Android | Play Console → Testing → Internal testing | 內部測試軌指定的 Google 帳號，透過加入連結分發 |
+
+兩站驗收時確認上傳版本號與候選 commit 一致，並在後台確認組建只出現在指定內測群組或軌道。公開發行、外部邀請及其他測試軌暫緩。
+
+上傳前先核對 App 記錄和簽章。Mac 鑰匙圈目前未找到有效的本機 Apple Distribution 身分，需由使用者在 Xcode 確認分發簽章（含 Organizer 可用的雲端簽章）。Android 需使用具 SDK 37 及 Play upload key 的建置環境。兩站均待首次內測上傳。
+
+[Apple 內部測試](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers) · [Google Play 測試軌](https://support.google.com/googleplay/android-developer/answer/9845334)
+
+## 後續公開階段備用資料
 
 ## 商店文案草稿（繁體中文）
 
@@ -39,8 +54,8 @@
 - 準備一份無個資的錄音和截圖資料。截圖優先涵蓋錄音與報告、雙語字幕、飲食記錄，再按兩站後台要求補尺寸及裝置類別。
 - 審查備註提供錄音和翻譯的操作路徑。受限功能準備隔離的示範主機、短期可用的配對方式和測試身份，由商店審查欄位提供。測試背景來電時另外核對 APNs production／FCM。
 - 資料安全性表單先按實際連線驗證。iOS 目前允許任意載入，Android 目前允許明文流量。確認候選版會使用哪些 HTTP／HTTPS 路徑，再填傳輸加密聲明。
-- iOS 使用 `Dylan` 的 Release 設定做 distribution archive，再以 Xcode Organizer 驗證、上傳至 TestFlight。核對封存內各目標的簽章、推播 entitlement、隱私宣告及第三方 SDK。版本由同一候選 commit 產生。
-- Android 在具備 SDK 37 的建置環境執行 `./gradlew :app:bundleRelease`，驗證 AAB 已用 Play upload key 簽署後上傳測試軌。Wear OS 若列入首發，先確認其 Play 發行方式與共用套件 ID 的簽章安排。
+- iOS 使用 `Dylan` 的 Release 設定做 distribution archive，再以 Xcode Organizer 驗證、上傳至 TestFlight Internal Only。核對封存內各目標的簽章、推播 entitlement、隱私宣告及第三方 SDK。版本由同一候選 commit 產生。
+- Android 在具備 SDK 37 的建置環境執行 `./gradlew :app:bundleRelease`，驗證 AAB 已用 Play upload key 簽署後上傳 Internal testing。Wear OS 若列入首發，先確認其 Play 發行方式與共用套件 ID 的簽章安排。
 - Play 正式版之前依帳號狀態安排測試。2023-11-13 後建立的個人開發者帳號須至少 12 名測試者連續加入封閉測試 14 天，再申請正式版存取權。[Google 官方說明](https://support.google.com/googleplay/android-developer/answer/14151465)
 
 | 平台 | 套件識別碼 | 候選版本／商店進度 |
