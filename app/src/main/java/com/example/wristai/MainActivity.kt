@@ -288,7 +288,6 @@ private fun App() {
         when {
             current == Tab.HOME -> navigationOpen = false
             inSection -> {
-                Hubs.select(current, 0)
                 inSection = false
                 navigationOpen = keepMenuOpen
             }

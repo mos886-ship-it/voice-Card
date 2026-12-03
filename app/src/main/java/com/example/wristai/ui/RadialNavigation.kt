@@ -96,7 +96,8 @@ internal fun BoxScope.RadialNavigation(
     val colors = MaterialTheme.colorScheme
     val sections = Hubs.sections(current)
     val selectedSection = Hubs.selection(current)
-    val currentSection = if (level == NavigationLevel.SECTION) sections.getOrNull(selectedSection) else null
+    val currentSection = sections.getOrNull(selectedSection)
+        ?.takeIf { level == NavigationLevel.SECTION || selectedSection != 0 }
     val items = remember(current, level) {
         if (level == NavigationLevel.HOME) arcItems
         else {
