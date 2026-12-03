@@ -6,19 +6,9 @@ plugins {
 }
 
 
-/**
- * 大D 的版本号（手机、手表一样）：
- * - versionName = gradle.properties 的 dylanVersion ＋ 第几个 commit，例如 1.1.63（设定 →「關於與授權」看得到）；
- * - versionCode = commit 数，每次提交自动加一，不会再忘记更新。
- * 改大版本（1.1 → 1.2）只要改 gradle.properties。没有 git 时退回 1。
- */
-val dylanBuild: Int = runCatching {
-    providers.exec {
-        commandLine("git", "rev-list", "--count", "HEAD")
-        isIgnoreExitValue = true
-    }.standardOutput.asText.get().trim().toIntOrNull()
-}.getOrNull() ?: 1
-val dylanVersion: String = (findProperty("dylanVersion") as String?) ?: "1.0"
+// Android、Wear OS 與 Apple 平台使用同一組發版設定。
+val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
+val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
 
 /**
  * 來電推播（FCM）：Firebase 專案的設定放在 repo 根目錄的 firebase.properties（不進 git，見 交接/HANDOFF.md「來電推播」）：
@@ -40,8 +30,8 @@ android {
         applicationId = "com.example.wristai"
         minSdk = 26
         targetSdk = 37
-        versionCode = dylanBuild
-        versionName = "$dylanVersion.$dylanBuild"
+        versionCode = dylanReleaseBuild
+        versionName = dylanReleaseVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "FCM_APP_ID", fcmField("fcm.appId"))

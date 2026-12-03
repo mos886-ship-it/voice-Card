@@ -7,9 +7,9 @@
 
 ## 0. 原則
 - **安裝到手機要使用者在當下的對話裡打字同意**（別的 session 轉達的不算）。推上 GitHub、部署主機不用問（見 AGENTS.md）。
-- **Android 和 iOS 用同一個 commit 建**，版本號才一樣（版本號＝`1.1.<git commit 數>`，自動產生；`dylanVersion` 在根目錄 `gradle.properties`）。
+- **Android 和 iOS 共同定號**。根目錄 `gradle.properties` 的 `dylanReleaseVersion` 是顯示版號，`dylanReleaseBuild` 是正整數建置號；每次對外發行或需要覆蓋既有成品時，確認新建置號能覆蓋兩端已發出的版本。
 - 分工（AGENTS.md）：Windows 的 Claude 寫程式、定發版 commit、建 Android、裝 Fold5／手錶；Mac 的 Claude 建 iOS、部署大D的主機、裝 iPhone／iPad。
-- 只改交接文件的 commit 也會讓號碼 +1，所以號碼不同不一定代表功能不同。
+- 兩平台的來源 commit 各自記錄。單純提交程式或交接文件不會更動版號。
 
 ## 0.5 切回「目前使用的版本」（隨時可以）
 - **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
@@ -24,11 +24,11 @@
 - 資料（錄音、聊天記錄、好友）在手機和主機上，切版本不會刪；但新版改過資料格式時舊版可能讀不懂新資料 → 新功能要改格式，要在 HANDOFF 寫清楚「能不能退回」。
 
 ## 1. 發版流程
-1. **Windows Claude**：功能推上 `main`、測試過 → 在 `NOW.md` 寫「發版 commit：`<hash>`（1.1.N）」。
+1. **Windows 與 Mac**：確認本次發版功能一致，在 `NOW.md` 記錄共同版號與建置號，以及兩端來源 commit。
 2. **主機有改**（`local-ai/`）→ **Mac Claude** 先部署大D的主機（第 4 節），跑主機測試。
-3. **Android（Windows）**：`git checkout <hash>` → 建置 → 裝 Fold5（手錶有改也裝）→ 回 `main`。
-4. **iOS（Mac）**：`git checkout <hash>` → 建置 → 裝 iPhone／iPad → `git checkout main`。
-5. 兩邊在 `NOW.md` 記「1.1.N 已裝 ＜裝置＞（使用者同意，日期）」，用 SendMessage 告訴另一邊。
+3. **Android（Windows）**：從確認的來源建置，讀回 APK 版號與建置號，取得同意後裝機。
+4. **iOS（Mac）**：從確認的來源建置，讀回 Info.plist 版號與建置號，與 Android 成品比對，取得同意後裝機。
+5. 兩端從裝置讀回版本，更新 `NOW.md` 和 `VERSIONS.md`，通知對方。
 
 ## 2. Android（Windows 電腦）
 - 位置：`D:\AI_RUN\voiceAI-claude`（main 的 worktree）。Codex 用 `D:\AI_RUN\voiceAI`（分支 `codex/claude-integration`），不要混用。

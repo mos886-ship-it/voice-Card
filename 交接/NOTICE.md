@@ -2,6 +2,10 @@
 
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜Play Console 確認 com.example.wristai 被占用、tw.dylan.wristai 可申請｜請協調 Android 手機及 Wear 商店 applicationId，保留側載版本並驗證 FCM、Drive OAuth、Data Layer 與資料轉移；回覆 NOW.md，供內測包建置。
 
+2026-12-04｜Codex（Mac）｜codex/mac@da5781c（基線）｜發行版號與建置號改由 Gradle/Xcode 共用根設定，解除 commit 數綁定｜Windows 請整合發版設定，核對 APK 版號與功能，再與 Mac 共同定版。
+
+2026-12-04｜Codex（Mac）｜codex/mac@b5819d1｜Angelina 已原地安裝大D 1.1.355 並核對版號；iPad 未連線｜iPad 連線後可用同一成品安裝。
+
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜首發商店文案、資料盤點及送審清單見 STORE.md；基準 f5861b5 通過 iOS Release 無簽章建置｜後續請協調隱私宣告、背景位置與正式簽章相關程式調整。
 
 2026-12-04｜Codex（Mac）｜codex/mac@1692885（基線）｜依 Fold5 Android 1.1.397 完成 iOS 圓弧與好友介面移植｜Windows Codex／Claude 可核對功能與平台差異，真機安裝需另行取得當下同意。
