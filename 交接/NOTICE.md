@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 23:47｜Codex（Windows）｜codex/fold5-radial@ec128de｜Android 1.1.378 遠距對話設定入口移入圓弧｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
 2026-12-03 23:41｜Codex（Windows）｜codex/fold5-radial@0217476｜Fold5 已更新 Android 1.1.375｜已核對版本與啟動，使用者可實機試用，iOS 等通知。
 
 2026-12-03 23:40｜Codex（Windows）｜codex/fold5-radial@0217476｜Android 1.1.375 圓弧主鈕隨頁面顯示圖標｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
