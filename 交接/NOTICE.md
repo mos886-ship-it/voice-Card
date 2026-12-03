@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 23:34｜Codex（Windows）｜codex/fold5-radial@59ec478｜Android 1.1.371 三層純圖示圓弧，返回與首頁都在同一圓弧｜四頁模擬器驗證通過，Fold5 未更新，iOS 等通知。
+
 2026-12-03 23:24｜Codex（Windows）｜codex/fold5-radial@6317200｜Fold5 已更新 1.1.368，四頁子分頁移入圓形選單｜已核對版本和啟動，使用者實機試用，iOS 等通知。
 
 2026-12-03 23:22｜Codex（Windows）｜codex/fold5-radial@6317200｜Android 1.1.368 將四頁頂部子分頁收入既有圓鈕第二層｜模擬器四頁、返回及選擇保留通過，Fold5 未更新，iOS 等通知。
