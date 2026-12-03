@@ -62,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -86,6 +87,7 @@ import com.example.wristai.TalkFriends
 import com.example.wristai.TalkGroups
 import com.example.wristai.TalkAvatars
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.FileProvider
 import com.example.wristai.TalkStore
 import com.example.wristai.TranslateLangs
 import com.example.wristai.ui.theme.Brand
@@ -96,6 +98,7 @@ import com.google.zxing.BarcodeFormat
 import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -168,7 +171,7 @@ private fun RoundAction(glyph: String, label: String?, color: Color, size: Dp = 
 
 /**
  * 遠距對話（獨立一頁）：兩個人在不同地方、用各自的手機、說各自的語言。
- * - 上面：我的 ID（點了分享）。
+ * - 上面：我的 ID 與 QR 碼（點了放大或分享）。
  * - 分頁：好友（邀請、上線中、其他好友、加好友、邀請連結）｜最近（未接、以前的對話）｜我的（ID、名字、語言、播放設定）。
  * - 來電：整頁的來電畫面（接聽 / 拒接）。通話中：對方頭像、計時、對話泡泡、下方三顆圓鈕（原聲、麥克風、掛斷）。
  */
@@ -234,6 +237,7 @@ private fun TalkHome(
     val s by RemoteTalk.state.collectAsState()
     val myUid by TalkFriends.myUid.collectAsState()
     val tab = Hubs.talk
+    var showIdQr by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { TalkFriends.loadCached(context) }
     if (tab == Hubs.SETTINGS) {
         Column(Modifier.fillMaxSize()) {
@@ -266,12 +270,19 @@ private fun TalkHome(
                 Text("遠距對話".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
                 Text(if (tab == 0) "各說各的語言，即時翻譯".tr else Hubs.sections(Tab.TALK)[tab].label, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
-            // 我的 ID：點了分享
             myUid?.let { uid ->
-                Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh).border(1.dp, Brand.Outline, RoundedCornerShape(12.dp))
-                    .clickable { shareId(context, uid) }.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
-                    Text("我的 ID".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
-                    Text(uid, style = MaterialTheme.typography.labelLarge, color = Brand.Cyan, fontFamily = FontFamily.Monospace)
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh)
+                        .border(1.dp, Brand.Outline, RoundedCornerShape(12.dp))
+                        .clickable { showIdQr = true }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("我的 ID".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+                        Text(uid, style = MaterialTheme.typography.labelLarge, color = Brand.Cyan, fontFamily = FontFamily.Monospace)
+                    }
+                    FriendQrThumbnail(uid)
                 }
             }
         }
@@ -291,11 +302,15 @@ private fun TalkHome(
             else -> RecentTab(Modifier.weight(1f), onReplay)
         }
     }
+    if (showIdQr) myUid?.let { uid -> FriendQrDialog(uid) { showIdQr = false } }
 }
 
+private fun friendIdShareText(uid: String) =
+    "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)
+
 private fun shareId(context: android.content.Context, uid: String) {
-    val text = "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享我的 ID".tr)
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, friendIdShareText(uid)), "分享我的 ID".tr)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
@@ -569,26 +584,53 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
 private val friendQrId = Regex("[A-Z0-9]{4}-?[A-Z0-9]{4}")
 
 @Composable
-private fun FriendQrDialog(uid: String, onDismiss: () -> Unit) {
-    val qr = remember(uid) {
-        val size = 256
-        val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size)
-        val pixels = IntArray(size * size) { index ->
-            if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
-        }
-        Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+private fun rememberFriendQr(uid: String): Bitmap = remember(uid) {
+    val size = 232
+    val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size)
+    val pixels = IntArray(size * size) { index ->
+        if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
     }
+    Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+}
+
+@Composable
+private fun FriendQrThumbnail(uid: String, modifier: Modifier = Modifier) {
+    Image(rememberFriendQr(uid).asImageBitmap(), "我的 QR 碼".tr,
+        modifier = modifier.size(32.dp), filterQuality = FilterQuality.None)
+}
+
+@Composable
+private fun FriendQrDialog(uid: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val qr = rememberFriendQr(uid)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("我的 QR 碼".tr) },
         text = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(qr, "我的 QR 碼".tr, modifier = Modifier.size(216.dp))
+                Image(qr.asImageBitmap(), "我的 QR 碼".tr, modifier = Modifier.size(216.dp), filterQuality = FilterQuality.None)
                 Text(uid, fontFamily = FontFamily.Monospace)
             }
         },
-        confirmButton = { TextButton(onDismiss) { Text("返回".tr) } },
+        confirmButton = { TextButton({ shareFriendQr(context, uid, qr) }) { Text("分享".tr) } },
+        dismissButton = { TextButton(onDismiss) { Text("返回".tr) } },
     )
+}
+
+private fun shareFriendQr(context: android.content.Context, uid: String, qr: Bitmap) {
+    runCatching {
+        val folder = File(context.cacheDir, "share").apply { mkdirs() }
+        val file = File.createTempFile("dylan-qr-", ".png", folder)
+        file.outputStream().use { check(qr.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = Intent(Intent.ACTION_SEND).setType("image/png")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TEXT, friendIdShareText(uid))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(send, "分享我的 ID".tr).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show()
+    }
 }
 
 /** 沒有 ID 的人：開一場對話傳邀請連結，或貼上別人傳來的連結。 */
@@ -691,6 +733,8 @@ private fun MeTab(modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val myUid by TalkFriends.myUid.collectAsState()
+    var showIdQr by rememberSaveable { mutableStateOf(false) }
+    if (showIdQr) myUid?.let { uid -> FriendQrDialog(uid) { showIdQr = false } }
     val prefs = remember { context.getSharedPreferences("wristai_settings", 0) }
     var name by remember { mutableStateOf(myName(context)) }
     var busy by remember { mutableStateOf(false) }
@@ -744,10 +788,17 @@ private fun MeTab(modifier: Modifier) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("我的 ID".tr, style = MaterialTheme.typography.labelMedium, color = Brand.TextMuted)
-                Text(myUid ?: "—", style = MaterialTheme.typography.displaySmall, color = Brand.Text, fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
                 val uid = myUid
+                Row(
+                    modifier = if (uid == null) Modifier else Modifier.clickable { showIdQr = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(uid ?: "—", style = MaterialTheme.typography.displaySmall, color = Brand.Text,
+                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                    if (uid != null) FriendQrThumbnail(uid)
+                }
+                Spacer(Modifier.height(10.dp))
                 if (uid != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton("分享".tr, { shareId(context, uid) }, Modifier.weight(1f), tint = Brand.Cyan)
                     GhostButton("複製".tr, {
