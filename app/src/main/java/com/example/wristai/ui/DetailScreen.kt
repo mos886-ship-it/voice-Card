@@ -26,11 +26,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -68,6 +71,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var confirmDelete by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var actionsOpen by remember { mutableStateOf(false) }
     // 换辨识语言（已有报告时要先确认，会用新语言重新产生）
     var pendingLang by remember { mutableStateOf<com.example.wristai.SpeechLang?>(null) }
     var pendingDialect by remember { mutableStateOf<com.example.wristai.HakkaDialect?>(null) }
@@ -113,19 +117,30 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
             }
         }
         TopBar("錄音詳情".tr, onBack) {
-            if (report != null) {
-                IconCircle(Icons.Filled.Share, "分享".tr, { exporting = true })
-                // 分享 / 匯出：文字、PDF、Word、Markdown
-                if (exporting) ExportDialog(meetingTitle(meeting), markdown = {
-                    buildString {
-                        append(withRecordingTime(report, meeting, geo))
-                        if (transcript != null) append("\n\n## 逐字稿\n".tr).append(Speakers.apply(transcript, names))
+            Box {
+                IconCircle(Icons.Filled.MoreVert, "更多".tr, { actionsOpen = true })
+                DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                    if (report != null) {
+                        DropdownMenuItem(
+                            text = { Text("分享 / 匯出".tr) },
+                            onClick = { actionsOpen = false; exporting = true },
+                            leadingIcon = { Icon(Icons.Filled.Share, null) },
+                        )
                     }
-                }, onDismiss = { exporting = false }, footer = "大D")
-                Spacer(Modifier.width(8.dp))
+                    DropdownMenuItem(
+                        text = { Text("刪除".tr, color = Brand.Error) },
+                        onClick = { actionsOpen = false; confirmDelete = true },
+                        leadingIcon = { Icon(Icons.Filled.Delete, null, tint = Brand.Error) },
+                    )
+                }
             }
-            IconCircle(Icons.Filled.Delete, "刪除".tr, { confirmDelete = true }, tint = Brand.Error)
         }
+        if (exporting && report != null) ExportDialog(meetingTitle(meeting), markdown = {
+            buildString {
+                append(withRecordingTime(report, meeting, geo))
+                if (transcript != null) append("\n\n## 逐字稿\n".tr).append(Speakers.apply(transcript, names))
+            }
+        }, onDismiss = { exporting = false }, footer = "大D")
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),

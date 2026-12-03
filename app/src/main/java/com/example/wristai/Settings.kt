@@ -13,6 +13,10 @@ object Settings {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    fun navigationLeft(context: Context): Boolean = prefs(context).getBoolean("navigation_left", false)
+    fun setNavigationLeft(context: Context, left: Boolean) =
+        prefs(context).edit().putBoolean("navigation_left", left).apply()
+
     /** Google Gemini API Key（免费方案）：填了就自动产生报告。 */
     fun geminiKey(context: Context): String = prefs(context).getString(KEY_GEMINI, "").orEmpty()
     fun setGeminiKey(context: Context, value: String) =

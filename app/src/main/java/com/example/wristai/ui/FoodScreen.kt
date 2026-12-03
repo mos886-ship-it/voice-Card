@@ -54,9 +54,7 @@ fun FoodHub(onOpen: (String) -> Unit, onOpenSettings: () -> Unit) {
     HubScaffold(
         title = "飲食記錄".tr,
         subtitle = "說出吃了什麼，AI 幫你估算熱量與營養".tr,
-        sections = listOf("今天".tr, "記錄".tr, "分析".tr, "設定".tr),
-        selected = Hubs.food,
-        onSelect = { Hubs.food = it },
+        tab = Tab.FOOD,
     ) { s ->
         when (s) {
             0 -> FoodToday(all, food, onOpen, onOpenSettings)

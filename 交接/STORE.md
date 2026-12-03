@@ -43,6 +43,16 @@ Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `W
 
 iOS 1.1.397（build 397，`14aa55d`）包含新版圓弧 Home 鈕與首頁手錶、耳機、麥克風裝置列。已完成 Release 封存與 TestFlight Internal Only 上傳，Apple 後台處理中。build 346 仍是群組內現有版本。
 
+## Android 內測候選版 1.1.397
+
+已把 Fold5 的新版圓弧 Home 鈕、首頁裝置狀態與好友介面匯入上架分支。Play 候選版使用 `-PdylanPlayBuild=true`，手機與 Wear OS 共用 `tw.dylan.wristai`。原本的側載建置沿用其套件 ID，可與 Play 版並存。Play 版是獨立的 Android 應用程式，既有私有資料需另外驗證匯出與匯入。
+
+```sh
+./gradlew -PdylanPlayBuild=true :app:bundleRelease
+```
+
+在既有的 Windows 簽章環境用 upload key 簽署 AAB，再以 Play Console 的 Internal testing 軌上傳。Play 版推播使用獨立的 `firebase.play.properties`，需先登記新套件的 Firebase Android App；Google Drive OAuth 需核對 Play 簽署憑證。先驗收手機，Wear OS 發行另依裝置類別配置。Play Console 的建立表單已備妥名稱、繁中及套件 ID，待帳戶持有人確認定價與政策／條款／出口聲明。
+
 ## 後續公開階段備用資料
 
 ## 商店文案草稿（繁體中文）

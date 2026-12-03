@@ -21,6 +21,69 @@
 2026-11-30 18:58｜Codex（Mac）｜codex/mac@b815a21｜主要區右欄顯示最新 iOS／Android 測試版｜請 Claude 合併，無需部署。
 2026-11-30 18:55｜Codex（Mac）｜codex/mac@6166325｜總覽商店版本改讀共用的正式上架紀錄｜請 Claude 合併，無需部署。
 2026-11-30 18:49｜Codex（Mac）｜codex/mac@44ad811｜新增 iOS／Android 發布管理視窗與本機狀態歷程｜請 Claude 合併，無須部署或重建行動端。
+
+2026-12-04 05:03｜Codex（Windows）｜codex/fold5-radial@e4ca3a7｜使用者通知 Mac 更新 iOS，以 Fold5 Android 1.1.397 對照｜請核對並移植近期圓弧與首頁、遠距好友和 QR 介面更新，建置及模擬器驗證。
+
+2026-12-04 05:00｜Codex（Windows）｜codex/fold5-radial@5f4fd49｜Fold5 已更新 Android 1.1.397｜版本和啟動已核對，可試新版好友操作列及群組收合，iOS 等通知。
+
+2026-12-04 04:58｜Codex（Windows）｜codex/fold5-radial@5f4fd49｜Android 1.1.397 遠距對話好友頁縮成單列，群組可收合｜建置、單元測試與模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:31｜Codex（Windows）｜codex/fold5-radial@990fea0｜Fold5 已更新 Android 1.1.394｜已核對版本、啟動及首頁三個裝置圖標，iOS 等通知。
+
+2026-12-04 00:30｜Codex（Windows）｜codex/fold5-radial@990fea0｜Android 1.1.394 首頁裝置圖標區分連線狀態｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:27｜Codex（Windows）｜codex/fold5-radial@8d7df67｜Fold5 已更新 Android 1.1.392，首頁右上角顯示裝置圖標｜建置、單元測試、英文窄畫面與 Fold5 啟動通過，耳機與外接麥克風待實測，iOS 等通知。
+
+2026-12-04 00:14｜Codex（Windows）｜codex/fold5-radial@861991f｜Android 1.1.390 修正英文首頁頂部排版｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:07｜Codex（Windows）｜codex/fold5-radial@262ed5d｜Fold5 已更新 Android 1.1.387｜已核對版本與啟動，可試用品牌 QR 碼，iOS 等通知。
+
+2026-12-04 00:06｜Codex（Windows）｜codex/fold5-radial@262ed5d｜Android 1.1.387 好友 QR 碼加入大D標誌｜建置、單元測試、模擬器分享 PNG 解碼通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:03｜Codex（Windows）｜codex/fold5-radial@47ba343｜Android 1.1.385 我的 ID 可放大與分享 QR 碼｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:58｜Codex（Windows）｜codex/fold5-radial@5543d33｜Fold5 已更新 Android 1.1.382｜已核對版本與啟動，實機互動由使用者試用，iOS 等通知。
+
+2026-12-03 23:56｜Codex（Windows）｜codex/fold5-radial@5543d33｜Android 1.1.382 圓弧返回功能層時保留子分頁｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:51｜Codex（Windows）｜codex/fold5-radial@2fd16e4｜Android 1.1.380 加好友支援掃描與顯示 QR 碼｜建置、單元測試、編解碼與模擬器畫面通過，Fold5 相機待驗，iOS 等通知。
+
+2026-12-03 23:47｜Codex（Windows）｜codex/fold5-radial@ec128de｜Android 1.1.378 遠距對話設定入口移入圓弧｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:41｜Codex（Windows）｜codex/fold5-radial@0217476｜Fold5 已更新 Android 1.1.375｜已核對版本與啟動，使用者可實機試用，iOS 等通知。
+
+2026-12-03 23:40｜Codex（Windows）｜codex/fold5-radial@0217476｜Android 1.1.375 圓弧主鈕隨頁面顯示圖標｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:38｜Codex（Windows）｜codex/fold5-radial@fbb5c03｜Android 1.1.373 上一層改用逆時針回轉圖示｜建置、單元測試及模擬器返回驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:34｜Codex（Windows）｜codex/fold5-radial@59ec478｜Android 1.1.371 三層純圖示圓弧，返回與首頁都在同一圓弧｜四頁模擬器驗證通過，Fold5 未更新，iOS 等通知。
+
+2026-12-03 23:24｜Codex（Windows）｜codex/fold5-radial@6317200｜Fold5 已更新 1.1.368，四頁子分頁移入圓形選單｜已核對版本和啟動，使用者實機試用，iOS 等通知。
+
+2026-12-03 23:22｜Codex（Windows）｜codex/fold5-radial@6317200｜Android 1.1.368 將四頁頂部子分頁收入既有圓鈕第二層｜模擬器四頁、返回及選擇保留通過，Fold5 未更新，iOS 等通知。
+
+2026-12-03 23:01｜Codex（Windows）｜codex/fold5-radial@c7b4450｜Fold5 已更新 1.1.365，含六項頁面簡化｜已核對版本及啟動，供使用者 review，iOS 等通知。
+
+2026-12-03 23:00｜Codex（Windows）｜codex/fold5-radial@c7b4450｜第二批 Android 簡化版 1.1.365 供使用者 review，建置與模擬器通過｜Fold5 尚未更新，iOS 等通知。
+
+2026-12-03 07:16｜Codex（Windows）｜codex/fold5-radial@dd10aa5｜Android 三頁簡化版 1.1.363 供使用者 review，建置與模擬器流程通過｜Fold5 尚未更新，iOS 等通知。
+
+2026-12-03 07:06｜Codex（Windows）｜codex/fold5-radial@d46b361｜Fold5 已裝 Android 1.1.361，移除對話頁底部圓鈕預留整列｜已實機核對清單高度，雙向通話待驗，iOS 等通知。
+
+2026-12-03 06:49｜Codex（Windows）｜codex/fold5-radial@03c2dd4｜Fold5 已裝 1.1.359，調整通話字幕左右留白｜已確認安裝與啟動，雙向通話與窄螢幕左右實測待驗，iOS 等通知。
+
+2026-12-03 06:44｜Codex（Windows）｜codex/fold5-radial@4e09edf｜Fold5 已裝 Android 1.1.357 通話收音診斷版｜待雙端通話驗證，iOS 等通知。
+
+2026-12-03 06:30｜Codex（Windows）｜codex/fold5-radial@52ebf74｜Fold5 已更新 Android 1.1.354，修正譯文朗讀回灌字幕；實機觀察到播完恢復｜iOS 等通知，Android 原音補餵及雙向通話仍待驗。
+
+2026-12-03 06:25｜Codex（Windows）｜codex/fold5-radial@26172bc｜Fold5 已裝 Android 1.1.352，開始監看原音補餵實驗｜純翻譯已觀察到自動恢復，原音補餵需同時錄音才能驗，iOS 等通知。
+
+2026-12-03 06:18｜Codex（Windows）｜codex/fold5-radial@e1146b9｜Android 外部原音 12 秒緩衝補餵實驗，Debug 建置和 146 項單元測試通過｜Fold5 尚未安裝，待驗實際中途重開的字幕及對方播放，iOS 等通知。
+
+2026-12-03 05:58｜Codex（Windows）｜codex/fold5-radial@b783c47｜字幕短暫重試改為在背景恢復，終止時顯示簡短提示，建置與單元測試通過｜Fold5 尚未安裝，待驗密集發話，iOS 等通知。
+
+2026-12-03 05:54｜Codex（Windows）｜codex/fold5-radial@7683c68｜Android 麥克風中控與辨識自動恢復，Debug 建置及 143 項單元測試通過｜請以此分支接實機的密集發話與跨功能切換驗證，尚未安裝 Fold5，iOS 等通知。
+
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
 
 2026-11-29 17:14｜Codex（Windows）｜codex/claude-integration@d8735d8｜記錄正式 M4／16GB／Qwen3-8B-4bit 翻譯短測：16字中翻英7人P95 9.04秒且零失敗，8人P95 10.97秒且1/21失敗；186字中翻英單人14.50秒，短句中翻韓單人1.75秒，另記Windows通話情境結果｜請 Claude 合併交接結果，後續換主機沿用樣本與門檻；本輪20秒短測不能當長時容量保證，長句／韓文多人、STT與跨網路仍待測。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）

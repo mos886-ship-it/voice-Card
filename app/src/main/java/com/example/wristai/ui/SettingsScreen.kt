@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,11 +53,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.wristai.CallRecordingWatcher
@@ -69,7 +76,12 @@ import com.example.wristai.ui.theme.ThemeMode
 
 @Composable
 /** [onBack] = null 时是底部分页（没有返回键）。 */
-fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {}) {
+fun SettingsScreen(
+    navigationLeft: Boolean,
+    onNavigationSide: (Boolean) -> Unit,
+    onBack: (() -> Unit)? = null,
+    onOpenPillar: (Tab) -> Unit = {},
+) {
     val context = LocalContext.current
     var gemini by remember { mutableStateOf(Settings.geminiKey(context)) }
     var claude by remember { mutableStateOf(Settings.apiKey(context)) }
@@ -91,8 +103,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
             SystemStatusCard()
 
             // ---------- 三大主轴各自的设定（在各分页的「設定」） ----------
-            SectionLabel("功能設定".tr)
-            GlassCard {
+            SettingsGroup("功能設定".tr, initiallyOpen = true, card = true) {
                 PillarLink("錄音報告".tr, "錄音語言、報告語言、通話、地點、手錶遙控、Galaxy AI".tr) { onOpenPillar(Tab.RECORDS) }
                 Divider(Modifier.padding(vertical = 10.dp))
                 PillarLink("飲食記錄".tr, "每日目標、健康同步".tr) { onOpenPillar(Tab.FOOD) }
@@ -103,8 +114,7 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
             }
 
             // ---------- 介面：一张卡放三个各自独立的选择——排布（版面）、資訊量（商用 / 科技）、配色 ----------
-            SectionLabel("介面".tr)
-            GlassCard {
+            SettingsGroup("介面".tr, card = true) {
                 // 语言：介面（个别 App 语言）与报告（AI 写报告用的语言）分开选
                 Text("介面語言".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                 Spacer(Modifier.height(8.dp))
@@ -139,6 +149,13 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(AppTheme.layout.note, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+
+                InterfaceDivider()
+                Text("圓形選單位置".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Spacer(Modifier.height(8.dp))
+                Segmented(listOf("左下".tr, "右下".tr), if (navigationLeft) 0 else 1) { i ->
+                    onNavigationSide(i == 0)
+                }
 
                 // 資訊量：商用（简洁）/ 科技（细节），哪个排布都适用
                 InterfaceDivider()
@@ -223,19 +240,20 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
             }
 
             // ---------- Google 云端硬碟备份 / 取回（档案清单在「檔案」分页） ----------
-            BackupSection()
+            SettingsGroup("Google 雲端硬碟備份".tr) { BackupSection() }
 
 
             // ---------- AI 引擎：雲端（Gemini / 組合式）/ 離線（Galaxy AI）/ 私有主機（大D的主機，設定在裡面） ----------
-            AiEngineSection(
-                // 金钥打了就存（跟其他 AI 金钥一样，不用再按「储存设定」）
-                gemini = gemini, onGemini = { gemini = it; Settings.setGeminiKey(context, it) },
-                claude = claude, onClaude = { claude = it; Settings.setApiKey(context, it) },
-            )
+            SettingsGroup("AI 引擎".tr) {
+                AiEngineSection(
+                    // 打字後即儲存金鑰。
+                    gemini = gemini, onGemini = { gemini = it; Settings.setGeminiKey(context, it) },
+                    claude = claude, onClaude = { claude = it; Settings.setApiKey(context, it) },
+                )
+            }
 
             // ---------- 隐私 ----------
-            SectionLabel("隱私與安全".tr)
-            GlassCard {
+            SettingsGroup("隱私與安全".tr, card = true) {
                 Note(Icons.Filled.Lock, "金鑰只儲存在這支手機，只用來呼叫對應的 AI 服務。上傳給 Gemini 的錄音在產生報告後立即刪除；錄音與報告都保存在本機。".tr)
             }
             GhostButton("關於與授權（開放原始碼、模型、條款）".tr, { showAbout = true }, Modifier.fillMaxWidth())
@@ -245,6 +263,34 @@ fun SettingsScreen(onBack: (() -> Unit)? = null, onOpenPillar: (Tab) -> Unit = {
             }
             Text("大D · Dylan {0}".trf(version), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint,
                 modifier = Modifier.padding(vertical = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroup(title: String, initiallyOpen: Boolean = false, card: Boolean = false, content: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(initiallyOpen) }
+    Column {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp)).background(Brand.Surface)
+                .clickable(role = Role.Button) { expanded = !expanded }
+                .semantics { stateDescription = if (expanded) "已展開".tr else "已收合".tr }
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = Brand.Text, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.TextMuted,
+                modifier = Modifier.rotate(if (expanded) 90f else 0f))
+        }
+        // 收起時保留掛載，備份授權或背景工作仍能完成。
+        Column(Modifier.layout { measurable, constraints ->
+            val panel = measurable.measure(constraints.copy(minHeight = 0))
+            layout(panel.width, if (expanded) panel.height else 0) {
+                if (expanded) panel.placeRelative(0, 0)
+            }
+        }.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (card) GlassCard { content() } else content()
         }
     }
 }

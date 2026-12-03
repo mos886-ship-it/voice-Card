@@ -21,6 +21,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,38 +52,78 @@ import com.example.voiceai.shared.tr
 import com.example.wristai.ui.theme.Brand
 
 /**
- * 三大主轴（錄音報告、飲食記錄、即時翻譯）各自的分页里，上面一排小分页（例如 錄音｜分析｜管理｜設定）。
- * 选到哪一个记在这里：换分页再回来、从「設定」的连结跳过来都停在对的地方。
+ * 主頁的子分頁狀態。圓形選單和設定捷徑共用，切換主頁後保留選擇。
  */
 object Hubs {
     var records by mutableIntStateOf(0)
     var food by mutableIntStateOf(0)
     var translate by mutableIntStateOf(0)
+    var talk by mutableIntStateOf(0)
     /** 每个主轴的「設定」小分页是第几个（都放最后）。 */
     const val SETTINGS = 3
+
+    data class Section(val title: String, val icon: ImageVector) {
+        val label get() = title.tr
+    }
+
+    private val analysis = Section("分析", Icons.Filled.Info)
+    private val history = Section("記錄", Icons.Filled.List)
+    private val settings = Section("設定", Icons.Filled.Settings)
+    private val recordingSections = listOf(Section("錄音", Icons.Filled.List), analysis, Section("管理", Icons.Filled.Build), settings)
+    private val foodSections = listOf(Section("今天", Icons.Filled.DateRange), history, analysis, settings)
+    private val translationSections = listOf(Section("翻譯", Icons.Filled.Email), history, analysis, settings)
+    private val talkSections = listOf(Section("好友", Icons.Filled.Person), Section("聊天", Icons.Filled.Email), Section("通話", Icons.Filled.Call), settings)
+
+    fun sections(tab: Tab): List<Section> = when (tab) {
+        Tab.RECORDS -> recordingSections
+        Tab.FOOD -> foodSections
+        Tab.TRANSLATE -> translationSections
+        Tab.TALK -> talkSections
+        else -> emptyList()
+    }
+
+    fun selection(tab: Tab): Int = when (tab) {
+        Tab.RECORDS -> records
+        Tab.FOOD -> food
+        Tab.TRANSLATE -> translate
+        Tab.TALK -> talk
+        else -> 0
+    }
+
+    fun select(tab: Tab, section: Int) {
+        when (tab) {
+            Tab.RECORDS -> records = section
+            Tab.FOOD -> food = section
+            Tab.TRANSLATE -> translate = section
+            Tab.TALK -> talk = section
+            else -> Unit
+        }
+    }
+
+    fun title(tab: Tab, title: String): String =
+        sections(tab).getOrNull(selection(tab))?.takeIf { selection(tab) != 0 }
+            ?.let { "$title · ${it.label}" } ?: title
 }
 
-/** 主轴分页的外框：标题＋一句说明＋右上动作，下面一排小分页，再下面是内容。 */
+/** 主頁外框：標題、說明、右上動作和目前子分頁內容。 */
 @Composable
 fun HubScaffold(
     title: String,
     subtitle: String,
-    sections: List<String>,
-    selected: Int,
-    onSelect: (Int) -> Unit,
+    tab: Tab,
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.(Int) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
+                Text(Hubs.title(tab, title), style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             actions()
         }
-        Segmented(sections, selected, Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { onSelect(it) }
-        Column(Modifier.weight(1f).fillMaxWidth()) { content(selected) }
+        Spacer(Modifier.height(10.dp))
+        Column(Modifier.weight(1f).fillMaxWidth()) { content(Hubs.selection(tab)) }
     }
 }
 
