@@ -3,10 +3,13 @@ package com.example.wristai.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -17,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,12 +68,21 @@ fun DayRecapCard(r: DayRecap, onOpenRecords: () -> Unit, onOpenFood: () -> Unit)
     GlassCard(highlight = true) {
         Text("今日回顧".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RecapStat("{0} 場".trf(r.recordings), "錄音整理".tr, Modifier.weight(1f).clickable(onClick = onOpenRecords))
+        val stats: @Composable (Modifier) -> Unit = { tile ->
+            RecapStat("{0} 場".trf(r.recordings), "錄音整理".tr, tile.clickable(onClick = onOpenRecords))
             if (r.usesFood) {
-                RecapStat(pct(r.kcal, r.kcalGoal), "熱量 {0} / {1}".trf(r.kcal, r.kcalGoal), Modifier.weight(1f).clickable(onClick = onOpenFood))
-                RecapStat(pct(r.protein, r.proteinGoal), "蛋白質 {0} / {1} g".trf(r.protein, r.proteinGoal), Modifier.weight(1f).clickable(onClick = onOpenFood))
-            } else RecapStat("{0} 次".trf(r.translations), "翻譯".tr, Modifier.weight(1f))
+                RecapStat(pct(r.kcal, r.kcalGoal), "熱量 {0} / {1}".trf(r.kcal, r.kcalGoal), tile.clickable(onClick = onOpenFood))
+                RecapStat(pct(r.protein, r.proteinGoal), "蛋白質 {0} / {1} g".trf(r.protein, r.proteinGoal), tile.clickable(onClick = onOpenFood))
+            } else RecapStat("{0} 次".trf(r.translations), "翻譯".tr, tile)
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            if (maxWidth < 260.dp * LocalDensity.current.fontScale) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { stats(Modifier.fillMaxWidth()) }
+            } else {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    stats(Modifier.weight(1f).fillMaxHeight())
+                }
+            }
         }
         Spacer(Modifier.height(10.dp))
         if (r.openTodos.isEmpty()) {
@@ -88,6 +101,6 @@ private fun pct(v: Int, goal: Int) = if (goal <= 0) "—" else "${(v * 100 / goa
 private fun RecapStat(big: String, small: String, modifier: Modifier) {
     Column(modifier.clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh).padding(10.dp)) {
         Text(big, style = MaterialTheme.typography.titleLarge, color = Brand.Text, fontWeight = FontWeight.SemiBold)
-        Text(small, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(small, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
     }
 }
