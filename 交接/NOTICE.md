@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 23:58｜Codex（Windows）｜codex/fold5-radial@5543d33｜Fold5 已更新 Android 1.1.382｜已核對版本與啟動，實機互動由使用者試用，iOS 等通知。
+
 2026-12-03 23:56｜Codex（Windows）｜codex/fold5-radial@5543d33｜Android 1.1.382 圓弧返回功能層時保留子分頁｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
 
 2026-12-03 23:51｜Codex（Windows）｜codex/fold5-radial@2fd16e4｜Android 1.1.380 加好友支援掃描與顯示 QR 碼｜建置、單元測試、編解碼與模擬器畫面通過，Fold5 相機待驗，iOS 等通知。
