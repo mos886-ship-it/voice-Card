@@ -39,6 +39,8 @@
 - Play Console 的個人開發者帳戶尚無 App 記錄。Google Play 查詢確認 `com.example.wristai` 已被占用，`tw.dylan.wristai` 可申請，尚未保留。建議作為手機與 Wear OS 共用的商店 applicationId，保留目前的程式 namespace 與既有 debug 版本識別碼。協調實作後驗證 Data Layer、Firebase／FCM、Google Drive OAuth、依套件名稱衍生的 authority 或回呼，並驗證側載版資料如何轉移。
 - Play Console 建立 App 時要求開發者政策、Play App Signing 條款及出口法規聲明。由帳戶持有人核對後提交。售價決策留待確定商業模式；本輪只驗證內測分發。
 
+Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `WKBackgroundModes=audio`。上架分支改用 `UIBackgroundModes=audio`。WebRTC 缺 dSYM 為獨立警告，尚待取得相同 UUID 的供應商符號檔。
+
 ## 後續公開階段備用資料
 
 ## 商店文案草稿（繁體中文）
