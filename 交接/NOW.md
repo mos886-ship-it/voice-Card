@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-04 依使用者指示改用跨平台共同定號。共用設定暫用 Fold5 已裝的 1.1.397（397）。Gradle 已核對 Android 手機／Wear OS 的版本設定，Xcode 已建置並核對 iOS、watchOS 與擴充的 Info.plist。新版尚未裝機，Windows 待驗 APK。
+
 - 2026-12-04 Angelina（iPhone 15 Pro Max）已原地升級大D 1.1.355（355，b5819d1），裝置版號已讀回。iPad Pro 11 吋未連線，CoreDevice 4016，安裝未執行。
 
 - 2026-12-04 iPhone 13 Pro Max 原地升級大D iOS 1.1.355（355，b5819d1），devicectl 已讀回版本。手機鎖定，遠端啟動未驗。
