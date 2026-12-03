@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -142,24 +143,21 @@ private fun HomeDeviceStatus() {
     }
     Box {
         Row {
-            if (mics.isNotEmpty() || input != null) {
-                DeviceButton("麥克風".tr, input != null, { selected = DeviceKind.MIC }) { MicGlyph(it, 20.dp) }
+            DeviceButton("麥克風".tr, mics.isNotEmpty() || input != null, { selected = DeviceKind.MIC }, active = input != null) {
+                MicGlyph(it, 20.dp)
             }
-            if (headphones.isNotEmpty()) {
-                DeviceButton("耳機".tr, false, { selected = DeviceKind.HEADPHONES }) {
-                    HeadphonesGlyph(it)
-                }
+            DeviceButton("耳機".tr, headphones.isNotEmpty(), { selected = DeviceKind.HEADPHONES }) {
+                HeadphonesGlyph(it)
             }
-            if (watch != null) {
-                DeviceButton("手錶已連線".tr, false, { selected = DeviceKind.WATCH }, lowBattery = (battery?.percent ?: 100) < 20 && battery?.charging != true) {
-                    WatchGlyph(it)
-                }
+            DeviceButton("手錶".tr, watch != null, { selected = DeviceKind.WATCH },
+                lowBattery = (battery?.percent ?: 100) < 20 && battery?.charging != true) {
+                WatchGlyph(it)
             }
         }
-        DropdownMenu(expanded = selected != null && details.isNotEmpty(), onDismissRequest = { selected = null }) {
+        DropdownMenu(expanded = selected != null, onDismissRequest = { selected = null }) {
             Column(Modifier.widthIn(max = 240.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                details.ifEmpty { listOf("未連線".tr) }.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         }
         switchNotice?.let { notice ->
@@ -177,22 +175,48 @@ private fun HomeDeviceStatus() {
 @Composable
 private fun DeviceButton(
     label: String,
-    active: Boolean,
+    connected: Boolean,
     onClick: () -> Unit,
+    active: Boolean = false,
     lowBattery: Boolean = false,
     icon: @Composable (Color) -> Unit,
 ) {
     val tint = when {
         lowBattery -> Brand.Warning
         active -> Brand.Cyan
+        connected -> Brand.Text
         else -> Brand.TextMuted
     }
+    val status = when {
+        active -> "使用中".tr
+        connected -> "已連線".tr
+        else -> "未連線".tr
+    }
+    val surface = Brand.Surface
+    val connectedDot = Brand.Success
     IconButton(
         onClick, Modifier.size(44.dp).semantics {
-            contentDescription = if (active) "$label · ${"使用中".tr}" else label
+            contentDescription = label
+            stateDescription = status
         },
         colors = IconButtonDefaults.iconButtonColors(containerColor = if (active) tint.copy(alpha = .15f) else Color.Transparent),
-    ) { icon(tint) }
+    ) {
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            icon(tint)
+            Canvas(Modifier.matchParentSize()) {
+                if (connected) {
+                    val point = Offset(size.width - 3.dp.toPx(), 3.dp.toPx())
+                    drawCircle(surface, 4.dp.toPx(), point)
+                    drawCircle(connectedDot, 2.7.dp.toPx(), point)
+                } else {
+                    val from = Offset(4.dp.toPx(), 4.dp.toPx())
+                    val to = Offset(size.width - 4.dp.toPx(), size.height - 4.dp.toPx())
+                    drawLine(surface, from, to, 3.6.dp.toPx(), StrokeCap.Round)
+                    drawLine(tint, from, to, 1.4.dp.toPx(), StrokeCap.Round)
+                }
+            }
+        }
+    }
 }
 
 @Composable

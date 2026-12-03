@@ -8971,6 +8971,10 @@
   "en": "Phone microphone",
   "ko": "휴대전화 마이크"
  },
+ "已連線": {
+  "en": "Connected",
+  "ko": "연결됨"
+ },
  "使用中": {
   "en": "In use",
   "ko": "사용 중"
