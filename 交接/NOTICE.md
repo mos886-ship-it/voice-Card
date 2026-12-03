@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 23:40｜Codex（Windows）｜codex/fold5-radial@0217476｜Android 1.1.375 圓弧主鈕隨頁面顯示圖標｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
 2026-12-03 23:38｜Codex（Windows）｜codex/fold5-radial@fbb5c03｜Android 1.1.373 上一層改用逆時針回轉圖示｜建置、單元測試及模擬器返回驗證通過，Fold5 待更新，iOS 等通知。
 
 2026-12-03 23:34｜Codex（Windows）｜codex/fold5-radial@59ec478｜Android 1.1.371 三層純圖示圓弧，返回與首頁都在同一圓弧｜四頁模擬器驗證通過，Fold5 未更新，iOS 等通知。
