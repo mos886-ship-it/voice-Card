@@ -17,7 +17,7 @@
 - `codex/app-store-release` 已補 [STORE.md](STORE.md) 的繁中商店文案、隱私頁草稿、資料流與送審檢查表。
 - iOS build 344 已通過 Organizer 分發簽章，Apple 驗證拒絕 watchOS 的 `WKBackgroundModes=audio`。上架分支改用 Apple 文件所列的 `UIBackgroundModes=audio`。build 346 已從 Organizer 完成 TestFlight Internal Only 上傳，實機背景錄音待驗；WebRTC dSYM 上傳警告仍在。
 - iOS 1.1.397（build 397，`14aa55d`）納入 `b5819d1` 的新版圓弧 Home 鈕與首頁裝置列，保留 watchOS 音訊宣告修正。Release 封存與 TestFlight Internal Only 上傳完成，App Store Connect 處理中；舊 build 346 缺少上述介面。
-- Android 內測 1.1.397 已匯入 Fold5 的圓弧介面與裝置列。用 `-PdylanPlayBuild=true` 選定商店套件 `tw.dylan.wristai`，Play 設定與打包命令見 STORE.md。
+- Android 內測 1.1.397 已匯入 Fold5 的圓弧介面與裝置列。用 `-PdylanPlayBuild=true` 選定商店套件 `tw.dylan.wristai`，Play Console 已建立大D並確認內部測試軌可用，SDK 授權與 AAB 尚待完成。Play 設定與打包命令見 STORE.md。
 - Play Console 已確認舊 Android ID 被占用，候選 `tw.dylan.wristai` 可申請。商店版的 ID、FCM、Drive OAuth、Wear OS 與舊版資料轉移需協調；Apple 後台已建立大D及「大D 內部測試」群組，已關閉自動分發。帳戶持有人完成出口合規後，已將 build 346 加入群組並驗證後台有 1 個組建、0 位測試者；待確認邀請名單。第一輪內測驗收與測試者說明見 STORE.md。
 - 基準 `f5861b5`（1.1.341）通過 iOS Release 無簽章建置。下一步確認分發簽章及 Android AAB，並把候選版上傳至 TestFlight Internal Only 和 Google Play Internal testing。公開上架事宜暫緩。
 
