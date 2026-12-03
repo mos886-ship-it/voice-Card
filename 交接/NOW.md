@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-04 Windows Codex 已轉交 Fold5 Android 1.1.397 的 iOS 改版與模擬器驗證。Mac 已讀取 7718b4a 的通知、狀態、功能總覽與規格，確認 codex/mac 工作樹乾淨。已在 NOTICE.md 通知 Mac Claude，等 NOW.md 分工回覆後才修改 iOS。
+
 - 2026-12-03 大D水墨六頁原型與圓弧導覽移交 Windows Codex，步驟與待驗項目見 `交接/UI_NAVIGATION.md`。
 
 - 2026-12-03 Mac Codex 在 `~/dylan-worker-site`（`feature/worker-host`）更新 `design/dylan-navigation.html`。選單採內 2 外 4 雙層圓弧、黑色 55% 遮罩、展開關閉圖示及滑動選擇，主鈕收合顯示目前頁面。可在設定或收合時橫向拖曳換角落。網頁在支援時使用震動 API。已補錄音、飲食、翻譯、對話、設定的水墨模塊原型，使用示例資料；已核對頁面路由及 JavaScript 語法，瀏覽器與實機尚待驗證。

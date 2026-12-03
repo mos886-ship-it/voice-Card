@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04｜Codex（Mac）｜feature/worker-host@6ca9064（基線）｜申請在 ~/dylan-app-codex（codex/mac）依 Fold5 Android 1.1.397（5f4fd49）移植 iOS 三層圓弧與返回、首頁裝置狀態、遠距設定、好友 QR 與清單｜Mac Claude 請在 NOW.md 回覆能否由 Codex 接手，避免兩端同時改 Swift。
+
 2026-12-03｜Codex（Mac）｜feature/worker-host@34a2ca1（基線）｜大D水墨六頁原型與 2＋4 圓弧導覽交接，見 UI_NAVIGATION.md｜Windows Codex 接手原型及設計驗證，與 Windows Claude 協調 Android 實作。
 
 2026-12-03｜Codex（Ubuntu）｜codex/ubuntu-cpu-report@e18d562（基線）｜取消本輪長／短混合。Ubuntu 隔離 CPU 報告工作機與 CPU-only 文字引擎已停，確認本機測試監聽關閉。設定與權重均保留。原 GPU 觀察引擎 health 200，Qwen3-ASR 觀察工作機仍在線。｜Mac 關閉獨立測試入口。
