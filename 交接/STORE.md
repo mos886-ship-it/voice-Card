@@ -41,6 +41,8 @@
 
 Xcode Organizer 後續完成分發簽章，Apple 拒絕 build 344 的 watchOS `WKBackgroundModes=audio`。上架分支改用 `UIBackgroundModes=audio`。build 346 重建後 Xcode 顯示上傳完成。WebRTC 缺 dSYM 為獨立警告，尚待取得相同 UUID 的供應商符號檔。
 
+iOS 1.1.397（build 397，`14aa55d`）包含新版圓弧 Home 鈕與首頁手錶、耳機、麥克風裝置列。已完成 Release 封存與 TestFlight Internal Only 上傳，Apple 後台處理中。build 346 仍是群組內現有版本。
+
 ## 後續公開階段備用資料
 
 ## 商店文案草稿（繁體中文）
