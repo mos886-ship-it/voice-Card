@@ -1,4 +1,12 @@
 {
+ "已展開": {
+  "en": "Expanded",
+  "ko": "펼쳐짐"
+ },
+ "已收合": {
+  "en": "Collapsed",
+  "ko": "접힘"
+ },
  "翻譯工具": {
   "en": "Translation tools",
   "ko": "번역 도구"

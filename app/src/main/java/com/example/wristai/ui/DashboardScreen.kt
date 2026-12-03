@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +58,6 @@ import com.example.wristai.MeetingStore
 import com.example.wristai.PhoneRecorder
 import com.example.wristai.Settings
 import com.example.wristai.SpeechLang
-import com.example.wristai.importAudio
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -138,8 +135,6 @@ fun DashboardScreen(
     }
 
     val starter = rememberRecordStarter()
-    // 匯入：選檔案（音檔、影片）或貼連結
-    val chooseImport = rememberImportChooser { c, uri -> importAudio(c, uri) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -201,7 +196,6 @@ fun DashboardScreen(
                         Toast.makeText(context, "通話錄音會自動整理，新的通話結束後幾分鐘內出現在資料庫".tr, Toast.LENGTH_LONG).show()
                     } else onOpenSettings()   // 到设定打开「自动整理通话录音」
                 },
-                importFile = chooseImport,
             )
         }
 
@@ -275,9 +269,9 @@ private fun clockText(sec: Double): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** 錄音報告入口和飲食、通話、匯入等快捷操作。 */
+/** 錄音報告入口和可直接執行的記錄快捷操作。 */
 @Composable
-private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, call: () -> Unit, importFile: () -> Unit) {
+private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, call: () -> Unit) {
     GlassCard {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = record)
@@ -301,12 +295,8 @@ private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, ca
         LangChooser()
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mini("飲食".tr, food) { BowlGlyph(Brand.Cyan) }
-            Mini("通話".tr, call) { Icon(Icons.Filled.Call, null, tint = Brand.Cyan, modifier = Modifier.size(16.dp)) }
-            Mini("匯入".tr, importFile) { Icon(Icons.Filled.Add, null, tint = Brand.Cyan, modifier = Modifier.size(18.dp)) }
-            Mini("翻譯".tr, { TranslatePage.open() }) { Text("文A", color = Brand.Cyan, style = MaterialTheme.typography.labelMedium) }
-            // 遠距對話：跟翻譯一樣是獨立的功能
-            Mini("對話".tr, { TalkPage.open = true }) { TalkGlyph(Brand.Cyan, 18.dp) }
+            Mini("記錄飲食".tr, food) { BowlGlyph(Brand.Cyan) }
+            Mini("通話錄音".tr, call) { Icon(Icons.Filled.Call, null, tint = Brand.Cyan, modifier = Modifier.size(16.dp)) }
         }
     }
 }

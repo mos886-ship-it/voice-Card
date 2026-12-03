@@ -101,7 +101,6 @@ fun BackupSection() {
         }
     }
 
-    SectionLabel("Google 雲端硬碟備份".tr)
     GlassCard(highlight = linked) {
         if (!linked) {
             Text("備份到你自己的 Google 雲端硬碟".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
