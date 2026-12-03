@@ -1,5 +1,11 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 商店首發（2026-12-04，Codex）
+
+- `codex/app-store-release` 已補 [STORE.md](STORE.md) 的繁中商店文案、隱私頁草稿、資料流與送審檢查表。
+- 基準 `f5861b5`（1.1.341）通過 iOS Release 無簽章建置。下一步確認兩站後台、公開支援及隱私網址、審查示範環境，並驗證正式簽章及 Android AAB。
+
+
 ## ⚠️ 給 Codex（Windows 與 Mac）：Windows 電腦等一下要裝雙系統（2026-12-01，使用者交代，Claude Mac 代寫）
 - 使用者要把 Windows 電腦改成**雙系統**（Windows＋Ubuntu Server）。安裝時磁碟會重新分割，**Windows 上沒推上 GitHub 的東西可能會不見**。
 - **Windows Codex 現在就做**：把 `D:\AI_RUN\voiceAI`（`codex/claude-integration`）還沒 commit 的改動 commit、推上 GitHub；推不上（git 權限被擋）就停下來告訴使用者，不要硬做。

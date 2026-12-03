@@ -1,0 +1,53 @@
+# 大D 首次商店上架
+
+## 商店文案草稿（繁體中文）
+
+- **名稱** 大D
+- **App Store 副標題** 錄音報告、即時翻譯與飲食記錄
+- **Google Play 簡短說明** 整理錄音與會議重點、查看雙語字幕，記下每天的飲食。
+- **完整說明**
+
+大D把錄音、翻譯和飲食記錄放在同一個 App。
+
+錄下會議或匯入音檔，將內容整理成逐字稿、摘要和待辦清單。查看重點時，可以回到對應的原音片段，也能匯出報告。
+
+使用即時翻譯查看雙語字幕。記錄每天的餐點、查看營養統計，也可在授權後同步營養資料到手機的健康服務。
+
+部分辨識、AI 報告及遠距對話功能需要連線並完成服務設定。可用的語言和功能依裝置與設定而異。
+
+## 資料與權限盤點
+
+依首發候選版、實際啟用的服務及第三方 SDK 確認下表，再填 Apple App Privacy 與 Google Play 資料安全性表單。
+
+| 功能／資料 | 已有實作 | 送審前確認 |
+|---|---|---|
+| 錄音、媒體、逐字稿、報告 | 本機錄音與匯入，依選用功能送主機或 AI 服務 | 每條上傳路徑的接收方、傳輸保護、保留期限及刪除方式 |
+| 翻譯 | 裝置端翻譯；台語辨識可經大D的主機 | 語音辨識各語種的實際處理位置，以及拍照、語音及修正回報的傳輸路徑 |
+| 飲食及健康 | 飲食記錄與營養資料；依授權寫入 HealthKit 或 Health Connect | 釐清 AI 飲食分析與健康資料同步的資料界線，完成 Play 健康應用程式聲明 |
+| 位置 | Android 宣告精確、概略和背景位置權限；錄音有位置記錄功能 | 決定首發是否需要背景位置；保留時準備用途、告知與審查證據 |
+| 對話及身份 | 主機配對、使用者 ID、個人資料、好友、聊天及來電推播 | 盤點訊息與頭像留存、APNs／FCM token、帳號刪除規則是否適用，以及封鎖、檢舉和處理流程 |
+| 選用備份及匯出 | Google Drive 備份、Notion 匯出 | 逐平台核對可用性、授權範圍與撤銷／刪除方式 |
+
+## 公開隱私頁草稿
+
+大D可在裝置上保存錄音、翻譯與飲食記錄。當你使用需要主機或第三方服務的功能時，該功能會傳送處理所需的內容。例如，使用主機語音辨識會傳送音訊，使用遠距對話會傳送通話或聊天所需的資料。啟用健康同步時，大D會依你授予的權限寫入營養資料。使用雲端備份或 Notion 匯出時，所選內容會傳送至你連結的服務。
+
+發布前補齊並核對營運者與聯絡方式、實際接收者與用途、位置及通知資料處理、各類資料的留存與刪除流程、使用者權利與生效日期。備妥公開的隱私政策與支援網址，以及 App 內可達的隱私政策入口。
+
+## 審查與建置
+
+- 準備一份無個資的錄音和截圖資料。截圖優先涵蓋錄音與報告、雙語字幕、飲食記錄，再按兩站後台要求補尺寸及裝置類別。
+- 審查備註提供錄音和翻譯的操作路徑。受限功能準備隔離的示範主機、短期可用的配對方式和測試身份，由商店審查欄位提供。測試背景來電時另外核對 APNs production／FCM。
+- 資料安全性表單先按實際連線驗證。iOS 目前允許任意載入，Android 目前允許明文流量。確認候選版會使用哪些 HTTP／HTTPS 路徑，再填傳輸加密聲明。
+- iOS 使用 `Dylan` 的 Release 設定做 distribution archive，再以 Xcode Organizer 驗證、上傳至 TestFlight。核對封存內各目標的簽章、推播 entitlement、隱私宣告及第三方 SDK。版本由同一候選 commit 產生。
+- Android 在具備 SDK 37 的建置環境執行 `./gradlew :app:bundleRelease`，驗證 AAB 已用 Play upload key 簽署後上傳測試軌。Wear OS 若列入首發，先確認其 Play 發行方式與共用套件 ID 的簽章安排。
+- Play 正式版之前依帳號狀態安排測試。2023-11-13 後建立的個人開發者帳號須至少 12 名測試者連續加入封閉測試 14 天，再申請正式版存取權。[Google 官方說明](https://support.google.com/googleplay/android-developer/answer/14151465)
+
+| 平台 | 套件識別碼 | 候選版本／商店進度 |
+|---|---|---|
+| App Store | `tw.dylan.wristai` | 待選候選版，App Store Connect 狀態待查 |
+| Google Play | `com.example.wristai` | 待確認 Play 上架使用的套件名稱與 upload key，Play Console 狀態待查 |
+
+[Apple 審查說明](https://developer.apple.com/app-store/review/) · [Apple 隱私標籤](https://developer.apple.com/app-store/app-privacy-details/) · [Apple 隱私宣告檔](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
+
+2026-12-04：基準 `f5861b5`（1.1.341）在 Xcode 27.2 通過 iOS Release 無簽章建置。正式封存、簽章、上傳及實機測試待驗。Mac 未配置 Android SDK，AAB 待在具備 SDK 37 的環境建置。
