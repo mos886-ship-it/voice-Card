@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -97,6 +96,7 @@ internal fun BoxScope.RadialNavigation(
     val colors = MaterialTheme.colorScheme
     val sections = Hubs.sections(current)
     val selectedSection = Hubs.selection(current)
+    val currentSection = if (level == NavigationLevel.SECTION) sections.getOrNull(selectedSection) else null
     val items = remember(current, level) {
         if (level == NavigationLevel.HOME) arcItems
         else {
@@ -257,14 +257,15 @@ internal fun BoxScope.RadialNavigation(
             .clickable(role = Role.Button) { onOpen(!open) }
             .semantics {
                 contentDescription = if (open) "關閉選單".tr else "${"開啟選單".tr} · ${current.label}"
-                if (!open && level == NavigationLevel.SECTION) stateDescription = sections[selectedSection].label
+                currentSection?.let { stateDescription = it.label }
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (open) Icon(Icons.Filled.Close, null, tint = colors.onSurface)
-        else {
-            NavigationGlyph(current, colors.onPrimary)
-            if (current != Tab.TALK) TalkStatusDot(Modifier.align(Alignment.TopEnd).padding(9.dp))
+        val tint = if (open) colors.onSurface else colors.onPrimary
+        if (currentSection != null) SectionGlyph(currentSection, tint)
+        else NavigationGlyph(current, tint)
+        if (!open && current != Tab.TALK) {
+            TalkStatusDot(Modifier.align(Alignment.TopEnd).padding(9.dp))
         }
     }
 }
