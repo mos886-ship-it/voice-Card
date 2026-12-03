@@ -1,4 +1,12 @@
 {
+ "點目前頁面圖示可展開子分頁": {
+  "en": "Tap the current page icon to see its sections",
+  "ko": "현재 페이지 아이콘을 눌러 하위 메뉴를 여세요"
+ },
+ "子分頁": {
+  "en": "Sections",
+  "ko": "하위 메뉴"
+ },
  "已展開": {
   "en": "Expanded",
   "ko": "펼쳐짐"

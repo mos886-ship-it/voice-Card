@@ -183,6 +183,7 @@ fun TalkScreen(
     BackHandler { if (s.connected && !minimized) minimized = true else onBack() }
     DisposableEffect(Unit) { RemoteTalk.startPresence(context); onDispose { } }
     var replaying by remember { mutableStateOf<TalkStore.Talk?>(null) }
+    var showMe by rememberSaveable { mutableStateOf(false) }
     val ringing = calls.firstOrNull { it.live }
     val chatKey by TalkGroups.chat.collectAsState()
     val groups by TalkGroups.groups.collectAsState()
@@ -190,7 +191,7 @@ fun TalkScreen(
     val activeCall = s.connected && !minimized
     val incomingCall = ringing != null && !s.busy && !s.connected
     val replay = replaying
-    val showNavigation = !activeCall && !incomingCall && chatGroup == null && replay == null
+    val showNavigation = !activeCall && !incomingCall && chatGroup == null && replay == null && !showMe
     LaunchedEffect(showNavigation, navigationOpen) {
         if (!showNavigation && navigationOpen) onHideNavigation()
     }
@@ -206,33 +207,36 @@ fun TalkScreen(
         chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) { TalkGroups.chat.value = null }
         else -> Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
-                TalkHome(onBack, showBack = !asTab, onResumeCall = if (s.connected) ({ minimized = false }) else null) {
-                    replaying = it
-                }
+                TalkHome(
+                    onBack, showBack = !asTab, showMe = showMe, onShowMe = { showMe = it },
+                    onResumeCall = if (s.connected) ({ minimized = false }) else null,
+                ) { replaying = it }
             }
-            navigation()
+            if (showNavigation) navigation()
         }
     }
 }
 
 // ---------------- 首頁：我的 ID＋好友｜最近｜我的 ----------------
 @Composable
-private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() -> Unit)? = null, onReplay: (TalkStore.Talk) -> Unit) {
+private fun TalkHome(
+    onBack: () -> Unit,
+    showBack: Boolean,
+    showMe: Boolean,
+    onShowMe: (Boolean) -> Unit,
+    onResumeCall: (() -> Unit)? = null,
+    onReplay: (TalkStore.Talk) -> Unit,
+) {
     val context = LocalContext.current
     val s by RemoteTalk.state.collectAsState()
     val myUid by TalkFriends.myUid.collectAsState()
-    val requests by TalkFriends.requests.collectAsState()
-    val calls by RemoteTalk.calls.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(0) }
-    // 「我的」（名字、頭貼、個人資料、語言、播放設定）：從右上齒輪或好友頁上面的自己打開
-    var showMe by rememberSaveable { mutableStateOf(false) }
+    val tab = Hubs.talk
     LaunchedEffect(Unit) { TalkFriends.loadCached(context) }
-    val missed = calls.count { !it.live }
     if (showMe) {
-        BackHandler { showMe = false }
+        BackHandler { onShowMe(false) }
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, { showMe = false })
+                IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, { onShowMe(false) })
                 Spacer(Modifier.width(14.dp))
                 Text("我的".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
             }
@@ -260,10 +264,10 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
             if (showBack) { IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, onBack); Spacer(Modifier.width(14.dp)) }
             Column(Modifier.weight(1f)) {
                 Text("遠距對話".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
-                Text("各說各的語言，即時翻譯".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                Text(if (tab == 0) "各說各的語言，即時翻譯".tr else Hubs.sections(Tab.TALK)[tab].label, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
             // 設定（我的）
-            IconCircle(Icons.Filled.Settings, "我的".tr, { showMe = true })
+            IconCircle(Icons.Filled.Settings, "我的".tr, { onShowMe(true) })
             Spacer(Modifier.width(10.dp))
             // 我的 ID：點了分享
             myUid?.let { uid ->
@@ -275,19 +279,6 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
             }
         }
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.padding(horizontal = 20.dp)) {
-            val latest by TalkGroups.latest.collectAsState()
-            val read by TalkGroups.read.collectAsState()
-            val groups by TalkGroups.groups.collectAsState()
-            val invites by TalkGroups.invites.collectAsState()
-            // 像通訊軟體：好友｜聊天（一對一＋群組，未讀數）｜通話（未接、記錄）
-            val chatUnread = remember(latest, read, groups) { TalkGroups.totalUnread() } + invites.size
-            Segmented(listOf(
-                "好友".tr + (if (requests.isNotEmpty()) " · ${requests.size}" else ""),
-                "聊天".tr + (if (chatUnread > 0) " · " + (if (chatUnread > 99) "99+" else "$chatUnread") else ""),
-                "通話".tr + (if (missed > 0) " · $missed" else ""),
-            ), tab.coerceAtMost(2)) { tab = it }
-        }
         s.error?.let { err ->
             Text(err, style = MaterialTheme.typography.bodySmall, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -298,7 +289,7 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
         when (tab.coerceAtMost(2)) {
-            0 -> FriendsTab(Modifier.weight(1f), onMe = { showMe = true })
+            0 -> FriendsTab(Modifier.weight(1f), onMe = { onShowMe(true) })
             1 -> ChatsTab(Modifier.weight(1f))
             else -> RecentTab(Modifier.weight(1f), onReplay)
         }

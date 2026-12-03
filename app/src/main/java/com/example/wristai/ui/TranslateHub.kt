@@ -66,9 +66,7 @@ fun TranslateHub(onOpen: (String) -> Unit, onOpenSettings: () -> Unit) {
         title = "即時翻譯".tr,
         subtitle = if (live.running) "翻譯中：{0} → {1}".trf(TranslateLangs.shortName(live.source), TranslateLangs.shortName(live.target, true))
             else "邊錄邊翻譯，在手機上完成、不上傳".tr,
-        sections = listOf("翻譯".tr, "記錄".tr, "分析".tr, "設定".tr),
-        selected = Hubs.translate,
-        onSelect = { Hubs.translate = it },
+        tab = Tab.TRANSLATE,
     ) { s ->
         when (s) {
             0 -> LiveTranslateScreen()
