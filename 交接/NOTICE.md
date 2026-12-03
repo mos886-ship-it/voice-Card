@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04 04:58｜Codex（Windows）｜codex/fold5-radial@5f4fd49｜Android 1.1.397 遠距對話好友頁縮成單列，群組可收合｜建置、單元測試與模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
 2026-12-04 00:31｜Codex（Windows）｜codex/fold5-radial@990fea0｜Fold5 已更新 Android 1.1.394｜已核對版本、啟動及首頁三個裝置圖標，iOS 等通知。
 
 2026-12-04 00:30｜Codex（Windows）｜codex/fold5-radial@990fea0｜Android 1.1.394 首頁裝置圖標區分連線狀態｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
