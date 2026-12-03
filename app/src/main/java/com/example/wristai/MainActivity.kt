@@ -353,18 +353,16 @@ private fun App() {
                     onOpen = { route = "detail:${it}" },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
-                r == Tab.HOME.route && overview -> com.example.wristai.ui.OverviewDashboardScreen(
-                    onOpen = { route = "detail:${it}" },
-                    onOpenRecords = { com.example.wristai.ui.Hubs.records = 0; go(Tab.RECORDS.route) },
-                    onOpenFood = { go(Tab.FOOD.route) },
-                    onOpenSettings = { go(Tab.SETTINGS.route) },
-                )
-                r == Tab.HOME.route -> DashboardScreen(
-                    onOpen = { route = "detail:${it}" },
-                    onOpenRecords = { com.example.wristai.ui.Hubs.records = 0; go(Tab.RECORDS.route) },
-                    onOpenFood = { go(Tab.FOOD.route) },
-                    onOpenSettings = { go(Tab.SETTINGS.route) },
-                )
+                r == Tab.HOME.route -> {
+                    val open: (String) -> Unit = { route = "detail:$it" }
+                    val openRecords: () -> Unit = { Hubs.records = 0; go(Tab.RECORDS.route) }
+                    val openFood: () -> Unit = { go(Tab.FOOD.route) }
+                    val openSettings: () -> Unit = { go(Tab.SETTINGS.route) }
+                    com.example.wristai.ui.HomeStatusLayout(!overview, openSettings) {
+                        if (overview) com.example.wristai.ui.OverviewDashboardScreen(open, openRecords, openFood, openSettings)
+                        else DashboardScreen(open, openRecords, openFood, openSettings)
+                    }
+                }
                 r == Tab.FOOD.route -> com.example.wristai.ui.FoodHub(
                     onOpen = { route = "detail:${it}" },
                     onOpenSettings = { go(Tab.SETTINGS.route) },

@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -81,7 +80,6 @@ fun DashboardScreen(
     val all by MeetingStore.meetings.collectAsState()
     val active by PhoneRecorder.active.collectAsState()
     val error by PhoneRecorder.error.collectAsState()
-    val watch = rememberWatchName()
     val engine = remember(all) { currentEngine(context) }
     LaunchedEffect(Unit) { MeetingStore.reload(context) }
 
@@ -141,15 +139,9 @@ fun DashboardScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // ---------- 日期 + 今天 + 手表 ----------
+        // ---------- 問候 ----------
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(SimpleDateFormat("M 月 d 日 EEEE".tr, com.example.voiceai.shared.I18n.locale).format(Date()),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted,
-                        modifier = Modifier.weight(1f).align(Alignment.CenterVertically))
-                    IconCircle(Icons.Outlined.Settings, "設定".tr, onOpenSettings)
-                }
                 val now = rememberNowMinute()
                 val g = remember(now.timeInMillis / 60_000, todays.size, todayKcal) {
                     val meals = todayFood(all).mapNotNull { it.nutrition?.meal }
@@ -161,7 +153,6 @@ fun DashboardScreen(
                 Text(g.line, style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
                 if (UiMode.tech) Text("AI：".tr + (if (engine.ready) engine.name else "還沒設定".tr),
                     style = MaterialTheme.typography.labelMedium, color = Brand.TextFaint)
-                if (watch != null || UiMode.tech) WatchPill(watch, onOpenSettings)
             }
         }
 

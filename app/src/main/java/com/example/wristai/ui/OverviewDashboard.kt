@@ -54,9 +54,7 @@ import com.example.wristai.Settings
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /** 「總覽」排布的主页：问候、快捷方块、今日统计、处理中、最新报告（设定 → 排布 → 總覽）。 */
@@ -70,7 +68,6 @@ fun OverviewDashboardScreen(
     val context = LocalContext.current
     val all by MeetingStore.meetings.collectAsState()
     val active by PhoneRecorder.active.collectAsState()
-    val watch = rememberWatchName()
     val engine = remember(all) { currentEngine(context) }
     LaunchedEffect(Unit) { MeetingStore.reload(context) }
 
@@ -95,7 +92,7 @@ fun OverviewDashboardScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // ---------- 问候 + 手表 ----------
+        // ---------- 問候 ----------
         item {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 val now = rememberNowMinute()
@@ -119,11 +116,8 @@ fun OverviewDashboardScreen(
                         style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
                 }
                 Text(g.line, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
-                Text(SimpleDateFormat("M 月 d 日 EEEE".tr, com.example.voiceai.shared.I18n.locale).format(Date()),
-                    style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
                 if (UiMode.tech && engine.ready) Text("AI：{0}".trf(engine.name), style = MaterialTheme.typography.labelSmall,
                     color = Brand.TextFaint)
-                if (watch != null || UiMode.tech) WatchPill(watch, onOpenSettings)
             }
         }
 

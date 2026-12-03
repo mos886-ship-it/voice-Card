@@ -15,10 +15,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
+import android.media.AudioDeviceInfo
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -54,7 +58,14 @@ object PhoneRecorder {
 
     private val _active = MutableStateFlow<Active?>(null)
     val active: StateFlow<Active?> = _active.asStateFlow()
-    internal fun set(v: Active?) { _active.value = v }
+    internal fun set(v: Active?) {
+        _active.value = v
+        if (v == null) _inputDevice.value = null
+    }
+
+    private val _inputDevice = MutableStateFlow<AudioDeviceInfo?>(null)
+    val inputDevice: StateFlow<AudioDeviceInfo?> = _inputDevice.asStateFlow()
+    internal fun setInputDevice(device: AudioDeviceInfo?) { _inputDevice.value = device }
 
     /** 最近一次启动失败的原因（给 UI 显示）。 */
     private val _error = MutableStateFlow<String?>(null)
@@ -121,6 +132,9 @@ class PhoneRecordingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var recordJob: Job? = null
     private var audioRecord: AudioRecord? = null
+    private val routingListener = AudioRouting.OnRoutingChangedListener { router ->
+        if (router === audioRecord) PhoneRecorder.setInputDevice(router.routedDevice)
+    }
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -165,6 +179,8 @@ class PhoneRecordingService : Service() {
             return
         }
         audioRecord = record
+        val routeHandler = Handler(Looper.getMainLooper())
+        record.addOnRoutingChangedListener(routingListener, routeHandler)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WristAI:phoneRecording")
             .apply { acquire(MAX_RECORDING_MS) }
@@ -201,6 +217,7 @@ class PhoneRecordingService : Service() {
                 try {
                     AudioLevel.reset()
                     record.startRecording()
+                    routeHandler.post { routingListener.onRoutingChanged(record) }
                     // 实际用的麦克风（手机 / 车上蓝牙＋取样率）记进这笔，报告「基本資料」显示、方便比较辨识率
                     val mic = MicRoute.describe(this@PhoneRecordingService, record)
                     MeetingStore.update(this@PhoneRecordingService, id) { it.copy(mic = mic) }
@@ -314,6 +331,7 @@ class PhoneRecordingService : Service() {
             return
         }
         audioRecord = null
+        record.removeOnRoutingChangedListener(routingListener)
         scope.launch {
             runCatching { record.stop() }
             job.join()
@@ -374,7 +392,12 @@ class PhoneRecordingService : Service() {
     }
 
     override fun onDestroy() {
-        audioRecord?.let { runCatching { it.stop() }; it.release() }
+        audioRecord?.let {
+            it.removeOnRoutingChangedListener(routingListener)
+            runCatching { it.stop() }
+            it.release()
+        }
+        PhoneRecorder.setInputDevice(null)
         MicrophoneControl.app.release(micLease); micLease = null
         wakeLock?.let { if (it.isHeld) it.release() }
         scope.cancel()

@@ -8963,6 +8963,22 @@
   "en": "My QR code",
   "ko": "내 QR 코드"
  },
+ "耳機": {
+  "en": "Headphones",
+  "ko": "이어폰"
+ },
+ "手機麥克風": {
+  "en": "Phone microphone",
+  "ko": "휴대전화 마이크"
+ },
+ "使用中": {
+  "en": "In use",
+  "ko": "사용 중"
+ },
+ "收音已切換至 {0}": {
+  "en": "Microphone switched to {0}",
+  "ko": "마이크가 {0}(으)로 전환됐어요"
+ },
  "這個 QR 碼沒有大D好友 ID": {
   "en": "This QR code doesn't contain a Dylan friend ID",
   "ko": "이 QR 코드에 Dylan 친구 ID가 없어요"
