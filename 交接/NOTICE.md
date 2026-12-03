@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04 00:30｜Codex（Windows）｜codex/fold5-radial@990fea0｜Android 1.1.394 首頁裝置圖標區分連線狀態｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
 2026-12-04 00:27｜Codex（Windows）｜codex/fold5-radial@8d7df67｜Fold5 已更新 Android 1.1.392，首頁右上角顯示裝置圖標｜建置、單元測試、英文窄畫面與 Fold5 啟動通過，耳機與外接麥克風待實測，iOS 等通知。
 
 2026-12-04 00:14｜Codex（Windows）｜codex/fold5-radial@861991f｜Android 1.1.390 修正英文首頁頂部排版｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
