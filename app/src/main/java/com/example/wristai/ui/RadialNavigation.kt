@@ -13,20 +13,18 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,16 +48,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
 import com.example.wristai.RemoteTalk
 import com.example.wristai.TalkFriends
 import com.example.wristai.TalkGroups
 import kotlin.math.abs
 
-private data class ArcItem(val tab: Tab, val x: Int, val y: Int, val inner: Boolean = false, val section: Int? = null)
+private enum class ArcAction(val title: String) { UP("上一層"), HOME("回首頁") }
+
+private data class ArcItem(
+    val tab: Tab,
+    val x: Int,
+    val y: Int,
+    val inner: Boolean = false,
+    val section: Int? = null,
+    val action: ArcAction? = null,
+)
 
 private val arcItems = listOf(
     ArcItem(Tab.HOME, 0, -120),
@@ -70,14 +75,20 @@ private val arcItems = listOf(
     ArcItem(Tab.SETTINGS, 120, 0),
 )
 
+internal enum class NavigationLevel { HOME, FEATURE, SECTION }
+
 @Composable
 internal fun BoxScope.RadialNavigation(
     current: Tab,
+    level: NavigationLevel,
     left: Boolean,
     open: Boolean,
     onOpen: (Boolean) -> Unit,
     onSide: (Boolean) -> Unit,
-    onSelect: (Tab) -> Unit,
+    onFeature: (Tab) -> Unit,
+    onSection: (Int) -> Unit,
+    onUp: () -> Unit,
+    onHome: () -> Unit,
 ) {
     val anchor = if (left) AbsoluteAlignment.BottomLeft else AbsoluteAlignment.BottomRight
     val inward = if (left) 1 else -1
@@ -85,21 +96,21 @@ internal fun BoxScope.RadialNavigation(
     val colors = MaterialTheme.colorScheme
     val sections = Hubs.sections(current)
     val selectedSection = Hubs.selection(current)
-    var sectionMenu by remember(current) { mutableStateOf(false) }
-    LaunchedEffect(open) { if (!open) sectionMenu = false }
-    val items = remember(current, sectionMenu) {
-        if (!sectionMenu || sections.isEmpty()) arcItems
+    val items = remember(current, level) {
+        if (level == NavigationLevel.HOME) arcItems
         else {
             val positions = if (sections.size == 3) listOf(0 to -120, 85 to -85, 120 to 0)
                 else listOf(0 to -120, 60 to -104, 104 to -60, 120 to 0)
-            positions.mapIndexed { index, (x, y) -> ArcItem(current, x, y, section = index) }
+            sections.indices.map { index ->
+                val (x, y) = positions[index]
+                ArcItem(current, x, y, section = index)
+            } + listOf(
+                ArcItem(current, 25, -61, inner = true, action = ArcAction.UP),
+                ArcItem(current, 61, -25, inner = true, action = ArcAction.HOME),
+            )
         }
     }
     var hovered by remember { mutableStateOf<ArcItem?>(null) }
-    fun changeOpen(show: Boolean) {
-        if (show && !open) sectionMenu = false
-        onOpen(show)
-    }
     val latestOpen by rememberUpdatedState(open)
     val setOpen by rememberUpdatedState(onOpen)
     val changeSide by rememberUpdatedState(onSide)
@@ -107,34 +118,26 @@ internal fun BoxScope.RadialNavigation(
     val select by rememberUpdatedState<(ArcItem) -> Unit> { item ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         when {
-            item.section != null -> { Hubs.select(current, item.section); changeOpen(false) }
-            item.tab == current && sections.isNotEmpty() -> sectionMenu = true
-            else -> { changeOpen(false); onSelect(item.tab) }
+            item.action == ArcAction.UP -> onUp()
+            item.action == ArcAction.HOME -> onHome()
+            item.section != null -> onSection(item.section)
+            else -> onFeature(item.tab)
         }
     }
-    val talkBadges = if (open && sectionMenu && current == Tab.TALK) TalkSectionBadges() else emptyList()
+    val talkBadges = if (open && level != NavigationLevel.HOME && current == Tab.TALK) TalkSectionBadges() else emptyList()
     if (open) {
-        BackHandler { if (sectionMenu) sectionMenu = false else changeOpen(false) }
+        BackHandler { if (level == NavigationLevel.HOME) onOpen(false) else onUp() }
         Box(
             Modifier.matchParentSize().background(Color.Black.copy(alpha = .55f))
-                .clickable(role = Role.Button) { changeOpen(false) }
+                .clickable(role = Role.Button) { onOpen(false) }
                 .semantics { contentDescription = "關閉選單".tr },
         )
-        if (sections.isNotEmpty()) {
-            Text(
-                if (sectionMenu) current.label else "點目前頁面圖示可展開子分頁".tr,
-                style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 194.dp, start = 12.dp, end = 12.dp)
-                    .background(colors.surface, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp),
-            )
-        }
     }
 
     for ((index, item) in items.withIndex()) {
         val child = item.section?.let(sections::get)
         val badge = item.section?.let(talkBadges::getOrNull)?.takeIf { it > 0 }
-        val isCurrent = item.section?.let { it == selectedSection } ?: (current == item.tab)
-        val opensSections = item.section == null && isCurrent && sections.isNotEmpty()
+        val isCurrent = item.action == null && (item.section?.let { it == selectedSection } ?: (current == item.tab))
         val delay = if (item.inner) 0 else 25 + index * 15
         val progress by animateFloatAsState(
             if (open) 1f else 0f,
@@ -163,23 +166,19 @@ internal fun BoxScope.RadialNavigation(
                     )
                     .clickable(enabled = open, role = Role.Button) { select(item) }
                     .semantics {
-                        val label = child?.label ?: item.tab.label
+                        val label = item.action?.title?.tr ?: child?.label ?: item.tab.label
                         contentDescription = if (badge != null) "$label · $badge" else label
                         selected = isCurrent
-                        if (opensSections) stateDescription = "子分頁".tr
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                if (child == null) NavigationGlyph(item.tab, ink)
-                else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(child.icon, null, tint = ink, modifier = Modifier.size(16.dp))
-                    Text(child.label, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 9.sp,
-                        lineHeight = 10.sp, color = ink, modifier = Modifier.padding(horizontal = 3.dp))
+                when {
+                    item.action == ArcAction.UP -> Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = ink)
+                    item.action == ArcAction.HOME -> NavigationGlyph(Tab.HOME, ink)
+                    child != null -> SectionGlyph(child, ink)
+                    else -> NavigationGlyph(item.tab, ink)
                 }
-                if (opensSections) {
-                    Text("›", modifier = Modifier.align(Alignment.BottomEnd).padding(end = 7.dp, bottom = 1.dp),
-                        color = ink, fontSize = 16.sp)
-                } else if (badge != null) {
+                if (badge != null) {
                     Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(7.dp).background(colors.error, CircleShape))
                 } else if (isCurrent && child == null) {
                     Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(8.dp)
@@ -231,9 +230,9 @@ internal fun BoxScope.RadialNavigation(
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             if (change.isConsumed) break
                             val point = change.position - Offset(size.width / 2f, size.height / 2f)
-                            val target = latestItems.minBy { item ->
+                            val target = latestItems.minByOrNull { item ->
                                 (point - Offset((inward * item.x).dp.toPx(), item.y.dp.toPx())).getDistance()
-                            }.takeIf { item ->
+                            }?.takeIf { item ->
                                 (point - Offset((inward * item.x).dp.toPx(), item.y.dp.toPx())).getDistance() <= 25.dp.toPx()
                             }
                             if (target != hovered && target != null) {
@@ -251,10 +250,10 @@ internal fun BoxScope.RadialNavigation(
                     }
                 }
             }
-            .clickable(role = Role.Button) { changeOpen(!open) }
+            .clickable(role = Role.Button) { onOpen(!open) }
             .semantics {
                 contentDescription = if (open) "關閉選單".tr else "${"開啟選單".tr} · ${current.label}"
-                if (!open && sections.isNotEmpty()) stateDescription = sections[selectedSection].label
+                if (!open && level == NavigationLevel.SECTION) stateDescription = sections[selectedSection].label
             },
         contentAlignment = Alignment.Center,
     ) {
@@ -263,6 +262,17 @@ internal fun BoxScope.RadialNavigation(
             NavigationGlyph(current, colors.onPrimary)
             if (current != Tab.TALK) TalkStatusDot(Modifier.align(Alignment.TopEnd).padding(9.dp))
         }
+    }
+}
+
+@Composable
+private fun SectionGlyph(section: Hubs.Section, tint: Color) {
+    when (section.title) {
+        "錄音" -> MicGlyph(tint)
+        "翻譯" -> TranslateGlyph(tint)
+        "聊天" -> TalkGlyph(tint, badge = false)
+        "分析" -> Waveform(Modifier.size(23.dp), tint, bars = 4)
+        else -> Icon(section.icon, null, tint = tint, modifier = Modifier.size(24.dp))
     }
 }
 

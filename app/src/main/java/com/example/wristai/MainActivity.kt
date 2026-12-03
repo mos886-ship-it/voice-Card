@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
@@ -38,6 +39,8 @@ import com.example.wristai.ui.DetailScreen
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.example.wristai.ui.DashboardScreen
 import com.example.wristai.ui.RadialNavigation
+import com.example.wristai.ui.Hubs
+import com.example.wristai.ui.NavigationLevel
 import com.example.wristai.ui.Tab
 import com.example.wristai.ui.OnboardingScreen
 import com.example.wristai.ui.SettingsScreen
@@ -222,6 +225,8 @@ private fun App() {
     var route by rememberSaveable { mutableStateOf(if (Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
     // 从详情返回时回到原本的分页
     var lastTab by rememberSaveable { mutableStateOf(Tab.HOME.route) }
+    var navigationOpen by rememberSaveable { mutableStateOf(false) }
+    var inSection by rememberSaveable { mutableStateOf(false) }
     var navigationLeft by remember { mutableStateOf(Settings.navigationLeft(context)) }
     fun setNavigationLeft(left: Boolean) {
         navigationLeft = left
@@ -236,7 +241,12 @@ private fun App() {
         }
         permLauncher.launch(perms.toTypedArray())
     }
-    fun go(r: String) { if (r.startsWith("tab:")) lastTab = r; route = r }
+    fun go(r: String, showMenu: Boolean = false, section: Boolean = false) {
+        if (r.startsWith("tab:")) lastTab = r
+        route = r
+        navigationOpen = showMenu
+        inSection = section
+    }
     // 收到配对连结 → 到设定页（「大D的主機」卡会接着配对）
     LaunchedEffect(com.example.wristai.ui.PendingPair.link) {
         if (com.example.wristai.ui.PendingPair.link != null) go(Tab.SETTINGS.route)
@@ -270,14 +280,24 @@ private fun App() {
     }
     val overview = com.example.wristai.ui.theme.AppTheme.layout == com.example.wristai.ui.theme.LayoutMode.OVERVIEW
     // 旧版本存下来的路由（档案分页、单独的翻译页、档案管理）→ 现在都在主轴分页里
-    if (route == "tab:files" || route == "files") { com.example.wristai.ui.Hubs.records = 2; route = Tab.RECORDS.route }
+    if (route == "tab:files" || route == "files") { Hubs.records = 2; go(Tab.RECORDS.route, section = true) }
     if (route == "translate") route = Tab.TRANSLATE.route
     if (route == "talk") route = Tab.TALK.route
     val tab = Tab.entries.firstOrNull { it.route == route }
-    var navigationOpen by remember(route) { mutableStateOf(false) }
-    // 返回键：详情 → 原分页；其他分页 → 主页
+    fun goUp(current: Tab, keepMenuOpen: Boolean) {
+        when {
+            current == Tab.HOME -> navigationOpen = false
+            inSection -> {
+                Hubs.select(current, 0)
+                inSection = false
+                navigationOpen = keepMenuOpen
+            }
+            else -> go(Tab.HOME.route, showMenu = keepMenuOpen)
+        }
+    }
+    // 詳情回到原分頁，子分頁回到功能，功能回到首頁。
     if (route.startsWith("detail:")) BackHandler { route = lastTab }
-    else if (tab != null && tab != Tab.HOME) BackHandler { go(Tab.HOME.route) }
+    else if (tab != null && tab != Tab.HOME) BackHandler { goUp(tab, keepMenuOpen = false) }
     /** 各主轴的「設定」小分页（从共用设定页的连结过去）。 */
     fun openPillarSettings(t: Tab) {
         when (t) {
@@ -286,7 +306,34 @@ private fun App() {
             Tab.TRANSLATE -> com.example.wristai.ui.Hubs.translate = com.example.wristai.ui.Hubs.SETTINGS
             else -> {}
         }
-        go(t.route)
+        go(t.route, section = true)
+    }
+
+    val showNavigation: @Composable BoxScope.(Tab) -> Unit = { current ->
+        val level = when {
+            current == Tab.HOME -> NavigationLevel.HOME
+            inSection -> NavigationLevel.SECTION
+            else -> NavigationLevel.FEATURE
+        }
+        RadialNavigation(
+            current = current,
+            level = level,
+            left = navigationLeft,
+            open = navigationOpen,
+            onOpen = { navigationOpen = it },
+            onSide = ::setNavigationLeft,
+            onFeature = { next ->
+                Hubs.select(next, 0)
+                go(next.route, showMenu = Hubs.sections(next).isNotEmpty())
+            },
+            onSection = { index ->
+                Hubs.select(current, index)
+                inSection = true
+                navigationOpen = false
+            },
+            onUp = { goUp(current, keepMenuOpen = true) },
+            onHome = { go(Tab.HOME.route) },
+        )
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -324,14 +371,12 @@ private fun App() {
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
                 r == Tab.TALK.route -> com.example.wristai.ui.TalkScreen(
-                    onBack = { go(Tab.HOME.route) },
+                    onBack = { goUp(Tab.TALK, keepMenuOpen = false) },
                     asTab = true,
-                    navigationOpen = navigationOpen,
+                    navigationOpen = navigationOpen && route == r,
                     onHideNavigation = { navigationOpen = false },
                 ) {
-                    RadialNavigation(Tab.TALK, navigationLeft, navigationOpen, { navigationOpen = it }, ::setNavigationLeft) {
-                        go(it.route)
-                    }
+                    if (route == r) showNavigation(Tab.TALK)
                 }
                 r.startsWith("detail:") -> DetailScreen(
                     id = r.removePrefix("detail:"),
@@ -347,9 +392,7 @@ private fun App() {
             }
         }
         if (tab != null && tab != Tab.TALK) {
-            RadialNavigation(tab, navigationLeft, navigationOpen, { navigationOpen = it }, ::setNavigationLeft) {
-                go(it.route)
-            }
+            showNavigation(tab)
         }
     }
 }
