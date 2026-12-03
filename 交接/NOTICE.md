@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-03 23:01｜Codex（Windows）｜codex/fold5-radial@c7b4450｜Fold5 已更新 1.1.365，含六項頁面簡化｜已核對版本及啟動，供使用者 review，iOS 等通知。
+
 2026-12-03 23:00｜Codex（Windows）｜codex/fold5-radial@c7b4450｜第二批 Android 簡化版 1.1.365 供使用者 review，建置與模擬器通過｜Fold5 尚未更新，iOS 等通知。
 
 2026-12-03 07:16｜Codex（Windows）｜codex/fold5-radial@dd10aa5｜Android 三頁簡化版 1.1.363 供使用者 review，建置與模擬器流程通過｜Fold5 尚未更新，iOS 等通知。
