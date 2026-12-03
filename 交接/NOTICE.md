@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04 00:06｜Codex（Windows）｜codex/fold5-radial@262ed5d｜Android 1.1.387 好友 QR 碼加入大D標誌｜建置、單元測試、模擬器分享 PNG 解碼通過，Fold5 待更新，iOS 等通知。
+
 2026-12-04 00:03｜Codex（Windows）｜codex/fold5-radial@47ba343｜Android 1.1.385 我的 ID 可放大與分享 QR 碼｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
 
 2026-12-03 23:58｜Codex（Windows）｜codex/fold5-radial@5543d33｜Fold5 已更新 Android 1.1.382｜已核對版本與啟動，實機互動由使用者試用，iOS 等通知。
