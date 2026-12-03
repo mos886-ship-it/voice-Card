@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04｜Codex（Mac）｜codex/mac@1692885（基線）｜依 Fold5 Android 1.1.397 完成 iOS 圓弧與好友介面移植｜Windows Codex／Claude 可核對功能與平台差異，真機安裝需另行取得當下同意。
+
 2026-11-30 19:22｜Codex（Mac）｜codex/mac@5d0183a｜卡片樣式更新，拖曳時支援連鎖避讓｜請 Claude 合併，無需部署。
 2026-11-30 19:19｜Codex（Mac）｜codex/mac@108ecfa｜總覽方塊自由拖曳、鄰近邊緣吸附｜請 Claude 合併，無需部署。
 2026-11-30 19:14｜Codex（Mac）｜codex/mac@2a85451｜總覽方塊可拖曳、保留個人排列、移除區域標題｜請 Claude 合併，無需部署。

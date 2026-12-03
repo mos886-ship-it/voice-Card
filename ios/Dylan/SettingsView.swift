@@ -3,6 +3,7 @@ import SwiftUI
 /// 「設定」分頁（照 Android `ui/SettingsScreen.kt` 的結構）：最上面系統狀態卡，沒有返回鍵。
 /// AI 引擎、錄音地點、外觀、飲食目標等設定在之後的里程碑加入。
 struct SettingsView: View {
+    @AppStorage("radial_left") private var radialLeft = false
     @Environment(\.pageWidth) private var width
     @AppStorage(UIMode.key) private var mode: UIMode = .business
     @EnvironmentObject private var link: PhoneLink
@@ -90,6 +91,11 @@ struct SettingsView: View {
                         .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
 
                     DividerLine().padding(.vertical, 14)
+                    rowLabel("圓形選單位置".tr)
+                    Picker("圓形選單位置".tr, selection: $radialLeft) {
+                        Text("左下角".tr).tag(true)
+                        Text("右下角".tr).tag(false)
+                    }.pickerStyle(.segmented)
                     rowLabel("排布".tr)
                     HStack(spacing: 8) {
                         ForEach(LayoutMode.allCases) { l in

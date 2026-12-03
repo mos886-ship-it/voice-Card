@@ -44,7 +44,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>掃描大D的主機的配對 QR 碼。</string>
+	<string>掃描好友或大D的主機的配對 QR 碼，也可拍照記錄飲食。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>大D 需要使用麥克風來錄音（會議、課堂、飲食記錄）。</string>
 	<key>NSSupportsLiveActivities</key>

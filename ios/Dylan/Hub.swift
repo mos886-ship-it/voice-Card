@@ -30,13 +30,6 @@ struct HubScaffold<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("", selection: $selected) {
-                ForEach(Array(pillar.tabs.enumerated()), id: \.offset) { i, t in Text(t).tag(i) }
-            }
-            .pickerStyle(.segmented)
-            .pageColumn()
-            .padding(.top, 6)
-            .padding(.bottom, 2)
             content(min(selected, pillar.tabs.count - 1))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
