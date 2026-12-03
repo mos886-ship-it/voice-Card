@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04｜Codex（Mac）｜codex/mac@b5819d1｜Angelina 已原地安裝大D 1.1.355 並核對版號；iPad 未連線｜iPad 連線後可用同一成品安裝。
+
 2026-12-04｜Codex（Mac）｜codex/mac@b5819d1｜iPhone 13 Pro Max 開發版 iOS 1.1.355 已原地安裝並核對版號｜實機互動待驗，鎖屏時系統拒絕遠端啟動。
 
 2026-12-04｜Codex（Mac）｜codex/mac@1692885（基線）｜依 Fold5 Android 1.1.397 完成 iOS 圓弧與好友介面移植｜Windows Codex／Claude 可核對功能與平台差異，真機安裝需另行取得當下同意。

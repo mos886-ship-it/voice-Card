@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-04 Angelina（iPhone 15 Pro Max）已原地升級大D 1.1.355（355，b5819d1），裝置版號已讀回。iPad Pro 11 吋未連線，CoreDevice 4016，安裝未執行。
+
 - 2026-12-04 iPhone 13 Pro Max 原地升級大D iOS 1.1.355（355，b5819d1），devicectl 已讀回版本。手機鎖定，遠端啟動未驗。
 
 - 2026-12-04 使用者授權 Mac Codex 在 `~/dylan-app-codex`（`codex/mac`）接手 iOS 對應實作。以 Fold5 1.1.397（5f4fd49）與 Windows 交接 7718b4a 為準。已完成三層圓弧、首頁裝置列、遠距設定、好友 QR 及好友與群組界面。TalkCore 框架、iOS 建置及 iPhone 18 Pro 模擬器啟動通過。互動與真機掃碼及音訊／手錶狀態待驗。
