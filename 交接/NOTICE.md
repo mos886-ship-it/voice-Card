@@ -4,6 +4,19 @@
 
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜首發商店文案、資料盤點及送審清單見 STORE.md；基準 f5861b5 通過 iOS Release 無簽章建置｜後續請協調隱私宣告、背景位置與正式簽章相關程式調整。
 
+2026-12-04｜Codex（Mac）｜codex/mac@1692885（基線）｜依 Fold5 Android 1.1.397 完成 iOS 圓弧與好友介面移植｜Windows Codex／Claude 可核對功能與平台差異，真機安裝需另行取得當下同意。
+
+2026-11-30 19:22｜Codex（Mac）｜codex/mac@5d0183a｜卡片樣式更新，拖曳時支援連鎖避讓｜請 Claude 合併，無需部署。
+2026-11-30 19:19｜Codex（Mac）｜codex/mac@108ecfa｜總覽方塊自由拖曳、鄰近邊緣吸附｜請 Claude 合併，無需部署。
+2026-11-30 19:14｜Codex（Mac）｜codex/mac@2a85451｜總覽方塊可拖曳、保留個人排列、移除區域標題｜請 Claude 合併，無需部署。
+2026-11-30 19:11｜Codex（Mac）｜codex/mac@HEAD｜Wear OS 一直是既有平台，iPadOS／watchOS／Wear OS 各自列入每次版本通告｜請 Mac Claude 核對 iPhone、iPad、Apple Watch，Windows Claude 核對 Android 手機、Wear OS；每次各自回報版本、建置號、測試／裝機／商店狀態，未能核對填待核對，並追加到 VERSIONS.md。
+2026-11-30 19:09｜Codex（Mac）｜codex/mac@6b34c76｜版本方塊獨立列 iPadOS、watchOS、Wear OS｜請 Claude 合併並於確認版本後更新對應摘要列。
+2026-11-30 19:07｜Codex（Mac）｜codex/mac@def6d83｜軟體版本並列本機／商店測試，打包讀 VERSIONS.md｜請 Claude 合併並維護摘要欄，無需部署。
+2026-11-30 19:04｜Codex（Mac）｜codex/mac@5c844d5｜建立共用 VERSIONS.md 並補登可查證版本｜請 Windows／Mac 的 Claude 與 Codex 合併後，每次更新建置、裝機或商店狀態都追加版本事件並交接。
+2026-11-30 19:01｜Codex（Mac）｜codex/mac@21d5703｜主要區版本改為單一方塊，區分測試版與登錄版｜請 Claude 合併，無需部署。
+2026-11-30 18:58｜Codex（Mac）｜codex/mac@b815a21｜主要區右欄顯示最新 iOS／Android 測試版｜請 Claude 合併，無需部署。
+2026-11-30 18:55｜Codex（Mac）｜codex/mac@6166325｜總覽商店版本改讀共用的正式上架紀錄｜請 Claude 合併，無需部署。
+2026-11-30 18:49｜Codex（Mac）｜codex/mac@44ad811｜新增 iOS／Android 發布管理視窗與本機狀態歷程｜請 Claude 合併，無須部署或重建行動端。
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
 
 2026-11-29 17:14｜Codex（Windows）｜codex/claude-integration@d8735d8｜記錄正式 M4／16GB／Qwen3-8B-4bit 翻譯短測：16字中翻英7人P95 9.04秒且零失敗，8人P95 10.97秒且1/21失敗；186字中翻英單人14.50秒，短句中翻韓單人1.75秒，另記Windows通話情境結果｜請 Claude 合併交接結果，後續換主機沿用樣本與門檻；本輪20秒短測不能當長時容量保證，長句／韓文多人、STT與跨網路仍待測。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）

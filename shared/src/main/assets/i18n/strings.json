@@ -8882,5 +8882,44 @@
  "即時對話不太穩定，已切回對講模式（按住發話）": {
   "en": "Live talk wasn't stable, so it switched back to walkie-talkie (hold to talk)",
   "ko": "실시간 대화가 불안정해서 무전 모드(눌러서 송신)로 돌아갔어요"
- }
+ },
+ "圓形選單位置": {
+  "en": "Radial menu position",
+  "ko": "원형 메뉴 위치"
+ },
+ "左下角": {
+  "en": "Bottom left",
+  "ko": "왼쪽 아래"
+ },
+ "右下角": {
+  "en": "Bottom right",
+  "ko": "오른쪽 아래"
+ },
+ "掃描 QR 碼": {
+  "en": "Scan QR code",
+  "ko": "QR 코드 스캔"
+ },
+ "無效的好友 ID": {
+  "en": "Invalid friend ID",
+  "ko": "유효하지 않은 친구 ID"
+ },
+ "相機無法使用": {
+  "en": "Camera unavailable",
+  "ko": "카메라를 사용할 수 없음"
+ },
+ "開啟選單": {
+  "en": "Open menu",
+  "ko": "메뉴 열기"
+ },
+ "關閉選單": {
+  "en": "Close menu",
+  "ko": "메뉴 닫기"
+ },
+ "耳機": {
+  "en": "Headphones",
+  "ko": "헤드폰"
+ },
+ "已連線": {"en": "Connected", "ko": "연결됨"},
+ "主頁有快捷方塊、今日統計與最新報告。": {"en": "Home shows shortcuts, today’s stats, and the latest report.", "ko": "홈에 바로가기, 오늘 통계, 최신 보고서가 표시됩니다."},
+ "「今天」集中顯示目前的記錄與常用動作。": {"en": "Today shows recent records and commonly used actions.", "ko": "오늘 화면에 최근 기록과 자주 사용하는 기능이 표시됩니다."}
 }

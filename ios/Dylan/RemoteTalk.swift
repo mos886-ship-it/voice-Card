@@ -1006,7 +1006,7 @@ struct TalkView: View {
                         }
                     })
             } else {
-                TalkHome(back: back)
+                TalkHome(back: asTab ? nil : back, radial: asTab)
             }
         }
         .background { if !asTab { AppBackdrop() } }
@@ -1071,15 +1071,16 @@ private struct RoundButton: View {
 
 private struct TalkHome: View {
     let back: (() -> Void)?
+    let radial: Bool
     @ObservedObject private var talk = RemoteTalk.shared
     @ObservedObject private var friends = TalkFriends.shared
     @ObservedObject private var store = TalkStore.shared
     @AppStorage("talk_tab") private var tab = 0
     enum Sheet: Identifiable {
-        case add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
+        case qr(String), add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
         var id: String {
             switch self {
-            case .add: "add"; case .invite: "invite"; case .newGroup: "group"
+            case .qr(let id): "qr" + id; case .add: "add"; case .invite: "invite"; case .newGroup: "group"
             case .record(let t): "r" + t.id; case .card(let k): "c" + k.key
             }
         }
@@ -1092,13 +1093,15 @@ private struct TalkHome: View {
     /// 「我的」（名字、頭貼、個人資料、語言、播放設定）：右上齒輪或好友頁最上面的自己打開，整頁、有返回
     @State private var showMe = false
     @State private var query = ""
-    @AppStorage("talk_groups_open") private var groupsOpen = true
+    @State private var searching = false
+    @State private var searchGroupsOpen = true
+    @AppStorage("talk_groups_open") private var groupsOpen = false
     @AppStorage("talk_friends_open") private var friendsOpen = true
 
     var body: some View {
-        if showMe {
+        if showMe || radial && tab == 3 {
             VStack(spacing: 0) {
-                TopBar(title: "我的".tr, onBack: { showMe = false }) { EmptyView() }.pageColumn().padding(.top, 8)
+                TopBar(title: "我的".tr, onBack: { showMe = false; if tab == 3 { tab = 0 } }) { EmptyView() }.pageColumn().padding(.top, 8)
                 ScrollView { TalkMeTab().pageColumn().padding(.vertical, 8) }
             }
         } else {
@@ -1128,10 +1131,10 @@ private struct TalkHome: View {
             // 像通訊軟體：好友｜聊天（一對一＋群組，未讀數）｜通話（未接、記錄）
             let chatUnread = groupStore.totalUnread
             let missed = talk.calls.filter { !$0.live }.count
-            SegmentTabs(selection: Binding(get: { min(tab, 2) }, set: { tab = $0 }),
+            if !radial { SegmentTabs(selection: Binding(get: { min(tab, 2) }, set: { tab = $0 }),
                         labels: ["好友".tr,
                                  "聊天".tr + (chatUnread > 0 ? " · " + (chatUnread > 99 ? "99+" : "\(chatUnread)") : ""),
-                                 "通話".tr + (missed > 0 ? " · \(missed)" : "")]).pageColumn().padding(.vertical, 8)
+                                 "通話".tr + (missed > 0 ? " · \(missed)" : "")]).pageColumn().padding(.vertical, 8) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let e = talk.error ?? note {
@@ -1150,12 +1153,9 @@ private struct TalkHome: View {
                 .pageColumn()
                 .padding(.vertical, 8)
             }
-            if tab == 0 {
-                GradientButton(text: "＋ " + "加好友".tr) { sheet = .add }
-                    .pageColumn().padding(.vertical, 10)
-            } else if tab == 1 {
+            if tab == 1 {
                 GradientButton(text: "＋ " + "建立群組".tr) { sheet = .newGroup }
-                    .pageColumn().padding(.vertical, 10)
+                    .pageColumn().padding(.top, 10).padding(.bottom, radial ? 82 : 10)
             }
         }
         // 邀請連結：等頁面出現好、或先關掉別的視窗，再開「用邀請連結」（同時開會被吃掉）
@@ -1164,6 +1164,7 @@ private struct TalkHome: View {
         // 一個 view 只掛一個 sheet（掛好幾個會有的打不開）
         .sheet(item: $sheet) { sh in
             switch sh {
+            case .qr(let id): FriendQRSheet(id: id)
             case .add: AddFriendSheet { note = $0 }
             case .invite: InviteSheet()
             case .newGroup: PickFriendsSheet()
@@ -1192,8 +1193,10 @@ private struct TalkHome: View {
                 Text("各說各的語言，即時翻譯".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
             }
             Spacer()
-            // 設定（我的）
-            IconCircle(systemImage: "gearshape.fill", label: "我的".tr) { showMe = true }
+            if let uid = friends.myUid, !uid.isEmpty {
+                Button { sheet = .qr(uid) } label: { FriendQRThumbnail(id: uid) }.buttonStyle(.plain)
+            }
+            if !radial { IconCircle(systemImage: "gearshape.fill", label: "我的".tr) { showMe = true } }
         }
         .pageColumn()
         .padding(.top, 8)
@@ -1202,30 +1205,21 @@ private struct TalkHome: View {
     // MARK: 好友
 
     @ViewBuilder private var friendsTab: some View {
-        // 最上面是自己（點了到「我的」）
-        Button { showMe = true } label: {
-            HStack(spacing: 14) {
-                TalkAvatar(name: RemoteTalk.myName, size: 56, me: true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(RemoteTalk.myName).font(.titleMedium).foregroundStyle(Brand.text).lineLimit(1)
-                    let bio = profiles.mine.bio
-                    Text(!bio.isEmpty ? bio : (friends.myUid.map { "ID " + $0 } ?? "")).font(.bodySmall).foregroundStyle(Brand.textMuted).lineLimit(1)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Brand.textFaint)
+        HStack(spacing: 8) {
+            TalkAvatar(name: RemoteTalk.myName, size: 38, me: true)
+            if searching {
+                TextField("搜尋好友、群組、ID".tr, text: $query)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onChange(of: query) { _ in searchGroupsOpen = true }
+            } else {
+                Text(RemoteTalk.myName).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 6).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // 搜尋好友、群組（名字、暱稱、ID、群組名；好友＋群組超過 3 個才出現）
-        if store.contacts.count + groupStore.realGroups.count > 3 || !query.isEmpty {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Brand.textFaint)
-                TextField("搜尋好友、群組、ID".tr, text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
-                if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Brand.textFaint) }.buttonStyle(.plain) }
+            IconCircle(systemImage: searching ? "xmark" : "magnifyingglass", label: searching ? "關閉".tr : "搜尋好友、群組、ID".tr) {
+                searching.toggle()
+                if !searching { query = "" }
             }
-            .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(Capsule().fill(Brand.surface)).overlay(Capsule().stroke(Brand.outline, lineWidth: 1))
+            IconCircle(systemImage: "person.badge.plus", label: "加好友".tr) { sheet = .add }
         }
         ForEach(friends.requests) { r in
             GlassCard {
@@ -1252,8 +1246,8 @@ private struct TalkHome: View {
         let others = shown.filter { !talk.isOnline($0) }
         // 群組（點了打開聊天室）
         if !shownGroups.isEmpty {
-            foldLabel("群組 · {0}".trf(shownGroups.count), open: $groupsOpen)
-            if groupsOpen {
+            foldLabel("群組 · {0}".trf(shownGroups.count), open: q.isEmpty ? $groupsOpen : $searchGroupsOpen)
+            if (q.isEmpty ? groupsOpen : searchGroupsOpen) {
                 VStack(spacing: 0) {
                     ForEach(shownGroups, id: \.key) { g in
                         Button { GroupPage.shared.openKey = g.key } label: {
@@ -1438,6 +1432,7 @@ private struct TalkHome: View {
 
 /// 我的：大字 ID、名字、說的語言、通話時的開關。
 private struct TalkMeTab: View {
+    @State private var qrID: String?
     @ObservedObject private var avatars = TalkAvatars.shared
     @State private var photo: PhotosPickerItem?
     @State private var pickingLang = false
@@ -1477,8 +1472,11 @@ private struct TalkMeTab: View {
             GlassCard {
                 Text("我的 ID".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
                 if let uid = friends.myUid, !uid.isEmpty {
-                    Text(uid).font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundStyle(Brand.text)
-                        .textSelection(.enabled).padding(.vertical, 4)
+                    Button { qrID = uid } label: { FriendQRThumbnail(id: uid) }
+                        .buttonStyle(.plain)
+                        .sheet(isPresented: Binding(get: { qrID != nil }, set: { if !$0 { qrID = nil } })) {
+                            if let qrID { FriendQRSheet(id: qrID) }
+                        }
                     Text("朋友輸入這個 ID 就能加你；你接受後才能互相撥打。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
                     HStack(spacing: 8) {
                         ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)) {
@@ -1560,6 +1558,7 @@ private struct TalkMeTab: View {
 
 /// 加好友：輸入對方 ID（英文全大寫鍵盤）。
 private struct AddFriendSheet: View {
+    @State private var scanning = false
     let done: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var uid = ""
@@ -1577,7 +1576,30 @@ private struct AddFriendSheet: View {
                         .autocorrectionDisabled()
                         .onChange(of: uid) { v in let f = TalkFriends.format(v); if f != v { uid = f } }
                 } footer: { Text("輸入對方的 ID（對方在遠距對話頁最上面看得到）。".tr) }
+                Button { scanning = true } label: { Label("掃描 QR 碼".tr, systemImage: "qrcode.viewfinder") }
                 if let error { Text(error).foregroundStyle(.orange) }
+            }
+            .sheet(isPresented: $scanning) {
+                NavigationStack {
+                    Group {
+                        #if targetEnvironment(simulator)
+                        Text("相機無法使用".tr)
+                        #else
+                        QRScanner { raw in
+                            scanning = false
+                            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if value.range(of: "^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$", options: .regularExpression) != nil {
+                                uid = TalkFriends.format(value)
+                                error = nil
+                            } else {
+                                error = "無效的好友 ID".tr
+                            }
+                        }
+                        #endif
+                    }
+                    .navigationTitle("掃描 QR 碼".tr)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { scanning = false } } }
+                }
             }
             .navigationTitle("加好友".tr).navigationBarTitleDisplayMode(.inline)
             .toolbar {

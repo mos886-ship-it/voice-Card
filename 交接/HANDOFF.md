@@ -1,5 +1,13 @@
 # WristAI 交接文件
 
+## iOS 對應 Fold5 圓弧與遠距好友介面（2026-12-04）
+
+- 手機導覽維持 iOS 16.0。圓弧與三個 Hub、遠距對話共用既有頁面與選擇值。功能與子分頁可逐層回上一層、保留畫面，房子可回主頁；換角落由設定或橫拖主鈕。使用 SF Symbols、UIKit 觸覺回饋和 Reduce Motion。
+- 首頁右上用 WatchConnectivity 既有狀態和 AVAudioSession 路由顯示手錶、耳機、麥克風。iOS 耳機圖示反映目前音訊路由。
+- 遠距「我的」從對話圓弧齒輪進入；好友操作在同一列。群組預設收合，搜尋群組可獨立切換。現有使用者先前保存的群組展開偏好保留。
+- 好友 QR 用 Core Image 高錯誤修正及既有 Logo 資產，沿用 AVFoundation QRScanner。掃到合規 ID 只填欄位，仍需確認邀請。UIKit 分享使用 PNG，另附 ID。模擬器相機顯示不可用。
+- 共用的遠距對話邏輯沿用 talkcore。未修改 Android 功能程式或正式環境。
+
 更新：2026-11-17
 
 ## 一句话
