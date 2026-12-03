@@ -39,8 +39,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -63,6 +69,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +79,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
@@ -337,7 +348,14 @@ private fun FriendsTab(modifier: Modifier) {
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     fun key(k: TalkStore.Contact) = "${k.id}@${k.base}"
     // 搜尋：名字、暱稱、ID
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
+    fun closeSearch() {
+        query = ""
+        searchOpen = false
+    }
+    BackHandler(searchOpen, onBack = ::closeSearch)
     val aliases by com.example.wristai.TalkProfile.aliases.collectAsState()
     val shownContacts = remember(contacts, query, aliases) {
         val q = query.trim().lowercase()
@@ -347,34 +365,36 @@ private fun FriendsTab(modifier: Modifier) {
     }
     val groups by TalkGroups.groups.collectAsState()
     val shownGroups = remember(groups, query) { groups.filter { !it.dm && (query.isBlank() || it.name.lowercase().contains(query.trim().lowercase())) } }
-    var groupsOpen by rememberSaveable { mutableStateOf(true) }
+    var groupsOpen by rememberSaveable { mutableStateOf(false) }
+    var matchedGroupsOpen by rememberSaveable { mutableStateOf(true) }
+    val groupsExpanded = if (query.isBlank()) groupsOpen else matchedGroupsOpen
     var friendsOpen by rememberSaveable { mutableStateOf(true) }
-    val myUid by TalkFriends.myUid.collectAsState()
     val (on, off) = shownContacts.partition { online[key(it)] == true }
 
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Spacer(Modifier.height(4.dp)) }
-            // 最上面顯示自己的資料。
-            item(key = "me") {
-                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(myName(context), 56.dp, photo = { TalkAvatars.mine(context) })
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(myName(context), style = MaterialTheme.typography.titleLarge, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(com.example.wristai.TalkProfile.mine(context).bio.ifBlank { myUid?.let { "ID $it" } ?: "" },
-                            style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            item(key = "friend-actions") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (searchOpen) {
+                        OutlinedTextField(query, { query = it.take(40) }, Modifier.weight(1f).focusRequester(searchFocus),
+                            singleLine = true, textStyle = MaterialTheme.typography.bodyMedium,
+                            placeholder = { Text("搜尋好友、群組、ID".tr, color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            shape = RoundedCornerShape(14.dp), colors = brandFieldColors())
+                        IconCircle(Icons.Filled.Close, "關閉搜尋".tr, ::closeSearch)
+                        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                    } else {
+                        val name = myName(context)
+                        Avatar(name, 32.dp, photo = { TalkAvatars.mine(context) })
+                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                            color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconCircle(Icons.Filled.Search, "搜尋".tr, {
+                            matchedGroupsOpen = true
+                            searchOpen = true
+                        })
                     }
+                    IconCircle(Icons.Filled.Add, "加好友".tr, { adding = true }, tint = Brand.Cyan)
                 }
-            }
-            // 搜尋好友、群組
-            if (contacts.size + groups.count { !it.dm } > 3 || query.isNotEmpty()) item(key = "search") {
-                OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text("搜尋好友、群組、ID".tr, color = Brand.TextFaint) }, shape = RoundedCornerShape(24.dp), colors = brandFieldColors())
-            }
-            item(key = "add-friend") {
-                GhostButton("＋ " + "加好友".tr, { adding = true }, tint = Brand.Cyan)
             }
             // 收到的邀請連結
             invite?.let { link ->
@@ -419,12 +439,19 @@ private fun FriendsTab(modifier: Modifier) {
             // 群組（點了打開聊天室）
             if (shownGroups.isNotEmpty()) {
                 item(key = "gLabel") {
-                    Row(Modifier.fillMaxWidth().clickable { groupsOpen = !groupsOpen }, verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("群組 · {0}".trf(shownGroups.size)); Spacer(Modifier.weight(1f))
-                        Text(if (groupsOpen) "▾" else "▸", color = Brand.TextFaint)
+                    SectionLabel("群組 · {0}".trf(shownGroups.size),
+                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) {
+                                if (query.isBlank()) groupsOpen = !groupsOpen
+                                else matchedGroupsOpen = !matchedGroupsOpen
+                            }.semantics {
+                                stateDescription = (if (groupsExpanded) "已展開" else "已收合").tr
+                            }) {
+                        Icon(if (groupsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            null, tint = Brand.TextMuted, modifier = Modifier.size(20.dp))
                     }
                 }
-                if (groupsOpen) items(shownGroups, key = { "g" + TalkGroups.key(it) }) { g ->
+                if (groupsExpanded) items(shownGroups, key = { "g" + TalkGroups.key(it) }) { g ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { TalkGroups.chat.value = TalkGroups.key(g) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         val c = listOf(Brand.Cyan, Brand.Violet, Brand.Success, Brand.Warning)[(g.id.hashCode() and 0x7fffffff) % 4]
