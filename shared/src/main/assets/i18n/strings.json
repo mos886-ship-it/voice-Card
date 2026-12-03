@@ -8954,5 +8954,17 @@
  "即時對話不太穩定，已切回對講模式（按住發話）": {
   "en": "Live talk wasn't stable, so it switched back to walkie-talkie (hold to talk)",
   "ko": "실시간 대화가 불안정해서 무전 모드(눌러서 송신)로 돌아갔어요"
+ },
+ "掃描 QR 碼": {
+  "en": "Scan QR code",
+  "ko": "QR 코드 스캔"
+ },
+ "我的 QR 碼": {
+  "en": "My QR code",
+  "ko": "내 QR 코드"
+ },
+ "這個 QR 碼沒有大D好友 ID": {
+  "en": "This QR code doesn't contain a Dylan friend ID",
+  "ko": "이 QR 코드에 Dylan 친구 ID가 없어요"
  }
 }

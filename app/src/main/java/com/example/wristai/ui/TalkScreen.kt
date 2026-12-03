@@ -3,6 +3,7 @@ package com.example.wristai.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,6 +89,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import com.example.wristai.TalkStore
 import com.example.wristai.TranslateLangs
 import com.example.wristai.ui.theme.Brand
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.qrcode.QRCodeWriter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -495,8 +502,18 @@ private fun openChat(c: android.content.Context, k: TalkStore.Contact) {
 private fun AddFriendDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var uid by remember { mutableStateOf("") }
+    val myUid by TalkFriends.myUid.collectAsState()
+    var uid by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var showQr by rememberSaveable { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    val ownId = myUid
+    if (showQr && ownId != null) {
+        FriendQrDialog(ownId) { showQr = false }
+        return
+    }
+
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("加好友".tr) },
         text = {
@@ -511,6 +528,28 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                     textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
                     placeholder = { Text("K7MX-29QP", color = Brand.TextFaint, fontFamily = FontFamily.Monospace) },
                     shape = RoundedCornerShape(14.dp), colors = brandFieldColors())
+                TextButton(enabled = !scanning && !busy, onClick = {
+                    scanning = true
+                    scanError = null
+                    val options = GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+                    GmsBarcodeScanning.getClient(context, options).startScan()
+                        .addOnSuccessListener { code ->
+                            val id = code.rawValue.orEmpty().trim().uppercase()
+                            if (friendQrId.matches(id)) uid = id
+                            else scanError = "這個 QR 碼沒有大D好友 ID".tr
+                        }
+                        .addOnFailureListener {
+                            scanError = "沒辦法開啟掃描：{0}".trf("請確認手機有 Google Play 服務".tr)
+                        }
+                        .addOnCompleteListener { scanning = false }
+                }) { Text("掃描 QR 碼".tr) }
+                if (ownId != null) {
+                    TextButton(enabled = !scanning && !busy, onClick = { showQr = true }) {
+                        Text("我的 QR 碼".tr)
+                    }
+                }
+                scanError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -522,9 +561,34 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                         .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
                     busy = false
                 }
-            }, enabled = !busy && uid.count { it.isLetterOrDigit() } >= 8) { Text(if (busy) "…" else "加好友".tr) }
+            }, enabled = !busy && !scanning && uid.count { it.isLetterOrDigit() } >= 8) { Text(if (busy) "…" else "加好友".tr) }
         },
         dismissButton = { TextButton(onDismiss) { Text("取消".tr) } })
+}
+
+private val friendQrId = Regex("[A-Z0-9]{4}-?[A-Z0-9]{4}")
+
+@Composable
+private fun FriendQrDialog(uid: String, onDismiss: () -> Unit) {
+    val qr = remember(uid) {
+        val size = 256
+        val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size)
+        val pixels = IntArray(size * size) { index ->
+            if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("我的 QR 碼".tr) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(qr, "我的 QR 碼".tr, modifier = Modifier.size(216.dp))
+                Text(uid, fontFamily = FontFamily.Monospace)
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("返回".tr) } },
+    )
 }
 
 /** 沒有 ID 的人：開一場對話傳邀請連結，或貼上別人傳來的連結。 */
