@@ -9,7 +9,7 @@
 
 兩站驗收時確認上傳版本號與候選 commit 一致，並在後台確認組建只出現在指定內測群組或軌道。公開發行、外部邀請及其他測試軌暫緩。
 
-上傳前先核對 App 記錄和簽章。Mac 鑰匙圈目前未找到有效的本機 Apple Distribution 身分，需由使用者在 Xcode 確認分發簽章（含 Organizer 可用的雲端簽章）。Android 需使用具 SDK 37 及 Play upload key 的建置環境。iOS 1.1.346 已完成首次內測上傳；Android 待上傳。
+上傳前先核對 App 記錄和簽章。Mac 鑰匙圈目前未找到有效的本機 Apple Distribution 身分，需由使用者在 Xcode 確認分發簽章（含 Organizer 可用的雲端簽章）。Android 需使用具 SDK 37 及 Play upload key 的建置環境。iOS 與 Android 均已完成首次內測上傳。
 
 [Apple 內部測試](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers) · [Google Play 測試軌](https://support.google.com/googleplay/android-developer/answer/9845334)
 
@@ -51,7 +51,7 @@ iOS 1.1.397（build 397，`14aa55d`）包含新版圓弧 Home 鈕與首頁手錶
 ./gradlew -PdylanPlayBuild=true :app:bundleRelease
 ```
 
-使用者已指定由 Mac 保管 Play upload key，私鑰檔與密碼在版本庫外，密碼放 macOS 登入鑰匙圈。用 upload key 簽署 AAB，再以 Play Console 的 Internal testing 軌上傳。Play 版推播使用獨立的 `firebase.play.properties`，需先登記新套件的 Firebase Android App；Google Drive OAuth 需核對 Play 簽署憑證。先驗收手機，Wear OS 發行另依裝置類別配置。帳戶持有人已建立 Play Console 的「大D」，已核對 Internal testing 軌可用。Mac 已安裝 SDK 37 並成功建置。1.1.397（build 397，基準 `330ce01`）通過 146 項單元測試，合併後 manifest 的套件與版號正確，AAB 已簽署並通過 jarsigner 驗證。Google Play 內測草稿已接收上傳，待確認平台驗證結果及推出。
+使用者已指定由 Mac 保管 Play upload key，私鑰檔與密碼在版本庫外，密碼放 macOS 登入鑰匙圈。用 upload key 簽署 AAB，再以 Play Console 的 Internal testing 軌上傳。Play 版推播使用獨立的 `firebase.play.properties`，需先登記新套件的 Firebase Android App；Google Drive OAuth 需核對 Play 簽署憑證。先驗收手機，Wear OS 發行另依裝置類別配置。帳戶持有人已建立 Play Console 的「大D」，已核對 Internal testing 軌可用。Mac 已安裝 SDK 37 並成功建置。1.1.397（build 397，基準 `330ce01`）通過 146 項單元測試，合併後 manifest 的套件與版號正確，AAB 已簽署並通過 jarsigner 驗證。Google Play 已驗證並推出到 Internal testing；後台顯示「提供給內部測試人員」。目前未指定測試人員，Play 另提示原生程式碼缺少偵錯符號，兩者均未阻擋推出。
 
 ## 後續公開階段備用資料
 
@@ -101,7 +101,7 @@ iOS 1.1.397（build 397，`14aa55d`）包含新版圓弧 Home 鈕與首頁手錶
 | 平台 | 套件識別碼 | 候選版本／商店進度 |
 |---|---|---|
 | App Store | `tw.dylan.wristai` | 1.1.346 已加入「大D 內部測試」，待確認邀請名單 |
-| Google Play | `com.example.wristai` | 現用 ID 已被占用，候選商店 ID 為 `tw.dylan.wristai`；待建立 App 記錄與 upload key |
+| Google Play | `tw.dylan.wristai` | 1.1.397（397）已推出至 Internal testing，待指定測試人員 |
 
 [Apple 審查說明](https://developer.apple.com/app-store/review/) · [Apple 隱私標籤](https://developer.apple.com/app-store/app-privacy-details/) · [Apple 隱私宣告檔](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
 
