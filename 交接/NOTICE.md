@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04｜Codex（Mac）｜codex/mac@5135e68｜iPhone X 開發版 1.1.397 IPA 已匯出，簽章與描述檔驗證通過｜待使用者安裝，無需重新建置。
+
 2026-12-04｜Codex（Mac）｜codex/mac@da5781c（基線）｜發行版號與建置號改由 Gradle/Xcode 共用根設定，解除 commit 數綁定｜Windows 請整合發版設定，核對 APK 版號與功能，再與 Mac 共同定版。
 
 2026-12-04｜Codex（Mac）｜codex/mac@b5819d1｜Angelina 已原地安裝大D 1.1.355 並核對版號；iPad 未連線｜iPad 連線後可用同一成品安裝。
