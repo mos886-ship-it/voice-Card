@@ -20,6 +20,7 @@
 - Android build 397 開啟即崩潰，使用相同 DEX 的 Release APK 在 API 36 模擬器重現。R8 移除了 Room 以反射呼叫的 WorkDatabase_Impl 無參數建構子。build 398 加入保留規則，冷啟動及 146 項單元測試通過，已驗證 Google Play 內測軌最新版本為 1.1.398；實機待驗。
 - 內測回報五項已列在 STORE.md：主機預設連線、Drive 備份、Android 名稱入口、iOS 鍵盤／返回、雙平台 Home 鈕辨識度。應用程式與主機功能改動待依 NOTICE 協調。
 - Android 內測 1.1.397 已匯入 Fold5 的圓弧介面與裝置列。用 `-PdylanPlayBuild=true` 選定商店套件 `tw.dylan.wristai`，Play Console 已建立大D並確認內部測試軌可用，SDK 授權已同意並完成安裝，build 397 已簽署、驗證並推出至 Play Internal testing，146 項單元測試通過。待指定測試人員及真機驗收。Play 設定與打包命令見 STORE.md。
+- 使用者指定下一版只在本人 Android／iOS 裝置測試，暫停兩站上傳。九項回報與新增功能的順序、測試方式及直連限制已列在 STORE.md。
 - Play Console 已確認舊 Android ID 被占用，候選 `tw.dylan.wristai` 可申請。商店版的 ID、FCM、Drive OAuth、Wear OS 與舊版資料轉移需協調；Apple 後台已建立大D及「大D 內部測試」群組，已關閉自動分發。帳戶持有人完成出口合規後，已將 build 346 加入群組並驗證後台有 1 個組建、0 位測試者；待確認邀請名單。第一輪內測驗收與測試者說明見 STORE.md。
 - 基準 `f5861b5`（1.1.341）通過 iOS Release 無簽章建置。下一步確認分發簽章及 Android AAB，並把候選版上傳至 TestFlight Internal Only 和 Google Play Internal testing。公開上架事宜暫緩。
 
