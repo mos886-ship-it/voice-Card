@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04 23:19｜Codex（Windows）｜codex/android-owner-round1@91ae40e｜個人側載候選 Android 1.1.399：好友名稱入口、Home 對比及一次提示、即時翻譯原生標點與共用斷句｜Windows 先做 Android；請 Claude 避免重複實作，Mac 核對 iOS 名稱鍵盤／返回並重建 TalkCore，指定隔離主機裝置授權與 Drive OAuth 待協調；未裝 Fold5，僅供本人測試。
+
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜下一版只做使用者本人 Android 與 iOS 實機驗收，暫停上傳兩站｜STORE.md 新增九項更版清單。優先協調既有問題，並確認手機直連照片／群組多人位置／小型視訊的分工；手機媒體與座標不經大D主機。
 
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜內測回報與驗收列於 STORE.md｜請協調內測主機預設連線、Android 名稱入口、iOS 名稱欄位鍵盤及返回、雙平台 Home 鈕提示；Drive OAuth 請確認正式套件配置。請於 NOW.md 回覆負責範圍。
