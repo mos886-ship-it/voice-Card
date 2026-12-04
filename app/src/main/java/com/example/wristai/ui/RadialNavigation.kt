@@ -1,8 +1,11 @@
 package com.example.wristai.ui
 
+import android.animation.ValueAnimator
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +27,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +47,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -53,6 +58,7 @@ import com.example.voiceai.shared.tr
 import com.example.wristai.RemoteTalk
 import com.example.wristai.TalkFriends
 import com.example.wristai.TalkGroups
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 private enum class ArcAction(val title: String) { UP("上一層"), HOME("回首頁") }
@@ -94,6 +100,25 @@ internal fun BoxScope.RadialNavigation(
     val inward = if (left) 1 else -1
     val haptic = LocalHapticFeedback.current
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val cueAlpha = remember { Animatable(0f) }
+    LaunchedEffect(current, open) {
+        cueAlpha.snapTo(0f)
+        if (current != Tab.HOME || open) return@LaunchedEffect
+        val prefs = context.getSharedPreferences("wristai_ui", 0)
+        if (prefs.getBoolean("radial_cue_seen", false)) return@LaunchedEffect
+        prefs.edit().putBoolean("radial_cue_seen", true).apply()
+        cueAlpha.snapTo(1f)
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            repeat(2) {
+                cueAlpha.animateTo(.32f, tween(520))
+                cueAlpha.animateTo(1f, tween(520))
+            }
+        } else {
+            delay(1_600)
+        }
+        cueAlpha.snapTo(0f)
+    }
     val sections = Hubs.sections(current)
     val selectedSection = Hubs.selection(current)
     val currentSection = sections.getOrNull(selectedSection)
@@ -193,10 +218,15 @@ internal fun BoxScope.RadialNavigation(
         }
     }
 
+    if (cueAlpha.value > 0f && !open && current == Tab.HOME) {
+        Box(Modifier.align(anchor).padding(11.dp).size(68.dp)
+            .border(2.dp, colors.onSurface.copy(alpha = .72f * cueAlpha.value), CircleShape))
+    }
     Box(
         Modifier.align(anchor).padding(15.dp).size(60.dp)
             .shadow(7.dp, CircleShape).clip(CircleShape)
-            .background((if (open) colors.surfaceVariant else colors.primary).copy(alpha = .82f))
+            .background((if (open) colors.surfaceVariant else colors.primary).copy(alpha = .94f))
+            .border(1.dp, (if (open) colors.onSurface else colors.onPrimary).copy(alpha = .65f), CircleShape)
             .pointerInput(left, haptic) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)

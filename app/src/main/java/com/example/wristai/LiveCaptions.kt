@@ -9,6 +9,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import com.example.voiceai.talkcore.CaptionChunker
 import android.speech.SpeechRecognizer
 import android.util.Log
 import com.example.voiceai.shared.AudioSpec
@@ -496,6 +497,8 @@ object LiveCaptions {
         val listener = object : RecognitionListener {
             private var publishedText = false
             private var gotResult = false
+            private var lastSpeechAt = 0L
+            private var quietLineId: Long? = null
 
             private fun acceptsCallback(): Boolean = rounds.owns(round) &&
                 (s.fromRecording || Speaker.playback.value.generation == playbackGeneration)
@@ -513,22 +516,31 @@ object LiveCaptions {
                 rounds.progress(round); errorsInRow = 0
                 turnJob?.cancel()   // 還在說：不換邊
                 // 已经切出去的前段拿掉；还在说的这段太长就先切一句出去翻
-                var rest = Chunker.remainder(t, cut)
-                Chunker.split(rest)?.let { (piece, after) ->
+                var rest = CaptionChunker.remainder(t, cut)
+                while (true) {
+                    val (piece, after) = CaptionChunker.split(rest) ?: break
                     commitPiece(piece)
+                    quietLineId = null
                     publishedText = true
-                    cut = Chunker.newCut(t, cut, piece, after)
+                    cut = CaptionChunker.newCut(t, cut, piece, after)
                     rest = after
                 }
                 if (rest.isEmpty()) return
                 lastPartial = t
-                // 停顿：文字一段时间没再变（说话的人换气、讲完一个意思）就把这段定下来翻，不等辨识器判断整句结束
+                // Wait for the text to settle and the microphone to go quiet.
                 pauseJob?.cancel()
                 pauseJob = scope.launch {
                     kotlinx.coroutines.delay(PAUSE_MS)
+                    while (acceptsCallback()) {
+                        val voiceAt = if (s.fromRecording) recordedVoiceAt else lastSpeechAt
+                        val remaining = PAUSE_MS - (SystemClock.elapsedRealtime() - voiceAt)
+                        if (remaining <= 0L) break
+                        kotlinx.coroutines.delay(remaining)
+                    }
                     val last = _state.value.lines.lastOrNull()
                     if (acceptsCallback() && last != null && last.partial && lastPartial == t) {
                         commitPiece(last.original)
+                        quietLineId = last.id
                         publishedText = true
                         cut = t.trimEnd()
                     }
@@ -562,7 +574,17 @@ object LiveCaptions {
                     rounds.progress(round)
                     errorsInRow = 0
                 }
-                finishLine(t)
+                val lateEnding = quietLineId?.let { CaptionChunker.lateEnding(t, cut) }
+                if (lateEnding != null) {
+                    val lineId = quietLineId
+                    update { state -> state.copy(lines = state.lines.map { line ->
+                        if (line.id == lineId) line.copy(original = line.original + lateEnding) else line
+                    }) }
+                    finishLine(cut)
+                } else {
+                    finishLine(t)
+                }
+                quietLineId = null
             }
             override fun onEndOfSegmentedSession() = restart()
 
@@ -632,7 +654,8 @@ object LiveCaptions {
             override fun onRmsChanged(rmsdB: Float) {
                 rounds.ready(round)
                 if (!s.fromRecording && rmsdB > 4f && !Speaker.speaking) {
-                    rounds.voice(round, SystemClock.elapsedRealtime())
+                    lastSpeechAt = SystemClock.elapsedRealtime()
+                    rounds.voice(round, lastSpeechAt)
                 }
             }
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -653,7 +676,11 @@ object LiveCaptions {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, source)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            val formatting = Build.VERSION.SDK_INT >= 33
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, if (formatting) 2 else 1)
+            if (formatting) {
+                putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY)
+            }
             if (pipeRead != null && Build.VERSION.SDK_INT >= 33) {
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pipeRead)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, AudioSpec.CHANNELS)
@@ -698,8 +725,7 @@ object LiveCaptions {
     /** 最近一次的暂时结果（整段原文）；停顿计时器比对用。 */
     private var lastPartial = ""
     private var pauseJob: kotlinx.coroutines.Job? = null
-    /** 文字多久没变算「停顿」：一般对话换气、讲完一个意思大约 0.5～1 秒。 */
-    private const val PAUSE_MS = 700L
+    private const val PAUSE_MS = 1_100L
 
     /** 还在说就先切出去的一句：当成说完的一句翻译（推手表、朗读），后面接着的再开新的一行。 */
     private fun commitPiece(piece: String) {
@@ -739,7 +765,7 @@ object LiveCaptions {
     /** 一句说完：定下原文、开始翻译。朗读中听到的（自己的朗读）不算。 */
     private fun finishLine(t0: String) {
         pauseJob?.cancel()
-        val t = Chunker.remainder(t0, cut)
+        val t = CaptionChunker.remainder(t0, cut)
         cut = ""
         update { s ->
             val last = s.lines.lastOrNull()
@@ -767,69 +793,6 @@ object LiveCaptions {
             val c = appContext ?: return@launch
             if (Settings.captionToWatch(c)) WatchNotifier.sendCaption(c, shown, text)
             if (Settings.autoSpeak(c) && _state.value.running) Speaker.speak(c, shown, target)
-        }
-    }
-}
-
-/**
- * 边说边切句：辨识器常常要等人停很久才给一句，一口气说很长就要等很久才翻。主要靠停顿切（[LiveCaptions] 文字约 0.7 秒没变）；这里是标点与太长的备用切法。
- * 还在说的文字里出现句号、问号…就把前面切成一句；没有标点但太长（中日韩约 40 字、其他约 20 个字，只在一直没停顿时才会用到）
- * 就在逗号或空白处切，最后几个字留着（辨识器还可能改）。
- */
-object Chunker {
-    private const val ENDS = "。！？!?；;…"
-    private const val SOFT = "，、,："
-
-    private fun isCjk(ch: Char) = ch in '぀'..'ヿ' || ch in '㐀'..'鿿' || ch in '가'..'힯' || ch in '豈'..'﫿'
-    private fun cjk(s: String) = s.count { isCjk(it) } * 2 > s.count { it.isLetterOrDigit() }
-
-    /** 已经切出去的前段 [cut] 拿掉，回传剩下的；辨识器改了前面的字（开头对不上）就照字数略过。 */
-    fun remainder(t: String, cut: String): String {
-        if (cut.isEmpty()) return t.trim()
-        if (t.startsWith(cut)) return t.substring(cut.length).trimStart(' ', *SOFT.toCharArray(), *ENDS.toCharArray()).trim()
-        var k = cut.count { it.isLetterOrDigit() }
-        var i = 0
-        while (i < t.length && k > 0) { if (t[i].isLetterOrDigit()) k--; i++ }
-        return t.substring(i).trimStart(' ', *SOFT.toCharArray(), *ENDS.toCharArray()).trim()
-    }
-
-    /** 切完以后的「已切前段」：尽量是辨识结果 [t] 的开头原文（下次比对用）。 */
-    fun newCut(t: String, cut: String, piece: String, after: String): String {
-        val tt = t.trimEnd()
-        return if (after.isNotEmpty() && tt.endsWith(after)) tt.substring(0, tt.length - after.length) else cut + piece
-    }
-
-    /** 要切的话回传 (切出去的一句, 剩下还在说的)；不用切回 null。[rest] 是原文的尾段（切点前后都照原文）。 */
-    fun split(rest: String): Pair<String, String>? {
-        // 1) 句尾标点：后面还有字（标点后面的字表示这句真的说完了），前段至少 4 个字
-        var at = -1
-        for (i in rest.indices) {
-            val c = rest[i]
-            val end = c in ENDS || (c == '.' && i + 1 < rest.length && rest[i + 1] == ' ')
-            if (end && i + 1 < rest.length && rest.substring(i + 1).any { it.isLetterOrDigit() } &&
-                rest.substring(0, i).count { it.isLetterOrDigit() } >= 4) at = i
-        }
-        if (at >= 0) return rest.substring(0, at + 1).trim() to rest.substring(at + 1).trimStart()
-        // 2) 太长：在逗号 / 空白处切，最后几个字留着
-        val asian = cjk(rest)
-        val letters = rest.count { it.isLetterOrDigit() }
-        if (asian) {
-            if (letters < 40) return null
-            val limit = rest.length - 6
-            val soft = (limit - 1 downTo 8).firstOrNull { rest[it] in SOFT }
-            val cutAt = soft?.plus(1) ?: limit
-            return rest.substring(0, cutAt).trim() to rest.substring(cutAt).trimStart()
-        } else {
-            val words = rest.trim().split(Regex("\\s+"))
-            if (words.size < 20) return null
-            // 留最后 3 个字；前面有逗号就在逗号切
-            val keepFrom = words.size - 3
-            val commaWord = (keepFrom - 1 downTo 4).firstOrNull { words[it].lastOrNull()?.let { c -> c in SOFT } == true }
-            val n = (commaWord?.plus(1)) ?: keepFrom
-            val head = words.take(n).joinToString(" ")
-            val idx = rest.indexOf(head).takeIf { it >= 0 } ?: return null
-            val end = idx + head.length
-            return rest.substring(0, end).trim() to rest.substring(end).trimStart()
         }
     }
 }

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
@@ -344,6 +345,8 @@ private fun FriendsTab(modifier: Modifier) {
     val requests by TalkFriends.requests.collectAsState()
     val invite by RemoteTalk.pendingInvite.collectAsState()
     var adding by remember { mutableStateOf(false) }
+    var editingName by rememberSaveable { mutableStateOf(false) }
+    var displayName by rememberSaveable { mutableStateOf(myName(context)) }
     var linkMenu by remember { mutableStateOf(false) }
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     fun key(k: TalkStore.Contact) = "${k.id}@${k.base}"
@@ -384,10 +387,18 @@ private fun FriendsTab(modifier: Modifier) {
                         IconCircle(Icons.Filled.Close, "關閉搜尋".tr, ::closeSearch)
                         LaunchedEffect(Unit) { searchFocus.requestFocus() }
                     } else {
-                        val name = myName(context)
-                        Avatar(name, 32.dp, photo = { TalkAvatars.mine(context) })
-                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                            color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Avatar(displayName, 32.dp, photo = { TalkAvatars.mine(context) })
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button, onClickLabel = "編輯名稱".tr) { editingName = true },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(displayName, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                                color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(Icons.Filled.Edit, "編輯名稱".tr, tint = Brand.TextMuted, modifier = Modifier.size(15.dp))
+                        }
                         IconCircle(Icons.Filled.Search, "搜尋".tr, {
                             matchedGroupsOpen = true
                             searchOpen = true
@@ -496,7 +507,32 @@ private fun FriendsTab(modifier: Modifier) {
         }
     }
     if (adding) AddFriendDialog { adding = false }
+    if (editingName) EditTalkNameDialog(displayName, onDismiss = { editingName = false }) { name ->
+        context.getSharedPreferences("wristai_settings", 0).edit().putString("talk_name", name).apply()
+        displayName = name
+        editingName = false
+    }
     if (linkMenu) InviteLinkDialog { linkMenu = false }
+}
+
+@Composable
+private fun EditTalkNameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable(current) { mutableStateOf(current) }
+    val validName = name.trim().takeIf { it.isNotEmpty() && it != current }
+    fun save() { validName?.let(onSave) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("編輯名稱".tr) },
+        text = {
+            OutlinedTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("你的名字（對方會看到）".tr) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+                colors = brandFieldColors())
+        },
+        confirmButton = { TextButton(::save, enabled = validName != null) { Text("儲存".tr) } },
+        dismissButton = { TextButton(onDismiss) { Text("取消".tr) } },
+    )
 }
 
 @Composable
