@@ -3,6 +3,8 @@
 - Windows 第一輪在 `codex/android-owner-round1`，以 Play 啟動修正 `5b44be3` 為祖先。側載候選 1.1.399／399 已建置，簽章與 Fold5 已驗證的 1.1.398 側載基準相符。146 項 Android 和 19 項 talkcore 測試通過。模擬器驗證停用動畫時圓弧仍可使用，並開啟及取消名稱編輯；記憶體測試確認另一位聯絡人能透過上線同步看到新名稱。Fold5 尚未更新。
 - 仍待驗證指定隔離主機的裝置授權、指定 Google 帳號的 Drive OAuth／備份還原，以及真實語音引擎的中英定稿、延遲、回改與朗讀。iOS 名稱鍵盤與返回交 Mac；照片、GPS、視訊未開始。本輪限本人裝置測試。
 
+- 1.1.399 額外通過本機 R8 assembleRelease 建置。記憶體配對測試確認一次性代碼只能核發一份個別裝置憑證。側載驗證用 Debug 組建，使用 Gradle 參數 `-PdylanReleaseVersion=1.1.399` 與 `-PdylanReleaseBuild=399`，未上傳商店。
+
 ## 商店內部測試（2026-12-04，Codex）
 
 - 2026-12-04 依使用者指示改用跨平台共同定號。共用設定暫用 Fold5 已裝的 1.1.397（397）。Gradle 已核對 Android 手機／Wear OS 的版本設定，Xcode 已建置並核對 iOS、watchOS 與擴充的 Info.plist。新版尚未裝機，Windows 待驗 APK。
