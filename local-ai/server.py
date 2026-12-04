@@ -1215,6 +1215,8 @@ class Handler(BaseHTTPRequestHandler):
         ct = self.headers.get("X-Contact-Token", "")
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
+        if len(parts) == 5 and parts[4] == "direct":
+            return self._talk(lambda: {**TALK.group_direct_poll(ct, parts[3]), "stun_port": STUN_PORT if STUN_OK else 0})
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
 
@@ -1234,6 +1236,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or []))
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
+              "direct": lambda: TALK.group_direct_signal(ct, gid, b),
+              "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
               "rename": lambda: TALK.group_rename(ct, gid, b.get("name")),

@@ -1,0 +1,87 @@
+package com.example.voiceai.talkcore
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+
+/** Direct data channel messages. None of these payloads belong in the host signaling API. */
+sealed interface DirectChatPacket {
+    data class Photo(val id: String, val index: Int, val count: Int, val base64: String) : DirectChatPacket
+    data class Ack(val id: String) : DirectChatPacket
+    data class Position(val latitude: Double, val longitude: Double, val measuredAt: Long, val remainingMs: Long) : DirectChatPacket
+    data object StopLocation : DirectChatPacket
+    data object JoinVideo : DirectChatPacket
+    data object LeaveVideo : DirectChatPacket
+
+    fun encode(): String = buildJsonObject {
+        when (val packet = this@DirectChatPacket) {
+            is Photo -> {
+                put("t", "photo")
+                put("id", packet.id)
+                put("i", packet.index)
+                put("n", packet.count)
+                put("d", packet.base64)
+            }
+            is Ack -> {
+                put("t", "photo_ack")
+                put("id", packet.id)
+            }
+            is Position -> {
+                put("t", "gps")
+                put("lat", packet.latitude)
+                put("lon", packet.longitude)
+                put("at", packet.measuredAt)
+                put("remaining", packet.remainingMs)
+            }
+            StopLocation -> put("t", "gps_end")
+            JoinVideo -> put("t", "video_join")
+            LeaveVideo -> put("t", "video_leave")
+        }
+    }.toString()
+
+    companion object {
+        const val CHUNK_BYTES = 9_000
+        const val MAX_CHUNKS = 56
+        const val MAX_PHOTO_BYTES = CHUNK_BYTES * MAX_CHUNKS
+        const val SHARE_MS = 15 * 60_000L
+        const val STALE_MS = 45_000L
+        private const val MAX_BASE64 = 4 * ((CHUNK_BYTES + 2) / 3)
+        private val photoId = Regex("[a-f0-9]{32}")
+
+        fun validPhotoId(id: String): Boolean = photoId.matches(id)
+
+        fun decode(text: String): DirectChatPacket? {
+            if (text.length > MAX_BASE64 + 256) return null
+            val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
+            fun field(key: String) = obj[key] as? JsonPrimitive
+            fun id() = field("id")?.contentOrNull?.takeIf(::validPhotoId)
+            return when (field("t")?.contentOrNull) {
+                "photo" -> {
+                    val transferId = id() ?: return null
+                    val count = field("n")?.intOrNull?.takeIf { it in 1..MAX_CHUNKS } ?: return null
+                    val index = field("i")?.intOrNull?.takeIf { it in 0 until count } ?: return null
+                    val data = field("d")?.contentOrNull?.takeIf { it.length in 1..MAX_BASE64 } ?: return null
+                    Photo(transferId, index, count, data)
+                }
+                "photo_ack" -> id()?.let(::Ack)
+                "gps" -> {
+                    val lat = field("lat")?.doubleOrNull?.takeIf { it in -90.0..90.0 } ?: return null
+                    val lon = field("lon")?.doubleOrNull?.takeIf { it in -180.0..180.0 } ?: return null
+                    val measured = field("at")?.longOrNull?.takeIf { it > 0 } ?: return null
+                    val ttl = field("remaining")?.longOrNull?.takeIf { it in 1..SHARE_MS } ?: return null
+                    Position(lat, lon, measured, ttl)
+                }
+                "gps_end" -> StopLocation
+                "video_join" -> JoinVideo
+                "video_leave" -> LeaveVideo
+                else -> null
+            }
+        }
+    }
+}

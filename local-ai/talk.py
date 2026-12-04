@@ -134,6 +134,8 @@ class Rooms:
         self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
         self.group_activity = {}  # contact → (group, last successful poll)
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
+        self.direct_signals = {}  # (group, recipient) → short-lived signaling only; never persisted
+        self.location_slots = {}  # group → sharer → expiry; no coordinates
         self.fg = {}            # cid → App 開在前面、正在長輪詢到這個時間（不存檔；這段時間來電不推播）
         self.on_ring = None     # 來電推播：fn([(目標, 內容)])，主機設定；在另一個執行緒叫
         self.on_chat = None     # 只接受排入背景佇列，不在聊天室鎖內送網路請求
@@ -1111,6 +1113,80 @@ class Rooms:
                 if jobs:
                     self.on_chat(jobs)
             return {"seq": m["seq"]}
+
+    def _prune_direct_signals(self):
+        now = self.clock()
+        for key, queue in list(self.direct_signals.items()):
+            live = [s for s in queue if s["expires"] > now]
+            if live:
+                self.direct_signals[key] = live
+            else:
+                del self.direct_signals[key]
+
+    def group_direct_signal(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            recipient, sid, signal = body.get("to"), body.get("sid"), body.get("signal")
+            if (not isinstance(recipient, str) or recipient == cid or recipient not in g["members"]
+                    or not isinstance(sid, str) or not re.fullmatch(r"[a-f0-9]{32}", sid)
+                    or not isinstance(signal, dict)):
+                raise TalkError(400, "不支援的直連信令")
+            kind = signal.get("type")
+            if kind in ("offer", "answer"):
+                sdp = signal.get("sdp")
+                if not isinstance(sdp, str) or not sdp.startswith("v=0") or len(sdp) > 24_000:
+                    raise TalkError(400, "不支援的直連信令")
+                signal = {"type": kind, "sdp": sdp}
+            elif kind == "cand":
+                candidate, mid, index = signal.get("c"), signal.get("mid"), signal.get("idx")
+                if (not isinstance(candidate, str) or not candidate.startswith("candidate:") or len(candidate) > 1024
+                        or not isinstance(mid, str) or len(mid) > 32 or type(index) is not int or not 0 <= index < 8):
+                    raise TalkError(400, "不支援的直連信令")
+                signal = {"type": kind, "c": candidate, "mid": mid, "idx": index}
+            else:
+                raise TalkError(400, "不支援的直連信令")
+            self._prune_direct_signals()
+            key = (gid, recipient)
+            if key not in self.direct_signals and len(self.direct_signals) >= 128:
+                raise TalkError(429, "直連信令忙碌")
+            mailbox = self.direct_signals.setdefault(key, [])
+            if len(mailbox) >= 40:
+                raise TalkError(429, "直連信令忙碌")
+            mailbox.append({"from": cid, "sid": sid, "signal": signal, "expires": self.clock() + 30})
+            return {"ok": True}
+
+    def group_direct_poll(self, contact_token, gid):
+        with self.cond:
+            cid = self._me(contact_token)
+            self._group(gid, cid)
+            self._prune_direct_signals()
+            return {"signals": self.direct_signals.pop((gid, cid), [])}
+
+    def group_location_slot(self, contact_token, gid, active):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            now = self.clock()
+            for room, members in list(self.location_slots.items()):
+                fresh = {member: expires for member, expires in members.items() if expires > now}
+                if fresh:
+                    self.location_slots[room] = fresh
+                else:
+                    del self.location_slots[room]
+            slots = self.location_slots.setdefault(gid, {})
+            for member in list(slots):
+                if member not in g["members"]:
+                    del slots[member]
+            if active is True:
+                if cid not in slots and len(slots) >= 4:
+                    return {"active": False}
+                slots[cid] = now + 25
+                return {"active": True}
+            slots.pop(cid, None)
+            if not slots:
+                self.location_slots.pop(gid, None)
+            return {"active": False}
 
     def group_poll(self, contact_token, gid, after, wait):
         deadline = self.clock() + max(0.0, min(float(wait or 0), 25.0))

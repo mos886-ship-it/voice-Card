@@ -348,6 +348,39 @@ class ContactsTest(unittest.TestCase):
             self.r.answer_friend(tok, out[0][0], True)
         return out
 
+    def test_chat_direct_mailbox_authorizes_only_current_members_and_expires(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        dm = self.r.open_dm(at, b)["id"]
+        packet = {"to": b, "sid": "a" * 32, "signal": {"type": "offer", "sdp": "v=0\r\n", "photo": "private"}}
+        self.r.group_direct_signal(at, dm, packet)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_poll(ct, dm)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_signal(at, dm, {**packet, "to": c})
+        signals = self.r.group_direct_poll(bt, dm)["signals"]
+        self.assertEqual(len(signals), 1)
+        self.assertEqual(signals[0]["from"], a)
+        self.assertEqual(signals[0]["signal"], {"type": "offer", "sdp": "v=0\r\n"})
+        self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
+        self.r.group_direct_signal(at, dm, packet)
+        self.clock.t += 31
+        self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
+
+    def test_live_location_leases_limit_concurrent_sharers_and_release(self):
+        contacts = self._friends("A", "B", "C", "D", "E")
+        owner = contacts[0][1]
+        gid = self.r.create_group(owner, "Shared", [entry[0] for entry in contacts[1:]])["id"]
+        for _, token, _ in contacts[1:]:
+            self.r.group_answer(token, gid, True)
+        for _, token, _ in contacts[:4]:
+            self.assertTrue(self.r.group_location_slot(token, gid, True)["active"])
+        fifth = contacts[4][1]
+        self.assertFalse(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.r.group_location_slot(owner, gid, False)
+        self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.clock.t += 26
+        self.assertTrue(self.r.group_location_slot(owner, gid, True)["active"])
+
     def test_chat_push_only_targets_capable_other_members_without_content(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         self.r.set_push(at, "fcm", "sender", chat=True)

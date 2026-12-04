@@ -90,7 +90,7 @@ fun FoodPhotoCapture(
         addFrom(uris)
     }
 
-    fun openCamera() {
+    val openCamera = rememberCameraAccess {
         val (f, uri) = FoodPhotos.newCaptureUri(context)
         capture = f
         runCatching { camera.launch(uri) }

@@ -1,0 +1,149 @@
+package com.example.wristai
+
+import android.content.Context
+import android.os.SystemClock
+import com.example.voiceai.talkcore.TalkGroup
+import com.example.voiceai.talkcore.DirectChatPacket
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.util.UUID
+
+/** Foreground-only direct links. The host sees only addressed SDP and ICE signaling. */
+internal class ChatDirectLinks(
+    private val context: Context,
+    private val group: TalkGroup,
+    private val scope: CoroutineScope,
+    private val onPacket: (String, DirectChatPacket) -> Unit,
+    private val onVideo: (String, org.webrtc.VideoTrack?) -> Unit,
+) {
+    private data class Link(val sid: String, val connection: TalkP2P, val signals: Channel<JSONObject>, val openedAt: Long)
+    private val identity = TalkStore.identity(context, group.base)
+    val self = identity?.id
+    val peers = group.members.map { it.id }.filter { it != self }.toSet()
+    private val endpoint = "${group.base}/v1/talk/groups/${group.id}/direct"
+    private val links = mutableMapOf<String, Link>()
+    private val beforeOffer = mutableMapOf<String, MutableList<JSONObject>>()
+    private var stunPort = 0
+    private var polling: Job? = null
+    private var enabled = false
+    private var negotiatedHost = false
+
+    fun start() {
+        if (enabled || identity == null) return
+        enabled = true
+        polling = scope.launch {
+            while (isActive) {
+                val data = request("GET")
+                if (data?.has("signals") == true) {
+                    negotiatedHost = true
+                    stunPort = data.optInt("stun_port")
+                    val signals = data.optJSONArray("signals")
+                    if (signals != null) for (i in 0 until signals.length()) {
+                        signals.optJSONObject(i)?.let(::receiveSignal)
+                    }
+                }
+                delay(if (data?.has("signals") == true) 1_500 else 8_000)
+            }
+        }
+    }
+
+    fun stop() {
+        enabled = false
+        negotiatedHost = false
+        polling?.cancel()
+        polling = null
+        for (peer in links.keys.toList()) close(peer)
+        beforeOffer.clear()
+    }
+
+    fun connect(peer: String) {
+        if (!enabled || !negotiatedHost || peer !in peers) return
+        val existing = links[peer]
+        if (existing != null && (existing.connection.open || SystemClock.elapsedRealtime() - existing.openedAt < 15_000)) return
+        close(peer)
+        open(peer, UUID.randomUUID().toString().replace("-", ""), true)
+    }
+
+    fun send(peer: String, packet: DirectChatPacket): Boolean =
+        links[peer]?.connection?.sendPacket(JSONObject(packet.encode())) == true
+
+    fun connected(peer: String): Boolean = links[peer]?.connection?.open == true
+
+    suspend fun locationSlot(active: Boolean): Boolean =
+        request("POST", JSONObject().put("active", active), endpoint.substringBeforeLast('/') + "/location-slot")
+            ?.optBoolean("active") == true
+
+    fun setVideoMedia(peer: String, audio: org.webrtc.AudioTrack?, video: org.webrtc.VideoTrack?) {
+        links[peer]?.connection?.setVideoMedia(audio, video)
+    }
+
+    private fun receiveSignal(body: JSONObject) {
+        val peer = body.optString("from")
+        val sid = body.optString("sid")
+        if (peer !in peers || sid.isBlank()) return
+        val signal = body.optJSONObject("signal") ?: return
+        val current = links[peer]
+        when {
+            current?.sid == sid -> current.connection.onSignal(signal)
+            signal.optString("type") == "offer" -> {
+                if (current?.connection?.open == true) return
+                if (current != null && self.orEmpty() < peer) return
+                close(peer)
+                open(peer, sid, false)?.let { connection ->
+                    connection.onSignal(signal)
+                    beforeOffer.remove(sid)?.forEach(connection::onSignal)
+                }
+            }
+            signal.optString("type") == "cand" -> {
+                if (sid !in beforeOffer && beforeOffer.size >= 8) beforeOffer.remove(beforeOffer.keys.first())
+                beforeOffer.getOrPut(sid) { mutableListOf() }.let { if (it.size < 32) it.add(signal) }
+            }
+        }
+    }
+
+    private fun open(peer: String, sid: String, offerer: Boolean): TalkP2P? {
+        val outgoing = Channel<JSONObject>(40)
+        val connection = runCatching {
+            TalkP2P(context, peer, offerer, TalkP2P.stunUrl(group.base, stunPort),
+                sendSig = { outgoing.trySend(it) },
+                onLine = { _, _ -> },
+                onState = {},
+                onPacket = { packet ->
+                    val decoded = DirectChatPacket.decode(packet.toString())
+                    scope.launch { if (links[peer]?.sid == sid && enabled && decoded != null) onPacket(peer, decoded) }
+                },
+                videoChat = peers.size in 1..2,
+                onVideo = { track -> scope.launch { if (links[peer]?.sid == sid && enabled) onVideo(peer, track) } },
+            )
+        }.getOrNull() ?: return null
+        links[peer] = Link(sid, connection, outgoing, SystemClock.elapsedRealtime())
+        scope.launch {
+            for (signal in outgoing) {
+                if (links[peer]?.sid != sid || !enabled) break
+                request("POST", JSONObject().put("to", peer).put("sid", sid).put("signal", signal))
+            }
+        }
+        return connection
+    }
+
+    private fun close(peer: String) {
+        links.remove(peer)?.let { link ->
+            link.signals.cancel()
+            onVideo(peer, null)
+            link.connection.close()
+        }
+    }
+
+    private suspend fun request(method: String, body: JSONObject? = null, url: String = endpoint): JSONObject? = withContext(Dispatchers.IO) {
+        val token = identity?.token ?: return@withContext null
+        runCatching { RemoteTalk.http(method, url, body, contactToken = token, readMs = 4_000) }
+            .getOrNull()?.takeIf { it.first == 200 }?.second
+    }
+}

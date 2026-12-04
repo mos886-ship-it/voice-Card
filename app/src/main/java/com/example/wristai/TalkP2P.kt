@@ -5,12 +5,17 @@ import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
 import org.webrtc.DataChannel
+import org.webrtc.DefaultVideoDecoderFactory
+import org.webrtc.DefaultVideoEncoderFactory
+import org.webrtc.EglBase
 import org.webrtc.IceCandidate
 import org.webrtc.MediaConstraints
 import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
 import org.webrtc.PeerConnection
 import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
 import org.webrtc.SessionDescription
 import java.nio.ByteBuffer
@@ -37,17 +42,31 @@ class TalkP2P(
     private val onLine: (JSONObject, ByteArray?) -> Unit,
     /** 直連打通 / 斷了。 */
     private val onState: (Boolean) -> Unit,
+    private val onPacket: (JSONObject) -> Unit = {},
+    private val videoChat: Boolean = false,
+    private val onVideo: (org.webrtc.VideoTrack) -> Unit = {},
 ) {
     companion object {
         private const val TAG = "TalkP2P"
         private const val CHUNK = 12_000
         @Volatile private var factory: PeerConnectionFactory? = null
+        @Volatile private var videoFactory: PeerConnectionFactory? = null
 
-        private fun factory(c: Context): PeerConnectionFactory = factory ?: synchronized(this) {
-            factory ?: run {
+        internal val egl: EglBase by lazy { EglBase.create() }
+
+        internal fun factory(c: Context, video: Boolean = false): PeerConnectionFactory = synchronized(this) {
+            val existing = if (video) videoFactory else factory
+            existing ?: run {
+                if (factory == null && videoFactory == null) {
                 PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(c.applicationContext)
                     .createInitializationOptions())
-                PeerConnectionFactory.builder().createPeerConnectionFactory().also { factory = it }
+                }
+                val builder = PeerConnectionFactory.builder()
+                if (video) {
+                    builder.setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
+                        .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
+                }
+                builder.createPeerConnectionFactory().also { if (video) videoFactory = it else factory = it }
             }
         }
 
@@ -67,6 +86,7 @@ class TalkP2P(
     private var remoteSet = false
     private val clips = mutableMapOf<String, Array<ByteArray?>>()
     @Volatile private var closed = false
+    @Volatile private var videoAuthorized = false
 
     init {
         val servers = listOfNotNull(stun).map { PeerConnection.IceServer.builder(it).createIceServer() }
@@ -74,7 +94,7 @@ class TalkP2P(
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
-        pc = factory(context).createPeerConnection(config, object : PeerConnection.Observer {
+        pc = factory(context, videoChat).createPeerConnection(config, object : PeerConnection.Observer {
             override fun onIceCandidate(c: IceCandidate) {
                 sendSig(JSONObject().put("type", "cand").put("c", c.sdp).put("mid", c.sdpMid).put("idx", c.sdpMLineIndex))
             }
@@ -82,6 +102,9 @@ class TalkP2P(
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {
                 Log.d(TAG, "ice $s")
                 if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) setOpen(false)
+                if (s == PeerConnection.IceConnectionState.CONNECTED || s == PeerConnection.IceConnectionState.COMPLETED) {
+                    if (dc?.state() == DataChannel.State.OPEN) setOpen(true)
+                }
             }
             override fun onSignalingChange(s: PeerConnection.SignalingState) {}
             override fun onIceConnectionReceivingChange(b: Boolean) {}
@@ -91,13 +114,26 @@ class TalkP2P(
             override fun onRemoveStream(s: MediaStream) {}
             override fun onRenegotiationNeeded() {}
             override fun onAddTrack(r: RtpReceiver, s: Array<out MediaStream>) {}
+            override fun onTrack(transceiver: RtpTransceiver) {
+                if (!videoChat || closed) return
+                val track = transceiver.receiver.track() ?: return
+                track.setEnabled(videoAuthorized)
+                if (track is org.webrtc.VideoTrack) onVideo(track)
+            }
         })
         if (offerer) {
+            if (videoChat) {
+                pc!!.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO)
+                pc!!.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO)
+            }
             attach(pc!!.createDataChannel("talk", DataChannel.Init().apply { ordered = true }))
             pc!!.createOffer(object : Sdp() {
                 override fun onCreateSuccess(d: SessionDescription) {
-                    pc?.setLocalDescription(Sdp(), d)
-                    sendSig(JSONObject().put("type", "offer").put("sdp", d.description))
+                    pc?.setLocalDescription(object : Sdp() {
+                        override fun onSetSuccess() {
+                            sendSig(JSONObject().put("type", "offer").put("sdp", d.description))
+                        }
+                    }, d)
                 }
             }, MediaConstraints())
         }
@@ -145,6 +181,7 @@ class TalkP2P(
                 }
                 onLine(m, clip)
             }
+            else -> onPacket(m)
         }
     }
 
@@ -156,10 +193,16 @@ class TalkP2P(
                 p.setRemoteDescription(object : Sdp() {
                     override fun onSetSuccess() {
                         remoteSet = true; drainCandidates()
+                        if (videoChat) p.transceivers.forEach {
+                            it.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
+                        }
                         p.createAnswer(object : Sdp() {
                             override fun onCreateSuccess(d: SessionDescription) {
-                                p.setLocalDescription(Sdp(), d)
-                                sendSig(JSONObject().put("type", "answer").put("sdp", d.description))
+                                p.setLocalDescription(object : Sdp() {
+                                    override fun onSetSuccess() {
+                                        sendSig(JSONObject().put("type", "answer").put("sdp", d.description))
+                                    }
+                                }, d)
                             }
                         }, MediaConstraints())
                     }
@@ -183,6 +226,19 @@ class TalkP2P(
         val ch = dc ?: return false
         if (!open) return false
         return runCatching { ch.send(DataChannel.Buffer(ByteBuffer.wrap(o.toString().toByteArray(Charsets.UTF_8)), false)) }.getOrDefault(false)
+    }
+
+    fun sendPacket(packet: JSONObject): Boolean =
+        (dc?.bufferedAmount() ?: Long.MAX_VALUE) < 512_000 && sendText(packet)
+
+    internal fun setVideoMedia(audio: org.webrtc.AudioTrack?, video: org.webrtc.VideoTrack?) {
+        if (!videoChat || closed) return
+        videoAuthorized = audio != null || video != null
+        pc?.transceivers?.forEach { item ->
+            item.receiver.track()?.setEnabled(videoAuthorized)
+            val track = if (item.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) video else audio
+            item.sender.setTrack(track, false)
+        }
     }
 
     /** 送一句（定稿的話可以帶原聲片段）。送不出去回 false（呼叫的人改走主機）。 */

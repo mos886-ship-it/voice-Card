@@ -9019,6 +9019,78 @@
   "en": "System default",
   "ko": "시스템 기본값"
  },
+ "傳照片": {
+  "en": "Send photo",
+  "ko": "사진 보내기"
+ },
+ "即時位置": {
+  "en": "Live location",
+  "ko": "실시간 위치"
+ },
+ "分享位置中": {
+  "en": "Sharing location",
+  "ko": "위치 공유 중"
+ },
+ "與聊天室成員分享位置 15 分鐘。離開聊天室或切到背景時會停止。": {
+  "en": "Share your location with this chat for 15 minutes. Sharing stops when you leave the chat or background the app.",
+  "ko": "이 채팅방에 15분 동안 위치를 공유합니다. 채팅방을 나가거나 앱을 백그라운드로 보내면 중지합니다."
+ },
+ "開始分享": {
+  "en": "Start sharing",
+  "ko": "공유 시작"
+ },
+ "停止分享": {
+  "en": "Stop sharing",
+  "ko": "공유 중지"
+ },
+ "目前沒有收到即時位置": {
+  "en": "No live locations yet",
+  "ko": "받은 실시간 위치가 없어요"
+ },
+ "已過時": {
+  "en": "Outdated",
+  "ko": "오래된 위치"
+ },
+ "我的照片": {
+  "en": "My photo",
+  "ko": "내 사진"
+ },
+ "待傳：{0}": {
+  "en": "Pending: {0}",
+  "ko": "전송 대기: {0}"
+ },
+ "已送達：{0}": {
+  "en": "Delivered: {0}",
+  "ko": "전달됨: {0}"
+ },
+ "照片": {
+  "en": "Photos",
+  "ko": "사진"
+ },
+ "視訊": {
+  "en": "Video",
+  "ko": "영상 통화"
+ },
+ "加入視訊 · {0}": {
+  "en": "Join video · {0}",
+  "ko": "영상 통화 참여 · {0}"
+ },
+ "請允許相機權限": {
+  "en": "Please allow camera access",
+  "ko": "카메라 권한을 허용해 주세요"
+ },
+ "無法開啟視訊": {
+  "en": "Couldn't start video",
+  "ko": "영상 통화를 시작할 수 없어요"
+ },
+ "等待對方加入視訊": {
+  "en": "Waiting for others to join video",
+  "ko": "상대방의 영상 통화 참여를 기다리는 중"
+ },
+ "離開視訊": {
+  "en": "Leave video",
+  "ko": "영상 통화 나가기"
+ },
  "編輯名稱": {
   "en": "Edit name",
   "ko": "이름 수정"

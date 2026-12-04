@@ -2,7 +2,7 @@ package com.example.wristai
 
 /** One physical capture owner. Audio consumers borrow PCM from the owner instead of opening a second mic. */
 internal class MicrophoneControl {
-    enum class Owner { PHONE_RECORDING, REMOTE_TALK, LIVE_TRANSLATION }
+    enum class Owner { PHONE_RECORDING, REMOTE_TALK, LIVE_TRANSLATION, DIRECT_VIDEO }
 
     class Lease internal constructor(val owner: Owner)
 
