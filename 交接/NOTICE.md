@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04 23:53｜Codex（Windows）｜codex/android-owner-round1@86f2c5e｜第二、三輪合做 Android 1.1.401，照片、限時位置與兩至三人視訊直連｜Mac 依 HANDOFF 核對共用封包與隔離主機；待本人 Fold5、行動網路與 iOS 驗證，未正式部署或安裝。
+
 2026-12-04 23:29｜Codex（Windows）｜codex/android-owner-round1@64d054b｜Android 1.1.400 未讀聊天通知與獨立音效，主機支援 FCM｜請 Mac 依 HANDOFF 核對隔離主機部署及 iOS 一般 APNs；先驗本人 Fold5 鎖屏、通知點擊與音效，未裝機或部署。
 
 2026-12-04 23:22｜Codex（Windows）｜codex/android-owner-round1@80aac9a｜第二輪加入未讀訊息通知、來電與訊息音效各自可選｜規格見 STORE／HANDOFF，Windows 先定稿，Mac 依規格接手 iOS；本次僅更新規劃。
