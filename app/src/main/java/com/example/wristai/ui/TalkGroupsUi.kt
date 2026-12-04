@@ -291,16 +291,24 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val visible by com.example.wristai.MainActivity.visible.collectAsState()
     val chatKey = TalkGroups.key(g)
     val reads by TalkGroups.read.collectAsState()
-    val directMedia = remember(chatKey, g.members.map { it.id }) {
-        com.example.wristai.ChatDirectMedia(context.applicationContext, g, scope)
-    }
+    var directMedia by remember(chatKey) { mutableStateOf<com.example.wristai.ChatDirectMedia?>(null) }
     DisposableEffect(chatKey, visible) {
         if (visible) TalkGroups.open(context, g)
         onDispose { if (visible) TalkGroups.close() }
     }
-    DisposableEffect(directMedia, visible) {
-        if (visible) directMedia.start()
-        onDispose { directMedia.stop() }
+    DisposableEffect(chatKey, visible) {
+        val media = if (visible) com.example.wristai.ChatMediaSessions.acquire(context, g) else null
+        directMedia = media
+        media?.setForeground(true)
+        onDispose {
+            if (media != null) {
+                media.setForeground(false)
+                com.example.wristai.ChatMediaSessions.release(chatKey)
+            }
+        }
+    }
+    LaunchedEffect(directMedia, g.members.map { it.id }) {
+        directMedia?.updatePeers(g)
     }
     LaunchedEffect(chatKey, reads[chatKey]) {
         reads[chatKey]?.let { com.example.wristai.TalkMessageNotice.onRead(context, chatKey, it) }
@@ -360,7 +368,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     .clickable { stickers = false; send(JSONObject().put("kind", "sticker").put("sticker", "e:$s")) }.padding(8.dp))
             }
         }
-        ChatDirectMediaControls(directMedia, g.members.associate { it.id to it.name })
+        directMedia?.let { ChatDirectMediaControls(it, chatKey, g.members.associate { member -> member.id to member.name }) }
         // ---------- 輸入列 ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,

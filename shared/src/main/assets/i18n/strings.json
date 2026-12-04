@@ -8999,6 +8999,22 @@
   "en": "Phone microphone",
   "ko": "휴대전화 마이크"
  },
+ "你有未讀照片": {
+  "en": "You have unread photos",
+  "ko": "읽지 않은 사진이 있어요"
+ },
+ "傳送中：{0}": {
+  "en": "Sending: {0}",
+  "ko": "전송 중: {0}"
+ },
+ "無法送出：{0}": {
+  "en": "Couldn't send: {0}",
+  "ko": "전송 실패: {0}"
+ },
+ "已送出：{0}": {
+  "en": "Sent: {0}",
+  "ko": "전송 완료: {0}"
+ },
  "聊天訊息通知": {
   "en": "Chat notifications",
   "ko": "채팅 알림"

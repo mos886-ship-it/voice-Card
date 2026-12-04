@@ -47,6 +47,14 @@ internal class ChatDirectMedia(
     val sharing: StateFlow<Boolean> = mutableSharing
     private val incoming = mutableMapOf<String, Incoming>()
     private val attempted = mutableMapOf<Pair<String, String>, Long>()
+    private val woke = mutableSetOf<Pair<String, String>>()
+    private val deadlines = mutableMapOf<String, Long>()
+    private val receipts = mutableMapOf<String, Long>()
+    private val mutableSending = MutableStateFlow<Set<String>>(emptySet())
+    val sending: StateFlow<Set<String>> = mutableSending
+    private val chatKey = group.key
+    private var foreground = false
+    private var viewingPhotos = false
     private val links = ChatDirectLinks(context, group, scope, ::receive, ::receiveVideoTrack)
     val video: ChatDirectVideo = ChatDirectVideo(context, links, scope)
     private var work: Job? = null
@@ -55,15 +63,19 @@ internal class ChatDirectMedia(
     fun start() {
         if (work?.isActive == true) return
         links.start()
-        video.start()
+        if (foreground) video.start()
         work = scope.launch {
             while (isActive) {
                 val now = SystemClock.elapsedRealtime()
+                deadlines.entries.removeAll { it.value <= now }
+                mutableSending.value = deadlines.keys.toSet()
                 mutablePositions.value = mutablePositions.value.filterValues { it.expiresAt > now }
-                for (photo in photos.value.filter { it.pending.isNotEmpty() }) {
+                for (photo in photos.value.filter { it.id in deadlines && it.pending.isNotEmpty() }) {
                     for (peer in photo.pending.intersect(links.peers)) {
+                        if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L)) break
                         if (!links.connected(peer)) {
                             links.connect(peer)
+                            if (woke.add(photo.id to peer)) links.wakeForPhoto(peer, photo.id)
                             continue
                         }
                         val key = photo.id to peer
@@ -85,6 +97,9 @@ internal class ChatDirectMedia(
         links.stop()
         incoming.clear()
         attempted.clear()
+        deadlines.clear()
+        woke.clear()
+        mutableSending.value = emptySet()
         mutablePositions.value = emptyMap()
     }
 
@@ -93,7 +108,48 @@ internal class ChatDirectMedia(
         val id = UUID.randomUUID().toString().replace("-", "")
         val file = withContext(Dispatchers.IO) { FoodPhotos.encode(context, uri, File(directory, "$id.jpg")) }
             ?.takeIf { it.length() in 1..MAX_PHOTO_BYTES.toLong() } ?: return false
-        return savePhotos(photos.value + Photo(id, file, null, links.peers, emptySet()))
+        if (!savePhotos(photos.value + Photo(id, file, null, links.peers, emptySet()))) return false
+        retryPhoto(id)
+        return true
+    }
+
+    fun retryPhoto(id: String) {
+        if (!hasPending(id)) return
+        attempted.keys.removeAll { it.first == id }
+        woke.removeAll { it.first == id }
+        deadlines.remove(id)
+        resumePhotoAttempt(id, SEND_LIMIT_MS)
+        IncomingPhotoWorker.enqueueSend(context, chatKey, id, System.currentTimeMillis() + SEND_LIMIT_MS)
+    }
+
+    fun resumePhotoAttempt(id: String, remaining: Long) {
+        if (remaining <= 0 || !hasPending(id) || id in deadlines) return
+        deadlines[id] = SystemClock.elapsedRealtime() + remaining.coerceAtMost(SEND_LIMIT_MS)
+        mutableSending.value = deadlines.keys.toSet()
+    }
+
+    fun hasPending(photo: String) = photos.value.any { it.id == photo && it.sender == null && it.pending.isNotEmpty() }
+    fun receiptSince(photo: String, started: Long) = (receipts[photo] ?: -1L) >= started
+
+    fun updatePeers(group: TalkGroup) {
+        links.updatePeers(group)
+        if (!video.available) video.stop()
+    }
+
+    fun setForeground(value: Boolean) {
+        foreground = value
+        if (value) video.start()
+        else {
+            viewingPhotos = false
+            stopLocation()
+            video.stop()
+            mutablePositions.value = emptyMap()
+        }
+    }
+
+    fun setViewingPhotos(value: Boolean) {
+        viewingPhotos = value && foreground
+        if (viewingPhotos) TalkMessageNotice.onPhotosRead(context, chatKey)
     }
 
     private suspend fun sendPhoto(peer: String, photo: Photo) {
@@ -176,9 +232,14 @@ internal class ChatDirectMedia(
                 val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
                 if (savePhotos(photos.value.map { if (it == photo) it.copy(pending = it.pending - peer, delivered = it.delivered + peer) else it })) {
                     attempted.remove(id to peer)
+                    if (photo.pending.size == 1) {
+                        deadlines.remove(id)
+                        mutableSending.value = deadlines.keys.toSet()
+                    }
                 }
             }
             is DirectChatPacket.Position -> {
+                if (!foreground) return
                 val limit = if (sharing.value) 3 else 4
                 if (peer !in positions.value && positions.value.size >= limit) return
                 val now = SystemClock.elapsedRealtime()
@@ -186,7 +247,7 @@ internal class ChatDirectMedia(
                 mutablePositions.value = positions.value + (peer to position)
             }
             DirectChatPacket.StopLocation -> mutablePositions.value = positions.value - peer
-            DirectChatPacket.JoinVideo -> video.packet(peer, joined = true)
+            DirectChatPacket.JoinVideo -> if (foreground) video.packet(peer, joined = true)
             DirectChatPacket.LeaveVideo -> video.packet(peer, joined = false)
         }
     }
@@ -199,7 +260,7 @@ internal class ChatDirectMedia(
         val (id, index, count, encoded) = packet
         val ack = DirectChatPacket.Ack(id)
         if (photos.value.any { it.id == id && it.sender == peer }) {
-            links.send(peer, ack)
+            if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
             return
         }
         if (photos.value.size >= MAX_PHOTOS) return
@@ -219,7 +280,10 @@ internal class ChatDirectMedia(
             image.outHeight !in 1..FoodPhotos.LONG_EDGE) return
         val file = File(directory, "${sha256(peer)}-$id.jpg")
         if (runCatching { file.writeBytes(received) }.isFailure) return
-        if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) links.send(peer, ack)
+        if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) {
+            if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
+            if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey)
+        }
     }
 
     private fun loadPhotos(): List<Photo> = runCatching {
@@ -261,6 +325,7 @@ internal class ChatDirectMedia(
     companion object {
         private const val MAX_PHOTOS = 100
         private const val RETRY_MS = 12_000L
+        private const val SEND_LIMIT_MS = 30_000L
         private fun sha256(text: String): String = MessageDigest.getInstance("SHA-256")
             .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
     }

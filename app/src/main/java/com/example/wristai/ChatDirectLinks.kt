@@ -26,7 +26,8 @@ internal class ChatDirectLinks(
     private data class Link(val sid: String, val connection: TalkP2P, val signals: Channel<JSONObject>, val openedAt: Long)
     private val identity = TalkStore.identity(context, group.base)
     val self = identity?.id
-    val peers = group.members.map { it.id }.filter { it != self }.toSet()
+    var peers = group.members.map { it.id }.filter { it != self }.toSet()
+        private set
     private val endpoint = "${group.base}/v1/talk/groups/${group.id}/direct"
     private val links = mutableMapOf<String, Link>()
     private val beforeOffer = mutableMapOf<String, MutableList<JSONObject>>()
@@ -75,6 +76,16 @@ internal class ChatDirectLinks(
         links[peer]?.connection?.sendPacket(JSONObject(packet.encode())) == true
 
     fun connected(peer: String): Boolean = links[peer]?.connection?.open == true
+
+    fun updatePeers(group: TalkGroup) {
+        val updated = group.members.map { it.id }.filter { it != self }.toSet()
+        (peers - updated).forEach(::close)
+        peers = updated
+    }
+
+    suspend fun wakeForPhoto(peer: String, photoId: String) {
+        request("POST", JSONObject().put("to", peer).put("photo", photoId), endpoint.substringBeforeLast('/') + "/photo-wake")
+    }
 
     suspend fun locationSlot(active: Boolean): Boolean =
         request("POST", JSONObject().put("active", active), endpoint.substringBeforeLast('/') + "/location-slot")

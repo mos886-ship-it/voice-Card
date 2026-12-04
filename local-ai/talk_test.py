@@ -394,11 +394,30 @@ class ContactsTest(unittest.TestCase):
         self.r.group_answer(ct, group["id"], True)
         dm = self.r.open_dm(at, b)
         for conversation in (group, dm):
-            sent = self.r.group_post(at, conversation["id"], {"text": "private contents"})
-            target, payload = deliveries.pop()
-            self.assertEqual(target["t"], "receiver")
-            self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
-            self.assertEqual(deliveries, [])
+            for message in ({"text": "private contents"}, {"kind": "sticker", "sticker": "e:hi"}):
+                sent = self.r.group_post(at, conversation["id"], message)
+                target, payload = deliveries.pop()
+                self.assertEqual(target["t"], "receiver")
+                self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
+                self.assertEqual(deliveries, [])
+
+    def test_photo_wake_only_addresses_the_recipient_once_and_contains_no_photo(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        group = self.r.open_dm(at, b)["id"]
+        self.r.set_push(bt, "fcm", "background-photo", photo=True)
+        self.r.set_push(bt, "fcm", "older", chat=True)
+        photo = "a" * 32
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        body = {"to": b, "photo": photo, "data": "never queued"}
+        self.assertTrue(self.r.group_photo_wake(at, group, body)["queued"])
+        self.assertTrue(self.r.group_photo_wake(at, group, body)["queued"])
+        self.assertEqual(len(deliveries), 1)
+        target, payload = deliveries[0]
+        self.assertEqual(target["t"], "background-photo")
+        self.assertEqual(payload, {"t": "photo_wake", "me": b, "gid": group, "photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_wake(at, group, {**body, "to": c})
 
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")

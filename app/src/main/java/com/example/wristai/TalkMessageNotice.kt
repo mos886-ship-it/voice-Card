@@ -12,7 +12,9 @@ import com.example.voiceai.shared.tr
 internal object TalkMessageNotice {
     const val ACTION_OPEN = "com.example.wristai.OPEN_TALK_CHAT"
     private const val NOTICE_ID = 64
+    private const val PHOTO_NOTICE_ID = 65
     val pendingChat = mutableStateOf<String?>(null)
+    val pendingPhotos = mutableStateOf<String?>(null)
 
     private fun prefs(context: Context) = context.getSharedPreferences("talk_message_notices", Context.MODE_PRIVATE)
 
@@ -26,32 +28,46 @@ internal object TalkMessageNotice {
         val key = TalkGroups.key(base, gid)
         if ((TalkGroups.state.value.read[key] ?: 0) >= seq) return
         if (MainActivity.isVisible && TalkGroups.chat.value == key) return
-        val manager = NotificationManagerCompat.from(context)
-        if (!manager.areNotificationsEnabled()) return
         val delivered = prefs(context)
         if (delivered.getInt(key, 0) >= seq) return
+        if (notify(context, key, photo = false)) delivered.edit().putInt(key, seq).apply()
+    }
+
+    fun onPhotoReceived(context: Context, key: String) {
+        notify(context, key, photo = true)
+    }
+
+    fun onPhotosRead(context: Context, key: String) {
+        NotificationManagerCompat.from(context).cancel(key, PHOTO_NOTICE_ID)
+    }
+
+    private fun notify(context: Context, key: String, photo: Boolean): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        if (!manager.areNotificationsEnabled()) return false
         val channelId = TalkNotificationSounds.channel(context, TalkSound.CHAT)
         val channel = context.getSystemService(NotificationManager::class.java).getNotificationChannel(channelId)
-        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return
+        if (channel?.importance == NotificationManager.IMPORTANCE_NONE) return false
 
+        val route = android.net.Uri.Builder().scheme("dylan-notice").authority("chat").appendQueryParameter("key", key)
+        if (photo) route.appendQueryParameter("open", "photos")
         val intent = Intent(context, MainActivity::class.java).setAction(ACTION_OPEN)
-            .setData(android.net.Uri.Builder().scheme("dylan-notice").authority("chat").appendQueryParameter("key", key).build())
+            .setData(route.build())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle("聊天訊息通知".tr)
-            .setContentText("你有新的未讀訊息".tr)
+            .setContentText((if (photo) "你有未讀照片" else "你有新的未讀訊息").tr)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
-        try {
-            manager.notify(key, NOTICE_ID, notice)
-            delivered.edit().putInt(key, seq).apply()
+        return try {
+            manager.notify(key, if (photo) PHOTO_NOTICE_ID else NOTICE_ID, notice)
+            true
         } catch (_: SecurityException) {
-            // Notification permission can be revoked between the check and delivery.
+            false
         }
     }
 

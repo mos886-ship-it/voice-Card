@@ -120,9 +120,10 @@ class MainActivity : ComponentActivity() {
     /** 从录音机等 App「分享」音频到 WristAI。 */
     private fun handleShare(intent: Intent?) {
         if (intent?.action == TalkMessageNotice.ACTION_OPEN) {
-            TalkMessageNotice.pendingChat.value = intent.data
-                ?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
-                ?.getQueryParameter("key")
+            val route = intent.data?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
+            val key = route?.getQueryParameter("key")
+            TalkMessageNotice.pendingPhotos.value = key?.takeIf { route.getQueryParameter("open") == "photos" }
+            TalkMessageNotice.pendingChat.value = key
             setIntent(Intent(this, MainActivity::class.java))
             return
         }

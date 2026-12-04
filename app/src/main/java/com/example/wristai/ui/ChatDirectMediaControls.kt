@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,6 +43,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.DirectChatPacket
 import com.example.wristai.ChatDirectMedia
+import com.example.wristai.TalkMessageNotice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,16 +52,28 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, String>) {
+internal fun ChatDirectMediaControls(media: ChatDirectMedia, chatKey: String, names: Map<String, String>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val photos by media.photos.collectAsState()
+    val sending by media.sending.collectAsState()
     val positions by media.positions.collectAsState()
     val sharing by media.sharing.collectAsState()
     var showPhotos by remember { mutableStateOf(false) }
     var showPositions by remember { mutableStateOf(false) }
     var askShare by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<ChatDirectMedia.Photo?>(null) }
+    val openPhotos = TalkMessageNotice.pendingPhotos.value
+    LaunchedEffect(chatKey, openPhotos) {
+        if (openPhotos == chatKey) {
+            showPhotos = true
+            TalkMessageNotice.pendingPhotos.value = null
+        }
+    }
+    DisposableEffect(media, showPhotos) {
+        media.setViewingPhotos(showPhotos)
+        onDispose { media.setViewingPhotos(false) }
+    }
     fun failed() = Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show()
     val photosPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
@@ -132,8 +146,12 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
                 items(photos.asReversed(), key = { it.file.name }) { photo ->
                     Column(Modifier.fillMaxWidth().clickable { preview = photo }.padding(vertical = 4.dp)) {
                         Text(photo.sender?.let { names[it] ?: it } ?: "我的照片".tr, style = MaterialTheme.typography.titleSmall)
-                        if (photo.pending.isNotEmpty()) Text("待傳：{0}".trf(photo.pending.joinToString { names[it] ?: it }))
-                        if (photo.delivered.isNotEmpty()) Text("已送達：{0}".trf(photo.delivered.joinToString { names[it] ?: it }))
+                        if (photo.pending.isNotEmpty()) {
+                            val status = if (photo.id in sending) "傳送中：{0}" else "無法送出：{0}"
+                            Text(status.trf(photo.pending.joinToString { names[it] ?: it }))
+                            if (photo.id !in sending) TextButton({ media.retryPhoto(photo.id) }) { Text("重試".tr) }
+                        }
+                        if (photo.delivered.isNotEmpty()) Text("已送出：{0}".trf(photo.delivered.joinToString { names[it] ?: it }))
                     }
                 }
             }
