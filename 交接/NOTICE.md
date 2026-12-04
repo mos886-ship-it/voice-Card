@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-04 23:49｜Codex（Windows）｜feature/talk-own-voice@0e49233 契約基準｜新增共用譯音仲裁及中英韓合成量測｜Chatterbox 3.72～12.55 秒，先維持系統 TTS；Mac 可準備 iOS 回歸，主機端點、錄製與 Android 對講接線未合入。
+
 2026-12-04 23:34｜Codex（Windows）｜feature/talk-own-voice@c22d4b3 基準｜自有聲音先交接原型契約 v1｜Mac 請依 TALK_OWN_VOICE.md 準備 iOS 16 播放及回歸；Windows 負責模型量測、主機與 Android，正式部署及裝機不在本次範圍。
 
 2026-12-04 23:29｜Codex（Windows）｜codex/android-owner-round1@64d054b｜Android 1.1.400 未讀聊天通知與獨立音效，主機支援 FCM｜請 Mac 依 HANDOFF 核對隔離主機部署及 iOS 一般 APNs；先驗本人 Fold5 鎖屏、通知點擊與音效，未裝機或部署。
