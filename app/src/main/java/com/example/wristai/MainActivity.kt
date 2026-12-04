@@ -56,15 +56,16 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     companion object {
         /** 画面在前台（手表遥控录音时，前台可以直接开麦克风）。 */
-        @Volatile var isVisible = false
-            private set
+        private val _visible = kotlinx.coroutines.flow.MutableStateFlow(false)
+        internal val visible: kotlinx.coroutines.flow.StateFlow<Boolean> = _visible
+        val isVisible get() = _visible.value
     }
 
     /** Android 12 以下的个别 App 语言（13+ 系统处理）。 */
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(AppLocale.wrap(newBase)) }
 
-    override fun onStart() { super.onStart(); isVisible = true }
-    override fun onStop() { isVisible = false; com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
+    override fun onStart() { super.onStart(); _visible.value = true }
+    override fun onStop() { _visible.value = false; com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -118,6 +119,13 @@ class MainActivity : ComponentActivity() {
 
     /** 从录音机等 App「分享」音频到 WristAI。 */
     private fun handleShare(intent: Intent?) {
+        if (intent?.action == TalkMessageNotice.ACTION_OPEN) {
+            TalkMessageNotice.pendingChat.value = intent.data
+                ?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
+                ?.getQueryParameter("key")
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         // 來電通知的「接聽」（系統的通話架構）：接起來、打開對話頁
         if (intent?.action == TalkTelecom.ACTION_ANSWER) {
             intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) }
@@ -262,6 +270,16 @@ private fun App() {
     // 遠距對話：獨立一頁（主頁的電話圖示、翻譯頁、邀請連結）
     LaunchedEffect(com.example.wristai.ui.TalkPage.open) {
         if (com.example.wristai.ui.TalkPage.open) { com.example.wristai.ui.TalkPage.open = false; go(Tab.TALK.route) }
+    }
+    val pendingChat = TalkMessageNotice.pendingChat.value
+    LaunchedEffect(pendingChat) {
+        val key = pendingChat ?: return@LaunchedEffect
+        Hubs.select(Tab.TALK, 1)
+        go(Tab.TALK.route, section = true)
+        TalkGroups.load(context)
+        if (TalkGroups.state.value.groups.none { it.key == key }) TalkGroups.refresh(context)
+        if (TalkGroups.state.value.groups.any { it.key == key }) TalkGroups.chat.value = key
+        TalkMessageNotice.pendingChat.value = null
     }
     // App 開著就回報上線（有遠距對話身分才做），朋友打來就直接開來電畫面
     LaunchedEffect(Unit) { if (com.example.wristai.TalkStore.bases(context).isNotEmpty()) com.example.wristai.RemoteTalk.startPresence(context) }

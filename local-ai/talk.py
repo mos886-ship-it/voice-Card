@@ -136,6 +136,7 @@ class Rooms:
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
         self.fg = {}            # cid → App 開在前面、正在長輪詢到這個時間（不存檔；這段時間來電不推播）
         self.on_ring = None     # 來電推播：fn([(目標, 內容)])，主機設定；在另一個執行緒叫
+        self.on_chat = None     # 只接受排入背景佇列，不在聊天室鎖內送網路請求
         self._load()
         self._load_groups()
 
@@ -733,7 +734,7 @@ class Rooms:
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     # ---------- 來電推播（App 關掉也能響） ----------
-    def set_push(self, contact_token, platform, token, env=None):
+    def set_push(self, contact_token, platform, token, env=None, chat=False):
         """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。"""
         platform = str(platform or "")
         if platform not in ("apns", "fcm"):
@@ -751,7 +752,8 @@ class Rooms:
             c = self.contacts[cid]
             lst = c.get("push", [])
             if token:
-                lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock())}]
+                lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock()),
+                                                            "chat": platform == "fcm" and chat is True}]
             else:
                 lst = [t for t in lst if t["p"] != platform]
             c["push"] = lst[-4:]
@@ -1098,6 +1100,16 @@ class Rooms:
             else:
                 raise TalkError(400, "不支援這種訊息")
             self._save_groups()
+            if self.on_chat:
+                jobs = []
+                for member in g["members"]:
+                    if member == cid:
+                        continue
+                    payload = {"t": "chat", "me": member, "gid": gid, "seq": m["seq"]}
+                    targets = self.contacts.get(member, {}).get("push", [])
+                    jobs.extend((target, payload) for target in targets if target["p"] == "fcm" and target.get("chat"))
+                if jobs:
+                    self.on_chat(jobs)
             return {"seq": m["seq"]}
 
     def group_poll(self, contact_token, gid, after, wait):

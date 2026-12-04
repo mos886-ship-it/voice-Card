@@ -240,6 +240,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
                 val after = _state.value.msgs[k]?.lastOrNull()?.seq ?: 0
                 val resp = runCatching { call(g.base, "GET", "/v1/talk/groups/${g.id}?after=$after&wait=25", readMs = 35_000) }
                     .getOrElse { fails++; delay(minOf(10_000L, 1_500L * fails)); null } ?: continue
+                if (!isActive || openKey != k) break
                 fails = 0
                 val ng = TalkProtocol.group(g.base, resp)
                 _state.update { s -> s.copy(groups = s.groups.map { if (it.key == k) ng else it }) }

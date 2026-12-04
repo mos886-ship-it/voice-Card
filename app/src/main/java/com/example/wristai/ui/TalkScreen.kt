@@ -930,6 +930,12 @@ private fun MeTab(modifier: Modifier) {
         item { MyProfileCard() }
         item {
             GlassCard {
+                TalkSoundPicker(com.example.wristai.TalkSound.CALL, "來電鈴聲".tr)
+                TalkSoundPicker(com.example.wristai.TalkSound.CHAT, "訊息通知音".tr)
+            }
+        }
+        item {
+            GlassCard {
                 Text("通話時".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                 Spacer(Modifier.height(6.dp))
                 ToggleRow("先播對方的原聲".tr, "聽得到語氣，再聽翻譯".tr, orig) { orig = it; RemoteTalk.setPlayOriginal(context, it) }

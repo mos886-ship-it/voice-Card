@@ -290,7 +290,16 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     var leaving by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
-    DisposableEffect(TalkGroups.key(g)) { TalkGroups.open(context, g); onDispose { TalkGroups.close() } }
+    val visible by com.example.wristai.MainActivity.visible.collectAsState()
+    val chatKey = TalkGroups.key(g)
+    val reads by TalkGroups.read.collectAsState()
+    DisposableEffect(chatKey, visible) {
+        if (visible) TalkGroups.open(context, g)
+        onDispose { if (visible) TalkGroups.close() }
+    }
+    LaunchedEffect(chatKey, reads[chatKey]) {
+        reads[chatKey]?.let { com.example.wristai.TalkMessageNotice.onRead(context, chatKey, it) }
+    }
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     fun send(body: JSONObject) = scope.launch { runCatching { TalkGroups.send(context, g, body) }.onFailure { toast(it.message ?: "失敗".tr) } }
 

@@ -178,7 +178,7 @@ class Push:
             return "fail"
         access = self._fcm_access(sa)
         msg = {"message": {"token": target["t"], "data": {k: str(v) for k, v in payload.items() if v is not None},
-                           "android": {"priority": "HIGH", "ttl": "60s"}}}
+                           "android": {"priority": "HIGH", "ttl": "3600s" if payload.get("t") == "chat" else "60s"}}}
         req = urllib.request.Request(f"https://fcm.googleapis.com/v1/projects/{sa['project_id']}/messages:send",
                                      data=json.dumps(msg).encode(),
                                      headers={"Authorization": "Bearer " + access, "Content-Type": "application/json"})

@@ -79,6 +79,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import queue
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -959,6 +960,30 @@ def _send_rings(jobs):
 
 
 TALK.on_ring = _send_rings
+
+_chat_push_jobs = queue.Queue(maxsize=256)
+
+
+def _queue_chat_push(jobs):
+    for job in jobs:
+        try:
+            _chat_push_jobs.put_nowait(job)
+        except queue.Full:
+            break
+
+
+def _send_chat_push():
+    while True:
+        target, payload = _chat_push_jobs.get()
+        try:
+            if PUSH.send(target, payload) == "gone":
+                TALK.drop_push(target["t"])
+        finally:
+            _chat_push_jobs.task_done()
+
+
+TALK.on_chat = _queue_chat_push
+threading.Thread(target=_send_chat_push, name="chat-push", daemon=True).start()
 FEEDBACK_PATH = os.path.join(HERE, "feedback.jsonl")
 import stun  # noqa: E402  直連用的 STUN（UDP 3478）
 STUN_PORT = int(os.environ.get("DYLAN_STUN_PORT", "3478"))
@@ -1509,7 +1534,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
         if self.path == "/v1/talk/push":
             ct = self.headers.get("X-Contact-Token", "")
-            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env")),
+            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat")),
                                                   "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")

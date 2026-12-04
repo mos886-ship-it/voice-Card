@@ -348,6 +348,25 @@ class ContactsTest(unittest.TestCase):
             self.r.answer_friend(tok, out[0][0], True)
         return out
 
+    def test_chat_push_only_targets_capable_other_members_without_content(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        self.r.set_push(at, "fcm", "sender", chat=True)
+        self.r.set_push(bt, "fcm", "receiver", chat=True)
+        self.r.set_push(ct, "fcm", "old-android")
+        self.r.set_push(bt, "apns", "ios-voip", chat=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        group = self.r.create_group(at, "Family", [b, c])
+        self.r.group_answer(bt, group["id"], True)
+        self.r.group_answer(ct, group["id"], True)
+        dm = self.r.open_dm(at, b)
+        for conversation in (group, dm):
+            sent = self.r.group_post(at, conversation["id"], {"text": "private contents"})
+            target, payload = deliveries.pop()
+            self.assertEqual(target["t"], "receiver")
+            self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
+            self.assertEqual(deliveries, [])
+
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         g = self.r.create_group(at, "家人", [b, c])

@@ -33,7 +33,7 @@ object TalkRing {
         val mode = am?.ringerMode ?: AudioManager.RINGER_MODE_NORMAL
         if (mode == AudioManager.RINGER_MODE_NORMAL) {
             ring = runCatching {
-                RingtoneManager.getRingtone(c.applicationContext, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE))
+                RingtoneManager.getRingtone(c.applicationContext, TalkNotificationSounds.choice(c, TalkSound.CALL))
             }.getOrNull()?.apply {
                 if (Build.VERSION.SDK_INT >= 28) isLooping = true
                 runCatching { play() }

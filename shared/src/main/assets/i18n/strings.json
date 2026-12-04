@@ -8999,6 +8999,26 @@
   "en": "Phone microphone",
   "ko": "휴대전화 마이크"
  },
+ "聊天訊息通知": {
+  "en": "Chat notifications",
+  "ko": "채팅 알림"
+ },
+ "你有新的未讀訊息": {
+  "en": "You have a new unread message",
+  "ko": "새로 읽지 않은 메시지가 있어요"
+ },
+ "來電鈴聲": {
+  "en": "Call ringtone",
+  "ko": "통화 벨소리"
+ },
+ "訊息通知音": {
+  "en": "Message sound",
+  "ko": "메시지 알림음"
+ },
+ "系統預設": {
+  "en": "System default",
+  "ko": "시스템 기본값"
+ },
  "編輯名稱": {
   "en": "Edit name",
   "ko": "이름 수정"
