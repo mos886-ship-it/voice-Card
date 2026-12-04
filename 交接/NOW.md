@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 Mac 正式主機已部署 Fold5 1.1.401（86f2c5e）對應的 server.py、talk.py、push.py。部署前無待處理工作，備份 `~/dylan-local/backup-android-401-20261205-000858`。首輪暖機超時已回滾，第二輪延長後 HTTP 401、STUN 啟動，部署前後 37 項主機回歸通過。iOS 來源尚無第二／三輪對應介面與一般 APNs 接線，未用相同版號發行。
+
 ## 商店內部測試（2026-12-04，Codex）
 
 - 2026-12-04 依使用者指示改用跨平台共同定號。共用設定暫用 Fold5 已裝的 1.1.397（397）。Gradle 已核對 Android 手機／Wear OS 的版本設定，Xcode 已建置並核對 iOS、watchOS 與擴充的 Info.plist。新版尚未裝機，Windows 待驗 APK。
