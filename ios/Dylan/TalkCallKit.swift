@@ -24,6 +24,7 @@ final class TalkCallKit: NSObject, CXProviderDelegate {
     override private init() {
         let c = CXProviderConfiguration()
         c.supportsVideo = false
+        c.ringtoneSound = TalkSoundSettings.ringtoneFile
         c.maximumCallGroups = 1
         c.maximumCallsPerCallGroup = 1
         c.supportedHandleTypes = [.generic]
@@ -31,6 +32,12 @@ final class TalkCallKit: NSObject, CXProviderDelegate {
         provider = CXProvider(configuration: c)
         super.init()
         provider.setDelegate(self, queue: nil)
+    }
+
+    func updateRingtone() {
+        let config = provider.configuration
+        config.ringtoneSound = TalkSoundSettings.ringtoneFile
+        provider.configuration = config
     }
 
     private static func handle(_ name: String) -> CXHandle { CXHandle(type: .generic, value: name) }

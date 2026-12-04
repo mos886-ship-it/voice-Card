@@ -736,10 +736,10 @@ class Rooms:
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     # ---------- 來電推播（App 關掉也能響） ----------
-    def set_push(self, contact_token, platform, token, env=None, chat=False):
+    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None):
         """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。"""
         platform = str(platform or "")
-        if platform not in ("apns", "fcm"):
+        if platform not in ("apns", "apns-chat", "fcm"):
             raise TalkError(400, "不認得的推播平台")
         token = str(token or "").strip()[:512]
         env = "sandbox" if env == "sandbox" else "prod"
@@ -755,10 +755,12 @@ class Rooms:
             lst = c.get("push", [])
             if token:
                 lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock()),
-                                                            "chat": platform == "fcm" and chat is True}]
+                                                            "chat": platform in ("fcm", "apns-chat") and chat is True,
+                                                            "sound": "DylanChatChime.caf" if platform == "apns-chat" and sound == "DylanChatChime.caf" else "default"}]
             else:
                 lst = [t for t in lst if t["p"] != platform]
-            c["push"] = lst[-4:]
+            c["push"] = ([t for t in lst if t["p"] != "apns-chat"][-4:]
+                         + [t for t in lst if t["p"] == "apns-chat"][-4:])
             self._save()
             return {"ok": True, "count": len(c["push"])}
 
@@ -777,7 +779,7 @@ class Rooms:
         """在 self.cond 裡叫：對方的 App 不在前面 → 把來電推到他的手機（另一個執行緒送）。"""
         if not self.on_ring or self.fg.get(to, 0) > self.clock():
             return
-        targets = list(self.contacts.get(to, {}).get("push", []))
+        targets = [target for target in self.contacts.get(to, {}).get("push", []) if target["p"] != "apns-chat"]
         if not targets:
             return
         payload = {"t": "ring", "me": to, "room": ring["room"], "code": ring["code"], "from": ring["from"],
@@ -1109,7 +1111,7 @@ class Rooms:
                         continue
                     payload = {"t": "chat", "me": member, "gid": gid, "seq": m["seq"]}
                     targets = self.contacts.get(member, {}).get("push", [])
-                    jobs.extend((target, payload) for target in targets if target["p"] == "fcm" and target.get("chat"))
+                    jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat"))
                 if jobs:
                     self.on_chat(jobs)
             return {"seq": m["seq"]}

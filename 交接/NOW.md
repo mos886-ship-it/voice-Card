@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 Mac 在獨立工作樹 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 86f2c5e 補齊 iOS 候選 1.1.401／401。iOS 16.0、TalkCore、模擬器建置啟動、簽章實機建置、iOS 雙端影音協商及直連封包和 37 項主機回歸通過。主機已部署聊天 APNs，HTTP 401 健康。真機 APNs、相機／麥克風、Android 互通與實體裝機待驗。
+
 - Windows Android 側載候選 1.1.401／401 合做第二、三輪。聊天室可直傳照片、分享前景限時位置、加入兩至三人前景視訊；未讀通知和獨立音效一併保留。主機只協調 WebRTC 信令與位置名額。
 - Android、talkcore 與 32 項主機對話測試通過。Android 模擬器＋本機隔離主機／Python WebRTC 測試已驗收接照片並回 ACK、模擬座標從 Android 直傳、一對一及 Android 同時送影像給另外兩人。尚未驗 Fold5、實際行動網路、離線後重連待傳及完整三端音訊。未安裝 Fold5、未部署正式主機。
 

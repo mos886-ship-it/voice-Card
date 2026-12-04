@@ -387,6 +387,7 @@ class ContactsTest(unittest.TestCase):
         self.r.set_push(bt, "fcm", "receiver", chat=True)
         self.r.set_push(ct, "fcm", "old-android")
         self.r.set_push(bt, "apns", "ios-voip", chat=True)
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True)
         deliveries = []
         self.r.on_chat = deliveries.extend
         group = self.r.create_group(at, "Family", [b, c])
@@ -395,10 +396,10 @@ class ContactsTest(unittest.TestCase):
         dm = self.r.open_dm(at, b)
         for conversation in (group, dm):
             sent = self.r.group_post(at, conversation["id"], {"text": "private contents"})
-            target, payload = deliveries.pop()
-            self.assertEqual(target["t"], "receiver")
-            self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
-            self.assertEqual(deliveries, [])
+            self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
+            for _, payload in deliveries:
+                self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
+            deliveries.clear()
 
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")

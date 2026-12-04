@@ -93,6 +93,14 @@ class PushTest(unittest.TestCase):
             self.assertIn("apns-push-type: voip", seen["cfg"])
             self.assertIn("apns-topic: tw.dylan.wristai.voip", seen["cfg"])
             self.assertEqual(json.loads(seen["body"])["room"], "r1")
+            chat = {"t": "chat", "me": "m", "gid": "g", "seq": 42}
+            self.assertEqual(p.send({"p": "apns-chat", "t": "AB12cd", "env": "sandbox"}, chat), "ok")
+            self.assertIn("apns-topic: tw.dylan.wristai", seen["cfg"])
+            self.assertNotIn("tw.dylan.wristai.voip", seen["cfg"])
+            self.assertIn("apns-push-type: alert", seen["cfg"])
+            self.assertIn("apns-collapse-id:", seen["cfg"])
+            self.assertEqual(json.loads(seen["body"])["aps"]["alert"]["loc-key"], "DYLAN_CHAT_NOTIFICATION")
+            self.assertEqual(p.send({"p": "apns-chat", "t": "AB12cd"}, {"t": "ring"}), "fail")
             seen["reply"] = b'{"reason":"BadDeviceToken"}\n400'
             self.assertEqual(p.send({"p": "apns", "t": "AB12cd", "env": "prod"}, {"t": "ring"}), "gone")
             self.assertIn("https://api.push.apple.com/3/device/", seen["cfg"])

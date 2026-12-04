@@ -1,0 +1,440 @@
+import AVFoundation
+import CoreLocation
+import CryptoKit
+import ImageIO
+import SwiftUI
+import TalkCore
+import WebRTC
+
+@MainActor
+final class ChatDirect: ObservableObject {
+    private struct Link {
+        let session: String
+        let connection: TalkP2P
+        let started = Date()
+    }
+
+    struct Photo: Codable, Identifiable {
+        let id: String
+        let sender: String
+        var pending: Set<String>
+    }
+
+    struct Position: Identifiable {
+        let id: String
+        let coordinate: CLLocationCoordinate2D
+        let measuredAt: Int64
+        let stale: Date
+        let expires: Date
+    }
+
+    @Published private(set) var photos: [Photo] = []
+    @Published private(set) var positions: [String: Position] = [:]
+    @Published private(set) var sharing = false
+    @Published private(set) var supported = false
+    @Published private(set) var localVideo: RTCVideoTrack?
+    @Published private(set) var remoteVideos: [String: RTCVideoTrack] = [:]
+    @Published private(set) var invitedToVideo = false
+    @Published var error: String?
+
+    private let group: TalkGroup
+    private let id: String
+    private let token: String
+    private let peers: Set<String>
+    private let directory: URL
+    private var links = [String: Link]()
+    private var earlyICE = [String: [[String: Any]]]()
+    private var polling: Task<Void, Never>?
+    private var location: Task<Void, Never>?
+    private var transmissions = [String: Date]()
+    private var incoming = [String: [Data?]]()
+    private var remoteTracks = [String: RTCVideoTrack]()
+    private var joinedPeers = [String: Date]()
+    private var capturing = false
+    private var camera: RTCCameraVideoCapturer?
+    private var localAudio: RTCAudioTrack?
+    private var previousAudio: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+    private var stunPort = 0
+
+    var videoAvailable: Bool { (1...2).contains(peers.count) }
+    private let limits = DirectChatPacketCompanion.shared
+
+    init?(group: TalkGroup) {
+        guard let identity = TalkStore.identity(group.base) else { return nil }
+        self.group = group
+        id = identity.id
+        token = identity.token
+        peers = Set(group.members.map(\.id)).subtracting([identity.id])
+        let folder = SHA256.hash(data: Data(group.key.utf8)).map { String(format: "%02x", $0) }.joined()
+        directory = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("chat-direct", isDirectory: true).appendingPathComponent(folder, isDirectory: true)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        if let saved = try? Data(contentsOf: directory.appendingPathComponent("photos.json")),
+           let items = try? JSONDecoder().decode([Photo].self, from: saved) {
+            photos = items.filter { DirectChatPacketCompanion.shared.validPhotoId(id: $0.id) }
+        }
+    }
+
+    private var endpoint: String { group.base + "/v1/talk/groups/" + group.id }
+
+    private func request(_ method: String, path: String, body: [String: Any]? = nil) async -> [String: Any]? {
+        let response = try? await RemoteTalk.shared.http(method, endpoint + path, body: body, contactToken: token, timeout: 5)
+        return response?.0 == 200 ? response?.1 : nil
+    }
+
+    func start() {
+        guard polling == nil else { return }
+        polling = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                let result = await request("GET", path: "/direct")
+                guard !Task.isCancelled else { return }
+                if let signals = result?["signals"] as? [[String: Any]] {
+                    supported = true
+                    stunPort = result?["stun_port"] as? Int ?? 0
+                    signals.forEach(receiveSignal)
+                    sendPendingPhotos()
+                    refreshVideo()
+                }
+                positions = positions.filter { $0.value.expires > Date() }
+                try? await Task.sleep(nanoseconds: supported ? 1_500_000_000 : 8_000_000_000)
+            }
+        }
+    }
+
+    func stop() {
+        stopLocation()
+        leaveVideo()
+        remoteTracks.removeAll()
+        joinedPeers.removeAll()
+        invitedToVideo = false
+        polling?.cancel()
+        polling = nil
+        supported = false
+        links.values.forEach { $0.connection.close() }
+        links.removeAll()
+        earlyICE.removeAll()
+        incoming.removeAll()
+        transmissions.removeAll()
+        positions.removeAll()
+    }
+
+    private func receiveSignal(_ item: [String: Any]) {
+        guard let peer = item["from"] as? String, peers.contains(peer),
+              let session = item["sid"] as? String, !session.isEmpty,
+              let signal = item["signal"] as? [String: Any] else { return }
+        if let link = links[peer], link.session == session {
+            link.connection.onSignal(signal)
+        } else if signal["type"] as? String == "offer" {
+            if let current = links[peer], current.connection.open || id < peer { return }
+            close(peer)
+            if let conn = open(peer, session: session, offerer: false) {
+                conn.onSignal(signal)
+                earlyICE.removeValue(forKey: peer + session)?.forEach(conn.onSignal)
+            }
+        } else if signal["type"] as? String == "cand" {
+            let key = peer + session
+            if earlyICE[key] == nil && earlyICE.count >= 8 { return }
+            if earlyICE[key, default: []].count < 32 { earlyICE[key, default: []].append(signal) }
+        }
+    }
+
+    private func connect(_ peer: String) {
+        guard supported, peers.contains(peer) else { return }
+        if let current = links[peer], current.connection.open || Date().timeIntervalSince(current.started) < 15 { return }
+        close(peer)
+        _ = open(peer, session: Self.transferID(), offerer: true)
+    }
+
+    private func open(_ peer: String, session: String, offerer: Bool) -> TalkP2P? {
+        let connection = TalkP2P(peer: peer, offerer: offerer, stun: TalkP2P.stunURL(group.base, port: stunPort),
+            sendSig: { [weak self] signal in
+                Task { @MainActor in
+                    guard let self, self.polling != nil, self.links[peer]?.session == session else { return }
+                    _ = await self.request("POST", path: "/direct", body: ["to": peer, "sid": session, "signal": signal])
+                }
+            }, onLine: { _, _ in }, onState: { _ in }, onPacket: { [weak self] data in
+                Task { @MainActor in
+                    guard let self, self.polling != nil, self.links[peer]?.session == session,
+                          let text = String(data: data, encoding: .utf8),
+                          let packet = self.limits.decode(text: text) else { return }
+                    self.receive(packet, peer: peer)
+                }
+            }, videoChat: videoAvailable, onVideo: { [weak self] track in
+                Task { @MainActor in
+                    guard let self, self.polling != nil, self.links[peer]?.session == session else { return }
+                    self.remoteTracks[peer] = track
+                    self.publishVideo()
+                }
+            })
+        if let connection { links[peer] = Link(session: session, connection: connection) }
+        return connection
+    }
+
+    private func close(_ peer: String) {
+        links.removeValue(forKey: peer)?.connection.close()
+        remoteTracks.removeValue(forKey: peer)
+        joinedPeers.removeValue(forKey: peer)
+        publishVideo()
+    }
+
+    @discardableResult
+    private func send(_ packet: DirectChatPacket, to peer: String) -> Bool {
+        links[peer]?.connection.sendPacket(Data(packet.encode().utf8)) ?? false
+    }
+
+    private static func transferID() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
+
+    func image(_ photo: Photo) -> UIImage? { UIImage(contentsOfFile: photoURL(photo.id).path) }
+
+    private func photoURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".jpg") }
+
+    private func save(_ photos: [Photo]) throws {
+        try JSONEncoder().encode(photos).write(to: directory.appendingPathComponent("photos.json"), options: .atomic)
+        self.photos = photos
+    }
+
+    func addPhoto(_ data: Data) {
+        guard let jpeg = Self.jpeg(data, limit: Int(limits.MAX_PHOTO_BYTES)), !peers.isEmpty else {
+            error = "無法傳送這張照片".tr; return
+        }
+        let photo = Photo(id: Self.transferID(), sender: id, pending: peers)
+        do {
+            try jpeg.write(to: photoURL(photo.id), options: .atomic)
+            try save(photos + [photo])
+            sendPendingPhotos()
+        } catch { self.error = "無法傳送這張照片".tr }
+    }
+
+    private static func jpeg(_ data: Data, limit: Int) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        for side in [1200, 900, 600, 400] {
+            let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: side]
+            guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+                  let jpeg = UIImage(cgImage: image).jpegData(compressionQuality: 0.76) else { continue }
+            if jpeg.count <= limit { return jpeg }
+        }
+        return nil
+    }
+
+    private func sendPendingPhotos() {
+        guard supported else { return }
+        let size = Int(limits.CHUNK_BYTES)
+        for photo in photos where !photo.pending.isEmpty {
+            guard let data = try? Data(contentsOf: photoURL(photo.id)), !data.isEmpty else { continue }
+            for peer in photo.pending {
+                connect(peer)
+                guard links[peer]?.connection.open == true else { continue }
+                let attempt = peer + photo.id
+                if let sent = transmissions[attempt], Date().timeIntervalSince(sent) < 8 { continue }
+                let count = (data.count + size - 1) / size
+                guard count <= Int(limits.MAX_CHUNKS) else { continue }
+                transmissions[attempt] = Date()
+                for index in 0..<count {
+                    let slice = data[(index * size)..<min((index + 1) * size, data.count)]
+                    if !send(DirectChatPacketPhoto(id: photo.id, index: Int32(index), count: Int32(count),
+                                                     base64: slice.base64EncodedString()), to: peer) { break }
+                }
+            }
+        }
+    }
+
+    private func receive(_ packet: DirectChatPacket, peer: String) {
+        switch packet {
+        case let ack as DirectChatPacketAck:
+            guard let index = photos.firstIndex(where: { $0.id == ack.id && $0.sender == id && $0.pending.contains(peer) }) else { return }
+            var updated = photos
+            updated[index].pending.remove(peer)
+            try? save(updated)
+            transmissions.removeValue(forKey: peer + ack.id)
+        case let photo as DirectChatPacketPhoto:
+            receivePhoto(photo, peer: peer)
+        case let position as DirectChatPacketPosition:
+            if let old = positions[peer], old.measuredAt >= position.measuredAt { return }
+            let now = Date()
+            let expiry = now.addingTimeInterval(Double(position.remainingMs) / 1000)
+            positions[peer] = Position(id: peer,
+                coordinate: CLLocationCoordinate2D(latitude: position.latitude, longitude: position.longitude),
+                measuredAt: position.measuredAt, stale: now.addingTimeInterval(Double(limits.STALE_MS) / 1000), expires: expiry)
+        case is DirectChatPacketStopLocation:
+            positions.removeValue(forKey: peer)
+        case is DirectChatPacketJoinVideo where videoAvailable:
+            joinedPeers[peer] = Date()
+            publishVideo()
+        case is DirectChatPacketLeaveVideo:
+            joinedPeers.removeValue(forKey: peer)
+            publishVideo()
+        default: break
+        }
+    }
+
+    private func receivePhoto(_ packet: DirectChatPacketPhoto, peer: String) {
+        if let existing = photos.first(where: { $0.id == packet.id }) {
+            if existing.sender == peer { send(DirectChatPacketAck(id: packet.id), to: peer) }
+            return
+        }
+        let key = peer + packet.id
+        guard let part = Data(base64Encoded: packet.base64), part.count <= Int(limits.CHUNK_BYTES),
+              incoming[key] != nil || incoming.count < 8 else { return }
+        var parts = incoming[key] ?? Array(repeating: nil, count: Int(packet.count))
+        guard parts.count == Int(packet.count) else { incoming.removeValue(forKey: key); return }
+        parts[Int(packet.index)] = part
+        let filled = parts.compactMap { $0 }
+        guard filled.count == parts.count else { incoming[key] = parts; return }
+        incoming.removeValue(forKey: key)
+        let combined = filled.reduce(into: Data()) { $0.append($1) }
+        guard let jpeg = Self.jpeg(combined, limit: Int(limits.MAX_PHOTO_BYTES)) else { return }
+        do {
+            try jpeg.write(to: photoURL(packet.id), options: .atomic)
+            try save(photos + [Photo(id: packet.id, sender: peer, pending: [])])
+            send(DirectChatPacketAck(id: packet.id), to: peer)
+        } catch { self.error = "無法儲存照片".tr }
+    }
+
+    func joinVideo() async {
+        guard supported, videoAvailable, !capturing, localVideo == nil,
+              !PhoneRecorder.shared.isRecording, !RemoteTalk.shared.connected, !RemoteTalk.shared.busy else { return }
+        capturing = true
+        defer { capturing = false }
+        let cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
+        let micAllowed = await AVCaptureDevice.requestAccess(for: .audio)
+        guard cameraAllowed, micAllowed, polling != nil, UIApplication.shared.applicationState == .active,
+              !PhoneRecorder.shared.isRecording, !RemoteTalk.shared.connected, !RemoteTalk.shared.busy,
+              let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front })
+                ?? RTCCameraVideoCapturer.captureDevices().first,
+              let format = RTCCameraVideoCapturer.supportedFormats(for: device).min(by: {
+                  abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - 640)
+                    < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - 640)
+              }) else {
+            error = "無法開啟視訊".tr
+            return
+        }
+        let session = AVAudioSession.sharedInstance()
+        previousAudio = (session.category, session.mode, session.categoryOptions)
+        do {
+            try session.setCategory(.playAndRecord, mode: .videoChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
+            try session.setActive(true)
+        } catch {
+            leaveVideo()
+            self.error = "無法開啟視訊".tr
+            return
+        }
+        let factory = TalkP2P.factory
+        let source = factory.videoSource()
+        let camera = RTCCameraVideoCapturer(delegate: source)
+        self.camera = camera
+        let fps = Int(min(15, format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 15))
+        let started = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            camera.startCapture(with: device, format: format, fps: fps) { error in
+                continuation.resume(returning: error == nil)
+            }
+        }
+        guard self.camera === camera, polling != nil, started else {
+            if self.camera === camera { self.error = "無法開啟視訊".tr; leaveVideo() }
+            return
+        }
+        let audio = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
+        RTCAudioSession.sharedInstance().isAudioEnabled = true
+        localAudio = factory.audioTrack(with: audio, trackId: "dylan-chat-mic")
+        localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
+        refreshVideo()
+    }
+
+    func leaveVideo() {
+        if localVideo != nil {
+            for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }
+            RTCAudioSession.sharedInstance().isAudioEnabled = false
+        }
+        localVideo?.isEnabled = false
+        localAudio?.isEnabled = false
+        localVideo = nil
+        localAudio = nil
+        camera?.stopCapture()
+        camera = nil
+        if let (category, mode, options) = previousAudio {
+            let session = AVAudioSession.sharedInstance()
+            if session.mode == .videoChat { try? session.setCategory(category, mode: mode, options: options) }
+        }
+        previousAudio = nil
+        publishVideo()
+    }
+
+    private func refreshVideo() {
+        joinedPeers = joinedPeers.filter { Date().timeIntervalSince($0.value) < 7 }
+        if localVideo != nil {
+            if PhoneRecorder.shared.isRecording || RemoteTalk.shared.connected || RemoteTalk.shared.busy {
+                leaveVideo()
+                return
+            }
+            for peer in peers {
+                connect(peer)
+                send(DirectChatPacketJoinVideo.shared, to: peer)
+            }
+        }
+        publishVideo()
+    }
+
+    private func publishVideo() {
+        let show = localVideo != nil
+        for (peer, link) in links {
+            let enabled = show && joinedPeers[peer] != nil
+            link.connection.setVideoMedia(audio: enabled ? localAudio : nil, video: enabled ? localVideo : nil)
+        }
+        let tracks = show ? remoteTracks.filter { joinedPeers[$0.key] != nil } : [:]
+        if remoteVideos != tracks { remoteVideos = tracks }
+        let invite = !show && !joinedPeers.isEmpty
+        if invitedToVideo != invite { invitedToVideo = invite }
+    }
+
+    func startLocation() {
+        guard supported, location == nil else { return }
+        location = Task { [weak self] in
+            guard let self else { return }
+            await GeoLocator.shared.askOnce()
+            guard !Task.isCancelled else { return }
+            guard let first = await GeoLocator.shared.current(timeout: 5), !Task.isCancelled else {
+                if !Task.isCancelled { self.error = "無法取得位置".tr; self.stopLocation() }
+                return
+            }
+            let deadline = Date().addingTimeInterval(Double(limits.SHARE_MS) / 1000)
+            var nextFix: CLLocation? = first
+            var last: CLLocation?
+            var sentAt = Date.distantPast
+            while !Task.isCancelled && Date() < deadline {
+                let slot = await request("POST", path: "/location-slot", body: ["active": true])
+                guard !Task.isCancelled else { return }
+                guard slot?["active"] as? Bool == true else { error = "目前無法分享即時位置".tr; break }
+                sharing = true
+                peers.forEach(connect)
+                if let fix = nextFix, !Task.isCancelled {
+                    let now = Date()
+                    let shouldPublish = last.map { fix.distance(from: $0) >= 20 || now.timeIntervalSince(sentAt) >= 30 } ?? true
+                    if shouldPublish {
+                        let remaining = min(limits.SHARE_MS, Int64(deadline.timeIntervalSince(now) * 1000))
+                        if remaining > 0 {
+                            let packet = DirectChatPacketPosition(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
+                                measuredAt: Int64(now.timeIntervalSince1970 * 1000), remainingMs: remaining)
+                            let delivered = peers.map { send(packet, to: $0) }.contains(true)
+                            if delivered { last = fix; sentAt = now }
+                        }
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if !Task.isCancelled { nextFix = await GeoLocator.shared.current(timeout: 5) }
+            }
+            if !Task.isCancelled { stopLocation() }
+        }
+    }
+
+    func stopLocation() {
+        guard location != nil else { return }
+        location?.cancel()
+        location = nil
+        if sharing {
+            sharing = false
+            for peer in peers { send(DirectChatPacketStopLocation.shared, to: peer) }
+            Task { _ = await request("POST", path: "/location-slot", body: ["active": false]) }
+        }
+    }
+}

@@ -9110,5 +9110,52 @@
  "這個 QR 碼沒有大D好友 ID": {
   "en": "This QR code doesn't contain a Dylan friend ID",
   "ko": "이 QR 코드에 Dylan 친구 ID가 없어요"
- }
+ },
+ "聊天通知": {"en":"Chat notifications","ko":"채팅 알림"},
+ "無法傳送這張照片": {
+  "en": "Could not send this photo",
+  "ko": "이 사진을 전송할 수 없습니다"
+ },
+ "無法儲存照片": {
+  "en": "Could not save the photo",
+  "ko": "사진을 저장할 수 없습니다"
+ },
+ "目前無法分享即時位置": {
+  "en": "Live location is unavailable",
+  "ko": "실시간 위치를 공유할 수 없습니다"
+ },
+ "位置已過時": {
+  "en": "Location is outdated",
+  "ko": "위치 정보가 오래되었습니다"
+ },
+ "停止分享位置": {
+  "en": "Stop sharing location",
+  "ko": "위치 공유 중지"
+ },
+ "分享即時位置？": {
+  "en": "Share live location?",
+  "ko": "실시간 위치를 공유하시겠습니까?"
+ },
+ "分享 15 分鐘": {
+  "en": "Share for 15 minutes",
+  "ko": "15분 동안 공유"
+ },
+ "無法取得位置": {
+  "en": "Could not get location",
+  "ko": "위치를 가져올 수 없습니다"
+ },
+ "待傳": {
+  "en": "Pending",
+  "ko": "전송 대기"
+ },
+ "加入視訊": {"en":"Join video","ko":"영상 통화 참여"},
+ "試聽來電鈴聲": {
+  "en": "Preview call ringtone",
+  "ko": "벨소리 미리 듣기"
+ },
+ "試聽訊息通知音": {
+  "en": "Preview message sound",
+  "ko": "메시지 알림음 미리 듣기"
+ },
+ "預設": {"en":"Default","ko":"기본값"}
 }

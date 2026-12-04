@@ -20,7 +20,9 @@ enum TalkRing {
     static func startRinging() {
         stop()
         // 來電：兩段式鈴聲（響 0.4、停 0.2、響 0.4、停 2 秒）
-        play(tone(freqs: [880, 1320], on: 0.4, off: 0.2, volume: 0.5, twice: true, rest: 2.0), category: .ambient)
+        let custom = TalkSoundSettings.ringtoneFile.flatMap { Bundle.main.url(forResource: $0, withExtension: nil) }
+            .flatMap { try? Data(contentsOf: $0) }
+        play(custom ?? tone(freqs: [880, 1320], on: 0.4, off: 0.2, volume: 0.5, twice: true, rest: 2.0), category: .ambient)
         AudioServicesPlayAlertSound(kSystemSoundID_Vibrate)
         vibrate = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in AudioServicesPlayAlertSound(kSystemSoundID_Vibrate) }
     }

@@ -11,9 +11,15 @@ import WebRTC
 ///   {"t":"clip","id":"cm12","i":0,"n":3,"d":"<base64>"}   原聲分塊（每塊 12 KB），一定在那句 line 之前送完
 final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate {
     private static let chunk = 12_000
-    private static let factory: RTCPeerConnectionFactory = {
+    static let factory: RTCPeerConnectionFactory = {
         RTCInitializeSSL()
-        return RTCPeerConnectionFactory()
+        #if os(iOS)
+        // 預協商影音不啟動音訊裝置，只有使用者加入視訊時才開啟。
+        let audio = RTCAudioSession.sharedInstance()
+        audio.useManualAudio = true
+        audio.isAudioEnabled = false
+        #endif
+        return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
     }()
 
     /// 主機位址＋連接埠 → stun:主機:3478。
@@ -27,6 +33,10 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     private let offerer: Bool
     private let sendSig: ([String: Any]) -> Void
     private let onLine: ([String: Any], Data?) -> Void
+    private let videoChat: Bool
+    private let onVideo: ((RTCVideoTrack) -> Void)?
+    private var videoAuthorized = false
+    private let onPacket: ((Data) -> Void)?
     private let onState: (Bool) -> Void
 
     private let lock = NSLock()
@@ -41,25 +51,34 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
 
     /// 回呼都在 WebRTC 的執行緒；呼叫的人自己切回主執行緒。
     init?(peer: String, offerer: Bool, stun: String?, sendSig: @escaping ([String: Any]) -> Void,
-          onLine: @escaping ([String: Any], Data?) -> Void, onState: @escaping (Bool) -> Void) {
+          onLine: @escaping ([String: Any], Data?) -> Void, onState: @escaping (Bool) -> Void,
+          onPacket: ((Data) -> Void)? = nil, videoChat: Bool = false, onVideo: ((RTCVideoTrack) -> Void)? = nil) {
         self.peer = peer; self.offerer = offerer
-        self.sendSig = sendSig; self.onLine = onLine; self.onState = onState
+        self.sendSig = sendSig; self.onLine = onLine; self.onState = onState; self.onPacket = onPacket; self.videoChat = videoChat; self.onVideo = onVideo
         super.init()
         let config = RTCConfiguration()
         config.iceServers = stun.map { [RTCIceServer(urlStrings: [$0])] } ?? []
         config.sdpSemantics = .unifiedPlan
+        if videoChat { config.bundlePolicy = .maxBundle }
         config.continualGatheringPolicy = .gatherContinually
         let cons = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = Self.factory.peerConnection(with: config, constraints: cons, delegate: self) else { return nil }
         self.pc = pc
         if offerer {
+            if videoChat {
+                let media = RTCRtpTransceiverInit()
+                media.direction = .sendRecv
+                _ = pc.addTransceiver(of: .audio, init: media)
+                _ = pc.addTransceiver(of: .video, init: media)
+            }
             let initCfg = RTCDataChannelConfiguration()
             initCfg.isOrdered = true
             if let ch = pc.dataChannel(forLabel: "talk", configuration: initCfg) { attach(ch) }
             pc.offer(for: cons) { [weak self] sdp, err in
                 guard let self, let sdp else { NSLog("[TalkP2P] offer failed: \(String(describing: err))"); return }
-                self.pc?.setLocalDescription(sdp) { _ in }
-                self.sendSig(["type": "offer", "sdp": sdp.sdp])
+                self.pc?.setLocalDescription(sdp) { [weak self] error in
+                    if error == nil { self?.sendSig(["type": "offer", "sdp": sdp.sdp]) }
+                }
             }
         }
     }
@@ -75,6 +94,7 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     private func attach(_ ch: RTCDataChannel) {
         dc = ch
         ch.delegate = self
+        setOpen(ch.readyState == .open)
     }
 
     // MARK: 信令
@@ -88,11 +108,18 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
             pc.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: sdp)) { [weak self] err in
                 guard let self, err == nil else { NSLog("[TalkP2P] set offer: \(String(describing: err))"); return }
                 self.drain()
+                if self.videoChat {
+                    for item in self.pc?.transceivers ?? [] {
+                        item.setDirection(.sendRecv, error: nil)
+                        item.receiver.track?.isEnabled = false
+                    }
+                }
                 let cons = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-                self.pc?.answer(for: cons) { sdp, _ in
-                    guard let sdp else { return }
-                    self.pc?.setLocalDescription(sdp) { _ in }
-                    self.sendSig(["type": "answer", "sdp": sdp.sdp])
+                self.pc?.answer(for: cons) { [weak self] sdp, _ in
+                    guard let self, let sdp else { return }
+                    self.pc?.setLocalDescription(sdp) { [weak self] error in
+                        if error == nil { self?.sendSig(["type": "answer", "sdp": sdp.sdp]) }
+                    }
                 }
             }
         case "answer":
@@ -124,6 +151,33 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
 
     private func sendJSON(_ o: [String: Any]) -> Bool {
         guard open, let dc, let data = try? JSONSerialization.data(withJSONObject: o) else { return false }
+        return dc.sendData(RTCDataBuffer(data: data, isBinary: false))
+    }
+
+    func setVideoMedia(audio: RTCAudioTrack?, video: RTCVideoTrack?) {
+        guard videoChat else { return }
+        lock.lock()
+        videoAuthorized = audio != nil && video != nil
+        let enabled = videoAuthorized
+        lock.unlock()
+        for item in pc?.transceivers ?? [] {
+            item.receiver.track?.isEnabled = enabled
+            let track: RTCMediaStreamTrack? = item.mediaType == .video ? video : audio
+            if item.sender.track !== track { item.sender.track = track }
+        }
+    }
+
+    func peerConnection(_ pc: RTCPeerConnection, didStartReceivingOn transceiver: RTCRtpTransceiver) {
+        guard videoChat else { return }
+        lock.lock()
+        let enabled = videoAuthorized
+        lock.unlock()
+        transceiver.receiver.track?.isEnabled = enabled
+        if let track = transceiver.receiver.track as? RTCVideoTrack { onVideo?(track) }
+    }
+
+    func sendPacket(_ data: Data) -> Bool {
+        guard open, let dc, dc.bufferedAmount < 1_000_000 else { return false }
         return dc.sendData(RTCDataBuffer(data: data, isBinary: false))
     }
 
@@ -183,6 +237,7 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     func dataChannelDidChangeState(_ ch: RTCDataChannel) { setOpen(ch.readyState == .open) }
 
     func dataChannel(_ ch: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
+        if let onPacket { onPacket(buffer.data); return }
         guard let o = (try? JSONSerialization.jsonObject(with: buffer.data)) as? [String: Any] else { return }
         receive(o)
     }

@@ -11,6 +11,7 @@
 每個 token 帶 env：sandbox（Xcode 直接裝的）或 prod（TestFlight／App Store）。
 """
 import base64
+import hashlib
 import json
 import os
 import subprocess
@@ -104,6 +105,8 @@ class Push:
     def send(self, target, payload):
         """target = {"p": "apns"|"fcm", "t": token, "env": "sandbox"|"prod"}；回 "ok"、"gone"（token 失效，該刪）或 "fail"。"""
         try:
+            if target.get("p") == "apns-chat":
+                return self._apns(target, payload) if payload.get("t") == "chat" else "fail"
             if target.get("p") == "apns":
                 return self._apns(target, payload)
             if target.get("p") == "fcm":
@@ -124,14 +127,22 @@ class Push:
                 self._apns_jwt = (jwt, time.time())
         host = "api.sandbox.push.apple.com" if target.get("env") == "sandbox" else "api.push.apple.com"
         tok = "".join(c for c in str(target["t"]) if c in "0123456789abcdefABCDEF")
+        chat = target.get("p") == "apns-chat"
+        topic = cfg.get("topic", "tw.dylan.wristai.voip")
+        if chat:
+            topic = cfg.get("chat_topic", topic.removesuffix(".voip"))
+            thread = hashlib.sha256(f'{payload["me"]}|{payload["gid"]}'.encode()).hexdigest()
+            payload = {**payload, "aps": {"alert": {"title": "大D", "loc-key": "DYLAN_CHAT_NOTIFICATION"},
+                                          "sound": "DylanChatChime.caf" if target.get("sound") == "DylanChatChime.caf" else "default",
+                                          "thread-id": thread}}
         conf = "\n".join([
             "url = " + _curl_quote(f"https://{host}/3/device/{tok}"),
             "header = " + _curl_quote("authorization: bearer " + jwt),
-            "header = " + _curl_quote("apns-topic: " + cfg.get("topic", "tw.dylan.wristai.voip")),
-            "header = " + _curl_quote("apns-push-type: voip"),
+            "header = " + _curl_quote("apns-topic: " + topic),
+            "header = " + _curl_quote("apns-push-type: " + ("alert" if chat else "voip")),
             "header = " + _curl_quote("apns-priority: 10"),
-            "header = " + _curl_quote("apns-expiration: 0"),
-        ]) + "\n"
+            "header = " + _curl_quote("apns-expiration: " + (str(int(time.time()) + 3600) if chat else "0")),
+        ] + (["header = " + _curl_quote("apns-collapse-id: " + thread)] if chat else [])) + "\n"
         fd, path = tempfile.mkstemp(prefix="apns-", suffix=".cfg")
         try:
             os.write(fd, conf.encode())

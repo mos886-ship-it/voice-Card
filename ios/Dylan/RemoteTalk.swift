@@ -517,6 +517,7 @@ final class RemoteTalk: ObservableObject {
         presenceTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
+                ChatNotifications.shared.upload()
                 let started = Date()
                 let known = Set(self.calls.filter(\.live).map(\.room))
                 await self.presenceOnce(known: known)
@@ -1077,15 +1078,16 @@ private struct TalkHome: View {
     @ObservedObject private var store = TalkStore.shared
     @AppStorage("talk_tab") private var tab = 0
     enum Sheet: Identifiable {
-        case qr(String), add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
+        case editName, qr(String), add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
         var id: String {
             switch self {
-            case .qr(let id): "qr" + id; case .add: "add"; case .invite: "invite"; case .newGroup: "group"
+            case .editName: "editName"; case .qr(let id): "qr" + id; case .add: "add"; case .invite: "invite"; case .newGroup: "group"
             case .record(let t): "r" + t.id; case .card(let k): "c" + k.key
             }
         }
     }
     @State private var sheet: Sheet?
+    @AppStorage(RemoteTalk.nameKey) private var savedName = ""
     @ObservedObject private var groupStore = TalkGroups.shared
     @ObservedObject private var profiles = TalkProfile.shared
     @State private var removing: TalkStore.Contact?
@@ -1164,6 +1166,7 @@ private struct TalkHome: View {
         // 一個 view 只掛一個 sheet（掛好幾個會有的打不開）
         .sheet(item: $sheet) { sh in
             switch sh {
+            case .editName: TalkNameEditor()
             case .qr(let id): FriendQRSheet(id: id)
             case .add: AddFriendSheet { note = $0 }
             case .invite: InviteSheet()
@@ -1206,13 +1209,19 @@ private struct TalkHome: View {
 
     @ViewBuilder private var friendsTab: some View {
         HStack(spacing: 8) {
-            TalkAvatar(name: RemoteTalk.myName, size: 38, me: true)
+            let name = savedName.isEmpty ? RemoteTalk.myName : savedName
+            TalkAvatar(name: name, size: 38, me: true)
             if searching {
                 TextField("搜尋好友、群組、ID".tr, text: $query)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .onChange(of: query) { _ in searchGroupsOpen = true }
             } else {
-                Text(RemoteTalk.myName).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                Button { sheet = .editName } label: {
+                    HStack(spacing: 5) {
+                        Text(name).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                        Image(systemName: "pencil").foregroundStyle(Brand.textMuted)
+                    }
+                }.buttonStyle(.plain).accessibilityLabel("編輯名稱".tr + "，" + name)
                 Spacer(minLength: 0)
             }
             IconCircle(systemImage: searching ? "xmark" : "magnifyingglass", label: searching ? "關閉".tr : "搜尋好友、群組、ID".tr) {
@@ -1503,6 +1512,7 @@ private struct TalkMeTab: View {
             GlassCard {
                 Text("你的名字（對方會看到）".tr).font(.titleSmall).foregroundStyle(Brand.text)
                 TextField("你的名字（對方會看到）".tr, text: $name).textFieldStyle(.roundedBorder).padding(.top, 4)
+                    .submitLabel(.done)
                     .onChange(of: name) { RemoteTalk.myName = $0 }
                 Button { pickingLang = true } label: {
                     HStack {
@@ -1523,6 +1533,12 @@ private struct TalkMeTab: View {
             .sheet(isPresented: $pickingLang) {
                 LangSheet(side: .source, current: talk.mySource) { talk.changeLanguage($0) }
             }
+            GlassCard {
+                Button { ChatNotifications.shared.request() } label: {
+                    Label("聊天通知".tr, systemImage: "bell")
+                }
+            }
+            TalkSoundSettings()
             MyProfileCard()
             GlassCard {
                 Text("通話時".tr).font(.titleSmall).foregroundStyle(Brand.text)
@@ -1557,6 +1573,40 @@ private struct TalkMeTab: View {
 }
 
 /// 加好友：輸入對方 ID（英文全大寫鍵盤）。
+private struct TalkNameEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var name = RemoteTalk.myName
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("名稱".tr, text: $name)
+                    .textContentType(.nickname)
+                    .submitLabel(.done)
+                    .focused($focused)
+                    .onSubmit(save)
+            }
+            .navigationTitle("編輯名稱".tr)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("儲存".tr, action: save) }
+            }
+        }
+        .task { focused = true }
+        .presentationDetents([.medium])
+    }
+
+    private func save() {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        RemoteTalk.myName = String(cleaned.prefix(60))
+        focused = false
+        dismiss()
+    }
+}
+
 private struct AddFriendSheet: View {
     @State private var scanning = false
     let done: (String) -> Void

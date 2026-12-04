@@ -8999,6 +8999,102 @@
   "en": "Phone microphone",
   "ko": "휴대전화 마이크"
  },
+ "聊天訊息通知": {
+  "en": "Chat notifications",
+  "ko": "채팅 알림"
+ },
+ "你有新的未讀訊息": {
+  "en": "You have a new unread message",
+  "ko": "새로 읽지 않은 메시지가 있어요"
+ },
+ "來電鈴聲": {
+  "en": "Call ringtone",
+  "ko": "통화 벨소리"
+ },
+ "訊息通知音": {
+  "en": "Message sound",
+  "ko": "메시지 알림음"
+ },
+ "系統預設": {
+  "en": "System default",
+  "ko": "시스템 기본값"
+ },
+ "傳照片": {
+  "en": "Send photo",
+  "ko": "사진 보내기"
+ },
+ "即時位置": {
+  "en": "Live location",
+  "ko": "실시간 위치"
+ },
+ "分享位置中": {
+  "en": "Sharing location",
+  "ko": "위치 공유 중"
+ },
+ "與聊天室成員分享位置 15 分鐘。離開聊天室或切到背景時會停止。": {
+  "en": "Share your location with this chat for 15 minutes. Sharing stops when you leave the chat or background the app.",
+  "ko": "이 채팅방에 15분 동안 위치를 공유합니다. 채팅방을 나가거나 앱을 백그라운드로 보내면 중지합니다."
+ },
+ "開始分享": {
+  "en": "Start sharing",
+  "ko": "공유 시작"
+ },
+ "停止分享": {
+  "en": "Stop sharing",
+  "ko": "공유 중지"
+ },
+ "目前沒有收到即時位置": {
+  "en": "No live locations yet",
+  "ko": "받은 실시간 위치가 없어요"
+ },
+ "已過時": {
+  "en": "Outdated",
+  "ko": "오래된 위치"
+ },
+ "我的照片": {
+  "en": "My photo",
+  "ko": "내 사진"
+ },
+ "待傳：{0}": {
+  "en": "Pending: {0}",
+  "ko": "전송 대기: {0}"
+ },
+ "已送達：{0}": {
+  "en": "Delivered: {0}",
+  "ko": "전달됨: {0}"
+ },
+ "照片": {
+  "en": "Photos",
+  "ko": "사진"
+ },
+ "視訊": {
+  "en": "Video",
+  "ko": "영상 통화"
+ },
+ "加入視訊 · {0}": {
+  "en": "Join video · {0}",
+  "ko": "영상 통화 참여 · {0}"
+ },
+ "請允許相機權限": {
+  "en": "Please allow camera access",
+  "ko": "카메라 권한을 허용해 주세요"
+ },
+ "無法開啟視訊": {
+  "en": "Couldn't start video",
+  "ko": "영상 통화를 시작할 수 없어요"
+ },
+ "等待對方加入視訊": {
+  "en": "Waiting for others to join video",
+  "ko": "상대방의 영상 통화 참여를 기다리는 중"
+ },
+ "離開視訊": {
+  "en": "Leave video",
+  "ko": "영상 통화 나가기"
+ },
+ "編輯名稱": {
+  "en": "Edit name",
+  "ko": "이름 수정"
+ },
  "關閉搜尋": {
   "en": "Close search",
   "ko": "검색 닫기"
@@ -9014,5 +9110,52 @@
  "這個 QR 碼沒有大D好友 ID": {
   "en": "This QR code doesn't contain a Dylan friend ID",
   "ko": "이 QR 코드에 Dylan 친구 ID가 없어요"
- }
+ },
+ "聊天通知": {"en":"Chat notifications","ko":"채팅 알림"},
+ "無法傳送這張照片": {
+  "en": "Could not send this photo",
+  "ko": "이 사진을 전송할 수 없습니다"
+ },
+ "無法儲存照片": {
+  "en": "Could not save the photo",
+  "ko": "사진을 저장할 수 없습니다"
+ },
+ "目前無法分享即時位置": {
+  "en": "Live location is unavailable",
+  "ko": "실시간 위치를 공유할 수 없습니다"
+ },
+ "位置已過時": {
+  "en": "Location is outdated",
+  "ko": "위치 정보가 오래되었습니다"
+ },
+ "停止分享位置": {
+  "en": "Stop sharing location",
+  "ko": "위치 공유 중지"
+ },
+ "分享即時位置？": {
+  "en": "Share live location?",
+  "ko": "실시간 위치를 공유하시겠습니까?"
+ },
+ "分享 15 分鐘": {
+  "en": "Share for 15 minutes",
+  "ko": "15분 동안 공유"
+ },
+ "無法取得位置": {
+  "en": "Could not get location",
+  "ko": "위치를 가져올 수 없습니다"
+ },
+ "待傳": {
+  "en": "Pending",
+  "ko": "전송 대기"
+ },
+ "加入視訊": {"en":"Join video","ko":"영상 통화 참여"},
+ "試聽來電鈴聲": {
+  "en": "Preview call ringtone",
+  "ko": "벨소리 미리 듣기"
+ },
+ "試聽訊息通知音": {
+  "en": "Preview message sound",
+  "ko": "메시지 알림음 미리 듣기"
+ },
+ "預設": {"en":"Default","ko":"기본값"}
 }

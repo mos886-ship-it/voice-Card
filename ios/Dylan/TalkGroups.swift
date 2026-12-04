@@ -1,5 +1,6 @@
 import MapKit
 import NaturalLanguage
+import PhotosUI
 import SwiftUI
 import TalkCore
 #if canImport(Translation)
@@ -161,6 +162,7 @@ final class TalkGroups: ObservableObject {
         guard let g = group(key) else { return }
         openKey = key
         store.open(g: g)
+        ChatNotifications.shared.clearDelivered(chatKey: key)
     }
 
     func close() { store.close(); openKey = nil }
@@ -343,6 +345,7 @@ struct GroupTranslateHost: View {
 final class GroupPage: ObservableObject {
     static let shared = GroupPage()
     @Published var openKey: String?
+    @Published var notificationKey: String?
     static let prefix = "__group__:"
 }
 
@@ -508,13 +511,13 @@ struct GroupChatView: View {
     @ObservedObject private var talk = RemoteTalk.shared
     @State private var text = ""
     @State private var stickers = false
-    @State private var askLocation = false
+    @State private var direct: ChatDirect?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var renaming = false
     @State private var newName = ""
     enum ChatSheet: String, Identifiable { case add, members; var id: String { rawValue } }
     @State private var chatSheet: ChatSheet?
     @State private var leaving = false
-    @State private var sendingLocation = false
 
     var body: some View {
         let g = groups.group(key)
@@ -570,11 +573,29 @@ struct GroupChatView: View {
                 }
                 .onAppear { if let s = groups.msgs[key]?.last?.seq { proxy.scrollTo(s, anchor: .bottom) } }
             }
+            if let direct { ChatDirectControls(direct: direct) }
             composer(g)
         }
         .background(AppBackdrop())
         .onAppear { groups.open(key) }
-        .onDisappear { groups.close() }
+        .onDisappear { direct?.stop(); groups.close() }
+        .task(id: g?.key) {
+            direct?.stop()
+            direct = g.flatMap(ChatDirect.init)
+            if scenePhase == .active { direct?.start() }
+            if groups.openKey != key { groups.open(key) }
+        }
+        .onChange(of: talk.connected) { connected in if connected { direct?.leaveVideo() } }
+        .onChange(of: talk.busy) { busy in if busy { direct?.leaveVideo() } }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                direct?.start()
+                if groups.openKey != key { groups.open(key) }
+            } else if phase == .background {
+                direct?.stop()
+                if groups.openKey == key { groups.close() }
+            }
+        }
         .alert("改群組名稱".tr, isPresented: $renaming) {
             TextField("群組名稱".tr, text: $newName)
             Button("儲存".tr) { if let g { Task { await groups.rename(g, newName) } } }
@@ -584,14 +605,6 @@ struct GroupChatView: View {
             Button("退出群組".tr, role: .destructive) { if let g { Task { await groups.leave(g); onBack() } } }
             Button("取消".tr, role: .cancel) {}
         } message: { Text("退出後就看不到這個群組的新訊息；手機上的聊天記錄會刪掉。".tr) }
-        .confirmationDialog("傳送你目前的位置給群組？".tr, isPresented: $askLocation, titleVisibility: .visible) {
-            Button("傳送位置".tr) {
-                guard let g else { return }
-                sendingLocation = true
-                Task { await groups.sendLocation(g); sendingLocation = false }
-            }
-            Button("取消".tr, role: .cancel) {}
-        } message: { Text("只傳這一次的位置（不會持續分享）。".tr) }
         // 被移出或群組沒了：先收掉打開的表單（不然會剩一張空白頁），再離開聊天
         .onChange(of: g != nil) { exists in
             if !exists { chatSheet = nil; renaming = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { onBack() } }
@@ -753,10 +766,6 @@ struct GroupChatView: View {
                     Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(stickers ? Brand.cyan : Brand.textMuted)
                 }
                 .buttonStyle(.plain).accessibilityLabel("貼圖".tr)
-                Button { askLocation = true } label: {
-                    Image(systemName: sendingLocation ? "location.circle" : "location.fill").font(.system(size: 20)).foregroundStyle(Brand.textMuted)
-                }
-                .buttonStyle(.plain).disabled(sendingLocation).accessibilityLabel("傳位置".tr)
                 TextField("打字…".tr, text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
                 Button {
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)

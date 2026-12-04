@@ -109,6 +109,8 @@ struct RootView: View {
             path = []
             tab = .talk   // 遠距對話是自己的分頁（邀請連結、時間軸、來電都到這裡）
         }
+        .onAppear { openNotificationChat(groupPage.notificationKey) }
+        .onChange(of: groupPage.notificationKey) { openNotificationChat($0) }
         // 群組聊天室：推一頁
         .onChange(of: groupPage.openKey) { k in
             guard let k else { return }
@@ -140,6 +142,14 @@ struct RootView: View {
             tab = (note.userInfo?["tab"] as? String) == "settings" ? .settings : .records
             toast = note.object as? String
         }
+    }
+
+    private func openNotificationChat(_ key: String?) {
+        guard let key else { return }
+        groupPage.notificationKey = nil
+        tab = .talk
+        radial = RadialState(level: .section, target: .talk)
+        path = [GroupPage.prefix + key]
     }
 
     private func open(_ id: String) { path.append(id) }
