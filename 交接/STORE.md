@@ -101,7 +101,7 @@ iOS 1.1.397（build 397，`14aa55d`）包含新版圓弧 Home 鈕與首頁手錶
 | 平台 | 套件識別碼 | 候選版本／商店進度 |
 |---|---|---|
 | App Store | `tw.dylan.wristai` | 1.1.346 已加入「大D 內部測試」，待確認邀請名單 |
-| Google Play | `tw.dylan.wristai` | 1.1.397（397）已推出至 Internal testing，待指定測試人員 |
+| Google Play | `tw.dylan.wristai` | 1.1.398（398）已推出至 Internal testing，修正 build 397 啟動崩潰，實機待驗 |
 
 [Apple 審查說明](https://developer.apple.com/app-store/review/) · [Apple 隱私標籤](https://developer.apple.com/app-store/app-privacy-details/) · [Apple 隱私宣告檔](https://developer.apple.com/documentation/bundleresources/privacy-manifest-files) · [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756)
 
