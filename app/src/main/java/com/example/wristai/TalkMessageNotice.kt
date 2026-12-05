@@ -81,8 +81,9 @@ internal object TalkMessageNotice {
         }
     }
 
-    fun onPhotoReceived(context: Context, key: String) {
-        notify(context, key, photo = true)
+    @Synchronized
+    fun onPhotoReceived(context: Context, key: String, sender: String, id: String) {
+        if (!prefs(context).contains("offer:$key|$sender|$id")) notify(context, key, photo = true)
     }
 
     fun onPhotosRead(context: Context, key: String) {
@@ -106,7 +107,7 @@ internal object TalkMessageNotice {
         val notice = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle("聊天訊息通知".tr)
-            .setContentText((if (offer != null) "點一下接收照片" else if (photo) "你有未讀照片" else "你有新的未讀訊息").tr)
+            .setContentText((if (offer != null) "有人傳了一張照片" else if (photo) "你有未讀照片" else "你有新的未讀訊息").tr)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)

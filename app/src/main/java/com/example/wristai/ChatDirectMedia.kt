@@ -350,13 +350,12 @@ internal class ChatDirectMedia(
     private fun receive(peer: String, packet: DirectChatPacket) {
         when (packet) {
             is DirectChatPacket.PhotoOffer -> {
+                TalkMessageNotice.onPhotoOffer(context, mapOf(
+                    "me" to links.self.orEmpty(), "gid" to chatKey.substringAfterLast('|'), "from" to peer, "photo" to packet.id,
+                    "preview" to packet.preview.orEmpty(),
+                ))
                 if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) {
                     links.send(peer, DirectChatPacket.PhotoReady(packet.id))
-                } else {
-                    TalkMessageNotice.onPhotoOffer(context, mapOf(
-                        "me" to links.self.orEmpty(), "gid" to chatKey.substringAfterLast('|'), "from" to peer, "photo" to packet.id,
-                        "preview" to packet.preview.orEmpty(),
-                    ))
                 }
             }
             is DirectChatPacket.PhotoFetch -> {
@@ -465,7 +464,7 @@ internal class ChatDirectMedia(
         if (runCatching { file.writeBytes(received) }.isFailure) return
         if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) {
             if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
-            if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey)
+            if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
         }
     }
 

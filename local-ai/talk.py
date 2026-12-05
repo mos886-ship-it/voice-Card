@@ -1172,6 +1172,7 @@ class Rooms:
             group = self._group(gid, sender)
             to, photo = body.get("to"), body.get("photo")
             preview = body.get("preview")
+            is_offer = body.get("offer") is True or preview is not None
             if (not isinstance(to, str) or to == sender or to not in group["members"]
                     or not isinstance(photo, str) or not re.fullmatch(r"[a-f0-9]{32}", photo)):
                 raise TalkError(400, "不支援的照片接收訊號")
@@ -1186,6 +1187,7 @@ class Rooms:
                     raise TalkError(400, "照片縮圖格式不對")
                 if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
                     raise TalkError(400, "照片縮圖格式不對")
+            if is_offer:
                 offers = [o for o in group.get("photo_offers", []) if o["expires"] > self.clock()]
                 if not any(o["from"] == sender and o["to"] == to and o["photo"] == photo for o in offers):
                     offers.append({"from": sender, "to": to, "photo": photo, "expires": self.clock() + 86400})
@@ -1203,8 +1205,10 @@ class Rooms:
                 raise TalkError(429, "照片接收訊號忙碌")
             self.photo_wakes[key] = now + 25
             payload = {"t": "photo_wake", "me": to, "gid": gid, "photo": photo}
-            if preview is not None:
-                payload.update({"preview": preview, "from": sender})
+            if is_offer:
+                payload.update({"offer": "1", "from": sender})
+                if preview is not None:
+                    payload["preview"] = preview
             self.on_chat([(target, payload) for target in targets])
             return {"queued": True}
 

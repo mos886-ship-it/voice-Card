@@ -9119,6 +9119,14 @@
   "en": "Tap to receive the photo",
   "ko": "탭하여 사진 받기"
  },
+ "兩種模式都會通知。關閉時點通知才接收完整照片。": {
+  "en": "Both modes show notifications. When off, tap the notification to receive the full photo.",
+  "ko": "두 모드 모두 알림을 표시합니다. 끄면 알림을 탭한 후 전체 사진을 받습니다."
+ },
+ "有人傳了一張照片": {
+  "en": "Someone sent a photo",
+  "ko": "사진이 전송되었습니다"
+ },
  "重傳": {
   "en": "Resend",
   "ko": "다시 보내기"

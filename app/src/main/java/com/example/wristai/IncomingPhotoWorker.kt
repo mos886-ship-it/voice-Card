@@ -40,6 +40,9 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
         try {
             if (expires == 0L) {
                 val sender = inputData.getString("request")
+                if (sender != null && media.photos.value.any { it.id == photo && it.sender == sender }) {
+                    return@withContext Result.success()
+                }
                 withTimeoutOrNull(remaining) {
                     sender?.let { media.requestPhoto(it, photo) }
                     while (!media.receiptSince(photo, started)) {
