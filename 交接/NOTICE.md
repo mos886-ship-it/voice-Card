@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 08:51｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Fold5 已原地更新 1.1.403｜核對簽章、版本與冷啟動，端到端待新版主機及測試對端。
+
 2026-12-05 08:39｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Android 1.1.403 照片及兩種位置併入訊息列，失敗原列重傳｜模擬器＋隔離主機驗證照片重傳、位置收件與停止；Fold5 待更新，Mac 可依共用封包接手。
 
 2026-12-05 00:53｜Codex（Windows）｜codex/android-owner-round1@8eb892d｜Android 1.1.402 背景照片直收與未讀通知，文字及貼圖沿用已驗主機推播｜模擬器和隔離主機驗證通過；正式 FCM、本人 Fold5 與 iOS 待驗。
