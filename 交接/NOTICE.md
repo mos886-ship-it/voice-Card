@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 21:43｜Codex（Windows）｜codex/android-owner-round1@c7c5052｜照片 ICE 重連時序修正｜Mac 依 HANDOFF 套用 DirectChatConnection，先同 Wi-Fi 再跨網路驗證。兩端齊備前不上內測。
+
 2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
 
 2026-12-05 21:04｜Codex（Windows）｜codex/android-owner-round1@139c09f｜Android 預填主機、一次性邀請直接連線｜Mac 依 HANDOFF 確認隔離 HTTPS DNS、部署並建 Play 候選，待 Fold5 驗證。
