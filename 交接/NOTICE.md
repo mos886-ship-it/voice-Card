@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
+
 2026-12-05｜Codex（Mac）｜codex/app-store-release，主機來源 86f2c5e｜正式 Mac 主機已更新且 37 項回歸通過｜Fold5 可驗未讀推播及直連信令；iOS 聊天 APNs、直連照片／限時位置／小型視訊待移植。
 
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜下一版只做使用者本人 Android 與 iOS 實機驗收，暫停上傳兩站｜STORE.md 新增九項更版清單。優先協調既有問題，並確認手機直連照片／群組多人位置／小型視訊的分工；手機媒體與座標不經大D主機。
