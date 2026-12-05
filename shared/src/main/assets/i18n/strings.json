@@ -9198,13 +9198,69 @@
   "en": "Tap to receive the photo",
   "ko": "탭하여 사진 받기"
  },
- "兩種模式都會通知。關閉時點通知才接收完整照片。": {
-  "en": "Both modes show notifications. When off, tap the notification to receive the full photo.",
-  "ko": "두 모드 모두 알림을 표시합니다. 끄면 알림을 탭한 후 전체 사진을 받습니다."
+ "兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。": {
+  "en": "Both modes show notifications. When off, preview the photo and choose whether to download it.",
+  "ko": "두 모드 모두 알림을 표시합니다. 끄면 미리본 후 다운로드 여부를 선택합니다."
  },
  "有人傳了一張照片": {
   "en": "Someone sent a photo",
   "ko": "사진이 전송되었습니다"
+ },
+ "照片縮圖": {
+  "en": "Photo preview",
+  "ko": "사진 미리보기"
+ },
+ "完整照片尚未接收": {
+  "en": "Full photo not received yet",
+  "ko": "전체 사진을 아직 받지 않았습니다"
+ },
+ "等待對方下載完整照片": {
+  "en": "Waiting for the recipient to download the full photo",
+  "ko": "상대방이 전체 사진을 다운로드할 때까지 대기 중"
+ },
+ "正在接收完整照片": {
+  "en": "Receiving the full photo",
+  "ko": "전체 사진 수신 중"
+ },
+ "下載完整照片": {
+  "en": "Download full photo",
+  "ko": "전체 사진 다운로드"
+ },
+ "查看縮圖": {
+  "en": "View preview",
+  "ko": "미리보기"
+ },
+ "取消下載": {
+  "en": "Cancel download",
+  "ko": "다운로드 취소"
+ },
+ "拒絕接收": {
+  "en": "Decline photo",
+  "ko": "사진 거절"
+ },
+ "稍後": {
+  "en": "Later",
+  "ko": "나중에"
+ },
+ "縮圖已送達：{0}": {
+  "en": "Preview delivered to {0}",
+  "ko": "미리보기 전달됨: {0}"
+ },
+ "完整照片已送達：{0}": {
+  "en": "Full photo delivered to {0}",
+  "ko": "전체 사진 전달됨: {0}"
+ },
+ "對方已拒絕：{0}": {
+  "en": "Declined by {0}",
+  "ko": "거절: {0}"
+ },
+ "對方已取消下載：{0}": {
+  "en": "Download cancelled by {0}",
+  "ko": "다운로드 취소: {0}"
+ },
+ "已發出照片邀請：{0}": {
+  "en": "Photo offer sent to {0}",
+  "ko": "사진 요청 전송: {0}"
  },
  "重傳": {
   "en": "Resend",

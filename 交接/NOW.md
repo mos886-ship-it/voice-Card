@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- iOS 關閉自動接收時點通知只開縮圖，新增手動選擇和分段送達；自動接收預設保持。主機 34 項、推播 5 項、TalkCore JVM 通過，待 Mac 建置與實機驗證。
+
 - iOS／主機候選：兩種照片模式皆用可見 APNs，只有自動接收的推播帶 content-available，完整檔依收件授權。主機 34 項與推播請求 5 項通過。Mac 待建置簽章與 Fold5、iPad 實際背景驗證，未裝實機或上傳。
 
 - Windows 準備 iOS 照片接收候選，含 iOS 設定、縮圖 APNs 通知服務擴充、手動下載及發件端 fetch。主機與推播測試及 talkcore JVM 已通過，擴充 Info.plist／目標 ID 已核對。Mac 待建置簽章和 iPad 實測；需整合隔離主機的 TURN 路由後驗雙端。

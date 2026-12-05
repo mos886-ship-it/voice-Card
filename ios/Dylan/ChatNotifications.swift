@@ -1,10 +1,12 @@
+import Combine
+import ImageIO
 import TalkCore
 import UIKit
 import UserNotifications
 
 /// 一般 APNs 聊天通知。來電仍由獨立的 PushKit 註冊處理。
 @MainActor
-final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
+final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let shared = ChatNotifications()
     private let center = UNUserNotificationCenter.current()
     private var token: String?
@@ -21,6 +23,68 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
     private var manualPhotos = [String: [String: String]]()
     private var shownOffers = Set<String>()
     private var remoteOffers = Set<String>()
+    struct PhotoChoice: Codable, Identifiable, Equatable {
+        let key: String
+        let sender: String
+        let photo: String
+        let preview: String?
+        var id: String { key + "|" + sender + "|" + photo }
+
+        var previewImage: UIImage? {
+            guard let preview, preview.count <= 2_400, let data = Data(base64Encoded: preview),
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+                  let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
+                  (1...96).contains(width), (1...96).contains(height) else { return nil }
+            return UIImage(data: data)
+        }
+    }
+
+    @Published private(set) var choices: [PhotoChoice] = {
+        guard let data = UserDefaults.standard.data(forKey: "photoChoices") else { return [] }
+        return (try? JSONDecoder().decode([PhotoChoice].self, from: data)) ?? []
+    }()
+    @Published var pendingChoice: PhotoChoice?
+    var autoPhotos: Bool { UserDefaults.standard.object(forKey: Self.autoPhotoKey) as? Bool ?? true }
+
+    func decision(_ choice: PhotoChoice) -> String? { UserDefaults.standard.string(forKey: "photo-decision:" + choice.id) }
+
+    private func registerPreview(_ choice: PhotoChoice) {
+        let newChoice = !choices.contains(where: { $0.id == choice.id })
+        storeChoice(choice)
+        if newChoice && choice.previewImage != nil { Task { await sendDecision(choice, "preview") } }
+    }
+
+    private func storeChoice(_ choice: PhotoChoice) {
+        guard !choices.contains(where: { $0.id == choice.id }) else { return }
+        choices = Array((choices + [choice]).suffix(200))
+        if let data = try? JSONEncoder().encode(choices) { UserDefaults.standard.set(data, forKey: "photoChoices") }
+    }
+
+    private func sendDecision(_ choice: PhotoChoice, _ status: String) async {
+        let parts = choice.key.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let identity = TalkStore.identity(parts[0]) else { return }
+        let body = ["from": choice.sender, "photo": choice.photo, "status": status]
+        _ = try? await RemoteTalk.shared.http("POST", parts[0] + "/v1/talk/groups/" + parts[1] + "/photo-status",
+                                             body: body, contactToken: identity.token, timeout: 5)
+    }
+
+    func updateChoice(_ choice: PhotoChoice, status: String) {
+        if decision(choice) == "declined" { return }
+        UserDefaults.standard.set(status, forKey: "photo-decision:" + choice.id)
+        objectWillChange.send()
+        pendingChoice = nil
+        if status == "requested" { manualPhotos[choice.key, default: [:]][choice.photo] = choice.sender }
+        else { manualPhotos[choice.key]?.removeValue(forKey: choice.photo) }
+        Task {
+            await sendDecision(choice, status)
+            if status == "requested", let group = TalkGroups.shared.group(choice.key),
+               let direct = ChatDirect(group: group, incomingPhoto: choice.photo, incomingSender: choice.sender) {
+                await direct.requestPhoto(sender: choice.sender, photo: choice.photo)
+            }
+        }
+    }
+
     private let photoReadKey = "dylanUnreadDirectPhotos"
 
     func start() {
@@ -93,6 +157,9 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
         if let offer = remotePhotoOffer(notification.request.content.userInfo) {
+            let choice = PhotoChoice(key: offer.key, sender: offer.sender, photo: offer.photo,
+                                     preview: notification.request.content.userInfo["preview"] as? String)
+            registerPreview(choice)
             guard shownOffers.insert(offerKey(offer.key, sender: offer.sender, photo: offer.photo)).inserted else { return [] }
             return [.banner, .list, .sound]
         }
@@ -121,18 +188,16 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
             localOffer = nil
         }
         if let (key, sender, photo) = localOffer ?? remotePhotoOffer(body) {
-            UserDefaults.standard.set(true, forKey: "photo-grant:\(key)|\(sender)|\(photo)")
-            manualPhotos[key, default: [:]][photo] = sender
+            let choice = PhotoChoice(key: key, sender: sender, photo: photo, preview: body["preview"] as? String)
+            storeChoice(choice)
             pendingChat = key
             pendingPhoto = photo
             await openPendingChat()
-            if let group = TalkGroups.shared.group(key), let direct = ChatDirect(group: group, incomingPhoto: photo, incomingSender: sender) {
-                if direct.photos.contains(where: { $0.id == photo && $0.sender == sender }) {
-                    manualPhotos[key]?.removeValue(forKey: photo)
-                } else {
-                    await direct.requestPhoto(sender: sender, photo: photo)
-                }
-            }
+            if let group = TalkGroups.shared.group(key), let direct = ChatDirect(group: group),
+               direct.photos.contains(where: { $0.id == photo && $0.sender == sender }) { return }
+            if choice.previewImage != nil { Task { await sendDecision(choice, "preview") } }
+            if autoPhotos && photoAllowed(key, sender: sender, photo: photo) { updateChoice(choice, status: "requested") }
+            else if decision(choice) != "declined" { pendingChoice = choice }
             return
         }
         if body["t"] as? String == "photo_local",
@@ -179,9 +244,12 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let autoPhotoKey = "dylanAutoReceiveFullPhotos"
 
     func photoAllowed(_ key: String, sender: String, photo: String) -> Bool {
-        let defaults = UserDefaults.standard
-        let automatic = defaults.object(forKey: Self.autoPhotoKey) as? Bool ?? true
-        return automatic || defaults.bool(forKey: "photo-grant:\(key)|\(sender)|\(photo)")
+        let choice = PhotoChoice(key: key, sender: sender, photo: photo, preview: nil)
+        switch decision(choice) {
+        case "declined", "paused": return false
+        case "requested": return true
+        default: return autoPhotos
+        }
     }
 
     func requests(for key: String) -> [String: String] { manualPhotos[key] ?? [:] }
@@ -189,6 +257,8 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
     private func offerKey(_ key: String, sender: String, photo: String) -> String { key + "|" + sender + "|" + photo }
 
     func photoOffer(_ key: String, sender: String, photo: String, preview: String?) {
+        let choice = PhotoChoice(key: key, sender: sender, photo: photo, preview: preview)
+        registerPreview(choice)
         let base = key.split(separator: "|", maxSplits: 1).first.map(String.init) ?? ""
         if registered.keys.contains(where: { $0.hasPrefix(base + "|") }) { return }
         guard shownOffers.insert(offerKey(key, sender: sender, photo: photo)).inserted else { return }
@@ -197,7 +267,7 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.body = "有人傳了一張照片".tr
         content.sound = .default
         content.threadIdentifier = key
-        content.userInfo = ["t": "photo_offer_local", "key": key, "photo": photo, "sender": sender]
+        content.userInfo = ["t": "photo_offer_local", "key": key, "photo": photo, "sender": sender, "preview": preview ?? ""]
         if let preview, preview.count <= Int(DirectChatPacketCompanion.shared.PREVIEW_BASE64_LIMIT),
            let data = Data(base64Encoded: preview), UIImage(data: data) != nil {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("dylan-preview-" + UUID().uuidString + ".jpg")
