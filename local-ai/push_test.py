@@ -113,6 +113,12 @@ class PushTest(unittest.TestCase):
             self.assertEqual(offer["aps"]["mutable-content"], 1)
             self.assertEqual(offer["aps"]["alert"]["loc-key"], "DYLAN_CHAT_PHOTO_OFFER")
             self.assertEqual(offer["preview"], "fixture")
+            self.assertNotIn("content-available", offer["aps"])
+            self.assertEqual(p.send({**manual, "photo_auto": True}, {**wake, "offer": "1", "preview": "fixture"}), "ok")
+            self.assertIn("apns-push-type: alert", seen["cfg"])
+            automatic = json.loads(seen["body"])
+            self.assertEqual(automatic["aps"]["content-available"], 1)
+            self.assertEqual(automatic["aps"]["mutable-content"], 1)
             self.assertEqual(p.send(manual, {"t": "photo_request", "me": "m", "gid": "g", "photo": "f" * 32}), "ok")
             self.assertIn("apns-push-type: background", seen["cfg"])
             seen["reply"] = b'{"reason":"BadDeviceToken"}\n400'

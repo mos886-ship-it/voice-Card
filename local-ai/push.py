@@ -129,7 +129,7 @@ class Push:
         tok = "".join(c for c in str(target["t"]) if c in "0123456789abcdefABCDEF")
         chat = target.get("p") == "apns-chat"
         topic = cfg.get("topic", "tw.dylan.wristai.voip")
-        offer = chat and payload.get("t") == "photo_wake" and target.get("photo_auto") is False
+        offer = chat and payload.get("t") == "photo_wake" and (payload.get("offer") == "1" or target.get("photo_auto") is False)
         wake = chat and not offer and payload.get("t") in ("photo_wake", "photo_request")
         if chat:
             topic = cfg.get("chat_topic", topic.removesuffix(".voip"))
@@ -140,6 +140,8 @@ class Push:
                                           "thread-id": thread}}
             if offer:
                 payload["aps"]["mutable-content"] = 1
+                if target.get("photo_auto") is not False:
+                    payload["aps"]["content-available"] = 1
             collapse = hashlib.sha256(f'{thread}|{payload["photo"]}'.encode()).hexdigest() if offer else thread
         conf = "\n".join([
             "url = " + _curl_quote(f"https://{host}/3/device/{tok}"),

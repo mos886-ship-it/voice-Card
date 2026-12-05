@@ -20,6 +20,7 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     private var manualPhotos = [String: [String: String]]()
     private var shownOffers = Set<String>()
+    private var remoteOffers = Set<String>()
     private let photoReadKey = "dylanUnreadDirectPhotos"
 
     func start() {
@@ -91,10 +92,9 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        if let offer = remotePhotoOffer(notification.request.content.userInfo),
-           !photoAllowed(offer.key, sender: offer.sender, photo: offer.photo) {
-            photoOffer(offer.key, sender: offer.sender, photo: offer.photo, preview: notification.request.content.userInfo["preview"] as? String)
-            return []
+        if let offer = remotePhotoOffer(notification.request.content.userInfo) {
+            guard shownOffers.insert(offerKey(offer.key, sender: offer.sender, photo: offer.photo)).inserted else { return [] }
+            return [.banner, .list, .sound]
         }
         if notification.request.content.userInfo["t"] as? String == "photo_offer_local" {
             return [.banner, .list, .sound]
@@ -127,7 +127,11 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
             pendingPhoto = photo
             await openPendingChat()
             if let group = TalkGroups.shared.group(key), let direct = ChatDirect(group: group, incomingPhoto: photo, incomingSender: sender) {
-                await direct.requestPhoto(sender: sender, photo: photo)
+                if direct.photos.contains(where: { $0.id == photo && $0.sender == sender }) {
+                    manualPhotos[key]?.removeValue(forKey: photo)
+                } else {
+                    await direct.requestPhoto(sender: sender, photo: photo)
+                }
             }
             return
         }
@@ -182,11 +186,15 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func requests(for key: String) -> [String: String] { manualPhotos[key] ?? [:] }
 
+    private func offerKey(_ key: String, sender: String, photo: String) -> String { key + "|" + sender + "|" + photo }
+
     func photoOffer(_ key: String, sender: String, photo: String, preview: String?) {
-        guard shownOffers.insert(key + "|" + sender + "|" + photo).inserted else { return }
+        let base = key.split(separator: "|", maxSplits: 1).first.map(String.init) ?? ""
+        if registered.keys.contains(where: { $0.hasPrefix(base + "|") }) { return }
+        guard shownOffers.insert(offerKey(key, sender: sender, photo: photo)).inserted else { return }
         let content = UNMutableNotificationContent()
         content.title = "大D".tr
-        content.body = "點一下接收照片".tr
+        content.body = "有人傳了一張照片".tr
         content.sound = .default
         content.threadIdentifier = key
         content.userInfo = ["t": "photo_offer_local", "key": key, "photo": photo, "sender": sender]
@@ -201,7 +209,7 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
         center.add(UNNotificationRequest(identifier: "dylan-offer-" + photo, content: content, trigger: nil))
     }
 
-    func receivedPhoto(groupKey: String, id: String) {
+    func receivedPhoto(groupKey: String, sender: String, id: String) {
         manualPhotos[groupKey]?.removeValue(forKey: id)
         if UIApplication.shared.applicationState == .active && TalkGroups.shared.openKey == groupKey { return }
         var unread = unreadPhotos
@@ -211,6 +219,8 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
         unread[groupKey] = Array(photos.suffix(200))
         UserDefaults.standard.set(unread, forKey: photoReadKey)
         TalkGroups.shared.objectWillChange.send()
+        let key = offerKey(groupKey, sender: sender, photo: id)
+        guard !shownOffers.contains(key), !remoteOffers.contains(key) else { return }
         let content = UNMutableNotificationContent()
         content.title = "大D".tr
         content.body = "收到一張照片".tr
@@ -253,10 +263,10 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
               DirectChatPacketCompanion.shared.validPhotoId(id: photo),
               let base = TalkStore.bases.first(where: { TalkStore.identity($0)?.id == me }) else { return .noData }
         let key = base + "|" + gid
-        if !photoAllowed(key, sender: sender, photo: photo) {
-            photoOffer(key, sender: sender, photo: photo, preview: body["preview"] as? String)
-            return .newData
+        if body["offer"] as? String == "1" {
+            remoteOffers.insert(offerKey(key, sender: sender, photo: photo))
         }
+        guard photoAllowed(key, sender: sender, photo: photo) else { return .noData }
         guard TalkGroups.shared.openKey != key, backgroundGroups[key] == nil else { return .noData }
         // 背景喚醒只處理已知聊天室，避免用掉短暫的系統執行時間。
         guard let group = TalkGroups.shared.group(key), group.members.contains(where: { $0.id == sender }),

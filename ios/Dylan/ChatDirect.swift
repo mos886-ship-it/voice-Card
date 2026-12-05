@@ -304,7 +304,7 @@ final class ChatDirect: ObservableObject {
             for peer in photo.pending {
                 let wake = photo.id + peer
                 if wakes.insert(wake).inserted {
-                    var body: [String: Any] = ["to": peer, "photo": photo.id]
+                    var body: [String: Any] = ["to": peer, "photo": photo.id, "offer": true]
                     if let preview = thumbnail(data) { body["preview"] = preview }
                     Task { _ = await request("POST", path: "/photo-wake", body: body) }
                 }
@@ -346,10 +346,9 @@ final class ChatDirect: ObservableObject {
             transmissions.removeValue(forKey: peer + ack.id)
             readyPhotos.remove(peer + ack.id)
         case let offer as DirectChatPacketPhotoOffer:
+            ChatNotifications.shared.photoOffer(group.key, sender: peer, photo: offer.id, preview: offer.preview)
             if ChatNotifications.shared.photoAllowed(group.key, sender: peer, photo: offer.id) {
                 send(DirectChatPacketPhotoReady(id: offer.id), to: peer)
-            } else {
-                ChatNotifications.shared.photoOffer(group.key, sender: peer, photo: offer.id, preview: offer.preview)
             }
         case let ready as DirectChatPacketPhotoReady:
             if photos.contains(where: { $0.id == ready.id && $0.sender == id && $0.pending.contains(peer) && $0.cancelled != true && $0.recalled != true }) {
@@ -417,7 +416,7 @@ final class ChatDirect: ObservableObject {
             try jpeg.write(to: photoURL(packet.id), options: .atomic)
             try save(photos + [Photo(id: packet.id, sender: peer, pending: [], created: Date())])
             acknowledgePhoto(packet.id, peer: peer)
-            ChatNotifications.shared.receivedPhoto(groupKey: group.key, id: packet.id)
+            ChatNotifications.shared.receivedPhoto(groupKey: group.key, sender: peer, id: packet.id)
         } catch { self.error = "無法儲存照片".tr }
     }
 
