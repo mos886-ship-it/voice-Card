@@ -1,5 +1,7 @@
 # WristAI 交接文件
 
+- Mac 將 65f2a54 的 TURN 路由套到現行 Mac 主機副本時，必須一併套入 139c09f 的 Handler._json no_store 支援。只套 TURN 路由會讓直連 GET 回 HTTP 400。隔離 HTTPS 回歸同時確認原呼叫、兩個成員可取不快取的短效憑證，以及非成員拒絕。
+
 - 照片直連候選版：Fold5 記錄 ICE 曾 CHECKING、FAILED、CLOSED。iOS 已在獨立分支套用 Android c7c5052 共用 `DirectChatConnection` 規則。iOS SDK 背景執行預算仍由系統控制。Mac 需重建 TalkCore.xcframework 並使用獨立 DerivedData 建置。實機以同功能版 1.1.409 先同 Wi‑Fi 再測 Wi‑Fi／4G，兩端記錄 ICE 狀態與照片 ACK。
 
 - iOS 1.1.408 對照 Android 75400e0：聊天照片保留比例並使用卡片內容寬度，短按預覽，長按與縮圖右下方三點共用操作。聊天訊息、群組頁首與錄音詳情共用 48×48 pt 三點按鈕，群組通話間隔 10 pt。錄音分享、匯出、存到 Notion（適用時）、刪除均在更多選單。沿用 407 的聊天重傳、取消、本機刪除、收回及匯出契約。

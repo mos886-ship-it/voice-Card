@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-06 iPad 已原地更新並啟動 iOS 1.1.410（410，iOS 功能 5c612d4）。TalkCore JVM、XCFramework、簽章及版本回讀通過。隔離主機合併 TURN 路由 65f2a54 及 139c09f 的 no-store 回應前置改動，35 項主機測試及本機 HTTPS 憑證路由驗證通過。實機可達的隔離 HTTPS／TURN/TLS 尚未部署，雙向照片及 ACK 待驗。
+
 - iOS 候選已接入與 Android 共用的 TURN/TLS 解析及 RTC 設定。Windows talkcore JVM 通過，Mac 尚需重建 XCFramework、建置及使用實際隔離 TURN/HTTPS 實機驗收。
 
 - iPad USB App 主控台確認 1.1.409 重傳時 WebRTC ICE 兩次 CHECKING → FAILED，中間 CLOSED，未到 CONNECTED。主機 STUN 有監聽、本機 4 項測試通過，兩端實際候選路徑待 Windows 比對。此次照片未送達。
