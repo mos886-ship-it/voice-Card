@@ -461,10 +461,26 @@ class ContactsTest(unittest.TestCase):
         self.r.group_photo_wake(at, group, {"to": b, "photo": photo, "preview": preview})
         self.assertEqual(pushes[-1][1]["preview"], preview)
         self.assertNotIn("preview", self.r.groups[group]["photo_offers"][-1])
+        payload = {"from": a, "photo": photo}
+        self.assertNotIn("photo_status", self.r.group_direct_poll(at, group))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_status(ct, group, {**payload, "status": "preview"})
+        self.r.group_photo_status(bt, group, {**payload, "status": "preview"})
+        self.assertNotIn("photo_status", self.r.group_direct_poll(bt, group))
+        rows = self.r.group_direct_poll(at, group)["photo_status"]
+        self.assertEqual(rows, [{"to": b, "photo": photo, "preview": True, "decision": ""}])
+        self.r.group_photo_status(bt, group, {**payload, "status": "paused"})
+        self.assertEqual(self.r.group_direct_poll(at, group)["photo_status"][0]["decision"], "paused")
+        self.r.group_photo_status(bt, group, {**payload, "status": "requested"})
         with self.assertRaises(talk.TalkError):
             self.r.group_photo_request(ct, group, {"from": a, "photo": photo})
         self.assertTrue(self.r.group_photo_request(bt, group, {"from": a, "photo": photo})["queued"])
         self.assertEqual(pushes[-1][1], {"t": "photo_request", "me": a, "gid": group, "photo": photo})
+        self.r.group_photo_status(bt, group, {**payload, "status": "declined"})
+        self.r.group_photo_status(bt, group, {**payload, "status": "requested"})
+        self.assertEqual(self.r.group_direct_poll(at, group)["photo_status"][0]["decision"], "declined")
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(bt, group, payload)
         self.r.group_recall(at, group, {"photo": photo})
         with self.assertRaises(talk.TalkError):
             self.r.group_photo_request(bt, group, {"from": a, "photo": photo})

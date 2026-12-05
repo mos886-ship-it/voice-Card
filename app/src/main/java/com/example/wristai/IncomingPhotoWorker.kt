@@ -27,6 +27,22 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
         if (remaining <= 0L) return@withContext Result.success()
         val context = applicationContext
         val started = SystemClock.elapsedRealtime()
+        val state = inputData.getString("status")
+        if (state != null) {
+            val sender = inputData.getString("request") ?: return@withContext Result.failure()
+            return@withContext withContext(Dispatchers.IO) {
+                val base = key.substringBeforeLast('|')
+                val contact = TalkStore.identity(context, base)?.takeIf { it.id == identity } ?: return@withContext Result.failure()
+                val body = org.json.JSONObject().put("from", sender).put("photo", photo).put("status", state)
+                val result = runCatching {
+                    RemoteTalk.http("POST", "$base/v1/talk/groups/${key.substringAfterLast('|')}/photo-status",
+                        body, contactToken = contact.token, readMs = 4_000)
+                }.getOrNull()?.first
+                if (result == null || result >= 500 || result == 429) {
+                    if (runAttemptCount < 5) Result.retry() else Result.failure()
+                } else if (result == 200) Result.success() else Result.failure()
+            }
+        }
         val base = key.substringBeforeLast('|')
         if (TalkStore.identity(context, base)?.id != identity) return@withContext Result.failure()
         TalkGroups.load(context)
@@ -65,6 +81,19 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     companion object {
+        internal fun enqueueStatus(context: Context, key: String, sender: String, photo: String, status: String) {
+            val me = TalkStore.identity(context, key.substringBeforeLast('|'))?.id ?: return
+            val request = OneTimeWorkRequestBuilder<IncomingPhotoWorker>().setInputData(workDataOf(
+                "chat" to key, "recipient" to me, "photo" to photo, "request" to sender, "status" to status,
+            )).build()
+            val scope = if (status == "preview") "preview" else "decision"
+            WorkManager.getInstance(context).enqueueUniqueWork("photo-status:$scope:$key:$sender:$photo", ExistingWorkPolicy.REPLACE, request)
+        }
+
+        internal fun cancelReceive(context: Context, key: String, photo: String) {
+            WorkManager.getInstance(context).cancelUniqueWork("direct-photo:$key:$photo")
+        }
+
         internal fun requestPhoto(context: Context, key: String, sender: String, photo: String) {
             val me = TalkStore.identity(context, key.substringBeforeLast('|'))?.id ?: return
             enqueue(context, mapOf("me" to me, "gid" to key.substringAfterLast('|'), "photo" to photo, "request" to sender))

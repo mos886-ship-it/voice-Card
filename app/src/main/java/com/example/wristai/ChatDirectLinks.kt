@@ -23,6 +23,7 @@ internal class ChatDirectLinks(
     private val group: TalkGroup,
     private val scope: CoroutineScope,
     private val onPacket: (String, DirectChatPacket) -> Unit,
+    private val onPhotoStatus: (String, String, Boolean, String) -> Unit,
     private val onVideo: (String, org.webrtc.VideoTrack?) -> Unit,
 ) {
     private data class Link(val sid: String, val connection: TalkP2P, val signals: Channel<JSONObject>, val openedAt: Long, val offering: Boolean)
@@ -50,6 +51,15 @@ internal class ChatDirectLinks(
                     negotiatedHost = true
                     stunPort = data.optInt("stun_port")
                     relay = if (relayAllowed) DirectChatConnection.relayFromPoll(data.toString()) else null
+                    val statuses = data.optJSONArray("photo_status")
+                    if (statuses != null) for (i in 0 until statuses.length()) {
+                        val item = statuses.optJSONObject(i) ?: continue
+                        val peer = item.optString("to")
+                        val photo = item.optString("photo")
+                        if (peer in peers && DirectChatPacket.validPhotoId(photo)) {
+                            onPhotoStatus(peer, photo, item.optBoolean("preview"), item.optString("decision"))
+                        }
+                    }
                     val signals = data.optJSONArray("signals")
                     if (signals != null) for (i in 0 until signals.length()) {
                         signals.optJSONObject(i)?.let(::receiveSignal)
@@ -90,9 +100,9 @@ internal class ChatDirectLinks(
         peers = updated
     }
 
-    suspend fun wakeForPhoto(peer: String, photoId: String, preview: String?) {
-        request("POST", JSONObject().put("to", peer).put("photo", photoId).put("offer", true).put("preview", preview), endpoint.substringBeforeLast('/') + "/photo-wake")
-    }
+    suspend fun wakeForPhoto(peer: String, photoId: String, preview: String?): Boolean =
+        request("POST", JSONObject().put("to", peer).put("photo", photoId).put("offer", true).put("preview", preview),
+            endpoint.substringBeforeLast('/') + "/photo-wake")?.optBoolean("offered") == true
 
     suspend fun requestPhoto(peer: String, photoId: String) {
         request("POST", JSONObject().put("from", peer).put("photo", photoId), endpoint.substringBeforeLast('/') + "/photo-request")

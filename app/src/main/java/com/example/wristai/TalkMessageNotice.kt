@@ -19,6 +19,50 @@ internal object TalkMessageNotice {
     val pendingChat = mutableStateOf<String?>(null)
     val pendingPhotos = mutableStateOf<String?>(null)
 
+    data class PhotoChoice(val key: String, val sender: String, val photo: String, val nonce: String)
+    val photoChoicesVersion = mutableStateOf(0)
+    val pendingPhotoChoice = mutableStateOf<PhotoChoice?>(null)
+    private fun offerKey(key: String, sender: String, photo: String) = "offer:$key|$sender|$photo"
+    private fun stateKey(key: String, sender: String, photo: String) = "photo-state:$key|$sender|$photo"
+
+    fun photoState(context: Context, choice: PhotoChoice): String? =
+        prefs(context).getString(stateKey(choice.key, choice.sender, choice.photo), null)
+
+    fun preview(context: Context, choice: PhotoChoice): Bitmap? =
+        decodePreview(prefs(context).getString("preview:${offerKey(choice.key, choice.sender, choice.photo)}", null))
+
+    @Synchronized
+    fun openChoice(context: Context, choice: PhotoChoice): Boolean {
+        if (prefs(context).all[offerKey(choice.key, choice.sender, choice.photo)] != choice.nonce) return false
+        if (photoState(context, choice) == "declined") return false
+        pendingPhotoChoice.value = choice
+        return true
+    }
+
+    @Synchronized
+    fun updateChoice(context: Context, choice: PhotoChoice, status: String): Boolean {
+        if (prefs(context).all[offerKey(choice.key, choice.sender, choice.photo)] != choice.nonce) return false
+        if (photoState(context, choice) == "declined") return false
+        prefs(context).edit().putString(stateKey(choice.key, choice.sender, choice.photo), status).apply()
+        photoChoicesVersion.value += 1
+        IncomingPhotoWorker.enqueueStatus(context, choice.key, choice.sender, choice.photo, status)
+        if (status == "requested") IncomingPhotoWorker.requestPhoto(context, choice.key, choice.sender, choice.photo)
+        else IncomingPhotoWorker.cancelReceive(context, choice.key, choice.photo)
+        return true
+    }
+
+    fun manualChoices(context: Context, key: String): List<PhotoChoice> {
+        val prefix = "offer:$key|"
+        return prefs(context).all.mapNotNull { (entry, nonce) ->
+            val value = (nonce as? String)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            if (!entry.startsWith(prefix)) return@mapNotNull null
+            val identity = entry.removePrefix(prefix)
+            val id = identity.substringAfterLast('|')
+            val sender = identity.substringBeforeLast('|')
+            PhotoChoice(key, sender, id, value).takeIf { photoState(context, it) != "declined" }
+        }
+    }
+
     private fun prefs(context: Context) = context.getSharedPreferences("talk_message_notices", Context.MODE_PRIVATE)
 
     @Synchronized
@@ -43,16 +87,23 @@ internal object TalkMessageNotice {
     }
 
     fun photoAllowed(context: Context, key: String, sender: String, photo: String): Boolean =
-        autoReceive(context) || prefs(context).getBoolean("allow:$key|$sender|$photo", false)
+        when (prefs(context).getString(stateKey(key, sender, photo), null)) {
+            "declined", "paused" -> false
+            "requested" -> true
+            else -> autoReceive(context) || prefs(context).getBoolean("allow:$key|$sender|$photo", false)
+        }
 
-    @Synchronized
-    fun approvePhoto(context: Context, key: String, sender: String, photo: String, nonce: String?): Boolean {
-        val settings = prefs(context)
-        val offer = "offer:$key|$sender|$photo"
-        if (nonce.isNullOrBlank() || settings.all[offer] != nonce) return false
-        settings.edit().putString(offer, "").putBoolean("allow:$key|$sender|$photo", true).apply()
-        return true
-    }
+    private fun decodePreview(encoded: String?): Bitmap? = encoded
+        ?.takeIf { it.length <= com.example.voiceai.talkcore.DirectChatPacket.PREVIEW_BASE64_LIMIT }
+        ?.let {
+            runCatching {
+                val bytes = Base64.decode(it, Base64.NO_WRAP)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                if (bounds.outWidth in 1..96 && bounds.outHeight in 1..96) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                else null
+            }.getOrNull()
+        }
 
     @Synchronized
     fun onPhotoOffer(context: Context, data: Map<String, String>) {
@@ -62,23 +113,20 @@ internal object TalkMessageNotice {
         val photo = data["photo"]?.takeIf(com.example.voiceai.talkcore.DirectChatPacket::validPhotoId) ?: return
         val base = TalkStore.bases(context).firstOrNull { TalkStore.identity(context, it)?.id == me } ?: return
         val key = TalkGroups.key(base, gid)
-        val issued = "offer:$key|$sender|$photo"
-        if (prefs(context).contains(issued)) return
-        val preview = data["preview"]?.takeIf { it.length <= com.example.voiceai.talkcore.DirectChatPacket.PREVIEW_BASE64_LIMIT }
-            ?.let { encoded ->
-                runCatching {
-                    val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                    if (bounds.outWidth in 1..96 && bounds.outHeight in 1..96) BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                    else null
-                }.getOrNull()
-            }
+        val issued = offerKey(key, sender, photo)
+        val existing = prefs(context).getString(issued, null)
+        val encoded = data["preview"]
+        val preview = decodePreview(encoded)
+        val previewKey = "preview:$issued"
+        if (preview != null && !prefs(context).contains(previewKey)) {
+            prefs(context).edit().putString(previewKey, encoded).apply()
+            IncomingPhotoWorker.enqueueStatus(context, key, sender, photo, "preview")
+        }
+        if (existing != null) return
         val nonce = java.util.UUID.randomUUID().toString()
         prefs(context).edit().putString(issued, nonce).apply()
-        if (!notify(context, key, photo = true, offer = sender to photo, preview = preview, nonce = nonce)) {
-            prefs(context).edit().remove(issued).apply()
-        }
+        photoChoicesVersion.value += 1
+        notify(context, key, photo = true, offer = sender to photo, preview = preview, nonce = nonce)
     }
 
     @Synchronized

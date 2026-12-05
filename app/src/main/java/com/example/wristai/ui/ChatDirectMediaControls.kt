@@ -137,21 +137,33 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
         } else {
             Text("照片".tr, Modifier.heightIn(min = 48.dp).then(photoActions).padding(vertical = 12.dp))
         }
+        val pending = photo.eligiblePeers
         val pendingStatus = when {
-            photo.sender != null || photo.pending.isEmpty() -> null
+            photo.sender != null || pending.isEmpty() -> null
             photo.cancelled -> "已取消傳送".tr
-            else -> (if (sending) "傳送中：{0}" else "無法送出：{0}").trf(photo.pending.joinToString { names[it] ?: it })
+            pending.all { it in photo.previewsReceived && photo.decisions[it] != "requested" } -> "等待對方下載完整照片".tr
+            else -> (if (sending) "傳送中：{0}" else "無法送出：{0}").trf(pending.joinToString { names[it] ?: it })
         }
-        val deliveredStatus = photo.delivered.takeIf { photo.sender == null && it.isNotEmpty() }
-            ?.let { "已送出：{0}".trf(it.joinToString { id -> names[id] ?: id }) }
+        val deliveryRows = if (photo.sender != null) emptyList() else listOfNotNull(
+            (photo.offersSent - photo.previewsReceived - photo.delivered - photo.decisions.keys).takeIf { it.isNotEmpty() }
+                ?.let { "已發出照片邀請：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
+            photo.previewsReceived.minus(photo.delivered).takeIf { it.isNotEmpty() }
+                ?.let { "縮圖已送達：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
+            photo.delivered.takeIf { it.isNotEmpty() }
+                ?.let { "完整照片已送達：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
+            photo.decisions.filterValues { it == "declined" }.keys.takeIf { it.isNotEmpty() }
+                ?.let { "對方已拒絕：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
+            photo.decisions.filterValues { it == "paused" }.keys.minus(photo.delivered).takeIf { it.isNotEmpty() }
+                ?.let { "對方已取消下載：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
+        )
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 pendingStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
-                deliveredStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
+                deliveryRows.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
             }
             actions()
         }
-        if (photo.sender == null && photo.pending.isNotEmpty() && !photo.cancelled) {
+        if (photo.sender == null && pending.isNotEmpty() && !photo.cancelled) {
             Row {
                 if (!sending) TextButton(retry) { Text("重傳".tr) }
                 TextButton(cancel) { Text("取消傳送".tr) }

@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,6 +75,7 @@ import com.example.voiceai.shared.trf
 import com.example.wristai.ChatMessageOutbox
 import com.example.wristai.RemoteTalk
 import com.example.wristai.TalkGroups
+import com.example.wristai.TalkMessageNotice
 import com.example.wristai.TalkProfile
 import com.example.wristai.TalkStore
 import com.example.wristai.ui.theme.Brand
@@ -353,6 +356,46 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         val key = "${photo.sender ?: me}|${photo.id}"
         return key in incomingPhotoRecalls || key in rememberedPhotoRecalls
     }
+    val choiceVersion = TalkMessageNotice.photoChoicesVersion.value
+    val pendingOffers = remember(chatKey, photos, choiceVersion, incomingPhotoRecalls, rememberedPhotoRecalls) {
+        if (TalkMessageNotice.autoReceive(context)) emptyList() else TalkMessageNotice.manualChoices(context, chatKey)
+            .filter { offer -> photos.none { it.sender == offer.sender && it.id == offer.photo } }
+            .filter { offer -> "${offer.sender}|${offer.photo}" !in incomingPhotoRecalls &&
+                "${offer.sender}|${offer.photo}" !in rememberedPhotoRecalls }
+    }
+    val openOffer = TalkMessageNotice.pendingPhotoChoice.value?.takeIf { it.key == chatKey }
+    if (openOffer != null && !TalkMessageNotice.autoReceive(context)) {
+        val offer = pendingOffers.firstOrNull { it == openOffer }
+        if (offer == null) {
+            LaunchedEffect(openOffer) { TalkMessageNotice.pendingPhotoChoice.value = null }
+        } else {
+            val downloading = TalkMessageNotice.photoState(context, offer) == "requested"
+            val preview = remember(offer, choiceVersion) { TalkMessageNotice.preview(context, offer)?.asImageBitmap() }
+            AlertDialog(
+                onDismissRequest = { TalkMessageNotice.pendingPhotoChoice.value = null },
+                title = { Text("照片".tr) },
+                text = {
+                    if (preview != null) Image(preview, "照片縮圖".tr, Modifier.fillMaxWidth().heightIn(max = 160.dp))
+                    else Text("完整照片尚未接收".tr)
+                },
+                confirmButton = {
+                    TextButton({
+                        TalkMessageNotice.updateChoice(context, offer, if (downloading) "paused" else "requested")
+                        TalkMessageNotice.pendingPhotoChoice.value = null
+                    }) { Text((if (downloading) "取消下載" else "下載完整照片").tr) }
+                },
+                dismissButton = {
+                    Row {
+                        if (!downloading) TextButton({
+                            TalkMessageNotice.updateChoice(context, offer, "declined")
+                            TalkMessageNotice.pendingPhotoChoice.value = null
+                        }) { Text("拒絕接收".tr) }
+                        TextButton({ TalkMessageNotice.pendingPhotoChoice.value = null }) { Text("稍後".tr) }
+                    }
+                },
+            )
+        }
+    }
     val timeline = remember(list, photos, locations, outgoing, hidden, me) {
         val own = list.filter { it.from == me }
         val synced = own.mapNotNull { it.client }.toSet()
@@ -498,6 +541,21 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     is ChatTimelineRow.Location -> ChatLocationMessage(row.location, names, row.location.id in sendingSpots,
                         retry = { media?.retrySpot(row.location.id) },
                         cancel = { if (media?.cancelSpot(row.location.id) != true) toast("無法取消傳送".tr) }, stop = { media?.stopLocation() })
+                }
+            }
+            items(pendingOffers, key = { "offer:${it.sender}:${it.photo}" }) { offer ->
+                val preview = remember(offer, choiceVersion) { TalkMessageNotice.preview(context, offer)?.asImageBitmap() }
+                val downloading = TalkMessageNotice.photoState(context, offer) == "requested"
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.Start) {
+                    GlassCard(Modifier.widthIn(max = 245.dp), contentPadding = 10.dp) {
+                        preview?.let { Image(it, "照片縮圖".tr, Modifier.heightIn(max = 88.dp)) }
+                        Text((if (downloading) "正在接收完整照片" else "完整照片尚未接收").tr,
+                            style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                        TextButton({
+                            if (downloading) TalkMessageNotice.updateChoice(context, offer, "paused")
+                            else TalkMessageNotice.pendingPhotoChoice.value = offer
+                        }) { Text((if (downloading) "取消下載" else "查看縮圖").tr) }
+                    }
                 }
             }
             item { Spacer(Modifier.height(6.dp)) }

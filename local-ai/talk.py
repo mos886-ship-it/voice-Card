@@ -1198,9 +1198,9 @@ class Rooms:
             key = (sender, to, gid, photo)
             targets = [t for t in self.contacts.get(to, {}).get("push", []) if t["p"] == "fcm" and t.get("photo")]
             if key in self.photo_wakes:
-                return {"queued": True}
+                return {"queued": True, **({"offered": True} if is_offer else {})}
             if not self.on_chat or not targets:
-                return {"queued": False}
+                return {"queued": False, **({"offered": True} if is_offer else {})}
             if len(self.photo_wakes) >= 160 or sum(k[0] == sender for k in self.photo_wakes) >= 12:
                 raise TalkError(429, "照片接收訊號忙碌")
             self.photo_wakes[key] = now + 25
@@ -1210,7 +1210,34 @@ class Rooms:
                 if preview is not None:
                     payload["preview"] = preview
             self.on_chat([(target, payload) for target in targets])
-            return {"queued": True}
+            return {"queued": True, **({"offered": True} if is_offer else {})}
+
+    def group_photo_status(self, contact_token, gid, body):
+        with self.cond:
+            recipient = self._me(contact_token)
+            group = self._group(gid, recipient)
+            sender, photo, status = body.get("from"), body.get("photo"), body.get("status")
+            if status not in ("preview", "requested", "paused", "declined"):
+                raise TalkError(400, "不支援的照片狀態")
+            if not isinstance(sender, str) or sender not in group["members"]:
+                raise TalkError(404, "找不到照片")
+            offer = next((o for o in group.get("photo_offers", []) if o["from"] == sender
+                          and o["to"] == recipient and o["photo"] == photo and o["expires"] > self.clock()), None)
+            if offer is None:
+                raise TalkError(404, "找不到照片")
+            if status == "preview":
+                if offer.get("preview_received"):
+                    return {"ok": True}
+                offer["preview_received"] = True
+            elif offer.get("decision") != "declined":
+                # Repeated requests are idempotent; stale device updates cannot reopen a refusal.
+                if status == offer.get("decision"):
+                    return {"ok": True}
+                offer["decision"] = status
+            else:
+                return {"ok": True}
+            self._save_groups()
+            return {"ok": True}
 
     def group_photo_request(self, contact_token, gid, body):
         with self.cond:
@@ -1222,9 +1249,12 @@ class Rooms:
             now = self.clock()
             offer = next((o for o in group.get("photo_offers", []) if o["from"] == sender
                           and o["to"] == recipient and o["photo"] == photo and o["expires"] > now), None)
-            if offer is None or any(m["kind"] == "recall" and m["from"] == sender
+            if offer is None or offer.get("decision") == "declined" or any(m["kind"] == "recall" and m["from"] == sender
                                     and m.get("who") == f"photo:{photo}" for m in group["msgs"]):
                 raise TalkError(404, "找不到照片")
+            if offer.get("decision") != "requested":
+                offer["decision"] = "requested"
+                self._save_groups()
             targets = [t for t in self.contacts.get(sender, {}).get("push", [])
                        if t["p"] == "fcm" and t.get("photo")]
             if not targets or not self.on_chat:
@@ -1273,9 +1303,15 @@ class Rooms:
     def group_direct_poll(self, contact_token, gid, relay_url=None, relay_secret=None):
         with self.cond:
             cid = self._me(contact_token)
-            self._group(gid, cid)
+            group = self._group(gid, cid)
             self._prune_direct_signals()
             result = {"signals": self.direct_signals.pop((gid, cid), [])}
+            statuses = [{"to": o["to"], "photo": o["photo"], "preview": o.get("preview_received", False),
+                         "decision": o.get("decision", "")}
+                        for o in group.get("photo_offers", []) if o["from"] == cid and o["to"] in group["members"]
+                        and o["expires"] > self.clock() and (o.get("preview_received") or o.get("decision"))]
+            if statuses:
+                result["photo_status"] = statuses
             if relay_url and relay_secret and re.fullmatch(
                     r"turns:[a-zA-Z0-9.-]+:[0-9]{1,5}(?:\?transport=tcp)?", relay_url):
                 import base64

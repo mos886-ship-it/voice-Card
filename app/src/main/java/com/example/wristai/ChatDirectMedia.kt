@@ -34,7 +34,13 @@ internal class ChatDirectMedia(
     group: TalkGroup,
     private val scope: CoroutineScope,
 ) {
-    data class Photo(val id: String, val file: File, val sender: String?, val pending: Set<String>, val delivered: Set<String>, val cancelled: Boolean = false)
+    data class Photo(
+        val id: String, val file: File, val sender: String?, val pending: Set<String>, val delivered: Set<String>,
+        val cancelled: Boolean = false, val previewsReceived: Set<String> = emptySet(),
+        val decisions: Map<String, String> = emptyMap(), val offersSent: Set<String> = emptySet(),
+    ) {
+        val eligiblePeers get() = pending.filterNotTo(mutableSetOf()) { decisions[it] in setOf("paused", "declined") }
+    }
     data class LocationMessage(
         val id: String, val sender: String?, val at: Long, val live: Boolean, val fix: GeoFix?,
         val activeUntil: Long = 0L, val pending: Set<String> = emptySet(),
@@ -69,7 +75,7 @@ internal class ChatDirectMedia(
     private val chatKey = group.key
     private var foreground = false
     private var viewingPhotos = false
-    private val links = ChatDirectLinks(context, group, scope, ::receive, ::receiveVideoTrack)
+    private val links = ChatDirectLinks(context, group, scope, ::receive, ::receivePhotoStatus, ::receiveVideoTrack)
     val video: ChatDirectVideo = ChatDirectVideo(context, links, scope)
     private var work: Job? = null
     private var gps: Job? = null
@@ -84,11 +90,16 @@ internal class ChatDirectMedia(
                 deadlines.entries.removeAll { it.value <= now }
                 mutableSending.value = deadlines.keys.toSet()
                 for (photo in photos.value.filter { it.id in deadlines && it.pending.isNotEmpty() }) {
-                    for (peer in photo.pending.intersect(links.peers)) {
+                    for (peer in photo.eligiblePeers.intersect(links.peers)) {
                         if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L)) break
                         val key = photo.id to peer
                         if (photo.id !in previews) previews[photo.id] = preview(photo.file)
-                        if (woke.add(key)) links.wakeForPhoto(peer, photo.id, previews[photo.id])
+                        if (woke.add(key) && links.wakeForPhoto(peer, photo.id, previews[photo.id])) {
+                            val current = photos.value
+                            savePhotos(current.map {
+                                if (it.id == photo.id && it.sender == null) it.copy(offersSent = it.offersSent + peer) else it
+                            })
+                        }
                         if (!links.connected(peer)) {
                             ready.remove(key)
                             links.connect(peer)
@@ -169,7 +180,7 @@ internal class ChatDirectMedia(
         mutableSending.value = deadlines.keys.toSet()
     }
 
-    fun hasPending(photo: String) = photos.value.any { it.id == photo && it.sender == null && !it.cancelled && it.pending.isNotEmpty() }
+    fun hasPending(photo: String) = photos.value.any { it.id == photo && it.sender == null && !it.cancelled && it.eligiblePeers.isNotEmpty() }
     fun receiptSince(photo: String, started: Long) = (receipts[photo] ?: -1L) >= started
 
     fun updatePeers(group: TalkGroup) {
@@ -222,7 +233,9 @@ internal class ChatDirectMedia(
             val packet = DirectChatPacket.Photo(photo.id, i, count, Base64.encodeToString(part, Base64.NO_WRAP))
             var sent = false
             for (attempt in 1..10) {
-                if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L) || !hasPending(photo.id)) return
+                if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L) ||
+                    photos.value.none { it.id == photo.id && !it.cancelled && peer in it.eligiblePeers }
+                ) return
                 sent = links.send(peer, packet)
                 if (sent || !links.connected(peer)) break
                 delay(100)
@@ -408,6 +421,19 @@ internal class ChatDirectMedia(
         }
     }
 
+    private fun receivePhotoStatus(peer: String, id: String, preview: Boolean, decision: String) {
+        val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
+        val next = photo.copy(
+            previewsReceived = if (preview) photo.previewsReceived + peer else photo.previewsReceived,
+            decisions = if (decision in setOf("requested", "paused", "declined")) photo.decisions + (peer to decision) else photo.decisions,
+        )
+        if (next == photo || !savePhotos(photos.value.map { if (it == photo) next else it })) return
+        if (decision == "paused" || decision == "declined") ready.remove(id to peer)
+        if (decision == "requested" && !photo.cancelled && photo.decisions[peer] == "paused") {
+            resumePhotoAttempt(id, PHOTO_SEND_MS)
+        }
+    }
+
     private fun receiveVideoTrack(peer: String, track: org.webrtc.VideoTrack?) {
         video.remoteTrack(peer, track)
     }
@@ -477,7 +503,11 @@ internal class ChatDirectMedia(
             val sender = item.optString("sender").ifEmpty { null }
             val file = File(directory, if (sender == null) "$id.jpg" else "${sha256(sender)}-$id.jpg")
             if (!file.isFile) return@mapNotNull null
-            Photo(id, file, sender, set(item.optJSONArray("pending")), set(item.optJSONArray("delivered")), item.optBoolean("cancelled"))
+            val decisions = item.optJSONObject("decisions")
+            Photo(id, file, sender, set(item.optJSONArray("pending")), set(item.optJSONArray("delivered")), item.optBoolean("cancelled"),
+                set(item.optJSONArray("previewsReceived")),
+                decisions?.keys()?.asSequence()?.associateWith { decisions.optString(it) }.orEmpty(),
+                set(item.optJSONArray("offersSent")))
         }
     }.getOrDefault(emptyList())
 
@@ -486,7 +516,8 @@ internal class ChatDirectMedia(
         items.forEach { item ->
             encoded.put(JSONObject().put("id", item.id).put("sender", item.sender.orEmpty())
                 .put("pending", JSONArray(item.pending)).put("delivered", JSONArray(item.delivered))
-                .put("cancelled", item.cancelled))
+                .put("cancelled", item.cancelled).put("previewsReceived", JSONArray(item.previewsReceived))
+                .put("decisions", JSONObject(item.decisions)).put("offersSent", JSONArray(item.offersSent)))
         }
         if (!saveJson(metadata, encoded)) return false
         mutablePhotos.value = items

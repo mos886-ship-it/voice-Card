@@ -128,8 +128,16 @@ class MainActivity : ComponentActivity() {
             if (key != null && !sender.isNullOrBlank() && photo != null &&
                 com.example.voiceai.talkcore.DirectChatPacket.validPhotoId(photo)
             ) {
-                if (TalkMessageNotice.approvePhoto(this, key, sender, photo, route?.getQueryParameter("approval"))) {
-                    IncomingPhotoWorker.requestPhoto(this, key, sender, photo)
+                val nonce = route?.getQueryParameter("approval")
+                if (nonce != null) {
+                    val choice = TalkMessageNotice.PhotoChoice(key, sender, photo, nonce)
+                    val canOpen = TalkMessageNotice.openChoice(this, choice)
+                    if (canOpen && TalkMessageNotice.autoReceive(this)) {
+                        if (TalkMessageNotice.photoAllowed(this, key, sender, photo)) {
+                            IncomingPhotoWorker.requestPhoto(this, key, sender, photo)
+                        }
+                        TalkMessageNotice.pendingPhotoChoice.value = null
+                    }
                 }
             }
             TalkMessageNotice.pendingChat.value = key
