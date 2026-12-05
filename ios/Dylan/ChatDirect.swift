@@ -76,6 +76,8 @@ final class ChatDirect: ObservableObject {
     private var localAudio: RTCAudioTrack?
     private var previousAudio: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var stunPort = 0
+    private var relay: DirectChatRelay?
+    private var relayAllowed: Bool { URL(string: group.base)?.scheme?.lowercased() == "https" }
 
     var videoAvailable: Bool { (1...2).contains(peers.count) }
     private let limits = DirectChatPacketCompanion.shared
@@ -120,11 +122,17 @@ final class ChatDirect: ObservableObject {
         polling = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                let result = await request("GET", path: "/direct")
+                let result = await request("GET", path: relayAllowed ? "/direct?relay=1" : "/direct")
                 guard !Task.isCancelled else { return }
                 if let signals = result?["signals"] as? [[String: Any]] {
                     supported = true
                     stunPort = result?["stun_port"] as? Int ?? 0
+                    if relayAllowed, let result, let data = try? JSONSerialization.data(withJSONObject: result),
+                       let text = String(data: data, encoding: .utf8) {
+                        relay = linkPolicy.relayFromPoll(response: text)
+                    } else {
+                        relay = nil
+                    }
                     signals.forEach(receiveSignal)
                     if incomingPhoto == nil {
                         sendPendingPhotos()
@@ -204,7 +212,7 @@ final class ChatDirect: ObservableObject {
                           let packet = self.limits.decode(text: text) else { return }
                     self.receive(packet, peer: peer)
                 }
-            }, videoChat: videoAvailable, onVideo: { [weak self] track in
+            }, videoChat: videoAvailable, relay: relay, onVideo: { [weak self] track in
                 Task { @MainActor in
                     guard let self, self.polling != nil, self.links[peer]?.session == session else { return }
                     self.remoteTracks[peer] = track

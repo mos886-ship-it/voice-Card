@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- iOS 候選已接入與 Android 共用的 TURN/TLS 解析及 RTC 設定。Windows talkcore JVM 通過，Mac 尚需重建 XCFramework、建置及使用實際隔離 TURN/HTTPS 實機驗收。
+
 - iPad USB App 主控台確認 1.1.409 重傳時 WebRTC ICE 兩次 CHECKING → FAILED，中間 CLOSED，未到 CONNECTED。主機 STUN 有監聽、本機 4 項測試通過，兩端實際候選路徑待 Windows 比對。此次照片未送達。
 
 - Fold5 與 iPad 同為 1.1.409（409），同聊天室重傳仍顯示無法送出。最近一次照片喚醒 200、同聊天室直連 POST 36 次皆 200；iPad 檔案清單沒有新增照片，無線系統日誌服務無法連線。需比對 Fold5 logcat 與 iPad WebRTC 日誌，確認 ICE、資料通道和 ACK。該聊天室文字 POST 200，收件端當時只有 VoIP 註冊，無聊天 APNs。

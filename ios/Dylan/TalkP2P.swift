@@ -1,5 +1,6 @@
 import Foundation
 import WebRTC
+import TalkCore
 
 /// 遠距對話的點對點直連（WebRTC 資料通道，照 Android `TalkP2P.kt`）：
 /// - 主機只做「介紹」：信令（SDP、ICE 候選）走 /v1/talk/<room>/sig，STUN 在主機的 UDP 3478。
@@ -54,12 +55,16 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     /// 回呼都在 WebRTC 的執行緒；呼叫的人自己切回主執行緒。
     init?(peer: String, offerer: Bool, stun: String?, sendSig: @escaping ([String: Any]) -> Void,
           onLine: @escaping ([String: Any], Data?) -> Void, onState: @escaping (Bool) -> Void,
-          onPacket: ((Data) -> Void)? = nil, videoChat: Bool = false, onVideo: ((RTCVideoTrack) -> Void)? = nil) {
+          onPacket: ((Data) -> Void)? = nil, videoChat: Bool = false, relay: DirectChatRelay? = nil, onVideo: ((RTCVideoTrack) -> Void)? = nil) {
         self.peer = peer; self.offerer = offerer
         self.sendSig = sendSig; self.onLine = onLine; self.onState = onState; self.onPacket = onPacket; self.videoChat = videoChat; self.onVideo = onVideo
         super.init()
         let config = RTCConfiguration()
-        config.iceServers = stun.map { [RTCIceServer(urlStrings: [$0])] } ?? []
+        var iceServers = stun.map { [RTCIceServer(urlStrings: [$0])] } ?? []
+        if let relay {
+            iceServers.append(RTCIceServer(urlStrings: [relay.url], username: relay.username, credential: relay.password))
+        }
+        config.iceServers = iceServers
         config.sdpSemantics = .unifiedPlan
         if videoChat { config.bundlePolicy = .maxBundle }
         config.continualGatheringPolicy = .gatherContinually
