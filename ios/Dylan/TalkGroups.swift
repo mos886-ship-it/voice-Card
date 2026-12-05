@@ -540,16 +540,15 @@ struct GroupChatView: View {
                             .disabled(talk.connected || talk.busy)
                     }
                 } else if let g {
-                    IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
-                        .disabled(talk.connected || talk.busy)
-                    Menu {
-                        Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
-                        Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
-                        if g.members.count + g.invited.count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
-                        Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
-                    } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Brand.text)
-                            .frame(width: 40, height: 40).background(Circle().fill(Brand.surfaceHigh))
+                    HStack(spacing: 10) {
+                        IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
+                            .disabled(talk.connected || talk.busy)
+                        Menu {
+                            Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
+                            Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
+                            if g.members.count + g.invited.count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
+                            Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
+                        } label: { MoreActionsIcon() }
                     }
                 }
             }
@@ -652,8 +651,7 @@ struct GroupChatView: View {
                     if m.from == me, m.kind != "recalled", let group = groups.group(key) {
                         Button("收回".tr, role: .destructive) { Task { await groups.recall(group, seq: m.seq) } }
                     }
-                } label: { Image(systemName: "ellipsis").frame(minWidth: 48, minHeight: 48) }
-                .accessibilityLabel("更多".tr)
+                } label: { MoreActionsIcon() }
                 .frame(maxWidth: .infinity, alignment: m.from == me ? .trailing : .leading)
             }
         }

@@ -19,30 +19,23 @@ struct ChatDirectTimeline: View {
                         if photo.recalled == true { Text("已收回".tr).foregroundStyle(Brand.textMuted) }
                         if let image = direct.image(photo) {
                             Button { expanded = true } label: {
-                                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 185, maxHeight: 156)
+                                Image(uiImage: image).resizable().scaledToFit()
+                                    .frame(maxWidth: .infinity)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
-                            }.buttonStyle(.plain).accessibilityLabel("照片".tr)
-                        }
-                        if mine, photo.recalled != true {
-                            status(photo.pending, cancelled: photo.cancelled == true, deadline: photo.deadline, now: tick.date,
-                                   retry: { direct.retryPhoto(photo.id) }, cancel: { direct.cancelPhoto(photo.id) })
-                        }
-                        Menu {
-                            if !mine, let image = direct.image(photo) {
-                                Button("儲存照片".tr) {
-                                    Task {
-                                        do { try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAsset(from: image) } }
-                                        catch { direct.error = "無法儲存照片".tr }
-                                    }
-                                }
+                                    .contentShape(Rectangle())
                             }
-                            Button("刪除".tr, role: .destructive) {
-                                if mine { direct.cancelPhoto(photo.id) }
-                                ChatOutbox.shared.hide("p:" + photo.id, group: groupKey)
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("照片".tr)
+                            .contextMenu { photoActions(photo, mine: mine) }
+                        }
+                        HStack {
+                            if mine, photo.recalled != true {
+                                status(photo.pending, cancelled: photo.cancelled == true, deadline: photo.deadline, now: tick.date,
+                                       retry: { direct.retryPhoto(photo.id) }, cancel: { direct.cancelPhoto(photo.id) })
                             }
-                            if direct.canRecall(photo) { Button("收回".tr, role: .destructive) { Task { await direct.recallPhoto(photo) } } }
-                        } label: { Image(systemName: "ellipsis").frame(minWidth: 48, minHeight: 48) }
-                        .accessibilityLabel("更多".tr)
+                            Spacer(minLength: 0)
+                            Menu { photoActions(photo, mine: mine) } label: { MoreActionsIcon() }
+                        }
                     }
                     if let position {
                         Button {
@@ -73,6 +66,24 @@ struct ChatDirectTimeline: View {
                     Button("關閉".tr) { expanded = false }
                 }.padding()
             }
+        }
+    }
+
+    @ViewBuilder private func photoActions(_ photo: ChatDirect.Photo, mine: Bool) -> some View {
+        if !mine, let image = direct.image(photo) {
+            Button("儲存照片".tr) {
+                Task {
+                    do { try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAsset(from: image) } }
+                    catch { direct.error = "無法儲存照片".tr }
+                }
+            }
+        }
+        Button("刪除".tr, role: .destructive) {
+            if mine { direct.cancelPhoto(photo.id) }
+            ChatOutbox.shared.hide("p:" + photo.id, group: groupKey)
+        }
+        if direct.canRecall(photo) {
+            Button("收回".tr, role: .destructive) { Task { await direct.recallPhoto(photo) } }
         }
     }
 

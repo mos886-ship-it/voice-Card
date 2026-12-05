@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 Mac 在 /tmp/dylan-ios-401-baseline（codex/ios-owner-round408）對齊 Windows Android 75400e0。iOS 1.1.408（408）最低 iOS 16.0，iPhone 18 Pro 模擬器建置、安裝及首頁啟動通過，Release 封存已核對版本；TestFlight 內測上傳及群組待確認。照片長按及各選單真機操作待驗。
+
 - 2026-12-05 14:10（台灣）Android 1.1.407（407，4b90d90）已在 Google Play 內部測試軌發布，控制台顯示「提供給內部測試人員」，與 TestFlight 內部測試的 iOS 1.1.407（407，abb1338）對齊。Android 146 項及 talkcore 22 項測試通過，AAB 已核對 Play 上傳簽章。Play 套件未配置 FCM，背景推播待驗；Play 提示缺原生偵錯符號。
 
 - 2026-12-05 iOS 1.1.407（407，abb1338）已上傳 TestFlight，使用者完成出口合規申報，已加入「大D 內部測試」並在 App Store Connect 核對「正在測試」。
