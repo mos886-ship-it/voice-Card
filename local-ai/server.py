@@ -1003,11 +1003,13 @@ FAILS_LOCK = threading.Lock()
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
-    def _json(self, code, obj):
+    def _json(self, code, obj, *, no_store=False):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if no_store:
+            self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1190,12 +1192,12 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.split("?")[0].strip("/").split("/")   # v1 talk <room> [msg]
         return parts[2] if len(parts) >= 3 else ""
 
-    def _talk(self, fn):
+    def _talk(self, fn, *, no_store=False):
         try:
             res = fn()
             if isinstance(res, dict) and "room" in res and STUN_OK:
                 res["stun_port"] = STUN_PORT   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
-            return self._json(200, res)
+            return self._json(200, res, no_store=no_store)
         except talk.TalkError as e:
             return self._json(e.code, {"error": str(e)})
         except (ValueError, TypeError):
@@ -1216,7 +1218,13 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
         if len(parts) == 5 and parts[4] == "direct":
-            return self._talk(lambda: {**TALK.group_direct_poll(ct, parts[3]), "stun_port": STUN_PORT if STUN_OK else 0})
+            wants_relay = urllib.parse.parse_qs(u.query).get("relay") == ["1"]
+            return self._talk(lambda: {
+                **TALK.group_direct_poll(ct, parts[3],
+                    os.environ.get("DYLAN_CHAT_TURN_URL") if wants_relay else None,
+                    os.environ.get("DYLAN_CHAT_TURN_SECRET") if wants_relay else None),
+                "stun_port": STUN_PORT if STUN_OK else 0,
+            }, no_store=wants_relay)
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
 
@@ -1238,6 +1246,8 @@ class Handler(BaseHTTPRequestHandler):
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "recall": lambda: TALK.group_recall(ct, gid, b),
               "direct": lambda: TALK.group_direct_signal(ct, gid, b),
+              "photo-status": lambda: TALK.group_photo_status(ct, gid, b),
+              "photo-request": lambda: TALK.group_photo_request(ct, gid, b),
               "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
@@ -1540,7 +1550,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
         if self.path == "/v1/talk/push":
             ct = self.headers.get("X-Contact-Token", "")
-            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo")),
+            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True)),
                                                   "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")

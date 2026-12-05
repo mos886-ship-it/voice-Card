@@ -348,6 +348,26 @@ class ContactsTest(unittest.TestCase):
             self.r.answer_friend(tok, out[0][0], True)
         return out
 
+    def test_chat_turn_credentials_are_optional_and_member_scoped(self):
+        import base64
+        import hashlib
+        import hmac
+        (a, at, _), (b, _, _), (_, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        relay_url = "turns:relay.example.com:443?transport=tcp"
+        secret = "isolated-test-secret"
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid))
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "turn:relay.example.com:3478", secret))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_poll(ct, gid, relay_url, secret)
+        config = self.r.group_direct_poll(at, gid, relay_url, secret)["relay"]
+        timestamp, identity = config["username"].split(":")
+        self.assertEqual(identity, a)
+        self.assertGreater(int(timestamp), int(self.clock()))
+        digest = hmac.new(secret.encode(), config["username"].encode(), hashlib.sha1).digest()
+        self.assertEqual(config["password"], base64.b64encode(digest).decode())
+        self.assertEqual(config["url"], relay_url)
+
     def test_chat_direct_mailbox_authorizes_only_current_members_and_expires(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         dm = self.r.open_dm(at, b)["id"]

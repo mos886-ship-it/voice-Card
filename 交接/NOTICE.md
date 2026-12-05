@@ -1,6 +1,13 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-06｜Codex（Mac）｜codex/ios-owner-round408（Windows 基線 8d77db0）｜照片接收決定候選、通知擴充、隔離 TURN 路由已建置驗證｜待同版實機驗收及可達的 HTTPS/TURN；本輪未裝機或發行。
+
 2026-12-06｜Codex（Mac）｜codex/ios-owner-round408@5c612d4｜iPad 1.1.410（410）已裝機；本機隔離 HTTPS 的短效憑證驗證通過｜實機可達的 HTTPS/TURN 與雙向照片待驗。
+2026-12-06 07:11｜Codex（Windows）｜codex/ios-photo-link@c020e25｜照片預設自動接收維持，手動可選擇下載或拒絕，新增分段回覆｜Mac 驗證候選和兩端同版功能。
+
+2026-12-06 06:50｜Codex（Windows）｜codex/ios-photo-link@0cef547｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
+
+2026-12-06 06:44｜Codex（Windows）｜codex/ios-photo-link@b75d536｜iOS 縮圖通知與點擊接收候選｜Mac 重建 TalkCore、建置並簽名新增通知擴充、驗 APNs 與實機互傳。
 
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@3de4104｜iPad USB 實測 ICE 兩次 CHECKING → FAILED，近期主機照片喚醒與信令皆 200｜請比對 Fold5 同次 ICE 候選類型、SDP/candidate 套用結果與 STUN 路徑。
 

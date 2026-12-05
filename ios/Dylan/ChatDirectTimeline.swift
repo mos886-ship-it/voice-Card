@@ -30,8 +30,27 @@ struct ChatDirectTimeline: View {
                         }
                         HStack {
                             if mine, photo.recalled != true {
-                                status(photo.pending, cancelled: photo.cancelled == true, deadline: photo.deadline, now: tick.date,
-                                       retry: { direct.retryPhoto(photo.id) }, cancel: { direct.cancelPhoto(photo.id) })
+                                VStack(alignment: .leading, spacing: 4) {
+                                    let delivered = photo.delivered ?? []
+                                    let previews = (photo.previewsReceived ?? []).subtracting(delivered)
+                                    let declined = Set((photo.decisions ?? [:]).filter { $0.value == "declined" }.keys)
+                                    let paused = Set((photo.decisions ?? [:]).filter { $0.value == "paused" }.keys).subtracting(delivered)
+                                    let awaiting = (photo.offersSent ?? []).subtracting(previews).subtracting(delivered)
+                                        .subtracting(Set((photo.decisions ?? [:]).keys))
+                                    if !awaiting.isEmpty { Text("已發出照片邀請：{0}".trf(direct.photoRecipientNames(awaiting))) }
+                                    if !previews.isEmpty { Text("縮圖已送達：{0}".trf(direct.photoRecipientNames(previews))) }
+                                    if !delivered.isEmpty { Text("完整照片已送達：{0}".trf(direct.photoRecipientNames(delivered))) }
+                                    if !declined.isEmpty { Text("對方已拒絕：{0}".trf(direct.photoRecipientNames(declined))) }
+                                    if !paused.isEmpty { Text("對方已取消下載：{0}".trf(direct.photoRecipientNames(paused))) }
+                                    if !photo.eligiblePeers.isEmpty {
+                                        if photo.eligiblePeers.allSatisfy({ previews.contains($0) && photo.decisions?[$0] != "requested" }) {
+                                            Text("等待對方下載完整照片".tr)
+                                        } else {
+                                            status(photo.eligiblePeers, cancelled: photo.cancelled == true, deadline: photo.deadline, now: tick.date,
+                                                   retry: { direct.retryPhoto(photo.id) }, cancel: { direct.cancelPhoto(photo.id) })
+                                        }
+                                    }
+                                }
                             }
                             Spacer(minLength: 0)
                             Menu { photoActions(photo, mine: mine) } label: { MoreActionsIcon() }
@@ -105,6 +124,7 @@ struct ChatDirectTimeline: View {
 
 struct ChatTimelineRows: View {
     @ObservedObject var direct: ChatDirect
+    @ObservedObject private var notices = ChatNotifications.shared
     @ObservedObject private var outbox = ChatOutbox.shared
     let messages: [TalkGroups.Msg]
     let group: TalkGroups.Group?
@@ -155,6 +175,16 @@ struct ChatTimelineRows: View {
                         else if let item = row.queued { queuedRow(item).id(row.id) }
                         else { ChatDirectTimeline(direct: direct, photo: row.photo, position: row.position, groupKey: key).id(row.id) }
                     }
+                    if !notices.autoPhotos {
+                        ForEach(manualOffers) { choice in
+                            HStack {
+                                Button("查看縮圖".tr) { notices.pendingChoice = choice }
+                                if notices.decision(choice) == "requested" {
+                                    Button("取消下載".tr) { notices.updateChoice(choice, status: "paused") }
+                                }
+                            }.padding(.vertical, 6)
+                        }
+                    }
                 }.pageColumn().padding(.vertical, 10)
             }
             .onAppear { if let anchor = target ?? bottom { proxy.scrollTo(anchor, anchor: .bottom) } }
@@ -163,6 +193,33 @@ struct ChatTimelineRows: View {
         }
         }
         .sheet(isPresented: $exporting) { ChatPhotoExport(direct: direct, photos: exportable) }
+        .overlay {
+            if !notices.autoPhotos, let choice = notices.pendingChoice, manualOffers.contains(choice) {
+                Color.black.opacity(0.25).ignoresSafeArea().onTapGesture { notices.pendingChoice = nil }
+                GlassCard {
+                    if let preview = choice.previewImage {
+                        Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: 150)
+                            .accessibilityLabel("照片縮圖".tr)
+                    } else {
+                        Text("完整照片尚未接收".tr)
+                    }
+                    if notices.decision(choice) == "requested" {
+                        Button("取消下載".tr) { notices.updateChoice(choice, status: "paused") }
+                    } else {
+                        Button("下載完整照片".tr) { notices.updateChoice(choice, status: "requested") }
+                        Button("拒絕接收".tr, role: .destructive) { notices.updateChoice(choice, status: "declined") }
+                    }
+                    Button("稍後".tr) { notices.pendingChoice = nil }
+                }.padding(24)
+            }
+        }
+    }
+
+    private var manualOffers: [ChatNotifications.PhotoChoice] {
+        notices.choices.filter { offer in
+            offer.key == key && notices.decision(offer) != "declined" &&
+            !direct.photos.contains(where: { $0.sender == offer.sender && $0.id == offer.photo })
+        }
     }
 
     private func queuedRow(_ item: ChatOutbox.Item) -> some View {

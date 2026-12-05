@@ -1539,6 +1539,7 @@ private struct TalkMeTab: View {
                 }
             }
             TalkSoundSettings()
+            PhotoAutoReceiveSetting()
             MyProfileCard()
             GlassCard {
                 Text("通話時".tr).font(.titleSmall).foregroundStyle(Brand.text)
@@ -2098,3 +2099,19 @@ private struct MicLevelBar: View {
     }
 }
 
+
+@MainActor
+private struct PhotoAutoReceiveSetting: View {
+    @AppStorage(ChatNotifications.autoPhotoKey) private var automatic = true
+
+    var body: some View {
+        GlassCard {
+            Toggle(isOn: $automatic) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("自動接收完整照片".tr).font(.bodyMedium)
+                    Text("兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。".tr).font(.bodySmall)
+                }
+            }
+        }.onChange(of: automatic) { _ in ChatNotifications.shared.upload() }
+    }
+}

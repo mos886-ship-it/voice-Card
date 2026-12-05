@@ -25,6 +25,14 @@ final class ChatDirect: ObservableObject {
         var recalled: Bool? = nil
         var created: Date? = nil
         var deadline: Date? = nil
+        var previewsReceived: Set<String>? = nil
+        var decisions: [String: String]? = nil
+        var delivered: Set<String>? = nil
+        var offersSent: Set<String>? = nil
+
+        var eligiblePeers: Set<String> {
+            pending.filter { !["paused", "declined"].contains(decisions?[$0] ?? "") }
+        }
     }
 
     struct Position: Codable, Identifiable {
@@ -133,8 +141,11 @@ final class ChatDirect: ObservableObject {
                     } else {
                         relay = nil
                     }
+                    if let statuses = result?["photo_status"] as? [[String: Any]] { applyPhotoStatuses(statuses) }
                     signals.forEach(receiveSignal)
                     if incomingPhoto == nil {
+                        for photo in ChatNotifications.shared.takeOutgoingRequests(for: group.key) { retryPhoto(photo) }
+                        for (photo, sender) in ChatNotifications.shared.requests(for: group.key) { fetchPhoto(sender: sender, photo: photo) }
                         sendPendingPhotos()
                         sendPendingSpots()
                         refreshVideo()
@@ -160,6 +171,7 @@ final class ChatDirect: ObservableObject {
         earlyICE.removeAll()
         incoming.removeAll()
         transmissions.removeAll()
+        readyPhotos.removeAll()
         for key in peerShares.values { finishShare(key) }
         peerShares.removeAll()
         wakes.removeAll()
@@ -270,19 +282,59 @@ final class ChatDirect: ObservableObject {
         return nil
     }
 
+    private var readyPhotos = Set<String>()
+
+    func requestPhoto(sender: String, photo: String) async {
+        guard peers.contains(sender) else { return }
+        _ = await request("POST", path: "/photo-request", body: ["from": sender, "photo": photo])
+    }
+
+    func fetchPhoto(sender: String, photo: String) {
+        guard peers.contains(sender) else { return }
+        connect(sender)
+        send(DirectChatPacketPhotoFetch(id: photo), to: sender)
+    }
+
+    private func thumbnail(_ data: Data) -> String? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                      kCGImageSourceThumbnailMaxPixelSize: 64]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let jpg = UIImage(cgImage: image).jpegData(compressionQuality: 0.45) else { return nil }
+        let encoded = jpg.base64EncodedString()
+        return encoded.count <= Int(limits.PREVIEW_BASE64_LIMIT) ? encoded : nil
+    }
+
     private func sendPendingPhotos() {
         guard supported else { return }
         let size = Int(limits.CHUNK_BYTES)
         for photo in photos where photo.cancelled != true && photo.recalled != true && !photo.pending.isEmpty && (photo.deadline ?? .distantPast) > Date() {
             guard let data = try? Data(contentsOf: photoURL(photo.id)), !data.isEmpty else { continue }
-            for peer in photo.pending {
+            for peer in photo.eligiblePeers {
                 let wake = photo.id + peer
                 if wakes.insert(wake).inserted {
-                    Task { _ = await request("POST", path: "/photo-wake", body: ["to": peer, "photo": photo.id]) }
+                    var body: [String: Any] = ["to": peer, "photo": photo.id, "offer": true]
+                    if let preview = thumbnail(data) { body["preview"] = preview }
+                    Task {
+                        let result = await request("POST", path: "/photo-wake", body: body)
+                        if result?["offered"] as? Bool == true,
+                           let i = photos.firstIndex(where: { $0.id == photo.id && $0.sender == id }) {
+                            var updated = photos
+                            updated[i].offersSent = (updated[i].offersSent ?? []).union([peer])
+                            try? save(updated)
+                        }
+                    }
                 }
                 connect(peer)
-                guard links[peer]?.connection.open == true else { continue }
                 let attempt = peer + photo.id
+                guard links[peer]?.connection.open == true else {
+                    readyPhotos.remove(attempt)
+                    continue
+                }
+                guard readyPhotos.contains(attempt) else {
+                    send(DirectChatPacketPhotoOffer(id: photo.id, preview: thumbnail(data)), to: peer)
+                    continue
+                }
                 if let sent = transmissions[attempt], Date().timeIntervalSince(sent) < 8 { continue }
                 let count = (data.count + size - 1) / size
                 guard count <= Int(limits.MAX_CHUNKS) else { continue }
@@ -296,19 +348,63 @@ final class ChatDirect: ObservableObject {
         }
     }
 
+    func photoRecipientNames(_ peers: Set<String>) -> String {
+        peers.sorted().map { peer in group.members.first(where: { $0.id == peer })?.name ?? "成員".tr }.joined(separator: "、")
+    }
+
+    private func applyPhotoStatuses(_ statuses: [[String: Any]]) {
+        var updated = photos
+        for row in statuses {
+            guard let peer = row["to"] as? String, let photo = row["photo"] as? String,
+                  let i = updated.firstIndex(where: { $0.id == photo && $0.sender == id && $0.pending.contains(peer) }) else { continue }
+            if row["preview"] as? Bool == true { updated[i].previewsReceived = (updated[i].previewsReceived ?? []).union([peer]) }
+            if let next = row["decision"] as? String, ["requested", "paused", "declined"].contains(next) {
+                let prior = updated[i].decisions?[peer]
+                var decisions = updated[i].decisions ?? [:]
+                decisions[peer] = next
+                updated[i].decisions = decisions
+                if next == "paused" || next == "declined" { readyPhotos.remove(peer + photo) }
+                if next == "requested" && prior == "paused" {
+                    updated[i].deadline = Date().addingTimeInterval(Double(linkPolicy.PHOTO_SEND_MS) / 1000)
+                }
+            }
+        }
+        if zip(updated, photos).contains(where: { a, b in a.previewsReceived != b.previewsReceived || a.decisions != b.decisions }) {
+            try? save(updated)
+        }
+    }
+
     private func receive(_ packet: DirectChatPacket, peer: String) {
         if let incomingPhoto {
-            guard peer == incomingSender, let photo = packet as? DirectChatPacketPhoto, photo.id == incomingPhoto else { return }
+            guard peer == incomingSender,
+                  (packet as? DirectChatPacketPhoto)?.id == incomingPhoto ||
+                  (packet as? DirectChatPacketPhotoOffer)?.id == incomingPhoto else { return }
         }
         switch packet {
         case let ack as DirectChatPacketAck:
             guard let index = photos.firstIndex(where: { $0.id == ack.id && $0.sender == id && $0.pending.contains(peer) }) else { return }
             var updated = photos
             updated[index].pending.remove(peer)
+            updated[index].delivered = (updated[index].delivered ?? []).union([peer])
             try? save(updated)
             transmissions.removeValue(forKey: peer + ack.id)
+            readyPhotos.remove(peer + ack.id)
+        case let offer as DirectChatPacketPhotoOffer:
+            ChatNotifications.shared.photoOffer(group.key, sender: peer, photo: offer.id, preview: offer.preview)
+            if ChatNotifications.shared.photoAllowed(group.key, sender: peer, photo: offer.id) {
+                send(DirectChatPacketPhotoReady(id: offer.id), to: peer)
+            }
+        case let ready as DirectChatPacketPhotoReady:
+            if photos.contains(where: { $0.id == ready.id && $0.sender == id && $0.pending.contains(peer) && $0.cancelled != true && $0.recalled != true }) {
+                readyPhotos.insert(peer + ready.id)
+            }
+        case let fetch as DirectChatPacketPhotoFetch:
+            if let row = photos.first(where: { $0.id == fetch.id && $0.sender == id && $0.pending.contains(peer) }),
+               (row.deadline ?? .distantPast) <= Date() { retryPhoto(fetch.id) }
         case let photo as DirectChatPacketPhoto:
-            receivePhoto(photo, peer: peer)
+            if ChatNotifications.shared.photoAllowed(group.key, sender: peer, photo: photo.id) {
+                receivePhoto(photo, peer: peer)
+            }
         case let spot as DirectChatPacketSpot:
             if let existing = positions[spot.id] {
                 if existing.sender == peer { send(DirectChatPacketSpotAck(id: spot.id), to: peer) }
@@ -364,7 +460,7 @@ final class ChatDirect: ObservableObject {
             try jpeg.write(to: photoURL(packet.id), options: .atomic)
             try save(photos + [Photo(id: packet.id, sender: peer, pending: [], created: Date())])
             acknowledgePhoto(packet.id, peer: peer)
-            ChatNotifications.shared.receivedPhoto(groupKey: group.key, id: packet.id)
+            ChatNotifications.shared.receivedPhoto(groupKey: group.key, sender: peer, id: packet.id)
         } catch { self.error = "無法儲存照片".tr }
     }
 
@@ -512,6 +608,7 @@ final class ChatDirect: ObservableObject {
         for peer in updated[index].pending {
             transmissions.removeValue(forKey: peer + id)
             wakes.remove(id + peer)
+            readyPhotos.remove(peer + id)
         }
         do { try save(updated); sendPendingPhotos() }
         catch { self.error = "無法儲存照片".tr }

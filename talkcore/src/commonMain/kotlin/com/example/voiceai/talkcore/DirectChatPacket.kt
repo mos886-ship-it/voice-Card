@@ -13,6 +13,9 @@ import kotlinx.serialization.json.put
 /** Direct data channel messages. None of these payloads belong in the host signaling API. */
 sealed interface DirectChatPacket {
     data class Photo(val id: String, val index: Int, val count: Int, val base64: String) : DirectChatPacket
+    data class PhotoOffer(val id: String, val preview: String? = null) : DirectChatPacket
+    data class PhotoFetch(val id: String) : DirectChatPacket
+    data class PhotoReady(val id: String) : DirectChatPacket
     data class Ack(val id: String) : DirectChatPacket
     data class Position(val latitude: Double, val longitude: Double, val measuredAt: Long, val remainingMs: Long, val session: String? = null) : DirectChatPacket
     data class Spot(val id: String, val latitude: Double, val longitude: Double, val measuredAt: Long) : DirectChatPacket
@@ -30,6 +33,9 @@ sealed interface DirectChatPacket {
                 put("n", packet.count)
                 put("d", packet.base64)
             }
+            is PhotoOffer -> { put("t", "photo_offer"); put("id", packet.id); packet.preview?.let { put("preview", it) } }
+            is PhotoFetch -> { put("t", "photo_fetch"); put("id", packet.id) }
+            is PhotoReady -> { put("t", "photo_ready"); put("id", packet.id) }
             is Ack -> {
                 put("t", "photo_ack")
                 put("id", packet.id)
@@ -60,6 +66,7 @@ sealed interface DirectChatPacket {
     }.toString()
 
     companion object {
+        const val PREVIEW_BASE64_LIMIT = 2_400
         const val CHUNK_BYTES = 9_000
         const val MAX_CHUNKS = 56
         const val MAX_PHOTO_BYTES = CHUNK_BYTES * MAX_CHUNKS
@@ -76,6 +83,9 @@ sealed interface DirectChatPacket {
             fun field(key: String) = obj[key] as? JsonPrimitive
             fun id() = field("id")?.contentOrNull?.takeIf(::validPhotoId)
             return when (field("t")?.contentOrNull) {
+                "photo_offer" -> id()?.let { PhotoOffer(it, field("preview")?.contentOrNull?.takeIf { value -> value.length in 1..PREVIEW_BASE64_LIMIT }) }
+                "photo_fetch" -> id()?.let(::PhotoFetch)
+                "photo_ready" -> id()?.let(::PhotoReady)
                 "photo" -> {
                     val transferId = id() ?: return null
                     val count = field("n")?.intOrNull?.takeIf { it in 1..MAX_CHUNKS } ?: return null
