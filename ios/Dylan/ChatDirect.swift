@@ -135,6 +135,8 @@ final class ChatDirect: ObservableObject {
                     }
                     signals.forEach(receiveSignal)
                     if incomingPhoto == nil {
+                        for photo in ChatNotifications.shared.takeOutgoingRequests(for: group.key) { retryPhoto(photo) }
+                        for (photo, sender) in ChatNotifications.shared.requests(for: group.key) { fetchPhoto(sender: sender, photo: photo) }
                         sendPendingPhotos()
                         sendPendingSpots()
                         refreshVideo()
@@ -160,6 +162,7 @@ final class ChatDirect: ObservableObject {
         earlyICE.removeAll()
         incoming.removeAll()
         transmissions.removeAll()
+        readyPhotos.removeAll()
         for key in peerShares.values { finishShare(key) }
         peerShares.removeAll()
         wakes.removeAll()
@@ -270,6 +273,29 @@ final class ChatDirect: ObservableObject {
         return nil
     }
 
+    private var readyPhotos = Set<String>()
+
+    func requestPhoto(sender: String, photo: String) async {
+        guard peers.contains(sender) else { return }
+        _ = await request("POST", path: "/photo-request", body: ["from": sender, "photo": photo])
+    }
+
+    func fetchPhoto(sender: String, photo: String) {
+        guard peers.contains(sender) else { return }
+        connect(sender)
+        send(DirectChatPacketPhotoFetch(id: photo), to: sender)
+    }
+
+    private func thumbnail(_ data: Data) -> String? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                      kCGImageSourceThumbnailMaxPixelSize: 64]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let jpg = UIImage(cgImage: image).jpegData(compressionQuality: 0.45) else { return nil }
+        let encoded = jpg.base64EncodedString()
+        return encoded.count <= Int(limits.PREVIEW_BASE64_LIMIT) ? encoded : nil
+    }
+
     private func sendPendingPhotos() {
         guard supported else { return }
         let size = Int(limits.CHUNK_BYTES)
@@ -278,11 +304,20 @@ final class ChatDirect: ObservableObject {
             for peer in photo.pending {
                 let wake = photo.id + peer
                 if wakes.insert(wake).inserted {
-                    Task { _ = await request("POST", path: "/photo-wake", body: ["to": peer, "photo": photo.id]) }
+                    var body: [String: Any] = ["to": peer, "photo": photo.id]
+                    if let preview = thumbnail(data) { body["preview"] = preview }
+                    Task { _ = await request("POST", path: "/photo-wake", body: body) }
                 }
                 connect(peer)
-                guard links[peer]?.connection.open == true else { continue }
                 let attempt = peer + photo.id
+                guard links[peer]?.connection.open == true else {
+                    readyPhotos.remove(attempt)
+                    continue
+                }
+                guard readyPhotos.contains(attempt) else {
+                    send(DirectChatPacketPhotoOffer(id: photo.id, preview: thumbnail(data)), to: peer)
+                    continue
+                }
                 if let sent = transmissions[attempt], Date().timeIntervalSince(sent) < 8 { continue }
                 let count = (data.count + size - 1) / size
                 guard count <= Int(limits.MAX_CHUNKS) else { continue }
@@ -298,7 +333,9 @@ final class ChatDirect: ObservableObject {
 
     private func receive(_ packet: DirectChatPacket, peer: String) {
         if let incomingPhoto {
-            guard peer == incomingSender, let photo = packet as? DirectChatPacketPhoto, photo.id == incomingPhoto else { return }
+            guard peer == incomingSender,
+                  (packet as? DirectChatPacketPhoto)?.id == incomingPhoto ||
+                  (packet as? DirectChatPacketPhotoOffer)?.id == incomingPhoto else { return }
         }
         switch packet {
         case let ack as DirectChatPacketAck:
@@ -307,8 +344,24 @@ final class ChatDirect: ObservableObject {
             updated[index].pending.remove(peer)
             try? save(updated)
             transmissions.removeValue(forKey: peer + ack.id)
+            readyPhotos.remove(peer + ack.id)
+        case let offer as DirectChatPacketPhotoOffer:
+            if ChatNotifications.shared.photoAllowed(group.key, sender: peer, photo: offer.id) {
+                send(DirectChatPacketPhotoReady(id: offer.id), to: peer)
+            } else {
+                ChatNotifications.shared.photoOffer(group.key, sender: peer, photo: offer.id, preview: offer.preview)
+            }
+        case let ready as DirectChatPacketPhotoReady:
+            if photos.contains(where: { $0.id == ready.id && $0.sender == id && $0.pending.contains(peer) && $0.cancelled != true && $0.recalled != true }) {
+                readyPhotos.insert(peer + ready.id)
+            }
+        case let fetch as DirectChatPacketPhotoFetch:
+            if let row = photos.first(where: { $0.id == fetch.id && $0.sender == id && $0.pending.contains(peer) }),
+               (row.deadline ?? .distantPast) <= Date() { retryPhoto(fetch.id) }
         case let photo as DirectChatPacketPhoto:
-            receivePhoto(photo, peer: peer)
+            if ChatNotifications.shared.photoAllowed(group.key, sender: peer, photo: photo.id) {
+                receivePhoto(photo, peer: peer)
+            }
         case let spot as DirectChatPacketSpot:
             if let existing = positions[spot.id] {
                 if existing.sender == peer { send(DirectChatPacketSpotAck(id: spot.id), to: peer) }
@@ -512,6 +565,7 @@ final class ChatDirect: ObservableObject {
         for peer in updated[index].pending {
             transmissions.removeValue(forKey: peer + id)
             wakes.remove(id + peer)
+            readyPhotos.remove(peer + id)
         }
         do { try save(updated); sendPendingPhotos() }
         catch { self.error = "無法儲存照片".tr }

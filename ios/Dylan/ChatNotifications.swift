@@ -14,6 +14,12 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
     private var pendingChat: String?
     private var pendingPhoto: String?
     private var backgroundGroups = [String: ChatDirect]()
+    private var manualOutgoing = [String: Set<String>]()
+
+    func takeOutgoingRequests(for key: String) -> Set<String> { manualOutgoing.removeValue(forKey: key) ?? [] }
+
+    private var manualPhotos = [String: [String: String]]()
+    private var shownOffers = Set<String>()
     private let photoReadKey = "dylanUnreadDirectPhotos"
 
     func start() {
@@ -54,13 +60,15 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
             guard let identity = TalkStore.identity(base) else { continue }
             let sound = UserDefaults.standard.bool(forKey: TalkSoundSettings.chatKey) ? "DylanChatChime.caf" : "default"
             let key = base + "|" + identity.id + "|" + token
-            guard registered[key] != sound, registering.insert(key).inserted else { continue }
+            let auto = UserDefaults.standard.object(forKey: Self.autoPhotoKey) as? Bool ?? true
+            let configuration = "\(sound)|\(auto)"
+            guard registered[key] != configuration, registering.insert(key).inserted else { continue }
             Task {
                 defer { registering.remove(key) }
-                let body: [String: Any] = ["platform": "apns-chat", "token": token, "env": TalkPushKit.env, "chat": true, "sound": sound, "photo": true]
+                let body: [String: Any] = ["platform": "apns-chat", "token": token, "env": TalkPushKit.env, "chat": true, "sound": sound, "photo": true, "photo_auto": auto]
                 let response = try? await RemoteTalk.shared.http("POST", base + "/v1/talk/push", body: body,
                                                                   contactToken: identity.token, timeout: 10)
-                if response?.0 == 200 { registered[key] = sound }
+                if response?.0 == 200 { registered[key] = configuration }
             }
         }
     }
@@ -74,7 +82,23 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
         return (base + "|" + id, sequence)
     }
 
+    private func remotePhotoOffer(_ body: [AnyHashable: Any]) -> (key: String, sender: String, photo: String)? {
+        guard body["t"] as? String == "photo_wake", let me = body["me"] as? String,
+              let gid = body["gid"] as? String, let sender = body["from"] as? String,
+              let photo = body["photo"] as? String, DirectChatPacketCompanion.shared.validPhotoId(id: photo),
+              let base = TalkStore.bases.first(where: { TalkStore.identity($0)?.id == me }) else { return nil }
+        return (base + "|" + gid, sender, photo)
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        if let offer = remotePhotoOffer(notification.request.content.userInfo),
+           !photoAllowed(offer.key, sender: offer.sender, photo: offer.photo) {
+            photoOffer(offer.key, sender: offer.sender, photo: offer.photo, preview: notification.request.content.userInfo["preview"] as? String)
+            return []
+        }
+        if notification.request.content.userInfo["t"] as? String == "photo_offer_local" {
+            return [.banner, .list, .sound]
+        }
         if notification.request.content.userInfo["t"] as? String == "photo_local" {
             let key = notification.request.content.userInfo["key"] as? String
             return key == TalkGroups.shared.openKey ? [] : [.banner, .list, .sound]
@@ -89,6 +113,24 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let body = response.notification.request.content.userInfo
+        let localOffer: (key: String, sender: String, photo: String)?
+        if body["t"] as? String == "photo_offer_local",
+           let key = body["key"] as? String, let photo = body["photo"] as? String, let sender = body["sender"] as? String {
+            localOffer = (key, sender, photo)
+        } else {
+            localOffer = nil
+        }
+        if let (key, sender, photo) = localOffer ?? remotePhotoOffer(body) {
+            UserDefaults.standard.set(true, forKey: "photo-grant:\(key)|\(sender)|\(photo)")
+            manualPhotos[key, default: [:]][photo] = sender
+            pendingChat = key
+            pendingPhoto = photo
+            await openPendingChat()
+            if let group = TalkGroups.shared.group(key), let direct = ChatDirect(group: group, incomingPhoto: photo, incomingSender: sender) {
+                await direct.requestPhoto(sender: sender, photo: photo)
+            }
+            return
+        }
         if body["t"] as? String == "photo_local",
            let key = body["key"] as? String, let photo = body["photo"] as? String {
             pendingChat = key
@@ -130,7 +172,37 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func photoUnread(_ key: String) -> Int { unreadPhotos[key]?.count ?? 0 }
 
+    static let autoPhotoKey = "dylanAutoReceiveFullPhotos"
+
+    func photoAllowed(_ key: String, sender: String, photo: String) -> Bool {
+        let defaults = UserDefaults.standard
+        let automatic = defaults.object(forKey: Self.autoPhotoKey) as? Bool ?? true
+        return automatic || defaults.bool(forKey: "photo-grant:\(key)|\(sender)|\(photo)")
+    }
+
+    func requests(for key: String) -> [String: String] { manualPhotos[key] ?? [:] }
+
+    func photoOffer(_ key: String, sender: String, photo: String, preview: String?) {
+        guard shownOffers.insert(key + "|" + sender + "|" + photo).inserted else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "大D".tr
+        content.body = "點一下接收照片".tr
+        content.sound = .default
+        content.threadIdentifier = key
+        content.userInfo = ["t": "photo_offer_local", "key": key, "photo": photo, "sender": sender]
+        if let preview, preview.count <= Int(DirectChatPacketCompanion.shared.PREVIEW_BASE64_LIMIT),
+           let data = Data(base64Encoded: preview), UIImage(data: data) != nil {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("dylan-preview-" + UUID().uuidString + ".jpg")
+            if (try? data.write(to: url, options: .atomic)) != nil,
+               let attachment = try? UNNotificationAttachment(identifier: "preview", url: url) {
+                content.attachments = [attachment]
+            }
+        }
+        center.add(UNNotificationRequest(identifier: "dylan-offer-" + photo, content: content, trigger: nil))
+    }
+
     func receivedPhoto(groupKey: String, id: String) {
+        manualPhotos[groupKey]?.removeValue(forKey: id)
         if UIApplication.shared.applicationState == .active && TalkGroups.shared.openKey == groupKey { return }
         var unread = unreadPhotos
         var photos = unread[groupKey] ?? []
@@ -154,12 +226,37 @@ final class ChatNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func receiveBackground(_ body: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        if body["t"] as? String == "photo_request",
+           let me = body["me"] as? String, let gid = body["gid"] as? String, let photo = body["photo"] as? String,
+           DirectChatPacketCompanion.shared.validPhotoId(id: photo),
+           let base = TalkStore.bases.first(where: { TalkStore.identity($0)?.id == me }),
+           let group = TalkGroups.shared.group(base + "|" + gid) {
+            if TalkGroups.shared.openKey == group.key {
+                manualOutgoing[group.key, default: []].insert(photo)
+                return .newData
+            }
+            guard backgroundGroups[group.key] == nil, let direct = ChatDirect(group: group) else { return .noData }
+            backgroundGroups[group.key] = direct
+            direct.start()
+            direct.retryPhoto(photo)
+            defer { direct.stop(); backgroundGroups.removeValue(forKey: group.key) }
+            for _ in 0..<25 {
+                if Task.isCancelled || TalkGroups.shared.openKey == group.key { break }
+                if !direct.photos.contains(where: { $0.id == photo && !$0.pending.isEmpty }) { return .newData }
+                try? await Task.sleep(nanoseconds: 700_000_000)
+            }
+            return .noData
+        }
         guard body["t"] as? String == "photo_wake", let me = body["me"] as? String,
               let gid = body["gid"] as? String, let photo = body["photo"] as? String,
               let sender = body["from"] as? String,
               DirectChatPacketCompanion.shared.validPhotoId(id: photo),
               let base = TalkStore.bases.first(where: { TalkStore.identity($0)?.id == me }) else { return .noData }
         let key = base + "|" + gid
+        if !photoAllowed(key, sender: sender, photo: photo) {
+            photoOffer(key, sender: sender, photo: photo, preview: body["preview"] as? String)
+            return .newData
+        }
         guard TalkGroups.shared.openKey != key, backgroundGroups[key] == nil else { return .noData }
         // 背景喚醒只處理已知聊天室，避免用掉短暫的系統執行時間。
         guard let group = TalkGroups.shared.group(key), group.members.contains(where: { $0.id == sender }),

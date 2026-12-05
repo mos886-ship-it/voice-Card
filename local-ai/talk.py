@@ -737,7 +737,7 @@ class Rooms:
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     # ---------- 來電推播（App 關掉也能響） ----------
-    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False):
+    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True):
         """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。"""
         platform = str(platform or "")
         if platform not in ("apns", "apns-chat", "fcm"):
@@ -758,6 +758,7 @@ class Rooms:
                 lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock()),
                                                             "chat": platform in ("fcm", "apns-chat") and chat is True,
                                                             "photo": platform in ("fcm", "apns-chat") and photo is True,
+                                                            "photo_auto": photo_auto is not False,
                                                             "sound": "DylanChatChime.caf" if platform == "apns-chat" and sound == "DylanChatChime.caf" else "default"}]
             else:
                 lst = [t for t in lst if t["p"] != platform]
@@ -1173,9 +1174,26 @@ class Rooms:
             sender = self._me(contact_token)
             group = self._group(gid, sender)
             to, photo = body.get("to"), body.get("photo")
+            preview = body.get("preview")
             if (not isinstance(to, str) or to == sender or to not in group["members"]
                     or not isinstance(photo, str) or not re.fullmatch(r"[a-f0-9]{32}", photo)):
                 raise TalkError(400, "不支援的照片接收訊號")
+            if preview is not None:
+                import base64
+                import binascii
+                if not isinstance(preview, str) or not 1 <= len(preview) <= 2400:
+                    raise TalkError(400, "照片縮圖格式不對")
+                try:
+                    jpeg = base64.b64decode(preview, validate=True)
+                except (ValueError, binascii.Error):
+                    raise TalkError(400, "照片縮圖格式不對")
+                if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
+                    raise TalkError(400, "照片縮圖格式不對")
+                offers = [o for o in group.get("photo_offers", []) if o["expires"] > self.clock()]
+                if not any(o["from"] == sender and o["to"] == to and o["photo"] == photo for o in offers):
+                    offers.append({"from": sender, "to": to, "photo": photo, "expires": self.clock() + 86400})
+                    group["photo_offers"] = offers[-150:]
+                    self._save_groups()
             now = self.clock()
             self.photo_wakes = {key: expiry for key, expiry in self.photo_wakes.items() if expiry > now}
             key = (sender, to, gid, photo)
@@ -1188,8 +1206,34 @@ class Rooms:
                 raise TalkError(429, "照片接收訊號忙碌")
             self.photo_wakes[key] = now + 25
             payload = {"t": "photo_wake", "me": to, "gid": gid, "photo": photo}
-            self.on_chat([(target, {**payload, "from": sender} if target["p"] == "apns-chat" else payload)
-                          for target in targets])
+            if preview is not None:
+                payload.update({"preview": preview, "from": sender})
+            self.on_chat([(target, {**payload, "from": sender} if target["p"] == "apns-chat" else payload) for target in targets])
+            return {"queued": True}
+
+    def group_photo_request(self, contact_token, gid, body):
+        with self.cond:
+            recipient = self._me(contact_token)
+            group = self._group(gid, recipient)
+            sender, photo = body.get("from"), body.get("photo")
+            if not isinstance(sender, str) or not isinstance(photo, str) or sender not in group["members"]:
+                raise TalkError(404, "找不到照片")
+            now = self.clock()
+            offer = next((o for o in group.get("photo_offers", []) if o["from"] == sender
+                          and o["to"] == recipient and o["photo"] == photo and o["expires"] > now), None)
+            if offer is None or any(m["kind"] == "recall" and m["from"] == sender
+                                    and m.get("who") == f"photo:{photo}" for m in group["msgs"]):
+                raise TalkError(404, "找不到照片")
+            targets = [t for t in self.contacts.get(sender, {}).get("push", [])
+                       if t["p"] in ("fcm", "apns-chat") and t.get("photo")]
+            if not targets or not self.on_chat:
+                return {"queued": False}
+            if now - offer.get("requested_at", 0) < 10:
+                return {"queued": True}
+            offer["requested_at"] = now
+            self._save_groups()
+            payload = {"t": "photo_request", "me": sender, "gid": gid, "photo": photo}
+            self.on_chat([(target, payload) for target in targets])
             return {"queued": True}
 
     def group_direct_signal(self, contact_token, gid, body):

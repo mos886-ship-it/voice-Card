@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Windows 準備 iOS 照片接收候選，含 iOS 設定、縮圖 APNs 通知服務擴充、手動下載及發件端 fetch。主機與推播測試及 talkcore JVM 已通過，擴充 Info.plist／目標 ID 已核對。Mac 待建置簽章和 iPad 實測；需整合隔離主機的 TURN 路由後驗雙端。
+
 - iOS 候選已接入與 Android 共用的 TURN/TLS 解析及 RTC 設定。Windows talkcore JVM 通過，Mac 尚需重建 XCFramework、建置及使用實際隔離 TURN/HTTPS 實機驗收。
 
 - iPad USB App 主控台確認 1.1.409 重傳時 WebRTC ICE 兩次 CHECKING → FAILED，中間 CLOSED，未到 CONNECTED。主機 STUN 有監聽、本機 4 項測試通過，兩端實際候選路徑待 Windows 比對。此次照片未送達。

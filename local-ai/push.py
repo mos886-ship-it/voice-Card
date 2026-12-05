@@ -106,7 +106,7 @@ class Push:
         """target = {"p": "apns"|"fcm", "t": token, "env": "sandbox"|"prod"}；回 "ok"、"gone"（token 失效，該刪）或 "fail"。"""
         try:
             if target.get("p") == "apns-chat":
-                return self._apns(target, payload) if payload.get("t") in ("chat", "photo_wake") else "fail"
+                return self._apns(target, payload) if payload.get("t") in ("chat", "photo_wake", "photo_request") else "fail"
             if target.get("p") == "apns":
                 return self._apns(target, payload)
             if target.get("p") == "fcm":
@@ -129,14 +129,18 @@ class Push:
         tok = "".join(c for c in str(target["t"]) if c in "0123456789abcdefABCDEF")
         chat = target.get("p") == "apns-chat"
         topic = cfg.get("topic", "tw.dylan.wristai.voip")
-        wake = chat and payload.get("t") == "photo_wake"
+        offer = chat and payload.get("t") == "photo_wake" and target.get("photo_auto") is False
+        wake = chat and not offer and payload.get("t") in ("photo_wake", "photo_request")
         if chat:
             topic = cfg.get("chat_topic", topic.removesuffix(".voip"))
             thread = hashlib.sha256(f'{payload["me"]}|{payload["gid"]}'.encode()).hexdigest()
             if wake: payload = {**payload, "aps": {"content-available": 1}}
-            else: payload = {**payload, "aps": {"alert": {"title": "大D", "loc-key": "DYLAN_CHAT_NOTIFICATION"},
+            else: payload = {**payload, "aps": {"alert": {"title": "大D", "loc-key": "DYLAN_CHAT_PHOTO_OFFER" if offer else "DYLAN_CHAT_NOTIFICATION"},
                                           "sound": "DylanChatChime.caf" if target.get("sound") == "DylanChatChime.caf" else "default",
                                           "thread-id": thread}}
+            if offer:
+                payload["aps"]["mutable-content"] = 1
+            collapse = hashlib.sha256(f'{thread}|{payload["photo"]}'.encode()).hexdigest() if offer else thread
         conf = "\n".join([
             "url = " + _curl_quote(f"https://{host}/3/device/{tok}"),
             "header = " + _curl_quote("authorization: bearer " + jwt),
@@ -144,7 +148,7 @@ class Push:
             "header = " + _curl_quote("apns-push-type: " + ("background" if wake else "alert" if chat else "voip")),
             "header = " + _curl_quote("apns-priority: " + ("5" if wake else "10")),
             "header = " + _curl_quote("apns-expiration: " + (str(int(time.time()) + 3600) if chat and not wake else "0")),
-        ] + (["header = " + _curl_quote("apns-collapse-id: " + thread)] if chat and not wake else [])) + "\n"
+        ] + (["header = " + _curl_quote("apns-collapse-id: " + collapse)] if chat and not wake else [])) + "\n"
         fd, path = tempfile.mkstemp(prefix="apns-", suffix=".cfg")
         try:
             os.write(fd, conf.encode())

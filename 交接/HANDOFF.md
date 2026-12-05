@@ -1,5 +1,7 @@
 # WristAI 交接文件
 
+- 照片分兩階段：共用 photo_offer（含最多 2,400 字元的低解析縮圖）、photo_ready（收件裝置允許完整圖）、photo_fetch（點通知後要求喚醒的已授權對端）、既有 photo/ACK。自動收完整照片預設開啟；關閉時可見縮圖通知，點開才允許指定聊天室／發件人／照片，發件端收到 ready 前不送完整圖。主機只暫留邀請識別資料最多 24 小時，不存縮圖或完整圖；縮圖由 APNs/FCM 與 WebRTC 傳遞。發件端需可執行或能被系統喚醒；舊端沒有 ready，須與新版一起測。本次不安裝、不上傳商店。
+
 - 照片直連候選版：Fold5 記錄 ICE 曾 CHECKING、FAILED、CLOSED。iOS 已在獨立分支套用 Android c7c5052 共用 `DirectChatConnection` 規則。iOS SDK 背景執行預算仍由系統控制。Mac 需重建 TalkCore.xcframework 並使用獨立 DerivedData 建置。實機以同功能版 1.1.409 先同 Wi‑Fi 再測 Wi‑Fi／4G，兩端記錄 ICE 狀態與照片 ACK。
 
 - iOS 1.1.408 對照 Android 75400e0：聊天照片保留比例並使用卡片內容寬度，短按預覽，長按與縮圖右下方三點共用操作。聊天訊息、群組頁首與錄音詳情共用 48×48 pt 三點按鈕，群組通話間隔 10 pt。錄音分享、匯出、存到 Notion（適用時）、刪除均在更多選單。沿用 407 的聊天重傳、取消、本機刪除、收回及匯出契約。
