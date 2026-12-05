@@ -1,5 +1,7 @@
 # 大D 商店內部測試
 
+- 2026-12-05 Android 1.1.408（409，75400e0，建置自 457db40）已在 Google Play 內部測試軌發布。Play 套件已登記至主機既有 Firebase 專案，簽章、AAB 內四項 FCM 設定與 168 項測試通過；鎖屏來電及背景訊息待實機驗。Google Play 提示缺原生偵錯符號。
+
 - 2026-12-05 14:35（台灣）Android 1.1.408（408，75400e0，建置自交接 457db40）已在 Google Play 內部測試軌發布，控制台顯示提供給內部測試人員。Android 146 項及 talkcore 22 項測試通過，Play 上傳簽章已核對。Play 套件未配置 FCM，控制台提示缺原生偵錯符號。
 
 - 2026-12-05 14:21 iOS 1.1.408（408，96d2a7c）TestFlight Internal Only 上傳成功；Apple 已處理，待使用者完成出口合規再加入現有內測群組。WebRTC 缺 dSYM 警告。
