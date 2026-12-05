@@ -80,6 +80,8 @@ class TalkP2P(
 
     @Volatile var open = false
         private set
+    @Volatile var iceFailed = false
+        private set
     private var pc: PeerConnection? = null
     private var dc: DataChannel? = null
     private val pendingCandidates = mutableListOf<IceCandidate>()
@@ -101,8 +103,13 @@ class TalkP2P(
             override fun onDataChannel(ch: DataChannel) { if (!offerer) attach(ch) }
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {
                 Log.d(TAG, "ice $s")
-                if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) setOpen(false)
+                if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) {
+                    iceFailed = true
+                    setOpen(false)
+                }
+                if (s == PeerConnection.IceConnectionState.DISCONNECTED) setOpen(false)
                 if (s == PeerConnection.IceConnectionState.CONNECTED || s == PeerConnection.IceConnectionState.COMPLETED) {
+                    iceFailed = false
                     if (dc?.state() == DataChannel.State.OPEN) setOpen(true)
                 }
             }

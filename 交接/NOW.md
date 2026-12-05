@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Fold5／iPad 實測文字可到、照片互傳未送達，Android ICE 檢查失敗。已修正 Android 提前重建連線，並將照片等待時間與重試規則放入 TalkCore。Android 建置、Android／talkcore 單元測試及模擬器照片收件／原列重傳通過。iOS 待套用、Fold5/iPad 實機同版待測，未上傳內測。
+
 - 使用者新增商店內測發行規則：Android 與 iOS 必須同一功能版本，兩端完成且驗證後才可各自上傳；有差異就兩邊都不傳。已更新 AGENTS 與 STORE。
 
 - Android 主機快速連線候選：預填發行時指定的 HTTPS 主機，以管理者一次性連線邀請在 App 直接取得裝置授權。Play 套件建置、Android 與 talkcore 測試、大D主機 34 項測試通過，隔離主機確認管理者限制、回應不快取與不可重放。尚未配置實際隔離 HTTPS origin、部署主機或上傳 Play，Fold5 首次配對待驗。

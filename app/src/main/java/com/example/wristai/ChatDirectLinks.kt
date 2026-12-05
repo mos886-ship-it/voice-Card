@@ -3,6 +3,7 @@ package com.example.wristai
 import android.content.Context
 import android.os.SystemClock
 import com.example.voiceai.talkcore.TalkGroup
+import com.example.voiceai.talkcore.DirectChatConnection
 import com.example.voiceai.talkcore.DirectChatPacket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,7 @@ internal class ChatDirectLinks(
     private val onPacket: (String, DirectChatPacket) -> Unit,
     private val onVideo: (String, org.webrtc.VideoTrack?) -> Unit,
 ) {
-    private data class Link(val sid: String, val connection: TalkP2P, val signals: Channel<JSONObject>, val openedAt: Long)
+    private data class Link(val sid: String, val connection: TalkP2P, val signals: Channel<JSONObject>, val openedAt: Long, val offering: Boolean)
     private val identity = TalkStore.identity(context, group.base)
     val self = identity?.id
     var peers = group.members.map { it.id }.filter { it != self }.toSet()
@@ -67,7 +68,9 @@ internal class ChatDirectLinks(
     fun connect(peer: String) {
         if (!enabled || !negotiatedHost || peer !in peers) return
         val existing = links[peer]
-        if (existing != null && (existing.connection.open || SystemClock.elapsedRealtime() - existing.openedAt < 15_000)) return
+        if (existing != null && !DirectChatConnection.canReplace(
+                existing.connection.open, existing.connection.iceFailed, SystemClock.elapsedRealtime() - existing.openedAt,
+            )) return
         close(peer)
         open(peer, UUID.randomUUID().toString().replace("-", ""), true)
     }
@@ -104,8 +107,10 @@ internal class ChatDirectLinks(
         when {
             current?.sid == sid -> current.connection.onSignal(signal)
             signal.optString("type") == "offer" -> {
-                if (current?.connection?.open == true) return
-                if (current != null && self.orEmpty() < peer) return
+                if (current != null && !DirectChatConnection.acceptsOffer(
+                        self.orEmpty(), peer, current.offering, current.connection.open, current.connection.iceFailed,
+                        SystemClock.elapsedRealtime() - current.openedAt,
+                    )) return
                 close(peer)
                 open(peer, sid, false)?.let { connection ->
                     connection.onSignal(signal)
@@ -134,7 +139,7 @@ internal class ChatDirectLinks(
                 onVideo = { track -> scope.launch { if (links[peer]?.sid == sid && enabled) onVideo(peer, track) } },
             )
         }.getOrNull() ?: return null
-        links[peer] = Link(sid, connection, outgoing, SystemClock.elapsedRealtime())
+        links[peer] = Link(sid, connection, outgoing, SystemClock.elapsedRealtime(), offerer)
         scope.launch {
             for (signal in outgoing) {
                 if (links[peer]?.sid != sid || !enabled) break

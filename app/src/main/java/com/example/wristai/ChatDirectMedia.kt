@@ -9,6 +9,7 @@ import android.util.Base64
 import com.example.voiceai.shared.GeoFix
 import com.example.voiceai.talkcore.TalkGroup
 import com.example.voiceai.talkcore.DirectChatPacket
+import com.example.voiceai.talkcore.DirectChatConnection.PHOTO_SEND_MS
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.CHUNK_BYTES
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.MAX_PHOTO_BYTES
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.SHARE_MS
@@ -126,8 +127,8 @@ internal class ChatDirectMedia(
         attempted.keys.removeAll { it.first == id }
         woke.removeAll { it.first == id }
         deadlines.remove(id)
-        resumePhotoAttempt(id, SEND_LIMIT_MS)
-        IncomingPhotoWorker.enqueueSend(context, chatKey, id, System.currentTimeMillis() + SEND_LIMIT_MS)
+        resumePhotoAttempt(id, PHOTO_SEND_MS)
+        IncomingPhotoWorker.enqueueSend(context, chatKey, id, System.currentTimeMillis() + PHOTO_SEND_MS)
     }
 
     fun cancelPhoto(id: String): Boolean {
@@ -145,7 +146,7 @@ internal class ChatDirectMedia(
 
     fun resumePhotoAttempt(id: String, remaining: Long) {
         if (remaining <= 0 || !hasPending(id) || id in deadlines) return
-        deadlines[id] = SystemClock.elapsedRealtime() + remaining.coerceAtMost(SEND_LIMIT_MS)
+        deadlines[id] = SystemClock.elapsedRealtime() + remaining.coerceAtMost(PHOTO_SEND_MS)
         mutableSending.value = deadlines.keys.toSet()
     }
 

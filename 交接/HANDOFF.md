@@ -8,6 +8,11 @@
 - 管理者用原有主機認證呼叫 `POST /v1/devices/setup-code` 取得既有的十分鐘一次性配對碼，回應不快取。以 URL 編碼的 HTTPS origin 與配對碼組成 `dylan-play://pair?url=…&code=…`（側載包用 `dylan-local`），私下給本人。不公開連結或憑證，不記錄完整邀請。單點連結在 App 直接交換可撤銷的 Keystore 裝置授權，不要求手填、不跳設定。App 只接受編入的 origin、拒絕 HTTP 或重新導向；有既有配對時保留。舊 QR 流程可照常使用。
 - Mac 待確認隔離 HTTPS DNS、部署主機端、使用該 origin 建 Play 候選版並驗證本人 Fold5 的首次開啟邀請。只從商店開 App 時無法知道該裝置是否獲授權，仍需這個一次性邀請。沒有在 App 放共用或正式存取碼。
 
+## Fold5 與 iPad 照片連線診斷
+
+- Fold5 側載 1.1.408 已收到 iPad 文字，實機照片雙向未見送達，Fold5 原列多次失敗。Fold5 WebRTC 日誌出現 ICE CHECKING、FAILED、CLOSED，沒有觀察到 CONNECTED。遇到這種狀態先驗兩端在同一個 Wi‑Fi 且都開啟同個聊天室，再測不同網路，區分協商與 STUN／NAT 可達性問題。既有主機只提供信令及 STUN。
+- Android 將 ICE 等待與失敗重試分開。ICE 未完成會保留最多 32 秒，確認失敗可提前重試（至少 3 秒間隔），同時發 offer 使用現有身分順序解衝突。照片發送 45 秒、背景收件 55 秒。移除 15 秒固定重開。Mac 需將 iOS `ChatDirect.swift`／`TalkP2P.swift` 接到 talkcore `DirectChatConnection` 的相同規則，管理 ICE failed 與 disconnected 狀態，再用同版互測。此修正保留端到端直連，網路間無可用路徑時仍可能無法傳送。
+
 ## 個人裝置更版第二輪
 
 - 使用者已確認照片照常背景接收並發未讀通知，下載是把已收到的單張或多張照片匯出到手機相簿。Android 1.1.404 支援這兩個入口。

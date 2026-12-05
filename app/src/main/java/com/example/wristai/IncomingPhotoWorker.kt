@@ -10,6 +10,7 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.example.voiceai.talkcore.DirectChatConnection.PHOTO_RECEIVE_MS
 import com.example.voiceai.talkcore.DirectChatPacket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -22,7 +23,7 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
         val identity = inputData.getString("recipient") ?: return@withContext Result.failure()
         val photo = inputData.getString("photo") ?: return@withContext Result.failure()
         val expires = inputData.getLong("sendUntil", 0L)
-        val remaining = if (expires == 0L) 38_000L else expires - System.currentTimeMillis()
+        val remaining = if (expires == 0L) PHOTO_RECEIVE_MS else expires - System.currentTimeMillis()
         if (remaining <= 0L) return@withContext Result.success()
         val context = applicationContext
         val started = SystemClock.elapsedRealtime()

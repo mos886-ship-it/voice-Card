@@ -11,6 +11,18 @@ import kotlin.test.assertTrue
 class TalkEchoTest {
     @AfterTest fun reset() = TalkEcho.clear()
 
+    @Test fun photoKeepsNegotiatingAndResolvesSimultaneousOffers() {
+        val link = DirectChatConnection
+        assertEquals(false, link.canReplace(false, false, 15_000))
+        assertEquals(true, link.canReplace(false, false, 32_000))
+        assertEquals(true, link.canReplace(false, true, 3_000))
+        assertEquals(false, link.canReplace(true, false, 60_000))
+        assertEquals(false, link.acceptsOffer("a", "b", true, false, false, 1_000))
+        assertEquals(true, link.acceptsOffer("b", "a", true, false, false, 1_000))
+        assertEquals(true, link.acceptsOffer("a", "b", false, false, true, 1_000))
+        assertEquals(false, link.acceptsOffer("a", "b", false, false, false, 1_000))
+    }
+
     @Test fun translationHeardBackIsEcho() {
         val now = 1_000_000L
         TalkEcho.remember("我們明天下午在車站見面", now - 3_000)
