@@ -200,6 +200,11 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
+        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme in setOf("dylan-play", "dylan-local")) {
+            com.example.wristai.ui.PendingPair.setupLink = intent.data.toString()
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         // 大D的主機配对连结 dylan://pair?…（相机扫 QR、配对页的连结）→ 设定页处理
         if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == "dylan") {
             com.example.wristai.ui.PendingPair.link = intent.data.toString()
@@ -256,6 +261,22 @@ private fun App() {
         navigationOpen = showMenu
         inSection = section
     }
+    val setupLink = com.example.wristai.ui.PendingPair.setupLink
+    LaunchedEffect(setupLink) {
+        val link = setupLink ?: return@LaunchedEffect
+        val host = com.example.wristai.ai.LocalHost
+        if (!host.configured(context)) {
+            val setup = host.parseSetupLink(link, context.packageName == "tw.dylan.wristai", BuildConfig.DEFAULT_DYLAN_HOST)
+            val connected = setup != null && withContext(Dispatchers.IO) {
+                runCatching {
+                    host.pair(context, setup.urls.single(), code = setup.code, followRedirects = false)
+                }.isSuccess
+            }
+            Toast.makeText(context, (if (connected) "已連上大D的主機" else "連線失敗").tr, Toast.LENGTH_LONG).show()
+        }
+        com.example.wristai.ui.PendingPair.setupLink = null
+    }
+
     // 收到配对连结 → 到设定页（「大D的主機」卡会接着配对）
     LaunchedEffect(com.example.wristai.ui.PendingPair.link) {
         if (com.example.wristai.ui.PendingPair.link != null) go(Tab.SETTINGS.route)

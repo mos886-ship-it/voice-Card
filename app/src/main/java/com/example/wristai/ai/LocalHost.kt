@@ -187,8 +187,9 @@ object LocalHost {
     class Unreachable(message: String) : Exception(message)
 
     /** 送 JSON（[token] 空 = 不带存取码，配对用）。连不到 → [Unreachable]。 */
-    private fun postJson(c: Context, base: String, token: String, path: String, json: JSONObject): Pair<Int, String> = try {
+    private fun postJson(c: Context, base: String, token: String, path: String, json: JSONObject, followRedirects: Boolean = true): Pair<Int, String> = try {
         val conn = (URL(base + path).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = followRedirects
             requestMethod = "POST"
             connectTimeout = 5_000
             readTimeout = 10_000
@@ -251,13 +252,13 @@ object LocalHost {
      * 用配对密码或 QR 配对码向主机换这台装置自己的存取码，连同位址一起存起来。
      * 主机回的错误（密码不对、QR 过期、错太多次）照原文给使用者看。连不到 → [Unreachable]。
      */
-    fun pair(c: Context, url: String, password: String? = null, code: String? = null) {
+    fun pair(c: Context, url: String, password: String? = null, code: String? = null, followRedirects: Boolean = true) {
         val base = normalize(url)
         if (base.isEmpty() || runCatching { URL(base) }.isFailure) throw AiException("位址格式不對，例如 http://192.168.1.20:8765".tr)
         val json = JSONObject().put("name", deviceLabel(c))
         if (password != null) json.put("password", password)
         if (code != null) json.put("code", code)
-        val (status, body) = postJson(c, base, "", "/v1/pair", json)
+        val (status, body) = postJson(c, base, "", "/v1/pair", json, followRedirects)
         if (status != 200) throw AiException(jsonError(body, "配對失敗（{0}）".trf(status)))
         val j = runCatching { JSONObject(body) }.getOrElse { throw AiException("大D的主機回應看不懂".tr) }
         val token = j.optString("token").takeIf { it.isNotBlank() } ?: throw AiException("大D的主機沒有給存取碼".tr)
@@ -278,6 +279,25 @@ object LocalHost {
         val code = q["code"]?.takeIf { it.isNotBlank() } ?: return null
         return PairLink(listOfNotNull(q["url"], q["lan"]).filter { it.isNotBlank() }.distinct(), code)
     }
+
+    /** The owner shares a one-use grant for the exact distribution and an HTTPS host. */
+    fun parseSetupLink(link: String, play: Boolean, trustedHost: String): PairLink? = runCatching {
+        val uri = java.net.URI(link)
+        val scheme = if (play) "dylan-play" else "dylan-local"
+        if (uri.scheme != scheme || uri.host != "pair" || !uri.path.isNullOrEmpty() ||
+            uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
+        val values = uri.rawQuery?.split('&') ?: return null
+        if (values.size != 2) return null
+        val host = values.singleOrNull { it.startsWith("url=") }?.substringAfter('=') ?: return null
+        val code = values.singleOrNull { it.startsWith("code=") }?.substringAfter('=') ?: return null
+        if (!code.matches(Regex("[A-Za-z0-9_-]{12}"))) return null
+        val base = java.net.URI(java.net.URLDecoder.decode(host, "UTF-8"))
+        if (base.scheme != "https" || base.host.isNullOrBlank() || base.userInfo != null ||
+            base.query != null || base.fragment != null || base.path !in listOf("", "/")) return null
+        val origin = normalize(base.toASCIIString())
+        if (trustedHost.isEmpty() || !origin.equals(trustedHost, ignoreCase = true)) return null
+        PairLink(listOf(origin), code)
+    }.getOrNull()
 
     /** 扫到的 QR / 点到的连结：先试对外位址，连不到再试区网位址（配对码还没用掉）。回传用的位址。 */
     fun pairLink(c: Context, link: String): String {

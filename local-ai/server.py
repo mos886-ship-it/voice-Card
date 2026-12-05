@@ -1003,11 +1003,13 @@ FAILS_LOCK = threading.Lock()
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
-    def _json(self, code, obj):
+    def _json(self, code, obj, *, no_store=False):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if no_store:
+            self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1577,6 +1579,10 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, {"ok": True})
+        if self.path == "/v1/devices/setup-code":
+            if not self._authorized() or not self._admin_only():
+                return
+            return self._json(200, {"code": PAIR.new_code()}, no_store=True)
         if self.path == "/v1/pair":
             return self._pair()
         if self.path in ("/v1/password", "/v1/devices/revoke", "/v1/devices/admin"):

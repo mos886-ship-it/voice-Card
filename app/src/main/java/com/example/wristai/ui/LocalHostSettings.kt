@@ -48,6 +48,7 @@ import java.util.Locale
 
 /** 从别的地方（相机扫到的连结、点到的 dylan://pair）送进来、等设定页处理的配对连结。 */
 object PendingPair {
+    var setupLink by mutableStateOf<String?>(null)
     var link by mutableStateOf<String?>(null)
 }
 
@@ -61,7 +62,7 @@ object PendingPair {
 fun LocalHostSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var url by remember { mutableStateOf(LocalHost.url(context)) }
+    var url by remember { mutableStateOf(LocalHost.url(context).ifBlank { com.example.wristai.BuildConfig.DEFAULT_DYLAN_HOST }) }
     var hasToken by remember { mutableStateOf(LocalHost.hasToken(context)) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
