@@ -1236,6 +1236,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or []))
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
+              "recall": lambda: TALK.group_recall(ct, gid, b),
               "direct": lambda: TALK.group_direct_signal(ct, gid, b),
               "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),

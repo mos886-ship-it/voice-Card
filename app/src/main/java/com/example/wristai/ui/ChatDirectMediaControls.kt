@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -112,7 +113,8 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
 }
 
 @Composable
-internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit, cancel: () -> Unit) {
+internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit, cancel: () -> Unit,
+    actions: @Composable () -> Unit) {
     var preview by remember { mutableStateOf(false) }
     var thumbnail by remember(photo.file) { mutableStateOf<ImageBitmap?>(null) }
     val savePhotos = rememberSaveChatPhotos()
@@ -122,8 +124,13 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
         }
     }
     DirectMediaBubble(photo.sender?.let { names[it].orEmpty() }) {
-        thumbnail?.let { Image(it, "照片".tr, Modifier.widthIn(max = 220.dp).heightIn(max = 190.dp).clickable { preview = true }) }
-        if (thumbnail == null) Text("照片".tr)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f, fill = false)) {
+                thumbnail?.let { Image(it, "照片".tr, Modifier.heightIn(max = 190.dp).clickable { preview = true }) }
+                if (thumbnail == null) Text("照片".tr)
+            }
+            actions()
+        }
         if (photo.sender == null) {
             if (photo.cancelled && photo.pending.isNotEmpty()) {
                 Text("已取消傳送".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
@@ -140,6 +147,13 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
         }
         if (preview) ChatPhotoDialog(Uri.fromFile(photo.file), onDismiss = { preview = false },
             onDownload = if (photo.sender == null) null else ({ savePhotos(listOf(photo.file)) }))
+    }
+}
+
+@Composable
+internal fun RecalledChatPhoto(photo: ChatDirectMedia.Photo, names: Map<String, String>, actions: @Composable () -> Unit) {
+    DirectMediaBubble(photo.sender?.let { names[it].orEmpty() }) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Text("已收回".tr); actions() }
     }
 }
 

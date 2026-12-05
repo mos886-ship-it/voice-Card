@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -191,7 +195,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     }
 
     private fun setMsg(k: String, seq: Int, f: (TalkMsg) -> TalkMsg) {
-        _state.update { s -> val l = s.msgs[k] ?: return@update s; s.copy(msgs = s.msgs + (k to l.map { if (it.seq == seq) f(it) else it })) }
+        _state.update { s -> val l = s.msgs[k] ?: return@update s; s.copy(msgs = s.msgs + (k to l.map { if (it.seq == seq && it.kind == "text") f(it) else it })) }
         save(k)
     }
 
@@ -279,10 +283,46 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
 
     /** 打字（帶上打的字的語言）。 */
     @Throws(Exception::class)
-    suspend fun sendText(g: TalkGroup, t: String) = post(g, buildJsonObject { put("kind", "text"); put("text", t); put("lang", sendLang(t)) })
+    suspend fun sendText(g: TalkGroup, t: String) = post(g, buildJsonObject {
+        put("kind", "text"); put("text", t); put("lang", sendLang(t))
+    })
+
     /** 貼圖（[emoji] 不含「e:」）。 */
     @Throws(Exception::class)
-    suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject { put("kind", "sticker"); put("sticker", "e:$emoji") })
+    suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject {
+        put("kind", "sticker"); put("sticker", "e:$emoji")
+    })
+
+    @Throws(Exception::class)
+    suspend fun sendQueued(g: TalkGroup, kind: String, content: String, client: String): Int {
+        val body = buildJsonObject {
+            put("kind", kind)
+            put("client", client)
+            when (kind) {
+                "text" -> { put("text", content); put("lang", sendLang(content)) }
+                "sticker" -> put("sticker", content)
+                else -> error("Unknown queued message kind")
+            }
+        }
+        val response = call(g.base, "POST", "/v1/talk/groups/${g.id}/msg", body)
+        return Json.parseToJsonElement(response).jsonObject.getValue("seq").jsonPrimitive.int
+    }
+
+    @Throws(Exception::class)
+    suspend fun recall(g: TalkGroup, seq: Int?, photo: String?) {
+        val body = buildJsonObject {
+            seq?.let { put("seq", it) }
+            photo?.let { put("photo", it) }
+        }
+        call(g.base, "POST", "/v1/talk/groups/${g.id}/recall", body)
+        val after = _state.value.msgs[g.key]?.lastOrNull()?.seq ?: 0
+        val got = TalkProtocol.msgs(call(g.base, "GET", "/v1/talk/groups/${g.id}?after=$after&wait=0"))
+        if (got.isNotEmpty()) {
+            merge(g.key, got)
+            got.forEach { process(g, g.key, it) }
+        }
+    }
+
     @Throws(Exception::class)
     suspend fun sendLocation(g: TalkGroup, lat: Double, lon: Double, acc: Int, place: String?) =
         post(g, buildJsonObject { put("kind", "location"); put("lat", lat); put("lon", lon); put("acc", acc); place?.let { put("place", it) } })

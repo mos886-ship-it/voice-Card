@@ -100,6 +100,17 @@ class TalkProtocolTest {
         assertEquals(emptyList(), og.invited)
     }
 
+    @Test fun recallRemovesCachedTextAndCannotTargetAnotherAuthor() {
+        val old = TalkMsg(1, "author", "A", "en", "text", 10, text = "sent", translated = "translated")
+        val event = TalkMsg(2, "author", "A", "en", "recall", 11, who = "msg:1")
+        assertEquals(old, TalkProtocol.merge(listOf(old), listOf(event.copy(from = "other"))).first())
+        val recalled = TalkProtocol.merge(listOf(old), listOf(event))
+        assertEquals("recalled", recalled.first().kind)
+        assertEquals(null, recalled.first().text)
+        assertEquals(null, recalled.first().translated)
+        assertEquals(recalled, TalkProtocol.merge(recalled, listOf(old)))
+    }
+
     @Test fun mergeKeepsTranslations() {
         val a = TalkMsg(1, "x", "X", "en", "text", 1, text = "Hi", translated = "嗨", src = "en")
         val merged = TalkProtocol.merge(listOf(a), listOf(a.copy(translated = null, src = null), a.copy(seq = 2)))

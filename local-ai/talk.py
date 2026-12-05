@@ -1071,6 +1071,14 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            self._gtrim(g)
+            client = body.get("client")
+            if client is not None:
+                if not isinstance(client, str) or not re.fullmatch(r"[0-9a-f]{32}", client):
+                    raise TalkError(400, "不正確的訊息識別碼")
+                prior = next((m for m in g["msgs"] if m["from"] == cid and m.get("client") == client), None)
+                if prior:
+                    return {"seq": prior["seq"]}
             now = self.clock()
             sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
             if len(sent) >= GROUP_PER_SEC:
@@ -1084,12 +1092,12 @@ class Rooms:
                 # 這則的語言（傳送端偵測打的字）：只收像 en、zh-TW、nan-TW 的代碼；沒給就用對方設定的說話語言
                 lang = str(body.get("lang") or "").strip()
                 lang = lang if LANG_RE.fullmatch(lang) else None
-                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang)
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang, client=client)
             elif kind == "sticker":
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:
                     raise TalkError(400, "貼圖不對")
-                m = self._gpost(g, cid, "sticker", sticker=st)
+                m = self._gpost(g, cid, "sticker", sticker=st, client=client)
             elif kind == "location":
                 try:
                     lat, lon = float(body.get("lat")), float(body.get("lon"))
@@ -1115,6 +1123,39 @@ class Rooms:
                 if jobs:
                     self.on_chat(jobs)
             return {"seq": m["seq"]}
+
+    def group_recall(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            group = self._group(gid, cid)
+            self._gtrim(group)
+            seq, photo = body.get("seq"), body.get("photo")
+            original = None
+            if type(seq) is int and photo is None:
+                original = next((m for m in group["msgs"] if m["seq"] == seq), None)
+                if original is None or original["from"] != cid or original["kind"] not in ("text", "sticker", "recalled"):
+                    raise TalkError(404, "找不到可收回的訊息")
+                if original["kind"] == "recalled":
+                    return {"ok": True}
+                target = f"msg:{seq}"
+            elif seq is None and isinstance(photo, str) and re.fullmatch(r"[0-9a-f]{32}", photo):
+                target = f"photo:{photo}"
+                if any(m["kind"] == "recall" and m["from"] == cid and m.get("who") == target for m in group["msgs"]):
+                    return {"ok": True}
+            else:
+                raise TalkError(400, "不正確的訊息識別碼")
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            if original is not None:
+                original.pop("text", None)
+                original.pop("sticker", None)
+                original["kind"] = "recalled"
+            self._gpost(group, cid, "recall", who=target)
+            self._save_groups()
+            return {"ok": True}
 
     def _prune_direct_signals(self):
         now = self.clock()

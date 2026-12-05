@@ -71,13 +71,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
+import com.example.wristai.ChatMessageOutbox
 import com.example.wristai.RemoteTalk
 import com.example.wristai.TalkGroups
 import com.example.wristai.TalkProfile
 import com.example.wristai.TalkStore
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -152,7 +152,8 @@ fun ChatsTab(modifier: Modifier) {
                 val k = TalkGroups.key(g)
                 val me = remember(g.base) { TalkGroups.myId(context, g.base) }
                 val unread = ChatFormat.unread(g, latest[k], read[k])
-                val last = all[k]?.lastOrNull()
+                val hidden = ChatMessageOutbox.hidden(context, k, me)
+                val last = all[k]?.lastOrNull { "text:${it.seq}" !in hidden }
                 val peer = if (g.dm) g.members.firstOrNull { it.id != me } else null
                 val peerContact = peer?.let { m -> contacts.firstOrNull { it.id == m.id && it.base == g.base } }
                 val title = if (g.dm) peerContact?.let { TalkProfile.display(it) } ?: peer?.name.orEmpty() else g.name
@@ -271,6 +272,7 @@ private fun PickFriendsDialog(title: String, base: String?, exclude: Set<String>
 /** 群組聊天室：訊息（別人的字翻成我的語言）、打字、貼圖、位置、群組通話、⋯（改名、加人、退出）。 */
 private sealed class ChatTimelineRow(val stableKey: String, val at: Long) {
     class Message(val message: TalkMsg) : ChatTimelineRow("text:${message.seq}", message.at)
+    class Pending(val entry: ChatMessageOutbox.Entry) : ChatTimelineRow("pending:${entry.id}", entry.at)
     class Photo(val photo: com.example.wristai.ChatDirectMedia.Photo) : ChatTimelineRow("photo:${photo.file.name}", photo.file.lastModified())
     class Location(val location: com.example.wristai.ChatDirectMedia.LocationMessage) :
         ChatTimelineRow("location:${location.sender}:${location.id}", location.at)
@@ -322,16 +324,86 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         reads[chatKey]?.let { com.example.wristai.TalkMessageNotice.onRead(context, chatKey, it) }
     }
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
-    fun send(body: JSONObject) = scope.launch { runCatching { TalkGroups.send(context, g, body) }.onFailure { toast(it.message ?: "失敗".tr) } }
+    val outbox = remember(chatKey, me) { me?.let { ChatMessageOutbox.forChat(context, g, it) } }
+    val outgoing = outbox?.entries?.collectAsState()?.value.orEmpty()
+    val queued = outbox?.queued?.collectAsState()?.value.orEmpty()
+    val sending = outbox?.sending?.collectAsState()?.value
+    LaunchedEffect(outbox, list) { if (me != null) outbox?.reconcile(list, me) }
+    var hidden by remember(chatKey, me) { mutableStateOf(ChatMessageOutbox.hidden(context, chatKey, me)) }
+    var confirmation by remember(chatKey) { mutableStateOf<Pair<ChatTimelineRow, Boolean>?>(null) }
+    var recalling by remember(chatKey) { mutableStateOf(false) }
+    fun send(kind: String, content: String) {
+        if (outbox != null) outbox.enqueue(kind, content) else toast("傳送失敗".tr)
+    }
     val media = directMedia
     val photos = media?.photos?.collectAsState()?.value.orEmpty()
     val locations = media?.locations?.collectAsState()?.value.orEmpty()
     val sendingPhotos = media?.sending?.collectAsState()?.value.orEmpty()
     val sendingSpots = media?.sendingSpots?.collectAsState()?.value.orEmpty()
     val names = g.members.associate { it.id to it.name }
-    val timeline = remember(list, photos, locations) {
-        (list.map(ChatTimelineRow::Message) + photos.map(ChatTimelineRow::Photo) + locations.map(ChatTimelineRow::Location))
-            .sortedBy { it.at }
+    val incomingPhotoRecalls = remember(list) {
+        list.mapNotNull { event -> event.recalledPhoto?.let { "${event.from}|$it" } }.toSet()
+    }
+    var rememberedPhotoRecalls by remember(chatKey, me) {
+        mutableStateOf(ChatMessageOutbox.photoRecalls(context, chatKey, me))
+    }
+    LaunchedEffect(chatKey, me, incomingPhotoRecalls) {
+        rememberedPhotoRecalls = ChatMessageOutbox.rememberPhotoRecalls(context, chatKey, me, incomingPhotoRecalls)
+    }
+    fun recalled(photo: com.example.wristai.ChatDirectMedia.Photo): Boolean {
+        val key = "${photo.sender ?: me}|${photo.id}"
+        return key in incomingPhotoRecalls || key in rememberedPhotoRecalls
+    }
+    val timeline = remember(list, photos, locations, outgoing, hidden, me) {
+        val own = list.filter { it.from == me }
+        val synced = own.mapNotNull { it.client }.toSet()
+        val seqs = own.map { it.seq }.toSet()
+        (list.filterNot { it.kind == "recall" }.map(ChatTimelineRow::Message) +
+            photos.map(ChatTimelineRow::Photo) + locations.map(ChatTimelineRow::Location) +
+            outgoing.filterNot { it.id in synced || it.seq in seqs }.map(ChatTimelineRow::Pending))
+            .filterNot { it.stableKey in hidden }.sortedBy { it.at }
+    }
+    confirmation?.let { (row, recall) ->
+        AlertDialog(
+            onDismissRequest = { confirmation = null },
+            title = { Text((if (recall) "收回訊息" else "刪除訊息").tr) },
+            text = { Text((if (recall) "這則訊息會從雙方的聊天室收回。" else "只從這台裝置的聊天室刪除。").tr) },
+            dismissButton = { TextButton({ confirmation = null }) { Text("取消".tr) } },
+            confirmButton = {
+                TextButton({
+                    confirmation = null
+                    if (!recall) {
+                        if (row is ChatTimelineRow.Photo && row.photo.sender == null && row.photo.pending.isNotEmpty() &&
+                            !row.photo.cancelled && media?.cancelPhoto(row.photo.id) != true
+                        ) {
+                            toast("無法取消傳送".tr)
+                            return@TextButton
+                        }
+                        hidden = ChatMessageOutbox.hide(context, chatKey, me, row.stableKey)
+                    } else if (!recalling) {
+                        recalling = true
+                        scope.launch {
+                            try {
+                                when (row) {
+                                    is ChatTimelineRow.Message -> TalkGroups.recall(context, g, seq = row.message.seq)
+                                    is ChatTimelineRow.Photo -> {
+                                        media?.cancelPhoto(row.photo.id)
+                                        TalkGroups.recall(context, g, photo = row.photo.id)
+                                    }
+                                    else -> Unit
+                                }
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                toast("無法收回訊息".tr)
+                            } finally {
+                                recalling = false
+                            }
+                        }
+                    }
+                }) { Text((if (recall) "收回" else "刪除").tr) }
+            },
+        )
     }
     val dateKey = remember { SimpleDateFormat("yyyy-MM-dd", com.example.voiceai.shared.I18n.locale) }
 
@@ -384,11 +456,44 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     is ChatTimelineRow.Message -> {
                         val m = row.message
                         val first = ChatFormat.firstInRun((prev as? ChatTimelineRow.Message)?.message, m)
-                        GroupMsgRow(g, m, mine = m.from == me, me = me, first = first)
+                        val eligible = m.kind in setOf("text", "sticker", "location", "recalled")
+                        val canRecall = m.from == me && m.kind in setOf("text", "sticker")
+                        GroupMsgRow(g, m, mine = m.from == me, me = me, first = first, actions = {
+                            if (eligible) MessageActions({ confirmation = row to false },
+                                if (canRecall) ({ confirmation = row to true }) else null)
+                        })
                     }
-                    is ChatTimelineRow.Photo -> ChatPhotoMessage(row.photo, names, row.photo.id in sendingPhotos,
-                        retry = { media?.retryPhoto(row.photo.id) },
-                        cancel = { if (media?.cancelPhoto(row.photo.id) != true) toast("無法取消傳送".tr) })
+                    is ChatTimelineRow.Pending -> {
+                        val entry = row.entry
+                        val busy = entry.id in queued || entry.id == sending
+                        GroupMsgRow(g, TalkMsg(0, me.orEmpty(), "", "", entry.kind, entry.at,
+                            text = entry.content.takeIf { entry.kind == "text" },
+                            sticker = entry.content.takeIf { entry.kind == "sticker" }),
+                            mine = true, me = me)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                            Text((if (entry.seq != null) "已送出" else if (busy) "傳送中" else "傳送失敗").tr,
+                                style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
+                            if (entry.seq == null && !busy) TextButton({ outbox?.retry(entry.id) }) { Text("重傳".tr) }
+                            if (entry.seq == null && entry.id != sending)
+                                TextButton({ outbox?.cancel(entry.id) }) { Text("取消傳送".tr) }
+                        }
+                    }
+                    is ChatTimelineRow.Photo -> {
+                        val photo = row.photo
+                        val wasRecalled = recalled(photo)
+                        val actions: @Composable () -> Unit = {
+                            MessageActions(
+                                delete = { confirmation = row to false },
+                                recall = if (photo.sender == null && photo.delivered.isNotEmpty() && !wasRecalled)
+                                    ({ confirmation = row to true }) else null,
+                            )
+                        }
+                        if (wasRecalled) RecalledChatPhoto(photo, names, actions)
+                        else ChatPhotoMessage(photo, names, photo.id in sendingPhotos,
+                            retry = { media?.retryPhoto(photo.id) },
+                            cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
+                            actions = actions)
+                    }
                     is ChatTimelineRow.Location -> ChatLocationMessage(row.location, names, row.location.id in sendingSpots,
                         retry = { media?.retrySpot(row.location.id) },
                         cancel = { if (media?.cancelSpot(row.location.id) != true) toast("無法取消傳送".tr) }, stop = { media?.stopLocation() })
@@ -401,10 +506,10 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             items(TalkGroups.STICKERS.size) { i ->
                 val s = TalkGroups.STICKERS[i]
                 Text(s, fontSize = 34.sp, textAlign = TextAlign.Center, modifier = Modifier.clip(RoundedCornerShape(12.dp))
-                    .clickable { stickers = false; send(JSONObject().put("kind", "sticker").put("sticker", "e:$s")) }.padding(8.dp))
+                    .clickable { stickers = false; send("sticker", "e:$s") }.padding(8.dp))
             }
         }
-        media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null }) }
+        media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null && !recalled(photo) && ChatTimelineRow.Photo(photo).stableKey !in hidden }) }
         // ---------- 輸入列 ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
@@ -414,7 +519,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             Spacer(Modifier.width(6.dp))
             Text("送出".tr, color = if (text.isNotBlank()) Brand.Cyan else Brand.TextFaint, style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = text.isNotBlank()) {
-                    val t = text.trim(); text = ""; send(JSONObject().put("kind", "text").put("text", t))
+                    val t = text.trim(); text = ""; send("text", t)
                 }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
     }
@@ -524,7 +629,23 @@ private fun DayDivider(at: Long) {
  * 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
  */
 @Composable
-private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, first: Boolean = true) {
+private fun MessageActions(delete: () -> Unit, recall: (() -> Unit)?) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.IconButton({ open = true }, modifier = Modifier.size(44.dp)) {
+            Icon(Icons.Filled.MoreVert, "訊息操作".tr, tint = Brand.TextMuted, modifier = Modifier.size(16.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Text("刪除".tr) }, onClick = { open = false; delete() })
+            recall?.let { action ->
+                DropdownMenuItem(text = { Text("收回".tr) }, onClick = { open = false; action() })
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, first: Boolean = true, actions: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
     val who = chatFormat.sender(g, m, me)
@@ -566,14 +687,14 @@ private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, fi
             }
             else -> Column(Modifier.widthIn(max = 260.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.22f) else Brand.SurfaceHigh)
                 .padding(horizontal = 12.dp, vertical = 9.dp)) {
-                Text(m.translated ?: m.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Brand.Text)
+                Text(if (m.kind == "recalled") "已收回".tr else m.translated ?: m.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Brand.Text)
                 if (m.translated != null) Text(m.text.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
         }
     }
     if (mine) {
         Row(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 2.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
-            timeText(); body()
+            timeText(); actions(); body()
         }
     } else {
         Row(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 2.dp), verticalAlignment = Alignment.Top) {
@@ -581,7 +702,7 @@ private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, fi
             Spacer(Modifier.width(8.dp))
             Column {
                 if (first && !g.dm) Text(who, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp))
-                Row(verticalAlignment = Alignment.Bottom) { body(); timeText() }
+                Row(verticalAlignment = Alignment.Bottom) { body(); actions(); timeText() }
             }
         }
     }

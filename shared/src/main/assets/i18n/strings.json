@@ -9067,6 +9067,46 @@
   "en": "Could not cancel sending",
   "ko": "전송을 취소할 수 없음"
  },
+ "已送出": {
+  "en": "Sent",
+  "ko": "전송됨"
+ },
+ "傳送中": {
+  "en": "Sending",
+  "ko": "전송 중"
+ },
+ "已收回": {
+  "en": "Message unsent",
+  "ko": "메시지 전송 취소됨"
+ },
+ "收回": {
+  "en": "Unsend",
+  "ko": "보내기 취소"
+ },
+ "收回訊息": {
+  "en": "Unsend message",
+  "ko": "메시지 보내기 취소"
+ },
+ "刪除訊息": {
+  "en": "Delete message",
+  "ko": "메시지 삭제"
+ },
+ "訊息操作": {
+  "en": "Message options",
+  "ko": "메시지 옵션"
+ },
+ "無法收回訊息": {
+  "en": "Could not unsend message",
+  "ko": "메시지 보내기를 취소할 수 없음"
+ },
+ "這則訊息會從雙方的聊天室收回。": {
+  "en": "This message will be unsent for everyone.",
+  "ko": "이 메시지를 모든 대화 참여자의 채팅에서 회수합니다."
+ },
+ "只從這台裝置的聊天室刪除。": {
+  "en": "Delete from the chat on this device only.",
+  "ko": "이 기기의 채팅에서만 삭제합니다."
+ },
  "重傳": {
   "en": "Resend",
   "ko": "다시 보내기"
