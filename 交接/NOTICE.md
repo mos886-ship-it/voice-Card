@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 21:46｜Codex（Windows）｜codex/ios-photo-link@6764c07｜iPad 照片 ICE 對齊 Android｜Mac 重建 XCFramework 並驗 iOS，兩端同功能版驗過才上內測。
+
 Codex（Mac）｜codex/ios-owner-round408@96d2a7c｜iPad 已更新 iOS 1.1.408（408）並核對版本｜待驗跨平台推播與照片。
 
 2026-12-05｜Codex（Mac）｜codex/android-owner-round1@457db40｜Play 內測 1.1.408（409）已發布並編入 FCM 設定｜待實機驗證鎖屏來電和背景訊息。
