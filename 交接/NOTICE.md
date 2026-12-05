@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 10:03｜Codex（Windows）｜codex/android-owner-round1@75400e0｜1.1.408 三點按鈕觸控區與照片版面｜Mac 可依 HANDOFF 對齊 iOS；本次無主機變更。
+
 2026-12-05 09:41｜Codex（Windows）｜codex/android-owner-round1@4b90d90｜Android 1.1.407 聊天取消、刪除與收回｜Mac 更新隔離測試主機、重建 TalkCore 並依 HANDOFF 接入 iOS。
 
 2026-12-05 09:31｜Codex（Windows）｜codex/android-owner-round1@87a7791｜Android 照片與當下位置可取消傳送｜Mac 依 HANDOFF 接續；照片已驗，當下位置與 Fold5 待實機驗收。
