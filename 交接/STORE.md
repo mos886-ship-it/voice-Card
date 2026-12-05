@@ -35,7 +35,7 @@
 
 使用者指定將 Android 1.1.408 上傳至現有 Internal testing。Windows UI 來源為 `457db40`；Mac 以隔離 worktree 建置，沿用套件 `tw.dylan.wristai` 與原 Play upload key。Android 146 項、talkcore 22 項測試通過，AAB 驗簽和相同 DEX 的 API 36 模擬器冷啟動通過，核對 build 408。聊天照片排版、長按及選單觸控區使用 Windows 已驗證的來源。
 
-沒有找到可核對的新套件 Firebase 設定，Firebase 專案查詢回 HTTP 403；AAB 沿用不載入 Play Firebase 設定的建置，背景 FCM 尚未驗證。Google Play 後台目前最新為 1.1.407。已開啟 408 的內測草稿，Mac 鎖定且 Chrome 擴充套件無本機檔案存取權，待解鎖後用原生檔案選擇器上傳及推出。
+沒有找到可核對的新套件 Firebase 設定，Firebase 專案查詢回 HTTP 403；AAB 沿用不載入 Play Firebase 設定的建置，背景 FCM 尚未驗證。已在 Google Play Console 驗證 1.1.408 為內測軌最新版本，顯示「提供給內部測試人員」，發布時間為 2026-12-05 14:35（台灣時間）。
 
 ## 第一輪內測驗收
 
