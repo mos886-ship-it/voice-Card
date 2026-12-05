@@ -9055,6 +9055,18 @@
   "en": "View map",
   "ko": "지도 보기"
  },
+ "取消傳送": {
+  "en": "Cancel sending",
+  "ko": "전송 취소"
+ },
+ "已取消傳送": {
+  "en": "Sending cancelled",
+  "ko": "전송이 취소됨"
+ },
+ "無法取消傳送": {
+  "en": "Could not cancel sending",
+  "ko": "전송을 취소할 수 없음"
+ },
  "重傳": {
   "en": "Resend",
   "ko": "다시 보내기"

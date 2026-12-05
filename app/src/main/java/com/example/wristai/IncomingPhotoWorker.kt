@@ -69,13 +69,19 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
             WorkManager.getInstance(context).enqueueUniqueWork("direct-photo:$key:$photo", ExistingWorkPolicy.KEEP, request.build())
         }
 
+        internal fun cancelSend(context: Context, key: String, photo: String) {
+            WorkManager.getInstance(context).cancelUniqueWork(sendWorkName(key, photo))
+        }
+
+        private fun sendWorkName(key: String, photo: String) = "send-photo:$key:$photo"
+
         internal fun enqueueSend(context: Context, key: String, photo: String, expires: Long) {
             val identity = TalkStore.identity(context, key.substringBeforeLast('|'))?.id ?: return
             val request = OneTimeWorkRequestBuilder<IncomingPhotoWorker>().setInputData(workDataOf(
                 "chat" to key, "recipient" to identity, "photo" to photo, "sendUntil" to expires,
             ))
             if (Build.VERSION.SDK_INT >= 31) request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-            WorkManager.getInstance(context).enqueueUniqueWork("send-photo:$key:$photo", ExistingWorkPolicy.REPLACE, request.build())
+            WorkManager.getInstance(context).enqueueUniqueWork(sendWorkName(key, photo), ExistingWorkPolicy.REPLACE, request.build())
         }
     }
 }

@@ -386,11 +386,12 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                         val first = ChatFormat.firstInRun((prev as? ChatTimelineRow.Message)?.message, m)
                         GroupMsgRow(g, m, mine = m.from == me, me = me, first = first)
                     }
-                    is ChatTimelineRow.Photo -> ChatPhotoMessage(row.photo, names, row.photo.id in sendingPhotos) {
-                        media?.retryPhoto(row.photo.id)
-                    }
+                    is ChatTimelineRow.Photo -> ChatPhotoMessage(row.photo, names, row.photo.id in sendingPhotos,
+                        retry = { media?.retryPhoto(row.photo.id) },
+                        cancel = { if (media?.cancelPhoto(row.photo.id) != true) toast("無法取消傳送".tr) })
                     is ChatTimelineRow.Location -> ChatLocationMessage(row.location, names, row.location.id in sendingSpots,
-                        retry = { media?.retrySpot(row.location.id) }, stop = { media?.stopLocation() })
+                        retry = { media?.retrySpot(row.location.id) },
+                        cancel = { if (media?.cancelSpot(row.location.id) != true) toast("無法取消傳送".tr) }, stop = { media?.stopLocation() })
                 }
             }
             item { Spacer(Modifier.height(6.dp)) }

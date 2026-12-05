@@ -112,7 +112,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
 }
 
 @Composable
-internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit) {
+internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit, cancel: () -> Unit) {
     var preview by remember { mutableStateOf(false) }
     var thumbnail by remember(photo.file) { mutableStateOf<ImageBitmap?>(null) }
     val savePhotos = rememberSaveChatPhotos()
@@ -125,10 +125,15 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
         thumbnail?.let { Image(it, "照片".tr, Modifier.widthIn(max = 220.dp).heightIn(max = 190.dp).clickable { preview = true }) }
         if (thumbnail == null) Text("照片".tr)
         if (photo.sender == null) {
-            if (photo.pending.isNotEmpty()) {
+            if (photo.cancelled && photo.pending.isNotEmpty()) {
+                Text("已取消傳送".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
+            } else if (photo.pending.isNotEmpty()) {
                 Text((if (sending) "傳送中：{0}" else "無法送出：{0}").trf(photo.pending.joinToString { names[it] ?: it }),
                     style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
-                if (!sending) TextButton(retry) { Text("重傳".tr) }
+                Row {
+                    if (!sending) TextButton(retry) { Text("重傳".tr) }
+                    TextButton(cancel) { Text("取消傳送".tr) }
+                }
             }
             if (photo.delivered.isNotEmpty()) Text("已送出：{0}".trf(photo.delivered.joinToString { names[it] ?: it }),
                 style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
@@ -139,7 +144,7 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
 }
 
 @Composable
-internal fun ChatLocationMessage(location: ChatDirectMedia.LocationMessage, names: Map<String, String>, sending: Boolean, retry: () -> Unit, stop: () -> Unit) {
+internal fun ChatLocationMessage(location: ChatDirectMedia.LocationMessage, names: Map<String, String>, sending: Boolean, retry: () -> Unit, cancel: () -> Unit, stop: () -> Unit) {
     val context = LocalContext.current
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(location.activeUntil) {
@@ -165,10 +170,19 @@ internal fun ChatLocationMessage(location: ChatDirectMedia.LocationMessage, name
         if (location.live) {
             Text((if (active) "分享位置中" else "已停止分享").tr, style = MaterialTheme.typography.labelSmall)
             if (active && location.sender == null) TextButton(stop) { Text("停止分享".tr) }
+        } else if (location.sender == null && location.cancelled && location.pending.isNotEmpty()) {
+            Text("已取消傳送".tr, style = MaterialTheme.typography.labelSmall)
         } else if (location.sender == null && location.pending.isNotEmpty()) {
             Text((if (sending) "傳送中：{0}" else "無法送出：{0}").trf(location.pending.joinToString { names[it] ?: it }),
                 style = MaterialTheme.typography.labelSmall)
-            if (!sending) TextButton(retry) { Text("重傳".tr) }
+            Row {
+                if (!sending) TextButton(retry) { Text("重傳".tr) }
+                TextButton(cancel) { Text("取消傳送".tr) }
+            }
+        }
+        if (location.sender == null && location.delivered.isNotEmpty()) {
+            Text("已送出：{0}".trf(location.delivered.joinToString { names[it] ?: it }),
+                style = MaterialTheme.typography.labelSmall)
         }
     }
 }
