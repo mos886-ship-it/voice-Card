@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 iPhone 13 Pro Max 與 iPad 已原地更新大D 1.1.403（403，a07d4b4），裝置回讀通過。Angelina 鎖定，CoreDevice 無法掛載開發磁碟映像，安裝待解鎖。
+
 - 2026-12-05 Mac 在 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 1.1.403（77b6e87）更新同版 iOS 候選。TalkCore 重建與測試、38 項主機測試、iPhone 18 Pro 模擬器建置與啟動通過。正式主機仍為上一版；驗收前需在測試主機套用照片喚醒路由。真機照片背景接收／APNs／折返跨平台待驗，未裝機、未上傳商店。
 
 - 2026-12-05 iPhone 13 Pro Max 已原地更新至大D 1.1.401（建置 401，2e24049），從裝置讀回核對通過。新功能實機互通待驗。

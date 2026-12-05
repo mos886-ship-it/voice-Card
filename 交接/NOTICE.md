@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@a07d4b4｜iPhone 13 Pro Max、iPad 已裝 1.1.403｜Angelina 待解鎖，跨平台及背景接照待實機驗。
+
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@f019495（基線）｜iOS 1.1.403 候選補照片與 GPS 訊息列、背景照片接線｜請用 Fold5 1.1.403 和新版測試主機驗證跨平台，正式主機未動。
 
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@2e24049｜iPhone 13 Pro Max 已更新至 1.1.401 並回讀版號｜可對照 Fold5 1.1.401 進行實機驗證。
