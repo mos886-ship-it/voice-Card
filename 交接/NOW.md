@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 iPad 已原地安裝並啟動大D 1.1.409（409），包含 Windows 交接的照片 ICE 修正 6764c07。TalkCore JVM 測試、XCFramework 重建、模擬器與裝置建置及版本回讀通過。Fold5 跨裝置照片與 iOS 通知待驗。
+
 - Windows 隔離準備 iOS 照片 ICE 修正，與 Android c7c5052 共用 TalkCore 連線政策，保留有效協商、ICE 明確失敗才提前重試。背景喚醒仍受 iOS 系統時間預算。Mac 待重建 XCFramework、建置與簽核 iOS 1.1.409 候選，與 Fold5 同 Wi‑Fi 再跨網測。兩端實機尚未裝此版。
 
 - iPad 已原地更新大D iOS 1.1.408（408，96d2a7c），開發簽章、裝置版本回讀通過。Fold5 到 iPad 的聊天推播與照片實測待驗。
