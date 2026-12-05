@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-06 07:11｜Codex（Windows）｜codex/ios-photo-link@c020e25｜照片預設自動接收維持，手動可選擇下載或拒絕，新增分段回覆｜Mac 驗證候選和兩端同版功能。
+
 2026-12-06 06:50｜Codex（Windows）｜codex/ios-photo-link@0cef547｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
 
 2026-12-06 06:44｜Codex（Windows）｜codex/ios-photo-link@b75d536｜iOS 縮圖通知與點擊接收候選｜Mac 重建 TalkCore、建置並簽名新增通知擴充、驗 APNs 與實機互傳。
