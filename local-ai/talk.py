@@ -1222,12 +1222,22 @@ class Rooms:
             mailbox.append({"from": cid, "sid": sid, "signal": signal, "expires": self.clock() + 30})
             return {"ok": True}
 
-    def group_direct_poll(self, contact_token, gid):
+    def group_direct_poll(self, contact_token, gid, relay_url=None, relay_secret=None):
         with self.cond:
             cid = self._me(contact_token)
             self._group(gid, cid)
             self._prune_direct_signals()
-            return {"signals": self.direct_signals.pop((gid, cid), [])}
+            result = {"signals": self.direct_signals.pop((gid, cid), [])}
+            if relay_url and relay_secret and re.fullmatch(
+                    r"turns:[a-zA-Z0-9.-]+:[0-9]{1,5}(?:\?transport=tcp)?", relay_url):
+                import base64
+                import hashlib
+                import hmac
+                expires = (int(self.clock()) // 600 + 2) * 600
+                username = f"{expires}:{cid}"
+                password = base64.b64encode(hmac.new(relay_secret.encode(), username.encode(), hashlib.sha1).digest())
+                result["relay"] = {"url": relay_url, "username": username, "password": password.decode("ascii")}
+            return result
 
     def group_location_slot(self, contact_token, gid, active):
         with self.cond:

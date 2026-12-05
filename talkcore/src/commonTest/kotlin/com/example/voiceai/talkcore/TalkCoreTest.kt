@@ -11,6 +11,14 @@ import kotlin.test.assertTrue
 class TalkEchoTest {
     @AfterTest fun reset() = TalkEcho.clear()
 
+    @Test fun relayPollRequiresSecureUrlAndCredentials() {
+        val response = """{"relay":{"url":"turns:relay.example.com:443?transport=tcp","username":"1500:fixture","password":"fixture"}}"""
+        assertEquals("turns:relay.example.com:443?transport=tcp", DirectChatConnection.relayFromPoll(response)?.url)
+        assertEquals(null, DirectChatConnection.relayFromPoll(response.replace("turns:", "turn:")))
+        assertEquals(null, DirectChatConnection.relayFromPoll(response.replace("\"fixture\"", "\"\"")))
+        assertEquals(null, DirectChatConnection.relayFromPoll("""{"signals":[]}"""))
+    }
+
     @Test fun photoKeepsNegotiatingAndResolvesSimultaneousOffers() {
         val link = DirectChatConnection
         assertEquals(false, link.canReplace(false, false, 15_000))

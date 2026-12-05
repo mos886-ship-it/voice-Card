@@ -1192,12 +1192,12 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.split("?")[0].strip("/").split("/")   # v1 talk <room> [msg]
         return parts[2] if len(parts) >= 3 else ""
 
-    def _talk(self, fn):
+    def _talk(self, fn, *, no_store=False):
         try:
             res = fn()
             if isinstance(res, dict) and "room" in res and STUN_OK:
                 res["stun_port"] = STUN_PORT   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
-            return self._json(200, res)
+            return self._json(200, res, no_store=no_store)
         except talk.TalkError as e:
             return self._json(e.code, {"error": str(e)})
         except (ValueError, TypeError):
@@ -1218,7 +1218,13 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
         if len(parts) == 5 and parts[4] == "direct":
-            return self._talk(lambda: {**TALK.group_direct_poll(ct, parts[3]), "stun_port": STUN_PORT if STUN_OK else 0})
+            wants_relay = urllib.parse.parse_qs(u.query).get("relay") == ["1"]
+            return self._talk(lambda: {
+                **TALK.group_direct_poll(ct, parts[3],
+                    os.environ.get("DYLAN_CHAT_TURN_URL") if wants_relay else None,
+                    os.environ.get("DYLAN_CHAT_TURN_SECRET") if wants_relay else None),
+                "stun_port": STUN_PORT if STUN_OK else 0,
+            }, no_store=wants_relay)
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
 

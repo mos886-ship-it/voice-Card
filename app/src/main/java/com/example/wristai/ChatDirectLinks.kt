@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.SystemClock
 import com.example.voiceai.talkcore.TalkGroup
 import com.example.voiceai.talkcore.DirectChatConnection
+import com.example.voiceai.talkcore.DirectChatRelay
 import com.example.voiceai.talkcore.DirectChatPacket
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +34,8 @@ internal class ChatDirectLinks(
     private val links = mutableMapOf<String, Link>()
     private val beforeOffer = mutableMapOf<String, MutableList<JSONObject>>()
     private var stunPort = 0
+    private var relay: DirectChatRelay? = null
+    private val relayAllowed = group.base.startsWith("https://", ignoreCase = true)
     private var polling: Job? = null
     private var enabled = false
     private var negotiatedHost = false
@@ -42,10 +45,11 @@ internal class ChatDirectLinks(
         enabled = true
         polling = scope.launch {
             while (isActive) {
-                val data = request("GET")
+                val data = request("GET", url = if (relayAllowed) "$endpoint?relay=1" else endpoint)
                 if (data?.has("signals") == true) {
                     negotiatedHost = true
                     stunPort = data.optInt("stun_port")
+                    relay = if (relayAllowed) DirectChatConnection.relayFromPoll(data.toString()) else null
                     val signals = data.optJSONArray("signals")
                     if (signals != null) for (i in 0 until signals.length()) {
                         signals.optJSONObject(i)?.let(::receiveSignal)
@@ -136,6 +140,7 @@ internal class ChatDirectLinks(
                     scope.launch { if (links[peer]?.sid == sid && enabled && decoded != null) onPacket(peer, decoded) }
                 },
                 videoChat = peers.size in 1..2,
+                relay = relay,
                 onVideo = { track -> scope.launch { if (links[peer]?.sid == sid && enabled) onVideo(peer, track) } },
             )
         }.getOrNull() ?: return null

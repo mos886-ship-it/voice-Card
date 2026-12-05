@@ -44,6 +44,7 @@ class TalkP2P(
     private val onState: (Boolean) -> Unit,
     private val onPacket: (JSONObject) -> Unit = {},
     private val videoChat: Boolean = false,
+    private val relay: com.example.voiceai.talkcore.DirectChatRelay? = null,
     private val onVideo: (org.webrtc.VideoTrack) -> Unit = {},
 ) {
     companion object {
@@ -91,7 +92,12 @@ class TalkP2P(
     @Volatile private var videoAuthorized = false
 
     init {
-        val servers = listOfNotNull(stun).map { PeerConnection.IceServer.builder(it).createIceServer() }
+        val servers = buildList {
+            stun?.let { add(PeerConnection.IceServer.builder(it).createIceServer()) }
+            relay?.let {
+                add(PeerConnection.IceServer.builder(it.url).setUsername(it.username).setPassword(it.password).createIceServer())
+            }
+        }
         val config = PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY

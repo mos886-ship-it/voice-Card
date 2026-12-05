@@ -13,6 +13,9 @@
 - Fold5 側載 1.1.408 已收到 iPad 文字，實機照片雙向未見送達，Fold5 原列多次失敗。Fold5 WebRTC 日誌出現 ICE CHECKING、FAILED、CLOSED，沒有觀察到 CONNECTED。遇到這種狀態先驗兩端在同一個 Wi‑Fi 且都開啟同個聊天室，再測不同網路，區分協商與 STUN／NAT 可達性問題。既有主機只提供信令及 STUN。
 - Android 將 ICE 等待與失敗重試分開。ICE 未完成會保留最多 32 秒，確認失敗可提前重試（至少 3 秒間隔），同時發 offer 使用現有身分順序解衝突。照片發送 45 秒、背景收件 55 秒。移除 15 秒固定重開。Mac 需將 iOS `ChatDirect.swift`／`TalkP2P.swift` 接到 talkcore `DirectChatConnection` 的相同規則，管理 ICE failed 與 disconnected 狀態，再用同版互測。此修正保留端到端直連，網路間無可用路徑時仍可能無法傳送。
 
+- 1.1.409 雙實機重測仍失敗。iPad 與 Fold5 的 ICE 都停在 CHECKING／FAILED，主機照片喚醒和信令 API 回 200，Windows 可收到同一主機的 STUN binding reply。故障位於兩端資料路徑，尚無證據可區分 NAT、Wi‑Fi 隔離、或候選路徑過濾。
+- 隔離內測加入可選 TURN/TLS 路徑。用支援 TURN REST auth 的獨立 coturn（建議可達的 TCP 443）配置 relay quota 與使用範圍。大D測試主機以私有程序環境設定 `DYLAN_CHAT_TURN_URL`（`turns:<DNS>:<port>?transport=tcp`）和 `DYLAN_CHAT_TURN_SECRET`。僅對既有聊天室成員及指定查詢回暫時憑證；客戶端只用 HTTPS 對話來源索取，保留既有 STUN。候選由 WebRTC 選擇，照片仍用原本的加密資料通道和 ACK，大D的主機只提供信令和暫時憑證。需由 Mac 配置隔離 HTTPS 入口與獨立中繼，重建 iOS framework，驗收時分別檢查同 Wi‑Fi 直連及阻斷直連的 TURN/TLS 傳送。現場 HTTP 來源與未配置環境不會啟用。
+
 ## 個人裝置更版第二輪
 
 - 使用者已確認照片照常背景接收並發未讀通知，下載是把已收到的單張或多張照片匯出到手機相簿。Android 1.1.404 支援這兩個入口。
