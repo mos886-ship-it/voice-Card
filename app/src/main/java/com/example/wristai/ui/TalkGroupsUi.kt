@@ -39,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -424,9 +423,9 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Success).clickable {
                 if (g.dm) peer?.let { RemoteTalk.call(context, it) } else RemoteTalk.callGroup(context, g)
             }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, if (g.dm) "撥打".tr else "群組通話".tr, tint = Brand.Bg, modifier = Modifier.size(20.dp)) }
-            if (!g.dm) Spacer(Modifier.width(6.dp))
+            if (!g.dm) Spacer(Modifier.width(10.dp))
             if (!g.dm) Box {
-                IconCircle(Icons.Filled.MoreVert, "更多".tr, { menu = true })
+                MoreActionsButton("更多".tr) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem({ Text("成員".tr) }, { menu = false; showMembers = true })
                     DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
@@ -481,18 +480,20 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     is ChatTimelineRow.Photo -> {
                         val photo = row.photo
                         val wasRecalled = recalled(photo)
+                        val menuOpen = remember { mutableStateOf(false) }
                         val actions: @Composable () -> Unit = {
                             MessageActions(
                                 delete = { confirmation = row to false },
                                 recall = if (photo.sender == null && photo.delivered.isNotEmpty() && !wasRecalled)
                                     ({ confirmation = row to true }) else null,
+                                openState = menuOpen,
                             )
                         }
                         if (wasRecalled) RecalledChatPhoto(photo, names, actions)
                         else ChatPhotoMessage(photo, names, photo.id in sendingPhotos,
                             retry = { media?.retryPhoto(photo.id) },
                             cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
-                            actions = actions)
+                            openActions = { menuOpen.value = true }, actions = actions)
                     }
                     is ChatTimelineRow.Location -> ChatLocationMessage(row.location, names, row.location.id in sendingSpots,
                         retry = { media?.retrySpot(row.location.id) },
@@ -629,14 +630,16 @@ private fun DayDivider(at: Long) {
  * 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
  */
 @Composable
-private fun MessageActions(delete: () -> Unit, recall: (() -> Unit)?) {
-    var open by remember { mutableStateOf(false) }
+private fun MessageActions(
+    delete: () -> Unit,
+    recall: (() -> Unit)?,
+    openState: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
+) {
+    var open by openState
     Box {
-        androidx.compose.material3.IconButton({ open = true }, modifier = Modifier.size(44.dp)) {
-            Icon(Icons.Filled.MoreVert, "訊息操作".tr, tint = Brand.TextMuted, modifier = Modifier.size(16.dp))
-        }
+        MoreActionsButton("訊息操作".tr) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("刪除".tr) }, onClick = { open = false; delete() })
+            DropdownMenuItem(text = { Text("刪除".tr, color = Brand.Error) }, onClick = { open = false; delete() })
             recall?.let { action ->
                 DropdownMenuItem(text = { Text("收回".tr) }, onClick = { open = false; action() })
             }

@@ -11,9 +11,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -114,7 +113,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
 
 @Composable
 internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit, cancel: () -> Unit,
-    actions: @Composable () -> Unit) {
+    openActions: () -> Unit, actions: @Composable () -> Unit) {
     var preview by remember { mutableStateOf(false) }
     var thumbnail by remember(photo.file) { mutableStateOf<ImageBitmap?>(null) }
     val savePhotos = rememberSaveChatPhotos()
@@ -124,26 +123,39 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
         }
     }
     DirectMediaBubble(photo.sender?.let { names[it].orEmpty() }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f, fill = false)) {
-                thumbnail?.let { Image(it, "照片".tr, Modifier.heightIn(max = 190.dp).clickable { preview = true }) }
-                if (thumbnail == null) Text("照片".tr)
+        val photoActions = Modifier.combinedClickable(
+            onClick = { preview = true },
+            onLongClickLabel = "訊息操作".tr,
+            onLongClick = openActions,
+        )
+        val image = thumbnail
+        if (image != null) {
+            Image(
+                image, "照片".tr,
+                Modifier.fillMaxWidth().heightIn(min = 72.dp, max = 190.dp).then(photoActions),
+            )
+        } else {
+            Text("照片".tr, Modifier.heightIn(min = 48.dp).then(photoActions).padding(vertical = 12.dp))
+        }
+        val pendingStatus = when {
+            photo.sender != null || photo.pending.isEmpty() -> null
+            photo.cancelled -> "已取消傳送".tr
+            else -> (if (sending) "傳送中：{0}" else "無法送出：{0}").trf(photo.pending.joinToString { names[it] ?: it })
+        }
+        val deliveredStatus = photo.delivered.takeIf { photo.sender == null && it.isNotEmpty() }
+            ?.let { "已送出：{0}".trf(it.joinToString { id -> names[id] ?: id }) }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                pendingStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
+                deliveredStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
             }
             actions()
         }
-        if (photo.sender == null) {
-            if (photo.cancelled && photo.pending.isNotEmpty()) {
-                Text("已取消傳送".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
-            } else if (photo.pending.isNotEmpty()) {
-                Text((if (sending) "傳送中：{0}" else "無法送出：{0}").trf(photo.pending.joinToString { names[it] ?: it }),
-                    style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
-                Row {
-                    if (!sending) TextButton(retry) { Text("重傳".tr) }
-                    TextButton(cancel) { Text("取消傳送".tr) }
-                }
+        if (photo.sender == null && photo.pending.isNotEmpty() && !photo.cancelled) {
+            Row {
+                if (!sending) TextButton(retry) { Text("重傳".tr) }
+                TextButton(cancel) { Text("取消傳送".tr) }
             }
-            if (photo.delivered.isNotEmpty()) Text("已送出：{0}".trf(photo.delivered.joinToString { names[it] ?: it }),
-                style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
         }
         if (preview) ChatPhotoDialog(Uri.fromFile(photo.file), onDismiss = { preview = false },
             onDownload = if (photo.sender == null) null else ({ savePhotos(listOf(photo.file)) }))
