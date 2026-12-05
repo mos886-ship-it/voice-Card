@@ -401,6 +401,33 @@ class ContactsTest(unittest.TestCase):
                 self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
             deliveries.clear()
 
+    def test_outbox_retry_and_recall_sync_without_content(self):
+        (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        message = {"text": "fixture original", "client": "a" * 32}
+        sent = self.r.group_post(at, gid, message)
+        seq = sent["seq"]
+        self.assertEqual(self.r.group_post(at, gid, message), sent)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_recall(bt, gid, {"seq": seq})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_recall(ct, gid, {"photo": "b" * 32})
+        self.r.group_recall(at, gid, {"seq": seq})
+        self.r.group_recall(at, gid, {"seq": seq})
+        self.assertEqual(self.r.group_post(at, gid, message), sent)
+        unseen = self.r.group_poll(bt, gid, seq, 0)["msgs"]
+        self.assertEqual([(m["kind"], m["who"], m["from"]) for m in unseen], [("recall", f"msg:{seq}", a)])
+        history = self.r.group_poll(bt, gid, 0, 0)["msgs"]
+        recalled = next(m for m in history if m["seq"] == seq)
+        self.assertEqual(recalled["kind"], "recalled")
+        self.assertNotIn("text", recalled)
+        photo = "b" * 32
+        self.r.group_recall(at, gid, {"photo": photo})
+        self.r.group_recall(at, gid, {"photo": photo})
+        events = self.r.group_poll(bt, gid, unseen[-1]["seq"], 0)["msgs"]
+        self.assertEqual([(m["who"], m["from"]) for m in events], [(f"photo:{photo}", a)])
+        self.assertNotIn("text", events[0])
+
     def test_photo_wake_is_member_scoped_and_deduplicated(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         self.r.set_push(bt, "apns-chat", "ios-chat", chat=True, photo=True)

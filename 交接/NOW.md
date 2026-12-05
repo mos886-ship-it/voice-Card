@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 Mac `codex/mac-test-host-407` 將 Windows 4b90d90 主機變更整合到 iOS 1.1.403 主機候選，保留 Android／iOS 背景照通知與音效。備份原 server.py／talk.py 後，在獨立測試資料目錄啟動本機隔離 HTTP 48768、STUN 48769；模型以假資料替代。39 項主機測試及雙身份 HTTP 驗證通過，含文字／貼圖重傳、收回長輪詢、照片收回標記及授權。實體 Fold5 與跨平台畫面待驗；正式主機未部署。
+
 - 2026-12-05 iPhone 13 Pro Max 與 iPad 已原地更新大D 1.1.403（403，a07d4b4），裝置回讀通過。Angelina 鎖定，CoreDevice 無法掛載開發磁碟映像，安裝待解鎖。
 
 - 2026-12-05 Mac 在 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 1.1.403（77b6e87）更新同版 iOS 候選。TalkCore 重建與測試、38 項主機測試、iPhone 18 Pro 模擬器建置與啟動通過。正式主機仍為上一版；驗收前需在測試主機套用照片喚醒路由。真機照片背景接收／APNs／折返跨平台待驗，未裝機、未上傳商店。
