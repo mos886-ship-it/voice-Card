@@ -1246,6 +1246,7 @@ class Handler(BaseHTTPRequestHandler):
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "recall": lambda: TALK.group_recall(ct, gid, b),
               "direct": lambda: TALK.group_direct_signal(ct, gid, b),
+              "photo-request": lambda: TALK.group_photo_request(ct, gid, b),
               "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),

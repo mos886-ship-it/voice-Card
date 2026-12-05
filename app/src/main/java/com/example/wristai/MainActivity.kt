@@ -123,6 +123,15 @@ class MainActivity : ComponentActivity() {
             val route = intent.data?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
             val key = route?.getQueryParameter("key")
             TalkMessageNotice.pendingPhotos.value = key?.takeIf { route.getQueryParameter("open") == "photos" }
+            val sender = route?.getQueryParameter("sender")
+            val photo = route?.getQueryParameter("photo")
+            if (key != null && !sender.isNullOrBlank() && photo != null &&
+                com.example.voiceai.talkcore.DirectChatPacket.validPhotoId(photo)
+            ) {
+                if (TalkMessageNotice.approvePhoto(this, key, sender, photo, route?.getQueryParameter("approval"))) {
+                    IncomingPhotoWorker.requestPhoto(this, key, sender, photo)
+                }
+            }
             TalkMessageNotice.pendingChat.value = key
             setIntent(Intent(this, MainActivity::class.java))
             return

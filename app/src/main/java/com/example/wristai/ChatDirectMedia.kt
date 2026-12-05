@@ -58,6 +58,9 @@ internal class ChatDirectMedia(
     val sharing: StateFlow<Boolean> = mutableSharing
     private val incoming = mutableMapOf<String, Incoming>()
     private val attempted = mutableMapOf<Pair<String, String>, Long>()
+    private val previews = mutableMapOf<String, String?>()
+    private val ready = mutableSetOf<Pair<String, String>>()
+    private val nextOffer = mutableMapOf<Pair<String, String>, Long>()
     private val woke = mutableSetOf<Pair<String, String>>()
     private val deadlines = mutableMapOf<String, Long>()
     private val receipts = mutableMapOf<String, Long>()
@@ -83,12 +86,21 @@ internal class ChatDirectMedia(
                 for (photo in photos.value.filter { it.id in deadlines && it.pending.isNotEmpty() }) {
                     for (peer in photo.pending.intersect(links.peers)) {
                         if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L)) break
+                        val key = photo.id to peer
+                        if (photo.id !in previews) previews[photo.id] = preview(photo.file)
+                        if (woke.add(key)) links.wakeForPhoto(peer, photo.id, previews[photo.id])
                         if (!links.connected(peer)) {
+                            ready.remove(key)
                             links.connect(peer)
-                            if (woke.add(photo.id to peer)) links.wakeForPhoto(peer, photo.id)
                             continue
                         }
-                        val key = photo.id to peer
+                        if (key !in ready) {
+                            if (now >= nextOffer.getOrDefault(key, 0L)) {
+                                nextOffer[key] = now + 2_000L
+                                links.send(peer, DirectChatPacket.PhotoOffer(photo.id, previews[photo.id]))
+                            }
+                            continue
+                        }
                         if (now - (attempted[key] ?: -RETRY_MS) < RETRY_MS) continue
                         attempted[key] = now
                         sendPhoto(peer, photo)
@@ -109,6 +121,9 @@ internal class ChatDirectMedia(
         attempted.clear()
         deadlines.clear()
         woke.clear()
+        ready.clear()
+        previews.clear()
+        nextOffer.clear()
         mutableSending.value = emptySet()
     }
 
@@ -126,6 +141,8 @@ internal class ChatDirectMedia(
         if (!hasPending(id)) return
         attempted.keys.removeAll { it.first == id }
         woke.removeAll { it.first == id }
+        ready.removeAll { it.first == id }
+        nextOffer.keys.removeAll { it.first == id }
         deadlines.remove(id)
         resumePhotoAttempt(id, PHOTO_SEND_MS)
         IncomingPhotoWorker.enqueueSend(context, chatKey, id, System.currentTimeMillis() + PHOTO_SEND_MS)
@@ -139,6 +156,8 @@ internal class ChatDirectMedia(
         deadlines.remove(id)
         attempted.keys.removeAll { it.first == id }
         woke.removeAll { it.first == id }
+        ready.removeAll { it.first == id }
+        nextOffer.keys.removeAll { it.first == id }
         mutableSending.value = deadlines.keys.toSet()
         IncomingPhotoWorker.cancelSend(context, chatKey, id)
         return true
@@ -172,6 +191,27 @@ internal class ChatDirectMedia(
     fun setViewingPhotos(value: Boolean) {
         viewingPhotos = value && foreground
         if (viewingPhotos) TalkMessageNotice.onPhotosRead(context, chatKey)
+    }
+
+    suspend fun requestPhoto(sender: String, photo: String) {
+        if (sender in links.peers) links.requestPhoto(sender, photo)
+    }
+
+    fun askForPhoto(sender: String, photo: String) {
+        if (sender !in links.peers) return
+        if (links.connected(sender)) links.send(sender, DirectChatPacket.PhotoFetch(photo))
+        else links.connect(sender)
+    }
+
+    private suspend fun preview(file: File): String? = withContext(Dispatchers.IO) {
+        val bitmap = android.graphics.BitmapFactory.decodeFile(file.path) ?: return@withContext null
+        val ratio = 64f / maxOf(bitmap.width, bitmap.height)
+        val thumb = android.graphics.Bitmap.createScaledBitmap(
+            bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true,
+        )
+        val bytes = java.io.ByteArrayOutputStream()
+        thumb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 45, bytes)
+        Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP).takeIf { it.length <= DirectChatPacket.PREVIEW_BASE64_LIMIT }
     }
 
     private suspend fun sendPhoto(peer: String, photo: Photo) {
@@ -309,7 +349,27 @@ internal class ChatDirectMedia(
 
     private fun receive(peer: String, packet: DirectChatPacket) {
         when (packet) {
-            is DirectChatPacket.Photo -> receivePhoto(peer, packet)
+            is DirectChatPacket.PhotoOffer -> {
+                if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) {
+                    links.send(peer, DirectChatPacket.PhotoReady(packet.id))
+                } else {
+                    TalkMessageNotice.onPhotoOffer(context, mapOf(
+                        "me" to links.self.orEmpty(), "gid" to chatKey.substringAfterLast('|'), "from" to peer, "photo" to packet.id,
+                        "preview" to packet.preview.orEmpty(),
+                    ))
+                }
+            }
+            is DirectChatPacket.PhotoFetch -> {
+                if (photos.value.any { it.id == packet.id && it.sender == null && !it.cancelled && peer in it.pending }) {
+                    resumePhotoAttempt(packet.id, PHOTO_SEND_MS)
+                }
+            }
+            is DirectChatPacket.PhotoReady -> {
+                if (photos.value.any { it.id == packet.id && it.sender == null && !it.cancelled && peer in it.pending }) {
+                    ready.add(packet.id to peer)
+                }
+            }
+            is DirectChatPacket.Photo -> if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) receivePhoto(peer, packet)
             is DirectChatPacket.Ack -> {
                 val id = packet.id
                 val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return

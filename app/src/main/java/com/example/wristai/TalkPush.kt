@@ -103,7 +103,11 @@ class TalkPushService : FirebaseMessagingService() {
         when (message.data["t"]) {
             "ring" -> TalkPush.onRing(applicationContext, message.data)
             "chat" -> TalkMessageNotice.onPush(applicationContext, message.data)
-            "photo_wake" -> IncomingPhotoWorker.enqueue(applicationContext, message.data)
+            "photo_wake" -> {
+                if (TalkMessageNotice.autoReceive(applicationContext)) IncomingPhotoWorker.enqueue(applicationContext, message.data)
+                else TalkMessageNotice.onPhotoOffer(applicationContext, message.data)
+            }
+            "photo_request" -> IncomingPhotoWorker.onPhotoRequest(applicationContext, message.data)
         }
     }
 }

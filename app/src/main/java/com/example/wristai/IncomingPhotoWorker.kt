@@ -39,8 +39,13 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
         val media = ChatMediaSessions.acquire(context, group)
         try {
             if (expires == 0L) {
+                val sender = inputData.getString("request")
                 withTimeoutOrNull(remaining) {
-                    while (!media.receiptSince(photo, started)) delay(300)
+                    sender?.let { media.requestPhoto(it, photo) }
+                    while (!media.receiptSince(photo, started)) {
+                        sender?.let { media.askForPhoto(it, photo) }
+                        delay(if (sender == null) 300 else 1_500)
+                    }
                     // Give the data channel time to flush the receipt.
                     delay(1_200)
                 }
@@ -57,6 +62,20 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
     }
 
     companion object {
+        internal fun requestPhoto(context: Context, key: String, sender: String, photo: String) {
+            val me = TalkStore.identity(context, key.substringBeforeLast('|'))?.id ?: return
+            enqueue(context, mapOf("me" to me, "gid" to key.substringAfterLast('|'), "photo" to photo, "request" to sender))
+        }
+
+        internal fun onPhotoRequest(context: Context, data: Map<String, String>) {
+            val me = data["me"] ?: return
+            val gid = data["gid"]?.takeIf { it.isNotBlank() && it.length <= 128 && '|' !in it } ?: return
+            val photo = data["photo"]?.takeIf(DirectChatPacket::validPhotoId) ?: return
+            val base = TalkStore.bases(context).firstOrNull { TalkStore.identity(context, it)?.id == me } ?: return
+            enqueueSend(context, TalkGroups.key(base, gid), photo, System.currentTimeMillis() +
+                com.example.voiceai.talkcore.DirectChatConnection.PHOTO_SEND_MS)
+        }
+
         internal fun enqueue(context: Context, data: Map<String, String>) {
             val me = data["me"]?.takeIf { it.isNotBlank() } ?: return
             val gid = data["gid"]?.takeIf { it.isNotBlank() && it.length <= 128 && '|' !in it } ?: return
@@ -64,7 +83,7 @@ class IncomingPhotoWorker(context: Context, params: WorkerParameters) : Coroutin
             val base = TalkStore.bases(context).firstOrNull { TalkStore.identity(context, it)?.id == me } ?: return
             val key = TalkGroups.key(base, gid)
             val request = OneTimeWorkRequestBuilder<IncomingPhotoWorker>().setInputData(workDataOf(
-                "chat" to key, "recipient" to me, "photo" to photo,
+                "chat" to key, "recipient" to me, "photo" to photo, "request" to data["request"],
             ))
             if (Build.VERSION.SDK_INT >= 31) request.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             WorkManager.getInstance(context).enqueueUniqueWork("direct-photo:$key:$photo", ExistingWorkPolicy.KEEP, request.build())

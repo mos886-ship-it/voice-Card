@@ -448,6 +448,27 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual([(m["who"], m["from"]) for m in events], [(f"photo:{photo}", a)])
         self.assertNotIn("text", events[0])
 
+    def test_photo_preview_and_manual_request_are_scoped(self):
+        import base64
+        (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
+        group = self.r.open_dm(at, b)["id"]
+        self.r.set_push(at, "fcm", "sender", photo=True)
+        self.r.set_push(bt, "fcm", "receiver", photo=True)
+        pushes = []
+        self.r.on_chat = pushes.extend
+        photo = "c" * 32
+        preview = base64.b64encode(b"\xff\xd8fixture\xff\xd9").decode()
+        self.r.group_photo_wake(at, group, {"to": b, "photo": photo, "preview": preview})
+        self.assertEqual(pushes[-1][1]["preview"], preview)
+        self.assertNotIn("preview", self.r.groups[group]["photo_offers"][-1])
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(ct, group, {"from": a, "photo": photo})
+        self.assertTrue(self.r.group_photo_request(bt, group, {"from": a, "photo": photo})["queued"])
+        self.assertEqual(pushes[-1][1], {"t": "photo_request", "me": a, "gid": group, "photo": photo})
+        self.r.group_recall(at, group, {"photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(bt, group, {"from": a, "photo": photo})
+
     def test_photo_wake_only_addresses_the_recipient_once_and_contains_no_photo(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         group = self.r.open_dm(at, b)["id"]

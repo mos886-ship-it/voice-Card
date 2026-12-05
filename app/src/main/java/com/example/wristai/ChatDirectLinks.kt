@@ -90,8 +90,12 @@ internal class ChatDirectLinks(
         peers = updated
     }
 
-    suspend fun wakeForPhoto(peer: String, photoId: String) {
-        request("POST", JSONObject().put("to", peer).put("photo", photoId), endpoint.substringBeforeLast('/') + "/photo-wake")
+    suspend fun wakeForPhoto(peer: String, photoId: String, preview: String?) {
+        request("POST", JSONObject().put("to", peer).put("photo", photoId).put("preview", preview), endpoint.substringBeforeLast('/') + "/photo-wake")
+    }
+
+    suspend fun requestPhoto(peer: String, photoId: String) {
+        request("POST", JSONObject().put("from", peer).put("photo", photoId), endpoint.substringBeforeLast('/') + "/photo-request")
     }
 
     suspend fun locationSlot(active: Boolean): Boolean =

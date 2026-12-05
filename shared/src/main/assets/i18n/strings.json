@@ -9107,6 +9107,18 @@
   "en": "Delete from the chat on this device only.",
   "ko": "이 기기의 채팅에서만 삭제합니다."
  },
+ "自動接收完整照片": {
+  "en": "Automatically receive full photos",
+  "ko": "전체 사진 자동 수신"
+ },
+ "關閉時先看縮圖通知，點開才接收完整照片。": {
+  "en": "When off, open the preview notification to receive the full photo.",
+  "ko": "끄면 미리보기 알림을 연 후 전체 사진을 받을 수 있습니다."
+ },
+ "點一下接收照片": {
+  "en": "Tap to receive the photo",
+  "ko": "탭하여 사진 받기"
+ },
  "重傳": {
   "en": "Resend",
   "ko": "다시 보내기"
