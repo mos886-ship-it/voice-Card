@@ -16,6 +16,8 @@
 - 1.1.409 雙實機重測仍失敗。iPad 與 Fold5 的 ICE 都停在 CHECKING／FAILED，主機照片喚醒和信令 API 回 200，Windows 可收到同一主機的 STUN binding reply。故障位於兩端資料路徑，尚無證據可區分 NAT、Wi‑Fi 隔離、或候選路徑過濾。
 - 隔離內測加入可選 TURN/TLS 路徑。用支援 TURN REST auth 的獨立 coturn（建議可達的 TCP 443）配置 relay quota 與使用範圍。大D測試主機以私有程序環境設定 `DYLAN_CHAT_TURN_URL`（`turns:<DNS>:<port>?transport=tcp`）和 `DYLAN_CHAT_TURN_SECRET`。僅對既有聊天室成員及指定查詢回暫時憑證；客戶端只用 HTTPS 對話來源索取，保留既有 STUN。候選由 WebRTC 選擇，照片仍用原本的加密資料通道和 ACK，大D的主機只提供信令和暫時憑證。需由 Mac 配置隔離 HTTPS 入口與獨立中繼，重建 iOS framework，驗收時分別檢查同 Wi‑Fi 直連及阻斷直連的 TURN/TLS 傳送。現場 HTTP 來源與未配置環境不會啟用。
 
+- Windows 隔離測試以 Pion TURN/TLS 和兩端 aiortc 強制 relay-only，驗證現行主機 HTTPS 回應的憑證可建立資料通道、傳送測試圖且收到 ACK。兩端連線 SDP 僅含 relay 候選。此測試驗證協定和主機憑證，下一個驗收點是實機可達的 TURN/TLS 與雙平台所裝同功能版。
+
 ## 個人裝置更版第二輪
 
 - 使用者已確認照片照常背景接收並發未讀通知，下載是把已收到的單張或多張照片匯出到手機相簿。Android 1.1.404 支援這兩個入口。

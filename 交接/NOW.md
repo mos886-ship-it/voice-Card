@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Windows 隔離端到端測試通過：以實際大D主機 HTTPS 信令核發兩個帳號的暫時 TURN 憑證，Pion TURN/TLS 驗證後，兩個 aiortc 端都強制只用 relay 候選，照片資料逐位元相符並送回 ACK。未部署實際裝置可達的 HTTPS／TURN，Fold5 與 iPad 跨網實測仍待 Mac。
+
 - Android 及 Mac 主機候選已加入可選 TURN/TLS：1.1.409 雙端實測 ICE 失敗，信令正常，未進照片通道。Android 建置、Android／talkcore 測試、主機 35 項及直連模擬器回歸通過。尚無部署的 HTTPS／獨立 TURN、實際中繼及實機互測未驗。
 
 - 使用者同意後，Fold5 側載版經無線 ADB 以同簽章原地更新至 Android 1.1.409（409，照片 ICE 修正 c7c5052）。已讀回版本並冷啟動成功。iPad 對應候選見 codex/ios-photo-link，雙向實機照片待驗。
