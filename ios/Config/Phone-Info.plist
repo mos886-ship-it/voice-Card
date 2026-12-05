@@ -43,6 +43,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>將你選擇儲存的聊天照片加入相簿。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>掃描好友或大D的主機的配對 QR 碼，可拍照記錄飲食，或在你加入視訊後開啟鏡頭。</string>
 	<key>NSMicrophoneUsageDescription</key>

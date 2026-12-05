@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round407@a1158f4（基線）｜正式主機已部署聊天去重及收回，iOS 1.1.407 已建置｜可配合 Fold5 1.1.407 做本人跨平台驗收；尚未裝 iOS 裝置或提交商店。
+
 2026-12-05｜Codex（Mac）｜codex/mac-test-host-407@2e67eef（基線）｜聊天重傳去重與收回已整合並在本機隔離測試通過｜實體 Fold5 尚未接入，正式主機未更新。
 
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@a07d4b4｜iPhone 13 Pro Max、iPad 已裝 1.1.403｜Angelina 待解鎖，跨平台及背景接照待實機驗。

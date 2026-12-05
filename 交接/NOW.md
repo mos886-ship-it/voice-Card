@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 正式 Mac 主機已更新至收回候選 a1158f4，備份 `~/dylan-local/backup-chat-407-20261205-103330`。保留 iOS APNs／Android FCM 與照片喚醒，HTTP 401、STUN、39 項回歸通過。iOS 1.1.407 在 `/tmp/dylan-ios-401-baseline` 的 `codex/ios-owner-round407`，TalkCore 測試及框架重建、模擬器啟動、簽章實機建置通過。實機未裝，跨平台收回與相簿匯出待驗。
+
 - 2026-12-05 Mac `codex/mac-test-host-407` 將 Windows 4b90d90 主機變更整合到 iOS 1.1.403 主機候選，保留 Android／iOS 背景照通知與音效。備份原 server.py／talk.py 後，在獨立測試資料目錄啟動本機隔離 HTTP 48768、STUN 48769；模型以假資料替代。39 項主機測試及雙身份 HTTP 驗證通過，含文字／貼圖重傳、收回長輪詢、照片收回標記及授權。實體 Fold5 與跨平台畫面待驗；正式主機未部署。
 
 - 2026-12-05 iPhone 13 Pro Max 與 iPad 已原地更新大D 1.1.403（403，a07d4b4），裝置回讀通過。Angelina 鎖定，CoreDevice 無法掛載開發磁碟映像，安裝待解鎖。

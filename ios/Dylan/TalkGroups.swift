@@ -128,6 +128,11 @@ final class TalkGroups: ObservableObject {
 
     /// 打字（TalkCore 會帶上打的字的語言）。
     func sendText(_ g: Group, _ t: String) async { do { try await store.sendText(g: g, t: t) } catch { fail(error) } }
+    func recall(_ group: Group, seq: Int32? = nil, photo: String? = nil) async {
+        do {
+            try await store.recall(g: group, seq: seq.map { KotlinInt(int: $0) }, photo: photo)
+        } catch { fail(error) }
+    }
     func sendSticker(_ g: Group, _ emoji: String) async { do { try await store.sendSticker(g: g, emoji: emoji) } catch { fail(error) } }
 
     /// 傳目前位置（一次）：定位 → 地名 → 送出。
@@ -511,6 +516,7 @@ struct GroupChatView: View {
     let onBack: () -> Void
     @ObservedObject private var groups = TalkGroups.shared
     @ObservedObject private var talk = RemoteTalk.shared
+    @ObservedObject private var outbox = ChatOutbox.shared
     @ObservedObject private var notificationPage = GroupPage.shared
     @State private var text = ""
     @State private var stickers = false
@@ -561,9 +567,14 @@ struct GroupChatView: View {
             if let e = groups.error {
                 Text(e).font(.bodySmall).foregroundStyle(Brand.warning).pageColumn().onTapGesture { groups.error = nil }
             }
-            let list: [TalkGroups.Msg] = groups.msgs[key] ?? []
+            let all = groups.msgs[key] ?? []
+            let hidden = outbox.hidden[key] ?? []
+            let list = all.filter { msg in
+                msg.kind != "recall" && !hidden.contains("m:\(msg.seq)") &&
+                    !(msg.from == me && msg.client.map { hidden.contains("q:" + $0) } == true)
+            }
             if let direct {
-                ChatTimelineRows(direct: direct, messages: list,
+                ChatTimelineRows(direct: direct, messages: list, group: g, key: key,
                     message: { AnyView(msgCell(list, $0, me: me, base: g?.base)) },
                     targetPhoto: notificationPage.photoGroup == key ? notificationPage.photoID : nil)
             } else {
@@ -577,12 +588,17 @@ struct GroupChatView: View {
             composer(g)
         }
         .background(AppBackdrop())
+        .onChange(of: groups.msgs[key] ?? []) { messages in
+            direct?.syncPhotoRecalls(messages)
+            outbox.compact(messages, group: key)
+        }
         .onAppear { groups.open(key) }
         .onDisappear { direct?.stop(); groups.close() }
         .task(id: g?.key) {
             direct?.stop()
             ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
             direct = g.flatMap { ChatDirect(group: $0) }
+            direct?.syncPhotoRecalls(groups.msgs[key] ?? [])
             if scenePhase == .active { direct?.start() }
             if groups.openKey != key { groups.open(key) }
         }
@@ -592,6 +608,7 @@ struct GroupChatView: View {
             if phase == .active {
                 ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
                 if let g, direct?.supported != true { direct = ChatDirect(group: g) }
+                direct?.syncPhotoRecalls(groups.msgs[key] ?? [])
                 direct?.start()
                 if groups.openKey != key { groups.open(key) }
             } else if phase == .background {
@@ -629,6 +646,16 @@ struct GroupChatView: View {
         VStack(spacing: 0) {
             if groups.fmt.doNewDay(prev: prev, m: m) { dayDivider(m.at) }
             row(m, mine: m.from == me, base: base, first: ChatFormat.companion.firstInRun(prev: prev, m: m), me: me)
+            if m.kind == "text" || m.kind == "sticker" || m.kind == "recalled" {
+                Menu {
+                    Button("刪除".tr, role: .destructive) { outbox.hide("m:\(m.seq)", group: key) }
+                    if m.from == me, m.kind != "recalled", let group = groups.group(key) {
+                        Button("收回".tr, role: .destructive) { Task { await groups.recall(group, seq: m.seq) } }
+                    }
+                } label: { Image(systemName: "ellipsis").frame(minWidth: 48, minHeight: 48) }
+                .accessibilityLabel("更多".tr)
+                .frame(maxWidth: .infinity, alignment: m.from == me ? .trailing : .leading)
+            }
         }
     }
 
@@ -652,7 +679,7 @@ struct GroupChatView: View {
         let who = g.map { groups.fmt.sender(g: $0, m: m, me: me) } ?? m.name
         let time = Text(groups.fmt.clock(at: m.at)).font(.labelSmall).foregroundStyle(Brand.textFaint)
         switch m.kind {
-        case "text", "sticker", "location":
+        case "text", "sticker", "location", "recalled":
             if mine {
                 HStack(alignment: .bottom, spacing: 6) {
                     Spacer(minLength: 64)
@@ -707,6 +734,8 @@ struct GroupChatView: View {
 
     @ViewBuilder private func content(_ m: TalkGroups.Msg, mine: Bool) -> some View {
         switch m.kind {
+        case "recalled":
+            Text("已收回".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
         case "sticker":
             Text(m.sticker?.replacingOccurrences(of: "e:", with: "") ?? "").font(.system(size: 64))
         case "location":
@@ -756,7 +785,7 @@ struct GroupChatView: View {
             if stickers, let g {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                     ForEach(TalkGroups.stickers, id: \.self) { s in
-                        Button { Task { await groups.sendSticker(g, s) }; stickers = false } label: {
+                        Button { outbox.enqueue(g, kind: "sticker", content: "e:" + s); stickers = false } label: {
                             Text(s).font(.system(size: 34))
                         }
                         .buttonStyle(.plain)
@@ -774,7 +803,7 @@ struct GroupChatView: View {
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard let g, !t.isEmpty else { return }
                     text = ""
-                    Task { await groups.sendText(g, t) }
+                    outbox.enqueue(g, kind: "text", content: t)
                 } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(text.isEmpty ? Brand.textFaint : Brand.cyan)
                 }

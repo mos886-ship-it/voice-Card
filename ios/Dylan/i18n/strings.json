@@ -9193,5 +9193,26 @@
  "收到一張照片": {
   "en": "You received a photo",
   "ko": "사진을 받았습니다"
- }
+ },
+ "已收回": {
+  "en": "Message unsent",
+  "ko": "메시지 전송 취소됨"
+ },
+ "取消傳送": {
+  "en": "Cancel sending",
+  "ko": "전송 취소"
+ },
+ "已取消": {
+  "en": "Cancelled",
+  "ko": "취소됨"
+ },
+ "收回": {
+  "en": "Unsend",
+  "ko": "보내기 취소"
+ },
+ "儲存照片": {
+  "en": "Save photo",
+  "ko": "사진 저장"
+ },
+ "多選照片": {"en":"Select multiple photos","ko":"사진 여러 장 선택"}
 }

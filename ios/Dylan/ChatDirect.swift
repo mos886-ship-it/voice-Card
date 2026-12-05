@@ -18,6 +18,8 @@ final class ChatDirect: ObservableObject {
         let id: String
         let sender: String
         var pending: Set<String>
+        var cancelled: Bool? = nil
+        var recalled: Bool? = nil
         var created: Date? = nil
         var deadline: Date? = nil
     }
@@ -32,6 +34,7 @@ final class ChatDirect: ObservableObject {
         var stale: Date
         var expires: Date?
         var pending: Set<String> = []
+        var cancelled: Bool? = nil
         var deadline: Date? = nil
         var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
         var live: Bool { expires != nil }
@@ -217,7 +220,7 @@ final class ChatDirect: ObservableObject {
 
     private static func transferID() -> String { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
 
-    func image(_ photo: Photo) -> UIImage? { UIImage(contentsOfFile: photoURL(photo.id).path) }
+    func image(_ photo: Photo) -> UIImage? { photo.recalled == true ? nil : UIImage(contentsOfFile: photoURL(photo.id).path) }
 
     private func photoURL(_ id: String) -> URL { directory.appendingPathComponent(id + ".jpg") }
 
@@ -253,7 +256,7 @@ final class ChatDirect: ObservableObject {
     private func sendPendingPhotos() {
         guard supported else { return }
         let size = Int(limits.CHUNK_BYTES)
-        for photo in photos where !photo.pending.isEmpty && (photo.deadline ?? .distantPast) > Date() {
+        for photo in photos where photo.cancelled != true && photo.recalled != true && !photo.pending.isEmpty && (photo.deadline ?? .distantPast) > Date() {
             guard let data = try? Data(contentsOf: photoURL(photo.id)), !data.isEmpty else { continue }
             for peer in photo.pending {
                 let wake = photo.id + peer
@@ -325,7 +328,7 @@ final class ChatDirect: ObservableObject {
     }
 
     private func receivePhoto(_ packet: DirectChatPacketPhoto, peer: String) {
-        if let existing = photos.first(where: { $0.id == packet.id }) {
+        if let existing = photos.first(where: { $0.id == packet.id && $0.sender == peer }) {
             if existing.sender == peer { acknowledgePhoto(packet.id, peer: peer) }
             return
         }
@@ -447,8 +450,46 @@ final class ChatDirect: ObservableObject {
         if invitedToVideo != invite { invitedToVideo = invite }
     }
 
+    func cancelPhoto(_ id: String) {
+        guard let i = photos.firstIndex(where: { $0.id == id && $0.sender == self.id && !$0.pending.isEmpty }) else { return }
+        var updated = photos
+        updated[i].cancelled = true
+        do { try save(updated) } catch { self.error = "無法儲存照片".tr }
+    }
+
+    func cancelSpot(_ id: String) {
+        guard var row = positions[id], row.sender == self.id, !row.live, !row.pending.isEmpty else { return }
+        row.cancelled = true
+        _ = savePosition(row)
+    }
+
+    func syncPhotoRecalls(_ events: [TalkGroups.Msg]) {
+        var updated = photos
+        for event in events {
+            guard let photo = event.recalledPhoto else { continue }
+            if let i = updated.firstIndex(where: { $0.id == photo && $0.sender == event.from }) {
+                updated[i].recalled = true
+                updated[i].pending = []
+            } else {
+                updated.append(Photo(id: photo, sender: event.from, pending: [], recalled: true,
+                                     created: Date(timeIntervalSince1970: Double(event.at) / 1000)))
+            }
+        }
+        if updated.map({ $0.recalled }) != photos.map({ $0.recalled }) { try? save(updated) }
+    }
+
+    func canRecall(_ photo: Photo) -> Bool {
+        photo.sender == id && photo.recalled != true && !photo.pending.isSuperset(of: peers)
+    }
+
+    func recallPhoto(_ photo: Photo) async {
+        guard canRecall(photo) else { return }
+        cancelPhoto(photo.id)
+        await TalkGroups.shared.recall(group, photo: photo.id)
+    }
+
     func retryPhoto(_ id: String) {
-        guard let index = photos.firstIndex(where: { $0.id == id && $0.sender == self.id && !$0.pending.isEmpty }) else { return }
+        guard let index = photos.firstIndex(where: { $0.id == id && $0.sender == self.id && $0.cancelled != true && $0.recalled != true && !$0.pending.isEmpty }) else { return }
         var updated = photos
         updated[index].deadline = Date().addingTimeInterval(30)
         for peer in updated[index].pending {
@@ -474,13 +515,13 @@ final class ChatDirect: ObservableObject {
     }
 
     func retrySpot(_ id: String) {
-        guard var row = positions[id], row.sender == self.id, !row.live, !row.pending.isEmpty else { return }
+        guard var row = positions[id], row.sender == self.id, !row.live, row.cancelled != true, !row.pending.isEmpty else { return }
         row.deadline = Date().addingTimeInterval(30)
         if savePosition(row) { sendPendingSpots() }
     }
 
     private func sendPendingSpots() {
-        for row in positions.values where !row.live && !row.pending.isEmpty && (row.deadline ?? .distantPast) > Date() {
+        for row in positions.values where !row.live && row.cancelled != true && !row.pending.isEmpty && (row.deadline ?? .distantPast) > Date() {
             let packet = DirectChatPacketSpot(id: row.id, latitude: row.latitude, longitude: row.longitude, measuredAt: row.measuredAt)
             for peer in row.pending {
                 connect(peer)
