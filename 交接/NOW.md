@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 使用者同意後，Fold5 側載版經無線 ADB 以同簽章原地更新至 Android 1.1.409（409，照片 ICE 修正 c7c5052）。已讀回版本並冷啟動成功。iPad 對應候選見 codex/ios-photo-link，雙向實機照片待驗。
+
 - Fold5／iPad 實測文字可到、照片互傳未送達，Android ICE 檢查失敗。已修正 Android 提前重建連線，並將照片等待時間與重試規則放入 TalkCore。Android 建置、Android／talkcore 單元測試及模擬器照片收件／原列重傳通過。iOS 待套用、Fold5/iPad 實機同版待測，未上傳內測。
 
 - 使用者新增商店內測發行規則：Android 與 iOS 必須同一功能版本，兩端完成且驗證後才可各自上傳；有差異就兩邊都不傳。已更新 AGENTS 與 STORE。
