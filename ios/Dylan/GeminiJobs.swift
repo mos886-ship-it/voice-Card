@@ -379,6 +379,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         ChatNotifications.shared.receivedToken(deviceToken)
     }
 
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await ChatNotifications.shared.receiveBackground(userInfo)
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == GeminiJobs.sessionID || identifier == GeminiJobs.localSessionID else { completionHandler(); return }

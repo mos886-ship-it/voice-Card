@@ -401,6 +401,24 @@ class ContactsTest(unittest.TestCase):
                 self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
             deliveries.clear()
 
+    def test_photo_wake_is_member_scoped_and_deduplicated(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True, photo=True)
+        self.r.set_push(bt, "apns", "ios-voip", photo=True)
+        self.r.set_push(bt, "fcm", "android", photo=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        gid = self.r.open_dm(at, b)["id"]
+        body = {"to": b, "photo": "f" * 32}
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_wake(ct, gid, body)
+        self.assertEqual(self.r.group_photo_wake(at, gid, body), {"queued": True})
+        self.assertEqual(self.r.group_photo_wake(at, gid, body), {"queued": True})
+        by_token = {target["t"]: payload for target, payload in deliveries}
+        self.assertEqual(len(deliveries), 2)
+        self.assertEqual(set(by_token), {"ios-chat", "android"})
+        self.assertEqual(by_token["ios-chat"], {**by_token["android"], "from": a})
+
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         g = self.r.create_group(at, "家人", [b, c])

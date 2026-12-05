@@ -135,6 +135,7 @@ class Rooms:
         self.group_activity = {}  # contact → (group, last successful poll)
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
         self.direct_signals = {}  # (group, recipient) → short-lived signaling only; never persisted
+        self.photo_wakes = {}  # 短效照片接收訊號去重，不含照片內容
         self.location_slots = {}  # group → sharer → expiry; no coordinates
         self.fg = {}            # cid → App 開在前面、正在長輪詢到這個時間（不存檔；這段時間來電不推播）
         self.on_ring = None     # 來電推播：fn([(目標, 內容)])，主機設定；在另一個執行緒叫
@@ -736,7 +737,7 @@ class Rooms:
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     # ---------- 來電推播（App 關掉也能響） ----------
-    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None):
+    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False):
         """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。"""
         platform = str(platform or "")
         if platform not in ("apns", "apns-chat", "fcm"):
@@ -756,6 +757,7 @@ class Rooms:
             if token:
                 lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock()),
                                                             "chat": platform in ("fcm", "apns-chat") and chat is True,
+                                                            "photo": platform in ("fcm", "apns-chat") and photo is True,
                                                             "sound": "DylanChatChime.caf" if platform == "apns-chat" and sound == "DylanChatChime.caf" else "default"}]
             else:
                 lst = [t for t in lst if t["p"] != platform]
@@ -1124,6 +1126,30 @@ class Rooms:
                 self.direct_signals[key] = live
             else:
                 del self.direct_signals[key]
+
+    def group_photo_wake(self, contact_token, gid, body):
+        with self.cond:
+            sender = self._me(contact_token)
+            group = self._group(gid, sender)
+            to, photo = body.get("to"), body.get("photo")
+            if (not isinstance(to, str) or to == sender or to not in group["members"]
+                    or not isinstance(photo, str) or not re.fullmatch(r"[a-f0-9]{32}", photo)):
+                raise TalkError(400, "不支援的照片接收訊號")
+            now = self.clock()
+            self.photo_wakes = {key: expiry for key, expiry in self.photo_wakes.items() if expiry > now}
+            key = (sender, to, gid, photo)
+            targets = [t for t in self.contacts.get(to, {}).get("push", []) if t["p"] in ("fcm", "apns-chat") and t.get("photo")]
+            if key in self.photo_wakes:
+                return {"queued": True}
+            if not self.on_chat or not targets:
+                return {"queued": False}
+            if len(self.photo_wakes) >= 160 or sum(k[0] == sender for k in self.photo_wakes) >= 12:
+                raise TalkError(429, "照片接收訊號忙碌")
+            self.photo_wakes[key] = now + 25
+            payload = {"t": "photo_wake", "me": to, "gid": gid, "photo": photo}
+            self.on_chat([(target, {**payload, "from": sender} if target["p"] == "apns-chat" else payload)
+                          for target in targets])
+            return {"queued": True}
 
     def group_direct_signal(self, contact_token, gid, body):
         with self.cond:

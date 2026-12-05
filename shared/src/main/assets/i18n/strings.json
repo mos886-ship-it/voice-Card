@@ -9157,5 +9157,41 @@
   "en": "Preview message sound",
   "ko": "메시지 알림음 미리 듣기"
  },
- "預設": {"en":"Default","ko":"기본값"}
+ "預設": {"en":"Default","ko":"기본값"},
+ "當下位置": {
+  "en": "Current location",
+  "ko": "현재 위치"
+ },
+ "連續位置": {
+  "en": "Live location",
+  "ko": "실시간 위치"
+ },
+ "確認送出": {
+  "en": "Confirm and send",
+  "ko": "확인 후 보내기"
+ },
+ "已停止分享": {
+  "en": "Sharing ended",
+  "ko": "공유 종료"
+ },
+ "已送出": {
+  "en": "Sent",
+  "ko": "전송 완료"
+ },
+ "傳送中": {
+  "en": "Sending",
+  "ko": "전송 중"
+ },
+ "無法送出": {
+  "en": "Could not send",
+  "ko": "전송할 수 없음"
+ },
+ "重傳": {
+  "en": "Resend",
+  "ko": "다시 보내기"
+ },
+ "收到一張照片": {
+  "en": "You received a photo",
+  "ko": "사진을 받았습니다"
+ }
 }

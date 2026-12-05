@@ -1237,6 +1237,7 @@ class Handler(BaseHTTPRequestHandler):
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "direct": lambda: TALK.group_direct_signal(ct, gid, b),
+              "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
@@ -1538,7 +1539,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
         if self.path == "/v1/talk/push":
             ct = self.headers.get("X-Contact-Token", "")
-            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound")),
+            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo")),
                                                   "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")

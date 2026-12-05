@@ -6,44 +6,13 @@ import WebRTC
 struct ChatDirectControls: View {
     @ObservedObject var direct: ChatDirect
     @State private var selectedPhoto: PhotosPickerItem?
-    @State private var showingPhoto: ChatDirect.Photo?
+    @State private var draft: Data?
     @State private var confirmLocation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = direct.error {
                 Button(error) { direct.error = nil }.font(.bodySmall).tint(Brand.warning)
-            }
-            if !direct.photos.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(direct.photos) { photo in
-                            if let image = direct.image(photo) {
-                                Button { showingPhoto = photo } label: {
-                                    VStack(spacing: 2) {
-                                        Image(uiImage: image).resizable().scaledToFill()
-                                            .frame(width: 64, height: 58).clipped()
-                                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                                        if !photo.pending.isEmpty {
-                                            Text("待傳".tr).font(.caption2)
-                                        }
-                                    }
-                                }.buttonStyle(.plain).accessibilityLabel("照片".tr)
-                            }
-                        }
-                    }
-                }
-            }
-            TimelineView(.periodic(from: Date(), by: 5)) { context in
-                ForEach(direct.positions.values.sorted { $0.id < $1.id }) { position in
-                    if position.expires > context.date {
-                        Button {
-                            MKMapItem(placemark: MKPlacemark(coordinate: position.coordinate)).openInMaps()
-                        } label: {
-                            Label(position.stale > context.date ? "即時位置".tr : "位置已過時".tr, systemImage: "map")
-                        }.font(.bodySmall)
-                    }
-                }
             }
             if let local = direct.localVideo {
                 ScrollView(.horizontal) {
@@ -61,12 +30,13 @@ struct ChatDirectControls: View {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Label("照片".tr, systemImage: "photo")
                 }.disabled(!direct.supported)
-                Button {
-                    if direct.sharing { direct.stopLocation() }
-                    else { confirmLocation = true }
-                } label: {
-                    Label(direct.sharing ? "停止分享位置".tr : "即時位置".tr, systemImage: "location")
-                }.disabled(!direct.supported)
+                Menu {
+                    Button("當下位置".tr) { Task { await direct.sendSpot() } }
+                    if direct.sharing {
+                        Button("停止分享位置".tr) { direct.stopLocation() }
+                    } else { Button("連續位置".tr) { confirmLocation = true } }
+                } label: { Label("傳位置".tr, systemImage: "location") }
+                .disabled(!direct.supported)
                 if direct.videoAvailable {
                     Button {
                         if direct.localVideo != nil { direct.leaveVideo() }
@@ -83,15 +53,18 @@ struct ChatDirectControls: View {
         .onChange(of: selectedPhoto) { item in
             guard let item else { return }
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { direct.addPhoto(data) }
+                if let data = try? await item.loadTransferable(type: Data.self) { draft = data }
                 selectedPhoto = nil
             }
         }
-        .sheet(item: $showingPhoto) { photo in
-            if let image = direct.image(photo) {
-                VStack {
+        .sheet(isPresented: Binding(get: { draft != nil }, set: { if !$0 { draft = nil } })) {
+            if let draft, let image = UIImage(data: draft) {
+                VStack(spacing: 16) {
                     Image(uiImage: image).resizable().scaledToFit()
-                    Button("關閉".tr) { showingPhoto = nil }
+                    HStack(spacing: 26) {
+                        Button("取消".tr) { self.draft = nil }
+                        Button("確認送出".tr) { direct.addPhoto(draft); self.draft = nil }.buttonStyle(.borderedProminent)
+                    }
                 }.padding()
             }
         }

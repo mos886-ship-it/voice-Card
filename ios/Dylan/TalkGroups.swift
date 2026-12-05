@@ -65,8 +65,8 @@ final class TalkGroups: ObservableObject {
     }
 
     func group(_ key: String) -> Group? { st.group(key: key) }
-    func unread(_ key: String) -> Int { group(key).map { Int(st.unread(g: $0)) } ?? 0 }
-    var totalUnread: Int { Int(st.totalUnread()) + invites.count }
+    func unread(_ key: String) -> Int { (group(key).map { Int(st.unread(g: $0)) } ?? 0) + ChatNotifications.shared.photoUnread(key) }
+    var totalUnread: Int { Int(st.totalUnread()) + invites.count + groups.reduce(0) { $0 + ChatNotifications.shared.photoUnread($1.key) } }
     var groupUnread: Int { realGroups.reduce(0) { $0 + unread($1.key) } + invites.count }
     /// 跟這位好友的一對一聊天室
     func dm(with k: TalkStore.Contact) -> Group? { st.dmWith(base: k.base, friend: k.id) }
@@ -346,6 +346,8 @@ final class GroupPage: ObservableObject {
     static let shared = GroupPage()
     @Published var openKey: String?
     @Published var notificationKey: String?
+    @Published var photoGroup: String?
+    @Published var photoID: String?
     static let prefix = "__group__:"
 }
 
@@ -509,6 +511,7 @@ struct GroupChatView: View {
     let onBack: () -> Void
     @ObservedObject private var groups = TalkGroups.shared
     @ObservedObject private var talk = RemoteTalk.shared
+    @ObservedObject private var notificationPage = GroupPage.shared
     @State private var text = ""
     @State private var stickers = false
     @State private var direct: ChatDirect?
@@ -558,20 +561,17 @@ struct GroupChatView: View {
             if let e = groups.error {
                 Text(e).font(.bodySmall).foregroundStyle(Brand.warning).pageColumn().onTapGesture { groups.error = nil }
             }
-            ScrollViewReader { proxy in
+            let list: [TalkGroups.Msg] = groups.msgs[key] ?? []
+            if let direct {
+                ChatTimelineRows(direct: direct, messages: list,
+                    message: { AnyView(msgCell(list, $0, me: me, base: g?.base)) },
+                    targetPhoto: notificationPage.photoGroup == key ? notificationPage.photoID : nil)
+            } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        let list: [TalkGroups.Msg] = groups.msgs[key] ?? []
-                        ForEach(list.indices, id: \.self) { i in
-                            msgCell(list, i, me: me, base: g?.base).id(list[i].seq)
-                        }
-                    }
-                    .pageColumn().padding(.vertical, 10)
+                    LazyVStack(alignment: .leading) {
+                        ForEach(list.indices, id: \.self) { msgCell(list, $0, me: me, base: g?.base) }
+                    }.pageColumn()
                 }
-                .onChange(of: groups.msgs[key]?.count ?? 0) { _ in
-                    if let s = groups.msgs[key]?.last?.seq { withAnimation { proxy.scrollTo(s, anchor: .bottom) } }
-                }
-                .onAppear { if let s = groups.msgs[key]?.last?.seq { proxy.scrollTo(s, anchor: .bottom) } }
             }
             if let direct { ChatDirectControls(direct: direct) }
             composer(g)
@@ -581,7 +581,8 @@ struct GroupChatView: View {
         .onDisappear { direct?.stop(); groups.close() }
         .task(id: g?.key) {
             direct?.stop()
-            direct = g.flatMap(ChatDirect.init)
+            ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
+            direct = g.flatMap { ChatDirect(group: $0) }
             if scenePhase == .active { direct?.start() }
             if groups.openKey != key { groups.open(key) }
         }
@@ -589,6 +590,8 @@ struct GroupChatView: View {
         .onChange(of: talk.busy) { busy in if busy { direct?.leaveVideo() } }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
+                ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
+                if let g, direct?.supported != true { direct = ChatDirect(group: g) }
                 direct?.start()
                 if groups.openKey != key { groups.open(key) }
             } else if phase == .background {

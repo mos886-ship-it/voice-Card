@@ -14,7 +14,9 @@ import kotlinx.serialization.json.put
 sealed interface DirectChatPacket {
     data class Photo(val id: String, val index: Int, val count: Int, val base64: String) : DirectChatPacket
     data class Ack(val id: String) : DirectChatPacket
-    data class Position(val latitude: Double, val longitude: Double, val measuredAt: Long, val remainingMs: Long) : DirectChatPacket
+    data class Position(val latitude: Double, val longitude: Double, val measuredAt: Long, val remainingMs: Long, val session: String? = null) : DirectChatPacket
+    data class Spot(val id: String, val latitude: Double, val longitude: Double, val measuredAt: Long) : DirectChatPacket
+    data class SpotAck(val id: String) : DirectChatPacket
     data object StopLocation : DirectChatPacket
     data object JoinVideo : DirectChatPacket
     data object LeaveVideo : DirectChatPacket
@@ -38,6 +40,18 @@ sealed interface DirectChatPacket {
                 put("lon", packet.longitude)
                 put("at", packet.measuredAt)
                 put("remaining", packet.remainingMs)
+                packet.session?.let { put("session", it) }
+            }
+            is Spot -> {
+                put("t", "gps_spot")
+                put("id", packet.id)
+                put("lat", packet.latitude)
+                put("lon", packet.longitude)
+                put("at", packet.measuredAt)
+            }
+            is SpotAck -> {
+                put("t", "gps_spot_ack")
+                put("id", packet.id)
             }
             StopLocation -> put("t", "gps_end")
             JoinVideo -> put("t", "video_join")
@@ -70,13 +84,18 @@ sealed interface DirectChatPacket {
                     Photo(transferId, index, count, data)
                 }
                 "photo_ack" -> id()?.let(::Ack)
-                "gps" -> {
+                "gps", "gps_spot" -> {
                     val lat = field("lat")?.doubleOrNull?.takeIf { it in -90.0..90.0 } ?: return null
                     val lon = field("lon")?.doubleOrNull?.takeIf { it in -180.0..180.0 } ?: return null
                     val measured = field("at")?.longOrNull?.takeIf { it > 0 } ?: return null
-                    val ttl = field("remaining")?.longOrNull?.takeIf { it in 1..SHARE_MS } ?: return null
-                    Position(lat, lon, measured, ttl)
+                    if (field("t")?.contentOrNull == "gps_spot") {
+                        Spot(id() ?: return null, lat, lon, measured)
+                    } else {
+                        val ttl = field("remaining")?.longOrNull?.takeIf { it in 1..SHARE_MS } ?: return null
+                        Position(lat, lon, measured, ttl, field("session")?.contentOrNull?.takeIf(::validPhotoId))
+                    }
                 }
+                "gps_spot_ack" -> id()?.let(::SpotAck)
                 "gps_end" -> StopLocation
                 "video_join" -> JoinVideo
                 "video_leave" -> LeaveVideo

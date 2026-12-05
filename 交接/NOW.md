@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 Mac 在 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 1.1.403（77b6e87）更新同版 iOS 候選。TalkCore 重建與測試、38 項主機測試、iPhone 18 Pro 模擬器建置與啟動通過。正式主機仍為上一版；驗收前需在測試主機套用照片喚醒路由。真機照片背景接收／APNs／折返跨平台待驗，未裝機、未上傳商店。
+
 - 2026-12-05 iPhone 13 Pro Max 已原地更新至大D 1.1.401（建置 401，2e24049），從裝置讀回核對通過。新功能實機互通待驗。
 
 - 2026-12-05 Mac 在獨立工作樹 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 86f2c5e 補齊 iOS 候選 1.1.401／401。iOS 16.0、TalkCore、模擬器建置啟動、簽章實機建置、iOS 雙端影音協商及直連封包和 37 項主機回歸通過。主機已部署聊天 APNs，HTTP 401 健康。真機 APNs、相機／麥克風、Android 互通與實體裝機待驗。

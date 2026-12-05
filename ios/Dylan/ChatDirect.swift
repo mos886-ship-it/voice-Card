@@ -18,14 +18,23 @@ final class ChatDirect: ObservableObject {
         let id: String
         let sender: String
         var pending: Set<String>
+        var created: Date? = nil
+        var deadline: Date? = nil
     }
 
-    struct Position: Identifiable {
+    struct Position: Codable, Identifiable {
         let id: String
-        let coordinate: CLLocationCoordinate2D
-        let measuredAt: Int64
-        let stale: Date
-        let expires: Date
+        let sender: String
+        let latitude: Double
+        let longitude: Double
+        let created: Date
+        var measuredAt: Int64
+        var stale: Date
+        var expires: Date?
+        var pending: Set<String> = []
+        var deadline: Date? = nil
+        var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
+        var live: Bool { expires != nil }
     }
 
     @Published private(set) var photos: [Photo] = []
@@ -37,8 +46,10 @@ final class ChatDirect: ObservableObject {
     @Published private(set) var invitedToVideo = false
     @Published var error: String?
 
+    private let incomingPhoto: String?
+    private let incomingSender: String?
     private let group: TalkGroup
-    private let id: String
+    let id: String
     private let token: String
     private let peers: Set<String>
     private let directory: URL
@@ -46,6 +57,10 @@ final class ChatDirect: ObservableObject {
     private var earlyICE = [String: [[String: Any]]]()
     private var polling: Task<Void, Never>?
     private var location: Task<Void, Never>?
+    private var localShareID: String?
+    private var peerShares: [String: String] = [:]
+    private var wakes = Set<String>()
+    private(set) var photoReceiptSent = false
     private var transmissions = [String: Date]()
     private var incoming = [String: [Data?]]()
     private var remoteTracks = [String: RTCVideoTrack]()
@@ -59,9 +74,11 @@ final class ChatDirect: ObservableObject {
     var videoAvailable: Bool { (1...2).contains(peers.count) }
     private let limits = DirectChatPacketCompanion.shared
 
-    init?(group: TalkGroup) {
+    init?(group: TalkGroup, incomingPhoto: String? = nil, incomingSender: String? = nil) {
         guard let identity = TalkStore.identity(group.base) else { return nil }
         self.group = group
+        self.incomingPhoto = incomingPhoto
+        self.incomingSender = incomingSender
         id = identity.id
         token = identity.token
         peers = Set(group.members.map(\.id)).subtracting([identity.id])
@@ -71,8 +88,17 @@ final class ChatDirect: ObservableObject {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         if let saved = try? Data(contentsOf: directory.appendingPathComponent("photos.json")),
            let items = try? JSONDecoder().decode([Photo].self, from: saved) {
-            photos = items.filter { DirectChatPacketCompanion.shared.validPhotoId(id: $0.id) }
+            photos = items.filter { DirectChatPacketCompanion.shared.validPhotoId(id: $0.id) }.map { photo in
+                var migrated = photo
+                if migrated.created == nil {
+                    let url = directory.appendingPathComponent(photo.id + ".jpg")
+                    migrated.created = (try? url.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
+                }
+                return migrated
+            }
         }
+        if let data = try? Data(contentsOf: directory.appendingPathComponent("positions.json")),
+           let saved = try? JSONDecoder().decode([String: Position].self, from: data) { positions = saved }
     }
 
     private var endpoint: String { group.base + "/v1/talk/groups/" + group.id }
@@ -93,10 +119,13 @@ final class ChatDirect: ObservableObject {
                     supported = true
                     stunPort = result?["stun_port"] as? Int ?? 0
                     signals.forEach(receiveSignal)
-                    sendPendingPhotos()
-                    refreshVideo()
+                    if incomingPhoto == nil {
+                        sendPendingPhotos()
+                        sendPendingSpots()
+                        refreshVideo()
+                    }
                 }
-                positions = positions.filter { $0.value.expires > Date() }
+
                 try? await Task.sleep(nanoseconds: supported ? 1_500_000_000 : 8_000_000_000)
             }
         }
@@ -116,13 +145,16 @@ final class ChatDirect: ObservableObject {
         earlyICE.removeAll()
         incoming.removeAll()
         transmissions.removeAll()
-        positions.removeAll()
+        for key in peerShares.values { finishShare(key) }
+        peerShares.removeAll()
+        wakes.removeAll()
     }
 
     private func receiveSignal(_ item: [String: Any]) {
         guard let peer = item["from"] as? String, peers.contains(peer),
               let session = item["sid"] as? String, !session.isEmpty,
               let signal = item["signal"] as? [String: Any] else { return }
+        if let incomingSender, incomingSender != peer { return }
         if let link = links[peer], link.session == session {
             link.connection.onSignal(signal)
         } else if signal["type"] as? String == "offer" {
@@ -198,7 +230,7 @@ final class ChatDirect: ObservableObject {
         guard let jpeg = Self.jpeg(data, limit: Int(limits.MAX_PHOTO_BYTES)), !peers.isEmpty else {
             error = "無法傳送這張照片".tr; return
         }
-        let photo = Photo(id: Self.transferID(), sender: id, pending: peers)
+        let photo = Photo(id: Self.transferID(), sender: id, pending: peers, created: Date(), deadline: Date().addingTimeInterval(30))
         do {
             try jpeg.write(to: photoURL(photo.id), options: .atomic)
             try save(photos + [photo])
@@ -221,9 +253,13 @@ final class ChatDirect: ObservableObject {
     private func sendPendingPhotos() {
         guard supported else { return }
         let size = Int(limits.CHUNK_BYTES)
-        for photo in photos where !photo.pending.isEmpty {
+        for photo in photos where !photo.pending.isEmpty && (photo.deadline ?? .distantPast) > Date() {
             guard let data = try? Data(contentsOf: photoURL(photo.id)), !data.isEmpty else { continue }
             for peer in photo.pending {
+                let wake = photo.id + peer
+                if wakes.insert(wake).inserted {
+                    Task { _ = await request("POST", path: "/photo-wake", body: ["to": peer, "photo": photo.id]) }
+                }
                 connect(peer)
                 guard links[peer]?.connection.open == true else { continue }
                 let attempt = peer + photo.id
@@ -241,6 +277,9 @@ final class ChatDirect: ObservableObject {
     }
 
     private func receive(_ packet: DirectChatPacket, peer: String) {
+        if let incomingPhoto {
+            guard peer == incomingSender, let photo = packet as? DirectChatPacketPhoto, photo.id == incomingPhoto else { return }
+        }
         switch packet {
         case let ack as DirectChatPacketAck:
             guard let index = photos.firstIndex(where: { $0.id == ack.id && $0.sender == id && $0.pending.contains(peer) }) else { return }
@@ -250,15 +289,31 @@ final class ChatDirect: ObservableObject {
             transmissions.removeValue(forKey: peer + ack.id)
         case let photo as DirectChatPacketPhoto:
             receivePhoto(photo, peer: peer)
-        case let position as DirectChatPacketPosition:
-            if let old = positions[peer], old.measuredAt >= position.measuredAt { return }
+        case let spot as DirectChatPacketSpot:
+            if let existing = positions[spot.id] {
+                if existing.sender == peer { send(DirectChatPacketSpotAck(id: spot.id), to: peer) }
+                return
+            }
             let now = Date()
-            let expiry = now.addingTimeInterval(Double(position.remainingMs) / 1000)
-            positions[peer] = Position(id: peer,
-                coordinate: CLLocationCoordinate2D(latitude: position.latitude, longitude: position.longitude),
-                measuredAt: position.measuredAt, stale: now.addingTimeInterval(Double(limits.STALE_MS) / 1000), expires: expiry)
+            let row = Position(id: spot.id, sender: peer, latitude: spot.latitude, longitude: spot.longitude,
+                               created: now, measuredAt: spot.measuredAt, stale: now, expires: nil)
+            if savePosition(row) { send(DirectChatPacketSpotAck(id: spot.id), to: peer) }
+        case let ack as DirectChatPacketSpotAck:
+            if var row = positions[ack.id], row.sender == id, row.pending.remove(peer) != nil {
+                _ = savePosition(row)
+            }
+        case let position as DirectChatPacketPosition:
+            let key = position.session ?? peerShares[peer] ?? Self.transferID()
+            if let old = positions[key], old.sender != peer || old.measuredAt >= position.measuredAt { return }
+            if let old = peerShares[peer], old != key { finishShare(old) }
+            let now = Date()
+            let row = Position(id: key, sender: peer, latitude: position.latitude, longitude: position.longitude,
+                               created: positions[key]?.created ?? now, measuredAt: position.measuredAt,
+                               stale: now.addingTimeInterval(Double(limits.STALE_MS) / 1000),
+                               expires: now.addingTimeInterval(Double(position.remainingMs) / 1000))
+            if savePosition(row) { peerShares[peer] = key }
         case is DirectChatPacketStopLocation:
-            positions.removeValue(forKey: peer)
+            if let key = peerShares.removeValue(forKey: peer) { finishShare(key) }
         case is DirectChatPacketJoinVideo where videoAvailable:
             joinedPeers[peer] = Date()
             publishVideo()
@@ -271,7 +326,7 @@ final class ChatDirect: ObservableObject {
 
     private func receivePhoto(_ packet: DirectChatPacketPhoto, peer: String) {
         if let existing = photos.first(where: { $0.id == packet.id }) {
-            if existing.sender == peer { send(DirectChatPacketAck(id: packet.id), to: peer) }
+            if existing.sender == peer { acknowledgePhoto(packet.id, peer: peer) }
             return
         }
         let key = peer + packet.id
@@ -287,9 +342,14 @@ final class ChatDirect: ObservableObject {
         guard let jpeg = Self.jpeg(combined, limit: Int(limits.MAX_PHOTO_BYTES)) else { return }
         do {
             try jpeg.write(to: photoURL(packet.id), options: .atomic)
-            try save(photos + [Photo(id: packet.id, sender: peer, pending: [])])
-            send(DirectChatPacketAck(id: packet.id), to: peer)
+            try save(photos + [Photo(id: packet.id, sender: peer, pending: [], created: Date())])
+            acknowledgePhoto(packet.id, peer: peer)
+            ChatNotifications.shared.receivedPhoto(groupKey: group.key, id: packet.id)
         } catch { self.error = "無法儲存照片".tr }
+    }
+
+    private func acknowledgePhoto(_ id: String, peer: String) {
+        if send(DirectChatPacketAck(id: id), to: peer), incomingPhoto == id { photoReceiptSent = true }
     }
 
     func joinVideo() async {
@@ -387,6 +447,63 @@ final class ChatDirect: ObservableObject {
         if invitedToVideo != invite { invitedToVideo = invite }
     }
 
+    func retryPhoto(_ id: String) {
+        guard let index = photos.firstIndex(where: { $0.id == id && $0.sender == self.id && !$0.pending.isEmpty }) else { return }
+        var updated = photos
+        updated[index].deadline = Date().addingTimeInterval(30)
+        for peer in updated[index].pending {
+            transmissions.removeValue(forKey: peer + id)
+            wakes.remove(id + peer)
+        }
+        do { try save(updated); sendPendingPhotos() }
+        catch { self.error = "無法儲存照片".tr }
+    }
+
+    func sendSpot() async {
+        guard supported, !peers.isEmpty else { return }
+        await GeoLocator.shared.askOnce()
+        guard let fix = await GeoLocator.shared.current(timeout: 5), polling != nil else {
+            error = "無法取得位置".tr; return
+        }
+        let now = Date()
+        let row = Position(id: Self.transferID(), sender: id, latitude: fix.coordinate.latitude,
+                           longitude: fix.coordinate.longitude, created: now,
+                           measuredAt: Int64(now.timeIntervalSince1970 * 1000), stale: now,
+                           expires: nil, pending: peers, deadline: now.addingTimeInterval(30))
+        if savePosition(row) { sendPendingSpots() }
+    }
+
+    func retrySpot(_ id: String) {
+        guard var row = positions[id], row.sender == self.id, !row.live, !row.pending.isEmpty else { return }
+        row.deadline = Date().addingTimeInterval(30)
+        if savePosition(row) { sendPendingSpots() }
+    }
+
+    private func sendPendingSpots() {
+        for row in positions.values where !row.live && !row.pending.isEmpty && (row.deadline ?? .distantPast) > Date() {
+            let packet = DirectChatPacketSpot(id: row.id, latitude: row.latitude, longitude: row.longitude, measuredAt: row.measuredAt)
+            for peer in row.pending {
+                connect(peer)
+                send(packet, to: peer)
+            }
+        }
+    }
+
+    @discardableResult
+    private func savePosition(_ row: Position) -> Bool {
+        var updated = positions
+        updated[row.id] = row
+        do {
+            try JSONEncoder().encode(updated).write(to: directory.appendingPathComponent("positions.json"), options: .atomic)
+            positions = updated
+            return true
+        } catch { return false }
+    }
+
+    private func finishShare(_ id: String) {
+        if var row = positions[id] { row.expires = min(row.expires ?? Date(), Date()); savePosition(row) }
+    }
+
     func startLocation() {
         guard supported, location == nil else { return }
         location = Task { [weak self] in
@@ -398,6 +515,8 @@ final class ChatDirect: ObservableObject {
                 return
             }
             let deadline = Date().addingTimeInterval(Double(limits.SHARE_MS) / 1000)
+            let share = Self.transferID()
+            localShareID = share
             var nextFix: CLLocation? = first
             var last: CLLocation?
             var sentAt = Date.distantPast
@@ -414,7 +533,11 @@ final class ChatDirect: ObservableObject {
                         let remaining = min(limits.SHARE_MS, Int64(deadline.timeIntervalSince(now) * 1000))
                         if remaining > 0 {
                             let packet = DirectChatPacketPosition(latitude: fix.coordinate.latitude, longitude: fix.coordinate.longitude,
-                                measuredAt: Int64(now.timeIntervalSince1970 * 1000), remainingMs: remaining)
+                                measuredAt: Int64(now.timeIntervalSince1970 * 1000), remainingMs: remaining, session: share)
+                            let row = Position(id: share, sender: id, latitude: fix.coordinate.latitude,
+                                               longitude: fix.coordinate.longitude, created: positions[share]?.created ?? now,
+                                               measuredAt: packet.measuredAt, stale: deadline, expires: deadline)
+                            savePosition(row)
                             let delivered = peers.map { send(packet, to: $0) }.contains(true)
                             if delivered { last = fix; sentAt = now }
                         }
@@ -431,6 +554,8 @@ final class ChatDirect: ObservableObject {
         guard location != nil else { return }
         location?.cancel()
         location = nil
+        if let share = localShareID { finishShare(share) }
+        localShareID = nil
         if sharing {
             sharing = false
             for peer in peers { send(DirectChatPacketStopLocation.shared, to: peer) }
