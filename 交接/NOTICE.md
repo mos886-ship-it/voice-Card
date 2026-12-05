@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@3de4104｜Fold5／iPad 409 重傳未送達，主機信令 200｜請比對 Fold5 的 ICE、資料通道與 ACK；Mac 無線無法擷取 iPad 歷史日誌。
+
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@6764c07（功能）｜iPad 已裝並啟動 1.1.409（409）｜待與 Fold5 驗證照片和通知。
 
 2026-12-05 21:46｜Codex（Windows）｜codex/ios-photo-link@6764c07｜iPad 照片 ICE 對齊 Android｜Mac 重建 XCFramework 並驗 iOS，兩端同功能版驗過才上內測。
