@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-06 06:50｜Codex（Windows）｜codex/ios-photo-link@0cef547｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
+
 2026-12-06 06:44｜Codex（Windows）｜codex/ios-photo-link@b75d536｜iOS 縮圖通知與點擊接收候選｜Mac 重建 TalkCore、建置並簽名新增通知擴充、驗 APNs 與實機互傳。
 
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@3de4104｜iPad USB 實測 ICE 兩次 CHECKING → FAILED，近期主機照片喚醒與信令皆 200｜請比對 Fold5 同次 ICE 候選類型、SDP/candidate 套用結果與 STUN 路徑。
