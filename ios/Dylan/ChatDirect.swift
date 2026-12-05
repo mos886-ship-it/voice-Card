@@ -11,7 +11,10 @@ final class ChatDirect: ObservableObject {
     private struct Link {
         let session: String
         let connection: TalkP2P
-        let started = Date()
+        let offering: Bool
+        let started = ProcessInfo.processInfo.systemUptime
+
+        var ageMs: Int64 { Int64((ProcessInfo.processInfo.systemUptime - started) * 1000) }
     }
 
     struct Photo: Codable, Identifiable {
@@ -76,6 +79,7 @@ final class ChatDirect: ObservableObject {
 
     var videoAvailable: Bool { (1...2).contains(peers.count) }
     private let limits = DirectChatPacketCompanion.shared
+    private let linkPolicy = DirectChatConnection.shared
 
     init?(group: TalkGroup, incomingPhoto: String? = nil, incomingSender: String? = nil) {
         guard let identity = TalkStore.identity(group.base) else { return nil }
@@ -161,7 +165,10 @@ final class ChatDirect: ObservableObject {
         if let link = links[peer], link.session == session {
             link.connection.onSignal(signal)
         } else if signal["type"] as? String == "offer" {
-            if let current = links[peer], current.connection.open || id < peer { return }
+            if let current = links[peer], !linkPolicy.acceptsOffer(
+                self: id, peer: peer, offering: current.offering, open: current.connection.open,
+                failed: current.connection.iceFailed, ageMs: current.ageMs
+            ) { return }
             close(peer)
             if let conn = open(peer, session: session, offerer: false) {
                 conn.onSignal(signal)
@@ -176,7 +183,9 @@ final class ChatDirect: ObservableObject {
 
     private func connect(_ peer: String) {
         guard supported, peers.contains(peer) else { return }
-        if let current = links[peer], current.connection.open || Date().timeIntervalSince(current.started) < 15 { return }
+        if let current = links[peer], !linkPolicy.canReplace(
+            open: current.connection.open, failed: current.connection.iceFailed, ageMs: current.ageMs
+        ) { return }
         close(peer)
         _ = open(peer, session: Self.transferID(), offerer: true)
     }
@@ -202,7 +211,7 @@ final class ChatDirect: ObservableObject {
                     self.publishVideo()
                 }
             })
-        if let connection { links[peer] = Link(session: session, connection: connection) }
+        if let connection { links[peer] = Link(session: session, connection: connection, offering: offerer) }
         return connection
     }
 
@@ -233,7 +242,7 @@ final class ChatDirect: ObservableObject {
         guard let jpeg = Self.jpeg(data, limit: Int(limits.MAX_PHOTO_BYTES)), !peers.isEmpty else {
             error = "無法傳送這張照片".tr; return
         }
-        let photo = Photo(id: Self.transferID(), sender: id, pending: peers, created: Date(), deadline: Date().addingTimeInterval(30))
+        let photo = Photo(id: Self.transferID(), sender: id, pending: peers, created: Date(), deadline: Date().addingTimeInterval(Double(linkPolicy.PHOTO_SEND_MS) / 1000))
         do {
             try jpeg.write(to: photoURL(photo.id), options: .atomic)
             try save(photos + [photo])
@@ -491,7 +500,7 @@ final class ChatDirect: ObservableObject {
     func retryPhoto(_ id: String) {
         guard let index = photos.firstIndex(where: { $0.id == id && $0.sender == self.id && $0.cancelled != true && $0.recalled != true && !$0.pending.isEmpty }) else { return }
         var updated = photos
-        updated[index].deadline = Date().addingTimeInterval(30)
+        updated[index].deadline = Date().addingTimeInterval(Double(linkPolicy.PHOTO_SEND_MS) / 1000)
         for peer in updated[index].pending {
             transmissions.removeValue(forKey: peer + id)
             wakes.remove(id + peer)

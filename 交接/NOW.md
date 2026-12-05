@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Windows 隔離準備 iOS 照片 ICE 修正，與 Android c7c5052 共用 TalkCore 連線政策，保留有效協商、ICE 明確失敗才提前重試。背景喚醒仍受 iOS 系統時間預算。Mac 待重建 XCFramework、建置與簽核 iOS 1.1.409 候選，與 Fold5 同 Wi‑Fi 再跨網測。兩端實機尚未裝此版。
+
 - iPad 已原地更新大D iOS 1.1.408（408，96d2a7c），開發簽章、裝置版本回讀通過。Fold5 到 iPad 的聊天推播與照片實測待驗。
 
 - 2026-12-05 Android 1.1.408（409，75400e0，建置自 457db40）已在 Google Play 內部測試軌發布。Play 套件已登記至主機既有 Firebase 專案，簽章、AAB 內四項 FCM 設定與 168 項測試通過；鎖屏來電及背景訊息待實機驗。Google Play 提示缺原生偵錯符號。

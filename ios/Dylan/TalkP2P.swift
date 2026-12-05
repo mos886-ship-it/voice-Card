@@ -42,6 +42,8 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     private let lock = NSLock()
     private var _open = false
     var open: Bool { lock.lock(); defer { lock.unlock() }; return _open }
+    private var _iceFailed = false
+    var iceFailed: Bool { lock.lock(); defer { lock.unlock() }; return _iceFailed }
     private var pc: RTCPeerConnection?
     private var dc: RTCDataChannel?
     private var pending: [RTCIceCandidate] = []
@@ -250,7 +252,22 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     func peerConnection(_ pc: RTCPeerConnection, didOpen ch: RTCDataChannel) { if !offerer { attach(ch) } }
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCIceConnectionState) {
         NSLog("[TalkP2P] ice \(s.rawValue)")
-        if s == .failed || s == .closed { setOpen(false) }
+        switch s {
+        case .failed, .closed:
+            lock.lock()
+            _iceFailed = true
+            lock.unlock()
+            setOpen(false)
+        case .disconnected:
+            setOpen(false)
+        case .connected, .completed:
+            lock.lock()
+            _iceFailed = false
+            lock.unlock()
+            if dc?.readyState == .open { setOpen(true) }
+        default:
+            break
+        }
     }
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCSignalingState) {}
     func peerConnection(_ pc: RTCPeerConnection, didAdd s: RTCMediaStream) {}
