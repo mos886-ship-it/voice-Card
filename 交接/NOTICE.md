@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-06 06:50｜Codex（Windows）｜codex/android-owner-round1@312cfde｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
+
 2026-12-06 06:44｜Codex（Windows）｜codex/android-owner-round1@27b0aaa｜照片設定與縮圖後取件｜Mac 驗 iOS、合併測試主機及兩端同功能後再上內測。
 
 2026-12-05 22:21｜Codex（Windows）｜codex/android-owner-round1@65f2a54｜雙實機 ICE 失敗，加入 TURN/TLS 候選｜Mac 配置隔離 HTTPS／獨立 TURN，照 HANDOFF 做跨網實測。
