@@ -2,8 +2,10 @@ package com.example.wristai.ui
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -17,7 +19,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +47,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.DirectChatPacket
 import com.example.wristai.ChatDirectMedia
+import com.example.wristai.ChatPhotoGallery
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -48,13 +55,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import java.io.File
 
 @Composable
-internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, String>) {
+internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, String>, received: List<ChatDirectMedia.Photo>) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf<Uri?>(null) }
     var askLocation by remember { mutableStateOf(false) }
+    var selectDownloads by remember { mutableStateOf(false) }
+    val savePhotos = rememberSaveChatPhotos()
     fun failed() = Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected = it }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
@@ -64,11 +74,16 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
         TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
             Text("照片".tr)
         }
+        if (received.size > 1) TextButton({ selectDownloads = true }) { Text("多選".tr) }
         TextButton({
             if (GeoFix.hasPermission(context)) askLocation = true
             else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }) { Text("位置".tr) }
         ChatDirectVideoControls(media.video, names)
+    }
+    if (selectDownloads) BatchPhotoDownload(received, onDismiss = { selectDownloads = false }) { files ->
+        selectDownloads = false
+        savePhotos(files)
     }
     selected?.let { uri ->
         ChatPhotoDialog(uri, onDismiss = { selected = null }, onSend = {
@@ -100,6 +115,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
 internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit) {
     var preview by remember { mutableStateOf(false) }
     var thumbnail by remember(photo.file) { mutableStateOf<ImageBitmap?>(null) }
+    val savePhotos = rememberSaveChatPhotos()
     LaunchedEffect(photo.file) {
         thumbnail = withContext(Dispatchers.IO) {
             BitmapFactory.decodeFile(photo.file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
@@ -117,7 +133,8 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
             if (photo.delivered.isNotEmpty()) Text("已送出：{0}".trf(photo.delivered.joinToString { names[it] ?: it }),
                 style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
         }
-        if (preview) ChatPhotoDialog(Uri.fromFile(photo.file), onDismiss = { preview = false })
+        if (preview) ChatPhotoDialog(Uri.fromFile(photo.file), onDismiss = { preview = false },
+            onDownload = if (photo.sender == null) null else ({ savePhotos(listOf(photo.file)) }))
     }
 }
 
@@ -168,7 +185,7 @@ private fun DirectMediaBubble(sender: String?, content: @Composable () -> Unit) 
 }
 
 @Composable
-private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null) {
+private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null, onDownload: (() -> Unit)? = null) {
     val context = LocalContext.current
     var image by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(uri) {
@@ -184,7 +201,77 @@ private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit
         onDismissRequest = onDismiss,
         title = { Text("照片".tr) },
         text = { image?.let { Image(it, "照片".tr, Modifier.fillMaxWidth().heightIn(max = 350.dp)) } },
-        confirmButton = { TextButton(onSend ?: onDismiss) { Text((if (onSend == null) "完成" else "送出").tr) } },
-        dismissButton = { if (onSend != null) TextButton(onDismiss) { Text("取消".tr) } },
+        confirmButton = { TextButton(onSend ?: onDownload ?: onDismiss) {
+            Text((if (onSend != null) "送出" else if (onDownload != null) "存到相簿" else "完成").tr)
+        } },
+        dismissButton = {
+            if (onSend != null || onDownload != null) TextButton(onDismiss) {
+                Text((if (onSend != null) "取消" else "完成").tr)
+            }
+        },
+    )
+}
+
+@Composable
+private fun rememberSaveChatPhotos(): (List<File>) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var requested by remember { mutableStateOf(emptyList<File>()) }
+    fun save(files: List<File>) {
+        scope.launch {
+            val saved = ChatPhotoGallery.save(context, files)
+            val feedback = when (saved) {
+                0 -> "無法儲存照片".tr
+                files.size -> "已存到相簿".tr
+                else -> "已儲存 {0}／{1} 張".trf(saved, files.size)
+            }
+            Toast.makeText(context, feedback, Toast.LENGTH_SHORT).show()
+        }
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val files = requested
+        requested = emptyList()
+        if (granted && files.isNotEmpty()) save(files)
+        else if (files.isNotEmpty()) Toast.makeText(context, "無法儲存照片".tr, Toast.LENGTH_SHORT).show()
+    }
+    return { files ->
+        if (Build.VERSION.SDK_INT >= 29 ||
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) save(files)
+        else {
+            requested = files
+            permission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+}
+
+@Composable
+private fun BatchPhotoDownload(photos: List<ChatDirectMedia.Photo>, onDismiss: () -> Unit, onSave: (List<File>) -> Unit) {
+    var selected by remember { mutableStateOf(emptySet<File>()) }
+    val available = photos.asReversed()
+    AlertDialog(
+        onDismissRequest = onDismiss, title = { Text("選擇要存到相簿的照片".tr) },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 330.dp)) {
+                items(available, key = { it.file.name }) { photo ->
+                    val picked = photo.file in selected
+                    var thumb by remember(photo.file) { mutableStateOf<ImageBitmap?>(null) }
+                    LaunchedEffect(photo.file) {
+                        thumb = withContext(Dispatchers.IO) {
+                            BitmapFactory.decodeFile(photo.file.path, BitmapFactory.Options().apply { inSampleSize = 8 })?.asImageBitmap()
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().toggleable(picked) {
+                        selected = if (it) selected + photo.file else selected - photo.file
+                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(picked, onCheckedChange = null, modifier = Modifier.padding(end = 8.dp))
+                        thumb?.let { Image(it, "照片".tr, Modifier.widthIn(max = 92.dp).heightIn(max = 74.dp)) }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton({ onSave(available.map { it.file }.filter { it in selected }) }, enabled = selected.isNotEmpty()) {
+            Text("存到相簿".tr)
+        } },
+        dismissButton = { TextButton(onDismiss) { Text("取消".tr) } },
     )
 }

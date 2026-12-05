@@ -8999,6 +8999,30 @@
   "en": "Phone microphone",
   "ko": "휴대전화 마이크"
  },
+ "多選": {
+  "en": "Select multiple",
+  "ko": "여러 장 선택"
+ },
+ "存到相簿": {
+  "en": "Save to gallery",
+  "ko": "갤러리에 저장"
+ },
+ "無法儲存照片": {
+  "en": "Couldn't save photos",
+  "ko": "사진을 저장할 수 없어요"
+ },
+ "已存到相簿": {
+  "en": "Saved to gallery",
+  "ko": "갤러리에 저장했어요"
+ },
+ "已儲存 {0}／{1} 張": {
+  "en": "Saved {0} of {1} photos",
+  "ko": "사진 {1}장 중 {0}장 저장"
+ },
+ "選擇要存到相簿的照片": {
+  "en": "Select photos to save",
+  "ko": "저장할 사진 선택"
+ },
  "分享位置": {
   "en": "Share location",
   "ko": "위치 공유"

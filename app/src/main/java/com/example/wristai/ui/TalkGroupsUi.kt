@@ -403,7 +403,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     .clickable { stickers = false; send(JSONObject().put("kind", "sticker").put("sticker", "e:$s")) }.padding(8.dp))
             }
         }
-        media?.let { ChatDirectMediaControls(it, names) }
+        media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null }) }
         // ---------- 輸入列 ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
