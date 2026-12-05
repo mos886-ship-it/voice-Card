@@ -31,6 +31,12 @@
 
 先驗收既有問題修正和啟動回歸，再逐項接入直連功能。每輪記錄實際 commit、版號、裝置及結果。以上尚未進入本機候選組建。
 
+## Android 1.1.408 Google Play 內測（2026-12-05）
+
+使用者指定將 Android 1.1.408 上傳至現有 Internal testing。Windows UI 來源為 `457db40`；Mac 以隔離 worktree 建置，沿用套件 `tw.dylan.wristai` 與原 Play upload key。Android 146 項、talkcore 22 項測試通過，AAB 驗簽和相同 DEX 的 API 36 模擬器冷啟動通過，核對 build 408。聊天照片排版、長按及選單觸控區使用 Windows 已驗證的來源。
+
+沒有找到可核對的新套件 Firebase 設定，Firebase 專案查詢回 HTTP 403；AAB 沿用不載入 Play Firebase 設定的建置，背景 FCM 尚未驗證。Google Play 後台目前最新為 1.1.407。已開啟 408 的內測草稿，Mac 鎖定且 Chrome 擴充套件無本機檔案存取權，待解鎖後用原生檔案選擇器上傳及推出。
+
 ## 第一輪內測驗收
 
 以「錄下內容，找得到要重聽的重點」為第一個產品任務。接著驗證翻譯和飲食，另用兩支手機驗證背景來電。測試素材使用自製的短錄音與虛構資料，每個平台安排一位沒用過大D的測試者獨立完成前三項，再由熟悉流程的人跑升級及失敗情境。
