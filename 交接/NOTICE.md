@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 14:10｜Codex（Mac）｜codex/ios-owner-round407（發布紀錄）｜Android 4b90d90 與 iOS abb1338 同為 1.1.407（407），兩站均已提供既有內測人員｜Play 背景推播待驗。
+
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round407@abb1338｜iOS 1.1.407 已加入既有 TestFlight 內部測試群組，Apple 顯示正在測試｜可供現有內測者更新。
 
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round407@a1158f4（基線）｜正式主機已部署聊天去重及收回，iOS 1.1.407 已建置｜可配合 Fold5 1.1.407 做本人跨平台驗收；尚未裝 iOS 裝置或提交商店。

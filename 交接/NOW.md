@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-05 14:10（台灣）Android 1.1.407（407，4b90d90）已在 Google Play 內部測試軌發布，控制台顯示「提供給內部測試人員」，與 TestFlight 內部測試的 iOS 1.1.407（407，abb1338）對齊。Android 146 項及 talkcore 22 項測試通過，AAB 已核對 Play 上傳簽章。Play 套件未配置 FCM，背景推播待驗；Play 提示缺原生偵錯符號。
+
 - 2026-12-05 iOS 1.1.407（407，abb1338）已上傳 TestFlight，使用者完成出口合規申報，已加入「大D 內部測試」並在 App Store Connect 核對「正在測試」。
 
 - 2026-12-05 正式 Mac 主機已更新至收回候選 a1158f4，備份 `~/dylan-local/backup-chat-407-20261205-103330`。保留 iOS APNs／Android FCM 與照片喚醒，HTTP 401、STUN、39 項回歸通過。iOS 1.1.407 在 `/tmp/dylan-ios-401-baseline` 的 `codex/ios-owner-round407`，TalkCore 測試及框架重建、模擬器啟動、簽章實機建置通過。實機未裝，跨平台收回與相簿匯出待驗。
