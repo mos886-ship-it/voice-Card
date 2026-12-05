@@ -269,6 +269,13 @@ private fun PickFriendsDialog(title: String, base: String?, exclude: Set<String>
 }
 
 /** 群組聊天室：訊息（別人的字翻成我的語言）、打字、貼圖、位置、群組通話、⋯（改名、加人、退出）。 */
+private sealed class ChatTimelineRow(val stableKey: String, val at: Long) {
+    class Message(val message: TalkMsg) : ChatTimelineRow("text:${message.seq}", message.at)
+    class Photo(val photo: com.example.wristai.ChatDirectMedia.Photo) : ChatTimelineRow("photo:${photo.file.name}", photo.file.lastModified())
+    class Location(val location: com.example.wristai.ChatDirectMedia.LocationMessage) :
+        ChatTimelineRow("location:${location.sender}:${location.id}", location.at)
+}
+
 @Composable
 internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val context = LocalContext.current
@@ -298,8 +305,9 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     }
     DisposableEffect(chatKey, visible) {
         val media = if (visible) com.example.wristai.ChatMediaSessions.acquire(context, g) else null
-        directMedia = media
+        if (media != null) directMedia = media
         media?.setForeground(true)
+        media?.setViewingPhotos(true)
         onDispose {
             if (media != null) {
                 media.setForeground(false)
@@ -315,6 +323,17 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     }
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     fun send(body: JSONObject) = scope.launch { runCatching { TalkGroups.send(context, g, body) }.onFailure { toast(it.message ?: "失敗".tr) } }
+    val media = directMedia
+    val photos = media?.photos?.collectAsState()?.value.orEmpty()
+    val locations = media?.locations?.collectAsState()?.value.orEmpty()
+    val sendingPhotos = media?.sending?.collectAsState()?.value.orEmpty()
+    val sendingSpots = media?.sendingSpots?.collectAsState()?.value.orEmpty()
+    val names = g.members.associate { it.id to it.name }
+    val timeline = remember(list, photos, locations) {
+        (list.map(ChatTimelineRow::Message) + photos.map(ChatTimelineRow::Photo) + locations.map(ChatTimelineRow::Location))
+            .sortedBy { it.at }
+    }
+    val dateKey = remember { SimpleDateFormat("yyyy-MM-dd", com.example.voiceai.shared.I18n.locale) }
 
     Column(modifier) {
         // ---------- 頁首 ----------
@@ -346,17 +365,33 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         }
         // ---------- 訊息 ----------
         val ls = rememberLazyListState()
-        LaunchedEffect(list.size, list.lastOrNull()?.translated) { if (list.isNotEmpty()) ls.animateScrollToItem(list.size - 1) }
+        val openPhoto = com.example.wristai.TalkMessageNotice.pendingPhotos.value
+        LaunchedEffect(timeline.lastOrNull()?.stableKey, openPhoto) {
+            if (timeline.isEmpty()) return@LaunchedEffect
+            val photoIndex = if (openPhoto == chatKey) timeline.indexOfLast { it is ChatTimelineRow.Photo } else -1
+            if (photoIndex >= 0) {
+                ls.scrollToItem(photoIndex + 1)
+                com.example.wristai.TalkMessageNotice.pendingPhotos.value = null
+            } else ls.animateScrollToItem(timeline.size)
+        }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), state = ls) {
             item { Spacer(Modifier.height(6.dp)) }
-            items(list.size, key = { list[it].seq }) { i ->
-                val m = list[i]
-                val prev = list.getOrNull(i - 1)
-                // 換日：日期分隔
-                if (chatFormat.newDay(prev, m)) DayDivider(m.at)
-                // 同一個人 3 分鐘內連續的：只在第一則顯示頭貼、名字
-                val first = ChatFormat.firstInRun(prev, m)
-                GroupMsgRow(g, m, mine = m.from == me, me = me, first = first)
+            items(timeline.size, key = { timeline[it].stableKey }) { i ->
+                val row = timeline[i]
+                val prev = timeline.getOrNull(i - 1)
+                if (prev == null || dateKey.format(Date(prev.at)) != dateKey.format(Date(row.at))) DayDivider(row.at)
+                when (row) {
+                    is ChatTimelineRow.Message -> {
+                        val m = row.message
+                        val first = ChatFormat.firstInRun((prev as? ChatTimelineRow.Message)?.message, m)
+                        GroupMsgRow(g, m, mine = m.from == me, me = me, first = first)
+                    }
+                    is ChatTimelineRow.Photo -> ChatPhotoMessage(row.photo, names, row.photo.id in sendingPhotos) {
+                        media?.retryPhoto(row.photo.id)
+                    }
+                    is ChatTimelineRow.Location -> ChatLocationMessage(row.location, names, row.location.id in sendingSpots,
+                        retry = { media?.retrySpot(row.location.id) }, stop = { media?.stopLocation() })
+                }
             }
             item { Spacer(Modifier.height(6.dp)) }
         }
@@ -368,7 +403,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     .clickable { stickers = false; send(JSONObject().put("kind", "sticker").put("sticker", "e:$s")) }.padding(8.dp))
             }
         }
-        directMedia?.let { ChatDirectMediaControls(it, chatKey, g.members.associate { member -> member.id to member.name }) }
+        media?.let { ChatDirectMediaControls(it, names) }
         // ---------- 輸入列 ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
