@@ -1,5 +1,7 @@
 # 大D 商店內部測試
 
+- 2026-12-05 14:21 iOS 1.1.408（408，96d2a7c）TestFlight Internal Only 上傳成功；Apple 已處理，待使用者完成出口合規再加入現有內測群組。WebRTC 缺 dSYM 警告。
+
 - 2026-12-05 14:10（台灣）Android 1.1.407（407，4b90d90）已在 Google Play 內部測試軌發布，控制台顯示「提供給內部測試人員」，與 TestFlight 內部測試的 iOS 1.1.407（407，abb1338）對齊。Android 146 項及 talkcore 22 項測試通過，AAB 已核對 Play 上傳簽章。Play 套件未配置 FCM，背景推播待驗；Play 提示缺原生偵錯符號。
 
 - 2026-12-05 iOS 1.1.407（407，abb1338）以 TestFlight Internal Only 上傳。使用者完成出口合規申報，已加入既有「大D 內部測試」群組，Apple 顯示正在測試。WebRTC 缺 dSYM 警告，上傳成功。

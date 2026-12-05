@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@96d2a7c｜1.1.408（408）已上傳 TestFlight Internal Only｜出口合規待使用者填寫。
+
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round408（Android 基線 75400e0）｜iOS 1.1.408 照片與三點選單已對齊並完成模擬器啟動｜這次不需更新大D的主機。
 
 2026-12-05 14:10｜Codex（Mac）｜codex/ios-owner-round407（發布紀錄）｜Android 4b90d90 與 iOS abb1338 同為 1.1.407（407），兩站均已提供既有內測人員｜Play 背景推播待驗。
