@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-05 09:19｜Codex（Windows）｜codex/android-owner-round1@2f73e76｜Android 1.1.404 收到照片後可單張或多選存相簿｜模擬器實際寫入相簿，Fold5 待更新；取消、刪除、收回為下一批協議與介面。
+
 2026-12-05 08:51｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Fold5 已原地更新 1.1.403｜核對簽章、版本與冷啟動，端到端待新版主機及測試對端。
 
 2026-12-05 08:39｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Android 1.1.403 照片及兩種位置併入訊息列，失敗原列重傳｜模擬器＋隔離主機驗證照片重傳、位置收件與停止；Fold5 待更新，Mac 可依共用封包接手。
