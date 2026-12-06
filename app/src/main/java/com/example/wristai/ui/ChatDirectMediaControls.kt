@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -204,12 +205,13 @@ internal fun ChatLocationMessage(location: ChatDirectMedia.LocationMessage, name
         Text((if (location.live) "連續分享位置" else "當下位置").tr, style = MaterialTheme.typography.titleSmall)
         location.fix?.let { fix ->
             val time = DateFormat.getTimeInstance(DateFormat.SHORT, I18n.locale).format(Date(fix.at))
-            Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
-            TextButton({
+            // 地圖縮圖，點了開地圖 App（使用者 2026-12-07：位置也用縮圖）
+            ChatMapThumbnail(fix.lat, fix.lon, Modifier.padding(vertical = 4.dp).clickable {
                 val uri = Uri.parse("geo:${fix.lat},${fix.lon}?q=${fix.lat},${fix.lon}")
                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                     .onFailure { Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show() }
-            }) { Text("查看地圖".tr) }
+            })
+            Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
             if (active && now - fix.at > DirectChatPacket.STALE_MS) Text("已過時".tr)
         }
         if (location.live) {
