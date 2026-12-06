@@ -108,6 +108,11 @@ class TalkPushService : FirebaseMessagingService() {
                 if (TalkMessageNotice.autoReceive(applicationContext)) IncomingPhotoWorker.enqueue(applicationContext, message.data)
             }
             "photo_request" -> IncomingPhotoWorker.onPhotoRequest(applicationContext, message.data)
+            // 直連不通時照片加密後放在主機：跟 photo_wake 一樣通知，允許自動接收就叫醒去取（取的是密文，手機自己解）
+            "photo_relay" -> {
+                TalkMessageNotice.onPhotoOffer(applicationContext, message.data)
+                if (TalkMessageNotice.autoReceive(applicationContext)) IncomingPhotoWorker.enqueue(applicationContext, message.data)
+            }
         }
     }
 }

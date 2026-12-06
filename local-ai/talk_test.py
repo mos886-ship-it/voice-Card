@@ -722,6 +722,46 @@ class ContactsTest(unittest.TestCase):
         r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
         self.assertEqual(r2.contacts[b]["push"][0]["t"], "fcm-b2")
 
+    def test_photo_relay_is_member_scoped_and_deleted_after_ack(self):
+        import base64
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        pk = base64.b64encode(b"" + b"k" * 64).decode()
+        with self.assertRaises(talk.TalkError):
+            self.r.set_device_key(bt, base64.b64encode(b"short").decode())
+        self.r.set_device_key(bt, pk)
+        self.assertEqual(self.r.group_keys(at, gid), {"keys": {b: pk}})
+        photo = "d" * 32
+        sealed = talk.RELAY_MAGIC + b"x" * 200
+        pushes = []
+        self.r.on_chat = pushes.extend
+        self.r.set_push(bt, "fcm", "b-phone", photo=True)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_put(at, gid, b, photo, b"not sealed" * 20)     # 不是 DP1 密文
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_put(ct, gid, b, photo, sealed)                 # 不是成員
+        self.r.group_relay_put(at, gid, b, photo, sealed)
+        self.assertEqual(pushes[-1][1], {"t": "photo_relay", "me": b, "gid": gid, "photo": photo, "from": a})
+        poll = self.r.group_direct_poll(bt, gid)
+        self.assertEqual(poll["relay_photos"], [{"from": a, "photo": photo, "size": len(sealed)}])
+        self.assertNotIn("relay_photos", self.r.group_direct_poll(at, gid))   # 發件人看不到別人的
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_get(at, gid, a, photo)                          # 只有收件人取得到
+        self.assertEqual(self.r.group_relay_get(bt, gid, a, photo), sealed)
+        self.r.group_relay_ack(bt, gid, {"from": a, "photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_get(bt, gid, a, photo)                          # 取走後刪掉
+        self.assertEqual(self.r.group_direct_poll(at, gid)["relay_acks"], [{"to": b, "photo": photo}])
+        self.assertNotIn("relay_acks", self.r.group_direct_poll(at, gid))     # 只回一次
+        # 48 小時沒人取就刪
+        self.r.group_relay_put(at, gid, b, "e" * 32, sealed)
+        self.clock.t += talk.RELAY_KEEP + 1
+        self.assertNotIn("relay_photos", self.r.group_direct_poll(bt, gid))
+        # 存檔模式：檔案權限、重開主機還在
+        self.r.group_relay_put(at, gid, b, "f" * 32, sealed)
+        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        self.assertEqual(r2.group_relay_get(bt, gid, a, "f" * 32), sealed)
+
     def test_dm_is_fixed_per_pair(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         d1 = self.r.open_dm(at, b)

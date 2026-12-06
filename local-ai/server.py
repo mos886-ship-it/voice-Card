@@ -39,6 +39,10 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     POST   /v1/talk/groups/dm            {to: 好友 id} 一對一聊天室（同一對好友固定一間；dm=true）
     POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang, wait?, live?:[正在響的房間]}（有 wait＋live：沒變就等最多 20 秒，來電、取消、響到時間馬上回） → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
+    POST   /v1/talk/key       X-Contact-Token；{pk} 裝置公鑰（P-256 未壓縮，base64），照片中繼加密用
+    GET    /v1/talk/groups/<gid>/keys            → {keys: {成員 id: pk}}
+    POST   /v1/talk/groups/<gid>/relay           原始位元組（DP1 密文）；X-To、X-Photo → 存起來等收件人取（最多 48 小時）
+    GET    /v1/talk/groups/<gid>/relay?from=&photo=  收件人取密文；POST …/relay-ack {from, photo} 取到後刪掉
     POST   /v1/talk/push      X-Contact-Token；{platform: apns|fcm, token, env: sandbox|prod} 登記來電推播（App 關掉也響）；token 空＝取消
     POST   /v1/talk/dismiss   X-Contact-Token；{room, decline?} 看過的未接來電拿掉；decline=true（響著時拒接）→ 一對一的通話結束（reason declined）
                        X-Food-Country: TW | US | JP | KR …（飲食：這一餐所在的國家，份量依當地；沒有 = TW）
@@ -1217,6 +1221,8 @@ class Handler(BaseHTTPRequestHandler):
         ct = self.headers.get("X-Contact-Token", "")
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
+        if len(parts) == 5 and parts[4] == "keys":
+            return self._talk(lambda: TALK.group_keys(ct, parts[3]), no_store=True)
         if len(parts) == 5 and parts[4] == "direct":
             wants_relay = urllib.parse.parse_qs(u.query).get("relay") == ["1"]
             return self._talk(lambda: {
@@ -1249,6 +1255,7 @@ class Handler(BaseHTTPRequestHandler):
               "photo-status": lambda: TALK.group_photo_status(ct, gid, b),
               "photo-request": lambda: TALK.group_photo_request(ct, gid, b),
               "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
+              "relay-ack": lambda: TALK.group_relay_ack(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
@@ -1306,6 +1313,23 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized() or not self._admin_only():
                 return
             return self._json(200, {**TALK.admin_stats(), "stun_running": STUN_OK})
+        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith("/relay"):
+            import urllib.parse
+            u = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(u.query)
+            gid = u.path.strip("/").split("/")[3]
+            try:
+                data = TALK.group_relay_get(self.headers.get("X-Contact-Token", ""), gid,
+                                            (q.get("from") or [""])[0], (q.get("photo") or [""])[0])
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path.split("?")[0] == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
             return self._group_get()
         if self.path.startswith("/v1/talk/profile/"):
@@ -1522,6 +1546,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/talk/join":
             return self._talk(lambda: (lambda b: TALK.join(b.get("room"), b.get("code"), b.get("name"), b.get("lang"),
                                                             contact=b.get("contact"), p2p=bool(b.get("p2p"))))(self._body()))
+        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith("/relay"):
+            n = int(self.headers.get("Content-Length", "0") or 0)
+            if n <= 0 or n > talk.RELAY_MAX:
+                return self._json(413, {"error": "照片太大"})
+            data = self.rfile.read(n)
+            gid = self.path.split("?")[0].strip("/").split("/")[3]
+            return self._talk(lambda: TALK.group_relay_put(self.headers.get("X-Contact-Token", ""), gid,
+                                                           self.headers.get("X-To", ""), self.headers.get("X-Photo", ""), data))
+        if self.path == "/v1/talk/key":
+            return self._talk(lambda: TALK.set_device_key(self.headers.get("X-Contact-Token", ""), self._body().get("pk")))
         if self.path == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
             return self._group_post()
         if self.path == "/v1/talk/profile":

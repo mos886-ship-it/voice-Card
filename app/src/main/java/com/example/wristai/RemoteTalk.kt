@@ -509,6 +509,7 @@ object RemoteTalk {
         appCtx = c.applicationContext
         TalkTelecom.register(c)
         TalkPush.register(c)   // 來電推播 token 登記到主機（每次啟動一次）
+        PhotoSeal.register(c)  // 照片中繼用的裝置公鑰登記到主機
         if (presenceJob?.isActive == true) return
         val ctx = c.applicationContext
         TalkStore.load(ctx)

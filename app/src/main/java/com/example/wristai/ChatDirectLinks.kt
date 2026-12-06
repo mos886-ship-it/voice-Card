@@ -25,6 +25,10 @@ internal class ChatDirectLinks(
     private val onPacket: (String, DirectChatPacket) -> Unit,
     private val onPhotoStatus: (String, String, Boolean, String) -> Unit,
     private val onVideo: (String, org.webrtc.VideoTrack?) -> Unit,
+    /** 主機上有別人加密給我的照片（直連不通時走中繼）：(寄件人, 照片 id)。 */
+    private val onRelayPhoto: (String, String) -> Unit = { _, _ -> },
+    /** 收件人已經從主機取走我加密的照片：(收件人, 照片 id)。 */
+    private val onRelayAck: (String, String) -> Unit = { _, _ -> },
 ) {
     private data class Link(val sid: String, val connection: TalkP2P, val signals: Channel<JSONObject>, val openedAt: Long, val offering: Boolean)
     private val identity = TalkStore.identity(context, group.base)
@@ -58,6 +62,18 @@ internal class ChatDirectLinks(
                         val photo = item.optString("photo")
                         if (peer in peers && DirectChatPacket.validPhotoId(photo)) {
                             onPhotoStatus(peer, photo, item.optBoolean("preview"), item.optString("decision"))
+                        }
+                    }
+                    data.optJSONArray("relay_photos")?.let { rows ->
+                        for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { r ->
+                            val from = r.optString("from"); val photo = r.optString("photo")
+                            if (from in peers && DirectChatPacket.validPhotoId(photo)) onRelayPhoto(from, photo)
+                        }
+                    }
+                    data.optJSONArray("relay_acks")?.let { rows ->
+                        for (i in 0 until rows.length()) rows.optJSONObject(i)?.let { r ->
+                            val to = r.optString("to"); val photo = r.optString("photo")
+                            if (to in peers && DirectChatPacket.validPhotoId(photo)) onRelayAck(to, photo)
                         }
                     }
                     val signals = data.optJSONArray("signals")
@@ -107,6 +123,55 @@ internal class ChatDirectLinks(
 
     suspend fun requestPhoto(peer: String, photoId: String) {
         request("POST", JSONObject().put("from", peer).put("photo", photoId), endpoint.substringBeforeLast('/') + "/photo-request")
+    }
+
+    // ---------- 照片中繼（直連不通時；照片已用收件人公鑰加密，主機看不懂） ----------
+    private var keys: Map<String, String> = emptyMap()
+    private var keysAt = 0L
+
+    /** 成員的裝置公鑰（60 秒內用快取）。 */
+    suspend fun memberKey(peer: String): String? {
+        if (peer !in keys || SystemClock.elapsedRealtime() - keysAt > 60_000) {
+            request("GET", url = endpoint.substringBeforeLast('/') + "/keys")?.optJSONObject("keys")?.let { k ->
+                keys = k.keys().asSequence().associateWith { k.optString(it) }
+                keysAt = SystemClock.elapsedRealtime()
+            }
+        }
+        return keys[peer]?.takeIf { it.isNotBlank() }
+    }
+
+    suspend fun relayPut(peer: String, photoId: String, sealed: ByteArray): Int = withContext(Dispatchers.IO) {
+        val token = identity?.token ?: return@withContext 0
+        runCatching {
+            val conn = (java.net.URL(endpoint.substringBeforeLast('/') + "/relay").openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = "POST"; doOutput = true; connectTimeout = 8_000; readTimeout = 30_000
+                setRequestProperty("Content-Type", "application/octet-stream")
+                setRequestProperty("X-Contact-Token", token)
+                setRequestProperty("X-To", peer)
+                setRequestProperty("X-Photo", photoId)
+                setFixedLengthStreamingMode(sealed.size)
+            }
+            try { conn.outputStream.use { it.write(sealed) }; conn.responseCode } finally { conn.disconnect() }
+        }.getOrDefault(0)
+    }
+
+    suspend fun relayGet(sender: String, photoId: String): ByteArray? = withContext(Dispatchers.IO) {
+        val token = identity?.token ?: return@withContext null
+        runCatching {
+            val url = endpoint.substringBeforeLast('/') + "/relay?from=" + java.net.URLEncoder.encode(sender, "UTF-8") + "&photo=" + photoId
+            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 8_000; readTimeout = 30_000
+                setRequestProperty("X-Contact-Token", token)
+            }
+            try {
+                if (conn.responseCode != 200) { DirectDiag.log("relay get ${DirectDiag.short(photoId)} -> ${conn.responseCode}"); null }
+                else conn.inputStream.use { it.readBytes() }
+            } finally { conn.disconnect() }
+        }.getOrNull()
+    }
+
+    suspend fun relayAck(sender: String, photoId: String) {
+        request("POST", JSONObject().put("from", sender).put("photo", photoId), endpoint.substringBeforeLast('/') + "/relay-ack")
     }
 
     suspend fun locationSlot(active: Boolean): Boolean =

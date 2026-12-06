@@ -75,7 +75,12 @@ internal class ChatDirectMedia(
     private val chatKey = group.key
     private var foreground = false
     private var viewingPhotos = false
-    private val links = ChatDirectLinks(context, group, scope, ::receive, ::receivePhotoStatus, ::receiveVideoTrack)
+    private val links = ChatDirectLinks(context, group, scope, ::receive, ::receivePhotoStatus, ::receiveVideoTrack,
+        onRelayPhoto = ::receiveRelayPhoto, onRelayAck = ::markDelivered)
+    /** 直連多久連不上就改走主機中繼（照片已加密）。 */
+    private val relayWaitStarted = mutableMapOf<Pair<String, String>, Long>()
+    private val relayed = mutableSetOf<Pair<String, String>>()
+    private val relayBusy = mutableSetOf<Pair<String, String>>()
     val video: ChatDirectVideo = ChatDirectVideo(context, links, scope)
     private var work: Job? = null
     private var gps: Job? = null
@@ -104,8 +109,13 @@ internal class ChatDirectMedia(
                             DirectDiag.once("wait-${photo.id}-$peer", 10_000, "photo waiting ${DirectDiag.short(photo.id)}: link not open")
                             ready.remove(key)
                             links.connect(peer)
+                            val waited = now - relayWaitStarted.getOrPut(key) { now }
+                            if (waited >= RELAY_AFTER_MS && key !in relayed && relayBusy.add(key)) {
+                                scope.launch { try { relayPhoto(peer, photo) } finally { relayBusy.remove(key) } }
+                            }
                             continue
                         }
+                        relayWaitStarted.remove(key)
                         if (key !in ready) {
                             if (now >= nextOffer.getOrDefault(key, 0L)) {
                                 nextOffer[key] = now + 2_000L
@@ -183,7 +193,7 @@ internal class ChatDirectMedia(
     }
 
     /** 有照片正在傳或正在收（App 切到背景時先不要關直連，讓它傳完）。 */
-    fun busy(): Boolean = deadlines.isNotEmpty() || incoming.isNotEmpty()
+    fun busy(): Boolean = deadlines.isNotEmpty() || incoming.isNotEmpty() || relayBusy.isNotEmpty()
 
     fun hasPending(photo: String) = photos.value.any { it.id == photo && it.sender == null && !it.cancelled && it.eligiblePeers.isNotEmpty() }
     fun receiptSince(photo: String, started: Long) = (receipts[photo] ?: -1L) >= started
@@ -228,6 +238,40 @@ internal class ChatDirectMedia(
         val bytes = java.io.ByteArrayOutputStream()
         thumb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 45, bytes)
         Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP).takeIf { it.length <= DirectChatPacket.PREVIEW_BASE64_LIMIT }
+    }
+
+    /** 直連不通：用收件人的裝置公鑰加密，交給主機轉送（主機看不懂內容）。 */
+    private suspend fun relayPhoto(peer: String, photo: Photo) {
+        val key = photo.id to peer
+        val pk = links.memberKey(peer)
+        if (pk == null) { DirectDiag.once("nokey-$peer", 30_000, "relay skipped ${DirectDiag.short(photo.id)}: peer has no device key"); return }
+        val sealed = withContext(Dispatchers.Default) {
+            runCatching { PhotoSeal.seal(pk, photo.id, photo.file.readBytes()) }.getOrNull()
+        } ?: return
+        val code = links.relayPut(peer, photo.id, sealed)
+        DirectDiag.log("relay put ${DirectDiag.short(photo.id)} ${sealed.size} bytes -> $code")
+        if (code == 200) relayed.add(key)
+    }
+
+    /** 主機上有別人加密給我的照片：允許自動接收（或我按了下載）就取下來、解開、存起來，回 ack 讓主機刪掉。 */
+    private fun receiveRelayPhoto(sender: String, photo: String) {
+        val key = photo to sender
+        if (photos.value.any { it.id == photo && it.sender == sender }) {
+            scope.launch { links.relayAck(sender, photo) }
+            return
+        }
+        if (!TalkMessageNotice.photoAllowed(context, chatKey, sender, photo) || !relayBusy.add(key)) return
+        scope.launch {
+            try {
+                val blob = links.relayGet(sender, photo) ?: return@launch
+                val jpeg = withContext(Dispatchers.Default) { runCatching { PhotoSeal.open(context, photo, blob) }.getOrNull() }
+                if (jpeg == null) { DirectDiag.log("relay open failed ${DirectDiag.short(photo)}"); return@launch }
+                if (storeReceived(sender, photo, jpeg)) {
+                    links.relayAck(sender, photo)
+                    DirectDiag.log("relay photo complete ${DirectDiag.short(photo)} ${jpeg.size} bytes")
+                }
+            } finally { relayBusy.remove(key) }
+        }
     }
 
     private suspend fun sendPhoto(peer: String, photo: Photo) {
@@ -392,16 +436,8 @@ internal class ChatDirectMedia(
             }
             is DirectChatPacket.Photo -> if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) receivePhoto(peer, packet)
             is DirectChatPacket.Ack -> {
-                val id = packet.id
-                DirectDiag.log("photo ack received ${DirectDiag.short(id)}")
-                val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
-                if (savePhotos(photos.value.map { if (it == photo) it.copy(pending = it.pending - peer, delivered = it.delivered + peer) else it })) {
-                    attempted.remove(id to peer)
-                    if (photo.pending.size == 1) {
-                        deadlines.remove(id)
-                        mutableSending.value = deadlines.keys.toSet()
-                    }
-                }
+                DirectDiag.log("photo ack received ${DirectDiag.short(packet.id)}")
+                markDelivered(peer, packet.id)
             }
             is DirectChatPacket.Position -> {
                 if (!foreground) return
@@ -474,6 +510,19 @@ internal class ChatDirectMedia(
         return true
     }
 
+    /** 收件人收到了（直連 ack，或從主機中繼取走）。 */
+    private fun markDelivered(peer: String, id: String) {
+        val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
+        if (savePhotos(photos.value.map { if (it == photo) it.copy(pending = it.pending - peer, delivered = it.delivered + peer) else it })) {
+            attempted.remove(id to peer)
+            relayed.remove(id to peer); relayWaitStarted.remove(id to peer)
+            if (photo.pending.size == 1) {
+                deadlines.remove(id)
+                mutableSending.value = deadlines.keys.toSet()
+            }
+        }
+    }
+
     private fun receivePhoto(peer: String, packet: DirectChatPacket.Photo) {
         val (id, index, count, encoded) = packet
         val ack = DirectChatPacket.Ack(id)
@@ -490,21 +539,28 @@ internal class ChatDirectMedia(
         if (index == 0) DirectDiag.log("photo chunks arriving ${DirectDiag.short(id)} count=$count")
         if (transfer.chunks.any { it == null }) return
         incoming.remove(peer)
-        val first = transfer.chunks.firstOrNull() ?: return
-        if (first.size < 2 || first[0] != 0xff.toByte() || first[1] != 0xd8.toByte()) return
         val received = java.io.ByteArrayOutputStream().apply { transfer.chunks.forEach { write(checkNotNull(it)) } }.toByteArray()
-        val image = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        android.graphics.BitmapFactory.decodeByteArray(received, 0, received.size, image)
-        if (image.outMimeType != "image/jpeg" || image.outWidth !in 1..FoodPhotos.LONG_EDGE ||
-            image.outHeight !in 1..FoodPhotos.LONG_EDGE) { DirectDiag.log("photo decode failed ${DirectDiag.short(id)}"); return }
-        val file = File(directory, "${sha256(peer)}-$id.jpg")
-        if (runCatching { file.writeBytes(received) }.isFailure) return
-        if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) {
+        if (storeReceived(peer, id, received)) {
             val acked = links.send(peer, ack)
             DirectDiag.log("photo complete ${DirectDiag.short(id)} ${received.size} bytes, ack sent=$acked")
             if (acked) receipts[id] = SystemClock.elapsedRealtime()
-            if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
         }
+    }
+
+    /** 檢查是不是正常的 JPEG（大小合理）再存起來、跳通知。直連和中繼共用。 */
+    private fun storeReceived(peer: String, id: String, received: ByteArray): Boolean {
+        if (photos.value.any { it.id == id && it.sender == peer }) return true
+        if (photos.value.size >= MAX_PHOTOS) return false
+        if (received.size < 2 || received[0] != 0xff.toByte() || received[1] != 0xd8.toByte()) return false
+        val image = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(received, 0, received.size, image)
+        if (image.outMimeType != "image/jpeg" || image.outWidth !in 1..FoodPhotos.LONG_EDGE ||
+            image.outHeight !in 1..FoodPhotos.LONG_EDGE) { DirectDiag.log("photo decode failed ${DirectDiag.short(id)}"); return false }
+        val file = File(directory, "${sha256(peer)}-$id.jpg")
+        if (runCatching { file.writeBytes(received) }.isFailure) return false
+        if (!savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) return false
+        if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
+        return true
     }
 
     private fun loadPhotos(): List<Photo> = runCatching {
@@ -553,6 +609,8 @@ internal class ChatDirectMedia(
         if (values == null) emptySet() else (0 until values.length()).map { values.getString(it) }.toSet()
 
     companion object {
+        /** 直連連不上多久就改走主機中繼（照片已加密）。 */
+        private const val RELAY_AFTER_MS = 10_000L
         private const val MAX_PHOTOS = 100
         private const val RETRY_MS = 12_000L
         private const val SEND_LIMIT_MS = 30_000L
