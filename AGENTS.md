@@ -7,10 +7,13 @@
 
 ## 誰在做什麼
 - 使用者：產品負責人。推上 GitHub、部署主機不用再問；安裝到手機、刪資料要他同意（見下面）。
-**分工（2026-11-30 使用者：「程式碼統一你這」→ 寫程式集中在 Windows 的 Claude）：**
-- Claude（Windows，Android session，worktree `D:\AI_RUN\voiceAI-claude`，分支 `main`）：**寫功能程式**——Android／Wear OS、talkcore、大D的主機（local-ai），也寫 iOS 的程式（照 Android 做）。Windows 不能建 iOS，iOS 改動標「還沒在 Mac 建置」。
-- Claude（Mac mini，iOS session，`~/dylan-app`，`main`）：**在 Mac 上建置、修編譯錯誤、驗證** iOS／手錶／小工具（模擬器、Xcode 簽章）、**部署大D的主機**、裝 iPhone／iPad（要使用者同意）。iOS 才有的問題（Apple 翻譯、CallKit 真機行為）也由它修。新的大功能先跟 Windows 的 Claude 說，不要兩邊同時寫同一個功能。
-- Codex（Windows，`D:\AI_RUN\voiceAI`，分支 `codex/claude-integration`；Mac，`~/dylan-app-codex`，`codex/mac`）：測試工具、量測、設計提案、macOS 管理 App；**要改 App 或主機的功能程式前，先在 `交接/NOTICE.md` 寫要改什麼，等 Claude 回（寫在 NOW.md）再做**，避免撞車。例外：`交接/WORKER_PLAN.md`（總機＋工作機）已交給 Codex 接手，照計畫書直接做，**但只在分支 `feature/worker-host`**；併回 main、部署正式主機要使用者同意。Claude 用完額度時由 Codex 接手，Codex 停下時由 Claude 接手。
+**分工（2026-12-06 使用者：「為了程式與界面一致性，以 Windows 端開發程式，iOS 依據其修改成 iOS 版」）：**
+- **Windows 端是開發基準**（Windows 的 Codex 或 Claude，`D:\AI_RUN\voiceAI*`）：新功能、介面、主機（local-ai）、共用程式 talkcore 都先在 Windows 端做，Android 是**第一個做好、當基準**的版本。做完在 HANDOFF 寫規格（畫面、文字、流程），在 NOTICE 寫「Windows 基線 <commit>」通知 Mac。
+- **Mac 端照 Windows 基線移植成 iOS 版**（Mac 的 Codex 或 Claude，`~/dylan-app*`）：介面、文字、流程要跟 Android 一致；只有平台本來就不同的地方（Apple 翻譯、CallKit、PushKit、iOS 16 相容）照 iOS 的方式做。Mac 也負責 iOS 建置與簽章、部署大D的主機、裝 iPhone／iPad（要使用者同意）。iOS 移植時發現的共同問題，回報給 Windows 端修在基準上，不要只在 iOS 改。
+- 兩平台共用的邏輯照舊寫在 `talkcore/`（見「產品規則」），不要兩邊各寫一份。
+- 商店內測：Android 與 iOS 要同一個功能版本才上傳（STORE.md）；發版前把來源合回 main、打 `v1.1.N` 標籤（RELEASE.md）。
+- 分支：在自己的分支開發，開工先 `git merge origin/main`；Codex 改功能不用再等 Claude 回覆，但每段要在 NOTICE 通知。總機＋工作機只在 `feature/worker-host`，併回 main、部署正式主機要使用者同意。
+- Claude 或 Codex 用完額度時由另一位接手（同一台電腦、同一個角色）。
 - 同一台電腦上只開一個 Claude session 寫程式（Windows 上舊的「交接文件审查」和它的分叉不要再拿來寫程式）。
 - 各 session 之間：Claude 之間可以互傳訊息，但 **Codex 收不到**，所以一律靠 git 與交接文件溝通。
 
