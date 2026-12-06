@@ -8999,6 +8999,210 @@
   "en": "Phone microphone",
   "ko": "휴대전화 마이크"
  },
+ "多選": {
+  "en": "Select multiple",
+  "ko": "여러 장 선택"
+ },
+ "存到相簿": {
+  "en": "Save to gallery",
+  "ko": "갤러리에 저장"
+ },
+ "無法儲存照片": {
+  "en": "Could not save the photo",
+  "ko": "사진을 저장할 수 없습니다"
+ },
+ "已存到相簿": {
+  "en": "Saved to gallery",
+  "ko": "갤러리에 저장했어요"
+ },
+ "已儲存 {0}／{1} 張": {
+  "en": "Saved {0} of {1} photos",
+  "ko": "사진 {1}장 중 {0}장 저장"
+ },
+ "選擇要存到相簿的照片": {
+  "en": "Select photos to save",
+  "ko": "저장할 사진 선택"
+ },
+ "分享位置": {
+  "en": "Share location",
+  "ko": "위치 공유"
+ },
+ "傳送當下位置": {
+  "en": "Send current location",
+  "ko": "현재 위치 보내기"
+ },
+ "連續分享": {
+  "en": "Share live location",
+  "ko": "실시간 위치 공유"
+ },
+ "連續分享位置": {
+  "en": "Live location",
+  "ko": "실시간 위치"
+ },
+ "當下位置": {
+  "en": "Current location",
+  "ko": "현재 위치"
+ },
+ "連續分享最多 15 分鐘，離開聊天室或切到背景時停止。": {
+  "en": "Live sharing lasts up to 15 minutes and stops when you leave the chat or background the app.",
+  "ko": "실시간 공유는 최대 15분이며 채팅방을 나가거나 앱을 백그라운드로 보내면 중지됩니다."
+ },
+ "已停止分享": {
+  "en": "Sharing ended",
+  "ko": "공유 종료"
+ },
+ "查看地圖": {
+  "en": "View map",
+  "ko": "지도 보기"
+ },
+ "取消傳送": {
+  "en": "Cancel sending",
+  "ko": "전송 취소"
+ },
+ "已取消傳送": {
+  "en": "Sending cancelled",
+  "ko": "전송이 취소됨"
+ },
+ "無法取消傳送": {
+  "en": "Could not cancel sending",
+  "ko": "전송을 취소할 수 없음"
+ },
+ "已送出": {
+  "en": "Sent",
+  "ko": "전송 완료"
+ },
+ "傳送中": {
+  "en": "Sending",
+  "ko": "전송 중"
+ },
+ "已收回": {
+  "en": "Message unsent",
+  "ko": "메시지 전송 취소됨"
+ },
+ "收回": {
+  "en": "Unsend",
+  "ko": "보내기 취소"
+ },
+ "收回訊息": {
+  "en": "Unsend message",
+  "ko": "메시지 보내기 취소"
+ },
+ "刪除訊息": {
+  "en": "Delete message",
+  "ko": "메시지 삭제"
+ },
+ "訊息操作": {
+  "en": "Message options",
+  "ko": "메시지 옵션"
+ },
+ "無法收回訊息": {
+  "en": "Could not unsend message",
+  "ko": "메시지 보내기를 취소할 수 없음"
+ },
+ "這則訊息會從雙方的聊天室收回。": {
+  "en": "This message will be unsent for everyone.",
+  "ko": "이 메시지를 모든 대화 참여자의 채팅에서 회수합니다."
+ },
+ "只從這台裝置的聊天室刪除。": {
+  "en": "Delete from the chat on this device only.",
+  "ko": "이 기기의 채팅에서만 삭제합니다."
+ },
+ "自動接收完整照片": {
+  "en": "Automatically receive full photos",
+  "ko": "전체 사진 자동 수신"
+ },
+ "關閉時先看縮圖通知，點開才接收完整照片。": {
+  "en": "When off, open the preview notification to receive the full photo.",
+  "ko": "끄면 미리보기 알림을 연 후 전체 사진을 받을 수 있습니다."
+ },
+ "點一下接收照片": {
+  "en": "Tap to receive the photo",
+  "ko": "탭하여 사진 받기"
+ },
+ "兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。": {
+  "en": "Both modes show notifications. When off, preview the photo and choose whether to download it.",
+  "ko": "두 모드 모두 알림을 표시합니다. 끄면 미리본 후 다운로드 여부를 선택합니다."
+ },
+ "有人傳了一張照片": {
+  "en": "Someone sent a photo",
+  "ko": "사진이 전송되었습니다"
+ },
+ "照片縮圖": {
+  "en": "Photo preview",
+  "ko": "사진 미리보기"
+ },
+ "完整照片尚未接收": {
+  "en": "Full photo not received yet",
+  "ko": "전체 사진을 아직 받지 않았습니다"
+ },
+ "等待對方下載完整照片": {
+  "en": "Waiting for the recipient to download the full photo",
+  "ko": "상대방이 전체 사진을 다운로드할 때까지 대기 중"
+ },
+ "正在接收完整照片": {
+  "en": "Receiving the full photo",
+  "ko": "전체 사진 수신 중"
+ },
+ "下載完整照片": {
+  "en": "Download full photo",
+  "ko": "전체 사진 다운로드"
+ },
+ "查看縮圖": {
+  "en": "View preview",
+  "ko": "미리보기"
+ },
+ "取消下載": {
+  "en": "Cancel download",
+  "ko": "다운로드 취소"
+ },
+ "拒絕接收": {
+  "en": "Decline photo",
+  "ko": "사진 거절"
+ },
+ "稍後": {
+  "en": "Later",
+  "ko": "나중에"
+ },
+ "縮圖已送達：{0}": {
+  "en": "Preview delivered to {0}",
+  "ko": "미리보기 전달됨: {0}"
+ },
+ "完整照片已送達：{0}": {
+  "en": "Full photo delivered to {0}",
+  "ko": "전체 사진 전달됨: {0}"
+ },
+ "對方已拒絕：{0}": {
+  "en": "Declined by {0}",
+  "ko": "거절: {0}"
+ },
+ "對方已取消下載：{0}": {
+  "en": "Download cancelled by {0}",
+  "ko": "다운로드 취소: {0}"
+ },
+ "已發出照片邀請：{0}": {
+  "en": "Photo offer sent to {0}",
+  "ko": "사진 요청 전송: {0}"
+ },
+ "重傳": {
+  "en": "Resend",
+  "ko": "다시 보내기"
+ },
+ "你有未讀照片": {
+  "en": "You have unread photos",
+  "ko": "읽지 않은 사진이 있어요"
+ },
+ "傳送中：{0}": {
+  "en": "Sending: {0}",
+  "ko": "전송 중: {0}"
+ },
+ "無法送出：{0}": {
+  "en": "Couldn't send: {0}",
+  "ko": "전송 실패: {0}"
+ },
+ "已送出：{0}": {
+  "en": "Sent: {0}",
+  "ko": "전송 완료: {0}"
+ },
  "聊天訊息通知": {
   "en": "Chat notifications",
   "ko": "채팅 알림"
@@ -9111,14 +9315,13 @@
   "en": "This QR code doesn't contain a Dylan friend ID",
   "ko": "이 QR 코드에 Dylan 친구 ID가 없어요"
  },
- "聊天通知": {"en":"Chat notifications","ko":"채팅 알림"},
+ "聊天通知": {
+  "en": "Chat notifications",
+  "ko": "채팅 알림"
+ },
  "無法傳送這張照片": {
   "en": "Could not send this photo",
   "ko": "이 사진을 전송할 수 없습니다"
- },
- "無法儲存照片": {
-  "en": "Could not save the photo",
-  "ko": "사진을 저장할 수 없습니다"
  },
  "目前無法分享即時位置": {
   "en": "Live location is unavailable",
@@ -9148,7 +9351,10 @@
   "en": "Pending",
   "ko": "전송 대기"
  },
- "加入視訊": {"en":"Join video","ko":"영상 통화 참여"},
+ "加入視訊": {
+  "en": "Join video",
+  "ko": "영상 통화 참여"
+ },
  "試聽來電鈴聲": {
   "en": "Preview call ringtone",
   "ko": "벨소리 미리 듣기"
@@ -9157,10 +9363,9 @@
   "en": "Preview message sound",
   "ko": "메시지 알림음 미리 듣기"
  },
- "預設": {"en":"Default","ko":"기본값"},
- "當下位置": {
-  "en": "Current location",
-  "ko": "현재 위치"
+ "預設": {
+  "en": "Default",
+  "ko": "기본값"
  },
  "連續位置": {
   "en": "Live location",
@@ -9170,125 +9375,24 @@
   "en": "Confirm and send",
   "ko": "확인 후 보내기"
  },
- "已停止分享": {
-  "en": "Sharing ended",
-  "ko": "공유 종료"
- },
- "已送出": {
-  "en": "Sent",
-  "ko": "전송 완료"
- },
- "傳送中": {
-  "en": "Sending",
-  "ko": "전송 중"
- },
  "無法送出": {
   "en": "Could not send",
   "ko": "전송할 수 없음"
- },
- "自動接收完整照片": {
-  "en": "Automatically receive full photos",
-  "ko": "전체 사진 자동 수신"
- },
- "關閉時先看縮圖通知，點開才接收完整照片。": {
-  "en": "When off, open the preview notification to receive the full photo.",
-  "ko": "끄면 미리보기 알림을 연 후 전체 사진을 받을 수 있습니다."
- },
- "點一下接收照片": {
-  "en": "Tap to receive the photo",
-  "ko": "탭하여 사진 받기"
- },
- "兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。": {
-  "en": "Both modes show notifications. When off, preview the photo and choose whether to download it.",
-  "ko": "두 모드 모두 알림을 표시합니다. 끄면 미리본 후 다운로드 여부를 선택합니다."
- },
- "有人傳了一張照片": {
-  "en": "Someone sent a photo",
-  "ko": "사진이 전송되었습니다"
- },
- "照片縮圖": {
-  "en": "Photo preview",
-  "ko": "사진 미리보기"
- },
- "完整照片尚未接收": {
-  "en": "Full photo not received yet",
-  "ko": "전체 사진을 아직 받지 않았습니다"
- },
- "等待對方下載完整照片": {
-  "en": "Waiting for the recipient to download the full photo",
-  "ko": "상대방이 전체 사진을 다운로드할 때까지 대기 중"
- },
- "正在接收完整照片": {
-  "en": "Receiving the full photo",
-  "ko": "전체 사진 수신 중"
- },
- "下載完整照片": {
-  "en": "Download full photo",
-  "ko": "전체 사진 다운로드"
- },
- "查看縮圖": {
-  "en": "View preview",
-  "ko": "미리보기"
- },
- "取消下載": {
-  "en": "Cancel download",
-  "ko": "다운로드 취소"
- },
- "拒絕接收": {
-  "en": "Decline photo",
-  "ko": "사진 거절"
- },
- "稍後": {
-  "en": "Later",
-  "ko": "나중에"
- },
- "縮圖已送達：{0}": {
-  "en": "Preview delivered to {0}",
-  "ko": "미리보기 전달됨: {0}"
- },
- "完整照片已送達：{0}": {
-  "en": "Full photo delivered to {0}",
-  "ko": "전체 사진 전달됨: {0}"
- },
- "對方已拒絕：{0}": {
-  "en": "Declined by {0}",
-  "ko": "거절: {0}"
- },
- "對方已取消下載：{0}": {
-  "en": "Download cancelled by {0}",
-  "ko": "다운로드 취소: {0}"
- },
- "已發出照片邀請：{0}": {
-  "en": "Photo offer sent to {0}",
-  "ko": "사진 요청 전송: {0}"
- },
- "重傳": {
-  "en": "Resend",
-  "ko": "다시 보내기"
  },
  "收到一張照片": {
   "en": "You received a photo",
   "ko": "사진을 받았습니다"
  },
- "已收回": {
-  "en": "Message unsent",
-  "ko": "메시지 전송 취소됨"
- },
- "取消傳送": {
-  "en": "Cancel sending",
-  "ko": "전송 취소"
- },
  "已取消": {
   "en": "Cancelled",
   "ko": "취소됨"
- },
- "收回": {
-  "en": "Unsend",
-  "ko": "보내기 취소"
  },
  "儲存照片": {
   "en": "Save photo",
   "ko": "사진 저장"
  },
- "多選照片": {"en":"Select multiple photos","ko":"사진 여러 장 선택"}
+ "多選照片": {
+  "en": "Select multiple photos",
+  "ko": "사진 여러 장 선택"
+ }
 }
