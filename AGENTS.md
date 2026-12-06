@@ -85,7 +85,7 @@
 1. `ls ~/dylan-local/jobs` 確認沒有工作在跑（只有 stats.json 才可以）。
 2. 比對 `~/dylan-local/*.py` 跟 repo，確認沒有別人先部署了別的版本。
 3. 備份：`cp ~/dylan-local/server.py ~/dylan-local/server.py.bakN`（talk.py 也一樣，N 接著往上加）。
-4. `bash local-ai/setup.sh`。重啟後服務常常沒自己起來：`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist`，再用 `curl localhost:8765/v1/health`（回 401 表示有在跑）確認。
+4. `bash local-ai/setup.sh`。重啟後服務常常沒自己起來：`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist`，再用 `curl localhost:8765/v1/health`（回 401 表示有在跑）確認。`setup.sh` 會從樣板重寫 plist，再呼叫 `local-ai/turn/host_env.sh` 把視訊中繼（TURN）的位址和密鑰加回去（Mac 上有裝 coturn 才加；不要把這兩個值寫進樣板或 repo）。部署後確認 `launchctl print gui/$(id -u)/com.dylan.localai` 有 `DYLAN_CHAT_TURN_URL`。
 5. 跑主機測試；看 `~/dylan-local/server.log` 有 `listening on :8765`、`stun on udp :3478`。
 
 ## 已知的坑

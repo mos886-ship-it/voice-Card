@@ -14,6 +14,7 @@ cp "$SRC/../shared/src/main/assets/report_domains.json" "$DEST/"   # 領域專�
 "$DEST/venv/bin/pip" install -q -r "$SRC/requirements.txt"
 mkdir -p "$HOME/Library/LaunchAgents"
 sed "s|__HOME__|$HOME|g" "$SRC/com.dylan.localai.plist" > "$HOME/Library/LaunchAgents/com.dylan.localai.plist"
+[ -x "$SRC/turn/host_env.sh" ] && "$SRC/turn/host_env.sh"   # 視訊中繼的位址＋密鑰（有裝 TURN 才加；樣板沒有，不然每次部署會被洗掉）
 launchctl bootout "gui/$(id -u)/com.dylan.localai" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.dylan.localai.plist"
 echo "服務啟動中（第一次要下載模型，可能要 10 分鐘以上）。紀錄：$DEST/server.log"
