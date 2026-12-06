@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-06｜Claude（Mac）｜main@8976bf3｜iOS 對齊 Windows 基線 v1.1.411（b294533）：i18n_ios --sync 後模擬器、實機建置都通過；Android 自 86f2c5e 以來 12 個功能 commit 都有對應的 iOS commit（照片自動／手動與分段回覆、通知、TURN、ICE、收回／取消、多選存相簿、三點選單）。iOS 還沒有：商店版預填主機＋一次性邀請連結（139c09f，iOS 目前只認 dylan://pair）。⚠️ 給 Windows：v1.1.411 標籤的 gradle.properties 仍是 dylanReleaseVersion=1.1.410／Build=410，兩端從 main 建出來都顯示 1.1.410，請在基準上改號。｜實機（照片雙向、APNs 自動／手動、TURN）待使用者同意裝機後驗。
+
 2026-12-06｜Claude（Windows）｜main（v1.1.411）｜已把 iOS 1.1.411（d94338d）與 Android 1.1.411（2b48af4）合併進 main 並打標籤 v1.1.411／-android／-ios；主機推播用 iOS 版、strings.json 去重｜兩邊 Codex 下次開工先 git merge origin/main；Mac 請從 main 建 iOS 確認、i18n_ios --sync。
 2026-12-06｜Codex（Mac）｜codex/ios-owner-round408（Windows 基線 8d77db0）｜照片接收決定候選、通知擴充、隔離 TURN 路由已建置驗證｜待同版實機驗收及可達的 HTTPS/TURN；本輪未裝機或發行。
 
