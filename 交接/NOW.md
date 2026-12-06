@@ -1,7 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 ## 2026-12-07 實機驗收通過（Claude Windows）
-- 2026-12-07 **目前使用的版本：v1.1.412**（main 6b1a8ce，主機 31f1636／bak29）。Android 1.1.412 已發布到 Google Play 內部測試軌（Play API，服務帳戶 dylan-play-release@dylan-talk，金鑰在 Mac Signing/play-api.json 600）。iOS 412 已上傳 TestFlight，加入「大D 內部測試」待使用者登入 App Store Connect（Mac 內建瀏覽器）或建立 ASC API 金鑰。腳本：`tools/store/`，說明：STORE_API.md。
+- 2026-12-07 **目前使用的版本：v1.1.412**（main 6b1a8ce，主機 31f1636／bak29）。Android 1.1.412 已發布到 Google Play 內部測試軌（Play API，服務帳戶 dylan-play-release@dylan-talk，金鑰在 Mac Signing/play-api.json 600）。iOS 412 已加入 TestFlight「大D 內部測試」並顯示「正在測試」（出口合規依前例）。ASC API 金鑰尚未建立（Mac 內建瀏覽器的下載會被丟掉，.p8 又只能下載一次），iOS 加群組目前仍靠在 Mac 內建瀏覽器登入的 App Store Connect。腳本：`tools/store/`，說明：STORE_API.md。
 - Fold5（側載）、iPad、正式主機都在 fix/direct-photo@31f1636。使用者實測照片（含加密中繼）、位置縮圖、視訊（TURN、全螢幕、版面切換、對調、一方離開兩邊結束）、視訊邀請卡片＋通知：「測完沒看到問題」。
 - 使用者同意（「做，並出內測版」）：fix/direct-photo 快轉合回 main，版號 **1.1.412（build 412）**，標籤 `v1.1.412`（Android、iOS 同一個 commit）。
 - **待 Mac**：從 v1.1.412 建 Play AAB（upload key 在 Mac）上傳 Google Play 內部測試、建 iOS Release 上傳 TestFlight Internal Only；兩邊都上傳完再更新 STORE.md。Windows 驗過：talkcore、Android 單元測試與建置（手機＋手錶）、主機 talk/push/admin_http/dp1/stun 測試。

@@ -15,7 +15,7 @@
 - **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
 - **目前使用的版本：`v1.1.412`**（2026-12-07，商店內測 1.1.412，build 412）。兩平台都從同一個 commit 建：`v1.1.412` → main `6b1a8ce`（fix/direct-photo@31f1636 合併；Fold5 側載與 iPad 實機驗過）。大D的主機已部署 31f1636，備份 bak29。
   - Android：Google Play 內部測試軌 1.1.412（412）已發布（2026-12-07，用 `tools/store/play_release.py`，見 STORE_API.md）。
-  - iOS：TestFlight build 412 已上傳（Internal Only）；加入「大D 內部測試」群組待帳戶持有人登入 App Store Connect／出口合規。
+  - iOS：TestFlight build 412（Internal Only）已完成出口合規並加入「大D 內部測試」，狀態「正在測試」（2026-12-07）。
   - 前一版：`v1.1.411`（`-android` 2b48af4、`-ios` d94338d、main 合併 commit）。
   - 上一個：`v1.1.327`（655bb4c，2026-11-30）。正式的大D的主機目前是 12-05 部署的 86f2c5e（Android 1.1.401 對應），備份 `~/dylan-local/backup-android-401-20261205-000858`。
 - **切回步驟**（只在新版出問題時；裝手機仍要使用者當下同意）：

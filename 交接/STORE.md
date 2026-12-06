@@ -2,7 +2,7 @@
 
 - 2026-12-07 Android 1.1.412（412，v1.1.412 = main 6b1a8ce）已在 Google Play 內部測試軌發布，API 回讀 internal 軌為 1.1.412 completed（取代 411）。改用服務帳戶 `dylan-play-release@dylan-talk` 經 Play Developer API 上傳（STORE_API.md）。簽章憑證 SHA-256 與上傳金鑰相符。
 
-- 2026-12-07 iOS 1.1.412（412，同一 commit）TestFlight Internal Only 上傳成功（WebRTC dSYM 警告）。待帳戶持有人在 App Store Connect 完成出口合規後加入「大D 內部測試」。
+- 2026-12-07 iOS 1.1.412（412，同一 commit）TestFlight Internal Only 上傳成功（WebRTC dSYM 警告）。出口合規依前例申報（Apple 以外的標準加密、不在法國發布），已加入「大D 內部測試」，App Store Connect 顯示「正在測試」。
 
 - 2026-12-05 Android 1.1.408（409，75400e0，建置自 457db40）已在 Google Play 內部測試軌發布。Play 套件已登記至主機既有 Firebase 專案，簽章、AAB 內四項 FCM 設定與 168 項測試通過；鎖屏來電及背景訊息待實機驗。Google Play 提示缺原生偵錯符號。
 
