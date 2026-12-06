@@ -682,7 +682,7 @@ struct GroupChatView: View {
                 HStack(alignment: .bottom, spacing: 6) {
                     Spacer(minLength: 64)
                     time
-                    content(m, mine: true)
+                    CappedWidth(max: 260) { content(m, mine: true) }   // 跟 Android widthIn(max=260) 一樣，iPad 上不撐滿；短訊息照樣貼著內容
                 }
                 .padding(.top, first ? 6 : 2)
             } else {
@@ -691,7 +691,7 @@ struct GroupChatView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if first && g?.isDM != true { Text(who).font(.labelSmall).foregroundStyle(Brand.textMuted).padding(.leading, 2) }
                         HStack(alignment: .bottom, spacing: 6) {
-                            content(m, mine: false)
+                            CappedWidth(max: 260) { content(m, mine: false) }
                             time
                         }
                     }
@@ -905,4 +905,15 @@ extension TalkMsg: @retroactive Identifiable {
     public var id: Int32 { seq }
     /// at 是毫秒
     var date: Date { Date(timeIntervalSince1970: Double(at) / 1000) }
+}
+
+/// 最寬 max，但不比內容寬（.frame(maxWidth:) 會把短訊息也撐到 max，時間就離泡泡很遠）。
+struct CappedWidth: Layout {
+    let max: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: Swift.min(proposal.width ?? max, max), height: proposal.height)) ?? .zero
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
 }
