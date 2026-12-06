@@ -61,8 +61,8 @@ enum class ThemeMode(val key: String, val label: String, val note: String) {
  * - 總覽 overview：主頁｜錄音｜飲食｜檔案｜設定，主页是问候、快捷方块、今日统计、最新报告。
  */
 enum class LayoutMode(val key: String, val label: String, val note: String) {
-    QUICK("quick", "快錄".tr, "今天｜資料庫｜中間錄音鍵｜飲食｜設定。任何分頁一按就錄，檔案管理在資料庫的「管理」。".tr),
-    OVERVIEW("overview", "總覽".tr, "主頁｜錄音｜飲食｜檔案｜設定。主頁有問候、快捷方塊、今日統計與最新報告。".tr);
+    QUICK("quick", "快錄".tr, "首頁顯示最近的記錄與快捷入口，手機錄音可在「錄音」頁開始。".tr),
+    OVERVIEW("overview", "總覽".tr, "主頁有問候、快捷方塊、今日統計與最新報告。".tr);
 
     companion object {
         /** 1.1.87 存的是 new / classic，照样认得。 */

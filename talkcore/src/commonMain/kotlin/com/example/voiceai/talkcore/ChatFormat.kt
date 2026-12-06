@@ -74,6 +74,7 @@ class ChatFormat(
     /** 聊天清單的最後一則：文字（翻好的）、[貼圖]、[位置]、[群組通話]、系統訊息；群組裡別人傳的前面加「名字：」。 */
     fun preview(g: TalkGroup, m: TalkMsg, me: String?): String {
         val body = when (m.kind) {
+            "recalled", "recall" -> text.t("已收回")
             "text" -> (m.translated ?: m.text).orEmpty().replace('\n', ' ')
             "sticker" -> "[" + text.t("貼圖") + "]"
             "location" -> "[" + text.t("位置") + "]" + (m.place?.let { " $it" } ?: "")

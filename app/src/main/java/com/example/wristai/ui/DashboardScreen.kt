@@ -28,8 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,7 +57,6 @@ import com.example.wristai.MeetingStore
 import com.example.wristai.PhoneRecorder
 import com.example.wristai.Settings
 import com.example.wristai.SpeechLang
-import com.example.wristai.importAudio
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -84,7 +80,6 @@ fun DashboardScreen(
     val all by MeetingStore.meetings.collectAsState()
     val active by PhoneRecorder.active.collectAsState()
     val error by PhoneRecorder.error.collectAsState()
-    val watch = rememberWatchName()
     val engine = remember(all) { currentEngine(context) }
     LaunchedEffect(Unit) { MeetingStore.reload(context) }
 
@@ -138,40 +133,26 @@ fun DashboardScreen(
     }
 
     val starter = rememberRecordStarter()
-    // 匯入：選檔案（音檔、影片）或貼連結
-    val chooseImport = rememberImportChooser { c, uri -> importAudio(c, uri) }
 
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // ---------- 日期 + 今天 + 手表 ----------
+        // ---------- 問候 ----------
         item {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Column(Modifier.weight(1f)) {
-                    Text(SimpleDateFormat("M 月 d 日 EEEE".tr, com.example.voiceai.shared.I18n.locale).format(Date()),
-                        style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
-                    // 有温度的问候（依时段、星期、今天记了什么）
-                    val now = rememberNowMinute()
-                    val g = remember(now.timeInMillis / 60_000, todays.size, todayKcal) {
-                        val meals = todayFood(all).mapNotNull { it.nutrition?.meal }
-                        greetingFor(now, todays.count { !FoodLog.isFood(it.id) },
-                            ateLunch = meals.any { "午" in it }, ateDinner = meals.any { "晚" in it },
-                            todayKcal = todayKcal, goal = goal, usesFood = usesFood)
-                    }
-                    Text(g.title, fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Brand.Text)
-                    Text(g.line, style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
-                    // 科技模式：目前会用的 AI 引擎
-                    if (UiMode.tech) Text("AI：".tr + (if (engine.ready) engine.name else "還沒設定".tr),
-                        style = MaterialTheme.typography.labelMedium, color = Brand.TextFaint,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val now = rememberNowMinute()
+                val g = remember(now.timeInMillis / 60_000, todays.size, todayKcal) {
+                    val meals = todayFood(all).mapNotNull { it.nutrition?.meal }
+                    greetingFor(now, todays.count { !FoodLog.isFood(it.id) },
+                        ateLunch = meals.any { "午" in it }, ateDinner = meals.any { "晚" in it },
+                        todayKcal = todayKcal, goal = goal, usesFood = usesFood)
                 }
-                // 商用模式：手表只在有连线时显示
-                if (watch != null || UiMode.tech) WatchPill(watch, onOpenSettings)
-                // 快錄的分页列没有「設定」（三大主轴各占一格）：放在这里
-                Spacer(Modifier.width(8.dp))
-                IconCircle(Icons.Outlined.Settings, "設定".tr, onOpenSettings)
+                Text(g.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = Brand.Text)
+                Text(g.line, style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
+                if (UiMode.tech) Text("AI：".tr + (if (engine.ready) engine.name else "還沒設定".tr),
+                    style = MaterialTheme.typography.labelMedium, color = Brand.TextFaint)
             }
         }
 
@@ -188,12 +169,12 @@ fun DashboardScreen(
             }
         }
 
-        // ---------- 录音：一张卡放开始录音、语言、其他记录方式；录音中 → 计时卡 ----------
+        // 錄音報告入口與其他記錄方式。錄音中顯示計時卡。
         item {
             if (active != null) PhoneRecordCard(onOpenMeeting = onOpen, foodMode = FoodLog.isFood(active!!.meetingId))
             else CaptureCard(
                 error = error,
-                record = { starter(false) },
+                record = onOpenRecords,
                 food = { starter(true) },
                 call = {
                     if (CallRecordingWatcher.isEnabled(context)) {
@@ -201,7 +182,6 @@ fun DashboardScreen(
                         Toast.makeText(context, "通話錄音會自動整理，新的通話結束後幾分鐘內出現在資料庫".tr, Toast.LENGTH_LONG).show()
                     } else onOpenSettings()   // 到设定打开「自动整理通话录音」
                 },
-                importFile = chooseImport,
             )
         }
 
@@ -236,7 +216,7 @@ fun DashboardScreen(
                 GlassCard {
                     Text("今天還沒有記錄".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                     Spacer(Modifier.height(4.dp))
-                    Text("按「開始錄音」或手錶的錄音鍵，錄完會自動整理出重點、待辦與逐字稿。".tr,
+                    Text("在「錄音」頁或手錶開始錄音，錄完會自動整理出重點、待辦與逐字稿。".tr,
                         style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
                 }
             } else {
@@ -275,21 +255,21 @@ private fun clockText(sec: Double): String {
     return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60)
 }
 
-/** 「开始录音」卡：主要动作一个（红色录音键）、辨识语言、其他记录方式（饮食／通话／汇入）。 */
+/** 錄音報告入口和可直接執行的記錄快捷操作。 */
 @Composable
-private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, call: () -> Unit, importFile: () -> Unit) {
+private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, call: () -> Unit) {
     GlassCard {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = record)
-                .semantics { contentDescription = "開始錄音".tr },
+                .semantics { contentDescription = "錄音報告".tr },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Recording), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White))
+            Box(Modifier.size(56.dp).clip(CircleShape).background(Brand.Cyan.copy(alpha = .15f)), contentAlignment = Alignment.Center) {
+                MicGlyph(Brand.Cyan)
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("開始錄音".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
+                Text("錄音報告".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
                 Text("會議、課堂、訪談、靈感".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
         }
@@ -301,12 +281,8 @@ private fun CaptureCard(error: String?, record: () -> Unit, food: () -> Unit, ca
         LangChooser()
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Mini("飲食".tr, food) { BowlGlyph(Brand.Cyan) }
-            Mini("通話".tr, call) { Icon(Icons.Filled.Call, null, tint = Brand.Cyan, modifier = Modifier.size(16.dp)) }
-            Mini("匯入".tr, importFile) { Icon(Icons.Filled.Add, null, tint = Brand.Cyan, modifier = Modifier.size(18.dp)) }
-            Mini("翻譯".tr, { TranslatePage.open() }) { Text("文A", color = Brand.Cyan, style = MaterialTheme.typography.labelMedium) }
-            // 遠距對話：跟翻譯一樣是獨立的功能
-            Mini("對話".tr, { TalkPage.open = true }) { TalkGlyph(Brand.Cyan, 18.dp) }
+            Mini("記錄飲食".tr, food) { BowlGlyph(Brand.Cyan) }
+            Mini("通話錄音".tr, call) { Icon(Icons.Filled.Call, null, tint = Brand.Cyan, modifier = Modifier.size(16.dp)) }
         }
     }
 }

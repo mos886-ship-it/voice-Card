@@ -8,6 +8,8 @@
     <!-- 遠距對話來電震動 -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- 遠距對話通話：切成通話音訊模式、選喇叭／耳機（回音消除才有效；一般權限，安裝時就給） -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

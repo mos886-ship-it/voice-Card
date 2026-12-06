@@ -38,9 +38,14 @@ data class TalkMsg(
     val translated: String? = null,
     /** 翻譯時偵測到的原文語言（存在手機上）。 */
     val src: String? = null,
+    val client: String? = null,
 ) {
     /** 建立、邀請、加入…這種系統事件（不是有人傳的東西）。 */
     val system get() = kind !in setOf("text", "sticker", "location", "call")
+
+    val recalledPhoto: String?
+        get() = who?.takeIf { kind == "recall" && it.startsWith("photo:") }
+            ?.substringAfter(':')?.takeIf(DirectChatPacket::validPhotoId)
 }
 
 /** 別人邀請我加入的群組（上線回報的 group_invites）。 */
@@ -75,7 +80,7 @@ object TalkProtocol {
     fun msg(o: JsonObject) = TalkMsg(
         o.int("seq"), o.str("from"), o.str("name"), o.str("lang"), o.str("kind"), ((o.dbl("at") ?: 0.0) * 1000).toLong(),
         o.s("text"), o.s("sticker"), o.dbl("lat"), o.dbl("lon"), o.dbl("acc")?.toInt(), o.s("place"),
-        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"))   // iOS 1.1.265 以前存的是 translated
+        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"), o.s("client"))   // iOS 1.1.265 以前存的是 translated
 
     /** 長輪詢回應裡的 msgs。 */
     fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
@@ -100,7 +105,7 @@ object TalkProtocol {
         m.text?.let { put("text", it) }; m.sticker?.let { put("sticker", it) }
         m.lat?.let { put("lat", it) }; m.lon?.let { put("lon", it) }; m.acc?.let { put("acc", it) }; m.place?.let { put("place", it) }
         m.room?.let { put("room", it) }; m.code?.let { put("code", it) }; m.who?.let { put("who", it) }; m.whoName?.let { put("who_name", it) }
-        m.translated?.let { put("tr", it) }; m.src?.let { put("src", it) }
+        m.translated?.let { put("tr", it) }; m.src?.let { put("src", it) }; m.client?.let { put("client", it) }
     }
 
     /** 存到手機的聊天記錄（JSON 陣列）。 */
@@ -137,9 +142,25 @@ object TalkProtocol {
 
     /** 把新拿到的訊息併進原本的（照 seq；舊的已經翻好的譯文、偵測到的語言留著），留最後 [keep] 則。 */
     fun merge(old: List<TalkMsg>, got: List<TalkMsg>, keep: Int = 2000): List<TalkMsg> {
-        val byseq = old.associateBy { it.seq }
-        return (old + got.map { m -> byseq[m.seq]?.let { o -> m.copy(translated = o.translated ?: m.translated, src = o.src ?: m.src) } ?: m })
-            .associateBy { it.seq }.values.sortedBy { it.seq }.takeLast(keep)
+        val bySeq = old.associateBy { it.seq }
+        val merged = (old + got.map { m ->
+            val prior = bySeq[m.seq]
+            when {
+                prior?.kind == "recalled" -> prior
+                m.kind == "recalled" -> m
+                prior != null -> m.copy(translated = prior.translated ?: m.translated, src = prior.src ?: m.src)
+                else -> m
+            }
+        }).associateBy { it.seq }
+        val recalls = merged.values.filter { it.kind == "recall" }.mapNotNull { event ->
+            val target = event.who?.takeIf { it.startsWith("msg:") }?.substringAfter(':')?.toIntOrNull()
+            target?.let { event.from to it }
+        }.toSet()
+        return merged.values.sortedBy { it.seq }.takeLast(keep).map {
+            if (it.kind in setOf("text", "sticker") && (it.from to it.seq) in recalls)
+                it.copy(kind = "recalled", text = null, sticker = null, translated = null, src = null)
+            else it
+        }
     }
 
     @Suppress("unused") private fun JsonElement?.asObj() = this as? JsonObject

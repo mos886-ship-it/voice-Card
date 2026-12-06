@@ -69,7 +69,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.voiceai.shared.GeoFix
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.wristai.RemoteTalk
@@ -283,20 +282,31 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val title = if (g.dm) peer?.let { TalkProfile.display(it) } ?: g.members.firstOrNull { it.id != me }?.name.orEmpty() else g.name
     var text by remember { mutableStateOf("") }
     var stickers by remember { mutableStateOf(false) }
-    var askLocation by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
     BackHandler(onBack = onBack)
-    DisposableEffect(TalkGroups.key(g)) { TalkGroups.open(context, g); onDispose { TalkGroups.close() } }
+    val visible by com.example.wristai.MainActivity.visible.collectAsState()
+    val chatKey = TalkGroups.key(g)
+    val reads by TalkGroups.read.collectAsState()
+    val directMedia = remember(chatKey, g.members.map { it.id }) {
+        com.example.wristai.ChatDirectMedia(context.applicationContext, g, scope)
+    }
+    DisposableEffect(chatKey, visible) {
+        if (visible) TalkGroups.open(context, g)
+        onDispose { if (visible) TalkGroups.close() }
+    }
+    DisposableEffect(directMedia, visible) {
+        if (visible) directMedia.start()
+        onDispose { directMedia.stop() }
+    }
+    LaunchedEffect(chatKey, reads[chatKey]) {
+        reads[chatKey]?.let { com.example.wristai.TalkMessageNotice.onRead(context, chatKey, it) }
+    }
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     fun send(body: JSONObject) = scope.launch { runCatching { TalkGroups.send(context, g, body) }.onFailure { toast(it.message ?: "失敗".tr) } }
-
-    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        if (r.values.any { it }) askLocation = true else toast("拿不到位置：請到手機設定 → 大D 打開「位置」".tr)
-    }
 
     Column(modifier) {
         // ---------- 頁首 ----------
@@ -350,14 +360,11 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     .clickable { stickers = false; send(JSONObject().put("kind", "sticker").put("sticker", "e:$s")) }.padding(8.dp))
             }
         }
+        ChatDirectMediaControls(directMedia, g.members.associate { it.id to it.name })
         // ---------- 輸入列 ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
                 modifier = Modifier.clip(CircleShape).clickable { stickers = !stickers }.padding(8.dp))
-            Icon(Icons.Filled.LocationOn, "傳位置".tr, tint = Brand.TextMuted, modifier = Modifier.clip(CircleShape).clickable {
-                if (GeoFix.hasPermission(context)) askLocation = true
-                else locPerm.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
-            }.padding(8.dp).size(24.dp))
             OutlinedTextField(text, { text = it.take(1000) }, Modifier.weight(1f), placeholder = { Text("打字…".tr, color = Brand.TextFaint) },
                 maxLines = 4, shape = RoundedCornerShape(20.dp), colors = brandFieldColors())
             Spacer(Modifier.width(6.dp))
@@ -367,21 +374,6 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                 }.padding(horizontal = 12.dp, vertical = 10.dp))
         }
     }
-    if (askLocation) AlertDialog(onDismissRequest = { askLocation = false },
-        title = { Text(if (g.dm) "傳送你目前的位置給 {0}？".trf(title) else "傳送你目前的位置給群組？".tr) },
-        text = { Text("只傳這一次的位置（不會持續分享）。".tr, color = Brand.TextMuted) },
-        confirmButton = {
-            TextButton({
-                askLocation = false
-                scope.launch {
-                    val fix = GeoFix.current(context, 20_000)
-                    if (fix == null) { toast("拿不到位置：請到手機設定 → 大D 打開「位置」".tr); return@launch }
-                    send(JSONObject().put("kind", "location").put("lat", fix.lat).put("lon", fix.lon).put("acc", fix.accuracy.toInt())
-                        .apply { fix.place?.let { put("place", it) } })
-                }
-            }) { Text("傳送位置".tr) }
-        },
-        dismissButton = { TextButton({ askLocation = false }) { Text("取消".tr) } })
     if (renaming) {
         var n by remember { mutableStateOf(g.name) }
         AlertDialog(onDismissRequest = { renaming = false }, title = { Text("改群組名稱".tr) },

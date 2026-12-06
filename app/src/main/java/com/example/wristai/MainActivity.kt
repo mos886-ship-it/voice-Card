@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
@@ -35,9 +36,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.example.wristai.ui.DetailScreen
-import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.example.wristai.ui.DashboardScreen
-import com.example.wristai.ui.BottomNav
+import com.example.wristai.ui.RadialNavigation
+import com.example.wristai.ui.Hubs
+import com.example.wristai.ui.NavigationLevel
 import com.example.wristai.ui.Tab
 import com.example.wristai.ui.OnboardingScreen
 import com.example.wristai.ui.SettingsScreen
@@ -53,15 +56,16 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     companion object {
         /** 画面在前台（手表遥控录音时，前台可以直接开麦克风）。 */
-        @Volatile var isVisible = false
-            private set
+        private val _visible = kotlinx.coroutines.flow.MutableStateFlow(false)
+        internal val visible: kotlinx.coroutines.flow.StateFlow<Boolean> = _visible
+        val isVisible get() = _visible.value
     }
 
     /** Android 12 以下的个别 App 语言（13+ 系统处理）。 */
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(AppLocale.wrap(newBase)) }
 
-    override fun onStart() { super.onStart(); isVisible = true }
-    override fun onStop() { isVisible = false; com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
+    override fun onStart() { super.onStart(); _visible.value = true }
+    override fun onStop() { _visible.value = false; com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -115,6 +119,13 @@ class MainActivity : ComponentActivity() {
 
     /** 从录音机等 App「分享」音频到 WristAI。 */
     private fun handleShare(intent: Intent?) {
+        if (intent?.action == TalkMessageNotice.ACTION_OPEN) {
+            TalkMessageNotice.pendingChat.value = intent.data
+                ?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
+                ?.getQueryParameter("key")
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         // 來電通知的「接聽」（系統的通話架構）：接起來、打開對話頁
         if (intent?.action == TalkTelecom.ACTION_ANSWER) {
             intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) }
@@ -222,6 +233,13 @@ private fun App() {
     var route by rememberSaveable { mutableStateOf(if (Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
     // 从详情返回时回到原本的分页
     var lastTab by rememberSaveable { mutableStateOf(Tab.HOME.route) }
+    var navigationOpen by rememberSaveable { mutableStateOf(false) }
+    var inSection by rememberSaveable { mutableStateOf(false) }
+    var navigationLeft by remember { mutableStateOf(Settings.navigationLeft(context)) }
+    fun setNavigationLeft(left: Boolean) {
+        navigationLeft = left
+        Settings.setNavigationLeft(context, left)
+    }
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(Unit) {
         if (!Settings.onboarded(context)) return@LaunchedEffect  // 引导页会自己要权限
@@ -231,7 +249,12 @@ private fun App() {
         }
         permLauncher.launch(perms.toTypedArray())
     }
-    fun go(r: String) { if (r.startsWith("tab:")) lastTab = r; route = r }
+    fun go(r: String, showMenu: Boolean = false, section: Boolean = false) {
+        if (r.startsWith("tab:")) lastTab = r
+        route = r
+        navigationOpen = showMenu
+        inSection = section
+    }
     // 收到配对连结 → 到设定页（「大D的主機」卡会接着配对）
     LaunchedEffect(com.example.wristai.ui.PendingPair.link) {
         if (com.example.wristai.ui.PendingPair.link != null) go(Tab.SETTINGS.route)
@@ -247,6 +270,16 @@ private fun App() {
     // 遠距對話：獨立一頁（主頁的電話圖示、翻譯頁、邀請連結）
     LaunchedEffect(com.example.wristai.ui.TalkPage.open) {
         if (com.example.wristai.ui.TalkPage.open) { com.example.wristai.ui.TalkPage.open = false; go(Tab.TALK.route) }
+    }
+    val pendingChat = TalkMessageNotice.pendingChat.value
+    LaunchedEffect(pendingChat) {
+        val key = pendingChat ?: return@LaunchedEffect
+        Hubs.select(Tab.TALK, 1)
+        go(Tab.TALK.route, section = true)
+        TalkGroups.load(context)
+        if (TalkGroups.state.value.groups.none { it.key == key }) TalkGroups.refresh(context)
+        if (TalkGroups.state.value.groups.any { it.key == key }) TalkGroups.chat.value = key
+        TalkMessageNotice.pendingChat.value = null
     }
     // App 開著就回報上線（有遠距對話身分才做），朋友打來就直接開來電畫面
     LaunchedEffect(Unit) { if (com.example.wristai.TalkStore.bases(context).isNotEmpty()) com.example.wristai.RemoteTalk.startPresence(context) }
@@ -265,13 +298,23 @@ private fun App() {
     }
     val overview = com.example.wristai.ui.theme.AppTheme.layout == com.example.wristai.ui.theme.LayoutMode.OVERVIEW
     // 旧版本存下来的路由（档案分页、单独的翻译页、档案管理）→ 现在都在主轴分页里
-    if (route == "tab:files" || route == "files") { com.example.wristai.ui.Hubs.records = 2; route = Tab.RECORDS.route }
+    if (route == "tab:files" || route == "files") { Hubs.records = 2; go(Tab.RECORDS.route, section = true) }
     if (route == "translate") route = Tab.TRANSLATE.route
     if (route == "talk") route = Tab.TALK.route
     val tab = Tab.entries.firstOrNull { it.route == route }
-    // 返回键：详情 → 原分页；其他分页 → 主页
+    fun goUp(current: Tab, keepMenuOpen: Boolean) {
+        when {
+            current == Tab.HOME -> navigationOpen = false
+            inSection -> {
+                inSection = false
+                navigationOpen = keepMenuOpen
+            }
+            else -> go(Tab.HOME.route, showMenu = keepMenuOpen)
+        }
+    }
+    // 詳情回到原分頁，子分頁回到功能，功能回到首頁。
     if (route.startsWith("detail:")) BackHandler { route = lastTab }
-    else if (tab != null && tab != Tab.HOME) BackHandler { go(Tab.HOME.route) }
+    else if (tab != null && tab != Tab.HOME) BackHandler { goUp(tab, keepMenuOpen = false) }
     /** 各主轴的「設定」小分页（从共用设定页的连结过去）。 */
     fun openPillarSettings(t: Tab) {
         when (t) {
@@ -280,39 +323,76 @@ private fun App() {
             Tab.TRANSLATE -> com.example.wristai.ui.Hubs.translate = com.example.wristai.ui.Hubs.SETTINGS
             else -> {}
         }
-        go(t.route)
+        go(t.route, section = true)
     }
 
-    Column(Modifier.fillMaxSize()) {
+    val showNavigation: @Composable BoxScope.(Tab) -> Unit = { current ->
+        val level = when {
+            current == Tab.HOME -> NavigationLevel.HOME
+            inSection -> NavigationLevel.SECTION
+            else -> NavigationLevel.FEATURE
+        }
+        RadialNavigation(
+            current = current,
+            level = level,
+            left = navigationLeft,
+            open = navigationOpen,
+            onOpen = { navigationOpen = it },
+            onSide = ::setNavigationLeft,
+            onFeature = { next ->
+                Hubs.select(next, 0)
+                go(next.route, showMenu = Hubs.sections(next).isNotEmpty())
+            },
+            onSection = { index ->
+                Hubs.select(current, index)
+                inSection = true
+                navigationOpen = false
+            },
+            onUp = { goUp(current, keepMenuOpen = true) },
+            onHome = { go(Tab.HOME.route) },
+        )
+    }
+
+    Box(Modifier.fillMaxSize()) {
         AnimatedContent(route, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "route",
-            modifier = Modifier.weight(1f)) { r ->
+            modifier = Modifier.fillMaxSize()
+                .then(if (navigationOpen && tab != Tab.TALK) Modifier.clearAndSetSemantics { } else Modifier)) { r ->
             when {
                 r == "onboarding" -> OnboardingScreen { cloud ->
                     Settings.setOnboarded(context)
                     go(if (cloud) Tab.SETTINGS.route else Tab.HOME.route)
                 }
-                r == Tab.SETTINGS.route -> SettingsScreen(onOpenPillar = ::openPillarSettings)
+                r == Tab.SETTINGS.route -> SettingsScreen(
+                    navigationLeft = navigationLeft,
+                    onNavigationSide = ::setNavigationLeft,
+                    onOpenPillar = ::openPillarSettings,
+                )
                 r == Tab.TRANSLATE.route -> com.example.wristai.ui.TranslateHub(
                     onOpen = { route = "detail:${it}" },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
-                r == Tab.HOME.route && overview -> com.example.wristai.ui.OverviewDashboardScreen(
-                    onOpen = { route = "detail:${it}" },
-                    onOpenRecords = { go(Tab.RECORDS.route) },
-                    onOpenFood = { go(Tab.FOOD.route) },
-                    onOpenSettings = { go(Tab.SETTINGS.route) },
-                )
-                r == Tab.HOME.route -> DashboardScreen(
-                    onOpen = { route = "detail:${it}" },
-                    onOpenRecords = { go(Tab.RECORDS.route) },
-                    onOpenFood = { go(Tab.FOOD.route) },
-                    onOpenSettings = { go(Tab.SETTINGS.route) },
-                )
+                r == Tab.HOME.route -> {
+                    val open: (String) -> Unit = { route = "detail:$it" }
+                    val openRecords: () -> Unit = { Hubs.records = 0; go(Tab.RECORDS.route) }
+                    val openFood: () -> Unit = { go(Tab.FOOD.route) }
+                    val openSettings: () -> Unit = { go(Tab.SETTINGS.route) }
+                    com.example.wristai.ui.HomeStatusLayout(!overview, openSettings) {
+                        if (overview) com.example.wristai.ui.OverviewDashboardScreen(open, openRecords, openFood, openSettings)
+                        else DashboardScreen(open, openRecords, openFood, openSettings)
+                    }
+                }
                 r == Tab.FOOD.route -> com.example.wristai.ui.FoodHub(
                     onOpen = { route = "detail:${it}" },
                     onOpenSettings = { go(Tab.SETTINGS.route) },
                 )
-                r == Tab.TALK.route -> com.example.wristai.ui.TalkScreen(onBack = { go(Tab.HOME.route) }, asTab = true)
+                r == Tab.TALK.route -> com.example.wristai.ui.TalkScreen(
+                    onBack = { goUp(Tab.TALK, keepMenuOpen = false) },
+                    asTab = true,
+                    navigationOpen = navigationOpen && route == r,
+                    onHideNavigation = { navigationOpen = false },
+                ) {
+                    if (route == r) showNavigation(Tab.TALK)
+                }
                 r.startsWith("detail:") -> DetailScreen(
                     id = r.removePrefix("detail:"),
                     onBack = { route = lastTab },
@@ -326,7 +406,9 @@ private fun App() {
                 )
             }
         }
-        if (tab != null) BottomNav(tab) { go(it.route) }
+        if (tab != null && tab != Tab.TALK) {
+            showNavigation(tab)
+        }
     }
 }
 

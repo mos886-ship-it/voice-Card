@@ -354,13 +354,13 @@ object RemoteTalk {
     // ---------- 說話（麥克風開關） ----------
     /** 開始 / 暫停聽自己說話。Android 13+ 用自己的收音（可以剪原聲）；舊手機用辨識器自己的麥克風（只送文字）。 */
     fun toggleMic(c: Context) {
-        if (LiveCaptions.state.value.running) { stopMic(); return }
+        if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) { stopMic(); return }
         val other = _state.value.members.firstOrNull { it.id != _state.value.me }
         val target = other?.let { TranslateLangs.mlkitOf(it.lang) }?.takeIf { it != myReading(c) }
             ?: if (myReading(c) == "en") "zh" else "en"
         val own = LiveCaptions.canUseRecording && TalkAudio.Mic.start()
         lastEnd = TalkAudio.Mic.samples
-        LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false)
+        LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false, input = LiveCaptions.Input.REMOTE_TALK)
     }
 
     // ---------- 即時模式（測試版）：麥克風一直開著，停頓就送出一句 ----------
@@ -379,52 +379,29 @@ object RemoteTalk {
     /** 即時模式撐不住、自動切回對講時的說明（畫面顯示一次）。 */
     private val _liveFallback = MutableStateFlow<String?>(null)
     val liveFallback: StateFlow<String?> = _liveFallback.asStateFlow()
-    private val liveRestarts = ArrayDeque<Long>()
 
     /** 即時模式：點一下開始（一直聽、停頓就送出），再點一下停。 */
     fun toggleLive(c: Context) {
         if (!_state.value.connected) return
         if (_state.value.held) resume()
-        if (LiveCaptions.state.value.running) { stopLive(); stopMic(); return }
+        if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) { stopLive(); stopMic(); return }
         toggleMic(c)
         startLiveWatch(c)
     }
 
     private fun stopLive() { liveWatch?.cancel(); liveWatch = null }
 
-    /**
-     * 看門狗（即時模式以前會卡住）：每 3 秒看一次——
-     * - 辨識器出錯停了、或我一直在說（音量有）但 12 秒都沒有新字 → 重開一次辨識（記在 logcat「TalkLive」）。
-     * - 2 分鐘內重開 3 次 → 撐不住：停掉、切回對講、告訴使用者。
-     */
+    /** 辨識重試由 LiveCaptions 負責；通話只處理重試耗盡後的降級。 */
     private fun startLiveWatch(c: Context) {
         stopLive()
-        liveRestarts.clear()
         liveWatch = scope.launch {
-            var lastSig = LiveCaptions.state.value.lines.lastOrNull()?.let { it.id to it.original }
-            var lastChange = System.currentTimeMillis()
             while (isActive && _state.value.connected) {
-                delay(3_000)
-                val ls = LiveCaptions.state.value
-                val sig = ls.lines.lastOrNull()?.let { it.id to it.original }
-                val now = System.currentTimeMillis()
-                if (sig != lastSig) { lastSig = sig; lastChange = now }
-                val spokeRecently = now - TalkAudio.Mic.lastVoice < 10_000
-                val stuck = (!ls.running && !_state.value.held) || ls.error != null || (spokeRecently && now - lastChange > 12_000)
-                if (!stuck) continue
-                Log.w("TalkLive", "restart: running=${ls.running} error=${ls.error} silentFor=${now - lastChange}ms")
-                while (liveRestarts.isNotEmpty() && now - liveRestarts.first() > 120_000) liveRestarts.removeFirst()
-                liveRestarts.addLast(now)
-                if (liveRestarts.size >= 3) {
-                    Log.w("TalkLive", "falling back to push-to-talk")
-                    setLiveMode(c, false)
-                    _liveFallback.value = "即時對話不太穩定，已切回對講模式（按住發話）".tr
-                    break
-                }
-                if (ls.running) LiveCaptions.stop()
-                delay(300)
-                if (_state.value.connected) toggleMic(c)
-                lastChange = System.currentTimeMillis()
+                delay(1_000)
+                if (_state.value.held) continue
+                if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) continue
+                setLiveMode(c, false)
+                _liveFallback.value = "已切回對講，按住即可發話。".tr
+                break
             }
         }
     }
@@ -465,7 +442,7 @@ object RemoteTalk {
         if (!_state.value.connected) return
         if (_state.value.held) resume()   // 保留中按發話鍵＝繼續
         if (press != null && !pttFinishing) { pttJob?.cancel(); pttJob = null; return }   // 還在同一次
-        if (!LiveCaptions.state.value.running) toggleMic(c)
+        if (!LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) toggleMic(c)
         val after = LiveCaptions.state.value.lines.maxOfOrNull { it.id } ?: 0L
         pressLinesUpTo = maxOf(pressLinesUpTo, after)
         pressSentAt = 0L; pressSentText = ""
@@ -481,7 +458,7 @@ object RemoteTalk {
             pttFinishing = true
             try {
                 withContext(kotlinx.coroutines.NonCancellable) {
-                    if (LiveCaptions.state.value.running) LiveCaptions.stop()   // 還在說的那段變成定稿
+                    LiveCaptions.stopInput(LiveCaptions.Input.REMOTE_TALK)   // 還在說的那段變成定稿
                     delay(150)
                     val pieces = pressPieces(p, LiveCaptions.state.value)
                     pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
@@ -517,11 +494,11 @@ object RemoteTalk {
     fun setMyLanguage(c: Context, tag: String) {
         Settings.setTranslateSource(c, tag)
         Settings.addRecentTranslateLang(c, tag)
-        if (LiveCaptions.state.value.running) { stopMic(); toggleMic(c) }
+        if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) { stopMic(); toggleMic(c) }
     }
 
     private fun stopMic() {
-        if (LiveCaptions.state.value.running) LiveCaptions.stop()
+        LiveCaptions.stopInput(LiveCaptions.Input.REMOTE_TALK)
         TalkAudio.Mic.stop()
     }
 

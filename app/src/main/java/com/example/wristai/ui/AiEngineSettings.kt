@@ -76,7 +76,6 @@ fun AiEngineSection(gemini: String, onGemini: (String) -> Unit, claude: String, 
         mode == AiConfig.MODE_DEVICE && AiConfig.explicit(context) -> 1
         else -> 0
     }
-    SectionLabel("AI 引擎".tr)
     GlassCard {
         Text("AI 模式".tr, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
         Text("報告由誰產生；隨時可以換".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)

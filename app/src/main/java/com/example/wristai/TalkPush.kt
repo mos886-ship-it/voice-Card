@@ -39,13 +39,13 @@ object TalkPush {
     }
 
     /** 拿推播 token 登記到每台有身分的主機（上線回報開始時叫；每次啟動一次）。 */
-    fun register(c: Context) {
+    fun register(c: Context, force: Boolean = false) {
         if (!enabled) return
         val ctx = c.applicationContext
         init(ctx)
         runCatching {
             FirebaseMessaging.getInstance().token
-                .addOnSuccessListener { t -> Thread { upload(ctx, t) }.start() }
+                .addOnSuccessListener { t -> Thread { upload(ctx, t, force) }.start() }
                 .addOnFailureListener { Log.w(TAG, "token: ${it.message}") }
         }.onFailure { Log.w(TAG, "register: ${it.message}") }
     }
@@ -59,7 +59,7 @@ object TalkPush {
         for (b in bases) {
             val id = TalkStore.identity(ctx, b) ?: continue
             val res = runCatching {
-                RemoteTalk.http("POST", "$b/v1/talk/push", JSONObject().put("platform", "fcm").put("token", token).put("env", "prod"),
+                RemoteTalk.http("POST", "$b/v1/talk/push", JSONObject().put("platform", "fcm").put("token", token).put("env", "prod").put("chat", true),
                     contactToken = id.token, readMs = 10_000)
             }.getOrNull()
             Log.i(TAG, "register on host: ${res?.first}")
@@ -99,6 +99,9 @@ class TalkPushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
-        TalkPush.onRing(applicationContext, message.data)
+        when (message.data["t"]) {
+            "ring" -> TalkPush.onRing(applicationContext, message.data)
+            "chat" -> TalkMessageNotice.onPush(applicationContext, message.data)
+        }
     }
 }

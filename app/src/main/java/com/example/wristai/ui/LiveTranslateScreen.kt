@@ -40,6 +40,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +105,8 @@ fun LiveTranslateScreen(onBack: (() -> Unit)? = null) {
     var picking by remember { mutableStateOf<Boolean?>(null) }   // true = 说的、false = 翻成的
     var big by remember { mutableStateOf(false) }
     var sceneVer by remember { mutableIntStateOf(0) }
+    var toolsOpen by rememberSaveable { mutableStateOf(false) }
+    var phrasesOpen by rememberSaveable { mutableStateOf(false) }
     val starter = rememberRecordStarter()
 
     // 翻译中萤幕保持亮着
@@ -162,29 +165,39 @@ fun LiveTranslateScreen(onBack: (() -> Unit)? = null) {
         }
         Spacer(Modifier.height(8.dp))
 
-        // ---------- 字幕工具列：字大小、原文、朗读、放大、清除 ----------
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToolChip("A−", size > 0) { size = (size - 1).coerceAtLeast(0); Settings.setCaptionSize(context, size) }
-            ToolChip("A+", size < 3) { size = (size + 1).coerceAtMost(3); Settings.setCaptionSize(context, size) }
-            ToggleChip("原文".tr, original) { original = it; Settings.setShowOriginal(context, it) }
-            ToggleChip("朗讀".tr, speak) { speak = it; Settings.setAutoSpeak(context, it); if (!it) Speaker.stop() }
-            // 對話模式：一句說完、譯文念完就自動換邊，兩個人輪流說不用按 ⇄
-            ToggleChip("⇄ " + "自動換邊".tr, conversation) {
-                conversation = it; Settings.setConversationMode(context, it)
-                if (it) Toast.makeText(context, "對話模式：一句說完、譯文念完會自動換成對方的語言。建議打開「朗讀」。".tr, Toast.LENGTH_LONG).show()
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            GhostButton("翻譯工具".tr + (if (toolsOpen) " ▴" else " ▾"), { toolsOpen = !toolsOpen }, Modifier.weight(1f))
+            GhostButton("常用片語".tr + (if (phrasesOpen) " ▴" else " ▾"), { phrasesOpen = !phrasesOpen }, Modifier.weight(1f))
+        }
+        if (toolsOpen) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                ToolChip("A−", size > 0) { size = (size - 1).coerceAtLeast(0); Settings.setCaptionSize(context, size) }
+                ToolChip("A+", size < 3) { size = (size + 1).coerceAtMost(3); Settings.setCaptionSize(context, size) }
+                ToggleChip("原文".tr, original) { original = it; Settings.setShowOriginal(context, it) }
+                ToggleChip("朗讀".tr, speak) { speak = it; Settings.setAutoSpeak(context, it); if (!it) Speaker.stop() }
+                // 對話模式：一句說完、譯文念完就自動換邊，兩個人輪流說不用按 ⇄
+                ToggleChip("⇄ " + "自動換邊".tr, conversation) {
+                    conversation = it; Settings.setConversationMode(context, it)
+                    if (it) Toast.makeText(context, "對話模式：一句說完、譯文念完會自動換成對方的語言。建議打開「朗讀」。".tr, Toast.LENGTH_LONG).show()
+                }
+                ToolChip("⛶ " + "放大".tr, s.lines.isNotEmpty()) { big = true }
+                ToolChip("清除".tr, s.lines.isNotEmpty() && !s.running) { LiveCaptions.clear() }
             }
-            ToolChip("⛶ " + "放大".tr, s.lines.isNotEmpty()) { big = true }
-            ToolChip("清除".tr, s.lines.isNotEmpty() && !s.running) { LiveCaptions.clear() }
+            Spacer(Modifier.height(8.dp))
+            SceneBar {
+                size = Settings.captionSize(context).coerceIn(0, 3); original = Settings.showOriginal(context)
+                speak = Settings.autoSpeak(context); sceneVer++
+            }
         }
-        Spacer(Modifier.height(8.dp))
-        // ---------- 情境（照護、商務、旅遊）＋常用片語 ----------
-        SceneBar {
-            size = Settings.captionSize(context).coerceIn(0, 3); original = Settings.showOriginal(context)
-            speak = Settings.autoSpeak(context); sceneVer++
+        if (phrasesOpen) {
+            Spacer(Modifier.height(6.dp))
+            PhraseRow(source, target, sceneVer)
         }
-        Spacer(Modifier.height(6.dp))
-        PhraseRow(source, target, sceneVer)
         Spacer(Modifier.height(8.dp))
 
         // ---------- 字幕：新的在下面，自动捲到最新 ----------

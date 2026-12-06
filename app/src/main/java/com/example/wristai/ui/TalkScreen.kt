@@ -3,6 +3,9 @@ package com.example.wristai.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
@@ -12,10 +15,13 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,8 +39,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -57,17 +70,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -82,11 +101,21 @@ import com.example.wristai.TalkFriends
 import com.example.wristai.TalkGroups
 import com.example.wristai.TalkAvatars
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import com.example.wristai.TalkStore
 import com.example.wristai.TranslateLangs
 import com.example.wristai.ui.theme.Brand
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -159,12 +188,18 @@ private fun RoundAction(glyph: String, label: String?, color: Color, size: Dp = 
 
 /**
  * 遠距對話（獨立一頁）：兩個人在不同地方、用各自的手機、說各自的語言。
- * - 上面：我的 ID（點了分享）。
+ * - 上面：我的 ID 與 QR 碼（點了放大或分享）。
  * - 分頁：好友（邀請、上線中、其他好友、加好友、邀請連結）｜最近（未接、以前的對話）｜我的（ID、名字、語言、播放設定）。
  * - 來電：整頁的來電畫面（接聽 / 拒接）。通話中：對方頭像、計時、對話泡泡、下方三顆圓鈕（原聲、麥克風、掛斷）。
  */
 @Composable
-fun TalkScreen(onBack: () -> Unit, asTab: Boolean = false) {
+fun TalkScreen(
+    onBack: () -> Unit,
+    asTab: Boolean = false,
+    navigationOpen: Boolean = false,
+    onHideNavigation: () -> Unit = {},
+    navigation: @Composable BoxScope.() -> Unit = {},
+) {
     val context = LocalContext.current
     val s by RemoteTalk.state.collectAsState()
     val calls by RemoteTalk.calls.collectAsState()
@@ -174,45 +209,57 @@ fun TalkScreen(onBack: () -> Unit, asTab: Boolean = false) {
     BackHandler { if (s.connected && !minimized) minimized = true else onBack() }
     DisposableEffect(Unit) { RemoteTalk.startPresence(context); onDispose { } }
     var replaying by remember { mutableStateOf<TalkStore.Talk?>(null) }
-    replaying?.let { t -> TalkReplay(t) { RemoteTalk.stopReplay(); replaying = null }; return }
-
     val ringing = calls.firstOrNull { it.live }
     val chatKey by TalkGroups.chat.collectAsState()
     val groups by TalkGroups.groups.collectAsState()
     val chatGroup = groups.firstOrNull { TalkGroups.key(it) == chatKey }
+    val activeCall = s.connected && !minimized
+    val incomingCall = ringing != null && !s.busy && !s.connected
+    val replay = replaying
+    val showNavigation = !activeCall && !incomingCall && chatGroup == null && replay == null
+    LaunchedEffect(showNavigation, navigationOpen) {
+        if (!showNavigation && navigationOpen) onHideNavigation()
+    }
     when {
-        s.connected && !minimized -> {
+        replay != null -> TalkReplay(replay) { RemoteTalk.stopReplay(); replaying = null }
+        activeCall -> {
             // 通話中開麥克風前景服務：App 退到後面、螢幕關了也能繼續講
             LaunchedEffect(s.room) { com.example.wristai.TalkCallService.start(context) }
             CallScreen(onMinimize = { minimized = true })
         }
-        ringing != null && !s.busy && !s.connected -> IncomingCall(ringing)
+        incomingCall && ringing != null -> IncomingCall(ringing)
         // 聊天室（群組或一對一）：整頁
         chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) { TalkGroups.chat.value = null }
-        else -> TalkHome(onBack, showBack = !asTab, onResumeCall = if (s.connected) ({ minimized = false }) else null) { replaying = it }
+        else -> Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
+                TalkHome(
+                    onBack, showBack = !asTab,
+                    onResumeCall = if (s.connected) ({ minimized = false }) else null,
+                ) { replaying = it }
+            }
+            if (showNavigation) navigation()
+        }
     }
 }
 
 // ---------------- 首頁：我的 ID＋好友｜最近｜我的 ----------------
 @Composable
-private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() -> Unit)? = null, onReplay: (TalkStore.Talk) -> Unit) {
+private fun TalkHome(
+    onBack: () -> Unit,
+    showBack: Boolean,
+    onResumeCall: (() -> Unit)? = null,
+    onReplay: (TalkStore.Talk) -> Unit,
+) {
     val context = LocalContext.current
     val s by RemoteTalk.state.collectAsState()
     val myUid by TalkFriends.myUid.collectAsState()
-    val requests by TalkFriends.requests.collectAsState()
-    val calls by RemoteTalk.calls.collectAsState()
-    var tab by rememberSaveable { mutableStateOf(0) }
-    // 「我的」（名字、頭貼、個人資料、語言、播放設定）：從右上齒輪或好友頁上面的自己打開
-    var showMe by rememberSaveable { mutableStateOf(false) }
+    val tab = Hubs.talk
+    var showIdQr by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { TalkFriends.loadCached(context) }
-    val missed = calls.count { !it.live }
-    if (showMe) {
-        BackHandler { showMe = false }
+    if (tab == Hubs.SETTINGS) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, { showMe = false })
-                Spacer(Modifier.width(14.dp))
-                Text("我的".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
+                Text(Hubs.title(Tab.TALK, "遠距對話".tr), style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
             }
             MeTab(Modifier.weight(1f))
         }
@@ -238,34 +285,25 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
             if (showBack) { IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, onBack); Spacer(Modifier.width(14.dp)) }
             Column(Modifier.weight(1f)) {
                 Text("遠距對話".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
-                Text("各說各的語言，即時翻譯".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                Text(if (tab == 0) "各說各的語言，即時翻譯".tr else Hubs.sections(Tab.TALK)[tab].label, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             }
-            // 設定（我的）
-            IconCircle(Icons.Filled.Settings, "我的".tr, { showMe = true })
-            Spacer(Modifier.width(10.dp))
-            // 我的 ID：點了分享
             myUid?.let { uid ->
-                Column(Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh).border(1.dp, Brand.Outline, RoundedCornerShape(12.dp))
-                    .clickable { shareId(context, uid) }.padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.End) {
-                    Text("我的 ID".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
-                    Text(uid, style = MaterialTheme.typography.labelLarge, color = Brand.Cyan, fontFamily = FontFamily.Monospace)
+                Row(
+                    Modifier.clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh)
+                        .border(1.dp, Brand.Outline, RoundedCornerShape(12.dp))
+                        .clickable { showIdQr = true }.padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("我的 ID".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+                        Text(uid, style = MaterialTheme.typography.labelLarge, color = Brand.Cyan, fontFamily = FontFamily.Monospace)
+                    }
+                    FriendQrThumbnail(uid)
                 }
             }
         }
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.padding(horizontal = 20.dp)) {
-            val latest by TalkGroups.latest.collectAsState()
-            val read by TalkGroups.read.collectAsState()
-            val groups by TalkGroups.groups.collectAsState()
-            val invites by TalkGroups.invites.collectAsState()
-            // 像通訊軟體：好友｜聊天（一對一＋群組，未讀數）｜通話（未接、記錄）
-            val chatUnread = remember(latest, read, groups) { TalkGroups.totalUnread() } + invites.size
-            Segmented(listOf(
-                "好友".tr + (if (requests.isNotEmpty()) " · ${requests.size}" else ""),
-                "聊天".tr + (if (chatUnread > 0) " · " + (if (chatUnread > 99) "99+" else "$chatUnread") else ""),
-                "通話".tr + (if (missed > 0) " · $missed" else ""),
-            ), tab.coerceAtMost(2)) { tab = it }
-        }
         s.error?.let { err ->
             Text(err, style = MaterialTheme.typography.bodySmall, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -275,17 +313,21 @@ private fun TalkHome(onBack: () -> Unit, showBack: Boolean, onResumeCall: (() ->
             Text(n, style = MaterialTheme.typography.bodyMedium, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
-        when (tab.coerceAtMost(2)) {
-            0 -> FriendsTab(Modifier.weight(1f), onMe = { showMe = true })
+        when (tab) {
+            0 -> FriendsTab(Modifier.weight(1f))
             1 -> ChatsTab(Modifier.weight(1f))
             else -> RecentTab(Modifier.weight(1f), onReplay)
         }
     }
+    if (showIdQr) myUid?.let { uid -> FriendQrDialog(uid) { showIdQr = false } }
 }
 
+private fun friendIdShareText(uid: String) =
+    "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)
+
 private fun shareId(context: android.content.Context, uid: String) {
-    val text = "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享我的 ID".tr)
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, friendIdShareText(uid)), "分享我的 ID".tr)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
@@ -294,7 +336,7 @@ private fun myName(context: android.content.Context) =
 
 // ---------------- 好友 ----------------
 @Composable
-private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
+private fun FriendsTab(modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val contacts by TalkStore.contacts.collectAsState()
@@ -303,11 +345,20 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
     val requests by TalkFriends.requests.collectAsState()
     val invite by RemoteTalk.pendingInvite.collectAsState()
     var adding by remember { mutableStateOf(false) }
+    var editingName by rememberSaveable { mutableStateOf(false) }
+    var displayName by rememberSaveable { mutableStateOf(myName(context)) }
     var linkMenu by remember { mutableStateOf(false) }
     fun toast(m: String) = Toast.makeText(context, m, Toast.LENGTH_LONG).show()
     fun key(k: TalkStore.Contact) = "${k.id}@${k.base}"
     // 搜尋：名字、暱稱、ID
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    val searchFocus = remember { FocusRequester() }
+    fun closeSearch() {
+        query = ""
+        searchOpen = false
+    }
+    BackHandler(searchOpen, onBack = ::closeSearch)
     val aliases by com.example.wristai.TalkProfile.aliases.collectAsState()
     val shownContacts = remember(contacts, query, aliases) {
         val q = query.trim().lowercase()
@@ -317,32 +368,44 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
     }
     val groups by TalkGroups.groups.collectAsState()
     val shownGroups = remember(groups, query) { groups.filter { !it.dm && (query.isBlank() || it.name.lowercase().contains(query.trim().lowercase())) } }
-    var groupsOpen by rememberSaveable { mutableStateOf(true) }
+    var groupsOpen by rememberSaveable { mutableStateOf(false) }
+    var matchedGroupsOpen by rememberSaveable { mutableStateOf(true) }
+    val groupsExpanded = if (query.isBlank()) groupsOpen else matchedGroupsOpen
     var friendsOpen by rememberSaveable { mutableStateOf(true) }
-    val myUid by TalkFriends.myUid.collectAsState()
     val (on, off) = shownContacts.partition { online[key(it)] == true }
 
     Box(modifier) {
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Spacer(Modifier.height(4.dp)) }
-            // 最上面是自己（點了到「我的」）
-            item(key = "me") {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onMe).padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(myName(context), 56.dp, photo = { TalkAvatars.mine(context) })
-                    Spacer(Modifier.width(14.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(myName(context), style = MaterialTheme.typography.titleLarge, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(com.example.wristai.TalkProfile.mine(context).bio.ifBlank { myUid?.let { "ID $it" } ?: "" },
-                            style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            item(key = "friend-actions") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (searchOpen) {
+                        OutlinedTextField(query, { query = it.take(40) }, Modifier.weight(1f).focusRequester(searchFocus),
+                            singleLine = true, textStyle = MaterialTheme.typography.bodyMedium,
+                            placeholder = { Text("搜尋好友、群組、ID".tr, color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            shape = RoundedCornerShape(14.dp), colors = brandFieldColors())
+                        IconCircle(Icons.Filled.Close, "關閉搜尋".tr, ::closeSearch)
+                        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                    } else {
+                        Avatar(displayName, 32.dp, photo = { TalkAvatars.mine(context) })
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button, onClickLabel = "編輯名稱".tr) { editingName = true },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(displayName, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleSmall,
+                                color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Icon(Icons.Filled.Edit, "編輯名稱".tr, tint = Brand.TextMuted, modifier = Modifier.size(15.dp))
+                        }
+                        IconCircle(Icons.Filled.Search, "搜尋".tr, {
+                            matchedGroupsOpen = true
+                            searchOpen = true
+                        })
                     }
-                    Text("›", fontSize = 22.sp, color = Brand.TextFaint)
+                    IconCircle(Icons.Filled.Add, "加好友".tr, { adding = true }, tint = Brand.Cyan)
                 }
-            }
-            // 搜尋好友、群組
-            if (contacts.size + groups.count { !it.dm } > 3 || query.isNotEmpty()) item(key = "search") {
-                OutlinedTextField(query, { query = it.take(40) }, Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text("搜尋好友、群組、ID".tr, color = Brand.TextFaint) }, shape = RoundedCornerShape(24.dp), colors = brandFieldColors())
             }
             // 收到的邀請連結
             invite?.let { link ->
@@ -387,12 +450,19 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
             // 群組（點了打開聊天室）
             if (shownGroups.isNotEmpty()) {
                 item(key = "gLabel") {
-                    Row(Modifier.fillMaxWidth().clickable { groupsOpen = !groupsOpen }, verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("群組 · {0}".trf(shownGroups.size)); Spacer(Modifier.weight(1f))
-                        Text(if (groupsOpen) "▾" else "▸", color = Brand.TextFaint)
+                    SectionLabel("群組 · {0}".trf(shownGroups.size),
+                        Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
+                            .clickable(role = Role.Button) {
+                                if (query.isBlank()) groupsOpen = !groupsOpen
+                                else matchedGroupsOpen = !matchedGroupsOpen
+                            }.semantics {
+                                stateDescription = (if (groupsExpanded) "已展開" else "已收合").tr
+                            }) {
+                        Icon(if (groupsExpanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                            null, tint = Brand.TextMuted, modifier = Modifier.size(20.dp))
                     }
                 }
-                if (groupsOpen) items(shownGroups, key = { "g" + TalkGroups.key(it) }) { g ->
+                if (groupsExpanded) items(shownGroups, key = { "g" + TalkGroups.key(it) }) { g ->
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { TalkGroups.chat.value = TalkGroups.key(g) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         val c = listOf(Brand.Cyan, Brand.Violet, Brand.Success, Brand.Warning)[(g.id.hashCode() and 0x7fffffff) % 4]
@@ -433,15 +503,36 @@ private fun FriendsTab(modifier: Modifier, onMe: () -> Unit = {}) {
                         modifier = Modifier.clickable { linkMenu = true }.padding(vertical = 4.dp))
                 }
             }
-            item { Spacer(Modifier.height(96.dp)) }   // 讓最後一列不被下面的按鈕擋住
-        }
-        // ---------- 下方固定：加好友 ----------
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brand.Bg.copy(alpha = 0.92f)).padding(horizontal = 20.dp, vertical = 14.dp)) {
-            GradientButton("＋ " + "加好友".tr, { adding = true }, Modifier.fillMaxWidth())
+            item { Spacer(Modifier.height(96.dp)) }   // 最後一列可捲到浮動選單上方
         }
     }
     if (adding) AddFriendDialog { adding = false }
+    if (editingName) EditTalkNameDialog(displayName, onDismiss = { editingName = false }) { name ->
+        context.getSharedPreferences("wristai_settings", 0).edit().putString("talk_name", name).apply()
+        displayName = name
+        editingName = false
+    }
     if (linkMenu) InviteLinkDialog { linkMenu = false }
+}
+
+@Composable
+private fun EditTalkNameDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by rememberSaveable(current) { mutableStateOf(current) }
+    val validName = name.trim().takeIf { it.isNotEmpty() && it != current }
+    fun save() { validName?.let(onSave) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("編輯名稱".tr) },
+        text = {
+            OutlinedTextField(name, { name = it.take(30) }, Modifier.fillMaxWidth(), singleLine = true,
+                label = { Text("你的名字（對方會看到）".tr) },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { save() }),
+                colors = brandFieldColors())
+        },
+        confirmButton = { TextButton(::save, enabled = validName != null) { Text("儲存".tr) } },
+        dismissButton = { TextButton(onDismiss) { Text("取消".tr) } },
+    )
 }
 
 @Composable
@@ -494,8 +585,18 @@ private fun openChat(c: android.content.Context, k: TalkStore.Contact) {
 private fun AddFriendDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var uid by remember { mutableStateOf("") }
+    val myUid by TalkFriends.myUid.collectAsState()
+    var uid by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var scanning by remember { mutableStateOf(false) }
+    var showQr by rememberSaveable { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
+    val ownId = myUid
+    if (showQr && ownId != null) {
+        FriendQrDialog(ownId) { showQr = false }
+        return
+    }
+
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("加好友".tr) },
         text = {
@@ -510,6 +611,28 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                     textStyle = MaterialTheme.typography.titleLarge.copy(fontFamily = FontFamily.Monospace),
                     placeholder = { Text("K7MX-29QP", color = Brand.TextFaint, fontFamily = FontFamily.Monospace) },
                     shape = RoundedCornerShape(14.dp), colors = brandFieldColors())
+                TextButton(enabled = !scanning && !busy, onClick = {
+                    scanning = true
+                    scanError = null
+                    val options = GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+                    GmsBarcodeScanning.getClient(context, options).startScan()
+                        .addOnSuccessListener { code ->
+                            val id = code.rawValue.orEmpty().trim().uppercase()
+                            if (friendQrId.matches(id)) uid = id
+                            else scanError = "這個 QR 碼沒有大D好友 ID".tr
+                        }
+                        .addOnFailureListener {
+                            scanError = "沒辦法開啟掃描：{0}".trf("請確認手機有 Google Play 服務".tr)
+                        }
+                        .addOnCompleteListener { scanning = false }
+                }) { Text("掃描 QR 碼".tr) }
+                if (ownId != null) {
+                    TextButton(enabled = !scanning && !busy, onClick = { showQr = true }) {
+                        Text("我的 QR 碼".tr)
+                    }
+                }
+                scanError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -521,9 +644,77 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                         .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
                     busy = false
                 }
-            }, enabled = !busy && uid.count { it.isLetterOrDigit() } >= 8) { Text(if (busy) "…" else "加好友".tr) }
+            }, enabled = !busy && !scanning && uid.count { it.isLetterOrDigit() } >= 8) { Text(if (busy) "…" else "加好友".tr) }
         },
         dismissButton = { TextButton(onDismiss) { Text("取消".tr) } })
+}
+
+private val friendQrId = Regex("[A-Z0-9]{4}-?[A-Z0-9]{4}")
+
+@Composable
+private fun rememberFriendQr(uid: String): Bitmap {
+    val context = LocalContext.current
+    return remember(uid, context) {
+        val size = 232
+        val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size,
+            mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H))
+        val pixels = IntArray(size * size) { index ->
+            if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        }
+        val qr = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        qr.setPixels(pixels, 0, size, 0, 0, size, size)
+        ContextCompat.getDrawable(context, com.example.wristai.R.drawable.ic_logo)?.let { logo ->
+            // A five-module backing clears only the QR center.
+            val canvas = Canvas(qr)
+            val center = size / 2f
+            canvas.drawCircle(center, center, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.WHITE
+            })
+            logo.setBounds(98, 98, 134, 134)
+            logo.draw(canvas)
+        }
+        qr
+    }
+}
+
+@Composable
+private fun FriendQrThumbnail(uid: String, modifier: Modifier = Modifier) {
+    Image(rememberFriendQr(uid).asImageBitmap(), "我的 QR 碼".tr,
+        modifier = modifier.size(32.dp), filterQuality = FilterQuality.None)
+}
+
+@Composable
+private fun FriendQrDialog(uid: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val qr = rememberFriendQr(uid)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("我的 QR 碼".tr) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(qr.asImageBitmap(), "我的 QR 碼".tr, modifier = Modifier.size(216.dp), filterQuality = FilterQuality.None)
+                Text(uid, fontFamily = FontFamily.Monospace)
+            }
+        },
+        confirmButton = { TextButton({ shareFriendQr(context, uid, qr) }) { Text("分享".tr) } },
+        dismissButton = { TextButton(onDismiss) { Text("返回".tr) } },
+    )
+}
+
+private fun shareFriendQr(context: android.content.Context, uid: String, qr: Bitmap) {
+    runCatching {
+        val folder = File(context.cacheDir, "share").apply { mkdirs() }
+        val file = File.createTempFile("dylan-qr-", ".png", folder)
+        file.outputStream().use { check(qr.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+        val send = Intent(Intent.ACTION_SEND).setType("image/png")
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .putExtra(Intent.EXTRA_TEXT, friendIdShareText(uid))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        context.startActivity(Intent.createChooser(send, "分享我的 ID".tr).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure {
+        Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show()
+    }
 }
 
 /** 沒有 ID 的人：開一場對話傳邀請連結，或貼上別人傳來的連結。 */
@@ -556,7 +747,11 @@ private fun RecentTab(modifier: Modifier, onReplay: (TalkStore.Talk) -> Unit) {
     val missed = calls.filter { !it.live }
     val dayFmt = remember { SimpleDateFormat("M/d EEEE", com.example.voiceai.shared.I18n.locale) }
     val timeFmt = remember { SimpleDateFormat("HH:mm", Locale.US) }
-    LazyColumn(modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(
+        modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         item { Spacer(Modifier.height(4.dp)) }
         if (missed.isEmpty() && talks.isEmpty()) item {
             EmptyNote("還沒有通話記錄。每次通話的文字和雙方的原聲都存在這支手機，可以回播。".tr)
@@ -622,6 +817,8 @@ private fun MeTab(modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val myUid by TalkFriends.myUid.collectAsState()
+    var showIdQr by rememberSaveable { mutableStateOf(false) }
+    if (showIdQr) myUid?.let { uid -> FriendQrDialog(uid) { showIdQr = false } }
     val prefs = remember { context.getSharedPreferences("wristai_settings", 0) }
     var name by remember { mutableStateOf(myName(context)) }
     var busy by remember { mutableStateOf(false) }
@@ -651,7 +848,11 @@ private fun MeTab(modifier: Modifier) {
             }) { Text("選照片".tr) }
         },
         dismissButton = { if (TalkAvatars.mine(context) != null) TextButton({ avatarMenu = false; saveAvatar(null) }) { Text("移除頭貼".tr, color = Brand.Warning) } })
-    LazyColumn(modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(
+        modifier.padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         item { Spacer(Modifier.height(4.dp)) }
         item {
             GlassCard(highlight = true) {
@@ -671,10 +872,17 @@ private fun MeTab(modifier: Modifier) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Text("我的 ID".tr, style = MaterialTheme.typography.labelMedium, color = Brand.TextMuted)
-                Text(myUid ?: "—", style = MaterialTheme.typography.displaySmall, color = Brand.Text, fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(10.dp))
                 val uid = myUid
+                Row(
+                    modifier = if (uid == null) Modifier else Modifier.clickable { showIdQr = true },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(uid ?: "—", style = MaterialTheme.typography.displaySmall, color = Brand.Text,
+                        fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                    if (uid != null) FriendQrThumbnail(uid)
+                }
+                Spacer(Modifier.height(10.dp))
                 if (uid != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     GhostButton("分享".tr, { shareId(context, uid) }, Modifier.weight(1f), tint = Brand.Cyan)
                     GhostButton("複製".tr, {
@@ -720,6 +928,12 @@ private fun MeTab(modifier: Modifier) {
             }
         }
         item { MyProfileCard() }
+        item {
+            GlassCard {
+                TalkSoundPicker(com.example.wristai.TalkSound.CALL, "來電鈴聲".tr)
+                TalkSoundPicker(com.example.wristai.TalkSound.CHAT, "訊息通知音".tr)
+            }
+        }
         item {
             GlassCard {
                 Text("通話時".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
@@ -867,7 +1081,7 @@ private fun CallScreen(onMinimize: () -> Unit) {
         // ---------- 中間：對話 ----------
         val list = rememberLazyListState()
         LaunchedEffect(s.lines.size, s.lines.lastOrNull()?.translated, s.lines.lastOrNull()?.original) {
-            if (s.lines.isNotEmpty()) list.animateScrollToItem(s.lines.size - 1)
+            if (s.lines.isNotEmpty()) list.animateScrollToItem(s.lines.size)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (s.lines.none { it.system == null }) Text(
@@ -914,6 +1128,13 @@ private fun CallScreen(onMinimize: () -> Unit) {
         }
         fallback?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Brand.Warning, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) }
+        if (LiveCaptions.usesInput(LiveCaptions.Input.REMOTE_TALK)) {
+            (live.error ?: live.status)?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium,
+                    color = if (live.error != null) Brand.Warning else Brand.TextMuted,
+                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
+            }
+        }
         // ---------- 下方：原聲｜麥克風｜掛斷 ----------
         // 音量條：按住時看得到收音大小（太小聲、太遠、被遮住一看就知道）
         val level by com.example.wristai.TalkAudio.Mic.level.collectAsState()
@@ -988,7 +1209,12 @@ private fun TalkBubble(mine: Boolean, name: String, original: String, translated
         return
     }
     val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
+    // 留出另一側的空間，窄螢幕上的長字幕也看得出是哪一方發話。
+    val gutter = 48.dp
+    Box(
+        Modifier.fillMaxWidth().padding(start = if (mine) gutter else 0.dp, end = if (mine) 0.dp else gutter),
+        contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart,
+    ) {
         Column(Modifier.widthIn(max = 320.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.16f) else Brand.SurfaceHigh)
             .then(if (onPlay != null) Modifier.clickable(onClick = onPlay) else Modifier).padding(12.dp)) {
             if (!mine && name.isNotBlank()) Text(name, style = MaterialTheme.typography.labelSmall, color = avatarColor(name))

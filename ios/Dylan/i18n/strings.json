@@ -8882,5 +8882,413 @@
  "即時對話不太穩定，已切回對講模式（按住發話）": {
   "en": "Live talk wasn't stable, so it switched back to walkie-talkie (hold to talk)",
   "ko": "실시간 대화가 불안정해서 무전 모드(눌러서 송신)로 돌아갔어요"
- }
+ },
+ "圓形選單位置": {
+  "en": "Radial menu position",
+  "ko": "원형 메뉴 위치"
+ },
+ "左下角": {
+  "en": "Bottom left",
+  "ko": "왼쪽 아래"
+ },
+ "右下角": {
+  "en": "Bottom right",
+  "ko": "오른쪽 아래"
+ },
+ "掃描 QR 碼": {
+  "en": "Scan QR code",
+  "ko": "QR 코드 스캔"
+ },
+ "無效的好友 ID": {
+  "en": "Invalid friend ID",
+  "ko": "유효하지 않은 친구 ID"
+ },
+ "相機無法使用": {
+  "en": "Camera unavailable",
+  "ko": "카메라를 사용할 수 없음"
+ },
+ "開啟選單": {
+  "en": "Open menu",
+  "ko": "메뉴 열기"
+ },
+ "關閉選單": {
+  "en": "Close menu",
+  "ko": "메뉴 닫기"
+ },
+ "耳機": {
+  "en": "Headphones",
+  "ko": "헤드폰"
+ },
+ "已連線": {
+  "en": "Connected",
+  "ko": "연결됨"
+ },
+ "主頁有快捷方塊、今日統計與最新報告。": {
+  "en": "Home shows shortcuts, today’s stats, and the latest report.",
+  "ko": "홈에 바로가기, 오늘 통계, 최신 보고서가 표시됩니다."
+ },
+ "「今天」集中顯示目前的記錄與常用動作。": {
+  "en": "Today shows recent records and commonly used actions.",
+  "ko": "오늘 화면에 최근 기록과 자주 사용하는 기능이 표시됩니다."
+ },
+ "上一層": {
+  "en": "Up one level",
+  "ko": "상위 메뉴"
+ },
+ "回首頁": {
+  "en": "Go to Home",
+  "ko": "홈으로"
+ },
+ "已展開": {
+  "en": "Expanded",
+  "ko": "펼쳐짐"
+ },
+ "已收合": {
+  "en": "Collapsed",
+  "ko": "접힘"
+ },
+ "翻譯工具": {
+  "en": "Translation tools",
+  "ko": "번역 도구"
+ },
+ "補一句": {
+  "en": "Add a voice note",
+  "ko": "음성 메모 추가"
+ },
+ "已切回對講，按住即可發話。": {
+  "en": "Switched to push-to-talk. Press and hold to speak.",
+  "ko": "눌러서 말하기로 전환했습니다. 길게 눌러 말하세요."
+ },
+ "字幕暫停，錄音仍在繼續。": {
+  "en": "Captions paused. Recording continues.",
+  "ko": "자막이 일시 중지되었습니다. 녹음은 계속됩니다."
+ },
+ "字幕暫停，請重新開始。": {
+  "en": "Captions paused. Please start again.",
+  "ko": "자막이 일시 중지되었습니다. 다시 시작해 주세요."
+ },
+ "麥克風正在被大D的其他功能使用，請先停止該功能。": {
+  "en": "Another Dylan feature is using the microphone. Stop it before trying again.",
+  "ko": "Dylan의 다른 기능이 마이크를 사용 중입니다. 먼저 해당 기능을 중지하세요."
+ },
+ "在「錄音」頁或手錶開始錄音，錄完會自動整理出重點、待辦與逐字稿。": {
+  "en": "Start a recording on the Recordings page or on your watch. Dylan will organize the key points, action items, and transcript.",
+  "ko": "녹음 페이지나 워치에서 녹음을 시작하세요. 녹음 후 핵심 내용, 할 일, 녹취록이 자동으로 정리됩니다."
+ },
+ "左下": {
+  "en": "Bottom left",
+  "ko": "왼쪽 아래"
+ },
+ "右下": {
+  "en": "Bottom right",
+  "ko": "오른쪽 아래"
+ },
+ "首頁顯示最近的記錄與快捷入口，手機錄音可在「錄音」頁開始。": {
+  "en": "Home shows recent records and shortcuts. Start a phone recording on the Recordings page.",
+  "ko": "홈에 최근 기록과 바로가기가 표시됩니다. 휴대전화 녹음은 녹음 페이지에서 시작할 수 있습니다."
+ },
+ "主頁有問候、快捷方塊、今日統計與最新報告。": {
+  "en": "Home shows a greeting, shortcuts, today's stats, and the latest report.",
+  "ko": "홈에 인사말, 바로가기, 오늘의 통계와 최신 보고서가 표시됩니다."
+ },
+ "我的 QR 碼": {
+  "en": "My QR code",
+  "ko": "내 QR 코드"
+ },
+ "手機麥克風": {
+  "en": "Phone microphone",
+  "ko": "휴대전화 마이크"
+ },
+ "聊天訊息通知": {
+  "en": "Chat notifications",
+  "ko": "채팅 알림"
+ },
+ "你有新的未讀訊息": {
+  "en": "You have a new unread message",
+  "ko": "새로 읽지 않은 메시지가 있어요"
+ },
+ "來電鈴聲": {
+  "en": "Call ringtone",
+  "ko": "통화 벨소리"
+ },
+ "訊息通知音": {
+  "en": "Message sound",
+  "ko": "메시지 알림음"
+ },
+ "系統預設": {
+  "en": "System default",
+  "ko": "시스템 기본값"
+ },
+ "傳照片": {
+  "en": "Send photo",
+  "ko": "사진 보내기"
+ },
+ "即時位置": {
+  "en": "Live location",
+  "ko": "실시간 위치"
+ },
+ "分享位置中": {
+  "en": "Sharing location",
+  "ko": "위치 공유 중"
+ },
+ "與聊天室成員分享位置 15 分鐘。離開聊天室或切到背景時會停止。": {
+  "en": "Share your location with this chat for 15 minutes. Sharing stops when you leave the chat or background the app.",
+  "ko": "이 채팅방에 15분 동안 위치를 공유합니다. 채팅방을 나가거나 앱을 백그라운드로 보내면 중지합니다."
+ },
+ "開始分享": {
+  "en": "Start sharing",
+  "ko": "공유 시작"
+ },
+ "停止分享": {
+  "en": "Stop sharing",
+  "ko": "공유 중지"
+ },
+ "目前沒有收到即時位置": {
+  "en": "No live locations yet",
+  "ko": "받은 실시간 위치가 없어요"
+ },
+ "已過時": {
+  "en": "Outdated",
+  "ko": "오래된 위치"
+ },
+ "我的照片": {
+  "en": "My photo",
+  "ko": "내 사진"
+ },
+ "待傳：{0}": {
+  "en": "Pending: {0}",
+  "ko": "전송 대기: {0}"
+ },
+ "已送達：{0}": {
+  "en": "Delivered: {0}",
+  "ko": "전달됨: {0}"
+ },
+ "照片": {
+  "en": "Photos",
+  "ko": "사진"
+ },
+ "視訊": {
+  "en": "Video",
+  "ko": "영상 통화"
+ },
+ "加入視訊 · {0}": {
+  "en": "Join video · {0}",
+  "ko": "영상 통화 참여 · {0}"
+ },
+ "請允許相機權限": {
+  "en": "Please allow camera access",
+  "ko": "카메라 권한을 허용해 주세요"
+ },
+ "無法開啟視訊": {
+  "en": "Couldn't start video",
+  "ko": "영상 통화를 시작할 수 없어요"
+ },
+ "等待對方加入視訊": {
+  "en": "Waiting for others to join video",
+  "ko": "상대방의 영상 통화 참여를 기다리는 중"
+ },
+ "離開視訊": {
+  "en": "Leave video",
+  "ko": "영상 통화 나가기"
+ },
+ "編輯名稱": {
+  "en": "Edit name",
+  "ko": "이름 수정"
+ },
+ "關閉搜尋": {
+  "en": "Close search",
+  "ko": "검색 닫기"
+ },
+ "使用中": {
+  "en": "In use",
+  "ko": "사용 중"
+ },
+ "收音已切換至 {0}": {
+  "en": "Microphone switched to {0}",
+  "ko": "마이크가 {0}(으)로 전환됐어요"
+ },
+ "這個 QR 碼沒有大D好友 ID": {
+  "en": "This QR code doesn't contain a Dylan friend ID",
+  "ko": "이 QR 코드에 Dylan 친구 ID가 없어요"
+ },
+ "聊天通知": {"en":"Chat notifications","ko":"채팅 알림"},
+ "無法傳送這張照片": {
+  "en": "Could not send this photo",
+  "ko": "이 사진을 전송할 수 없습니다"
+ },
+ "無法儲存照片": {
+  "en": "Could not save the photo",
+  "ko": "사진을 저장할 수 없습니다"
+ },
+ "目前無法分享即時位置": {
+  "en": "Live location is unavailable",
+  "ko": "실시간 위치를 공유할 수 없습니다"
+ },
+ "位置已過時": {
+  "en": "Location is outdated",
+  "ko": "위치 정보가 오래되었습니다"
+ },
+ "停止分享位置": {
+  "en": "Stop sharing location",
+  "ko": "위치 공유 중지"
+ },
+ "分享即時位置？": {
+  "en": "Share live location?",
+  "ko": "실시간 위치를 공유하시겠습니까?"
+ },
+ "分享 15 分鐘": {
+  "en": "Share for 15 minutes",
+  "ko": "15분 동안 공유"
+ },
+ "無法取得位置": {
+  "en": "Could not get location",
+  "ko": "위치를 가져올 수 없습니다"
+ },
+ "待傳": {
+  "en": "Pending",
+  "ko": "전송 대기"
+ },
+ "加入視訊": {"en":"Join video","ko":"영상 통화 참여"},
+ "試聽來電鈴聲": {
+  "en": "Preview call ringtone",
+  "ko": "벨소리 미리 듣기"
+ },
+ "試聽訊息通知音": {
+  "en": "Preview message sound",
+  "ko": "메시지 알림음 미리 듣기"
+ },
+ "預設": {"en":"Default","ko":"기본값"},
+ "當下位置": {
+  "en": "Current location",
+  "ko": "현재 위치"
+ },
+ "連續位置": {
+  "en": "Live location",
+  "ko": "실시간 위치"
+ },
+ "確認送出": {
+  "en": "Confirm and send",
+  "ko": "확인 후 보내기"
+ },
+ "已停止分享": {
+  "en": "Sharing ended",
+  "ko": "공유 종료"
+ },
+ "已送出": {
+  "en": "Sent",
+  "ko": "전송 완료"
+ },
+ "傳送中": {
+  "en": "Sending",
+  "ko": "전송 중"
+ },
+ "無法送出": {
+  "en": "Could not send",
+  "ko": "전송할 수 없음"
+ },
+ "自動接收完整照片": {
+  "en": "Automatically receive full photos",
+  "ko": "전체 사진 자동 수신"
+ },
+ "關閉時先看縮圖通知，點開才接收完整照片。": {
+  "en": "When off, open the preview notification to receive the full photo.",
+  "ko": "끄면 미리보기 알림을 연 후 전체 사진을 받을 수 있습니다."
+ },
+ "點一下接收照片": {
+  "en": "Tap to receive the photo",
+  "ko": "탭하여 사진 받기"
+ },
+ "兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。": {
+  "en": "Both modes show notifications. When off, preview the photo and choose whether to download it.",
+  "ko": "두 모드 모두 알림을 표시합니다. 끄면 미리본 후 다운로드 여부를 선택합니다."
+ },
+ "有人傳了一張照片": {
+  "en": "Someone sent a photo",
+  "ko": "사진이 전송되었습니다"
+ },
+ "照片縮圖": {
+  "en": "Photo preview",
+  "ko": "사진 미리보기"
+ },
+ "完整照片尚未接收": {
+  "en": "Full photo not received yet",
+  "ko": "전체 사진을 아직 받지 않았습니다"
+ },
+ "等待對方下載完整照片": {
+  "en": "Waiting for the recipient to download the full photo",
+  "ko": "상대방이 전체 사진을 다운로드할 때까지 대기 중"
+ },
+ "正在接收完整照片": {
+  "en": "Receiving the full photo",
+  "ko": "전체 사진 수신 중"
+ },
+ "下載完整照片": {
+  "en": "Download full photo",
+  "ko": "전체 사진 다운로드"
+ },
+ "查看縮圖": {
+  "en": "View preview",
+  "ko": "미리보기"
+ },
+ "取消下載": {
+  "en": "Cancel download",
+  "ko": "다운로드 취소"
+ },
+ "拒絕接收": {
+  "en": "Decline photo",
+  "ko": "사진 거절"
+ },
+ "稍後": {
+  "en": "Later",
+  "ko": "나중에"
+ },
+ "縮圖已送達：{0}": {
+  "en": "Preview delivered to {0}",
+  "ko": "미리보기 전달됨: {0}"
+ },
+ "完整照片已送達：{0}": {
+  "en": "Full photo delivered to {0}",
+  "ko": "전체 사진 전달됨: {0}"
+ },
+ "對方已拒絕：{0}": {
+  "en": "Declined by {0}",
+  "ko": "거절: {0}"
+ },
+ "對方已取消下載：{0}": {
+  "en": "Download cancelled by {0}",
+  "ko": "다운로드 취소: {0}"
+ },
+ "已發出照片邀請：{0}": {
+  "en": "Photo offer sent to {0}",
+  "ko": "사진 요청 전송: {0}"
+ },
+ "重傳": {
+  "en": "Resend",
+  "ko": "다시 보내기"
+ },
+ "收到一張照片": {
+  "en": "You received a photo",
+  "ko": "사진을 받았습니다"
+ },
+ "已收回": {
+  "en": "Message unsent",
+  "ko": "메시지 전송 취소됨"
+ },
+ "取消傳送": {
+  "en": "Cancel sending",
+  "ko": "전송 취소"
+ },
+ "已取消": {
+  "en": "Cancelled",
+  "ko": "취소됨"
+ },
+ "收回": {
+  "en": "Unsend",
+  "ko": "보내기 취소"
+ },
+ "儲存照片": {
+  "en": "Save photo",
+  "ko": "사진 저장"
+ },
+ "多選照片": {"en":"Select multiple photos","ko":"사진 여러 장 선택"}
 }

@@ -1,5 +1,6 @@
 import MapKit
 import NaturalLanguage
+import PhotosUI
 import SwiftUI
 import TalkCore
 #if canImport(Translation)
@@ -64,8 +65,8 @@ final class TalkGroups: ObservableObject {
     }
 
     func group(_ key: String) -> Group? { st.group(key: key) }
-    func unread(_ key: String) -> Int { group(key).map { Int(st.unread(g: $0)) } ?? 0 }
-    var totalUnread: Int { Int(st.totalUnread()) + invites.count }
+    func unread(_ key: String) -> Int { (group(key).map { Int(st.unread(g: $0)) } ?? 0) + ChatNotifications.shared.photoUnread(key) }
+    var totalUnread: Int { Int(st.totalUnread()) + invites.count + groups.reduce(0) { $0 + ChatNotifications.shared.photoUnread($1.key) } }
     var groupUnread: Int { realGroups.reduce(0) { $0 + unread($1.key) } + invites.count }
     /// 跟這位好友的一對一聊天室
     func dm(with k: TalkStore.Contact) -> Group? { st.dmWith(base: k.base, friend: k.id) }
@@ -127,6 +128,11 @@ final class TalkGroups: ObservableObject {
 
     /// 打字（TalkCore 會帶上打的字的語言）。
     func sendText(_ g: Group, _ t: String) async { do { try await store.sendText(g: g, t: t) } catch { fail(error) } }
+    func recall(_ group: Group, seq: Int32? = nil, photo: String? = nil) async {
+        do {
+            try await store.recall(g: group, seq: seq.map { KotlinInt(int: $0) }, photo: photo)
+        } catch { fail(error) }
+    }
     func sendSticker(_ g: Group, _ emoji: String) async { do { try await store.sendSticker(g: g, emoji: emoji) } catch { fail(error) } }
 
     /// 傳目前位置（一次）：定位 → 地名 → 送出。
@@ -161,6 +167,7 @@ final class TalkGroups: ObservableObject {
         guard let g = group(key) else { return }
         openKey = key
         store.open(g: g)
+        ChatNotifications.shared.clearDelivered(chatKey: key)
     }
 
     func close() { store.close(); openKey = nil }
@@ -343,6 +350,9 @@ struct GroupTranslateHost: View {
 final class GroupPage: ObservableObject {
     static let shared = GroupPage()
     @Published var openKey: String?
+    @Published var notificationKey: String?
+    @Published var photoGroup: String?
+    @Published var photoID: String?
     static let prefix = "__group__:"
 }
 
@@ -506,15 +516,17 @@ struct GroupChatView: View {
     let onBack: () -> Void
     @ObservedObject private var groups = TalkGroups.shared
     @ObservedObject private var talk = RemoteTalk.shared
+    @ObservedObject private var outbox = ChatOutbox.shared
+    @ObservedObject private var notificationPage = GroupPage.shared
     @State private var text = ""
     @State private var stickers = false
-    @State private var askLocation = false
+    @State private var direct: ChatDirect?
+    @Environment(\.scenePhase) private var scenePhase
     @State private var renaming = false
     @State private var newName = ""
     enum ChatSheet: String, Identifiable { case add, members; var id: String { rawValue } }
     @State private var chatSheet: ChatSheet?
     @State private var leaving = false
-    @State private var sendingLocation = false
 
     var body: some View {
         let g = groups.group(key)
@@ -528,16 +540,15 @@ struct GroupChatView: View {
                             .disabled(talk.connected || talk.busy)
                     }
                 } else if let g {
-                    IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
-                        .disabled(talk.connected || talk.busy)
-                    Menu {
-                        Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
-                        Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
-                        if g.members.count + g.invited.count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
-                        Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
-                    } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 17, weight: .medium)).foregroundStyle(Brand.text)
-                            .frame(width: 40, height: 40).background(Circle().fill(Brand.surfaceHigh))
+                    HStack(spacing: 10) {
+                        IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
+                            .disabled(talk.connected || talk.busy)
+                        Menu {
+                            Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
+                            Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
+                            if g.members.count + g.invited.count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
+                            Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
+                        } label: { MoreActionsIcon() }
                     }
                 }
             }
@@ -555,26 +566,55 @@ struct GroupChatView: View {
             if let e = groups.error {
                 Text(e).font(.bodySmall).foregroundStyle(Brand.warning).pageColumn().onTapGesture { groups.error = nil }
             }
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        let list: [TalkGroups.Msg] = groups.msgs[key] ?? []
-                        ForEach(list.indices, id: \.self) { i in
-                            msgCell(list, i, me: me, base: g?.base).id(list[i].seq)
-                        }
-                    }
-                    .pageColumn().padding(.vertical, 10)
-                }
-                .onChange(of: groups.msgs[key]?.count ?? 0) { _ in
-                    if let s = groups.msgs[key]?.last?.seq { withAnimation { proxy.scrollTo(s, anchor: .bottom) } }
-                }
-                .onAppear { if let s = groups.msgs[key]?.last?.seq { proxy.scrollTo(s, anchor: .bottom) } }
+            let all = groups.msgs[key] ?? []
+            let hidden = outbox.hidden[key] ?? []
+            let list = all.filter { msg in
+                msg.kind != "recall" && !hidden.contains("m:\(msg.seq)") &&
+                    !(msg.from == me && msg.client.map { hidden.contains("q:" + $0) } == true)
             }
+            if let direct {
+                ChatTimelineRows(direct: direct, messages: list, group: g, key: key,
+                    message: { AnyView(msgCell(list, $0, me: me, base: g?.base)) },
+                    targetPhoto: notificationPage.photoGroup == key ? notificationPage.photoID : nil)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading) {
+                        ForEach(list.indices, id: \.self) { msgCell(list, $0, me: me, base: g?.base) }
+                    }.pageColumn()
+                }
+            }
+            if let direct { ChatDirectControls(direct: direct) }
             composer(g)
         }
         .background(AppBackdrop())
+        .onChange(of: groups.msgs[key] ?? []) { messages in
+            direct?.syncPhotoRecalls(messages)
+            outbox.compact(messages, group: key)
+        }
         .onAppear { groups.open(key) }
-        .onDisappear { groups.close() }
+        .onDisappear { direct?.stop(); groups.close() }
+        .task(id: g?.key) {
+            direct?.stop()
+            ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
+            direct = g.flatMap { ChatDirect(group: $0) }
+            direct?.syncPhotoRecalls(groups.msgs[key] ?? [])
+            if scenePhase == .active { direct?.start() }
+            if groups.openKey != key { groups.open(key) }
+        }
+        .onChange(of: talk.connected) { connected in if connected { direct?.leaveVideo() } }
+        .onChange(of: talk.busy) { busy in if busy { direct?.leaveVideo() } }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active {
+                ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
+                if let g, direct?.supported != true { direct = ChatDirect(group: g) }
+                direct?.syncPhotoRecalls(groups.msgs[key] ?? [])
+                direct?.start()
+                if groups.openKey != key { groups.open(key) }
+            } else if phase == .background {
+                direct?.stop()
+                if groups.openKey == key { groups.close() }
+            }
+        }
         .alert("改群組名稱".tr, isPresented: $renaming) {
             TextField("群組名稱".tr, text: $newName)
             Button("儲存".tr) { if let g { Task { await groups.rename(g, newName) } } }
@@ -584,14 +624,6 @@ struct GroupChatView: View {
             Button("退出群組".tr, role: .destructive) { if let g { Task { await groups.leave(g); onBack() } } }
             Button("取消".tr, role: .cancel) {}
         } message: { Text("退出後就看不到這個群組的新訊息；手機上的聊天記錄會刪掉。".tr) }
-        .confirmationDialog("傳送你目前的位置給群組？".tr, isPresented: $askLocation, titleVisibility: .visible) {
-            Button("傳送位置".tr) {
-                guard let g else { return }
-                sendingLocation = true
-                Task { await groups.sendLocation(g); sendingLocation = false }
-            }
-            Button("取消".tr, role: .cancel) {}
-        } message: { Text("只傳這一次的位置（不會持續分享）。".tr) }
         // 被移出或群組沒了：先收掉打開的表單（不然會剩一張空白頁），再離開聊天
         .onChange(of: g != nil) { exists in
             if !exists { chatSheet = nil; renaming = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { onBack() } }
@@ -613,6 +645,15 @@ struct GroupChatView: View {
         VStack(spacing: 0) {
             if groups.fmt.doNewDay(prev: prev, m: m) { dayDivider(m.at) }
             row(m, mine: m.from == me, base: base, first: ChatFormat.companion.firstInRun(prev: prev, m: m), me: me)
+            if m.kind == "text" || m.kind == "sticker" || m.kind == "recalled" {
+                Menu {
+                    Button("刪除".tr, role: .destructive) { outbox.hide("m:\(m.seq)", group: key) }
+                    if m.from == me, m.kind != "recalled", let group = groups.group(key) {
+                        Button("收回".tr, role: .destructive) { Task { await groups.recall(group, seq: m.seq) } }
+                    }
+                } label: { MoreActionsIcon() }
+                .frame(maxWidth: .infinity, alignment: m.from == me ? .trailing : .leading)
+            }
         }
     }
 
@@ -636,7 +677,7 @@ struct GroupChatView: View {
         let who = g.map { groups.fmt.sender(g: $0, m: m, me: me) } ?? m.name
         let time = Text(groups.fmt.clock(at: m.at)).font(.labelSmall).foregroundStyle(Brand.textFaint)
         switch m.kind {
-        case "text", "sticker", "location":
+        case "text", "sticker", "location", "recalled":
             if mine {
                 HStack(alignment: .bottom, spacing: 6) {
                     Spacer(minLength: 64)
@@ -691,6 +732,8 @@ struct GroupChatView: View {
 
     @ViewBuilder private func content(_ m: TalkGroups.Msg, mine: Bool) -> some View {
         switch m.kind {
+        case "recalled":
+            Text("已收回".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
         case "sticker":
             Text(m.sticker?.replacingOccurrences(of: "e:", with: "") ?? "").font(.system(size: 64))
         case "location":
@@ -740,7 +783,7 @@ struct GroupChatView: View {
             if stickers, let g {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                     ForEach(TalkGroups.stickers, id: \.self) { s in
-                        Button { Task { await groups.sendSticker(g, s) }; stickers = false } label: {
+                        Button { outbox.enqueue(g, kind: "sticker", content: "e:" + s); stickers = false } label: {
                             Text(s).font(.system(size: 34))
                         }
                         .buttonStyle(.plain)
@@ -753,16 +796,12 @@ struct GroupChatView: View {
                     Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(stickers ? Brand.cyan : Brand.textMuted)
                 }
                 .buttonStyle(.plain).accessibilityLabel("貼圖".tr)
-                Button { askLocation = true } label: {
-                    Image(systemName: sendingLocation ? "location.circle" : "location.fill").font(.system(size: 20)).foregroundStyle(Brand.textMuted)
-                }
-                .buttonStyle(.plain).disabled(sendingLocation).accessibilityLabel("傳位置".tr)
                 TextField("打字…".tr, text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
                 Button {
                     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard let g, !t.isEmpty else { return }
                     text = ""
-                    Task { await groups.sendText(g, t) }
+                    outbox.enqueue(g, kind: "text", content: t)
                 } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(text.isEmpty ? Brand.textFaint : Brand.cyan)
                 }

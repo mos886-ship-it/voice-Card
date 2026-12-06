@@ -243,6 +243,17 @@ struct WatchPill: View {
 }
 
 /// 頂欄：返回 + 標題 + 右側動作（詳情頁用）。
+struct MoreActionsIcon: View {
+    var body: some View {
+        Image(systemName: "ellipsis")
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(Brand.text)
+            .frame(width: 48, height: 48)
+            .contentShape(Rectangle())
+            .accessibilityLabel("更多".tr)
+    }
+}
+
 struct TopBar<Trailing: View>: View {
     let title: String
     let onBack: () -> Void

@@ -31,29 +31,23 @@ struct DashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // ---------- 日期 + 今天 + 狀態 ----------
-                HStack(alignment: .bottom) {
+                TimelineView(.everyMinute) { ctx in
+                    let greeting = Greeting.now(ctx.date, meetings: store.meetings)
                     VStack(alignment: .leading, spacing: 2) {
-                        // 問候（照 Android Greeting.kt）：每分鐘更新，跟著時段換
-                        TimelineView(.everyMinute) { ctx in
-                            let g = Greeting.now(ctx.date, meetings: store.meetings)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(Fmt.stamp(ctx.date, "M 月 d 日 EEEE".tr)).font(.bodySmall).foregroundStyle(Brand.textMuted)
-                                Text(g.title).font(.system(size: 30, weight: .bold, design: Brand.serifTitles ? .serif : .default))
-                                    .foregroundStyle(Brand.text)
-                                Text(g.line).font(.bodyMedium).foregroundStyle(Brand.textMuted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                        HStack(spacing: 6) {
+                            Text(Fmt.stamp(ctx.date, "M 月 d 日 EEEE".tr))
+                                .font(.bodySmall).foregroundStyle(Brand.textMuted)
+                            Spacer(minLength: 0)
+                            DashboardDevices(watchConnected: watchConnected, recording: rec.isRecording)
+                            IconCircle(systemImage: "gearshape", label: "設定".tr) { select(.settings) }
                         }
+                        Text(greeting.title).font(.system(size: 30, weight: .bold, design: Brand.serifTitles ? .serif : .default)).foregroundStyle(Brand.text)
+                        Text(greeting.line).font(.bodyMedium).foregroundStyle(Brand.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                         if mode == .tech {
-                            Text("AI：" + engineLabel).font(.labelMedium).foregroundStyle(Brand.textFaint).lineLimit(1)
+                            Text("AI：" + engineLabel).font(.labelMedium).foregroundStyle(Brand.textFaint)
                         }
                     }
-                    Spacer()
-                    if mode == .tech || hasWatch {
-                        WatchPill(state: link.watchState) { select(.settings) }
-                    }
-                    // 快錄的分頁列沒有「設定」：從這裡進
-                    IconCircle(systemImage: "gearshape", label: "設定".tr) { select(.settings) }
                 }
 
                 TwoColumns(wide: Wide.twoColumns(width)) {
@@ -189,9 +183,9 @@ struct DashboardView: View {
         return m.aiStep?.tr ?? m.statusStyle.label
     }
 
-    private var hasWatch: Bool {
+    private var watchConnected: Bool {
         switch link.watchState {
-        case .reachable, .connected, .notInstalled: return true
+        case .reachable, .connected: return true
         default: return false
         }
     }

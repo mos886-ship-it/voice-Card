@@ -348,6 +348,124 @@ class ContactsTest(unittest.TestCase):
             self.r.answer_friend(tok, out[0][0], True)
         return out
 
+    def test_chat_turn_credentials_are_optional_and_member_scoped(self):
+        import base64
+        import hashlib
+        import hmac
+        (a, at, _), (b, _, _), (_, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        relay_url = "turns:relay.example.com:443?transport=tcp"
+        secret = "isolated-test-secret"
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid))
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "turn:relay.example.com:3478", secret))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_poll(ct, gid, relay_url, secret)
+        config = self.r.group_direct_poll(at, gid, relay_url, secret)["relay"]
+        timestamp, identity = config["username"].split(":")
+        self.assertEqual(identity, a)
+        self.assertGreater(int(timestamp), int(self.clock()))
+        digest = hmac.new(secret.encode(), config["username"].encode(), hashlib.sha1).digest()
+        self.assertEqual(config["password"], base64.b64encode(digest).decode())
+        self.assertEqual(config["url"], relay_url)
+
+    def test_chat_direct_mailbox_authorizes_only_current_members_and_expires(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        dm = self.r.open_dm(at, b)["id"]
+        packet = {"to": b, "sid": "a" * 32, "signal": {"type": "offer", "sdp": "v=0\r\n", "photo": "private"}}
+        self.r.group_direct_signal(at, dm, packet)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_poll(ct, dm)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_signal(at, dm, {**packet, "to": c})
+        signals = self.r.group_direct_poll(bt, dm)["signals"]
+        self.assertEqual(len(signals), 1)
+        self.assertEqual(signals[0]["from"], a)
+        self.assertEqual(signals[0]["signal"], {"type": "offer", "sdp": "v=0\r\n"})
+        self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
+        self.r.group_direct_signal(at, dm, packet)
+        self.clock.t += 31
+        self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
+
+    def test_live_location_leases_limit_concurrent_sharers_and_release(self):
+        contacts = self._friends("A", "B", "C", "D", "E")
+        owner = contacts[0][1]
+        gid = self.r.create_group(owner, "Shared", [entry[0] for entry in contacts[1:]])["id"]
+        for _, token, _ in contacts[1:]:
+            self.r.group_answer(token, gid, True)
+        for _, token, _ in contacts[:4]:
+            self.assertTrue(self.r.group_location_slot(token, gid, True)["active"])
+        fifth = contacts[4][1]
+        self.assertFalse(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.r.group_location_slot(owner, gid, False)
+        self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.clock.t += 26
+        self.assertTrue(self.r.group_location_slot(owner, gid, True)["active"])
+
+    def test_chat_push_only_targets_capable_other_members_without_content(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        self.r.set_push(at, "fcm", "sender", chat=True)
+        self.r.set_push(bt, "fcm", "receiver", chat=True)
+        self.r.set_push(ct, "fcm", "old-android")
+        self.r.set_push(bt, "apns", "ios-voip", chat=True)
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        group = self.r.create_group(at, "Family", [b, c])
+        self.r.group_answer(bt, group["id"], True)
+        self.r.group_answer(ct, group["id"], True)
+        dm = self.r.open_dm(at, b)
+        for conversation in (group, dm):
+            sent = self.r.group_post(at, conversation["id"], {"text": "private contents"})
+            self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
+            for _, payload in deliveries:
+                self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
+            deliveries.clear()
+
+    def test_outbox_retry_and_recall_sync_without_content(self):
+        (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        message = {"text": "fixture original", "client": "a" * 32}
+        sent = self.r.group_post(at, gid, message)
+        seq = sent["seq"]
+        self.assertEqual(self.r.group_post(at, gid, message), sent)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_recall(bt, gid, {"seq": seq})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_recall(ct, gid, {"photo": "b" * 32})
+        self.r.group_recall(at, gid, {"seq": seq})
+        self.r.group_recall(at, gid, {"seq": seq})
+        self.assertEqual(self.r.group_post(at, gid, message), sent)
+        unseen = self.r.group_poll(bt, gid, seq, 0)["msgs"]
+        self.assertEqual([(m["kind"], m["who"], m["from"]) for m in unseen], [("recall", f"msg:{seq}", a)])
+        history = self.r.group_poll(bt, gid, 0, 0)["msgs"]
+        recalled = next(m for m in history if m["seq"] == seq)
+        self.assertEqual(recalled["kind"], "recalled")
+        self.assertNotIn("text", recalled)
+        photo = "b" * 32
+        self.r.group_recall(at, gid, {"photo": photo})
+        self.r.group_recall(at, gid, {"photo": photo})
+        events = self.r.group_poll(bt, gid, unseen[-1]["seq"], 0)["msgs"]
+        self.assertEqual([(m["who"], m["from"]) for m in events], [(f"photo:{photo}", a)])
+        self.assertNotIn("text", events[0])
+
+    def test_photo_wake_is_member_scoped_and_deduplicated(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True, photo=True)
+        self.r.set_push(bt, "apns", "ios-voip", photo=True)
+        self.r.set_push(bt, "fcm", "android", photo=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        gid = self.r.open_dm(at, b)["id"]
+        body = {"to": b, "photo": "f" * 32}
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_wake(ct, gid, body)
+        self.assertEqual(self.r.group_photo_wake(at, gid, body), {"queued": True})
+        self.assertEqual(self.r.group_photo_wake(at, gid, body), {"queued": True})
+        by_token = {target["t"]: payload for target, payload in deliveries}
+        self.assertEqual(len(deliveries), 2)
+        self.assertEqual(set(by_token), {"ios-chat", "android"})
+        self.assertEqual(by_token["ios-chat"], {**by_token["android"], "from": a})
+
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         g = self.r.create_group(at, "家人", [b, c])

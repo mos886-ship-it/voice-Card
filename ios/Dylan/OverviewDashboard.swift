@@ -28,26 +28,21 @@ struct OverviewDashboardView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 // ---------- 問候 + 手錶 ----------
-                HStack(spacing: 12) {
-                    BrandMark(size: 40)
-                    VStack(alignment: .leading, spacing: 0) {
-                        // 問候（照 Android Greeting.kt）：大標、一句小字、日期（淡色）
-                        TimelineView(.everyMinute) { ctx in
-                            let g = Greeting.now(ctx.date, meetings: store.meetings)
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(g.title).font(.headlineSmall).foregroundStyle(Brand.text)
-                                Text(g.line).font(.bodySmall).foregroundStyle(Brand.textMuted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                Text(Fmt.stamp(ctx.date, "M 月 d 日 EEEE".tr)).font(.labelSmall).foregroundStyle(Brand.textFaint)
-                            }
+                TimelineView(.everyMinute) { ctx in
+                    let greeting = Greeting.now(ctx.date, meetings: store.meetings)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(Fmt.stamp(ctx.date, "M 月 d 日 EEEE".tr))
+                                .font(.bodySmall).foregroundStyle(Brand.textMuted)
+                            Spacer(minLength: 0)
+                            DashboardDevices(watchConnected: watchConnected, recording: rec.isRecording)
                         }
+                        Text(greeting.title).font(.headlineSmall).foregroundStyle(Brand.text)
+                        Text(greeting.line).font(.bodyMedium).foregroundStyle(Brand.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
                         if mode == .tech {
-                            Text("AI：" + engineLabel).font(.labelMedium).foregroundStyle(Brand.textFaint).lineLimit(1)
+                            Text("AI：" + engineLabel).font(.labelMedium).foregroundStyle(Brand.textFaint)
                         }
-                    }
-                    Spacer()
-                    if mode == .tech || hasWatch {
-                        WatchPill(state: link.watchState) { select(.settings) }
                     }
                 }
 
@@ -176,9 +171,9 @@ struct OverviewDashboardView: View {
         }
     }
 
-    private var hasWatch: Bool {
+    private var watchConnected: Bool {
         switch link.watchState {
-        case .reachable, .connected, .notInstalled: return true
+        case .reachable, .connected: return true
         default: return false
         }
     }

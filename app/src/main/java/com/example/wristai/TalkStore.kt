@@ -63,8 +63,10 @@ object TalkStore {
     }.getOrNull()
 
     fun saveIdentity(c: Context, base: String, id: String, token: String?) {
-        val t = token ?: identity(c, base)?.token ?: return
+        val previous = identity(c, base)
+        val t = token ?: previous?.token ?: return
         prefs(c).edit().putString("id:$base", JSONObject().put("id", id).put("token", t).toString()).apply()
+        if (previous?.id != id || previous.token != t) TalkPush.register(c, force = true)
     }
 
     /** 有身分的主機（上線回報要報到這些）。 */
