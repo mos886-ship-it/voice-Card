@@ -39,6 +39,8 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     private var videoAuthorized = false
     private let onPacket: ((Data) -> Void)?
     private let onState: (Bool) -> Void
+    /// 直連診斷（只有聊天直連會給；通話不給）。只記類型與狀態，不記 IP、token。
+    private let diag: ((String) -> Void)?
 
     private let lock = NSLock()
     private var _open = false
@@ -55,8 +57,9 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     /// 回呼都在 WebRTC 的執行緒；呼叫的人自己切回主執行緒。
     init?(peer: String, offerer: Bool, stun: String?, sendSig: @escaping ([String: Any]) -> Void,
           onLine: @escaping ([String: Any], Data?) -> Void, onState: @escaping (Bool) -> Void,
-          onPacket: ((Data) -> Void)? = nil, videoChat: Bool = false, relay: DirectChatRelay? = nil, onVideo: ((RTCVideoTrack) -> Void)? = nil) {
-        self.peer = peer; self.offerer = offerer
+          onPacket: ((Data) -> Void)? = nil, videoChat: Bool = false, relay: DirectChatRelay? = nil, onVideo: ((RTCVideoTrack) -> Void)? = nil,
+          diag: ((String) -> Void)? = nil) {
+        self.peer = peer; self.offerer = offerer; self.diag = diag
         self.sendSig = sendSig; self.onLine = onLine; self.onState = onState; self.onPacket = onPacket; self.videoChat = videoChat; self.onVideo = onVideo
         super.init()
         let config = RTCConfiguration()
@@ -65,6 +68,7 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
             iceServers.append(RTCIceServer(urlStrings: [relay.url], username: relay.username, credential: relay.password))
         }
         config.iceServers = iceServers
+        diag?("create offerer=\(offerer) stun=\(stun != nil) relay=\(relay != nil) video=\(videoChat)")
         config.sdpSemantics = .unifiedPlan
         if videoChat { config.bundlePolicy = .maxBundle }
         config.continualGatheringPolicy = .gatherContinually
@@ -82,9 +86,12 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
             initCfg.isOrdered = true
             if let ch = pc.dataChannel(forLabel: "talk", configuration: initCfg) { attach(ch) }
             pc.offer(for: cons) { [weak self] sdp, err in
-                guard let self, let sdp else { NSLog("[TalkP2P] offer failed: \(String(describing: err))"); return }
+                guard let self, let sdp else {
+                    NSLog("[TalkP2P] offer failed: \(String(describing: err))"); self?.diag?("offer create failed"); return
+                }
                 self.pc?.setLocalDescription(sdp) { [weak self] error in
-                    if error == nil { self?.sendSig(["type": "offer", "sdp": sdp.sdp]) }
+                    if error == nil { self?.diag?("offer sent"); self?.sendSig(["type": "offer", "sdp": sdp.sdp]) }
+                    else { self?.diag?("offer setLocal failed") }
                 }
             }
         }
@@ -113,7 +120,10 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
         case "offer":
             guard !offerer, let sdp = s["sdp"] as? String else { return }
             pc.setRemoteDescription(RTCSessionDescription(type: .offer, sdp: sdp)) { [weak self] err in
-                guard let self, err == nil else { NSLog("[TalkP2P] set offer: \(String(describing: err))"); return }
+                guard let self, err == nil else {
+                    NSLog("[TalkP2P] set offer: \(String(describing: err))"); self?.diag?("offer setRemote failed"); return
+                }
+                self.diag?("offer received")
                 self.drain()
                 if self.videoChat {
                     for item in self.pc?.transceivers ?? [] {
@@ -125,13 +135,15 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
                 self.pc?.answer(for: cons) { [weak self] sdp, _ in
                     guard let self, let sdp else { return }
                     self.pc?.setLocalDescription(sdp) { [weak self] error in
-                        if error == nil { self?.sendSig(["type": "answer", "sdp": sdp.sdp]) }
+                        if error == nil { self?.diag?("answer sent"); self?.sendSig(["type": "answer", "sdp": sdp.sdp]) }
+                        else { self?.diag?("answer setLocal failed") }
                     }
                 }
             }
         case "answer":
             guard offerer, let sdp = s["sdp"] as? String else { return }
             pc.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: sdp)) { [weak self] err in
+                self?.diag?(err == nil ? "answer received" : "answer setRemote failed")
                 if err == nil { self?.drain() }
             }
         case "cand":
@@ -141,7 +153,8 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
             let ready = remoteSet
             if !ready { pending.append(cand) }
             lock.unlock()
-            if ready { pc.add(cand) { _ in } }
+            diag?("remote cand \(Self.describe(c))\(ready ? "" : " (queued)")")
+            if ready { pc.add(cand) { [weak self] e in if e != nil { self?.diag?("remote cand add failed") } } }
         default: break
         }
     }
@@ -241,7 +254,10 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
 
     // MARK: RTCDataChannelDelegate
 
-    func dataChannelDidChangeState(_ ch: RTCDataChannel) { setOpen(ch.readyState == .open) }
+    func dataChannelDidChangeState(_ ch: RTCDataChannel) {
+        diag?("channel \(["connecting", "open", "closing", "closed"][min(Int(ch.readyState.rawValue), 3)])")
+        setOpen(ch.readyState == .open)
+    }
 
     func dataChannel(_ ch: RTCDataChannel, didReceiveMessageWith buffer: RTCDataBuffer) {
         if let onPacket { onPacket(buffer.data); return }
@@ -252,11 +268,44 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     // MARK: RTCPeerConnectionDelegate
 
     func peerConnection(_ pc: RTCPeerConnection, didGenerate c: RTCIceCandidate) {
+        diag?("local cand \(Self.describe(c.sdp))")
         sendSig(["type": "cand", "c": c.sdp, "mid": c.sdpMid ?? "0", "idx": Int(c.sdpMLineIndex)])
+    }
+
+    /// 候選的類型、協定、位址家族（不含位址）："srflx udp ipv4"。
+    static func describe(_ sdp: String) -> String {
+        let f = sdp.split(separator: " ").map(String.init)
+        let proto = f.count > 2 ? f[2].lowercased() : "?"
+        let addr = f.count > 4 ? f[4] : ""
+        let family = addr.hasSuffix(".local") ? "mdns" : addr.contains(":") ? "ipv6" : addr.isEmpty ? "?" : "ipv4"
+        let type = f.firstIndex(of: "typ").flatMap { $0 + 1 < f.count ? f[$0 + 1] : nil } ?? "?"
+        return "\(type) \(proto) \(family)"
+    }
+
+    /// 連上時記選中的候選對（只記類型）。
+    private func logSelectedPair() {
+        guard let diag, let pc else { return }
+        pc.statistics { report in
+            let stats = report.statistics
+            func kind(_ id: Any?) -> String {
+                guard let id = id as? String, let s = stats[id] else { return "?" }
+                let type = s.values["candidateType"] as? String ?? "?"
+                let proto = s.values["protocol"] as? String ?? "?"
+                let relayProto = s.values["relayProtocol"] as? String
+                return "\(type) \(proto)" + (relayProto.map { " via \($0)" } ?? "")
+            }
+            guard let pair = stats.values.first(where: {
+                $0.type == "candidate-pair" && ($0.values["nominated"] as? NSNumber)?.boolValue == true
+                    && $0.values["state"] as? String == "succeeded"
+            }) else { diag("selected pair: none"); return }
+            diag("selected local=\(kind(pair.values["localCandidateId"])) remote=\(kind(pair.values["remoteCandidateId"]))")
+        }
     }
     func peerConnection(_ pc: RTCPeerConnection, didOpen ch: RTCDataChannel) { if !offerer { attach(ch) } }
     func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCIceConnectionState) {
         NSLog("[TalkP2P] ice \(s.rawValue)")
+        diag?("ice \(["new", "checking", "connected", "completed", "failed", "disconnected", "closed"][min(Int(s.rawValue), 6)])")
+        if s == .connected { logSelectedPair() }
         switch s {
         case .failed, .closed:
             lock.lock()
@@ -278,6 +327,8 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     func peerConnection(_ pc: RTCPeerConnection, didAdd s: RTCMediaStream) {}
     func peerConnection(_ pc: RTCPeerConnection, didRemove s: RTCMediaStream) {}
     func peerConnectionShouldNegotiate(_ pc: RTCPeerConnection) {}
-    func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCIceGatheringState) {}
+    func peerConnection(_ pc: RTCPeerConnection, didChange s: RTCIceGatheringState) {
+        diag?("gathering \(["new", "gathering", "complete"][min(Int(s.rawValue), 2)])")
+    }
     func peerConnection(_ pc: RTCPeerConnection, didRemove c: [RTCIceCandidate]) {}
 }
