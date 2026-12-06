@@ -271,6 +271,7 @@
 - 還沒開始寫程式。先做階段 1（協定＋台語一句辨識給工作機）。
 
 ## 最近完成
+- iPad 裝了照片修正測試版 1.1.411（分支 fix/direct-photo-ios@cfe7a22：直連診斷 Documents/direct_log.txt、照片傳到一半留連線最多 60 秒、信令失敗 0.8 秒重送；使用者「安裝」，2026-12-06）。等 Fold5 側載版一起測，測完 Mac 拿 direct_log.txt。
 - iPhone X（iPhone10,6，iOS 16；UDID 使用者已在 Apple Developer 登記）：devicectl 只支援 iOS 17+、這支也沒跟 Mac 配對好 → 改做 development IPA（1.1.331，Debug 封存，描述檔含 iPhone X，到 2027-11-30）傳給使用者，用 Finder 拖進去裝（使用者「ipa」，2026-11-30）。做法寫在 RELEASE.md。
 - iOS 1.1.327（commit 655bb4c）已裝 iPad、iPhone 13 Pro Max、Angelina（使用者「安裝」，2026-11-30）。
 - **來電推播可以用了**（2026-11-30）：主機 apns ✓、fcm ✓；iOS iPad 真機驗過；Fold5 已裝 Android 1.1.325（帶 Firebase 設定，使用者同意），token 已登記到主機。**待驗：Fold5 的大D關掉、從 iPad 打過去會不會響。** 設定方式（金鑰在哪、怎麼重建）寫在 HANDOFF「來電推播：設定完成、可以用了」。
