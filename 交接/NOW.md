@@ -1,6 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 ## 2026-12-07 實機驗收通過（Claude Windows）
+- 2026-12-07 新增商店 API 自動上傳：`tools/store/play_release.py`（Play 內部測試軌）、`tools/store/testflight_release.py`（TestFlight 上傳＋加入「大D 內部測試」）。金鑰由帳戶持有人照 [STORE_API.md](STORE_API.md) 建立並放到 Mac Signing 資料夾（600），尚未建立。v1.1.412 的 AAB 已簽好（Internal Builds），iOS 412 已上傳 TestFlight，兩端待金鑰或使用者在後台完成發布／加入群組。
 - Fold5（側載）、iPad、正式主機都在 fix/direct-photo@31f1636。使用者實測照片（含加密中繼）、位置縮圖、視訊（TURN、全螢幕、版面切換、對調、一方離開兩邊結束）、視訊邀請卡片＋通知：「測完沒看到問題」。
 - 使用者同意（「做，並出內測版」）：fix/direct-photo 快轉合回 main，版號 **1.1.412（build 412）**，標籤 `v1.1.412`（Android、iOS 同一個 commit）。
 - **待 Mac**：從 v1.1.412 建 Play AAB（upload key 在 Mac）上傳 Google Play 內部測試、建 iOS Release 上傳 TestFlight Internal Only；兩邊都上傳完再更新 STORE.md。Windows 驗過：talkcore、Android 單元測試與建置（手機＋手錶）、主機 talk/push/admin_http/dp1/stun 測試。
