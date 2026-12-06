@@ -13,11 +13,10 @@
 
 ## 0.5 切回「目前使用的版本」（隨時可以）
 - **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
-- **目前使用的版本：`v1.1.411`**（2026-12-06，商店內測 1.1.411）。兩平台是從**不同的分支 commit** 建的，所以有三個標籤：
-  - `v1.1.411-android` → `2b48af4`（codex/android-owner-round1；Google Play 內部測試 build 411）
-  - `v1.1.411-ios` → `d94338d`（codex/ios-owner-round408；TestFlight build 411）
-  - `v1.1.411` → main 上把兩邊合併的 commit（Windows 驗過主機測試、talkcore、Android 單元測試與建置；**iOS 還沒從這個合併建過**）
-  - 要原樣重建商店版就用 `-android`／`-ios` 標籤；之後的開發從 `v1.1.411`（main）往下。
+- **目前使用的版本：`v1.1.412`**（2026-12-07，商店內測 1.1.412，build 412）。兩平台都從同一個 commit 建：`v1.1.412` → main `6b1a8ce`（fix/direct-photo@31f1636 合併；Fold5 側載與 iPad 實機驗過）。大D的主機已部署 31f1636，備份 bak29。
+  - Android：Google Play 內部測試軌 1.1.412（412）已發布（2026-12-07，用 `tools/store/play_release.py`，見 STORE_API.md）。
+  - iOS：TestFlight build 412 已上傳（Internal Only）；加入「大D 內部測試」群組待帳戶持有人登入 App Store Connect／出口合規。
+  - 前一版：`v1.1.411`（`-android` 2b48af4、`-ios` d94338d、main 合併 commit）。
   - 上一個：`v1.1.327`（655bb4c，2026-11-30）。正式的大D的主機目前是 12-05 部署的 86f2c5e（Android 1.1.401 對應），備份 `~/dylan-local/backup-android-401-20261205-000858`。
 - **切回步驟**（只在新版出問題時；裝手機仍要使用者當下同意）：
   1. 程式：另開資料夾，不影響手上的工作——`git worktree add ../voiceAI-v1.1.327 v1.1.327`（Mac：`git worktree add ~/dylan-app-v1.1.327 v1.1.327`）。

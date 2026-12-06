@@ -1,5 +1,7 @@
 # 商店內測：API 自動上傳設定
 
+**狀態（2026-12-07）**：Google Play 已設好並用來發布 1.1.412——服務帳戶 `dylan-play-release@dylan-talk.iam.gserviceaccount.com`（Cloud 無角色；Play 只給大D的「查看應用程式資訊」與「將應用程式發布至測試群組」）。金鑰用 Mac 已登入的 `gcloud iam service-accounts keys create` 直接寫進 Signing（瀏覽器下載會被內建瀏覽器丟掉；組織政策禁止上傳公開金鑰）。App Store Connect API 金鑰尚未建立。
+
 2026-12-07 建立。目的：Mac 上的 Claude 不用瀏覽器就能發 Android 內部測試軌與 TestFlight 內部測試。金鑰由帳戶持有人建立、下載並放到 Mac；Claude 只用、不印、不進 Git、不貼到聊天。
 
 腳本：`tools/store/play_release.py`（Google Play）、`tools/store/testflight_release.py`（App Store Connect）。只用 Python 標準函式庫與系統 `openssl`／`xcodebuild`。
