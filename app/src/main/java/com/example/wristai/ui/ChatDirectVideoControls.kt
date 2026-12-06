@@ -6,6 +6,15 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +36,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.wristai.ChatDirectVideo
 import com.example.wristai.TalkP2P
+import org.webrtc.RendererCommon
 import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 
@@ -50,36 +60,42 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
     }) {
         Text(if (invites.isEmpty()) "視訊".tr else "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() }))
     }
+    // 視訊畫面：整個螢幕，對方的影像放大（照比例），自己的小畫面放右上角（使用者 2026-12-07：原本框比例不對、對方很小）
     local?.let { preview ->
-        AlertDialog(
-            onDismissRequest = video::leave,
-            title = { Text("視訊".tr) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (remote.isEmpty()) Text("等待對方加入視訊".tr)
-                    DirectVideoSurface(preview, true, Modifier.fillMaxWidth().height(108.dp))
-                    if (remote.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Dialog(onDismissRequest = video::leave, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
+            Box(Modifier.fillMaxSize().background(Color.Black)) {
+                if (remote.isEmpty()) {
+                    Text("等待對方加入視訊".tr, Modifier.align(Alignment.Center), color = Color.White)
+                } else {
+                    Column(Modifier.fillMaxSize()) {
                         for ((peer, track) in remote) key(peer) {
-                            Column(Modifier.weight(1f)) {
-                                Text(names[peer].orEmpty())
-                                DirectVideoSurface(track, false, Modifier.fillMaxWidth().height(116.dp))
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                DirectVideoSurface(track, mirror = false, overlay = false, modifier = Modifier.fillMaxSize())
+                                Text(names[peer].orEmpty(), Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
                             }
                         }
                     }
                 }
-            },
-            confirmButton = { TextButton(video::leave) { Text("離開視訊".tr) } },
-        )
+                DirectVideoSurface(preview, mirror = true, overlay = true,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp))
+                TextButton(video::leave, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)) {
+                    Text("離開視訊".tr, color = Color.White)
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, modifier: Modifier) {
+private fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, overlay: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val renderer = remember(context, track) {
         SurfaceViewRenderer(context).apply {
             init(TalkP2P.egl.eglBaseContext, null)
             setMirror(mirror)
+            // 對方：照比例完整顯示；自己的小畫面：填滿裁切，並疊在對方畫面上面
+            setScalingType(if (overlay) RendererCommon.ScalingType.SCALE_ASPECT_FILL else RendererCommon.ScalingType.SCALE_ASPECT_FIT)
+            if (overlay) setZOrderMediaOverlay(true)
         }
     }
     DisposableEffect(track, renderer) {

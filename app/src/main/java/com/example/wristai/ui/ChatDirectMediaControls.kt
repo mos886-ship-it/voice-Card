@@ -11,6 +11,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -236,6 +243,7 @@ private fun DirectMediaBubble(sender: String?, content: @Composable () -> Unit) 
     }
 }
 
+/** 點縮圖看全圖：整個螢幕、黑底、照片照比例放到最大（使用者 2026-12-07：原本對話框太小）。送出草稿、存到相簿共用。 */
 @Composable
 private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null, onDownload: (() -> Unit)? = null) {
     val context = LocalContext.current
@@ -243,25 +251,35 @@ private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit
     LaunchedEffect(uri) {
         image = withContext(Dispatchers.IO) {
             runCatching {
+                // 先量尺寸，長邊縮到 2048 以內（相簿原圖很大；聊天照片本來就小，不縮）
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 2048) sample *= 2
                 context.contentResolver.openInputStream(uri)?.use {
-                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })
+                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
                 }?.asImageBitmap()
             }.getOrNull()
         }
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("照片".tr) },
-        text = { image?.let { Image(it, "照片".tr, Modifier.fillMaxWidth().heightIn(max = 350.dp)) } },
-        confirmButton = { TextButton(onSend ?: onDownload ?: onDismiss) {
-            Text((if (onSend != null) "送出" else if (onDownload != null) "存到相簿" else "完成").tr)
-        } },
-        dismissButton = {
-            if (onSend != null || onDownload != null) TextButton(onDismiss) {
-                Text((if (onSend != null) "取消" else "完成").tr)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+            image?.let {
+                Image(it, "照片".tr, Modifier.fillMaxSize().padding(bottom = 64.dp), contentScale = ContentScale.Fit)
             }
-        },
-    )
+            Row(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                if (onSend != null || onDownload != null) TextButton(onDismiss) {
+                    Text((if (onSend != null) "取消" else "完成").tr, color = Color.White)
+                }
+                TextButton(onSend ?: onDownload ?: onDismiss) {
+                    Text((if (onSend != null) "送出" else if (onDownload != null) "存到相簿" else "完成").tr, color = Color.White)
+                }
+            }
+        }
+    }
 }
 
 @Composable

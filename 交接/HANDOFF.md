@@ -1280,3 +1280,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **第二次實測（04:10，這次是側載版）**：照片 1（Fold5→iPad，直連不通）**10 秒後走加密中繼送達** ✅。照片 2（iPad→Fold5）Fold5 一直「photo decode failed」：iOS 傳的照片長邊最大 1200，Android 收件只接受 768（FoodPhotos.LONG_EDGE）→ 改成 talkcore `DirectChatPacket.MAX_RECEIVED_EDGE = 2048`。照片 3（Fold5→iPad，IPv6 直連開著）Fold5 送 14/14 分段多次，iPad 沒 ack → 待看 iPad log；新版 25 秒沒 ack 會改走中繼。
 - **照片 3 的根因**（Mac 從 iPad log 找到）：Android 用 org.json 送／收直連封包，"/" 會變成 "\/"；滿的分段（12000 字 base64）跳脫後常超過 talkcore `decode` 的外層長度上限（MAX_BASE64+256）→ 靜靜丟掉，約六成的分段收不到，重送也是同樣的位元組 → 照片永遠湊不齊。Android 收件也會把收到的 JSONObject 再 toString 一次，所以 iOS→Android 也中。修正：talkcore `decode` 外層放寬到 2×MAX_BASE64+512（解析後 "d" 仍限 MAX_BASE64），加測試；Android 送出改用 `TalkP2P.sendPacketText(packet.encode())` 不經 org.json。iOS 程式不用改，要重建 TalkCore。
 - 聊天照片顯示（使用者 2026-12-07）：對話裡放縮圖、點了看全圖。Android 本來就是（泡泡高度 72–190dp）；iOS 原本撐滿寬度、不限高度，iPad 上看起來像全圖 → `ChatDirectTimeline` 改成高度 72–190。
+- **第三次實測後的介面修正**（使用者 2026-12-07，Android 先做，iOS 照做）：
+  - 點聊天照片：改成**全螢幕黑底**、照片照比例放到最大，底部按鈕（完成／存到相簿；草稿是取消／送出）。原本是對話框，而且用 inSampleSize=4 解碼，很小。
+  - 視訊畫面：改成**全螢幕**；對方的影像照比例佔滿（三人時上下各半），名字在左上；自己的小畫面在右上角 108×144、填滿裁切、疊在上面；「離開視訊」在下方。原本是對話框裡兩個固定高度的框。
+  - **一對一視訊：對方離開，我也自動結束**（收到 video_leave 且聊天只有一位對方）。三人時照舊留著。

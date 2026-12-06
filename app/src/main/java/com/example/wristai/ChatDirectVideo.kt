@@ -131,6 +131,8 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
         if (!available) return
         if (joined) signaledAt[peer] = SystemClock.elapsedRealtime() else signaledAt.remove(peer)
         DirectDiag.once("vj-$peer-$joined", 10_000, "video ${if (joined) "join" else "leave"} from ${DirectDiag.short(peer)} (local=${local.value != null})")
+        // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07：一方掛斷另一方還停在視訊）；三人時留著等其他人
+        if (!joined && local.value != null && links.peers.size == 1) { leave(); return }
         publish()
     }
 
