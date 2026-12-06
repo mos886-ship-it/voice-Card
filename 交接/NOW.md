@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 2026-12-07 實機驗收通過（Claude Windows）
+- Fold5（側載）、iPad、正式主機都在 fix/direct-photo@31f1636。使用者實測照片（含加密中繼）、位置縮圖、視訊（TURN、全螢幕、版面切換、對調、一方離開兩邊結束）、視訊邀請卡片＋通知：「測完沒看到問題」。
+- 下一步：使用者同意後把 fix/direct-photo 合回 main、發版（RELEASE.md）。Play 內測版 tw.dylan.wristai 還是舊的 1.1.411。
+
 ## 聊天照片／視訊中繼（分支 fix/direct-photo，2026-12-07 Claude Windows）
 - Android＋主機的 DP1 加密照片中繼已完成、模擬器雙向驗過；iOS 在分支 fix/direct-photo-ios（PhotoSeal 已過核對資料，其餘待做）。
 - 2026-12-07 Mac Claude：iOS 照片中繼完成（分支 fix/direct-photo-ios）：裝置金鑰存鑰匙圈（只在本機）、上線回報開始時登記 `/v1/talk/key`；直連 10 秒沒通 → 加密後 POST `/relay`；輪詢的 `relay_photos` 取回解開存檔＋`relay-ack`，`relay_acks` 當送達；背景推播 `photo_relay` 跟 photo_wake 一樣叫醒去取。**主機 push.py 修正**：apns-chat 原本丟掉 `photo_relay`，改成背景喚醒（push_test 加測試）。實機建置通過。2026-12-07 使用者同意：正式主機部署 6994b52（push.py，備份 bak28，TURN 環境變數仍在），iPad 裝 6994b52（1.1.411）。待跨網路實測（iPad 對 Fold5，一邊用行動網路）。 2026-12-07 使用者同意：iPad 改裝 76f99f7（含 eb8fa08 分段修正、http 也要中繼、25 秒卡住走中繼、手動請求過期、縮圖 72–190）。 之後使用者同意：iPad 改裝 bd51ac0（全螢幕照片／視訊、一對一對方離開自動結束、位置地圖縮圖）。 再改裝 0112026（泡泡限寬：照片／地圖 245、文字 260，各靠自己那邊）。 2026-12-07 使用者同意（本對話「Both」）：iPad 改裝 31f1636（視訊邀請卡片、DYLAN_CHAT_VIDEO_INVITE、大小框／上下框／對調），之後正式主機部署 31f1636 的 talk.py、push.py（備份 bak29，TURN 環境變數仍在，health 401，talk/push/stun/admin_http 測試通過；dp1_test 這台缺 cryptography 模組跑不了，非部署檔）。
