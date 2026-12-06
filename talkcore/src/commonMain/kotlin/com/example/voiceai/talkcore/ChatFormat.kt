@@ -79,6 +79,7 @@ class ChatFormat(
             "sticker" -> "[" + text.t("貼圖") + "]"
             "location" -> "[" + text.t("位置") + "]" + (m.place?.let { " $it" } ?: "")
             "call" -> "[" + text.t("群組通話") + "]"
+            "video" -> "[" + text.t("視訊邀請") + "]"
             else -> systemText(g, m, me).orEmpty()
         }
         return if (!g.dm && m.from != me && !m.system && m.kind != "call") sender(g, m, me) + "：" + body else body

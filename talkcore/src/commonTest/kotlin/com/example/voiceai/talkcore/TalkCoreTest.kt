@@ -163,6 +163,7 @@ class ChatFormatTest {
         assertEquals("你好", fmt.preview(dm, t, "me"))
         assertEquals("ProfeAna", fmt.title(dm, "me"))
         assertEquals("[貼圖]", fmt.preview(g, t.copy(kind = "sticker", from = "me"), "me"))
+        assertEquals("ProfeAna：[視訊邀請]", fmt.preview(g, t.copy(kind = "video", text = null), "me"))
         assertEquals("我 邀請了 Bob", fmt.systemText(g, TalkMsg(2, "me", "Me", "zh", "invite", 0, who = "b", whoName = "Bob"), "me"))
         assertEquals("ProfeAna 把 我 移出群組", fmt.systemText(g, TalkMsg(3, "a", "Ana", "es", "remove", 0, who = "me"), "me"))
         assertNull(fmt.systemText(g, t, "me"))

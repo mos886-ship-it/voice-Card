@@ -424,6 +424,12 @@ class ContactsTest(unittest.TestCase):
                 for _, payload in deliveries:
                     self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
                 deliveries.clear()
+        # 視訊邀請：放進對話，推播多帶 k=video（手機顯示「邀請你視訊」），沒有其他內容
+        sent = self.r.group_post(at, dm["id"], {"kind": "video"})
+        self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
+        for _, payload in deliveries:
+            self.assertEqual(payload, {"t": "chat", "me": b, "gid": dm["id"], "seq": sent["seq"], "k": "video"})
+        self.assertEqual(self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["kind"], "video")
 
     def test_outbox_retry_and_recall_sync_without_content(self):
         (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")

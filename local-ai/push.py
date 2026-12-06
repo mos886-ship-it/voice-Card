@@ -135,7 +135,7 @@ class Push:
             topic = cfg.get("chat_topic", topic.removesuffix(".voip"))
             thread = hashlib.sha256(f'{payload["me"]}|{payload["gid"]}'.encode()).hexdigest()
             if wake: payload = {**payload, "aps": {"content-available": 1}}
-            else: payload = {**payload, "aps": {"alert": {"title": "大D", "loc-key": "DYLAN_CHAT_PHOTO_OFFER" if offer else "DYLAN_CHAT_NOTIFICATION"},
+            else: payload = {**payload, "aps": {"alert": {"title": "大D", "loc-key": "DYLAN_CHAT_PHOTO_OFFER" if offer else "DYLAN_CHAT_VIDEO_INVITE" if payload.get("k") == "video" else "DYLAN_CHAT_NOTIFICATION"},
                                           "sound": "DylanChatChime.caf" if target.get("sound") == "DylanChatChime.caf" else "default",
                                           "thread-id": thread}}
             if offer:

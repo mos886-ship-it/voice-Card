@@ -143,6 +143,9 @@ object TalkGroups {
         }
     }
 
+    /** 視訊邀請：對方的對話裡出現一則「邀請視訊」並跳通知。 */
+    suspend fun sendVideoInvite(c: Context, g: Group) { load(c); store.sendVideoInvite(g) }
+
     internal suspend fun sendQueued(c: Context, g: Group, item: ChatMessageOutbox.Entry): Int {
         load(c)
         return store.sendQueued(g, item.kind, item.content, item.id)

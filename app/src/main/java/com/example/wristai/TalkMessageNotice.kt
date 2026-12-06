@@ -77,7 +77,7 @@ internal object TalkMessageNotice {
         if (MainActivity.isVisible && TalkGroups.chat.value == key) return
         val delivered = prefs(context)
         if (delivered.getInt(key, 0) >= seq) return
-        if (notify(context, key, photo = false)) delivered.edit().putInt(key, seq).apply()
+        if (notify(context, key, photo = false, video = data["k"] == "video")) delivered.edit().putInt(key, seq).apply()
     }
 
     fun autoReceive(context: Context): Boolean = prefs(context).getBoolean("auto_receive_photo", true)
@@ -138,7 +138,7 @@ internal object TalkMessageNotice {
         NotificationManagerCompat.from(context).cancel(key, PHOTO_NOTICE_ID)
     }
 
-    private fun notify(context: Context, key: String, photo: Boolean, offer: Pair<String, String>? = null, preview: Bitmap? = null, nonce: String? = null): Boolean {
+    private fun notify(context: Context, key: String, photo: Boolean, offer: Pair<String, String>? = null, preview: Bitmap? = null, nonce: String? = null, video: Boolean = false): Boolean {
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
         val channelId = TalkNotificationSounds.channel(context, TalkSound.CHAT)
@@ -155,7 +155,7 @@ internal object TalkMessageNotice {
         val notice = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle("聊天訊息通知".tr)
-            .setContentText((if (offer != null) "有人傳了一張照片" else if (photo) "你有未讀照片" else "你有新的未讀訊息").tr)
+            .setContentText((if (offer != null) "有人傳了一張照片" else if (photo) "你有未讀照片" else if (video) "有人邀請你視訊" else "你有新的未讀訊息").tr)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)

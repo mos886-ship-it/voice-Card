@@ -1080,7 +1080,7 @@ class Rooms:
             return self._gbrief(g)
 
     def group_post(self, contact_token, gid, body):
-        """送一則：kind = text（text）/ sticker（sticker 代號）/ location（lat、lon、acc、place）。"""
+        """送一則：kind = text（text）/ sticker（sticker 代號）/ location（lat、lon、acc、place）/ video（視訊邀請，沒有內容）。"""
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
@@ -1122,6 +1122,9 @@ class Rooms:
                 m = self._gpost(g, cid, "location", lat=round(lat, 6), lon=round(lon, 6),
                                 acc=int(acc) if isinstance(acc, (int, float)) else None,
                                 place=str(body.get("place") or "")[:80] or None)
+            elif kind == "video":
+                # 視訊邀請（聊天直連的視訊）：放進對話、推播「邀請你視訊」（使用者 2026-12-07）
+                m = self._gpost(g, cid, "video", client=client)
             else:
                 raise TalkError(400, "不支援這種訊息")
             self._save_groups()
@@ -1131,6 +1134,8 @@ class Rooms:
                     if member == cid:
                         continue
                     payload = {"t": "chat", "me": member, "gid": gid, "seq": m["seq"]}
+                    if kind == "video":
+                        payload["k"] = "video"
                     targets = self.contacts.get(member, {}).get("push", [])
                     jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat"))
                 if jobs:

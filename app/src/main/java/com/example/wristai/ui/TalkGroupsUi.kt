@@ -500,7 +500,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                         val first = ChatFormat.firstInRun((prev as? ChatTimelineRow.Message)?.message, m)
                         val eligible = m.kind in setOf("text", "sticker", "location", "recalled")
                         val canRecall = m.from == me && m.kind in setOf("text", "sticker")
-                        GroupMsgRow(g, m, mine = m.from == me, me = me, first = first, actions = {
+                        GroupMsgRow(g, m, mine = m.from == me, me = me, first = first,
+                            onJoinVideo = media?.video?.let { v -> { v.requestJoin() } }, actions = {
                             if (eligible) MessageActions({ confirmation = row to false },
                                 if (canRecall) ({ confirmation = row to true }) else null)
                         })
@@ -706,7 +707,8 @@ private fun MessageActions(
 }
 
 @Composable
-private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, first: Boolean = true, actions: @Composable () -> Unit = {}) {
+private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, first: Boolean = true, onJoinVideo: (() -> Unit)? = null,
+    actions: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
     val who = chatFormat.sender(g, m, me)
@@ -744,6 +746,16 @@ private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, fi
                 if (!mine && fresh && room != null && code != null) {
                     Spacer(Modifier.height(6.dp))
                     GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, room, code) }, tint = Brand.Success)
+                }
+            }
+            // 視訊邀請（使用者 2026-12-07：視訊要求放進對話裡）：2 分鐘內對方的邀請可以直接按「加入視訊」
+            "video" -> Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Cyan.copy(alpha = 0.14f))
+                .border(1.dp, Brand.Cyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                Text("{0} 邀請視訊".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                val fresh = System.currentTimeMillis() - m.at < 2 * 60_000L
+                if (!mine && fresh && onJoinVideo != null) {
+                    Spacer(Modifier.height(6.dp))
+                    GhostButton("加入視訊".tr, onJoinVideo, tint = Brand.Cyan)
                 }
             }
             else -> Column(Modifier.widthIn(max = 260.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.22f) else Brand.SurfaceHigh)

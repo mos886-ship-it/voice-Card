@@ -34,6 +34,14 @@ internal class ChatDirectMedia(
     group: TalkGroup,
     private val scope: CoroutineScope,
 ) {
+    @Volatile private var currentGroup: TalkGroup = group
+
+    /** 我開了視訊：對話裡放一則「邀請視訊」（主機會推播給對方）。 */
+    fun sendVideoInvite() {
+        val g = currentGroup
+        scope.launch { runCatching { TalkGroups.sendVideoInvite(context, g) }.onFailure { DirectDiag.log("video invite failed ${it.message}") } }
+    }
+
     data class Photo(
         val id: String, val file: File, val sender: String?, val pending: Set<String>, val delivered: Set<String>,
         val cancelled: Boolean = false, val previewsReceived: Set<String> = emptySet(),
@@ -206,6 +214,7 @@ internal class ChatDirectMedia(
     fun receiptSince(photo: String, started: Long) = (receipts[photo] ?: -1L) >= started
 
     fun updatePeers(group: TalkGroup) {
+        currentGroup = group
         links.updatePeers(group)
         if (!video.available) video.stop()
     }

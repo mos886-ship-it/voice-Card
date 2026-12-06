@@ -30,6 +30,9 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     private val mutableInvites = MutableStateFlow<Set<String>>(emptySet())
     val invites: StateFlow<Set<String>> = mutableInvites
     val available get() = links.peers.size in 1..2
+    /** 對話裡的「加入視訊」按鈕按了：視訊按鈕那邊收到後照一般流程（含要權限）加入。 */
+    val joinRequests = MutableStateFlow(0)
+    fun requestJoin() { joinRequests.value += 1 }
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
     private var timer: Job? = null

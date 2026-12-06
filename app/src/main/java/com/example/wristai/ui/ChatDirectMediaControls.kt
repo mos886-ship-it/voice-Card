@@ -87,7 +87,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
             if (GeoFix.hasPermission(context)) askLocation = true
             else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }) { Text("位置".tr) }
-        ChatDirectVideoControls(media.video, names)
+        ChatDirectVideoControls(media.video, names, onStart = media::sendVideoInvite)
     }
     if (selectDownloads) BatchPhotoDownload(received, onDismiss = { selectDownloads = false }) { files ->
         selectDownloads = false

@@ -41,7 +41,7 @@ data class TalkMsg(
     val client: String? = null,
 ) {
     /** 建立、邀請、加入…這種系統事件（不是有人傳的東西）。 */
-    val system get() = kind !in setOf("text", "sticker", "location", "call")
+    val system get() = kind !in setOf("text", "sticker", "location", "call", "video")
 
     val recalledPhoto: String?
         get() = who?.takeIf { kind == "recall" && it.startsWith("photo:") }

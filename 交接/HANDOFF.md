@@ -1286,3 +1286,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - **一對一視訊：對方離開，我也自動結束**（收到 video_leave 且聊天只有一位對方）。三人時照舊留著。
 - **聊天位置改用地圖縮圖**（使用者 2026-12-07）：位置泡泡上方放 130dp 高的地圖縮圖（以位置為中心、紅點），點了開地圖 App（原本的「查看地圖」按鈕拿掉）；下面照舊顯示時間、分享狀態。Android 用 OpenStreetMap 公開圖塊（zoom 16，拼 2×2 後裁切，圖塊存 cacheDir/osm_tiles 30 天，帶 User-Agent，右下標「© OpenStreetMap」）；`ui/ChatMapThumbnail.kt`。**iOS 照做：用 MKMapSnapshotter**（Apple 免費），同樣大小、紅點、點了開 Apple 地圖。隱私：地圖服務只知道看了哪一帶的圖，看不到聊天內容。新字串「地圖」。
 - 聊天照片／位置泡泡寬度（使用者 2026-12-07）：泡泡只佔自己那一邊、最寬 245（Android 原本就是 `widthIn(max = 245.dp)`）；iOS 原本照片、地圖會撐滿，iPad 上看不出是誰送的 → `ChatDirectTimeline` 內容限寬 229＋padding 8。
+- **視訊邀請放進對話＋通知；視訊版面可切換**（使用者 2026-12-07，Android 先做）：
+  - 主機：`POST …/msg` 新增 `kind: "video"`（沒有內容），跟一般訊息一樣推播，payload 多帶 `"k": "video"`；APNs 用 `loc-key: DYLAN_CHAT_VIDEO_INVITE`（**iOS 要在 Localizable 加這個 key**：「{名字}邀請你視訊」或「有人邀請你視訊」）。talk_test 有測。
+  - talkcore：`TalkMsg.system` 不含 video；`ChatFormat.preview` → 「[視訊邀請]」；`ChatStore.sendVideoInvite(g)`。
+  - Android：我**先開**視訊（不是加入別人的）→ 送一則 video；對話裡顯示卡片「{0} 邀請視訊」，對方 2 分鐘內有「加入視訊」按鈕（走跟視訊按鈕一樣的權限＋加入流程）；推播 k=video 時通知文字「有人邀請你視訊」。
+  - 視訊畫面底部：「上下框／大小框」切換、「對調」、「離開視訊」。大小框＝一個佔滿（照比例）、另一個右上 108×144；上下框＝每人一格（填滿裁切）；對調＝自己變大的／自己換到最上面。等待對方時自己的畫面佔滿。
+  - 舊版 App 收到 video 會顯示空白泡泡（只影響還沒更新的）。**要部署主機**（talk.py、push.py）。

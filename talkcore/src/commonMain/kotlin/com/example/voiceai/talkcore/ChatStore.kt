@@ -287,6 +287,10 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
         put("kind", "text"); put("text", t); put("lang", sendLang(t))
     })
 
+    /** 視訊邀請（開始聊天視訊時送；對方的對話裡出現「邀請視訊」並收到通知）。 */
+    @Throws(Exception::class)
+    suspend fun sendVideoInvite(g: TalkGroup) = post(g, buildJsonObject { put("kind", "video") })
+
     /** 貼圖（[emoji] 不含「e:」）。 */
     @Throws(Exception::class)
     suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject {
