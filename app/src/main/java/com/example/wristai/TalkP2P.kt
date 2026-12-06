@@ -91,6 +91,7 @@ class TalkP2P(
     private val clips = mutableMapOf<String, Array<ByteArray?>>()
     @Volatile private var closed = false
     @Volatile private var videoAuthorized = false
+    private var lastVideoLogged: Boolean? = false
 
     /** 診斷記錄用的標籤（聊天直連才設，遠距通話不記）。 */
     @Volatile var diag: String? = null
@@ -106,6 +107,7 @@ class TalkP2P(
         }
         val config = PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE   // 聲音／影像／資料共用一組候選（不然每路各收一份，候選變三倍）
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
         }
         pc = factory(context, videoChat).createPeerConnection(config, object : PeerConnection.Observer {
@@ -274,7 +276,7 @@ class TalkP2P(
         if (!videoChat || closed) return
         videoAuthorized = audio != null || video != null
         runCatching { pc?.setAudioRecording(videoAuthorized); pc?.setAudioPlayout(videoAuthorized) }
-        d("video media " + if (videoAuthorized) "on" else "off")
+        if (videoAuthorized != lastVideoLogged) { lastVideoLogged = videoAuthorized; d("video media " + if (videoAuthorized) "on" else "off") }
         pc?.transceivers?.forEach { item ->
             item.receiver.track()?.setEnabled(videoAuthorized)
             val track = if (item.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) video else audio
