@@ -1226,3 +1226,29 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 主機端：`~/dylan-local/push/fcm.json`＝服務帳號 firebase-adminsdk 的金鑰（權限 600）。組織政策預設禁止服務帳戶建金鑰（`iam.disableServiceAccountKeyCreation`、`iam.managed.…`），這次是 Mac 用 gcloud（使用者登入）建的。
 - **金鑰都不在 repo、不貼對話**：`.p8`、`fcm.json` 只在 Mac 的 `~/dylan-local/push/`；`firebase.properties` 只在 Windows。
 - **檢查**：主機 log 有 `push: apns/sandbox ring <room> → ok`、`push: fcm/prod ring … → ok`；回 `gone` 表示 token 失效、主機自動刪掉（App 下次打開會重新登記）。App 開在前面時主機不推（直接從上線回報響）。
+
+## 聊天照片：直連不通改走加密中繼（2026-12-06，Claude Windows；分支 fix/direct-photo，Windows 基線）
+**為什麼：** 實機記錄（direct_log）顯示同一個 Wi-Fi 下 ICE 0.5 秒就連上，但 iPad 和 Fold5 連的是**不同 Wi-Fi**，兩邊互相連不到、路由器也不支援繞回（hairpin），每次都 checking → failed。朋友之間本來多半在不同網路，所以只靠直連一定常失敗。使用者決定：照片連不上就加密後經主機轉送（A）；視訊用家裡 Mac 上的 TURN 中繼（B，Mac 負責）。
+
+**加密格式 DP1**（參考實作與測試：`local-ai/dp1.py`、`dp1_test.py`；Android `PhotoSeal.kt`＋`PhotoSealTest.kt` 跟 Python 的核對資料**位元組完全一樣**）：
+- 每個 App 安裝一把 **P-256 裝置金鑰**；公鑰（未壓縮 65 位元組，base64）`POST /v1/talk/key {pk}` 登記到每台主機（上線回報開始時）。私鑰不離開手機（Android：PKCS8 用 Keystore AES-GCM 包起來存 prefs）。
+- 發件：一次性 P-256 金鑰 eph → shared = ECDH x 座標（32B）→ key = HKDF-SHA256(ikm=shared, salt=eph 公鑰(65)‖收件公鑰(65), info="dylan-photo-v1|"+照片 id, 32B) → AES-256-GCM（nonce 12B 隨機，aad=照片 id ASCII）。
+- 密文＝`"DP1 "`(4) ‖ eph 公鑰(65) ‖ nonce(12) ‖ 密文‖tag(16)。
+- 核對資料：recipient 私鑰 d、eph 私鑰、nonce、photo id、明文、預期密文都在 `dp1.py` 的 `VECTOR`（`python local-ai/dp1.py` 印出公鑰與密文 hex）。**iOS（CryptoKit P256.KeyAgreement＋SharedSecret.hkdfDerivedSymmetricKey(using: SHA256, salt:, sharedInfo:, outputByteCount: 32)＋AES.GCM）要能打開這段密文，並用同樣 eph／nonce 算出一模一樣的密文。**
+
+**主機**（talk.py／server.py；talk_test 38、dp1_test 通過）：
+- `POST /v1/talk/key {pk}`；`GET /v1/talk/groups/<gid>/keys` → `{keys: {成員: pk}}`（不含自己）。
+- `POST /v1/talk/groups/<gid>/relay`：原始位元組（必須以 DP1 開頭，最大 1.6 MB），標頭 `X-To`、`X-Photo` → 存 `talk_relay/`（權限 600），推播收件人 `{t: photo_relay, me, gid, photo, from}`（跟 photo_wake 同一批 token）。每個寄件人最多 40 筆待取。
+- 收件人：直連信令 `GET …/direct` 回 `relay_photos: [{from, photo, size}]`；`GET …/relay?from=&photo=` 取密文；`POST …/relay-ack {from, photo}` → 主機刪檔，寄件人下次 `GET …/direct` 收到 `relay_acks: [{to, photo}]`（只回一次）。沒人取 48 小時後刪。主機重開還在（檔名就是索引）。
+- 主機從頭到尾**拿不到私鑰、解不開照片**。
+
+**App（Android）**：
+- 照片待傳時直連 `RELAY_AFTER_MS`＝10 秒還沒開 → 取收件人公鑰（快取 60 秒）→ 加密 → relay put；收件人沒公鑰（舊版）就不走中繼。
+- 收件：`relay_photos` 裡的照片，若允許接收（自動接收，或手動模式按了下載）→ 取、解、檢查是 JPEG 且尺寸合理 → 存（跟直連同一個 `storeReceived`）→ relay-ack。寄件人收到 `relay_acks` 當作已送達（跟直連 ack 同一個 `markDelivered`）。
+- FCM `photo_relay` 跟 `photo_wake` 一樣：顯示照片通知，自動接收時叫醒 `IncomingPhotoWorker` 去取。
+- 診斷記錄新增：`relay put <id> <bytes> -> <code>`、`relay skipped <id>: peer has no device key`、`relay photo complete <id> <bytes>`、`relay open failed`、`relay get <id> -> <code>`。
+- **模擬器＋假主機驗過兩個方向**（`scratchpad/relay_peer.py` 當另一支手機，有自己的裝置金鑰）：對方加密送來 → 模擬器約 1.5 秒取到、解開、存、ack；模擬器送出 → 10 秒連不上 → 加密上傳 → 對方解開是正確的 JPEG → 模擬器顯示「完整照片已送達：Ana」。
+- 同一個分支還有：診斷記錄 direct_log（跟 iOS 同格式）、聊天直連不開麥克風（按視訊才開）、有照片在傳時背景先留 60 秒、信令 POST 失敗重送一次、acceptsOffer 舊連線 10 秒沒連上讓給新 offer（talkcore）、MAX_BUNDLE。
+
+**iOS 要照做**（Mac）：裝置金鑰（Keychain 存私鑰）、登記 `/v1/talk/key`、DP1 加解密（先通過上面的核對資料）、10 秒 fallback、`relay_photos`／`relay_acks` 處理、APNs `photo_relay`。介面不用改（沿用照片列的狀態文字）。
+**還沒做：** 正式主機部署（要先問使用者）；TURN（Mac 在做）；手機實機驗證。
