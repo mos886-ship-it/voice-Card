@@ -21,6 +21,8 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
     func takeOutgoingRequests(for key: String) -> Set<String> { manualOutgoing.removeValue(forKey: key) ?? [] }
 
     private var manualPhotos = [String: [String: String]]()
+    /// 手動下載的請求什麼時候按的：超過 PHOTO_RECEIVE_MS 就不再要（跟 Android 接收工作同樣時限；不然舊請求會每 1.5 秒一直 fetch）。
+    private var manualRequestedAt = [String: Date]()
     private var shownOffers = Set<String>()
     private var remoteOffers = Set<String>()
     struct PhotoChoice: Codable, Identifiable, Equatable {
@@ -74,8 +76,10 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
         UserDefaults.standard.set(status, forKey: "photo-decision:" + choice.id)
         objectWillChange.send()
         pendingChoice = nil
-        if status == "requested" { manualPhotos[choice.key, default: [:]][choice.photo] = choice.sender }
-        else { manualPhotos[choice.key]?.removeValue(forKey: choice.photo) }
+        if status == "requested" {
+            manualPhotos[choice.key, default: [:]][choice.photo] = choice.sender
+            manualRequestedAt[choice.key + "|" + choice.photo] = Date()
+        } else { manualPhotos[choice.key]?.removeValue(forKey: choice.photo) }
         Task {
             await sendDecision(choice, status)
             if status == "requested", let group = TalkGroups.shared.group(choice.key),
@@ -252,7 +256,15 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
         }
     }
 
-    func requests(for key: String) -> [String: String] { manualPhotos[key] ?? [:] }
+    func requests(for key: String) -> [String: String] {
+        let limit = Double(DirectChatConnection.shared.PHOTO_RECEIVE_MS) / 1000
+        for photo in (manualPhotos[key] ?? [:]).keys
+        where Date().timeIntervalSince(manualRequestedAt[key + "|" + photo] ?? .distantPast) > limit {
+            manualPhotos[key]?.removeValue(forKey: photo)
+            manualRequestedAt.removeValue(forKey: key + "|" + photo)
+        }
+        return manualPhotos[key] ?? [:]
+    }
 
     private func offerKey(_ key: String, sender: String, photo: String) -> String { key + "|" + sender + "|" + photo }
 
@@ -281,6 +293,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
 
     func receivedPhoto(groupKey: String, sender: String, id: String) {
         manualPhotos[groupKey]?.removeValue(forKey: id)
+        manualRequestedAt.removeValue(forKey: groupKey + "|" + id)
         if UIApplication.shared.applicationState == .active && TalkGroups.shared.openKey == groupKey { return }
         var unread = unreadPhotos
         var photos = unread[groupKey] ?? []
