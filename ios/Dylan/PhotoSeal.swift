@@ -8,6 +8,46 @@ enum PhotoSeal {
 
     enum SealError: Error { case notDP1, badKey }
 
+    // ---------- 裝置金鑰（只在這支手機的鑰匙圈，不同步 iCloud；公鑰登記到主機給好友加密用） ----------
+    private static let account = "photo_device_key"
+    @MainActor private static var cached: P256.KeyAgreement.PrivateKey?
+    @MainActor private static var registered = ""
+
+    @MainActor static func deviceKey() -> P256.KeyAgreement.PrivateKey {
+        if let cached { return cached }
+        if let stored = Keychain.get(account), let raw = Data(base64Encoded: stored),
+           let key = try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw) {
+            cached = key
+            return key
+        }
+        let fresh = P256.KeyAgreement.PrivateKey()
+        Keychain.set(fresh.rawRepresentation.base64EncodedString(), for: account)
+        cached = fresh
+        return fresh
+    }
+
+    /// 這支手機的裝置公鑰（未壓縮 65 位元組，base64）。
+    @MainActor static var publicKey: String { deviceKey().publicKey.x963Representation.base64EncodedString() }
+
+    /// 把裝置公鑰登記到每台有身分的主機（上線回報開始時叫；同樣的不重送，跟 Android PhotoSeal.register 一樣）。
+    @MainActor static func register() {
+        let pk = publicKey
+        let bases = TalkStore.bases
+        let sig = pk + "|" + bases.sorted().joined(separator: ",")
+        guard sig != registered else { return }
+        Task { @MainActor in
+            var ok = true
+            for b in bases {
+                guard let id = TalkStore.identity(b) else { continue }
+                let code = (try? await RemoteTalk.shared.http("POST", b + "/v1/talk/key", body: ["pk": pk],
+                                                              contactToken: id.token, timeout: 10))?.0 ?? 0
+                if code != 200 { ok = false }
+            }
+            DirectLog.log("device key registered ok=\(ok) hosts=\(bases.count)")
+            if ok { registered = sig }
+        }
+    }
+
     private static func key(_ shared: SharedSecret, ephPub: Data, recipientPub: Data, photo: String) -> SymmetricKey {
         shared.hkdfDerivedSymmetricKey(using: SHA256.self, salt: ephPub + recipientPub,
                                        sharedInfo: Data(("dylan-photo-v1|" + photo).utf8), outputByteCount: 32)

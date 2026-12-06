@@ -2,6 +2,7 @@
 
 ## 聊天照片／視訊中繼（分支 fix/direct-photo，2026-12-07 Claude Windows）
 - Android＋主機的 DP1 加密照片中繼已完成、模擬器雙向驗過；iOS 在分支 fix/direct-photo-ios（PhotoSeal 已過核對資料，其餘待做）。
+- 2026-12-07 Mac Claude：iOS 照片中繼完成（分支 fix/direct-photo-ios）：裝置金鑰存鑰匙圈（只在本機）、上線回報開始時登記 `/v1/talk/key`；直連 10 秒沒通 → 加密後 POST `/relay`；輪詢的 `relay_photos` 取回解開存檔＋`relay-ack`，`relay_acks` 當送達；背景推播 `photo_relay` 跟 photo_wake 一樣叫醒去取。**主機 push.py 修正**：apns-chat 原本丟掉 `photo_relay`，改成背景喚醒（push_test 加測試）。實機建置通過；主機這項修正與實機跨網路測試待使用者同意。
 - TURN：使用者選 IP 版一般中繼（turn: UDP/TCP 3479）。talkcore／主機已接受 `turn:`（本分支）。**Mac：裝 coturn 3479＋use-auth-secret，列出路由器要轉的連接埠給使用者**；部署正式主機前要問使用者。
 
 ## 給 Mac（Codex／Claude）：依 Windows 基線修正成 iOS 版（使用者 2026-12-06）

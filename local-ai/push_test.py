@@ -121,6 +121,10 @@ class PushTest(unittest.TestCase):
             self.assertEqual(automatic["aps"]["mutable-content"], 1)
             self.assertEqual(p.send(manual, {"t": "photo_request", "me": "m", "gid": "g", "photo": "f" * 32}), "ok")
             self.assertIn("apns-push-type: background", seen["cfg"])
+            relay = {"t": "photo_relay", "me": "m", "gid": "g", "photo": "f" * 32, "from": "sender"}
+            self.assertEqual(p.send({"p": "apns-chat", "t": "AB12cd", "env": "sandbox"}, relay), "ok")
+            self.assertIn("apns-push-type: background", seen["cfg"])
+            self.assertEqual(json.loads(seen["body"])["aps"], {"content-available": 1})
             seen["reply"] = b'{"reason":"BadDeviceToken"}\n400'
             self.assertEqual(p.send({"p": "apns", "t": "AB12cd", "env": "prod"}, {"t": "ring"}), "gone")
             self.assertIn("https://api.push.apple.com/3/device/", seen["cfg"])

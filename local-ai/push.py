@@ -106,7 +106,7 @@ class Push:
         """target = {"p": "apns"|"fcm", "t": token, "env": "sandbox"|"prod"}；回 "ok"、"gone"（token 失效，該刪）或 "fail"。"""
         try:
             if target.get("p") == "apns-chat":
-                return self._apns(target, payload) if payload.get("t") in ("chat", "photo_wake", "photo_request") else "fail"
+                return self._apns(target, payload) if payload.get("t") in ("chat", "photo_wake", "photo_request", "photo_relay") else "fail"
             if target.get("p") == "apns":
                 return self._apns(target, payload)
             if target.get("p") == "fcm":
@@ -130,7 +130,7 @@ class Push:
         chat = target.get("p") == "apns-chat"
         topic = cfg.get("topic", "tw.dylan.wristai.voip")
         offer = chat and payload.get("t") == "photo_wake" and (payload.get("offer") == "1" or target.get("photo_auto") is False)
-        wake = chat and not offer and payload.get("t") in ("photo_wake", "photo_request")
+        wake = chat and not offer and payload.get("t") in ("photo_wake", "photo_request", "photo_relay")   # 中繼照片：背景叫醒去取密文
         if chat:
             topic = cfg.get("chat_topic", topic.removesuffix(".voip"))
             thread = hashlib.sha256(f'{payload["me"]}|{payload["gid"]}'.encode()).hexdigest()

@@ -147,7 +147,7 @@ final class ChatDirect: ObservableObject {
     }
 
     /// 有照片正在傳或正在收。
-    var busy: Bool { !incoming.isEmpty || !transmissions.isEmpty || !readyPhotos.isEmpty }
+    var busy: Bool { !incoming.isEmpty || !transmissions.isEmpty || !readyPhotos.isEmpty || !relayBusy.isEmpty }
     private var grace: Task<Void, Never>?
     /// 還在寬限期（照片傳到一半）的直連，照群組記；又打開同一個聊天室時沿用，免得兩個連線分走同一批信令。
     private static var lingering = [String: ChatDirect]()
@@ -208,6 +208,13 @@ final class ChatDirect: ObservableObject {
                         relay = nil
                     }
                     if let statuses = result?["photo_status"] as? [[String: Any]] { applyPhotoStatuses(statuses) }
+                    for row in result?["relay_photos"] as? [[String: Any]] ?? [] {
+                        if let from = row["from"] as? String, let photo = row["photo"] as? String { receiveRelayPhoto(sender: from, photo: photo) }
+                    }
+                    for row in result?["relay_acks"] as? [[String: Any]] ?? [] {
+                        if let to = row["to"] as? String, let photo = row["photo"] as? String, peers.contains(to),
+                           limits.validPhotoId(id: photo) { markDelivered(photo, peer: to) }
+                    }
                     signals.forEach(receiveSignal)
                     if incomingPhoto == nil {
                         for photo in ChatNotifications.shared.takeOutgoingRequests(for: group.key) { retryPhoto(photo) }
@@ -402,8 +409,15 @@ final class ChatDirect: ObservableObject {
                 guard links[peer]?.connection.open == true else {
                     DirectLog.log("photo \(DirectLog.short(photo.id)) waiting: link to \(DirectLog.short(peer)) not open", every: 10, key: "wait" + attempt)
                     readyPhotos.remove(attempt)
+                    // 直連 10 秒還沒通 → 用收件人裝置公鑰加密，交給主機轉送（跟 Android RELAY_AFTER_MS 一樣）
+                    let started = relayWaitStarted[attempt] ?? Date()
+                    relayWaitStarted[attempt] = started
+                    if Date().timeIntervalSince(started) >= Self.relayAfter, !relayed.contains(attempt), relayBusy.insert(attempt).inserted {
+                        Task { await relayPhoto(photo.id, data: data, peer: peer); relayBusy.remove(attempt) }
+                    }
                     continue
                 }
+                relayWaitStarted.removeValue(forKey: attempt)
                 guard readyPhotos.contains(attempt) else {
                     let ok = send(DirectChatPacketPhotoOffer(id: photo.id, preview: thumbnail(data)), to: peer)
                     DirectLog.log("photo offer sent \(DirectLog.short(photo.id)) to=\(DirectLog.short(peer)) ok=\(ok)", every: 10, key: "offer" + attempt)
@@ -460,13 +474,7 @@ final class ChatDirect: ObservableObject {
         switch packet {
         case let ack as DirectChatPacketAck:
             DirectLog.log("photo ack received \(DirectLog.short(ack.id)) from=\(DirectLog.short(peer))")
-            guard let index = photos.firstIndex(where: { $0.id == ack.id && $0.sender == id && $0.pending.contains(peer) }) else { return }
-            var updated = photos
-            updated[index].pending.remove(peer)
-            updated[index].delivered = (updated[index].delivered ?? []).union([peer])
-            try? save(updated)
-            transmissions.removeValue(forKey: peer + ack.id)
-            readyPhotos.remove(peer + ack.id)
+            markDelivered(ack.id, peer: peer)
         case let offer as DirectChatPacketPhotoOffer:
             DirectLog.log("photo offer received \(DirectLog.short(offer.id)) from=\(DirectLog.short(peer)) preview=\(offer.preview != nil)")
             ChatNotifications.shared.photoOffer(group.key, sender: peer, photo: offer.id, preview: offer.preview)
@@ -538,14 +546,108 @@ final class ChatDirect: ObservableObject {
         guard filled.count == parts.count else { incoming[key] = parts; return }
         incoming.removeValue(forKey: key)
         let combined = filled.reduce(into: Data()) { $0.append($1) }
-        guard let jpeg = Self.jpeg(combined, limit: Int(limits.MAX_PHOTO_BYTES)) else { DirectLog.log("photo decode failed \(DirectLog.short(packet.id))"); return }
+        guard storeReceived(combined, id: packet.id, sender: peer) else { return }
         DirectLog.log("photo complete \(DirectLog.short(packet.id)) bytes=\(combined.count)")
+        acknowledgePhoto(packet.id, peer: peer)
+    }
+
+    /// 收到的照片（直連或中繼）：確認是圖片、存起來、通知。
+    private func storeReceived(_ data: Data, id photo: String, sender: String) -> Bool {
+        guard let jpeg = Self.jpeg(data, limit: Int(limits.MAX_PHOTO_BYTES)) else {
+            DirectLog.log("photo decode failed \(DirectLog.short(photo))"); return false
+        }
         do {
-            try jpeg.write(to: photoURL(packet.id), options: .atomic)
-            try save(photos + [Photo(id: packet.id, sender: peer, pending: [], created: Date())])
-            acknowledgePhoto(packet.id, peer: peer)
-            ChatNotifications.shared.receivedPhoto(groupKey: group.key, sender: peer, id: packet.id)
-        } catch { self.error = "無法儲存照片".tr }
+            try jpeg.write(to: photoURL(photo), options: .atomic)
+            try save(photos + [Photo(id: photo, sender: sender, pending: [], created: Date())])
+            ChatNotifications.shared.receivedPhoto(groupKey: group.key, sender: sender, id: photo)
+            return true
+        } catch { self.error = "無法儲存照片".tr; return false }
+    }
+
+    /// 收件人收到了（直連 ack，或從主機中繼取走）。
+    private func markDelivered(_ photo: String, peer: String) {
+        guard let index = photos.firstIndex(where: { $0.id == photo && $0.sender == id && $0.pending.contains(peer) }) else { return }
+        var updated = photos
+        updated[index].pending.remove(peer)
+        updated[index].delivered = (updated[index].delivered ?? []).union([peer])
+        try? save(updated)
+        let attempt = peer + photo
+        transmissions.removeValue(forKey: attempt)
+        readyPhotos.remove(attempt)
+        relayed.remove(attempt)
+        relayWaitStarted.removeValue(forKey: attempt)
+    }
+
+    // ---------- 照片中繼（直連不通時；照片已用收件人裝置公鑰加密，主機看不懂） ----------
+    private static let relayAfter: TimeInterval = 10
+    private var relayWaitStarted = [String: Date]()
+    private var relayed = Set<String>()
+    private var relayBusy = Set<String>()
+    private var memberKeys = [String: String]()
+    private var memberKeysAt = Date.distantPast
+
+    /// 成員的裝置公鑰（60 秒內用快取）。
+    private func memberKey(_ peer: String) async -> Data? {
+        if memberKeys[peer] == nil || Date().timeIntervalSince(memberKeysAt) > 60,
+           let keys = await request("GET", path: "/keys")?["keys"] as? [String: String] {
+            memberKeys = keys
+            memberKeysAt = Date()
+        }
+        return memberKeys[peer].flatMap { Data(base64Encoded: $0) }
+    }
+
+    /// 主機中繼用的原始位元組請求（POST 密文要帶 X-To／X-Photo，RemoteTalk.http 不能帶自訂標頭）。
+    private func relayRequest(_ method: String, path: String, headers: [String: String] = [:], body: Data? = nil) async -> (Int, Data) {
+        guard let url = URL(string: endpoint + path) else { return (0, Data()) }
+        var r = URLRequest(url: url, timeoutInterval: 30)
+        r.httpMethod = method
+        r.setValue(token, forHTTPHeaderField: "X-Contact-Token")
+        if body != nil { r.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type") }
+        headers.forEach { r.setValue($0.value, forHTTPHeaderField: $0.key) }
+        r.httpBody = body
+        guard let (data, response) = try? await URLSession.shared.data(for: r) else { return (0, Data()) }
+        return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
+    }
+
+    private func relayPhoto(_ photo: String, data: Data, peer: String) async {
+        guard let pk = await memberKey(peer) else {
+            DirectLog.log("relay skipped \(DirectLog.short(photo)): peer has no device key", every: 30, key: "nokey" + peer); return
+        }
+        guard let sealed = try? PhotoSeal.seal(recipientPub: pk, photo: photo, jpeg: data) else {
+            DirectLog.log("relay seal failed \(DirectLog.short(photo))"); return
+        }
+        let code = await relayRequest("POST", path: "/relay", headers: ["X-To": peer, "X-Photo": photo], body: sealed).0
+        DirectLog.log("relay put \(DirectLog.short(photo)) \(sealed.count) bytes -> \(code)")
+        if code == 200 { relayed.insert(peer + photo) }
+    }
+
+    /// 主機上有別人加密給我的照片：允許自動接收（或我按了下載）就取下來、解開、存起來，回 ack 讓主機刪掉。
+    private func receiveRelayPhoto(sender: String, photo: String) {
+        guard peers.contains(sender), limits.validPhotoId(id: photo) else { return }
+        if let incomingPhoto, incomingPhoto != photo || incomingSender != sender { return }
+        if photos.contains(where: { $0.id == photo && $0.sender == sender }) {
+            Task { await relayAck(sender: sender, photo: photo) }
+            return
+        }
+        let key = sender + photo
+        guard ChatNotifications.shared.photoAllowed(group.key, sender: sender, photo: photo), relayBusy.insert(key).inserted else { return }
+        Task {
+            defer { relayBusy.remove(key) }
+            let (code, blob) = await relayRequest("GET", path: "/relay?from=" + (sender.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? sender) + "&photo=" + photo)
+            guard code == 200 else { DirectLog.log("relay get \(DirectLog.short(photo)) -> \(code)"); return }
+            guard let jpeg = try? PhotoSeal.open(blob, photo: photo, with: PhotoSeal.deviceKey()) else {
+                DirectLog.log("relay open failed \(DirectLog.short(photo))"); return
+            }
+            guard !photos.contains(where: { $0.id == photo && $0.sender == sender }),
+                  storeReceived(jpeg, id: photo, sender: sender) else { return }
+            await relayAck(sender: sender, photo: photo)
+            DirectLog.log("relay photo complete \(DirectLog.short(photo)) \(jpeg.count) bytes")
+        }
+    }
+
+    private func relayAck(sender: String, photo: String) async {
+        _ = await request("POST", path: "/relay-ack", body: ["from": sender, "photo": photo])
+        if incomingPhoto == photo { photoReceiptSent = true }
     }
 
     private func acknowledgePhoto(_ id: String, peer: String) {

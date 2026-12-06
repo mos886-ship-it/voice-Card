@@ -514,6 +514,7 @@ final class RemoteTalk: ObservableObject {
     func startPresence() {
         guard presenceTask == nil, !TalkStore.bases.isEmpty else { return }
         TalkPushKit.shared.upload()   // 來電推播 token 登記到主機（同樣的不重送）
+        PhotoSeal.register()          // 照片中繼用的裝置公鑰登記到主機
         presenceTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

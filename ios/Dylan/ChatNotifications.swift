@@ -327,7 +327,8 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
             }
             return .noData
         }
-        guard body["t"] as? String == "photo_wake", let me = body["me"] as? String,
+        // photo_relay：直連不通，照片已加密放在主機，跟 photo_wake 一樣叫醒去取（ChatDirect 輪詢時取密文、自己解）
+        guard ["photo_wake", "photo_relay"].contains(body["t"] as? String ?? ""), let me = body["me"] as? String,
               let gid = body["gid"] as? String, let photo = body["photo"] as? String,
               let sender = body["from"] as? String,
               DirectChatPacketCompanion.shared.validPhotoId(id: photo),
