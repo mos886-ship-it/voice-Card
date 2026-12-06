@@ -16,11 +16,14 @@ object DirectChatConnection {
     /** 對方送來新的 offer 時，現有連線已嘗試這麼久還沒連上就讓給新的（2026-12-06 實機：舊的一直 checking，擋掉新的白等 33 秒）。 */
     private const val STALE_OFFER_MS = 10_000L
 
+    /** 中繼網址：`turns:`（TLS）或一般 `turn:`（2026-12-07 使用者選：主機還沒網域，先用 IP 的 turn: 3479；媒體本身有 DTLS-SRTP 端對端加密）。 */
+    private val RELAY_URL = Regex("""turns?:[A-Za-z0-9.-]+:[0-9]{1,5}(?:\?transport=(?:udp|tcp))?""")
+
     fun relayFromPoll(response: String): DirectChatRelay? {
         val envelope = runCatching { Json.parseToJsonElement(response) as? JsonObject }.getOrNull()
         val relay = envelope?.get("relay") as? JsonObject ?: return null
         fun string(key: String) = (relay[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-        val url = string("url")?.takeIf { it.matches(Regex("""turns:[A-Za-z0-9.-]+:[0-9]{1,5}(?:\?transport=tcp)?""")) } ?: return null
+        val url = string("url")?.takeIf { it.matches(RELAY_URL) } ?: return null
         val username = string("username")?.takeIf { it.length in 1..150 } ?: return null
         val password = string("password")?.takeIf { it.length in 1..128 } ?: return null
         return DirectChatRelay(url, username, password)

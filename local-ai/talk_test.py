@@ -357,7 +357,10 @@ class ContactsTest(unittest.TestCase):
         relay_url = "turns:relay.example.com:443?transport=tcp"
         secret = "isolated-test-secret"
         self.assertNotIn("relay", self.r.group_direct_poll(at, gid))
-        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "turn:relay.example.com:3478", secret))
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "stun:relay.example.com:3478", secret))
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "turn:relay.example.com:3479;x", secret))
+        plain = self.r.group_direct_poll(at, gid, "turn:relay.example.com:3479", secret)["relay"]
+        self.assertEqual(plain["url"], "turn:relay.example.com:3479")
         with self.assertRaises(talk.TalkError):
             self.r.group_direct_poll(ct, gid, relay_url, secret)
         config = self.r.group_direct_poll(at, gid, relay_url, secret)["relay"]

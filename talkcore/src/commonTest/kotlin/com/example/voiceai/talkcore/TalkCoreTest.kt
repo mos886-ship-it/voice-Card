@@ -14,7 +14,10 @@ class TalkEchoTest {
     @Test fun relayPollRequiresSecureUrlAndCredentials() {
         val response = """{"relay":{"url":"turns:relay.example.com:443?transport=tcp","username":"1500:fixture","password":"fixture"}}"""
         assertEquals("turns:relay.example.com:443?transport=tcp", DirectChatConnection.relayFromPoll(response)?.url)
-        assertEquals(null, DirectChatConnection.relayFromPoll(response.replace("turns:", "turn:")))
+        assertEquals("turn:203.0.113.7:3479", DirectChatConnection.relayFromPoll(response.replace("turns:relay.example.com:443?transport=tcp", "turn:203.0.113.7:3479"))?.url)
+        assertEquals("turn:relay.example.com:3479?transport=udp", DirectChatConnection.relayFromPoll(response.replace("turns:relay.example.com:443?transport=tcp", "turn:relay.example.com:3479?transport=udp"))?.url)
+        assertEquals(null, DirectChatConnection.relayFromPoll(response.replace("turns:", "stun:")))
+        assertEquals(null, DirectChatConnection.relayFromPoll(response.replace("tcp", "tcp&x=1")))
         assertEquals(null, DirectChatConnection.relayFromPoll(response.replace("\"fixture\"", "\"\"")))
         assertEquals(null, DirectChatConnection.relayFromPoll("""{"signals":[]}"""))
     }

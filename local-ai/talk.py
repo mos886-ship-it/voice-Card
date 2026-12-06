@@ -1473,7 +1473,7 @@ class Rooms:
             if statuses:
                 result["photo_status"] = statuses
             if relay_url and relay_secret and re.fullmatch(
-                    r"turns:[a-zA-Z0-9.-]+:[0-9]{1,5}(?:\?transport=tcp)?", relay_url):
+                    r"turns?:[a-zA-Z0-9.-]+:[0-9]{1,5}(?:\?transport=(?:udp|tcp))?", relay_url):
                 import base64
                 import hashlib
                 import hmac

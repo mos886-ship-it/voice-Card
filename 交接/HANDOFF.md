@@ -1251,4 +1251,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 同一個分支還有：診斷記錄 direct_log（跟 iOS 同格式）、聊天直連不開麥克風（按視訊才開）、有照片在傳時背景先留 60 秒、信令 POST 失敗重送一次、acceptsOffer 舊連線 10 秒沒連上讓給新 offer（talkcore）、MAX_BUNDLE。
 
 **iOS 要照做**（Mac）：裝置金鑰（Keychain 存私鑰）、登記 `/v1/talk/key`、DP1 加解密（先通過上面的核對資料）、10 秒 fallback、`relay_photos`／`relay_acks` 處理、APNs `photo_relay`。介面不用改（沿用照片列的狀態文字）。
-**還沒做：** 正式主機部署（要先問使用者）；TURN（Mac 在做）；手機實機驗證。
+**視訊／直連的中繼（TURN）**：大D的主機對外只有固定 IP、沒有網域和憑證，UDP 3478 已給 STUN。2026-12-07 使用者選「先用 IP 架一般中繼」：coturn 開 **UDP／TCP 3479**、`use-auth-secret`（主機環境變數 `DYLAN_CHAT_TURN_URL=turn:<IP>:3479`、`DYLAN_CHAT_TURN_SECRET`，不進 repo）。talkcore `DirectChatConnection.relayFromPoll` 與主機 `group_direct_poll` 現在接受 `turn:` 和 `turns:`（`?transport=udp|tcp` 可選）。內容仍是 DTLS-SRTP／DTLS 端對端加密，中繼看不到。之後有網域再換 `turns:` 5349，App 不用改。iOS 要重建 TalkCore 框架。
+**還沒做：** 正式主機部署（要先問使用者）；coturn 安裝與路由器轉發（Mac 架、使用者開連接埠）；手機實機驗證。
