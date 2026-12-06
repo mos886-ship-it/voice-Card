@@ -271,6 +271,7 @@
 - 還沒開始寫程式。先做階段 1（協定＋台語一句辨識給工作機）。
 
 ## 最近完成
+- iOS 照片加密中繼（Claude Mac，2026-12-06，做到一半，額度用完）：fix/direct-photo-ios 已合 fb19701；`ios/Dylan/PhotoSeal.swift` DP1 加解密已過 dp1.py VECTOR（位元組一致）。**還沒做**：裝置金鑰（Keychain）＋POST /v1/talk/key、10 秒後 relay put、relay_photos 取／解／存／relay-ack、relay_acks、APNs photo_relay、診斷 relay 事件。TURN（視訊）：等使用者選「沒有網域的一般中繼」或「先申請網域」（主機目前只有固定 IP＋http，App 只收 turns:；UDP 3478 已被主機 STUN 占用）。
 - iPad 裝了照片修正測試版 1.1.411（分支 fix/direct-photo-ios@cfe7a22：直連診斷 Documents/direct_log.txt、照片傳到一半留連線最多 60 秒、信令失敗 0.8 秒重送；使用者「安裝」，2026-12-06）。等 Fold5 側載版一起測，測完 Mac 拿 direct_log.txt。
 - iPhone X（iPhone10,6，iOS 16；UDID 使用者已在 Apple Developer 登記）：devicectl 只支援 iOS 17+、這支也沒跟 Mac 配對好 → 改做 development IPA（1.1.331，Debug 封存，描述檔含 iPhone X，到 2027-11-30）傳給使用者，用 Finder 拖進去裝（使用者「ipa」，2026-11-30）。做法寫在 RELEASE.md。
 - iOS 1.1.327（commit 655bb4c）已裝 iPad、iPhone 13 Pro Max、Angelina（使用者「安裝」，2026-11-30）。
