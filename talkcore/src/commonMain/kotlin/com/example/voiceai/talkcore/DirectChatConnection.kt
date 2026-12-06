@@ -13,6 +13,8 @@ object DirectChatConnection {
     const val PHOTO_RECEIVE_MS = 55_000L
     private const val NEGOTIATION_MS = 32_000L
     private const val RETRY_BACKOFF_MS = 3_000L
+    /** 對方送來新的 offer 時，現有連線已嘗試這麼久還沒連上就讓給新的（2026-12-06 實機：舊的一直 checking，擋掉新的白等 33 秒）。 */
+    private const val STALE_OFFER_MS = 10_000L
 
     fun relayFromPoll(response: String): DirectChatRelay? {
         val envelope = runCatching { Json.parseToJsonElement(response) as? JsonObject }.getOrNull()
@@ -28,5 +30,5 @@ object DirectChatConnection {
         !open && ageMs >= if (failed) RETRY_BACKOFF_MS else NEGOTIATION_MS
 
     fun acceptsOffer(self: String, peer: String, offering: Boolean, open: Boolean, failed: Boolean, ageMs: Long): Boolean =
-        !open && (failed || canReplace(open, false, ageMs) || offering && self > peer)
+        !open && (failed || ageMs >= STALE_OFFER_MS || offering && self > peer)
 }

@@ -29,6 +29,8 @@ class TalkEchoTest {
         assertEquals(true, link.acceptsOffer("b", "a", true, false, false, 1_000))
         assertEquals(true, link.acceptsOffer("a", "b", false, false, true, 1_000))
         assertEquals(false, link.acceptsOffer("a", "b", false, false, false, 1_000))
+        assertEquals(true, link.acceptsOffer("a", "b", true, false, false, 11_000))   // 舊的試了 10 秒還沒連上：讓給新 offer
+        assertEquals(false, link.acceptsOffer("a", "b", true, true, false, 60_000))   // 已經連上的不換
     }
 
     @Test fun translationHeardBackIsEcho() {
