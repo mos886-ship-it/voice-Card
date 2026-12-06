@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 給 Mac（Codex／Claude）：依 Windows 基線修正成 iOS 版（使用者 2026-12-06）
+- 基線＝main `v1.1.411`（含 Android 2b48af4）。從 main 建 iOS（先 `tools/i18n_ios.py --sync`），照 FEATURES.md 的 Android 欄逐項核對，iOS 缺的、不一樣的照 Android 改（介面、文字、流程一致；平台本來不同的照 iOS）。共同問題回報 Windows 修在基準上。做完更新 FEATURES 的 iOS 欄、NOTICE 寫「iOS 對齊 Windows 基線 <commit>」。裝機要使用者當下同意。
+
 ## main 已追上 1.1.411（2026-12-06，Claude Windows，使用者同意）
 - 12-01 之後的開發都在 codex/* 分支，main 落後。已把 iOS 1.1.411 來源（`codex/ios-owner-round408@d94338d`）和 Android 1.1.411 來源（`codex/android-owner-round1@2b48af4`）合併進 main，打標籤 `v1.1.411`（合併）、`v1.1.411-android`、`v1.1.411-ios`（各自原樣）。
 - 衝突處理：主機推播目標用 iOS 那邊（fcm 之外多 apns-chat）；talk_test 兩邊的測試都留；strings.json 兩邊重複加了 28 個字（2 個英韓用詞不同，留 Android 的）。Windows 驗過：talk_test 37、push、admin_http、jobs、talkcore、Android 單元測試與建置。**iOS 請 Mac 從 main 建一次確認**（i18n 要 `tools/i18n_ios.py --sync`）。
