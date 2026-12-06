@@ -79,12 +79,24 @@ struct ChatDirectTimeline: View {
             }
             .padding(.vertical, 4)
         }
-        .sheet(isPresented: $expanded) {
+        // 點縮圖看全圖：整個螢幕、黑底、照片照比例放到最大，底部按鈕（跟 Android ChatPhotoDialog 一樣，使用者 2026-12-07）
+        .fullScreenCover(isPresented: $expanded) {
             if let photo, let image = direct.image(photo) {
-                VStack {
-                    Image(uiImage: image).resizable().scaledToFit()
-                    Button("關閉".tr) { expanded = false }
-                }.padding()
+                let mine = photo.sender == direct.id
+                FullScreenPhoto(image: image, dismiss: { expanded = false }) {
+                    if !mine {
+                        Button("完成".tr) { expanded = false }
+                        Button("存到相簿".tr) {
+                            Task {
+                                do { try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAsset(from: image) } }
+                                catch { direct.error = "無法儲存照片".tr }
+                                expanded = false
+                            }
+                        }
+                    } else {
+                        Button("完成".tr) { expanded = false }
+                    }
+                }
             }
         }
     }
@@ -288,6 +300,29 @@ private struct ChatPhotoExport: View {
                 }
                 dismiss()
             } catch { direct.error = "無法儲存照片".tr; dismiss() }
+        }
+    }
+}
+
+/// 全螢幕看照片：黑底、照片照比例放到最大，按鈕靠右放在底部（白字）。聊天照片與送出前的草稿共用。
+struct FullScreenPhoto<Buttons: View>: View {
+    let image: UIImage
+    let dismiss: () -> Void
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.ignoresSafeArea()
+            Image(uiImage: image).resizable().scaledToFit()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.bottom, 64)
+                .accessibilityLabel("照片".tr)
+            HStack(spacing: 22) {
+                Spacer()
+                buttons()
+            }
+            .font(.labelLarge).foregroundStyle(.white).tint(.white)
+            .padding(.horizontal, 20).padding(.bottom, 16)
         }
     }
 }

@@ -533,6 +533,8 @@ final class ChatDirect: ObservableObject {
             publishVideo()
         case is DirectChatPacketLeaveVideo:
             joinedPeers.removeValue(forKey: peer)
+            // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07）；三人時留著等其他人
+            if peers.count == 1, localVideo != nil { DirectLog.log("video leave from \(DirectLog.short(peer)): 1:1, leaving too"); leaveVideo(); return }
             publishVideo()
         default: break
         }

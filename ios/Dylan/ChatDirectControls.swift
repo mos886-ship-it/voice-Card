@@ -14,18 +14,6 @@ struct ChatDirectControls: View {
             if let error = direct.error {
                 Button(error) { direct.error = nil }.font(.bodySmall).tint(Brand.warning)
             }
-            if let local = direct.localVideo {
-                ScrollView(.horizontal) {
-                    HStack {
-                        DirectVideoView(track: local).frame(width: 130, height: 95)
-                        ForEach(direct.remoteVideos.keys.sorted(), id: \.self) { peer in
-                            if let track = direct.remoteVideos[peer] {
-                                DirectVideoView(track: track).frame(width: 130, height: 95)
-                            }
-                        }
-                    }
-                }
-            }
             HStack(spacing: 16) {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     Label("照片".tr, systemImage: "photo")
@@ -57,16 +45,17 @@ struct ChatDirectControls: View {
                 selectedPhoto = nil
             }
         }
-        .sheet(isPresented: Binding(get: { draft != nil }, set: { if !$0 { draft = nil } })) {
+        .fullScreenCover(isPresented: Binding(get: { draft != nil }, set: { if !$0 { draft = nil } })) {
             if let draft, let image = UIImage(data: draft) {
-                VStack(spacing: 16) {
-                    Image(uiImage: image).resizable().scaledToFit()
-                    HStack(spacing: 26) {
-                        Button("取消".tr) { self.draft = nil }
-                        Button("確認送出".tr) { direct.addPhoto(draft); self.draft = nil }.buttonStyle(.borderedProminent)
-                    }
-                }.padding()
+                FullScreenPhoto(image: image, dismiss: { self.draft = nil }) {
+                    Button("取消".tr) { self.draft = nil }
+                    Button("送出".tr) { direct.addPhoto(draft); self.draft = nil }
+                }
             }
+        }
+        // 視訊畫面：整個螢幕（跟 Android 一樣，使用者 2026-12-07）
+        .fullScreenCover(isPresented: Binding(get: { direct.localVideo != nil }, set: { if !$0 { direct.leaveVideo() } })) {
+            DirectVideoScreen(direct: direct)
         }
         .confirmationDialog("分享即時位置？".tr, isPresented: $confirmLocation, titleVisibility: .visible) {
             Button("分享 15 分鐘".tr) { direct.startLocation() }
@@ -76,8 +65,50 @@ struct ChatDirectControls: View {
 }
 
 
+/// 對方的影像照比例佔滿（三人時上下各半），名字在左上；自己的小畫面在右上角 108×144、填滿裁切；「離開視訊」在下方。
+private struct DirectVideoScreen: View {
+    @ObservedObject var direct: ChatDirect
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            let peers = direct.remoteVideos.keys.sorted()
+            if peers.isEmpty {
+                Text("等待對方加入視訊".tr).foregroundStyle(.white)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(peers, id: \.self) { peer in
+                        if let track = direct.remoteVideos[peer] {
+                            ZStack(alignment: .topLeading) {
+                                DirectVideoView(track: track, fill: false).frame(maxWidth: .infinity, maxHeight: .infinity)
+                                Text(direct.photoRecipientNames([peer])).foregroundStyle(.white)
+                                    .shadow(radius: 2).padding(12)
+                            }
+                        }
+                    }
+                }.ignoresSafeArea(edges: .horizontal)
+            }
+            VStack {
+                HStack {
+                    Spacer()
+                    if let local = direct.localVideo {
+                        DirectVideoView(track: local, fill: true, mirror: true)
+                            .frame(width: 108, height: 144)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                    }
+                }
+                Spacer()
+                Button("離開視訊".tr) { direct.leaveVideo() }
+                    .font(.labelLarge).foregroundStyle(.white).padding(.bottom, 24)
+            }.padding(12)
+        }
+    }
+}
+
 private struct DirectVideoView: UIViewRepresentable {
     let track: RTCVideoTrack
+    var fill = true
+    var mirror = false
 
     final class Coordinator { var attached: RTCVideoTrack? }
 
@@ -85,8 +116,9 @@ private struct DirectVideoView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> RTCMTLVideoView {
         let view = RTCMTLVideoView(frame: .zero)
-        view.videoContentMode = .scaleAspectFill
+        view.videoContentMode = fill ? .scaleAspectFill : .scaleAspectFit
         view.clipsToBounds = true
+        if mirror { view.transform = CGAffineTransform(scaleX: -1, y: 1) }   // 自己的畫面像照鏡子
         return view
     }
 
