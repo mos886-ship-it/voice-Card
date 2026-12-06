@@ -13,7 +13,12 @@
 
 ## 0.5 切回「目前使用的版本」（隨時可以）
 - **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
-- **目前使用的版本：`v1.1.327`**（655bb4c，2026-11-30）：iOS 1.1.327（iPad、13 Pro Max、Angelina）、Fold5 Android 1.1.325（程式跟 327 一樣，只差文件）、大D的主機 bak26（來電推播）。
+- **目前使用的版本：`v1.1.411`**（2026-12-06，商店內測 1.1.411）。兩平台是從**不同的分支 commit** 建的，所以有三個標籤：
+  - `v1.1.411-android` → `2b48af4`（codex/android-owner-round1；Google Play 內部測試 build 411）
+  - `v1.1.411-ios` → `d94338d`（codex/ios-owner-round408；TestFlight build 411）
+  - `v1.1.411` → main 上把兩邊合併的 commit（Windows 驗過主機測試、talkcore、Android 單元測試與建置；**iOS 還沒從這個合併建過**）
+  - 要原樣重建商店版就用 `-android`／`-ios` 標籤；之後的開發從 `v1.1.411`（main）往下。
+  - 上一個：`v1.1.327`（655bb4c，2026-11-30）。正式的大D的主機目前是 12-05 部署的 86f2c5e（Android 1.1.401 對應），備份 `~/dylan-local/backup-android-401-20261205-000858`。
 - **切回步驟**（只在新版出問題時；裝手機仍要使用者當下同意）：
   1. 程式：另開資料夾，不影響手上的工作——`git worktree add ../voiceAI-v1.1.327 v1.1.327`（Mac：`git worktree add ~/dylan-app-v1.1.327 v1.1.327`）。
   2. Android（Windows）：在那個資料夾建 `gradlew :app:assembleDebug`（`firebase.properties` 從 `D:\AI_RUN\voiceAI-claude` 複製過去；同一台 Windows 建，簽章才一樣、不用解除安裝），照第 2 節裝。
@@ -45,7 +50,7 @@
   - 手錶用 `wear/build/outputs/apk/debug/wear-debug.apk`，同樣先 `adb connect`。
   - 手錶只能 Wi‑Fi 無線偵錯：配對埠看 `adb mdns services` 的 `_adb-tls-pairing`；Wi‑Fi 擋裝置互連時改用 Fold5 熱點（細節：HANDOFF「手錶連電腦」）。
   - Fold5 雙螢幕：截圖 `adb exec-out screencap -d <display id>`。
-- 簽章：目前是 **debug 簽章**，沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。debug keystore 在 Windows 的 `%USERPROFILE%\.android\debug.keystore`：**這個檔不能弄丟、別台電腦建的 APK 簽章不同**，蓋不過 Fold5 上現有的 App（要先解除安裝＝手機上的資料會不見）。所以 Android 一律在這台 Windows 建。要上 Google Play 時再建 upload key，Play 上傳金鑰已由使用者指定改在 Mac 建立與保管（2026-12-04）。私鑰檔留在 Mac 的 Dylan 專用簽章資料夾，密碼在 macOS 登入鑰匙圈。Windows 側載用 debug keystore 沿用原位置。
+- 簽章：手機直接裝的是 **debug 簽章**；Google Play 內測用的 upload key 已建（2026-12，Codex，見 STORE.md，金鑰只在本機）。debug 版沒有正式上架用的 keystore（`.jks`／`.keystore` 在 `.gitignore`）。debug keystore 在 Windows 的 `%USERPROFILE%\.android\debug.keystore`：**這個檔不能弄丟、別台電腦建的 APK 簽章不同**，蓋不過 Fold5 上現有的 App（要先解除安裝＝手機上的資料會不見）。所以 Android 一律在這台 Windows 建。要上 Google Play 時再建 upload key，Play 上傳金鑰已由使用者指定改在 Mac 建立與保管（2026-12-04）。私鑰檔留在 Mac 的 Dylan 專用簽章資料夾，密碼在 macOS 登入鑰匙圈。Windows 側載用 debug keystore 沿用原位置。
 - 推播（FCM）設定：repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId=dylan-talk`、`fcm.senderId`（從哪裡抄見 HANDOFF「來電推播：設定完成」）。沒有這個檔 → App 照常，但關掉時收不到來電。
 
 ## 3. iOS（Mac mini）

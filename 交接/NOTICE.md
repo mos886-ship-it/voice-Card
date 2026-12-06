@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-06｜Claude（Windows）｜main（v1.1.411）｜已把 iOS 1.1.411（d94338d）與 Android 1.1.411（2b48af4）合併進 main 並打標籤 v1.1.411／-android／-ios；主機推播用 iOS 版、strings.json 去重｜兩邊 Codex 下次開工先 git merge origin/main；Mac 請從 main 建 iOS 確認、i18n_ios --sync。
 2026-12-06｜Codex（Mac）｜codex/ios-owner-round408（Windows 基線 8d77db0）｜照片接收決定候選、通知擴充、隔離 TURN 路由已建置驗證｜待同版實機驗收及可達的 HTTPS/TURN；本輪未裝機或發行。
 
 2026-12-06｜Codex（Mac）｜codex/ios-owner-round408@5c612d4｜iPad 1.1.410（410）已裝機；本機隔離 HTTPS 的短效憑證驗證通過｜實機可達的 HTTPS/TURN 與雙向照片待驗。

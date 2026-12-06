@@ -1,5 +1,11 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## main 已追上 1.1.411（2026-12-06，Claude Windows，使用者同意）
+- 12-01 之後的開發都在 codex/* 分支，main 落後。已把 iOS 1.1.411 來源（`codex/ios-owner-round408@d94338d`）和 Android 1.1.411 來源（`codex/android-owner-round1@2b48af4`）合併進 main，打標籤 `v1.1.411`（合併）、`v1.1.411-android`、`v1.1.411-ios`（各自原樣）。
+- 衝突處理：主機推播目標用 iOS 那邊（fcm 之外多 apns-chat）；talk_test 兩邊的測試都留；strings.json 兩邊重複加了 28 個字（2 個英韓用詞不同，留 Android 的）。Windows 驗過：talk_test 37、push、admin_http、jobs、talkcore、Android 單元測試與建置。**iOS 請 Mac 從 main 建一次確認**（i18n 要 `tools/i18n_ios.py --sync`）。
+- **給兩邊 Codex**：之後請先 `git merge origin/main` 再繼續，或從 main 開新分支；發版前把來源合回 main 並打 `v1.1.N` 標籤（RELEASE.md）。
+
+
 - 2026-12-06 Mac 合入 Windows 照片接收決定候選 8d77db0，TalkCore、模擬器啟動、裝置開發簽章及照片通知擴充建置通過。隔離主機保留縮圖／下載狀態與 TURN/TLS，35 項主機、5 項推播和本機 HTTPS 憑證路由通過。沿用本機建置版號，待兩端統一發版號及實機 APNs、FCM、雙向照片驗收。
 
 - 2026-12-06 iPad 已原地更新並啟動 iOS 1.1.410（410，iOS 功能 5c612d4）。TalkCore JVM、XCFramework、簽章及版本回讀通過。隔離主機合併 TURN 路由 65f2a54 及 139c09f 的 no-store 回應前置改動，35 項主機測試及本機 HTTPS 憑證路由驗證通過。實機可達的隔離 HTTPS／TURN/TLS 尚未部署，雙向照片及 ACK 待驗。
