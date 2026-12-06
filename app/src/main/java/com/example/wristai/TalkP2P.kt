@@ -269,8 +269,14 @@ class TalkP2P(
         return runCatching { ch.send(DataChannel.Buffer(ByteBuffer.wrap(o.toString().toByteArray(Charsets.UTF_8)), false)) }.getOrDefault(false)
     }
 
-    fun sendPacket(packet: JSONObject): Boolean =
-        (dc?.bufferedAmount() ?: Long.MAX_VALUE) < 512_000 && sendText(packet)
+    fun sendPacket(packet: JSONObject): Boolean = sendPacketText(packet.toString())
+
+    /** 送已經編好的 JSON 字串（聊天直連的 talkcore 封包）。 */
+    fun sendPacketText(text: String): Boolean {
+        val ch = dc ?: return false
+        if (!open || ch.bufferedAmount() >= 512_000) return false
+        return runCatching { ch.send(DataChannel.Buffer(ByteBuffer.wrap(text.toByteArray(Charsets.UTF_8)), false)) }.getOrDefault(false)
+    }
 
     internal fun setVideoMedia(audio: org.webrtc.AudioTrack?, video: org.webrtc.VideoTrack?) {
         if (!videoChat || closed) return

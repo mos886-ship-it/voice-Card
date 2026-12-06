@@ -80,7 +80,9 @@ sealed interface DirectChatPacket {
         fun validPhotoId(id: String): Boolean = photoId.matches(id)
 
         fun decode(text: String): DirectChatPacket? {
-            if (text.length > MAX_BASE64 + 256) return null
+            // 外層長度放寬到兩倍：org.json（Android）會把 "/" 寫成 "\/"，滿的分段會超過 MAX_BASE64+256 被靜靜丟掉
+            // （2026-12-07 實測：Android 送的滿分段約六成被丟，照片永遠湊不齊）。解析後 "d" 仍限 MAX_BASE64。
+            if (text.length > 2 * MAX_BASE64 + 512) return null
             val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
             fun field(key: String) = obj[key] as? JsonPrimitive
             fun id() = field("id")?.contentOrNull?.takeIf(::validPhotoId)

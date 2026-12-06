@@ -108,7 +108,7 @@ internal class ChatDirectLinks(
     }
 
     fun send(peer: String, packet: DirectChatPacket): Boolean =
-        links[peer]?.connection?.sendPacket(JSONObject(packet.encode())) == true
+        links[peer]?.connection?.sendPacketText(packet.encode()) == true   // 直接送 talkcore 的字串（不經 org.json，免得 "/" 變 "\/" 變長）
 
     fun connected(peer: String): Boolean = links[peer]?.connection?.open == true
 

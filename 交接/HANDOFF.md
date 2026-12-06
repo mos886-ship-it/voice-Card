@@ -1278,3 +1278,4 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - Android 診斷補：收到分段被丟的原因（不允許／聊天照片滿 100 張／格式）、最後一段到了還缺幾段、視訊 join／leave 收到、對方影像軌到了沒。
 - 還在查：Fold5 看不到 iPad 影像（iPad 看得到雙方）；分段湊不齊的根因。要 Fold5 的 direct_log。
 - **第二次實測（04:10，這次是側載版）**：照片 1（Fold5→iPad，直連不通）**10 秒後走加密中繼送達** ✅。照片 2（iPad→Fold5）Fold5 一直「photo decode failed」：iOS 傳的照片長邊最大 1200，Android 收件只接受 768（FoodPhotos.LONG_EDGE）→ 改成 talkcore `DirectChatPacket.MAX_RECEIVED_EDGE = 2048`。照片 3（Fold5→iPad，IPv6 直連開著）Fold5 送 14/14 分段多次，iPad 沒 ack → 待看 iPad log；新版 25 秒沒 ack 會改走中繼。
+- **照片 3 的根因**（Mac 從 iPad log 找到）：Android 用 org.json 送／收直連封包，"/" 會變成 "\/"；滿的分段（12000 字 base64）跳脫後常超過 talkcore `decode` 的外層長度上限（MAX_BASE64+256）→ 靜靜丟掉，約六成的分段收不到，重送也是同樣的位元組 → 照片永遠湊不齊。Android 收件也會把收到的 JSONObject 再 toString 一次，所以 iOS→Android 也中。修正：talkcore `decode` 外層放寬到 2×MAX_BASE64+512（解析後 "d" 仍限 MAX_BASE64），加測試；Android 送出改用 `TalkP2P.sendPacketText(packet.encode())` 不經 org.json。iOS 程式不用改，要重建 TalkCore。

@@ -31,4 +31,14 @@ class DirectChatPacketTest {
         assertNull(DirectChatPacket.decode(DirectChatPacket.Spot(id, 0.0, -181.0, 1L).encode()))
         assertNull(DirectChatPacket.decode(DirectChatPacket.Position(0.0, 0.0, 1L, DirectChatPacket.SHARE_MS + 1L).encode()))
     }
+
+    @Test
+    fun fullChunkWithEscapedSlashesStillDecodes() {
+        // org.json 會把每個 "/" 寫成 "\/"；全是 "/" 的滿分段是最壞情況
+        val id = "0123456789abcdef0123456789abcdef"
+        val data = "/".repeat(4 * ((DirectChatPacket.CHUNK_BYTES + 2) / 3))
+        val escaped = DirectChatPacket.Photo(id, 0, 2, data).encode().replace("/", "\\/")
+        assertEquals(DirectChatPacket.Photo(id, 0, 2, data), DirectChatPacket.decode(escaped))
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Photo(id, 0, 2, data + "AAAA").encode()))
+    }
 }
