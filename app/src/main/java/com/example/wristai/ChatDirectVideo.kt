@@ -29,7 +29,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     val remote: StateFlow<Map<String, VideoTrack>> = mutableRemote
     private val mutableInvites = MutableStateFlow<Set<String>>(emptySet())
     val invites: StateFlow<Set<String>> = mutableInvites
-    val available = links.peers.size in 1..2
+    val available get() = links.peers.size in 1..2
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
     private var timer: Job? = null

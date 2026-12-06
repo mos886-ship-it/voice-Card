@@ -11,6 +11,12 @@ val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
 val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
 val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
 
+val defaultHost = providers.gradleProperty("dylanDefaultHost").orElse("").get().trim().trimEnd('/')
+require(defaultHost.isEmpty() || Regex("https://[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+(?::[0-9]{1,5})?")
+    .matches(defaultHost) && defaultHost.substringAfter("https://").substringBefore(':').any(Char::isLetter)) {
+    "dylanDefaultHost must be an HTTPS DNS origin"
+}
+
 /**
  * 來電推播（FCM）：Firebase 專案的設定放在 repo 根目錄的 firebase.properties；Play 使用 firebase.play.properties（均不進 git）：
  *   fcm.appId=1:…:android:…   fcm.apiKey=…   fcm.projectId=…   fcm.senderId=…
@@ -30,12 +36,14 @@ android {
 
     defaultConfig {
         applicationId = if (dylanPlayBuild) "tw.dylan.wristai" else "com.example.wristai"
+        manifestPlaceholders["hostSetupScheme"] = if (dylanPlayBuild) "dylan-play" else "dylan-local"
         minSdk = 26
         targetSdk = 37
         versionCode = dylanReleaseBuild
         versionName = dylanReleaseVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "DEFAULT_DYLAN_HOST", "\"${defaultHost}\"")
         buildConfigField("String", "FCM_APP_ID", fcmField("fcm.appId"))
         buildConfigField("String", "FCM_API_KEY", fcmField("fcm.apiKey"))
         buildConfigField("String", "FCM_PROJECT_ID", fcmField("fcm.projectId"))

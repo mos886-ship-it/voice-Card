@@ -44,6 +44,7 @@ class TalkP2P(
     private val onState: (Boolean) -> Unit,
     private val onPacket: (JSONObject) -> Unit = {},
     private val videoChat: Boolean = false,
+    private val relay: com.example.voiceai.talkcore.DirectChatRelay? = null,
     private val onVideo: (org.webrtc.VideoTrack) -> Unit = {},
 ) {
     companion object {
@@ -80,6 +81,8 @@ class TalkP2P(
 
     @Volatile var open = false
         private set
+    @Volatile var iceFailed = false
+        private set
     private var pc: PeerConnection? = null
     private var dc: DataChannel? = null
     private val pendingCandidates = mutableListOf<IceCandidate>()
@@ -89,7 +92,12 @@ class TalkP2P(
     @Volatile private var videoAuthorized = false
 
     init {
-        val servers = listOfNotNull(stun).map { PeerConnection.IceServer.builder(it).createIceServer() }
+        val servers = buildList {
+            stun?.let { add(PeerConnection.IceServer.builder(it).createIceServer()) }
+            relay?.let {
+                add(PeerConnection.IceServer.builder(it.url).setUsername(it.username).setPassword(it.password).createIceServer())
+            }
+        }
         val config = PeerConnection.RTCConfiguration(servers).apply {
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
             continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
@@ -101,8 +109,13 @@ class TalkP2P(
             override fun onDataChannel(ch: DataChannel) { if (!offerer) attach(ch) }
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {
                 Log.d(TAG, "ice $s")
-                if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) setOpen(false)
+                if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) {
+                    iceFailed = true
+                    setOpen(false)
+                }
+                if (s == PeerConnection.IceConnectionState.DISCONNECTED) setOpen(false)
                 if (s == PeerConnection.IceConnectionState.CONNECTED || s == PeerConnection.IceConnectionState.COMPLETED) {
+                    iceFailed = false
                     if (dc?.state() == DataChannel.State.OPEN) setOpen(true)
                 }
             }

@@ -17,6 +17,8 @@
 | iOS | Xcode Organizer → Distribute App → TestFlight Internal Only | App Store Connect 內部測試群組的指定成員 |
 | Android | Play Console → Testing → Internal testing | 內部測試軌指定的 Google 帳號，透過加入連結分發 |
 
+**上傳門檻**：上傳任一端前，先在交接核對 Android 與 iOS 同一功能版本、兩端候選 commit，以及該輪各功能與修正的驗證結果。任一端落後、缺功能或驗證未完成，Google Play 與 TestFlight 兩邊都不傳。對外顯示的功能版號一致，平台的技術組建編號可各自遞增。
+
 兩站驗收時確認上傳版本號與候選 commit 一致，並在後台確認組建只出現在指定內測群組或軌道。公開發行、外部邀請及其他測試軌暫緩。
 
 上傳前先核對 App 記錄和簽章。Mac 鑰匙圈目前未找到有效的本機 Apple Distribution 身分，需由使用者在 Xcode 確認分發簽章（含 Organizer 可用的雲端簽章）。Android 需使用具 SDK 37 及 Play upload key 的建置環境。iOS 與 Android 均已完成首次內測上傳。

@@ -415,11 +415,12 @@ class ContactsTest(unittest.TestCase):
         self.r.group_answer(ct, group["id"], True)
         dm = self.r.open_dm(at, b)
         for conversation in (group, dm):
-            sent = self.r.group_post(at, conversation["id"], {"text": "private contents"})
-            self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
-            for _, payload in deliveries:
-                self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
-            deliveries.clear()
+            for message in ({"text": "private contents"}, {"kind": "sticker", "sticker": "e:hi"}):
+                sent = self.r.group_post(at, conversation["id"], message)
+                self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
+                for _, payload in deliveries:
+                    self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
+                deliveries.clear()
 
     def test_outbox_retry_and_recall_sync_without_content(self):
         (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
@@ -465,6 +466,61 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual(len(deliveries), 2)
         self.assertEqual(set(by_token), {"ios-chat", "android"})
         self.assertEqual(by_token["ios-chat"], {**by_token["android"], "from": a})
+
+    def test_photo_preview_and_manual_request_are_scoped(self):
+        import base64
+        (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
+        group = self.r.open_dm(at, b)["id"]
+        self.r.set_push(at, "fcm", "sender", photo=True)
+        self.r.set_push(bt, "fcm", "receiver", photo=True)
+        pushes = []
+        self.r.on_chat = pushes.extend
+        photo = "c" * 32
+        preview = base64.b64encode(b"\xff\xd8fixture\xff\xd9").decode()
+        self.r.group_photo_wake(at, group, {"to": b, "photo": photo, "preview": preview})
+        self.assertEqual(pushes[-1][1]["preview"], preview)
+        self.assertNotIn("preview", self.r.groups[group]["photo_offers"][-1])
+        payload = {"from": a, "photo": photo}
+        self.assertNotIn("photo_status", self.r.group_direct_poll(at, group))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_status(ct, group, {**payload, "status": "preview"})
+        self.r.group_photo_status(bt, group, {**payload, "status": "preview"})
+        self.assertNotIn("photo_status", self.r.group_direct_poll(bt, group))
+        rows = self.r.group_direct_poll(at, group)["photo_status"]
+        self.assertEqual(rows, [{"to": b, "photo": photo, "preview": True, "decision": ""}])
+        self.r.group_photo_status(bt, group, {**payload, "status": "paused"})
+        self.assertEqual(self.r.group_direct_poll(at, group)["photo_status"][0]["decision"], "paused")
+        self.r.group_photo_status(bt, group, {**payload, "status": "requested"})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(ct, group, {"from": a, "photo": photo})
+        self.assertTrue(self.r.group_photo_request(bt, group, {"from": a, "photo": photo})["queued"])
+        self.assertEqual(pushes[-1][1], {"t": "photo_request", "me": a, "gid": group, "photo": photo})
+        self.r.group_photo_status(bt, group, {**payload, "status": "declined"})
+        self.r.group_photo_status(bt, group, {**payload, "status": "requested"})
+        self.assertEqual(self.r.group_direct_poll(at, group)["photo_status"][0]["decision"], "declined")
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(bt, group, payload)
+        self.r.group_recall(at, group, {"photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(bt, group, {"from": a, "photo": photo})
+
+    def test_photo_wake_only_addresses_the_recipient_once_and_contains_no_photo(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        group = self.r.open_dm(at, b)["id"]
+        self.r.set_push(bt, "fcm", "background-photo", photo=True)
+        self.r.set_push(bt, "fcm", "older", chat=True)
+        photo = "a" * 32
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        body = {"to": b, "photo": photo, "data": "never queued"}
+        self.assertTrue(self.r.group_photo_wake(at, group, body)["queued"])
+        self.assertTrue(self.r.group_photo_wake(at, group, body)["queued"])
+        self.assertEqual(len(deliveries), 1)
+        target, payload = deliveries[0]
+        self.assertEqual(target["t"], "background-photo")
+        self.assertEqual(payload, {"t": "photo_wake", "me": b, "gid": group, "photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_wake(at, group, {**body, "to": c})
 
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")

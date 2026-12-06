@@ -932,6 +932,11 @@ private fun MeTab(modifier: Modifier) {
             GlassCard {
                 TalkSoundPicker(com.example.wristai.TalkSound.CALL, "來電鈴聲".tr)
                 TalkSoundPicker(com.example.wristai.TalkSound.CHAT, "訊息通知音".tr)
+                var autoReceive by remember { mutableStateOf(com.example.wristai.TalkMessageNotice.autoReceive(context)) }
+                ToggleRow("自動接收完整照片".tr, "兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。".tr, autoReceive) {
+                    autoReceive = it
+                    com.example.wristai.TalkMessageNotice.setAutoReceive(context, it)
+                }
             }
         }
         item {

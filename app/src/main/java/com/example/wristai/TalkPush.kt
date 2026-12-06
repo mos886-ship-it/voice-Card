@@ -59,7 +59,8 @@ object TalkPush {
         for (b in bases) {
             val id = TalkStore.identity(ctx, b) ?: continue
             val res = runCatching {
-                RemoteTalk.http("POST", "$b/v1/talk/push", JSONObject().put("platform", "fcm").put("token", token).put("env", "prod").put("chat", true),
+                RemoteTalk.http("POST", "$b/v1/talk/push", JSONObject().put("platform", "fcm").put("token", token).put("env", "prod")
+                    .put("chat", true).put("photo", true),
                     contactToken = id.token, readMs = 10_000)
             }.getOrNull()
             Log.i(TAG, "register on host: ${res?.first}")
@@ -102,6 +103,11 @@ class TalkPushService : FirebaseMessagingService() {
         when (message.data["t"]) {
             "ring" -> TalkPush.onRing(applicationContext, message.data)
             "chat" -> TalkMessageNotice.onPush(applicationContext, message.data)
+            "photo_wake" -> {
+                TalkMessageNotice.onPhotoOffer(applicationContext, message.data)
+                if (TalkMessageNotice.autoReceive(applicationContext)) IncomingPhotoWorker.enqueue(applicationContext, message.data)
+            }
+            "photo_request" -> IncomingPhotoWorker.onPhotoRequest(applicationContext, message.data)
         }
     }
 }

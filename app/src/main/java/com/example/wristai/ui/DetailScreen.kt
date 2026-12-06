@@ -26,7 +26,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
@@ -118,7 +117,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
         }
         TopBar("錄音詳情".tr, onBack) {
             Box {
-                IconCircle(Icons.Filled.MoreVert, "更多".tr, { actionsOpen = true })
+                MoreActionsButton("更多".tr) { actionsOpen = true }
                 DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
                     if (report != null) {
                         DropdownMenuItem(

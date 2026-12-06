@@ -9,6 +9,7 @@ import android.util.Base64
 import com.example.voiceai.shared.GeoFix
 import com.example.voiceai.talkcore.TalkGroup
 import com.example.voiceai.talkcore.DirectChatPacket
+import com.example.voiceai.talkcore.DirectChatConnection.PHOTO_SEND_MS
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.CHUNK_BYTES
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.MAX_PHOTO_BYTES
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.SHARE_MS
@@ -33,21 +34,48 @@ internal class ChatDirectMedia(
     group: TalkGroup,
     private val scope: CoroutineScope,
 ) {
-    data class Photo(val id: String, val file: File, val sender: String?, val pending: Set<String>, val delivered: Set<String>)
-    data class Position(val fix: GeoFix, val receivedAt: Long, val expiresAt: Long)
+    data class Photo(
+        val id: String, val file: File, val sender: String?, val pending: Set<String>, val delivered: Set<String>,
+        val cancelled: Boolean = false, val previewsReceived: Set<String> = emptySet(),
+        val decisions: Map<String, String> = emptyMap(), val offersSent: Set<String> = emptySet(),
+    ) {
+        val eligiblePeers get() = pending.filterNotTo(mutableSetOf()) { decisions[it] in setOf("paused", "declined") }
+    }
+    data class LocationMessage(
+        val id: String, val sender: String?, val at: Long, val live: Boolean, val fix: GeoFix?,
+        val activeUntil: Long = 0L, val pending: Set<String> = emptySet(),
+        val cancelled: Boolean = false, val delivered: Set<String> = emptySet(),
+    )
     private data class Incoming(val id: String, val chunks: Array<ByteArray?>)
 
     private val directory = File(context.filesDir, "direct-chat/${sha256(group.key)}").apply { mkdirs() }
     private val metadata = AtomicFile(File(directory, "photos.json"))
     private val mutablePhotos = MutableStateFlow(loadPhotos())
     val photos: StateFlow<List<Photo>> = mutablePhotos
-    private val mutablePositions = MutableStateFlow<Map<String, Position>>(emptyMap())
-    val positions: StateFlow<Map<String, Position>> = mutablePositions
+    private val locationFile = AtomicFile(File(directory, "locations.json"))
+    private val mutableLocations = MutableStateFlow(loadLocations())
+    val locations: StateFlow<List<LocationMessage>> = mutableLocations
+    private val mutableSendingSpots = MutableStateFlow<Set<String>>(emptySet())
+    val sendingSpots: StateFlow<Set<String>> = mutableSendingSpots
+    private val spotJobs = mutableMapOf<String, Job>()
+    private val liveByPeer = mutableMapOf<String, String>()
+    private var localLive: String? = null
     private val mutableSharing = MutableStateFlow(false)
     val sharing: StateFlow<Boolean> = mutableSharing
     private val incoming = mutableMapOf<String, Incoming>()
     private val attempted = mutableMapOf<Pair<String, String>, Long>()
-    private val links = ChatDirectLinks(context, group, scope, ::receive, ::receiveVideoTrack)
+    private val previews = mutableMapOf<String, String?>()
+    private val ready = mutableSetOf<Pair<String, String>>()
+    private val nextOffer = mutableMapOf<Pair<String, String>, Long>()
+    private val woke = mutableSetOf<Pair<String, String>>()
+    private val deadlines = mutableMapOf<String, Long>()
+    private val receipts = mutableMapOf<String, Long>()
+    private val mutableSending = MutableStateFlow<Set<String>>(emptySet())
+    val sending: StateFlow<Set<String>> = mutableSending
+    private val chatKey = group.key
+    private var foreground = false
+    private var viewingPhotos = false
+    private val links = ChatDirectLinks(context, group, scope, ::receive, ::receivePhotoStatus, ::receiveVideoTrack)
     val video: ChatDirectVideo = ChatDirectVideo(context, links, scope)
     private var work: Job? = null
     private var gps: Job? = null
@@ -55,18 +83,35 @@ internal class ChatDirectMedia(
     fun start() {
         if (work?.isActive == true) return
         links.start()
-        video.start()
+        if (foreground) video.start()
         work = scope.launch {
             while (isActive) {
                 val now = SystemClock.elapsedRealtime()
-                mutablePositions.value = mutablePositions.value.filterValues { it.expiresAt > now }
-                for (photo in photos.value.filter { it.pending.isNotEmpty() }) {
-                    for (peer in photo.pending.intersect(links.peers)) {
+                deadlines.entries.removeAll { it.value <= now }
+                mutableSending.value = deadlines.keys.toSet()
+                for (photo in photos.value.filter { it.id in deadlines && it.pending.isNotEmpty() }) {
+                    for (peer in photo.eligiblePeers.intersect(links.peers)) {
+                        if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L)) break
+                        val key = photo.id to peer
+                        if (photo.id !in previews) previews[photo.id] = preview(photo.file)
+                        if (woke.add(key) && links.wakeForPhoto(peer, photo.id, previews[photo.id])) {
+                            val current = photos.value
+                            savePhotos(current.map {
+                                if (it.id == photo.id && it.sender == null) it.copy(offersSent = it.offersSent + peer) else it
+                            })
+                        }
                         if (!links.connected(peer)) {
+                            ready.remove(key)
                             links.connect(peer)
                             continue
                         }
-                        val key = photo.id to peer
+                        if (key !in ready) {
+                            if (now >= nextOffer.getOrDefault(key, 0L)) {
+                                nextOffer[key] = now + 2_000L
+                                links.send(peer, DirectChatPacket.PhotoOffer(photo.id, previews[photo.id]))
+                            }
+                            continue
+                        }
                         if (now - (attempted[key] ?: -RETRY_MS) < RETRY_MS) continue
                         attempted[key] = now
                         sendPhoto(peer, photo)
@@ -85,7 +130,12 @@ internal class ChatDirectMedia(
         links.stop()
         incoming.clear()
         attempted.clear()
-        mutablePositions.value = emptyMap()
+        deadlines.clear()
+        woke.clear()
+        ready.clear()
+        previews.clear()
+        nextOffer.clear()
+        mutableSending.value = emptySet()
     }
 
     suspend fun addPhoto(uri: Uri): Boolean {
@@ -93,7 +143,86 @@ internal class ChatDirectMedia(
         val id = UUID.randomUUID().toString().replace("-", "")
         val file = withContext(Dispatchers.IO) { FoodPhotos.encode(context, uri, File(directory, "$id.jpg")) }
             ?.takeIf { it.length() in 1..MAX_PHOTO_BYTES.toLong() } ?: return false
-        return savePhotos(photos.value + Photo(id, file, null, links.peers, emptySet()))
+        if (!savePhotos(photos.value + Photo(id, file, null, links.peers, emptySet()))) return false
+        retryPhoto(id)
+        return true
+    }
+
+    fun retryPhoto(id: String) {
+        if (!hasPending(id)) return
+        attempted.keys.removeAll { it.first == id }
+        woke.removeAll { it.first == id }
+        ready.removeAll { it.first == id }
+        nextOffer.keys.removeAll { it.first == id }
+        deadlines.remove(id)
+        resumePhotoAttempt(id, PHOTO_SEND_MS)
+        IncomingPhotoWorker.enqueueSend(context, chatKey, id, System.currentTimeMillis() + PHOTO_SEND_MS)
+    }
+
+    fun cancelPhoto(id: String): Boolean {
+        val photo = photos.value.firstOrNull {
+            it.id == id && it.sender == null && !it.cancelled && it.pending.isNotEmpty()
+        } ?: return false
+        if (!savePhotos(photos.value.map { if (it == photo) it.copy(cancelled = true) else it })) return false
+        deadlines.remove(id)
+        attempted.keys.removeAll { it.first == id }
+        woke.removeAll { it.first == id }
+        ready.removeAll { it.first == id }
+        nextOffer.keys.removeAll { it.first == id }
+        mutableSending.value = deadlines.keys.toSet()
+        IncomingPhotoWorker.cancelSend(context, chatKey, id)
+        return true
+    }
+
+    fun resumePhotoAttempt(id: String, remaining: Long) {
+        if (remaining <= 0 || !hasPending(id) || id in deadlines) return
+        deadlines[id] = SystemClock.elapsedRealtime() + remaining.coerceAtMost(PHOTO_SEND_MS)
+        mutableSending.value = deadlines.keys.toSet()
+    }
+
+    fun hasPending(photo: String) = photos.value.any { it.id == photo && it.sender == null && !it.cancelled && it.eligiblePeers.isNotEmpty() }
+    fun receiptSince(photo: String, started: Long) = (receipts[photo] ?: -1L) >= started
+
+    fun updatePeers(group: TalkGroup) {
+        links.updatePeers(group)
+        if (!video.available) video.stop()
+    }
+
+    fun setForeground(value: Boolean) {
+        foreground = value
+        if (value) video.start()
+        else {
+            viewingPhotos = false
+            stopLocation()
+            video.stop()
+            spotJobs.values.toList().forEach { it.cancel() }
+        }
+    }
+
+    fun setViewingPhotos(value: Boolean) {
+        viewingPhotos = value && foreground
+        if (viewingPhotos) TalkMessageNotice.onPhotosRead(context, chatKey)
+    }
+
+    suspend fun requestPhoto(sender: String, photo: String) {
+        if (sender in links.peers) links.requestPhoto(sender, photo)
+    }
+
+    fun askForPhoto(sender: String, photo: String) {
+        if (sender !in links.peers) return
+        if (links.connected(sender)) links.send(sender, DirectChatPacket.PhotoFetch(photo))
+        else links.connect(sender)
+    }
+
+    private suspend fun preview(file: File): String? = withContext(Dispatchers.IO) {
+        val bitmap = android.graphics.BitmapFactory.decodeFile(file.path) ?: return@withContext null
+        val ratio = 64f / maxOf(bitmap.width, bitmap.height)
+        val thumb = android.graphics.Bitmap.createScaledBitmap(
+            bitmap, (bitmap.width * ratio).toInt().coerceAtLeast(1), (bitmap.height * ratio).toInt().coerceAtLeast(1), true,
+        )
+        val bytes = java.io.ByteArrayOutputStream()
+        thumb.compress(android.graphics.Bitmap.CompressFormat.JPEG, 45, bytes)
+        Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP).takeIf { it.length <= DirectChatPacket.PREVIEW_BASE64_LIMIT }
     }
 
     private suspend fun sendPhoto(peer: String, photo: Photo) {
@@ -104,6 +233,9 @@ internal class ChatDirectMedia(
             val packet = DirectChatPacket.Photo(photo.id, i, count, Base64.encodeToString(part, Base64.NO_WRAP))
             var sent = false
             for (attempt in 1..10) {
+                if (SystemClock.elapsedRealtime() >= (deadlines[photo.id] ?: 0L) ||
+                    photos.value.none { it.id == photo.id && !it.cancelled && peer in it.eligiblePeers }
+                ) return
                 sent = links.send(peer, packet)
                 if (sent || !links.connected(peer)) break
                 delay(100)
@@ -120,6 +252,13 @@ internal class ChatDirectMedia(
             return false
         }
         mutableSharing.value = true
+        val startedAt = System.currentTimeMillis()
+        val id = UUID.randomUUID().toString().replace("-", "")
+        localLive = id
+        if (!saveLocation(LocationMessage(id, null, startedAt, true, null, startedAt + SHARE_MS))) {
+            stopLocation()
+            return false
+        }
         val expiresAt = SystemClock.elapsedRealtime() + SHARE_MS
         gps = scope.launch {
             try {
@@ -140,11 +279,13 @@ internal class ChatDirectMedia(
                             last = fix
                             lastSent = now
                             sentTo.clear()
+                            locations.value.firstOrNull { it.sender == null && it.id == id }
+                                ?.let { saveLocation(it.copy(fix = fix)) }
                         }
                         links.peers.forEach { peer ->
                             if (peer !in sentTo) {
                                 links.connect(peer)
-                                if (links.send(peer, DirectChatPacket.Position(fix.lat, fix.lon, fix.at, expiresAt - now))) sentTo += peer
+                                if (links.send(peer, DirectChatPacket.Position(fix.lat, fix.lon, fix.at, expiresAt - now, id))) sentTo += peer
                             }
                         }
                     }
@@ -162,32 +303,134 @@ internal class ChatDirectMedia(
         mutableSharing.value = false
         gps?.cancel()
         gps = null
+        localLive?.let { stopLocationRow(null, it) }
+        localLive = null
         if (wasSharing) {
             links.peers.forEach { links.send(it, DirectChatPacket.StopLocation) }
             scope.launch { if (!mutableSharing.value) links.locationSlot(false) }
         }
     }
 
+    fun sendCurrentLocation(): Boolean {
+        if (!foreground || !GeoFix.hasPermission(context) || links.peers.isEmpty()) return false
+        val id = UUID.randomUUID().toString().replace("-", "")
+        if (!saveLocation(LocationMessage(id, null, System.currentTimeMillis(), false, null, pending = links.peers))) return false
+        retrySpot(id)
+        return true
+    }
+
+    fun retrySpot(id: String) {
+        val entry = locations.value.firstOrNull { it.id == id && it.sender == null && !it.live && !it.cancelled && it.pending.isNotEmpty() } ?: return
+        if (!foreground || spotJobs[id]?.isActive == true) return
+        mutableSendingSpots.value += id
+        spotJobs[id] = scope.launch {
+            try {
+                val fix = entry.fix ?: GeoFix.current(context, 8_000)
+                    ?.takeIf { System.currentTimeMillis() - it.at < STALE_MS } ?: return@launch
+                if (entry.fix == null && !saveLocation(entry.copy(fix = fix))) return@launch
+                val end = SystemClock.elapsedRealtime() + SEND_LIMIT_MS
+                while (foreground && SystemClock.elapsedRealtime() < end) {
+                    val current = locations.value.firstOrNull { it.sender == null && it.id == id } ?: break
+                    if (current.cancelled || current.pending.isEmpty()) break
+                    for (peer in current.pending.intersect(links.peers)) {
+                        links.connect(peer)
+                        links.send(peer, DirectChatPacket.Spot(id, fix.lat, fix.lon, fix.at))
+                    }
+                    delay(2_000)
+                }
+            } finally {
+                mutableSendingSpots.value -= id
+                spotJobs.remove(id)
+            }
+        }
+    }
+
+    fun cancelSpot(id: String): Boolean {
+        val spot = locations.value.firstOrNull {
+            it.id == id && it.sender == null && !it.live && !it.cancelled && it.pending.isNotEmpty()
+        } ?: return false
+        if (!saveLocation(spot.copy(cancelled = true))) return false
+        spotJobs.remove(id)?.cancel()
+        mutableSendingSpots.value -= id
+        return true
+    }
+
+    private fun stopLocationRow(sender: String?, id: String) {
+        locations.value.firstOrNull { it.sender == sender && it.id == id }
+            ?.let { saveLocation(it.copy(activeUntil = 0L)) }
+    }
+
     private fun receive(peer: String, packet: DirectChatPacket) {
         when (packet) {
-            is DirectChatPacket.Photo -> receivePhoto(peer, packet)
+            is DirectChatPacket.PhotoOffer -> {
+                TalkMessageNotice.onPhotoOffer(context, mapOf(
+                    "me" to links.self.orEmpty(), "gid" to chatKey.substringAfterLast('|'), "from" to peer, "photo" to packet.id,
+                    "preview" to packet.preview.orEmpty(),
+                ))
+                if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) {
+                    links.send(peer, DirectChatPacket.PhotoReady(packet.id))
+                }
+            }
+            is DirectChatPacket.PhotoFetch -> {
+                if (photos.value.any { it.id == packet.id && it.sender == null && !it.cancelled && peer in it.pending }) {
+                    resumePhotoAttempt(packet.id, PHOTO_SEND_MS)
+                }
+            }
+            is DirectChatPacket.PhotoReady -> {
+                if (photos.value.any { it.id == packet.id && it.sender == null && !it.cancelled && peer in it.pending }) {
+                    ready.add(packet.id to peer)
+                }
+            }
+            is DirectChatPacket.Photo -> if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) receivePhoto(peer, packet)
             is DirectChatPacket.Ack -> {
                 val id = packet.id
                 val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
                 if (savePhotos(photos.value.map { if (it == photo) it.copy(pending = it.pending - peer, delivered = it.delivered + peer) else it })) {
                     attempted.remove(id to peer)
+                    if (photo.pending.size == 1) {
+                        deadlines.remove(id)
+                        mutableSending.value = deadlines.keys.toSet()
+                    }
                 }
             }
             is DirectChatPacket.Position -> {
-                val limit = if (sharing.value) 3 else 4
-                if (peer !in positions.value && positions.value.size >= limit) return
-                val now = SystemClock.elapsedRealtime()
-                val position = Position(GeoFix(packet.latitude, packet.longitude, 0f, packet.measuredAt), now, now + packet.remainingMs)
-                mutablePositions.value = positions.value + (peer to position)
+                if (!foreground) return
+                val now = System.currentTimeMillis()
+                val id = packet.session ?: liveByPeer[peer] ?: locations.value.lastOrNull {
+                    it.sender == peer && it.live && it.activeUntil > now
+                }?.id ?: UUID.randomUUID().toString().replace("-", "")
+                liveByPeer.put(peer, id)?.takeIf { it != id }?.let { stopLocationRow(peer, it) }
+                val previous = locations.value.firstOrNull { it.sender == peer && it.id == id }
+                if (previous?.fix?.at?.let { it > packet.measuredAt } == true) return
+                saveLocation(LocationMessage(id, peer, previous?.at ?: now, true,
+                    GeoFix(packet.latitude, packet.longitude, 0f, packet.measuredAt), now + packet.remainingMs))
             }
-            DirectChatPacket.StopLocation -> mutablePositions.value = positions.value - peer
-            DirectChatPacket.JoinVideo -> video.packet(peer, joined = true)
+            is DirectChatPacket.Spot -> {
+                val exists = locations.value.any { it.id == packet.id && it.sender == peer }
+                val fix = GeoFix(packet.latitude, packet.longitude, 0f, packet.measuredAt)
+                if (exists || saveLocation(LocationMessage(packet.id, peer, System.currentTimeMillis(), false, fix))) {
+                    links.send(peer, DirectChatPacket.SpotAck(packet.id))
+                }
+            }
+            is DirectChatPacket.SpotAck -> locations.value.firstOrNull {
+                it.id == packet.id && it.sender == null && !it.live && peer in it.pending
+            }?.let { saveLocation(it.copy(pending = it.pending - peer, delivered = it.delivered + peer)) }
+            DirectChatPacket.StopLocation -> liveByPeer.remove(peer)?.let { stopLocationRow(peer, it) }
+            DirectChatPacket.JoinVideo -> if (foreground) video.packet(peer, joined = true)
             DirectChatPacket.LeaveVideo -> video.packet(peer, joined = false)
+        }
+    }
+
+    private fun receivePhotoStatus(peer: String, id: String, preview: Boolean, decision: String) {
+        val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
+        val next = photo.copy(
+            previewsReceived = if (preview) photo.previewsReceived + peer else photo.previewsReceived,
+            decisions = if (decision in setOf("requested", "paused", "declined")) photo.decisions + (peer to decision) else photo.decisions,
+        )
+        if (next == photo || !savePhotos(photos.value.map { if (it == photo) next else it })) return
+        if (decision == "paused" || decision == "declined") ready.remove(id to peer)
+        if (decision == "requested" && !photo.cancelled && photo.decisions[peer] == "paused") {
+            resumePhotoAttempt(id, PHOTO_SEND_MS)
         }
     }
 
@@ -195,11 +438,37 @@ internal class ChatDirectMedia(
         video.remoteTrack(peer, track)
     }
 
+    private fun loadLocations(): List<LocationMessage> = runCatching {
+        val array = JSONArray(locationFile.readFully().toString(Charsets.UTF_8))
+        (0 until array.length()).map { index ->
+            val row = array.getJSONObject(index)
+            val sender = row.optString("sender").ifBlank { null }
+            LocationMessage(row.getString("id"), sender,
+                row.getLong("at"), row.optBoolean("live"), GeoFix.fromJson(row.optString("fix").ifBlank { null }),
+                if (sender == null) 0L else row.optLong("until"), set(row.optJSONArray("pending")),
+                row.optBoolean("cancelled"), set(row.optJSONArray("delivered")))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun saveLocation(row: LocationMessage): Boolean {
+        val entries = (locations.value.filterNot { it.id == row.id && it.sender == row.sender } + row)
+            .sortedBy { it.at }.takeLast(2_000)
+        val encoded = JSONArray(entries.map {
+            JSONObject().put("id", it.id).put("sender", it.sender.orEmpty()).put("at", it.at)
+                .put("live", it.live).put("fix", it.fix?.toJson().orEmpty()).put("until", it.activeUntil)
+                .put("pending", JSONArray(it.pending)).put("cancelled", it.cancelled)
+                .put("delivered", JSONArray(it.delivered))
+        })
+        if (!saveJson(locationFile, encoded)) return false
+        mutableLocations.value = entries
+        return true
+    }
+
     private fun receivePhoto(peer: String, packet: DirectChatPacket.Photo) {
         val (id, index, count, encoded) = packet
         val ack = DirectChatPacket.Ack(id)
         if (photos.value.any { it.id == id && it.sender == peer }) {
-            links.send(peer, ack)
+            if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
             return
         }
         if (photos.value.size >= MAX_PHOTOS) return
@@ -219,7 +488,10 @@ internal class ChatDirectMedia(
             image.outHeight !in 1..FoodPhotos.LONG_EDGE) return
         val file = File(directory, "${sha256(peer)}-$id.jpg")
         if (runCatching { file.writeBytes(received) }.isFailure) return
-        if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) links.send(peer, ack)
+        if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) {
+            if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
+            if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
+        }
     }
 
     private fun loadPhotos(): List<Photo> = runCatching {
@@ -231,7 +503,11 @@ internal class ChatDirectMedia(
             val sender = item.optString("sender").ifEmpty { null }
             val file = File(directory, if (sender == null) "$id.jpg" else "${sha256(sender)}-$id.jpg")
             if (!file.isFile) return@mapNotNull null
-            Photo(id, file, sender, set(item.optJSONArray("pending")), set(item.optJSONArray("delivered")))
+            val decisions = item.optJSONObject("decisions")
+            Photo(id, file, sender, set(item.optJSONArray("pending")), set(item.optJSONArray("delivered")), item.optBoolean("cancelled"),
+                set(item.optJSONArray("previewsReceived")),
+                decisions?.keys()?.asSequence()?.associateWith { decisions.optString(it) }.orEmpty(),
+                set(item.optJSONArray("offersSent")))
         }
     }.getOrDefault(emptyList())
 
@@ -239,21 +515,26 @@ internal class ChatDirectMedia(
         val encoded = JSONArray()
         items.forEach { item ->
             encoded.put(JSONObject().put("id", item.id).put("sender", item.sender.orEmpty())
-                .put("pending", JSONArray(item.pending)).put("delivered", JSONArray(item.delivered)))
+                .put("pending", JSONArray(item.pending)).put("delivered", JSONArray(item.delivered))
+                .put("cancelled", item.cancelled).put("previewsReceived", JSONArray(item.previewsReceived))
+                .put("decisions", JSONObject(item.decisions)).put("offersSent", JSONArray(item.offersSent)))
         }
-        val saved = runCatching {
-            val stream = metadata.startWrite()
+        if (!saveJson(metadata, encoded)) return false
+        mutablePhotos.value = items
+        return true
+    }
+
+    private fun saveJson(file: AtomicFile, encoded: JSONArray): Boolean =
+        runCatching {
+            val stream = file.startWrite()
             try {
                 stream.write(encoded.toString().toByteArray(Charsets.UTF_8))
-                metadata.finishWrite(stream)
+                file.finishWrite(stream)
             } catch (error: Exception) {
-                metadata.failWrite(stream)
+                file.failWrite(stream)
                 throw error
             }
         }.isSuccess
-        if (saved) mutablePhotos.value = items
-        return saved
-    }
 
     private fun set(values: JSONArray?): Set<String> =
         if (values == null) emptySet() else (0 until values.length()).map { values.getString(it) }.toSet()
@@ -261,6 +542,7 @@ internal class ChatDirectMedia(
     companion object {
         private const val MAX_PHOTOS = 100
         private const val RETRY_MS = 12_000L
+        private const val SEND_LIMIT_MS = 30_000L
         private fun sha256(text: String): String = MessageDigest.getInstance("SHA-256")
             .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
     }

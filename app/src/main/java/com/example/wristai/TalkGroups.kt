@@ -143,6 +143,16 @@ object TalkGroups {
         }
     }
 
+    internal suspend fun sendQueued(c: Context, g: Group, item: ChatMessageOutbox.Entry): Int {
+        load(c)
+        return store.sendQueued(g, item.kind, item.content, item.id)
+    }
+
+    internal suspend fun recall(c: Context, g: Group, seq: Int? = null, photo: String? = null) {
+        load(c)
+        store.recall(g, seq, photo)
+    }
+
     /** 通話中打字的那句標什麼語言（共用的規則）。 */
     suspend fun sendLang(c: Context, text: String): String { load(c); return store.sendLang(text) }
 

@@ -1587,6 +1587,10 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, {"ok": True})
+        if self.path == "/v1/devices/setup-code":
+            if not self._authorized() or not self._admin_only():
+                return
+            return self._json(200, {"code": PAIR.new_code()}, no_store=True)
         if self.path == "/v1/pair":
             return self._pair()
         if self.path in ("/v1/password", "/v1/devices/revoke", "/v1/devices/admin"):

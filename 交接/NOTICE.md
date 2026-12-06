@@ -42,6 +42,37 @@ Codex（Mac）｜codex/ios-owner-round408@96d2a7c｜iPad 已更新 iOS 1.1.408�
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@2e24049｜iPhone 13 Pro Max 已更新至 1.1.401 並回讀版號｜可對照 Fold5 1.1.401 進行實機驗證。
 
 2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@86f2c5e（基線）｜補齊 iOS 1.1.401 聊天通知與音效、照片、限時位置、前景視訊及名稱編輯｜Windows 可用 Fold5 1.1.401 準備跨平台真機驗收。
+2026-12-06 07:11｜Codex（Windows）｜codex/android-owner-round1@f4cb9b8｜照片預設自動接收維持，手動可選擇下載或拒絕，新增分段回覆｜Mac 驗證候選和兩端同版功能。
+
+2026-12-06 06:50｜Codex（Windows）｜codex/android-owner-round1@312cfde｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
+
+2026-12-06 06:44｜Codex（Windows）｜codex/android-owner-round1@27b0aaa｜照片設定與縮圖後取件｜Mac 驗 iOS、合併測試主機及兩端同功能後再上內測。
+
+2026-12-05 22:21｜Codex（Windows）｜codex/android-owner-round1@65f2a54｜雙實機 ICE 失敗，加入 TURN/TLS 候選｜Mac 配置隔離 HTTPS／獨立 TURN，照 HANDOFF 做跨網實測。
+
+2026-12-05 21:43｜Codex（Windows）｜codex/android-owner-round1@c7c5052｜照片 ICE 重連時序修正｜Mac 依 HANDOFF 套用 DirectChatConnection，先同 Wi-Fi 再跨網路驗證。兩端齊備前不上內測。
+
+2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
+
+2026-12-05 21:04｜Codex（Windows）｜codex/android-owner-round1@139c09f｜Android 預填主機、一次性邀請直接連線｜Mac 依 HANDOFF 確認隔離 HTTPS DNS、部署並建 Play 候選，待 Fold5 驗證。
+
+2026-12-05 10:03｜Codex（Windows）｜codex/android-owner-round1@75400e0｜1.1.408 三點按鈕觸控區與照片版面｜Mac 可依 HANDOFF 對齊 iOS；本次無主機變更。
+
+2026-12-05 09:41｜Codex（Windows）｜codex/android-owner-round1@4b90d90｜Android 1.1.407 聊天取消、刪除與收回｜Mac 更新隔離測試主機、重建 TalkCore 並依 HANDOFF 接入 iOS。
+
+2026-12-05 09:31｜Codex（Windows）｜codex/android-owner-round1@87a7791｜Android 照片與當下位置可取消傳送｜Mac 依 HANDOFF 接續；照片已驗，當下位置與 Fold5 待實機驗收。
+
+2026-12-05 09:19｜Codex（Windows）｜codex/android-owner-round1@2f73e76｜Android 1.1.404 收到照片後可單張或多選存相簿｜模擬器實際寫入相簿，Fold5 待更新；取消、刪除、收回為下一批協議與介面。
+
+2026-12-05 08:51｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Fold5 已原地更新 1.1.403｜核對簽章、版本與冷啟動，端到端待新版主機及測試對端。
+
+2026-12-05 08:39｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Android 1.1.403 照片及兩種位置併入訊息列，失敗原列重傳｜模擬器＋隔離主機驗證照片重傳、位置收件與停止；Fold5 待更新，Mac 可依共用封包接手。
+
+2026-12-05 00:53｜Codex（Windows）｜codex/android-owner-round1@8eb892d｜Android 1.1.402 背景照片直收與未讀通知，文字及貼圖沿用已驗主機推播｜模擬器和隔離主機驗證通過；正式 FCM、本人 Fold5 與 iOS 待驗。
+
+2026-12-04 23:58｜Codex（Windows）｜codex/android-owner-round1@86f2c5e｜Fold5 已原地更新 1.1.401，簽章、版本及冷啟動驗過｜正式主機尚未部署，直連與推播待新版隔離主機實測。
+
+2026-12-04 23:53｜Codex（Windows）｜codex/android-owner-round1@86f2c5e｜第二、三輪合做 Android 1.1.401，照片、限時位置與兩至三人視訊直連｜Mac 依 HANDOFF 核對共用封包與隔離主機；待本人 Fold5、行動網路與 iOS 驗證，未正式部署或安裝。
 
 2026-12-04 23:29｜Codex（Windows）｜codex/android-owner-round1@64d054b｜Android 1.1.400 未讀聊天通知與獨立音效，主機支援 FCM｜請 Mac 依 HANDOFF 核對隔離主機部署及 iOS 一般 APNs；先驗本人 Fold5 鎖屏、通知點擊與音效，未裝機或部署。
 

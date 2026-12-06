@@ -59,6 +59,7 @@
 - 介面語言：繁體中文（台灣用語），另有 English、한국어；新字串要補 `shared/src/main/assets/i18n/strings.json`（en、ko），iOS 用 `python3 tools/i18n_ios.py --missing`／`--sync`。
 - 品牌：中文「大D」，英文、韓文「Dylan」（不要寫 Big D）；主機一律叫「大D的主機」（英文 Dylan Host）。
 - **iOS 最低版本維持 16.0**（使用者的 iPhone X）；需要新 API 時用 `#available` 降級。
+- **商店內部測試雙平台同步**：上傳 Google Play 內部測試或 TestFlight 內部測試前，必須確認 Android 與 iOS 使用相同的功能版本，且本輪功能與修正都已在兩端完成並驗證。任一端缺項、未驗證或功能版本不同，兩邊都暫停上傳。平台的技術組建編號可不同。
 - iOS 與 Android 功能要一致；做完一邊就在 HANDOFF 寫規格，讓另一邊照做。
 
 ## 專案結構
