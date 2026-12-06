@@ -404,6 +404,35 @@ class ContactsTest(unittest.TestCase):
         self.clock.t += 26
         self.assertTrue(self.r.group_location_slot(owner, gid, True)["active"])
 
+    def test_invite_code_pairs_once_and_befriends_inviter(self):
+        import pairing
+        cfg = {"token": "main-fixture-token", "devices": [{"id": "own", "name": "mine", "hash": "x", "created": 1, "admin": True}]}
+        pair = pairing.Pairing(cfg, lambda: None, lambda *_: None)
+        (a, at, _), = self._friends("Inviter")
+        code, exp = pair.new_invite(a)
+        self.assertNotIn(code, str(cfg["invites"]))            # 只存雜湊
+        token, dev = pair.pair("10.0.0.9", code=code, name="Friend phone")
+        self.assertEqual(pair.invited_by(dev), a)
+        with self.assertRaises(PermissionError):                # 一次性
+            pair.pair("10.0.0.9", code=code)
+        friend = self.r.register(None, "Friend", "en-US", dev=dev, invited_by=pair.invited_by(dev))
+        fid = friend["contact"]["id"]
+        self.assertIn(a, self.r.contacts[fid]["peers"])
+        self.assertIn(fid, self.r.contacts[a]["peers"])
+        # 同一台再註冊不會重複加；不是邀請來的不會自動加
+        self.r.register(friend["contact"]["token"], "Friend", "en-US", invited_by=a)
+        other = self.r.register(None, "Stranger", "en-US", dev="plain-dev")
+        self.assertNotIn(a, self.r.contacts[other["contact"]["id"]]["peers"])
+        # 過期的邀請碼不能用；每人最多 10 個有效邀請碼
+        old, _ = pair.new_invite(a)
+        for h in cfg["invites"]:
+            cfg["invites"][h]["exp"] = 0
+        with self.assertRaises(PermissionError):
+            pair.pair("10.0.0.10", code=old)
+        for _ in range(12):
+            pair.new_invite(a)
+        self.assertEqual(sum(1 for v in cfg["invites"].values() if v["from"] == a), pairing.INVITE_MAX_PER_SENDER)
+
     def test_chat_push_only_targets_capable_other_members_without_content(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         self.r.set_push(at, "fcm", "sender", chat=True)

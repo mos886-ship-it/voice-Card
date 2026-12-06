@@ -58,6 +58,7 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
                             模型在換／還沒載好 → 503；不支援的語言 → 400。
   GET  /v1/asr            → {"langs": ["nan"], "ready": true|false}（App 顯示「可用」狀態）
   配對（pairing.py）：
+  POST /v1/talk/invite    → 邀請朋友（X-Contact-Token）→ {"code", "expires", "url"}：一次性 24 小時；用它 POST /v1/pair {"code"} 配對，註冊身分時自動跟邀請人成為好友
   POST /v1/pair           → {"password": …} 或 {"code": QR 配對碼}，加 "name"（裝置名）；不用存取碼 → {"token", "id"}
   GET  /v1/devices        → {"devices": [{id, name, created, last_seen, via, current, admin}], "password_set", "admin"}
                             一般裝置只看得到自己
@@ -1574,7 +1575,15 @@ class Handler(BaseHTTPRequestHandler):
                 if not self._authorized():
                     return
                 dev = self._dev() or "main"
-            return self._talk(lambda: (lambda b: TALK.register(ct, b.get("name"), b.get("lang"), dev=dev))(self._body()))
+            inviter = PAIR.invited_by(dev) if dev else None
+            return self._talk(lambda: (lambda b: TALK.register(ct, b.get("name"), b.get("lang"), dev=dev, invited_by=inviter))(self._body()))
+        if self.path == "/v1/talk/invite":
+            # 邀請朋友：已加入的人產生一次性邀請碼；App 組成 dylan://pair?url=…&code=… 分享出去（點了就配對＋自動成為好友）
+            cid = TALK.contact_id(self.headers.get("X-Contact-Token", ""))
+            if not cid:
+                return self._json(401, {"error": "不認得這個通話身分"})
+            code, exp = PAIR.new_invite(cid)
+            return self._json(200, {"code": code, "expires": exp, "url": CFG.get("public_url") or lan_url()}, no_store=True)
         if self.path in ("/v1/talk/friend", "/v1/talk/friend/answer", "/v1/talk/unfriend"):
             ct = self.headers.get("X-Contact-Token", "")
             if self.path == "/v1/talk/friend":

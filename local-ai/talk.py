@@ -184,6 +184,10 @@ class Rooms:
     def _contact(self, token):
         return self.by_hash.get(_hash(token)) if token else None
 
+    def contact_id(self, token):
+        with self.cond:
+            return self._contact(token)
+
     def has_contact(self, token):
         with self.cond:
             return bool(self._contact(token))
@@ -348,12 +352,17 @@ class Rooms:
                 if y in cx.get(k, []):
                     cx[k].remove(y)
 
-    def register(self, contact_token, name, lang, dev=None):
-        """取得使用者 ID。有通話身分就用它；沒有的話要是配對過的裝置（[dev]）才給新的。"""
+    def register(self, contact_token, name, lang, dev=None, invited_by=None):
+        """取得使用者 ID。有通話身分就用它；沒有的話要是配對過的裝置（[dev]）才給新的。
+        [invited_by]：用「邀請朋友」的邀請碼配對來的 → 第一次建立身分時直接跟邀請人成為好友。"""
         with self.cond:
             if not self._contact(contact_token) and not dev:
                 raise TalkError(401, "要先跟大D的主機配對，或先用邀請連結加入過一次對話")
+            fresh = not self._contact(contact_token) and not (dev and dev in self.by_dev)
             cid, tok = self._ensure_contact(contact_token, name, lang, dev=dev)
+            if fresh and invited_by and invited_by in self.contacts and invited_by != cid:
+                self._befriend(cid, invited_by)
+                self._save()
             return {"contact": self._contact_out(cid, tok), "uid": show_uid(self._uid(cid))}
 
     def add_friend(self, contact_token, uid):

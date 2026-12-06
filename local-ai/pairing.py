@@ -24,6 +24,8 @@ import urllib.parse
 PBKDF2_ROUNDS = 200_000
 MIN_PASSWORD = 8
 CODE_SECONDS = 600            # QR 配對碼有效 10 分鐘
+INVITE_SECONDS = 24 * 3600    # 邀請碼（App 裡「邀請朋友」）有效 24 小時、只能用一次
+INVITE_MAX_PER_SENDER = 10    # 每個人同時最多幾個還沒用的邀請碼
 PAIR_MAX_FAILS = 5            # 同一個 IP 錯幾次就封
 PAIR_BLOCK = 3600
 GLOBAL_MAX_FAILS = 30         # 全部來源一小時內錯幾次就暫停配對
@@ -113,6 +115,38 @@ class Pairing:
             exp = self.codes.pop(code, None) if code else None
         return bool(exp and exp > now)
 
+    # ---------- 邀請碼（2026-12-07 使用者：新使用者不用到主機那台 Mac 掃 QR；每個人都能邀請） ----------
+
+    def new_invite(self, sender):
+        """已加入的人（[sender] = 通話身分 id）在 App 裡按「邀請朋友」→ 一次性、24 小時的邀請碼。存雜湊（config.json）。"""
+        code = secrets.token_urlsafe(12)
+        now = time.time()
+        with self.lock:
+            invites = {h: v for h, v in self.cfg.get("invites", {}).items() if v["exp"] > now}
+            mine = sorted((v["exp"], h) for h, v in invites.items() if v["from"] == sender)
+            while len(mine) >= INVITE_MAX_PER_SENDER:   # 太多 → 最舊的作廢
+                invites.pop(mine.pop(0)[1], None)
+            invites[_hash_token(code)] = {"from": sender, "exp": int(now + INVITE_SECONDS)}
+            self.cfg["invites"] = invites
+        self.save()
+        return code, int(now + INVITE_SECONDS)
+
+    def _use_invite(self, code):
+        """用掉邀請碼 → 邀請人的通話身分 id；不對或過期 → None。"""
+        if not code:
+            return None
+        now = time.time()
+        with self.lock:
+            v = self.cfg.get("invites", {}).pop(_hash_token(code), None)
+        if v is None:
+            return None
+        self.save()
+        return v["from"] if v["exp"] > now else None
+
+    def invited_by(self, dev_id):
+        """這台裝置是誰邀請來的（通話身分 id）；不是用邀請碼配對的 → None。"""
+        return next((d.get("invited_by") for d in self.cfg["devices"] if d["id"] == dev_id), None)
+
     # ---------- 配對 ----------
 
     def blocked(self, ip):
@@ -131,9 +165,13 @@ class Pairing:
         why = self.blocked(ip)
         if why:
             raise PermissionError(why)
+        inviter = None
         if code:
             ok = self._use_code(code)
-            wrong = "QR 碼過期或已經用過，請重新整理配對頁再掃一次"
+            if not ok:
+                inviter = self._use_invite(code)
+                ok = inviter is not None
+            wrong = "邀請或 QR 碼過期、已經用過了，請對方重新產生一個"
         else:
             if not self.has_password:
                 raise PermissionError("主機還沒設定配對密碼：請用已連上的裝置到設定裡設定，或用 QR 碼配對")
@@ -154,8 +192,10 @@ class Pairing:
         token = secrets.token_urlsafe(32)
         first = not any(d.get("admin") for d in self.cfg["devices"])   # 還沒有管理者 → 這台就是
         dev = {"id": secrets.token_hex(4), "name": (name or "裝置").strip()[:60], "hash": _hash_token(token),
-               "created": int(time.time()), "last_seen": int(time.time()), "via": "qr" if code else "password",
-               "admin": first}
+               "created": int(time.time()), "last_seen": int(time.time()),
+               "via": "invite" if inviter else "qr" if code else "password", "admin": first}
+        if inviter:
+            dev["invited_by"] = inviter
         self.cfg["devices"].append(dev)
         self.save()
         self.log(f"paired device {dev['id']} ({dev['name']}) from {ip} via {dev['via']}")
