@@ -9394,5 +9394,9 @@
  "多選照片": {
   "en": "Select multiple photos",
   "ko": "사진 여러 장 선택"
+ },
+ "地圖": {
+  "en": "Map",
+  "ko": "지도"
  }
 }

@@ -58,11 +58,14 @@ struct ChatDirectTimeline: View {
                         }
                     }
                     if let position {
+                        // 地圖縮圖，點了開 Apple 地圖（使用者 2026-12-07：位置也用縮圖；原本的「查看地圖」按鈕拿掉）
                         Button {
                             MKMapItem(placemark: MKPlacemark(coordinate: position.coordinate)).openInMaps()
                         } label: {
-                            Label(position.live ? "連續位置".tr : "當下位置".tr, systemImage: "map")
+                            ChatMapThumbnail(coordinate: position.coordinate).frame(minWidth: 200)
                         }
+                        .buttonStyle(.plain)
+                        Text(position.live ? "連續位置".tr : "當下位置".tr).foregroundStyle(Brand.textMuted)
                         if let expires = position.expires {
                             if expires <= tick.date { Text("已停止分享".tr) }
                             else if mine { Button("停止分享位置".tr) { direct.stopLocation() } }
