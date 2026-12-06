@@ -122,6 +122,12 @@ final class ChatDirect: ObservableObject {
 
     private func request(_ method: String, path: String, body: [String: Any]? = nil) async -> [String: Any]? {
         let response = try? await RemoteTalk.shared.http(method, endpoint + path, body: body, contactToken: token, timeout: 5)
+        if method == "POST" {   // GET 每 1.5 秒一次，不記，只記失敗
+            let what = path == "/direct" ? "signal \((body?["signal"] as? [String: Any])?["type"] as? String ?? "?") sid=\(DirectLog.short(body?["sid"]))" : String(path.dropFirst())
+            DirectLog.log("POST \(what) → \(response.map { String($0.0) } ?? "error")")
+        } else if response?.0 != 200 {
+            DirectLog.log("GET \(path.hasPrefix("/direct") ? "direct" : String(path.dropFirst())) → \(response.map { String($0.0) } ?? "error")")
+        }
         return response?.0 == 200 ? response?.1 : nil
     }
 
@@ -182,13 +188,14 @@ final class ChatDirect: ObservableObject {
               let session = item["sid"] as? String, !session.isEmpty,
               let signal = item["signal"] as? [String: Any] else { return }
         if let incomingSender, incomingSender != peer { return }
+        DirectLog.log("got signal \(signal["type"] as? String ?? "?") sid=\(DirectLog.short(session)) from=\(DirectLog.short(peer))\(links[peer]?.session == session ? "" : " (new sid)")")
         if let link = links[peer], link.session == session {
             link.connection.onSignal(signal)
         } else if signal["type"] as? String == "offer" {
             if let current = links[peer], !linkPolicy.acceptsOffer(
                 self: id, peer: peer, offering: current.offering, open: current.connection.open,
                 failed: current.connection.iceFailed, ageMs: current.ageMs
-            ) { return }
+            ) { DirectLog.log("offer ignored sid=\(DirectLog.short(session)) (keep current link)"); return }
             close(peer)
             if let conn = open(peer, session: session, offerer: false) {
                 conn.onSignal(signal)
@@ -196,7 +203,7 @@ final class ChatDirect: ObservableObject {
             }
         } else if signal["type"] as? String == "cand" {
             let key = peer + session
-            if earlyICE[key] == nil && earlyICE.count >= 8 { return }
+            if earlyICE[key] == nil && earlyICE.count >= 8 { DirectLog.log("early cand dropped sid=\(DirectLog.short(session))"); return }
             if earlyICE[key, default: []].count < 32 { earlyICE[key, default: []].append(signal) }
         }
     }
@@ -211,6 +218,8 @@ final class ChatDirect: ObservableObject {
     }
 
     private func open(_ peer: String, session: String, offerer: Bool) -> TalkP2P? {
+        DirectLog.log("attempt sid=\(DirectLog.short(session)) peer=\(DirectLog.short(peer)) offerer=\(offerer)")
+        let tag = DirectLog.short(session)
         let connection = TalkP2P(peer: peer, offerer: offerer, stun: TalkP2P.stunURL(group.base, port: stunPort),
             sendSig: { [weak self] signal in
                 Task { @MainActor in
@@ -230,7 +239,7 @@ final class ChatDirect: ObservableObject {
                     self.remoteTracks[peer] = track
                     self.publishVideo()
                 }
-            })
+            }, diag: { DirectLog.log("[\(tag)] \($0)") })
         if let connection { links[peer] = Link(session: session, connection: connection, offering: offerer) }
         return connection
     }
@@ -292,7 +301,8 @@ final class ChatDirect: ObservableObject {
     func fetchPhoto(sender: String, photo: String) {
         guard peers.contains(sender) else { return }
         connect(sender)
-        send(DirectChatPacketPhotoFetch(id: photo), to: sender)
+        let ok = send(DirectChatPacketPhotoFetch(id: photo), to: sender)
+        DirectLog.log("photo fetch sent \(DirectLog.short(photo)) ok=\(ok)")
     }
 
     private func thumbnail(_ data: Data) -> String? {
@@ -317,6 +327,7 @@ final class ChatDirect: ObservableObject {
                     if let preview = thumbnail(data) { body["preview"] = preview }
                     Task {
                         let result = await request("POST", path: "/photo-wake", body: body)
+                        DirectLog.log("photo wake \(DirectLog.short(photo.id)) offered=\(result?["offered"] as? Bool == true)")
                         if result?["offered"] as? Bool == true,
                            let i = photos.firstIndex(where: { $0.id == photo.id && $0.sender == id }) {
                             var updated = photos
@@ -328,22 +339,27 @@ final class ChatDirect: ObservableObject {
                 connect(peer)
                 let attempt = peer + photo.id
                 guard links[peer]?.connection.open == true else {
+                    DirectLog.log("photo \(DirectLog.short(photo.id)) waiting: link to \(DirectLog.short(peer)) not open", every: 10, key: "wait" + attempt)
                     readyPhotos.remove(attempt)
                     continue
                 }
                 guard readyPhotos.contains(attempt) else {
-                    send(DirectChatPacketPhotoOffer(id: photo.id, preview: thumbnail(data)), to: peer)
+                    let ok = send(DirectChatPacketPhotoOffer(id: photo.id, preview: thumbnail(data)), to: peer)
+                    DirectLog.log("photo offer sent \(DirectLog.short(photo.id)) to=\(DirectLog.short(peer)) ok=\(ok)", every: 10, key: "offer" + attempt)
                     continue
                 }
                 if let sent = transmissions[attempt], Date().timeIntervalSince(sent) < 8 { continue }
                 let count = (data.count + size - 1) / size
-                guard count <= Int(limits.MAX_CHUNKS) else { continue }
+                guard count <= Int(limits.MAX_CHUNKS) else { DirectLog.log("photo \(DirectLog.short(photo.id)) too many chunks \(count)"); continue }
                 transmissions[attempt] = Date()
+                var sent = 0
                 for index in 0..<count {
                     let slice = data[(index * size)..<min((index + 1) * size, data.count)]
                     if !send(DirectChatPacketPhoto(id: photo.id, index: Int32(index), count: Int32(count),
                                                      base64: slice.base64EncodedString()), to: peer) { break }
+                    sent += 1
                 }
+                DirectLog.log("photo chunks sent \(DirectLog.short(photo.id)) to=\(DirectLog.short(peer)) \(sent)/\(count) bytes=\(data.count)")
             }
         }
     }
@@ -382,6 +398,7 @@ final class ChatDirect: ObservableObject {
         }
         switch packet {
         case let ack as DirectChatPacketAck:
+            DirectLog.log("photo ack received \(DirectLog.short(ack.id)) from=\(DirectLog.short(peer))")
             guard let index = photos.firstIndex(where: { $0.id == ack.id && $0.sender == id && $0.pending.contains(peer) }) else { return }
             var updated = photos
             updated[index].pending.remove(peer)
@@ -390,15 +407,19 @@ final class ChatDirect: ObservableObject {
             transmissions.removeValue(forKey: peer + ack.id)
             readyPhotos.remove(peer + ack.id)
         case let offer as DirectChatPacketPhotoOffer:
+            DirectLog.log("photo offer received \(DirectLog.short(offer.id)) from=\(DirectLog.short(peer)) preview=\(offer.preview != nil)")
             ChatNotifications.shared.photoOffer(group.key, sender: peer, photo: offer.id, preview: offer.preview)
             if ChatNotifications.shared.photoAllowed(group.key, sender: peer, photo: offer.id) {
-                send(DirectChatPacketPhotoReady(id: offer.id), to: peer)
+                let ok = send(DirectChatPacketPhotoReady(id: offer.id), to: peer)
+                DirectLog.log("photo ready sent \(DirectLog.short(offer.id)) ok=\(ok)")
             }
         case let ready as DirectChatPacketPhotoReady:
+            DirectLog.log("photo ready received \(DirectLog.short(ready.id)) from=\(DirectLog.short(peer))")
             if photos.contains(where: { $0.id == ready.id && $0.sender == id && $0.pending.contains(peer) && $0.cancelled != true && $0.recalled != true }) {
                 readyPhotos.insert(peer + ready.id)
             }
         case let fetch as DirectChatPacketPhotoFetch:
+            DirectLog.log("photo fetch received \(DirectLog.short(fetch.id)) from=\(DirectLog.short(peer))")
             if let row = photos.first(where: { $0.id == fetch.id && $0.sender == id && $0.pending.contains(peer) }),
                (row.deadline ?? .distantPast) <= Date() { retryPhoto(fetch.id) }
         case let photo as DirectChatPacketPhoto:
@@ -447,15 +468,17 @@ final class ChatDirect: ObservableObject {
         }
         let key = peer + packet.id
         guard let part = Data(base64Encoded: packet.base64), part.count <= Int(limits.CHUNK_BYTES),
-              incoming[key] != nil || incoming.count < 8 else { return }
+              incoming[key] != nil || incoming.count < 8 else { DirectLog.log("photo chunk rejected \(DirectLog.short(packet.id)) #\(packet.index)"); return }
+        if incoming[key] == nil { DirectLog.log("photo chunks arriving \(DirectLog.short(packet.id)) from=\(DirectLog.short(peer)) count=\(packet.count)") }
         var parts = incoming[key] ?? Array(repeating: nil, count: Int(packet.count))
-        guard parts.count == Int(packet.count) else { incoming.removeValue(forKey: key); return }
+        guard parts.count == Int(packet.count) else { DirectLog.log("photo chunk count mismatch \(DirectLog.short(packet.id))"); incoming.removeValue(forKey: key); return }
         parts[Int(packet.index)] = part
         let filled = parts.compactMap { $0 }
         guard filled.count == parts.count else { incoming[key] = parts; return }
         incoming.removeValue(forKey: key)
         let combined = filled.reduce(into: Data()) { $0.append($1) }
-        guard let jpeg = Self.jpeg(combined, limit: Int(limits.MAX_PHOTO_BYTES)) else { return }
+        guard let jpeg = Self.jpeg(combined, limit: Int(limits.MAX_PHOTO_BYTES)) else { DirectLog.log("photo decode failed \(DirectLog.short(packet.id))"); return }
+        DirectLog.log("photo complete \(DirectLog.short(packet.id)) bytes=\(combined.count)")
         do {
             try jpeg.write(to: photoURL(packet.id), options: .atomic)
             try save(photos + [Photo(id: packet.id, sender: peer, pending: [], created: Date())])
@@ -465,7 +488,9 @@ final class ChatDirect: ObservableObject {
     }
 
     private func acknowledgePhoto(_ id: String, peer: String) {
-        if send(DirectChatPacketAck(id: id), to: peer), incomingPhoto == id { photoReceiptSent = true }
+        let ok = send(DirectChatPacketAck(id: id), to: peer)
+        DirectLog.log("photo ack sent \(DirectLog.short(id)) ok=\(ok)")
+        if ok, incomingPhoto == id { photoReceiptSent = true }
     }
 
     func joinVideo() async {
@@ -715,6 +740,39 @@ final class ChatDirect: ObservableObject {
             sharing = false
             for peer in peers { send(DirectChatPacketStopLocation.shared, to: peer) }
             Task { _ = await request("POST", path: "/location-slot", body: ["active": false]) }
+        }
+    }
+}
+
+/// 聊天直連診斷記錄：Documents/direct_log.txt，最多 1500 行。
+/// 只記 sid／id 前 8 碼、候選類型、狀態、回應碼；不記 IP、token、照片內容。Mac 用 devicectl 拿回來看。
+enum DirectLog {
+    private static let queue = DispatchQueue(label: "direct-log")
+    private static let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("direct_log.txt")
+    private static let clock: DateFormatter = {
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSSZ"; return f
+    }()
+
+    static func short(_ v: Any?) -> String { String(String(describing: v.map { "\($0)" } ?? "-").prefix(8)) }
+
+    @MainActor private static var lastByKey = [String: Date]()
+    /// 同一件事 every 秒內只記一次（照片 offer 每次輪詢都重送）。只在主執行緒呼叫。
+    @MainActor static func log(_ m: String, every: TimeInterval, key: String) {
+        let now = Date()
+        if let last = lastByKey[key], now.timeIntervalSince(last) < every { return }
+        lastByKey[key] = now
+        if lastByKey.count > 200 { lastByKey = lastByKey.filter { now.timeIntervalSince($0.value) < 60 } }
+        log(m)
+    }
+
+    static func log(_ m: String) {
+        let line = clock.string(from: Date()) + " " + m
+        queue.async {
+            var text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+            text += line + "\n"
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
+            if lines.count > 1700 { text = lines.suffix(1500).joined(separator: "\n") + "\n" }
+            try? text.write(to: file, atomically: true, encoding: .utf8)
         }
     }
 }
