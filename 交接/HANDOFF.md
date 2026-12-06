@@ -1292,3 +1292,14 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - Android：我**先開**視訊（不是加入別人的）→ 送一則 video；對話裡顯示卡片「{0} 邀請視訊」，對方 2 分鐘內有「加入視訊」按鈕（走跟視訊按鈕一樣的權限＋加入流程）；推播 k=video 時通知文字「有人邀請你視訊」。
   - 視訊畫面底部：「上下框／大小框」切換、「對調」、「離開視訊」。大小框＝一個佔滿（照比例）、另一個右上 108×144；上下框＝每人一格（填滿裁切）；對調＝自己變大的／自己換到最上面。等待對方時自己的畫面佔滿。
   - 舊版 App 收到 video 會顯示空白泡泡（只影響還沒更新的）。**要部署主機**（talk.py、push.py）。
+
+## 邀請新朋友加入大D（2026-12-07，Claude Windows，分支 feature/invite-links）
+使用者：新使用者不要每次都到 Mac 掃 QR；每個人都能邀請。
+- **主機**：`POST /v1/talk/invite`（要 `X-Contact-Token`）→ `{"code","expires","url","link"}`，不快取。邀請碼 12 字（`token_urlsafe(9)`，跟一鍵配對連結同格式）、一次性、24 小時；config.json 只存雜湊（`invites`），每人最多 10 個有效碼（多了作廢最舊的）。`link` = `<public_url>/join#c=<碼>`。
+- `GET /join`：公開、不用登入、沒有秘密的頁面。碼在 `#` 後面不會送到主機也不進記錄；頁面用 JS 組按鈕：Android「開啟大D」= `intent://pair?url=…&code=…#Intent;scheme=dylan-play;package=tw.dylan.wristai;S.browser_fallback_url=<Play 連結>;end`（沒裝會去商店），iPhone／iPad「開啟大D」= `dylan://pair?url=…&code=…`，另有下載按鈕。商店／TestFlight 公開連結放 config.json 的 `store_links`（`{"play": …, "ios": …}`），**不寫進 repo**。
+- `/v1/pair` 收到不是 QR 碼的 code 會試邀請碼：裝置記 `invited_by`（邀請人的通話身分 id），回應 `via=invite`。這台裝置第一次 `/v1/talk/register` 建新身分時，主機直接讓兩人成為好友（不用再接受）。已有身分再註冊不會重加。
+- **Android**：加好友視窗多一行說明＋「邀請新朋友加入大D」→ `TalkFriends.invite()` → 分享選單傳「一起來用大D：…
+<link>」。Play 版收到 `dylan-play://pair` 走原本的一鍵配對（只收編入的 HTTPS 主機、已配對就不動）。
+- **iOS 要照做**：加好友畫面同樣的按鈕與分享文字（strings.json 已有英韓）；`dylan://pair?url=&code=` 原本的配對流程就能用邀請碼，確認 TestFlight 新裝的 App 點了會配對、之後註冊通話身分。
+- 測試：talk_test `test_invite_code_pairs_once_and_befriends_inviter`、admin_http_test `test_invite_link_pairs_new_device_and_befriends_inviter`（邀請→/join→配對一次→註冊→已是好友）。
+- 還要：部署主機、在 config.json 填 `store_links`；Play 測試人員開放加入（Google 群組）、TestFlight 外部測試公開連結。

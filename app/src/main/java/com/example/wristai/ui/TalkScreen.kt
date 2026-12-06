@@ -331,6 +331,13 @@ private fun shareId(context: android.content.Context, uid: String) {
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
+/** 邀請連結（一次性、24 小時）用分享選單傳出去。 */
+private fun shareInvite(context: android.content.Context, link: String) {
+    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, "一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)), "邀請新朋友加入大D".tr)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
 private fun myName(context: android.content.Context) =
     context.getSharedPreferences("wristai_settings", 0).getString("talk_name", null) ?: android.os.Build.MODEL.take(20)
 
@@ -633,6 +640,18 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                     }
                 }
                 scanError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                Spacer(Modifier.height(8.dp))
+                Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr,
+                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                TextButton(enabled = !scanning && !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        runCatching { TalkFriends.invite(context, myName(context), Settings.translateSource(context)) }
+                            .onSuccess { link -> shareInvite(context, link) }
+                            .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
+                        busy = false
+                    }
+                }) { Text("邀請新朋友加入大D".tr) }
             }
         },
         confirmButton = {

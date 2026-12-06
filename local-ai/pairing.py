@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import html
 import io
+import json
 import secrets
 import threading
 import time
@@ -119,7 +120,7 @@ class Pairing:
 
     def new_invite(self, sender):
         """已加入的人（[sender] = 通話身分 id）在 App 裡按「邀請朋友」→ 一次性、24 小時的邀請碼。存雜湊（config.json）。"""
-        code = secrets.token_urlsafe(12)
+        code = secrets.token_urlsafe(9)   # 12 字，跟一鍵配對連結同格式（App 只收 12 字）
         now = time.time()
         with self.lock:
             invites = {h: v for h, v in self.cfg.get("invites", {}).items() if v["exp"] > now}
@@ -242,6 +243,36 @@ class Pairing:
         return True
 
     # ---------- QR 配對頁 ----------
+
+    @staticmethod
+    def join_page(url, stores):
+        """GET /join#c=邀請碼（公開、不用登入、沒有秘密）：朋友點邀請連結開的頁面。
+        邀請碼放在 # 後面，不會送到主機、也不會進記錄；頁面用 JS 組出開 App 的連結。
+        [stores] = config.json 的 store_links（{"play": …, "ios": …}，商店／TestFlight 公開連結不寫進 repo）。"""
+        play = stores.get("play", "")
+        ios = stores.get("ios", "")
+        data = json.dumps({"url": url, "play": play, "ios": ios}).replace("<", r"\u003c")
+        return f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>加入大D</title>
+<style>body{{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;background:#0b1020;color:#e8ecf5;margin:0;
+display:flex;min-height:100vh;align-items:center;justify-content:center}}.c{{max-width:440px;padding:28px;text-align:center}}
+h1{{font-size:26px;margin:0 0 8px}}p{{color:#9aa3b8;line-height:1.6;margin:8px 0}}
+a.b{{display:block;margin:14px 0;padding:14px;border-radius:14px;background:#5fd4ff;color:#0b1020;font-weight:700;text-decoration:none}}
+a.g{{background:transparent;border:1px solid #5fd4ff;color:#5fd4ff}}.s{{font-size:13px}}</style></head><body><div class="c">
+<h1>加入大D</h1>
+<p id="m">朋友邀請你一起用大D。先裝 App，再回來點「開啟大D」。</p>
+<div id="k"></div>
+<p class="s">邀請 24 小時內有效、只能用一次。用了之後你們會自動成為好友。</p></div>
+<script>(function(){{var d={data};var c=(location.hash.match(/c=([A-Za-z0-9_-]{{12}})/)||[])[1];
+var k=document.getElementById("k"),ua=navigator.userAgent,ios=/iPhone|iPad|iPod|Macintosh/.test(ua)&&"ontouchend" in document,and=/Android/.test(ua);
+function a(t,h,g){{if(!h)return;var e=document.createElement("a");e.className="b"+(g?" g":"");e.textContent=t;e.href=h;k.appendChild(e);}}
+if(!c){{document.getElementById("m").textContent="邀請連結不完整，請朋友重新傳一次。";return;}}
+var q="url="+encodeURIComponent(d.url)+"&code="+c;
+if(!ios)a("開啟大D（Android）","intent://pair?"+q+"#Intent;scheme=dylan-play;package=tw.dylan.wristai;"+(d.play?"S.browser_fallback_url="+encodeURIComponent(d.play)+";":"")+"end");
+if(!and)a("開啟大D（iPhone / iPad）","dylan://pair?"+q);
+if(!ios)a("下載 Android 版",d.play,1);
+if(!and)a("下載 iPhone / iPad 版（TestFlight）",d.ios,1);}})();</script></body></html>"""
 
     def page(self, url, lan_url):
         """GET /pair（只給區網 / 本機看）：一次性配對碼的 QR。"""

@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 邀請新朋友加入大D（分支 feature/invite-links，2026-12-07 Claude Windows）
+- 使用者：「1，授權你做.2,每個人」。主機（邀請碼、/join 頁、配對後自動好友）＋Android 按鈕完成，主機測試與 Android 編譯通過；規格見 HANDOFF 最後一節。
+- 待做：iOS 照做（Mac）；部署主機＋config.json 填 `store_links`（Play 加入連結、TestFlight 公開連結，不進 repo）；Play 測試人員改用 Google 群組（等使用者在內建瀏覽器登入 Google）；TestFlight 外部群組＋公開連結（Mac，需 Beta 審查）。合回 main 要使用者同意；裝 Fold5 要使用者同意。
+
 ## 2026-12-07 實機驗收通過（Claude Windows）
 - 2026-12-07 **目前使用的版本：v1.1.412**（main 6b1a8ce，主機 31f1636／bak29）。Android 1.1.412 已發布到 Google Play 內部測試軌（Play API，服務帳戶 dylan-play-release@dylan-talk，金鑰在 Mac Signing/play-api.json 600）。iOS 412 已加入 TestFlight「大D 內部測試」並顯示「正在測試」（出口合規依前例）。ASC API 金鑰尚未建立（Mac 內建瀏覽器的下載會被丟掉，.p8 又只能下載一次），iOS 加群組目前仍靠在 Mac 內建瀏覽器登入的 App Store Connect。腳本：`tools/store/`，說明：STORE_API.md。
 - Fold5（側載）、iPad、正式主機都在 fix/direct-photo@31f1636。使用者實測照片（含加密中繼）、位置縮圖、視訊（TURN、全螢幕、版面切換、對調、一方離開兩邊結束）、視訊邀請卡片＋通知：「測完沒看到問題」。

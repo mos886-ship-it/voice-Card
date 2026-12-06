@@ -1367,6 +1367,15 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self._talk(lambda: TALK.poll(self._talk_room(), self.headers.get("X-Talk-Token", ""),
                                                 int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
+        if self.path.split("?")[0] == "/join":   # 邀請連結開的頁面（公開、沒有秘密；邀請碼在 # 後面不會送來）
+            body = PAIR.join_page(CFG.get("public_url") or lan_url(), CFG.get("store_links") or {}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.split("?")[0] == "/pair":
             if not self._local_only():
                 return self._json(403, {"error": "配對頁只能在家裡的網路打開"})
@@ -1583,7 +1592,9 @@ class Handler(BaseHTTPRequestHandler):
             if not cid:
                 return self._json(401, {"error": "不認得這個通話身分"})
             code, exp = PAIR.new_invite(cid)
-            return self._json(200, {"code": code, "expires": exp, "url": CFG.get("public_url") or lan_url()}, no_store=True)
+            base = CFG.get("public_url") or lan_url()
+            return self._json(200, {"code": code, "expires": exp, "url": base,
+                                    "link": base.rstrip("/") + "/join#c=" + code}, no_store=True)
         if self.path in ("/v1/talk/friend", "/v1/talk/friend/answer", "/v1/talk/unfriend"):
             ct = self.headers.get("X-Contact-Token", "")
             if self.path == "/v1/talk/friend":
