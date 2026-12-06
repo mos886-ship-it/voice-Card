@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 聊天照片／視訊中繼（分支 fix/direct-photo，2026-12-07 Claude Windows）
+- Android＋主機的 DP1 加密照片中繼已完成、模擬器雙向驗過；iOS 在分支 fix/direct-photo-ios（PhotoSeal 已過核對資料，其餘待做）。
+- TURN：使用者選 IP 版一般中繼（turn: UDP/TCP 3479）。talkcore／主機已接受 `turn:`（本分支）。**Mac：裝 coturn 3479＋use-auth-secret，列出路由器要轉的連接埠給使用者**；部署正式主機前要問使用者。
+
 ## 給 Mac（Codex／Claude）：依 Windows 基線修正成 iOS 版（使用者 2026-12-06）
 - 基線＝main `v1.1.411`（含 Android 2b48af4）。從 main 建 iOS（先 `tools/i18n_ios.py --sync`），照 FEATURES.md 的 Android 欄逐項核對，iOS 缺的、不一樣的照 Android 改（介面、文字、流程一致；平台本來不同的照 iOS）。共同問題回報 Windows 修在基準上。做完更新 FEATURES 的 iOS 欄、NOTICE 寫「iOS 對齊 Windows 基線 <commit>」。裝機要使用者當下同意。
 
