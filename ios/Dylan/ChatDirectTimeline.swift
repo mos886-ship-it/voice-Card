@@ -19,8 +19,9 @@ struct ChatDirectTimeline: View {
                         if photo.recalled == true { Text("已收回".tr).foregroundStyle(Brand.textMuted) }
                         if let image = direct.image(photo) {
                             Button { expanded = true } label: {
+                                // 對話裡放縮圖（跟 Android 一樣最高 190），點了才看全圖（使用者 2026-12-07）
                                 Image(uiImage: image).resizable().scaledToFit()
-                                    .frame(maxWidth: .infinity)
+                                    .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 190)
                                     .clipShape(RoundedRectangle(cornerRadius: 10))
                                     .contentShape(Rectangle())
                             }
