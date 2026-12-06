@@ -76,6 +76,8 @@ struct ChatDirectTimeline: View {
                         }
                     }
                 }
+                // 泡泡最寬 245（跟 Android 一樣），只佔自己那一邊，才看得出是誰送的（使用者 2026-12-07：iPad 上地圖撐太寬）
+                .frame(maxWidth: 229, alignment: .leading)
                 .font(.bodySmall).padding(8)
                 .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
                 if !mine { Spacer(minLength: 48) }
