@@ -21,8 +21,8 @@ struct ChatDirectTimeline: View {
                             Button { expanded = true } label: {
                                 // 對話裡放縮圖（跟 Android 一樣最高 190），點了才看全圖（使用者 2026-12-07）
                                 Image(uiImage: image).resizable().scaledToFit()
-                                    .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 190)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))   // 圓角貼著縮圖（縮圖比泡泡窄時也是圓角）
+                                    .frame(maxWidth: .infinity, minHeight: 72, maxHeight: 190, alignment: mine ? .trailing : .leading)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
