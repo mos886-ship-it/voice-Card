@@ -719,6 +719,9 @@ final class ChatDirect: ObservableObject {
         refreshVideo()
     }
 
+    /// 我先開視訊（不是加入別人的）：對話裡放一則「邀請視訊」，主機推播給對方。
+    func sendVideoInvite() async { await TalkGroups.shared.sendVideoInvite(group) }
+
     func leaveVideo() {
         if localVideo != nil {
             for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }

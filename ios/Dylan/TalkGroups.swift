@@ -134,6 +134,8 @@ final class TalkGroups: ObservableObject {
         } catch { fail(error) }
     }
     func sendSticker(_ g: Group, _ emoji: String) async { do { try await store.sendSticker(g: g, emoji: emoji) } catch { fail(error) } }
+    /// 視訊邀請：對方的對話裡出現一則「邀請視訊」並收到通知（我先開視訊時送）。
+    func sendVideoInvite(_ g: Group) async { do { try await store.sendVideoInvite(g: g) } catch { fail(error) } }
 
     /// 傳目前位置（一次）：定位 → 地名 → 送出。
     func sendLocation(_ g: Group) async {
@@ -699,6 +701,24 @@ struct GroupChatView: View {
                 }
                 .padding(.top, first ? 6 : 2)
             }
+        case "video":
+            // 視訊邀請（使用者 2026-12-07：視訊要求放進對話裡）：2 分鐘內對方的邀請可以直接按「加入視訊」
+            HStack {
+                if mine { Spacer(minLength: 64) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("{0} 邀請視訊".trf(mine ? "我".tr : who)).font(.titleSmall).foregroundStyle(Brand.text)
+                    if !mine, TalkGroups.nowMs - m.at < 2 * 60_000, let direct, direct.localVideo == nil {
+                        Button("加入視訊".tr) { Task { await direct.joinVideo() } }
+                            .font(.labelLarge).tint(Brand.cyan)
+                    }
+                }
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 16).fill(Brand.cyan.opacity(0.14)))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Brand.cyan.opacity(0.5), lineWidth: 1))
+                .frame(maxWidth: 260, alignment: .leading)
+                if !mine { Spacer(minLength: 24) }
+            }
+            .padding(.top, first ? 6 : 2)
         case "call":
             VStack(spacing: 6) {
                 Label("{0} 開了群組通話".trf(mine ? "我".tr : who), systemImage: "phone.fill").font(.labelMedium).foregroundStyle(Brand.textMuted)

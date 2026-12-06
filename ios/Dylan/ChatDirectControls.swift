@@ -28,7 +28,13 @@ struct ChatDirectControls: View {
                 if direct.videoAvailable {
                     Button {
                         if direct.localVideo != nil { direct.leaveVideo() }
-                        else { Task { await direct.joinVideo() } }
+                        else {
+                            let starting = !direct.invitedToVideo
+                            Task {
+                                await direct.joinVideo()
+                                if starting, direct.localVideo != nil { await direct.sendVideoInvite() }
+                            }
+                        }
                     } label: {
                         Label(direct.localVideo != nil ? "離開視訊".tr : (direct.invitedToVideo ? "加入視訊".tr : "視訊".tr),
                               systemImage: direct.localVideo != nil ? "video.slash" : "video")
@@ -65,43 +71,82 @@ struct ChatDirectControls: View {
 }
 
 
-/// 對方的影像照比例佔滿（三人時上下各半），名字在左上；自己的小畫面在右上角 108×144、填滿裁切；「離開視訊」在下方。
+/// 視訊畫面（使用者 2026-12-07，跟 Android 一樣）：
+/// - 大小框：一個人佔滿（照比例），另一個放右上角 108×144（填滿裁切）。對調＝自己變大的。
+/// - 上下框：每人一格（填滿裁切）。對調＝自己換到最上面。
+/// - 還在等對方：自己的畫面佔滿。底部：上下框／大小框、對調、離開視訊。
 private struct DirectVideoScreen: View {
     @ObservedObject var direct: ChatDirect
+    @State private var split = false
+    @State private var swapped = false
+
+    private struct Tile: Identifiable { let id: String; let track: RTCVideoTrack; let name: String; var me: Bool { id == "me" } }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            let peers = direct.remoteVideos.keys.sorted()
-            if peers.isEmpty {
-                Text("等待對方加入視訊".tr).foregroundStyle(.white)
-            } else {
+            let others = direct.remoteVideos.keys.sorted().compactMap { peer in
+                direct.remoteVideos[peer].map { Tile(id: peer, track: $0, name: direct.photoRecipientNames([peer])) }
+            }
+            let mine = direct.localVideo.map { Tile(id: "me", track: $0, name: "我".tr) }
+            if others.isEmpty {
+                if let mine { DirectVideoView(track: mine.track, fill: true, mirror: true).ignoresSafeArea() }
+                Text("等待對方加入視訊".tr).foregroundStyle(.white).shadow(radius: 2)
+            } else if split {
+                let tiles = swapped ? [mine].compactMap { $0 } + others : others + [mine].compactMap { $0 }
                 VStack(spacing: 0) {
-                    ForEach(peers, id: \.self) { peer in
-                        if let track = direct.remoteVideos[peer] {
-                            ZStack(alignment: .topLeading) {
-                                DirectVideoView(track: track, fill: false).frame(maxWidth: .infinity, maxHeight: .infinity)
-                                Text(direct.photoRecipientNames([peer])).foregroundStyle(.white)
-                                    .shadow(radius: 2).padding(12)
-                            }
+                    ForEach(tiles) { tile in
+                        ZStack(alignment: .topLeading) {
+                            DirectVideoView(track: tile.track, fill: true, mirror: tile.me).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                            label(tile.name)
                         }
                     }
                 }.ignoresSafeArea(edges: .horizontal)
+            } else {
+                // 大的：對調時是自己，否則第一位對方；三人時其他對方也放大的那一欄
+                let big = (swapped ? [mine].compactMap { $0 } : [others[0]]) + others.dropFirst()
+                let small = swapped ? others[0] : mine
+                VStack(spacing: 0) {
+                    ForEach(big) { tile in
+                        ZStack(alignment: .topLeading) {
+                            DirectVideoView(track: tile.track, fill: false, mirror: tile.me).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            label(tile.name)
+                        }
+                    }
+                }.ignoresSafeArea(edges: .horizontal)
+                if let small {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            DirectVideoView(track: small.track, fill: true, mirror: small.me)
+                                .id("small-" + small.id)
+                                .frame(width: 108, height: 144)
+                                .clipShape(RoundedRectangle(cornerRadius: 10))
+                        }
+                        Spacer()
+                    }.padding(12)
+                }
             }
             VStack {
-                HStack {
-                    Spacer()
-                    if let local = direct.localVideo {
-                        DirectVideoView(track: local, fill: true, mirror: true)
-                            .frame(width: 108, height: 144)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                    }
-                }
                 Spacer()
-                Button("離開視訊".tr) { direct.leaveVideo() }
-                    .font(.labelLarge).foregroundStyle(.white).padding(.bottom, 24)
-            }.padding(12)
+                HStack {
+                    if !others.isEmpty {
+                        Spacer()
+                        Button((split ? "大小框" : "上下框").tr) { split.toggle() }
+                        Spacer()
+                        Button("對調".tr) { swapped.toggle() }
+                    }
+                    Spacer()
+                    Button("離開視訊".tr) { direct.leaveVideo() }
+                    Spacer()
+                }
+                .font(.labelLarge).foregroundStyle(.white).padding(.bottom, 20)
+            }
         }
+    }
+
+    private func label(_ name: String) -> some View {
+        Text(name).foregroundStyle(.white).shadow(radius: 2).padding(12)
     }
 }
 
@@ -123,6 +168,8 @@ private struct DirectVideoView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: RTCMTLVideoView, context: Context) {
+        view.videoContentMode = fill ? .scaleAspectFill : .scaleAspectFit
+        view.transform = mirror ? CGAffineTransform(scaleX: -1, y: 1) : .identity
         guard context.coordinator.attached !== track else { return }
         context.coordinator.attached?.remove(view)
         track.add(view)

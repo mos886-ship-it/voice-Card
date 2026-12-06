@@ -1,2 +1,3 @@
 "DYLAN_CHAT_NOTIFICATION" = "You have a new chat message";
 "DYLAN_CHAT_PHOTO_OFFER" = "Someone sent a photo";
+"DYLAN_CHAT_VIDEO_INVITE" = "Someone invited you to a video chat";

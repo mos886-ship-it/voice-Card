@@ -9398,5 +9398,25 @@
  "地圖": {
   "en": "Map",
   "ko": "지도"
+ },
+ "視訊邀請": {
+  "en": "Video invite",
+  "ko": "영상 통화 초대"
+ },
+ "{0} 邀請視訊": {
+  "en": "{0} started a video chat",
+  "ko": "{0} 님이 영상 통화를 시작했습니다"
+ },
+ "有人邀請你視訊": {
+  "en": "Someone invited you to a video chat",
+  "ko": "누군가 영상 통화에 초대했습니다"
+ },
+ "大小框": {
+  "en": "Picture in picture",
+  "ko": "작은 화면"
+ },
+ "上下框": {
+  "en": "Top and bottom",
+  "ko": "위아래 화면"
  }
 }
