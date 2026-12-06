@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-07｜Codex（Mac）｜codex/app-store-release｜已補商店內測及簽章交接 STORE_HANDOFF.md｜下次商店內測依文件在 Mac 操作，實機結果補 NOW.md。
+
 2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
 
 2026-12-05｜Codex（Mac）｜codex/app-store-release，主機來源 86f2c5e｜正式 Mac 主機已更新且 37 項回歸通過｜Fold5 可驗未讀推播及直連信令；iOS 聊天 APNs、直連照片／限時位置／小型視訊待移植。

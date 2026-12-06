@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-07：新增 [商店內測發行交接](STORE_HANDOFF.md)，核對 Mac 的 Play 上傳私鑰、鑰匙圈項目與公開憑證，並將 Play Firebase 客戶端設定保存到權限受限的長期目錄。雙平台 1.1.411 實機驗收仍待做。
+
 - 2026-12-06：依使用者指示先將共同功能版 1.1.411（build 411）送商店內測，再用商店版實機驗收。Android 來源 `2b48af4`，171 項單元測試、Play upload key 驗簽、API 36 模擬器冷啟動通過，已核對 Play Console 顯示「提供給內部測試人員」。iOS 來源 `d94338d`，Release 封存及 TestFlight Internal Only 上傳成功，WebRTC dSYM 有警告，已在 App Store Connect 儲存標準加密與不在法國發佈的設定，將 build 411 加入既有「大D 內部測試」3 人群組，並核對狀態為「正在測試」。兩站均走內測管道，原測試名單未變更。照片雙向互傳與 APNs／FCM 真機驗收待做。
 
 - 使用者新增商店內測發行規則：Android 與 iOS 必須同一功能版本，兩端完成且驗證後才可各自上傳；有差異就兩邊都不傳。已更新 AGENTS 與 STORE。
