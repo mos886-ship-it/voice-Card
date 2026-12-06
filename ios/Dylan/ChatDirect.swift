@@ -85,7 +85,8 @@ final class ChatDirect: ObservableObject {
     private var previousAudio: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var stunPort = 0
     private var relay: DirectChatRelay?
-    private var relayAllowed: Bool { URL(string: group.base)?.scheme?.lowercased() == "https" }
+    /// 中繼帳密 http 主機也要（跟 Android 一樣；正式主機是 http，原本只限 https → 中繼從沒用到）。
+    private var relayAllowed: Bool { ["https", "http"].contains(URL(string: group.base)?.scheme?.lowercased() ?? "") }
 
     var videoAvailable: Bool { (1...2).contains(peers.count) }
     private let limits = DirectChatPacketCompanion.shared
@@ -423,6 +424,13 @@ final class ChatDirect: ObservableObject {
                     DirectLog.log("photo offer sent \(DirectLog.short(photo.id)) to=\(DirectLog.short(peer)) ok=\(ok)", every: 10, key: "offer" + attempt)
                     continue
                 }
+                // 通道開著、對方也要了，但 25 秒還沒 ack → 也走中繼（直連照樣重試；跟 Android STUCK_RELAY_MS 一樣）
+                let stuck = stuckSince[attempt] ?? Date()
+                stuckSince[attempt] = stuck
+                if Date().timeIntervalSince(stuck) >= Self.stuckRelay, !relayed.contains(attempt), relayBusy.insert(attempt).inserted {
+                    DirectLog.log("photo \(DirectLog.short(photo.id)) not acked after \(Int(Date().timeIntervalSince(stuck)))s on open link: relay")
+                    Task { await relayPhoto(photo.id, data: data, peer: peer); relayBusy.remove(attempt) }
+                }
                 if let sent = transmissions[attempt], Date().timeIntervalSince(sent) < 8 { continue }
                 let count = (data.count + size - 1) / size
                 guard count <= Int(limits.MAX_CHUNKS) else { DirectLog.log("photo \(DirectLog.short(photo.id)) too many chunks \(count)"); continue }
@@ -576,10 +584,13 @@ final class ChatDirect: ObservableObject {
         readyPhotos.remove(attempt)
         relayed.remove(attempt)
         relayWaitStarted.removeValue(forKey: attempt)
+        stuckSince.removeValue(forKey: attempt)
     }
 
     // ---------- 照片中繼（直連不通時；照片已用收件人裝置公鑰加密，主機看不懂） ----------
     private static let relayAfter: TimeInterval = 10
+    private static let stuckRelay: TimeInterval = 25
+    private var stuckSince = [String: Date]()
     private var relayWaitStarted = [String: Date]()
     private var relayed = Set<String>()
     private var relayBusy = Set<String>()

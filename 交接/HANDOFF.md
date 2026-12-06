@@ -1271,3 +1271,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 **使用者要做（路由器，我們不能動）：** 轉發到 Mac mini 的區網 IP：**UDP 3479、TCP 3479、UDP 49160–49200**。
 
 **主機切換（要使用者當下同意才做）：** 在 `com.dylan.localai` 的 launchd 環境變數加 `DYLAN_CHAT_TURN_URL=turn:<對外固定 IP>:3479`、`DYLAN_CHAT_TURN_SECRET=<~/dylan-local/turn/secret 的內容>`，並部署含 relay 程式的主機（fix/direct-photo）。IP 和密鑰只放在本機 plist（權限 600），不進 repo、不印出來。
+
+**2026-12-07 第一次跨網實測（Fold5 4G ↔ iPad Wi-Fi，主機 6994b52）後的修正**（Claude Windows）
+- 中繼從沒用到：兩平台只在主機網址是 https 才帶 `?relay=1`，正式主機是 http → 沒拿到 TURN 帳密。改成 http 也要（聯絡人 token 本來就走同一條連線，帳密短效有配額）。
+- 照片：通道開著但分段一直湊不齊、沒 ack → 原本只在「通道沒開」才走中繼。新增：對方已要（ready）但 25 秒沒 ack，就同時走加密中繼（直連照樣重試，先到的算；收件端用照片 id 去重）。Android `STUCK_RELAY_MS`、iOS `stuckRelay`。
+- Android 診斷補：收到分段被丟的原因（不允許／聊天照片滿 100 張／格式）、最後一段到了還缺幾段、視訊 join／leave 收到、對方影像軌到了沒。
+- 還在查：Fold5 看不到 iPad 影像（iPad 看得到雙方）；分段湊不齊的根因。要 Fold5 的 direct_log。

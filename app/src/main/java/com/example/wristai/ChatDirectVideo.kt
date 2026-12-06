@@ -130,11 +130,13 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     fun packet(peer: String, joined: Boolean) {
         if (!available) return
         if (joined) signaledAt[peer] = SystemClock.elapsedRealtime() else signaledAt.remove(peer)
+        DirectDiag.once("vj-$peer-$joined", 10_000, "video ${if (joined) "join" else "leave"} from ${DirectDiag.short(peer)} (local=${local.value != null})")
         publish()
     }
 
     fun remoteTrack(peer: String, track: VideoTrack?) {
         if (track == null) tracks.remove(peer) else tracks[peer] = track
+        DirectDiag.log("video remote track ${if (track == null) "gone" else "arrived"} from ${DirectDiag.short(peer)}")
         publish()
     }
 

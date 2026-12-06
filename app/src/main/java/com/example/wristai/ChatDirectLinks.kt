@@ -40,7 +40,9 @@ internal class ChatDirectLinks(
     private val beforeOffer = mutableMapOf<String, MutableList<JSONObject>>()
     private var stunPort = 0
     private var relay: DirectChatRelay? = null
-    private val relayAllowed = group.base.startsWith("https://", ignoreCase = true)
+    /** 中繼帳密 http 主機也要（2026-12-07：正式主機是 http，原本只限 https → 中繼從沒用到）。帳密約 20–30 分鐘過期、有配額，
+     *  且同一條連線上本來就帶著聯絡人 token，多帶中繼帳密不會更不安全。 */
+    private val relayAllowed = group.base.startsWith("https://", ignoreCase = true) || group.base.startsWith("http://", ignoreCase = true)
     private var polling: Job? = null
     private var enabled = false
     private var negotiatedHost = false

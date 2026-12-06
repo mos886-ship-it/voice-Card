@@ -80,6 +80,8 @@ internal class ChatDirectMedia(
     /** 直連多久連不上就改走主機中繼（照片已加密）。 */
     private val relayWaitStarted = mutableMapOf<Pair<String, String>, Long>()
     private val relayed = mutableSetOf<Pair<String, String>>()
+    /** 直連開著、對方也要了（ready），但一直沒 ack 的開始時間：太久就也走中繼（2026-12-07 實測：通道開著但分段一直湊不齊）。 */
+    private val stuckSince = mutableMapOf<Pair<String, String>, Long>()
     private val relayBusy = mutableSetOf<Pair<String, String>>()
     val video: ChatDirectVideo = ChatDirectVideo(context, links, scope)
     private var work: Job? = null
@@ -123,6 +125,11 @@ internal class ChatDirectMedia(
                                 DirectDiag.once("offer-${photo.id}-$peer", 10_000, "photo offer sent ${DirectDiag.short(photo.id)} ok=$ok")
                             }
                             continue
+                        }
+                        val stuck = now - stuckSince.getOrPut(key) { now }
+                        if (stuck >= STUCK_RELAY_MS && key !in relayed && relayBusy.add(key)) {
+                            DirectDiag.log("photo ${DirectDiag.short(photo.id)} not acked after ${stuck / 1000}s on open link: relay")
+                            scope.launch { try { relayPhoto(peer, photo) } finally { relayBusy.remove(key) } }
                         }
                         if (now - (attempted[key] ?: -RETRY_MS) < RETRY_MS) continue
                         attempted[key] = now
@@ -435,6 +442,7 @@ internal class ChatDirectMedia(
                 }
             }
             is DirectChatPacket.Photo -> if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) receivePhoto(peer, packet)
+                else DirectDiag.once("notallowed-${packet.id}", 10_000, "photo chunk dropped ${DirectDiag.short(packet.id)}: not allowed (auto-receive off, not requested)")
             is DirectChatPacket.Ack -> {
                 DirectDiag.log("photo ack received ${DirectDiag.short(packet.id)}")
                 markDelivered(peer, packet.id)
@@ -515,7 +523,7 @@ internal class ChatDirectMedia(
         val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
         if (savePhotos(photos.value.map { if (it == photo) it.copy(pending = it.pending - peer, delivered = it.delivered + peer) else it })) {
             attempted.remove(id to peer)
-            relayed.remove(id to peer); relayWaitStarted.remove(id to peer)
+            relayed.remove(id to peer); relayWaitStarted.remove(id to peer); stuckSince.remove(id to peer)
             if (photo.pending.size == 1) {
                 deadlines.remove(id)
                 mutableSending.value = deadlines.keys.toSet()
@@ -530,14 +538,17 @@ internal class ChatDirectMedia(
             if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
             return
         }
-        if (photos.value.size >= MAX_PHOTOS) return
+        if (photos.value.size >= MAX_PHOTOS) { DirectDiag.once("full-$id", 10_000, "photo chunk dropped ${DirectDiag.short(id)}: chat has $MAX_PHOTOS photos"); return }
         val bytes = runCatching { Base64.decode(encoded, Base64.NO_WRAP) }.getOrNull()
-            ?.takeIf { it.size in 1..CHUNK_BYTES } ?: return
+            ?.takeIf { it.size in 1..CHUNK_BYTES } ?: run { DirectDiag.log("photo chunk rejected ${DirectDiag.short(id)} #$index"); return }
         val transfer = incoming[peer]?.takeIf { it.id == id && it.chunks.size == count }
             ?: Incoming(id, arrayOfNulls(count)).also { incoming[peer] = it }
         transfer.chunks[index] = bytes
         if (index == 0) DirectDiag.log("photo chunks arriving ${DirectDiag.short(id)} count=$count")
-        if (transfer.chunks.any { it == null }) return
+        if (transfer.chunks.any { it == null }) {
+            if (index == count - 1) DirectDiag.log("photo chunks ${DirectDiag.short(id)} last arrived, missing ${transfer.chunks.count { it == null }}/$count")
+            return
+        }
         incoming.remove(peer)
         val received = java.io.ByteArrayOutputStream().apply { transfer.chunks.forEach { write(checkNotNull(it)) } }.toByteArray()
         if (storeReceived(peer, id, received)) {
@@ -611,6 +622,8 @@ internal class ChatDirectMedia(
     companion object {
         /** 直連連不上多久就改走主機中繼（照片已加密）。 */
         private const val RELAY_AFTER_MS = 10_000L
+        /** 直連開著、已送過分段但這麼久沒 ack：同時改走中繼（直連照樣重試，先到的算）。 */
+        private const val STUCK_RELAY_MS = 25_000L
         private const val MAX_PHOTOS = 100
         private const val RETRY_MS = 12_000L
         private const val SEND_LIMIT_MS = 30_000L
