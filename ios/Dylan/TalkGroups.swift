@@ -592,11 +592,11 @@ struct GroupChatView: View {
             outbox.compact(messages, group: key)
         }
         .onAppear { groups.open(key) }
-        .onDisappear { direct?.stop(); groups.close() }
+        .onDisappear { direct?.stopWhenIdle(); groups.close() }
         .task(id: g?.key) {
             direct?.stop()
             ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
-            direct = g.flatMap { ChatDirect(group: $0) }
+            direct = g.flatMap { ChatDirect.reclaim($0.key) ?? ChatDirect(group: $0) }
             direct?.syncPhotoRecalls(groups.msgs[key] ?? [])
             if scenePhase == .active { direct?.start() }
             if groups.openKey != key { groups.open(key) }
@@ -611,7 +611,7 @@ struct GroupChatView: View {
                 direct?.start()
                 if groups.openKey != key { groups.open(key) }
             } else if phase == .background {
-                direct?.stop()
+                direct?.stopWhenIdle()
                 if groups.openKey == key { groups.close() }
             }
         }

@@ -122,16 +122,76 @@ final class ChatDirect: ObservableObject {
 
     private func request(_ method: String, path: String, body: [String: Any]? = nil) async -> [String: Any]? {
         let response = try? await RemoteTalk.shared.http(method, endpoint + path, body: body, contactToken: token, timeout: 5)
-        if method == "POST" {   // GET 每 1.5 秒一次，不記，只記失敗
-            let what = path == "/direct" ? "signal \((body?["signal"] as? [String: Any])?["type"] as? String ?? "?") sid=\(DirectLog.short(body?["sid"]))" : String(path.dropFirst())
-            DirectLog.log("POST \(what) → \(response.map { String($0.0) } ?? "error")")
-        } else if response?.0 != 200 {
-            DirectLog.log("GET \(path.hasPrefix("/direct") ? "direct" : String(path.dropFirst())) → \(response.map { String($0.0) } ?? "error")")
+        let name = path.hasPrefix("/direct") ? "direct" : String(path.dropFirst())
+        if method == "POST" {
+            DirectLog.log("POST \(name) → \(response.map { String($0.0) } ?? "error")")
+        } else if response?.0 != 200 {   // GET 每 1.5 秒一次，只記失敗
+            DirectLog.log("GET \(name) → \(response.map { String($0.0) } ?? "error")", every: 10, key: "get" + name)
         }
         return response?.0 == 200 ? response?.1 : nil
     }
 
+    /// 送一則直連信令；主機忙（429 等）時隔 0.8 秒重送一次（跟 Android 一樣）。
+    private func postSignal(_ signal: [String: Any], to peer: String, session: String) async {
+        let body: [String: Any] = ["to": peer, "sid": session, "signal": signal]
+        func once() async -> Int {
+            (try? await RemoteTalk.shared.http("POST", endpoint + "/direct", body: body, contactToken: token, timeout: 5))?.0 ?? 0
+        }
+        var code = await once()
+        if code != 200, polling != nil, links[peer]?.session == session {
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            code = await once()
+        }
+        let type = signal["type"] as? String ?? "?"
+        if code != 200 || type != "cand" { DirectLog.log("POST signal \(type) sid=\(DirectLog.short(session)) → \(code == 0 ? "error" : String(code))") }
+    }
+
+    /// 有照片正在傳或正在收。
+    var busy: Bool { !incoming.isEmpty || !transmissions.isEmpty || !readyPhotos.isEmpty }
+    private var grace: Task<Void, Never>?
+    /// 還在寬限期（照片傳到一半）的直連，照群組記；又打開同一個聊天室時沿用，免得兩個連線分走同一批信令。
+    private static var lingering = [String: ChatDirect]()
+    static func reclaim(_ key: String) -> ChatDirect? { lingering.removeValue(forKey: key) }
+    private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+
+    /// 離開聊天室或切到背景：有照片在傳就先留著直連（最多 60 秒；iOS 背景時間通常只給約 30 秒），傳完再關。
+    func stopWhenIdle() {
+        guard busy, polling != nil else { stop(); return }
+        guard grace == nil else { return }
+        DirectLog.log("session kept for in-flight photo")
+        Self.lingering[group.key] = self
+        if backgroundTask == .invalid {
+            backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "chat-photo") { [weak self] in
+                Task { @MainActor in
+                    DirectLog.log("session closed: background time expired")
+                    self?.stop()
+                }
+            }
+        }
+        grace = Task { [weak self] in
+            let until = Date().addingTimeInterval(60)
+            while let self, !Task.isCancelled, self.busy, Date() < until {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+            guard let self, !Task.isCancelled else { return }
+            DirectLog.log("session closed after background grace")
+            self.stop()
+        }
+    }
+
+    private func endGrace() {
+        grace?.cancel()
+        grace = nil
+        if Self.lingering[group.key] === self { Self.lingering.removeValue(forKey: group.key) }
+        if backgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+    }
+
     func start() {
+        if grace != nil { DirectLog.log("session reused (grace cancelled)") }
+        endGrace()
         guard polling == nil else { return }
         polling = Task { [weak self] in
             while !Task.isCancelled {
@@ -164,6 +224,7 @@ final class ChatDirect: ObservableObject {
     }
 
     func stop() {
+        endGrace()
         stopLocation()
         leaveVideo()
         remoteTracks.removeAll()
@@ -224,7 +285,7 @@ final class ChatDirect: ObservableObject {
             sendSig: { [weak self] signal in
                 Task { @MainActor in
                     guard let self, self.polling != nil, self.links[peer]?.session == session else { return }
-                    _ = await self.request("POST", path: "/direct", body: ["to": peer, "sid": session, "signal": signal])
+                    await self.postSignal(signal, to: peer, session: session)
                 }
             }, onLine: { _, _ in }, onState: { _ in }, onPacket: { [weak self] data in
                 Task { @MainActor in
@@ -537,6 +598,7 @@ final class ChatDirect: ObservableObject {
         }
         let audio = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
         RTCAudioSession.sharedInstance().isAudioEnabled = true
+        DirectLog.log("audio on (joined video)")
         localAudio = factory.audioTrack(with: audio, trackId: "dylan-chat-mic")
         localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
         refreshVideo()
@@ -546,6 +608,7 @@ final class ChatDirect: ObservableObject {
         if localVideo != nil {
             for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }
             RTCAudioSession.sharedInstance().isAudioEnabled = false
+            DirectLog.log("audio off (left video)")
         }
         localVideo?.isEnabled = false
         localAudio?.isEnabled = false
