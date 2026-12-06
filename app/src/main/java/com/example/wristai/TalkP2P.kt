@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Base64
 import android.util.Log
 import org.json.JSONObject
+import org.webrtc.CandidatePairChangeEvent
 import org.webrtc.DataChannel
 import org.webrtc.DefaultVideoDecoderFactory
 import org.webrtc.DefaultVideoEncoderFactory
@@ -91,6 +92,11 @@ class TalkP2P(
     @Volatile private var closed = false
     @Volatile private var videoAuthorized = false
 
+    /** 診斷記錄用的標籤（聊天直連才設，遠距通話不記）。 */
+    @Volatile var diag: String? = null
+
+    private fun d(msg: String) { diag?.let { DirectDiag.log("$it $msg") } }
+
     init {
         val servers = buildList {
             stun?.let { add(PeerConnection.IceServer.builder(it).createIceServer()) }
@@ -104,11 +110,16 @@ class TalkP2P(
         }
         pc = factory(context, videoChat).createPeerConnection(config, object : PeerConnection.Observer {
             override fun onIceCandidate(c: IceCandidate) {
+                d("local cand " + DirectDiag.candidate(c.sdp))
                 sendSig(JSONObject().put("type", "cand").put("c", c.sdp).put("mid", c.sdpMid).put("idx", c.sdpMLineIndex))
+            }
+            override fun onSelectedCandidatePairChanged(event: CandidatePairChangeEvent) {
+                d("selected local=" + DirectDiag.candidate(event.local.sdp) + " remote=" + DirectDiag.candidate(event.remote.sdp))
             }
             override fun onDataChannel(ch: DataChannel) { if (!offerer) attach(ch) }
             override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {
                 Log.d(TAG, "ice $s")
+                d("ice " + s.name.lowercase())
                 if (s == PeerConnection.IceConnectionState.FAILED || s == PeerConnection.IceConnectionState.CLOSED) {
                     iceFailed = true
                     setOpen(false)
@@ -121,7 +132,7 @@ class TalkP2P(
             }
             override fun onSignalingChange(s: PeerConnection.SignalingState) {}
             override fun onIceConnectionReceivingChange(b: Boolean) {}
-            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) {}
+            override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) { d("gathering " + s.name.lowercase()) }
             override fun onIceCandidatesRemoved(c: Array<out IceCandidate>) {}
             override fun onAddStream(s: MediaStream) {}
             override fun onRemoveStream(s: MediaStream) {}
@@ -134,6 +145,8 @@ class TalkP2P(
                 if (track is org.webrtc.VideoTrack) onVideo(track)
             }
         })
+        // 聊天直連先不開麥克風／喇叭（傳照片、位置不需要）；按了視訊（setVideoMedia）才開
+        if (videoChat) runCatching { pc?.setAudioRecording(false); pc?.setAudioPlayout(false) }
         if (offerer) {
             if (videoChat) {
                 pc!!.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO)
@@ -144,8 +157,10 @@ class TalkP2P(
                 override fun onCreateSuccess(d: SessionDescription) {
                     pc?.setLocalDescription(object : Sdp() {
                         override fun onSetSuccess() {
+                            d("offer sent")
                             sendSig(JSONObject().put("type", "offer").put("sdp", d.description))
                         }
+                        override fun onSetFailure(e: String?) { d("setLocal failed $e") }
                     }, d)
                 }
             }, MediaConstraints())
@@ -169,7 +184,10 @@ class TalkP2P(
         dc = ch
         ch.registerObserver(object : DataChannel.Observer {
             override fun onBufferedAmountChange(previous: Long) {}
-            override fun onStateChange() { setOpen(ch.state() == DataChannel.State.OPEN) }
+            override fun onStateChange() {
+                d("channel " + ch.state().name.lowercase())
+                setOpen(ch.state() == DataChannel.State.OPEN)
+            }
             override fun onMessage(b: DataChannel.Buffer) {
                 val bytes = ByteArray(b.data.remaining()).also { b.data.get(it) }
                 runCatching { receive(JSONObject(String(bytes, Charsets.UTF_8))) }.onFailure { Log.w(TAG, "bad message", it) }
@@ -203,7 +221,9 @@ class TalkP2P(
         val p = pc ?: return
         when (s.optString("type")) {
             "offer" -> if (!offerer) {
+                d("offer received")
                 p.setRemoteDescription(object : Sdp() {
+                    override fun onSetFailure(e: String?) { d("setRemote failed $e") }
                     override fun onSetSuccess() {
                         remoteSet = true; drainCandidates()
                         if (videoChat) p.transceivers.forEach {
@@ -213,6 +233,7 @@ class TalkP2P(
                             override fun onCreateSuccess(d: SessionDescription) {
                                 p.setLocalDescription(object : Sdp() {
                                     override fun onSetSuccess() {
+                                        d("answer sent")
                                         sendSig(JSONObject().put("type", "answer").put("sdp", d.description))
                                     }
                                 }, d)
@@ -222,11 +243,16 @@ class TalkP2P(
                 }, SessionDescription(SessionDescription.Type.OFFER, s.optString("sdp")))
             }
             "answer" -> if (offerer) p.setRemoteDescription(object : Sdp() {
+                init { d("answer received") }
+                override fun onSetFailure(e: String?) { d("setRemote failed $e") }
                 override fun onSetSuccess() { remoteSet = true; drainCandidates() }
             }, SessionDescription(SessionDescription.Type.ANSWER, s.optString("sdp")))
             "cand" -> {
                 val c = IceCandidate(s.optString("mid"), s.optInt("idx"), s.optString("c"))
-                synchronized(pendingCandidates) { if (remoteSet) p.addIceCandidate(c) else pendingCandidates += c }
+                synchronized(pendingCandidates) {
+                    d("remote cand " + DirectDiag.candidate(c.sdp) + if (remoteSet) "" else " (queued)")
+                    if (remoteSet) p.addIceCandidate(c) else pendingCandidates += c
+                }
             }
         }
     }
@@ -247,6 +273,8 @@ class TalkP2P(
     internal fun setVideoMedia(audio: org.webrtc.AudioTrack?, video: org.webrtc.VideoTrack?) {
         if (!videoChat || closed) return
         videoAuthorized = audio != null || video != null
+        runCatching { pc?.setAudioRecording(videoAuthorized); pc?.setAudioPlayout(videoAuthorized) }
+        d("video media " + if (videoAuthorized) "on" else "off")
         pc?.transceivers?.forEach { item ->
             item.receiver.track()?.setEnabled(videoAuthorized)
             val track = if (item.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO) video else audio

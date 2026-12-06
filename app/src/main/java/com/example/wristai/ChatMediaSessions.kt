@@ -1,5 +1,7 @@
 package com.example.wristai
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import android.content.Context
 import com.example.voiceai.talkcore.TalkGroup
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +28,20 @@ internal object ChatMediaSessions {
         val entry = sessions[key] ?: return
         entry.refs--
         if (entry.refs == 0) {
+            // 照片還在傳／收：先留著直連，最多 60 秒，傳完（或又打開聊天室）再說；不然切到背景就把傳到一半的照片斷掉
+            if (entry.media.busy()) {
+                DirectDiag.log("session kept for in-flight photo")
+                scope.launch {
+                    val until = System.currentTimeMillis() + 60_000
+                    while (entry.refs == 0 && entry.media.busy() && System.currentTimeMillis() < until) delay(2_000)
+                    if (entry.refs == 0 && sessions[key] === entry) {
+                        sessions.remove(key)
+                        entry.media.stop()
+                        DirectDiag.log("session closed after background grace")
+                    }
+                }
+                return
+            }
             sessions.remove(key)
             entry.media.stop()
         }

@@ -101,8 +101,9 @@ internal class ChatDirectLinks(
     }
 
     suspend fun wakeForPhoto(peer: String, photoId: String, preview: String?): Boolean =
-        request("POST", JSONObject().put("to", peer).put("photo", photoId).put("offer", true).put("preview", preview),
-            endpoint.substringBeforeLast('/') + "/photo-wake")?.optBoolean("offered") == true
+        (request("POST", JSONObject().put("to", peer).put("photo", photoId).put("offer", true).put("preview", preview),
+            endpoint.substringBeforeLast('/') + "/photo-wake")?.optBoolean("offered") == true)
+            .also { DirectDiag.log("photo wake ${DirectDiag.short(photoId)} offered=$it") }
 
     suspend fun requestPhoto(peer: String, photoId: String) {
         request("POST", JSONObject().put("from", peer).put("photo", photoId), endpoint.substringBeforeLast('/') + "/photo-request")
@@ -123,12 +124,16 @@ internal class ChatDirectLinks(
         val signal = body.optJSONObject("signal") ?: return
         val current = links[peer]
         when {
-            current?.sid == sid -> current.connection.onSignal(signal)
+            current?.sid == sid -> {
+                if (signal.optString("type") != "cand") DirectDiag.log("got signal ${signal.optString("type")} ${DirectDiag.short(sid)} from ${DirectDiag.short(peer)}")
+                current.connection.onSignal(signal)
+            }
             signal.optString("type") == "offer" -> {
+                DirectDiag.log("got signal offer ${DirectDiag.short(sid)} from ${DirectDiag.short(peer)} (new sid)")
                 if (current != null && !DirectChatConnection.acceptsOffer(
                         self.orEmpty(), peer, current.offering, current.connection.open, current.connection.iceFailed,
                         SystemClock.elapsedRealtime() - current.openedAt,
-                    )) return
+                    )) { DirectDiag.log("offer ignored ${DirectDiag.short(sid)} (keep ${DirectDiag.short(current.sid)})"); return }
                 close(peer)
                 open(peer, sid, false)?.let { connection ->
                     connection.onSignal(signal)
@@ -137,7 +142,9 @@ internal class ChatDirectLinks(
             }
             signal.optString("type") == "cand" -> {
                 if (sid !in beforeOffer && beforeOffer.size >= 8) beforeOffer.remove(beforeOffer.keys.first())
-                beforeOffer.getOrPut(sid) { mutableListOf() }.let { if (it.size < 32) it.add(signal) }
+                beforeOffer.getOrPut(sid) { mutableListOf() }.let {
+                    if (it.size < 32) it.add(signal) else DirectDiag.once("early-$sid", 10_000, "early cand dropped ${DirectDiag.short(sid)}")
+                }
             }
         }
     }
@@ -158,11 +165,19 @@ internal class ChatDirectLinks(
                 onVideo = { track -> scope.launch { if (links[peer]?.sid == sid && enabled) onVideo(peer, track) } },
             )
         }.getOrNull() ?: return null
+        connection.diag = "[${DirectDiag.short(sid)}]"
+        DirectDiag.log("attempt ${DirectDiag.short(sid)} peer ${DirectDiag.short(peer)} offerer=$offerer")
+        DirectDiag.log("create offerer=$offerer stun=${stunPort > 0} relay=${relay != null} video=${peers.size in 1..2}")
         links[peer] = Link(sid, connection, outgoing, SystemClock.elapsedRealtime(), offerer)
         scope.launch {
             for (signal in outgoing) {
                 if (links[peer]?.sid != sid || !enabled) break
-                request("POST", JSONObject().put("to", peer).put("sid", sid).put("signal", signal))
+                val body = JSONObject().put("to", peer).put("sid", sid).put("signal", signal)
+                var code = requestCode("POST", body)
+                if (code != 200 && links[peer]?.sid == sid && enabled) { delay(800); code = requestCode("POST", body) }   // 主機忙（429）時重送一次
+                if (code != 200 || signal.optString("type") != "cand") {
+                    DirectDiag.log("POST signal ${signal.optString("type")} ${DirectDiag.short(sid)} -> $code")
+                }
             }
         }
         return connection
@@ -178,7 +193,14 @@ internal class ChatDirectLinks(
 
     private suspend fun request(method: String, body: JSONObject? = null, url: String = endpoint): JSONObject? = withContext(Dispatchers.IO) {
         val token = identity?.token ?: return@withContext null
-        runCatching { RemoteTalk.http(method, url, body, contactToken = token, readMs = 4_000) }
-            .getOrNull()?.takeIf { it.first == 200 }?.second
+        val res = runCatching { RemoteTalk.http(method, url, body, contactToken = token, readMs = 4_000) }.getOrNull()
+        val path = url.substringAfterLast('/').substringBefore('?')
+        if (res?.first != 200 && !(method == "POST" && path == "direct")) DirectDiag.once("req-$method-$path", 10_000, "$method $path -> ${res?.first ?: "error"}")
+        res?.takeIf { it.first == 200 }?.second
+    }
+
+    private suspend fun requestCode(method: String, body: JSONObject): Int = withContext(Dispatchers.IO) {
+        val token = identity?.token ?: return@withContext 0
+        runCatching { RemoteTalk.http(method, endpoint, body, contactToken = token, readMs = 4_000).first }.getOrDefault(0)
     }
 }

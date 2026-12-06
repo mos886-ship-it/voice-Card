@@ -101,6 +101,7 @@ internal class ChatDirectMedia(
                             })
                         }
                         if (!links.connected(peer)) {
+                            DirectDiag.once("wait-${photo.id}-$peer", 10_000, "photo waiting ${DirectDiag.short(photo.id)}: link not open")
                             ready.remove(key)
                             links.connect(peer)
                             continue
@@ -108,7 +109,8 @@ internal class ChatDirectMedia(
                         if (key !in ready) {
                             if (now >= nextOffer.getOrDefault(key, 0L)) {
                                 nextOffer[key] = now + 2_000L
-                                links.send(peer, DirectChatPacket.PhotoOffer(photo.id, previews[photo.id]))
+                                val ok = links.send(peer, DirectChatPacket.PhotoOffer(photo.id, previews[photo.id]))
+                                DirectDiag.once("offer-${photo.id}-$peer", 10_000, "photo offer sent ${DirectDiag.short(photo.id)} ok=$ok")
                             }
                             continue
                         }
@@ -180,6 +182,9 @@ internal class ChatDirectMedia(
         mutableSending.value = deadlines.keys.toSet()
     }
 
+    /** 有照片正在傳或正在收（App 切到背景時先不要關直連，讓它傳完）。 */
+    fun busy(): Boolean = deadlines.isNotEmpty() || incoming.isNotEmpty()
+
     fun hasPending(photo: String) = photos.value.any { it.id == photo && it.sender == null && !it.cancelled && it.eligiblePeers.isNotEmpty() }
     fun receiptSince(photo: String, started: Long) = (receipts[photo] ?: -1L) >= started
 
@@ -240,8 +245,9 @@ internal class ChatDirectMedia(
                 if (sent || !links.connected(peer)) break
                 delay(100)
             }
-            if (!sent) return
+            if (!sent) { DirectDiag.log("photo chunks sent ${DirectDiag.short(photo.id)} $i/$count stopped"); return }
         }
+        DirectDiag.log("photo chunks sent ${DirectDiag.short(photo.id)} $count/$count ${bytes.size} bytes")
     }
 
     suspend fun startLocation(): Boolean {
@@ -363,20 +369,23 @@ internal class ChatDirectMedia(
     private fun receive(peer: String, packet: DirectChatPacket) {
         when (packet) {
             is DirectChatPacket.PhotoOffer -> {
+                DirectDiag.log("photo offer received ${DirectDiag.short(packet.id)} from ${DirectDiag.short(peer)} allowed=${TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)}")
                 TalkMessageNotice.onPhotoOffer(context, mapOf(
                     "me" to links.self.orEmpty(), "gid" to chatKey.substringAfterLast('|'), "from" to peer, "photo" to packet.id,
                     "preview" to packet.preview.orEmpty(),
                 ))
                 if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) {
-                    links.send(peer, DirectChatPacket.PhotoReady(packet.id))
+                    DirectDiag.log("photo ready sent ${DirectDiag.short(packet.id)} ok=${links.send(peer, DirectChatPacket.PhotoReady(packet.id))}")
                 }
             }
             is DirectChatPacket.PhotoFetch -> {
+                DirectDiag.log("photo fetch received ${DirectDiag.short(packet.id)}")
                 if (photos.value.any { it.id == packet.id && it.sender == null && !it.cancelled && peer in it.pending }) {
                     resumePhotoAttempt(packet.id, PHOTO_SEND_MS)
                 }
             }
             is DirectChatPacket.PhotoReady -> {
+                DirectDiag.log("photo ready received ${DirectDiag.short(packet.id)}")
                 if (photos.value.any { it.id == packet.id && it.sender == null && !it.cancelled && peer in it.pending }) {
                     ready.add(packet.id to peer)
                 }
@@ -384,6 +393,7 @@ internal class ChatDirectMedia(
             is DirectChatPacket.Photo -> if (TalkMessageNotice.photoAllowed(context, chatKey, peer, packet.id)) receivePhoto(peer, packet)
             is DirectChatPacket.Ack -> {
                 val id = packet.id
+                DirectDiag.log("photo ack received ${DirectDiag.short(id)}")
                 val photo = photos.value.firstOrNull { it.id == id && it.sender == null && peer in it.pending } ?: return
                 if (savePhotos(photos.value.map { if (it == photo) it.copy(pending = it.pending - peer, delivered = it.delivered + peer) else it })) {
                     attempted.remove(id to peer)
@@ -477,6 +487,7 @@ internal class ChatDirectMedia(
         val transfer = incoming[peer]?.takeIf { it.id == id && it.chunks.size == count }
             ?: Incoming(id, arrayOfNulls(count)).also { incoming[peer] = it }
         transfer.chunks[index] = bytes
+        if (index == 0) DirectDiag.log("photo chunks arriving ${DirectDiag.short(id)} count=$count")
         if (transfer.chunks.any { it == null }) return
         incoming.remove(peer)
         val first = transfer.chunks.firstOrNull() ?: return
@@ -485,11 +496,13 @@ internal class ChatDirectMedia(
         val image = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(received, 0, received.size, image)
         if (image.outMimeType != "image/jpeg" || image.outWidth !in 1..FoodPhotos.LONG_EDGE ||
-            image.outHeight !in 1..FoodPhotos.LONG_EDGE) return
+            image.outHeight !in 1..FoodPhotos.LONG_EDGE) { DirectDiag.log("photo decode failed ${DirectDiag.short(id)}"); return }
         val file = File(directory, "${sha256(peer)}-$id.jpg")
         if (runCatching { file.writeBytes(received) }.isFailure) return
         if (savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) {
-            if (links.send(peer, ack)) receipts[id] = SystemClock.elapsedRealtime()
+            val acked = links.send(peer, ack)
+            DirectDiag.log("photo complete ${DirectDiag.short(id)} ${received.size} bytes, ack sent=$acked")
+            if (acked) receipts[id] = SystemClock.elapsedRealtime()
             if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
         }
     }
