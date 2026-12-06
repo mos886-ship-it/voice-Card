@@ -1226,3 +1226,21 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 主機端：`~/dylan-local/push/fcm.json`＝服務帳號 firebase-adminsdk 的金鑰（權限 600）。組織政策預設禁止服務帳戶建金鑰（`iam.disableServiceAccountKeyCreation`、`iam.managed.…`），這次是 Mac 用 gcloud（使用者登入）建的。
 - **金鑰都不在 repo、不貼對話**：`.p8`、`fcm.json` 只在 Mac 的 `~/dylan-local/push/`；`firebase.properties` 只在 Windows。
 - **檢查**：主機 log 有 `push: apns/sandbox ring <room> → ok`、`push: fcm/prod ring … → ok`；回 `gone` 表示 token 失效、主機自動刪掉（App 下次打開會重新登記）。App 開在前面時主機不推（直接從上線回報響）。
+
+## 視訊中繼 TURN（coturn，Mac mini；2026-12-07，Claude Mac；分支 claude/mac-turn）
+**為什麼：** 朋友多半在不同網路，直連常連不上（見上一節）。使用者選「沒有網域的一般中繼」：主機對外只有固定 IP＋http、沒有網域和憑證，所以用 `turn:`（UDP／TCP），不用 `turns:`。影音本身是 WebRTC 端對端加密（DTLS-SRTP），中繼看不到內容。talkcore `relayFromPoll` 與主機 `group_direct_poll` 已在 fix/direct-photo@2e22a50 改成也接受 `turn:`。
+
+**裝在哪：**
+- coturn 4.19.2（Homebrew）。設定 `~/dylan-local/turn/turnserver.conf`、密鑰 `~/dylan-local/turn/secret`（都 600，不進 repo）。樣板與安裝腳本：`local-ai/turn/turnserver.conf.example`、`local-ai/turn/setup_turn.sh`（可重跑，密鑰沿用）。
+- launchd `com.dylan.turn`（`~/Library/LaunchAgents/com.dylan.turn.plist`，開機自動、掛了自動重開）。log：`~/dylan-local/turn/turn.log`（simple-log）。
+- 埠：TCP／UDP 3479（3478 已被主機自己的 STUN 用）、relay UDP 49160–49200。沒有 TLS 埠、沒有管理介面（4.19 預設不開 CLI）。
+- 登入：`use-auth-secret`，帳號＝`<到期時間>:<聯絡人 id>`、密碼＝HMAC-SHA1(密鑰, 帳號) 的 base64，由主機發（talk.py，約 10～20 分鐘有效）。
+- 限制：每個帳號 12 個 allocation、全部 60 個（原本 4／40 太緊：一次測試就會 486）、每條 3 Mbps、總共 40 MB/s；不轉 TCP（no-tcp-relay）。
+- 不轉到內網：`denied-peer-ip` 擋 0/8、10/8、100.64/10、127/8、169.254/16、172.16/12、192.0.0/24、192.168/16、198.18/15、224/3、::1、fc00::/7、fe80::/10。
+  - 已知：coturn 會讓「轉到 Mac 自己的區網位址」通過（內建行為，拿掉 allowed-peer-ip 也一樣），所以拿到中繼帳號的人可以送 UDP 到這台 Mac 自己的服務（主機 STUN、mDNS、RustDesk 等）。帳號只發給已登入的聯絡人，風險低；要完全擋需要 macOS pf 防火牆規則（系統設定，由使用者決定）。
+
+**驗證過（2026-12-07，本機隔離）：** turnutils_uclient 用主機同樣的方式算帳號密碼：轉到公網位址 UDP／TCP 成功；兩個用戶都走中繼互傳 20/20、0 遺失；轉到路由器、Ubuntu、10.x 都被拒（403）；過期帳號、錯的密鑰被拒；另開隔離實例實際轉送資料 40/40。**還沒驗：** 從外面網路連進來（要先設路由器）、手機實測。
+
+**使用者要做（路由器，我們不能動）：** 轉發到 Mac mini 的區網 IP：**UDP 3479、TCP 3479、UDP 49160–49200**。
+
+**主機切換（要使用者當下同意才做）：** 在 `com.dylan.localai` 的 launchd 環境變數加 `DYLAN_CHAT_TURN_URL=turn:<對外固定 IP>:3479`、`DYLAN_CHAT_TURN_SECRET=<~/dylan-local/turn/secret 的內容>`，並部署含 relay 程式的主機（fix/direct-photo）。IP 和密鑰只放在本機 plist（權限 600），不進 repo、不印出來。
