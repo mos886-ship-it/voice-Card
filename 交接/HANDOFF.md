@@ -1277,3 +1277,4 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 照片：通道開著但分段一直湊不齊、沒 ack → 原本只在「通道沒開」才走中繼。新增：對方已要（ready）但 25 秒沒 ack，就同時走加密中繼（直連照樣重試，先到的算；收件端用照片 id 去重）。Android `STUCK_RELAY_MS`、iOS `stuckRelay`。
 - Android 診斷補：收到分段被丟的原因（不允許／聊天照片滿 100 張／格式）、最後一段到了還缺幾段、視訊 join／leave 收到、對方影像軌到了沒。
 - 還在查：Fold5 看不到 iPad 影像（iPad 看得到雙方）；分段湊不齊的根因。要 Fold5 的 direct_log。
+- **第二次實測（04:10，這次是側載版）**：照片 1（Fold5→iPad，直連不通）**10 秒後走加密中繼送達** ✅。照片 2（iPad→Fold5）Fold5 一直「photo decode failed」：iOS 傳的照片長邊最大 1200，Android 收件只接受 768（FoodPhotos.LONG_EDGE）→ 改成 talkcore `DirectChatPacket.MAX_RECEIVED_EDGE = 2048`。照片 3（Fold5→iPad，IPv6 直連開著）Fold5 送 14/14 分段多次，iPad 沒 ack → 待看 iPad log；新版 25 秒沒 ack 會改走中繼。

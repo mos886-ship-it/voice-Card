@@ -565,8 +565,11 @@ internal class ChatDirectMedia(
         if (received.size < 2 || received[0] != 0xff.toByte() || received[1] != 0xd8.toByte()) return false
         val image = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(received, 0, received.size, image)
-        if (image.outMimeType != "image/jpeg" || image.outWidth !in 1..FoodPhotos.LONG_EDGE ||
-            image.outHeight !in 1..FoodPhotos.LONG_EDGE) { DirectDiag.log("photo decode failed ${DirectDiag.short(id)}"); return false }
+        val edge = DirectChatPacket.MAX_RECEIVED_EDGE
+        if (image.outMimeType != "image/jpeg" || image.outWidth !in 1..edge || image.outHeight !in 1..edge) {
+            DirectDiag.once("decode-$id", 30_000, "photo decode failed ${DirectDiag.short(id)} ${image.outMimeType} ${image.outWidth}x${image.outHeight}")
+            return false
+        }
         val file = File(directory, "${sha256(peer)}-$id.jpg")
         if (runCatching { file.writeBytes(received) }.isFailure) return false
         if (!savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) return false

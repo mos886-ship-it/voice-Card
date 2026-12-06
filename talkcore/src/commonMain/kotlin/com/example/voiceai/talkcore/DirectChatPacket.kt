@@ -68,6 +68,8 @@ sealed interface DirectChatPacket {
     companion object {
         const val PREVIEW_BASE64_LIMIT = 2_400
         const val CHUNK_BYTES = 9_000
+        /** 收到的聊天照片長邊上限（像素）。iOS 傳最大 1200、Android 傳 768；收件端都要接受到這麼大（2026-12-07：Android 只收 768 → iPad 的照片全被丟）。 */
+        const val MAX_RECEIVED_EDGE = 2_048
         const val MAX_CHUNKS = 56
         const val MAX_PHOTO_BYTES = CHUNK_BYTES * MAX_CHUNKS
         const val SHARE_MS = 15 * 60_000L
