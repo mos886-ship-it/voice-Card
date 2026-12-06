@@ -53,6 +53,8 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
     private var remoteSet = false
     private var clips: [String: [Data?]] = [:]
     private var closed = false
+    /// 雙方 host IPv4 的 /24 網段（只在記憶體比對，不寫進記錄）：判斷兩邊是不是同一個區域網路。
+    private var localNets = Set<String>(), remoteNets = Set<String>()
 
     /// 回呼都在 WebRTC 的執行緒；呼叫的人自己切回主執行緒。
     init?(peer: String, offerer: Bool, stun: String?, sendSig: @escaping ([String: Any]) -> Void,
@@ -70,7 +72,7 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
         config.iceServers = iceServers
         diag?("create offerer=\(offerer) stun=\(stun != nil) relay=\(relay != nil) video=\(videoChat)")
         config.sdpSemantics = .unifiedPlan
-        if videoChat { config.bundlePolicy = .maxBundle }
+        config.bundlePolicy = .maxBundle   // 聲音、影像、資料共用一組候選（跟 Android 一樣）
         config.continualGatheringPolicy = .gatherContinually
         let cons = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
         guard let pc = Self.factory.peerConnection(with: config, constraints: cons, delegate: self) else { return nil }
@@ -154,6 +156,7 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
             if !ready { pending.append(cand) }
             lock.unlock()
             diag?("remote cand \(Self.describe(c))\(ready ? "" : " (queued)")")
+            if let net = Self.hostNet(c) { lock.lock(); remoteNets.insert(net); lock.unlock() }
             if ready { pc.add(cand) { [weak self] e in if e != nil { self?.diag?("remote cand add failed") } } }
         default: break
         }
@@ -269,7 +272,24 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
 
     func peerConnection(_ pc: RTCPeerConnection, didGenerate c: RTCIceCandidate) {
         diag?("local cand \(Self.describe(c.sdp))")
+        if let net = Self.hostNet(c.sdp) { lock.lock(); localNets.insert(net); lock.unlock() }
         sendSig(["type": "cand", "c": c.sdp, "mid": c.sdpMid ?? "0", "idx": Int(c.sdpMLineIndex)])
+    }
+
+    /// host IPv4 候選的 /24 網段（"a.b.c"），其他回 nil。只在記憶體用。
+    static func hostNet(_ sdp: String) -> String? {
+        let f = sdp.split(separator: " ").map(String.init)
+        guard f.count > 7, let t = f.firstIndex(of: "typ"), t + 1 < f.count, f[t + 1] == "host" else { return nil }
+        let parts = f[4].split(separator: ".")
+        guard parts.count == 4, parts.allSatisfy({ UInt8($0) != nil }) else { return nil }
+        return parts.prefix(3).joined(separator: ".")
+    }
+
+    /// 雙方有沒有共同的區域網路網段（只記 yes／no 與數量）。
+    private func subnetSummary() -> String {
+        lock.lock(); let l = localNets, r = remoteNets; lock.unlock()
+        let verdict = l.isEmpty || r.isEmpty ? "unknown" : l.isDisjoint(with: r) ? "no" : "yes"
+        return "same-lan=\(verdict) (local nets \(l.count), remote nets \(r.count))"
     }
 
     /// 候選的類型、協定、位址家族（不含位址）："srflx udp ipv4"。
@@ -306,6 +326,7 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
         NSLog("[TalkP2P] ice \(s.rawValue)")
         diag?("ice \(["new", "checking", "connected", "completed", "failed", "disconnected", "closed"][min(Int(s.rawValue), 6)])")
         if s == .connected { logSelectedPair() }
+        if s == .failed || s == .connected { diag?(subnetSummary()) }
         switch s {
         case .failed, .closed:
             lock.lock()
