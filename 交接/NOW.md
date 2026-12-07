@@ -5,6 +5,9 @@
 
 ## 聲音裝置切換（2026-12-07，Claude Windows，分支 `feature/audio-route`，未合 main）
 使用者：「輸出與輸入裝置讓使用者可做靈活切換」「裝置選擇切換要簡單」「你直接做完」。Android 做完：talkcore `AudioRoute`（規則＋6 個測試）、`AudioRoutes.kt`、`ui/AudioRouteUi.kt`，錄音、只翻譯、通話、朗讀都照選的裝置；舊「手機／車上藍牙」設定併進來。規格與 iOS 做法在 HANDOFF 最後一節。jvmTest、app 單元測試、模擬器驗過；**真的收音麥克風、藍牙耳機、通話切換要在 Fold5 實測**（安裝要使用者同意）。補：通話不列藍牙喇叭、收音可選手錶（手錶跳通知點一下開始；手錶 App 也改了）。下一步：使用者同意後合 main → 通知 Mac 做 iOS。使用者說「後面再測試」：測試清單在 HANDOFF「聲音裝置」節。
+## 越南語聊天翻譯（2026-12-07，Codex Windows）
+- codex/vi-teencode：ChatStore 只在既有語言判定為 vi 時展開常見 teencode，僅影響送翻譯的文字。原文保留，整串網址、帳號、代碼及有歧義的縮寫保留。Android Debug、單元測試、talkcore JVM 測試通過。
+- VI_REVIEW.md 有 101 條常用介面文案供越南語母語者複核。待 Mac 重建 TalkCore 並驗證聊天翻譯；越南語介面仍等韓語與聊天分支整合後再接。
 
 ## 給 Codex：下一批任務（2026-12-07，Claude Windows 安排，使用者「檢查codex的結果，並安排合適任務」）
 韓語校正 `codex/ko-review@2110e8b` Claude 已檢查：700 條改得一致、`check_ko_review.py` 通過，跟 `feature/chat-plus` 只有 NOW.md 衝突；等使用者同意合回 main（之後 Mac 跑 `i18n_ios.py --sync`）。chat-plus 新加的 38 條韓語已照 KO_GLOSSARY 修（聊天＝채팅，469800a）。越南語研究是使用者交辦給 Codex 的（`codex/vi-glossary` 用語表收到）；後續要不要加越南語介面、聊天翻譯接用語表，照使用者的指示，Claude 這份安排不改變它。

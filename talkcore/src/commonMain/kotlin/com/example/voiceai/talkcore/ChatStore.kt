@@ -204,7 +204,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
 
     // ---------- 語言、翻譯 ----------
     private suspend fun detect(t: String): String? = suspendCancellableCoroutine { c -> p.detect(t) { if (c.isActive) c.resume(it) } }
-    private suspend fun translateText(t: String, src: String): String? = suspendCancellableCoroutine { c -> p.translate(t, src) { if (c.isActive) c.resume(it) } }
+    private suspend fun translateText(t: String, src: String): String? = suspendCancellableCoroutine { c -> p.translate(VietnameseTeencode.forTranslation(t, src), src) { if (c.isActive) c.resume(it) } }
 
     /** 這段字是什麼語言（平台偵測，偵測不出來看文字猜）。 */
     @Throws(Exception::class)
