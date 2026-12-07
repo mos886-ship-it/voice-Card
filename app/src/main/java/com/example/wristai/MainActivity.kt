@@ -64,8 +64,8 @@ class MainActivity : ComponentActivity() {
     /** Android 12 以下的个别 App 语言（13+ 系统处理）。 */
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(AppLocale.wrap(newBase)) }
 
-    override fun onStart() { super.onStart(); _visible.value = true }
-    override fun onStop() { _visible.value = false; com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
+    override fun onStart() { super.onStart(); _visible.value = true; TalkGroups.foreground(this) }
+    override fun onStop() { _visible.value = false; TalkGroups.background(); com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

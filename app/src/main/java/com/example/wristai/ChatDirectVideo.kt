@@ -58,6 +58,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
             while (isActive) {
                 val now = SystemClock.elapsedRealtime()
                 signaledAt.entries.removeAll { now - it.value >= 7_000 }
+                declined.retainAll(signaledAt.keys)
                 if (local.value != null) for (peer in links.peers) {
                     links.connect(peer)
                     links.send(peer, DirectChatPacket.JoinVideo)
@@ -130,12 +131,25 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
         lease = null
     }
 
+    /**
+     * 拒絕邀請（還沒加入）：告訴邀請的人我不加入（LeaveVideo；一對一時對方那邊會結束），邀請先收起來。
+     * 對方再邀請（重新收到 JoinVideo）會再出現。
+     */
+    fun decline() {
+        if (local.value != null) return
+        for (peer in mutableInvites.value) links.send(peer, DirectChatPacket.LeaveVideo)
+        declined.addAll(mutableInvites.value)
+        mutableInvites.value = emptySet()
+    }
+    private val declined = mutableSetOf<String>()
+
     fun stop() {
         leave()
         timer?.cancel()
         timer = null
         tracks.clear()
         signaledAt.clear()
+        declined.clear()
         mutableInvites.value = emptySet()
     }
 
@@ -157,7 +171,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     private fun publish() {
         val video = local.value
         val joined = signaledAt.keys
-        mutableInvites.value = if (video == null) joined.toSet() else emptySet()
+        mutableInvites.value = if (video == null) joined.toSet() - declined else emptySet()
         for (peer in links.peers) {
             if (peer in joined && video != null) links.setVideoMedia(peer, audio, video)
             else links.setVideoMedia(peer, null, null)

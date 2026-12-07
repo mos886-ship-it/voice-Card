@@ -130,8 +130,17 @@ object TalkGroups {
     suspend fun refresh(c: Context) { load(c); store.refresh() }
     suspend fun sync(c: Context) { load(c); store.sync() }
     internal fun onPresence(c: Context, base: String, j: JSONObject) { load(c); store.onPresence(base, j.toString()) }
-    fun open(c: Context, g: Group) { load(c); store.open(g) }
-    fun close() = store.close()
+    /** 畫面上開著的聊天室（App 回前景要接著輪詢）。 */
+    @Volatile private var opened: Group? = null
+    fun open(c: Context, g: Group) { load(c); opened = g; store.open(g) }
+    fun close() { opened = null; store.close() }
+
+    /**
+     * App 進背景／回前景（[MainActivity] onStop／onStart 叫）。聊天室畫面的 DisposableEffect 要等下一幀才跑，
+     * App 在背景沒有畫面就不會跑 → 輪詢一直把新訊息標成已讀 → 推播被當成看過（使用者 2026-12-07：App 在背景視訊邀請不響）。
+     */
+    fun background() { if (opened != null) store.close() }
+    fun foreground(c: Context) { opened?.let { g -> load(c); store.open(g) } }
 
     /** 送出（kind = text／sticker／location，跟主機的格式一樣）。 */
     suspend fun send(c: Context, g: Group, body: JSONObject) {

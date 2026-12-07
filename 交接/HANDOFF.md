@@ -1435,3 +1435,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 驗證：模擬器建置、Release 封存 1.1.418 (418)。**沒裝機、沒上傳**；App 沒開、鎖定時的響鈴要實機測（模擬器沒有 VoIP 推播）。
 - **APNs 環境修正（同一版 1.1.418）**：原本 Release 一律報 `env=prod`，但 Mac 直接裝的是開發簽章（aps-environment=development，sandbox token）→ 主機送 prod 被 Apple 回 BadDeviceToken、token 被刪 → 直接裝的 iPhone／iPad App 沒開時來電、視訊邀請都不響（server.log 有多筆 BadDeviceToken）。`TalkPushKit.env` 改成讀 `embedded.mobileprovision` 的 aps-environment（沒有描述檔＝App Store／TestFlight → prod）；聊天推播登記也帶這個 env。iPad、iPhone 13 Pro Max 裝好後 push_log 都是 `env=sandbox`、`register on host: 200`。
 
+## 1.1.418 實測：Fold5 在背景視訊邀請不響、沒有拒絕鍵（2026-12-07，Claude Windows，Android 1.1.419）
+- 使用者：iPad 邀請 → Fold5（App 在背景）不響；Fold5 邀請 → iPhone 鎖定會響。Fold5 沒有拒絕視訊按鈕。iPad→Fold5 接聽後掛掉，iPad 又自動呼叫一次（交 Mac）。
+- **不響的原因**（Fold5 記錄）：23:33:04 回主畫面，23:33:07 iPad 邀請（seq 23）。聊天室畫面用 Compose `DisposableEffect(visible)` 在背景時關掉長輪詢，但 App 在背景沒有畫面、不會重組 → 輪詢一直跑並 `markRead` → FCM 推播來時 `read >= seq` 被當成看過，沒響也沒通知。修法：`TalkGroups.background()/foreground()` 由 `MainActivity.onStop/onStart` 直接停／恢復輪詢（記住畫面上開著的聊天室）。這也影響一般聊天通知（在聊天室按主畫面後的新訊息不會通知），一起修好。
+- 另外：Fold5 上大D的「全螢幕通知」權限是拒絕（Android 14 起非電話 App 預設不給），所以鎖定時是橫幅＋來電鈴聲，不會整頁蓋住；要整頁可在系統設定給權限。
+- **拒絕鍵**：App 開著、在那個聊天室時收到邀請 → 跳出「{0} 邀請視訊」（加入視訊／拒絕）。拒絕＝送 `LeaveVideo` 給邀請的人（一對一時對方結束），邀請先收起來，對方停止邀請 7 秒後才會再出現新的。
+- 驗證：app 單元測試過；模擬器 1.1.419 開啟、回主畫面、再開無閃退。實機待測。

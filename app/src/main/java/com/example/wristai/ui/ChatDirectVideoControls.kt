@@ -70,6 +70,15 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
     }
     // 對話裡「加入視訊」按了 → 跟按這個按鈕一樣
     LaunchedEffect(requests) { if (requests > 0 && video.local.value == null) start() }
+    // App 開著、在這個聊天室時收到邀請：跳出來問（像來電），有「加入視訊」和「拒絕」（使用者 2026-12-07：沒有拒絕按鈕）
+    if (invites.isNotEmpty() && local == null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = {},
+            title = { Text("{0} 邀請視訊".trf(invites.joinToString { names[it].orEmpty() })) },
+            confirmButton = { TextButton(::start) { Text("加入視訊".tr) } },
+            dismissButton = { TextButton(video::decline) { Text("拒絕".tr) } },
+        )
+    }
     TextButton(::start) {
         Text(if (invites.isEmpty()) "視訊".tr else "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() }))
     }
