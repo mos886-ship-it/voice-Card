@@ -582,7 +582,8 @@ internal class ChatDirectMedia(
         val file = File(directory, "${sha256(peer)}-$id.jpg")
         if (runCatching { file.writeBytes(received) }.isFailure) return false
         if (!savePhotos(photos.value + Photo(id, file, peer, emptySet(), emptySet()))) return false
-        if (!viewingPhotos) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
+        // App 在背景時 viewingPhotos 不會被畫面清掉（Compose 在背景不重組），所以再看一次 App 是不是在前面
+        if (!viewingPhotos || !MainActivity.isVisible) TalkMessageNotice.onPhotoReceived(context, chatKey, peer, id)
         return true
     }
 

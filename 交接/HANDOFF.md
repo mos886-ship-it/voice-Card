@@ -1450,3 +1450,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **背景已讀**：iOS 進背景時聊天室 `groups.close()`（停長輪詢、openKey 清掉），沒有 Android 那個把新訊息標已讀的問題。
 - 驗證：模擬器建置、Release 封存 1.1.419 (419)。**沒裝機、沒上傳。**
 
+## 照片通知：不開對話窗也要知道有照片（2026-12-08，Claude Windows，Android 1.1.420）
+- 使用者：「iPad 用照片給 Fold5，如果 Fold5 不開對話窗，不會知道 iPad 有傳照片」。
+- Fold5 記錄：23:50 推播登記主機 200；12-08 00:01:29 使用者自己開 App，00:01:41 才從主機轉送取到照片；之前沒有任何推播或背景取照片的跡象（主機那邊有沒有送、FCM 回什麼，已請 Mac 查 server.log）。
+- Android 修兩處：①不帶 from 的 `photo_wake`（一般接收訊號）收到就通知「你有未讀照片」（`TalkMessageNotice.onPhotoWake`），以前要等背景抓到照片才通知，對方離線抓不到就完全沒通知。②App 在背景時直連收到照片：`viewingPhotos` 要等畫面重組才清，背景不會清 → 不通知；改成再看 `MainActivity.isVisible`。
+- 驗證：app 單元測試過、模擬器開啟無閃退；實機待測。

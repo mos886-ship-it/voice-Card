@@ -105,6 +105,7 @@ class TalkPushService : FirebaseMessagingService() {
             "chat" -> TalkMessageNotice.onPush(applicationContext, message.data)
             "photo_wake" -> {
                 TalkMessageNotice.onPhotoOffer(applicationContext, message.data)
+                TalkMessageNotice.onPhotoWake(applicationContext, message.data)
                 if (TalkMessageNotice.autoReceive(applicationContext)) IncomingPhotoWorker.enqueue(applicationContext, message.data)
             }
             "photo_request" -> IncomingPhotoWorker.onPhotoRequest(applicationContext, message.data)

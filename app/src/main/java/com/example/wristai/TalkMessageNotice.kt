@@ -133,6 +133,21 @@ internal object TalkMessageNotice {
         notify(context, key, photo = true, offer = sender to photo, preview = preview, nonce = nonce)
     }
 
+    /**
+     * 一般的照片接收訊號（不是邀請、不帶傳送者）：先通知「你有未讀照片」，不等照片抓到
+     * （對方離線時背景抓不到，以前就完全沒通知；使用者 2026-12-08：Fold5 不開對話窗不會知道 iPad 傳照片）。
+     */
+    @Synchronized
+    fun onPhotoWake(context: Context, data: Map<String, String>) {
+        if (!data["from"].isNullOrBlank()) return   // 帶傳送者的是邀請，onPhotoOffer 處理
+        val me = data["me"] ?: return
+        val gid = data["gid"]?.takeIf { it.isNotBlank() && it.length <= 128 && '|' !in it } ?: return
+        val base = TalkStore.bases(context).firstOrNull { TalkStore.identity(context, it)?.id == me } ?: return
+        val key = TalkGroups.key(base, gid)
+        if (MainActivity.isVisible && TalkGroups.chat.value == key) return
+        notify(context, key, photo = true)
+    }
+
     @Synchronized
     fun onPhotoReceived(context: Context, key: String, sender: String, id: String) {
         if (!prefs(context).contains("offer:$key|$sender|$id")) notify(context, key, photo = true)
