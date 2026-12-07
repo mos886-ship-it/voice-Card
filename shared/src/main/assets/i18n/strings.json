@@ -9441,7 +9441,7 @@
  },
  "這個聊天還沒有可以整理的文字": {
   "en": "There's no text in this chat to summarize yet",
-  "ko": "이 대화에는 아직 요약할 내용이 없어요"
+  "ko": "이 채팅에는 아직 요약할 내용이 없어요"
  },
  "沒有可用的 AI：請連上大D的主機，或在設定填 AI 金鑰": {
   "en": "No AI available: connect to Dylan Host, or add an AI key in Settings",
@@ -9465,7 +9465,7 @@
  },
  "搜尋聊天記錄": {
   "en": "Search messages",
-  "ko": "대화 검색"
+  "ko": "채팅 검색"
  },
  "上一個": {
   "en": "Previous",
@@ -9497,7 +9497,7 @@
  },
  "這個聊天還沒有照片或位置": {
   "en": "No photos or places in this chat yet",
-  "ko": "이 대화에는 아직 사진이나 위치가 없어요"
+  "ko": "이 채팅에는 아직 사진이나 위치가 없어요"
  },
  "照片 · {0}": {
   "en": "Photos · {0}",
