@@ -139,6 +139,11 @@ final class TalkGroups: ObservableObject {
     func sendSticker(_ g: Group, _ emoji: String) async { do { try await store.sendSticker(g: g, emoji: emoji) } catch { fail(error) } }
     /// 視訊邀請：對方的對話裡出現一則「邀請視訊」並收到通知（我先開視訊時送）。
     func sendVideoInvite(_ g: Group) async { do { try await store.sendVideoInvite(g: g) } catch { fail(error) } }
+    /// 視訊結束：邀請卡改「已結束」（有人加入過）或「已取消」（1.1.423）。主機只收第一則；舊主機失敗只記 log，不打擾使用者。
+    func sendVideoEnd(_ g: Group, connected: Bool) async {
+        do { try await store.sendVideoEnd(g: g, connected: connected) }
+        catch { DirectLog.log("video end failed: \(error.localizedDescription)") }
+    }
 
     /// 傳目前位置（一次）：定位 → 地名 → 送出。
     func sendLocation(_ g: Group) async {
@@ -618,7 +623,7 @@ struct GroupChatView: View {
             let all = groups.msgs[key] ?? []
             let hidden = outbox.hidden[key] ?? []
             let list = all.filter { msg in
-                msg.kind != "recall" && !hidden.contains("m:\(msg.seq)") &&
+                msg.kind != "recall" && msg.kind != "videoend" && !hidden.contains("m:\(msg.seq)") &&
                     !(msg.from == me && msg.client.map { hidden.contains("q:" + $0) } == true)
             }
             if let direct {
@@ -773,10 +778,13 @@ struct GroupChatView: View {
             HStack {
                 if mine { Spacer(minLength: 64) }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("{0} 邀請視訊".trf(mine ? "我".tr : who)).font(.titleSmall).foregroundStyle(Brand.text)
+                    // 結束或取消後標題後面加「・已結束／・已取消」，字變淡，不給加入（1.1.423，跟 Android 一樣）
+                    let status = TalkGroups.shared.fmt.videoStatus(m: m)   // 已翻好
+                    (Text("{0} 邀請視訊".trf(mine ? "我".tr : who)) + Text(status.map { "・" + $0 } ?? ""))
+                        .font(.titleSmall).foregroundStyle(status == nil ? Brand.text : Brand.textMuted)
                     // 只在對方還開著視訊時給按鈕：7 秒內有收到 JoinVideo（對方取消、離開就收起來，跟 Android 一樣）；
                     // 剛收到邀請、連線還沒通的前 20 秒也先給
-                    if !mine, let direct, direct.localVideo == nil,
+                    if !mine, status == nil, let direct, direct.localVideo == nil,
                        direct.invitedToVideo || (TalkGroups.nowMs - m.at < 20_000 && !direct.videoLinkOpen) {
                         Button("加入視訊".tr) { Task { await direct.joinVideo() } }
                             .font(.labelLarge).tint(Brand.cyan)

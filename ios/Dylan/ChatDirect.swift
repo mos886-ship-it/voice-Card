@@ -756,6 +756,8 @@ final class ChatDirect: ObservableObject {
     func leaveVideo(_ why: String = "") {
         if localVideo != nil {
             DirectLog.log("leave video: \(why.isEmpty ? "?" : why)")
+            let connected = peerJoinedThisVideo, g = group
+            Task { await TalkGroups.shared.sendVideoEnd(g, connected: connected) }
             for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }
             RTCAudioSession.sharedInstance().isAudioEnabled = false
             DirectLog.log("audio off (left video)")

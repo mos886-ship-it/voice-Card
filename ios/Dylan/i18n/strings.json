@@ -9387,6 +9387,10 @@
   "en": "Cancelled",
   "ko": "취소했어요"
  },
+ "已結束": {
+  "en": "Ended",
+  "ko": "종료됨"
+ },
  "儲存照片": {
   "en": "Save photo",
   "ko": "사진 저장"
@@ -9770,5 +9774,13 @@
  "取消靜音": {
   "en": "Unmute",
   "ko": "음소거 해제"
+ },
+ "邀請你視訊": {
+  "en": "is inviting you to video chat",
+  "ko": "님이 영상 통화를 요청했어요"
+ },
+ "對方已取消視訊": {
+  "en": "The video call was cancelled",
+  "ko": "상대가 영상 통화를 취소했어요"
  }
 }
