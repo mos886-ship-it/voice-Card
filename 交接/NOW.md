@@ -1,7 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 ## 測試版 1.1.415（2026-12-07，Claude Windows，分支 `test/1.1.415`，未合 main）
-使用者：「改一個版本出來」。`feature/audio-route`（聲音裝置）＋`feature/chat-plus`（聊天加強、聊天室版面）合在一起，版本 1.1.415（gradle.properties）。jvmTest、app 單元測試通過，手機 APK 在模擬器冷啟動無閃退、版本 1.1.415。APK（Debug 簽章，跟之前側載同一把）放在 Windows `D:\AI_RUNoiceAI-claude\版本.1.415\`（不進 repo）。**還沒裝 Fold5／手錶**（要使用者同意）；韓語校正 `codex/ko-review` 沒包含。
+使用者：「改一個版本出來」。`feature/audio-route`（聲音裝置）＋`feature/chat-plus`（聊天加強、聊天室版面）合在一起，版本 1.1.415（gradle.properties）。jvmTest、app 單元測試通過，手機 APK 在模擬器冷啟動無閃退、版本 1.1.415。APK（Debug 簽章，跟之前側載同一把）放在 Windows `D:/AI_RUN/voiceAI-claude/版本/1.1.415/`（不進 repo）。**還沒裝 Fold5／手錶**（要使用者同意）；韓語校正 `codex/ko-review` 沒包含。
 
 ## 聲音裝置切換（2026-12-07，Claude Windows，分支 `feature/audio-route`，未合 main）
 使用者：「輸出與輸入裝置讓使用者可做靈活切換」「裝置選擇切換要簡單」「你直接做完」。Android 做完：talkcore `AudioRoute`（規則＋6 個測試）、`AudioRoutes.kt`、`ui/AudioRouteUi.kt`，錄音、只翻譯、通話、朗讀都照選的裝置；舊「手機／車上藍牙」設定併進來。規格與 iOS 做法在 HANDOFF 最後一節。jvmTest、app 單元測試、模擬器驗過；**真的收音麥克風、藍牙耳機、通話切換要在 Fold5 實測**（安裝要使用者同意）。補：通話不列藍牙喇叭、收音可選手錶（手錶跳通知點一下開始；手錶 App 也改了）。下一步：使用者同意後合 main → 通知 Mac 做 iOS。使用者說「後面再測試」：測試清單在 HANDOFF「聲音裝置」節。
