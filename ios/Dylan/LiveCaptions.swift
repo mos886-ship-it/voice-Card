@@ -1,6 +1,7 @@
 import AVFoundation
 import Speech
 import SwiftUI
+import TalkCore
 #if canImport(Translation)
 import Translation
 #endif
@@ -91,7 +92,14 @@ final class LiveCaptions: ObservableObject {
     private var recognizer: SFSpeechRecognizer?
     private var task: SFSpeechRecognitionTask?
     /// 這一段辨識已經變成整句（送去翻譯）的字數
-    private var committed = 0
+    /// 這段辨識結果裡已經切出去翻的前段（TalkCore CaptionChunker 比對用）；一段結束時清掉。
+    private var cut = ""
+    /// 最近一次的辨識結果（整段原文）；停頓計時、一段結束時用。
+    private var lastText = ""
+    /// 停頓送出的那一行：定稿只是多了句尾標點時改這行，不重送翻譯、不重唸。
+    private var quietLineId: Int?
+    /// 停頓多久算一句說完：文字和有聲都穩定 1.1 秒（跟 Android PAUSE_MS 一樣）。
+    private static let pauseSeconds = 1.1
     /// 連續出錯、而且什麼都沒聽到的次數（3 次就停，照 Android）
     private var failures = 0
     /// 手機上辨識失敗過 → 這次改用 Apple 線上辨識（照 Android：先裝置端，不行再換）
@@ -355,7 +363,7 @@ final class LiveCaptions: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = false
         WidgetBridge.translateStopped()
         silence?.cancel()
-        commitRemainder()
+        finishLine(lastText)
         endSegment()
         lines.removeAll { $0.partial }
         PhoneLink.shared.sendCaption("")
@@ -396,7 +404,9 @@ final class LiveCaptions: ObservableObject {
         if recognizer.supportsOnDeviceRecognition && !online { req.requiresOnDeviceRecognition = true }
         let onDevice = req.requiresOnDeviceRecognition
         Self.lock.lock(); Self.request = req; Self.lock.unlock()
-        committed = 0
+        cut = ""
+        lastText = ""
+        quietLineId = nil
         partialText = ""
         segment += 1
         let seg = segment
@@ -407,7 +417,7 @@ final class LiveCaptions: ObservableObject {
                 guard let self, self.running, seg == self.segment else { return }
                 if let text {
                     self.failures = 0
-                    self.update(text, final: final)
+                    if final { self.finishLine(text) } else { self.update(text) }
                 }
                 // 1110 = 一段時間沒人說話、216 / 301 = 我們自己取消：都不算失敗
                 if let err { NSLog("[LiveCaptions] onDevice=\(onDevice) error \((err as NSError).domain) \((err as NSError).code): \(err.localizedDescription)") }
@@ -430,7 +440,7 @@ final class LiveCaptions: ObservableObject {
                 }
                 if final || err != nil {
                     // 一段結束（系統一段大約 1 分鐘）或出錯：收尾，接新的一段
-                    self.commitRemainder()
+                    if !final || text == nil { self.finishLine(self.lastText) }
                     self.endSegment()
                     try? await Task.sleep(nanoseconds: 300_000_000)
                     self.startSegment()
@@ -447,54 +457,55 @@ final class LiveCaptions: ObservableObject {
         task = nil
     }
 
-    /// 這一段到目前為止的辨識結果：已經整句的部分送去翻譯，剩下的顯示成「還在說」。
-    private func update(_ text: String, final: Bool) {
-        guard text.count >= committed else { return }
-        var rest = String(text.dropFirst(committed))
-        // 句尾（。！？!?.）之前的都算整句
-        while let r = rest.range(of: #"^.*?[。！？!?](\s*)"#, options: .regularExpression) ?? englishSentence(rest) {
-            let sentence = String(rest[r]).trimmingCharacters(in: .whitespaces)
-            committed += rest.distance(from: rest.startIndex, to: r.upperBound)
-            rest = String(rest[r.upperBound...])
-            commit(sentence)
+    /// 這一段到目前為止的辨識結果：切句用 TalkCore 的 CaptionChunker（跟 Android 同一份：句尾標點、
+    /// 保護小數與 Mr./Dr./U.S. 等縮寫、太長時在逗號切）；切出的句子送翻譯，剩下的顯示成「還在說」。
+    private func update(_ text: String) {
+        let chunker = CaptionChunker.shared
+        var rest = chunker.remainder(t: text, cut: cut)
+        partialText = ""   // 切句時不要把舊的「還在說」補回去
+        while let pair = chunker.split(rest: rest), let piece = pair.first as String?, let after = pair.second as String? {
+            commit(piece)
+            quietLineId = nil
+            cut = chunker.doNewCut(t: text, cut: cut, piece: piece, after: after)
+            rest = after
         }
-        // 一直沒停頓又太長（中日韓約 40 字、其他約 20 個字）：在逗號或空白處硬切
-        if let cut = Self.backstop(rest) {
-            let sentence = String(rest[..<cut]).trimmingCharacters(in: .whitespaces)
-            committed += rest.distance(from: rest.startIndex, to: cut)
-            rest = String(rest[cut...])
-            if !sentence.isEmpty { commit(sentence) }
-        }
+        lastText = text
         partialText = rest
-        if !rest.trimmingCharacters(in: .whitespaces).isEmpty { turnTask?.cancel() }   // 還在說：不換邊
         setPartial(rest)
-        requestDraft()
-        // 主要靠停頓切句：文字約 0.7 秒沒變（只翻譯模式 1 秒）就把這段定下來翻
         silence?.cancel()
-        if !rest.trimmingCharacters(in: .whitespaces).isEmpty {
-            let wait: UInt64 = micMode ? 1_000_000_000 : 700_000_000
-            silence = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: wait)
-                guard !Task.isCancelled else { return }
-                self?.commitRemainder()
+        guard !rest.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        turnTask?.cancel()   // 還在說：不換邊
+        requestDraft()
+        // 主要靠停頓切句：文字沒變、而且麥克風安靜都滿 1.1 秒，才把這段定下來翻
+        silence = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(Self.pauseSeconds * 1_000_000_000))
+            while !Task.isCancelled {
+                let wait = Self.pauseSeconds - Date().timeIntervalSince(LiveCaptions.lastVoice)
+                if wait <= 0 { break }
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
             }
+            guard !Task.isCancelled, let self, self.running, self.lastText == text else { return }
+            let t = self.partialText.trimmingCharacters(in: .whitespaces)
+            guard !t.isEmpty else { return }
+            self.partialText = ""
+            self.quietLineId = self.commit(t)
+            self.cut = text.trimmingCharacters(in: .whitespaces)
         }
     }
 
-    /// 太長了要切在哪裡（nil = 還不用切）。
-    static func backstop(_ s: String) -> String.Index? {
-        let cjk = s.unicodeScalars.contains { $0.properties.isIdeographic || (0xAC00...0xD7A3).contains($0.value) || (0x3040...0x30FF).contains($0.value) }
-        if cjk {
-            guard s.count > 40 else { return nil }
-            let head = s.prefix(40)
-            if let i = head.lastIndex(where: { "，、,；; ".contains($0) }), i > head.startIndex { return s.index(after: i) }
-            return s.index(s.startIndex, offsetBy: 40)
+    /// 一段的定稿（或一段結束）：剩下的定下來翻；停頓已送出的那行只差句尾標點 → 補在原行，不重送。
+    private func finishLine(_ text: String) {
+        silence?.cancel()
+        partialText = ""   // commit() 會把 partialText 補回「還在說」那行，先清掉
+        defer { cut = ""; lastText = ""; quietLineId = nil }
+        if let id = quietLineId, let ending = CaptionChunker.shared.lateEnding(finalText: text, committed: cut) {
+            if let i = lines.firstIndex(where: { $0.id == id }) { lines[i].original += ending }
+            setPartial("")
+            return
         }
-        let words = s.split(separator: " ", omittingEmptySubsequences: true)
-        guard words.count > 20 else { return nil }
-        let head = s[..<words[19].endIndex]
-        if let i = head.lastIndex(of: ","), i > head.startIndex { return s.index(after: i) }
-        return words[19].endIndex
+        let t = CaptionChunker.shared.remainder(t: text, cut: cut)
+        setPartial("")
+        if !t.isEmpty { commit(t) }
     }
 
     /// 還在說的那行：最多每 0.8 秒送一次暫時翻譯。
@@ -513,19 +524,6 @@ final class LiveCaptions: ObservableObject {
         lines[i].draft = TranslateFixes.apply(text, lang: target)
     }
 
-    /// 英文句點：後面有空白才算（避免 3.5、U.S. 這種）
-    private func englishSentence(_ s: String) -> Range<String.Index>? {
-        s.range(of: #"^.*?[a-zA-Z0-9][.](\s+)"#, options: .regularExpression)
-    }
-
-    private func commitRemainder() {
-        let t = partialText.trimmingCharacters(in: .whitespaces)
-        committed += partialText.count
-        partialText = ""
-        setPartial("")
-        if !t.isEmpty { commit(t) }
-    }
-
     private func setPartial(_ text: String) {
         let t = text.trimmingCharacters(in: .whitespaces)
         if let i = lines.lastIndex(where: { $0.partial }) {
@@ -536,7 +534,8 @@ final class LiveCaptions: ObservableObject {
         }
     }
 
-    private func commit(_ sentence: String) {
+    @discardableResult
+    private func commit(_ sentence: String) -> Int {
         lines.removeAll { $0.partial }
         let id = nextId
         nextId += 1
@@ -545,6 +544,7 @@ final class LiveCaptions: ObservableObject {
         if !partialText.isEmpty { setPartial(partialText) }
         queue.append((id, sentence))
         queueChanged?()
+        return id
     }
 
     #if DEBUG
@@ -561,7 +561,7 @@ final class LiveCaptions: ObservableObject {
         }
         // 尾巴留一點靜音，讓最後一句收尾
         try? await Task.sleep(nanoseconds: 2_000_000_000)
-        commitRemainder()
+        finishLine(lastText)
     }
     #endif
 
