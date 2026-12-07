@@ -212,18 +212,30 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
 
     /** 送出去的這則標什麼語言（規則 [LangRules.sendLang]）。 */
     @Throws(Exception::class)
-    suspend fun sendLang(t: String): String = p.mySpeak().let { mine -> LangRules.sendLang(t, detect(t), mine, p.codeOf(mine)) }
+    suspend fun sendLang(t: String): String {
+        if (TaigiChat.mandarinPivot(t) != null) return "nan-TW"
+        val mine = p.mySpeak()
+        return LangRules.sendLang(t, detect(t), mine, p.codeOf(mine))
+    }
 
     /** 別人的字翻成我的語言（先記下原文語言）；我的字只記語言。 */
     private fun process(g: TalkGroup, k: String, m: TalkMsg) {
         val t = m.text ?: return
         if (m.kind !in TEXTY) return
         scope.launch {
-            val src = detectCode(t) ?: if (m.from != p.myId(g.base)) p.codeOf(m.lang) else null
+            val mine = p.mySpeak()
+            val isOwn = m.from == p.myId(g.base)
+            val declaredTaigi = TaigiChat.isTaigi(m.lang)
+            val pivot = TaigiChat.mandarinPivot(t)
+            val src = if (declaredTaigi || pivot != null) "nan" else detectCode(t) ?: if (!isOwn) p.codeOf(m.lang) else null
             if (src == null) return@launch
             if (m.src != src) setMsg(k, m.seq) { it.copy(src = src) }
-            if (m.from == p.myId(g.base) || src == p.codeOf(p.mySpeak())) return@launch
-            val tr = translateText(t, src) ?: return@launch
+            if (isOwn || src == p.codeOf(mine) || (src == "nan" && TaigiChat.isTaigi(mine))) return@launch
+            val tr = if (src == "nan") {
+                val mandarin = pivot ?: return@launch
+                if (p.codeOf(mine) == "zh") mandarin else translateText(mandarin, "zh")
+            } else translateText(t, src)
+            if (tr == null) return@launch
             if (tr.trim() != t.trim()) setMsg(k, m.seq) { it.copy(translated = tr, src = src) }
         }
     }

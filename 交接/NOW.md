@@ -8,6 +8,12 @@
 ## 越南語聊天翻譯（2026-12-07，Codex Windows）
 - codex/vi-teencode：ChatStore 只在既有語言判定為 vi 時展開常見 teencode，僅影響送翻譯的文字。原文保留，整串網址、帳號、代碼及有歧義的縮寫保留。Android Debug、單元測試、talkcore JVM 測試通過。
 - VI_REVIEW.md 有 101 條常用介面文案供越南語母語者複核。待 Mac 重建 TalkCore 並驗證聊天翻譯；越南語介面仍等韓語與聊天分支整合後再接。
+## 多語聊天翻譯建議（2026-12-07，Codex Windows）
+- 見 MULTILINGUAL_CHAT_TRANSLATION.md。已整理越南語、台語分支現況、TalkCore 共用流程、Mac 整合與雙平台驗收。這次只交付報告。
+
+## 台語聊天文字翻譯（2026-12-07，Codex Windows）
+- codex/taigi-chat 從 main@c2dfb05 加入台語完整短句辨識與華語轉譯，原文保留。Android 共用 ChatStore 接入；Mac 待重建 TalkCore 驗 iOS 聊天。
+- 台語語音與完整台語介面另行處理。本次驗證方式及待母語者確認的例句見 HANDOFF、TAIGI_CHAT_GLOSSARY.md。
 
 ## 給 Codex：下一批任務（2026-12-07，Claude Windows 安排，使用者「檢查codex的結果，並安排合適任務」）
 韓語校正 `codex/ko-review@2110e8b` Claude 已檢查：700 條改得一致、`check_ko_review.py` 通過，跟 `feature/chat-plus` 只有 NOW.md 衝突；等使用者同意合回 main（之後 Mac 跑 `i18n_ios.py --sync`）。chat-plus 新加的 38 條韓語已照 KO_GLOSSARY 修（聊天＝채팅，469800a）。越南語研究是使用者交辦給 Codex 的（`codex/vi-glossary` 用語表收到）；後續要不要加越南語介面、聊天翻譯接用語表，照使用者的指示，Claude 這份安排不改變它。
