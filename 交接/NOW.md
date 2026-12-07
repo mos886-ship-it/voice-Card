@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 韓語校正（2026-12-07，Codex Windows）
+- 在獨立 worktree `D:/AI_RUN/voiceAI/.worktrees/ko-review`、分支 `codex/ko-review`，從 `origin/main@8f8a6a7` 校正共用韓語文案。原 Windows 工作樹有未提交的交接改動。共更新 700 條 ko，新增 `交接/KO_GLOSSARY.md`。
+- `python tools/check_ko_review.py 8f8a6a7` 檢查全部 2360 條，確認繁中 key、英文、佔位符、換行和格式標記保留。Android Debug 建置與單元測試通過；Android 模擬器驗證韓語首頁、圓弧選單、設定文字載入。韓語聊天室畫面、實機及母語使用者確認待驗。
+- Mac 合併後請執行 `python3 tools/i18n_ios.py --sync`，驗證 iOS 韓語畫面並檢查長標籤。兩平台使用同一份韓語字串後才可安排內測版。
+
 ## 圓弧選單加文字（iOS，2026-12-07 Mac Claude）
 - iOS RadialNavigation 照 HANDOFF「圓弧選單加文字、單一弧」改好：單一弧半徑 200、等角度；文字膠囊在泡泡外側（往畫面中間、點文字也可以、無障礙隱藏）；主鈕打開 ✕、收著＝所在頁圖示＋「選單」；功能層最後「上一層」（← arrow.backward）「回首頁」。i18n 已 sync。模擬器建置通過；**畫面未在模擬器看過**（模擬器存取請求沒人回應），未裝實機。
 
