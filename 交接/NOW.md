@@ -13,7 +13,7 @@
 
 ## 測試版 1.1.416（2026-12-07，Claude Windows，已合 main f2fb4be）
 - 使用者同意「都做」：已快轉合進 main 並推上；已通知 Mac 部署大D的主機（server.py、talk.py）、重建 TalkCore、i18n_ios sync、iOS 照 HANDOFF 做聲音裝置與聊天加強，iOS 也用 1.1.416。
-- 2026-12-07 Fold5 已裝 1.1.416（從 1.1.411 升級，含 798ca59 斷句修正），開啟無閃退。手錶還沒裝。iOS 1.1.416 已建好未裝。
+- 2026-12-07 Fold5 已裝 1.1.416（從 1.1.411 升級，含 798ca59 斷句修正），開啟無閃退。手錶（重新配對）也已裝 1.1.416（原本 1.1.163）。iOS 1.1.416 已建好未裝。
 使用者：「改一個版本出來」「前面的未改項目也一起」。合在一起的：`feature/audio-route`（聲音裝置）、`feature/chat-plus`（聊天加強、聊天室版面）、`codex/ko-review`（韓語 700 條）、`codex/chat-plus-qa`（斷線重送、已讀回執修正）、`codex/vi-teencode`（越南語聊天縮寫還原＋VI_REVIEW）、`codex/taigi-chat`（台語聊天常用句經國語翻）、`codex/vi-glossary`、`codex/app-store-release`（商店交接文件）。沒合：`codex/claude-integration`（舊的圓弧選單，main 已有較新的）、`feature/talk-own-voice`（原型未接線）、Ubuntu／Mac 工作站分支（主機端，跟 App 無關）。
 - 驗證：talkcore jvmTest、app 單元測試、主機 talk_test 42 項通過；strings.json 2432 條佔位符與換行檢查通過；模擬器裝 1.1.416 冷啟動、聲音裝置面板、遠距對話頁正常，無閃退。
 - APK（Debug 簽章，跟之前側載同一把）：Windows `D:/AI_RUN/voiceAI-claude/版本/1.1.416/`（手機、手錶各一個，不進 repo）。1.1.415（聲音裝置＋聊天加強）的內容全部包含在 1.1.416 裡。
