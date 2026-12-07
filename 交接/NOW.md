@@ -1,5 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 越南語聊天翻譯（2026-12-07，Codex Windows）
+- codex/vi-teencode：ChatStore 只在既有語言判定為 vi 時展開常見 teencode，僅影響送翻譯的文字。原文保留，整串網址、帳號、代碼及有歧義的縮寫保留。Android Debug、單元測試、talkcore JVM 測試通過。
+- VI_REVIEW.md 有 101 條常用介面文案供越南語母語者複核。待 Mac 重建 TalkCore 並驗證聊天翻譯；越南語介面仍等韓語與聊天分支整合後再接。
+
 ## 給 Codex：下一批任務（2026-12-07，Claude Windows 安排，使用者「檢查codex的結果，並安排合適任務」）
 韓語校正 `codex/ko-review@2110e8b` Claude 已檢查：700 條改得一致、`check_ko_review.py` 通過，跟 `feature/chat-plus` 只有 NOW.md 衝突；等使用者同意合回 main（之後 Mac 跑 `i18n_ios.py --sync`）。chat-plus 新加的 38 條韓語已照 KO_GLOSSARY 修（聊天＝채팅，469800a）。越南語研究是使用者交辦給 Codex 的（`codex/vi-glossary` 用語表收到）；後續要不要加越南語介面、聊天翻譯接用語表，照使用者的指示，Claude 這份安排不改變它。
 
