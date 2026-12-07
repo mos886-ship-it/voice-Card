@@ -1850,6 +1850,7 @@ private struct InCallView: View {
                 Text(talk.liveNote ?? captions.error ?? captions.status ?? statusLine)
                     .font(.labelMedium).foregroundStyle(talk.liveNote != nil ? Brand.warning : captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
                 MicLevelBar(active: captions.running).pageColumn()
+                AudioRouteButton().pageColumn()
                 HStack(spacing: 34) {
                     VStack(spacing: 4) {
                         RoundButton(systemImage: "waveform", fill: Brand.cyan, size: 52, outline: !playOriginal,

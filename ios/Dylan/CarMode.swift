@@ -31,37 +31,45 @@ enum CarMode {
     }
     static var mic: Mic { Mic(rawValue: UserDefaults.standard.string(forKey: micKey) ?? "") ?? .phone }
 
-    /// 錄音開始前設好音訊：選車上而且連著藍牙通話麥克風 → 用它；回傳記錄用的字（phone / phone:fallback / car:名稱:取樣率）。
-    static func configureRecordingSession() throws -> String {
-        let s = AVAudioSession.sharedInstance()
-        guard mic == .car else {
-            try s.setCategory(.record, mode: .default)
-            return "phone"
-        }
-        try s.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth])
-        try s.setActive(true)
-        if let bt = s.availableInputs?.first(where: { $0.portType == .bluetoothHFP }) {
-            try s.setPreferredInput(bt)
-            return "car:\(bt.portName):\(Int(s.sampleRate))"
-        }
-        try s.setCategory(.record, mode: .default)
-        return "phone:fallback"
-    }
-
     static func saveMic(_ id: String, _ value: String) {
         try? FileManager.default.createDirectory(at: MeetingStore.dir(id), withIntermediateDirectories: true)
         try? value.write(to: MeetingStore.dir(id).appendingPathComponent("mic.txt"), atomically: true, encoding: .utf8)
     }
 
-    /// 報告「基本資料」顯示的麥克風（8 kHz 標電話音質）。
+    /// 錄到一半換了麥克風：記成「;秒數=代碼」（跟 Android Meeting.mic 一樣）。
+    static func appendMic(_ id: String, seconds: Int, _ code: String) {
+        let url = MeetingStore.dir(id).appendingPathComponent("mic.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? "phone"
+        try? (old + ";\(seconds)=\(code)").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    private static func micOne(_ code: String) -> String {
+        let p = code.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let arg = p.count > 1 ? p[1] : ""
+        switch p[0] {
+        case "phone": return arg == "fallback" ? "手機（選的麥克風沒有連著）".tr : "手機".tr
+        case "usb": return "USB：{0}".trf(arg.isEmpty ? "USB 麥克風".tr : arg)
+        case "wired": return arg.isEmpty ? "有線麥克風".tr : arg
+        case "car":
+            let rate = p.count > 2 ? Int(p[2]) ?? 0 : 0
+            return "車上／藍牙：{0}".trf(arg.isEmpty ? "藍牙".tr : arg)
+                + (rate > 0 && rate <= 8000 ? "（8 kHz 電話音質）".tr : (rate > 8000 ? "（{0} kHz）".trf(String(rate / 1000)) : ""))
+        default: return code
+        }
+    }
+
+    /// 報告「基本資料」顯示的麥克風（8 kHz 標電話音質；錄到一半換的寫「1:35 換成 手機」）。
     static func micLabel(_ id: String) -> String? {
         guard let v = try? String(contentsOf: MeetingStore.dir(id).appendingPathComponent("mic.txt"), encoding: .utf8) else { return nil }
-        if v == "phone" { return "手機".tr }
-        if v == "phone:fallback" { return "手機（沒連著藍牙麥克風）".tr }
-        let parts = v.split(separator: ":").map(String.init)
-        guard parts.first == "car", parts.count >= 2 else { return v }
-        let rate = parts.count >= 3 ? Int(parts[2]) ?? 0 : 0
-        return parts[1] + (rate > 0 && rate <= 8000 ? "（電話音質）".tr : "")
+        let parts = v.split(separator: ";").map(String.init)
+        guard let first = parts.first else { return nil }
+        var out = [micOne(first)]
+        for seg in parts.dropFirst() {
+            let kv = seg.split(separator: "=", maxSplits: 1).map(String.init)
+            guard kv.count == 2, let t = Int(kv[0]) else { continue }
+            out.append("{0} 換成 {1}".trf(String(format: "%d:%02d", t / 60, t % 60), micOne(kv[1])))
+        }
+        return out.joined(separator: "；")
     }
 
     // MARK: 朗讀
@@ -119,7 +127,6 @@ struct CarSettingsView: View {
     @AppStorage(CarMode.readKey) private var readWhen = CarMode.ReadWhen.bluetooth.rawValue
     @AppStorage(CarMode.todosKey) private var withTodos = true
     @AppStorage(Speaker.rateKey) private var rate = 1.0
-    @AppStorage(CarMode.micKey) private var mic = CarMode.Mic.phone.rawValue
     @ObservedObject private var speaker = Speaker.shared
 
     var body: some View {
@@ -147,12 +154,9 @@ struct CarSettingsView: View {
                 }
             }
             GlassCard {
-                Text("錄音麥克風".tr).font(.titleSmall).foregroundStyle(Brand.text).padding(.bottom, 8)
-                Picker("錄音麥克風".tr, selection: $mic) {
-                    ForEach(CarMode.Mic.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented)
-                Text("車上・藍牙：連著車子或耳機的藍牙通話麥克風時用它錄（通話音質，約 8～16 kHz）；沒連著就用手機。報告的基本資料會寫用了哪個麥克風。".tr)
+                Text("聲音裝置".tr).font(.titleSmall).foregroundStyle(Brand.text).padding(.bottom, 8)
+                AudioRouteButton()
+                Text("自動：有收音麥克風就用它，耳機連著聲音就從耳機出來。車上一個人記事可以點車上的藍牙；藍牙麥克風是電話音質，多人對話建議用手機或收音麥克風。每份報告的「基本資料」會寫這次用哪支麥克風。".tr)
                     .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 6)
             }
             GlassCard {

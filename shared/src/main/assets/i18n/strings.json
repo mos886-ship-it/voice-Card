@@ -9726,5 +9726,9 @@
  "開啟通知": {
   "en": "Unmute",
   "ko": "알림 켜기"
+ },
+ "其他藍牙或 AirPlay 裝置": {
+  "en": "Other Bluetooth or AirPlay devices",
+  "ko": "다른 블루투스 또는 AirPlay 기기"
  }
 }

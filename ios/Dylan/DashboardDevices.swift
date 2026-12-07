@@ -5,6 +5,7 @@ struct DashboardDevices: View {
     let watchConnected: Bool
     let recording: Bool
     @State private var detail: String?
+    @State private var routes = false
     @State private var route = AVAudioSession.sharedInstance().currentRoute
 
     var body: some View {
@@ -18,6 +19,7 @@ struct DashboardDevices: View {
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)) { _ in
             route = AVAudioSession.sharedInstance().currentRoute
         }
+        .sheet(isPresented: $routes) { AudioRoutePanel() }
         .alert(detail ?? "", isPresented: Binding(get: { detail != nil }, set: { if !$0 { detail = nil } })) {
             Button("關閉".tr, role: .cancel) {}
         }
@@ -25,7 +27,8 @@ struct DashboardDevices: View {
 
     private func indicator(_ icon: String, _ name: String, _ connected: Bool, active: Bool = false) -> some View {
         let state = active ? "錄音中".tr : (connected ? "已連線".tr : "未連線".tr)
-        return Button { detail = name + " · " + state } label: {
+        // 耳機、麥克風：點了開「聲音裝置」面板（照 Android 首頁右上）
+        return Button { if icon == "applewatch" { detail = name + " · " + state } else { routes = true } } label: {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(active ? .white : Brand.text)

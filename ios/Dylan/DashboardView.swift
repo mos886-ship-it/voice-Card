@@ -249,6 +249,8 @@ private struct CaptureCard: View {
             }
             .padding(.top, 14)
 
+            AudioRouteButton().padding(.top, 10)
+
             HStack(spacing: 8) {
                 mini("飲食".tr, food) { BowlGlyph(color: Brand.cyan).frame(width: 18, height: 18) }
                 mini("通話".tr, call) { Image(systemName: "phone").font(.system(size: 15)).foregroundStyle(Brand.cyan) }
@@ -352,6 +354,7 @@ private struct RecordingCard: View {
             .padding(.top, 8)
             LevelMeter(paused: interrupted, detailed: detailed, onSurface: true)
                 .padding(.top, 12)
+            AudioRouteButton().padding(.top, 10)
             Text("可以鎖螢幕，會繼續錄；停止後自動整理".tr).font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 10)
             if !food {
                 GhostButton(text: "即時翻譯".tr, tint: Brand.cyan) { TranslatePage.shared.open() }.padding(.top, 10)

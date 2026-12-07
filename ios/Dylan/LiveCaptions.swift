@@ -285,12 +285,12 @@ final class LiveCaptions: ObservableObject {
             let input = micEngine.inputNode
             if Self.talkCall {
                 // 遠距對話：通話模式（回音消除、降噪）、沒戴耳機用喇叭；播放時不停辨識（照 Android TalkAudio.Route）
+                // 收音、聲音照「聲音裝置」的選擇（AudioRoutes）
                 #if targetEnvironment(simulator)
-                try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])   // 模擬器的通話模式麥克風是 0 聲道
+                try AudioRoutes.shared.apply(.call, mode: .default)   // 模擬器的通話模式麥克風是 0 聲道
                 #else
-                try s.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker, .allowBluetooth])
+                try AudioRoutes.shared.apply(.call, mode: .voiceChat)
                 #endif
-                try s.setActive(true)
                 #if targetEnvironment(simulator)
                 // 模擬器開回音消除會卡住音訊服務、逾時後整個 App 被終止（真機沒事）：不開，照舊（播放時不聽）
                 let aec = false
@@ -305,8 +305,8 @@ final class LiveCaptions: ObservableObject {
                 Self.talkDuplex = aec || headset
             } else {
                 if input.isVoiceProcessingEnabled { try? input.setVoiceProcessingEnabled(false) }
-                try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
-                try s.setActive(true)
+                // 收音、聲音照「聲音裝置」的選擇；沒選藍牙麥克風時藍牙只放聲音（A2DP），不搶麥克風
+                try AudioRoutes.shared.apply(.translate)
                 Self.talkDuplex = false
             }
             let fmt = input.outputFormat(forBus: 0)
@@ -319,6 +319,12 @@ final class LiveCaptions: ObservableObject {
             micEngine.prepare()
             try micEngine.start()
             micRunning = true
+            // 用到一半在面板換了裝置：重開麥克風（同樣的語言，辨識不中斷）
+            AudioRoutes.shared.listen("captions") { [weak self] in
+                guard let self, self.micRunning else { return }
+                self.stopMic()
+                _ = self.startMic()
+            }
             return true
         } catch {
             self.error = "麥克風打不開：{0}".trf(error.localizedDescription)
@@ -330,6 +336,7 @@ final class LiveCaptions: ObservableObject {
     private func stopMic() {
         guard micRunning else { return }
         micRunning = false
+        AudioRoutes.shared.unlisten("captions")
         micEngine.inputNode.removeTap(onBus: 0)
         micEngine.stop()
         Self.talkDuplex = false
