@@ -9418,5 +9418,21 @@
  "上下框": {
   "en": "Top and bottom",
   "ko": "위아래 화면"
+ },
+ "朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。": {
+  "en": "Friend not on Dylan yet? Send an invite link: after installing the app they just tap it, and you become friends automatically.",
+  "ko": "친구가 아직 Dylan을 안 쓰나요? 초대 링크를 보내세요. 앱을 설치하고 링크를 누르면 바로 쓸 수 있고 자동으로 친구가 됩니다."
+ },
+ "邀請新朋友加入大D": {
+  "en": "Invite a friend to Dylan",
+  "ko": "친구를 Dylan에 초대"
+ },
+ "一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}": {
+  "en": "Join me on Dylan: tap this link to install and join (valid for 24 hours, one use only)\n{0}",
+  "ko": "Dylan을 함께 써요: 이 링크를 눌러 설치하고 참여하세요 (24시간 동안 한 번만 사용 가능)\n{0}"
+ },
+ "大D的主機還沒有邀請功能：請在 Mac 上重新部署大D的主機": {
+  "en": "Dylan Host doesn't support invites yet: redeploy Dylan Host on the Mac",
+  "ko": "Dylan Host가 아직 초대를 지원하지 않습니다: Mac에서 Dylan Host를 다시 배포하세요"
  }
 }

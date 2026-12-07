@@ -1629,6 +1629,19 @@ private struct AddFriendSheet: View {
                         .onChange(of: uid) { v in let f = TalkFriends.format(v); if f != v { uid = f } }
                 } footer: { Text("輸入對方的 ID（對方在遠距對話頁最上面看得到）。".tr) }
                 Button { scanning = true } label: { Label("掃描 QR 碼".tr, systemImage: "qrcode.viewfinder") }
+                Section {
+                    Button {
+                        busy = true; error = nil
+                        Task {
+                            do {
+                                let link = try await TalkFriends.shared.invite()
+                                ReportExport.share(["一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)])
+                            } catch { self.error = error.localizedDescription }
+                            busy = false
+                        }
+                    } label: { Label("邀請新朋友加入大D".tr, systemImage: "person.badge.plus") }
+                    .disabled(busy)
+                } footer: { Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr) }
                 if let error { Text(error).foregroundStyle(.orange) }
             }
             .sheet(isPresented: $scanning) {
