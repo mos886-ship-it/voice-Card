@@ -142,6 +142,8 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
             // 辨识语言：记住上次的选择，新录音用这个
             LangChooser()
             Spacer(Modifier.height(10.dp))
+            AudioRouteButton()
+            Spacer(Modifier.height(10.dp))
             GradientButton("開始手機錄音".tr, { start() }, Modifier.fillMaxWidth(), recordDot = true)
         }
     } else {
@@ -178,6 +180,8 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
             }
             Spacer(Modifier.height(12.dp))
             LevelMeter()
+            Spacer(Modifier.height(10.dp))
+            AudioRouteButton()
             if (!food) {
                 Spacer(Modifier.height(10.dp))
                 GhostButton("即時翻譯".tr, { TranslatePage.open() }, Modifier.fillMaxWidth())

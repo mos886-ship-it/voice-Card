@@ -46,6 +46,7 @@ object TalkAudio {
     // ---------- 通話的音訊模式、喇叭／耳機 ----------
     object Route {
         private var app: Context? = null
+        internal val context: Context? get() = app
         @Volatile var active = false
             private set
 
@@ -76,7 +77,12 @@ object TalkAudio {
             requestFocus(c.applicationContext)
             apply()
             startKeepAlive()
+            AudioRoutes.listeners += reroute
+            AudioRoutes.sceneChanged()
         }
+
+        /** 聲音裝置面板換了裝置、或耳機插拔：重新設通話裝置，麥克風也重新指定。 */
+        private val reroute: () -> Unit = { apply(force = true); Mic.reroute() }
 
         private val voiceAttrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
@@ -115,13 +121,16 @@ object TalkAudio {
         /**
          * 確認還在通話模式（開麥克風、要播放時叫）：Android 會在通話模式的 App 幾秒沒錄音也沒播放時，自己把模式改回一般。
          */
-        fun apply() {
+        fun apply(force: Boolean = false) {
             if (!active) return
             val ctx = app ?: return
             runCatching {
                 val a = am(ctx)
-                if (a.mode == AudioManager.MODE_IN_COMMUNICATION) return
+                if (a.mode == AudioManager.MODE_IN_COMMUNICATION && !force) return
                 a.mode = AudioManager.MODE_IN_COMMUNICATION
+                // 聲音裝置面板選的（喇叭、聽筒、耳機）；找不到才用下面的自動
+                val picked = AudioRoutes.callDevice(ctx)
+                if (picked != null && Build.VERSION.SDK_INT >= 31) { a.setCommunicationDevice(picked); return }
                 if (Build.VERSION.SDK_INT >= 31) {
                     val devs = a.availableCommunicationDevices
                     val head = devs.firstOrNull { it.type in setOf(AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_BLE_HEADSET,
@@ -137,6 +146,8 @@ object TalkAudio {
         fun end() {
             if (!active) return
             active = false
+            AudioRoutes.listeners -= reroute
+            AudioRoutes.sceneChanged()
             runCatching { keepAlive?.stop(); keepAlive?.release() }; keepAlive = null
             focusLost = false; held = false
             val ctx = app ?: return
@@ -194,6 +205,7 @@ object TalkAudio {
             }
             micLease = lease
             record = r
+            Route.context?.let { c -> runCatching { r.setPreferredDevice(AudioRoutes.callInput(c)) } }
             // 回音消除、降噪（大部分手機在 VOICE_COMMUNICATION 本來就有，明確打開比較保險）
             echoCancel = runCatching {
                 if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(r.audioSessionId)?.also { it.enabled = true; aec = it }?.enabled == true else false
@@ -271,6 +283,13 @@ object TalkAudio {
                 }
             }.apply { isDaemon = true; name = "talk-mic"; start() }
             return true
+        }
+
+        /** 換了麥克風（收音麥克風＋手機喇叭這種非藍牙的組合）：錄音指定到選的那支。 */
+        fun reroute() {
+            val r = record ?: return
+            val c = Route.context ?: return
+            runCatching { r.setPreferredDevice(AudioRoutes.callInput(c)) }
         }
 
         @Synchronized

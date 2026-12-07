@@ -162,6 +162,7 @@ fun LiveTranslateScreen(onBack: (() -> Unit)? = null) {
             (s.error ?: s.status)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = if (s.error != null) Brand.Warning else Brand.TextMuted)
             }
+            AudioRouteButton()
         }
         Spacer(Modifier.height(8.dp))
 

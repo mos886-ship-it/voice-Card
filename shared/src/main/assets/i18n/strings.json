@@ -9438,5 +9438,117 @@
  "選單": {
   "en": "Menu",
   "ko": "메뉴"
+ },
+ "聲音已切換至 {0}": {
+  "en": "Sound switched to {0}",
+  "ko": "소리를 {0}(으)로 전환했어요"
+ },
+ "手機（選的麥克風沒有連著）": {
+  "en": "Phone (the chosen mic wasn't connected)",
+  "ko": "휴대폰 (선택한 마이크가 연결되지 않았어요)"
+ },
+ "USB：{0}": {
+  "en": "USB: {0}",
+  "ko": "USB: {0}"
+ },
+ "USB 麥克風": {
+  "en": "USB mic",
+  "ko": "USB 마이크"
+ },
+ "有線麥克風": {
+  "en": "Wired mic",
+  "ko": "유선 마이크"
+ },
+ "{0} 換成 {1}": {
+  "en": "{0} switched to {1}",
+  "ko": "{0}에 {1}(으)로 전환"
+ },
+ "要改用{0}收音嗎？": {
+  "en": "Use {0} as the mic?",
+  "ko": "{0}(으)로 녹음할까요?"
+ },
+ "改用": {
+  "en": "Use it",
+  "ko": "전환"
+ },
+ "不用": {
+  "en": "No",
+  "ko": "아니요"
+ },
+ "聲音裝置": {
+  "en": "Audio devices",
+  "ko": "오디오 기기"
+ },
+ "錄音中：點一下就換，錄音不會中斷": {
+  "en": "Recording: tap to switch, recording won't stop",
+  "ko": "녹음 중: 탭하면 바로 바뀌고 녹음은 계속돼요"
+ },
+ "翻譯中：點一下就換": {
+  "en": "Translating: tap to switch",
+  "ko": "번역 중: 탭하면 바로 바뀌어요"
+ },
+ "通話中：藍牙耳機會同時當麥克風和聲音": {
+  "en": "In a call: a Bluetooth headset is used for both mic and sound",
+  "ko": "통화 중: 블루투스 이어폰은 마이크와 소리에 함께 쓰여요"
+ },
+ "錄音、翻譯、通話都用這組；沒連著時自動改用手機": {
+  "en": "Used for recording, translation and calls; falls back to the phone when not connected",
+  "ko": "녹음·번역·통화에 모두 이 조합을 써요. 연결이 끊기면 휴대폰으로 바뀌어요"
+ },
+ "收音": {
+  "en": "Mic",
+  "ko": "마이크"
+ },
+ "聲音": {
+  "en": "Sound",
+  "ko": "소리"
+ },
+ "藍牙耳機的麥克風是電話音質（較不清楚），聲音也會從同一副耳機出來；音樂會暫停。": {
+  "en": "A Bluetooth headset mic has phone-call quality (less clear), and sound also plays through the same headset; music will pause.",
+  "ko": "블루투스 이어폰 마이크는 통화 음질이라 덜 선명하고, 소리도 같은 이어폰으로 나와요. 음악은 일시 정지돼요."
+ },
+ "自動：有收音麥克風就用它，耳機連著聲音就從耳機出來。車上一個人記事可以點車上的藍牙；藍牙麥克風是電話音質，多人對話建議用手機或收音麥克風。每份報告的「基本資料」會寫這次用哪支麥克風。": {
+  "en": "Auto: uses an external mic when one is connected, and plays sound through headphones when connected. Driving alone, you can tap the car's Bluetooth; Bluetooth mics have phone-call quality, so for group conversations use the phone or an external mic. Each report's \"Basic info\" shows which mic was used.",
+  "ko": "자동: 외부 마이크가 있으면 그걸 쓰고, 이어폰이 연결되면 소리는 이어폰으로 나와요. 혼자 운전하며 메모할 땐 차량 블루투스를 탭해도 돼요. 블루투스 마이크는 통화 음질이라 여러 명이 대화할 땐 휴대폰이나 외부 마이크를 추천해요. 리포트의 '기본 정보'에 사용한 마이크가 적혀요."
+ },
+ "手機喇叭": {
+  "en": "Phone speaker",
+  "ko": "휴대폰 스피커"
+ },
+ "聽筒": {
+  "en": "Earpiece",
+  "ko": "수화기"
+ },
+ "藍牙耳機": {
+  "en": "Bluetooth headset",
+  "ko": "블루투스 이어폰"
+ },
+ "有線耳機": {
+  "en": "Wired headphones",
+  "ko": "유선 이어폰"
+ },
+ "USB 音訊": {
+  "en": "USB audio",
+  "ko": "USB 오디오"
+ },
+ "助聽器": {
+  "en": "Hearing aid",
+  "ko": "보청기"
+ },
+ "沒有麥克風": {
+  "en": "No mic",
+  "ko": "마이크 없음"
+ },
+ "選的麥克風沒有連著，改用{0}": {
+  "en": "The chosen mic isn't connected; using {0}",
+  "ko": "선택한 마이크가 연결되지 않아 {0}(으)로 바꿨어요"
+ },
+ "選的耳機沒有連著，改用{0}": {
+  "en": "The chosen headphones aren't connected; using {0}",
+  "ko": "선택한 이어폰이 연결되지 않아 {0}(으)로 바꿨어요"
+ },
+ "沒連著": {
+  "en": "not connected",
+  "ko": "연결 안 됨"
  }
 }

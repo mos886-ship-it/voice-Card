@@ -1175,6 +1175,8 @@ private fun CallScreen(onMinimize: () -> Unit) {
                 live.running -> "發話中…放開結束".tr; incoming -> "對方發話中…".tr; else -> "按住按鈕發話".tr },
             style = MaterialTheme.typography.labelMedium,
             color = when { live.running -> Brand.Success; incoming -> Brand.Cyan; else -> Brand.TextFaint }, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AudioRouteButton() }
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth().padding(bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
             // 原聲：外框樣式的開關（不要跟紅色的掛斷混在一起）

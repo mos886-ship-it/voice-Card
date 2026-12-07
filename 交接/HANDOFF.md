@@ -1312,3 +1312,25 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 上一層改用 ← 箭頭（AutoMirrored ArrowBack）。
 - 拖曳選取、換左右角、第一次提示圈都照舊。Fold5 外螢幕（約 344dp 寬）最遠的文字約距邊 330dp，放得下。
 - **iOS 要照做**（RadialNavigation.swift）：同樣的單一弧、文字、✕、「選單」字、← 上一層。新字只有「選單」（strings.json 已有英韓）。
+
+
+## 聲音裝置：收音、聲音隨時切換（2026-12-07，Claude Android，分支 feature/audio-route）
+使用者要「輸出與輸入裝置可以靈活切換，選擇要簡單」，並特別問「收音麥克風收音、朗讀用藍牙」可不可以 → 可以，這是主要情境。
+
+**規則在 talkcore `AudioRoute.kt`（iOS 直接用）**：`AudioKind`（PHONE、EARPIECE、WIRED、USB、BLUETOOTH、HEARING_AID）、`AudioDev(kind, name)`（key＝`種類:名稱`，存「上次選的」）、`AudioScene`（RECORD、TRANSLATE、CALL、READ）、`AudioPick`（收音、聲音各一個 key；null＝自動；全部情境共用）。
+- `choose()`：自動收音＝USB > 有線 > 手機（**藍牙麥克風不自動選**，電話音質）；自動聲音＝藍牙 > 助聽器 > 有線 > USB > 手機喇叭；聽筒只在通話列出。藍牙麥克風 → 聲音拉到同一副耳機（`btCall`）。通話中聲音走藍牙 → 收音也用那副耳機。選的沒連著 → 自動挑一個，`inputMissing/outputMissing`，`fallbackNote()` 提示一次。
+- `select()`：使用者點的那一邊優先，跟另一邊衝突就把另一邊改回自動（點藍牙麥克風 → 聲音改自動；收音是藍牙時點喇叭 → 收音改自動；通話點藍牙聲音 → 收音改自動）。
+- `reactToNew()`：裝置剛連上，自動選到它 → SWITCHED（提示「已切換至…」）；錄音或翻譯中連上藍牙麥克風 → ASK（按鈕下面問「要改用…收音嗎？」）。
+- `label()`、`summary()`（按鈕上的「🎤 X · 🔊 Y」）。測試 `AudioRouteTest`。
+- 舊設定 `mic_source=car` 第一次讀時搬成 `bluetooth:*`（任何藍牙麥克風）。
+
+**Android**：`AudioRoutes.kt`（列裝置、插拔監聽、存選擇、套用）、`ui/AudioRouteUi.kt`（`AudioRouteButton`、`AudioRoutePanel`）。
+- 按鈕位置：錄音卡（開始前、錄音中）、即時翻譯（開始／停止下面）、通話畫面（下方圓鈕上面）、首頁右上的麥克風／耳機圖示（點了開面板）、設定「聲音裝置」卡（取代舊的手機／車上藍牙）。
+- 面板：收音、聲音兩排 chip，「自動」＋連著的裝置；實心＝使用者點的，✓＝自動挑的；點過但沒連著的顯示「…（沒連著）」。
+- 錄音：AudioRecord 用 `setPreferredDevice`；藍牙走 VOICE_COMMUNICATION＋`setCommunicationDevice`。用到一半換 → 重新指定，錄音不中斷；報告 `Meeting.mic` 接「;秒數=代碼」，「基本資料」顯示「1:35 換成 手機」（代碼：phone、usb:名、wired:名、car:名:取樣率）。
+- 只翻譯：使用者指定了麥克風（Android 13+）→ 自己開 AudioRecord 餵給辨識器（`LiveCaptions.State.ownMic`，走跟「錄音中翻譯」同一條 pcm 路），台語經主機也一樣；換了選擇會用同樣語言重開。沒指定 → 照舊由辨識器自己開麥克風。
+- 朗讀（`Speaker`）：選了聲音裝置、或接著 USB 音訊（收音麥克風的接收器常把聲音搶走）→ `synthesizeToFile` 再用 MediaPlayer `setPreferredDevice` 播；其餘照舊直接念。
+- 通話（`TalkAudio.Route.apply(force)`）：`setCommunicationDevice` 用選的聲音（喇叭、聽筒、耳機）；非藍牙時麥克風也 `setPreferredDevice`。面板換了 → 立即重設。
+- 驗證（模擬器）：面板開關、自動／指定切換、舊設定搬家與「（沒連著）」、只翻譯用自己開的麥克風（輸入執行緒有在跑）、錄音中換設定不中斷、報告記 `phone`、指定喇叭時朗讀走音檔＋MediaPlayer。**沒驗（模擬器沒有）**：真的 USB 收音麥克風、藍牙耳機（A2DP／SCO 切換、插拔提示）、通話中切聽筒／喇叭、錄到一半真的換裝置的報告記錄 → 要在 Fold5 實測。
+
+**iOS 照做（Mac）**：重建 TalkCore 框架，規則用 `AudioRoute`。列裝置用 `AVAudioSession.availableInputs`＋`currentRoute.outputs`；收音 `setPreferredInput`；選了收音麥克風（非藍牙）時 category 選項**拿掉 `.allowBluetooth`（HFP）只留 `.allowBluetoothA2DP`**，藍牙才不會搶麥克風（LiveCaptions.swift 現在用 `.allowBluetooth`）；喇叭／聽筒 `overrideOutputAudioPort`；藍牙等輸出 iOS 不能用程式指定 → 面板的聲音那排點藍牙時顯示 `AVRoutePickerView`。插拔用 `routeChangeNotification`。字串已在 strings.json。

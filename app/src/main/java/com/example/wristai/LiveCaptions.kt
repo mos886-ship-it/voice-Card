@@ -61,10 +61,15 @@ object LiveCaptions {
         val target: String = "en",
         /** true = 用录音的声音（录音中）；false = 辨识器自己开麦克风 */
         val fromRecording: Boolean = false,
+        /** true = 只翻譯，但使用者指定了麥克風：自己開那支麥克風餵給辨識器（[AudioRoutes.InputFeed]）。 */
+        val ownMic: Boolean = false,
         /** 这次翻译的编号＝开始时间（存记录用）；同时录的那段录音。 */
         val sessionId: Long = 0,
         val meetingId: String? = null,
-    )
+    ) {
+        /** 辨識器吃的是餵進去的聲音（錄音中或自己開的麥克風），不是辨識器自己開麥克風。 */
+        val pcm: Boolean get() = fromRecording || ownMic
+    }
 
     /** 翻成什么的预设：介面语言；跟说的一样就换一个（中文 ↔ 英文）。 */
     fun defaultTarget(sourceTag: String, uiLang: String): String {
@@ -131,7 +136,7 @@ object LiveCaptions {
 
     /** 录音回圈呼叫：用录音的声音翻译时才送。 */
     fun feed(buf: ByteArray, n: Int, source: Input) {
-        if (source != input || !_state.value.fromRecording || !_state.value.running) return
+        if (source != input || !_state.value.pcm || !_state.value.running) return
         // Keep playback out of phone captions. The original recording still writes its own PCM.
         if (source == Input.PHONE_RECORDING && Speaker.blocksRecognition) return
         // 台語（經大D的主機）同時錄音：錄音的聲音直接給切句
@@ -167,7 +172,9 @@ object LiveCaptions {
         val c = context.applicationContext
         appContext = c
         val srcMl = TranslateLangs.mlkitOf(source)
-        val base = State(source = source, target = target, fromRecording = fromRecording)
+        // 只翻譯、使用者指定了麥克風（Android 13+ 才能把聲音餵給辨識器）：自己開那支麥克風
+        val own = !fromRecording && input == Input.PHONE_RECORDING && canUseRecording && AudioRoutes.wantsOwnMic(c)
+        val base = State(source = source, target = target, fromRecording = fromRecording, ownMic = own)
         val viaHost = HostTaigi.isHostLang(source)
         when {
             srcMl == null -> { _state.value = base.copy(error = "手機的翻譯不支援{0}".trf(TranslateLangs.name(source))); return }
@@ -201,7 +208,8 @@ object LiveCaptions {
                 translator = t
                 scope.launch { runCatching { t.downloadModelIfNeeded(DownloadConditions.Builder().build()).await() } }
             }
-            startHost(c, fromRecording)
+            startHost(c, fromRecording || own)
+            if (own) startOwnMic(c)
             return
         }
         // 翻译模型：第一次要下载（约 30 MB）
@@ -223,7 +231,7 @@ object LiveCaptions {
                     else "翻譯模型下載失敗，只顯示原文（{0}）".trf(e.message)) }
             }
         }
-        if (fromRecording) {
+        if (fromRecording || own) {
             val buffer = PcmReplayBuffer(12 * AudioSpec.BYTES_PER_SECOND)
             resumePcmAt = 0L
             recordedVoiceAt = 0L
@@ -233,6 +241,26 @@ object LiveCaptions {
             watchPlayback(c)
         }
         startRecognizer(c)
+        if (own) startOwnMic(c)
+        AudioRoutes.sceneChanged()
+    }
+
+    private var ownFeed: AudioRoutes.InputFeed? = null
+
+    /** 聲音裝置面板換了麥克風：只翻譯時，原本辨識器自己開麥克風、現在指定了麥克風（或反過來）→ 用同樣的語言重新開始。 */
+    fun micPickChanged(c: Context) {
+        val s = _state.value
+        if (!s.running || s.fromRecording || input != Input.PHONE_RECORDING) return
+        if (s.ownMic == (canUseRecording && AudioRoutes.wantsOwnMic(c))) return
+        val keep = s.lines
+        start(c, s.source, s.target, false, saveRecord, input)
+        update { it.copy(lines = (keep + it.lines).takeLast(MAX_LINES)) }
+    }
+
+    private fun startOwnMic(c: Context) {
+        val f = AudioRoutes.InputFeed(c) { buf, n -> feed(buf, n, Input.PHONE_RECORDING) }
+        if (!f.start()) { update { it.copy(error = "麥克風打不開".tr) }; stop(); return }
+        ownFeed = f
     }
 
     private fun onlineNote(tag: String) = "手機的本地語音沒有{0}，這次改用線上辨識（聲音會傳到 Google 辨識）".trf(TranslateLangs.shortName(tag))
@@ -293,9 +321,11 @@ object LiveCaptions {
         turnJob?.cancel(); turnJob = null
         // 台語（經大D的主機）：還在說的那句也送出（結果晚一點才回來）
         hostMic?.stop(); hostMic = null
+        ownFeed?.stop(); ownFeed = null
         hostSeg?.flush(); hostSeg = null
         pauseJob?.cancel()
         update { it.copy(running = false, status = null) }
+        AudioRoutes.sceneChanged()
         closeRound()
         MicrophoneControl.app.release(micLease); micLease = null
         pcmBuffer = null
@@ -444,7 +474,7 @@ object LiveCaptions {
         playbackJob?.cancel()
         playbackJob = scope.launch {
             Speaker.playback.collectLatest { playback ->
-                if (!_state.value.running || _state.value.fromRecording) return@collectLatest
+                if (!_state.value.running || _state.value.pcm) return@collectLatest
                 if (playback.active || recognizer != null && recognizerPlaybackGeneration != playback.generation) {
                     if (BuildConfig.DEBUG) Log.d(TAG, "tts hold generation=${playback.generation}")
                     rounds.stop()
@@ -467,7 +497,7 @@ object LiveCaptions {
     private fun startRecognizer(c: Context) {
         val s = _state.value
         if (!s.running) return
-        if (!s.fromRecording && Speaker.blocksRecognition) return
+        if (!s.pcm && Speaker.blocksRecognition) return
         val playbackGeneration = Speaker.playback.value.generation
         recognizerPlaybackGeneration = playbackGeneration
         val round = rounds.open(SystemClock.elapsedRealtime())
@@ -476,7 +506,7 @@ object LiveCaptions {
         if (!startLineOf.containsKey(s.sessionId)) startLineOf[s.sessionId] = nextId
         val source = s.source
         var pipeRead: ParcelFileDescriptor? = null
-        if (s.fromRecording) {
+        if (s.pcm) {
             if (Build.VERSION.SDK_INT < 33) return
             val pipe = ParcelFileDescriptor.createPipe()
             readEnd = pipe[0]; pipeRead = pipe[0]
@@ -492,7 +522,7 @@ object LiveCaptions {
         if (engine >= list.size) engine = 0
         val eng = list[engine]
         if (BuildConfig.DEBUG) {
-            Log.d(TAG, "round=$round start input=$input pcm=${s.fromRecording} offset=$resumePcmAt")
+            Log.d(TAG, "round=$round start input=$input pcm=${s.pcm} offset=$resumePcmAt")
         }
         val listener = object : RecognitionListener {
             private var publishedText = false
@@ -501,7 +531,7 @@ object LiveCaptions {
             private var quietLineId: Long? = null
 
             private fun acceptsCallback(): Boolean = rounds.owns(round) &&
-                (s.fromRecording || Speaker.playback.value.generation == playbackGeneration)
+                (s.pcm || Speaker.playback.value.generation == playbackGeneration)
 
             private fun noteResult() {
                 if (!gotResult && BuildConfig.DEBUG) Log.d(TAG, "round=$round first_text")
@@ -532,7 +562,7 @@ object LiveCaptions {
                 pauseJob = scope.launch {
                     kotlinx.coroutines.delay(PAUSE_MS)
                     while (acceptsCallback()) {
-                        val voiceAt = if (s.fromRecording) recordedVoiceAt else lastSpeechAt
+                        val voiceAt = if (s.pcm) recordedVoiceAt else lastSpeechAt
                         val remaining = PAUSE_MS - (SystemClock.elapsedRealtime() - voiceAt)
                         if (remaining <= 0L) break
                         kotlinx.coroutines.delay(remaining)
@@ -649,11 +679,11 @@ object LiveCaptions {
             override fun onReadyForSpeech(params: Bundle?) = rounds.ready(round)
             override fun onBeginningOfSpeech() {
                 rounds.ready(round)
-                if (!s.fromRecording && !Speaker.speaking) rounds.voice(round, SystemClock.elapsedRealtime())
+                if (!s.pcm && !Speaker.speaking) rounds.voice(round, SystemClock.elapsedRealtime())
             }
             override fun onRmsChanged(rmsdB: Float) {
                 rounds.ready(round)
-                if (!s.fromRecording && rmsdB > 4f && !Speaker.speaking) {
+                if (!s.pcm && rmsdB > 4f && !Speaker.speaking) {
                     lastSpeechAt = SystemClock.elapsedRealtime()
                     rounds.voice(round, lastSpeechAt)
                 }
@@ -705,7 +735,7 @@ object LiveCaptions {
             while (rounds.owns(round)) {
                 kotlinx.coroutines.delay(1_000)
                 val voice = recordedVoiceAt
-                if (s.fromRecording && voice > lastObservedVoice && !Speaker.speaking) {
+                if (s.pcm && voice > lastObservedVoice && !Speaker.speaking) {
                     rounds.voice(round, voice)
                     lastObservedVoice = voice
                 }

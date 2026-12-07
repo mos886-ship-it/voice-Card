@@ -130,6 +130,9 @@ private fun HomeDeviceStatus() {
     }
 
     var selected by remember { mutableStateOf<DeviceKind?>(null) }
+    // 麥克風、耳機：點了開聲音裝置面板（選要用哪個）
+    var panel by remember { mutableStateOf(false) }
+    if (panel) AudioRoutePanel { panel = false }
     val details = when (selected) {
         DeviceKind.MIC -> buildList {
             input?.let { add("${micName(it)} · ${"使用中".tr}") }
@@ -143,10 +146,10 @@ private fun HomeDeviceStatus() {
     }
     Box {
         Row {
-            DeviceButton("麥克風".tr, mics.isNotEmpty() || input != null, { selected = DeviceKind.MIC }, active = input != null) {
+            DeviceButton("麥克風".tr, mics.isNotEmpty() || input != null, { panel = true }, active = input != null) {
                 MicGlyph(it, 20.dp)
             }
-            DeviceButton("耳機".tr, headphones.isNotEmpty(), { selected = DeviceKind.HEADPHONES }) {
+            DeviceButton("耳機".tr, headphones.isNotEmpty(), { panel = true }) {
                 HeadphonesGlyph(it)
             }
             DeviceButton("手錶".tr, watch != null, { selected = DeviceKind.WATCH },
