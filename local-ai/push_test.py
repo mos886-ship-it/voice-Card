@@ -170,6 +170,9 @@ class PushTest(unittest.TestCase):
             self.assertEqual(msg["token"], "tok1")
             self.assertEqual(msg["android"]["priority"], "HIGH")
             self.assertEqual(msg["data"], {"t": "ring", "room": "r1", "at": "1.5"})   # 都是字串；None 不送
+            # FCM 不收 data 的 "from"（保留字，整則 400）：改名 sender
+            self.assertEqual(p.send({"p": "fcm", "t": "tok1"}, {"t": "photo_relay", "photo": "p1", "from": "abc"}), "ok")
+            self.assertEqual(json.loads(calls[-1].data)["message"]["data"], {"t": "photo_relay", "photo": "p1", "sender": "abc"})
             fake_open.gone = True
             self.assertEqual(p.send({"p": "fcm", "t": "tok1"}, {"t": "ring"}), "gone")
             self.assertEqual(sum("oauth2" in c.full_url for c in calls), 1)   # 存取權杖重用

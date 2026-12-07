@@ -196,7 +196,10 @@ class Push:
         if not sa:
             return "fail"
         access = self._fcm_access(sa)
-        msg = {"message": {"token": target["t"], "data": {k: str(v) for k, v in payload.items() if v is not None},
+        # FCM 保留 data 的 "from"（還有 notification、message_type、google.*、gcm.*）：帶了整則回 400
+        # 「Invalid data payload key: from」→ Android 收不到照片、來電推播。改名成 sender（App 先讀 sender 再讀 from）。
+        data = {("sender" if k == "from" else k): str(v) for k, v in payload.items() if v is not None}
+        msg = {"message": {"token": target["t"], "data": data,
                            "android": {"priority": "HIGH", "ttl": "3600s" if payload.get("t") == "chat" else "60s"}}}
         req = urllib.request.Request(f"https://fcm.googleapis.com/v1/projects/{sa['project_id']}/messages:send",
                                      data=json.dumps(msg).encode(),
