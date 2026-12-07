@@ -1422,5 +1422,15 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 使用者：「視訊通知無法像語音一樣不開 App 也能通知」。原本 k=video 的聊天推播只是一般聊天通知（聊天頻道、靜音的聊天室不響）。
 - Android（`VideoInviteRing.kt`）：推播 `t=chat,k=video` → 來電鈴聲頻道（`TalkSound.CALL`）、`CATEGORY_CALL`、全螢幕、`CallStyle.forIncomingCall(...).setIsVideo(true)`，標題＝聊天室名（一對一＝對方）。接聽 → 開聊天室 `open=video` → `VideoInviteRing.pending` → 聊天室 `video.requestJoin()`（權限照一般流程）；拒絕或 45 秒沒接收起來；聊天室裡的邀請卡照舊。不受聊天室「關閉通知」影響（跟語音來電一樣）。推播 `at` 超過 60 秒（晚到）改成一般聊天通知。
 - 主機（`talk.py`）：視訊邀請推播多帶 `at`（訊息時間，秒）。舊主機沒帶 → 照響。talk_test 42 OK。**要部署到大D的主機**。
-- iOS：待做（Mac）。語音來電用 CallKit；視訊邀請建議同樣報成來電（`hasVideo = true`），App 沒開要 VoIP 推播（PushKit）。
+- iOS：做了（Mac，1.1.418），見下一節。
 - 驗證：app 單元測試過、模擬器開啟無閃退；推播響鈴要實機（FCM）測。
+
+## iOS 視訊邀請像來電一樣響（2026-12-07，Claude Mac，main，iOS 1.1.418）
+- **主機**（`talk.py`，4ffcb71，已部署，備份 .bak32）：`set_push` 多收 `video`（iOS 1.1.418 兩個 token 都帶 `video: true`）。視訊邀請時，對方有 `apns` 且 `video` 的 token → 送 VoIP 推播 `{t: "video", me, gid, seq, at（秒）, from, name（發的人）, gname（一對一是 null）}`，他那幾支有 `video` 的 `apns-chat` 就不送 k=video 的一般通知（不然會響兩次）。舊版 iOS 照舊收一般通知、不送 VoIP（舊 App 會報一通馬上掛掉的來電）。Android（fcm）照舊。talk_test 43 OK。
+- **iOS**：`TalkPushKit` 收到 `t=video` → `TalkCallKit.reportVideoInvite` 馬上報 CallKit 來電（`hasVideo = true`，名字＝發的人，群組加（群組名））。`CXProviderConfiguration.supportsVideo` 改 true（語音來電照舊 hasVideo false）。
+  - 接聽 → 系統那通馬上結束（視訊用聊天直連自己的畫面和聲音）→ 開聊天室（`ChatNotifications.openChat`）→ `GroupPage.autoJoinVideo`，聊天室直連通了、App 在前面就自動 `joinVideo()`。
+  - 拒絕、45 秒沒接 → 收起（不通知主機，跟 Android 一樣）。
+  - 報了馬上結束的情況：晚到（at 超過 60 秒，改發本機一般通知「{0} 邀請視訊」，點了開聊天室）、認不得身分、通話中、錄音中、已經有來電在響、App 開著而且就在那個聊天室（App 自己會跳 1.1.417 的提醒）。
+  - 推播記錄 `push_log.txt` 有 `CallKit video report`。
+- 驗證：模擬器建置、Release 封存 1.1.418 (418)。**沒裝機、沒上傳**；App 沒開、鎖定時的響鈴要實機測（模擬器沒有 VoIP 推播）。
+

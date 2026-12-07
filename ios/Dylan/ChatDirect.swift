@@ -672,6 +672,8 @@ final class ChatDirect: ObservableObject {
         if ok, incomingPhoto == id { photoReceiptSent = true }
     }
 
+    var groupKey: String { group.key }
+
     /// 跟對方的直連通了沒（通了還沒收到 JoinVideo＝對方已經不在視訊）
     var videoLinkOpen: Bool { links.values.contains { $0.connection.open } }
 

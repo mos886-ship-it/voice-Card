@@ -53,7 +53,7 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
             for b in bases {
                 guard let id = TalkStore.identity(b) else { continue }
                 let code = (try? await RemoteTalk.shared.http("POST", b + "/v1/talk/push",
-                    body: ["platform": "apns", "token": token, "env": Self.env], contactToken: id.token, timeout: 10))?.0 ?? 0
+                    body: ["platform": "apns", "token": token, "env": Self.env, "video": true], contactToken: id.token, timeout: 10))?.0 ?? 0
                 Self.log("register on host: \(code)")
                 if code != 200 { ok = false }   // 舊主機沒有這個功能（404）：下次再試
             }
@@ -80,6 +80,12 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
                                   for type: PKPushType, completion: @escaping () -> Void) {
         let d = payload.dictionaryPayload
         MainActor.assumeIsolated {
+            // 視訊邀請（主機 1.1.418：iOS 說 video=true 才送）：一樣要馬上報 CallKit
+            if d["t"] as? String == "video" {
+                Self.log("push received t=video state=\(UIApplication.shared.applicationState.rawValue)")
+                TalkCallKit.shared.reportVideoInvite(d, completion: completion)
+                return
+            }
             let call = Self.call(from: d)
             Self.log("push received t=\(d["t"] ?? "-") room=\(d["room"] ?? "-") matched=\(call != nil) state=\(UIApplication.shared.applicationState.rawValue) bases=\(TalkStore.bases.count)")
             // 一定要在這裡（同步）報一通給 CallKit

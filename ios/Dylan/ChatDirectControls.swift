@@ -9,6 +9,8 @@ struct ChatDirectControls: View {
     @State private var draft: Data?
     @State private var confirmLocation = false
     @State private var inviteAlert = false
+    @ObservedObject private var page = GroupPage.shared
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -69,15 +71,31 @@ struct ChatDirectControls: View {
             inviteAlert = invited && direct.localVideo == nil
             if invited { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         }
-        .onAppear { if direct.invitedToVideo && direct.localVideo == nil { inviteAlert = true } }
+        .onAppear {
+            if direct.invitedToVideo && direct.localVideo == nil { inviteAlert = true }
+            autoJoin()
+        }
+        // CallKit 接了視訊邀請：直連通了、App 在前面就自動加入
+        .onChange(of: direct.supported) { _ in autoJoin() }
+        .onChange(of: page.autoJoinVideo) { _ in autoJoin() }
+        .onChange(of: scenePhase) { phase in if phase == .active { autoJoin() } }
         .alert("{0} 邀請視訊".trf(direct.photoRecipientNames(direct.videoInviters)), isPresented: $inviteAlert) {
             Button("加入視訊".tr) { Task { await direct.joinVideo() } }
             Button("稍後".tr, role: .cancel) {}
         }
+        .onChange(of: direct.localVideo != nil) { on in if on { inviteAlert = false } }
         .confirmationDialog("分享即時位置？".tr, isPresented: $confirmLocation, titleVisibility: .visible) {
             Button("分享 15 分鐘".tr) { direct.startLocation() }
             Button("取消".tr, role: .cancel) {}
         }
+    }
+
+    private func autoJoin() {
+        guard page.autoJoinVideo == direct.groupKey, direct.supported, direct.localVideo == nil,
+              UIApplication.shared.applicationState == .active else { return }
+        page.autoJoinVideo = nil
+        inviteAlert = false
+        Task { await direct.joinVideo() }
     }
 }
 

@@ -364,6 +364,8 @@ final class GroupPage: ObservableObject {
         notification = (notificationSerial, key)
     }
     @Published var photoGroup: String?
+    /// CallKit 接了視訊邀請：這個聊天室一開、直連通了就自動加入視訊
+    @Published var autoJoinVideo: String?
     @Published var photoID: String?
     static let prefix = "__group__:"
 }

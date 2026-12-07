@@ -130,11 +130,11 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
             let sound = UserDefaults.standard.bool(forKey: TalkSoundSettings.chatKey) ? "DylanChatChime.caf" : "default"
             let key = base + "|" + identity.id + "|" + token
             let auto = UserDefaults.standard.object(forKey: Self.autoPhotoKey) as? Bool ?? true
-            let configuration = "\(sound)|\(auto)"
+            let configuration = "\(sound)|\(auto)|video"
             guard registered[key] != configuration, registering.insert(key).inserted else { continue }
             Task {
                 defer { registering.remove(key) }
-                let body: [String: Any] = ["platform": "apns-chat", "token": token, "env": TalkPushKit.env, "chat": true, "sound": sound, "photo": true, "photo_auto": auto]
+                let body: [String: Any] = ["platform": "apns-chat", "token": token, "env": TalkPushKit.env, "chat": true, "sound": sound, "photo": true, "photo_auto": auto, "video": true]
                 let response = try? await RemoteTalk.shared.http("POST", base + "/v1/talk/push", body: body,
                                                                   contactToken: identity.token, timeout: 10)
                 if response?.0 == 200 { registered[key] = configuration }
@@ -214,6 +214,23 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
             pendingPhoto = nil
         } else { return }
         await openPendingChat()
+    }
+
+    /// 從別的地方（CallKit 視訊邀請接聽、晚到的邀請）開聊天室
+    func openChat(_ key: String) async {
+        pendingChat = key
+        pendingPhoto = nil
+        await openPendingChat()
+    }
+
+    /// 晚到（超過 60 秒）的視訊邀請：不響，改一般通知；點了開聊天室
+    func postLateVideoInvite(me: String, gid: String, seq: Int, name: String) {
+        let content = UNMutableNotificationContent()
+        content.title = "大D".tr
+        content.body = "{0} 邀請視訊".trf(name)
+        content.sound = .default
+        content.userInfo = ["t": "chat", "me": me, "gid": gid, "seq": seq, "k": "video"]
+        center.add(UNNotificationRequest(identifier: "video-\(gid)-\(seq)", content: content, trigger: nil))
     }
 
     func openPendingChat() async {
