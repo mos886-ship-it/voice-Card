@@ -13,6 +13,8 @@ class AudioRouteTest {
     private val budsIn = AudioDev(AudioKind.BLUETOOTH, "AirPods")
     private val budsOut = AudioDev(AudioKind.BLUETOOTH, "AirPods")
     private val wired = AudioDev(AudioKind.WIRED, "")
+    private val btSpeaker = AudioDev(AudioKind.BLUETOOTH, "JBL Flip")
+    private val watch = AudioDev(AudioKind.WATCH, "Galaxy Watch")
     private val text = TalkText { key, args -> args.foldIndexed(key) { i, s, a -> s.replace("{$i}", a) } }
 
     @Test fun autoPrefersExternalMicButNotBluetoothAndFollowsHeadphones() {
@@ -78,5 +80,39 @@ class AudioRouteTest {
         val callBuds = AudioRoute.choose(AudioScene.CALL, ins + budsIn, outs + budsOut, AudioPick())
         assertEquals(AudioReaction.SWITCHED, AudioRoute.reactToNew(AudioScene.CALL, budsIn, true, before, callBuds))
         assertEquals("有線麥克風", AudioRoute.label(wired, true, text))
+    }
+
+    @Test fun bluetoothSpeakerIsForPlaybackNotCalls() {
+        val outs = listOf(speaker, earpiece, budsOut, btSpeaker)
+        val ins = listOf(phoneMic, budsIn)
+        assertEquals(listOf(speaker, earpiece, budsOut), AudioRoute.outputsFor(AudioScene.CALL, outs, ins))
+        // 翻譯時可以選藍牙喇叭放給對方聽，收音照樣用收音麥克風
+        val pick = AudioRoute.select(AudioScene.TRANSLATE, AudioPick(input = usbMic.key), false, btSpeaker)
+        val c = AudioRoute.choose(AudioScene.TRANSLATE, ins + usbMic, outs, pick)
+        assertEquals(usbMic, c.input); assertEquals(btSpeaker, c.output)
+        // 通話中選過喇叭 → 改用自動（耳機），提示一次
+        val call = AudioRoute.choose(AudioScene.CALL, ins, outs, AudioPick(output = btSpeaker.key))
+        assertEquals(budsOut, call.output); assertTrue(call.outputMissing)
+        // 藍牙麥克風把聲音拉到同名的耳機，不會挑到喇叭
+        val bt = AudioRoute.choose(AudioScene.RECORD, ins, listOf(speaker, btSpeaker, budsOut), AudioPick(input = budsIn.key))
+        assertEquals(budsOut, bt.output)
+    }
+
+    @Test fun watchOnlyBeforeRecordingAndNeverAuto() {
+        val ins = listOf(phoneMic, watch)
+        val auto = AudioRoute.choose(AudioScene.READ, ins, listOf(speaker), AudioPick())
+        assertEquals(phoneMic, auto.input)
+        val pick = AudioRoute.select(AudioScene.READ, AudioPick(), true, watch)
+        val before = AudioRoute.choose(AudioScene.READ, ins, listOf(speaker), pick)
+        assertTrue(before.watch)
+        assertEquals("🎤 Galaxy Watch · 🔊 手機喇叭", AudioRoute.summary(before, text))
+        // 翻譯、通話不能用手錶 → 用手機，不提示「沒連著」
+        val tr = AudioRoute.choose(AudioScene.TRANSLATE, ins, listOf(speaker), pick)
+        assertEquals(phoneMic, tr.input); assertFalse(tr.inputMissing)
+        assertEquals(listOf(phoneMic), AudioRoute.inputsFor(AudioScene.RECORD, ins))
+        // 手錶沒連著 → 要提示
+        val gone = AudioRoute.choose(AudioScene.READ, listOf(phoneMic), listOf(speaker), pick)
+        assertTrue(gone.inputMissing)
+        assertEquals("手錶", AudioRoute.label(AudioDev(AudioKind.WATCH, ""), true, text))
     }
 }

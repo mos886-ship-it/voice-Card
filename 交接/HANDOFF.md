@@ -1334,3 +1334,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 驗證（模擬器）：面板開關、自動／指定切換、舊設定搬家與「（沒連著）」、只翻譯用自己開的麥克風（輸入執行緒有在跑）、錄音中換設定不中斷、報告記 `phone`、指定喇叭時朗讀走音檔＋MediaPlayer。**沒驗（模擬器沒有）**：真的 USB 收音麥克風、藍牙耳機（A2DP／SCO 切換、插拔提示）、通話中切聽筒／喇叭、錄到一半真的換裝置的報告記錄 → 要在 Fold5 實測。
 
 **iOS 照做（Mac）**：重建 TalkCore 框架，規則用 `AudioRoute`。列裝置用 `AVAudioSession.availableInputs`＋`currentRoute.outputs`；收音 `setPreferredInput`；選了收音麥克風（非藍牙）時 category 選項**拿掉 `.allowBluetooth`（HFP）只留 `.allowBluetoothA2DP`**，藍牙才不會搶麥克風（LiveCaptions.swift 現在用 `.allowBluetooth`）；喇叭／聽筒 `overrideOutputAudioPort`；藍牙等輸出 iOS 不能用程式指定 → 面板的聲音那排點藍牙時顯示 `AVRoutePickerView`。插拔用 `routeChangeNotification`。字串已在 strings.json。
+
+**補充（同日，使用者的裝置：耳機、手機、手錶、藍牙喇叭、USB 收音麥克風、其他藍牙聲音裝置）**
+- 通話不列藍牙喇叭：`outputsFor(CALL, outputs, inputs)` 只留有同名藍牙麥克風的（耳機、車上）；通話中選過喇叭 → 自動、提示一次。錄音、翻譯、朗讀照樣能選藍牙喇叭（例如收音麥克風收音、藍牙喇叭放譯文給對方聽）。
+- 藍牙麥克風把聲音拉到「同名」的耳機；名字對不上時只有一個藍牙輸出才用它，不會挑到藍牙喇叭。
+- 手錶是收音的一個選項（`AudioKind.WATCH`，`inputsFor` 只在沒在錄音／翻譯／通話時列出，自動永遠不選）：選了手錶，錄音按鈕變「用手錶錄音」，按了手機送 `PATH_WATCH_REC_CMD`（start／start_food／stop）。手錶在背景不能開麥克風（系統限制）→ 手錶 `WatchRecRequest` 震動＋通知「點一下開始錄音」，點了用 `PendingIntent.getForegroundService` 開 `RecordingService`，錄完照舊傳回手機。翻譯、通話選了手錶也照自動用手機，不提示。手錶連線用 CapabilityClient 監聽。
+- 兩個藍牙輸出同時連著（耳機＋喇叭）：朗讀照選的 `setPreferredDevice`；Android 一般同時只有一個藍牙在出聲音，三星「雙重音訊」時能不能指定要 Fold5 實測。
+- **沒驗**：手錶通知與開始錄音（沒有手錶模擬器）、藍牙喇叭／耳機實機行為。手錶 App 要重裝才有新指令（要使用者同意）。

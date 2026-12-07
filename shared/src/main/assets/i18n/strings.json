@@ -9550,5 +9550,29 @@
  "沒連著": {
   "en": "not connected",
   "ko": "연결 안 됨"
+ },
+ "通話中：藍牙耳機會同時當麥克風和聲音；藍牙喇叭只能播放，通話不能用": {
+  "en": "In a call: a Bluetooth headset is used for both mic and sound; Bluetooth speakers only play audio and can't be used for calls",
+  "ko": "통화 중: 블루투스 이어폰은 마이크와 소리에 함께 쓰여요. 블루투스 스피커는 재생만 돼서 통화에는 못 써요"
+ },
+ "手錶自己錄，錄完傳回手機。按錄音時手錶會跳通知，點一下才開始。即時翻譯、通話照樣用手機或耳機。": {
+  "en": "The watch records on its own and sends the recording to the phone when done. When you press record, the watch shows a notification; tap it to start. Live translation and calls still use the phone or headphones.",
+  "ko": "워치가 직접 녹음하고 끝나면 휴대폰으로 보내요. 녹음을 누르면 워치에 알림이 뜨고, 탭해야 시작돼요. 실시간 번역과 통화는 그대로 휴대폰이나 이어폰을 써요."
+ },
+ "用手錶錄音": {
+  "en": "Record on watch",
+  "ko": "워치로 녹음"
+ },
+ "已請手錶開始錄音：在手錶上點一下通知就開始": {
+  "en": "Asked the watch to record: tap the notification on the watch to start",
+  "ko": "워치에 녹음을 요청했어요. 워치 알림을 탭하면 시작돼요"
+ },
+ "手機請手錶錄音": {
+  "en": "Phone asks the watch to record",
+  "ko": "휴대폰이 워치 녹음을 요청했어요"
+ },
+ "手機請手錶記錄飲食": {
+  "en": "Phone asks the watch to log a meal",
+  "ko": "휴대폰이 워치 식사 기록을 요청했어요"
  }
 }

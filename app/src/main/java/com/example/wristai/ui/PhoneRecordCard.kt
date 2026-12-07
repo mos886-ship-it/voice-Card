@@ -68,7 +68,13 @@ fun rememberRecordStarter(): (Boolean) -> Unit {
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             PhoneRecordingService.start(context, food = pendingFood.value)
     }
-    return { food ->
+    return start@{ food ->
+        // 聲音裝置的收音選了手錶：請手錶錄（手錶跳通知，點一下開始；錄完傳回手機）
+        if (com.example.wristai.AudioRoutes.choose(context, com.example.voiceai.talkcore.AudioScene.READ).first.watch &&
+            com.example.wristai.AudioRoutes.startOnWatch(context, food)) {
+            android.widget.Toast.makeText(context, "已請手錶開始錄音：在手錶上點一下通知就開始".tr, android.widget.Toast.LENGTH_LONG).show()
+            return@start
+        }
         pendingFood.value = food
         val prefs = context.getSharedPreferences("wristai_ui", android.content.Context.MODE_PRIVATE)
         val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -144,7 +150,8 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
             Spacer(Modifier.height(10.dp))
             AudioRouteButton()
             Spacer(Modifier.height(10.dp))
-            GradientButton("開始手機錄音".tr, { start() }, Modifier.fillMaxWidth(), recordDot = true)
+            val route by com.example.wristai.AudioRoutes.state.collectAsState()
+            GradientButton(if (route.choice.watch) "用手錶錄音".tr else "開始手機錄音".tr, { start() }, Modifier.fillMaxWidth(), recordDot = true)
         }
     } else {
         val now = remember { mutableLongStateOf(System.currentTimeMillis()) }

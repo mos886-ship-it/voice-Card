@@ -77,6 +77,10 @@ class RecordingService : Service() {
         /** 最长录音（wake lock 上限）。 */
         private const val MAX_RECORDING_MS = 10 * 60 * 60 * 1000L
 
+        /** 開始錄音的 Intent（手機請手錶錄音時，通知點了用這個）。 */
+        fun startIntent(context: Context, food: Boolean = false): Intent =
+            Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_FOOD, food)
+
         fun start(context: Context, food: Boolean = false) {
             ContextCompat.startForegroundService(
                 context, Intent(context, RecordingService::class.java).setAction(ACTION_START).putExtra(EXTRA_FOOD, food)
@@ -110,14 +114,15 @@ class RecordingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startRecording(
+            ACTION_START -> { WatchRecRequest.clear(this); startRecording(
+
                 intent.getIntExtra(
                     EXTRA_SEGMENT_SECONDS,
                     // 测试用：shared_prefs/wristai_watch.xml 的 segment_seconds 可以改短
                     getSharedPreferences("wristai_watch", MODE_PRIVATE).getInt("segment_seconds", AudioSpec.SEGMENT_SECONDS),
                 ).coerceIn(5, 3600),
                 intent.getBooleanExtra(EXTRA_FOOD, false),
-            )
+            ) }
             ACTION_STOP -> stopAndSend()
         }
         return START_NOT_STICKY

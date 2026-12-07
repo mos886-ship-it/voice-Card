@@ -30,6 +30,13 @@ object WristAiProtocol {
     const val CMD_STOP = "stop"
     const val CMD_QUERY = "query"
 
+    /**
+     * 手机 → 手表：请手表开始／停止录音（聲音裝置的收音选了手表），payload = [CMD_START]、[CMD_START_FOOD]、[CMD_STOP]。
+     * 手表在背景不能直接开麦克风 → 跳通知「點一下開始錄音」，使用者点了才开始。
+     */
+    const val PATH_WATCH_REC_CMD = "/wristai/watch_rec/cmd"
+    const val CMD_START_FOOD = "start_food"
+
     /** 手机 → 手表：即时翻译最新一句（译文，文字）；"" = 关掉。 */
     const val PATH_CAPTION = "/wristai/caption"
 

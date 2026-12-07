@@ -136,6 +136,7 @@ object AudioRoutes {
             val dev = AudioDev(k, devName(d, k))
             if (dev.key !in outs) { outs[dev.key] = d; outDevs += dev }
         }
+        watchName?.let { inDevs += AudioDev(AudioKind.WATCH, it) }
         return Snapshot(inDevs, outDevs, ins, outs)
     }
 
@@ -152,11 +153,42 @@ object AudioRoutes {
         return AudioRoute.choose(scene, s.inputs, s.outputs, pick(c)) to s
     }
 
+    // ---------- 手錶（收音的一個選項：錄音改由手錶錄） ----------
+    @Volatile private var watchName: String? = null
+
+    private fun watchListen(ctx: Context) {
+        val cap = com.google.android.gms.wearable.Wearable.getCapabilityClient(ctx)
+        fun set(nodes: Set<com.google.android.gms.wearable.Node>) {
+            val name = nodes.firstOrNull()?.displayName?.ifBlank { null } ?: nodes.firstOrNull()?.let { "" }
+            if (name != watchName) { watchName = name; Handler(Looper.getMainLooper()).post { refresh(ctx) } }
+        }
+        runCatching {
+            cap.getCapability(com.example.voiceai.shared.WristAiProtocol.CAPABILITY_WATCH,
+                com.google.android.gms.wearable.CapabilityClient.FILTER_REACHABLE).addOnSuccessListener { set(it.nodes) }
+            cap.addListener({ info -> set(info.nodes) }, com.example.voiceai.shared.WristAiProtocol.CAPABILITY_WATCH)
+        }.onFailure { Log.w(TAG, "watch capability: ${it.message}") }
+    }
+
+    /** 請手錶開始錄音（手錶會跳通知，點一下才開始）。回 false = 沒連著手錶。 */
+    fun startOnWatch(c: Context, food: Boolean): Boolean {
+        if (watchName == null) return false
+        val ctx = c.applicationContext
+        val cmd = if (food) com.example.voiceai.shared.WristAiProtocol.CMD_START_FOOD else com.example.voiceai.shared.WristAiProtocol.CMD_START
+        val cap = com.google.android.gms.wearable.Wearable.getCapabilityClient(ctx)
+        cap.getCapability(com.example.voiceai.shared.WristAiProtocol.CAPABILITY_WATCH,
+            com.google.android.gms.wearable.CapabilityClient.FILTER_REACHABLE).addOnSuccessListener { info ->
+            for (n in info.nodes) com.google.android.gms.wearable.Wearable.getMessageClient(ctx)
+                .sendMessage(n.id, com.example.voiceai.shared.WristAiProtocol.PATH_WATCH_REC_CMD, cmd.toByteArray())
+        }.addOnFailureListener { Log.w(TAG, "start on watch: ${it.message}") }
+        return true
+    }
+
     // ---------- 裝置插拔 ----------
     fun init(c: Context) {
         if (app != null) return
         val ctx = c.applicationContext
         app = ctx
+        watchListen(ctx)
         val am = ctx.getSystemService(AudioManager::class.java) ?: return
         am.registerAudioDeviceCallback(object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = changed(ctx, added.toList())
@@ -195,7 +227,8 @@ object AudioRoutes {
         val c = context ?: return
         val scene = activeScene()
         val (choice, snap) = choose(c, scene)
-        val outs = AudioRoute.outputsFor(scene, snap.outputs)
+        val outs = AudioRoute.outputsFor(scene, snap.outputs, snap.inputs)
+        val ins = AudioRoute.inputsFor(scene, snap.inputs)
         var notice = _state.value.notice
         if (announce || scene != _state.value.scene) {
             val note = AudioRoute.fallbackNote(choice, text)
@@ -203,7 +236,7 @@ object AudioRoutes {
             if (note != null && key != lastNoticeKey) notice = note
             lastNoticeKey = key
         }
-        _state.value = _state.value.copy(scene = scene, choice = choice, inputs = snap.inputs, outputs = outs, notice = notice)
+        _state.value = _state.value.copy(scene = scene, choice = choice, inputs = ins, outputs = outs, notice = notice)
     }
 
     private fun notifyListeners() {
@@ -254,7 +287,7 @@ object AudioRoutes {
     }
 
     /** 只翻譯（沒錄音）時要不要自己開麥克風餵給辨識器：使用者指定了麥克風才需要（辨識器自己開只會用系統預設）。 */
-    fun wantsOwnMic(c: Context): Boolean = pick(c).input != null
+    fun wantsOwnMic(c: Context): Boolean = pick(c).input.let { it != null && !it.startsWith("watch:") }
 
     /** 只翻譯時自己開的麥克風：照選的裝置收音，一段一段交給 [onPcm]。 */
     class InputFeed(private val c: Context, private val onPcm: (ByteArray, Int) -> Unit) {

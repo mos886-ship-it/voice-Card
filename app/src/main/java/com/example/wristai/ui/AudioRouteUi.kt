@@ -89,13 +89,18 @@ fun AudioRoutePanel(onDismiss: () -> Unit) {
             Text(when (st.scene) {
                 AudioScene.RECORD -> "錄音中：點一下就換，錄音不會中斷".tr
                 AudioScene.TRANSLATE -> "翻譯中：點一下就換".tr
-                AudioScene.CALL -> "通話中：藍牙耳機會同時當麥克風和聲音".tr
+                AudioScene.CALL -> "通話中：藍牙耳機會同時當麥克風和聲音；藍牙喇叭只能播放，通話不能用".tr
                 AudioScene.READ -> "錄音、翻譯、通話都用這組；沒連著時自動改用手機".tr
             }, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
             Spacer(Modifier.height(16.dp))
             Section("收音".tr, st.inputs, st.choice.input, pick.input, true)
             Spacer(Modifier.height(14.dp))
             Section("聲音".tr, st.outputs, st.choice.output, pick.output, false)
+            if (st.choice.watch) {
+                Spacer(Modifier.height(12.dp))
+                Text("手錶自己錄，錄完傳回手機。按錄音時手錶會跳通知，點一下才開始。即時翻譯、通話照樣用手機或耳機。".tr,
+                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+            }
             if (st.choice.btCall) {
                 Spacer(Modifier.height(12.dp))
                 Text("藍牙耳機的麥克風是電話音質（較不清楚），聲音也會從同一副耳機出來；音樂會暫停。".tr,
