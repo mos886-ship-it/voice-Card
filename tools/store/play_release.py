@@ -5,15 +5,18 @@
 ~/Library/Application Support/Dylan/Signing/play-api.json（權限 600），內容不印出。
 
   python3 -I tools/store/play_release.py check
-  python3 -I tools/store/play_release.py upload <signed.aab> --version-code 412 --name 1.1.412 [--notes 文字]
+  python3 -I tools/store/play_release.py upload <signed.aab> --version-code 412 --name 1.1.412 [--notes 文字] [--track alpha]
+  python3 -I tools/store/play_release.py promote --version-code 412 --name 1.1.412 --track alpha   # 已上傳過的版本
+  python3 -I tools/store/play_release.py testers --track alpha --group dylan-app-testers@googlegroups.com
 
-upload 流程：建立 edit → 上傳 AAB → 核對 versionCode → 內部測試軌設為這一版（completed）→ commit。
+upload 流程：建立 edit → 上傳 AAB → 核對 versionCode → 測試軌（預設 internal）設為這一版（completed）→ commit。\n只允許測試軌（internal／alpha／beta），不碰 production。
 任何一步失敗就不 commit（edit 自動作廢），Play 上的內測版不受影響。
 """
 import argparse, base64, json, os, stat, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 PACKAGE = "tw.dylan.wristai"
 TRACK = "internal"
+TEST_TRACKS = ("internal", "alpha", "beta")
 KEY_PATH = os.path.expanduser("~/Library/Application Support/Dylan/Signing/play-api.json")
 API = f"https://androidpublisher.googleapis.com/androidpublisher/v3/applications/{PACKAGE}"
 UPLOAD = f"https://androidpublisher.googleapis.com/upload/androidpublisher/v3/applications/{PACKAGE}"
@@ -82,10 +85,23 @@ def jbody(obj) -> bytes:
     return json.dumps(obj, ensure_ascii=False).encode()
 
 
-def show_track(tok, edit):
-    t = call("GET", f"{API}/edits/{edit}/tracks/{TRACK}", tok)
+def show_track(tok, edit, track=TRACK):
+    t = call("GET", f"{API}/edits/{edit}/tracks/{track}", tok)
     for r in t.get("releases", []):
-        print(f"  {TRACK}: {r.get('name', '?')} versionCodes={r.get('versionCodes')} status={r.get('status')}")
+        print(f"  {track}: {r.get('name', '?')} versionCodes={r.get('versionCodes')} status={r.get('status')}")
+
+
+def set_release(tok, edit, track, vc, name, notes, status="completed"):
+    # 尚未上架的 App（draft app）在 alpha/beta 只能建 draft，要到 Play Console 送審
+    release = {"name": name, "versionCodes": [str(vc)], "status": status}
+    if notes:
+        release["releaseNotes"] = [{"language": "zh-TW", "text": notes}]
+    call("PUT", f"{API}/edits/{edit}/tracks/{track}", tok, jbody({"track": track, "releases": [release]}))
+    call("POST", f"{API}/edits/{edit}:commit", tok, jbody({}))
+    print(f"已發布。{track} 現在：")
+    edit2 = call("POST", f"{API}/edits", tok, jbody({}))["id"]
+    show_track(tok, edit2, track)
+    call("DELETE", f"{API}/edits/{edit2}", tok)
 
 
 def cmd_check(_):
@@ -103,8 +119,8 @@ def cmd_upload(a):
     k = load_key()
     tok = token(k)
     edit = call("POST", f"{API}/edits", tok, jbody({}))["id"]
-    print("目前內測軌：")
-    show_track(tok, edit)
+    print(f"目前 {a.track}：")
+    show_track(tok, edit, a.track)
     size = os.path.getsize(a.aab)
     print(f"上傳 {os.path.basename(a.aab)}（{size:,} bytes）…")
     with open(a.aab, "rb") as f:
@@ -116,15 +132,36 @@ def cmd_upload(a):
     if vc != a.version_code:
         call("DELETE", f"{API}/edits/{edit}", tok)
         sys.exit(f"versionCode 不符（預期 {a.version_code}），已作廢這次 edit")
-    release = {"name": a.name, "versionCodes": [str(vc)], "status": "completed"}
-    if a.notes:
-        release["releaseNotes"] = [{"language": "zh-TW", "text": a.notes}]
-    call("PUT", f"{API}/edits/{edit}/tracks/{TRACK}", tok, jbody({"track": TRACK, "releases": [release]}))
-    call("POST", f"{API}/edits/{edit}:commit", tok, jbody({}))
-    print("已發布。內測軌現在：")
-    edit2 = call("POST", f"{API}/edits", tok, jbody({}))["id"]
-    show_track(tok, edit2)
-    call("DELETE", f"{API}/edits/{edit2}", tok)
+    set_release(tok, edit, a.track, vc, a.name, a.notes, a.status)
+
+
+def cmd_promote(a):
+    k = load_key()
+    tok = token(k)
+    edit = call("POST", f"{API}/edits", tok, jbody({}))["id"]
+    codes = {int(b["versionCode"]) for b in call("GET", f"{API}/edits/{edit}/bundles", tok).get("bundles", [])}
+    if a.version_code not in codes:
+        call("DELETE", f"{API}/edits/{edit}", tok)
+        sys.exit(f"Play 上找不到 versionCode {a.version_code}，請用 upload")
+    print(f"目前 {a.track}：")
+    show_track(tok, edit, a.track)
+    set_release(tok, edit, a.track, a.version_code, a.name, a.notes, a.status)
+
+
+def cmd_testers(a):
+    k = load_key()
+    tok = token(k)
+    edit = call("POST", f"{API}/edits", tok, jbody({}))["id"]
+    cur = call("GET", f"{API}/edits/{edit}/testers/{a.track}", tok)
+    print(f"目前 {a.track} 測試人員群組：{cur.get('googleGroups', [])}")
+    if a.group:
+        call("PUT", f"{API}/edits/{edit}/testers/{a.track}", tok, jbody({"googleGroups": a.group}))
+        call("POST", f"{API}/edits/{edit}:commit", tok, jbody({}))
+        edit2 = call("POST", f"{API}/edits", tok, jbody({}))["id"]
+        print(f"已設定：{call('GET', f'{API}/edits/{edit2}/testers/{a.track}', tok).get('googleGroups', [])}")
+        call("DELETE", f"{API}/edits/{edit2}", tok)
+    else:
+        call("DELETE", f"{API}/edits/{edit}", tok)
 
 
 def main():
@@ -136,7 +173,20 @@ def main():
     u.add_argument("--version-code", type=int, required=True)
     u.add_argument("--name", required=True, help="版本名稱，例如 1.1.412")
     u.add_argument("--notes", help="版本說明（zh-TW），可省略")
+    u.add_argument("--track", choices=TEST_TRACKS, default=TRACK)
+    u.add_argument("--status", choices=("completed", "draft"), default="completed")
     u.set_defaults(fn=cmd_upload)
+    pr = sub.add_parser("promote", help="把已上傳過的 versionCode 發布到某個測試軌")
+    pr.add_argument("--version-code", type=int, required=True)
+    pr.add_argument("--name", required=True)
+    pr.add_argument("--notes")
+    pr.add_argument("--track", choices=TEST_TRACKS, required=True)
+    pr.add_argument("--status", choices=("completed", "draft"), default="completed")
+    pr.set_defaults(fn=cmd_promote)
+    t = sub.add_parser("testers", help="查看或設定測試軌的 Google 群組（不給 --group 就只查看）")
+    t.add_argument("--track", choices=TEST_TRACKS, required=True)
+    t.add_argument("--group", action="append", help="Google 群組 email，可重複")
+    t.set_defaults(fn=cmd_testers)
     a = p.parse_args()
     a.fn(a)
 
