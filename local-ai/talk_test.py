@@ -531,7 +531,8 @@ class ContactsTest(unittest.TestCase):
         sent = self.r.group_post(at, dm["id"], {"kind": "video"})
         self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
         for _, payload in deliveries:
-            self.assertEqual(payload, {"t": "chat", "me": b, "gid": dm["id"], "seq": sent["seq"], "k": "video"})
+            self.assertEqual(payload, {"t": "chat", "me": b, "gid": dm["id"], "seq": sent["seq"], "k": "video",
+                                       "at": self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["at"]})
         self.assertEqual(self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["kind"], "video")
 
     def test_outbox_retry_and_recall_sync_without_content(self):

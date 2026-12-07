@@ -77,6 +77,10 @@ internal object TalkMessageNotice {
         if (MainActivity.isVisible && TalkGroups.chat.value == key) return
         val delivered = prefs(context)
         if (delivered.getInt(key, 0) >= seq) return
+        // 視訊邀請：像來電一樣響（不管聊天室有沒有關通知，跟語音來電一樣）；太舊的推播改成一般通知
+        if (data["k"] == "video" && VideoInviteRing.fresh(data["at"]) && VideoInviteRing.ring(context, key)) {
+            delivered.edit().putInt(key, seq).apply(); return
+        }
         if (notify(context, key, photo = false, video = data["k"] == "video")) delivered.edit().putInt(key, seq).apply()
     }
 

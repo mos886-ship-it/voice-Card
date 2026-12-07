@@ -9770,5 +9770,9 @@
  "取消靜音": {
   "en": "Unmute",
   "ko": "음소거 해제"
+ },
+ "邀請你視訊": {
+  "en": "is inviting you to video chat",
+  "ko": "님이 영상 통화를 요청했어요"
  }
 }

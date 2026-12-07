@@ -394,6 +394,12 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val sendingSpots = media?.sendingSpots?.collectAsState()?.value.orEmpty()
     // 對方正在邀請視訊的人（7 秒內收過 JoinVideo）：對話裡的邀請卡只在邀請還有效時給「加入視訊」
     val videoInvites = media?.video?.invites?.collectAsState()?.value.orEmpty()
+    // 從視訊來電通知按「接聽」進來：自動加入（權限照一般流程問）
+    val ringJoin by com.example.wristai.VideoInviteRing.pending.collectAsState()
+    LaunchedEffect(ringJoin, media?.video) {
+        val v = media?.video ?: return@LaunchedEffect
+        if (ringJoin == g.key) { com.example.wristai.VideoInviteRing.pending.value = null; v.requestJoin() }
+    }
     val names = g.members.associate { it.id to it.name }
     val incomingPhotoRecalls = remember(list) {
         list.mapNotNull { event -> event.recalledPhoto?.let { "${event.from}|$it" } }.toSet()

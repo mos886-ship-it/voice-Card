@@ -1167,7 +1167,9 @@ class Rooms:
                         continue
                     payload = {"t": "chat", "me": member, "gid": gid, "seq": m["seq"]}
                     if kind == "video":
+                        # at：手機收到太晚（例如剛開機才收到）就不當來電響
                         payload["k"] = "video"
+                        payload["at"] = m["at"]
                     targets = self.contacts.get(member, {}).get("push", [])
                     jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat"))
                 if jobs:

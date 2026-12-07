@@ -123,6 +123,11 @@ class MainActivity : ComponentActivity() {
             val route = intent.data?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
             val key = route?.getQueryParameter("key")
             TalkMessageNotice.pendingPhotos.value = key?.takeIf { route.getQueryParameter("open") == "photos" }
+            if (key != null) {
+                // 視訊邀請的來電通知：按了（接聽或點通知）就收起來；接聽 → 進聊天室後自動加入視訊
+                VideoInviteRing.cancel(this, key)
+                if (route.getQueryParameter("open") == "video") VideoInviteRing.pending.value = key
+            }
             val sender = route?.getQueryParameter("sender")
             val photo = route?.getQueryParameter("photo")
             if (key != null && !sender.isNullOrBlank() && photo != null &&

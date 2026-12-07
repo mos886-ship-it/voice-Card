@@ -184,6 +184,7 @@
             </intent-filter>
         </service>
         <receiver android:name=".TalkCallReceiver" android:exported="false" />
+        <receiver android:name=".VideoInviteReceiver" android:exported="false" />
         <!-- 來電推播（FCM）：App 關掉也響；沒有 firebase.properties 建的 App 不會登記 token，這個不會被叫 -->
         <service android:name=".TalkPushService" android:exported="false">
             <intent-filter>
