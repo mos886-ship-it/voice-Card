@@ -153,10 +153,10 @@ internal fun MessageContent(
                 GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, room, code) }, tint = Brand.Success)
             }
         }
-        // 視訊邀請：2 分鐘內對方的邀請可以直接按「加入視訊」
+        // 視訊邀請：邀請還有效時（呼叫端判斷，onJoinVideo 非 null）可以直接按「加入視訊」
         "video" -> NoticeCard(Brand.Cyan) {
             Text("{0} 邀請視訊".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-            if (!mine && System.currentTimeMillis() - m.at < 2 * 60_000L && onJoinVideo != null) {
+            if (!mine && onJoinVideo != null) {
                 Spacer(Modifier.height(6.dp))
                 GhostButton("加入視訊".tr, onJoinVideo, tint = Brand.Cyan)
             }

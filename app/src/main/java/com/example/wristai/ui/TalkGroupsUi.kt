@@ -392,6 +392,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val locations = media?.locations?.collectAsState()?.value.orEmpty()
     val sendingPhotos = media?.sending?.collectAsState()?.value.orEmpty()
     val sendingSpots = media?.sendingSpots?.collectAsState()?.value.orEmpty()
+    // 對方正在邀請視訊的人（7 秒內收過 JoinVideo）：對話裡的邀請卡只在邀請還有效時給「加入視訊」
+    val videoInvites = media?.video?.invites?.collectAsState()?.value.orEmpty()
     val names = g.members.associate { it.id to it.name }
     val incomingPhotoRecalls = remember(list) {
         list.mapNotNull { event -> event.recalledPhoto?.let { "${event.from}|$it" } }.toSet()
@@ -595,7 +597,10 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                                     quote = m.re?.let { chatFormat.quote(g, bySeq[it], me) }, onQuote = { m.re?.let(::jumpTo) },
                                     onLongPress = if (m.content || m.kind == "recalled") ({ menuFor = row }) else null,
                                     highlight = target == m.seq || (searching && m.seq in matches),
-                                    onJoinVideo = media?.video?.let { v -> { v.requestJoin() } })
+                                    onJoinVideo = media?.video?.takeIf {
+                                        // 剛收到（直連還沒通）的前 20 秒也先給；對方取消或逾時就收起來（使用者 2026-12-07 #6）
+                                        m.from in videoInvites || System.currentTimeMillis() - m.at < 20_000L
+                                    }?.let { v -> { v.requestJoin() } })
                             }
                         }
                     }

@@ -1406,6 +1406,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **2、3 原因（Fold5 ANR 紀錄）**：5 次都是「Input dispatching timed out」。主執行緒在 `ChatDirectLinks.receiveSignal → TalkP2P.onSignal("cand")` 拿著 `pendingCandidates` 鎖呼叫 `PeerConnection.addIceCandidate`（要等 WebRTC signaling 執行緒）；signaling 執行緒正在 `setRemoteDescription` 的 `onSetSuccess → drainCandidates` 等同一把鎖 → 互等。修法：鎖只保護清單與 `remoteSet`，`addIceCandidate` 一律在鎖外。3 的「還顯示撥號」是主執行緒卡住、畫面沒更新，同一原因（待實機確認）。
 - **1**：`ChatDirectVideo.muted`／`toggleMute()`（麥克風 track `setEnabled(false)`，離開視訊重設），視訊畫面下排加「🎤 靜音／🔇 取消靜音」。
 - **4、5、6** 是 iOS，已交 Mac。6 的 Android 規則：離開送 `LeaveVideo`；邀請只在 7 秒內收到 `JoinVideo` 才有效（每 2 秒送）。
+- **6 的 Android 對應**（Mac 修 iOS 時找到原因：對話裡邀請卡用「訊息 2 分鐘內」判斷）：Android 同樣問題，改成對方在 `ChatDirectVideo.invites`（7 秒內收過 JoinVideo）或訊息 20 秒內才顯示「加入視訊」。iOS 1.1.417（Mac，main 0577ed8）修了 4、5、6＋靜音。
 - 驗證：app 單元測試過；模擬器 1.1.417 開啟無閃退。視訊、通話要兩台實機測。
 
 ## iOS 1.1.417：iPad 實測的通知、視訊修正（2026-12-07，Claude Mac，main）
