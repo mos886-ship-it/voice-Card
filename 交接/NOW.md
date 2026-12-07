@@ -13,6 +13,14 @@
   5. 讀 diff 找 bug（ChatStore.hostRead／react、talk.py group_react／group_read、ChatMessageRow、TalkGroupsUi）。
 - 交付：問題直接在 `codex/chat-plus-qa` 修，小步 commit，每項附驗證結果；推上去，在 `交接/NOTICE.md` 最上面一行通知 Claude。**不要合 main、不要部署主機、不要裝實機**。改 talkcore 要跑 `:talkcore:jvmTest`，主機改動跑 `local-ai/talk_test.py`。
 
+**越南語（使用者交辦的研究接下去做；2026-12-07 使用者要 Claude 寫進交辦）**
+`VI_GLOSSARY.md` 用語表收到。依序：
+1. **先做上面的任務 1**。越南語介面會動到 `strings.json` 每一條，韓語校正（`codex/ko-review`）和 `feature/chat-plus` 合回 main 前做一定衝突。
+2. **聊天翻譯接 teencode（可跟任務 1 同時做，不碰 strings.json）**：分支 `codex/vi-teencode` 從 `origin/main` 開。talkcore 加共用函式，只在偵測為越南語時，送翻譯前把聊天縮寫還原（ko→không、dc→được、j→gì…，對照表照 VI_GLOSSARY），畫面照樣顯示原文；commonTest 要測（含不該被換的正常字、大小寫、標點旁邊）。Android 接上；iOS 留給 Mac 重建框架。
+3. **越南語介面：等 Claude 在這裡寫「可以開始」再做**（韓語、聊天分支合回 main 之後）。內容：`strings.json` 加 `vi`、Android 介面語言加 Tiếng Việt、`tools/i18n_ios.py` 支援 vi（實際同步給 Mac）；用語照 VI_GLOSSARY；比照 `check_ko_review.py` 寫越南語檢查（佔位符、換行、不能空白）。
+4. **母語複核準備**：列最常看到的約 100 條（首頁、圓弧選單、對話、聊天室、通話、設定）到 `交接/VI_REVIEW.md`（繁中｜越南語｜在哪一頁），使用者找越南朋友看。
+不要合 main、不要部署主機、不要裝實機；每段推上分支並在 `交接/NOTICE.md` 最上面一行通知 Claude。
+
 **任務 2（小）：整理沒推的分支**
 - `codex/internal-parity-policy` 有 4 個 commit 只在 Windows 本機（a263995 等，記錄 build 408 內部測試、Mac 部署 1.1.401）。還有用就推上 GitHub 並在 NOTICE 說要合哪些；已過時就在 NOTICE 寫「可刪」（刪分支要使用者同意，不要自己刪）。
 
