@@ -1,5 +1,14 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 給 Codex：韓語校正（2026-12-07 使用者指派，Claude Windows 寫）
+使用者：「有韓國人說我們的韓語不準確，你交這個任務給 codex」。
+- 範圍：`shared/src/main/assets/i18n/strings.json` 全部 2360 條的 `ko`（Android、iOS 共用；iOS 用 `python3 tools/i18n_ios.py --sync` 同步）。只改 `ko`，key（繁中）和 `en` 不動；`{0}`、`
+`、標點對應要保留。
+- 標準：自然的韓國口語 UI 用語（像韓國 App 常見寫法），不要逐字直譯中文；語氣統一用 해요체（按鈕用名詞／短語，例如「저장」「다시 시도」）；同一個概念全篇同一個詞。品牌一律「Dylan」，主機一律「Dylan Host」。
+- 先做一份用語表（韓語術語固定譯法：遠距對話、好友、群組、邀請、配對、錄音報告、飲食記錄、即時翻譯、大D的主機、聊天、視訊…）放在 `交接/KO_GLOSSARY.md`，再依表全面修正。拿不準的列在表最後「待韓國使用者確認」。
+- 驗證：JSON 能讀、key 數不變、每條 `{0}` 等佔位符數量跟 key 一致（寫個小檢查）；`./gradlew :app:testDebugUnitTest` 通過；可以的話模擬器切韓文看幾頁（設定、對話、聊天室、圓弧選單）字有沒有被截斷。
+- 交付：分支（Windows：`codex/claude-integration` 先 `git merge origin/main`；Mac：`codex/mac`），小步 commit，推上去後在 `交接/NOTICE.md` 最上面寫一行通知 Claude（合併、iOS 同步）。不要直接推 main。
+
 ## 發版 1.1.414（2026-12-07，Claude Windows，使用者「出」）
 - 版號 **1.1.414（build 414）**，兩平台同一個 commit（標籤 `v1.1.414`）。內容＝1.1.412＋邀請新朋友加入大D（Android＋iOS 9a6ad64）＋Play 腳本。主機已是 529a113（Mac 部署，bak30），不用再部署。
 - Windows 驗過：talkcore jvmTest、Android 單元測試、手機／手錶 debug 建置，APK 讀回 1.1.414／414。
