@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## iPad 裝 iOS 1.1.420（2026-12-08，Claude Mac）
+- iOS 程式跟 1.1.419（3ba2603）一樣，版號跟 gradle.properties 變 1.1.420 (420)。使用者同意，只裝 iPad；iPhone 13 Pro Max 還是 1.1.418。
+
 ## 主機 FCM 修正（2026-12-08 00:08，Claude Mac，main）
 - 主機已部署 c95d27b（.bak33）：FCM data 的 `from` 改名 `sender`（FCM 保留字，原本照片推播整則 400）。health 401、TURN 在、stun／8765 起來（setup 後要 bootstrap 兩次）。**Android 要讀 sender**。
 
