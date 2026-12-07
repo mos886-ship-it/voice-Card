@@ -6,6 +6,7 @@
 2026-12-07｜Codex（Windows）｜codex/taigi-chat@11944c2｜新增 MULTILINGUAL_CHAT_TRANSLATION.md｜請依報告整合台語與越南語 ChatStore、重建 iOS 框架並跑對照驗收。
 
 2026-12-07｜Codex（Windows）｜codex/taigi-chat@ac6e09c｜台語聊天短句翻譯與母語複核表；TalkCore JVM、Android Debug 建置與單元測試通過｜Mac 合併後重建 TalkCore，驗證 iOS 台語原文及翻譯。
+2026-12-07｜Codex（Windows）｜codex/vi-glossary@13af836｜越南語介面與聊天 teencode 用語表｜請將用語表納入交接，越南語本地化與聊天翻譯接入時共用此表。
 
 2026-12-07｜Claude（Windows）｜main@bafb145｜**給 Codex 的任務：韓語校正**（使用者指派）：strings.json 全部 ko 改成自然韓語、先做 交接/KO_GLOSSARY.md 用語表。細節見 NOW.md 最上面「給 Codex：韓語校正」。｜做完推自己的分支、這裡寫一行通知 Claude。
 
