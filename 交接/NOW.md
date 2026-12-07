@@ -1,5 +1,21 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 給 Codex：下一批任務（2026-12-07，Claude Windows 安排，使用者「檢查codex的結果，並安排合適任務」）
+韓語校正 `codex/ko-review@2110e8b` Claude 已檢查：700 條改得一致、`check_ko_review.py` 通過，跟 `feature/chat-plus` 只有 NOW.md 衝突；等使用者同意合回 main（之後 Mac 跑 `i18n_ios.py --sync`）。chat-plus 新加的 38 條韓語已照 KO_GLOSSARY 修（聊天＝채팅，469800a）。越南語用語表 `codex/vi-glossary` 收到；要不要加越南語介面由使用者決定，**先不要做**。
+
+**任務 1（先做）：聊天加強分支的測試與修正**
+- 從 `origin/feature/chat-plus` 開 `codex/chat-plus-qa`（Windows worktree）。規格看 `交接/HANDOFF.md` 最後一節「聊天加強」與「聊天室版面整理」。
+- 用 `local-ai/fake_host.py`＋Android 模擬器（第二個帳號可以在假主機的 talk_contacts.json 換一個已知 token 的雜湊來發訊息、按表情、已讀；不要碰真主機）。Claude 已驗過的見 HANDOFF；**請補 Claude 沒驗的**：
+  1. 送不出去：停掉假主機 → 「傳送失敗」顯示在時間位置、重傳、取消傳送；主機回來後自動送出、沒有重複。
+  2. 三人群組：名字只在一串第一則、頭貼、「N 人已讀」數字對、兩人按不同表情的膠囊與切換、搜尋跳轉。
+  3. 收回／刪除：文字、語音、貼圖、照片（長按照片的選單）、已收回訊息可以長按刪除；回覆一則已收回的 → 引用顯示「已收回」。
+  4. 介面切韓文看聊天室、長按選單、清單長按選單、語音訊息視窗、照片與位置、AI 整理：字有沒有被截斷（Fold5 外螢幕約 344dp 寬也看）。
+  5. 讀 diff 找 bug（ChatStore.hostRead／react、talk.py group_react／group_read、ChatMessageRow、TalkGroupsUi）。
+- 交付：問題直接在 `codex/chat-plus-qa` 修，小步 commit，每項附驗證結果；推上去，在 `交接/NOTICE.md` 最上面一行通知 Claude。**不要合 main、不要部署主機、不要裝實機**。改 talkcore 要跑 `:talkcore:jvmTest`，主機改動跑 `local-ai/talk_test.py`。
+
+**任務 2（小）：整理沒推的分支**
+- `codex/internal-parity-policy` 有 4 個 commit 只在 Windows 本機（a263995 等，記錄 build 408 內部測試、Mac 部署 1.1.401）。還有用就推上 GitHub 並在 NOTICE 說要合哪些；已過時就在 NOTICE 寫「可刪」（刪分支要使用者同意，不要自己刪）。
+
 ## 圓弧選單加文字（iOS，2026-12-07 Mac Claude）
 - iOS RadialNavigation 照 HANDOFF「圓弧選單加文字、單一弧」改好：單一弧半徑 200、等角度；文字膠囊在泡泡外側（往畫面中間、點文字也可以、無障礙隱藏）；主鈕打開 ✕、收著＝所在頁圖示＋「選單」；功能層最後「上一層」（← arrow.backward）「回首頁」。i18n 已 sync。模擬器建置通過；**畫面未在模擬器看過**（模擬器存取請求沒人回應），未裝實機。
 
