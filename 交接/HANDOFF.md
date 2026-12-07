@@ -1433,4 +1433,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 報了馬上結束的情況：晚到（at 超過 60 秒，改發本機一般通知「{0} 邀請視訊」，點了開聊天室）、認不得身分、通話中、錄音中、已經有來電在響、App 開著而且就在那個聊天室（App 自己會跳 1.1.417 的提醒）。
   - 推播記錄 `push_log.txt` 有 `CallKit video report`。
 - 驗證：模擬器建置、Release 封存 1.1.418 (418)。**沒裝機、沒上傳**；App 沒開、鎖定時的響鈴要實機測（模擬器沒有 VoIP 推播）。
+- **APNs 環境修正（同一版 1.1.418）**：原本 Release 一律報 `env=prod`，但 Mac 直接裝的是開發簽章（aps-environment=development，sandbox token）→ 主機送 prod 被 Apple 回 BadDeviceToken、token 被刪 → 直接裝的 iPhone／iPad App 沒開時來電、視訊邀請都不響（server.log 有多筆 BadDeviceToken）。`TalkPushKit.env` 改成讀 `embedded.mobileprovision` 的 aps-environment（沒有描述檔＝App Store／TestFlight → prod）；聊天推播登記也帶這個 env。iPad、iPhone 13 Pro Max 裝好後 push_log 都是 `env=sandbox`、`register on host: 200`。
 

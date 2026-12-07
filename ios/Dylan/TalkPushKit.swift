@@ -16,11 +16,16 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
     private var token: String?
     private var sentSig = ""
 
-    #if DEBUG
-    static let env = "sandbox"
-    #else
-    static let env = "prod"
-    #endif
+    /// APNs 環境照簽章走：Mac 直接裝的（開發簽章，含 Release 設定）是 sandbox，TestFlight／App Store 是 prod。
+    /// 原本 Release 一律報 prod → 直接裝的機器 token 被 Apple 回 BadDeviceToken、主機刪掉 → App 沒開時來電不響。
+    nonisolated static let env: String = {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .isoLatin1),
+              let start = text.range(of: "<?xml"), let end = text.range(of: "</plist>"),
+              let plist = try? PropertyListSerialization.propertyList(from: Data(text[start.lowerBound..<end.upperBound].utf8), format: nil) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any] else { return "prod" }   // App Store／TestFlight 沒有描述檔
+        return entitlements["aps-environment"] as? String == "development" ? "sandbox" : "prod"
+    }()
 
     /// 推播診斷記錄（Documents/push_log.txt，最多 200 行）：真機上看不到 Xcode 主控台，Mac 用 devicectl 拿回來看。不記 token、通話內容。
     nonisolated static func log(_ m: String) {
@@ -35,7 +40,7 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
     /// App 一啟動就叫（AppDelegate）：被推播叫醒的冷啟動也要先接上。
     func start() {
         guard registry == nil else { return }
-        Self.log("start (state=\(UIApplication.shared.applicationState.rawValue))")
+        Self.log("start (state=\(UIApplication.shared.applicationState.rawValue)) env=\(Self.env)")
         let r = PKPushRegistry(queue: .main)
         r.delegate = self
         r.desiredPushTypes = [.voIP]

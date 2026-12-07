@@ -130,7 +130,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
             let sound = UserDefaults.standard.bool(forKey: TalkSoundSettings.chatKey) ? "DylanChatChime.caf" : "default"
             let key = base + "|" + identity.id + "|" + token
             let auto = UserDefaults.standard.object(forKey: Self.autoPhotoKey) as? Bool ?? true
-            let configuration = "\(sound)|\(auto)|video"
+            let configuration = "\(sound)|\(auto)|video|\(TalkPushKit.env)"
             guard registered[key] != configuration, registering.insert(key).inserted else { continue }
             Task {
                 defer { registering.remove(key) }

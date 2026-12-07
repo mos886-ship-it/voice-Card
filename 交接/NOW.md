@@ -2,7 +2,7 @@
 
 ## iOS 1.1.418＋主機（2026-12-07，Claude Mac，main）
 - 主機已部署（4ffcb71，備份 .bak32）：health 401、TURN 環境變數在、stun／8765 起來，talk_test 43 OK。iOS 說 video=true 的才收 VoIP 視訊邀請。
-- iOS 視訊邀請改成 CallKit 來電（App 沒開、鎖定也響），細節見 HANDOFF 最後一節。封存 `Dylan-1.1.418-418.xcarchive`。**沒裝機、沒上傳**（要使用者打字同意）。
+- iOS 視訊邀請改成 CallKit 來電（App 沒開、鎖定也響），細節見 HANDOFF 最後一節。封存 `Dylan-1.1.418-418.xcarchive`（APNs env 修正前封的，上傳前要重封）。已裝 iPad、iPhone 13 Pro Max（使用者同意），兩台推播登記 sandbox 200；沒上傳。
 
 ## iOS 1.1.417（2026-12-07，Claude Mac，main）
 - 修 iPad 實測 #4 點聊天通知沒反應、#5 視訊邀請沒跳提醒／加入沒反應、#6 對方取消後邀請還在；視訊加靜音。細節見 HANDOFF 最後一節。
