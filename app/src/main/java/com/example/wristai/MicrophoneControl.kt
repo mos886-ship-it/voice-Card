@@ -7,6 +7,8 @@ internal class MicrophoneControl {
     class Lease internal constructor(val owner: Owner)
 
     private var active: Lease? = null
+    /** 現在誰在用麥克風（記錄用：視訊開不起來時知道是誰佔著）。 */
+    val holder: Owner? get() = active?.owner
 
     @Synchronized
     fun acquire(owner: Owner): Lease? {

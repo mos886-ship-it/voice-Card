@@ -46,7 +46,18 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
         mutableMuted.value = now
         runCatching { audio?.setEnabled(!now) }
     }
-    fun requestJoin() { accepting.value = true; joinRequests.value += 1 }
+    fun requestJoin() {
+        accepting.value = true
+        acceptingSince = SystemClock.elapsedRealtime()
+        joinRequests.value += 1
+        autoJoin("request")
+    }
+    private var acceptingSince = 0L
+    /** 接聽了但 20 秒都沒等到對方的邀請：對方已取消（畫面那邊跳提示）。 */
+    val acceptExpired = MutableStateFlow(0)
+    private var joinedAt = 0L
+    private var lastPeerJoin = 0L
+    private var peerSeen = false
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
     private var timer: Job? = null
@@ -65,20 +76,59 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
                 val now = SystemClock.elapsedRealtime()
                 signaledAt.entries.removeAll { now - it.value >= 7_000 }
                 declined.retainAll(signaledAt.keys)
+                if (accepting.value && local.value == null && mutableInvites.value.isEmpty() && now - acceptingSince >= 20_000) {
+                    accepting.value = false
+                    DirectDiag.log("video accept expired (no invite)")
+                    acceptExpired.value += 1
+                }
+                autoEnd(now)
                 if (local.value != null) for (peer in links.peers) {
                     links.connect(peer)
                     links.send(peer, DirectChatPacket.JoinVideo)
                 }
                 publish()
+                autoJoin("tick")
                 delay(2_000)
             }
         }
     }
 
+    /**
+     * 已經接聽（accepting）而且對方的邀請到了：直接在這裡加入，不靠畫面（2026-12-08 實測：通知按接聽後，
+     * 對方的 JoinVideo 一直來，Fold5 卻沒開視訊，iPad 停在呼叫中）。權限還沒給的，交給畫面那邊問。
+     */
+    private fun autoJoin(why: String) {
+        if (!accepting.value || local.value != null || mutableInvites.value.isEmpty()) return
+        val granted = listOf(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO)
+            .all { context.checkSelfPermission(it) == android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (!granted) { DirectDiag.once("vauto-perm", 10_000, "video auto join waits for permission"); return }
+        val ok = join()
+        DirectDiag.log("video auto join ($why) ${if (ok) "ok" else "failed"}")
+    }
+
+    /**
+     * 視訊中自動結束（和 iOS 一樣，2026-12-08）：有人加入過、但 15 秒沒再收到任何人的 JoinVideo → 結束；
+     * 開了 60 秒都沒人加入 → 結束。避免一方當掉、斷線後另一方一直停在視訊畫面。
+     */
+    private fun autoEnd(now: Long) {
+        if (local.value == null) return
+        val reason = when {
+            peerSeen && now - lastPeerJoin >= 15_000 -> "no JoinVideo for 15s"
+            !peerSeen && now - joinedAt >= 60_000 -> "nobody joined in 60s"
+            else -> return
+        }
+        DirectDiag.log("video auto end: $reason")
+        leave()
+    }
+
     fun join(): Boolean {
-        if (!available || !MainActivity.isVisible) return false
+        if (!available) { DirectDiag.log("video join refused: not available"); return false }
+        if (!MainActivity.isVisible) { DirectDiag.log("video join refused: app not visible"); return false }
         if (local.value != null) return true
-        lease = MicrophoneControl.app.acquire(MicrophoneControl.Owner.DIRECT_VIDEO) ?: return false
+        lease = MicrophoneControl.app.acquire(MicrophoneControl.Owner.DIRECT_VIDEO) ?: run {
+            DirectDiag.log("video join refused: microphone held by ${MicrophoneControl.app.holder}")
+            return false
+        }
         return runCatching {
             val enumerator = if (Camera2Enumerator.isSupported(context)) Camera2Enumerator(context) else Camera1Enumerator()
             val cameraName = enumerator.deviceNames.firstOrNull(enumerator::isFrontFacing)
@@ -102,11 +152,16 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
             }
             mutableLocal.value = factory.createVideoTrack("dylan-chat-camera", videoSource)
             accepting.value = false
+            joinedAt = SystemClock.elapsedRealtime()
+            peerSeen = signaledAt.isNotEmpty()
+            lastPeerJoin = joinedAt
+            DirectDiag.log("video joined (invited=${peerSeen})")
             publish()
-        }.onFailure { leave() }.isSuccess
+        }.onFailure { DirectDiag.log("video join failed: ${it.message}"); leave() }.isSuccess
     }
 
     fun leave() {
+        if (local.value != null) DirectDiag.log("video leave")
         for (peer in links.peers) {
             if (local.value != null) links.send(peer, DirectChatPacket.LeaveVideo)
             links.setVideoMedia(peer, null, null)
@@ -164,11 +219,15 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
 
     fun packet(peer: String, joined: Boolean) {
         if (!available) return
-        if (joined) signaledAt[peer] = SystemClock.elapsedRealtime() else signaledAt.remove(peer)
+        if (joined) {
+            signaledAt[peer] = SystemClock.elapsedRealtime()
+            if (local.value != null) { peerSeen = true; lastPeerJoin = signaledAt.getValue(peer) }
+        } else signaledAt.remove(peer)
         DirectDiag.once("vj-$peer-$joined", 10_000, "video ${if (joined) "join" else "leave"} from ${DirectDiag.short(peer)} (local=${local.value != null})")
         // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07：一方掛斷另一方還停在視訊）；三人時留著等其他人
         if (!joined && local.value != null && links.peers.size == 1) { leave(); return }
         publish()
+        if (joined) autoJoin("invite")
     }
 
     fun remoteTrack(peer: String, track: VideoTrack?) {

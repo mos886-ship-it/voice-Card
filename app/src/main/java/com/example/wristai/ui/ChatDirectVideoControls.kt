@@ -69,17 +69,14 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
         else permissions.launch(required)
     }
     val accepting by video.accepting.collectAsState()
-    // 已經接聽（來電通知、對話裡的「加入視訊」）：邀請到了就加入；還沒到就等（直連還在接），20 秒沒等到＝對方取消了
+    // 已經接聽（來電通知、對話裡的「加入視訊」）：ChatDirectVideo 自己在邀請到時加入；這裡只補「還沒給權限」的情況
     LaunchedEffect(requests, accepting, invites) {
-        if (!accepting || video.local.value != null) return@LaunchedEffect
-        if (invites.isNotEmpty()) start()
-        else {
-            kotlinx.coroutines.delay(20_000)
-            if (video.accepting.value && video.local.value == null && video.invites.value.isEmpty()) {
-                video.accepting.value = false
-                Toast.makeText(context, "對方已取消視訊".tr, Toast.LENGTH_SHORT).show()
-            }
-        }
+        if (!accepting || video.local.value != null || invites.isEmpty()) return@LaunchedEffect
+        if (required.any { context.checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }) permissions.launch(required)
+    }
+    val expired by video.acceptExpired.collectAsState()
+    LaunchedEffect(expired) {
+        if (expired > 0) Toast.makeText(context, "對方已取消視訊".tr, Toast.LENGTH_SHORT).show()
     }
     // App 開著、在這個聊天室時收到邀請：跳出來問（像來電），有「加入視訊」和「拒絕」（使用者 2026-12-07：沒有拒絕按鈕）
     if (invites.isNotEmpty() && local == null && !accepting) {
