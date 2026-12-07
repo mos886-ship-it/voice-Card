@@ -1496,3 +1496,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 取捨：經主機的位置主機看得到座標，跟一般文字訊息一樣；照片中繼才有加密。連續分享位置（live）不改，還是只走直連。
 - **iOS 要照做**：傳目前位置時，直連 8 秒沒 ack 就 `sendLocation(g, lat, lon, acc, place)`，成功後拿掉本機那列。
 - 驗證：app 單元測試、建置通過；**還沒實機驗**。
+
+## iOS 1.1.424：當下位置直連不通改經主機送（2026-12-08，Claude Mac，main）
+- 跟 Android 0f3472a 一樣：「傳位置 → 當下位置」直連 8 秒沒 SpotAck（每次嘗試 deadline 30 秒，sendSpot、retrySpot 都算）→ `ChatDirect.sendSpotViaHost`：反查地名 → `TalkGroups.sendLocationViaHost`（`ChatStore.sendLocation`，kind=location，主機推播）→ 成功就把本機那一列拿掉，由主機那則取代；失敗只記 direct_log，那列照舊可以重試。途中直連 ack 了或使用者取消了就不送。`Position` 多存 `accuracy`（舊檔沒有＝0）。連續位置分享照舊只走直連。
+- 驗證：模擬器建置、Release 封存 1.1.424 (424)。沒裝機、沒上傳。
+

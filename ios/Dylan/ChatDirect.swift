@@ -47,6 +47,7 @@ final class ChatDirect: ObservableObject {
         var pending: Set<String> = []
         var cancelled: Bool? = nil
         var deadline: Date? = nil
+        var accuracy: Double? = nil
         var coordinate: CLLocationCoordinate2D { .init(latitude: latitude, longitude: longitude) }
         var live: Bool { expires != nil }
     }
@@ -899,7 +900,8 @@ final class ChatDirect: ObservableObject {
         let row = Position(id: Self.transferID(), sender: id, latitude: fix.coordinate.latitude,
                            longitude: fix.coordinate.longitude, created: now,
                            measuredAt: Int64(now.timeIntervalSince1970 * 1000), stale: now,
-                           expires: nil, pending: peers, deadline: now.addingTimeInterval(30))
+                           expires: nil, pending: peers, deadline: now.addingTimeInterval(30),
+                           accuracy: max(0, fix.horizontalAccuracy))
         if savePosition(row) { sendPendingSpots() }
     }
 
@@ -909,14 +911,45 @@ final class ChatDirect: ObservableObject {
         if savePosition(row) { sendPendingSpots() }
     }
 
+    /// 正在改經主機送的位置（不要重複送）
+    private var spotsViaHost = Set<String>()
+    /// 直連 8 秒沒回 → 改當一般聊天訊息經大D的主機送（跟 Android 1.1.424 一樣：對方沒開聊天室、在背景就不會接直連）
+    private static let spotHostAfter: TimeInterval = 8
+
     private func sendPendingSpots() {
         for row in positions.values where !row.live && row.cancelled != true && !row.pending.isEmpty && (row.deadline ?? .distantPast) > Date() {
+            // 這次嘗試開始 = deadline − 30 秒（sendSpot、retrySpot 都設 30 秒）
+            if let deadline = row.deadline, Date() >= deadline.addingTimeInterval(-30 + Self.spotHostAfter),
+               spotsViaHost.insert(row.id).inserted {
+                Task { await sendSpotViaHost(row) }
+            }
             let packet = DirectChatPacketSpot(id: row.id, latitude: row.latitude, longitude: row.longitude, measuredAt: row.measuredAt)
             for peer in row.pending {
                 connect(peer)
                 send(packet, to: peer)
             }
         }
+    }
+
+    private func sendSpotViaHost(_ row: Position) async {
+        defer { spotsViaHost.remove(row.id) }
+        var place: String?
+        if let p = try? await CLGeocoder().reverseGeocodeLocation(CLLocation(latitude: row.latitude, longitude: row.longitude)).first {
+            let n = GeoStore.placeName([p.administrativeArea, p.locality, p.subLocality, p.thoroughfare].compactMap { $0 })
+            place = n.isEmpty ? p.name : n
+        }
+        // 送的途中直連 ack 了、使用者取消了 → 不用再送
+        guard let current = positions[row.id], !current.pending.isEmpty, current.cancelled != true else { return }
+        let ok = await TalkGroups.shared.sendLocationViaHost(group, lat: row.latitude, lon: row.longitude,
+                                                            acc: row.accuracy ?? 0, place: place)
+        DirectLog.log("spot \(DirectLog.short(row.id)) via host ok=\(ok) (direct link not answered)")
+        guard ok else { return }
+        var updated = positions
+        updated.removeValue(forKey: row.id)   // 對話裡由主機那則取代
+        do {
+            try JSONEncoder().encode(updated).write(to: directory.appendingPathComponent("positions.json"), options: .atomic)
+            positions = updated
+        } catch {}
     }
 
     @discardableResult

@@ -160,6 +160,14 @@ final class TalkGroups: ObservableObject {
         } catch { fail(error) }
     }
 
+    /// 聊天直連送不出的「當下位置」改經主機送（1.1.424）；回成功與否，失敗不跳錯誤（那一列照舊顯示送不出、可重試）
+    func sendLocationViaHost(_ g: Group, lat: Double, lon: Double, acc: Double, place: String?) async -> Bool {
+        do {
+            try await store.sendLocation(g: g, lat: lat, lon: lon, acc: Int32(max(0, min(acc, Double(Int32.max)))), place: place)
+            return true
+        } catch { DirectLog.log("location via host failed: \(error.localizedDescription)"); return false }
+    }
+
     /// 群組通話：開房、讓其他人都響，自己進通話畫面。
     func call(_ g: Group) async {
         do {
