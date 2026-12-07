@@ -74,7 +74,8 @@ final class TalkGroups: ObservableObject {
     func lastMsg(_ g: Group) -> Msg? { st.lastMsg(g: g) }
     /// 聊天清單排序（最後一則新的在前）。
     var sortedChats: [Group] {
-        ChatFormat.companion.sorted(groups: groups) { [msgs] g in (msgs[g.key]?.last?.at).map { KotlinLong(value: $0) } }
+        // 置頂的排最上面（ChatPrefs，存在手機）
+        ChatFormat.companion.sorted(groups: groups, pinned: ChatPrefs.shared.pinned) { [msgs] g in (msgs[g.key]?.last?.at).map { KotlinLong(value: $0) } }
     }
     /// 毫秒（TalkCore 的時間）。
     static var nowMs: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -133,6 +134,8 @@ final class TalkGroups: ObservableObject {
             try await store.recall(g: group, seq: seq.map { KotlinInt(int: $0) }, photo: photo)
         } catch { fail(error) }
     }
+    /// 長按訊息按表情（emoji 空字串 = 取消）。
+    func react(_ g: Group, seq: Int32, emoji: String) async { do { try await store.react(g: g, seq: seq, emoji: emoji) } catch { fail(error) } }
     func sendSticker(_ g: Group, _ emoji: String) async { do { try await store.sendSticker(g: g, emoji: emoji) } catch { fail(error) } }
     /// 視訊邀請：對方的對話裡出現一則「邀請視訊」並收到通知（我先開視訊時送）。
     func sendVideoInvite(_ g: Group) async { do { try await store.sendVideoInvite(g: g) } catch { fail(error) } }
@@ -366,6 +369,7 @@ struct ChatsTab: View {
     @ObservedObject private var groups = TalkGroups.shared
     @ObservedObject private var store = TalkStore.shared
     @ObservedObject private var profiles = TalkProfile.shared
+    @ObservedObject private var prefs = ChatPrefs.shared
 
     var body: some View {
         let sorted = groups.sortedChats
@@ -418,6 +422,8 @@ struct ChatsTab: View {
                     HStack(spacing: 0) {
                         Text(title).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
                         if !g.isDM { Text(" (\(g.members.count))").font(.labelLarge).foregroundStyle(Brand.textFaint) }
+                        if prefs.pinned.contains(g.key) { Text(" 📌").font(.labelMedium) }
+                        if prefs.muted.contains(g.key) { Text(" 🔕").font(.labelMedium) }
                     }
                     Text(last.map { groups.fmt.preview(g: g, m: $0, me: me) } ?? (g.isDM ? "開始聊天".tr : "{0} 人".trf(g.members.count)))
                         .font(.bodyMedium).foregroundStyle(unread > 0 ? Brand.text : Brand.textMuted).lineLimit(1)
@@ -427,13 +433,23 @@ struct ChatsTab: View {
                     Text(last.map { groups.fmt.listTime(at: $0.at, now: TalkGroups.nowMs) } ?? " ").font(.labelSmall).foregroundStyle(Brand.textFaint)
                     if unread > 0 {
                         Text(unread > 99 ? "99+" : "\(unread)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
-                            .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22).background(Capsule().fill(Brand.error))
+                            .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 22)
+                            .background(Capsule().fill(prefs.muted.contains(g.key) ? Brand.textFaint : Brand.error))   // 靜音的未讀數變灰
                     } else { Color.clear.frame(width: 1, height: 22) }
                 }
             }
             .padding(.vertical, 10).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // 長按：置頂／取消置頂、關閉通知／開啟通知（存在手機，不上主機）
+        .contextMenu {
+            Button { prefs.togglePin(g.key) } label: {
+                Label(prefs.pinned.contains(g.key) ? "取消置頂".tr : "置頂".tr, systemImage: prefs.pinned.contains(g.key) ? "pin.slash" : "pin")
+            }
+            Button { prefs.toggleMute(g.key) } label: {
+                Label(prefs.muted.contains(g.key) ? "開啟通知".tr : "關閉通知".tr, systemImage: prefs.muted.contains(g.key) ? "bell" : "bell.slash")
+            }
+        }
     }
 }
 
@@ -529,27 +545,48 @@ struct GroupChatView: View {
     enum ChatSheet: String, Identifiable { case add, members; var id: String { rawValue } }
     @State private var chatSheet: ChatSheet?
     @State private var leaving = false
+    // 聊天加強：回覆、搜尋、照片與位置、AI 整理、語音訊息
+    @State private var replyTo: TalkGroups.Msg?
+    @State private var searching = false
+    @State private var query = ""
+    @State private var hit = 0
+    @State private var wall = false
+    @State private var summaryOpen = false
+    @State private var summary: String?
+    @State private var summaryError: String?
+    @StateObject private var voice = VoiceNote()
+    @ObservedObject private var jump = ChatJump.shared
+    @ObservedObject private var prefs = ChatPrefs.shared
 
     var body: some View {
         let g = groups.group(key)
         let me = g.flatMap { TalkStore.identity($0.base)?.id }
         VStack(spacing: 0) {
             TopBar(title: g.map { title($0, me) } ?? "群組".tr, onBack: onBack) {
-                if let g, g.isDM {
-                    // 一對一：直接打給對方
-                    if let k = friend(g, me) {
-                        IconCircle(systemImage: "phone.fill", label: "撥打".tr, tint: Brand.success) { talk.call(k); TalkPage.shared.presented = true }
-                            .disabled(talk.connected || talk.busy)
-                    }
-                } else if let g {
+                if let g {
                     HStack(spacing: 10) {
-                        IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
-                            .disabled(talk.connected || talk.busy)
+                        if g.isDM {
+                            // 一對一：直接打給對方
+                            if let k = friend(g, me) {
+                                IconCircle(systemImage: "phone.fill", label: "撥打".tr, tint: Brand.success) { talk.call(k); TalkPage.shared.presented = true }
+                                    .disabled(talk.connected || talk.busy)
+                            }
+                        } else {
+                            IconCircle(systemImage: "phone.fill", label: "群組通話".tr, tint: Brand.success) { Task { await groups.call(g) } }
+                                .disabled(talk.connected || talk.busy)
+                        }
+                        IconCircle(systemImage: "magnifyingglass", label: "搜尋".tr, tint: Brand.cyan) {
+                            searching.toggle(); if !searching { query = ""; jump.highlight = nil }
+                        }
                         Menu {
-                            Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
-                            Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
-                            if g.members.count + g.invited.count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
-                            Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
+                            Button { wall = true } label: { Label("照片與位置".tr, systemImage: "photo.on.rectangle") }
+                            Button { runSummary(g, me) } label: { Label("AI 整理重點".tr, systemImage: "sparkles") }
+                            if !g.isDM {
+                                Button { chatSheet = .members } label: { Label("成員".tr, systemImage: "person.2") }
+                                Button { newName = g.name; renaming = true } label: { Label("改群組名稱".tr, systemImage: "pencil") }
+                                if g.members.count + g.invited.count < 6 { Button { chatSheet = .add } label: { Label("加人".tr, systemImage: "person.badge.plus") } }
+                                Button(role: .destructive) { leaving = true } label: { Label("退出群組".tr, systemImage: "rectangle.portrait.and.arrow.right") }
+                            }
                         } label: { MoreActionsIcon() }
                     }
                 }
@@ -568,6 +605,7 @@ struct GroupChatView: View {
             if let e = groups.error {
                 Text(e).font(.bodySmall).foregroundStyle(Brand.warning).pageColumn().onTapGesture { groups.error = nil }
             }
+            if searching { searchBar(groups.msgs[key] ?? []) }
             let all = groups.msgs[key] ?? []
             let hidden = outbox.hidden[key] ?? []
             let list = all.filter { msg in
@@ -576,19 +614,24 @@ struct GroupChatView: View {
             }
             if let direct {
                 ChatTimelineRows(direct: direct, messages: list, group: g, key: key,
-                    message: { AnyView(msgCell(list, $0, me: me, base: g?.base)) },
+                    message: { i, l in AnyView(msgCell(list, i, me: me, base: g?.base, layout: l)) }, me: me,
                     targetPhoto: notificationPage.photoGroup == key ? notificationPage.photoID : nil)
             } else {
-                ScrollView {
-                    LazyVStack(alignment: .leading) {
-                        ForEach(list.indices, id: \.self) { msgCell(list, $0, me: me, base: g?.base) }
-                    }.pageColumn()
+                let layout = ChatFormat.companion.layout(rows: list.map { ChatFormat.RowSpot(from: $0.from, at: $0.at, system: $0.system) })
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(list.indices, id: \.self) { msgCell(list, $0, me: me, base: g?.base, layout: layout[$0]).id("m:\(list[$0].seq)") }
+                        }.pageColumn()
+                    }
+                    .onChange(of: jump.target) { id in if let id { withAnimation { proxy.scrollTo(id, anchor: .center) }; jump.target = nil } }
                 }
             }
             if let direct { ChatDirectControls(direct: direct) }
             composer(g)
         }
-        .background(AppBackdrop())
+        // 聊天室底色蓋住首頁的裝飾背景（台灣點陣、梅花），字比較好讀（Android ChatTokens 不透明度 0.94）
+        .background(ZStack { AppBackdrop(); Brand.backdrop.opacity(0.94) }.ignoresSafeArea())
         .onChange(of: groups.msgs[key] ?? []) { messages in
             direct?.syncPhotoRecalls(messages)
             outbox.compact(messages, group: key)
@@ -630,6 +673,11 @@ struct GroupChatView: View {
         .onChange(of: g != nil) { exists in
             if !exists { chatSheet = nil; renaming = false; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { onBack() } }
         }
+        .sheet(isPresented: $wall) {
+            if let direct { ChatMediaWall(direct: direct, messages: groups.msgs[key] ?? []) }
+        }
+        .sheet(isPresented: $summaryOpen) { ChatSummarySheet(result: summary, error: summaryError) }
+        .onDisappear { voice.cancel(); jump.highlight = nil }
         .sheet(item: $chatSheet) { sh in
             if let g {
                 switch sh {
@@ -640,23 +688,18 @@ struct GroupChatView: View {
         }
     }
 
-    /// 一則（前面可能有日期分隔）；同一個人 3 分鐘內連續的只在第一則顯示頭貼、名字（TalkCore 的 newDay、firstInRun）。
-    @ViewBuilder private func msgCell(_ list: [TalkGroups.Msg], _ i: Int, me: String?, base: String?) -> some View {
+    /// 一則（前面可能有日期分隔）；排版（頭貼、名字、時間）照 TalkCore 的 ChatFormat.layout。
+    /// 沒有 ⋮：長按是唯一的操作入口（表情、回覆、複製、唸出來、收回、刪除）。
+    @ViewBuilder private func msgCell(_ list: [TalkGroups.Msg], _ i: Int, me: String?, base: String?, layout: ChatFormat.RowLayout) -> some View {
         let m = list[i]
         let prev: TalkGroups.Msg? = i > 0 ? list[i - 1] : nil
         VStack(spacing: 0) {
             if groups.fmt.doNewDay(prev: prev, m: m) { dayDivider(m.at) }
-            row(m, mine: m.from == me, base: base, first: ChatFormat.companion.firstInRun(prev: prev, m: m), me: me)
-            if m.kind == "text" || m.kind == "sticker" || m.kind == "recalled" {
-                Menu {
-                    Button("刪除".tr, role: .destructive) { outbox.hide("m:\(m.seq)", group: key) }
-                    if m.from == me, m.kind != "recalled", let group = groups.group(key) {
-                        Button("收回".tr, role: .destructive) { Task { await groups.recall(group, seq: m.seq) } }
-                    }
-                } label: { MoreActionsIcon() }
-                .frame(maxWidth: .infinity, alignment: m.from == me ? .trailing : .leading)
-            }
+            row(m, mine: m.from == me, base: base, first: layout.first, showTime: layout.showTime, me: me,
+                lastMine: list.last(where: { $0.from == me && $0.seq > 0 && $0.content })?.seq == m.seq)
         }
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.yellow, lineWidth: 2)
+            .opacity(jump.highlight == "m:\(m.seq)" ? 1 : 0).allowsHitTesting(false))
     }
 
     /// 日期分隔：今天、昨天、11/28（週五）（TalkCore 的 dayLabel；星期幾照介面語言）。
@@ -674,33 +717,48 @@ struct GroupChatView: View {
 
     /// 一則訊息（像通訊軟體）：別人的在左邊，頭貼＋名字（群組才有名字）＋泡泡，時間在泡泡右下；
     /// 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
-    @ViewBuilder private func row(_ m: TalkGroups.Msg, mine: Bool, base: String?, first: Bool, me: String?) -> some View {
+    @ViewBuilder private func row(_ m: TalkGroups.Msg, mine: Bool, base: String?, first: Bool, showTime: Bool, me: String?, lastMine: Bool) -> some View {
         let g = groups.group(key)
         let who = g.map { groups.fmt.sender(g: $0, m: m, me: me) } ?? m.name
-        let time = Text(groups.fmt.clock(at: m.at)).font(.labelSmall).foregroundStyle(Brand.textFaint)
+        // 時間（＋自己最後一則的「已讀／N 人已讀」）貼著泡泡底邊；同一人同一分鐘連續的只在最後一則顯示
+        let read = (mine && lastMine) ? g.flatMap { groups.fmt.readLabel(g: $0, m: m, me: me) } : nil
+        let time = VStack(alignment: mine ? .trailing : .leading, spacing: 0) {
+            if let read { Text(read).font(.labelSmall).foregroundStyle(Brand.cyan) }
+            if showTime || read != nil { Text(groups.fmt.clock(at: m.at)).font(.labelSmall).foregroundStyle(Brand.textFaint) }
+        }
+        let reacts = g.map { ChatFormat.companion.reactions(g: $0, seq: m.seq).map { ($0.first as String? ?? "", Int(truncating: $0.second ?? 0)) } } ?? []
+        let myReact = g.flatMap { ChatFormat.companion.myReaction(g: $0, seq: m.seq, me: me) }
         switch m.kind {
-        case "text", "sticker", "location", "recalled":
-            if mine {
-                HStack(alignment: .bottom, spacing: 6) {
-                    Spacer(minLength: 64)
-                    time
-                    CappedWidth(max: 260) { content(m, mine: true) }   // 跟 Android widthIn(max=260) 一樣，iPad 上不撐滿；短訊息照樣貼著內容
-                }
-                .padding(.top, first ? 6 : 2)
-            } else {
-                HStack(alignment: .top, spacing: 8) {
-                    if first { TalkAvatar(name: m.name, size: 36, base: base, id: m.from) } else { Color.clear.frame(width: 36, height: 1) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        if first && g?.isDM != true { Text(who).font(.labelSmall).foregroundStyle(Brand.textMuted).padding(.leading, 2) }
-                        HStack(alignment: .bottom, spacing: 6) {
-                            CappedWidth(max: 260) { content(m, mine: false) }
-                            time
-                        }
+        case "text", "sticker", "location", "recalled", "voice":
+            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+                if mine {
+                    HStack(alignment: .bottom, spacing: 6) {
+                        Spacer(minLength: 64)
+                        time
+                        bubble(m, mine: true, g: g, me: me)
                     }
-                    Spacer(minLength: 24)
+                } else {
+                    HStack(alignment: .top, spacing: 8) {
+                        if first { TalkAvatar(name: m.name, size: 36, base: base, id: m.from) } else { Color.clear.frame(width: 36, height: 1) }
+                        VStack(alignment: .leading, spacing: 2) {
+                            if first && g?.isDM != true { Text(who).font(.labelSmall).foregroundStyle(Brand.textMuted).padding(.leading, 2) }
+                            HStack(alignment: .bottom, spacing: 6) {
+                                bubble(m, mine: false, g: g, me: me)
+                                time
+                            }
+                        }
+                        Spacer(minLength: 24)
+                    }
                 }
-                .padding(.top, first ? 6 : 2)
+                if !reacts.isEmpty, let g {
+                    ReactionCapsules(reactions: reacts, mine: myReact) { e in
+                        Task { await groups.react(g, seq: m.seq, emoji: e == myReact ? "" : e) }
+                    }
+                    .padding(mine ? .trailing : .leading, mine ? 0 : 44)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: mine ? .trailing : .leading)
+            .padding(.top, first ? 8 : 2)
         case "video":
             // 視訊邀請（使用者 2026-12-07：視訊要求放進對話裡）：2 分鐘內對方的邀請可以直接按「加入視訊」
             HStack {
@@ -777,18 +835,100 @@ struct GroupChatView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("位置：{0}".trf(m.place ?? ""))
             }
+        case "voice":
+            // 語音訊息：🎤 語音 0:07 ▶ 唸出來＋文字＋翻譯
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text("🎤 " + "語音".tr + " " + groups.fmt.duration(sec: m.dur)).font(.labelMedium).foregroundStyle(Brand.textMuted)
+                    Button { speak(m, mine: mine) } label: {
+                        Label("唸出來".tr, systemImage: "play.fill").font(.labelMedium)
+                    }
+                    .buttonStyle(.plain).foregroundStyle(Brand.cyan)
+                }
+                Text(mine ? (m.text ?? "") : (m.translated ?? m.text ?? "")).font(.bodyLarge).foregroundStyle(Brand.text)
+                if !mine, let t = m.translated, t != m.text { Text(m.text ?? "").font(.bodySmall).foregroundStyle(Brand.textMuted) }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9)
+            .background(RoundedRectangle(cornerRadius: 18).fill(mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))
         default:
             VStack(alignment: mine ? .trailing : .leading, spacing: 2) {
                 Text(mine ? (m.text ?? "") : (m.translated ?? m.text ?? "")).font(.bodyLarge).foregroundStyle(Brand.text)
                 if !mine, let t = m.translated, t != m.text { Text(m.text ?? "").font(.bodySmall).foregroundStyle(Brand.textMuted) }
             }
             .padding(.horizontal, 12).padding(.vertical, 9)
-            .background(RoundedRectangle(cornerRadius: 16).fill(mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))
-            .contextMenu {
+            .background(RoundedRectangle(cornerRadius: 18).fill(mine ? AnyShapeStyle(Brand.accentSoft) : AnyShapeStyle(Brand.surface)))
+        }
+    }
+
+    /// 泡泡：上面引用框（回覆的）、內容；長按開選單（6 個表情、回覆、複製、唸出來、收回、刪除）。
+    @ViewBuilder private func bubble(_ m: TalkGroups.Msg, mine: Bool, g: TalkGroups.Group?, me: String?) -> some View {
+        CappedWidth(max: 260) {   // 跟 Android ChatTokens 泡泡最寬 260；短訊息照樣貼著內容
+            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
+                if let re = m.re?.int32Value, let g {
+                    let target = (groups.msgs[key] ?? []).first { $0.seq == re }
+                    QuoteBox(text: groups.fmt.quote(g: g, target: target, me: me)) { jump.go(re) }
+                }
+                content(m, mine: mine)
+            }
+        }
+        .contextMenu { if let g { menu(m, mine: mine, g: g, me: me) } }
+    }
+
+    @ViewBuilder private func menu(_ m: TalkGroups.Msg, mine: Bool, g: TalkGroups.Group, me: String?) -> some View {
+        let live = m.kind != "recalled"
+        if live {
+            let my = ChatFormat.companion.myReaction(g: g, seq: m.seq, me: me)
+            ControlGroup {
+                ForEach(ChatFormat.companion.REACTIONS, id: \.self) { e in
+                    Button(e == my ? "✓" + e : e) { Task { await groups.react(g, seq: m.seq, emoji: e == my ? "" : e) } }
+                }
+            }
+            Button { replyTo = m } label: { Label("回覆".tr, systemImage: "arrowshape.turn.up.left") }
+            if m.kind == "text" || m.kind == "voice" {
                 Button { UIPasteboard.general.string = [m.text ?? "", m.translated ?? ""].filter { !$0.isEmpty }.joined(separator: "\n") } label: {
                     Label("複製".tr, systemImage: "doc.on.doc")
                 }
+                Button { speak(m, mine: mine) } label: { Label("唸出來".tr, systemImage: "speaker.wave.2") }
             }
+            if mine { Button(role: .destructive) { Task { await groups.recall(g, seq: m.seq) } } label: { Label("收回".tr, systemImage: "arrow.uturn.backward") } }
+        }
+        Button(role: .destructive) { outbox.hide("m:\(m.seq)", group: key) } label: { Label("刪除".tr, systemImage: "trash") }
+    }
+
+    /// 唸出來：別人的唸翻好的（我的語言），自己的唸原文。
+    private func speak(_ m: TalkGroups.Msg, mine: Bool) {
+        let mySpeak = TranslateLangs.source
+        let myTag = (mySpeak.hasPrefix("nan") || mySpeak.hasPrefix("hak")) ? "zh-TW" : mySpeak
+        if !mine, let t = m.translated, !t.isEmpty { Speaker.shared.speak(t, lang: myTag, queue: false) }
+        else { Speaker.shared.speak(m.text ?? "", lang: m.lang.isEmpty ? myTag : m.lang, queue: false) }
+    }
+
+    /// 搜尋：原文與翻譯，↑↓ 跳，目前那則黃框，顯示 1/3。
+    @ViewBuilder private func searchBar(_ all: [TalkGroups.Msg]) -> some View {
+        let hits = ChatFormat.companion.search(msgs: all, q: query).map { $0.int32Value }
+        HStack(spacing: 8) {
+            TextField("搜尋聊天記錄".tr, text: $query).textFieldStyle(.roundedBorder)
+                .onChange(of: query) { _ in
+                    hit = max(0, hits.count - 1)
+                    if let s = hits.last { jump.go(s, highlight: true) } else { jump.highlight = nil }
+                }
+            Text(hits.isEmpty ? "0/0" : "\(hit + 1)/\(hits.count)").font(.labelMedium).foregroundStyle(Brand.textMuted).monospacedDigit()
+            Button { if hit > 0 { hit -= 1; jump.go(hits[hit], highlight: true) } } label: { Image(systemName: "chevron.up") }
+                .disabled(hits.isEmpty || hit == 0)
+            Button { if hit < hits.count - 1 { hit += 1; jump.go(hits[hit], highlight: true) } } label: { Image(systemName: "chevron.down") }
+                .disabled(hits.isEmpty || hit >= hits.count - 1)
+            Button { searching = false; query = ""; jump.highlight = nil } label: { Image(systemName: "xmark") }
+        }
+        .font(.system(size: 16, weight: .semibold)).tint(Brand.cyan)
+        .pageColumn().padding(.vertical, 4)
+    }
+
+    private func runSummary(_ g: TalkGroups.Group, _ me: String?) {
+        summary = nil; summaryError = nil; summaryOpen = true
+        let list = groups.msgs[key] ?? []
+        Task {
+            do { summary = try await ChatSummary.summarize(g, list, me: me) }
+            catch { summaryError = error.localizedDescription }
         }
     }
 
@@ -803,7 +943,7 @@ struct GroupChatView: View {
             if stickers, let g {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 8) {
                     ForEach(TalkGroups.stickers, id: \.self) { s in
-                        Button { outbox.enqueue(g, kind: "sticker", content: "e:" + s); stickers = false } label: {
+                        Button { outbox.enqueue(g, kind: "sticker", content: "e:" + s, re: replyTo?.seq); stickers = false; replyTo = nil } label: {
                             Text(s).font(.system(size: 34))
                         }
                         .buttonStyle(.plain)
@@ -811,21 +951,61 @@ struct GroupChatView: View {
                 }
                 .padding(.vertical, 6)
             }
+            if let r = replyTo, let g {
+                // 回覆：輸入框上方「回覆 名字：內容」＋✕
+                HStack(spacing: 8) {
+                    Text("回覆".tr + " " + groups.fmt.quote(g: g, target: r, me: TalkStore.identity(g.base)?.id))
+                        .font(.labelMedium).foregroundStyle(Brand.textMuted).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button { replyTo = nil } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Brand.textFaint) }
+                        .buttonStyle(.plain).accessibilityLabel("取消回覆".tr)
+                }
+            }
+            if voice.on {
+                // 語音訊息：即時顯示聽到的字，說完按送出
+                VStack(alignment: .leading, spacing: 6) {
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        Text("🎤 " + "正在聽…".tr + " " + groups.fmt.duration(sec: KotlinInt(int: Int32(voice.seconds))))
+                            .font(.labelMedium).foregroundStyle(Brand.recording)
+                    }
+                    Text(voice.text.isEmpty ? "開始說話，字會出現在這裡…".tr : voice.text).font(.bodyMedium)
+                        .foregroundStyle(voice.text.isEmpty ? Brand.textMuted : Brand.text)
+                    HStack {
+                        GhostButton(text: "取消".tr, tint: Brand.warning) { voice.cancel() }
+                        GradientButton(text: "送出".tr) {
+                            guard let g, let (t, d) = voice.finish() else { voice.cancel(); return }
+                            outbox.enqueue(g, kind: "voice", content: t, re: replyTo?.seq, dur: Int32(d))
+                            replyTo = nil
+                        }
+                    }
+                }
+            }
+            if let e = voice.error { Text(e).font(.bodySmall).foregroundStyle(Brand.warning).onTapGesture { voice.error = nil } }
             HStack(spacing: 8) {
                 Button { stickers.toggle() } label: {
                     Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(stickers ? Brand.cyan : Brand.textMuted)
                 }
                 .buttonStyle(.plain).accessibilityLabel("貼圖".tr)
                 TextField("打字…".tr, text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                Button {
-                    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard let g, !t.isEmpty else { return }
-                    text = ""
-                    outbox.enqueue(g, kind: "text", content: t)
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(text.isEmpty ? Brand.textFaint : Brand.cyan)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    // 沒字＝麥克風（語音訊息）
+                    Button { voice.on ? voice.cancel() : voice.start() } label: {
+                        Image(systemName: voice.on ? "mic.fill" : "mic").font(.system(size: 24)).foregroundStyle(voice.on ? Brand.recording : Brand.cyan)
+                            .frame(width: 30, height: 30)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("語音訊息".tr)
+                } else {
+                    Button {
+                        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard let g, !t.isEmpty else { return }
+                        text = ""
+                        outbox.enqueue(g, kind: "text", content: t, re: replyTo?.seq)
+                        replyTo = nil
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.system(size: 30)).foregroundStyle(Brand.cyan)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("送出".tr)
                 }
-                .buttonStyle(.plain).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty).accessibilityLabel("送出".tr)
             }
         }
         .pageColumn()

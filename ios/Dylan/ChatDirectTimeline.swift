@@ -1,3 +1,4 @@
+import TalkCore
 import MapKit
 import Photos
 import SwiftUI
@@ -147,7 +148,10 @@ struct ChatTimelineRows: View {
     let messages: [TalkGroups.Msg]
     let group: TalkGroups.Group?
     let key: String
-    let message: (Int) -> AnyView
+    /// 第幾則、排版（一串的第一則、要不要顯示時間；TalkCore ChatFormat.layout）
+    let message: (Int, ChatFormat.RowLayout) -> AnyView
+    let me: String?
+    @ObservedObject private var jump = ChatJump.shared
     let targetPhoto: String?
     @State private var exporting = false
 
@@ -176,6 +180,16 @@ struct ChatTimelineRows: View {
     var body: some View {
         let list = rows
         let bottom = list.last?.id
+        // 排版規則跟 Android 同一份（照片、位置也算一列；自己的用 me）
+        let layout = ChatFormat.companion.layout(rows: list.map { r in
+            if let i = r.message {
+                let m = messages[i]
+                let system = !["text", "sticker", "location", "recalled", "voice", "video"].contains(m.kind)
+                return ChatFormat.RowSpot(from: m.from, at: r.at, system: system)
+            }
+            let from = r.photo?.sender ?? r.position?.sender ?? (me ?? "")
+            return ChatFormat.RowSpot(from: from == direct.id ? (me ?? from) : from, at: r.at, system: false)
+        })
         let target = targetPhoto.map { "p:" + $0 }
         let exportable = direct.photos.filter {
             $0.sender != direct.id && $0.recalled != true && !(outbox.hidden[key]?.contains("p:" + $0.id) ?? false)
@@ -188,8 +202,8 @@ struct ChatTimelineRows: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(list, id: \.id) { row in
-                        if let index = row.message { message(index).id(row.id) }
+                    ForEach(Array(list.enumerated()), id: \.element.id) { n, row in
+                        if let index = row.message { message(index, layout[n]).id(row.id) }
                         else if let item = row.queued { queuedRow(item).id(row.id) }
                         else { ChatDirectTimeline(direct: direct, photo: row.photo, position: row.position, groupKey: key).id(row.id) }
                     }
@@ -208,6 +222,12 @@ struct ChatTimelineRows: View {
             .onAppear { if let anchor = target ?? bottom { proxy.scrollTo(anchor, anchor: .bottom) } }
             .onChange(of: bottom) { id in if let id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } } }
             .onChange(of: target) { id in if let id { proxy.scrollTo(id, anchor: .center) } }
+            // 點引用、搜尋 ↑↓：跳到那一則
+            .onChange(of: jump.target) { id in
+                guard let id else { return }
+                withAnimation { proxy.scrollTo(id, anchor: .center) }
+                jump.target = nil
+            }
         }
         }
         .sheet(isPresented: $exporting) { ChatPhotoExport(direct: direct, photos: exportable) }

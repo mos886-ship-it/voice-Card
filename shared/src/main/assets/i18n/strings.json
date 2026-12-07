@@ -9730,5 +9730,37 @@
  "其他藍牙或 AirPlay 裝置": {
   "en": "Other Bluetooth or AirPlay devices",
   "ko": "다른 블루투스 또는 AirPlay 기기"
+ },
+ "大D的主機沒有回傳內容": {
+  "en": "Dylan Host returned nothing",
+  "ko": "Dylan 호스트가 아무것도 보내지 않았어요"
+ },
+ "需要語音辨識權限": {
+  "en": "Speech recognition permission is needed",
+  "ko": "음성 인식 권한이 필요해요"
+ },
+ "這支手機現在不能語音辨識": {
+  "en": "Speech recognition isn't available on this phone right now",
+  "ko": "지금 이 휴대폰에서는 음성 인식을 쓸 수 없어요"
+ },
+ "沒有聽到聲音": {
+  "en": "Didn't hear anything",
+  "ko": "소리가 들리지 않았어요"
+ },
+ "還沒有照片": {
+  "en": "No photos yet",
+  "ko": "아직 사진이 없어요"
+ },
+ "還沒有位置": {
+  "en": "No locations yet",
+  "ko": "아직 위치가 없어요"
+ },
+ "正在聽…": {
+  "en": "Listening…",
+  "ko": "듣는 중…"
+ },
+ "開始說話，字會出現在這裡…": {
+  "en": "Start talking; the words will show up here…",
+  "ko": "말하면 여기에 글자가 나타나요…"
  }
 }

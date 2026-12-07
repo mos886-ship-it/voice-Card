@@ -175,6 +175,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
             return key == TalkGroups.shared.openKey ? [] : [.banner, .list, .sound]
         }
         guard let chat = chat(notification) else { return [] }
+        if ChatPrefs.shared.muted.contains(chat.key) { return [] }   // 關閉通知的聊天：App 開著時不跳（照片邀請照跳）
         let read = IOSChat().readMarks()[chat.key]
         if TalkGroups.shared.openKey == chat.key || chat.sequence <= (read.map { Int(truncating: $0) } ?? 0)
             || chat.sequence <= lastForeground[chat.key, default: 0] { return [] }

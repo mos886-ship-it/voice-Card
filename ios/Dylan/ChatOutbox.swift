@@ -1,3 +1,4 @@
+import TalkCore
 import SwiftUI
 
 @MainActor
@@ -11,10 +12,16 @@ final class ChatOutbox: ObservableObject {
         let at: Int64
         var seq: Int32?
         var cancelled = false
+        /// 回覆哪一則（seq）、語音訊息的秒數（聊天加強）。
+        var re: Int32? = nil
+        var dur: Int32? = nil
     }
     @Published private(set) var items: [Item] = []
     @Published private(set) var sending = Set<String>()
     @Published private(set) var hidden = [String: Set<String>]()
+    /// 連不上時自動重試：3、6、12、24 秒（照 Android ChatMessageOutbox；主機拒絕的不重試）。
+    private var attempts = [String: Int]()
+    private static let backoff: [UInt64] = [3, 6, 12, 24]
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -22,9 +29,9 @@ final class ChatOutbox: ObservableObject {
         if let data = defaults.data(forKey: "talkHidden"), let saved = try? JSONDecoder().decode([String: Set<String>].self, from: data) { hidden = saved }
     }
 
-    func enqueue(_ group: TalkGroups.Group, kind: String, content: String) {
+    func enqueue(_ group: TalkGroups.Group, kind: String, content: String, re: Int32? = nil, dur: Int32? = nil) {
         let value = Item(id: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
-                         group: group.key, kind: kind, content: content, at: TalkGroups.nowMs)
+                         group: group.key, kind: kind, content: content, at: TalkGroups.nowMs, re: re, dur: dur)
         items.append(value)
         persist()
         retry(value, group: group)
@@ -35,10 +42,26 @@ final class ChatOutbox: ObservableObject {
               current.seq == nil, sending.insert(item.id).inserted else { return }
         Task {
             defer { sending.remove(item.id) }
-            guard let sequence = try? await TalkGroups.shared.store.sendQueued(g: group, kind: item.kind, content: item.content, client: item.id),
-                  let index = items.firstIndex(where: { $0.id == item.id }) else { return }
-            items[index].seq = sequence.int32Value
-            persist()
+            do {
+                let sequence = try await TalkGroups.shared.store.sendQueued(
+                    g: group, kind: current.kind, content: current.content, client: current.id,
+                    re: current.re.map { KotlinInt(int: $0) }, dur: current.dur.map { KotlinInt(int: $0) })
+                attempts[item.id] = nil
+                guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+                items[index].seq = sequence.int32Value
+                persist()
+            } catch {
+                // 連不上（不是主機拒絕）：同一個 client ID 稍後自動再送，主機會去重
+                guard (error as NSError).kotlinException is ChatTransportError else { return }
+                let n = attempts[item.id, default: 0]
+                guard n < Self.backoff.count else { return }
+                attempts[item.id] = n + 1
+                let wait = Self.backoff[n]
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                    self.retry(item, group: group)
+                }
+            }
         }
     }
 
