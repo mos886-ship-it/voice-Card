@@ -21,7 +21,8 @@ private class FakePlatform : ChatPlatform {
     override fun token(base: String) = "tok"
     override fun myId(base: String) = "me"
     override fun myName() = "Me"
-    override fun mySpeak() = "zh-TW"
+    var spokenLanguage = "zh-TW"
+    override fun mySpeak() = spokenLanguage
     override fun codeOf(lang: String) = lang.substringBefore('-')
     override fun http(method: String, url: String, body: String?, token: String, readMs: Int, done: (Int, String) -> Unit) {
         val path = url.removePrefix("http://h")
@@ -76,6 +77,36 @@ class ChatStoreTest {
         val mine = waitFor(s, { st -> st.msgs["http://h|g1"]?.getOrNull(1)?.src != null }) { it.msgs["http://h|g1"]!![1] }
         assertNull(mine.translated)
         assertEquals("zh", mine.src)
+    }
+
+    @Test fun taigiChatUsesMandarinPivotAndPreservesOriginal() = runTest {
+        val raw = "你甘有閒？"
+        for ((language, expected) in listOf("zh-TW" to "你有空嗎？", "en" to "譯:你有空嗎？")) {
+            val p = FakePlatform().apply { spokenLanguage = language }
+            val message = """{"seq":1,"from":"a","kind":"text","lang":"zh-TW","text":"$raw"}"""
+            p.routes["/v1/talk/groups/g1"] = 200 to """$GROUP,"msgs":[$message]}"""
+            p.routes["/v1/talk/groups"] = 200 to """{"groups":[$GROUP}]}"""
+            val store = ChatStore(p, text)
+            store.load()
+            store.refresh()
+            store.sync()
+            val translated = waitFor(store, { it.msgs["http://h|g1"]?.firstOrNull()?.translated != null }) {
+                it.msgs.getValue("http://h|g1").first()
+            }
+            assertEquals(raw, translated.text)
+            assertEquals("nan", translated.src)
+            assertEquals(expected, translated.translated)
+            assertEquals("nan-TW", store.sendLang(raw))
+            assertEquals("en", store.sendLang("Please send a picture"))
+        }
+    }
+
+    @Test fun taigiPhraseMatchingKeepsAmbiguousTextUntouched() {
+        assertEquals("這樣可以嗎？\n怎麼走？", TaigiChat.mandarinPivot("an2-ne1 敢會使？\n按怎行？"))
+        assertEquals("你有空嗎？", TaigiChat.mandarinPivot("你有閒無？"))
+        assertNull(TaigiChat.mandarinPivot("甘小姐買了甘蔗。"))
+        assertNull(TaigiChat.mandarinPivot("你甘有閒？https://example.com/按怎行"))
+        assertNull(TaigiChat.mandarinPivot("@按怎行"))
     }
 
     @Test fun sendCarriesLanguageAndManage() = runTest {
