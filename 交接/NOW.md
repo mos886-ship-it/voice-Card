@@ -1,6 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
-## 邀請新朋友加入大D（分支 feature/invite-links，2026-12-07 Claude Windows）
+## 邀請新朋友加入大D（已合回 main，2026-12-07 Claude Windows）
+- 2026-12-07 使用者同意（「全部」）：合回 main、部署主機＋store_links、iOS 照做、Play 封閉測試（群組）。合併後 Windows 驗過 talk/admin_http/push、talkcore、Android 單元測試。
 - 使用者：「1，授權你做.2,每個人」。主機（邀請碼、/join 頁、配對後自動好友）＋Android 按鈕完成，主機測試與 Android 編譯通過；規格見 HANDOFF 最後一節。
 - 2026-12-07 Mac：TestFlight 外部群組「大D 朋友測試」公開連結（上限 100，連結不進 repo，部署時填 store_links.ios）已送 Beta 審查（等待審查）。412 是 Internal Only 不能給外部，所以同一份 1.1.412（main 6b1a8ce）上傳成 iOS build 413（只改暫存發版資料夾）。**下一版兩邊都用 414 以上。**
 - Google 群組 dylan-app-testers@googlegroups.com 已建（任何人可加入）；Play 內部測試不收群組 → 要封閉測試（alpha），尚未得到使用者同意。
