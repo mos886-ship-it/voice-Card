@@ -471,6 +471,26 @@ class ContactsTest(unittest.TestCase):
         self.r.group_read(bt, gid, {"seq": 10_000})
         self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reads"][b], seq_before)
 
+    def test_three_member_receipts_reactions_and_recalled_quote(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.create_group(at, "QA", [b, c])["id"]
+        self.r.group_answer(bt, gid, True)
+        self.r.group_answer(ct, gid, True)
+        seq = self.r.group_post(at, gid, {"text": "original"})["seq"]
+        self.r.group_read(bt, gid, {"seq": seq})
+        self.r.group_read(ct, gid, {"seq": seq})
+        self.r.group_react(bt, gid, {"seq": seq, "emoji": "👍"})
+        self.r.group_react(ct, gid, {"seq": seq, "emoji": "❤️"})
+        snapshot = self.r.group_poll(at, gid, 0, 0)
+        self.assertEqual([m for m in (b, c) if snapshot["reads"][m] == seq], [b, c])
+        self.assertEqual(snapshot["reacts"][str(seq)], {b: "👍", c: "❤️"})
+        reply = self.r.group_post(bt, gid, {"text": "reply", "re": seq})["seq"]
+        self.r.group_recall(at, gid, {"seq": seq})
+        msgs = {m["seq"]: m for m in self.r.group_poll(ct, gid, 0, 0)["msgs"]}
+        self.assertEqual(msgs[reply]["re"], seq)
+        self.assertEqual(msgs[seq]["kind"], "recalled")
+        self.assertNotIn("text", msgs[seq])
+
     def test_group_poll_wakes_on_reaction(self):
         import threading
         (a, at, _), (b, bt, _) = self._friends("A", "B")

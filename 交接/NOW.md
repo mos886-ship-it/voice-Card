@@ -1,5 +1,11 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 聊天加強 QA（2026-12-07，Codex Windows）
+- codex/chat-plus-qa 從 feature/chat-plus@469800a 開。修正斷線後文字／語音聽寫／貼圖佇列及已讀回執；詳細驗證見 HANDOFF「聊天加強 QA 補驗」。
+- Windows Gradle 的 talkcore JVM、Android Debug 建置與單元測試通過。Python 主機 42 項通過。模擬器確認斷線顯示失敗、恢復連線後同一則只顯示一次、取消另一則失敗訊息成功。
+- 韓文 344dp 查到聊天室、清單長按、照片長按、照片與位置／AI 選單標籤；語音錄製、照片與位置內容頁、AI 成功結果和三人互動剩待實機等價環境補驗。模擬器曾報無焦點視窗，恢復正常寬度後完成重試驗證。
+- 舊 codex/internal-parity-policy 只記 1.1.401／408 舊測試與發版流程，main 已有 408 歷史和新版本記錄，跨平台同功能規則已記於 c8a6fc1。此舊分支可刪，保留至使用者同意。
+
 ## 聊天加強三批（2026-12-07，Claude Windows，分支 feature/chat-plus，未合 main）
 - 使用者「我相信你，一次做三批吧」：回覆、表情回應、已讀、新輸入列、語音訊息（聽寫＋翻譯）、聊天內搜尋、照片與位置牆、AI 整理重點、清單置頂／靜音。規格見 HANDOFF 最後一節。
 - 驗過：talk_test 41 OK、talkcore jvmTest、Android 建置；模擬器＋假主機實測（見 HANDOFF）。

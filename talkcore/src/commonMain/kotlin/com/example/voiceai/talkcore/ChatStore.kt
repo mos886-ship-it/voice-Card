@@ -79,7 +79,8 @@ data class ChatState(
 }
 
 /** 主機回錯誤（訊息已經是介面文字）。 */
-class ChatError(message: String) : Exception(message)
+open class ChatError(message: String) : Exception(message)
+class ChatTransportError(message: String) : ChatError(message)
 
 /**
  * 群組與一對一聊天（Android、iOS 共用）：清單、未讀、邀請、打開的聊天室長輪詢、沒打開的同步、送訊息、建立／邀請／移出／改名／退出、群組通話。
@@ -115,7 +116,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     private suspend fun call(base: String, method: String, path: String, body: JsonObject? = null, readMs: Int = 15_000): String {
         val t = p.token(base) ?: throw ChatError(text.t("沒有通話身分"))
         val (code, resp) = raw(method, base + path, body?.toString(), t, readMs)
-        if (code < 0) throw ChatError(resp)
+        if (code < 0) throw ChatTransportError(resp)
         val err = errorOf(resp)
         if (code == 404 && (err == null || err.equals("not found", true))) throw ChatError(text.t("大D的主機還沒有群組功能：請在 Mac 上重新部署大D的主機"))
         if (code != 200) throw ChatError(err ?: text.t("連線失敗（{0}）", code.toString()))
@@ -250,14 +251,16 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
                 fails = 0
                 val ng = TalkProtocol.group(g.base, resp)
                 _state.update { s -> s.copy(groups = s.groups.map { if (it.key == k) ng else it }) }
-                markRead(k, ng.seq)
-                hostRead(g, ng.seq)
                 val got = TalkProtocol.msgs(resp)
-                if (got.isEmpty()) continue
-                val merged = merge(k, got)
-                _state.update { s -> s.copy(latest = s.latest + (k to maxOf(merged.last().seq, s.latest[k] ?: 0))) }
-                markRead(k, merged.last().seq)
-                got.forEach { process(g, k, it) }
+                if (got.isNotEmpty()) {
+                    val merged = merge(k, got)
+                    _state.update { s -> s.copy(latest = s.latest + (k to maxOf(merged.last().seq, s.latest[k] ?: 0))) }
+                    got.forEach { process(g, k, it) }
+                }
+                _state.value.msgs[k]?.lastOrNull()?.seq?.let { seq ->
+                    markRead(k, seq)
+                    hostRead(g, seq)
+                }
             }
         }
     }
@@ -272,7 +275,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
         hostReads[g.key] = seq
         scope.launch {
             runCatching { call(g.base, "POST", "/v1/talk/groups/${g.id}/read", buildJsonObject { put("seq", seq) }) }
-                .onFailure { hostReads[g.key] = 0 }
+                .onFailure { if (hostReads[g.key] == seq) hostReads.remove(g.key) }
         }
     }
 
