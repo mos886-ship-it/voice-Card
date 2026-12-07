@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""大D iOS：用 App Store Connect API 上傳 TestFlight Internal Only，並把組建加進「大D 內部測試」。
+"""大D iOS：用 App Store Connect API 上傳 TestFlight（內部＋外部都能用），並把組建加進「大D 內部測試」。
 
 只用標準函式庫＋系統 openssl（簽 ES256 JWT）＋xcodebuild。金鑰放
 ~/Library/Application Support/Dylan/Signing/：
@@ -19,6 +19,7 @@ import argparse, base64, json, os, plistlib, stat, subprocess, sys, tempfile, ti
 APP_ID = "6842674882"
 TEAM_ID = "PBG6YY45S2"
 GROUP = "大D 內部測試"
+EXTERNAL_GROUP = "大D 朋友測試"
 DIR = os.path.expanduser("~/Library/Application Support/Dylan/Signing")
 P8 = os.path.join(DIR, "asc-api.p8")
 PROPS = os.path.join(DIR, "asc-api.properties")
@@ -94,12 +95,12 @@ def q(params):
     return urllib.parse.urlencode(params, safe="[],")
 
 
-def find_group():
+def find_group(name=GROUP):
     r = call("GET", f"/v1/apps/{APP_ID}/betaGroups?" + q({"limit": 50}))
     for g in r.get("data", []):
-        if g["attributes"].get("name") == GROUP:
-            return g["id"]
-    sys.exit(f"找不到群組「{GROUP}」")
+        if g["attributes"].get("name") == name:
+            return g["id"], g["attributes"].get("isInternalGroup", True)
+    sys.exit(f"找不到群組「{name}」")
 
 
 def find_build(version, build):
@@ -112,12 +113,19 @@ def find_build(version, build):
 def cmd_check(_):
     app = call("GET", f"/v1/apps/{APP_ID}")
     print(f"API 金鑰可存取 App：{app['data']['attributes'].get('bundleId')}")
-    gid = find_group()
+    gid, _ = find_group()
     r = call("GET", f"/v1/betaGroups/{gid}/builds?" + q({"limit": 3, "sort": "-uploadedDate"}))
     print(f"群組「{GROUP}」最近的組建：")
     for b in r.get("data", []):
         a = b["attributes"]
         print(f"  build {a.get('version')} {a.get('processingState')} uploaded {a.get('uploadedDate', '')[:16]}")
+
+
+def cmd_latest(_):
+    """印出 App Store Connect 上最大的建置號（只讀）：一行數字，給 release.sh 用。"""
+    r = call("GET", "/v1/builds?" + q({"filter[app]": APP_ID, "sort": "-uploadedDate", "limit": 50}))
+    nums = [int(b["attributes"]["version"]) for b in r.get("data", []) if str(b["attributes"].get("version", "")).isdigit()]
+    print(max(nums) if nums else 0)
 
 
 def cmd_upload(a):
@@ -126,7 +134,7 @@ def cmd_upload(a):
         opts = os.path.join(tmp, "ExportOptions.plist")
         with open(opts, "wb") as f:
             plistlib.dump({"method": "app-store-connect", "destination": "upload", "teamID": TEAM_ID,
-                           "signingStyle": "automatic", "testFlightInternalTestingOnly": True,
+                           "signingStyle": "automatic", "testFlightInternalTestingOnly": False,
                            "manageAppVersionAndBuildNumber": False, "uploadSymbols": True}, f)
         cmd = ["xcodebuild", "-exportArchive", "-archivePath", a.archive, "-exportOptionsPlist", opts,
                "-exportPath", os.path.join(tmp, "out"), "-allowProvisioningUpdates",
@@ -135,7 +143,7 @@ def cmd_upload(a):
 
 
 def cmd_add_group(a):
-    gid = find_group()
+    gid, internal = find_group(a.group)
     deadline = time.time() + a.wait
     while True:
         b = find_build(a.version, a.build)
@@ -152,21 +160,32 @@ def cmd_add_group(a):
     if b["attributes"].get("usesNonExemptEncryption") is None:
         sys.exit(f"build {a.build} 已處理，等出口合規申報：請帳戶持有人在 App Store Connect → TestFlight 回答後再跑一次")
     call("POST", f"/v1/betaGroups/{gid}/relationships/builds", {"data": [{"type": "builds", "id": bid}]})
+    if not internal:
+        # 外部群組：要 Beta App Review；已送過就不重送
+        try:
+            call("POST", "/v1/betaAppReviewSubmissions", {"data": {"type": "betaAppReviewSubmissions",
+                 "relationships": {"build": {"data": {"type": "builds", "id": bid}}}}})
+            print("已送 Beta App Review")
+        except SystemExit as e:
+            print(f"送審沒成功（可能已送過或不需要）：{str(e)[:200]}")
     d = call("GET", f"/v1/builds/{bid}/buildBetaDetail")
-    print(f"build {a.build} 已加入「{GROUP}」，internalBuildState={d['data']['attributes'].get('internalBuildState')}")
+    attrs = d["data"]["attributes"]
+    print(f"build {a.build} 已加入「{a.group}」，internal={attrs.get('internalBuildState')} external={attrs.get('externalBuildState')}")
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("latest", help="印出最大的建置號（只讀）").set_defaults(fn=cmd_latest)
     sub.add_parser("check", help="確認金鑰，列出群組最近組建（不改任何東西）").set_defaults(fn=cmd_check)
-    u = sub.add_parser("upload", help="xcodebuild 匯出並上傳 TestFlight Internal Only")
+    u = sub.add_parser("upload", help="xcodebuild 匯出並上傳 TestFlight（內部＋外部都能用）")
     u.add_argument("archive")
     u.set_defaults(fn=cmd_upload)
     g = sub.add_parser("add-group", help="等處理完後加入內測群組")
     g.add_argument("--version", required=True)
     g.add_argument("--build", type=int, required=True)
     g.add_argument("--wait", type=int, default=1800, help="最多等幾秒（預設 1800）")
+    g.add_argument("--group", default=GROUP, help=f"群組名稱（預設「{GROUP}」；外部「{EXTERNAL_GROUP}」會順便送 Beta 審查）")
     g.set_defaults(fn=cmd_add_group)
     a = p.parse_args()
     a.fn(a)

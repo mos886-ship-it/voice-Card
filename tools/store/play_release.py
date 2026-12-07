@@ -135,6 +135,16 @@ def cmd_upload(a):
     set_release(tok, edit, a.track, vc, a.name, a.notes, a.status)
 
 
+def cmd_latest(_):
+    """印出 Play 上最大的 versionCode（只讀）：一行數字，給 release.sh 用。"""
+    k = load_key()
+    tok = token(k)
+    edit = call("POST", f"{API}/edits", tok, jbody({}))["id"]
+    codes = [int(b["versionCode"]) for b in call("GET", f"{API}/edits/{edit}/bundles", tok).get("bundles", [])]
+    call("DELETE", f"{API}/edits/{edit}", tok)
+    print(max(codes) if codes else 0)
+
+
 def cmd_promote(a):
     k = load_key()
     tok = token(k)
@@ -176,6 +186,7 @@ def main():
     u.add_argument("--track", choices=TEST_TRACKS, default=TRACK)
     u.add_argument("--status", choices=("completed", "draft"), default="completed")
     u.set_defaults(fn=cmd_upload)
+    sub.add_parser("latest", help="印出 Play 上最大的 versionCode（只讀）").set_defaults(fn=cmd_latest)
     pr = sub.add_parser("promote", help="把已上傳過的 versionCode 發布到某個測試軌")
     pr.add_argument("--version-code", type=int, required=True)
     pr.add_argument("--name", required=True)

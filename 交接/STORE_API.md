@@ -67,6 +67,21 @@ chmod 600 "$HOME/Library/Application Support/Dylan/Signing/asc-api.p8" "$HOME/Li
 
 5. 告訴 Claude「ASC 金鑰好了」。Claude 會跑 `check`（只讀，列出群組最近組建）確認。
 
+## 一個指令發版（2026-12-07，RELEASE.md §0「少出商店版」）
+
+Windows 定好發版 commit、改 `gradle.properties`（`dylanReleaseVersion`／`dylanReleaseBuild`）、打標籤 `v1.1.N` 並 push 後，Mac 上：
+
+```bash
+tools/store/release.sh v1.1.N
+```
+
+- 先試跑（只建置、核對，不上傳）：`tools/store/release.sh v1.1.N --no-upload`。Play 封閉測試一起換：加 `--alpha`。只做一邊：`--android-only`／`--ios-only`。
+- 做的事：標籤 → 暫存 worktree `/private/tmp/dylan-release-1.1.N` → 核對版號跟標籤一致、建置號大於 Play（API 查）與 TestFlight（有 ASC 金鑰就 API 查，沒有就看本機記錄 `Internal Builds/ios-last-build`）→ Android：bundleRelease、用 upload key 簽（密碼從鑰匙圈「Dylan Google Play upload key」）、核對憑證指紋、`play_release.py upload`（內部測試軌）→ iOS：先建 TalkCore xcframework（避開 Xcode 平行建置的衝突）、Release 封存、核對 Info.plist、上傳 TestFlight（可給內部和外部）→ 最後列出摘要。
+- **沒有 ASC API 金鑰時**：iOS 用 Xcode 已登入的 Apple ID 上傳（1.1.412／413 就是這樣），但「加入群組」「送外部 Beta 審查」要在 App Store Connect 網頁做（Claude 用 Mac 內建瀏覽器）。有金鑰後腳本會自動加「大D 內部測試」、加「大D 朋友測試」並送 Beta 審查。出口合規仍由帳戶持有人回答。
+- 紀錄檔：`~/Library/Application Support/Dylan/Internal Builds/release-1.1.N-{android,ios}.log`。
+- Android SDK：`ANDROID_HOME`，沒設就找 `~/Library/Android/sdk`，再找 `/private/tmp/dylan-android-sdk.*`。
+- 發完更新 STORE.md、RELEASE.md「目前使用的版本」、NOW.md。
+
 ## 三、之後每次發內測（Claude 做）
 
 Android（已簽署 AAB，簽章流程見 STORE_HANDOFF／RELEASE）：
