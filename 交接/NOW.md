@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 主機 FCM 修正（2026-12-08 00:08，Claude Mac，main）
+- 主機已部署 c95d27b（.bak33）：FCM data 的 `from` 改名 `sender`（FCM 保留字，原本照片推播整則 400）。health 401、TURN 在、stun／8765 起來（setup 後要 bootstrap 兩次）。**Android 要讀 sender**。
+
 ## iOS 1.1.419（2026-12-07，Claude Mac，main）
 - 視訊畫面被系統收掉不再算離開、離開原因寫進 direct_log、App 內邀請提醒加「拒絕」（送 LeaveVideo）。細節見 HANDOFF 最後一節。封存 `Dylan-1.1.419-419.xcarchive`。**沒裝機、沒上傳**（要使用者打字同意）。
 
