@@ -189,6 +189,21 @@ class ChatPlusTest {
     private val fmt = ChatFormat(text, nickname = { _, _ -> null }, zone = { TimeZone.of("Asia/Taipei") })
     private val members = listOf(TalkMember("a", "Ana", "es", "", 0), TalkMember("b", "Bo", "ko", "", 0), TalkMember("me", "Me", "zh", "", 0))
 
+    @Test fun rowLayoutGroupsRunsAndShowsTimeOncePerMinute() {
+        val t0 = 1_800_000_000_000L - 1_800_000_000_000L % 60_000
+        val rows = listOf(
+            ChatFormat.RowSpot("a", t0), ChatFormat.RowSpot("a", t0 + 10_000),      // 同一分鐘：只有第二則有時間
+            ChatFormat.RowSpot("a", t0 + 70_000),                                   // 下一分鐘、同一串
+            ChatFormat.RowSpot("sys", t0 + 80_000, system = true),                  // 系統訊息斷開
+            ChatFormat.RowSpot("a", t0 + 90_000), ChatFormat.RowSpot("me", t0 + 95_000),
+            ChatFormat.RowSpot("me", t0 + 400_000),                                 // 隔超過 3 分鐘：新的一串
+        )
+        val l = ChatFormat.layout(rows)
+        assertEquals(listOf(true, false, false, true, true, true, true), l.map { it.first })
+        assertEquals(listOf(false, true, true, false, true, true, true), l.map { it.showTime })
+        assertEquals(emptyList(), ChatFormat.layout(emptyList()))
+    }
+
     @Test fun readsReactsRepliesAndVoiceRoundTrip() {
         val json = """{"id":"g","name":"T","owner":"a","seq":9,"members":[],"reads":{"a":9,"b":3},
             "reacts":{"4":{"a":"👍","b":"👍","me":"❤️"},"x":{"a":"👍"},"5":{}},

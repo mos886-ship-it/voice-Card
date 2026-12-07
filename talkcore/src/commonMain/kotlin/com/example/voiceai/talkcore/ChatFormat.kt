@@ -62,7 +62,28 @@ class ChatFormat(
 
         /** 同一個人 3 分鐘內連續的只在第一則顯示頭貼、名字。 */
         fun firstInRun(prev: TalkMsg?, m: TalkMsg): Boolean = prev == null || prev.from != m.from || prev.system || m.at - prev.at > 180_000
+
+        /**
+         * 聊天室每一列怎麼排（Android、iOS 照這份畫，規則只寫一次）：
+         * - [RowLayout.first]：一串的第一則 → 顯示頭貼、名字，泡泡有尖角。同一個人 3 分鐘內連續的算一串。
+         * - [RowLayout.showTime]：同一個人同一分鐘連續的只在最後一則顯示時間（像 LINE）；已讀也跟著時間顯示。
+         * 系統訊息（加入、改名…）自己一列，前後都斷開。
+         */
+        fun layout(rows: List<RowSpot>): List<RowLayout> = rows.mapIndexed { i, r ->
+            val prev = rows.getOrNull(i - 1)
+            val next = rows.getOrNull(i + 1)
+            RowLayout(
+                first = r.system || prev == null || prev.system || prev.from != r.from || r.at - prev.at > 180_000,
+                showTime = !r.system && (next == null || next.system || next.from != r.from || next.at / 60_000 != r.at / 60_000),
+            )
+        }
     }
+
+    /** [layout] 的輸入：誰送的、什麼時候、是不是系統訊息（照片、位置也算一列）。 */
+    data class RowSpot(val from: String, val at: Long, val system: Boolean = false)
+
+    /** [layout] 的結果。 */
+    data class RowLayout(val first: Boolean, val showTime: Boolean)
 
     /** 成員顯示的名字：自己 →「我」，好友有暱稱就用暱稱。 */
     fun memberName(g: TalkGroup, m: TalkMember, me: String?): String =
