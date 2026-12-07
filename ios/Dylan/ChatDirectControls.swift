@@ -8,6 +8,7 @@ struct ChatDirectControls: View {
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var draft: Data?
     @State private var confirmLocation = false
+    @State private var inviteAlert = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -62,6 +63,16 @@ struct ChatDirectControls: View {
         // 視訊畫面：整個螢幕（跟 Android 一樣，使用者 2026-12-07）
         .fullScreenCover(isPresented: Binding(get: { direct.localVideo != nil }, set: { if !$0 { direct.leaveVideo() } })) {
             DirectVideoScreen(direct: direct)
+        }
+        // 對方開了視訊（7 秒內收到 JoinVideo）：跳提醒。對方離開（LeaveVideo）或 7 秒沒收到就收起來。
+        .onChange(of: direct.invitedToVideo) { invited in
+            inviteAlert = invited && direct.localVideo == nil
+            if invited { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
+        }
+        .onAppear { if direct.invitedToVideo && direct.localVideo == nil { inviteAlert = true } }
+        .alert("{0} 邀請視訊".trf(direct.photoRecipientNames(direct.videoInviters)), isPresented: $inviteAlert) {
+            Button("加入視訊".tr) { Task { await direct.joinVideo() } }
+            Button("稍後".tr, role: .cancel) {}
         }
         .confirmationDialog("分享即時位置？".tr, isPresented: $confirmLocation, titleVisibility: .visible) {
             Button("分享 15 分鐘".tr) { direct.startLocation() }
@@ -136,6 +147,8 @@ private struct DirectVideoScreen: View {
                         Spacer()
                         Button("對調".tr) { swapped.toggle() }
                     }
+                    Spacer()
+                    Button(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
                     Spacer()
                     Button("離開視訊".tr) { direct.leaveVideo() }
                     Spacer()

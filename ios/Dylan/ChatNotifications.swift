@@ -225,7 +225,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
         GroupPage.shared.photoID = pendingPhoto
         pendingPhoto = nil
         UserDefaults.standard.set(1, forKey: "talk_tab")
-        GroupPage.shared.notificationKey = key
+        GroupPage.shared.openFromNotification(key)
     }
 
     func clearDelivered(chatKey: String) {

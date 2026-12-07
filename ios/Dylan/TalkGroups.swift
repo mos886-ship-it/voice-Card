@@ -355,7 +355,14 @@ struct GroupTranslateHost: View {
 final class GroupPage: ObservableObject {
     static let shared = GroupPage()
     @Published var openKey: String?
-    @Published var notificationKey: String?
+    /// 點通知要開的聊天室。iPad 可以開好幾個視窗（每個視窗一個 RootView）：不清成 nil，
+    /// 用流水號讓每個視窗各自開一次（原本第一個視窗開完就清掉，前面那個視窗收不到 → 點了沒反應）。
+    @Published var notification: (serial: Int, key: String)?
+    private var notificationSerial = 0
+    func openFromNotification(_ key: String) {
+        notificationSerial += 1
+        notification = (notificationSerial, key)
+    }
     @Published var photoGroup: String?
     @Published var photoID: String?
     static let prefix = "__group__:"
@@ -765,7 +772,10 @@ struct GroupChatView: View {
                 if mine { Spacer(minLength: 64) }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("{0} 邀請視訊".trf(mine ? "我".tr : who)).font(.titleSmall).foregroundStyle(Brand.text)
-                    if !mine, TalkGroups.nowMs - m.at < 2 * 60_000, let direct, direct.localVideo == nil {
+                    // 只在對方還開著視訊時給按鈕：7 秒內有收到 JoinVideo（對方取消、離開就收起來，跟 Android 一樣）；
+                    // 剛收到邀請、連線還沒通的前 20 秒也先給
+                    if !mine, let direct, direct.localVideo == nil,
+                       direct.invitedToVideo || (TalkGroups.nowMs - m.at < 20_000 && !direct.videoLinkOpen) {
                         Button("加入視訊".tr) { Task { await direct.joinVideo() } }
                             .font(.labelLarge).tint(Brand.cyan)
                     }

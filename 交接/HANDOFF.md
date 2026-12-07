@@ -1407,3 +1407,13 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **1**：`ChatDirectVideo.muted`／`toggleMute()`（麥克風 track `setEnabled(false)`，離開視訊重設），視訊畫面下排加「🎤 靜音／🔇 取消靜音」。
 - **4、5、6** 是 iOS，已交 Mac。6 的 Android 規則：離開送 `LeaveVideo`；邀請只在 7 秒內收到 `JoinVideo` 才有效（每 2 秒送）。
 - 驗證：app 單元測試過；模擬器 1.1.417 開啟無閃退。視訊、通話要兩台實機測。
+
+## iOS 1.1.417：iPad 實測的通知、視訊修正（2026-12-07，Claude Mac，main）
+- **點聊天通知沒反應（iPad）**：App 支援多個視窗（UIApplicationSupportsMultipleScenes），每個視窗一個 RootView。原本 `GroupPage.notificationKey` 第一個視窗開完就清成 nil，iPad 上常是後面看不到的視窗先拿走 → 前面的視窗沒動。改成 `GroupPage.notification`（流水號＋聊天室），每個視窗記自己開過的號碼，各開一次，不清除。
+- **對方開視訊沒跳提醒**：聊天室裡 7 秒內收到 JoinVideo（`invitedToVideo`）就跳「{0} 邀請視訊」提醒（加入視訊／稍後）＋震動；對方取消就收起。
+- **按「加入視訊」沒反應**：`joinVideo` 開不了原本直接 return，改成顯示「無法開啟視訊」並在 direct_log 記原因（還沒連上、通話中、錄音中、權限、相機）。收到／對方離開視訊也記進 direct_log。
+- **Fold5 取消後邀請還在**：對話裡邀請卡的「加入視訊」原本是訊息 2 分鐘內都顯示；改成只在 `invitedToVideo`（7 秒內有 JoinVideo，收到 LeaveVideo 立刻清）時顯示，剛收到、直連還沒通的前 20 秒也先給。
+- **靜音**：視訊畫面加「靜音／取消靜音」（`localAudio.isEnabled`，離開或重新加入就重設），字串用 815214a 加的。
+- **TalkP2P 死結**：iOS 沒有 Android 那個問題，鎖只保護清單，`pc.add(cand)`、`setRemoteDescription` 都在鎖外。
+- 驗證：模擬器建置、Release 封存 1.1.417 (417)（版號跟 gradle.properties）。**沒裝機、沒上傳**；iPad 多視窗、視訊提醒要實機測。
+

@@ -47,6 +47,7 @@ struct RootView: View {
     @ObservedObject private var remoteTalk = RemoteTalk.shared
     @State private var path: [String] = []
     @State private var toast: String?
+    @State private var openedNotification = 0
     @ObservedObject private var photoCapture = FoodPhotoCapture.shared
     @ObservedObject private var translatePage = TranslatePage.shared
     @ObservedObject private var talkPage = TalkPage.shared
@@ -109,8 +110,8 @@ struct RootView: View {
             path = []
             tab = .talk   // 遠距對話是自己的分頁（邀請連結、時間軸、來電都到這裡）
         }
-        .onAppear { openNotificationChat(groupPage.notificationKey) }
-        .onChange(of: groupPage.notificationKey) { openNotificationChat($0) }
+        .onAppear { openNotificationChat() }
+        .onChange(of: groupPage.notification?.serial) { _ in openNotificationChat() }
         // 群組聊天室：推一頁
         .onChange(of: groupPage.openKey) { k in
             guard let k else { return }
@@ -144,9 +145,10 @@ struct RootView: View {
         }
     }
 
-    private func openNotificationChat(_ key: String?) {
-        guard let key else { return }
-        groupPage.notificationKey = nil
+    private func openNotificationChat() {
+        guard let request = groupPage.notification, request.serial != openedNotification else { return }
+        openedNotification = request.serial
+        let key = request.key
         tab = .talk
         radial = RadialState(level: .section, target: .talk)
         path = [GroupPage.prefix + key]

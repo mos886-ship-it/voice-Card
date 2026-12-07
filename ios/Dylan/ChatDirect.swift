@@ -58,6 +58,8 @@ final class ChatDirect: ObservableObject {
     @Published private(set) var localVideo: RTCVideoTrack?
     @Published private(set) var remoteVideos: [String: RTCVideoTrack] = [:]
     @Published private(set) var invitedToVideo = false
+    /// 視訊中自己的麥克風關掉（跟 Android 1.1.417 一樣；離開視訊就重設）
+    @Published private(set) var micMuted = false
     @Published var error: String?
 
     private let incomingPhoto: String?
@@ -529,10 +531,11 @@ final class ChatDirect: ObservableObject {
         case is DirectChatPacketStopLocation:
             if let key = peerShares.removeValue(forKey: peer) { finishShare(key) }
         case is DirectChatPacketJoinVideo where videoAvailable:
+            if joinedPeers[peer] == nil { DirectLog.log("video join from \(DirectLog.short(peer))") }
             joinedPeers[peer] = Date()
             publishVideo()
         case is DirectChatPacketLeaveVideo:
-            joinedPeers.removeValue(forKey: peer)
+            if joinedPeers.removeValue(forKey: peer) != nil { DirectLog.log("video leave from \(DirectLog.short(peer))") }
             // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07）；三人時留著等其他人
             if peers.count == 1, localVideo != nil { DirectLog.log("video leave from \(DirectLog.short(peer)): 1:1, leaving too"); leaveVideo(); return }
             publishVideo()
@@ -669,9 +672,21 @@ final class ChatDirect: ObservableObject {
         if ok, incomingPhoto == id { photoReceiptSent = true }
     }
 
+    /// 跟對方的直連通了沒（通了還沒收到 JoinVideo＝對方已經不在視訊）
+    var videoLinkOpen: Bool { links.values.contains { $0.connection.open } }
+
+    /// 正在邀請我的人（7 秒內有收到 JoinVideo）
+    var videoInviters: Set<String> { Set(joinedPeers.keys) }
+
     func joinVideo() async {
-        guard supported, videoAvailable, !capturing, localVideo == nil,
-              !PhoneRecorder.shared.isRecording, !RemoteTalk.shared.connected, !RemoteTalk.shared.busy else { return }
+        guard !capturing, localVideo == nil else { return }
+        // 開不了要講原因（iPad 回報：按了「加入視訊」沒反應）
+        guard supported, videoAvailable,
+              !PhoneRecorder.shared.isRecording, !RemoteTalk.shared.connected, !RemoteTalk.shared.busy else {
+            DirectLog.log("join video refused supported=\(supported) available=\(videoAvailable) recording=\(PhoneRecorder.shared.isRecording) call=\(RemoteTalk.shared.connected)/\(RemoteTalk.shared.busy)")
+            error = "無法開啟視訊".tr
+            return
+        }
         capturing = true
         defer { capturing = false }
         let cameraAllowed = await AVCaptureDevice.requestAccess(for: .video)
@@ -684,6 +699,7 @@ final class ChatDirect: ObservableObject {
                   abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - 640)
                     < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - 640)
               }) else {
+            DirectLog.log("join video failed (permission, camera or app not active)")
             error = "無法開啟視訊".tr
             return
         }
@@ -715,6 +731,7 @@ final class ChatDirect: ObservableObject {
         RTCAudioSession.sharedInstance().isAudioEnabled = true
         DirectLog.log("audio on (joined video)")
         localAudio = factory.audioTrack(with: audio, trackId: "dylan-chat-mic")
+        micMuted = false
         localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
         refreshVideo()
     }
@@ -732,6 +749,7 @@ final class ChatDirect: ObservableObject {
         localAudio?.isEnabled = false
         localVideo = nil
         localAudio = nil
+        micMuted = false
         camera?.stopCapture()
         camera = nil
         if let (category, mode, options) = previousAudio {
@@ -740,6 +758,12 @@ final class ChatDirect: ObservableObject {
         }
         previousAudio = nil
         publishVideo()
+    }
+
+    func toggleMute() {
+        guard let localAudio else { return }
+        micMuted.toggle()
+        localAudio.isEnabled = !micMuted
     }
 
     private func refreshVideo() {
