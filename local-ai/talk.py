@@ -761,8 +761,9 @@ class Rooms:
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     # ---------- 來電推播（App 關掉也能響） ----------
-    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True):
-        """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。"""
+    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True, video=False):
+        """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。
+        video：iOS 1.1.418 起視訊邀請像來電響（apns 收 VoIP 視訊邀請、apns-chat 不再收 k=video 的一般通知）。"""
         platform = str(platform or "")
         if platform not in ("apns", "apns-chat", "fcm"):
             raise TalkError(400, "不認得的推播平台")
@@ -783,6 +784,7 @@ class Rooms:
                                                             "chat": platform in ("fcm", "apns-chat") and chat is True,
                                                             "photo": platform in ("fcm", "apns-chat") and photo is True,
                                                             "photo_auto": photo_auto is not False,
+                                                            "video": platform in ("apns", "apns-chat") and video is True,
                                                             "sound": "DylanChatChime.caf" if platform == "apns-chat" and sound == "DylanChatChime.caf" else "default"}]
             else:
                 lst = [t for t in lst if t["p"] != platform]
@@ -1171,7 +1173,14 @@ class Rooms:
                         payload["k"] = "video"
                         payload["at"] = m["at"]
                     targets = self.contacts.get(member, {}).get("push", [])
-                    jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat"))
+                    ring = kind == "video" and any(t["p"] == "apns" and t.get("video") for t in targets)
+                    if ring:
+                        # iOS 1.1.418 起：視訊邀請走 VoIP 推播 → CallKit 響（App 沒開也響），一般通知就不送那幾支
+                        voip = {"t": "video", "me": member, "gid": gid, "seq": m["seq"], "at": m["at"], "from": cid,
+                                "name": self.contacts.get(cid, {}).get("name") or "", "gname": None if g.get("dm") else g.get("name")}
+                        jobs.extend((target, voip) for target in targets if target["p"] == "apns" and target.get("video"))
+                    jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat")
+                                and not (ring and target["p"] == "apns-chat" and target.get("video")))
                 if jobs:
                     self.on_chat(jobs)
             return {"seq": m["seq"]}

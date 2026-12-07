@@ -45,7 +45,7 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     GET    /v1/talk/groups/<gid>/keys            → {keys: {成員 id: pk}}
     POST   /v1/talk/groups/<gid>/relay           原始位元組（DP1 密文）；X-To、X-Photo → 存起來等收件人取（最多 48 小時）
     GET    /v1/talk/groups/<gid>/relay?from=&photo=  收件人取密文；POST …/relay-ack {from, photo} 取到後刪掉
-    POST   /v1/talk/push      X-Contact-Token；{platform: apns|fcm, token, env: sandbox|prod} 登記來電推播（App 關掉也響）；token 空＝取消
+    POST   /v1/talk/push      X-Contact-Token；{platform: apns|fcm, token, env: sandbox|prod, video} 登記來電推播（App 關掉也響）；token 空＝取消
     POST   /v1/talk/dismiss   X-Contact-Token；{room, decline?} 看過的未接來電拿掉；decline=true（響著時拒接）→ 一對一的通話結束（reason declined）
                        X-Food-Country: TW | US | JP | KR …（飲食：這一餐所在的國家，份量依當地；沒有 = TW）
                        X-Domain: auto | off | legal | medical …（領域專家模式，見 report_domains.json；沒有 = auto）
@@ -1608,7 +1608,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
         if self.path == "/v1/talk/push":
             ct = self.headers.get("X-Contact-Token", "")
-            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True)),
+            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True), b.get("video") is True),
                                                   "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")

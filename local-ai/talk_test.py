@@ -535,6 +535,32 @@ class ContactsTest(unittest.TestCase):
                                        "at": self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["at"]})
         self.assertEqual(self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["kind"], "video")
 
+    def test_video_invite_rings_ios_via_voip_only_when_app_supports_it(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        self.r.set_push(bt, "fcm", "android", chat=True)
+        self.r.set_push(bt, "apns", "ios-voip", video=True)
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True, video=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        dm = self.r.open_dm(at, b)
+        sent = self.r.group_post(at, dm["id"], {"kind": "video"})
+        by = {target["t"]: payload for target, payload in deliveries}
+        at_ = self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["at"]
+        self.assertEqual(set(by), {"android", "ios-voip"})   # iOS 一般通知不送（VoIP 那通會響）
+        self.assertEqual(by["ios-voip"], {"t": "video", "me": b, "gid": dm["id"], "seq": sent["seq"], "at": at_,
+                                          "from": a, "name": "A", "gname": None})
+        self.assertEqual(by["android"]["k"], "video")
+        # 一般文字訊息照舊走聊天推播
+        deliveries.clear()
+        self.r.group_post(at, dm["id"], {"text": "hi"})
+        self.assertEqual({target["t"] for target, _ in deliveries}, {"android", "ios-chat"})
+        # 舊版 iOS（沒說 video）：視訊邀請照舊是一般通知，不送 VoIP（舊 App 會報一通馬上掛掉的來電）
+        self.r.set_push(bt, "apns", "ios-voip")
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True)
+        deliveries.clear()
+        self.r.group_post(at, dm["id"], {"kind": "video"})
+        self.assertEqual({target["t"] for target, _ in deliveries}, {"android", "ios-chat"})
+
     def test_outbox_retry_and_recall_sync_without_content(self):
         (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
         gid = self.r.open_dm(at, b)["id"]
