@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 圓弧選單加文字（iOS，2026-12-07 Mac Claude）
+- iOS RadialNavigation 照 HANDOFF「圓弧選單加文字、單一弧」改好：單一弧半徑 200、等角度；文字膠囊在泡泡外側（往畫面中間、點文字也可以、無障礙隱藏）；主鈕打開 ✕、收著＝所在頁圖示＋「選單」；功能層最後「上一層」（← arrow.backward）「回首頁」。i18n 已 sync。模擬器建置通過；**畫面未在模擬器看過**（模擬器存取請求沒人回應），未裝實機。
+
 ## 給 Codex：韓語校正（2026-12-07 使用者指派，Claude Windows 寫）
 使用者：「有韓國人說我們的韓語不準確，你交這個任務給 codex」。
 - 範圍：`shared/src/main/assets/i18n/strings.json` 全部 2360 條的 `ko`（Android、iOS 共用；iOS 用 `python3 tools/i18n_ios.py --sync` 同步）。只改 `ko`，key（繁中）和 `en` 不動；`{0}`、`

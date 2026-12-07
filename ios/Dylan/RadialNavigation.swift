@@ -32,6 +32,17 @@ struct RadialNavigation: View {
         let action: () -> Void
     }
 
+    /// 2026-12-07 使用者回報「不知道該按哪個」：全部排在同一條弧上（半徑 200，從正上方到正側邊等角度），每顆旁邊有文字。
+    private static let radius: CGFloat = 200
+    private static let labelGap: CGFloat = 48
+
+    private static func arc(_ n: Int) -> [(CGFloat, CGFloat)] {
+        (0..<n).map { i in
+            let a = (90.0 - 90.0 * Double(i) / Double(max(n - 1, 1))) * .pi / 180
+            return (radius * CGFloat(cos(a)), -radius * CGFloat(sin(a)))
+        }
+    }
+
     private var section: Int {
         switch tab {
         case .records: records
@@ -84,20 +95,21 @@ struct RadialNavigation: View {
 
     private var items: [Item] {
         if state.level == .home {
-            let positions: [(CGFloat, CGFloat)] = [(0,-120),(25,-61),(60,-104),(104,-60),(61,-25),(120,0)]
-            return zip(Tab.allCases, positions).enumerated().map { index, pair in
-                let (next, point) = pair
-                return Item(id: next.rawValue, title: next.label, icon: icon(next), x: point.0, y: point.1, inner: index == 1 || index == 4) { feature(next) }
+            let positions = Self.arc(Tab.allCases.count)
+            return zip(Tab.allCases, positions).map { next, point in
+                Item(id: next.rawValue, title: next.label, icon: icon(next), x: point.0, y: point.1) { feature(next) }
             }
         }
-        let positions: [(CGFloat, CGFloat)] = [(0,-120),(60,-104),(104,-60),(120,0)]
+        // 子分頁在前，最後是「上一層」「回首頁」（靠近側邊、拇指最好按）
+        let positions = Self.arc(sections.count + 2)
+        let n = sections.count
         return sections.enumerated().map { index, entry in
             Item(id: "section-\(index)", title: entry.0, icon: entry.1, x: positions[index].0, y: positions[index].1) { choose(index) }
         } + [
-            Item(id: "up", title: "返回".tr, icon: "arrow.uturn.backward", x: 25, y: -61, inner: true) {
+            Item(id: "up", title: "上一層".tr, icon: "arrow.backward", x: positions[n].0, y: positions[n].1, inner: true) {
                 state.level = state.level == .section ? .feature : .home
             },
-            Item(id: "home", title: Tab.home.label, icon: icon(.home), x: 61, y: -25, inner: true) { feature(.home) }
+            Item(id: "home", title: "回首頁".tr, icon: icon(.home), x: positions[n + 1].0, y: positions[n + 1].1, inner: true) { feature(.home) }
         ]
     }
 
@@ -138,9 +150,35 @@ struct RadialNavigation: View {
                     .opacity(state.open ? 1 : 0)
                     .position(x: centerX + (state.open ? direction * item.x : 0), y: centerY + (state.open ? item.y : 0))
                 }
+                // 每顆泡泡的文字（外側、往畫面中間），點文字也可以；對無障礙隱藏（泡泡本身已有說明）
+                ForEach(items) { item in
+                    let selected = item.id == tab.rawValue || item.id == "section-\(section)"
+                    let r = max(hypot(item.x, item.y), 1)
+                    let k = (r + Self.labelGap) / r
+                    Text(item.title)
+                        .font(.labelLarge).lineLimit(1).fixedSize()
+                        .foregroundStyle(selected ? Brand.bg : Brand.text)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(RoundedRectangle(cornerRadius: 10).fill((selected ? Brand.text : Brand.surface).opacity(0.92)))
+                        .onTapGesture { activate(item) }
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(state.open)
+                        .opacity(state.open ? 1 : 0)
+                        .position(x: min(geometry.size.width - 44, max(44, centerX + (state.open ? direction * item.x * k : 0))),
+                                  y: centerY + (state.open ? item.y * k : 0))
+                }
                 Button { state.open.toggle() } label: {
-                    Image(systemName: currentIcon)
-                        .font(.system(size: 24, weight: .semibold))
+                    // 打開時是 ✕（收起）；收著時是所在頁的圖示＋「選單」，免得跟弧上的「今天」房子搞混
+                    Group {
+                        if state.open {
+                            Image(systemName: "xmark").font(.system(size: 22, weight: .bold))
+                        } else {
+                            VStack(spacing: 1) {
+                                Image(systemName: currentIcon).font(.system(size: 20, weight: .semibold))
+                                Text("選單".tr).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+                            }
+                        }
+                    }
                         .foregroundStyle(Brand.bg)
                         .frame(width: 60, height: 60)
                         .background(Circle().fill(Brand.text))
