@@ -26,6 +26,11 @@
 
 **任務 2（小）：整理沒推的分支**
 - `codex/internal-parity-policy` 有 4 個 commit 只在 Windows 本機（a263995 等，記錄 build 408 內部測試、Mac 部署 1.1.401）。還有用就推上 GitHub 並在 NOTICE 說要合哪些；已過時就在 NOTICE 寫「可刪」（刪分支要使用者同意，不要自己刪）。
+## 聊天加強三批（2026-12-07，Claude Windows，分支 feature/chat-plus，未合 main）
+- 使用者「我相信你，一次做三批吧」：回覆、表情回應、已讀、新輸入列、語音訊息（聽寫＋翻譯）、聊天內搜尋、照片與位置牆、AI 整理重點、清單置頂／靜音。規格見 HANDOFF 最後一節。
+- 驗過：talk_test 41 OK、talkcore jvmTest、Android 建置；模擬器＋假主機實測（見 HANDOFF）。
+- 之後同分支整理聊天室版面（使用者「依照你認為的優解做」）：talkcore `ChatFormat.layout` 共用排版、Android 拆出 `ChatMessageRow.kt`、拿掉 ⋮、時間貼泡泡、同分鐘只顯示一次、照片無框、聊天室底色蓋住裝飾背景。模擬器看過、單元測試通過。
+- 待：合回 main 要使用者同意；之後部署主機（talk.py、server.py）新功能才在真機生效；iOS 照做（Mac）。沒裝 Fold5。
 
 ## 圓弧選單加文字（iOS，2026-12-07 Mac Claude）
 - iOS RadialNavigation 照 HANDOFF「圓弧選單加文字、單一弧」改好：單一弧半徑 200、等角度；文字膠囊在泡泡外側（往畫面中間、點文字也可以、無障礙隱藏）；主鈕打開 ✕、收著＝所在頁圖示＋「選單」；功能層最後「上一層」（← arrow.backward）「回首頁」。i18n 已 sync。模擬器建置通過；**畫面未在模擬器看過**（模擬器存取請求沒人回應），未裝實機。

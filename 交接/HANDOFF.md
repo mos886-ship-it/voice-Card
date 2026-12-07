@@ -1341,3 +1341,33 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 手錶是收音的一個選項（`AudioKind.WATCH`，`inputsFor` 只在沒在錄音／翻譯／通話時列出，自動永遠不選）：選了手錶，錄音按鈕變「用手錶錄音」，按了手機送 `PATH_WATCH_REC_CMD`（start／start_food／stop）。手錶在背景不能開麥克風（系統限制）→ 手錶 `WatchRecRequest` 震動＋通知「點一下開始錄音」，點了用 `PendingIntent.getForegroundService` 開 `RecordingService`，錄完照舊傳回手機。翻譯、通話選了手錶也照自動用手機，不提示。手錶連線用 CapabilityClient 監聽。
 - 兩個藍牙輸出同時連著（耳機＋喇叭）：朗讀照選的 `setPreferredDevice`；Android 一般同時只有一個藍牙在出聲音，三星「雙重音訊」時能不能指定要 Fold5 實測。
 - **沒驗**：手錶通知與開始錄音（沒有手錶模擬器）、藍牙喇叭／耳機實機行為。手錶 App 要重裝才有新指令（要使用者同意）。
+
+## 聊天加強：回覆、表情回應、已讀、語音訊息、搜尋、照片牆、AI 重點、置頂／靜音（2026-12-07，Claude Windows，分支 feature/chat-plus）
+使用者：「你參考 line 與 kakao 的界面，我要比他們好用」→「我相信你，一次做三批吧」。
+- **主機**（talk.py／server.py，要部署）：
+  - text／sticker／voice 可帶 `re`（被回覆那則的 seq，不存在就忽略）。
+  - 新 `kind: "voice"`：`text`＝聽寫的字、`lang`、`dur`（1～300 秒）。不傳聲音檔，對方看字＋翻譯，可按「唸出來」。
+  - `POST /v1/talk/groups/<gid>/react {seq, emoji}`：emoji 只收 👍 ❤️ 😂 😮 😢 🙏，空字串＝取消；存在群組的 `reacts` `{"seq": {成員id: emoji}}`。
+  - `POST …/read {seq}`：我看到第幾則，只會往前、最多到 g.seq；存在 `reads` `{成員id: seq}`。
+  - react／read **不是訊息**：不加 seq、不算未讀、不推播；但會叫醒等待中的長輪詢（group_ver）。群組 JSON 多 `reads`、`reacts`。
+  - 測試：`test_chat_replies_voice_reactions_and_reads`、`test_group_poll_wakes_on_reaction`。
+- **talkcore**：`TalkGroup.reads／reacts`、`TalkMsg.re／dur`（存檔也有）；`ChatFormat.reactions／myReaction／readCount／search／transcript／REACTIONS`、`readLabel`（一對一「已讀」、群組「{0} 人已讀」）、`quote`（「原訊息已不在」）、`duration`（0:07）、voice 預覽「[語音] …」；`ChatStore.react()`、打開聊天室與每次長輪詢回來時 POST read（同一則不重送）、`sendQueued(..., re, dur)`；voice 跟 text 一樣翻譯。
+- **Android 畫面**（`ui/ChatPlusUi.kt`、`ui/TalkGroupsUi.kt`）：
+  - 長按訊息 → 選單：上排 6 個表情、回覆、複製、唸出來、收回（自己的）、刪除。
+  - 泡泡下方表情膠囊（emoji＋人數，我按過的有框；點了切換）。
+  - 回覆：輸入框上方「回覆 名字：內容」＋✕；送出的泡泡上方有引用框，點引用跳到原訊息。
+  - 自己最後一則旁邊顯示「已讀」／「N 人已讀」（時間上方）。
+  - 輸入列：＋（照片、位置）、輸入框、☺ 貼圖、右邊有字＝送出、沒字＝麥克風（語音訊息：系統語音辨識、即時顯示、說完按送出；台語／客語用國語辨識）。
+  - 語音泡泡：🎤 語音 0:07 ▶ 唸出來＋文字＋翻譯。
+  - 標題列 🔍 搜尋：搜原文與翻譯，↑↓ 跳、目前那則有黃框、顯示 1/3。
+  - ⋮ 選單（一對一也有）：「照片與位置」（照片格子＋位置清單，點了看大圖／開地圖）、「AI 整理重點」（最後 150 則用大D的主機 `/v1/chat/completions`，沒連主機就用設定的 AI；用介面語言回）。
+  - 聊天清單：長按 → 置頂／取消置頂、關閉通知／開啟通知；置頂排最上面有 📌、靜音有 🔕、未讀數變灰、不跳通知（照片邀請照跳）。存在手機（prefs `chat_list_prefs`），不上主機。
+- 模擬器驗過（假主機＋Ana 帳號）：清單置頂／靜音、語音預覽翻譯、回覆引用、語音泡泡、長按選單、❤️ 送到主機、對方 👍 與「已讀」出現、搜尋跳轉、照片牆。AI 整理在 Windows 假主機沒有 mlx_lm 會顯示錯誤（真主機有）。
+- **iOS 要照做**：同樣的主機 API、talkcore 已共用（重建框架）；畫面照上面清單做，字串都已在 strings.json（en、ko）。
+- 舊版 App 收到 voice 會當文字顯示（有 text），收到 re 不顯示引用；不會壞。
+- **聊天室版面整理（同一分支，使用者「依照你認為的優解做」）**：
+  - **共用排版規則** `ChatFormat.layout(List<RowSpot>) → List<RowLayout(first, showTime)>`（talkcore，有測試）：一串的第一則（同一人 3 分鐘內）才有頭貼、群組名字、泡泡尖角；同一人同一分鐘連續的只在最後一則顯示時間，已讀跟著時間顯示；系統訊息自己一列、前後斷開。照片、位置也算一列（from＝sender，自己的用 me）。**iOS 的 ChatDirectTimeline 要改用這個**，不要自己判斷。
+  - Android 拆檔：`ui/ChatMessageRow.kt` ＝ `ChatTokens`（泡泡最寬 260、照片 230、頭貼 36、圓角 18／尖角 4、串內間距 2、新串 8、照片圓角 14、聊天室底色不透明度 0.94）、`MessageRow`（左右對齊、頭貼名字、時間＋已讀貼泡泡底邊、下面放表情膠囊／傳送狀態）、`MessageContent`（依種類畫）、`SystemLine`、`bubbleShape`。原本的 `GroupMsgRow` 拿掉。
+  - 畫面修正：聊天室底色蓋住首頁裝飾背景（台灣點陣、梅花）；**拿掉每則旁邊的 ⋮**，長按是唯一操作入口（文字、已收回的也能長按刪除；照片長按開刪除／收回）；時間緊貼泡泡；照片沒有外框，固定寬 230、照原比例（0.66～1.8 之外裁切）、圓角；「完整照片已送達」只在還有人沒收到時顯示；傳送中／失敗顯示在時間的位置，重傳／取消在泡泡下面。
+  - iOS 照做：同樣的尺寸、時間位置、不放 ⋮、照片無框。
+

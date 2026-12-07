@@ -12,6 +12,10 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.Color
@@ -130,7 +134,8 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
             BitmapFactory.decodeFile(photo.file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
         }
     }
-    DirectMediaBubble(photo.sender?.let { names[it].orEmpty() }) {
+    // 照片本身就是泡泡（像 LINE）：圓角圖片、不加外框；名字、時間由外面的 MessageRow 放
+    Column(Modifier.widthIn(max = ChatTokens.MediaMax), horizontalAlignment = if (photo.sender == null) Alignment.End else Alignment.Start) {
         val photoActions = Modifier.combinedClickable(
             onClick = { preview = true },
             onLongClickLabel = "訊息操作".tr,
@@ -140,10 +145,15 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
         if (image != null) {
             Image(
                 image, "照片".tr,
-                Modifier.fillMaxWidth().heightIn(min = 72.dp, max = 190.dp).then(photoActions),
+                // 固定寬度、照原本比例（太細長的裁一點），小圖也不會縮成一小塊
+                Modifier.width(ChatTokens.MediaMax)
+                    .aspectRatio((image.width.toFloat() / image.height.coerceAtLeast(1)).coerceIn(0.66f, 1.8f))
+                    .clip(RoundedCornerShape(ChatTokens.MediaCorner)).then(photoActions),
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
             )
         } else {
-            Text("照片".tr, Modifier.heightIn(min = 48.dp).then(photoActions).padding(vertical = 12.dp))
+            Text("照片".tr, Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner)).background(Brand.SurfaceHigh)
+                .then(photoActions).padding(horizontal = 16.dp, vertical = 12.dp))
         }
         val pending = photo.eligiblePeers
         val pendingStatus = when {
@@ -157,19 +167,17 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
                 ?.let { "已發出照片邀請：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
             photo.previewsReceived.minus(photo.delivered).takeIf { it.isNotEmpty() }
                 ?.let { "縮圖已送達：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
-            photo.delivered.takeIf { it.isNotEmpty() }
+            photo.delivered.takeIf { it.isNotEmpty() && photo.eligiblePeers.any { p -> p !in photo.delivered } }
                 ?.let { "完整照片已送達：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
             photo.decisions.filterValues { it == "declined" }.keys.takeIf { it.isNotEmpty() }
                 ?.let { "對方已拒絕：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
             photo.decisions.filterValues { it == "paused" }.keys.minus(photo.delivered).takeIf { it.isNotEmpty() }
                 ?.let { "對方已取消下載：{0}".trf(it.joinToString { id -> names[id] ?: id }) },
         )
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                pendingStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
-                deliveryRows.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
-            }
-            actions()
+        Box { actions() }
+        if (pendingStatus != null || deliveryRows.isNotEmpty()) Column(Modifier.padding(top = 3.dp)) {
+            pendingStatus?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
+            deliveryRows.forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
         }
         if (photo.sender == null && pending.isNotEmpty() && !photo.cancelled) {
             Row {
@@ -183,9 +191,13 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
 }
 
 @Composable
-internal fun RecalledChatPhoto(photo: ChatDirectMedia.Photo, names: Map<String, String>, actions: @Composable () -> Unit) {
-    DirectMediaBubble(photo.sender?.let { names[it].orEmpty() }) {
-        Row(verticalAlignment = Alignment.CenterVertically) { Text("已收回".tr); actions() }
+internal fun RecalledChatPhoto(openActions: () -> Unit, actions: @Composable () -> Unit) {
+    Box {
+        Text("已收回".tr, style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted,
+            modifier = Modifier.clip(RoundedCornerShape(ChatTokens.Corner)).background(Brand.SurfaceHigh)
+                .combinedClickable(onClick = {}, onLongClick = openActions, onLongClickLabel = "訊息操作".tr)
+                .padding(horizontal = 12.dp, vertical = 9.dp))
+        actions()
     }
 }
 
@@ -201,7 +213,7 @@ internal fun ChatLocationMessage(location: ChatDirectMedia.LocationMessage, name
         }
     }
     val active = location.live && now < location.activeUntil
-    DirectMediaBubble(location.sender?.let { names[it].orEmpty() }) {
+    DirectMediaBubble {
         Text((if (location.live) "連續分享位置" else "當下位置").tr, style = MaterialTheme.typography.titleSmall)
         location.fix?.let { fix ->
             val time = DateFormat.getTimeInstance(DateFormat.SHORT, I18n.locale).format(Date(fix.at))
@@ -235,19 +247,13 @@ internal fun ChatLocationMessage(location: ChatDirectMedia.LocationMessage, name
 }
 
 @Composable
-private fun DirectMediaBubble(sender: String?, content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalAlignment = if (sender == null) Alignment.End else Alignment.Start,
-    ) {
-        sender?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted) }
-        GlassCard(Modifier.widthIn(max = 245.dp), contentPadding = 10.dp) { content() }
-    }
+private fun DirectMediaBubble(content: @Composable () -> Unit) {
+    GlassCard(Modifier.widthIn(max = ChatTokens.MediaMax), contentPadding = 10.dp) { content() }
 }
 
 /** 點縮圖看全圖：整個螢幕、黑底、照片照比例放到最大（使用者 2026-12-07：原本對話框太小）。送出草稿、存到相簿共用。 */
 @Composable
-private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null, onDownload: (() -> Unit)? = null) {
+internal fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null, onDownload: (() -> Unit)? = null) {
     val context = LocalContext.current
     var image by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(uri) {

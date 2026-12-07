@@ -94,6 +94,10 @@ GROUP_KEEP = 7 * 86400      # 留 7 天
 MAX_GROUP_TEXT = 2000
 GROUP_PER_SEC = 5           # 每人每秒最多 5 則
 STICKER_RE = 40             # 貼圖代號最長（App 內建的一套，只傳代號）
+# 表情回應（長按訊息；使用者 2026-12-07 要比 LINE、Kakao 好用）：固定幾個，不算新訊息、不增加未讀
+REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+CONTENT_KINDS = ("text", "sticker", "location", "voice")
+MAX_VOICE_SECONDS = 300
 
 
 def norm_uid(s):
@@ -140,6 +144,7 @@ class Rooms:
         self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
         self.group_activity = {}  # contact → (group, last successful poll)
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
+        self.group_ver = {}     # gid → 已讀／表情回應變了幾次（長輪詢看到變了就回；不存檔）
         self.direct_signals = {}  # (group, recipient) → short-lived signaling only; never persisted
         self.relay = {}           # (gid, sender, to, photo) → {size, expires}；密文在 talk_relay/（測試時放記憶體）
         self.relay_mem = {}
@@ -871,7 +876,7 @@ class Rooms:
             groups = [group for group in self.groups.values() if not group.get("dm")]
             cutoff = now - GROUP_KEEP
             messages = sum(
-                msg.get("at", 0) >= cutoff and msg.get("kind") in {"text", "sticker", "location"}
+                msg.get("at", 0) >= cutoff and msg.get("kind") in set(CONTENT_KINDS)
                 for group in groups for msg in group.get("msgs", [])
             )
             path = self._groups_path()
@@ -921,6 +926,9 @@ class Rooms:
     def _gtrim(self, g):
         cut = self.clock() - GROUP_KEEP
         g["msgs"] = [m for m in g["msgs"] if m["at"] >= cut][-MAX_GROUP_MSGS:]
+        if g.get("reacts"):
+            alive = {str(m["seq"]) for m in g["msgs"]}
+            g["reacts"] = {k: v for k, v in g["reacts"].items() if k in alive and v}
 
     def _gpost(self, g, cid, kind, **fields):
         g["seq"] += 1
@@ -935,7 +943,10 @@ class Rooms:
     def _gbrief(self, g):
         return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"], "dm": bool(g.get("dm")),
                 "members": [self._brief(m) for m in g["members"] if m in self.contacts],
-                "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts]}
+                "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts],
+                # 每個成員看到第幾則（已讀）、每則的表情回應 {seq: {成員: 表情}}
+                "reads": {m: n for m, n in g.get("reads", {}).items() if m in g["members"]},
+                "reacts": g.get("reacts", {})}
 
     def _check_friends(self, cid, ids):
         peers = set(self.contacts[cid]["peers"])
@@ -1089,7 +1100,8 @@ class Rooms:
             return self._gbrief(g)
 
     def group_post(self, contact_token, gid, body):
-        """送一則：kind = text（text）/ sticker（sticker 代號）/ location（lat、lon、acc、place）/ video（視訊邀請，沒有內容）。"""
+        """送一則：kind = text（text）/ voice（text＝聽寫、dur）/ sticker（sticker 代號）/ location（lat、lon、acc、place）/
+        video（視訊邀請，沒有內容）。text、voice、sticker 可以帶 re（回覆哪一則的 seq）。"""
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
@@ -1114,12 +1126,23 @@ class Rooms:
                 # 這則的語言（傳送端偵測打的字）：只收像 en、zh-TW、nan-TW 的代碼；沒給就用對方設定的說話語言
                 lang = str(body.get("lang") or "").strip()
                 lang = lang if LANG_RE.fullmatch(lang) else None
-                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang, client=client)
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang, client=client, re=self._reply_to(g, body))
+            elif kind == "voice":
+                # 語音訊息：手機先轉成文字（text＝聽寫結果、dur＝秒數），收件人看到文字＋翻譯，可以唸出來
+                text = str(body.get("text") or "").strip()
+                if not text:
+                    raise TalkError(400, "訊息是空的")
+                lang = str(body.get("lang") or "").strip()
+                lang = lang if LANG_RE.fullmatch(lang) else None
+                dur = body.get("dur")
+                dur = max(1, min(MAX_VOICE_SECONDS, int(dur))) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None
+                m = self._gpost(g, cid, "voice", text=text[:MAX_GROUP_TEXT], lang=lang, dur=dur, client=client,
+                                re=self._reply_to(g, body))
             elif kind == "sticker":
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:
                     raise TalkError(400, "貼圖不對")
-                m = self._gpost(g, cid, "sticker", sticker=st, client=client)
+                m = self._gpost(g, cid, "sticker", sticker=st, client=client, re=self._reply_to(g, body))
             elif kind == "location":
                 try:
                     lat, lon = float(body.get("lat")), float(body.get("lon"))
@@ -1150,6 +1173,61 @@ class Rooms:
                 if jobs:
                     self.on_chat(jobs)
             return {"seq": m["seq"]}
+
+    @staticmethod
+    def _reply_to(g, body):
+        """回覆哪一則（re＝那則的 seq）：要是群組裡還在、看得到內容的訊息，不然就當沒回覆。"""
+        re_ = body.get("re")
+        if type(re_) is not int:
+            return None
+        return re_ if any(m["seq"] == re_ and m["kind"] in CONTENT_KINDS for m in g["msgs"]) else None
+
+    def _bump(self, g):
+        self.group_ver[g["id"]] = self.group_ver.get(g["id"], 0) + 1
+        self.cond.notify_all()
+
+    def group_react(self, contact_token, gid, body):
+        """長按訊息按表情：{seq, emoji}；emoji 空字串 = 取消。不算新訊息（不增加未讀、不推播）。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            self._gtrim(g)
+            seq, emoji = body.get("seq"), body.get("emoji") or ""
+            if type(seq) is not int or not any(m["seq"] == seq and m["kind"] in CONTENT_KINDS for m in g["msgs"]):
+                raise TalkError(404, "找不到這則訊息")
+            if emoji and emoji not in REACTIONS:
+                raise TalkError(400, "不支援這個表情")
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            mine = g.setdefault("reacts", {}).setdefault(str(seq), {})
+            if emoji:
+                mine[cid] = emoji
+            else:
+                mine.pop(cid, None)
+            if not mine:
+                g["reacts"].pop(str(seq), None)
+            self._save_groups()
+            self._bump(g)
+            return {"reacts": g.get("reacts", {}).get(str(seq), {})}
+
+    def group_read(self, contact_token, gid, body):
+        """我看到第幾則（已讀）：{seq}。只會往前，不會倒退。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            seq = body.get("seq")
+            if type(seq) is not int or seq < 0:
+                raise TalkError(400, "不正確的訊息識別碼")
+            seq = min(seq, g["seq"])
+            reads = g.setdefault("reads", {})
+            if seq > reads.get(cid, 0):
+                reads[cid] = seq
+                self._save_groups()
+                self._bump(g)
+            return {"ok": True}
 
     def group_recall(self, contact_token, gid, body):
         with self.cond:
@@ -1528,11 +1606,12 @@ class Rooms:
             cid = self._me(contact_token)
             group = self._group(gid, cid)
             self.group_activity[cid] = (group["id"], self.clock())
+            ver = self.group_ver.get(group["id"], 0)
             while True:
                 g = self._group(gid, cid)
                 self._gtrim(g)
                 msgs = [m for m in g["msgs"] if m["seq"] > after]
-                if msgs or self.clock() >= deadline:
+                if msgs or self.clock() >= deadline or self.group_ver.get(g["id"], 0) != ver:
                     return {**self._gbrief(g), "msgs": msgs}
                 self.cond.wait(timeout=max(0.05, deadline - self.clock()))
 

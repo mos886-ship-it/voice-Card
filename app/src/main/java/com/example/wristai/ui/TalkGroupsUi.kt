@@ -39,6 +39,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -103,8 +110,11 @@ fun ChatsTab(modifier: Modifier) {
     LaunchedEffect(Unit) { TalkGroups.refresh(context); TalkGroups.sync(context) }
     LaunchedEffect(latest) { TalkGroups.sync(context) }
     fun open(k: String) { TalkGroups.chat.value = k }
-    val sorted = remember(groups, all) {
-        ChatFormat.sorted(groups) { g -> all[TalkGroups.key(g)]?.lastOrNull()?.at }
+    // 置頂、關閉通知（長按聊天；只存在這支手機）
+    val pinned by TalkGroups.pinned(context).collectAsState()
+    val muted by TalkGroups.muted(context).collectAsState()
+    val sorted = remember(groups, all, pinned) {
+        ChatFormat.sorted(groups, pinned.orEmpty()) { g -> all[TalkGroups.key(g)]?.lastOrNull()?.at }
     }
 
     Box(modifier) {
@@ -159,7 +169,17 @@ fun ChatsTab(modifier: Modifier) {
                 val peer = if (g.dm) g.members.firstOrNull { it.id != me } else null
                 val peerContact = peer?.let { m -> contacts.firstOrNull { it.id == m.id && it.base == g.base } }
                 val title = if (g.dm) peerContact?.let { TalkProfile.display(it) } ?: peer?.name.orEmpty() else g.name
-                Row(Modifier.fillMaxWidth().clickable { open(k) }.padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                var rowMenu by remember { mutableStateOf(false) }
+                val isPinned = k in pinned.orEmpty()
+                val isMuted = k in muted.orEmpty()
+                Box {
+                DropdownMenu(rowMenu, { rowMenu = false }) {
+                    DropdownMenuItem({ Text((if (isPinned) "取消置頂" else "置頂").tr) }, { rowMenu = false; TalkGroups.togglePin(context, k) })
+                    DropdownMenuItem({ Text((if (isMuted) "開啟通知" else "關閉通知").tr) }, { rowMenu = false; TalkGroups.toggleMute(context, k) })
+                }
+                Row(Modifier.fillMaxWidth().combinedClickable(onClick = { open(k) }, onLongClick = { rowMenu = true }, onLongClickLabel = "置頂、關閉通知".tr)
+                    .background(if (isPinned) Brand.SurfaceHigh.copy(alpha = 0.5f) else Color.Transparent)
+                    .padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (g.dm) Avatar(title, 52.dp, photo = { peer?.let { com.example.wristai.TalkAvatars.file(context, g.base, it.id) } })
                     else GroupAvatar(g, 52)
                     Spacer(Modifier.width(14.dp))
@@ -168,6 +188,8 @@ fun ChatsTab(modifier: Modifier) {
                             Text(title, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false))
                             if (!g.dm) Text(" (${g.members.size})", style = MaterialTheme.typography.titleSmall, color = Brand.TextFaint)
+                            if (isPinned) Text(" 📌", fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "已置頂".tr })
+                            if (isMuted) Text(" 🔕", fontSize = 13.sp, modifier = Modifier.semantics { contentDescription = "已關閉通知".tr })
                         }
                         Text(last?.let { chatFormat.preview(g, it, me) } ?: if (g.dm) "開始聊天".tr else "{0} 人".trf(g.members.size),
                             style = MaterialTheme.typography.bodyMedium, color = if (unread > 0) Brand.Text else Brand.TextMuted,
@@ -177,11 +199,13 @@ fun ChatsTab(modifier: Modifier) {
                     Column(horizontalAlignment = Alignment.End) {
                         last?.let { Text(chatFormat.listTime(it.at, System.currentTimeMillis()), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint) }
                         Spacer(Modifier.height(4.dp))
-                        if (unread > 0) Box(Modifier.heightIn(min = 22.dp).widthIn(min = 22.dp).clip(RoundedCornerShape(11.dp)).background(Brand.Error)
+                        if (unread > 0) Box(Modifier.heightIn(min = 22.dp).widthIn(min = 22.dp).clip(RoundedCornerShape(11.dp))
+                            .background(if (isMuted) Brand.TextFaint else Brand.Error)
                             .padding(horizontal = 6.dp), contentAlignment = Alignment.Center) {
                             Text(if (unread > 99) "99+" else "$unread", color = Color.White, fontSize = 11.sp)
                         } else Spacer(Modifier.height(22.dp))
                     }
+                }
                 }
             }
         }
@@ -298,7 +322,21 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
-    BackHandler(onBack = onBack)
+    // 加強功能（2026-12-07）：回覆、長按選單、搜尋、語音訊息、照片牆、AI 整理
+    var replyTo by remember(g.key) { mutableStateOf<TalkMsg?>(null) }
+    var menuFor by remember(g.key) { mutableStateOf<ChatTimelineRow.Message?>(null) }
+    var searching by remember(g.key) { mutableStateOf(false) }
+    var query by remember(g.key) { mutableStateOf("") }
+    var hit by remember(g.key) { mutableStateOf(0) }
+    var voiceOpen by remember { mutableStateOf(false) }
+    var plusOpen by remember { mutableStateOf(false) }
+    var wallOpen by remember { mutableStateOf(false) }
+    var wallPhoto by remember { mutableStateOf<com.example.wristai.ChatDirectMedia.Photo?>(null) }
+    var summaryOpen by remember { mutableStateOf(false) }
+    var summary by remember { mutableStateOf<String?>(null) }
+    var summaryError by remember { mutableStateOf<String?>(null) }
+    BackHandler(enabled = searching) { searching = false; query = "" }
+    BackHandler(enabled = !searching, onBack = onBack)
     val visible by com.example.wristai.MainActivity.visible.collectAsState()
     val chatKey = TalkGroups.key(g)
     val reads by TalkGroups.read.collectAsState()
@@ -334,8 +372,20 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     var hidden by remember(chatKey, me) { mutableStateOf(ChatMessageOutbox.hidden(context, chatKey, me)) }
     var confirmation by remember(chatKey) { mutableStateOf<Pair<ChatTimelineRow, Boolean>?>(null) }
     var recalling by remember(chatKey) { mutableStateOf(false) }
-    fun send(kind: String, content: String) {
-        if (outbox != null) outbox.enqueue(kind, content) else toast("傳送失敗".tr)
+    fun send(kind: String, content: String, dur: Int? = null) {
+        val re = replyTo?.seq
+        replyTo = null
+        if (outbox != null) outbox.enqueue(kind, content, re, dur) else toast("傳送失敗".tr)
+    }
+    fun react(seq: Int, emoji: String) {
+        scope.launch { runCatching { TalkGroups.react(context, g, seq, emoji) }.onFailure { toast(it.message ?: "失敗".tr) } }
+    }
+    fun summarize() {
+        summaryOpen = true; summary = null; summaryError = null
+        scope.launch {
+            runCatching { TalkGroups.summarize(context, g, list, me) }
+                .onSuccess { summary = it }.onFailure { summaryError = it.message ?: "失敗".tr }
+        }
     }
     val media = directMedia
     val photos = media?.photos?.collectAsState()?.value.orEmpty()
@@ -448,8 +498,23 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         )
     }
     val dateKey = remember { SimpleDateFormat("yyyy-MM-dd", com.example.voiceai.shared.I18n.locale) }
+    // 每列要不要頭貼、時間：共用規則（talkcore ChatFormat.layout），iOS 用同一份
+    val layouts = remember(timeline, me) {
+        ChatFormat.layout(timeline.map { r ->
+            when (r) {
+                is ChatTimelineRow.Message -> ChatFormat.RowSpot(r.message.from, r.at, chatFormat.systemText(g, r.message, me) != null)
+                is ChatTimelineRow.Pending -> ChatFormat.RowSpot(me.orEmpty(), r.at)
+                is ChatTimelineRow.Photo -> ChatFormat.RowSpot(r.photo.sender ?: me.orEmpty(), r.at)
+                is ChatTimelineRow.Location -> ChatFormat.RowSpot(r.location.sender ?: me.orEmpty(), r.at)
+            }
+        })
+    }
+    @Composable
+    fun avatarOf(id: String, name: String) {
+        Avatar(name, ChatTokens.Avatar, photo = { com.example.wristai.TalkAvatars.file(context, g.base, id) })
+    }
 
-    Column(modifier) {
+    Column(modifier.background(Brand.Bg.copy(alpha = ChatTokens.BackdropAlpha))) {
         // ---------- 頁首 ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, onBack)
@@ -466,19 +531,38 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             Box(Modifier.size(42.dp).clip(CircleShape).background(Brand.Success).clickable {
                 if (g.dm) peer?.let { RemoteTalk.call(context, it) } else RemoteTalk.callGroup(context, g)
             }, contentAlignment = Alignment.Center) { Icon(Icons.Filled.Call, if (g.dm) "撥打".tr else "群組通話".tr, tint = Brand.Bg, modifier = Modifier.size(20.dp)) }
-            if (!g.dm) Spacer(Modifier.width(10.dp))
-            if (!g.dm) Box {
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(42.dp).clip(CircleShape).clickable { searching = !searching; if (!searching) query = "" },
+                contentAlignment = Alignment.Center) { Icon(Icons.Filled.Search, "搜尋聊天記錄".tr, tint = Brand.TextMuted, modifier = Modifier.size(22.dp)) }
+            Box {
                 MoreActionsButton("更多".tr) { menu = true }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("成員".tr) }, { menu = false; showMembers = true })
-                    DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
-                    if (g.members.size + g.invited.size < 6) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
-                    DropdownMenuItem({ Text("退出群組".tr, color = Brand.Warning) }, { menu = false; leaving = true })
+                    DropdownMenuItem({ Text("照片與位置".tr) }, { menu = false; wallOpen = true })
+                    DropdownMenuItem({ Text("AI 整理重點".tr) }, { menu = false; summarize() })
+                    if (!g.dm) {
+                        DropdownMenuItem({ Text("成員".tr) }, { menu = false; showMembers = true })
+                        DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
+                        if (g.members.size + g.invited.size < 6) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
+                        DropdownMenuItem({ Text("退出群組".tr, color = Brand.Warning) }, { menu = false; leaving = true })
+                    }
                 }
             }
         }
+        // ---------- 搜尋 ----------
+        val matches = remember(list, query) { ChatFormat.search(list, query) }
+        if (searching) ChatSearchBar(query, { query = it; hit = 0 }, matches.size, hit.coerceAtMost((matches.size - 1).coerceAtLeast(0)),
+            onPrev = { if (matches.isNotEmpty()) hit = (hit - 1 + matches.size) % matches.size },
+            onNext = { if (matches.isNotEmpty()) hit = (hit + 1) % matches.size },
+            onClose = { searching = false; query = "" })
+        val target = if (searching) matches.getOrNull(matches.size - 1 - hit.coerceAtMost((matches.size - 1).coerceAtLeast(0))) else null
         // ---------- 訊息 ----------
         val ls = rememberLazyListState()
+        val bySeq = remember(list) { list.associateBy { it.seq } }
+        fun jumpTo(seq: Int) {
+            val i = timeline.indexOfFirst { it is ChatTimelineRow.Message && it.message.seq == seq }
+            if (i >= 0) scope.launch { ls.animateScrollToItem(i + 1) }
+        }
+        LaunchedEffect(target) { target?.let { jumpTo(it) } }
         val openPhoto = com.example.wristai.TalkMessageNotice.pendingPhotos.value
         LaunchedEffect(timeline.lastOrNull()?.stableKey, openPhoto) {
             if (timeline.isEmpty()) return@LaunchedEffect
@@ -494,31 +578,43 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                 val row = timeline[i]
                 val prev = timeline.getOrNull(i - 1)
                 if (prev == null || dateKey.format(Date(prev.at)) != dateKey.format(Date(row.at))) DayDivider(row.at)
+                val lay = layouts.getOrNull(i) ?: ChatFormat.RowLayout(first = true, showTime = true)
+                val time = if (lay.showTime) chatTime(row.at) else null
                 when (row) {
                     is ChatTimelineRow.Message -> {
                         val m = row.message
-                        val first = ChatFormat.firstInRun((prev as? ChatTimelineRow.Message)?.message, m)
-                        val eligible = m.kind in setOf("text", "sticker", "location", "recalled")
-                        val canRecall = m.from == me && m.kind in setOf("text", "sticker")
-                        GroupMsgRow(g, m, mine = m.from == me, me = me, first = first,
-                            onJoinVideo = media?.video?.let { v -> { v.requestJoin() } }, actions = {
-                            if (eligible) MessageActions({ confirmation = row to false },
-                                if (canRecall) ({ confirmation = row to true }) else null)
-                        })
+                        val sys = chatFormat.systemText(g, m, me)
+                        if (sys != null) SystemLine(sys) else {
+                            val mine = m.from == me
+                            val who = chatFormat.sender(g, m, me)
+                            MessageRow(mine, lay.first, name = if (g.dm) null else who, avatar = { avatarOf(m.from, who) },
+                                time = time, readLabel = if (lay.showTime) chatFormat.readLabel(g, m, me) else null,
+                                below = if (m.seq > 0) ({ ReactionChips(ChatFormat.reactions(g, m.seq), ChatFormat.myReaction(g, m.seq, me)) { e -> react(m.seq, e) } }) else null) {
+                                // 長按＝唯一的操作入口（表情、回覆、複製、唸、收回、刪除），像 LINE；不再每則放 ⋮
+                                MessageContent(g, m, mine, lay.first, who,
+                                    quote = m.re?.let { chatFormat.quote(g, bySeq[it], me) }, onQuote = { m.re?.let(::jumpTo) },
+                                    onLongPress = if (m.content || m.kind == "recalled") ({ menuFor = row }) else null,
+                                    highlight = target == m.seq || (searching && m.seq in matches),
+                                    onJoinVideo = media?.video?.let { v -> { v.requestJoin() } })
+                            }
+                        }
                     }
                     is ChatTimelineRow.Pending -> {
                         val entry = row.entry
                         val busy = entry.id in queued || entry.id == sending
-                        GroupMsgRow(g, TalkMsg(0, me.orEmpty(), "", "", entry.kind, entry.at,
-                            text = entry.content.takeIf { entry.kind == "text" },
-                            sticker = entry.content.takeIf { entry.kind == "sticker" }),
-                            mine = true, me = me)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            Text((if (entry.seq != null) "已送出" else if (busy) "傳送中" else "傳送失敗").tr,
-                                style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted)
-                            if (entry.seq == null && !busy) TextButton({ outbox?.retry(entry.id) }) { Text("重傳".tr) }
-                            if (entry.seq == null && entry.id != sending)
-                                TextButton({ outbox?.cancel(entry.id) }) { Text("取消傳送".tr) }
+                        val failed = entry.seq == null && !busy
+                        MessageRow(mine = true, first = lay.first, time = if (entry.seq != null) time else null,
+                            readLabel = if (entry.seq == null) (if (busy) "傳送中" else "傳送失敗").tr else null,
+                            below = if (failed || (entry.seq == null && entry.id != sending)) ({
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (failed) TextButton({ outbox?.retry(entry.id) }) { Text("重傳".tr) }
+                                    if (entry.seq == null && entry.id != sending) TextButton({ outbox?.cancel(entry.id) }) { Text("取消傳送".tr) }
+                                }
+                            }) else null) {
+                            MessageContent(g, TalkMsg(0, me.orEmpty(), "", "", entry.kind, entry.at,
+                                text = entry.content.takeIf { entry.kind == "text" || entry.kind == "voice" },
+                                sticker = entry.content.takeIf { entry.kind == "sticker" }, re = entry.re, dur = entry.dur),
+                                mine = true, first = lay.first, who = "", quote = entry.re?.let { chatFormat.quote(g, bySeq[it], me) })
                         }
                     }
                     is ChatTimelineRow.Photo -> {
@@ -531,17 +627,29 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                                 recall = if (photo.sender == null && photo.delivered.isNotEmpty() && !wasRecalled)
                                     ({ confirmation = row to true }) else null,
                                 openState = menuOpen,
+                                showButton = false,
                             )
                         }
-                        if (wasRecalled) RecalledChatPhoto(photo, names, actions)
-                        else ChatPhotoMessage(photo, names, photo.id in sendingPhotos,
-                            retry = { media?.retryPhoto(photo.id) },
-                            cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
-                            openActions = { menuOpen.value = true }, actions = actions)
+                        val who = photo.sender?.let { names[it] }.orEmpty()
+                        MessageRow(photo.sender == null, lay.first, name = if (g.dm) null else who,
+                            avatar = photo.sender?.let { s -> { avatarOf(s, who) } }, time = time) {
+                            if (wasRecalled) RecalledChatPhoto(openActions = { menuOpen.value = true }, actions = actions)
+                            else ChatPhotoMessage(photo, names, photo.id in sendingPhotos,
+                                retry = { media?.retryPhoto(photo.id) },
+                                cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
+                                openActions = { menuOpen.value = true }, actions = actions)
+                        }
                     }
-                    is ChatTimelineRow.Location -> ChatLocationMessage(row.location, names, row.location.id in sendingSpots,
-                        retry = { media?.retrySpot(row.location.id) },
-                        cancel = { if (media?.cancelSpot(row.location.id) != true) toast("無法取消傳送".tr) }, stop = { media?.stopLocation() })
+                    is ChatTimelineRow.Location -> {
+                        val loc = row.location
+                        val who = loc.sender?.let { names[it] }.orEmpty()
+                        MessageRow(loc.sender == null, lay.first, name = if (g.dm) null else who,
+                            avatar = loc.sender?.let { s -> { avatarOf(s, who) } }, time = time) {
+                            ChatLocationMessage(loc, names, loc.id in sendingSpots,
+                                retry = { media?.retrySpot(loc.id) },
+                                cancel = { if (media?.cancelSpot(loc.id) != true) toast("無法取消傳送".tr) }, stop = { media?.stopLocation() })
+                        }
+                    }
                 }
             }
             items(pendingOffers, key = { "offer:${it.sender}:${it.photo}" }) { offer ->
@@ -569,20 +677,62 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     .clickable { stickers = false; send("sticker", "e:$s") }.padding(8.dp))
             }
         }
-        media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null && !recalled(photo) && ChatTimelineRow.Photo(photo).stableKey !in hidden }) }
-        // ---------- 輸入列 ----------
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
-                modifier = Modifier.clip(CircleShape).clickable { stickers = !stickers }.padding(8.dp))
+        // ＋：照片、位置、視訊（像 LINE／Kakao 收在一顆鈕裡）
+        if (plusOpen) media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null && !recalled(photo) && ChatTimelineRow.Photo(photo).stableKey !in hidden }) }
+        replyTo?.let { r -> ReplyBar(chatFormat.quote(g, r, me)) { replyTo = null } }
+        // ---------- 輸入列：＋｜打字｜貼圖｜麥克風（打了字變送出） ----------
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).clip(CircleShape).background(if (plusOpen) Brand.Cyan.copy(alpha = 0.22f) else Color.Transparent)
+                .clickable(enabled = media != null) { plusOpen = !plusOpen; stickers = false }, contentAlignment = Alignment.Center) {
+                Icon(if (plusOpen) Icons.Filled.Close else Icons.Filled.Add, "照片、位置、視訊".tr,
+                    tint = if (media != null) Brand.Cyan else Brand.TextFaint, modifier = Modifier.size(24.dp))
+            }
             OutlinedTextField(text, { text = it.take(1000) }, Modifier.weight(1f), placeholder = { Text("打字…".tr, color = Brand.TextFaint) },
                 maxLines = 4, shape = RoundedCornerShape(20.dp), colors = brandFieldColors())
-            Spacer(Modifier.width(6.dp))
-            Text("送出".tr, color = if (text.isNotBlank()) Brand.Cyan else Brand.TextFaint, style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(enabled = text.isNotBlank()) {
-                    val t = text.trim(); text = ""; send("text", t)
-                }.padding(horizontal = 12.dp, vertical = 10.dp))
+            Text("☺", fontSize = 24.sp, color = if (stickers) Brand.Cyan else Brand.TextMuted,
+                modifier = Modifier.clip(CircleShape).clickable { stickers = !stickers; plusOpen = false }.padding(8.dp)
+                    .semantics { contentDescription = "貼圖".tr })
+            if (text.isNotBlank()) Box(Modifier.size(44.dp).clip(CircleShape).background(Brand.Cyan).clickable {
+                val t = text.trim(); text = ""; send("text", t)
+            }, contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.Send, "送出".tr, tint = Brand.Bg, modifier = Modifier.size(20.dp))
+            } else Box(Modifier.size(44.dp).clip(CircleShape).clickable { voiceOpen = true }, contentAlignment = Alignment.Center) {
+                Box(Modifier.semantics { contentDescription = "語音訊息".tr }) { MicGlyph(Brand.Cyan) }
+            }
         }
     }
+    menuFor?.let { row ->
+        val m = row.message
+        val mine = m.from == me
+        MessageMenuDialog(
+            myReaction = ChatFormat.myReaction(g, m.seq, me), hasOriginal = false, showOriginal = false,
+            onReact = if (m.kind != "recalled") ({ e -> react(m.seq, e) }) else null,
+            onReply = if (m.kind != "recalled") ({ replyTo = m }) else null,
+            onCopy = (m.translated ?: m.text)?.takeIf { m.kind in setOf("text", "voice") }?.let { t -> { copyText(context, t) } },
+            onToggleOriginal = null,
+            onSpeak = (m.translated ?: m.text)?.takeIf { m.kind in setOf("text", "voice") }?.let { t -> {
+                val lang = if (m.translated != null) com.example.wristai.Settings.translateSource(context) else (m.src ?: m.lang.ifBlank { com.example.wristai.Settings.translateSource(context) })
+                if (!com.example.wristai.Speaker.speak(context, t, lang)) toast("這支手機不能唸這個語言".tr)
+            } },
+            onRecall = if (mine && m.kind in setOf("text", "sticker", "voice")) ({ confirmation = row to true }) else null,
+            onDelete = { confirmation = row to false },
+            onDismiss = { menuFor = null },
+        )
+    }
+    if (voiceOpen) VoiceMessageDialog(com.example.wristai.Settings.translateSource(context),
+        onSend = { t, sec -> send("voice", t, sec) }, onDismiss = { voiceOpen = false })
+    if (wallOpen) MediaWallDialog(
+        photos = photos.filter { !recalled(it) && it.file.exists() },
+        locations = list.filter { it.kind == "location" } + locations.mapNotNull { l -> l.fix?.let { f ->
+            TalkMsg(0, l.sender ?: me.orEmpty(), "", "", "location", l.at, lat = f.lat, lon = f.lon, place = f.place) } },
+        onPhoto = { wallPhoto = it },
+        onLocation = { m ->
+            val lat = m.lat ?: 0.0; val lon = m.lon ?: 0.0
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
+        },
+        onDismiss = { wallOpen = false })
+    wallPhoto?.let { p -> ChatPhotoDialog(Uri.fromFile(p.file), onDismiss = { wallPhoto = null }) }
+    if (summaryOpen) SummaryDialog(summary, summaryError) { summaryOpen = false }
     if (renaming) {
         var n by remember { mutableStateOf(g.name) }
         AlertDialog(onDismissRequest = { renaming = false }, title = { Text("改群組名稱".tr) },
@@ -684,98 +834,22 @@ private fun DayDivider(at: Long) {
     }
 }
 
-/**
- * 一則訊息（像通訊軟體）：別人的在左邊，頭貼＋名字（群組才有名字）＋泡泡，時間在泡泡右下；
- * 自己的在右邊，時間在泡泡左下。同一個人連續的只在第一則顯示頭貼、名字。
- */
+/** 照片的刪除／收回選單（長按照片打開）。 */
 @Composable
 private fun MessageActions(
     delete: () -> Unit,
     recall: (() -> Unit)?,
     openState: androidx.compose.runtime.MutableState<Boolean> = remember { mutableStateOf(false) },
+    showButton: Boolean = true,
 ) {
     var open by openState
     Box {
-        MoreActionsButton("訊息操作".tr) { open = true }
+        // showButton=false：只有長按打開的選單（照片用），不放 ⋮
+        if (showButton) MoreActionsButton("訊息操作".tr) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             DropdownMenuItem(text = { Text("刪除".tr, color = Brand.Error) }, onClick = { open = false; delete() })
             recall?.let { action ->
                 DropdownMenuItem(text = { Text("收回".tr) }, onClick = { open = false; action() })
-            }
-        }
-    }
-}
-
-@Composable
-private fun GroupMsgRow(g: TalkGroup, m: TalkMsg, mine: Boolean, me: String?, first: Boolean = true, onJoinVideo: (() -> Unit)? = null,
-    actions: @Composable () -> Unit = {}) {
-    val context = LocalContext.current
-    val time = remember(m.at) { SimpleDateFormat("HH:mm", Locale.US).format(Date(m.at)) }
-    val who = chatFormat.sender(g, m, me)
-    chatFormat.systemText(g, m, me)?.let { sys ->
-        Text(sys, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp))
-        return
-    }
-    @Composable
-    fun timeText() = Text(time, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, modifier = Modifier.padding(horizontal = 6.dp))
-    @Composable
-    fun body() {
-        val shape = if (mine) RoundedCornerShape(18.dp, 4.dp, 18.dp, 18.dp) else RoundedCornerShape(4.dp, 18.dp, 18.dp, 18.dp)
-        when (m.kind) {
-            "sticker" -> Text(m.sticker?.removePrefix("e:").orEmpty(), fontSize = 56.sp)
-            "location" -> Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Brand.SurfaceHigh)
-                .clickable {
-                    val lat = m.lat ?: return@clickable; val lon = m.lon ?: return@clickable
-                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
-                        .onFailure { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$lat,$lon"))) }
-                }.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.LocationOn, null, tint = Brand.Error, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(m.place ?: "位置".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-                }
-                Text("%.5f, %.5f".format(Locale.US, m.lat ?: 0.0, m.lon ?: 0.0) + (m.acc?.let { " · ±${it} m" } ?: ""),
-                    style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
-                Text("點了開地圖".tr, style = MaterialTheme.typography.labelSmall, color = Brand.Cyan)
-            }
-            "call" -> Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Success.copy(alpha = 0.14f))
-                .border(1.dp, Brand.Success.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp)) {
-                Text("{0} 開始了群組通話".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-                val fresh = System.currentTimeMillis() - m.at < 3 * 3_600_000L
-                val room = m.room; val code = m.code
-                if (!mine && fresh && room != null && code != null) {
-                    Spacer(Modifier.height(6.dp))
-                    GhostButton("加入通話".tr, { RemoteTalk.joinGroupCall(context, g, room, code) }, tint = Brand.Success)
-                }
-            }
-            // 視訊邀請（使用者 2026-12-07：視訊要求放進對話裡）：2 分鐘內對方的邀請可以直接按「加入視訊」
-            "video" -> Column(Modifier.widthIn(max = 260.dp).clip(RoundedCornerShape(16.dp)).background(Brand.Cyan.copy(alpha = 0.14f))
-                .border(1.dp, Brand.Cyan.copy(alpha = 0.5f), RoundedCornerShape(16.dp)).padding(14.dp)) {
-                Text("{0} 邀請視訊".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-                val fresh = System.currentTimeMillis() - m.at < 2 * 60_000L
-                if (!mine && fresh && onJoinVideo != null) {
-                    Spacer(Modifier.height(6.dp))
-                    GhostButton("加入視訊".tr, onJoinVideo, tint = Brand.Cyan)
-                }
-            }
-            else -> Column(Modifier.widthIn(max = 260.dp).clip(shape).background(if (mine) Brand.Cyan.copy(alpha = 0.22f) else Brand.SurfaceHigh)
-                .padding(horizontal = 12.dp, vertical = 9.dp)) {
-                Text(if (m.kind == "recalled") "已收回".tr else m.translated ?: m.text.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Brand.Text)
-                if (m.translated != null) Text(m.text.orEmpty(), style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
-            }
-        }
-    }
-    if (mine) {
-        Row(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 2.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.Bottom) {
-            timeText(); actions(); body()
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().padding(top = if (first) 6.dp else 2.dp), verticalAlignment = Alignment.Top) {
-            if (first) Avatar(who, 36.dp, photo = { com.example.wristai.TalkAvatars.file(context, g.base, m.from) }) else Spacer(Modifier.width(36.dp))
-            Spacer(Modifier.width(8.dp))
-            Column {
-                if (first && !g.dm) Text(who, style = MaterialTheme.typography.labelSmall, color = Brand.TextMuted, modifier = Modifier.padding(start = 2.dp, bottom = 2.dp))
-                Row(verticalAlignment = Alignment.Bottom) { body(); actions(); timeText() }
             }
         }
     }

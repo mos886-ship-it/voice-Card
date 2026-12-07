@@ -184,6 +184,81 @@ class ChatFormatTest {
     }
 }
 
+class ChatPlusTest {
+    private val text = TalkText { key, args -> args.foldIndexed(key) { i, s, a -> s.replace("{$i}", a) } }
+    private val fmt = ChatFormat(text, nickname = { _, _ -> null }, zone = { TimeZone.of("Asia/Taipei") })
+    private val members = listOf(TalkMember("a", "Ana", "es", "", 0), TalkMember("b", "Bo", "ko", "", 0), TalkMember("me", "Me", "zh", "", 0))
+
+    @Test fun rowLayoutGroupsRunsAndShowsTimeOncePerMinute() {
+        val t0 = 1_800_000_000_000L - 1_800_000_000_000L % 60_000
+        val rows = listOf(
+            ChatFormat.RowSpot("a", t0), ChatFormat.RowSpot("a", t0 + 10_000),      // 同一分鐘：只有第二則有時間
+            ChatFormat.RowSpot("a", t0 + 70_000),                                   // 下一分鐘、同一串
+            ChatFormat.RowSpot("sys", t0 + 80_000, system = true),                  // 系統訊息斷開
+            ChatFormat.RowSpot("a", t0 + 90_000), ChatFormat.RowSpot("me", t0 + 95_000),
+            ChatFormat.RowSpot("me", t0 + 400_000),                                 // 隔超過 3 分鐘：新的一串
+        )
+        val l = ChatFormat.layout(rows)
+        assertEquals(listOf(true, false, false, true, true, true, true), l.map { it.first })
+        assertEquals(listOf(false, true, true, false, true, true, true), l.map { it.showTime })
+        assertEquals(emptyList(), ChatFormat.layout(emptyList()))
+    }
+
+    @Test fun readsReactsRepliesAndVoiceRoundTrip() {
+        val json = """{"id":"g","name":"T","owner":"a","seq":9,"members":[],"reads":{"a":9,"b":3},
+            "reacts":{"4":{"a":"👍","b":"👍","me":"❤️"},"x":{"a":"👍"},"5":{}},
+            "msgs":[{"seq":9,"from":"b","name":"Bo","lang":"ko","kind":"voice","at":1,"text":"안녕","dur":7,"re":4}]}"""
+        val g = TalkProtocol.group("h", json)
+        assertEquals(mapOf("a" to 9, "b" to 3), g.reads)
+        assertEquals(mapOf(4 to mapOf("a" to "👍", "b" to "👍", "me" to "❤️")), g.reacts)
+        assertEquals(listOf(g), TalkProtocol.loadGroups(TalkProtocol.saveGroups(listOf(g))))
+        val m = TalkProtocol.msgs(json).single()
+        assertEquals(4, m.re); assertEquals(7, m.dur); assertFalse(m.system); assertTrue(m.content)
+        assertEquals(listOf(m), TalkProtocol.loadMsgs(TalkProtocol.saveMsgs(listOf(m))))
+        assertEquals(listOf("👍" to 2, "❤️" to 1), ChatFormat.reactions(g, 4))
+        assertEquals("❤️", ChatFormat.myReaction(g, 4, "me"))
+        assertEquals("0:07", fmt.duration(7))
+    }
+
+    @Test fun readLabels() {
+        val g = TalkGroup("h", "g", "T", "a", 9, members, reads = mapOf("a" to 9, "b" to 3))
+        val mine = TalkMsg(5, "me", "Me", "zh", "text", 0, text = "hi")
+        assertEquals("1 人已讀", fmt.readLabel(g, mine, "me"))
+        assertEquals("2 人已讀", fmt.readLabel(g, mine.copy(seq = 2), "me"))
+        assertNull(fmt.readLabel(g, mine.copy(seq = 10), "me"))
+        assertNull(fmt.readLabel(g, mine.copy(from = "a"), "me"))
+        val dm = g.copy(dm = true, members = members.drop(1))
+        assertEquals("已讀", fmt.readLabel(dm, mine.copy(seq = 3), "me"))
+    }
+
+    @Test fun quoteSearchTranscriptAndPinnedSort() {
+        val g = TalkGroup("h", "g", "T", "a", 9, members)
+        val t = TalkMsg(1, "a", "Ana", "es", "text", 0, text = "Hola\namigo", translated = "嗨 朋友")
+        assertEquals("Ana：嗨 朋友", fmt.quote(g, t, "me"))
+        assertEquals("我：👍", fmt.quote(g, t.copy(from = "me", kind = "sticker", sticker = "e:👍"), "me"))
+        assertEquals("原訊息已不在", fmt.quote(g, null, "me"))
+        val v = TalkMsg(2, "b", "Bo", "ko", "voice", 0, text = "안녕", translated = "你好", dur = 3)
+        assertEquals("Bo：[語音] 你好", fmt.preview(g, v, "me"))
+        val sys = TalkMsg(3, "a", "Ana", "es", "join", 0)
+        assertEquals(listOf(1), ChatFormat.search(listOf(t, v, sys), "AMIGO"))
+        assertEquals(listOf(2), ChatFormat.search(listOf(t, v, sys), "你好"))
+        assertEquals(emptyList(), ChatFormat.search(listOf(t), "  "))
+        assertEquals("Ana：嗨 朋友\nBo：你好", ChatFormat.transcript(listOf(t, v, sys), { it.name }))
+        val gx = g.copy(id = "x")
+        val gy = g.copy(id = "y")
+        val gz = g.copy(id = "z")
+        val last: Map<String, Long> = mapOf(gx.key to 3L, gy.key to 2L, gz.key to 1L)
+        assertEquals(listOf("z", "x", "y"), ChatFormat.sorted(listOf(gx, gy, gz), setOf(gz.key)) { last[it.key] }.map { it.id })
+    }
+
+    @Test fun recallAlsoHidesVoice() {
+        val v = TalkMsg(1, "b", "Bo", "ko", "voice", 0, text = "안녕", dur = 2)
+        val r = TalkProtocol.merge(listOf(v), listOf(TalkMsg(2, "b", "Bo", "ko", "recall", 1, who = "msg:1")))
+        assertEquals("recalled", r.first().kind)
+        assertNull(r.first().text)
+    }
+}
+
 class PttTextTest {
     @Test fun joinsPiecesOfOnePress() {
         assertEquals("我們明天見，記得帶傘", PttText.join(listOf("我們明天見，", "記得帶傘")))

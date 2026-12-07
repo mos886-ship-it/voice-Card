@@ -32,7 +32,9 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     GET    /v1/talk/groups               X-Contact-Token；我的群組 → {groups:[{id,name,owner,seq,members}]}
     GET    /v1/talk/groups/<gid>?after=N&wait=25   長輪詢群組的新訊息 → {…群組, msgs}
     POST   /v1/talk/groups               {name, members:[好友 id]} 建立（最多 6 人）
-    POST   /v1/talk/groups/<gid>/msg     {kind: text|sticker|location, text | sticker | lat,lon,acc,place}（留 7 天）
+    POST   /v1/talk/groups/<gid>/msg     {kind: text|voice|sticker|location, text | sticker | lat,lon,acc,place, re?, dur?}（留 7 天）
+    POST   /v1/talk/groups/<gid>/react   {seq, emoji}（👍❤️😂😮😢🙏，空字串取消；群組 JSON 的 reacts）
+    POST   /v1/talk/groups/<gid>/read    {seq} 我看到第幾則（群組 JSON 的 reads）
     POST   /v1/talk/groups/<gid>/add|leave|rename|call   邀請、退出、改名、群組通話（開房並讓其他成員都響）
     POST   /v1/talk/groups/<gid>/accept|decline  接受／拒絕群組邀請（被邀請的人要接受才加入）
     POST   /v1/talk/groups/<gid>/remove  {member} 建立者移出成員或收回邀請（msg kind remove）
@@ -1252,6 +1254,8 @@ class Handler(BaseHTTPRequestHandler):
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "recall": lambda: TALK.group_recall(ct, gid, b),
+              "react": lambda: TALK.group_react(ct, gid, b),
+              "read": lambda: TALK.group_read(ct, gid, b),
               "direct": lambda: TALK.group_direct_signal(ct, gid, b),
               "photo-status": lambda: TALK.group_photo_status(ct, gid, b),
               "photo-request": lambda: TALK.group_photo_request(ct, gid, b),
