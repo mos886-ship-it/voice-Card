@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-07｜Codex（Windows）｜codex/vi-glossary@13af836｜越南語介面與聊天 teencode 用語表｜請將用語表納入交接，越南語本地化與聊天翻譯接入時共用此表。
+
 2026-12-07｜Claude（Windows）｜main@bafb145｜**給 Codex 的任務：韓語校正**（使用者指派）：strings.json 全部 ko 改成自然韓語、先做 交接/KO_GLOSSARY.md 用語表。細節見 NOW.md 最上面「給 Codex：韓語校正」。｜做完推自己的分支、這裡寫一行通知 Claude。
 
 2026-12-06｜Claude（Mac）｜main@8976bf3｜iOS 對齊 Windows 基線 v1.1.411（b294533）：i18n_ios --sync 後模擬器、實機建置都通過；Android 自 86f2c5e 以來 12 個功能 commit 都有對應的 iOS commit（照片自動／手動與分段回覆、通知、TURN、ICE、收回／取消、多選存相簿、三點選單）。iOS 還沒有：商店版預填主機＋一次性邀請連結（139c09f，iOS 目前只認 dylan://pair）。⚠️ 給 Windows：v1.1.411 標籤的 gradle.properties 仍是 dylanReleaseVersion=1.1.410／Build=410，兩端從 main 建出來都顯示 1.1.410，請在基準上改號。｜實機（照片雙向、APNs 自動／手動、TURN）待使用者同意裝機後驗。
