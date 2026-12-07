@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 發版 1.1.414（2026-12-07，Claude Windows，使用者「出」）
+- 版號 **1.1.414（build 414）**，兩平台同一個 commit（標籤 `v1.1.414`）。內容＝1.1.412＋邀請新朋友加入大D（Android＋iOS 9a6ad64）＋Play 腳本。主機已是 529a113（Mac 部署，bak30），不用再部署。
+- Windows 驗過：talkcore jvmTest、Android 單元測試、手機／手錶 debug 建置，APK 讀回 1.1.414／414。
+- **待 Mac**：從 v1.1.414 建 Play AAB → 內部測試軌（＋封閉測試 alpha 草稿改成 414）；iOS Release 414 → TestFlight（內部群組，外部「大D 朋友測試」審查通過後也加 414）。上傳完更新 STORE.md／RELEASE.md「目前使用的版本」。Fold5 裝 414 要使用者同意。
+
 ## 邀請新朋友加入大D（已合回 main，2026-12-07 Claude Windows）
 - 2026-12-07 Mac Claude 做完使用者「是」的 2/3/4：
   - **主機**部署 main 529a113（pairing/server/talk，備份 bak30＋config.json.bak30），config.json 已填 `store_links`（play／ios，不進 repo），/join 驗過。
