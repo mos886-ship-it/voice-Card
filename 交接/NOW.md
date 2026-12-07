@@ -15,7 +15,7 @@
 - 發現：`交接/HANDOFF.md` 在 f2fb4be 裡整份重複了三次（「# WristAI 交接文件」出現三次），應該是合併時出錯，請 Windows 端清掉重複。
 - 還沒 v1.1.416 標籤；1.1.414 的 TestFlight／Play 上傳仍在等使用者，可能直接改發 416。
 
-## 1.1.417（2026-12-07）：修 1.1.416 實測的視訊當機（TalkP2P 死結）、視訊加靜音；iPad 4～6 交 Mac。APK 在 Windows `版本/1.1.417/`，還沒裝實機。
+## 1.1.417（2026-12-07）：修 1.1.416 實測的視訊當機（TalkP2P 死結）、視訊加靜音；iPad 4～6 交 Mac。APK 在 Windows `版本/1.1.417/`。2026-12-07 已裝 Fold5＋手錶（開啟無閃退）；iOS 1.1.417 Mac 已封存，iPhone／iPad 安裝要使用者在 Mac 同意。
 
 ## 測試版 1.1.416（2026-12-07，Claude Windows，已合 main f2fb4be）
 - 使用者同意「都做」：已快轉合進 main 並推上；已通知 Mac 部署大D的主機（server.py、talk.py）、重建 TalkCore、i18n_ios sync、iOS 照 HANDOFF 做聲音裝置與聊天加強，iOS 也用 1.1.416。
