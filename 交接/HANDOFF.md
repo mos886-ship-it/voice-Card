@@ -1418,3 +1418,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **TalkP2P 死結**：iOS 沒有 Android 那個問題，鎖只保護清單，`pc.add(cand)`、`setRemoteDescription` 都在鎖外。
 - 驗證：模擬器建置、Release 封存 1.1.417 (417)（版號跟 gradle.properties）。**沒裝機、沒上傳**；iPad 多視窗、視訊提醒要實機測。
 
+## 視訊邀請像來電一樣響（2026-12-07，Claude Windows，main，Android 1.1.418）
+- 使用者：「視訊通知無法像語音一樣不開 App 也能通知」。原本 k=video 的聊天推播只是一般聊天通知（聊天頻道、靜音的聊天室不響）。
+- Android（`VideoInviteRing.kt`）：推播 `t=chat,k=video` → 來電鈴聲頻道（`TalkSound.CALL`）、`CATEGORY_CALL`、全螢幕、`CallStyle.forIncomingCall(...).setIsVideo(true)`，標題＝聊天室名（一對一＝對方）。接聽 → 開聊天室 `open=video` → `VideoInviteRing.pending` → 聊天室 `video.requestJoin()`（權限照一般流程）；拒絕或 45 秒沒接收起來；聊天室裡的邀請卡照舊。不受聊天室「關閉通知」影響（跟語音來電一樣）。推播 `at` 超過 60 秒（晚到）改成一般聊天通知。
+- 主機（`talk.py`）：視訊邀請推播多帶 `at`（訊息時間，秒）。舊主機沒帶 → 照響。talk_test 42 OK。**要部署到大D的主機**。
+- iOS：待做（Mac）。語音來電用 CallKit；視訊邀請建議同樣報成來電（`hasVideo = true`），App 沒開要 VoIP 推播（PushKit）。
+- 驗證：app 單元測試過、模擬器開啟無閃退；推播響鈴要實機（FCM）測。
