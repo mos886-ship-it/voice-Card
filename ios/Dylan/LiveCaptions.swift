@@ -544,10 +544,35 @@ final class LiveCaptions: ObservableObject {
         if !partialText.isEmpty { setPartial(partialText) }
         queue.append((id, sentence))
         queueChanged?()
+        #if DEBUG
+        debugCommits += 1
+        #endif
         return id
     }
 
     #if DEBUG
+    private var debugCommits = 0
+    /// 測試斷句用（模擬器音訊不能用時）：照順序餵辨識器的部分結果／定稿（t、final、ms = 下一步前等幾毫秒），
+    /// 不開麥克風、不辨識；最後把定下來的字幕行和送譯次數寫進 log（[CaptionTest]）。
+    func debugScript(_ steps: [[String: Any]]) async {
+        if running { stop() }
+        running = true
+        micMode = true
+        cut = ""; lastText = ""; quietLineId = nil; partialText = ""
+        debugCommits = 0
+        let before = queue.count
+        for st in steps {
+            let t = st["t"] as? String ?? ""
+            if st["final"] as? Bool == true { finishLine(t) } else { update(t) }
+            let ms = st["ms"] as? Int ?? 150
+            try? await Task.sleep(nanoseconds: UInt64(ms) * 1_000_000)
+        }
+        for l in lines where !l.partial { NSLog("[CaptionTest] line \(l.id): \(l.original)") }
+        NSLog("[CaptionTest] commits=\(debugCommits) queued=\(queue.count - before) partial=\(lines.contains { $0.partial })")
+        silence?.cancel()
+        running = false
+    }
+
     /// 測試用（模擬器沒辦法說話）：把一個音檔照實際速度餵進辨識。
     /// 放 Documents/debug_caption.json（見 DylanApp）再開 App。
     func debugFeed(_ url: URL) async {

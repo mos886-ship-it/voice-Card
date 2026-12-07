@@ -58,6 +58,14 @@ struct DylanApp: App {
                 .task {
                     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     let cfg = docs.appendingPathComponent("debug_caption.json")
+                    // {"script": [{"t": "部分結果", "ms": 150}, {"t": "定稿", "final": true}]}：只測斷句（不開麥克風）
+                    if let data = try? Data(contentsOf: cfg),
+                       let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let script = j["script"] as? [[String: Any]] {
+                        try? FileManager.default.removeItem(at: cfg)
+                        TranslatePage.shared.open()
+                        await LiveCaptions.shared.debugScript(script)
+                        return
+                    }
                     guard let data = try? Data(contentsOf: cfg),
                           let d = try? JSONSerialization.jsonObject(with: data) as? [String: String], let name = d["file"] else { return }
                     try? FileManager.default.removeItem(at: cfg)

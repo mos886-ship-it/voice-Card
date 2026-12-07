@@ -1392,5 +1392,6 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 停頓送出：文字沒變、而且 `LiveCaptions.lastVoice`（麥克風 RMS > 0.02 的時間）也安靜，兩個都滿 1.1 秒。送出後 `cut` = 整段辨識結果、記下 `quietLineId`。
 - 定稿（isFinal）或一段結束：`lateEnding(final, cut)` 只多了句尾標點 → 補在停頓送出的那一行，不重送翻譯、不重唸；不然把 `remainder` 剩下的送出。停止翻譯、debug 餵音檔結尾也走同一條。
 - `addsPunctuation = true` 本來就開（iOS 16+）。
-- 驗證：模擬器建置、Release 封存 1.1.416 (416) 通過（版本號不變，還沒上傳過）。**固定句子在模擬器確認不重送、不漏字還沒做**（模擬器控制權使用者還沒同意）；可用 DEBUG 的 `Documents/debug_caption.json` 餵音檔測。
+- 驗證：模擬器建置、Release 封存 1.1.416 (416) 通過（版本號不變，還沒上傳過）。
+- **模擬器斷句測試（2026-12-07）**：這台 Mac mini 的模擬器音訊會逾時（AQMEIO timed out、輸入 0 Hz），餵音檔測不了，所以加了 DEBUG 用的 `debug_caption.json` = `{"script": [{"t": 部分結果, "ms": 毫秒}, {"t": 定稿, "final": true}]}`（`LiveCaptions.debugScript`，不開麥克風，結果寫 log `[CaptionTest]`）。腳本：英文三句（含 3.5、Mr.、U.S.，第二句靠停頓送出、定稿只補句點）＋一段 60 字沒標點的中文。結果 5 行、送譯 5 次、沒有還在說的殘行：3.5／Mr.／U.S. 沒被切開；停頓送出的那行定稿補上「.」、沒有重送；中文太長在第 54 字切成兩行、字沒漏。畫面也確認同樣 5 行。
 
