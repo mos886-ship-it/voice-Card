@@ -194,6 +194,16 @@
 - 仍待驗證指定隔離主機的裝置授權、指定 Google 帳號的 Drive OAuth／備份還原，以及真實語音引擎的中英定稿、延遲、回改與朗讀。iOS 名稱鍵盤與返回交 Mac；照片、GPS、視訊未開始。本輪限本人裝置測試。
 
 - 1.1.399 額外通過本機 R8 assembleRelease 建置。記憶體配對測試確認一次性代碼只能核發一份個別裝置憑證。側載驗證用 Debug 組建，使用 Gradle 參數 `-PdylanReleaseVersion=1.1.399` 與 `-PdylanReleaseBuild=399`，未上傳商店。
+- 2026-12-07：新增 [商店內測發行交接](STORE_HANDOFF.md)，核對 Mac 的 Play 上傳私鑰、鑰匙圈項目與公開憑證，並將 Play Firebase 客戶端設定保存到權限受限的長期目錄。雙平台 1.1.411 實機驗收仍待做。
+
+- 2026-12-06：依使用者指示先將共同功能版 1.1.411（build 411）送商店內測，再用商店版實機驗收。Android 來源 `2b48af4`，171 項單元測試、Play upload key 驗簽、API 36 模擬器冷啟動通過，已核對 Play Console 顯示「提供給內部測試人員」。iOS 來源 `d94338d`，Release 封存及 TestFlight Internal Only 上傳成功，WebRTC dSYM 有警告，已在 App Store Connect 儲存標準加密與不在法國發佈的設定，將 build 411 加入既有「大D 內部測試」3 人群組，並核對狀態為「正在測試」。兩站均走內測管道，原測試名單未變更。照片雙向互傳與 APNs／FCM 真機驗收待做。
+
+- 使用者新增商店內測發行規則：Android 與 iOS 必須同一功能版本，兩端完成且驗證後才可各自上傳；有差異就兩邊都不傳。已更新 AGENTS 與 STORE。
+
+- 2026-12-05：Android 1.1.408（`457db40`）Google Play 內測 AAB 已建置、簽署、驗簽，168 項測試及 API 36 冷啟動通過。已在 Play Console 驗證 build 408 為內測軌最新版本，顯示「提供給內部測試人員」。
+
+
+- 2026-12-05 Mac 正式主機已部署 Fold5 1.1.401（86f2c5e）對應的 server.py、talk.py、push.py。部署前無待處理工作，備份 `~/dylan-local/backup-android-401-20261205-000858`。首輪暖機超時已回滾，第二輪延長後 HTTP 401、STUN 啟動，部署前後 37 項主機回歸通過。iOS 來源尚無第二／三輪對應介面與一般 APNs 接線，未用相同版號發行。
 
 ## 商店內部測試（2026-12-04，Codex）
 

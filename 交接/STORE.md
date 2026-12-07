@@ -13,6 +13,7 @@
 - 2026-12-05 14:10（台灣）Android 1.1.407（407，4b90d90）已在 Google Play 內部測試軌發布，控制台顯示「提供給內部測試人員」，與 TestFlight 內部測試的 iOS 1.1.407（407，abb1338）對齊。Android 146 項及 talkcore 22 項測試通過，AAB 已核對 Play 上傳簽章。Play 套件未配置 FCM，背景推播待驗；Play 提示缺原生偵錯符號。
 
 - 2026-12-05 iOS 1.1.407（407，abb1338）以 TestFlight Internal Only 上傳。使用者完成出口合規申報，已加入既有「大D 內部測試」群組，Apple 顯示正在測試。WebRTC 缺 dSYM 警告，上傳成功。
+Android / iOS 的商店內測操作與簽章保管請見[商店內測發行交接](STORE_HANDOFF.md)。
 
 2026-12-04 使用者指定目前只發內測版。公開商店資料與送審清單留待後續階段。
 
@@ -50,6 +51,12 @@
 2026-12-04 使用者指定第二、三輪合做 Android 個人裝置候選版。先以隔離主機驗證，候選版仍限本人裝置。
 
 先驗收既有問題修正和啟動回歸，再逐項接入直連功能。每輪記錄實際 commit、版號、裝置及結果。以上尚未進入本機候選組建。
+
+## Android 1.1.408 Google Play 內測（2026-12-05）
+
+使用者指定將 Android 1.1.408 上傳至現有 Internal testing。Windows UI 來源為 `457db40`；Mac 以隔離 worktree 建置，沿用套件 `tw.dylan.wristai` 與原 Play upload key。Android 146 項、talkcore 22 項測試通過，AAB 驗簽和相同 DEX 的 API 36 模擬器冷啟動通過，核對 build 408。聊天照片排版、長按及選單觸控區使用 Windows 已驗證的來源。
+
+沒有找到可核對的新套件 Firebase 設定，Firebase 專案查詢回 HTTP 403；AAB 沿用不載入 Play Firebase 設定的建置，背景 FCM 尚未驗證。已在 Google Play Console 驗證 1.1.408 為內測軌最新版本，顯示「提供給內部測試人員」，發布時間為 2026-12-05 14:35（台灣時間）。
 
 ## 第一輪內測驗收
 

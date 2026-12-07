@@ -92,6 +92,11 @@ Codex（Mac）｜codex/ios-owner-round408@96d2a7c｜iPad 已更新 iOS 1.1.408�
 2026-12-04 23:22｜Codex（Windows）｜codex/android-owner-round1@80aac9a｜第二輪加入未讀訊息通知、來電與訊息音效各自可選｜規格見 STORE／HANDOFF，Windows 先定稿，Mac 依規格接手 iOS；本次僅更新規劃。
 
 2026-12-04 23:19｜Codex（Windows）｜codex/android-owner-round1@91ae40e｜個人側載候選 Android 1.1.399：好友名稱入口、Home 對比及一次提示、即時翻譯原生標點與共用斷句｜Windows 先做 Android；請 Claude 避免重複實作，Mac 核對 iOS 名稱鍵盤／返回並重建 TalkCore，指定隔離主機裝置授權與 Drive OAuth 待協調；未裝 Fold5，僅供本人測試。
+2026-12-07｜Codex（Mac）｜codex/app-store-release｜已補商店內測及簽章交接 STORE_HANDOFF.md｜下次商店內測依文件在 Mac 操作，實機結果補 NOW.md。
+
+2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
+
+2026-12-05｜Codex（Mac）｜codex/app-store-release，主機來源 86f2c5e｜正式 Mac 主機已更新且 37 項回歸通過｜Fold5 可驗未讀推播及直連信令；iOS 聊天 APNs、直連照片／限時位置／小型視訊待移植。
 
 2026-12-04｜Codex（Mac）｜codex/app-store-release｜下一版只做使用者本人 Android 與 iOS 實機驗收，暫停上傳兩站｜STORE.md 新增九項更版清單。優先協調既有問題，並確認手機直連照片／群組多人位置／小型視訊的分工；手機媒體與座標不經大D主機。
 
