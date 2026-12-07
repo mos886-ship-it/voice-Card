@@ -2,6 +2,8 @@
 
 ## 邀請新朋友加入大D（分支 feature/invite-links，2026-12-07 Claude Windows）
 - 使用者：「1，授權你做.2,每個人」。主機（邀請碼、/join 頁、配對後自動好友）＋Android 按鈕完成，主機測試與 Android 編譯通過；規格見 HANDOFF 最後一節。
+- 2026-12-07 Mac：TestFlight 外部群組「大D 朋友測試」公開連結（上限 100，連結不進 repo，部署時填 store_links.ios）已送 Beta 審查（等待審查）。412 是 Internal Only 不能給外部，所以同一份 1.1.412（main 6b1a8ce）上傳成 iOS build 413（只改暫存發版資料夾）。**下一版兩邊都用 414 以上。**
+- Google 群組 dylan-app-testers@googlegroups.com 已建（任何人可加入）；Play 內部測試不收群組 → 要封閉測試（alpha），尚未得到使用者同意。
 - 待做：iOS 照做（Mac）；部署主機＋config.json 填 `store_links`（Play 加入連結、TestFlight 公開連結，不進 repo）；Play 測試人員改用 Google 群組（等使用者在內建瀏覽器登入 Google）；TestFlight 外部群組＋公開連結（Mac，需 Beta 審查）。合回 main 要使用者同意；裝 Fold5 要使用者同意。
 
 ## 2026-12-07 實機驗收通過（Claude Windows）
