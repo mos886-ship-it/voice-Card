@@ -1454,6 +1454,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 使用者：「iPad 用照片給 Fold5，如果 Fold5 不開對話窗，不會知道 iPad 有傳照片」。
 - Fold5 記錄：23:50 推播登記主機 200；12-08 00:01:29 使用者自己開 App，00:01:41 才從主機轉送取到照片；之前沒有任何推播或背景取照片的跡象（主機那邊有沒有送、FCM 回什麼，已請 Mac 查 server.log）。
 - Android 修兩處：①不帶 from 的 `photo_wake`（一般接收訊號）收到就通知「你有未讀照片」（`TalkMessageNotice.onPhotoWake`），以前要等背景抓到照片才通知，對方離線抓不到就完全沒通知。②App 在背景時直連收到照片：`viewingPhotos` 要等畫面重組才清，背景不會清 → 不通知；改成再看 `MainActivity.isVisible`。
+- **根本原因（Mac 查 server.log）**：FCM 不接受 data 裡叫 `from` 的欄位，整則回 400「Invalid data payload key: from」。照片邀請／轉送、語音來電（ring）推給 Android 都帶 from → 12-07 22:42 起全部沒送到（主機沒刪 token）。主機 c95d27b 送 FCM 時改名 `sender`（APNs 不變）；Android 改讀 `TalkPush.sender(data)`＝`sender ?: from`（照片邀請、來電、onPhotoWake 判斷）。
 - 驗證：app 單元測試過、模擬器開啟無閃退；實機待測。
 
 ## Android 收不到照片推播：FCM 不收 data 的 "from"（2026-12-08，Claude Mac，main）

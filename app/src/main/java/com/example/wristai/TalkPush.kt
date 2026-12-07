@@ -23,6 +23,12 @@ object TalkPush {
 
     val enabled get() = BuildConfig.FCM_APP_ID.isNotBlank() && BuildConfig.FCM_PROJECT_ID.isNotBlank()
 
+    /**
+     * 推播裡的傳送者。FCM 不接受 data 裡叫 "from" 的欄位（整則回 400），主機 2026-12-08 起改叫 "sender"；
+     * 舊主機還是 "from"（那時 FCM 根本送不到，留著只是保險）。
+     */
+    fun sender(data: Map<String, String>): String? = data["sender"] ?: data["from"]
+
     /** App 一啟動就叫（[WristAiApp]）：被推播叫醒時 Firebase 也要先準備好。 */
     fun init(c: Context) {
         if (!enabled) return
@@ -84,7 +90,7 @@ object TalkPush {
         // 先開始上線回報（載入好友、聊天；之後對方取消、響到時間會把系統那通結束）
         RemoteTalk.startPresence(ctx)
         if (RemoteTalk.state.value.connected) return false
-        val call = RemoteTalk.Call(base, room, data["code"].orEmpty(), data["from"].orEmpty(), data["name"].orEmpty(),
+        val call = RemoteTalk.Call(base, room, data["code"].orEmpty(), sender(data).orEmpty(), data["name"].orEmpty(),
             data["lang"].orEmpty(), live = true, at = ((data["at"]?.toDoubleOrNull() ?: 0.0) * 1000).toLong(),
             gname = data["gname"]?.ifBlank { null })
         Log.i(TAG, "ring pushed: room=$room group=${call.gname != null}")

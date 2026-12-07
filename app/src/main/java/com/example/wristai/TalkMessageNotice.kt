@@ -111,7 +111,7 @@ internal object TalkMessageNotice {
 
     @Synchronized
     fun onPhotoOffer(context: Context, data: Map<String, String>) {
-        val sender = data["from"]?.takeIf { it.isNotBlank() } ?: return
+        val sender = TalkPush.sender(data)?.takeIf { it.isNotBlank() } ?: return
         val me = data["me"] ?: return
         val gid = data["gid"]?.takeIf { it.isNotBlank() && it.length <= 128 && '|' !in it } ?: return
         val photo = data["photo"]?.takeIf(com.example.voiceai.talkcore.DirectChatPacket::validPhotoId) ?: return
@@ -139,7 +139,7 @@ internal object TalkMessageNotice {
      */
     @Synchronized
     fun onPhotoWake(context: Context, data: Map<String, String>) {
-        if (!data["from"].isNullOrBlank()) return   // 帶傳送者的是邀請，onPhotoOffer 處理
+        if (!TalkPush.sender(data).isNullOrBlank()) return   // 帶傳送者的是邀請，onPhotoOffer 處理
         val me = data["me"] ?: return
         val gid = data["gid"]?.takeIf { it.isNotBlank() && it.length <= 128 && '|' !in it } ?: return
         val base = TalkStore.bases(context).firstOrNull { TalkStore.identity(context, it)?.id == me } ?: return
