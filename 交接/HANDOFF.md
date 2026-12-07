@@ -1312,3 +1312,27 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 上一層改用 ← 箭頭（AutoMirrored ArrowBack）。
 - 拖曳選取、換左右角、第一次提示圈都照舊。Fold5 外螢幕（約 344dp 寬）最遠的文字約距邊 330dp，放得下。
 - **iOS 要照做**（RadialNavigation.swift）：同樣的單一弧、文字、✕、「選單」字、← 上一層。新字只有「選單」（strings.json 已有英韓）。
+
+## 聊天加強：回覆、表情回應、已讀、語音訊息、搜尋、照片牆、AI 重點、置頂／靜音（2026-12-07，Claude Windows，分支 feature/chat-plus）
+使用者：「你參考 line 與 kakao 的界面，我要比他們好用」→「我相信你，一次做三批吧」。
+- **主機**（talk.py／server.py，要部署）：
+  - text／sticker／voice 可帶 `re`（被回覆那則的 seq，不存在就忽略）。
+  - 新 `kind: "voice"`：`text`＝聽寫的字、`lang`、`dur`（1～300 秒）。不傳聲音檔，對方看字＋翻譯，可按「唸出來」。
+  - `POST /v1/talk/groups/<gid>/react {seq, emoji}`：emoji 只收 👍 ❤️ 😂 😮 😢 🙏，空字串＝取消；存在群組的 `reacts` `{"seq": {成員id: emoji}}`。
+  - `POST …/read {seq}`：我看到第幾則，只會往前、最多到 g.seq；存在 `reads` `{成員id: seq}`。
+  - react／read **不是訊息**：不加 seq、不算未讀、不推播；但會叫醒等待中的長輪詢（group_ver）。群組 JSON 多 `reads`、`reacts`。
+  - 測試：`test_chat_replies_voice_reactions_and_reads`、`test_group_poll_wakes_on_reaction`。
+- **talkcore**：`TalkGroup.reads／reacts`、`TalkMsg.re／dur`（存檔也有）；`ChatFormat.reactions／myReaction／readCount／search／transcript／REACTIONS`、`readLabel`（一對一「已讀」、群組「{0} 人已讀」）、`quote`（「原訊息已不在」）、`duration`（0:07）、voice 預覽「[語音] …」；`ChatStore.react()`、打開聊天室與每次長輪詢回來時 POST read（同一則不重送）、`sendQueued(..., re, dur)`；voice 跟 text 一樣翻譯。
+- **Android 畫面**（`ui/ChatPlusUi.kt`、`ui/TalkGroupsUi.kt`）：
+  - 長按訊息 → 選單：上排 6 個表情、回覆、複製、唸出來、收回（自己的）、刪除。
+  - 泡泡下方表情膠囊（emoji＋人數，我按過的有框；點了切換）。
+  - 回覆：輸入框上方「回覆 名字：內容」＋✕；送出的泡泡上方有引用框，點引用跳到原訊息。
+  - 自己最後一則旁邊顯示「已讀」／「N 人已讀」（時間上方）。
+  - 輸入列：＋（照片、位置）、輸入框、☺ 貼圖、右邊有字＝送出、沒字＝麥克風（語音訊息：系統語音辨識、即時顯示、說完按送出；台語／客語用國語辨識）。
+  - 語音泡泡：🎤 語音 0:07 ▶ 唸出來＋文字＋翻譯。
+  - 標題列 🔍 搜尋：搜原文與翻譯，↑↓ 跳、目前那則有黃框、顯示 1/3。
+  - ⋮ 選單（一對一也有）：「照片與位置」（照片格子＋位置清單，點了看大圖／開地圖）、「AI 整理重點」（最後 150 則用大D的主機 `/v1/chat/completions`，沒連主機就用設定的 AI；用介面語言回）。
+  - 聊天清單：長按 → 置頂／取消置頂、關閉通知／開啟通知；置頂排最上面有 📌、靜音有 🔕、未讀數變灰、不跳通知（照片邀請照跳）。存在手機（prefs `chat_list_prefs`），不上主機。
+- 模擬器驗過（假主機＋Ana 帳號）：清單置頂／靜音、語音預覽翻譯、回覆引用、語音泡泡、長按選單、❤️ 送到主機、對方 👍 與「已讀」出現、搜尋跳轉、照片牆。AI 整理在 Windows 假主機沒有 mlx_lm 會顯示錯誤（真主機有）。
+- **iOS 要照做**：同樣的主機 API、talkcore 已共用（重建框架）；畫面照上面清單做，字串都已在 strings.json（en、ko）。
+- 舊版 App 收到 voice 會當文字顯示（有 text），收到 re 不顯示引用；不會壞。
