@@ -4040,3 +4040,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 共用 ChatStore：已知完整短句送出時帶 nan-TW，收到已知句型時也可辨識舊版標為華語的訊息。原文照舊儲存與顯示；接收方使用華語時直接顯示短句譯意，其他語言沿用平台翻譯引擎，以華語為中介。
 - 首批只支援詞表列出的完整句型（含借字、漢字／臺羅混寫）。未命中的訊息沿用原流程；若已標台語，則顯示原文。不改台語語音收音、辨識或翻譯目標清單。
 - 驗證：TalkCore JVM 測試覆蓋台語辨識、華語直出、其他語言中介、原文保留、華語反例和連結。Android Debug 建置與單元測試通過。iOS 需由 Mac 重建 TalkCore 並跑聊天室驗證；詞表待母語者複核。
+
+## iOS 跟上 1.1.416：聲音裝置、聊天加強（2026-12-07，Claude Mac，main）
+- **聲音裝置**（`AudioRoutes.swift`）：規則全用 talkcore `AudioRoute`。收音列 `availableInputs`（內建、有線、USB、藍牙 HFP／車上）；聲音列 `currentRoute.outputs`＋手機喇叭＋iPhone 聽筒＋藍牙麥克風同名的耳機。套用 `apply(scene)`：先開 `.allowBluetooth` 列裝置，沒選藍牙麥克風（且不是通話）就拿掉 HFP 只留 `.allowBluetoothA2DP`；`setPreferredInput`；選手機喇叭 `overrideOutputAudioPort(.speaker)`。iOS 不能用程式指定藍牙輸出 → 面板下面放 `AVRoutePickerView`（其他藍牙或 AirPlay 裝置）。插拔 `routeChangeNotification` → `reactToNew` 的提示（已切換至…）與「要改用…收音嗎？」。錄音中換：重新 apply，引擎的設定變更照舊重開，報告 `mic.txt` 接「;秒數=代碼」，基本資料顯示「1:35 換成 …」。只翻譯、通話換了 → 重開麥克風。舊設定 `mic_route=car` → `bluetooth:*`。按鈕：錄音卡（開始前、錄音中）、即時翻譯、通話畫面、設定 → 車用的「聲音裝置」卡（取代錄音麥克風）、首頁耳機／麥克風圖示開面板。**沒做**：收音選手錶（iOS 手錶錄音另有入口）。
+- **聊天加強**（`ChatPlus.swift`、`TalkGroups.swift`、`ChatOutbox.swift`、`ChatDirectTimeline.swift`）：長按泡泡（拿掉每則的 ⋮）＝6 個表情、回覆、複製、唸出來、收回、刪除；表情膠囊；引用框點了跳原訊息；自己最後一則「已讀／N 人已讀」貼在時間上面；語音訊息（`SFSpeechRecognizer`，台語／客語用國語，送 kind voice＋dur）；🔍 搜尋（↑↓、黃框、1/3）；⋮ 選單（一對一也有）照片與位置、AI 整理重點（大D的主機 `/v1/chat/completions`，沒連主機用 Gemini 金鑰）；聊天清單長按置頂／靜音（UserDefaults `chat_pinned`／`chat_muted`，排序用 `ChatFormat.sorted(groups:pinned:)`）。排版用 `ChatFormat.layout`（照片、位置也算一列）。outbox 帶 re／dur，連不上（`ChatTransportError`）用同一個 client ID 在 3、6、12、24 秒自動重送。台語聊天、越南文 teencode 在共用 ChatStore，重建框架就有。聊天室底色 0.94 蓋住首頁裝飾背景。
+- **iOS 跟 Android 不同**：靜音只擋 App 開著時的橫幅（App 在背景時主機推播由系統直接顯示；要擋得加 App Group 讓通知擴充讀設定）。照片、位置按鈕還在原本的那一列（沒收進 ＋ 選單）；照片泡泡尺寸還沒改成 230 無框。
+- **驗證**：模擬器建置通過、Release 封存 1.1.416 (416) 通過。**畫面都還沒在模擬器或實機看過**（模擬器控制權使用者還沒同意）；藍牙、USB 收音、通話中切換要實機測。

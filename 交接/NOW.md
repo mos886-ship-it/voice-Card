@@ -1,5 +1,13 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## iOS 1.1.416（2026-12-07，Claude Mac，main）
+- 拿 main f2fb4be；**主機已部署**（server.py、talk.py；備份 .bak31），talk_test 42 項通過、health 401、TURN 環境變數在。
+- talkcore jvmTest 通過、重建 TalkCore.xcframework、`i18n_ios.py --sync`（補 9 條 iOS 才有的字，en／ko）。
+- iOS 做完：聲音裝置（b7df13e）、聊天加強（9d45e54），細節與跟 Android 的差異見 HANDOFF 最後一節。台語聊天、越南文 teencode 在共用 ChatStore。
+- Release 封存：`~/Library/Developer/Xcode/Archives/2026-12-07/Dylan-1.1.416-416.xcarchive`（版號核對過）。**沒上傳、沒裝機**；畫面沒在模擬器看過（要使用者同意模擬器控制權），iPhone 安裝要使用者打字同意。
+- 發現：`交接/HANDOFF.md` 在 f2fb4be 裡整份重複了三次（「# WristAI 交接文件」出現三次），應該是合併時出錯，請 Windows 端清掉重複。
+- 還沒 v1.1.416 標籤；1.1.414 的 TestFlight／Play 上傳仍在等使用者，可能直接改發 416。
+
 ## 測試版 1.1.416（2026-12-07，Claude Windows，已合 main f2fb4be）
 - 使用者同意「都做」：已快轉合進 main 並推上；已通知 Mac 部署大D的主機（server.py、talk.py）、重建 TalkCore、i18n_ios sync、iOS 照 HANDOFF 做聲音裝置與聊天加強，iOS 也用 1.1.416。
 - 安裝 Fold5＋手錶：使用者已同意，但當下兩台都沒連上電腦（adb 只有模擬器），等使用者開無線偵錯再裝；內測使用者晚點做。
