@@ -29,6 +29,37 @@ class ChatFormat(
         /** 聊天清單排序：最後一則的時間新的在前。 */
         fun sorted(groups: List<TalkGroup>, lastAt: (TalkGroup) -> Long?): List<TalkGroup> = groups.sortedByDescending { lastAt(it) ?: 0L }
 
+        /** 聊天清單排序（置頂的在最上面，各自照最後一則的時間）。[pinned] = 置頂的 key。 */
+        fun sorted(groups: List<TalkGroup>, pinned: Set<String>, lastAt: (TalkGroup) -> Long?): List<TalkGroup> =
+            groups.sortedWith(compareByDescending<TalkGroup> { it.key in pinned }.thenByDescending { lastAt(it) ?: 0L })
+
+        /** 表情回應的長按選單用這幾個（跟主機一樣）。 */
+        val REACTIONS = listOf("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+        /** 這則的表情回應：[(表情, 幾個人)]，多的在前（同數照 REACTIONS 順序）。 */
+        fun reactions(g: TalkGroup, seq: Int): List<Pair<String, Int>> =
+            g.reacts[seq].orEmpty().values.groupingBy { it }.eachCount().toList()
+                .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { REACTIONS.indexOf(it.first) })
+
+        /** 我在這則按的表情（沒有 → null）。 */
+        fun myReaction(g: TalkGroup, seq: Int, me: String?): String? = me?.let { g.reacts[seq]?.get(it) }
+
+        /** 我這則有幾個別人看過了（主機的 reads）。 */
+        fun readCount(g: TalkGroup, m: TalkMsg, me: String?): Int =
+            g.members.count { it.id != me && (g.reads[it.id] ?: 0) >= m.seq }
+
+        /** 搜尋聊天記錄：原文或翻好的字有 [q]（不分大小寫）的訊息 seq，舊的在前。 */
+        fun search(msgs: List<TalkMsg>, q: String): List<Int> {
+            val k = q.trim()
+            if (k.isEmpty()) return emptyList()
+            return msgs.filter { m -> m.content && listOfNotNull(m.text, m.translated, m.place).any { it.contains(k, ignoreCase = true) } }.map { it.seq }
+        }
+
+        /** 要給 AI 整理重點的聊天內容（最後 [limit] 則有字的；一行一則「名字：內容」）。 */
+        fun transcript(msgs: List<TalkMsg>, name: (TalkMsg) -> String, limit: Int = 150): String =
+            msgs.filter { it.kind in setOf("text", "voice") && !it.text.isNullOrBlank() }.takeLast(limit)
+                .joinToString("\n") { name(it) + "：" + (it.translated ?: it.text).orEmpty().replace('\n', ' ') }
+
         /** 同一個人 3 分鐘內連續的只在第一則顯示頭貼、名字。 */
         fun firstInRun(prev: TalkMsg?, m: TalkMsg): Boolean = prev == null || prev.from != m.from || prev.system || m.at - prev.at > 180_000
     }
@@ -47,6 +78,33 @@ class ChatFormat(
     /** 傳訊息的人。 */
     fun sender(g: TalkGroup, m: TalkMsg, me: String?): String =
         if (m.from == me) text.t("我") else g.members.firstOrNull { it.id == m.from }?.let { memberName(g, it, me) } ?: nickname(g.base, m.from) ?: m.name
+
+    /** 我這則的已讀字樣：一對一「已讀」；群組「2 人已讀」；還沒人看 → null。 */
+    fun readLabel(g: TalkGroup, m: TalkMsg, me: String?): String? {
+        if (m.from != me || m.seq <= 0) return null
+        val n = readCount(g, m, me)
+        return when {
+            n == 0 -> null
+            g.dm -> text.t("已讀")
+            else -> text.t("{0} 人已讀", n.toString())
+        }
+    }
+
+    /** 回覆時引用的那一則：「名字：內容（一行）」；找不到（太舊、已刪）→「原訊息已不在」。 */
+    fun quote(g: TalkGroup, target: TalkMsg?, me: String?): String {
+        if (target == null) return text.t("原訊息已不在")
+        val body = when (target.kind) {
+            "recalled" -> text.t("已收回")
+            "sticker" -> target.sticker?.removePrefix("e:") ?: ("[" + text.t("貼圖") + "]")
+            "location" -> "[" + text.t("位置") + "]" + (target.place?.let { " $it" } ?: "")
+            "voice" -> "[" + text.t("語音") + "] " + (target.translated ?: target.text).orEmpty()
+            else -> (target.translated ?: target.text).orEmpty()
+        }.replace('\n', ' ')
+        return sender(g, target, me) + "：" + body
+    }
+
+    /** 語音訊息的長度：0:07。 */
+    fun duration(sec: Int?): String = (sec ?: 0).let { "${it / 60}:" + (it % 60).two() }
 
     /** 系統訊息裡被邀請／被移出的人。 */
     fun whoName(g: TalkGroup, m: TalkMsg, me: String?): String = when {
@@ -80,6 +138,7 @@ class ChatFormat(
             "location" -> "[" + text.t("位置") + "]" + (m.place?.let { " $it" } ?: "")
             "call" -> "[" + text.t("群組通話") + "]"
             "video" -> "[" + text.t("視訊邀請") + "]"
+            "voice" -> "[" + text.t("語音") + "] " + (m.translated ?: m.text).orEmpty().replace('\n', ' ')
             else -> systemText(g, m, me).orEmpty()
         }
         return if (!g.dm && m.from != me && !m.system && m.kind != "call") sender(g, m, me) + "：" + body else body

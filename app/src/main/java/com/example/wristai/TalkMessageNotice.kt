@@ -139,6 +139,8 @@ internal object TalkMessageNotice {
     }
 
     private fun notify(context: Context, key: String, photo: Boolean, offer: Pair<String, String>? = null, preview: Bitmap? = null, nonce: String? = null, video: Boolean = false): Boolean {
+        // 聊天清單長按「關閉通知」的聊天室：照片邀請（要使用者決定）仍然通知，其他不響
+        if (offer == null && TalkGroups.isMuted(context, key)) return false
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
         val channelId = TalkNotificationSounds.channel(context, TalkSound.CHAT)

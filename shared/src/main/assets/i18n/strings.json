@@ -9438,5 +9438,157 @@
  "選單": {
   "en": "Menu",
   "ko": "메뉴"
+ },
+ "這個聊天還沒有可以整理的文字": {
+  "en": "There's no text in this chat to summarize yet",
+  "ko": "이 대화에는 아직 요약할 내용이 없어요"
+ },
+ "沒有可用的 AI：請連上大D的主機，或在設定填 AI 金鑰": {
+  "en": "No AI available: connect to Dylan Host, or add an AI key in Settings",
+  "ko": "사용할 수 있는 AI가 없어요. Dylan Host에 연결하거나 설정에서 AI 키를 입력하세요"
+ },
+ "待辦": {
+  "en": "To-do",
+  "ko": "할 일"
+ },
+ "回覆": {
+  "en": "Reply",
+  "ko": "답장"
+ },
+ "唸出來": {
+  "en": "Read aloud",
+  "ko": "읽어 주기"
+ },
+ "取消回覆": {
+  "en": "Cancel reply",
+  "ko": "답장 취소"
+ },
+ "搜尋聊天記錄": {
+  "en": "Search messages",
+  "ko": "대화 검색"
+ },
+ "上一個": {
+  "en": "Previous",
+  "ko": "이전"
+ },
+ "下一個": {
+  "en": "Next",
+  "ko": "다음"
+ },
+ "沒聽到說話，再試一次": {
+  "en": "Didn't hear anything. Try again",
+  "ko": "말소리가 들리지 않았어요. 다시 해 보세요"
+ },
+ "語音辨識失敗（{0}）": {
+  "en": "Speech recognition failed ({0})",
+  "ko": "음성 인식에 실패했어요 ({0})"
+ },
+ "請說話，說完會自動停": {
+  "en": "Start talking. It stops when you finish",
+  "ko": "말씀하세요. 말이 끝나면 자동으로 멈춰요"
+ },
+ "對方會看到文字和翻譯，也可以唸出來": {
+  "en": "They'll see the text and a translation, and can have it read aloud",
+  "ko": "상대방은 텍스트와 번역을 보고, 읽어 주기로 들을 수 있어요"
+ },
+ "照片與位置": {
+  "en": "Photos & places",
+  "ko": "사진 및 위치"
+ },
+ "這個聊天還沒有照片或位置": {
+  "en": "No photos or places in this chat yet",
+  "ko": "이 대화에는 아직 사진이나 위치가 없어요"
+ },
+ "照片 · {0}": {
+  "en": "Photos · {0}",
+  "ko": "사진 · {0}"
+ },
+ "位置 · {0}": {
+  "en": "Places · {0}",
+  "ko": "위치 · {0}"
+ },
+ "AI 整理重點": {
+  "en": "AI summary",
+  "ko": "AI 요약"
+ },
+ "整理中…": {
+  "en": "Summarizing…",
+  "ko": "요약하는 중…"
+ },
+ "AI 整理的內容可能有誤，請以原訊息為準。": {
+  "en": "AI summaries can be wrong. Check the original messages.",
+  "ko": "AI 요약은 틀릴 수 있어요. 원래 메시지를 확인하세요."
+ },
+ "置頂、關閉通知": {
+  "en": "Pin, mute",
+  "ko": "고정, 알림 끄기"
+ },
+ "已置頂": {
+  "en": "Pinned",
+  "ko": "고정됨"
+ },
+ "已關閉通知": {
+  "en": "Muted",
+  "ko": "알림 꺼짐"
+ },
+ "照片、位置、視訊": {
+  "en": "Photo, location, video",
+  "ko": "사진, 위치, 영상 통화"
+ },
+ "語音訊息": {
+  "en": "Voice message",
+  "ko": "음성 메시지"
+ },
+ "這支手機不能唸這個語言": {
+  "en": "This phone can't read this language aloud",
+  "ko": "이 휴대폰은 이 언어를 읽어 줄 수 없어요"
+ },
+ "訊息選單": {
+  "en": "Message options",
+  "ko": "메시지 메뉴"
+ },
+ "語音": {
+  "en": "Voice",
+  "ko": "음성"
+ },
+ "已讀": {
+  "en": "Read",
+  "ko": "읽음"
+ },
+ "{0} 人已讀": {
+  "en": "Read by {0}",
+  "ko": "{0}명 읽음"
+ },
+ "原訊息已不在": {
+  "en": "Original message is no longer available",
+  "ko": "원래 메시지가 더 이상 없어요"
+ },
+ "說話中…": {
+  "en": "Listening…",
+  "ko": "듣는 중…"
+ },
+ "要送出這段語音嗎？": {
+  "en": "Send this voice message?",
+  "ko": "이 음성 메시지를 보낼까요?"
+ },
+ "看原文": {
+  "en": "Show original",
+  "ko": "원문 보기"
+ },
+ "置頂": {
+  "en": "Pin",
+  "ko": "고정"
+ },
+ "取消置頂": {
+  "en": "Unpin",
+  "ko": "고정 해제"
+ },
+ "關閉通知": {
+  "en": "Mute",
+  "ko": "알림 끄기"
+ },
+ "開啟通知": {
+  "en": "Unmute",
+  "ko": "알림 켜기"
  }
 }

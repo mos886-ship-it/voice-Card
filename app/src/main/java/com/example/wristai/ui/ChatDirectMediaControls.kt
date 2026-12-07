@@ -247,7 +247,7 @@ private fun DirectMediaBubble(sender: String?, content: @Composable () -> Unit) 
 
 /** 點縮圖看全圖：整個螢幕、黑底、照片照比例放到最大（使用者 2026-12-07：原本對話框太小）。送出草稿、存到相簿共用。 */
 @Composable
-private fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null, onDownload: (() -> Unit)? = null) {
+internal fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Unit)? = null, onDownload: (() -> Unit)? = null) {
     val context = LocalContext.current
     var image by remember(uri) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(uri) {

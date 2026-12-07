@@ -24,6 +24,10 @@ data class TalkMember(val id: String, val name: String, val lang: String, val ui
 data class TalkGroup(
     val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<TalkMember>,
     val dm: Boolean = false, val invited: List<TalkMember> = emptyList(),
+    /** 每個成員看到第幾則（已讀）：成員 id → seq。 */
+    val reads: Map<String, Int> = emptyMap(),
+    /** 表情回應：訊息 seq → (成員 id → 表情)。 */
+    val reacts: Map<Int, Map<String, String>> = emptyMap(),
 ) {
     val key get() = "$base|$id"
 }
@@ -39,9 +43,16 @@ data class TalkMsg(
     /** 翻譯時偵測到的原文語言（存在手機上）。 */
     val src: String? = null,
     val client: String? = null,
+    /** 回覆哪一則（那則的 seq）。 */
+    val re: Int? = null,
+    /** 語音訊息的秒數。 */
+    val dur: Int? = null,
 ) {
     /** 建立、邀請、加入…這種系統事件（不是有人傳的東西）。 */
-    val system get() = kind !in setOf("text", "sticker", "location", "call", "video")
+    val system get() = kind !in setOf("text", "sticker", "location", "call", "video", "voice")
+
+    /** 能回覆、按表情、搜尋的訊息（有內容的）。 */
+    val content get() = kind in setOf("text", "sticker", "location", "voice")
 
     val recalledPhoto: String?
         get() = who?.takeIf { kind == "recall" && it.startsWith("photo:") }
@@ -69,7 +80,12 @@ object TalkProtocol {
 
     /** 主機的群組 JSON（/v1/talk/groups 的一項、/accept、/dm、長輪詢的回應）。 */
     fun group(base: String, o: JsonObject) = TalkGroup(base, o.str("id"), o.str("name"), o.str("owner"), o.int("seq"),
-        o.arr("members").map { member(it.jsonObject) }, o.bool("dm"), o.arr("invited").map { member(it.jsonObject) })
+        o.arr("members").map { member(it.jsonObject) }, o.bool("dm"), o.arr("invited").map { member(it.jsonObject) },
+        (o["reads"] as? JsonObject)?.mapValues { (_, v) -> (v as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt() ?: 0 }.orEmpty(),
+        (o["reacts"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
+            val seq = k.toIntOrNull() ?: return@mapNotNull null
+            seq to ((v as? JsonObject)?.mapValues { (_, e) -> (e as? JsonPrimitive)?.contentOrNull.orEmpty() }?.filterValues { it.isNotEmpty() }.orEmpty())
+        }?.filter { it.second.isNotEmpty() }?.toMap().orEmpty())
 
     fun group(base: String, text: String) = group(base, obj(text))
 
@@ -80,7 +96,8 @@ object TalkProtocol {
     fun msg(o: JsonObject) = TalkMsg(
         o.int("seq"), o.str("from"), o.str("name"), o.str("lang"), o.str("kind"), ((o.dbl("at") ?: 0.0) * 1000).toLong(),
         o.s("text"), o.s("sticker"), o.dbl("lat"), o.dbl("lon"), o.dbl("acc")?.toInt(), o.s("place"),
-        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"), o.s("client"))   // iOS 1.1.265 以前存的是 translated
+        o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"), o.s("client"),
+        (o["re"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt(), (o["dur"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt())   // iOS 1.1.265 以前存的是 translated
 
     /** 長輪詢回應裡的 msgs。 */
     fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
@@ -106,6 +123,7 @@ object TalkProtocol {
         m.lat?.let { put("lat", it) }; m.lon?.let { put("lon", it) }; m.acc?.let { put("acc", it) }; m.place?.let { put("place", it) }
         m.room?.let { put("room", it) }; m.code?.let { put("code", it) }; m.who?.let { put("who", it) }; m.whoName?.let { put("who_name", it) }
         m.translated?.let { put("tr", it) }; m.src?.let { put("src", it) }; m.client?.let { put("client", it) }
+        m.re?.let { put("re", it) }; m.dur?.let { put("dur", it) }
     }
 
     /** 存到手機的聊天記錄（JSON 陣列）。 */
@@ -131,6 +149,8 @@ object TalkProtocol {
                 put("base", g.base); put("id", g.id); put("name", g.name); put("owner", g.owner); put("seq", g.seq); put("dm", g.dm)
                 put("members", buildJsonArray { g.members.forEach { add(memberJson(it)) } })
                 put("invited", buildJsonArray { g.invited.forEach { add(memberJson(it)) } })
+                put("reads", buildJsonObject { g.reads.forEach { (k, v) -> put(k, v) } })
+                put("reacts", buildJsonObject { g.reacts.forEach { (seq, who) -> put(seq.toString(), buildJsonObject { who.forEach { (k, v) -> put(k, v) } }) } })
             })
         }
     }.toString()
@@ -157,7 +177,7 @@ object TalkProtocol {
             target?.let { event.from to it }
         }.toSet()
         return merged.values.sortedBy { it.seq }.takeLast(keep).map {
-            if (it.kind in setOf("text", "sticker") && (it.from to it.seq) in recalls)
+            if (it.kind in setOf("text", "sticker", "voice") && (it.from to it.seq) in recalls)
                 it.copy(kind = "recalled", text = null, sticker = null, translated = null, src = null)
             else it
         }

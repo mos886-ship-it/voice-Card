@@ -17,7 +17,9 @@ import java.util.UUID
 
 /** The Compose screen can close while a queued message is sending. All mutations run on main. */
 internal class ChatMessageOutbox private constructor(context: Context, private val group: TalkGroup, private val account: String) {
-    data class Entry(val id: String, val kind: String, val content: String, val at: Long, val seq: Int? = null)
+    /** [re] = 回覆哪一則；[dur] = 語音訊息秒數（kind = voice，content = 聽寫的字）。 */
+    data class Entry(val id: String, val kind: String, val content: String, val at: Long, val seq: Int? = null,
+        val re: Int? = null, val dur: Int? = null)
 
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("chat_message_actions", Context.MODE_PRIVATE)
@@ -30,8 +32,8 @@ internal class ChatMessageOutbox private constructor(context: Context, private v
     val sending = mutableSending.asStateFlow()
     private var processing = false
 
-    fun enqueue(kind: String, content: String) {
-        val entry = Entry(UUID.randomUUID().toString().replace("-", ""), kind, content, System.currentTimeMillis())
+    fun enqueue(kind: String, content: String, re: Int? = null, dur: Int? = null) {
+        val entry = Entry(UUID.randomUUID().toString().replace("-", ""), kind, content, System.currentTimeMillis(), re = re, dur = dur)
         save(entries.value + entry)
         retry(entry.id)
     }
@@ -89,13 +91,13 @@ internal class ChatMessageOutbox private constructor(context: Context, private v
         List(array.length()) { i ->
             val row = array.getJSONObject(i)
             Entry(row.getString("id"), row.getString("kind"), row.getString("content"), row.getLong("at"),
-                row.optInt("seq").takeIf { it > 0 })
+                row.optInt("seq").takeIf { it > 0 }, row.optInt("re").takeIf { it > 0 }, row.optInt("dur").takeIf { it > 0 })
         }
     }.getOrDefault(emptyList())
 
     private fun save(rows: List<Entry>) {
         val array = JSONArray(rows.map { JSONObject().put("id", it.id).put("kind", it.kind)
-            .put("content", it.content).put("at", it.at).put("seq", it.seq) })
+            .put("content", it.content).put("at", it.at).put("seq", it.seq).put("re", it.re).put("dur", it.dur) })
         prefs.edit().putString(key, array.toString()).apply()
         mutableEntries.value = rows
     }

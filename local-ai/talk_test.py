@@ -433,6 +433,60 @@ class ContactsTest(unittest.TestCase):
             pair.new_invite(a)
         self.assertEqual(sum(1 for v in cfg["invites"].values() if v["from"] == a), pairing.INVITE_MAX_PER_SENDER)
 
+    def test_chat_replies_voice_reactions_and_reads(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        gid = self.r.open_dm(at, b)["id"]
+        first = self.r.group_post(at, gid, {"kind": "text", "text": "hi"})["seq"]
+        self.clock.t += 2
+        reply = self.r.group_post(bt, gid, {"kind": "text", "text": "yo", "re": first})["seq"]
+        self.clock.t += 2
+        ghost = self.r.group_post(bt, gid, {"kind": "text", "text": "x", "re": 999})["seq"]
+        self.clock.t += 2
+        voice = self.r.group_post(bt, gid, {"kind": "voice", "text": "聽寫", "dur": 4.6, "lang": "zh-TW"})["seq"]
+        msgs = {m["seq"]: m for m in self.r.group_poll(at, gid, 0, 0)["msgs"]}
+        self.assertEqual(msgs[reply]["re"], first)
+        self.assertNotIn("re", msgs[ghost])
+        self.assertEqual((msgs[voice]["kind"], msgs[voice]["dur"]), ("voice", 4))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(bt, gid, {"kind": "voice", "text": " "})
+        # 表情回應：不增加序號（不算未讀），一人一個，可以換、可以取消
+        seq_before = self.r.group_poll(at, gid, 0, 0)["seq"]
+        self.r.group_react(bt, gid, {"seq": first, "emoji": "👍"})
+        self.r.group_react(at, gid, {"seq": first, "emoji": "❤️"})
+        self.clock.t += 2
+        self.r.group_react(bt, gid, {"seq": first, "emoji": "😂"})
+        g = self.r.group_poll(at, gid, voice, 0)
+        self.assertEqual(g["seq"], seq_before)
+        self.assertEqual(g["reacts"][str(first)], {b: "😂", a: "❤️"})
+        self.r.group_react(at, gid, {"seq": first, "emoji": ""})
+        self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reacts"][str(first)], {b: "😂"})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_react(at, gid, {"seq": first, "emoji": "💩"})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_react(at, gid, {"seq": 999, "emoji": "👍"})
+        # 已讀：只往前、不超過最新
+        self.r.group_read(bt, gid, {"seq": reply})
+        self.r.group_read(bt, gid, {"seq": 1})
+        self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reads"][b], reply)
+        self.r.group_read(bt, gid, {"seq": 10_000})
+        self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reads"][b], seq_before)
+
+    def test_group_poll_wakes_on_reaction(self):
+        import threading
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        gid = self.r.open_dm(at, b)["id"]
+        first = self.r.group_post(at, gid, {"kind": "text", "text": "hi"})["seq"]
+        out = {}
+        real = self.r   # 假時鐘不會走：只有表情回應的通知能叫醒
+        t = threading.Thread(target=lambda: out.update(real.group_poll(at, gid, first, 5)))
+        t.start()
+        import time as _t
+        _t.sleep(0.2)
+        real.group_react(bt, gid, {"seq": first, "emoji": "👍"})
+        t.join(3)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(out["reacts"][str(first)], {b: "👍"})
+
     def test_chat_push_only_targets_capable_other_members_without_content(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         self.r.set_push(at, "fcm", "sender", chat=True)
