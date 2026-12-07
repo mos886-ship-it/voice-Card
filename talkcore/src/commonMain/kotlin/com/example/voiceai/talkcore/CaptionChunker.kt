@@ -52,7 +52,7 @@ object CaptionChunker {
             if (letters < 40) return null
             val limit = rest.length - 6
             val soft = (limit - 1 downTo 8).firstOrNull { rest[it] in SOFT }
-            val cutAt = soft?.plus(1) ?: limit
+            val cutAt = soft?.plus(1) ?: wordSafeCut(rest, limit)
             return rest.substring(0, cutAt).trim() to rest.substring(cutAt).trimStart()
         } else {
             val words = rest.trim().split(Regex("\\s+"))
@@ -66,6 +66,26 @@ object CaptionChunker {
             val end = idx + head.length
             return rest.substring(0, end).trim() to rest.substring(end).trimStart()
         }
+    }
+
+    // 没有逗号时，不要把词切成两半（「上班所|以早点」）：先找连接词前面，再找空白（韩文）、句尾语气词／日文助词后面。
+    private val CONNECTIVES = listOf(
+        "所以", "但是", "可是", "不過", "不过", "然後", "然后", "因為", "因为", "而且", "如果", "還有", "还有",
+        "接著", "接着", "後來", "后来", "另外", "就是說", "就是说", "或者", "雖然", "虽然", "於是", "于是",
+    )
+    private const val PARTICLES = "了吧呢嗎吗啊呀喔哦啦耶囉嘛ねよはがをにでともへ"
+    private const val LOOK_BACK = 15
+
+    /** 在 [limit] 前面（最多往回 [LOOK_BACK] 个字、至少留 8 个字）找不会切断词的位置；找不到就照 [limit]。 */
+    internal fun wordSafeCut(rest: String, limit: Int): Int {
+        val lo = maxOf(8, limit - LOOK_BACK)
+        if (lo > limit) return limit
+        (limit downTo lo).firstOrNull { i -> CONNECTIVES.any { rest.startsWith(it, i) } }?.let { return it }
+        (limit downTo lo).firstOrNull { i -> rest[i - 1].isWhitespace() }?.let { return it }
+        (limit downTo lo).firstOrNull { i ->
+            rest[i - 1] in PARTICLES && CONNECTIVES.none { c -> c.length > 1 && rest.startsWith(c, i - 1) } && rest[i] !in PARTICLES
+        }?.let { return it }
+        return limit
     }
 
     /** A final callback sometimes adds just a sentence terminator to an already committed partial. */
