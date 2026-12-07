@@ -22,7 +22,11 @@ import org.webrtc.VideoSource
 import org.webrtc.VideoTrack
 
 /** Foreground camera and microphone for two or three members in the same chat. */
-internal class ChatDirectVideo(private val context: Context, private val links: ChatDirectLinks, private val scope: CoroutineScope) {
+internal class ChatDirectVideo(
+    private val context: Context, private val links: ChatDirectLinks, private val scope: CoroutineScope,
+    /** 我這邊的視訊結束了（connected＝有人加入過）：讓對話裡的邀請卡改成「已結束／已取消」。 */
+    private val onEnded: (connected: Boolean) -> Unit = {},
+) {
     private val mutableLocal = MutableStateFlow<VideoTrack?>(null)
     val local: StateFlow<VideoTrack?> = mutableLocal
     private val mutableRemote = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
@@ -161,7 +165,10 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     }
 
     fun leave() {
-        if (local.value != null) DirectDiag.log("video leave")
+        if (local.value != null) {
+            DirectDiag.log("video leave (connected=$peerSeen)")
+            onEnded(peerSeen)
+        }
         for (peer in links.peers) {
             if (local.value != null) links.send(peer, DirectChatPacket.LeaveVideo)
             links.setVideoMedia(peer, null, null)

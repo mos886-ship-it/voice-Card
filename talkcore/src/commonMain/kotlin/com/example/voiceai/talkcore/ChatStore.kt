@@ -321,6 +321,15 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     @Throws(Exception::class)
     suspend fun sendVideoInvite(g: TalkGroup) = post(g, buildJsonObject { put("kind", "video") })
 
+    /**
+     * 視訊結束了：[connected]＝有人加入過 → 「已結束」，不然「已取消」。主機標到這個聊天最後一則還沒結果的視訊邀請，
+     * 雙方的邀請卡都改狀態，不推播（使用者 2026-12-08）。
+     */
+    @Throws(Exception::class)
+    suspend fun sendVideoEnd(g: TalkGroup, connected: Boolean) = post(g, buildJsonObject {
+        put("kind", "videoend"); put("state", if (connected) "ended" else "cancelled")
+    })
+
     /** 貼圖（[emoji] 不含「e:」）。 */
     @Throws(Exception::class)
     suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject {

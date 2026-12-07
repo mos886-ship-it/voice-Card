@@ -124,6 +124,13 @@ class ChatFormat(
         return sender(g, target, me) + "：" + body
     }
 
+    /** 視訊邀請卡後面加的狀態：已結束／已取消；還在邀請 → null。 */
+    fun videoStatus(m: TalkMsg): String? = when (m.state) {
+        "ended" -> text.t("已結束")
+        "cancelled" -> text.t("已取消")
+        else -> null
+    }
+
     /** 語音訊息的長度：0:07。 */
     fun duration(sec: Int?): String = (sec ?: 0).let { "${it / 60}:" + (it % 60).two() }
 
@@ -158,7 +165,8 @@ class ChatFormat(
             "sticker" -> "[" + text.t("貼圖") + "]"
             "location" -> "[" + text.t("位置") + "]" + (m.place?.let { " $it" } ?: "")
             "call" -> "[" + text.t("群組通話") + "]"
-            "video" -> "[" + text.t("視訊邀請") + "]"
+            "video" -> "[" + text.t("視訊邀請") + "]" + (videoStatus(m)?.let { " $it" } ?: "")
+            "videoend" -> "[" + text.t("視訊") + "] " + (videoStatus(m) ?: text.t("已結束"))
             "voice" -> "[" + text.t("語音") + "] " + (m.translated ?: m.text).orEmpty().replace('\n', ' ')
             else -> systemText(g, m, me).orEmpty()
         }

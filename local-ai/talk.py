@@ -1103,7 +1103,7 @@ class Rooms:
 
     def group_post(self, contact_token, gid, body):
         """送一則：kind = text（text）/ voice（text＝聽寫、dur）/ sticker（sticker 代號）/ location（lat、lon、acc、place）/
-        video（視訊邀請，沒有內容）。text、voice、sticker 可以帶 re（回覆哪一則的 seq）。"""
+        video（視訊邀請，沒有內容）/ videoend（state＝ended／cancelled，標到最後一則視訊邀請）。text、voice、sticker 可以帶 re（回覆哪一則的 seq）。"""
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
@@ -1159,6 +1159,19 @@ class Rooms:
             elif kind == "video":
                 # 視訊邀請（聊天直連的視訊）：放進對話、推播「邀請你視訊」（使用者 2026-12-07）
                 m = self._gpost(g, cid, "video", client=client)
+            elif kind == "videoend":
+                # 視訊結束：標到最後一則還沒結果的視訊邀請上（ended＝有人加入過、cancelled＝沒人加入），
+                # 雙方的邀請卡改成「已結束／已取消」；不推播（使用者 2026-12-08）
+                state = body.get("state")
+                if state not in ("ended", "cancelled"):
+                    raise TalkError(400, "不正確的狀態")
+                target = next((x for x in reversed(g["msgs"]) if x["kind"] == "video"), None)
+                if target is None or target.get("state"):
+                    return {"seq": None}
+                target["state"] = state
+                m = self._gpost(g, cid, "videoend", re=target["seq"], state=state)
+                self._save_groups()
+                return {"seq": m["seq"]}
             else:
                 raise TalkError(400, "不支援這種訊息")
             self._save_groups()

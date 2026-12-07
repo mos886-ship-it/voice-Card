@@ -47,6 +47,11 @@ data class TalkMsg(
     val re: Int? = null,
     /** 語音訊息的秒數。 */
     val dur: Int? = null,
+    /**
+     * 視訊邀請後來怎樣了：ended（有人加入過、已結束）／cancelled（沒人加入就關了）；null＝還在邀請或不知道。
+     * 主機收到 videoend 時寫在原本那則上，手機也會從 videoend 事件補上（使用者 2026-12-08：結束或取消後邀請卡要改狀態）。
+     */
+    val state: String? = null,
 ) {
     /** 建立、邀請、加入…這種系統事件（不是有人傳的東西）。 */
     val system get() = kind !in setOf("text", "sticker", "location", "call", "video", "voice")
@@ -97,7 +102,8 @@ object TalkProtocol {
         o.int("seq"), o.str("from"), o.str("name"), o.str("lang"), o.str("kind"), ((o.dbl("at") ?: 0.0) * 1000).toLong(),
         o.s("text"), o.s("sticker"), o.dbl("lat"), o.dbl("lon"), o.dbl("acc")?.toInt(), o.s("place"),
         o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"), o.s("client"),
-        (o["re"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt(), (o["dur"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt())   // iOS 1.1.265 以前存的是 translated
+        (o["re"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt(), (o["dur"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt(),
+        o.s("state")?.takeIf { it in VIDEO_STATES })   // iOS 1.1.265 以前存的是 translated
 
     /** 長輪詢回應裡的 msgs。 */
     fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
@@ -123,8 +129,11 @@ object TalkProtocol {
         m.lat?.let { put("lat", it) }; m.lon?.let { put("lon", it) }; m.acc?.let { put("acc", it) }; m.place?.let { put("place", it) }
         m.room?.let { put("room", it) }; m.code?.let { put("code", it) }; m.who?.let { put("who", it) }; m.whoName?.let { put("who_name", it) }
         m.translated?.let { put("tr", it) }; m.src?.let { put("src", it) }; m.client?.let { put("client", it) }
-        m.re?.let { put("re", it) }; m.dur?.let { put("dur", it) }
+        m.re?.let { put("re", it) }; m.dur?.let { put("dur", it) }; m.state?.let { put("state", it) }
     }
+
+    /** 視訊邀請的結果（videoend 的 state）。 */
+    val VIDEO_STATES = setOf("ended", "cancelled")
 
     /** 存到手機的聊天記錄（JSON 陣列）。 */
     fun saveMsgs(list: List<TalkMsg>): String = buildJsonArray { list.forEach { add(msgJson(it)) } }.toString()
@@ -168,7 +177,7 @@ object TalkProtocol {
             when {
                 prior?.kind == "recalled" -> prior
                 m.kind == "recalled" -> m
-                prior != null -> m.copy(translated = prior.translated ?: m.translated, src = prior.src ?: m.src)
+                prior != null -> m.copy(translated = prior.translated ?: m.translated, src = prior.src ?: m.src, state = m.state ?: prior.state)
                 else -> m
             }
         }).associateBy { it.seq }
@@ -176,8 +185,12 @@ object TalkProtocol {
             val target = event.who?.takeIf { it.startsWith("msg:") }?.substringAfter(':')?.toIntOrNull()
             target?.let { event.from to it }
         }.toSet()
+        // videoend 事件（re＝哪一則視訊邀請）：把結果標到那則邀請上；先到的算數
+        val videoEnds = merged.values.filter { it.kind == "videoend" && it.re != null && it.state != null }
+            .sortedBy { it.seq }.reversed().associate { it.re!! to it.state!! }
         return merged.values.sortedBy { it.seq }.takeLast(keep).map {
-            if (it.kind in setOf("text", "sticker", "voice") && (it.from to it.seq) in recalls)
+            if (it.kind == "video" && it.state == null && videoEnds[it.seq] != null) it.copy(state = videoEnds[it.seq])
+            else if (it.kind in setOf("text", "sticker", "voice") && (it.from to it.seq) in recalls)
                 it.copy(kind = "recalled", text = null, sticker = null, translated = null, src = null)
             else it
         }

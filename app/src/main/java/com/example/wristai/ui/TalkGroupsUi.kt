@@ -458,7 +458,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         val own = list.filter { it.from == me }
         val synced = own.mapNotNull { it.client }.toSet()
         val seqs = own.map { it.seq }.toSet()
-        (list.filterNot { it.kind == "recall" }.map(ChatTimelineRow::Message) +
+        (list.filterNot { it.kind == "recall" || it.kind == "videoend" }.map(ChatTimelineRow::Message) +
             photos.map(ChatTimelineRow::Photo) + locations.map(ChatTimelineRow::Location) +
             outgoing.filterNot { it.id in synced || it.seq in seqs }.map(ChatTimelineRow::Pending))
             .filterNot { it.stableKey in hidden }.sortedBy { it.at }
@@ -604,8 +604,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                                     onLongPress = if (m.content || m.kind == "recalled") ({ menuFor = row }) else null,
                                     highlight = target == m.seq || (searching && m.seq in matches),
                                     onJoinVideo = media?.video?.takeIf {
-                                        // 剛收到（直連還沒通）的前 20 秒也先給；對方取消或逾時就收起來（使用者 2026-12-07 #6）
-                                        m.from in videoInvites || System.currentTimeMillis() - m.at < 20_000L
+                                        // 剛收到（直連還沒通）的前 20 秒也先給；對方取消或逾時就收起來（使用者 2026-12-07 #6）；已結束／已取消就不給
+                                        m.state == null && (m.from in videoInvites || System.currentTimeMillis() - m.at < 20_000L)
                                     }?.let { v -> { v.requestJoin() } })
                             }
                         }

@@ -1480,3 +1480,11 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 自動結束（跟 iOS 504fbb9 一樣）：視訊中有人加入過、但 15 秒沒再收到 JoinVideo → 離開；開了 60 秒都沒人加入 → 離開。離開會送 LeaveVideo。
 - 記錄：`video auto join (request|invite|tick) ok/failed`、`video join refused: not available / app not visible / microphone held by X`、`video join failed: …`、`video joined`、`video leave`、`video auto end: …`、`video accept expired`。
 - 驗證：talkcore jvmTest、app 單元測試、建置通過；**還沒實機驗**。
+
+## 1.1.423（Android＋主機＋talkcore，2026-12-08）：視訊邀請卡顯示「已結束／已取消」
+- 使用者：邀請視訊的訊息，結束或取消後要改狀態，不要一直是「邀請視訊」；後面加「已取消」或「已結束」。
+- 主機 `talk.py`：`POST /v1/talk/groups/<gid>/msg`，body `{"kind":"videoend","state":"ended"|"cancelled"}`。主機找這個聊天最後一則 `video`：已經有 state（先到的算數）或找不到 → 回 `{"seq": null}`。否則在那則寫 `state`，再加一則 `videoend`（`re`＝邀請的 seq，`state`），不推播。測試 `test_video_end_marks_latest_invite_once_without_push`。
+- talkcore：`TalkMsg.state`（只收 ended／cancelled，存檔也存）。`merge` 會從 `videoend` 事件把 state 補到邀請上，舊版本不會蓋掉。`ChatFormat.videoStatus(m)` 回傳「已結束」「已取消」或 null。preview 顯示「[視訊邀請] 已取消」。`ChatStore.sendVideoEnd(g, connected)` 送出：connected 為 true 送 ended，false 送 cancelled。
+- Android：`ChatDirectVideo.leave()` 在我開著視訊時呼叫 `onEnded(peerSeen)`（有人加入過就是 ended），`ChatDirectMedia` 送 `sendVideoEnd`。對方拒絕或掛斷時，我這邊也會 leave，所以只要一方送就好，重複的由主機擋掉。時間軸不顯示 `videoend`。邀請卡標題後面加「・已結束／・已取消」（字變淡），有狀態就不給「加入視訊」。
+- **iOS 要照做**：時間軸濾掉 `videoend`；邀請卡用 `videoStatus`，有狀態時不給加入；視訊結束（自己離開、自動結束）時呼叫 `sendVideoEnd(g, connected:)`（connected＝有人加入過）。重建 TalkCore.xcframework。
+- 驗證：talkcore jvmTest、主機 44 項測試、app 單元測試、建置都通過；**還沒實機驗，主機還沒部署**。

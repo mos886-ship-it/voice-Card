@@ -535,6 +535,26 @@ class ContactsTest(unittest.TestCase):
                                        "at": self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["at"]})
         self.assertEqual(self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["kind"], "video")
 
+    def test_video_end_marks_latest_invite_once_without_push(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        self.r.set_push(bt, "fcm", "receiver", chat=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        dm = self.r.open_dm(at, b)
+        self.assertEqual(self.r.group_post(at, dm["id"], {"kind": "videoend", "state": "ended"}), {"seq": None})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(at, dm["id"], {"kind": "videoend", "state": "weird"})
+        invite = self.r.group_post(at, dm["id"], {"kind": "video"})
+        deliveries.clear()
+        end = self.r.group_post(bt, dm["id"], {"kind": "videoend", "state": "cancelled"})
+        self.assertEqual(deliveries, [])
+        msgs = self.r.group_poll(at, dm["id"], invite["seq"] - 1, 0)["msgs"]
+        self.assertEqual(msgs[0]["state"], "cancelled")
+        self.assertEqual((msgs[1]["kind"], msgs[1]["re"], msgs[1]["state"]), ("videoend", invite["seq"], "cancelled"))
+        # 第二個結束（對方也送）不再改、不再多一則
+        self.assertEqual(self.r.group_post(at, dm["id"], {"kind": "videoend", "state": "ended"}), {"seq": None})
+        self.assertEqual(self.r.group_poll(at, dm["id"], end["seq"], 0)["msgs"], [])
+
     def test_video_invite_rings_ios_via_voip_only_when_app_supports_it(self):
         (a, at, _), (b, bt, _) = self._friends("A", "B")
         self.r.set_push(bt, "fcm", "android", chat=True)

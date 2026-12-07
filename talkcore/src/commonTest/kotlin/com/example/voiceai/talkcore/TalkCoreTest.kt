@@ -136,6 +136,20 @@ class TalkProtocolTest {
         assertEquals(recalled, TalkProtocol.merge(recalled, listOf(old)))
     }
 
+    @Test fun videoEndMarksTheInvite() {
+        val invite = TalkMsg(4, "a", "Ana", "es", "video", 10)
+        val end = TalkMsg(5, "b", "Bo", "ko", "videoend", 20, re = 4, state = "ended")
+        val merged = TalkProtocol.merge(listOf(invite), listOf(end))
+        assertEquals("ended", merged.first { it.seq == 4 }.state)
+        // 存檔再讀回來還在；主機後來給的舊版本（沒 state）不會蓋掉
+        val saved = TalkProtocol.loadMsgs(TalkProtocol.saveMsgs(merged))
+        assertEquals("ended", saved.first { it.seq == 4 }.state)
+        assertEquals("ended", TalkProtocol.merge(saved, listOf(invite)).first { it.seq == 4 }.state)
+        // 主機直接寫在邀請上的 state 也讀得到；不認得的值不收
+        assertEquals("cancelled", TalkProtocol.msg(TalkProtocol.obj("""{"seq":4,"from":"a","kind":"video","at":1,"state":"cancelled"}""")).state)
+        assertNull(TalkProtocol.msg(TalkProtocol.obj("""{"seq":4,"from":"a","kind":"video","at":1,"state":"x"}""")).state)
+    }
+
     @Test fun mergeKeepsTranslations() {
         val a = TalkMsg(1, "x", "X", "en", "text", 1, text = "Hi", translated = "嗨", src = "en")
         val merged = TalkProtocol.merge(listOf(a), listOf(a.copy(translated = null, src = null), a.copy(seq = 2)))
@@ -164,6 +178,9 @@ class ChatFormatTest {
         assertEquals("ProfeAna", fmt.title(dm, "me"))
         assertEquals("[貼圖]", fmt.preview(g, t.copy(kind = "sticker", from = "me"), "me"))
         assertEquals("ProfeAna：[視訊邀請]", fmt.preview(g, t.copy(kind = "video", text = null), "me"))
+        assertEquals("ProfeAna：[視訊邀請] 已取消", fmt.preview(g, t.copy(kind = "video", text = null, state = "cancelled"), "me"))
+        assertEquals("已結束", fmt.videoStatus(t.copy(kind = "video", state = "ended")))
+        assertNull(fmt.videoStatus(t.copy(kind = "video")))
         assertEquals("我 邀請了 Bob", fmt.systemText(g, TalkMsg(2, "me", "Me", "zh", "invite", 0, who = "b", whoName = "Bob"), "me"))
         assertEquals("ProfeAna 把 我 移出群組", fmt.systemText(g, TalkMsg(3, "a", "Ana", "es", "remove", 0, who = "me"), "me"))
         assertNull(fmt.systemText(g, t, "me"))

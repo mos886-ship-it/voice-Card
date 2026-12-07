@@ -91,7 +91,10 @@ internal class ChatDirectMedia(
     /** 直連開著、對方也要了（ready），但一直沒 ack 的開始時間：太久就也走中繼（2026-12-07 實測：通道開著但分段一直湊不齊）。 */
     private val stuckSince = mutableMapOf<Pair<String, String>, Long>()
     private val relayBusy = mutableSetOf<Pair<String, String>>()
-    val video: ChatDirectVideo = ChatDirectVideo(context, links, scope)
+    val video: ChatDirectVideo = ChatDirectVideo(context, links, scope) { connected ->
+        val g = currentGroup
+        scope.launch { runCatching { TalkGroups.sendVideoEnd(context, g, connected) }.onFailure { DirectDiag.log("video end failed ${it.message}") } }
+    }
     private var work: Job? = null
     private var gps: Job? = null
 

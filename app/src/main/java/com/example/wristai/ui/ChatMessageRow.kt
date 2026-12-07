@@ -155,8 +155,11 @@ internal fun MessageContent(
         }
         // 視訊邀請：邀請還有效時（呼叫端判斷，onJoinVideo 非 null）可以直接按「加入視訊」
         "video" -> NoticeCard(Brand.Cyan) {
-            Text("{0} 邀請視訊".trf(if (mine) "我".tr else who), style = MaterialTheme.typography.titleSmall, color = Brand.Text)
-            if (!mine && onJoinVideo != null) {
+            // 結束或取消後在後面加「・已結束／・已取消」，不再一直像還在邀請（使用者 2026-12-08）
+            val status = chatFormat.videoStatus(m)
+            Text("{0} 邀請視訊".trf(if (mine) "我".tr else who) + (status?.let { "・$it" } ?: ""),
+                style = MaterialTheme.typography.titleSmall, color = if (status != null) Brand.TextMuted else Brand.Text)
+            if (!mine && onJoinVideo != null && status == null) {
                 Spacer(Modifier.height(6.dp))
                 GhostButton("加入視訊".tr, onJoinVideo, tint = Brand.Cyan)
             }
