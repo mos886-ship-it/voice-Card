@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## iOS 即時翻譯斷句（2026-12-07，Claude Mac，main）
+- 使用者同意（Windows 轉達）：iOS `LiveCaptions.swift` 斷句改用 talkcore `CaptionChunker`，停頓 1.1 秒（文字＋有聲），定稿只補標點時改原行不重送（30ee7af）。版本號維持 1.1.416，封存已重建。模擬器還沒驗（等使用者同意模擬器控制權）。細節見 HANDOFF 最後一節。
+
 ## iOS 1.1.416（2026-12-07，Claude Mac，main）
 - 拿 main f2fb4be；**主機已部署**（server.py、talk.py；備份 .bak31），talk_test 42 項通過、health 401、TURN 環境變數在。
 - talkcore jvmTest 通過、重建 TalkCore.xcframework、`i18n_ios.py --sync`（補 9 條 iOS 才有的字，en／ko）。

@@ -1386,3 +1386,11 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **聊天加強**（`ChatPlus.swift`、`TalkGroups.swift`、`ChatOutbox.swift`、`ChatDirectTimeline.swift`）：長按泡泡（拿掉每則的 ⋮）＝6 個表情、回覆、複製、唸出來、收回、刪除；表情膠囊；引用框點了跳原訊息；自己最後一則「已讀／N 人已讀」貼在時間上面；語音訊息（`SFSpeechRecognizer`，台語／客語用國語，送 kind voice＋dur）；🔍 搜尋（↑↓、黃框、1/3）；⋮ 選單（一對一也有）照片與位置、AI 整理重點（大D的主機 `/v1/chat/completions`，沒連主機用 Gemini 金鑰）；聊天清單長按置頂／靜音（UserDefaults `chat_pinned`／`chat_muted`，排序用 `ChatFormat.sorted(groups:pinned:)`）。排版用 `ChatFormat.layout`（照片、位置也算一列）。outbox 帶 re／dur，連不上（`ChatTransportError`）用同一個 client ID 在 3、6、12、24 秒自動重送。台語聊天、越南文 teencode 在共用 ChatStore，重建框架就有。聊天室底色 0.94 蓋住首頁裝飾背景。
 - **iOS 跟 Android 不同**：靜音只擋 App 開著時的橫幅（App 在背景時主機推播由系統直接顯示；要擋得加 App Group 讓通知擴充讀設定）。照片、位置按鈕還在原本的那一列（沒收進 ＋ 選單）；照片泡泡尺寸還沒改成 230 無框。
 - **驗證**：模擬器建置通過、Release 封存 1.1.416 (416) 通過。**畫面都還沒在模擬器或實機看過**（模擬器控制權使用者還沒同意）；藍牙、USB 收音、通話中切換要實機測。
+
+## iOS 即時翻譯斷句改用 CaptionChunker（2026-12-07，Claude Mac，main，1.1.416）
+- `LiveCaptions.swift` 拿掉自己的「句尾標點／停 0.7～1 秒／太長硬切」，改用 talkcore `CaptionChunker`（跟 Android 1.1.416 同一份）：部分結果 → `remainder(t, cut)` → 迴圈 `split(rest)` 切出完整句子送譯，`doNewCut(...)`（Kotlin 的 newCut，Swift 名字前面多 do）記已送出的位置。
+- 停頓送出：文字沒變、而且 `LiveCaptions.lastVoice`（麥克風 RMS > 0.02 的時間）也安靜，兩個都滿 1.1 秒。送出後 `cut` = 整段辨識結果、記下 `quietLineId`。
+- 定稿（isFinal）或一段結束：`lateEnding(final, cut)` 只多了句尾標點 → 補在停頓送出的那一行，不重送翻譯、不重唸；不然把 `remainder` 剩下的送出。停止翻譯、debug 餵音檔結尾也走同一條。
+- `addsPunctuation = true` 本來就開（iOS 16+）。
+- 驗證：模擬器建置、Release 封存 1.1.416 (416) 通過（版本號不變，還沒上傳過）。**固定句子在模擬器確認不重送、不漏字還沒做**（模擬器控制權使用者還沒同意）；可用 DEBUG 的 `Documents/debug_caption.json` 餵音檔測。
+
