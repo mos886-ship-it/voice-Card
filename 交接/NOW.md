@@ -1,8 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
-## 測試版 1.1.415（2026-12-07，Claude Windows，分支 `test/1.1.415`，未合 main）
-使用者：「改一個版本出來」。`feature/audio-route`（聲音裝置）＋`feature/chat-plus`（聊天加強、聊天室版面）合在一起，版本 1.1.415（gradle.properties）。jvmTest、app 單元測試通過，手機 APK 在模擬器冷啟動無閃退、版本 1.1.415。APK（Debug 簽章，跟之前側載同一把）放在 Windows `D:/AI_RUN/voiceAI-claude/版本/1.1.415/`（不進 repo）。**還沒裝 Fold5／手錶**（要使用者同意）；韓語校正 `codex/ko-review` 沒包含。
-
+## 測試版 1.1.416（2026-12-07，Claude Windows，分支 `test/1.1.416`，未合 main）
+使用者：「改一個版本出來」「前面的未改項目也一起」。合在一起的：`feature/audio-route`（聲音裝置）、`feature/chat-plus`（聊天加強、聊天室版面）、`codex/ko-review`（韓語 700 條）、`codex/chat-plus-qa`（斷線重送、已讀回執修正）、`codex/vi-teencode`（越南語聊天縮寫還原＋VI_REVIEW）、`codex/taigi-chat`（台語聊天常用句經國語翻）、`codex/vi-glossary`、`codex/app-store-release`（商店交接文件）。沒合：`codex/claude-integration`（舊的圓弧選單，main 已有較新的）、`feature/talk-own-voice`（原型未接線）、Ubuntu／Mac 工作站分支（主機端，跟 App 無關）。
+- 驗證：talkcore jvmTest、app 單元測試、主機 talk_test 42 項通過；strings.json 2432 條佔位符與換行檢查通過；模擬器裝 1.1.416 冷啟動、聲音裝置面板、遠距對話頁正常，無閃退。
+- APK（Debug 簽章，跟之前側載同一把）：Windows `D:/AI_RUN/voiceAI-claude/版本/1.1.416/`（手機、手錶各一個，不進 repo）。1.1.415 只建過沒發，已被 416 取代。
+- **還沒裝 Fold5／手錶**（要使用者同意）。合 main 要使用者同意；合了之後 Mac：`i18n_ios.py --sync`、重建 TalkCore、做聲音裝置與聊天加強的 iOS 版。
 ## 聲音裝置切換（2026-12-07，Claude Windows，分支 `feature/audio-route`，未合 main）
 使用者：「輸出與輸入裝置讓使用者可做靈活切換」「裝置選擇切換要簡單」「你直接做完」。Android 做完：talkcore `AudioRoute`（規則＋6 個測試）、`AudioRoutes.kt`、`ui/AudioRouteUi.kt`，錄音、只翻譯、通話、朗讀都照選的裝置；舊「手機／車上藍牙」設定併進來。規格與 iOS 做法在 HANDOFF 最後一節。jvmTest、app 單元測試、模擬器驗過；**真的收音麥克風、藍牙耳機、通話切換要在 Fold5 實測**（安裝要使用者同意）。補：通話不列藍牙喇叭、收音可選手錶（手錶跳通知點一下開始；手錶 App 也改了）。下一步：使用者同意後合 main → 通知 Mac 做 iOS。使用者說「後面再測試」：測試清單在 HANDOFF「聲音裝置」節。
 ## 越南語聊天翻譯（2026-12-07，Codex Windows）
