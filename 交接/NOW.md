@@ -7,6 +7,7 @@
 - 待做：iOS 照做（Mac）；部署主機＋config.json 填 `store_links`（Play 加入連結、TestFlight 公開連結，不進 repo）；Play 測試人員改用 Google 群組（等使用者在內建瀏覽器登入 Google）；TestFlight 外部群組＋公開連結（Mac，需 Beta 審查）。合回 main 要使用者同意；裝 Fold5 要使用者同意。
 
 ## 2026-12-07 實機驗收通過（Claude Windows）
+- 2026-12-07 TestFlight 外部群組「大D 朋友測試」已建立（公開連結開放所有人、上限 100；連結不寫進 repo，已給使用者與 Windows）。412 是 Internal Only 不能給外部，故以同一 1.1.412 程式（6b1a8ce）另傳 **iOS build 413**（只在臨時發版資料夾改 gradle.properties，main 未改；Android 仍 412）。測試資訊與審查聯絡已填，413 已送 Beta App Review（等待審查）。**下一版兩端建置號從 414 起。** 合併 feature/invite-links、主機部署、iOS 邀請、Play 封閉測試尚未獲使用者同意。
 - 2026-12-07 **目前使用的版本：v1.1.412**（main 6b1a8ce，主機 31f1636／bak29）。Android 1.1.412 已發布到 Google Play 內部測試軌（Play API，服務帳戶 dylan-play-release@dylan-talk，金鑰在 Mac Signing/play-api.json 600）。iOS 412 已加入 TestFlight「大D 內部測試」並顯示「正在測試」（出口合規依前例）。ASC API 金鑰尚未建立（Mac 內建瀏覽器的下載會被丟掉，.p8 又只能下載一次），iOS 加群組目前仍靠在 Mac 內建瀏覽器登入的 App Store Connect。腳本：`tools/store/`，說明：STORE_API.md。
 - Fold5（側載）、iPad、正式主機都在 fix/direct-photo@31f1636。使用者實測照片（含加密中繼）、位置縮圖、視訊（TURN、全螢幕、版面切換、對調、一方離開兩邊結束）、視訊邀請卡片＋通知：「測完沒看到問題」。
 - 使用者同意（「做，並出內測版」）：fix/direct-photo 快轉合回 main，版號 **1.1.412（build 412）**，標籤 `v1.1.412`（Android、iOS 同一個 commit）。
