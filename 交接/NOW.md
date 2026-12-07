@@ -1,6 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 ## 邀請新朋友加入大D（已合回 main，2026-12-07 Claude Windows）
+- 2026-12-07 Mac Claude 做完使用者「是」的 2/3/4：
+  - **主機**部署 main 529a113（pairing/server/talk，備份 bak30＋config.json.bak30），config.json 已填 `store_links`（play／ios，不進 repo），/join 驗過。
+  - **iOS 邀請** 9a6ad64：「加好友」底下「邀請新朋友加入大D」→ POST /v1/talk/invite → 分享文字（字串與 Android 共用）；連結開的 dylan://pair?code= 走既有配對。模擬器建置通過；**模擬器實測未做**（模擬器存取請求沒人回應），未裝實機。
+  - **Play 封閉測試**：服務帳戶權限改成 查看資訊／品質、發布至測試群組、管理測試群組（政策、深層連結、正式版不給）。alpha 已有 412 **草稿**、測試人員＝Google 群組、178 國。App 從未上架，送審前要帳戶持有人在 Play Console 完成：資訊主頁設定、完整說明、登入詳細資料、金融功能／前景服務／全螢幕意圖／健康聲明（Claude 不代填聲明）。之後在「發布總覽」送審。腳本加 `--track`、`promote`、`testers`（087669c）。
 - 2026-12-07 使用者同意（「全部」）：合回 main、部署主機＋store_links、iOS 照做、Play 封閉測試（群組）。合併後 Windows 驗過 talk/admin_http/push、talkcore、Android 單元測試。
 - 使用者：「1，授權你做.2,每個人」。主機（邀請碼、/join 頁、配對後自動好友）＋Android 按鈕完成，主機測試與 Android 編譯通過；規格見 HANDOFF 最後一節。
 - 2026-12-07 Mac：TestFlight 外部群組「大D 朋友測試」公開連結（上限 100，連結不進 repo，部署時填 store_links.ios）已送 Beta 審查（等待審查）。412 是 Internal Only 不能給外部，所以同一份 1.1.412（main 6b1a8ce）上傳成 iOS build 413（只改暫存發版資料夾）。**下一版兩邊都用 414 以上。**
