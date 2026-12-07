@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## 多語聊天翻譯建議（2026-12-07，Codex Windows）
+- 見 MULTILINGUAL_CHAT_TRANSLATION.md。已整理越南語、台語分支現況、TalkCore 共用流程、Mac 整合與雙平台驗收。這次只交付報告。
+
 ## 台語聊天文字翻譯（2026-12-07，Codex Windows）
 - codex/taigi-chat 從 main@c2dfb05 加入台語完整短句辨識與華語轉譯，原文保留。Android 共用 ChatStore 接入；Mac 待重建 TalkCore 驗 iOS 聊天。
 - 台語語音與完整台語介面另行處理。本次驗證方式及待母語者確認的例句見 HANDOFF、TAIGI_CHAT_GLOSSARY.md。
