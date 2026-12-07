@@ -11,6 +11,9 @@
 - 分工（AGENTS.md）：Windows 的 Claude 寫程式、定發版 commit、建 Android、裝 Fold5／手錶；Mac 的 Claude 建 iOS、部署大D的主機、裝 iPhone／iPad。
 - 兩平台的來源 commit 各自記錄。單純提交程式或交接文件不會更動版號。
 
+- **少出商店版**（2026-12-07 使用者同意）：只改大D的主機的修正部署主機就好，不出 App。App 的修正先側載 Fold5／開發版裝 iPad 測，穩了再累積成一版商店版（約一週一次），不要每修一個就出一版。
+- **一個指令發版**（2026-12-07 使用者同意，Mac 準備中）：目標是 Mac 上一個指令從標籤建 Android AAB＋iOS，並上傳 Play 和 TestFlight。iOS 需要 App Store Connect API 金鑰（使用者自己建立、下載，只存 Mac）。
+
 ## 0.5 切回「目前使用的版本」（隨時可以）
 - **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
 - **目前使用的版本：`v1.1.412`**（2026-12-07，商店內測 1.1.412，build 412）。兩平台都從同一個 commit 建：`v1.1.412` → main `6b1a8ce`（fix/direct-photo@31f1636 合併；Fold5 側載與 iPad 實機驗過）。大D的主機已部署 31f1636，備份 bak29。
