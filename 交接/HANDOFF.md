@@ -1489,3 +1489,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 要照做**：時間軸濾掉 `videoend`；邀請卡用 `videoStatus`，有狀態時不給加入；視訊結束（自己離開、自動結束）時呼叫 `sendVideoEnd(g, connected:)`（connected＝有人加入過）。重建 TalkCore.xcframework。
 - **iOS 做了（Claude Mac，2026-12-08 01:1x，1.1.423）**：主機已部署（.bak34，health 401、TURN 在、stun／8765 起來）。talkcore jvmTest 過、重建 TalkCore.xcframework、`i18n_ios.py --sync`（已結束）。`GroupChatView` 濾掉 `videoend`；邀請卡標題 `+「・」+fmt.videoStatus(m)`（字變淡），有狀態不給「加入視訊」；`ChatDirect.leaveVideo` 有開著視訊時送 `TalkGroups.sendVideoEnd(g, connected: 有人加入過)`（失敗只記 direct_log）。Release 封存 1.1.423 (423)。沒裝機、沒上傳。
 - 驗證：talkcore jvmTest、主機 44 項測試、app 單元測試、建置都通過；**還沒實機驗，主機還沒部署**。
+
+## 1.1.424（Android，2026-12-08）：傳位置直連不通時改經主機
+- 問題：聊天室「位置 → 傳目前位置」只走聊天直連（`DirectChatPacket.Spot`）。對方沒開這個聊天室（iPhone／iPad 在背景就不接直連）時，直連 offer 沒人回，30 秒後變「送不出」。Fold5 2026-12-08 01:17 實測：已經定位好，offer 沒回。
+- 做法：`ChatDirectMedia.retrySpot` 送了 8 秒（`SPOT_HOST_AFTER_MS`）還沒收到 ack，就呼叫 `TalkGroups.sendLocation` → talkcore `ChatStore.sendLocation`。這是主機原本就有的 `kind=location`（lat、lon、acc、place），會推播，兩個平台都會畫成位置卡。成功就把我這邊那列直連位置拿掉（`removeLocation`），對話裡改由主機那則顯示；失敗就照樣重試。記錄：`spot … sent via host` 或 `spot … via host failed …`。
+- 取捨：經主機的位置主機看得到座標，跟一般文字訊息一樣；照片中繼才有加密。連續分享位置（live）不改，還是只走直連。
+- **iOS 要照做**：傳目前位置時，直連 8 秒沒 ack 就 `sendLocation(g, lat, lon, acc, place)`，成功後拿掉本機那列。
+- 驗證：app 單元測試、建置通過；**還沒實機驗**。

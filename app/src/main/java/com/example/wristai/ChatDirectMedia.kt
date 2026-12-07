@@ -397,10 +397,23 @@ internal class ChatDirectMedia(
                 val fix = entry.fix ?: GeoFix.current(context, 8_000)
                     ?.takeIf { System.currentTimeMillis() - it.at < STALE_MS } ?: return@launch
                 if (entry.fix == null && !saveLocation(entry.copy(fix = fix))) return@launch
-                val end = SystemClock.elapsedRealtime() + SEND_LIMIT_MS
+                val started = SystemClock.elapsedRealtime()
+                val end = started + SEND_LIMIT_MS
                 while (foreground && SystemClock.elapsedRealtime() < end) {
                     val current = locations.value.firstOrNull { it.sender == null && it.id == id } ?: break
                     if (current.cancelled || current.pending.isEmpty()) break
+                    // 直連一直不通（對方沒開這個聊天室，iPhone／iPad 在背景就不會接直連）：改當一般聊天訊息經大D的主機送，
+                    // 對方會收到通知、打開就看得到（使用者 2026-12-08：GPS 無法傳送）。成功後這一列由主機那則取代。
+                    if (SystemClock.elapsedRealtime() - started >= SPOT_HOST_AFTER_MS) {
+                        val g = currentGroup
+                        val ok = runCatching { TalkGroups.sendLocation(context, g, fix) }
+                            .onFailure { DirectDiag.log("spot ${DirectDiag.short(id)} via host failed ${it.message}") }.isSuccess
+                        if (ok) {
+                            DirectDiag.log("spot ${DirectDiag.short(id)} sent via host (direct link not answered)")
+                            removeLocation(id)
+                            break
+                        }
+                    }
                     for (peer in current.pending.intersect(links.peers)) {
                         links.connect(peer)
                         links.send(peer, DirectChatPacket.Spot(id, fix.lat, fix.lon, fix.at))
@@ -515,6 +528,18 @@ internal class ChatDirectMedia(
                 row.optBoolean("cancelled"), set(row.optJSONArray("delivered")))
         }
     }.getOrDefault(emptyList())
+
+    /** 拿掉我送出的一列位置（已改經主機送，對話裡由主機那則取代）。 */
+    private fun removeLocation(id: String) {
+        val entries = locations.value.filterNot { it.id == id && it.sender == null }
+        val encoded = JSONArray(entries.map {
+            JSONObject().put("id", it.id).put("sender", it.sender.orEmpty()).put("at", it.at)
+                .put("live", it.live).put("fix", it.fix?.toJson().orEmpty()).put("until", it.activeUntil)
+                .put("pending", JSONArray(it.pending)).put("cancelled", it.cancelled)
+                .put("delivered", JSONArray(it.delivered))
+        })
+        if (saveJson(locationFile, encoded)) mutableLocations.value = entries
+    }
 
     private fun saveLocation(row: LocationMessage): Boolean {
         val entries = (locations.value.filterNot { it.id == row.id && it.sender == row.sender } + row)
@@ -643,6 +668,8 @@ internal class ChatDirectMedia(
         private const val MAX_PHOTOS = 100
         private const val RETRY_MS = 12_000L
         private const val SEND_LIMIT_MS = 30_000L
+        /** 位置直連等多久沒收到就改經主機送。 */
+        private const val SPOT_HOST_AFTER_MS = 8_000L
         private fun sha256(text: String): String = MessageDigest.getInstance("SHA-256")
             .digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it.toInt() and 255) }
     }

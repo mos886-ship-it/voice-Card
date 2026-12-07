@@ -155,6 +155,10 @@ object TalkGroups {
     /** 視訊邀請：對方的對話裡出現一則「邀請視訊」並跳通知。 */
     suspend fun sendVideoInvite(c: Context, g: Group) { load(c); store.sendVideoInvite(g) }
     suspend fun sendVideoEnd(c: Context, g: Group, connected: Boolean) { load(c); store.sendVideoEnd(g, connected) }
+    /** 聊天直連送不出的位置：改當一般聊天訊息經主機送。 */
+    suspend fun sendLocation(c: Context, g: Group, fix: com.example.voiceai.shared.GeoFix) {
+        load(c); store.sendLocation(g, fix.lat, fix.lon, fix.accuracy.toInt(), fix.place)
+    }
 
     internal suspend fun sendQueued(c: Context, g: Group, item: ChatMessageOutbox.Entry): Int {
         load(c)
