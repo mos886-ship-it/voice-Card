@@ -1303,3 +1303,12 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 要照做**：加好友畫面同樣的按鈕與分享文字（strings.json 已有英韓）；`dylan://pair?url=&code=` 原本的配對流程就能用邀請碼，確認 TestFlight 新裝的 App 點了會配對、之後註冊通話身分。
 - 測試：talk_test `test_invite_code_pairs_once_and_befriends_inviter`、admin_http_test `test_invite_link_pairs_new_device_and_befriends_inviter`（邀請→/join→配對一次→註冊→已是好友）。
 - 還要：部署主機、在 config.json 填 `store_links`；Play 測試人員開放加入（Google 群組）、TestFlight 外部測試公開連結。
+
+## 圓弧選單加文字、單一弧（2026-12-07，Claude Windows，分支 feature/arc-labels）
+使用者轉述抱怨：「不知該按哪個」。原因：純圖示、兩圈交錯；主鈕在首頁是房子、弧上「今天」也是房子；「上一層」用的是旋轉箭頭圖示。
+- 所有泡泡排在**同一條弧**（半徑 200dp，從正上方排到正側邊，等角度）。首頁層 6 顆：今天、錄音、飲食、翻譯、對話、設定；功能層：各子分頁，最後「上一層」「回首頁」（靠側邊、拇指最好按）。
+- 每顆泡泡**外側（往畫面中間）有文字**膠囊（labelLarge），所在頁那顆用主色。點文字等於點泡泡；文字對無障礙隱藏（泡泡本身已有說明）。
+- 主鈕：收著＝所在頁圖示＋小字「選單」；打開＝✕。
+- 上一層改用 ← 箭頭（AutoMirrored ArrowBack）。
+- 拖曳選取、換左右角、第一次提示圈都照舊。Fold5 外螢幕（約 344dp 寬）最遠的文字約距邊 330dp，放得下。
+- **iOS 要照做**（RadialNavigation.swift）：同樣的單一弧、文字、✕、「選單」字、← 上一層。新字只有「選單」（strings.json 已有英韓）。

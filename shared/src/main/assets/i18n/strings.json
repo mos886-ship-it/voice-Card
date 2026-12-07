@@ -9434,5 +9434,9 @@
  "大D的主機還沒有邀請功能：請在 Mac 上重新部署大D的主機": {
   "en": "Dylan Host doesn't support invites yet: redeploy Dylan Host on the Mac",
   "ko": "Dylan Host가 아직 초대를 지원하지 않습니다: Mac에서 Dylan Host를 다시 배포하세요"
+ },
+ "選單": {
+  "en": "Menu",
+  "ko": "메뉴"
  }
 }

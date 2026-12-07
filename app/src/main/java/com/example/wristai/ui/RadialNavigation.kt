@@ -21,8 +21,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -72,14 +76,20 @@ private data class ArcItem(
     val action: ArcAction? = null,
 )
 
-private val arcItems = listOf(
-    ArcItem(Tab.HOME, 0, -120),
-    ArcItem(Tab.RECORDS, 25, -61, inner = true),
-    ArcItem(Tab.FOOD, 60, -104),
-    ArcItem(Tab.TRANSLATE, 104, -60),
-    ArcItem(Tab.TALK, 61, -25, inner = true),
-    ArcItem(Tab.SETTINGS, 120, 0),
-)
+/**
+ * 2026-12-07 使用者回報「不知道該按哪個」：原本兩圈純圖示 → 全部排在同一條弧上，每顆旁邊有文字。
+ * 弧從正上方（第一顆）排到正側邊（最後一顆），半徑 [ARC_RADIUS]；文字在泡泡外側（往畫面中間）。
+ */
+private const val ARC_RADIUS = 200f
+private const val LABEL_GAP = 48f
+
+private fun arcPositions(n: Int): List<Pair<Int, Int>> = List(n) { i ->
+    val a = Math.toRadians(90.0 - 90.0 * i / (n - 1).coerceAtLeast(1))
+    (ARC_RADIUS * kotlin.math.cos(a)).toInt() to (-ARC_RADIUS * kotlin.math.sin(a)).toInt()
+}
+
+private val arcItems = listOf(Tab.HOME, Tab.RECORDS, Tab.FOOD, Tab.TRANSLATE, Tab.TALK, Tab.SETTINGS)
+    .zip(arcPositions(6)) { tab, (x, y) -> ArcItem(tab, x, y) }
 
 internal enum class NavigationLevel { HOME, FEATURE, SECTION }
 
@@ -126,14 +136,14 @@ internal fun BoxScope.RadialNavigation(
     val items = remember(current, level) {
         if (level == NavigationLevel.HOME) arcItems
         else {
-            val positions = if (sections.size == 3) listOf(0 to -120, 85 to -85, 120 to 0)
-                else listOf(0 to -120, 60 to -104, 104 to -60, 120 to 0)
+            // 子分頁在前，最後是「上一層」「回首頁」（靠近側邊、拇指最好按）
+            val positions = arcPositions(sections.size + 2)
             sections.indices.map { index ->
                 val (x, y) = positions[index]
                 ArcItem(current, x, y, section = index)
             } + listOf(
-                ArcItem(current, 25, -61, inner = true, action = ArcAction.UP),
-                ArcItem(current, 61, -25, inner = true, action = ArcAction.HOME),
+                ArcItem(current, positions[sections.size].first, positions[sections.size].second, inner = true, action = ArcAction.UP),
+                ArcItem(current, positions[sections.size + 1].first, positions[sections.size + 1].second, inner = true, action = ArcAction.HOME),
             )
         }
     }
@@ -200,10 +210,7 @@ internal fun BoxScope.RadialNavigation(
                 contentAlignment = Alignment.Center,
             ) {
                 when {
-                    item.action == ArcAction.UP -> Icon(
-                        Icons.Filled.Refresh, null, tint = ink,
-                        modifier = Modifier.graphicsLayer { scaleX = -1f },
-                    )
+                    item.action == ArcAction.UP -> Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = ink)
                     item.action == ArcAction.HOME -> NavigationGlyph(Tab.HOME, ink)
                     child != null -> SectionGlyph(child, ink)
                     else -> NavigationGlyph(item.tab, ink)
@@ -214,6 +221,33 @@ internal fun BoxScope.RadialNavigation(
                     Box(Modifier.align(Alignment.TopStart).padding(6.dp).size(8.dp)
                         .background(highlight, CircleShape))
                 }
+            }
+        }
+    }
+
+    // 每顆泡泡的文字（外側、往畫面中間），點文字也可以
+    for (item in items) {
+        val child = item.section?.let(sections::get)
+        val isCurrent = item.action == null && (item.section?.let { it == selectedSection } ?: (current == item.tab))
+        val label = item.action?.title?.tr ?: child?.label ?: item.tab.label
+        val r = kotlin.math.hypot(item.x.toFloat(), item.y.toFloat()).coerceAtLeast(1f)
+        val k = (r + LABEL_GAP) / r
+        val labelProgress by animateFloatAsState(if (open) 1f else 0f, tween(if (open) 240 else 120), label = "arcLabel")
+        AnimatedVisibility(
+            visible = open,
+            modifier = Modifier.align(anchor).padding(20.dp)
+                .offset((inward * (item.x * k - 11f) * labelProgress).dp, (item.y * k * labelProgress).dp)
+                .size(72.dp, 50.dp).clearAndSetSemantics { },
+            enter = fadeIn(tween(180, delayMillis = 60)),
+            exit = fadeOut(tween(100)),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(label, maxLines = 1, style = MaterialTheme.typography.labelLarge,
+                    color = if (isCurrent) colors.onPrimary else colors.onSurface,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp))
+                        .background((if (isCurrent) colors.primary else colors.surface).copy(alpha = .92f))
+                        .clickable(enabled = open) { select(item) }
+                        .padding(horizontal = 8.dp, vertical = 3.dp))
             }
         }
     }
@@ -293,8 +327,15 @@ internal fun BoxScope.RadialNavigation(
         contentAlignment = Alignment.Center,
     ) {
         val tint = if (open) colors.onSurface else colors.onPrimary
-        if (currentSection != null) SectionGlyph(currentSection, tint)
-        else NavigationGlyph(current, tint)
+        // 打開時是 ✕（收起）；收著時是所在頁的圖示＋「選單」兩個字，免得跟弧上的「今天」房子搞混
+        if (open) Icon(Icons.Filled.Close, null, tint = tint, modifier = Modifier.size(26.dp))
+        else androidx.compose.foundation.layout.Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+                if (currentSection != null) SectionGlyph(currentSection, tint)
+                else NavigationGlyph(current, tint)
+            }
+            Text("選單".tr, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
         if (!open && current != Tab.TALK) {
             TalkStatusDot(Modifier.align(Alignment.TopEnd).padding(9.dp))
         }
