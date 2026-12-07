@@ -655,8 +655,8 @@ struct GroupChatView: View {
             if scenePhase == .active { direct?.start() }
             if groups.openKey != key { groups.open(key) }
         }
-        .onChange(of: talk.connected) { connected in if connected { direct?.leaveVideo() } }
-        .onChange(of: talk.busy) { busy in if busy { direct?.leaveVideo() } }
+        .onChange(of: talk.connected) { connected in if connected { direct?.leaveVideo("talk call connected") } }
+        .onChange(of: talk.busy) { busy in if busy { direct?.leaveVideo("talk call starting") } }
         .onChange(of: scenePhase) { phase in
             if phase == .active {
                 ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)

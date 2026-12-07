@@ -30,7 +30,7 @@ struct ChatDirectControls: View {
                 .disabled(!direct.supported)
                 if direct.videoAvailable {
                     Button {
-                        if direct.localVideo != nil { direct.leaveVideo() }
+                        if direct.localVideo != nil { direct.leaveVideo("leave button") }
                         else {
                             let starting = !direct.invitedToVideo
                             Task {
@@ -63,12 +63,14 @@ struct ChatDirectControls: View {
             }
         }
         // 視訊畫面：整個螢幕（跟 Android 一樣，使用者 2026-12-07）
-        .fullScreenCover(isPresented: Binding(get: { direct.localVideo != nil }, set: { if !$0 { direct.leaveVideo() } })) {
+        // 畫面被系統收掉（iPad 上跳別的視窗、版面重排）不算離開：只有按「離開視訊」或對方離開才結束
+        .fullScreenCover(isPresented: Binding(get: { direct.localVideo != nil },
+                                              set: { if !$0 { DirectLog.log("video screen dismissed by system (kept in video)") } })) {
             DirectVideoScreen(direct: direct)
         }
         // 對方開了視訊（7 秒內收到 JoinVideo）：跳提醒。對方離開（LeaveVideo）或 7 秒沒收到就收起來。
         .onChange(of: direct.invitedToVideo) { invited in
-            inviteAlert = invited && direct.localVideo == nil
+            inviteAlert = invited && direct.localVideo == nil && !direct.recentlyDeclined
             if invited { UINotificationFeedbackGenerator().notificationOccurred(.warning) }
         }
         .onAppear {
@@ -81,7 +83,7 @@ struct ChatDirectControls: View {
         .onChange(of: scenePhase) { phase in if phase == .active { autoJoin() } }
         .alert("{0} 邀請視訊".trf(direct.photoRecipientNames(direct.videoInviters)), isPresented: $inviteAlert) {
             Button("加入視訊".tr) { Task { await direct.joinVideo() } }
-            Button("稍後".tr, role: .cancel) {}
+            Button("拒絕".tr, role: .cancel) { direct.declineVideo() }
         }
         .onChange(of: direct.localVideo != nil) { on in if on { inviteAlert = false } }
         .confirmationDialog("分享即時位置？".tr, isPresented: $confirmLocation, titleVisibility: .visible) {
@@ -168,7 +170,7 @@ private struct DirectVideoScreen: View {
                     Spacer()
                     Button(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
                     Spacer()
-                    Button("離開視訊".tr) { direct.leaveVideo() }
+                    Button("離開視訊".tr) { direct.leaveVideo("leave button (video screen)") }
                     Spacer()
                 }
                 .font(.labelLarge).foregroundStyle(.white).padding(.bottom, 20)

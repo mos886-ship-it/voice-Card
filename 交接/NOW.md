@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+## iOS 1.1.419（2026-12-07，Claude Mac，main）
+- 視訊畫面被系統收掉不再算離開、離開原因寫進 direct_log、App 內邀請提醒加「拒絕」（送 LeaveVideo）。細節見 HANDOFF 最後一節。封存 `Dylan-1.1.419-419.xcarchive`。**沒裝機、沒上傳**（要使用者打字同意）。
+
 ## iOS 1.1.418＋主機（2026-12-07，Claude Mac，main）
 - 主機已部署（4ffcb71，備份 .bak32）：health 401、TURN 環境變數在、stun／8765 起來，talk_test 43 OK。iOS 說 video=true 的才收 VoIP 視訊邀請。
 - iOS 視訊邀請改成 CallKit 來電（App 沒開、鎖定也響），細節見 HANDOFF 最後一節。封存 `Dylan-1.1.418-418.xcarchive`（APNs env 修正前封的，上傳前要重封）。已裝 iPad、iPhone 13 Pro Max（使用者同意），兩台推播登記 sandbox 200；沒上傳。

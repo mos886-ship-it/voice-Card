@@ -1441,3 +1441,12 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 另外：Fold5 上大D的「全螢幕通知」權限是拒絕（Android 14 起非電話 App 預設不給），所以鎖定時是橫幅＋來電鈴聲，不會整頁蓋住；要整頁可在系統設定給權限。
 - **拒絕鍵**：App 開著、在那個聊天室時收到邀請 → 跳出「{0} 邀請視訊」（加入視訊／拒絕）。拒絕＝送 `LeaveVideo` 給邀請的人（一對一時對方結束），邀請先收起來，對方停止邀請 7 秒後才會再出現新的。
 - 驗證：app 單元測試過；模擬器 1.1.419 開啟、回主畫面、再開無閃退。實機待測。
+
+## iOS 1.1.419：視訊自己掛掉、拒絕邀請（2026-12-07，Claude Mac，main）
+- **「iPad→Fold5 接聽後掛掉，iPad 又呼叫一次」**：iPad 的 direct_log：23:32:41 加入（送邀請 seq 22）、23:32:48 收到 Fold5 JoinVideo、**23:32:51 iPad 自己離開**（不是收到 LeaveVideo 的「1:1 leaving too」），23:33:06 又加入並送邀請 seq 23（程式裡只有「視訊」按鈕會送邀請，沒有自動重送的路徑）。原本沒記離開原因，查不出是哪個呼叫。
+  - 最可疑的是視訊全螢幕畫面的 binding：系統把畫面收掉（iPad 版面重排、跳別的視窗）會呼叫 set(false) → 原本直接 `leaveVideo()`。改成只記錄不離開；只有按「離開視訊」、對方離開（一對一）、開始通話／錄音、聊天直連停掉才結束。
+  - `leaveVideo(why)` 每次都把原因寫進 direct_log（leave button、peer left (1:1)、session stopped、talk call…、video screen dismissed by system），送邀請也記 `video invite posted`。再發生時拿 iPad 的 direct_log 就知道。
+- **拒絕**：App 內「{0} 邀請視訊」提醒的「稍後」改成「拒絕」，送 LeaveVideo 給邀請的人（一對一對方會結束，跟 Android 1.1.419 一樣）；拒絕後 1 分鐘內不再跳（三人群組別人還在視訊）。自己在等對方時收到 LeaveVideo，一對一本來就會結束。
+- **背景已讀**：iOS 進背景時聊天室 `groups.close()`（停長輪詢、openKey 清掉），沒有 Android 那個把新訊息標已讀的問題。
+- 驗證：模擬器建置、Release 封存 1.1.419 (419)。**沒裝機、沒上傳。**
+

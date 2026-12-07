@@ -236,7 +236,7 @@ final class ChatDirect: ObservableObject {
     func stop() {
         endGrace()
         stopLocation()
-        leaveVideo()
+        leaveVideo("session stopped")
         remoteTracks.removeAll()
         joinedPeers.removeAll()
         invitedToVideo = false
@@ -537,7 +537,7 @@ final class ChatDirect: ObservableObject {
         case is DirectChatPacketLeaveVideo:
             if joinedPeers.removeValue(forKey: peer) != nil { DirectLog.log("video leave from \(DirectLog.short(peer))") }
             // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07）；三人時留著等其他人
-            if peers.count == 1, localVideo != nil { DirectLog.log("video leave from \(DirectLog.short(peer)): 1:1, leaving too"); leaveVideo(); return }
+            if peers.count == 1, localVideo != nil { DirectLog.log("video leave from \(DirectLog.short(peer)): 1:1, leaving too"); leaveVideo("peer left (1:1)"); return }
             publishVideo()
         default: break
         }
@@ -711,7 +711,7 @@ final class ChatDirect: ObservableObject {
             try session.setCategory(.playAndRecord, mode: .videoChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
         } catch {
-            leaveVideo()
+            leaveVideo("audio session failed")
             self.error = "無法開啟視訊".tr
             return
         }
@@ -726,7 +726,7 @@ final class ChatDirect: ObservableObject {
             }
         }
         guard self.camera === camera, polling != nil, started else {
-            if self.camera === camera { self.error = "無法開啟視訊".tr; leaveVideo() }
+            if self.camera === camera { self.error = "無法開啟視訊".tr; leaveVideo("camera failed") }
             return
         }
         let audio = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
@@ -739,10 +739,15 @@ final class ChatDirect: ObservableObject {
     }
 
     /// 我先開視訊（不是加入別人的）：對話裡放一則「邀請視訊」，主機推播給對方。
-    func sendVideoInvite() async { await TalkGroups.shared.sendVideoInvite(group) }
+    func sendVideoInvite() async {
+        DirectLog.log("video invite posted")
+        await TalkGroups.shared.sendVideoInvite(group)
+    }
 
-    func leaveVideo() {
+    /// why：寫進 direct_log（iPad 回報「接聽後自己掛掉」，要知道是誰叫的）
+    func leaveVideo(_ why: String = "") {
         if localVideo != nil {
+            DirectLog.log("leave video: \(why.isEmpty ? "?" : why)")
             for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }
             RTCAudioSession.sharedInstance().isAudioEnabled = false
             DirectLog.log("audio off (left video)")
@@ -762,6 +767,20 @@ final class ChatDirect: ObservableObject {
         publishVideo()
     }
 
+    /// 拒絕視訊邀請（跟 Android 1.1.419 一樣）：送 LeaveVideo 給正在邀請的人，一對一時對方就結束
+    func declineVideo() {
+        guard localVideo == nil else { return }
+        for peer in joinedPeers.keys { send(DirectChatPacketLeaveVideo.shared, to: peer) }
+        DirectLog.log("video invite declined")
+        declinedAt = Date()
+        joinedPeers.removeAll()
+        publishVideo()
+    }
+
+    /// 剛拒絕（1 分鐘內）：三人的群組別人還在視訊，不要一直再跳提醒
+    private var declinedAt: Date?
+    var recentlyDeclined: Bool { declinedAt.map { Date().timeIntervalSince($0) < 60 } ?? false }
+
     func toggleMute() {
         guard let localAudio else { return }
         micMuted.toggle()
@@ -772,7 +791,7 @@ final class ChatDirect: ObservableObject {
         joinedPeers = joinedPeers.filter { Date().timeIntervalSince($0.value) < 7 }
         if localVideo != nil {
             if PhoneRecorder.shared.isRecording || RemoteTalk.shared.connected || RemoteTalk.shared.busy {
-                leaveVideo()
+                leaveVideo("recording or call")
                 return
             }
             for peer in peers {
