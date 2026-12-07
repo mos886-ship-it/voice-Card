@@ -9762,5 +9762,13 @@
  "開始說話，字會出現在這裡…": {
   "en": "Start talking; the words will show up here…",
   "ko": "말하면 여기에 글자가 나타나요…"
+ },
+ "靜音": {
+  "en": "Mute",
+  "ko": "음소거"
+ },
+ "取消靜音": {
+  "en": "Unmute",
+  "ko": "음소거 해제"
  }
 }

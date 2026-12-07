@@ -227,7 +227,7 @@ class TalkP2P(
                 p.setRemoteDescription(object : Sdp() {
                     override fun onSetFailure(e: String?) { d("setRemote failed $e") }
                     override fun onSetSuccess() {
-                        remoteSet = true; drainCandidates()
+                        drainCandidates()
                         if (videoChat) p.transceivers.forEach {
                             it.direction = RtpTransceiver.RtpTransceiverDirection.SEND_RECV
                         }
@@ -247,20 +247,29 @@ class TalkP2P(
             "answer" -> if (offerer) p.setRemoteDescription(object : Sdp() {
                 init { d("answer received") }
                 override fun onSetFailure(e: String?) { d("setRemote failed $e") }
-                override fun onSetSuccess() { remoteSet = true; drainCandidates() }
+                override fun onSetSuccess() { drainCandidates() }
             }, SessionDescription(SessionDescription.Type.ANSWER, s.optString("sdp")))
             "cand" -> {
                 val c = IceCandidate(s.optString("mid"), s.optInt("idx"), s.optString("c"))
-                synchronized(pendingCandidates) {
+                // 鎖只保護清單：addIceCandidate 會等 WebRTC 的 signaling 執行緒，拿著鎖去等會跟
+                // onSetSuccess（在 signaling 執行緒上要同一把鎖）互等 → 主執行緒卡死（Fold5 視訊 ANR）。
+                val now = synchronized(pendingCandidates) {
                     d("remote cand " + DirectDiag.candidate(c.sdp) + if (remoteSet) "" else " (queued)")
-                    if (remoteSet) p.addIceCandidate(c) else pendingCandidates += c
+                    if (!remoteSet) pendingCandidates += c
+                    remoteSet
                 }
+                if (now) p.addIceCandidate(c)
             }
         }
     }
 
-    private fun drainCandidates() = synchronized(pendingCandidates) {
-        pendingCandidates.forEach { pc?.addIceCandidate(it) }; pendingCandidates.clear()
+    /** 遠端描述設好了：之後的候選直接加；先到的排隊候選在鎖外面加（理由見上）。 */
+    private fun drainCandidates() {
+        val queued = synchronized(pendingCandidates) {
+            remoteSet = true
+            pendingCandidates.toList().also { pendingCandidates.clear() }
+        }
+        queued.forEach { pc?.addIceCandidate(it) }
     }
 
     private fun sendText(o: JSONObject): Boolean {

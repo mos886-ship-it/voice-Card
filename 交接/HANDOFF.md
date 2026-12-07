@@ -1400,3 +1400,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 改法（talkcore，兩平台共用）：沒逗號時在切點往回最多 15 字（至少留 8 字）找：①連接詞前面（所以、但是、可是、不過、然後、因為、而且、如果、還有、接著、後來、另外、就是說、或者、雖然、於是，繁簡都有）②空白後（韓文）③語氣詞／日文助詞後面（了吧呢嗎啊呀喔哦啦耶囉嘛、ね よ は が を に で と も へ）；都沒有才照長度切。英文規則沒變。
 - 測試：`CaptionChunkerTest` 加 4 個（連接詞、語氣詞、韓文空白、退回長度）。Android 重建 1.1.416（版本號不變，還沒發）；iOS 要重建 TalkCore 框架。
 - **798ca59 之後再跑（2026-12-07，Claude Mac）**：重建 TalkCore、iOS 重建 1.1.416（封存重建，版本號照舊），同一份 debug 腳本：中文改切成「…明天還要上班｜所以早點休息吧大家晚安。」，沒切斷詞；英文三句、送譯 5 次、沒漏字都跟之前一樣。
+
+## 1.1.416 實測回報修正（2026-12-07，Claude Windows，main，Android 1.1.417）
+使用者回報 6 點：1 視訊不能靜音；2 跟 13 Pro 視訊 Fold5 當掉多次；3 13 Pro 打給 Fold5 接起後還顯示撥號並當機；4 iPad 聊天通知點了沒反應；5 iPad 加入視訊只停在對話中沒跳提醒；6 Fold5 取消視訊 iPad 邀請不會結束。
+- **2、3 原因（Fold5 ANR 紀錄）**：5 次都是「Input dispatching timed out」。主執行緒在 `ChatDirectLinks.receiveSignal → TalkP2P.onSignal("cand")` 拿著 `pendingCandidates` 鎖呼叫 `PeerConnection.addIceCandidate`（要等 WebRTC signaling 執行緒）；signaling 執行緒正在 `setRemoteDescription` 的 `onSetSuccess → drainCandidates` 等同一把鎖 → 互等。修法：鎖只保護清單與 `remoteSet`，`addIceCandidate` 一律在鎖外。3 的「還顯示撥號」是主執行緒卡住、畫面沒更新，同一原因（待實機確認）。
+- **1**：`ChatDirectVideo.muted`／`toggleMute()`（麥克風 track `setEnabled(false)`，離開視訊重設），視訊畫面下排加「🎤 靜音／🔇 取消靜音」。
+- **4、5、6** 是 iOS，已交 Mac。6 的 Android 規則：離開送 `LeaveVideo`；邀請只在 7 秒內收到 `JoinVideo` 才有效（每 2 秒送）。
+- 驗證：app 單元測試過；模擬器 1.1.417 開啟無閃退。視訊、通話要兩台實機測。

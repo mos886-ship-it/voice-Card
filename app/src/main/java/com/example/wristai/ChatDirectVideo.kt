@@ -32,6 +32,14 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     val available get() = links.peers.size in 1..2
     /** 對話裡的「加入視訊」按鈕按了：視訊按鈕那邊收到後照一般流程（含要權限）加入。 */
     val joinRequests = MutableStateFlow(0)
+    private val mutableMuted = MutableStateFlow(false)
+    /** 視訊中把自己的麥克風關掉（對方聽不到，畫面照常；使用者 2026-12-07 回報沒有靜音）。 */
+    val muted: StateFlow<Boolean> = mutableMuted
+    fun toggleMute() {
+        val now = !mutableMuted.value
+        mutableMuted.value = now
+        runCatching { audio?.setEnabled(!now) }
+    }
     fun requestJoin() { joinRequests.value += 1 }
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
@@ -80,7 +88,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
             capturer.startCapture(640, 480, 15)
             val mic = factory.createAudioSource(MediaConstraints())
             audioSource = mic
-            audio = factory.createAudioTrack("dylan-chat-mic", mic)
+            audio = factory.createAudioTrack("dylan-chat-mic", mic).also { it.setEnabled(!mutableMuted.value) }
             context.getSystemService(AudioManager::class.java)?.let { manager ->
                 previousAudioMode = manager.mode
                 manager.mode = AudioManager.MODE_IN_COMMUNICATION
@@ -117,6 +125,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
             }
         }
         previousAudioMode = null
+        mutableMuted.value = false
         MicrophoneControl.app.release(lease)
         lease = null
     }

@@ -54,6 +54,7 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
     val remote by video.remote.collectAsState()
     val invites by video.invites.collectAsState()
     val requests by video.joinRequests.collectAsState()
+    val muted by video.muted.collectAsState()
     val required = remember { arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO) }
     fun join() {
         val starting = video.invites.value.isEmpty() && video.local.value == null
@@ -122,6 +123,9 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
                     if (others.isNotEmpty()) {
                         TextButton({ split = !split }) { Text((if (split) "大小框" else "上下框").tr, color = Color.White) }
                         TextButton({ swapped = !swapped }) { Text("對調".tr, color = Color.White) }
+                    }
+                    TextButton(video::toggleMute) {
+                        Text(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr, color = if (muted) Color(0xFFFF8A80) else Color.White)
                     }
                     TextButton(video::leave) { Text("離開視訊".tr, color = Color.White) }
                 }
