@@ -2,7 +2,7 @@
 
 ## iOS 1.1.417（2026-12-07，Claude Mac，main）
 - 修 iPad 實測 #4 點聊天通知沒反應、#5 視訊邀請沒跳提醒／加入沒反應、#6 對方取消後邀請還在；視訊加靜音。細節見 HANDOFF 最後一節。
-- 封存 `~/Library/Developer/Xcode/Archives/2026-12-07/Dylan-1.1.417-417.xcarchive`。**沒裝機、沒上傳**（裝 iPad／iPhone 要使用者打字同意）。
+- 封存 `~/Library/Developer/Xcode/Archives/2026-12-07/Dylan-1.1.417-417.xcarchive`。已裝 iPad Pro 11（第 2 代）、iPhone 13 Pro Max（使用者同意）；沒上傳。
 
 ## iOS 即時翻譯斷句（2026-12-07，Claude Mac，main）
 - 使用者同意（Windows 轉達）：iOS `LiveCaptions.swift` 斷句改用 talkcore `CaptionChunker`，停頓 1.1 秒（文字＋有聲），定稿只補標點時改原行不重送（30ee7af）。版本號維持 1.1.416，封存已重建。模擬器用 DEBUG 腳本驗過：不重送、不漏字、小數與縮寫不切（模擬器音訊在這台 Mac 會逾時，不能餵音檔）。聲音裝置面板在模擬器看過（自動／手機麥克風／手機喇叭／藍牙 AirPlay 鈕）；聊天加強的畫面還沒看。細節見 HANDOFF 最後一節。
