@@ -32,6 +32,12 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
     val available get() = links.peers.size in 1..2
     /** 對話裡的「加入視訊」按鈕按了：視訊按鈕那邊收到後照一般流程（含要權限）加入。 */
     val joinRequests = MutableStateFlow(0)
+    /**
+     * 已經接聽了（來電通知按接聽、對話裡按加入），等對方的邀請到（直連接通、收到 JoinVideo）就自動加入，
+     * 不再跳「邀請視訊」問一次（使用者 2026-12-08：通知上按接聽，又跳出一份接聽與拒絕）。
+     * 也不會在邀請還沒到時當成「我先開視訊」而反過來邀請對方。
+     */
+    val accepting = MutableStateFlow(false)
     private val mutableMuted = MutableStateFlow(false)
     /** 視訊中把自己的麥克風關掉（對方聽不到，畫面照常；使用者 2026-12-07 回報沒有靜音）。 */
     val muted: StateFlow<Boolean> = mutableMuted
@@ -40,7 +46,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
         mutableMuted.value = now
         runCatching { audio?.setEnabled(!now) }
     }
-    fun requestJoin() { joinRequests.value += 1 }
+    fun requestJoin() { accepting.value = true; joinRequests.value += 1 }
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
     private var timer: Job? = null
@@ -95,6 +101,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
                 manager.mode = AudioManager.MODE_IN_COMMUNICATION
             }
             mutableLocal.value = factory.createVideoTrack("dylan-chat-camera", videoSource)
+            accepting.value = false
             publish()
         }.onFailure { leave() }.isSuccess
     }
@@ -127,6 +134,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
         }
         previousAudioMode = null
         mutableMuted.value = false
+        accepting.value = false
         MicrophoneControl.app.release(lease)
         lease = null
     }
@@ -137,6 +145,7 @@ internal class ChatDirectVideo(private val context: Context, private val links: 
      */
     fun decline() {
         if (local.value != null) return
+        accepting.value = false
         for (peer in mutableInvites.value) links.send(peer, DirectChatPacket.LeaveVideo)
         declined.addAll(mutableInvites.value)
         mutableInvites.value = emptySet()

@@ -9774,5 +9774,9 @@
  "邀請你視訊": {
   "en": "is inviting you to video chat",
   "ko": "님이 영상 통화를 요청했어요"
+ },
+ "對方已取消視訊": {
+  "en": "The video call was cancelled",
+  "ko": "상대가 영상 통화를 취소했어요"
  }
 }

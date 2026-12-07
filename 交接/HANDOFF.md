@@ -1463,3 +1463,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **Android 要改**：讀 `data["sender"] ?: data["from"]`（TalkMessageNotice 照片邀請／轉送、TalkPush 來電）。
 - iOS 傳照片的順序：直連開始連的同時先 POST `/photo-wake`（offer＋預覽，主機推 photo_wake offer=1，帶 from）；10 秒直連還沒通 → 用對方裝置公鑰加密上傳 `/relay`（主機推 photo_relay，帶 from）；直連通了但 25 秒沒 ack 也走中繼。
 
+## 視訊來電按接聽後又跳一次接聽／拒絕（2026-12-08，Claude Windows，Android 1.1.421）
+- 使用者：iPad 打給 Fold5，在通知上點接聽，又跳出一份接聽與拒絕。
+- Fold5 記錄：00:14:36 從視訊來電通知按接聽開聊天室 → 那時直連還沒通、邀請（JoinVideo）還沒到 → 00:14:38 直連接通、收到邀請 → 1.1.419 加的 App 內「{0} 邀請視訊」對話框又跳出來。
+- 修法：`ChatDirectVideo.accepting`（來電通知接聽、對話裡「加入視訊」都會設）：邀請到了就自動加入，不跳對話框；邀請還沒到就等，不會當成「我先開視訊」反過來邀請對方；20 秒沒等到 → 「對方已取消視訊」。拒絕、加入成功、離開都會清掉。
+- 驗證：app 單元測試過、模擬器開啟無閃退；實機待測。
