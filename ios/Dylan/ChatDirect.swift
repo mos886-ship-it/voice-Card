@@ -81,6 +81,10 @@ final class ChatDirect: ObservableObject {
     private var incoming = [String: [Data?]]()
     private var remoteTracks = [String: RTCVideoTrack]()
     private var joinedPeers = [String: Date]()
+    /// 這次視訊開始的時間、有沒有人加入過（對方消失或一直沒接 → 自動結束，不要卡在等待畫面）
+    private var videoStartedAt: Date?
+    private var peerJoinedThisVideo = false
+    private var lastPeerVideo: Date?
     private var capturing = false
     private var camera: RTCCameraVideoCapturer?
     private var localAudio: RTCAudioTrack?
@@ -533,6 +537,7 @@ final class ChatDirect: ObservableObject {
         case is DirectChatPacketJoinVideo where videoAvailable:
             if joinedPeers[peer] == nil { DirectLog.log("video join from \(DirectLog.short(peer))") }
             joinedPeers[peer] = Date()
+            if localVideo != nil { peerJoinedThisVideo = true; lastPeerVideo = Date() }
             publishVideo()
         case is DirectChatPacketLeaveVideo:
             if joinedPeers.removeValue(forKey: peer) != nil { DirectLog.log("video leave from \(DirectLog.short(peer))") }
@@ -734,6 +739,9 @@ final class ChatDirect: ObservableObject {
         DirectLog.log("audio on (joined video)")
         localAudio = factory.audioTrack(with: audio, trackId: "dylan-chat-mic")
         micMuted = false
+        videoStartedAt = Date()
+        peerJoinedThisVideo = !joinedPeers.isEmpty
+        lastPeerVideo = peerJoinedThisVideo ? Date() : nil
         localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
         refreshVideo()
     }
@@ -757,6 +765,9 @@ final class ChatDirect: ObservableObject {
         localVideo = nil
         localAudio = nil
         micMuted = false
+        videoStartedAt = nil
+        peerJoinedThisVideo = false
+        lastPeerVideo = nil
         camera?.stopCapture()
         camera = nil
         if let (category, mode, options) = previousAudio {
@@ -792,6 +803,17 @@ final class ChatDirect: ObservableObject {
         if localVideo != nil {
             if PhoneRecorder.shared.isRecording || RemoteTalk.shared.connected || RemoteTalk.shared.busy {
                 leaveVideo("recording or call")
+                return
+            }
+            // 對方都不見了（15 秒沒收到 JoinVideo、也沒收到 LeaveVideo，例如對方 App 被關、斷線）→ 結束；
+            // 比邀請的 7 秒長一點，網路短暫斷一下不會掛掉
+            if peerJoinedThisVideo, let last = lastPeerVideo, Date().timeIntervalSince(last) > 15 {
+                leaveVideo("peers gone (no JoinVideo for 15 s)")
+                return
+            }
+            // 一直沒人加入 → 60 秒結束（iPad 回報：對方掛了，我這邊卡在等待畫面）
+            if !peerJoinedThisVideo, let started = videoStartedAt, Date().timeIntervalSince(started) > 60 {
+                leaveVideo("no answer in 60 s")
                 return
             }
             for peer in peers {

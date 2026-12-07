@@ -1468,3 +1468,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - Fold5 記錄：00:14:36 從視訊來電通知按接聽開聊天室 → 那時直連還沒通、邀請（JoinVideo）還沒到 → 00:14:38 直連接通、收到邀請 → 1.1.419 加的 App 內「{0} 邀請視訊」對話框又跳出來。
 - 修法：`ChatDirectVideo.accepting`（來電通知接聽、對話裡「加入視訊」都會設）：邀請到了就自動加入，不跳對話框；邀請還沒到就等，不會當成「我先開視訊」反過來邀請對方；20 秒沒等到 → 「對方已取消視訊」。拒絕、加入成功、離開都會清掉。
 - 驗證：app 單元測試過、模擬器開啟無閃退；實機待測。
+
+## iOS 視訊卡在等待畫面（2026-12-08，Claude Mac，main，1.1.420）
+- 使用者：「iPad hang after video call」。iPad direct_log：00:24:58 iPad 開視訊＋送邀請；00:25:06 跟 Fold5 直連通了，但**一直沒收到 Fold5 的 JoinVideo**；00:25:30 Fold5 關了直連，也沒送 LeaveVideo。iPad 沒有任何結束條件 → 一直留在視訊畫面、每 32 秒重連（App 沒當，log 一直在寫）。
+- 修：`refreshVideo` 多兩個結束條件——有人加入過、但 15 秒沒收到任何 JoinVideo（對方 App 被關、斷線）→ `leaveVideo("peers gone …")`；開了 60 秒都沒人加入 → `leaveVideo("no answer in 60 s")`。Android 建議同樣做。
+- **請 Windows 查**：Fold5 00:25:06～00:25:30 直連通了為什麼沒送 JoinVideo（是接聽後沒加入成功？）、關掉時為什麼沒送 LeaveVideo。
+
