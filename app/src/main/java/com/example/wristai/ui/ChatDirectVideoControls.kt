@@ -229,6 +229,7 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                 others.isEmpty() -> {
                     DirectVideoSurface(preview, mirror = front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(), onTap = video::switchCamera)
                     Text("等待對方加入視訊".tr, Modifier.align(Alignment.Center), color = Color.White)
+                    VideoTileCaption(video, null, Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 190.dp))
                 }
                 split -> Column(Modifier.fillMaxSize()) {
                     // 上下框：每個人一格；對調＝自己換到最上面
@@ -239,6 +240,10 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                             DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(),
                                 onTap = if (id == "me") video::switchCamera else null)
                             Text(label, Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
+                            // 最下面那格會被按鈕蓋住，字幕往上留空
+                            val last = id == (if (swapped) tiles.lastOrNull()?.first ?: "me" else "me")
+                            VideoTileCaption(video, if (id == "me") null else id,
+                                Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = if (last) 190.dp else 10.dp))
                         }
                     }
                 }
@@ -253,6 +258,9 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                                 DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = false, modifier = Modifier.fillMaxSize(),
                                     onTap = if (id == "me") video::switchCamera else null)
                                 Text(if (id == "me") me else names[id].orEmpty(), Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
+                                val last = id == bigs.last().first
+                                VideoTileCaption(video, if (id == "me") null else id,
+                                    Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = if (last) 190.dp else 10.dp))
                             }
                         }
                     }
@@ -260,6 +268,8 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                         DirectVideoSurface(smallFirst.second, mirror = smallFirst.first == "me" && front, overlay = true, fill = true,
                             modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp),
                             onTap = if (smallFirst.first == "me") video::switchCamera else null)
+                        VideoTileCaption(video, if (smallFirst.first == "me") null else smallFirst.first,
+                            Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp).padding(3.dp), small = true)
                     }
                 }
             }
@@ -294,7 +304,7 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            VideoCaptionPanel(video)
+            VideoCaptionPanel(video, showLines = false)
             if (attachments.typing) VideoTextEntry(attachments)
             AnimatedVisibility(visible = showReactions, exit = fadeOut()) {
                 Row(

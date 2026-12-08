@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.VideoCaptionHistory
@@ -42,7 +43,7 @@ import com.example.wristai.TranslateScene
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun VideoCaptionPanel(video: ChatDirectVideo) {
+internal fun VideoCaptionPanel(video: ChatDirectVideo, showLines: Boolean = true) {
     val captions = video.captions
     val status by captions.status.collectAsState()
     val target by captions.language.collectAsState()
@@ -55,7 +56,7 @@ internal fun VideoCaptionPanel(video: ChatDirectVideo) {
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (enabled) for (line in latest) key(line.speaker, line.caption.id) {
+        if (enabled && showLines) for (line in latest) key(line.speaker, line.caption.id) {
             var visible by remember { mutableStateOf(SystemClock.elapsedRealtime() - line.receivedAtMs < 7_000L) }
             LaunchedEffect(line) {
                 delay((7_000L - (SystemClock.elapsedRealtime() - line.receivedAtMs)).coerceAtLeast(0L))
@@ -111,7 +112,8 @@ internal fun VideoCaptionPanel(video: ChatDirectVideo) {
 }
 
 @Composable
-private fun CaptionLine(video: ChatDirectVideo, line: VideoCaptionHistory.Line, target: String, live: Boolean) {
+private fun CaptionLine(video: ChatDirectVideo, line: VideoCaptionHistory.Line, target: String, live: Boolean,
+    showSpeaker: Boolean = true, small: Boolean = false) {
     val context = LocalContext.current
     val caption = line.caption
     val source = TranslateLangs.mlkitOf(caption.lang)
@@ -121,14 +123,39 @@ private fun CaptionLine(video: ChatDirectVideo, line: VideoCaptionHistory.Line, 
     }
     val speaker = if (line.speaker == null) "我".tr else
         video.media.group.members.firstOrNull { it.id == line.speaker }?.name?.takeIf(String::isNotBlank) ?: "對方".tr
-    val text = "{0}：{1}".trf(speaker, shown ?: caption.text)
+    val text = if (showSpeaker) "{0}：{1}".trf(speaker, shown ?: caption.text) else shown ?: caption.text
     if (live) {
-        Text(text, Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xDB000000)).padding(8.dp),
-            color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Text(text, Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xDB000000)).padding(if (small) 4.dp else 8.dp),
+            color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            fontSize = if (small) 11.sp else androidx.compose.ui.unit.TextUnit.Unspecified, lineHeight = if (small) 14.sp else androidx.compose.ui.unit.TextUnit.Unspecified)
     } else {
         Column {
             Text(text)
             if (shown != null && shown != caption.text) Text(caption.text, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/**
+ * 字幕放在說話的人自己的視訊框底部（使用者 2026-12-08：視訊有兩個框，自己的字幕要放在自己的框裡）。
+ * speaker：null＝我，其他是對方的 id（跟 remote 的 key 一樣）。小框用小字。
+ */
+@Composable
+internal fun VideoTileCaption(video: ChatDirectVideo, speaker: String?, modifier: Modifier, small: Boolean = false) {
+    val captions = video.captions
+    val status by captions.status.collectAsState()
+    if (status == CallVideoCaptions.Status.OFF) return
+    val target by captions.language.collectAsState()
+    val lines by captions.lines.collectAsState()
+    val line = lines.lastOrNull { it.speaker == speaker } ?: return
+    key(line.speaker, line.caption.id) {
+        var visible by remember { mutableStateOf(SystemClock.elapsedRealtime() - line.receivedAtMs < 7_000L) }
+        LaunchedEffect(line) {
+            delay((7_000L - (SystemClock.elapsedRealtime() - line.receivedAtMs)).coerceAtLeast(0L))
+            visible = false
+        }
+        if (visible) Box(modifier, contentAlignment = Alignment.BottomCenter) {
+            CaptionLine(video, line, target, live = true, showSpeaker = false, small = small)
         }
     }
 }

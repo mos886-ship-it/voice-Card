@@ -157,6 +157,9 @@ private const val PEN_WIDTH = 0.012f
 private const val TEXT_SIZE = 0.075f
 private const val EMOJI_SIZE = 0.14f
 
+private class FilterStep(val before: Int)
+private class CropStep(val rotation: Int, val aspect: Float?)
+
 @Composable
 internal fun PhotoEditor(file: File, onDismiss: () -> Unit, onSend: (File, String) -> Unit) {
     val context = LocalContext.current
@@ -170,7 +173,7 @@ internal fun PhotoEditor(file: File, onDismiss: () -> Unit, onSend: (File, Strin
     var penColor by remember { mutableStateOf(Color.White) }
     val strokes = remember { mutableStateListOf<EditStroke>() }
     val items = remember { mutableStateListOf<EditItem>() }
-    /** 做過的動作（復原用）：筆畫或文字／貼圖。 */
+    /** 做過的動作（復原用）：筆畫、文字／貼圖、濾鏡、裁切／旋轉。 */
     val history = remember { mutableStateListOf<Any>() }
     var current by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var askText by remember { mutableStateOf(false) }
@@ -189,6 +192,8 @@ internal fun PhotoEditor(file: File, onDismiss: () -> Unit, onSend: (File, Strin
                     when (val last = history.removeAt(history.size - 1)) {
                         is EditStroke -> strokes.remove(last)
                         is EditItem -> items.remove(last)
+                        is FilterStep -> filter = last.before
+                        is CropStep -> { rotation = last.rotation; aspect = last.aspect }
                     }
                 }) { Text("復原".tr, color = Color.White) }
                 TextButton(enabled = base != null && !sending, onClick = {
@@ -260,7 +265,7 @@ internal fun PhotoEditor(file: File, onDismiss: () -> Unit, onSend: (File, Strin
                 EditMode.Filter -> LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp)) {
                     items(FILTERS.indices.toList()) { i ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { filter = i }) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { if (i != filter) { history += FilterStep(filter); filter = i } }) {
                             Box(Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
                                 .then(if (i == filter) Modifier.border(2.dp, Color(0xFFFFD43B), RoundedCornerShape(8.dp)) else Modifier)) {
                                 shown?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
@@ -272,8 +277,8 @@ internal fun PhotoEditor(file: File, onDismiss: () -> Unit, onSend: (File, Strin
                 }
                 EditMode.Crop -> Row(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically) {
-                    Chip("↻ 90°", false) { rotation = (rotation + 90) % 360 }
-                    ASPECTS.forEach { (label, a) -> Chip(label.tr, aspect == a) { aspect = a } }
+                    Chip("↻ 90°", false) { history += CropStep(rotation, aspect); rotation = (rotation + 90) % 360 }
+                    ASPECTS.forEach { (label, a) -> Chip(label.tr, aspect == a) { if (aspect != a) { history += CropStep(rotation, aspect); aspect = a } } }
                 }
                 EditMode.Draw -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     PEN_COLORS.forEach { c ->
