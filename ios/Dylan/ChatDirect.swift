@@ -726,6 +726,12 @@ final class ChatDirect: ObservableObject {
         let source = factory.videoSource()
         let camera = RTCCameraVideoCapturer(delegate: source)
         self.camera = camera
+        // iPad 視窗模式（台前調度、分割畫面）系統會中斷相機 → 對方看得到、自己沒畫面（使用者 2026-12-08）。
+        // 有支援就打開多工相機；中斷、恢復都記 log
+        let captureSession = camera.captureSession
+        if captureSession.isMultitaskingCameraAccessSupported { captureSession.isMultitaskingCameraAccessEnabled = true }
+        DirectLog.log("camera \(device.position == .back ? "back" : "front") multitasking supported=\(captureSession.isMultitaskingCameraAccessSupported)")
+        Self.watchCameraInterruptions()
         let fps = Self.fps(format)
         frontCamera = device.position != .back
         let started = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
@@ -747,6 +753,31 @@ final class ChatDirect: ObservableObject {
         lastPeerVideo = peerJoinedThisVideo ? Date() : nil
         localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
         refreshVideo()
+    }
+
+    private static var watchingCamera = false
+    private static func watchCameraInterruptions() {
+        guard !watchingCamera else { return }
+        watchingCamera = true
+        let center = NotificationCenter.default
+        center.addObserver(forName: .AVCaptureSessionWasInterrupted, object: nil, queue: .main) { note in
+            let raw = note.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int ?? -1
+            let reason: String = switch AVCaptureSession.InterruptionReason(rawValue: raw) {
+            case .videoDeviceNotAvailableWithMultipleForegroundApps: "multiple foreground apps"
+            case .videoDeviceNotAvailableInBackground: "background"
+            case .videoDeviceInUseByAnotherClient: "in use by another app"
+            case .audioDeviceInUseByAnotherClient: "audio in use"
+            case .videoDeviceNotAvailableDueToSystemPressure: "system pressure"
+            default: "\(raw)"
+            }
+            DirectLog.log("camera interrupted: \(reason)")
+        }
+        center.addObserver(forName: .AVCaptureSessionInterruptionEnded, object: nil, queue: .main) { _ in
+            DirectLog.log("camera interruption ended")
+        }
+        center.addObserver(forName: .AVCaptureSessionRuntimeError, object: nil, queue: .main) { note in
+            DirectLog.log("camera error: \((note.userInfo?[AVCaptureSessionErrorKey] as? Error).map { "\($0)" } ?? "?")")
+        }
     }
 
     private static func format(for device: AVCaptureDevice) -> AVCaptureDevice.Format? {

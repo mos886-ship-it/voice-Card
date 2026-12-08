@@ -1524,3 +1524,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 點自己的畫面（等待全螢幕、大框、小框、上下框）＝前後鏡頭互換；點對方不動作；沒有另一顆就不動作。
 - Android 用 CameraVideoCapturer.switchCamera(handler, 名字)，指定第一顆前／後鏡頭；前鏡頭鏡像、後鏡頭不鏡像。
 - iOS 同規格（d2d9f23）。
+- 使用者補充：iPad「只看到對方，沒有自己」。iPad 在視窗模式（台前調度，畫面左上有紅黃綠鈕），系統可能以「multiple foreground apps」中斷相機。已在 `joinVideo` 打開 `captureSession.isMultitaskingCameraAccessEnabled`（有支援時）、log「camera front multitasking supported=…」，並記錄相機中斷原因／恢復／錯誤（「camera interrupted: …」）。若 supported=false，要向 Apple 申請 `com.apple.developer.avfoundation.multitasking-camera-access` entitlement（使用者的帳號事），或請使用者全螢幕使用大D。
+
