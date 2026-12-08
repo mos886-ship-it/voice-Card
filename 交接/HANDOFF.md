@@ -1501,3 +1501,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 跟 Android 0f3472a 一樣：「傳位置 → 當下位置」直連 8 秒沒 SpotAck（每次嘗試 deadline 30 秒，sendSpot、retrySpot 都算）→ `ChatDirect.sendSpotViaHost`：反查地名 → `TalkGroups.sendLocationViaHost`（`ChatStore.sendLocation`，kind=location，主機推播）→ 成功就把本機那一列拿掉，由主機那則取代；失敗只記 direct_log，那列照舊可以重試。途中直連 ack 了或使用者取消了就不送。`Position` 多存 `accuracy`（舊檔沒有＝0）。連續位置分享照舊只走直連。
 - 驗證：模擬器建置、Release 封存 1.1.424 (424)。沒裝機、沒上傳。
 
+## iOS 掛斷視訊後又跳「邀請視訊」（2026-12-08，Claude Mac，main）
+- iPad log 08:59:06：按「離開視訊」後 08:59:16 有「video invite declined」＝使用者看到「Fold5 邀請視訊」提醒按了拒絕；沒有任何 VoIP／CallKit 推播。
+- 原因：`leaveVideo` 沒清 `joinedPeers`（對方是在我的視訊裡，不是邀請），`publishVideo` 算出 `invitedToVideo = !show && !joinedPeers.isEmpty` → 一離開就跳提醒；對方掛斷前每 2 秒送的 JoinVideo 也可能晚到。
+- 修正（`ChatDirect.swift`）：真的離開時清 `joinedPeers`、記 `leftVideoAt`；離開後 5 秒內收到的 JoinVideo 不算邀請。Android 對應規則由 Windows 補。
+- 驗證：iOS Release 建置通過；還沒裝機實測。版號沒改（仍 1.1.424）。
+

@@ -536,6 +536,8 @@ final class ChatDirect: ObservableObject {
         case is DirectChatPacketStopLocation:
             if let key = peerShares.removeValue(forKey: peer) { finishShare(key) }
         case is DirectChatPacketJoinVideo where videoAvailable:
+            // 我剛掛斷（5 秒內）：對方掛斷前送的 JoinVideo 晚到，不能當成新邀請（iPad 回報 2026-12-08：掛斷後又跳「邀請視訊」）
+            if localVideo == nil, let left = leftVideoAt, Date().timeIntervalSince(left) < 5 { return }
             if joinedPeers[peer] == nil { DirectLog.log("video join from \(DirectLog.short(peer))") }
             joinedPeers[peer] = Date()
             if localVideo != nil { peerJoinedThisVideo = true; lastPeerVideo = Date() }
@@ -762,6 +764,9 @@ final class ChatDirect: ObservableObject {
             for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }
             RTCAudioSession.sharedInstance().isAudioEnabled = false
             DirectLog.log("audio off (left video)")
+            // 對方是在我的視訊裡，不是在邀請我：清掉，不然 publishVideo 會把他們當成邀請跳提醒
+            joinedPeers.removeAll()
+            leftVideoAt = Date()
         }
         localVideo?.isEnabled = false
         localAudio?.isEnabled = false
@@ -793,6 +798,8 @@ final class ChatDirect: ObservableObject {
 
     /// 剛拒絕（1 分鐘內）：三人的群組別人還在視訊，不要一直再跳提醒
     private var declinedAt: Date?
+    /// 上次我離開視訊的時間：5 秒內收到的 JoinVideo 是對方掛斷前送的，不算邀請
+    private var leftVideoAt: Date?
     var recentlyDeclined: Bool { declinedAt.map { Date().timeIntervalSince($0) < 60 } ?? false }
 
     func toggleMute() {
