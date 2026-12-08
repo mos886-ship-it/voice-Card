@@ -54,7 +54,13 @@ struct ChatPlusSheet<Rows: View>: View {
                     }
                     ForEach(recent.ids, id: \.self) { id in photoTile(id) }
                     // 有相簿權限：開 App 裡的「查看全部」（跟 Kakao 一樣，選的照片帶過去、上面有「N 發送」）；沒權限才用系統挑選器
-                    Button { if recent.allowed { browsing = true } else { seeAll() } } label: {
+                    // 還沒問過權限：先問，允許（含有限存取）就開 App 內頁，拒絕才退回系統挑選器（跟 Android 1.1.438 一樣）
+                    Button {
+                        if recent.allowed { browsing = true }
+                        else if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+                            recent.askAccess { ok in if ok { browsing = true } else { seeAll() } }
+                        } else { seeAll() }
+                    } label: {
                         VStack(spacing: 8) {
                             Image(systemName: "arrow.right").font(.system(size: 20, weight: .semibold)).foregroundStyle(Brand.text)
                                 .frame(width: 48, height: 48).background(Circle().fill(Brand.surfaceHigh))
@@ -327,10 +333,10 @@ final class RecentPhotos: ObservableObject {
         return asset.localIdentifier
     }
 
-    func askAccess() {
+    func askAccess(_ done: @escaping (Bool) -> Void = { _ in }) {
         switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
         case .notDetermined:
-            PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in Task { @MainActor in self.load() } }
+            PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in Task { @MainActor in self.load(); done(self.allowed) } }
         default:
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         }
