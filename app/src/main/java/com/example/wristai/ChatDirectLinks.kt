@@ -110,6 +110,8 @@ internal class ChatDirectLinks(
     fun send(peer: String, packet: DirectChatPacket): Boolean =
         links[peer]?.connection?.sendPacketText(packet.encode()) == true   // 直接送 talkcore 的字串（不經 org.json，免得 "/" 變 "\/" 變長）
 
+    fun openConnectionId(peer: String): String? = links[peer]?.takeIf { it.connection?.open == true }?.sid
+
     fun connected(peer: String): Boolean = links[peer]?.connection?.open == true
 
     fun updatePeers(group: TalkGroup) {

@@ -6,6 +6,34 @@ import kotlin.test.assertNull
 
 class DirectChatPacketTest {
     @kotlin.test.Test
+    fun videoBoardEventsRoundTripAndRejectInvalidPayloads() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val start = VideoBoardEvent.Point(0f, 0.72f)
+        val end = VideoBoardEvent.Point(1f, 0f)
+        val actions = listOf(
+            VideoBoardEvent.Show(id, 1, 2),
+            VideoBoardEvent.Image(id, 1, 3, "AQID"),
+            VideoBoardEvent.Mark(id, start, end),
+            VideoBoardEvent.Clear(id),
+            VideoBoardEvent.End,
+            VideoBoardEvent.Ack,
+        )
+        for (action in actions) {
+            val packet = DirectChatPacket.Board(VideoBoardEvent(id, id, action))
+            kotlin.test.assertEquals(packet, DirectChatPacket.decode(packet.encode()))
+        }
+        val invalid = listOf(
+            VideoBoardEvent.Mark(id, start.copy(x = -0.1f), end),
+            VideoBoardEvent.Show(id, 2, 2),
+            VideoBoardEvent.Image(id, 1, 1, "AQID"),
+            VideoBoardEvent.Clear("invalid"),
+        )
+        for (action in invalid) {
+            kotlin.test.assertNull(DirectChatPacket.decode(DirectChatPacket.Board(VideoBoardEvent(id, id, action)).encode()))
+        }
+    }
+
+    @kotlin.test.Test
     fun videoReactionWireFormatAndLabels() {
         val nonce = "0123456789abcdef0123456789abcdef"
         for (id in VideoReactions.ids) {

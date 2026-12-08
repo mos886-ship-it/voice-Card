@@ -47,6 +47,8 @@ import org.webrtc.VideoTrack
 
 internal class VideoAttachmentActionsState(
     val pickPhoto: () -> Unit,
+    val sharePhotos: () -> Unit,
+    val freeze: () -> Unit,
     val sendPhotos: (List<Uri>) -> Unit,
     val sendLocation: () -> Unit,
     val sendText: (String) -> Boolean,
@@ -76,12 +78,22 @@ internal fun VideoAttachmentActions(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         if (uris.size == 1) { if (callIsActive()) selectedPhoto = uris[0] } else sendPhotos(uris)
     }
+    val sharePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (callIsActive() && uris.isNotEmpty()) scope.launch { if (!video.board.share(uris)) failed() }
+    }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) sendLocation()
     }
     val actions = remember {
         VideoAttachmentActionsState(
             pickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            sharePhotos = { sharePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            freeze = {
+                scope.launch {
+                    if (video.front.value) Toast.makeText(context, "請先切換到後鏡頭".tr, Toast.LENGTH_SHORT).show()
+                    else if (!video.board.freeze()) failed()
+                }
+            },
             sendPhotos = { sendPhotos(it) },
             sendLocation = {
                 if (GeoFix.hasPermission(context)) sendLocation()
@@ -114,6 +126,8 @@ internal fun VideoAttachmentMenu(actions: VideoAttachmentActionsState, onOpen: (
     if (open) ChatPlusSheet(camera = false, onSendPhotos = actions.sendPhotos, onSeeAll = { open = false; actions.pickPhoto() }, onDismiss = { open = false }) { seeAll ->
         PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
         PlusRow("📍", PlusTint.place, "目前位置".tr) { open = false; actions.sendLocation() }
+        PlusRow("✎", PlusTint.photo, "定格圈選".tr) { open = false; actions.freeze() }
+        PlusRow("▣", PlusTint.photo, "一起看照片".tr) { open = false; actions.sharePhotos() }
         PlusDivider()
         PlusRow("💬", PlusTint.text, "文字".tr) { open = false; actions.typing = true }
     }

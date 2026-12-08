@@ -2367,6 +2367,16 @@
   "en": "{0} sent a message",
   "ko": "{0} 님이 메시지를 보냈어요"
  },
+ "請先切換到後鏡頭": { "en": "Switch to the rear camera first", "ko": "먼저 후면 카메라로 전환하세요" },
+ "上一張": { "en": "Previous photo", "ko": "이전 사진" },
+ "下一張": { "en": "Next photo", "ko": "다음 사진" },
+ "縮放": { "en": "Zoom", "ko": "확대/축소" },
+ "定格圈選": { "en": "Freeze and mark", "ko": "화면 멈추고 표시하기" },
+ "一起看照片": { "en": "View photos together", "ko": "사진 함께 보기" },
+ "結束分享": { "en": "End sharing", "ko": "공유 종료" },
+ "正在接收照片": { "en": "Receiving photo", "ko": "사진 수신 중" },
+ "圈選": { "en": "Mark", "ko": "표시하기" },
+ "清除標記": { "en": "Clear marks", "ko": "표시 지우기" },
  "快捷反應": {
   "en": "Quick reactions",
   "ko": "빠른 반응"

@@ -1700,7 +1700,12 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 可沿用：聊天室照片傳送佇列（`ChatDirectMedia.sendPhotos`）、全螢幕看照片 `ChatPhotoViewer`（`ui/ChatPhotoAlbum.kt`）、編輯器畫筆與比例座標做法（`ui/PhotoEditor.kt`：PEN_WIDTH 為圖寬 1.2%）、A 快捷反應的事件通道（只在本次通話有效、nonce 去重）。
 - 事件格式（定格開始／圖片、筆畫、清除、切換到第幾張、結束）放 talkcore，加 `jvmTest`；新字串補 strings.json（en、ko）。
 - 驗收：Fold5 對 iPad 一對一、再三人；開檢視畫面時通話與子母畫面維持；慢網與斷線恢復後不重複、不殘留；掛斷後定格與標記消失，主動傳的照片仍留在聊天室。
-- 第一批 C「即時翻譯字幕」還沒做，順序照使用者指示：先做第二批。
+- 第一批 C「即時翻譯字幕」依使用者追加交辦，在第二批之後接續。
+
+### Android 第二批實作
+- 視訊「＋」增加定格圈選（先切後鏡頭）與一起看照片（最多十張）。定格用既有 WebRTC 影格轉成正向 JPEG；相簿沿用現有照片轉正與縮圖。分享者第幾張會同步，標記用原圖比例，參與者可各自縮放或進入圈選模式。通話控制仍可縮小及掛斷。
+- talkcore `VideoBoardEvent` 以 `video_board` 傳 show、image、mark、clear、end、ack。分享者負責排序與轉發標記；用 board／page／nonce 識別，影像由既有 9 KB 分段大小傳輸，已收到的事件回 ACK，斷線重連重送未確認事件。共享影像與標記只留在這次通話，聊天室原有照片傳送照常存到聊天室。
+- `:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` 通過。Fold5／iPad 真機要確認擷取方向、相簿、雙向標記、多人及重連。iOS 待實作；跨平台驗收需先接上同一封包。
 
 ## 照片編輯 iOS（2026-12-08，Claude Mac，main，跟 Android 1.1.442 一樣）
 - `ChatPhotoViewer` 下排：存到相簿｜分享｜編輯｜刪除。編輯開 `ios/Dylan/PhotoEditor.swift`（全螢幕）：上 ←／復原／發送；中間照片；「輸入簡短描述。」；下排 濾鏡｜裁切｜文字｜貼圖｜畫筆。

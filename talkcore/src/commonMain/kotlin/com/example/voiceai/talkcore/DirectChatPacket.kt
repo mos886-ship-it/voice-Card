@@ -22,6 +22,7 @@ sealed interface DirectChatPacket {
     data class SpotAck(val id: String) : DirectChatPacket
     data object StopLocation : DirectChatPacket
     data class Reaction(val id: String, val nonce: String) : DirectChatPacket
+    data class Board(val event: VideoBoardEvent) : DirectChatPacket
     data object JoinVideo : DirectChatPacket
     data object LeaveVideo : DirectChatPacket
 
@@ -61,6 +62,7 @@ sealed interface DirectChatPacket {
                 put("id", packet.id)
             }
             is Reaction -> { put("t", "video_react"); put("r", packet.id); put("id", packet.nonce) }
+            is Board -> { put("t", "video_board"); packet.event.writeTo(this) }
             StopLocation -> put("t", "gps_end")
             JoinVideo -> put("t", "video_join")
             LeaveVideo -> put("t", "video_leave")
@@ -117,6 +119,7 @@ sealed interface DirectChatPacket {
                     val reaction = field("r")?.contentOrNull?.takeIf { it in VideoReactions.ids } ?: return null
                     Reaction(reaction, id() ?: return null)
                 }
+                "video_board" -> VideoBoardEvent.decode(obj)?.let(::Board)
                 "video_join" -> JoinVideo
                 "video_leave" -> LeaveVideo
                 else -> null

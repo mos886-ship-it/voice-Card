@@ -144,6 +144,7 @@ internal fun DirectVideoOverlay() {
     val pip by MainActivity.pip.collectAsState()
     val front by video.front.collectAsState()
     val others = remote.entries.toList()
+    val board by video.board.state.collectAsState()
     val notice = rememberVideoMessageNotice(video, preview)
     var openedNotice by remember(preview) { mutableStateOf<VideoMessageNotice?>(null) }
     VideoAttachmentActions(video, preview, visible = !pip && !minimized) { attachments ->
@@ -153,6 +154,7 @@ internal fun DirectVideoOverlay() {
                 key("pip-$id") { DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize()) }
             }
             minimized -> FloatingVideo(video, preview, others.firstOrNull()?.value, front)
+            board != null -> VideoBoardScreen(video, checkNotNull(board))
             else -> FullVideo(video, preview, others, front, attachments, notice?.takeUnless { it == openedNotice }) {
                 openedNotice = notice
             }

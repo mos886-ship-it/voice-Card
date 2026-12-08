@@ -93,6 +93,12 @@ internal class ChatDirectVideo(
     private var peerSeen = false
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
+    val board by lazy {
+        CallVideoBoard(context, scope, local, { signaledAt.keys.toSet() }, links::openConnectionId, { peer, event ->
+            links.send(peer, DirectChatPacket.Board(event))
+        }, { front.value })
+    }
+
     data class ReactionNotice(val peer: String, val id: String, val nonce: String, val receivedAt: Long)
     private val mutableReactions = MutableStateFlow<List<ReactionNotice>>(emptyList())
     val reactions = mutableReactions.asStateFlow()
