@@ -1581,3 +1581,25 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **iOS 有、Android 沒有的**（放在通知卡）：「試聽來電鈴聲／試聽訊息通知音」兩個按鈕、「聊天通知」（要通知權限）按鈕。
 - 驗證：Release 建置通過；畫面沒在模擬器／實機看過，沒裝機。
 
+
+## 視訊第一批：快捷反應＋通話中「＋」（2026-12-08，Claude Windows 寫規格，交給 Windows Codex 做 Android）
+
+使用者決定：照 Codex `VIDEO_CALL_PROPOSAL.md` 第一批做，**快捷反應、「＋」由 Codex 做；字幕辨識測試、視訊開始／結束流程由 Claude 做。** iOS 等 Android 實機驗過再交給 Mac。
+
+### 工作方式
+- Codex 在 `D:\AI_RUN\voiceAI`（分支 `codex/claude-integration`），先 `git merge origin/main`。小步 commit、推自己的分支、在 `交接/NOTICE.md` 最上面加一行。**不要推 main、不要裝手機**；Claude 看過改動、裝 Fold5 實測後才合進 main。
+- **不要改**（這幾天在 Fold5 實測修出來的，很容易弄回舊 bug）：`ChatDirectVideo` 的 join／leave／心跳／自動結束／`ENDED_QUIET_MS`、`ChatMediaSessions` 的保留連線、`ChatDirectMedia.setForeground`、`MainActivity` 子母畫面、`TalkGroupsUi` 的 ringJoin。需要動到時寫在 NOTICE 請 Claude 改。可以新增函式（例如送反應）和新的 StateFlow。
+- 跑 `./gradlew :talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug`。新字串補 `shared/src/main/assets/i18n/strings.json`（en、ko）。改 FEATURES.md。
+
+### A. 快捷反應
+- **talkcore**：`DirectChatPacket` 加 `Reaction(id: String, nonce: String)` ↔ `{"t":"video_react","r":"again","id":"<32 位小寫 hex>"}`；`r` 不在清單內就丟掉。新檔 `VideoReactions.kt`：固定 ID `got_it`（我懂了）、`again`（請再說一次）、`slower`（請說慢一點）、`heart` ❤️、`laugh` 😂、`party` 🎉；`label(id, lang)` 回傳那個語言的字（emoji 三個不用字）。文字語言至少：zh-TW、en、ko、ja、vi、th、id；沒有的語言退回 en。commonTest 測編碼／解碼、每個 ID × 每個語言都有字。
+- **送**：視訊畫面（`FullVideo`，`ChatDirectVideoControls.kt`）第一排加一顆「😊」，點了在按鈕列上方展開一排 6 個（3 句＋3 個 emoji），點一個就送給視訊中所有人並收起。只在本機視訊進行中能送；不寫進聊天記錄。
+- **收**：只在本機視訊進行中接受（不在視訊就丟），用 nonce 去重。顯示在畫面上方：「名字：請再說一次」，文字用**收件者自己的說話語言**（遠距對話設定的「我說的語言」），emoji 直接大大顯示；3 秒淡出，最多疊 3 則。不能擋到下方按鈕列和「離開視訊」。懸浮小視窗只閃一下 emoji，不顯示字。
+- 視訊結束就清掉畫面上的反應。
+
+### B. 通話中「＋」
+- 視訊畫面第一排加「＋」，選單三項：**相簿照片、文字、目前位置**。走聊天室原本的送出流程（佇列、回執、重傳都一樣），送到這個聊天室。
+- **不做拍照**：相機被視訊佔著，開系統相機會搶相機。之後要做再談。
+- 開相簿、文字輸入時視訊不能斷（現在離開視訊畫面已經不會掛斷，但開相簿會讓 Activity onStop，要實測不會被當成關子母畫面）。文字用視訊畫面上的小輸入框，不要跳離視訊。
+- 視訊中收到別人傳的照片、文字、位置：畫面上方出一則提示「名字 傳了照片」，點了視訊縮成小視窗、聊天室捲到那則。
+- 驗收：Fold5 對 iPad 視訊中，Fold5 傳照片／文字／位置，iPad 聊天室收得到，視訊沒斷；掛斷後聊天室還在。
