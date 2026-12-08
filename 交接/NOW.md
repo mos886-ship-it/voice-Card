@@ -684,4 +684,4 @@
 ## 注意
 - 真主機上有一筆測試留下的通話身分「iPhone 17e」（ID D5HP-MTM3），使用者還沒決定要不要清。
 
-- 2026-12-08 voiceAI 推廣網站 bluemagpie.app 已部署「網站建置中」，HTTPS 與 HTTP 轉址已驗證。後續更新及復原見 [VPS 部署交接](../bluemagpie.app/VPS_DEPLOYMENT.md)。
+- 2026-12-08 voiceAI 推廣網站 bluemagpie.app 已部署「網站建置中」，HTTPS 與 HTTP 轉址已驗證。後續更新及復原見 [VPS 部署交接](WEBSITE.md)。
