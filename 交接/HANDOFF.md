@@ -1603,3 +1603,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 開相簿、文字輸入時視訊不能斷（現在離開視訊畫面已經不會掛斷，但開相簿會讓 Activity onStop，要實測不會被當成關子母畫面）。文字用視訊畫面上的小輸入框，不要跳離視訊。
 - 視訊中收到別人傳的照片、文字、位置：畫面上方出一則提示「名字 傳了照片」，點了視訊縮成小視窗、聊天室捲到那則。
 - 驗收：Fold5 對 iPad 視訊中，Fold5 傳照片／文字／位置，iPad 聊天室收得到，視訊沒斷；掛斷後聊天室還在。
+
+## iOS 遠距對話：iPhone 說的話沒送出（2026-12-08 10:30，Claude Mac，查證中）
+- 使用者說在 iPhone 13 Pro Max 有講話，但 iPhone 的通話記錄 RIYnHBK0K6QF 只有 6 句 Fold5 的（mine=false，直連收到），自己 0 句、沒有 m*.m4a。對方 ID PyZFS5hHW8（Stephanie Peng，zh-TW）對得上。
+- 最可能：兩支手機在同一個地方。Fold5 也聽到同一句、先辨識完、直連送到 iPhone，`TalkEcho.remember` 記下；iPhone 自己辨識出同一句時跟它相似度 ≥ 60% → 當回音丟掉（以前只有 NSLog，看不到）。另一可能：iPhone 麥克風沒開（對講模式沒按住、或辨識出錯）。
+- 已加 log（寫進 Documents/direct_log.txt，只記長度不記內容）：talk mic on/off（語言、模式、直連）、live restart、my line #id final len、echo dropped、sent via p2p／host、msg 結果。
+- 下一步：請使用者兩支手機分開（不同房間或一支戴耳機）再通一次，抓 log 判斷。若是同處回音誤判，要不要改規則請 Windows 決定（TalkEcho 在 talkcore 共用）。
+

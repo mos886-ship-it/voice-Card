@@ -349,6 +349,7 @@ final class RemoteTalk: ObservableObject {
         TalkClip.enabled = true
         lastEnd = TalkClip.samples
         LiveCaptions.talkCall = true   // 通話模式：回音消除、播放時照樣聽（雙方可以同時說話）
+        DirectLog.log("talk mic on src=\(mySource) target=\(target) mode=\(liveMode ? "live" : "ptt") p2p=\(p2p?.open == true)")
         lc.start(sourceId: mySource, targetId: target)
     }
 
@@ -483,6 +484,7 @@ final class RemoteTalk: ObservableObject {
                 guard !lc.running || lc.error != nil || stuck else { continue }
                 self.restarts = self.restarts.filter { Date().timeIntervalSince($0) < 120 } + [Date()]
                 NSLog("[TalkLive] restart (running=\(lc.running) error=\(lc.error ?? "-") stuck=\(stuck)) #\(self.restarts.count)")
+                DirectLog.log("talk live restart running=\(lc.running) error=\(lc.error ?? "-") stuck=\(stuck) #\(self.restarts.count)")
                 if self.restarts.count >= 3 {
                     self.stopLive()
                     self.setLiveMode(false)
@@ -504,7 +506,10 @@ final class RemoteTalk: ObservableObject {
     }
 
     private func stopMic() {
-        if LiveCaptions.shared.running { LiveCaptions.shared.stop() }
+        if LiveCaptions.shared.running {
+            DirectLog.log("talk mic off\(LiveCaptions.shared.error.map { " error=\($0)" } ?? "")")
+            LiveCaptions.shared.stop()
+        }
         LiveCaptions.talkCall = false
         TalkClip.enabled = false
     }
@@ -693,6 +698,7 @@ final class RemoteTalk: ObservableObject {
                 sent[l.id] = (l.original, final)
                 if let me { lines.removeAll { $0.key == "\(me):m\(l.id)" } }
                 NSLog("[RemoteTalk] echo dropped: \(l.original)")
+                DirectLog.log("talk echo dropped #\(l.id) final=\(final) len=\(l.original.count)")   // 不記內容
                 continue
             }
             if l.partial, let at = sentAt[l.id], Date().timeIntervalSince(at) < 0.6 { continue }
@@ -700,7 +706,10 @@ final class RemoteTalk: ObservableObject {
             sent[l.id] = (l.original, final)
             if let me { upsert(Line(key: "\(me):m\(l.id)", from: me, name: "", original: l.original, lang: lang,
                                     translated: l.translated ?? l.draft, mine: true, final: final)) }
-            if final { finishMine(l.id, l.original, lang, l.translated) } else { post(l.id, l.original, lang, false, nil) }
+            if final {
+                DirectLog.log("talk my line #\(l.id) final len=\(l.original.count)")
+                finishMine(l.id, l.original, lang, l.translated)
+            } else { post(l.id, l.original, lang, false, nil) }
         }
     }
 
@@ -719,6 +728,7 @@ final class RemoteTalk: ObservableObject {
                 file = await Task.detached { TalkClip.clip(from: start, to: end, out: out) }.value
                 // 直連：原聲片段跟這句一起直接送給對方
                 if members.count == 2, let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: true, clip: file.flatMap { try? Data(contentsOf: $0) }) {
+                    DirectLog.log("talk sent #\(id) via p2p clip=\(file != nil)")
                     record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
                     return
                 }
@@ -727,6 +737,7 @@ final class RemoteTalk: ObservableObject {
                     aid = j["audio"] as? String
                 }
             }
+            DirectLog.log("talk sent #\(id) via host audio=\(aid != nil) members=\(members.count) p2p=\(p2p?.open == true)")
             post(id, text, lang, true, aid)
             record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
         }
@@ -758,7 +769,10 @@ final class RemoteTalk: ObservableObject {
         guard let b = base, let t = token, let r = room else { return }
         var body: [String: Any] = ["line": "m\(id)", "text": text, "lang": lang, "final": final]
         if let audio { body["audio"] = audio }
-        Task { _ = try? await http("POST", "\(b)/v1/talk/\(r)/msg", body: body, talkToken: t) }
+        Task {
+            let res = try? await http("POST", "\(b)/v1/talk/\(r)/msg", body: body, talkToken: t)
+            if final || res?.0 != 200 { DirectLog.log("talk msg #\(id) final=\(final) → \(res.map { String($0.0) } ?? "error")") }
+        }
     }
 
     private func upsert(_ line: Line) {
