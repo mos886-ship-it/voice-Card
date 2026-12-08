@@ -38,3 +38,39 @@ curl -fsSI https://bluemagpie.app/
 ```
 
 站台設定與憑證由 VPS 管理員維護。變更 Nginx 後先執行 `nginx -t`，再重載；憑證續期可用 `systemctl list-timers snap.certbot.renew.timer` 查詢。
+
+## Mac 上的 Codex 修改與部署網站（2026-12-08 使用者指派）
+
+Mac 的 Codex 與 Claude 用同一個 macOS 帳號，所以上面的 `bluemagpie-vps` 別名、`~/.ssh/bluemagpie_deploy` 私鑰和 known_hosts 都已設好，直接可用，不用再產生金鑰或改 `~/.ssh/config`。私鑰不要複製、不要印出、不要進 repo。
+
+**檔案**：網站全在 repo 根目錄 `bluemagpie.app/`，純靜態，沒有建置步驟。
+
+| 檔案 | 內容 |
+|---|---|
+| `index.html` | 品牌首頁：聊天翻譯、即時翻譯、視訊字幕、一起看照片；下載區＝測試中、向朋友索取邀請 |
+| `privacy.html` | 隱私權政策（Play 上架必填網址）。內容要跟 App 實際做的事一致；App 內刪除帳號還是「開發中」 |
+| `delete-account.html` | 刪除帳號說明（Play 必填網址），目前是寫信申請 |
+| `style.css` | 共用樣式。品牌色 `#1E4FA8`（藍）、`#121417`、`#D93A2B`、`#F4C430`、`#EEF3FA` |
+| `favicon.svg`、`mark.svg` | 圖示 |
+| `README.md` | 說明，不會上傳 |
+
+還沒填的佔位：`[聯絡信箱]`、生效日期 `[日]`。等使用者給，不要自己編。
+
+**修改規則**
+- 不用外部字型、JS 框架、追蹤碼或分析服務（隱私權政策寫了沒有追蹤）。
+- 不寫 IP、主機帳號、存取碼、TestFlight 公開連結、任何密鑰。網站資料夾只放網站檔，說明文件放 `交接/`（`.md` 不會上傳，但也別放）。
+- 不用台積電、Alan Walker 等別人的商標。
+- 改完用瀏覽器看桌面寬度和手機寬度（iPhone 模擬器 Safari 或 Chrome 開發者工具 375px）。
+
+**部署步驟**（使用者已同意 Mac 的 Codex 與 Claude 照這個步驟部署網站，不用再問）
+1. 在自己的 worktree（`~/dylan-app-codex`，分支 `codex/mac`）先 `git merge main`，確保 `bluemagpie.app/` 是最新版（腳本上傳的是**當下 worktree** 的資料夾；舊分支部署會把線上新版蓋回舊版）。
+2. 改好、commit。
+3. 看 `交接/NOW.md` 最上面，確認 Claude 沒在部署網站。
+4. 在 worktree 根目錄 `bash tools/deploy_site.sh`。它會先在 VPS 備份、rsync（排除 `*.md`）、確認首頁 200。Codex 沙盒若擋網路或讀 `~/.ssh`，請使用者核准該指令，不要把金鑰搬進 repo 或沙盒可讀的地方。
+5. 驗證：
+   ```sh
+   for p in / /privacy.html /delete-account.html /style.css /README.md; do printf '%s %s\n' "$(curl -s -o /dev/null -w '%{http_code}' https://bluemagpie.app$p)" "$p"; done
+   ```
+   前四個要 200，`/README.md` 要 404。
+6. 推 `codex/mac`，在 `交接/NOW.md` 記一筆（commit、備份檔路徑、驗證結果），在 `交接/NOTICE.md` 最上面寫一行請 Claude 合併到 main。**main 才是網站的正本**：Claude 下次部署前會先合併 `codex/mac`，沒合併的改動會被蓋掉。
+7. 部署壞了：照上面「需要復原時」用腳本印出的備份檔還原，再記 NOW。
