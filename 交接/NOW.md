@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- **2026-12-08 上架與收費準備：待使用者釐清，先不要動手**（使用者：「先記錄，還有疑問要釐清」）。指南在 [PLAY_CONSOLE_SETUP.md](PLAY_CONSOLE_SETUP.md)。
+  - 方向：Android 用 Play **封閉測試＋公開 Google 群組**讓朋友自己加入（內部測試不收群組）；之後要收費，所以選「免費下載＋之後訂閱」，不選付費下載。
+  - 待使用者決定：(1) 開發者帳戶用個人還是公司（收費後歐盟交易商要公開地址電話）；(2) 隱私權政策頁的聯絡信箱；(3) 要不要先做送審前必改項目：App 內刪除帳號＋網頁申請、Play 版拿掉背景位置、主機審查用長效邀請、/privacy 頁；(4) 交易商身分、發布地區（只台灣或含歐盟）；(5) 1.1.445 要不要加到 TestFlight 外部群組「大D 朋友測試」（要使用者登入 App Store Connect）。
+  - Play Console 14 項（隱私權政策、登入詳細資料、廣告、內容分級、目標對象、資料安全性、政府、金融、健康、交易商、類別聯絡、商店資訊、價格）由帳戶持有人填，Claude 不代填聲明。
+
 - 2026-12-08 19:23 Mac 部署大D的主機（main 43d8706，新 /join 安裝步驟頁）：備份 bak36（server/talk/pairing），setup.sh 後服務沒自己起來 → launchctl bootstrap；health 401、TURN 環境變數在、log 有 stun/listening。測試：admin_http 6、talk 45、push 5、stun 4、fetchurl 5、load_test 20、memory_probe 6 全過；dp1_test 缺 cryptography 套件（未部署、跟這次無關）。/join 實看：Android 4 步（加入群組→成為測試人員→Play 安裝→開啟大D）、iPhone（模擬器 Safari）2 步，TestFlight 連結有帶出。config 的 store_links 只有 ios、play（play_group／play_optin 用預設）。
 - 商店現況（只查）：Play internal＝1.1.445 completed；alpha＝1.1.412 草稿、測試人員群組 dylan-app-testers。Play Console「完成應用程式設定」0／14 項（隱私權政策、登入詳細資料、廣告、內容分級、目標對象、資料安全性、政府應用程式、金融功能、健康、交易商身分、類別與聯絡資料、商店資訊、商家帳戶／價格），封閉測試鎖住；正式版需 12 名測試人員連續 14 天。**所以 /join 的 Android「成為測試人員」目前用不了**，要帳戶持有人先填完才能送審封閉測試。TestFlight 413 Beta 審查結果：內建瀏覽器沒登入 App Store Connect、也沒有 ASC API 金鑰，查不到。
 - 2026-12-08：大D 1.1.445（build 445）已從 origin/main `99847ba` 以同一候選發行。Android 204 項單元測試、同 DEX 的 API 36 冷啟動、Play 上傳金鑰驗簽通過，Play Console 顯示「提供給內部測試人員」。iOS Release 封存與五個元件版號和簽章驗證通過，TestFlight 既有 3 人內測群組顯示 445「正在測試」。Android 原生偵錯符號與 iOS WebRTC dSYM 有警告；商店版視訊、字幕及照片功能尚待實機驗收。
