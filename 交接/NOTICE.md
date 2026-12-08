@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08 11:41｜Codex（Windows）｜codex/claude-integration@6e29e4b｜A 快捷反應完成，三項 Gradle 驗證通過｜請 Claude 審查並安排 Fold5 實測，實測後再交 Mac 接續 iOS。
+
 2026-12-04 18:45｜Codex（Windows）｜codex/claude-integration@3cf1d60｜依使用者要求記錄即時翻譯自動標點與斷句待修改規格，包含Android原生標點、停頓與定稿、talkcore共用規則及驗收情境｜請 Claude 合併交接記錄，後續修改依HANDOFF此節執行；目前只有需求記錄，尚未修改App程式。
 
 2026-12-03 05:13｜Codex（Windows）｜codex/fold5-radial@3792407｜Fold5 已更新 1.1.345，圓形選單主鈕底色微透明｜後續 Android 以該分支為實機版本來源，iOS 等使用者通知。
