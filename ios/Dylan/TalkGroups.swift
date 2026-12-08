@@ -39,7 +39,8 @@ final class TalkGroups: ObservableObject {
     /// 等著用 Apple 翻譯翻的句子（GroupTranslateHost 拿去翻，翻好叫 done）
     @Published private(set) var toTranslate: [TranslateJob] = []
 
-    struct TranslateJob { let text: String; let src: String; let done: (String?) -> Void }
+    /// target：nil＝翻成我的語言（myReading）；視訊字幕可以選別的字幕語言
+    struct TranslateJob { let text: String; let src: String; var target: String? = nil; let done: (String?) -> Void }
 
     /// 群組（不含一對一聊天）
     var realGroups: [Group] { groups.filter { !$0.dm } }
@@ -192,7 +193,24 @@ final class TalkGroups: ObservableObject {
 
     // MARK: 翻譯佇列（Apple 翻譯要在 SwiftUI 的 .translationTask 裡做）
 
-    func enqueueTranslation(_ job: TranslateJob) { toTranslate.append(job) }
+    func enqueueTranslation(_ job: TranslateJob) {
+        var j = job
+        if j.target == nil { j.target = RemoteTalk.shared.myReading }
+        toTranslate.append(j)
+    }
+
+    /// 視訊字幕：翻成指定的字幕語言（iOS 18 以上 Apple 翻譯；以下或模擬器 → nil，顯示原文）
+    nonisolated func translate(text: String, src: String, target: String, done: @escaping (String?) -> Void) {
+        guard #available(iOS 18.0, *) else { done(nil); return }
+        #if targetEnvironment(simulator)
+        done(nil); return
+        #endif
+        let from = src == "zh" ? "zh-Hant" : src
+        let to = target == "zh" ? "zh-Hant" : target
+        DispatchQueue.main.async {
+            TalkGroups.shared.enqueueTranslation(.init(text: text, src: from, target: to, done: done))
+        }
+    }
 
     func takeTranslations() -> [TranslateJob] {
         guard !toTranslate.isEmpty else { return [] }
@@ -332,6 +350,7 @@ struct GroupTranslateHost: View {
         @State private var config: TranslationSession.Configuration?
         @State private var waiting: [TalkGroups.TranslateJob] = []
         @State private var source = ""
+        @State private var target = ""
         var body: some View {
             Color.clear
                 .onReceive(groups.$toTranslate) { q in
@@ -344,12 +363,13 @@ struct GroupTranslateHost: View {
                 }
                 // 同一個來源語言的 session 一直用；換語言才換
                 .translationTask(config) { session in
-                    let src = source
+                    let src = source, to = target
+                    func mine(_ j: TalkGroups.TranslateJob) -> Bool { j.src == src && j.target == to }
                     while !Task.isCancelled {
-                        let batch = waiting.filter { $0.src == src }
-                        waiting.removeAll { $0.src == src }
+                        let batch = waiting.filter(mine)
+                        waiting.removeAll(where: mine)
                         for it in batch { it.done((try? await session.translate(it.text))?.targetText) }
-                        if waiting.contains(where: { $0.src != src }) { pick(force: true); return }
+                        if waiting.contains(where: { !mine($0) }) { pick(force: true); return }
                         try? await Task.sleep(nanoseconds: 300_000_000)
                     }
                 }
@@ -357,8 +377,9 @@ struct GroupTranslateHost: View {
         private func pick(force: Bool = false) {
             guard force || config == nil, let f = waiting.first else { return }
             source = f.src
+            target = f.target ?? ""
             config = TranslationSession.Configuration(source: Locale.Language(identifier: source),
-                                                      target: Locale.Language(identifier: RemoteTalk.shared.myReading))
+                                                      target: Locale.Language(identifier: target))
         }
     }
 }

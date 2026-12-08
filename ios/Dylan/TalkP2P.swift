@@ -20,7 +20,9 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
         audio.useManualAudio = true
         audio.isAudioEnabled = false
         #endif
-        return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory())
+        // 視訊的音訊走自己的裝置（VideoAudioDevice）：同一份麥克風聲音也給視訊字幕辨識（Android 1.1.443）
+        return RTCPeerConnectionFactory(encoderFactory: RTCDefaultVideoEncoderFactory(), decoderFactory: RTCDefaultVideoDecoderFactory(),
+                                        audioDevice: VideoAudioDevice.shared)
     }()
 
     /// 主機位址＋連接埠 → stun:主機:3478。

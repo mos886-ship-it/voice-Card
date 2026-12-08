@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 iOS：視訊定格圈選、一起看照片、即時翻譯字幕（跟 Android 1.1.443 一樣；視訊音訊改走自己的 WebRTC 音訊裝置）。Release 建置通過，尚未裝機。
+
 - **2026-12-08 1.1.443（Claude Windows 合併 Codex）**：視訊第二批（定格圈選、一起看照片，fbcd1c0）＋視訊即時翻譯字幕（ddcca4c）併進 main，版號 1.1.443。talkcore jvmTest、app 單元測試、Debug 建置通過；模擬器啟動正常。通話功能還沒實機測（要 Fold5 對 iPad，iOS 尚未移植）。Fold5 已裝 1.1.443（使用者同意）。
 
 - 2026-12-08 Windows Codex 完成第二批及追加的 Android 視訊即時翻譯字幕。三項 Gradle 驗證通過。Claude 待驗 Fold5 的本機辨識、雙方同時說話、擴音／藍牙切換與靜音，同時驗證通話原音連續。iOS 待接續移植，未裝機。

@@ -122,6 +122,7 @@ struct DirectVideoScreen: View {
             // 兩排膠囊按鈕（跟 Android 1.1.428 一樣）：一排五個在窄螢幕會擠，「離開視訊」跑位
             VStack(spacing: 10) {
                 Spacer()
+                VideoCaptionPanel(captions: direct.captions, direct: direct)
                 if typing { VideoTextEntry(groupKey: direct.groupKey, typing: $typing) }
                 if showReactions { VideoReactionRow(direct: direct) { showReactions = false } }
                 HStack(spacing: 8) {

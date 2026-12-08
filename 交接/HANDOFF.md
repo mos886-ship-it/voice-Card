@@ -1719,3 +1719,9 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 座標存 0～1 比例；文字＝寬 7.5%、貼圖 14%、筆粗 1.2%，預覽與輸出一致。發送：原尺寸畫好 JPEG 0.92 → `direct.addPhoto`；描述非空再 `ChatOutbox.enqueue` 文字；編輯器與看圖都關。
 - Release 建置通過，尚未裝機。
 
+## 視訊第二批＋即時字幕 iOS（2026-12-08，Claude Mac，main，跟 Android 1.1.443 一樣）
+- 定格圈選／一起看照片：`ios/Dylan/VideoBoard.swift`（協定照 talkcore VideoBoardEvent：show／image 分塊／mark／clear／end／ack；nonce＋ack 1 秒重送、直連換了全部重送；兩人同時開 board id 小的贏；分享者離開 15 秒自動關；每 125 ms 送件迴圈）。定格限後鏡頭：在自己的視訊軌掛 RTCVideoRenderer 抓一張，照 frame.rotation 轉正存 JPEG。一起看照片最多 10 張（`ChatDirect.boardJPEG`）。畫面 `VideoBoardScreen.swift`：縮小｜頁數｜結束分享；照片可縮放或圈選（紅線粗 1.2%）；分享者上一張／下一張；字幕；圈選／縮放、清除標記、離開視訊。視訊「＋」加「定格圈選」「一起看照片」。視訊中的錯誤改在畫面上方顯示（`VideoErrorPill`）。
+- 字幕：`VideoCaptions.swift`。**收音改成自己的 WebRTC 音訊裝置** `VideoAudioDevice.swift`（RTCAudioDevice，VoiceProcessingIO、48 kHz 單聲道 16-bit），`TalkP2P.factory` 用它；只有加入視訊（`setEnabled(true)`，跟原本 isAudioEnabled 同一個地方）才開音訊單元。同一份麥克風 PCM 交給 SFSpeechRecognizer（只用手機上辨識；不支援＝「本機語音辨識目前無法使用」）。停頓 1.2 秒或 50 秒換一句；靜音、背景不辨識。講者送 DirectChatPacket.Caption（lang＝translate_source），收的人照「字幕語言」用 Apple 翻譯（iOS 18 以上；`TalkGroups.translate(text:src:target:)`，翻譯佇列支援指定目標語言）。最近 12 句、每人最新一句 7 秒。
+- ⚠️ 音訊裝置換掉會影響所有視訊的聲音（回音消除、藍牙、喇叭切換、來電中斷）——實機要先確認一般視訊聲音正常，再測字幕。
+- Release 建置通過，尚未裝機。
+

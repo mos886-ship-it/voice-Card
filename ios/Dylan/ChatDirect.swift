@@ -555,6 +555,10 @@ final class ChatDirect: ObservableObject {
             // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07）；三人時留著等其他人
             if peers.count == 1, localVideo != nil { DirectLog.log("video leave from \(DirectLog.short(peer)): 1:1, leaving too"); leaveVideo("peer left (1:1)"); return }
             publishVideo()
+        case let packet as DirectChatPacketBoard:
+            board.receive(peer, packet.event)
+        case let packet as DirectChatPacketCaption:
+            if localVideo != nil, joinedPeers[peer] != nil { captions.receive(peer, packet) }
         case let reaction as DirectChatPacketReaction:
             // 只在我自己視訊中、對方也在視訊裡才收；同一個 nonce 只顯示一次（跟 Android 1.1.433 一樣）
             guard localVideo != nil, joinedPeers[peer] != nil, seenReactions.insert(reaction.nonce).inserted else { return }
@@ -562,6 +566,18 @@ final class ChatDirect: ObservableObject {
         default: break
         }
     }
+
+    // MARK: - 視訊第二批：定格圈選、一起看照片、字幕（Android 1.1.443）
+
+    lazy var board = VideoBoard(direct: self)
+    lazy var captions = VideoCaptions(direct: self)
+    /// 視訊裡的人（7 秒內收到 JoinVideo）
+    var videoPeers: Set<String> { Set(joinedPeers.keys) }
+    /// 直連通著時的連線 id（換了＝重連，沒 ack 的要重送）
+    func linkSession(_ peer: String) -> String? { links[peer].flatMap { $0.connection.open ? $0.session : nil } }
+    func sendBoard(_ event: VideoBoardEvent, to peer: String) -> Bool { send(DirectChatPacketBoard(event: event), to: peer) }
+    func sendCaption(_ caption: DirectChatPacketCaption) { for peer in joinedPeers.keys { send(caption, to: peer) } }
+    static func boardJPEG(_ data: Data, limit: Int) -> Data? { jpeg(data, limit: limit) }
 
     // MARK: - 視訊快捷反應（Android 1.1.433）
 
@@ -792,6 +808,7 @@ final class ChatDirect: ObservableObject {
         }
         let audio = factory.audioSource(with: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil))
         RTCAudioSession.sharedInstance().isAudioEnabled = true
+        VideoAudioDevice.shared.setEnabled(true)
         DirectLog.log("audio on (joined video)")
         localAudio = factory.audioTrack(with: audio, trackId: "dylan-chat-mic")
         micMuted = false
@@ -868,6 +885,7 @@ final class ChatDirect: ObservableObject {
             Task { await TalkGroups.shared.sendVideoEnd(g, connected: connected) }
             for peer in peers { send(DirectChatPacketLeaveVideo.shared, to: peer) }
             RTCAudioSession.sharedInstance().isAudioEnabled = false
+            VideoAudioDevice.shared.setEnabled(false)
             DirectLog.log("audio off (left video)")
             // 對方是在我的視訊裡，不是在邀請我：清掉，不然 publishVideo 會把他們當成邀請跳提醒
             joinedPeers.removeAll()
@@ -881,6 +899,8 @@ final class ChatDirect: ObservableObject {
         localVideo = nil
         localAudio = nil
         micMuted = false
+        board.reset()
+        captions.stop()
         reactions = []
         seenReactions.removeAll()
         videoStartedAt = nil

@@ -78,7 +78,7 @@ private struct ChatVideoLayer: View {
                 }
                 .transition(.opacity)
             } else {
-                DirectVideoScreen(direct: direct, minimize: { minimized = true }, arrival: arrival, openArrival: {
+                BoardOrVideo(direct: direct, board: direct.board, minimize: { minimized = true }, arrival: arrival, openArrival: {
                     if let a = arrival { arrival = nil; VideoArrivalJump.open(a, groupKey: direct.groupKey) }
                 })
                 .transition(.opacity)
@@ -120,6 +120,37 @@ private struct ChatVideoLayer: View {
         .contentShape(Rectangle())
         .onTapGesture { minimized = false }
         .background(PiPAnchor(direct: direct))
+    }
+}
+
+/// 有人開了定格圈選／一起看照片 → 那個畫面；不然一般視訊畫面
+private struct BoardOrVideo: View {
+    @ObservedObject var direct: ChatDirect
+    @ObservedObject var board: VideoBoard
+    let minimize: () -> Void
+    let arrival: VideoArrival?
+    let openArrival: () -> Void
+
+    var body: some View {
+        if board.view != nil {
+            VideoBoardScreen(direct: direct, board: board, minimize: minimize)
+                .overlay(alignment: .top) { VideoErrorPill(direct: direct).padding(.top, 52) }
+        } else {
+            DirectVideoScreen(direct: direct, minimize: minimize, arrival: arrival, openArrival: openArrival)
+                .overlay(alignment: .top) { VideoErrorPill(direct: direct).padding(.top, 8) }
+        }
+    }
+}
+
+/// 視訊中的錯誤（聊天室的錯誤列被視訊蓋住）：點一下收起，5 秒自動收
+struct VideoErrorPill: View {
+    @ObservedObject var direct: ChatDirect
+    var body: some View {
+        if let error = direct.error {
+            VideoPill(title: error, color: Color(red: 0.86, green: 0.2, blue: 0.18).opacity(0.9)) { direct.error = nil }
+                .font(.labelLarge).foregroundStyle(.white)
+                .task(id: error) { try? await Task.sleep(nanoseconds: 5_000_000_000); if direct.error == error { direct.error = nil } }
+        }
     }
 }
 

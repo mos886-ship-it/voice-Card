@@ -88,6 +88,7 @@ struct VideoPlusMenu: View {
     @State private var open = false
     @State private var picking = false
     @State private var wantAll = false
+    @State private var sharing = false
 
     var body: some View {
         Button { opened(); open = true } label: {
@@ -100,10 +101,21 @@ struct VideoPlusMenu: View {
             ChatPlusSheet(camera: false, send: send, dismiss: { open = false }, seeAll: { picking = true }, browseRequest: $wantAll) {
                 PlusRow(glyph: "🖼", tint: PlusTint.photo, label: "照片".tr) { wantAll = true }
                 PlusRow(glyph: "📍", tint: PlusTint.place, label: "目前位置".tr) { open = false; Task { await direct.sendSpot() } }
+                // 視訊第二批（Android 1.1.443）：定格圈選（後鏡頭）、一起看照片（最多 10 張）
+                PlusRow(glyph: "✎", tint: PlusTint.photo, label: "定格圈選".tr) {
+                    open = false
+                    if direct.frontCamera { direct.error = "請先切換到後鏡頭".tr; return }
+                    Task { if !(await direct.board.freeze()) { direct.error = "傳送失敗".tr } }
+                }
+                PlusRow(glyph: "▣", tint: PlusTint.photo, label: "一起看照片".tr) { sharing = true }
                 PlusDivider()
                 PlusRow(glyph: "💬", tint: PlusTint.text, label: "文字".tr) { open = false; typing = true }
             }
             .plusPhotoPicker(isPresented: $picking) { send($0); open = false }
+            .plusPhotoPicker(isPresented: $sharing) { list in
+                open = false
+                if !list.isEmpty, !direct.board.share(list) { direct.error = "傳送失敗".tr }
+            }
         }
     }
 
