@@ -25,8 +25,9 @@ struct DylanApp: App {
                         WidgetBridge.refresh()   // 小工具的今天數字（過了午夜也會更新）
                         Task { await CallInbox.importFinished() }   // 通話錄音結束後回到大D：收進清單
                         RemoteTalk.shared.startPresence()   // 遠距對話：回報上線、收來電（App 開著時每 20 秒）
-                    } else if p == .background, !RemoteTalk.shared.connected {
-                        RemoteTalk.shared.stopPresence()
+                    } else if p == .background {
+                        RemoteTalk.shared.reportBackground()   // 之後的來電改用推播
+                        if !RemoteTalk.shared.connected { RemoteTalk.shared.stopPresence() }
                     }
                 }
                 .task { await CallInbox.importFinished() }
@@ -57,6 +58,14 @@ struct DylanApp: App {
                 .task {
                     let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     let cfg = docs.appendingPathComponent("debug_caption.json")
+                    // {"script": [{"t": "部分結果", "ms": 150}, {"t": "定稿", "final": true}]}：只測斷句（不開麥克風）
+                    if let data = try? Data(contentsOf: cfg),
+                       let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let script = j["script"] as? [[String: Any]] {
+                        try? FileManager.default.removeItem(at: cfg)
+                        TranslatePage.shared.open()
+                        await LiveCaptions.shared.debugScript(script)
+                        return
+                    }
                     guard let data = try? Data(contentsOf: cfg),
                           let d = try? JSONSerialization.jsonObject(with: data) as? [String: String], let name = d["file"] else { return }
                     try? FileManager.default.removeItem(at: cfg)

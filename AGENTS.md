@@ -2,13 +2,19 @@
 
 這份是共用的固定規則。Codex 開工會自動讀這個檔；Claude Code 透過 `CLAUDE.md` 讀同一份。
 **開工前先讀 `交接/NOW.md`（現在做到哪）和 `交接/FEATURES.md`（App 有哪些功能、在哪裡、哪個平台有），做功能前讀 `交接/HANDOFF.md`（各功能的規格與歷史）。**
+**發版（裝手機）照 `交接/RELEASE.md`**：Android／iOS 建置與安裝步驟、登入方式與金鑰放哪。
 內容會持續增加：學到新規則、新流程就補在這裡。
 
 ## 誰在做什麼
 - 使用者：產品負責人。推上 GitHub、部署主機不用再問；安裝到手機、刪資料要他同意（見下面）。
-- Claude（這台 Mac mini 的 iOS session）：iOS／手錶／小工具、大D的主機（local-ai）部署。
-- Claude（Android session）：Android／Wear OS。
-- Codex（兩處都有：使用者的 Windows 電腦，工作分支 `codex/claude-integration`；以及這台 Mac mini）：協作；**Claude 用完額度時由 Codex 接手**，Codex 停下時由 Claude 接手。
+**分工（2026-12-06 使用者：「為了程式與界面一致性，以 Windows 端開發程式，iOS 依據其修改成 iOS 版」）：**
+- **Windows 端是開發基準**（Windows 的 Codex 或 Claude，`D:\AI_RUN\voiceAI*`）：新功能、介面、主機（local-ai）、共用程式 talkcore 都先在 Windows 端做，Android 是**第一個做好、當基準**的版本。做完在 HANDOFF 寫規格（畫面、文字、流程），在 NOTICE 寫「Windows 基線 <commit>」通知 Mac。
+- **Mac 端照 Windows 基線移植成 iOS 版**（Mac 的 Codex 或 Claude，`~/dylan-app*`）：介面、文字、流程要跟 Android 一致；只有平台本來就不同的地方（Apple 翻譯、CallKit、PushKit、iOS 16 相容）照 iOS 的方式做。Mac 也負責 iOS 建置與簽章、部署大D的主機、裝 iPhone／iPad（要使用者同意）。iOS 移植時發現的共同問題，回報給 Windows 端修在基準上，不要只在 iOS 改。
+- 兩平台共用的邏輯照舊寫在 `talkcore/`（見「產品規則」），不要兩邊各寫一份。
+- 商店內測：Android 與 iOS 要同一個功能版本才上傳（STORE.md）；發版前把來源合回 main、打 `v1.1.N` 標籤（RELEASE.md）。
+- 分支：在自己的分支開發，開工先 `git merge origin/main`；Codex 改功能不用再等 Claude 回覆，但每段要在 NOTICE 通知。總機＋工作機只在 `feature/worker-host`，併回 main、部署正式主機要使用者同意。
+- Claude 或 Codex 用完額度時由另一位接手（同一台電腦、同一個角色）。
+- 同一台電腦上只開一個 Claude session 寫程式（Windows 上舊的「交接文件审查」和它的分叉不要再拿來寫程式）。
 - 各 session 之間：Claude 之間可以互傳訊息，但 **Codex 收不到**，所以一律靠 git 與交接文件溝通。
 
 ## 交接規則（最重要）
@@ -56,6 +62,7 @@
 - 介面語言：繁體中文（台灣用語），另有 English、한국어；新字串要補 `shared/src/main/assets/i18n/strings.json`（en、ko），iOS 用 `python3 tools/i18n_ios.py --missing`／`--sync`。
 - 品牌：中文「大D」，英文、韓文「Dylan」（不要寫 Big D）；主機一律叫「大D的主機」（英文 Dylan Host）。
 - **iOS 最低版本維持 16.0**（使用者的 iPhone X）；需要新 API 時用 `#available` 降級。
+- **商店內部測試雙平台同步**：上傳 Google Play 內部測試或 TestFlight 內部測試前，必須確認 Android 與 iOS 使用相同的功能版本，且本輪功能與修正都已在兩端完成並驗證。任一端缺項、未驗證或功能版本不同，兩邊都暫停上傳。平台的技術組建編號可不同。
 - iOS 與 Android 功能要一致；做完一邊就在 HANDOFF 寫規格，讓另一邊照做。
 
 ## 專案結構
@@ -63,12 +70,12 @@
 - `ios/`：iPhone／iPad（`Dylan`）、Apple Watch（`DylanWatch`）、小工具（`DylanWidget`）、畫面廣播錄音（`DylanBroadcast`）。Xcode 專案用資料夾同步，新增 .swift 檔不用改專案檔。
 - `local-ai/`：大D的主機（`server.py`、`talk.py` 遠距對話、`jobs.py`、`pairing.py`、`fetchurl.py`、`stun.py`），部署到 `~/dylan-local`，由 launchd `com.dylan.localai` 執行。
 - `talkcore/`：**Android 與 iOS 共用的程式**（Kotlin Multiplatform，2026-11-29 使用者決定：程式碼不要重複寫）。遠距對話的邏輯放這裡：資料與 JSON（`TalkModels.kt`：TalkGroup／TalkMsg／TalkMember／TalkInvite、主機回應、聊天記錄存檔、合併）、送出的語言規則（`LangRules.kt`）、回音比對（`TalkEcho.kt`）、聊天清單與聊天室的字（`ChatFormat.kt`：預覽、系統訊息、時間、日期分隔、未讀、排序、連續訊息）。聊天的狀態與網路（`ChatStore.kt`：清單、未讀、邀請、長輪詢、同步、送訊息、管理；平台只實作 `ChatPlatform`）。測試在 `commonTest`。
-- 版本號：`1.1.<git commit 數>`，自動產生。
+- 版本號：Android、iOS 以兩平台一致為前提共同定號，在根目錄 `gradle.properties` 更新 `dylanReleaseVersion` 與 `dylanReleaseBuild`。Git commit 用於記錄兩端來源。裝機與發版前各自核對成品版本號與建置號，再依核准裝機。
 
 ## 常用指令
 - 共用程式 talkcore：測試 `./gradlew :talkcore:jvmTest`（Windows、Mac 都能跑）；iOS 用的框架只能在 Mac 建：`./gradlew :talkcore:assembleTalkCoreXCFramework` → `talkcore/build/XCFrameworks/release/TalkCore.xcframework`（Debug 版在 `.../debug/`）。
 - iOS 模擬器建置：`cd ios && xcodebuild -project Dylan.xcodeproj -scheme Dylan -destination "id=<模擬器 UDID>" -derivedDataPath build/sim build`
-- iOS 實機建置（免費團隊，描述檔約 7 天到期）：`xcodebuild ... -destination "generic/platform=iOS" -configuration Debug -allowProvisioningUpdates -derivedDataPath <暫存資料夾> build`
+- iOS 實機建置（2026-11-30 起是付費 Apple Developer Program 團隊，描述檔一年；簽章、憑證、團隊設定由使用者在 Xcode 操作）：`xcodebuild ... -destination "generic/platform=iOS" -configuration Debug -allowProvisioningUpdates -derivedDataPath <暫存資料夾> build`
 - 安裝實機（要使用者同意）：`xcrun devicectl device install app --device <UDID> <Dylan.app>`；確認版本：`xcrun devicectl device info apps --device <UDID> --bundle-id tw.dylan.wristai`
 - 主機測試：`cd local-ai && ~/dylan-local/venv/bin/python talk_test.py`（也有 stun_test.py、fetchurl_test.py）
 - 假主機（測 App 不碰真主機）：`python3 local-ai/fake_host.py --port 48766 --dir <暫存資料夾>`；模擬器的 App 要指向它時，測完一定改回原本的主機位址。
@@ -78,7 +85,7 @@
 1. `ls ~/dylan-local/jobs` 確認沒有工作在跑（只有 stats.json 才可以）。
 2. 比對 `~/dylan-local/*.py` 跟 repo，確認沒有別人先部署了別的版本。
 3. 備份：`cp ~/dylan-local/server.py ~/dylan-local/server.py.bakN`（talk.py 也一樣，N 接著往上加）。
-4. `bash local-ai/setup.sh`。重啟後服務常常沒自己起來：`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist`，再用 `curl localhost:8765/v1/health`（回 401 表示有在跑）確認。
+4. `bash local-ai/setup.sh`。重啟後服務常常沒自己起來：`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dylan.localai.plist`，再用 `curl localhost:8765/v1/health`（回 401 表示有在跑）確認。`setup.sh` 會從樣板重寫 plist，再呼叫 `local-ai/turn/host_env.sh` 把視訊中繼（TURN）的位址和密鑰加回去（Mac 上有裝 coturn 才加；不要把這兩個值寫進樣板或 repo）。部署後確認 `launchctl print gui/$(id -u)/com.dylan.localai` 有 `DYLAN_CHAT_TURN_URL`。
 5. 跑主機測試；看 `~/dylan-local/server.log` 有 `listening on :8765`、`stun on udp :3478`。
 
 ## 已知的坑
@@ -89,4 +96,4 @@
 - 選單裡直接開相簿會被吃掉 → 用 `PhotosPicker` 當按鈕。
 - 模擬器：沒有 Apple 翻譯、沒有麥克風聲音、鍵盤是注音（打英文會變注音）；畫面剛出現時第一次點擊常常沒反應。
 - Xcode 下載 WebRTC（SPM binary）會卡住：把 zip 放到 `~/Library/Caches/org.swift.swiftpm/artifacts/`（檔名＝網址換底線）再建置。
-- App 不在前景時收不到遠距對話來電：iOS 要 Apple 通話推播（需要付費開發者計畫，使用者還沒加入）。
+- App 不在前景時收不到遠距對話來電：來電推播（2026-11-30 做好）：主機 `push.py` 送 APNs VoIP／FCM，金鑰在 `~/dylan-local/push/`、Android 的 Firebase 設定在 `firebase.properties`，都不進 repo；沒設定就不送。

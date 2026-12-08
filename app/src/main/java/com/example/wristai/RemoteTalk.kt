@@ -106,6 +106,8 @@ object RemoteTalk {
     private val sentAt = mutableMapOf<Long, Long>()
     /** 自己每一句開始的樣本位置（剪原聲用）。 */
     private val lineStart = mutableMapOf<Long, Long>()
+    /** 每句第一次出字的時間（回音比對：對方那句比這句晚到＝同房，不算回音）。 */
+    private val lineSeen = mutableMapOf<Long, Long>()
     private var lastEnd = 0L
     /** 這次對話的記錄（存檔用）。 */
     private var talk: TalkStore.Talk? = null
@@ -311,7 +313,7 @@ object RemoteTalk {
         stopMic()
         TalkAudio.Player.stopAll()
         if (b != null && t != null && r != null) scope.launch(Dispatchers.IO) { runCatching { http("DELETE", "$b/v1/talk/$r", talkToken = t) } }
-        base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear()
+        base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear(); lineSeen.clear()
         talk = null
         endCall(reason)
     }
@@ -330,6 +332,7 @@ object RemoteTalk {
 
     private fun endCall(reason: String? = null) {
         ringTimeout?.cancel(); ringTimeout = null
+        stopLive()
         val s0 = _state.value
         TalkTelecom.ended(s0.room, reason)
         // 撥出去沒接通（對方拒接、未接聽）：通話記錄留一筆，可以回撥
@@ -353,13 +356,56 @@ object RemoteTalk {
     // ---------- 說話（麥克風開關） ----------
     /** 開始 / 暫停聽自己說話。Android 13+ 用自己的收音（可以剪原聲）；舊手機用辨識器自己的麥克風（只送文字）。 */
     fun toggleMic(c: Context) {
-        if (LiveCaptions.state.value.running) { stopMic(); return }
+        if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) { stopMic(); return }
         val other = _state.value.members.firstOrNull { it.id != _state.value.me }
         val target = other?.let { TranslateLangs.mlkitOf(it.lang) }?.takeIf { it != myReading(c) }
             ?: if (myReading(c) == "en") "zh" else "en"
         val own = LiveCaptions.canUseRecording && TalkAudio.Mic.start()
         lastEnd = TalkAudio.Mic.samples
-        LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false)
+        LiveCaptions.start(c, mySource(c), target, fromRecording = own, save = false, input = LiveCaptions.Input.REMOTE_TALK)
+    }
+
+    // ---------- 即時模式（測試版）：麥克風一直開著，停頓就送出一句 ----------
+    /** 通話的收音模式：對講（按住發話，預設）或即時（一直聽，測試版）。 */
+    fun liveMode(c: Context) = c.getSharedPreferences("wristai_settings", 0).getString("talk_input", "ptt") == "live"
+
+    fun setLiveMode(c: Context, live: Boolean) {
+        c.getSharedPreferences("wristai_settings", 0).edit().putString("talk_input", if (live) "live" else "ptt").apply()
+        // 換模式：先把正在收的停掉（對講的那次、即時的麥克風）
+        press = null; pttJob?.cancel(); pttJob = null
+        stopLive(); stopMic()
+        _liveFallback.value = null
+    }
+
+    private var liveWatch: Job? = null
+    /** 即時模式撐不住、自動切回對講時的說明（畫面顯示一次）。 */
+    private val _liveFallback = MutableStateFlow<String?>(null)
+    val liveFallback: StateFlow<String?> = _liveFallback.asStateFlow()
+
+    /** 即時模式：點一下開始（一直聽、停頓就送出），再點一下停。 */
+    fun toggleLive(c: Context) {
+        if (!_state.value.connected) return
+        if (_state.value.held) resume()
+        if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) { stopLive(); stopMic(); return }
+        toggleMic(c)
+        startLiveWatch(c)
+    }
+
+    private fun stopLive() { liveWatch?.cancel(); liveWatch = null }
+
+    /** 辨識重試由 LiveCaptions 負責；通話只處理重試耗盡後的降級。 */
+    private fun startLiveWatch(c: Context) {
+        stopLive()
+        liveWatch = scope.launch {
+            while (isActive && _state.value.connected) {
+                delay(1_000)
+                if (_state.value.held) continue
+                if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) continue
+                setLiveMode(c, false)
+                _liveFallback.value = "已切回對講，按住即可發話。".tr
+                break
+            }
+        }
     }
 
     // ---------- 對講機（這一版：按住發話、放開結束；一直開著的即時對話之後另外做） ----------
@@ -384,7 +430,7 @@ object RemoteTalk {
         val pieces = pressPieces(p, s)
         pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
         val text = com.example.voiceai.talkcore.PttText.join(pieces.map { it.original })
-        if (text.isBlank() || TalkEcho.isEcho(text, System.currentTimeMillis())) return
+        if (text.isBlank() || TalkEcho.isEcho(text, System.currentTimeMillis(), p.id)) return
         showMine(p.id, text, p.lang, null, false)
         val now = System.currentTimeMillis()
         if (text != pressSentText && now - pressSentAt >= 600) {
@@ -398,7 +444,7 @@ object RemoteTalk {
         if (!_state.value.connected) return
         if (_state.value.held) resume()   // 保留中按發話鍵＝繼續
         if (press != null && !pttFinishing) { pttJob?.cancel(); pttJob = null; return }   // 還在同一次
-        if (!LiveCaptions.state.value.running) toggleMic(c)
+        if (!LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) toggleMic(c)
         val after = LiveCaptions.state.value.lines.maxOfOrNull { it.id } ?: 0L
         pressLinesUpTo = maxOf(pressLinesUpTo, after)
         pressSentAt = 0L; pressSentText = ""
@@ -414,13 +460,13 @@ object RemoteTalk {
             pttFinishing = true
             try {
                 withContext(kotlinx.coroutines.NonCancellable) {
-                    if (LiveCaptions.state.value.running) LiveCaptions.stop()   // 還在說的那段變成定稿
+                    LiveCaptions.stopInput(LiveCaptions.Input.REMOTE_TALK)   // 還在說的那段變成定稿
                     delay(150)
                     val pieces = pressPieces(p, LiveCaptions.state.value)
                     pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
                     if (press === p) press = null
                     val text = com.example.voiceai.talkcore.PttText.join(pieces.map { it.original })
-                    if (text.isNotBlank() && !TalkEcho.isEcho(text, System.currentTimeMillis())) {
+                    if (text.isNotBlank() && !TalkEcho.isEcho(text, System.currentTimeMillis(), p.id)) {
                         val tr = com.example.voiceai.talkcore.PttText.joinTranslations(pieces.map { it.translated })
                         showMine(p.id, text, p.lang, tr, true)
                         lineStart[p.id] = p.startSample
@@ -450,20 +496,40 @@ object RemoteTalk {
     fun setMyLanguage(c: Context, tag: String) {
         Settings.setTranslateSource(c, tag)
         Settings.addRecentTranslateLang(c, tag)
-        if (LiveCaptions.state.value.running) { stopMic(); toggleMic(c) }
+        if (LiveCaptions.isRunningFor(LiveCaptions.Input.REMOTE_TALK)) { stopMic(); toggleMic(c) }
     }
 
     private fun stopMic() {
-        if (LiveCaptions.state.value.running) LiveCaptions.stop()
+        LiveCaptions.stopInput(LiveCaptions.Input.REMOTE_TALK)
         TalkAudio.Mic.stop()
     }
 
     // ---------- 上線回報（App 開著時；對話頁、首頁都會叫） ----------
+    /** 不顯示我的上線狀態（使用者 2026-12-08）。每次回報都帶給主機，改了馬上回報一次。 */
+    fun hidePresence(c: Context): Boolean =
+        c.getSharedPreferences("wristai_settings", 0).getBoolean("talk_hide_presence", false)
+
+    fun setHidePresence(c: Context, value: Boolean) {
+        c.getSharedPreferences("wristai_settings", 0).edit().putBoolean("talk_hide_presence", value).apply()
+        val ctx = c.applicationContext
+        scope.launch(Dispatchers.IO) {
+            for (b in TalkStore.bases(ctx)) {
+                val id = TalkStore.identity(ctx, b) ?: continue
+                runCatching {
+                    http("POST", "$b/v1/talk/presence", JSONObject().put("watch", JSONArray()).put("hidden", value),
+                        contactToken = id.token, readMs = 8_000)
+                }
+            }
+        }
+    }
+
     @Volatile private var appCtx: Context? = null
 
     fun startPresence(c: Context) {
         appCtx = c.applicationContext
         TalkTelecom.register(c)
+        TalkPush.register(c)   // 來電推播 token 登記到主機（每次啟動一次）
+        PhotoSeal.register(c)  // 照片中繼用的裝置公鑰登記到主機
         if (presenceJob?.isActive == true) return
         val ctx = c.applicationContext
         TalkStore.load(ctx)
@@ -485,6 +551,8 @@ object RemoteTalk {
                             runCatching {
                                 // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
                                 val body = JSONObject().put("watch", JSONArray(watch.map { it.id })).put("name", myName(ctx)).put("lang", mySource(ctx))
+                                    .put("fg", MainActivity.isVisible)   // App 在前面：主機直接從這裡給來電，不推播
+                                    .put("hidden", hidePresence(ctx))    // 不顯示我的上線狀態（主機照常收回報，朋友看到不在線上）
                                 if (bi == 0) body.put("wait", 20).put("live", JSONArray(knownLive.filter { r -> _calls.value.any { it.room == r && it.base == b } }))
                                 http("POST", "$url/v1/talk/presence", body, contactToken = id.token, readMs = if (bi == 0) 30_000 else 8_000)
                             }
@@ -543,6 +611,21 @@ object RemoteTalk {
 
     fun stopPresence() { presenceJob?.cancel(); presenceJob = null }
 
+    /** App 到背景了（[MainActivity.onStop]）：告訴主機，之後的來電要推播（不然主機以為我還在前面長輪詢）。 */
+    fun reportBackground(c: Context) {
+        val ctx = c.applicationContext
+        if (!TalkPush.enabled) return
+        scope.launch(Dispatchers.IO) {
+            for (b in TalkStore.bases(ctx)) {
+                val id = TalkStore.identity(ctx, b) ?: continue
+                runCatching {
+                    http("POST", "$b/v1/talk/presence", JSONObject().put("watch", JSONArray()).put("fg", false).put("hidden", hidePresence(ctx)),
+                        contactToken = id.token, readMs = 8_000)
+                }
+            }
+        }
+    }
+
     // ---------- 背景回圈 ----------
     private fun startLoops(c: Context) {
         pollJob?.cancel(); sendJob?.cancel()
@@ -583,7 +666,8 @@ object RemoteTalk {
                     val prev = sent[l.id]
                     if (prev != null && prev.first == l.original && prev.second == !l.partial) continue
                     // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示
-                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis())) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
+                    val seen = lineSeen.getOrPut(l.id) { System.currentTimeMillis() }
+                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis(), seen)) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
                     val now = System.currentTimeMillis()
                     if (l.partial && now - (sentAt[l.id] ?: 0L) < 600) continue
                     sentAt[l.id] = now

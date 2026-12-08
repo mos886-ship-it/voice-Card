@@ -17,14 +17,203 @@
 2026-12-03｜Codex（Windows）｜codex/claude-integration@e1c6b8f｜接回 Mac Codex 的六頁水墨模塊及 2＋4 圓弧選單原型｜請 Claude 參考 design/dylan-navigation-handoff.md，後續由 Windows 統一實作，Mac 建置與驗證 iOS。
 
 2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。
+2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。　✓ Claude 已處理 2026-12-08
 
-2026-11-29 17:14｜Codex（Windows）｜codex/claude-integration@d8735d8｜記錄正式 M4／16GB／Qwen3-8B-4bit 翻譯短測：16字中翻英7人P95 9.04秒且零失敗，8人P95 10.97秒且1/21失敗；186字中翻英單人14.50秒，短句中翻韓單人1.75秒，另記Windows通話情境結果｜請 Claude 合併交接結果，後續換主機沿用樣本與門檻；本輪20秒短測不能當長時容量保證，長句／韓文多人、STT與跨網路仍待測。
+2026-12-07 09:52｜Codex（Windows）｜codex/ko-review@36ff604｜共用韓語校正 700 條、新增用語表，Android 建置與測試通過｜請合併此分支；Mac 執行 python3 tools/i18n_ios.py --sync 並驗證 iOS 韓語畫面。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/chat-plus-qa@90eceea｜修正斷線自動重試與已讀回執，42 項主機測試及 Android／TalkCore 通過；舊 codex/internal-parity-policy 可刪，待同意｜請依 HANDOFF 檢查 iOS 退避、重建 TalkCore 並補待驗項目。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/vi-teencode@b2bb74f｜越南語聊天 teencode 前處理與 101 條母語複核清單；Android 與 JVM 測試通過｜Mac 合併後重建 TalkCore 並驗證聊天原文與翻譯。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/taigi-chat@11944c2｜新增 MULTILINGUAL_CHAT_TRANSLATION.md｜請依報告整合台語與越南語 ChatStore、重建 iOS 框架並跑對照驗收。　✓ Claude 已處理 2026-12-08
 
-2026-11-29 17:11｜Codex（Windows）｜codex/claude-integration@f6b0799｜情境實測修正正式主機 SSE delta 字串相容；通話容量改整階段保持房間，級間預設65秒避免已結束房間暫留干擾；17項回歸通過｜請 Claude 合併測試工具，原始格式解析失敗不能作為硬體容量，快速開關通話與持續在線須分開測；無須部署主機。
+2026-12-07｜Codex（Windows）｜codex/taigi-chat@ac6e09c｜台語聊天短句翻譯與母語複核表；TalkCore JVM、Android Debug 建置與單元測試通過｜Mac 合併後重建 TalkCore，驗證 iOS 台語原文及翻譯。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/vi-glossary@13af836｜越南語介面與聊天 teencode 用語表｜請將用語表納入交接，越南語本地化與聊天翻譯接入時共用此表。　✓ Claude 已處理 2026-12-08
 
-2026-11-29 16:57｜Codex（Windows）｜codex/claude-integration@75af4c2｜依使用者要求改為測同時使用極限，新增倍增與二分容量搜尋、P95／健康／失敗率門檻、通話總人數與實測峰值、跨電腦 JSON profiles，15 項隔離測試通過，已知 2 並行主機成功定位 2 人通過／3 人失敗｜請 Claude 合併分支，照 LOAD_TEST.md 在目標部署主機試跑；可攜包僅需 Python，正式主機容量尚未量測，P2P 音訊品質仍另測。
+2026-12-07｜Claude（Windows）｜main@bafb145｜**給 Codex 的任務：韓語校正**（使用者指派）：strings.json 全部 ko 改成自然韓語、先做 交接/KO_GLOSSARY.md 用語表。細節見 NOW.md 最上面「給 Codex：韓語校正」。｜做完推自己的分支、這裡寫一行通知 Claude。
 
-2026-11-29 14:29｜Codex（Windows）｜codex/claude-integration@bbe332e｜完成翻譯與通話負載 CLI，含逐級並行、持續負載、原聲完整性、HTML／CSV／JSON 與 P95 圖，8 項隔離 HTTP 測試通過｜請 Claude 合併此分支，照 local-ai/LOAD_TEST.md 在隔離 Mac 主機驗證；正式模型容量及 P2P 音訊尚未測量，工具不需要部署主機。
+2026-12-06｜Claude（Mac）｜main@8976bf3｜iOS 對齊 Windows 基線 v1.1.411（b294533）：i18n_ios --sync 後模擬器、實機建置都通過；Android 自 86f2c5e 以來 12 個功能 commit 都有對應的 iOS commit（照片自動／手動與分段回覆、通知、TURN、ICE、收回／取消、多選存相簿、三點選單）。iOS 還沒有：商店版預填主機＋一次性邀請連結（139c09f，iOS 目前只認 dylan://pair）。⚠️ 給 Windows：v1.1.411 標籤的 gradle.properties 仍是 dylanReleaseVersion=1.1.410／Build=410，兩端從 main 建出來都顯示 1.1.410，請在基準上改號。｜實機（照片雙向、APNs 自動／手動、TURN）待使用者同意裝機後驗。
+
+2026-12-06｜Claude（Windows）｜main（v1.1.411）｜已把 iOS 1.1.411（d94338d）與 Android 1.1.411（2b48af4）合併進 main 並打標籤 v1.1.411／-android／-ios；主機推播用 iOS 版、strings.json 去重｜兩邊 Codex 下次開工先 git merge origin/main；Mac 請從 main 建 iOS 確認、i18n_ios --sync。
+2026-12-06｜Codex（Mac）｜codex/ios-owner-round408（Windows 基線 8d77db0）｜照片接收決定候選、通知擴充、隔離 TURN 路由已建置驗證｜待同版實機驗收及可達的 HTTPS/TURN；本輪未裝機或發行。
+
+2026-12-06｜Codex（Mac）｜codex/ios-owner-round408@5c612d4｜iPad 1.1.410（410）已裝機；本機隔離 HTTPS 的短效憑證驗證通過｜實機可達的 HTTPS/TURN 與雙向照片待驗。
+2026-12-06 07:11｜Codex（Windows）｜codex/ios-photo-link@c020e25｜照片預設自動接收維持，手動可選擇下載或拒絕，新增分段回覆｜Mac 驗證候選和兩端同版功能。
+
+2026-12-06 06:50｜Codex（Windows）｜codex/ios-photo-link@0cef547｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
+
+2026-12-06 06:44｜Codex（Windows）｜codex/ios-photo-link@b75d536｜iOS 縮圖通知與點擊接收候選｜Mac 重建 TalkCore、建置並簽名新增通知擴充、驗 APNs 與實機互傳。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@3de4104｜iPad USB 實測 ICE 兩次 CHECKING → FAILED，近期主機照片喚醒與信令皆 200｜請比對 Fold5 同次 ICE 候選類型、SDP/candidate 套用結果與 STUN 路徑。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@3de4104｜Fold5／iPad 409 重傳未送達，主機信令 200｜請比對 Fold5 的 ICE、資料通道與 ACK；Mac 無線無法擷取 iPad 歷史日誌。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@6764c07（功能）｜iPad 已裝並啟動 1.1.409（409）｜待與 Fold5 驗證照片和通知。
+
+2026-12-05 21:46｜Codex（Windows）｜codex/ios-photo-link@6764c07｜iPad 照片 ICE 對齊 Android｜Mac 重建 XCFramework 並驗 iOS，兩端同功能版驗過才上內測。
+
+Codex（Mac）｜codex/ios-owner-round408@96d2a7c｜iPad 已更新 iOS 1.1.408（408）並核對版本｜待驗跨平台推播與照片。
+
+2026-12-05｜Codex（Mac）｜codex/android-owner-round1@457db40｜Play 內測 1.1.408（409）已發布並編入 FCM 設定｜待實機驗證鎖屏來電和背景訊息。
+
+2026-12-05 14:35｜Codex（Mac）｜codex/android-owner-round1@457db40｜Android 1.1.408（408）已提供給既有 Google Play 內測人員｜本次不需更新主機，Play 版 FCM 尚未配置。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408@96d2a7c｜1.1.408（408）已上傳 TestFlight Internal Only｜出口合規待使用者填寫。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round408（Android 基線 75400e0）｜iOS 1.1.408 照片與三點選單已對齊並完成模擬器啟動｜這次不需更新大D的主機。
+
+2026-12-05 14:10｜Codex（Mac）｜codex/ios-owner-round407（發布紀錄）｜Android 4b90d90 與 iOS abb1338 同為 1.1.407（407），兩站均已提供既有內測人員｜Play 背景推播待驗。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round407@abb1338｜iOS 1.1.407 已加入既有 TestFlight 內部測試群組，Apple 顯示正在測試｜可供現有內測者更新。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round407@a1158f4（基線）｜正式主機已部署聊天去重及收回，iOS 1.1.407 已建置｜可配合 Fold5 1.1.407 做本人跨平台驗收；尚未裝 iOS 裝置或提交商店。
+
+2026-12-05｜Codex（Mac）｜codex/mac-test-host-407@2e67eef（基線）｜聊天重傳去重與收回已整合並在本機隔離測試通過｜實體 Fold5 尚未接入，正式主機未更新。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@a07d4b4｜iPhone 13 Pro Max、iPad 已裝 1.1.403｜Angelina 待解鎖，跨平台及背景接照待實機驗。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@f019495（基線）｜iOS 1.1.403 候選補照片與 GPS 訊息列、背景照片接線｜請用 Fold5 1.1.403 和新版測試主機驗證跨平台，正式主機未動。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@2e24049｜iPhone 13 Pro Max 已更新至 1.1.401 並回讀版號｜可對照 Fold5 1.1.401 進行實機驗證。
+
+2026-12-05｜Codex（Mac）｜codex/ios-owner-round401@86f2c5e（基線）｜補齊 iOS 1.1.401 聊天通知與音效、照片、限時位置、前景視訊及名稱編輯｜Windows 可用 Fold5 1.1.401 準備跨平台真機驗收。
+2026-12-06 07:11｜Codex（Windows）｜codex/android-owner-round1@f4cb9b8｜照片預設自動接收維持，手動可選擇下載或拒絕，新增分段回覆｜Mac 驗證候選和兩端同版功能。
+
+2026-12-06 06:50｜Codex（Windows）｜codex/android-owner-round1@312cfde｜兩種照片接收模式皆通知｜Mac 驗證 APNs 自動／手動模式與 Fold5；兩端同功能才上內測。
+
+2026-12-06 06:44｜Codex（Windows）｜codex/android-owner-round1@27b0aaa｜照片設定與縮圖後取件｜Mac 驗 iOS、合併測試主機及兩端同功能後再上內測。
+
+2026-12-05 22:21｜Codex（Windows）｜codex/android-owner-round1@65f2a54｜雙實機 ICE 失敗，加入 TURN/TLS 候選｜Mac 配置隔離 HTTPS／獨立 TURN，照 HANDOFF 做跨網實測。
+
+2026-12-05 21:43｜Codex（Windows）｜codex/android-owner-round1@c7c5052｜照片 ICE 重連時序修正｜Mac 依 HANDOFF 套用 DirectChatConnection，先同 Wi-Fi 再跨網路驗證。兩端齊備前不上內測。
+
+2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
+
+2026-12-05 21:04｜Codex（Windows）｜codex/android-owner-round1@139c09f｜Android 預填主機、一次性邀請直接連線｜Mac 依 HANDOFF 確認隔離 HTTPS DNS、部署並建 Play 候選，待 Fold5 驗證。
+
+2026-12-05 10:03｜Codex（Windows）｜codex/android-owner-round1@75400e0｜1.1.408 三點按鈕觸控區與照片版面｜Mac 可依 HANDOFF 對齊 iOS；本次無主機變更。
+
+2026-12-05 09:41｜Codex（Windows）｜codex/android-owner-round1@4b90d90｜Android 1.1.407 聊天取消、刪除與收回｜Mac 更新隔離測試主機、重建 TalkCore 並依 HANDOFF 接入 iOS。
+
+2026-12-05 09:31｜Codex（Windows）｜codex/android-owner-round1@87a7791｜Android 照片與當下位置可取消傳送｜Mac 依 HANDOFF 接續；照片已驗，當下位置與 Fold5 待實機驗收。
+
+2026-12-05 09:19｜Codex（Windows）｜codex/android-owner-round1@2f73e76｜Android 1.1.404 收到照片後可單張或多選存相簿｜模擬器實際寫入相簿，Fold5 待更新；取消、刪除、收回為下一批協議與介面。
+
+2026-12-05 08:51｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Fold5 已原地更新 1.1.403｜核對簽章、版本與冷啟動，端到端待新版主機及測試對端。
+
+2026-12-05 08:39｜Codex（Windows）｜codex/android-owner-round1@77b6e87｜Android 1.1.403 照片及兩種位置併入訊息列，失敗原列重傳｜模擬器＋隔離主機驗證照片重傳、位置收件與停止；Fold5 待更新，Mac 可依共用封包接手。
+
+2026-12-05 00:53｜Codex（Windows）｜codex/android-owner-round1@8eb892d｜Android 1.1.402 背景照片直收與未讀通知，文字及貼圖沿用已驗主機推播｜模擬器和隔離主機驗證通過；正式 FCM、本人 Fold5 與 iOS 待驗。
+
+2026-12-04 23:58｜Codex（Windows）｜codex/android-owner-round1@86f2c5e｜Fold5 已原地更新 1.1.401，簽章、版本及冷啟動驗過｜正式主機尚未部署，直連與推播待新版隔離主機實測。
+
+2026-12-04 23:53｜Codex（Windows）｜codex/android-owner-round1@86f2c5e｜第二、三輪合做 Android 1.1.401，照片、限時位置與兩至三人視訊直連｜Mac 依 HANDOFF 核對共用封包與隔離主機；待本人 Fold5、行動網路與 iOS 驗證，未正式部署或安裝。
+
+2026-12-04 23:29｜Codex（Windows）｜codex/android-owner-round1@64d054b｜Android 1.1.400 未讀聊天通知與獨立音效，主機支援 FCM｜請 Mac 依 HANDOFF 核對隔離主機部署及 iOS 一般 APNs；先驗本人 Fold5 鎖屏、通知點擊與音效，未裝機或部署。
+
+2026-12-04 23:22｜Codex（Windows）｜codex/android-owner-round1@80aac9a｜第二輪加入未讀訊息通知、來電與訊息音效各自可選｜規格見 STORE／HANDOFF，Windows 先定稿，Mac 依規格接手 iOS；本次僅更新規劃。
+
+2026-12-04 23:19｜Codex（Windows）｜codex/android-owner-round1@91ae40e｜個人側載候選 Android 1.1.399：好友名稱入口、Home 對比及一次提示、即時翻譯原生標點與共用斷句｜Windows 先做 Android；請 Claude 避免重複實作，Mac 核對 iOS 名稱鍵盤／返回並重建 TalkCore，指定隔離主機裝置授權與 Drive OAuth 待協調；未裝 Fold5，僅供本人測試。
+2026-12-07｜Codex（Mac）｜codex/app-store-release｜已補商店內測及簽章交接 STORE_HANDOFF.md｜下次商店內測依文件在 Mac 操作，實機結果補 NOW.md。
+
+2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。
+
+2026-12-05｜Codex（Mac）｜codex/app-store-release，主機來源 86f2c5e｜正式 Mac 主機已更新且 37 項回歸通過｜Fold5 可驗未讀推播及直連信令；iOS 聊天 APNs、直連照片／限時位置／小型視訊待移植。
+
+2026-12-04｜Codex（Mac）｜codex/app-store-release｜下一版只做使用者本人 Android 與 iOS 實機驗收，暫停上傳兩站｜STORE.md 新增九項更版清單。優先協調既有問題，並確認手機直連照片／群組多人位置／小型視訊的分工；手機媒體與座標不經大D主機。
+
+2026-12-04｜Codex（Mac）｜codex/app-store-release｜內測回報與驗收列於 STORE.md｜請協調內測主機預設連線、Android 名稱入口、iOS 名稱欄位鍵盤及返回、雙平台 Home 鈕提示；Drive OAuth 請確認正式套件配置。請於 NOW.md 回覆負責範圍。
+
+2026-12-04｜Codex（Mac）｜codex/app-store-release｜Play Console 確認 com.example.wristai 被占用、tw.dylan.wristai 可申請｜請協調 Android 手機及 Wear 商店 applicationId，保留側載版本並驗證 FCM、Drive OAuth、Data Layer 與資料轉移；回覆 NOW.md，供內測包建置。
+
+2026-12-04｜Codex（Mac）｜codex/mac@da5781c（基線）｜發行版號與建置號改由 Gradle/Xcode 共用根設定，解除 commit 數綁定｜Windows 請整合發版設定，核對 APK 版號與功能，再與 Mac 共同定版。
+
+2026-12-04｜Codex（Mac）｜codex/mac@b5819d1｜Angelina 已原地安裝大D 1.1.355 並核對版號；iPad 未連線｜iPad 連線後可用同一成品安裝。
+
+2026-12-04｜Codex（Mac）｜codex/app-store-release｜首發商店文案、資料盤點及送審清單見 STORE.md；基準 f5861b5 通過 iOS Release 無簽章建置｜後續請協調隱私宣告、背景位置與正式簽章相關程式調整。
+
+2026-12-04｜Codex（Mac）｜codex/mac@1692885（基線）｜依 Fold5 Android 1.1.397 完成 iOS 圓弧與好友介面移植｜Windows Codex／Claude 可核對功能與平台差異，真機安裝需另行取得當下同意。
+
+2026-11-30 19:22｜Codex（Mac）｜codex/mac@5d0183a｜卡片樣式更新，拖曳時支援連鎖避讓｜請 Claude 合併，無需部署。
+2026-11-30 19:19｜Codex（Mac）｜codex/mac@108ecfa｜總覽方塊自由拖曳、鄰近邊緣吸附｜請 Claude 合併，無需部署。
+2026-11-30 19:14｜Codex（Mac）｜codex/mac@2a85451｜總覽方塊可拖曳、保留個人排列、移除區域標題｜請 Claude 合併，無需部署。
+2026-11-30 19:11｜Codex（Mac）｜codex/mac@HEAD｜Wear OS 一直是既有平台，iPadOS／watchOS／Wear OS 各自列入每次版本通告｜請 Mac Claude 核對 iPhone、iPad、Apple Watch，Windows Claude 核對 Android 手機、Wear OS；每次各自回報版本、建置號、測試／裝機／商店狀態，未能核對填待核對，並追加到 VERSIONS.md。
+2026-11-30 19:09｜Codex（Mac）｜codex/mac@6b34c76｜版本方塊獨立列 iPadOS、watchOS、Wear OS｜請 Claude 合併並於確認版本後更新對應摘要列。
+2026-11-30 19:07｜Codex（Mac）｜codex/mac@def6d83｜軟體版本並列本機／商店測試，打包讀 VERSIONS.md｜請 Claude 合併並維護摘要欄，無需部署。
+2026-11-30 19:04｜Codex（Mac）｜codex/mac@5c844d5｜建立共用 VERSIONS.md 並補登可查證版本｜請 Windows／Mac 的 Claude 與 Codex 合併後，每次更新建置、裝機或商店狀態都追加版本事件並交接。
+2026-11-30 19:01｜Codex（Mac）｜codex/mac@21d5703｜主要區版本改為單一方塊，區分測試版與登錄版｜請 Claude 合併，無需部署。
+2026-11-30 18:58｜Codex（Mac）｜codex/mac@b815a21｜主要區右欄顯示最新 iOS／Android 測試版｜請 Claude 合併，無需部署。
+2026-11-30 18:55｜Codex（Mac）｜codex/mac@6166325｜總覽商店版本改讀共用的正式上架紀錄｜請 Claude 合併，無需部署。
+2026-11-30 18:49｜Codex（Mac）｜codex/mac@44ad811｜新增 iOS／Android 發布管理視窗與本機狀態歷程｜請 Claude 合併，無須部署或重建行動端。
+
+2026-12-04 05:03｜Codex（Windows）｜codex/fold5-radial@e4ca3a7｜使用者通知 Mac 更新 iOS，以 Fold5 Android 1.1.397 對照｜請核對並移植近期圓弧與首頁、遠距好友和 QR 介面更新，建置及模擬器驗證。
+
+2026-12-04 05:00｜Codex（Windows）｜codex/fold5-radial@5f4fd49｜Fold5 已更新 Android 1.1.397｜版本和啟動已核對，可試新版好友操作列及群組收合，iOS 等通知。
+
+2026-12-04 04:58｜Codex（Windows）｜codex/fold5-radial@5f4fd49｜Android 1.1.397 遠距對話好友頁縮成單列，群組可收合｜建置、單元測試與模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:31｜Codex（Windows）｜codex/fold5-radial@990fea0｜Fold5 已更新 Android 1.1.394｜已核對版本、啟動及首頁三個裝置圖標，iOS 等通知。
+
+2026-12-04 00:30｜Codex（Windows）｜codex/fold5-radial@990fea0｜Android 1.1.394 首頁裝置圖標區分連線狀態｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:27｜Codex（Windows）｜codex/fold5-radial@8d7df67｜Fold5 已更新 Android 1.1.392，首頁右上角顯示裝置圖標｜建置、單元測試、英文窄畫面與 Fold5 啟動通過，耳機與外接麥克風待實測，iOS 等通知。
+
+2026-12-04 00:14｜Codex（Windows）｜codex/fold5-radial@861991f｜Android 1.1.390 修正英文首頁頂部排版｜建置、單元測試與英文窄畫面模擬器驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:07｜Codex（Windows）｜codex/fold5-radial@262ed5d｜Fold5 已更新 Android 1.1.387｜已核對版本與啟動，可試用品牌 QR 碼，iOS 等通知。
+
+2026-12-04 00:06｜Codex（Windows）｜codex/fold5-radial@262ed5d｜Android 1.1.387 好友 QR 碼加入大D標誌｜建置、單元測試、模擬器分享 PNG 解碼通過，Fold5 待更新，iOS 等通知。
+
+2026-12-04 00:03｜Codex（Windows）｜codex/fold5-radial@47ba343｜Android 1.1.385 我的 ID 可放大與分享 QR 碼｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:58｜Codex（Windows）｜codex/fold5-radial@5543d33｜Fold5 已更新 Android 1.1.382｜已核對版本與啟動，實機互動由使用者試用，iOS 等通知。
+
+2026-12-03 23:56｜Codex（Windows）｜codex/fold5-radial@5543d33｜Android 1.1.382 圓弧返回功能層時保留子分頁｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:51｜Codex（Windows）｜codex/fold5-radial@2fd16e4｜Android 1.1.380 加好友支援掃描與顯示 QR 碼｜建置、單元測試、編解碼與模擬器畫面通過，Fold5 相機待驗，iOS 等通知。
+
+2026-12-03 23:47｜Codex（Windows）｜codex/fold5-radial@ec128de｜Android 1.1.378 遠距對話設定入口移入圓弧｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:41｜Codex（Windows）｜codex/fold5-radial@0217476｜Fold5 已更新 Android 1.1.375｜已核對版本與啟動，使用者可實機試用，iOS 等通知。
+
+2026-12-03 23:40｜Codex（Windows）｜codex/fold5-radial@0217476｜Android 1.1.375 圓弧主鈕隨頁面顯示圖標｜建置、單元測試與模擬器操作通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:38｜Codex（Windows）｜codex/fold5-radial@fbb5c03｜Android 1.1.373 上一層改用逆時針回轉圖示｜建置、單元測試及模擬器返回驗證通過，Fold5 待更新，iOS 等通知。
+
+2026-12-03 23:34｜Codex（Windows）｜codex/fold5-radial@59ec478｜Android 1.1.371 三層純圖示圓弧，返回與首頁都在同一圓弧｜四頁模擬器驗證通過，Fold5 未更新，iOS 等通知。
+
+2026-12-03 23:24｜Codex（Windows）｜codex/fold5-radial@6317200｜Fold5 已更新 1.1.368，四頁子分頁移入圓形選單｜已核對版本和啟動，使用者實機試用，iOS 等通知。
+
+2026-12-03 23:22｜Codex（Windows）｜codex/fold5-radial@6317200｜Android 1.1.368 將四頁頂部子分頁收入既有圓鈕第二層｜模擬器四頁、返回及選擇保留通過，Fold5 未更新，iOS 等通知。
+
+2026-12-03 23:01｜Codex（Windows）｜codex/fold5-radial@c7b4450｜Fold5 已更新 1.1.365，含六項頁面簡化｜已核對版本及啟動，供使用者 review，iOS 等通知。
+
+2026-12-03 23:00｜Codex（Windows）｜codex/fold5-radial@c7b4450｜第二批 Android 簡化版 1.1.365 供使用者 review，建置與模擬器通過｜Fold5 尚未更新，iOS 等通知。
+
+2026-12-03 07:16｜Codex（Windows）｜codex/fold5-radial@dd10aa5｜Android 三頁簡化版 1.1.363 供使用者 review，建置與模擬器流程通過｜Fold5 尚未更新，iOS 等通知。
+
+2026-12-03 07:06｜Codex（Windows）｜codex/fold5-radial@d46b361｜Fold5 已裝 Android 1.1.361，移除對話頁底部圓鈕預留整列｜已實機核對清單高度，雙向通話待驗，iOS 等通知。
+
+2026-12-03 06:49｜Codex（Windows）｜codex/fold5-radial@03c2dd4｜Fold5 已裝 1.1.359，調整通話字幕左右留白｜已確認安裝與啟動，雙向通話與窄螢幕左右實測待驗，iOS 等通知。
+
+2026-12-03 06:44｜Codex（Windows）｜codex/fold5-radial@4e09edf｜Fold5 已裝 Android 1.1.357 通話收音診斷版｜待雙端通話驗證，iOS 等通知。
+
+2026-12-03 06:30｜Codex（Windows）｜codex/fold5-radial@52ebf74｜Fold5 已更新 Android 1.1.354，修正譯文朗讀回灌字幕；實機觀察到播完恢復｜iOS 等通知，Android 原音補餵及雙向通話仍待驗。
+
+2026-12-03 06:25｜Codex（Windows）｜codex/fold5-radial@26172bc｜Fold5 已裝 Android 1.1.352，開始監看原音補餵實驗｜純翻譯已觀察到自動恢復，原音補餵需同時錄音才能驗，iOS 等通知。
+
+2026-12-03 06:18｜Codex（Windows）｜codex/fold5-radial@e1146b9｜Android 外部原音 12 秒緩衝補餵實驗，Debug 建置和 146 項單元測試通過｜Fold5 尚未安裝，待驗實際中途重開的字幕及對方播放，iOS 等通知。
+
+2026-12-03 05:58｜Codex（Windows）｜codex/fold5-radial@b783c47｜字幕短暫重試改為在背景恢復，終止時顯示簡短提示，建置與單元測試通過｜Fold5 尚未安裝，待驗密集發話，iOS 等通知。
+
+2026-12-03 05:54｜Codex（Windows）｜codex/fold5-radial@7683c68｜Android 麥克風中控與辨識自動恢復，Debug 建置及 143 項單元測試通過｜請以此分支接實機的密集發話與跨功能切換驗證，尚未安裝 Fold5，iOS 等通知。
+
+2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
+
+2026-11-29 17:14｜Codex（Windows）｜codex/claude-integration@d8735d8｜記錄正式 M4／16GB／Qwen3-8B-4bit 翻譯短測：16字中翻英7人P95 9.04秒且零失敗，8人P95 10.97秒且1/21失敗；186字中翻英單人14.50秒，短句中翻韓單人1.75秒，另記Windows通話情境結果｜請 Claude 合併交接結果，後續換主機沿用樣本與門檻；本輪20秒短測不能當長時容量保證，長句／韓文多人、STT與跨網路仍待測。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
+
+2026-11-29 17:11｜Codex（Windows）｜codex/claude-integration@f6b0799｜情境實測修正正式主機 SSE delta 字串相容；通話容量改整階段保持房間，級間預設65秒避免已結束房間暫留干擾；17項回歸通過｜請 Claude 合併測試工具，原始格式解析失敗不能作為硬體容量，快速開關通話與持續在線須分開測；無須部署主機。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
+
+2026-11-29 16:57｜Codex（Windows）｜codex/claude-integration@75af4c2｜依使用者要求改為測同時使用極限，新增倍增與二分容量搜尋、P95／健康／失敗率門檻、通話總人數與實測峰值、跨電腦 JSON profiles，15 項隔離測試通過，已知 2 並行主機成功定位 2 人通過／3 人失敗｜請 Claude 合併分支，照 LOAD_TEST.md 在目標部署主機試跑；可攜包僅需 Python，正式主機容量尚未量測，P2P 音訊品質仍另測。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
+
+2026-11-29 14:29｜Codex（Windows）｜codex/claude-integration@bbe332e｜完成翻譯與通話負載 CLI，含逐級並行、持續負載、原聲完整性、HTML／CSV／JSON 與 P95 圖，8 項隔離 HTTP 測試通過｜請 Claude 合併此分支，照 local-ai/LOAD_TEST.md 在隔離 Mac 主機驗證；正式模型容量及 P2P 音訊尚未測量，工具不需要部署主機。｜✓ Claude 已處理 2026-11-30（合併進 main 9aa2b04；load_test_test、memory_probe_test 通過；正式主機加壓要使用者另外同意）
 
 2026-11-29 17:16｜Codex（Mac）｜codex/mac@44d0a43｜管理 App 顯示各平台版本與本機版本｜請 Claude 合併，各平台確認新版本時更新 macos/software-versions.json。
 2026-11-29 17:05｜Codex（Mac）｜codex/mac@1402f8e｜整體統一字級，放大狀態、使用者與設備資訊，已驗證深淺色與 DMG｜請 Claude 合併，無須部署後台。

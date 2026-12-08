@@ -13,7 +13,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -75,7 +79,8 @@ data class ChatState(
 }
 
 /** 主機回錯誤（訊息已經是介面文字）。 */
-class ChatError(message: String) : Exception(message)
+open class ChatError(message: String) : Exception(message)
+class ChatTransportError(message: String) : ChatError(message)
 
 /**
  * 群組與一對一聊天（Android、iOS 共用）：清單、未讀、邀請、打開的聊天室長輪詢、沒打開的同步、送訊息、建立／邀請／移出／改名／退出、群組通話。
@@ -84,6 +89,8 @@ class ChatError(message: String) : Exception(message)
 class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     companion object {
         const val KEEP = 2000
+        /** 有字、要翻譯的訊息種類（打字、語音轉文字）。 */
+        private val TEXTY = setOf("text", "voice")
         val STICKERS = listOf("👍", "🙏", "❤️", "😂", "😊", "😮", "😢", "😡", "🎉", "👋", "🙇", "💪",
             "👌", "🤔", "😴", "🍜", "☕️", "🍻", "🎂", "🌹", "⭐️", "✅", "❌", "🆗")
     }
@@ -109,7 +116,7 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     private suspend fun call(base: String, method: String, path: String, body: JsonObject? = null, readMs: Int = 15_000): String {
         val t = p.token(base) ?: throw ChatError(text.t("沒有通話身分"))
         val (code, resp) = raw(method, base + path, body?.toString(), t, readMs)
-        if (code < 0) throw ChatError(resp)
+        if (code < 0) throw ChatTransportError(resp)
         val err = errorOf(resp)
         if (code == 404 && (err == null || err.equals("not found", true))) throw ChatError(text.t("大D的主機還沒有群組功能：請在 Mac 上重新部署大D的主機"))
         if (code != 200) throw ChatError(err ?: text.t("連線失敗（{0}）", code.toString()))
@@ -191,13 +198,13 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
     }
 
     private fun setMsg(k: String, seq: Int, f: (TalkMsg) -> TalkMsg) {
-        _state.update { s -> val l = s.msgs[k] ?: return@update s; s.copy(msgs = s.msgs + (k to l.map { if (it.seq == seq) f(it) else it })) }
+        _state.update { s -> val l = s.msgs[k] ?: return@update s; s.copy(msgs = s.msgs + (k to l.map { if (it.seq == seq && it.kind in TEXTY) f(it) else it })) }
         save(k)
     }
 
     // ---------- 語言、翻譯 ----------
     private suspend fun detect(t: String): String? = suspendCancellableCoroutine { c -> p.detect(t) { if (c.isActive) c.resume(it) } }
-    private suspend fun translateText(t: String, src: String): String? = suspendCancellableCoroutine { c -> p.translate(t, src) { if (c.isActive) c.resume(it) } }
+    private suspend fun translateText(t: String, src: String): String? = suspendCancellableCoroutine { c -> p.translate(VietnameseTeencode.forTranslation(t, src), src) { if (c.isActive) c.resume(it) } }
 
     /** 這段字是什麼語言（平台偵測，偵測不出來看文字猜）。 */
     @Throws(Exception::class)
@@ -205,18 +212,30 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
 
     /** 送出去的這則標什麼語言（規則 [LangRules.sendLang]）。 */
     @Throws(Exception::class)
-    suspend fun sendLang(t: String): String = p.mySpeak().let { mine -> LangRules.sendLang(t, detect(t), mine, p.codeOf(mine)) }
+    suspend fun sendLang(t: String): String {
+        if (TaigiChat.mandarinPivot(t) != null) return "nan-TW"
+        val mine = p.mySpeak()
+        return LangRules.sendLang(t, detect(t), mine, p.codeOf(mine))
+    }
 
     /** 別人的字翻成我的語言（先記下原文語言）；我的字只記語言。 */
     private fun process(g: TalkGroup, k: String, m: TalkMsg) {
         val t = m.text ?: return
-        if (m.kind != "text") return
+        if (m.kind !in TEXTY) return
         scope.launch {
-            val src = detectCode(t) ?: if (m.from != p.myId(g.base)) p.codeOf(m.lang) else null
+            val mine = p.mySpeak()
+            val isOwn = m.from == p.myId(g.base)
+            val declaredTaigi = TaigiChat.isTaigi(m.lang)
+            val pivot = TaigiChat.mandarinPivot(t)
+            val src = if (declaredTaigi || pivot != null) "nan" else detectCode(t) ?: if (!isOwn) p.codeOf(m.lang) else null
             if (src == null) return@launch
             if (m.src != src) setMsg(k, m.seq) { it.copy(src = src) }
-            if (m.from == p.myId(g.base) || src == p.codeOf(p.mySpeak())) return@launch
-            val tr = translateText(t, src) ?: return@launch
+            if (isOwn || src == p.codeOf(mine) || (src == "nan" && TaigiChat.isTaigi(mine))) return@launch
+            val tr = if (src == "nan") {
+                val mandarin = pivot ?: return@launch
+                if (p.codeOf(mine) == "zh") mandarin else translateText(mandarin, "zh")
+            } else translateText(t, src)
+            if (tr == null) return@launch
             if (tr.trim() != t.trim()) setMsg(k, m.seq) { it.copy(translated = tr, src = src) }
         }
     }
@@ -228,11 +247,11 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
         pollJob?.cancel()
         if (_state.value.msgs[k] == null) { val l = loadLocal(k); _state.update { it.copy(msgs = it.msgs + (k to l)) } }
         // 打開＝看過了
-        _state.value.msgs[k]?.lastOrNull()?.seq?.let { markRead(k, it) }
+        _state.value.msgs[k]?.lastOrNull()?.seq?.let { markRead(k, it); hostRead(g, it) }
         // 以前沒翻好、沒標語言的：重新處理
         val me = p.myId(g.base)
         _state.value.msgs[k].orEmpty().takeLast(200)
-            .filter { it.kind == "text" && it.text != null && (it.src == null || (it.translated == null && it.from != me)) }
+            .filter { it.kind in TEXTY && it.text != null && (it.src == null || (it.translated == null && it.from != me)) }
             .forEach { process(g, k, it) }
         pollJob = scope.launch {
             var fails = 0
@@ -240,21 +259,37 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
                 val after = _state.value.msgs[k]?.lastOrNull()?.seq ?: 0
                 val resp = runCatching { call(g.base, "GET", "/v1/talk/groups/${g.id}?after=$after&wait=25", readMs = 35_000) }
                     .getOrElse { fails++; delay(minOf(10_000L, 1_500L * fails)); null } ?: continue
+                if (!isActive || openKey != k) break
                 fails = 0
                 val ng = TalkProtocol.group(g.base, resp)
                 _state.update { s -> s.copy(groups = s.groups.map { if (it.key == k) ng else it }) }
-                markRead(k, ng.seq)
                 val got = TalkProtocol.msgs(resp)
-                if (got.isEmpty()) continue
-                val merged = merge(k, got)
-                _state.update { s -> s.copy(latest = s.latest + (k to maxOf(merged.last().seq, s.latest[k] ?: 0))) }
-                markRead(k, merged.last().seq)
-                got.forEach { process(g, k, it) }
+                if (got.isNotEmpty()) {
+                    val merged = merge(k, got)
+                    _state.update { s -> s.copy(latest = s.latest + (k to maxOf(merged.last().seq, s.latest[k] ?: 0))) }
+                    got.forEach { process(g, k, it) }
+                }
+                _state.value.msgs[k]?.lastOrNull()?.seq?.let { seq ->
+                    markRead(k, seq)
+                    hostRead(g, seq)
+                }
             }
         }
     }
 
     fun close() { openKey = null; pollJob?.cancel(); pollJob = null }
+
+    private val hostReads = mutableMapOf<String, Int>()
+
+    /** 告訴主機我看到第幾則（對方看得到「已讀」）；同一則不重送。 */
+    private fun hostRead(g: TalkGroup, seq: Int) {
+        if (seq <= 0 || (hostReads[g.key] ?: 0) >= seq) return
+        hostReads[g.key] = seq
+        scope.launch {
+            runCatching { call(g.base, "POST", "/v1/talk/groups/${g.id}/read", buildJsonObject { put("seq", seq) }) }
+                .onFailure { if (hostReads[g.key] == seq) hostReads.remove(g.key) }
+        }
+    }
 
     /** 清單畫面用：主機上有新的、但沒打開的聊天室，拉下來（不算已讀）。 */
     @Throws(Exception::class)
@@ -278,10 +313,76 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
 
     /** 打字（帶上打的字的語言）。 */
     @Throws(Exception::class)
-    suspend fun sendText(g: TalkGroup, t: String) = post(g, buildJsonObject { put("kind", "text"); put("text", t); put("lang", sendLang(t)) })
+    suspend fun sendText(g: TalkGroup, t: String) = post(g, buildJsonObject {
+        put("kind", "text"); put("text", t); put("lang", sendLang(t))
+    })
+
+    /** 視訊邀請（開始聊天視訊時送；對方的對話裡出現「邀請視訊」並收到通知）。 */
+    @Throws(Exception::class)
+    suspend fun sendVideoInvite(g: TalkGroup) = post(g, buildJsonObject { put("kind", "video") })
+
+    /**
+     * 視訊結束了：[connected]＝有人加入過 → 「已結束」，不然「已取消」。主機標到這個聊天最後一則還沒結果的視訊邀請，
+     * 雙方的邀請卡都改狀態，不推播（使用者 2026-12-08）。
+     */
+    @Throws(Exception::class)
+    suspend fun sendVideoEnd(g: TalkGroup, connected: Boolean) = post(g, buildJsonObject {
+        put("kind", "videoend"); put("state", if (connected) "ended" else "cancelled")
+    })
+
     /** 貼圖（[emoji] 不含「e:」）。 */
     @Throws(Exception::class)
-    suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject { put("kind", "sticker"); put("sticker", "e:$emoji") })
+    suspend fun sendSticker(g: TalkGroup, emoji: String) = post(g, buildJsonObject {
+        put("kind", "sticker"); put("sticker", "e:$emoji")
+    })
+
+    @Throws(Exception::class)
+    suspend fun sendQueued(g: TalkGroup, kind: String, content: String, client: String): Int = sendQueued(g, kind, content, client, null, null)
+
+    /** 排隊送出：[re] = 回覆哪一則，[dur] = 語音秒數（kind = voice，content = 聽寫的字）。 */
+    @Throws(Exception::class)
+    suspend fun sendQueued(g: TalkGroup, kind: String, content: String, client: String, re: Int?, dur: Int?): Int {
+        val body = buildJsonObject {
+            put("kind", kind)
+            put("client", client)
+            when (kind) {
+                "text", "voice" -> { put("text", content); put("lang", sendLang(content)) }
+                "sticker" -> put("sticker", content)
+                else -> error("Unknown queued message kind")
+            }
+            re?.let { put("re", it) }
+            if (kind == "voice") dur?.let { put("dur", it) }
+        }
+        val response = call(g.base, "POST", "/v1/talk/groups/${g.id}/msg", body)
+        return Json.parseToJsonElement(response).jsonObject.getValue("seq").jsonPrimitive.int
+    }
+
+    /** 長按訊息按表情（[emoji] 空字串 = 取消）；主機回來的群組（含 reacts）直接更新畫面。 */
+    @Throws(Exception::class)
+    suspend fun react(g: TalkGroup, seq: Int, emoji: String) {
+        val resp = call(g.base, "POST", "/v1/talk/groups/${g.id}/react", buildJsonObject { put("seq", seq); put("emoji", emoji) })
+        val who = (TalkProtocol.obj(resp)["reacts"] as? JsonObject)?.mapValues { (_, v) -> (v as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty() }
+            ?.filterValues { it.isNotEmpty() }.orEmpty()
+        _state.update { s -> s.copy(groups = s.groups.map { x ->
+            if (x.key != g.key) x else x.copy(reacts = if (who.isEmpty()) x.reacts - seq else x.reacts + (seq to who))
+        }) }
+    }
+
+    @Throws(Exception::class)
+    suspend fun recall(g: TalkGroup, seq: Int?, photo: String?) {
+        val body = buildJsonObject {
+            seq?.let { put("seq", it) }
+            photo?.let { put("photo", it) }
+        }
+        call(g.base, "POST", "/v1/talk/groups/${g.id}/recall", body)
+        val after = _state.value.msgs[g.key]?.lastOrNull()?.seq ?: 0
+        val got = TalkProtocol.msgs(call(g.base, "GET", "/v1/talk/groups/${g.id}?after=$after&wait=0"))
+        if (got.isNotEmpty()) {
+            merge(g.key, got)
+            got.forEach { process(g, g.key, it) }
+        }
+    }
+
     @Throws(Exception::class)
     suspend fun sendLocation(g: TalkGroup, lat: Double, lon: Double, acc: Int, place: String?) =
         post(g, buildJsonObject { put("kind", "location"); put("lat", lat); put("lon", lon); put("acc", acc); place?.let { put("place", it) } })

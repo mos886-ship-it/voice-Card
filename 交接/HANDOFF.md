@@ -9,6 +9,133 @@
 - 顯示與翻譯：暫時文字及暫時譯文可更新，定稿後使用含標點的文字送譯／更新譯文。追蹤同一句的識別與已送範圍，處理辨識器回改字詞或插入標點，避免漏字、重複行、重複送出及重複朗讀。保留原始辨識文字以利核對；語意不明時不憑停頓硬猜問號或改寫內容。
 - 上下文：確認目前翻譯引擎的能力後再決定跨句上下文方式，避免直接拼接前文造成重譯、重播或額外延遲。
 - 驗收：中／英／韓固定音檔比較原文、標點、譯文與首段／定稿延遲；涵蓋問句、否定句、短換氣、連續長句、小數 `3.14`、英文縮寫、暫時結果回改與引擎忽略標點設定。共用規則跑 `:talkcore:jvmTest`，Android 建置與模擬器驗證，iOS 重建框架及建置由 Mac 端接續；實機安裝另依當下使用者同意。實作提交同步更新 `交接/FEATURES.md`。
+- Mac 整合照片分段回覆與 TURN 時，直連 GET 同時保留 photo_status 與依請求回傳的短效 relay，使用既有 no-store 支援。隔離測試均通過，正式主機未更新。
+
+- Mac 將 65f2a54 的 TURN 路由套到現行 Mac 主機副本時，必須一併套入 139c09f 的 Handler._json no_store 支援。只套 TURN 路由會讓直連 GET 回 HTTP 400。隔離 HTTPS 回歸同時確認原呼叫、兩個成員可取不快取的短效憑證，以及非成員拒絕。
+- 主機 `POST /v1/talk/groups/<gid>/photo-status` 回報縮圖和接收選擇；完整照片仍以收件端寫入後的 ACK 為準。iOS 僅通知擴充顯示縮圖時尚未回報，主 App 取得照片邀請後才回報縮圖。自動接收維持預設開啟。
+
+- 照片分兩階段：共用 photo_offer（含最多 2,400 字元的低解析縮圖）、photo_ready（收件裝置允許完整圖）、photo_fetch（點通知後要求喚醒的已授權對端）、既有 photo/ACK。自動收完整照片預設開啟。兩種模式的照片邀請都發可見通知；開啟時背景授權、完整圖可到收件端，關閉時完整圖留在發件端，點通知只開縮圖；明確點下載才允許指定聊天室／發件人／照片。可稍後、拒絕，下載中可取消。發件端收到 ready 前不送完整圖；通知不代表已取得檔案。主機只暫留邀請識別資料最多 24 小時，不存縮圖或完整圖；縮圖由 APNs/FCM 與 WebRTC 傳遞。發件端需可執行或能被系統喚醒；舊端沒有 ready，須與新版一起測。本次不安裝、不上傳商店。
+
+- 照片直連候選版：Fold5 記錄 ICE 曾 CHECKING、FAILED、CLOSED。iOS 已在獨立分支套用 Android c7c5052 共用 `DirectChatConnection` 規則。iOS SDK 背景執行預算仍由系統控制。Mac 需重建 TalkCore.xcframework 並使用獨立 DerivedData 建置。實機以同功能版 1.1.409 先同 Wi‑Fi 再測 Wi‑Fi／4G，兩端記錄 ICE 狀態與照片 ACK。
+
+- iOS 1.1.408 對照 Android 75400e0：聊天照片保留比例並使用卡片內容寬度，短按預覽，長按與縮圖右下方三點共用操作。聊天訊息、群組頁首與錄音詳情共用 48×48 pt 三點按鈕，群組通話間隔 10 pt。錄音分享、匯出、存到 Notion（適用時）、刪除均在更多選單。沿用 407 的聊天重傳、取消、本機刪除、收回及匯出契約。
+
+## iOS 1.1.407 個人候選
+
+- 文字與貼圖持久保留原送件 ID，失敗在同列重傳，使用新版主機去重；已送出後可收回。待傳照片與當下位置可在原列取消，已出網的收據可繼續更新。照片及文字／貼圖可從本機訊息列刪除或由原發件人收回。已收回照片不顯示預覽，收回事件依發件人及照片 ID 套用。
+- 收件照片支援單張與多選匯出至系統相簿。照片與訊息選單採 48 pt 觸控目標；Android 後續 1.1.408 的全頁選單細節未納入此版。
+- 沿用 Windows 4b90d90 共用 ChatStore／TalkModels。主機已部署 Mac 合成候選 a1158f4，保留照片 APNs／FCM 喚醒。維持 iOS 16.0。符合作品版號與簽章，實機互通和完整 UI 操作仍待驗。
+
+## iOS 1.1.403 候選
+
+- 聊天時間軸合併既有文字及貼圖、照片、當下位置和連續位置。選照片先預覽並確認。30 秒內等收件回執；失敗重傳用同一 ID、時間和本地照片。當下位置同樣單筆入列並依 ACK 更新。連續位置以 session 更新原列，可從列內停止，位置列保留最後一次更新。
+- iOS 背景照片由一般 APNs `background` 通知帶聊天室、照片 ID、發送及接收身分。系統給予背景執行機會時，只嘗試接收該已知聊天室的指定照片，寫入後傳 ACK 並加未讀，點通知定位照片。共用主機路由相容 Android FCM，VoIP 保留來電。iOS 主動關閉 App 或系統延後推播時，仍須回聊天室直連或由原列重試。
+- 共用 DirectChatPacket 從 Windows 77b6e87 同步。最小 iOS 16.0，個人測試分支；主機改動留在候選分支，背景推播實機及畫面流程待驗。
+
+## iOS 個人候選 1.1.401（2026-12-05）
+
+- iOS 用獨立一般 APNs token 收聊天通知。VoIP token 只收來電。訊息 payload 帶聊天室、收件身分及流水號，通知不顯示聊天內容。前景比對既有已讀及流水號，點通知開聊天室，讀取時清除已送達通知。使用者可從對話設定啟用。
+- iOS 的來電與訊息各可選預設或大D內附提示音，內附音可試聽，背景播放交由 CallKit／APNs。好友列可編輯名稱，提供取消、儲存與鍵盤完成。
+- iOS 使用 TalkCore 的 DirectChatPacket。照片重編碼 JPEG、保存在裝置，收到 ACK 才解除收件人待傳。定位前景 15 分鐘，使用主機分享名額，座標走直連。小型視訊需各人自行加入才開啟相機與麥克風；離開聊天室或切背景會停止。WebRTC 預協商影音時使用手動音訊，避免開通資料通道前取用音訊裝置。
+- iOS 最低 16.0。模擬器已啟動，並以兩個獨立 iOS Simulator 端點測到含影音協商的資料通道可傳封包。簽章實機編譯通過。已部署主機一般 APNs 相容層，部署備份 `~/dylan-local/backup-ios-chat-401-20261205-002852`，HTTP 健康檢查通過。iOS 實機 APNs／相機／音訊及 Fold5 互通待驗。
+- 照片分兩階段：共用 photo_offer（含最多 2,400 字元的低解析縮圖）、photo_ready（收件裝置允許完整圖）、photo_fetch（點通知後要求喚醒的已授權對端）、既有 photo/ACK。自動收完整照片預設開啟。兩種模式的照片邀請都發可見通知；開啟時背景授權、完整圖可到收件端，關閉時完整圖留在發件端，點通知只開縮圖；明確點下載才允許指定聊天室／發件人／照片。可稍後、拒絕，下載中可取消。發件端收到 ready 前不送完整圖；通知不代表已取得檔案。主機只暫留邀請識別資料最多 24 小時，不存縮圖或完整圖；縮圖由 APNs/FCM 與 WebRTC 傳遞。發件端需可執行或能被系統喚醒；舊端沒有 ready，須與新版一起測。本次不安裝、不上傳商店。
+
+- Android 照片與當下位置待傳時，原列提供「取消傳送」，失敗時並列「重傳」。取消標記先原子寫入本機，再停止照片分片／背景 WorkManager 或位置重試。已送進網路的資料仍可能收到確認，各收件人確認後照常更新。連續位置維持「停止分享」。既有記錄缺少取消欄位時視為未取消。iOS 需依相同規則接入；文字／貼圖目前直接提交主機，待加入有識別碼的本機送件佇列。
+
+- 主機 `POST /v1/talk/groups/<gid>/photo-status` 記錄實際縮圖回覆及決定（requested、paused、declined）；拒絕是該邀請的終態。直連訊號 GET 對發件者透出各收件人的狀態。完整照片仍以收件端寫入後的資料通道 ACK 為準。iOS 僅通知擴充顯示時不宣告縮圖回覆，主 App 收到或開啟訊息後才能回報。自動接收預設 true，維持舊行為。
+
+## Android 大D的主機首次連線
+
+- Android 內測建置可用未入庫的 Gradle 參數 `dylanDefaultHost` 指定隔離主機的公開 HTTPS DNS origin，設定頁先填該位址；已配對裝置繼續使用保存的來源與裝置授權。建置只放位址。
+- 管理者用原有主機認證呼叫 `POST /v1/devices/setup-code` 取得既有的十分鐘一次性配對碼，回應不快取。以 URL 編碼的 HTTPS origin 與配對碼組成 `dylan-play://pair?url=…&code=…`（側載包用 `dylan-local`），私下給本人。不公開連結或憑證，不記錄完整邀請。單點連結在 App 直接交換可撤銷的 Keystore 裝置授權，不要求手填、不跳設定。App 只接受編入的 origin、拒絕 HTTP 或重新導向；有既有配對時保留。舊 QR 流程可照常使用。
+- Mac 待確認隔離 HTTPS DNS、部署主機端、使用該 origin 建 Play 候選版並驗證本人 Fold5 的首次開啟邀請。只從商店開 App 時無法知道該裝置是否獲授權，仍需這個一次性邀請。沒有在 App 放共用或正式存取碼。
+
+## Fold5 與 iPad 照片連線診斷
+
+- Fold5 側載 1.1.408 已收到 iPad 文字，實機照片雙向未見送達，Fold5 原列多次失敗。Fold5 WebRTC 日誌出現 ICE CHECKING、FAILED、CLOSED，沒有觀察到 CONNECTED。遇到這種狀態先驗兩端在同一個 Wi‑Fi 且都開啟同個聊天室，再測不同網路，區分協商與 STUN／NAT 可達性問題。既有主機只提供信令及 STUN。
+- Android 將 ICE 等待與失敗重試分開。ICE 未完成會保留最多 32 秒，確認失敗可提前重試（至少 3 秒間隔），同時發 offer 使用現有身分順序解衝突。照片發送 45 秒、背景收件 55 秒。移除 15 秒固定重開。Mac 需將 iOS `ChatDirect.swift`／`TalkP2P.swift` 接到 talkcore `DirectChatConnection` 的相同規則，管理 ICE failed 與 disconnected 狀態，再用同版互測。此修正保留端到端直連，網路間無可用路徑時仍可能無法傳送。
+
+- 1.1.409 雙實機重測仍失敗。iPad 與 Fold5 的 ICE 都停在 CHECKING／FAILED，主機照片喚醒和信令 API 回 200，Windows 可收到同一主機的 STUN binding reply。故障位於兩端資料路徑，尚無證據可區分 NAT、Wi‑Fi 隔離、或候選路徑過濾。
+- 隔離內測加入可選 TURN/TLS 路徑。用支援 TURN REST auth 的獨立 coturn（建議可達的 TCP 443）配置 relay quota 與使用範圍。大D測試主機以私有程序環境設定 `DYLAN_CHAT_TURN_URL`（`turns:<DNS>:<port>?transport=tcp`）和 `DYLAN_CHAT_TURN_SECRET`。僅對既有聊天室成員及指定查詢回暫時憑證；客戶端只用 HTTPS 對話來源索取，保留既有 STUN。候選由 WebRTC 選擇，照片仍用原本的加密資料通道和 ACK，大D的主機只提供信令和暫時憑證。需由 Mac 配置隔離 HTTPS 入口與獨立中繼，重建 iOS framework，驗收時分別檢查同 Wi‑Fi 直連及阻斷直連的 TURN/TLS 傳送。現場 HTTP 來源與未配置環境不會啟用。
+
+- Windows 隔離測試以 Pion TURN/TLS 和兩端 aiortc 強制 relay-only，驗證現行主機 HTTPS 回應的憑證可建立資料通道、傳送測試圖且收到 ACK。兩端連線 SDP 僅含 relay 候選。此測試驗證協定和主機憑證，下一個驗收點是實機可達的 TURN/TLS 與雙平台所裝同功能版。
+
+## 個人裝置更版第二輪
+
+- 使用者已確認照片照常背景接收並發未讀通知，下載是把已收到的單張或多張照片匯出到手機相簿。Android 1.1.404 支援這兩個入口。
+- Android 1.1.407 個人候選版：文字、貼圖先入本機聊天室佇列，尚未提交前或失敗後可以取消，失敗可原列重傳。網路請求進行時會等回覆，避免把主機已接受的訊息當作取消；若回覆遺失，重傳用同一個 32 碼訊息 ID，由新版主機按聊天室與發件人去重。
+- 文字、貼圖與照片的「⋮」選單提供「刪除」，只從這台裝置的聊天室移除。自己已送出的文字、貼圖和收到送達回覆的照片可「收回」，原訊息列顯示「已收回」。已匯出至相簿的檔案照常保留。收回照片時停止尚在等待的傳送。 Android 1.1.408 將照片選單放在縮圖下方右側，圖示 20 dp、觸控區 48 × 48 dp。縮圖使用訊息卡內容寬度，保持照片比例；短按預覽，長按開同一選單。 聊天訊息、群組標題及錄音詳情的三點按鈕共用 48 dp 觸控元件，群組頁首和通話鈕間留 10 dp。
+- 主機契約：原 POST /v1/talk/groups/<gid>/msg 可加 client，回原有 seq；POST /v1/talk/groups/<gid>/recall 接受 seq 或 photo。文字／貼圖只允許原作者，主機清除原文或貼圖代號並追加排序事件 kind=recall、who=msg:<seq>。照片只記錄發件人與 who=photo:<id>，由接收端依發件人與 ID 套用。talkcore 清除原文及快取翻譯。Android 記住已同步的照片收回標記，排除於預覽和多選。收回同步走現有長輪詢與重開同步，主機受既有聊天保留上限（最長 7 天及每組訊息量）約束。
+- Mac 接手：先更新測試用大D的主機，再重建 TalkCore.xcframework。iOS 仍須接入原列選單、持久送件佇列及照片收回；iOS 16 維持。
+
+- Android 1.1.403 起照片與位置混入同一個訊息時間軸，點照片先選圖並確認送出。失敗的照片或當下位置在原訊息按重傳，沿用本機識別和原排序。當下位置以直連封包傳送，收件寫入後回覆；連續位置用同一分享識別就地更新一列，可從該列停止，結束後保留最後位置。照片通知點開會定位到聊天室中的照片。
+
+- Android 1.1.402：文字與貼圖沿用既有聊天同步及未讀推播。照片另以僅含 ID 的 FCM 喚醒接收端，手機在 WorkManager 的短時任務嘗試 WebRTC。發送方和接收方的前後景任務在同一聊天室共用單一信令輪詢。收件手機寫入後回覆收據，才會跳未讀照片通知，點通知開照片清單。
+- 照片每個收件者以 ACK 判定「已送出」。30 秒內顯示傳送進度，未收到 ACK 顯示「無法送出」，原照片留在發送端供重試。無網路或無法建立直連時不把照片改傳主機，FCM 實機背景喚醒仍待部署後驗證。
+
+- 第二、三輪合做 Android 1.1.401。聊天室「照片」的 JPEG 重新編碼移除 EXIF，經 WebRTC 直連分塊，每個收件者寫入後回 ACK。待傳照片留在發送裝置，雙方開啟該聊天室時重試。照片與收件狀態只存在裝置。
+- 「即時位置」每人各自選擇、預設 15 分鐘；主機只核發 25 秒可續期的分享名額，最多四人。裝置約每 10 秒檢查移動，靜止約 30 秒傳一次，位置與更新時間走資料通道。逾 45 秒沒更新顯示過時，離開畫面、切背景或到期停止。新版 Android 將舊的單次位置發送入口換成這個直連入口；既有訊息仍可閱讀。
+- 視訊支援兩或三人成員的前景聊天室。各人自己按加入後才開鏡頭與麥克風，WebRTC 只對同樣已加入的成員送影音，不錄影、不經主機。尚未做跨室或背景響鈴，無 TURN/SFU 中繼。加入視訊不影響既有遠距語音通話功能。
+- 新版主機的 `/v1/talk/groups/<gid>/direct` 信令短期放記憶體，只允許現有成員；`location-slot` 只記名額，不接收座標。共用 `DirectChatPacket` 定義手機間封包。現階段只建置 Android，本人真機與 iOS 待後續驗證。
+
+- Android 聊天通知使用獨立 FCM 資料訊息。主機只送給支援的其他成員，推播只帶聊天室、收件身分與流水號，通知不顯示內容。Android 依既有已讀值及流水號去重，背景暫停聊天室標讀；點通知打開該聊天室並沿既有讀取流程清除通知。iOS 需另接一般 APNs，VoIP token 保留給通話。
+- Android「對話 → 設定」用系統選音器分別試聽、設定及恢復預設。來電與訊息分開使用通知頻道，系統決定播放、勿擾及權限。主機部署與 Fold5 實際 FCM／鎖屏待驗。
+
+- 未讀訊息通知沿用共用聊天未讀狀態。私訊與群組都要驗證前景、背景、鎖屏、去重、開啟對應聊天室與清除已讀；來電通知維持自己的流程。
+- 設定提供來電鈴聲與訊息通知音兩個獨立選項。可試聽、回預設並保留選擇，平台原生鈴聲與通知限制由 Android 與 iOS 各自實作及驗證。
+
+## 個人裝置更版第一輪（Android）
+
+- Windows 在獨立 worktree 的 `codex/android-owner-round1` 以 `c7245e0`／`5b44be3` 為基準。Android UI 與共用斷句由 Windows 先做，iOS 名稱鍵盤、返回及框架重建交 Mac，其他 Claude 工作樹維持各自範圍。
+- 好友頁自己的名稱旁新增編輯入口，用既有 `talk_name` 與上線同步。首頁圓鈕改為 94% 不透明加描邊，第一次顯示時短暫呼吸，系統停用動畫時短暫顯示靜態描邊。
+- 接續 `3cf1d60`／`f74b002`：Android 13+ 請求低延遲原生標點，既有語音引擎仍可回傳單筆。共用 `CaptionChunker` 優先切出第一個完整句子，保護小數與常見縮寫。文字及有聲時間都穩定 1.1 秒才以停頓提交。若定稿只補句尾標點，更新原字幕行並避免重複送譯或朗讀。固定音檔、引擎回改字詞、跨裝置與首段延遲仍待真實辨識服務比對。
+- 主機目前以短效配對碼或配對密碼交換可撤銷的個別裝置憑證，Android 以 Keystore 保護存取碼。要免手動輸入可沿用短效配對連結；要在首次啟動零操作，仍需指定隔離主機和專屬裝置的核發交付方式。禁止在候選包內放正式憑證。
+- Drive 既有 Google 授權流程使用 `drive.file`。Fold5 側載包與 Play 包分別使用既有側載及 Play 套件／簽章；是否已在 Google Cloud 登記與測試帳號授權，須以該 Console 和實際帳號核對。
+
+## iOS 對應 Fold5 圓弧與遠距好友介面（2026-12-04）
+
+- 手機導覽維持 iOS 16.0。圓弧與三個 Hub、遠距對話共用既有頁面與選擇值。功能與子分頁可逐層回上一層、保留畫面，房子可回主頁；換角落由設定或橫拖主鈕。使用 SF Symbols、UIKit 觸覺回饋和 Reduce Motion。
+- 首頁右上用 WatchConnectivity 既有狀態和 AVAudioSession 路由顯示手錶、耳機、麥克風。iOS 耳機圖示反映目前音訊路由。
+- 遠距「我的」從對話圓弧齒輪進入；好友操作在同一列。群組預設收合，搜尋群組可獨立切換。現有使用者先前保存的群組展開偏好保留。
+- 好友 QR 用 Core Image 高錯誤修正及既有 Logo 資產，沿用 AVFoundation QRScanner。掃到合規 ID 只填欄位，仍需確認邀請。UIKit 分享使用 PNG，另附 ID。模擬器相機顯示不可用。
+- 共用的遠距對話邏輯沿用 talkcore。未修改 Android 功能程式或正式環境。
+
+## Android 遠距對話好友清單
+
+- 好友清單頂部一列放小頭像、名稱、搜尋及加好友。搜尋欄在同列展開，關閉清空查詢。群組預設收合、整列標題可切換，搜尋時顯示符合的群組並可另行收合。
+
+## Android 首頁頂部排版
+
+- 三種裝置圖標固定位置，以綠點表示連線、灰色斜線表示未連線，錄音中的麥克風另加主題色底。輔助使用會讀出裝置及狀態，點圖標可查看詳情。
+
+- 快錄和總覽共用日期與右上裝置狀態。音訊裝置連線由 Android 回呼更新，麥克風用實際手機錄音路由判斷使用中；切換收音來源會短暫提示。耳機圖標表示 Android 偵測到可用裝置。裝置名稱和手錶電量只在點開時顯示。
+
+- 快錄及總覽讓問候內文使用整行。英文長句與較大系統字級可換行，快錄設定鈕與日期排在同一行。今日回顧的統計說明可換行，並對齊同排卡片高度。
+
+## Android 掃 QR 碼加好友
+
+- QR 碼中央使用大D既有的圓形標誌，縮圖、放大和分享共用同一張圖。使用高等級錯誤修正，中央徽章含底色只佔五個模組寬，保留定位角與白色留邊。
+
+- 頁首及對話設定的「我的 ID」顯示 QR 碼縮圖。點 ID 或縮圖開啟共用放大畫面，可用系統分享 QR 的 PNG 與 ID 文字。
+
+- 遠距對話 → 好友 → 加好友。用 Google Play 服務掃 QR 碼，讀到 8 碼英數好友 ID（可在中間帶連字號）就填入原欄位。仍要點「加好友」才送出，對方接受後才成為好友。只有已取得 ID 才可顯示「我的 QR 碼」。QR 內容是原本的公開好友 ID，邀請通話連結則走既有的通話邀請入口。
+
+## Android 圓弧主鈕
+
+- 子分頁點逆時針箭頭回到功能層選單時，保留目前分頁內容。再點一次回到首頁選單，弧內房子可直接回首頁。
+
+- 遠距對話的個人資料、語言與播放設定從對話圓弧的齒輪進入，沿用原設定內容。好友頁的個人資料摘要保留顯示，頁首保留可分享的 ID。
+
+- 圓弧展開與收合均顯示所在位置圖標。主頁或功能層用該頁圖標，子分頁層用子分頁圖標。點主鈕切換展開與收合，回首頁仍由弧內房子圖標操作。
+
+## Android 麥克風與辨識中控（2026-12-03）
+
+- 硬體收音用 `MicrophoneControl` 獨占租約。手機錄音與飲食共用 PhoneRecordingService；遠距對話的原聲由 TalkAudio 持有；獨立翻譯（含大D的主機台語）持有自己的租約。同時錄音翻譯、遠距對話字幕只收指定來源提供的 PCM。離線音檔轉錄及語言能力查詢使用各自的音檔或查詢介面。
+- `RecognitionRounds` 由主執行緒管理輪次與重開資格；每輪只結束一次，停止取消舊工作，延遲回呼依輪次忽略。音訊位元組綁當輪輸出管線。連續錯誤三次依既有線上辨識偏好換引擎。即時對話只處理最終降級，重建由 LiveCaptions 單獨負責。
+- 偵測到的聲音結束 4 秒或一輪持續 8 秒無文字進度會在背景嘗試重連，未就緒 8 秒也重連。重試狀態與錯誤碼留在診斷紀錄。字幕停止時才顯示可採取的下一步，錄音仍在進行時明確告知。門檻以原音能量（外部 PCM）或系統回呼判定，仍須以實機驗證。重連保留已顯示字幕及手機錄音。
+- 單元測試涵蓋重複結束、舊回呼／重啟、一般安靜、短句後無結果、持續有聲無字幕及租約互斥。Fold5 密集發話、鎖屏、藍牙切換、錄音與通話互切尚待驗證。
+- PCM 補餵實驗：外部收音按連續位元組位置放進每次字幕工作階段的記憶體緩衝（16 kHz 單聲道 PCM 最多 12 秒）。關閉辨識 pipe 時仍可收原音。未定稿輪次故障後從舊起點重餵可用資料，已定稿則從未寫入 pipe 的位置接著送。超過容量從最舊仍可用的位置接續，缺口留在診斷紀錄。pipe 寫入位置是本機進度，系統辨識器沒有提供聲音與輸出文字的精確對應。因此已定稿輪內送進 pipe 但尚未轉成文字的尾段仍可能遺漏。重播不影響遠端原音播放，以 Fold5 實際辨識與通話驗證為準。
+- 譯文朗讀：Speaker 在加入 TTS 佇列前發佈新的播放世代。純翻譯的辨識器在播放時關閉，舊世代的暫時／定稿／重開回呼都不採用。播完 300 ms 後恢復。手機原音檔持續錄，手機字幕及獨立台語辨識避開朗讀時段。此版本手機喇叭朗讀時講的話可能要等朗讀結束再說，尚未導入全雙工回音消除。
 
 更新：2026-11-17
 
@@ -1061,4 +1188,441 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 支援點選、按住主鈕滑入後放開選取、收合時往內橫滑換邊。「設定 → 介面 → 圓形選單位置」可切換並記住位置。返回鍵先收合，開啟選單時下方頁面不接收點擊。原有通話與未讀提示延伸到收合主鈕。
 - 首頁錄音入口改為開啟錄音報告，錄音頁保留手機錄音控制。首頁保留進行中的計時卡。飲食頁保留口述、拍照和拍照後補一句。
 - Windows 驗證：`:app:assembleDebug`、`:app:testDebugUnitTest`（138 項）通過。Android 模擬器核對六頁路由、錄音頁開始按鈕、返回先收合、橫滑與設定換邊、按住滑選、重開保留位置。實體手機的拇指觸及範圍與觸覺待驗。
+## 遠距對話：「對講｜即時（測試版）」切換（2026-11-30，Claude Android）
+- 使用者同意 Hermes 的建議做「即時對話模式」（先 Telecom、再這個）。
+- 通話畫面音量條上面一個切換：對講（預設，按住發話）｜即時（測試版）。存在 wristai_settings `talk_input`（ptt／live）。換模式會先停掉正在收的。
+- 即時：中間鈕「開始即時」點一下開始（一直聽，停頓就送出一句；原本的逐句流程＝車機用的那套），再點「停止」。狀態字：「即時對話中：直接說，停頓就送出」／「點下面的按鈕開始即時對話」／「對方發話中…」。
+- 看門狗（以前會卡住）：每 3 秒看一次——辨識停了（不是保留中）、出錯、或我一直在說（10 秒內有音量）但 12 秒沒有新字 → 重開一次辨識（logcat「TalkLive」）；2 分鐘內重開 3 次 → 停掉、切回對講、顯示「即時對話不太穩定，已切回對講模式（按住發話）」。
+- 模擬器＋假主機驗過：切到即時 → 開始 → 餵有停頓的 pause_zh.wav → 主機收到兩句（m1、m2，各有原聲）；停止後 8 秒麥克風關著、看門狗沒有重開；切回對講正常。**看門狗重開／切回對講要真機驗（模擬器做不出卡住）。**
+- iOS 要照做。
+- **iOS 已做（2026-11-30，Claude iOS）**：`RemoteTalk.liveMode`（talk_input）／`liveOn`／`setLiveMode`／`toggleLive`／`stopLive`／`liveNote`（切回對講的說明，狀態列最優先；這版的 talk.error 會被通話輪詢清掉所以另開欄位）；看門狗用 `LiveCaptions.lastVoice`（RMS > 0.02）與 sendMine 看到的最後一句變化時間。保留恢復時即時開著會重開麥克風。
+
+## 來電推播：App 關掉也會響（2026-11-30，Claude Windows；Android＋主機＋iOS 程式）
+使用者加入付費 Apple Developer Program 後做的。原本 App 開著（或還在背景跑）才收得到來電。
+- **主機**（`local-ai/push.py`、`talk.py`、`server.py`）：
+  - `POST /v1/talk/push`（X-Contact-Token；`{platform: apns|fcm, token, env: sandbox|prod}`；token 空＝取消）。每人最多 4 支；同一個 token 只屬於一個人；存在 talk_contacts.json。回 `enabled: {apns, fcm}` 看主機有沒有設定。
+  - 有人打來（一對一、群組通話）→ `_ring_push`：對方的 App 不在前面才推。presence 帶 `fg: true`＝App 在前面長輪詢，這段時間（deadline＋5 秒、每次回後＋8 秒）不推；App 到背景送一次 `fg: false`。
+  - 推播內容：`{t: ring, me, room, code, from, name, lang, at, gname}`（沒有通話內容）。APNs 回 410／BadDeviceToken、FCM 回 UNREGISTERED → 刪 token。
+  - 不加 Python 套件：JWT 用 openssl 簽（ES256／RS256），APNs 用系統 curl `--http2`（設定檔放暫存、權限 600、用完就刪，JWT 不會出現在指令列），FCM 用 urllib。
+  - 設定在 `~/dylan-local/push/`（setup.sh 建、chmod 700）：`apns.json`＝`{key_file, key_id, team_id, topic: "tw.dylan.wristai.voip"}`＋.p8 金鑰；`fcm.json`＝Firebase 服務帳號金鑰。**沒有設定＝不送**，其他照舊。
+  - 測試：`talk_test.py` 29 項（新增推播登記／前景不推／群組也推／失效刪除／重開還在）、`push_test.py` 5 項（假金鑰驗 JWT 簽章、APNs／FCM 請求格式、失效判斷；不連 Apple／Google）。
+- **Android**（`TalkPush.kt`、`TalkPushService`）：
+  - FCM（`firebase-messaging`，沒用 google-services 外掛）：Firebase 設定放 repo 根目錄 `firebase.properties`（不進 git）：`fcm.appId`、`fcm.apiKey`、`fcm.projectId`、`fcm.senderId` → BuildConfig。沒有這個檔 → 不登記，跟以前一樣。
+  - 收到 → `TalkPush.onRing`：用 `me` 找是哪台主機的身分 → 開始上線回報 → `TalkTelecom.incoming`（系統來電：Answer／Decline，鎖定畫面、藍牙）。對方取消／響到時間 → 上線回報 → `ringStopped`。
+  - presence 帶 `fg = MainActivity.isVisible`；`onStop` → `RemoteTalk.reportBackground`。
+  - debug 版測試用：`adb shell am broadcast -n com.example.wristai/.DebugPushReceiver -e me <我的id> -e room <房> -e code <碼> -e from <對方id> -e name Ana`（`app/src/debug/`，正式版沒有）。
+  - **模擬器驗過**：App 到背景、`am kill` 掉 → Ana 打來＋模擬推播 → App 被叫醒、系統來電響（「Ana・遠距對話來電」Answer／Decline）；Ana 取消 → 響鈴結束。真的 FCM 要使用者建 Firebase 專案後才能驗。
+- **iOS**（`TalkPushKit.swift`、`TalkCallKit.reportPushed`；**還沒在 Mac 建置過**）：
+  - AppDelegate `didFinishLaunching` → `PKPushRegistry`（VoIP）；token（hex）→ 每台主機 `/v1/talk/push`（DEBUG＝sandbox、其他＝prod）。
+  - 收到推播 → **同步**報給 CallKit（iOS 規定每則 VoIP 推播都要報一通）：同一通已在響 → 同 UUID；我在通話中／認不得 → 報了馬上結束。然後開始上線回報（取消、響到時間 → `syncIncoming` 結束那通）。
+  - presence 帶 `fg`（applicationState == .active）；到背景 → `reportBackground()`（背景任務送 fg:false）。
+  - `Config/Dylan.entitlements` 加 `aps-environment: development`（上架、TestFlight 時 Xcode 自動換 production）；`Phone-Info.plist` UIBackgroundModes 加 `voip`。
+  - **Xcode 的簽章團隊要換成付費團隊**（專案現在是 PBG6YY45S2；個人免費團隊不能有 Push Notifications）。使用者在 Xcode 自己換。
+  - **（2026-11-30 Claude Mac）不用換**：Membership 頁的 Team ID 就是 PBG6YY45S2（同一個團隊從免費升級），Xcode 重新整理後 isFreeProvisioningTeam = 0，描述檔重拿到 2027-11-30，內含 aps-environment: development。iOS 模擬器、實機都建置成功；主機已部署（bak26，push.py 在）。真的推播要等 APNs 金鑰（使用者做第 1 步）。
+- **使用者要做的（帳號、金鑰都是使用者的，Claude 不碰）**：
+  1. Apple Developer → Certificates, IDs & Profiles → Keys → 新增，勾 Apple Push Notifications service (APNs) → 下載 `AuthKey_XXXXXXXXXX.p8`（只能下載一次），記下 Key ID；Membership 頁看 Team ID。放到 Mac `~/dylan-local/push/`，寫 `apns.json`。
+  2. Xcode：Dylan target → Signing & Capabilities → Team 選付費團隊（Push Notifications 會照 entitlements 自動加）。
+  3. Firebase 主控台（免費 Spark 方案）建專案 → 加 Android App（套件名稱 `com.example.wristai`）→ 從 google-services.json 抄 appId（mobilesdk_app_id）、apiKey（current_key）、projectId、senderId（project_number）到 Windows repo 根目錄的 `firebase.properties`；專案設定 → 服務帳號 → 產生新的私密金鑰 → 存到 Mac `~/dylan-local/push/fcm.json`。
+- 還沒做：Android 推播被叫醒時 Android 14+ 的全螢幕來電權限（USE_FULL_SCREEN_INTENT）檢查；手錶。
+
+### 來電推播：設定完成、可以用了（2026-11-30）
+**現況：iOS、Android 的來電推播都已啟用。** 主機 `push.py` 狀態 apns ✓、fcm ✓。
+- iOS：iPad 真機驗過（App 在前面、App 關掉都會響）。
+- Android：Fold5 1.1.325 打開後 token 已登記到主機（兩個位址都 200）；**真的有人打來、App 關掉時響不響還要驗**（從 iPad 打給 Fold5）。
+
+**怎麼設定的（之後換主機、換手機、重建時照這個做）**：
+- **iOS（APNs）**：
+  - Apple Developer → Keys → 新金鑰，只勾 Apple Push Notifications service；Environment＝Sandbox & Production；Team Scoped。Key ID `U989NDBS28`，Team `PBG6YY45S2`（付費團隊就是原本的免費團隊升級，Xcode 不用換團隊）。
+  - `.p8` 放 Mac `~/dylan-local/push/`；`apns.json`＝`{key_file, key_id, team_id, topic: "tw.dylan.wristai.voip"}`（權限 600）。
+  - Xcode 直接裝的 App 走 sandbox，TestFlight／App Store 走 prod（App 登記 token 時會帶 env，主機照它選 Apple 的伺服器）。
+- **Android（FCM）**：
+  - Firebase 專案 **dylan-talk**（使用者帳號，組織 mos886-org，免費 Spark 方案；Gemini、Google Analytics 都關）→ Android App `com.example.wristai`（暱稱 Dylan Android）。
+  - App 端：Windows repo 根目錄 `firebase.properties`（**不進 git**）：`fcm.appId`（Firebase 專案設定的應用程式 ID）、`fcm.projectId=dylan-talk`、`fcm.senderId`（專案編號）、`fcm.apiKey`（Google Cloud 主控台 → API 和服務 → 憑證 →「Android key (auto created by Firebase)」→ 顯示金鑰）。沒有這個檔建出來的 App 不會登記推播。**在別台電腦建 Android 要先放這個檔**（找 Windows 那份，或照上面從主控台抄）。
+  - 主機端：`~/dylan-local/push/fcm.json`＝服務帳號 firebase-adminsdk 的金鑰（權限 600）。組織政策預設禁止服務帳戶建金鑰（`iam.disableServiceAccountKeyCreation`、`iam.managed.…`），這次是 Mac 用 gcloud（使用者登入）建的。
+- **金鑰都不在 repo、不貼對話**：`.p8`、`fcm.json` 只在 Mac 的 `~/dylan-local/push/`；`firebase.properties` 只在 Windows。
+- **檢查**：主機 log 有 `push: apns/sandbox ring <room> → ok`、`push: fcm/prod ring … → ok`；回 `gone` 表示 token 失效、主機自動刪掉（App 下次打開會重新登記）。App 開在前面時主機不推（直接從上線回報響）。
+
+## 聊天照片：直連不通改走加密中繼（2026-12-06，Claude Windows；分支 fix/direct-photo，Windows 基線）
+**為什麼：** 實機記錄（direct_log）顯示同一個 Wi-Fi 下 ICE 0.5 秒就連上，但 iPad 和 Fold5 連的是**不同 Wi-Fi**，兩邊互相連不到、路由器也不支援繞回（hairpin），每次都 checking → failed。朋友之間本來多半在不同網路，所以只靠直連一定常失敗。使用者決定：照片連不上就加密後經主機轉送（A）；視訊用家裡 Mac 上的 TURN 中繼（B，Mac 負責）。
+
+**加密格式 DP1**（參考實作與測試：`local-ai/dp1.py`、`dp1_test.py`；Android `PhotoSeal.kt`＋`PhotoSealTest.kt` 跟 Python 的核對資料**位元組完全一樣**）：
+- 每個 App 安裝一把 **P-256 裝置金鑰**；公鑰（未壓縮 65 位元組，base64）`POST /v1/talk/key {pk}` 登記到每台主機（上線回報開始時）。私鑰不離開手機（Android：PKCS8 用 Keystore AES-GCM 包起來存 prefs）。
+- 發件：一次性 P-256 金鑰 eph → shared = ECDH x 座標（32B）→ key = HKDF-SHA256(ikm=shared, salt=eph 公鑰(65)‖收件公鑰(65), info="dylan-photo-v1|"+照片 id, 32B) → AES-256-GCM（nonce 12B 隨機，aad=照片 id ASCII）。
+- 密文＝`"DP1 "`(4) ‖ eph 公鑰(65) ‖ nonce(12) ‖ 密文‖tag(16)。
+- 核對資料：recipient 私鑰 d、eph 私鑰、nonce、photo id、明文、預期密文都在 `dp1.py` 的 `VECTOR`（`python local-ai/dp1.py` 印出公鑰與密文 hex）。**iOS（CryptoKit P256.KeyAgreement＋SharedSecret.hkdfDerivedSymmetricKey(using: SHA256, salt:, sharedInfo:, outputByteCount: 32)＋AES.GCM）要能打開這段密文，並用同樣 eph／nonce 算出一模一樣的密文。**
+
+**主機**（talk.py／server.py；talk_test 38、dp1_test 通過）：
+- `POST /v1/talk/key {pk}`；`GET /v1/talk/groups/<gid>/keys` → `{keys: {成員: pk}}`（不含自己）。
+- `POST /v1/talk/groups/<gid>/relay`：原始位元組（必須以 DP1 開頭，最大 1.6 MB），標頭 `X-To`、`X-Photo` → 存 `talk_relay/`（權限 600），推播收件人 `{t: photo_relay, me, gid, photo, from}`（跟 photo_wake 同一批 token）。每個寄件人最多 40 筆待取。
+- 收件人：直連信令 `GET …/direct` 回 `relay_photos: [{from, photo, size}]`；`GET …/relay?from=&photo=` 取密文；`POST …/relay-ack {from, photo}` → 主機刪檔，寄件人下次 `GET …/direct` 收到 `relay_acks: [{to, photo}]`（只回一次）。沒人取 48 小時後刪。主機重開還在（檔名就是索引）。
+- 主機從頭到尾**拿不到私鑰、解不開照片**。
+
+**App（Android）**：
+- 照片待傳時直連 `RELAY_AFTER_MS`＝10 秒還沒開 → 取收件人公鑰（快取 60 秒）→ 加密 → relay put；收件人沒公鑰（舊版）就不走中繼。
+- 收件：`relay_photos` 裡的照片，若允許接收（自動接收，或手動模式按了下載）→ 取、解、檢查是 JPEG 且尺寸合理 → 存（跟直連同一個 `storeReceived`）→ relay-ack。寄件人收到 `relay_acks` 當作已送達（跟直連 ack 同一個 `markDelivered`）。
+- FCM `photo_relay` 跟 `photo_wake` 一樣：顯示照片通知，自動接收時叫醒 `IncomingPhotoWorker` 去取。
+- 診斷記錄新增：`relay put <id> <bytes> -> <code>`、`relay skipped <id>: peer has no device key`、`relay photo complete <id> <bytes>`、`relay open failed`、`relay get <id> -> <code>`。
+- **模擬器＋假主機驗過兩個方向**（`scratchpad/relay_peer.py` 當另一支手機，有自己的裝置金鑰）：對方加密送來 → 模擬器約 1.5 秒取到、解開、存、ack；模擬器送出 → 10 秒連不上 → 加密上傳 → 對方解開是正確的 JPEG → 模擬器顯示「完整照片已送達：Ana」。
+- 同一個分支還有：診斷記錄 direct_log（跟 iOS 同格式）、聊天直連不開麥克風（按視訊才開）、有照片在傳時背景先留 60 秒、信令 POST 失敗重送一次、acceptsOffer 舊連線 10 秒沒連上讓給新 offer（talkcore）、MAX_BUNDLE。
+
+**iOS 要照做**（Mac）：裝置金鑰（Keychain 存私鑰）、登記 `/v1/talk/key`、DP1 加解密（先通過上面的核對資料）、10 秒 fallback、`relay_photos`／`relay_acks` 處理、APNs `photo_relay`。介面不用改（沿用照片列的狀態文字）。
+**視訊／直連的中繼（TURN）**：大D的主機對外只有固定 IP、沒有網域和憑證，UDP 3478 已給 STUN。2026-12-07 使用者選「先用 IP 架一般中繼」：coturn 開 **UDP／TCP 3479**、`use-auth-secret`（主機環境變數 `DYLAN_CHAT_TURN_URL=turn:<IP>:3479`、`DYLAN_CHAT_TURN_SECRET`，不進 repo）。talkcore `DirectChatConnection.relayFromPoll` 與主機 `group_direct_poll` 現在接受 `turn:` 和 `turns:`（`?transport=udp|tcp` 可選）。內容仍是 DTLS-SRTP／DTLS 端對端加密，中繼看不到。之後有網域再換 `turns:` 5349，App 不用改。iOS 要重建 TalkCore 框架。
+**還沒做：** 正式主機部署（要先問使用者）；coturn 安裝與路由器轉發（Mac 架、使用者開連接埠）；手機實機驗證。
+
+## 視訊中繼 TURN（coturn，Mac mini；2026-12-07，Claude Mac；分支 claude/mac-turn）
+**為什麼：** 朋友多半在不同網路，直連常連不上（見上一節）。使用者選「沒有網域的一般中繼」：主機對外只有固定 IP＋http、沒有網域和憑證，所以用 `turn:`（UDP／TCP），不用 `turns:`。影音本身是 WebRTC 端對端加密（DTLS-SRTP），中繼看不到內容。talkcore `relayFromPoll` 與主機 `group_direct_poll` 已在 fix/direct-photo@2e22a50 改成也接受 `turn:`。
+
+**裝在哪：**
+- coturn 4.19.2（Homebrew）。設定 `~/dylan-local/turn/turnserver.conf`、密鑰 `~/dylan-local/turn/secret`（都 600，不進 repo）。樣板與安裝腳本：`local-ai/turn/turnserver.conf.example`、`local-ai/turn/setup_turn.sh`（可重跑，密鑰沿用）。
+- launchd `com.dylan.turn`（`~/Library/LaunchAgents/com.dylan.turn.plist`，開機自動、掛了自動重開）。log：`~/dylan-local/turn/turn.log`（simple-log）。
+- 埠：TCP／UDP 3479（3478 已被主機自己的 STUN 用）、relay UDP 49160–49200。沒有 TLS 埠、沒有管理介面（4.19 預設不開 CLI）。
+- 登入：`use-auth-secret`，帳號＝`<到期時間>:<聯絡人 id>`、密碼＝HMAC-SHA1(密鑰, 帳號) 的 base64，由主機發（talk.py，約 10～20 分鐘有效）。
+- 限制：每個帳號 12 個 allocation、全部 60 個（原本 4／40 太緊：一次測試就會 486）、每條 3 Mbps、總共 40 MB/s；不轉 TCP（no-tcp-relay）。
+- 不轉到內網：`denied-peer-ip` 擋 0/8、10/8、100.64/10、127/8、169.254/16、172.16/12、192.0.0/24、192.168/16、198.18/15、224/3、::1、fc00::/7、fe80::/10。
+  - 已知：coturn 會讓「轉到 Mac 自己的區網位址」通過（內建行為，拿掉 allowed-peer-ip 也一樣），所以拿到中繼帳號的人可以送 UDP 到這台 Mac 自己的服務（主機 STUN、mDNS、RustDesk 等）。帳號只發給已登入的聯絡人，風險低；要完全擋需要 macOS pf 防火牆規則（系統設定，由使用者決定）。
+
+**驗證過（2026-12-07，本機隔離）：** turnutils_uclient 用主機同樣的方式算帳號密碼：轉到公網位址 UDP／TCP 成功；兩個用戶都走中繼互傳 20/20、0 遺失；轉到路由器、Ubuntu、10.x 都被拒（403）；過期帳號、錯的密鑰被拒；另開隔離實例實際轉送資料 40/40。**還沒驗：** 從外面網路連進來（要先設路由器）、手機實測。
+
+**使用者要做（路由器，我們不能動）：** 轉發到 Mac mini 的區網 IP：**UDP 3479、TCP 3479、UDP 49160–49200**。
+
+**主機切換（要使用者當下同意才做）：** 在 `com.dylan.localai` 的 launchd 環境變數加 `DYLAN_CHAT_TURN_URL=turn:<對外固定 IP>:3479`、`DYLAN_CHAT_TURN_SECRET=<~/dylan-local/turn/secret 的內容>`，並部署含 relay 程式的主機（fix/direct-photo）。IP 和密鑰只放在本機 plist（權限 600），不進 repo、不印出來。
+
+**2026-12-07 第一次跨網實測（Fold5 4G ↔ iPad Wi-Fi，主機 6994b52）後的修正**（Claude Windows）
+- 中繼從沒用到：兩平台只在主機網址是 https 才帶 `?relay=1`，正式主機是 http → 沒拿到 TURN 帳密。改成 http 也要（聯絡人 token 本來就走同一條連線，帳密短效有配額）。
+- 照片：通道開著但分段一直湊不齊、沒 ack → 原本只在「通道沒開」才走中繼。新增：對方已要（ready）但 25 秒沒 ack，就同時走加密中繼（直連照樣重試，先到的算；收件端用照片 id 去重）。Android `STUCK_RELAY_MS`、iOS `stuckRelay`。
+- Android 診斷補：收到分段被丟的原因（不允許／聊天照片滿 100 張／格式）、最後一段到了還缺幾段、視訊 join／leave 收到、對方影像軌到了沒。
+- 還在查：Fold5 看不到 iPad 影像（iPad 看得到雙方）；分段湊不齊的根因。要 Fold5 的 direct_log。
+- **第二次實測（04:10，這次是側載版）**：照片 1（Fold5→iPad，直連不通）**10 秒後走加密中繼送達** ✅。照片 2（iPad→Fold5）Fold5 一直「photo decode failed」：iOS 傳的照片長邊最大 1200，Android 收件只接受 768（FoodPhotos.LONG_EDGE）→ 改成 talkcore `DirectChatPacket.MAX_RECEIVED_EDGE = 2048`。照片 3（Fold5→iPad，IPv6 直連開著）Fold5 送 14/14 分段多次，iPad 沒 ack → 待看 iPad log；新版 25 秒沒 ack 會改走中繼。
+- **照片 3 的根因**（Mac 從 iPad log 找到）：Android 用 org.json 送／收直連封包，"/" 會變成 "\/"；滿的分段（12000 字 base64）跳脫後常超過 talkcore `decode` 的外層長度上限（MAX_BASE64+256）→ 靜靜丟掉，約六成的分段收不到，重送也是同樣的位元組 → 照片永遠湊不齊。Android 收件也會把收到的 JSONObject 再 toString 一次，所以 iOS→Android 也中。修正：talkcore `decode` 外層放寬到 2×MAX_BASE64+512（解析後 "d" 仍限 MAX_BASE64），加測試；Android 送出改用 `TalkP2P.sendPacketText(packet.encode())` 不經 org.json。iOS 程式不用改，要重建 TalkCore。
+- 聊天照片顯示（使用者 2026-12-07）：對話裡放縮圖、點了看全圖。Android 本來就是（泡泡高度 72–190dp）；iOS 原本撐滿寬度、不限高度，iPad 上看起來像全圖 → `ChatDirectTimeline` 改成高度 72–190。
+- **第三次實測後的介面修正**（使用者 2026-12-07，Android 先做，iOS 照做）：
+  - 點聊天照片：改成**全螢幕黑底**、照片照比例放到最大，底部按鈕（完成／存到相簿；草稿是取消／送出）。原本是對話框，而且用 inSampleSize=4 解碼，很小。
+  - 視訊畫面：改成**全螢幕**；對方的影像照比例佔滿（三人時上下各半），名字在左上；自己的小畫面在右上角 108×144、填滿裁切、疊在上面；「離開視訊」在下方。原本是對話框裡兩個固定高度的框。
+  - **一對一視訊：對方離開，我也自動結束**（收到 video_leave 且聊天只有一位對方）。三人時照舊留著。
+- **聊天位置改用地圖縮圖**（使用者 2026-12-07）：位置泡泡上方放 130dp 高的地圖縮圖（以位置為中心、紅點），點了開地圖 App（原本的「查看地圖」按鈕拿掉）；下面照舊顯示時間、分享狀態。Android 用 OpenStreetMap 公開圖塊（zoom 16，拼 2×2 後裁切，圖塊存 cacheDir/osm_tiles 30 天，帶 User-Agent，右下標「© OpenStreetMap」）；`ui/ChatMapThumbnail.kt`。**iOS 照做：用 MKMapSnapshotter**（Apple 免費），同樣大小、紅點、點了開 Apple 地圖。隱私：地圖服務只知道看了哪一帶的圖，看不到聊天內容。新字串「地圖」。
+- 聊天照片／位置泡泡寬度（使用者 2026-12-07）：泡泡只佔自己那一邊、最寬 245（Android 原本就是 `widthIn(max = 245.dp)`）；iOS 原本照片、地圖會撐滿，iPad 上看不出是誰送的 → `ChatDirectTimeline` 內容限寬 229＋padding 8。
+- **視訊邀請放進對話＋通知；視訊版面可切換**（使用者 2026-12-07，Android 先做）：
+  - 主機：`POST …/msg` 新增 `kind: "video"`（沒有內容），跟一般訊息一樣推播，payload 多帶 `"k": "video"`；APNs 用 `loc-key: DYLAN_CHAT_VIDEO_INVITE`（**iOS 要在 Localizable 加這個 key**：「{名字}邀請你視訊」或「有人邀請你視訊」）。talk_test 有測。
+  - talkcore：`TalkMsg.system` 不含 video；`ChatFormat.preview` → 「[視訊邀請]」；`ChatStore.sendVideoInvite(g)`。
+  - Android：我**先開**視訊（不是加入別人的）→ 送一則 video；對話裡顯示卡片「{0} 邀請視訊」，對方 2 分鐘內有「加入視訊」按鈕（走跟視訊按鈕一樣的權限＋加入流程）；推播 k=video 時通知文字「有人邀請你視訊」。
+  - 視訊畫面底部：「上下框／大小框」切換、「對調」、「離開視訊」。大小框＝一個佔滿（照比例）、另一個右上 108×144；上下框＝每人一格（填滿裁切）；對調＝自己變大的／自己換到最上面。等待對方時自己的畫面佔滿。
+  - 舊版 App 收到 video 會顯示空白泡泡（只影響還沒更新的）。**要部署主機**（talk.py、push.py）。
+
+## 邀請新朋友加入大D（2026-12-07，Claude Windows，分支 feature/invite-links）
+使用者：新使用者不要每次都到 Mac 掃 QR；每個人都能邀請。
+- **主機**：`POST /v1/talk/invite`（要 `X-Contact-Token`）→ `{"code","expires","url","link"}`，不快取。邀請碼 12 字（`token_urlsafe(9)`，跟一鍵配對連結同格式）、一次性、24 小時；config.json 只存雜湊（`invites`），每人最多 10 個有效碼（多了作廢最舊的）。`link` = `<public_url>/join#c=<碼>`。
+- `GET /join`：公開、不用登入、沒有秘密的頁面。碼在 `#` 後面不會送到主機也不進記錄；頁面用 JS 組按鈕：Android「開啟大D」= `intent://pair?url=…&code=…#Intent;scheme=dylan-play;package=tw.dylan.wristai;S.browser_fallback_url=<Play 連結>;end`（沒裝會去商店），iPhone／iPad「開啟大D」= `dylan://pair?url=…&code=…`，另有下載按鈕。商店／TestFlight 公開連結放 config.json 的 `store_links`（`{"play": …, "ios": …}`），**不寫進 repo**。
+- `/v1/pair` 收到不是 QR 碼的 code 會試邀請碼：裝置記 `invited_by`（邀請人的通話身分 id），回應 `via=invite`。這台裝置第一次 `/v1/talk/register` 建新身分時，主機直接讓兩人成為好友（不用再接受）。已有身分再註冊不會重加。
+- **Android**：加好友視窗多一行說明＋「邀請新朋友加入大D」→ `TalkFriends.invite()` → 分享選單傳「一起來用大D：…
+<link>」。Play 版收到 `dylan-play://pair` 走原本的一鍵配對（只收編入的 HTTPS 主機、已配對就不動）。
+- **iOS 要照做**：加好友畫面同樣的按鈕與分享文字（strings.json 已有英韓）；`dylan://pair?url=&code=` 原本的配對流程就能用邀請碼，確認 TestFlight 新裝的 App 點了會配對、之後註冊通話身分。
+- 測試：talk_test `test_invite_code_pairs_once_and_befriends_inviter`、admin_http_test `test_invite_link_pairs_new_device_and_befriends_inviter`（邀請→/join→配對一次→註冊→已是好友）。
+- 還要：部署主機、在 config.json 填 `store_links`；Play 測試人員開放加入（Google 群組）、TestFlight 外部測試公開連結。
+
+## 圓弧選單加文字、單一弧（2026-12-07，Claude Windows，分支 feature/arc-labels）
+使用者轉述抱怨：「不知該按哪個」。原因：純圖示、兩圈交錯；主鈕在首頁是房子、弧上「今天」也是房子；「上一層」用的是旋轉箭頭圖示。
+- 所有泡泡排在**同一條弧**（半徑 200dp，從正上方排到正側邊，等角度）。首頁層 6 顆：今天、錄音、飲食、翻譯、對話、設定；功能層：各子分頁，最後「上一層」「回首頁」（靠側邊、拇指最好按）。
+- 每顆泡泡**外側（往畫面中間）有文字**膠囊（labelLarge），所在頁那顆用主色。點文字等於點泡泡；文字對無障礙隱藏（泡泡本身已有說明）。
+- 主鈕：收著＝所在頁圖示＋小字「選單」；打開＝✕。
+- 上一層改用 ← 箭頭（AutoMirrored ArrowBack）。
+- 拖曳選取、換左右角、第一次提示圈都照舊。Fold5 外螢幕（約 344dp 寬）最遠的文字約距邊 330dp，放得下。
+- **iOS 要照做**（RadialNavigation.swift）：同樣的單一弧、文字、✕、「選單」字、← 上一層。新字只有「選單」（strings.json 已有英韓）。
+
+
+## 聲音裝置：收音、聲音隨時切換（2026-12-07，Claude Android，分支 feature/audio-route）
+使用者要「輸出與輸入裝置可以靈活切換，選擇要簡單」，並特別問「收音麥克風收音、朗讀用藍牙」可不可以 → 可以，這是主要情境。
+
+**規則在 talkcore `AudioRoute.kt`（iOS 直接用）**：`AudioKind`（PHONE、EARPIECE、WIRED、USB、BLUETOOTH、HEARING_AID）、`AudioDev(kind, name)`（key＝`種類:名稱`，存「上次選的」）、`AudioScene`（RECORD、TRANSLATE、CALL、READ）、`AudioPick`（收音、聲音各一個 key；null＝自動；全部情境共用）。
+- `choose()`：自動收音＝USB > 有線 > 手機（**藍牙麥克風不自動選**，電話音質）；自動聲音＝藍牙 > 助聽器 > 有線 > USB > 手機喇叭；聽筒只在通話列出。藍牙麥克風 → 聲音拉到同一副耳機（`btCall`）。通話中聲音走藍牙 → 收音也用那副耳機。選的沒連著 → 自動挑一個，`inputMissing/outputMissing`，`fallbackNote()` 提示一次。
+- `select()`：使用者點的那一邊優先，跟另一邊衝突就把另一邊改回自動（點藍牙麥克風 → 聲音改自動；收音是藍牙時點喇叭 → 收音改自動；通話點藍牙聲音 → 收音改自動）。
+- `reactToNew()`：裝置剛連上，自動選到它 → SWITCHED（提示「已切換至…」）；錄音或翻譯中連上藍牙麥克風 → ASK（按鈕下面問「要改用…收音嗎？」）。
+- `label()`、`summary()`（按鈕上的「🎤 X · 🔊 Y」）。測試 `AudioRouteTest`。
+- 舊設定 `mic_source=car` 第一次讀時搬成 `bluetooth:*`（任何藍牙麥克風）。
+
+**Android**：`AudioRoutes.kt`（列裝置、插拔監聽、存選擇、套用）、`ui/AudioRouteUi.kt`（`AudioRouteButton`、`AudioRoutePanel`）。
+- 按鈕位置：錄音卡（開始前、錄音中）、即時翻譯（開始／停止下面）、通話畫面（下方圓鈕上面）、首頁右上的麥克風／耳機圖示（點了開面板）、設定「聲音裝置」卡（取代舊的手機／車上藍牙）。
+- 面板：收音、聲音兩排 chip，「自動」＋連著的裝置；實心＝使用者點的，✓＝自動挑的；點過但沒連著的顯示「…（沒連著）」。
+- 錄音：AudioRecord 用 `setPreferredDevice`；藍牙走 VOICE_COMMUNICATION＋`setCommunicationDevice`。用到一半換 → 重新指定，錄音不中斷；報告 `Meeting.mic` 接「;秒數=代碼」，「基本資料」顯示「1:35 換成 手機」（代碼：phone、usb:名、wired:名、car:名:取樣率）。
+- 只翻譯：使用者指定了麥克風（Android 13+）→ 自己開 AudioRecord 餵給辨識器（`LiveCaptions.State.ownMic`，走跟「錄音中翻譯」同一條 pcm 路），台語經主機也一樣；換了選擇會用同樣語言重開。沒指定 → 照舊由辨識器自己開麥克風。
+- 朗讀（`Speaker`）：選了聲音裝置、或接著 USB 音訊（收音麥克風的接收器常把聲音搶走）→ `synthesizeToFile` 再用 MediaPlayer `setPreferredDevice` 播；其餘照舊直接念。
+- 通話（`TalkAudio.Route.apply(force)`）：`setCommunicationDevice` 用選的聲音（喇叭、聽筒、耳機）；非藍牙時麥克風也 `setPreferredDevice`。面板換了 → 立即重設。
+- 驗證（模擬器）：面板開關、自動／指定切換、舊設定搬家與「（沒連著）」、只翻譯用自己開的麥克風（輸入執行緒有在跑）、錄音中換設定不中斷、報告記 `phone`、指定喇叭時朗讀走音檔＋MediaPlayer。**沒驗（模擬器沒有）**：真的 USB 收音麥克風、藍牙耳機（A2DP／SCO 切換、插拔提示）、通話中切聽筒／喇叭、錄到一半真的換裝置的報告記錄 → 要在 Fold5 實測。
+
+**iOS 照做（Mac）**：重建 TalkCore 框架，規則用 `AudioRoute`。列裝置用 `AVAudioSession.availableInputs`＋`currentRoute.outputs`；收音 `setPreferredInput`；選了收音麥克風（非藍牙）時 category 選項**拿掉 `.allowBluetooth`（HFP）只留 `.allowBluetoothA2DP`**，藍牙才不會搶麥克風（LiveCaptions.swift 現在用 `.allowBluetooth`）；喇叭／聽筒 `overrideOutputAudioPort`；藍牙等輸出 iOS 不能用程式指定 → 面板的聲音那排點藍牙時顯示 `AVRoutePickerView`。插拔用 `routeChangeNotification`。字串已在 strings.json。
+
+**補充（同日，使用者的裝置：耳機、手機、手錶、藍牙喇叭、USB 收音麥克風、其他藍牙聲音裝置）**
+- 通話不列藍牙喇叭：`outputsFor(CALL, outputs, inputs)` 只留有同名藍牙麥克風的（耳機、車上）；通話中選過喇叭 → 自動、提示一次。錄音、翻譯、朗讀照樣能選藍牙喇叭（例如收音麥克風收音、藍牙喇叭放譯文給對方聽）。
+- 藍牙麥克風把聲音拉到「同名」的耳機；名字對不上時只有一個藍牙輸出才用它，不會挑到藍牙喇叭。
+- 手錶是收音的一個選項（`AudioKind.WATCH`，`inputsFor` 只在沒在錄音／翻譯／通話時列出，自動永遠不選）：選了手錶，錄音按鈕變「用手錶錄音」，按了手機送 `PATH_WATCH_REC_CMD`（start／start_food／stop）。手錶在背景不能開麥克風（系統限制）→ 手錶 `WatchRecRequest` 震動＋通知「點一下開始錄音」，點了用 `PendingIntent.getForegroundService` 開 `RecordingService`，錄完照舊傳回手機。翻譯、通話選了手錶也照自動用手機，不提示。手錶連線用 CapabilityClient 監聽。
+- 兩個藍牙輸出同時連著（耳機＋喇叭）：朗讀照選的 `setPreferredDevice`；Android 一般同時只有一個藍牙在出聲音，三星「雙重音訊」時能不能指定要 Fold5 實測。
+- **沒驗**：手錶通知與開始錄音（沒有手錶模擬器）、藍牙喇叭／耳機實機行為。手錶 App 要重裝才有新指令（要使用者同意）。
+## 聊天加強：回覆、表情回應、已讀、語音訊息、搜尋、照片牆、AI 重點、置頂／靜音（2026-12-07，Claude Windows，分支 feature/chat-plus）
+使用者：「你參考 line 與 kakao 的界面，我要比他們好用」→「我相信你，一次做三批吧」。
+- **主機**（talk.py／server.py，要部署）：
+  - text／sticker／voice 可帶 `re`（被回覆那則的 seq，不存在就忽略）。
+  - 新 `kind: "voice"`：`text`＝聽寫的字、`lang`、`dur`（1～300 秒）。不傳聲音檔，對方看字＋翻譯，可按「唸出來」。
+  - `POST /v1/talk/groups/<gid>/react {seq, emoji}`：emoji 只收 👍 ❤️ 😂 😮 😢 🙏，空字串＝取消；存在群組的 `reacts` `{"seq": {成員id: emoji}}`。
+  - `POST …/read {seq}`：我看到第幾則，只會往前、最多到 g.seq；存在 `reads` `{成員id: seq}`。
+  - react／read **不是訊息**：不加 seq、不算未讀、不推播；但會叫醒等待中的長輪詢（group_ver）。群組 JSON 多 `reads`、`reacts`。
+  - 測試：`test_chat_replies_voice_reactions_and_reads`、`test_group_poll_wakes_on_reaction`。
+- **talkcore**：`TalkGroup.reads／reacts`、`TalkMsg.re／dur`（存檔也有）；`ChatFormat.reactions／myReaction／readCount／search／transcript／REACTIONS`、`readLabel`（一對一「已讀」、群組「{0} 人已讀」）、`quote`（「原訊息已不在」）、`duration`（0:07）、voice 預覽「[語音] …」；`ChatStore.react()`、打開聊天室與每次長輪詢回來時 POST read（同一則不重送）、`sendQueued(..., re, dur)`；voice 跟 text 一樣翻譯。
+- **Android 畫面**（`ui/ChatPlusUi.kt`、`ui/TalkGroupsUi.kt`）：
+  - 長按訊息 → 選單：上排 6 個表情、回覆、複製、唸出來、收回（自己的）、刪除。
+  - 泡泡下方表情膠囊（emoji＋人數，我按過的有框；點了切換）。
+  - 回覆：輸入框上方「回覆 名字：內容」＋✕；送出的泡泡上方有引用框，點引用跳到原訊息。
+  - 自己最後一則旁邊顯示「已讀」／「N 人已讀」（時間上方）。
+  - 輸入列：＋（照片、位置）、輸入框、☺ 貼圖、右邊有字＝送出、沒字＝麥克風（語音訊息：系統語音辨識、即時顯示、說完按送出；台語／客語用國語辨識）。
+  - 語音泡泡：🎤 語音 0:07 ▶ 唸出來＋文字＋翻譯。
+  - 標題列 🔍 搜尋：搜原文與翻譯，↑↓ 跳、目前那則有黃框、顯示 1/3。
+  - ⋮ 選單（一對一也有）：「照片與位置」（照片格子＋位置清單，點了看大圖／開地圖）、「AI 整理重點」（最後 150 則用大D的主機 `/v1/chat/completions`，沒連主機就用設定的 AI；用介面語言回）。
+  - 聊天清單：長按 → 置頂／取消置頂、關閉通知／開啟通知；置頂排最上面有 📌、靜音有 🔕、未讀數變灰、不跳通知（照片邀請照跳）。存在手機（prefs `chat_list_prefs`），不上主機。
+- 模擬器驗過（假主機＋Ana 帳號）：清單置頂／靜音、語音預覽翻譯、回覆引用、語音泡泡、長按選單、❤️ 送到主機、對方 👍 與「已讀」出現、搜尋跳轉、照片牆。AI 整理在 Windows 假主機沒有 mlx_lm 會顯示錯誤（真主機有）。
+- **iOS 要照做**：同樣的主機 API、talkcore 已共用（重建框架）；畫面照上面清單做，字串都已在 strings.json（en、ko）。
+- 舊版 App 收到 voice 會當文字顯示（有 text），收到 re 不顯示引用；不會壞。
+- **聊天室版面整理（同一分支，使用者「依照你認為的優解做」）**：
+  - **共用排版規則** `ChatFormat.layout(List<RowSpot>) → List<RowLayout(first, showTime)>`（talkcore，有測試）：一串的第一則（同一人 3 分鐘內）才有頭貼、群組名字、泡泡尖角；同一人同一分鐘連續的只在最後一則顯示時間，已讀跟著時間顯示；系統訊息自己一列、前後斷開。照片、位置也算一列（from＝sender，自己的用 me）。**iOS 的 ChatDirectTimeline 要改用這個**，不要自己判斷。
+  - Android 拆檔：`ui/ChatMessageRow.kt` ＝ `ChatTokens`（泡泡最寬 260、照片 230、頭貼 36、圓角 18／尖角 4、串內間距 2、新串 8、照片圓角 14、聊天室底色不透明度 0.94）、`MessageRow`（左右對齊、頭貼名字、時間＋已讀貼泡泡底邊、下面放表情膠囊／傳送狀態）、`MessageContent`（依種類畫）、`SystemLine`、`bubbleShape`。原本的 `GroupMsgRow` 拿掉。
+  - 畫面修正：聊天室底色蓋住首頁裝飾背景（台灣點陣、梅花）；**拿掉每則旁邊的 ⋮**，長按是唯一操作入口（文字、已收回的也能長按刪除；照片長按開刪除／收回）；時間緊貼泡泡；照片沒有外框，固定寬 230、照原比例（0.66～1.8 之外裁切）、圓角；「完整照片已送達」只在還有人沒收到時顯示；傳送中／失敗顯示在時間的位置，重傳／取消在泡泡下面。
+  - iOS 照做：同樣的尺寸、時間位置、不放 ⋮、照片無框。
+
+## 聊天加強 QA 補驗（2026-12-07，Codex Windows）
+- 傳送暫時無法連線時，Android 顯示失敗及重傳／取消操作。App 程序存活期間以原 client ID 延遲 3、6、12、24 秒自動重試。等待時可以取消，不重試主機拒絕的請求。超過自動重試次數可手動重傳。iOS 建議沿用此退避和去重語意。
+- TalkCore 只對已合併到本機的訊息送已讀。較早的請求失敗時只清自己的序號，避免清掉另一個較新的送達快取。
+- Android 模擬器接既有假主機，暫時切斷並恢復通道，看到韓文失敗狀態、恢復後自動送達且只有一個泡泡。取消另一則失敗訊息後泡泡消失。三位成員的已讀、不同表情與回覆所引用的訊息被收回已由 Python 測試確認。
+- 另待補三人畫面互動、手動重傳、各媒體收回／刪除完整矩陣，以及韓文語音錄製、照片與位置內容頁、AI 結果畫面。
+## 台語聊天文字翻譯（2026-12-07，Codex Windows）
+
+- 共用 ChatStore：已知完整短句送出時帶 nan-TW，收到已知句型時也可辨識舊版標為華語的訊息。原文照舊儲存與顯示；接收方使用華語時直接顯示短句譯意，其他語言沿用平台翻譯引擎，以華語為中介。
+- 首批只支援詞表列出的完整句型（含借字、漢字／臺羅混寫）。未命中的訊息沿用原流程；若已標台語，則顯示原文。不改台語語音收音、辨識或翻譯目標清單。
+- 驗證：TalkCore JVM 測試覆蓋台語辨識、華語直出、其他語言中介、原文保留、華語反例和連結。Android Debug 建置與單元測試通過。iOS 需由 Mac 重建 TalkCore 並跑聊天室驗證；詞表待母語者複核。
+
+## iOS 跟上 1.1.416：聲音裝置、聊天加強（2026-12-07，Claude Mac，main）
+- **聲音裝置**（`AudioRoutes.swift`）：規則全用 talkcore `AudioRoute`。收音列 `availableInputs`（內建、有線、USB、藍牙 HFP／車上）；聲音列 `currentRoute.outputs`＋手機喇叭＋iPhone 聽筒＋藍牙麥克風同名的耳機。套用 `apply(scene)`：先開 `.allowBluetooth` 列裝置，沒選藍牙麥克風（且不是通話）就拿掉 HFP 只留 `.allowBluetoothA2DP`；`setPreferredInput`；選手機喇叭 `overrideOutputAudioPort(.speaker)`。iOS 不能用程式指定藍牙輸出 → 面板下面放 `AVRoutePickerView`（其他藍牙或 AirPlay 裝置）。插拔 `routeChangeNotification` → `reactToNew` 的提示（已切換至…）與「要改用…收音嗎？」。錄音中換：重新 apply，引擎的設定變更照舊重開，報告 `mic.txt` 接「;秒數=代碼」，基本資料顯示「1:35 換成 …」。只翻譯、通話換了 → 重開麥克風。舊設定 `mic_route=car` → `bluetooth:*`。按鈕：錄音卡（開始前、錄音中）、即時翻譯、通話畫面、設定 → 車用的「聲音裝置」卡（取代錄音麥克風）、首頁耳機／麥克風圖示開面板。**沒做**：收音選手錶（iOS 手錶錄音另有入口）。
+- **聊天加強**（`ChatPlus.swift`、`TalkGroups.swift`、`ChatOutbox.swift`、`ChatDirectTimeline.swift`）：長按泡泡（拿掉每則的 ⋮）＝6 個表情、回覆、複製、唸出來、收回、刪除；表情膠囊；引用框點了跳原訊息；自己最後一則「已讀／N 人已讀」貼在時間上面；語音訊息（`SFSpeechRecognizer`，台語／客語用國語，送 kind voice＋dur）；🔍 搜尋（↑↓、黃框、1/3）；⋮ 選單（一對一也有）照片與位置、AI 整理重點（大D的主機 `/v1/chat/completions`，沒連主機用 Gemini 金鑰）；聊天清單長按置頂／靜音（UserDefaults `chat_pinned`／`chat_muted`，排序用 `ChatFormat.sorted(groups:pinned:)`）。排版用 `ChatFormat.layout`（照片、位置也算一列）。outbox 帶 re／dur，連不上（`ChatTransportError`）用同一個 client ID 在 3、6、12、24 秒自動重送。台語聊天、越南文 teencode 在共用 ChatStore，重建框架就有。聊天室底色 0.94 蓋住首頁裝飾背景。
+- **iOS 跟 Android 不同**：靜音只擋 App 開著時的橫幅（App 在背景時主機推播由系統直接顯示；要擋得加 App Group 讓通知擴充讀設定）。照片、位置按鈕還在原本的那一列（沒收進 ＋ 選單）；照片泡泡尺寸還沒改成 230 無框。
+- **驗證**：模擬器建置通過、Release 封存 1.1.416 (416) 通過。**畫面都還沒在模擬器或實機看過**（模擬器控制權使用者還沒同意）；藍牙、USB 收音、通話中切換要實機測。
+
+## iOS 即時翻譯斷句改用 CaptionChunker（2026-12-07，Claude Mac，main，1.1.416）
+- `LiveCaptions.swift` 拿掉自己的「句尾標點／停 0.7～1 秒／太長硬切」，改用 talkcore `CaptionChunker`（跟 Android 1.1.416 同一份）：部分結果 → `remainder(t, cut)` → 迴圈 `split(rest)` 切出完整句子送譯，`doNewCut(...)`（Kotlin 的 newCut，Swift 名字前面多 do）記已送出的位置。
+- 停頓送出：文字沒變、而且 `LiveCaptions.lastVoice`（麥克風 RMS > 0.02 的時間）也安靜，兩個都滿 1.1 秒。送出後 `cut` = 整段辨識結果、記下 `quietLineId`。
+- 定稿（isFinal）或一段結束：`lateEnding(final, cut)` 只多了句尾標點 → 補在停頓送出的那一行，不重送翻譯、不重唸；不然把 `remainder` 剩下的送出。停止翻譯、debug 餵音檔結尾也走同一條。
+- `addsPunctuation = true` 本來就開（iOS 16+）。
+- 驗證：模擬器建置、Release 封存 1.1.416 (416) 通過（版本號不變，還沒上傳過）。
+- **模擬器斷句測試（2026-12-07）**：這台 Mac mini 的模擬器音訊會逾時（AQMEIO timed out、輸入 0 Hz），餵音檔測不了，所以加了 DEBUG 用的 `debug_caption.json` = `{"script": [{"t": 部分結果, "ms": 毫秒}, {"t": 定稿, "final": true}]}`（`LiveCaptions.debugScript`，不開麥克風，結果寫 log `[CaptionTest]`）。腳本：英文三句（含 3.5、Mr.、U.S.，第二句靠停頓送出、定稿只補句點）＋一段 60 字沒標點的中文。結果 5 行、送譯 5 次、沒有還在說的殘行：3.5／Mr.／U.S. 沒被切開；停頓送出的那行定稿補上「.」、沒有重送；中文太長在第 54 字切成兩行、字沒漏。畫面也確認同樣 5 行。
+
+## 即時翻譯斷句：長句不切斷詞（2026-12-07，Claude Windows，main，1.1.416）
+- 問題（Mac 模擬器測出）：中日韓一直沒停頓、沒逗號超過 40 字時，`CaptionChunker` 照「長度減 6」硬切，會把詞切半（「上班所｜以早點」）。
+- 改法（talkcore，兩平台共用）：沒逗號時在切點往回最多 15 字（至少留 8 字）找：①連接詞前面（所以、但是、可是、不過、然後、因為、而且、如果、還有、接著、後來、另外、就是說、或者、雖然、於是，繁簡都有）②空白後（韓文）③語氣詞／日文助詞後面（了吧呢嗎啊呀喔哦啦耶囉嘛、ね よ は が を に で と も へ）；都沒有才照長度切。英文規則沒變。
+- 測試：`CaptionChunkerTest` 加 4 個（連接詞、語氣詞、韓文空白、退回長度）。Android 重建 1.1.416（版本號不變，還沒發）；iOS 要重建 TalkCore 框架。
+- **798ca59 之後再跑（2026-12-07，Claude Mac）**：重建 TalkCore、iOS 重建 1.1.416（封存重建，版本號照舊），同一份 debug 腳本：中文改切成「…明天還要上班｜所以早點休息吧大家晚安。」，沒切斷詞；英文三句、送譯 5 次、沒漏字都跟之前一樣。
+
+## 1.1.416 實測回報修正（2026-12-07，Claude Windows，main，Android 1.1.417）
+使用者回報 6 點：1 視訊不能靜音；2 跟 13 Pro 視訊 Fold5 當掉多次；3 13 Pro 打給 Fold5 接起後還顯示撥號並當機；4 iPad 聊天通知點了沒反應；5 iPad 加入視訊只停在對話中沒跳提醒；6 Fold5 取消視訊 iPad 邀請不會結束。
+- **2、3 原因（Fold5 ANR 紀錄）**：5 次都是「Input dispatching timed out」。主執行緒在 `ChatDirectLinks.receiveSignal → TalkP2P.onSignal("cand")` 拿著 `pendingCandidates` 鎖呼叫 `PeerConnection.addIceCandidate`（要等 WebRTC signaling 執行緒）；signaling 執行緒正在 `setRemoteDescription` 的 `onSetSuccess → drainCandidates` 等同一把鎖 → 互等。修法：鎖只保護清單與 `remoteSet`，`addIceCandidate` 一律在鎖外。3 的「還顯示撥號」是主執行緒卡住、畫面沒更新，同一原因（待實機確認）。
+- **1**：`ChatDirectVideo.muted`／`toggleMute()`（麥克風 track `setEnabled(false)`，離開視訊重設），視訊畫面下排加「🎤 靜音／🔇 取消靜音」。
+- **4、5、6** 是 iOS，已交 Mac。6 的 Android 規則：離開送 `LeaveVideo`；邀請只在 7 秒內收到 `JoinVideo` 才有效（每 2 秒送）。
+- **6 的 Android 對應**（Mac 修 iOS 時找到原因：對話裡邀請卡用「訊息 2 分鐘內」判斷）：Android 同樣問題，改成對方在 `ChatDirectVideo.invites`（7 秒內收過 JoinVideo）或訊息 20 秒內才顯示「加入視訊」。iOS 1.1.417（Mac，main 0577ed8）修了 4、5、6＋靜音。
+- 驗證：app 單元測試過；模擬器 1.1.417 開啟無閃退。視訊、通話要兩台實機測。
+
+## iOS 1.1.417：iPad 實測的通知、視訊修正（2026-12-07，Claude Mac，main）
+- **點聊天通知沒反應（iPad）**：App 支援多個視窗（UIApplicationSupportsMultipleScenes），每個視窗一個 RootView。原本 `GroupPage.notificationKey` 第一個視窗開完就清成 nil，iPad 上常是後面看不到的視窗先拿走 → 前面的視窗沒動。改成 `GroupPage.notification`（流水號＋聊天室），每個視窗記自己開過的號碼，各開一次，不清除。
+- **對方開視訊沒跳提醒**：聊天室裡 7 秒內收到 JoinVideo（`invitedToVideo`）就跳「{0} 邀請視訊」提醒（加入視訊／稍後）＋震動；對方取消就收起。
+- **按「加入視訊」沒反應**：`joinVideo` 開不了原本直接 return，改成顯示「無法開啟視訊」並在 direct_log 記原因（還沒連上、通話中、錄音中、權限、相機）。收到／對方離開視訊也記進 direct_log。
+- **Fold5 取消後邀請還在**：對話裡邀請卡的「加入視訊」原本是訊息 2 分鐘內都顯示；改成只在 `invitedToVideo`（7 秒內有 JoinVideo，收到 LeaveVideo 立刻清）時顯示，剛收到、直連還沒通的前 20 秒也先給。
+- **靜音**：視訊畫面加「靜音／取消靜音」（`localAudio.isEnabled`，離開或重新加入就重設），字串用 815214a 加的。
+- **TalkP2P 死結**：iOS 沒有 Android 那個問題，鎖只保護清單，`pc.add(cand)`、`setRemoteDescription` 都在鎖外。
+- 驗證：模擬器建置、Release 封存 1.1.417 (417)（版號跟 gradle.properties）。**沒裝機、沒上傳**；iPad 多視窗、視訊提醒要實機測。
+
+## 視訊邀請像來電一樣響（2026-12-07，Claude Windows，main，Android 1.1.418）
+- 使用者：「視訊通知無法像語音一樣不開 App 也能通知」。原本 k=video 的聊天推播只是一般聊天通知（聊天頻道、靜音的聊天室不響）。
+- Android（`VideoInviteRing.kt`）：推播 `t=chat,k=video` → 來電鈴聲頻道（`TalkSound.CALL`）、`CATEGORY_CALL`、全螢幕、`CallStyle.forIncomingCall(...).setIsVideo(true)`，標題＝聊天室名（一對一＝對方）。接聽 → 開聊天室 `open=video` → `VideoInviteRing.pending` → 聊天室 `video.requestJoin()`（權限照一般流程）；拒絕或 45 秒沒接收起來；聊天室裡的邀請卡照舊。不受聊天室「關閉通知」影響（跟語音來電一樣）。推播 `at` 超過 60 秒（晚到）改成一般聊天通知。
+- 主機（`talk.py`）：視訊邀請推播多帶 `at`（訊息時間，秒）。舊主機沒帶 → 照響。talk_test 42 OK。**要部署到大D的主機**。
+- iOS：做了（Mac，1.1.418），見下一節。
+- 驗證：app 單元測試過、模擬器開啟無閃退；推播響鈴要實機（FCM）測。
+
+## iOS 視訊邀請像來電一樣響（2026-12-07，Claude Mac，main，iOS 1.1.418）
+- **主機**（`talk.py`，4ffcb71，已部署，備份 .bak32）：`set_push` 多收 `video`（iOS 1.1.418 兩個 token 都帶 `video: true`）。視訊邀請時，對方有 `apns` 且 `video` 的 token → 送 VoIP 推播 `{t: "video", me, gid, seq, at（秒）, from, name（發的人）, gname（一對一是 null）}`，他那幾支有 `video` 的 `apns-chat` 就不送 k=video 的一般通知（不然會響兩次）。舊版 iOS 照舊收一般通知、不送 VoIP（舊 App 會報一通馬上掛掉的來電）。Android（fcm）照舊。talk_test 43 OK。
+- **iOS**：`TalkPushKit` 收到 `t=video` → `TalkCallKit.reportVideoInvite` 馬上報 CallKit 來電（`hasVideo = true`，名字＝發的人，群組加（群組名））。`CXProviderConfiguration.supportsVideo` 改 true（語音來電照舊 hasVideo false）。
+  - 接聽 → 系統那通馬上結束（視訊用聊天直連自己的畫面和聲音）→ 開聊天室（`ChatNotifications.openChat`）→ `GroupPage.autoJoinVideo`，聊天室直連通了、App 在前面就自動 `joinVideo()`。
+  - 拒絕、45 秒沒接 → 收起（不通知主機，跟 Android 一樣）。
+  - 報了馬上結束的情況：晚到（at 超過 60 秒，改發本機一般通知「{0} 邀請視訊」，點了開聊天室）、認不得身分、通話中、錄音中、已經有來電在響、App 開著而且就在那個聊天室（App 自己會跳 1.1.417 的提醒）。
+  - 推播記錄 `push_log.txt` 有 `CallKit video report`。
+- 驗證：模擬器建置、Release 封存 1.1.418 (418)。**沒裝機、沒上傳**；App 沒開、鎖定時的響鈴要實機測（模擬器沒有 VoIP 推播）。
+- **APNs 環境修正（同一版 1.1.418）**：原本 Release 一律報 `env=prod`，但 Mac 直接裝的是開發簽章（aps-environment=development，sandbox token）→ 主機送 prod 被 Apple 回 BadDeviceToken、token 被刪 → 直接裝的 iPhone／iPad App 沒開時來電、視訊邀請都不響（server.log 有多筆 BadDeviceToken）。`TalkPushKit.env` 改成讀 `embedded.mobileprovision` 的 aps-environment（沒有描述檔＝App Store／TestFlight → prod）；聊天推播登記也帶這個 env。iPad、iPhone 13 Pro Max 裝好後 push_log 都是 `env=sandbox`、`register on host: 200`。
+
+## 1.1.418 實測：Fold5 在背景視訊邀請不響、沒有拒絕鍵（2026-12-07，Claude Windows，Android 1.1.419）
+- 使用者：iPad 邀請 → Fold5（App 在背景）不響；Fold5 邀請 → iPhone 鎖定會響。Fold5 沒有拒絕視訊按鈕。iPad→Fold5 接聽後掛掉，iPad 又自動呼叫一次（交 Mac）。
+- **不響的原因**（Fold5 記錄）：23:33:04 回主畫面，23:33:07 iPad 邀請（seq 23）。聊天室畫面用 Compose `DisposableEffect(visible)` 在背景時關掉長輪詢，但 App 在背景沒有畫面、不會重組 → 輪詢一直跑並 `markRead` → FCM 推播來時 `read >= seq` 被當成看過，沒響也沒通知。修法：`TalkGroups.background()/foreground()` 由 `MainActivity.onStop/onStart` 直接停／恢復輪詢（記住畫面上開著的聊天室）。這也影響一般聊天通知（在聊天室按主畫面後的新訊息不會通知），一起修好。
+- 另外：Fold5 上大D的「全螢幕通知」權限是拒絕（Android 14 起非電話 App 預設不給），所以鎖定時是橫幅＋來電鈴聲，不會整頁蓋住；要整頁可在系統設定給權限。
+- **拒絕鍵**：App 開著、在那個聊天室時收到邀請 → 跳出「{0} 邀請視訊」（加入視訊／拒絕）。拒絕＝送 `LeaveVideo` 給邀請的人（一對一時對方結束），邀請先收起來，對方停止邀請 7 秒後才會再出現新的。
+- 驗證：app 單元測試過；模擬器 1.1.419 開啟、回主畫面、再開無閃退。實機待測。
+
+## iOS 1.1.419：視訊自己掛掉、拒絕邀請（2026-12-07，Claude Mac，main）
+- **「iPad→Fold5 接聽後掛掉，iPad 又呼叫一次」**：iPad 的 direct_log：23:32:41 加入（送邀請 seq 22）、23:32:48 收到 Fold5 JoinVideo、**23:32:51 iPad 自己離開**（不是收到 LeaveVideo 的「1:1 leaving too」），23:33:06 又加入並送邀請 seq 23（程式裡只有「視訊」按鈕會送邀請，沒有自動重送的路徑）。原本沒記離開原因，查不出是哪個呼叫。
+  - 最可疑的是視訊全螢幕畫面的 binding：系統把畫面收掉（iPad 版面重排、跳別的視窗）會呼叫 set(false) → 原本直接 `leaveVideo()`。改成只記錄不離開；只有按「離開視訊」、對方離開（一對一）、開始通話／錄音、聊天直連停掉才結束。
+  - `leaveVideo(why)` 每次都把原因寫進 direct_log（leave button、peer left (1:1)、session stopped、talk call…、video screen dismissed by system），送邀請也記 `video invite posted`。再發生時拿 iPad 的 direct_log 就知道。
+- **拒絕**：App 內「{0} 邀請視訊」提醒的「稍後」改成「拒絕」，送 LeaveVideo 給邀請的人（一對一對方會結束，跟 Android 1.1.419 一樣）；拒絕後 1 分鐘內不再跳（三人群組別人還在視訊）。自己在等對方時收到 LeaveVideo，一對一本來就會結束。
+- **背景已讀**：iOS 進背景時聊天室 `groups.close()`（停長輪詢、openKey 清掉），沒有 Android 那個把新訊息標已讀的問題。
+- 驗證：模擬器建置、Release 封存 1.1.419 (419)。**沒裝機、沒上傳。**
+
+## 照片通知：不開對話窗也要知道有照片（2026-12-08，Claude Windows，Android 1.1.420）
+- 使用者：「iPad 用照片給 Fold5，如果 Fold5 不開對話窗，不會知道 iPad 有傳照片」。
+- Fold5 記錄：23:50 推播登記主機 200；12-08 00:01:29 使用者自己開 App，00:01:41 才從主機轉送取到照片；之前沒有任何推播或背景取照片的跡象（主機那邊有沒有送、FCM 回什麼，已請 Mac 查 server.log）。
+- Android 修兩處：①不帶 from 的 `photo_wake`（一般接收訊號）收到就通知「你有未讀照片」（`TalkMessageNotice.onPhotoWake`），以前要等背景抓到照片才通知，對方離線抓不到就完全沒通知。②App 在背景時直連收到照片：`viewingPhotos` 要等畫面重組才清，背景不會清 → 不通知；改成再看 `MainActivity.isVisible`。
+- **根本原因（Mac 查 server.log）**：FCM 不接受 data 裡叫 `from` 的欄位，整則回 400「Invalid data payload key: from」。照片邀請／轉送、語音來電（ring）推給 Android 都帶 from → 12-07 22:42 起全部沒送到（主機沒刪 token）。主機 c95d27b 送 FCM 時改名 `sender`（APNs 不變）；Android 改讀 `TalkPush.sender(data)`＝`sender ?: from`（照片邀請、來電、onPhotoWake 判斷）。
+- 驗證：app 單元測試過、模擬器開啟無閃退；實機待測。
+
+## Android 收不到照片推播：FCM 不收 data 的 "from"（2026-12-08，Claude Mac，main）
+- server.log：12-07 22:42 起 12 次 `push: FCM 400 "Invalid data payload key: from"`。23:58:29、00:00:50 iPad 的 photo-wake（offer，帶 from）、00:01:00 的 relay（photo_relay，帶 from）推給 Fold5 全被 FCM 擋掉 → Fold5 什麼都沒收到，00:01:41 使用者自己開 App 才從主機取到。`from` 是 FCM data 的保留字；語音來電的 ring 也帶 from，推給 Android 一樣會被擋。
+- 主機（`push.py`，c95d27b，已部署，備份 .bak33）：送 FCM 時 data 的 `from` 改名 `sender`（APNs 不變）。push_test、talk_test 43 OK。
+- **Android 要改**：讀 `data["sender"] ?: data["from"]`（TalkMessageNotice 照片邀請／轉送、TalkPush 來電）。
+- iOS 傳照片的順序：直連開始連的同時先 POST `/photo-wake`（offer＋預覽，主機推 photo_wake offer=1，帶 from）；10 秒直連還沒通 → 用對方裝置公鑰加密上傳 `/relay`（主機推 photo_relay，帶 from）；直連通了但 25 秒沒 ack 也走中繼。
+
+## 視訊來電按接聽後又跳一次接聽／拒絕（2026-12-08，Claude Windows，Android 1.1.421）
+- 使用者：iPad 打給 Fold5，在通知上點接聽，又跳出一份接聽與拒絕。
+- Fold5 記錄：00:14:36 從視訊來電通知按接聽開聊天室 → 那時直連還沒通、邀請（JoinVideo）還沒到 → 00:14:38 直連接通、收到邀請 → 1.1.419 加的 App 內「{0} 邀請視訊」對話框又跳出來。
+- 修法：`ChatDirectVideo.accepting`（來電通知接聽、對話裡「加入視訊」都會設）：邀請到了就自動加入，不跳對話框；邀請還沒到就等，不會當成「我先開視訊」反過來邀請對方；20 秒沒等到 → 「對方已取消視訊」。拒絕、加入成功、離開都會清掉。
+- 驗證：app 單元測試過、模擬器開啟無閃退；實機待測。
+
+## iOS 視訊卡在等待畫面（2026-12-08，Claude Mac，main，1.1.420）
+- 使用者：「iPad hang after video call」。iPad direct_log：00:24:58 iPad 開視訊＋送邀請；00:25:06 跟 Fold5 直連通了，但**一直沒收到 Fold5 的 JoinVideo**；00:25:30 Fold5 關了直連，也沒送 LeaveVideo。iPad 沒有任何結束條件 → 一直留在視訊畫面、每 32 秒重連（App 沒當，log 一直在寫）。
+- 修：`refreshVideo` 多兩個結束條件——有人加入過、但 15 秒沒收到任何 JoinVideo（對方 App 被關、斷線）→ `leaveVideo("peers gone …")`；開了 60 秒都沒人加入 → `leaveVideo("no answer in 60 s")`。Android 建議同樣做。
+- **請 Windows 查**：Fold5 00:25:06～00:25:30 直連通了為什麼沒送 JoinVideo（是接聽後沒加入成功？）、關掉時為什麼沒送 LeaveVideo。
+
+## 1.1.422（Android，2026-12-08）：視訊接聽後由 ChatDirectVideo 自己加入＋自動結束
+- 問題：iPad 打給 Fold5，通知按接聽；直連 2 秒後通、iPad 每約 11 秒送 JoinVideo，Fold5 都是 `local=false`，沒開相機也沒任何錯誤，iPad 停在呼叫中，30 秒後直連關掉。1.1.421 的自動加入寫在 Compose `LaunchedEffect` 裡，實測沒觸發。
+- 做法：`ChatDirectVideo.autoJoin()`：`accepting` 而且有邀請、相機與麥克風權限都有 → 直接 `join()`。在 `requestJoin()`、收到 JoinVideo、計時器每 2 秒都會檢查。沒權限時畫面那邊跳權限詢問，給了就加入。接聽後 20 秒都沒等到邀請 → `acceptExpired`，畫面顯示「對方已取消視訊」。
+- 自動結束（跟 iOS 504fbb9 一樣）：視訊中有人加入過、但 15 秒沒再收到 JoinVideo → 離開；開了 60 秒都沒人加入 → 離開。離開會送 LeaveVideo。
+- 記錄：`video auto join (request|invite|tick) ok/failed`、`video join refused: not available / app not visible / microphone held by X`、`video join failed: …`、`video joined`、`video leave`、`video auto end: …`、`video accept expired`。
+- 驗證：talkcore jvmTest、app 單元測試、建置通過；**還沒實機驗**。
+
+## 1.1.423（Android＋主機＋talkcore，2026-12-08）：視訊邀請卡顯示「已結束／已取消」
+- 使用者：邀請視訊的訊息，結束或取消後要改狀態，不要一直是「邀請視訊」；後面加「已取消」或「已結束」。
+- 主機 `talk.py`：`POST /v1/talk/groups/<gid>/msg`，body `{"kind":"videoend","state":"ended"|"cancelled"}`。主機找這個聊天最後一則 `video`：已經有 state（先到的算數）或找不到 → 回 `{"seq": null}`。否則在那則寫 `state`，再加一則 `videoend`（`re`＝邀請的 seq，`state`），不推播。測試 `test_video_end_marks_latest_invite_once_without_push`。
+- talkcore：`TalkMsg.state`（只收 ended／cancelled，存檔也存）。`merge` 會從 `videoend` 事件把 state 補到邀請上，舊版本不會蓋掉。`ChatFormat.videoStatus(m)` 回傳「已結束」「已取消」或 null。preview 顯示「[視訊邀請] 已取消」。`ChatStore.sendVideoEnd(g, connected)` 送出：connected 為 true 送 ended，false 送 cancelled。
+- Android：`ChatDirectVideo.leave()` 在我開著視訊時呼叫 `onEnded(peerSeen)`（有人加入過就是 ended），`ChatDirectMedia` 送 `sendVideoEnd`。對方拒絕或掛斷時，我這邊也會 leave，所以只要一方送就好，重複的由主機擋掉。時間軸不顯示 `videoend`。邀請卡標題後面加「・已結束／・已取消」（字變淡），有狀態就不給「加入視訊」。
+- **iOS 要照做**：時間軸濾掉 `videoend`；邀請卡用 `videoStatus`，有狀態時不給加入；視訊結束（自己離開、自動結束）時呼叫 `sendVideoEnd(g, connected:)`（connected＝有人加入過）。重建 TalkCore.xcframework。
+- **iOS 做了（Claude Mac，2026-12-08 01:1x，1.1.423）**：主機已部署（.bak34，health 401、TURN 在、stun／8765 起來）。talkcore jvmTest 過、重建 TalkCore.xcframework、`i18n_ios.py --sync`（已結束）。`GroupChatView` 濾掉 `videoend`；邀請卡標題 `+「・」+fmt.videoStatus(m)`（字變淡），有狀態不給「加入視訊」；`ChatDirect.leaveVideo` 有開著視訊時送 `TalkGroups.sendVideoEnd(g, connected: 有人加入過)`（失敗只記 direct_log）。Release 封存 1.1.423 (423)。沒裝機、沒上傳。
+- 驗證：talkcore jvmTest、主機 44 項測試、app 單元測試、建置都通過；**還沒實機驗，主機還沒部署**。
+
+## 1.1.424（Android，2026-12-08）：傳位置直連不通時改經主機
+- 問題：聊天室「位置 → 傳目前位置」只走聊天直連（`DirectChatPacket.Spot`）。對方沒開這個聊天室（iPhone／iPad 在背景就不接直連）時，直連 offer 沒人回，30 秒後變「送不出」。Fold5 2026-12-08 01:17 實測：已經定位好，offer 沒回。
+- 做法：`ChatDirectMedia.retrySpot` 送了 8 秒（`SPOT_HOST_AFTER_MS`）還沒收到 ack，就呼叫 `TalkGroups.sendLocation` → talkcore `ChatStore.sendLocation`。這是主機原本就有的 `kind=location`（lat、lon、acc、place），會推播，兩個平台都會畫成位置卡。成功就把我這邊那列直連位置拿掉（`removeLocation`），對話裡改由主機那則顯示；失敗就照樣重試。記錄：`spot … sent via host` 或 `spot … via host failed …`。
+- 取捨：經主機的位置主機看得到座標，跟一般文字訊息一樣；照片中繼才有加密。連續分享位置（live）不改，還是只走直連。
+- **iOS 要照做**：傳目前位置時，直連 8 秒沒 ack 就 `sendLocation(g, lat, lon, acc, place)`，成功後拿掉本機那列。
+- 驗證：app 單元測試、建置通過；**還沒實機驗**。
+
+## iOS 1.1.424：當下位置直連不通改經主機送（2026-12-08，Claude Mac，main）
+- 跟 Android 0f3472a 一樣：「傳位置 → 當下位置」直連 8 秒沒 SpotAck（每次嘗試 deadline 30 秒，sendSpot、retrySpot 都算）→ `ChatDirect.sendSpotViaHost`：反查地名 → `TalkGroups.sendLocationViaHost`（`ChatStore.sendLocation`，kind=location，主機推播）→ 成功就把本機那一列拿掉，由主機那則取代；失敗只記 direct_log，那列照舊可以重試。途中直連 ack 了或使用者取消了就不送。`Position` 多存 `accuracy`（舊檔沒有＝0）。連續位置分享照舊只走直連。
+- 驗證：模擬器建置、Release 封存 1.1.424 (424)。沒裝機、沒上傳。
+
+## iOS 掛斷視訊後又跳「邀請視訊」（2026-12-08，Claude Mac，main）
+- iPad log 08:59:06：按「離開視訊」後 08:59:16 有「video invite declined」＝使用者看到「Fold5 邀請視訊」提醒按了拒絕；沒有任何 VoIP／CallKit 推播。
+- 原因：`leaveVideo` 沒清 `joinedPeers`（對方是在我的視訊裡，不是邀請），`publishVideo` 算出 `invitedToVideo = !show && !joinedPeers.isEmpty` → 一離開就跳提醒；對方掛斷前每 2 秒送的 JoinVideo 也可能晚到。
+- 修正（`ChatDirect.swift`）：真的離開時清 `joinedPeers`、記 `leftVideoAt`；離開後 5 秒內收到的 JoinVideo 不算邀請。Android 對應規則由 Windows 補。
+- 驗證：iOS Release 建置通過；還沒裝機實測。版號沒改（仍 1.1.424）。
+
+### 視訊掛斷後不再跳邀請（1.1.425）
+
+- 離開視訊（自己按、對方離開、自動結束）時清掉對方的「加入中」記錄與邀請。
+- 離開後 5 秒內收到的 JoinVideo 忽略（log：video join from X ignored (just ended)）；5 秒後對方還在送就照常當邀請。
+- iOS 同規則（d7e4eae，leftVideoAt）。
+
+## iOS 視訊：看不到對方畫面的備援、點自己畫面換鏡頭（2026-12-08，Claude Mac，main）
+- 使用者回報 1.1.425「iPad 沒有視訊出現」。iPad direct_log 09:06–09:07：連線、video join from Fold5 都正常，但 iOS 沒記收到對方 track（沒 log），查不出是沒收到 `didStartReceivingOn` 還是畫面沒畫。
+- 修正：`TalkP2P.remoteVideoTrack`（直接拿 video transceiver 的 receiver track）；`publishVideo` 在我開著視訊、對方已加入但還沒有 track 時用它補上。log 新增「remote video track」「remote video track from transceiver」「showing N remote video(s)」，下次可直接看。
+- 鏡頭切換（跟 Android 同規格）：點自己的畫面（全螢幕等待畫面、大框、小框、上下框裡的「我」）→ `ChatDirect.switchCamera()` 前後互換；沒另一顆鏡頭就不動；`frontCamera` 決定鏡像（前鏡頭鏡像、後鏡頭不鏡像）。log「switch camera to front/back ok」。
+- 驗證：Release 建置通過；還沒裝機。版號仍 1.1.425。
+
+### 視訊換前後鏡頭（1.1.426）
+
+- 點自己的畫面（等待全螢幕、大框、小框、上下框）＝前後鏡頭互換；點對方不動作；沒有另一顆就不動作。
+- Android 用 CameraVideoCapturer.switchCamera(handler, 名字)，指定第一顆前／後鏡頭；前鏡頭鏡像、後鏡頭不鏡像。
+- iOS 同規格（d2d9f23）。
+- 使用者補充：iPad「只看到對方，沒有自己」。iPad 在視窗模式（台前調度，畫面左上有紅黃綠鈕），系統可能以「multiple foreground apps」中斷相機。已在 `joinVideo` 打開 `captureSession.isMultitaskingCameraAccessEnabled`（有支援時）、log「camera front multitasking supported=…」，並記錄相機中斷原因／恢復／錯誤（「camera interrupted: …」）。若 supported=false，要向 Apple 申請 `com.apple.developer.avfoundation.multitasking-camera-access` entitlement（使用者的帳號事），或請使用者全螢幕使用大D。
+- 實機確認（iPad 1.1.426，09:16–09:17）：`camera front multitasking supported=true`（不需另申請 entitlement），沒有「camera interrupted」；正常收到「remote video track」（didStartReceivingOn 有來，備援沒用到）；換鏡頭 4 次都 ok。使用者：「視訊功能都正常」。
+
+### 視訊接聽直接進、離開畫面不掛斷（1.1.427）
+
+- 接聽：來電通知的「接聽」旗標（VideoInviteRing.pending）留到 local 視訊真的開起來（最多 25 秒）才清；聊天室直連物件重建時對新的再 requestJoin。
+- 視訊畫面在 App 最上層（DirectVideoOverlay，看 ChatDirectVideo.active）：全螢幕 → 返回鍵／「縮小」→ 小視窗（120×160dp，可拖，點＝回全螢幕，✕＝離開視訊）。
+- 只有「離開視訊」、✕、對方離開（一對一）、自動結束（15 秒沒 JoinVideo／60 秒沒人加入）才掛斷。
+- 離開聊天室：ChatMediaSessions 在視訊中不收直連；ChatDirectMedia 背景時不停視訊、照收 JoinVideo。
+- 回主畫面：Android 子母畫面（3:4，12+ setAutoEnterEnabled，舊版 onUserLeaveHint），只畫對方影像（沒人就自己）；子母畫面關掉＝離開視訊。
+- iOS 對應：返回／縮小變 App 內小視窗；背景用 AVPictureInPictureController（iOS 15+ 視訊通話 PiP，需 multitasking camera，已開）。
+
+## iOS 1.1.427：視訊縮小、離開聊天室不掛斷、系統子母畫面（2026-12-08，Claude Mac，main）
+- 新檔 `ChatVideoOverlay.swift`：`ChatVideo.shared`（目前視訊的 ChatDirect＋`minimized`），`ChatVideoOverlay` 掛在 RootView 最上層（來電畫面之下）。全螢幕 `DirectVideoScreen` 多了「縮小」；小視窗 120×160 可拖、點＝回全螢幕、✕＝離開視訊（log「close button (mini window)」）。原本聊天室裡的 fullScreenCover 拿掉。
+- 聊天室視訊按鈕：視訊中顯示「回到視訊」（展開），不再是「離開視訊」。
+- 直連不掛：`stopWhenIdle` 視訊中把 ChatDirect 放 `lingering`（log「session kept for video」），polling 照跑（JoinVideo、15 秒／60 秒自動結束照常）；回到同一聊天室 `reclaim` 拿回。視訊結束時若還在 lingering 就收掉直連。換群組的 `.task(id:)` 視訊中也改走 `stopWhenIdle`。同時只能一個視訊：別的聊天室開視訊會先結束舊的。
+- 系統子母畫面：`ChatVideoPiP`（`AVPictureInPictureController` + `AVPictureInPictureVideoCallViewController`，3:4，`canStartPictureInPictureAutomaticallyFromInline`），來源是視訊畫面／小視窗後面的 `PiPAnchor`；只畫對方（沒人就自己）。背景時使用者關掉子母畫面＝離開視訊（「pip closed by user」）；按回 App＝展開全螢幕。log：pip ready／started／failed／stopped。
+- CallKit 接聽：iOS 本來就是接聽→`autoJoinVideo`→聊天室直連 supported 且 App active 就自動加入（09:06 實機 log 接聽後 0.5 秒 audio on），沒有 Android「直連物件重建」的問題，沒改。小缺口：`autoJoinVideo` 沒有 25 秒過期。
+- 驗證：`i18n_ios.py --sync`（回到視訊、縮小）、Release 建置 1.1.427 通過。**沒裝機、沒實測**（子母畫面要實機）。
+
+### 視訊按鈕兩排（1.1.428）
+
+- 全螢幕視訊下方：上排「縮小」「上下框／大小框」「對調」，下排「靜音」與紅色「離開視訊」；膠囊樣式、不換行（窄螢幕不擠）。
+- iOS 1.1.428：視訊畫面按鈕改兩排膠囊（上排 縮小／上下框／對調，下排 靜音、紅色離開視訊；不換行、太長縮字），跟 Android 1.1.428 一樣。原本一排五個在 iPhone 窄螢幕、英文字串會擠。Release 建置通過，沒裝機。
+
+## 待修改：即時翻譯的自動標點與斷句（2026-12-04，使用者要求記錄）
+
+- 狀態：已記錄需求與驗收方式，程式尚未修改。使用者希望即時辨識能保留逗號、句號、問號等標點，改善閱讀與送譯的語意邊界。
+- 已查現況：Android `LiveCaptions.kt` 尚未設定 `RecognizerIntent.EXTRA_ENABLE_FORMATTING`，文字約 700 ms 未變就可能定稿送譯；iOS `LiveCaptions.swift` 已設定 `addsPunctuation = true`，但停頓送譯可能早於辨識器補上最終標點。文字未更新與音訊實際安靜須分別處理。
+- 修改順序：先在 Android 13+ 開啟原生自動標點，優先採低延遲模式，保留引擎不支援與舊系統的既有辨識流程；核對兩平台是否正確使用格式化結果。接著調整切句與定稿規則，平台共用的文字規則放在 `talkcore/`，原生辨識與音訊停頓資訊由各平台提供。
+- 切句策略：句號、問號、驚嘆號優先；短暫換氣先等後文，較長停頓或辨識器最終結果再定稿；持續說太久時仍依逗號、空白或合適邊界分段，保留最長等待／長度限制。停頓門檻用固定音檔對照調整，避免每次換氣都補句號或把「因為……所以……」切散。
+- 顯示與翻譯：暫時文字及暫時譯文可更新，定稿後使用含標點的文字送譯／更新譯文。追蹤同一句的識別與已送範圍，處理辨識器回改字詞或插入標點，避免漏字、重複行、重複送出及重複朗讀。保留原始辨識文字以利核對；語意不明時不憑停頓硬猜問號或改寫內容。
+- 上下文：確認目前翻譯引擎的能力後再決定跨句上下文方式，避免直接拼接前文造成重譯、重播或額外延遲。
+- 驗收：中／英／韓固定音檔比較原文、標點、譯文與首段／定稿延遲；涵蓋問句、否定句、短換氣、連續長句、小數 `3.14`、英文縮寫、暫時結果回改與引擎忽略標點設定。共用規則跑 `:talkcore:jvmTest`，Android 建置與模擬器驗證，iOS 重建框架及建置由 Mac 端接續；實機安裝另依當下使用者同意。實作提交同步更新 `交接/FEATURES.md`。
+
+### 視訊聲音輸出、不顯示上線狀態（1.1.429）
+
+- 視訊聲音輸出：列 availableCommunicationDevices（擴音、聽筒、藍牙 SCO／BLE、有線、USB），預設耳機 > 擴音；使用者選的這通視訊內保留，接上新耳機改用耳機，選的那個不見了回預設。視訊結束 clearCommunicationDevice。iOS 對應：AVAudioSession overrideOutputAudioPort(.speaker／.none)＋AVRoutePickerView 或 setPreferredInput 列藍牙。
+- 不顯示上線狀態：POST /v1/talk/presence 可帶 hidden（true／false；沒帶＝不改）。主機存 contacts[id].hidden，_presence_once 回給別人的 online=false、seen=None；來電 rings、推播不受影響。管理頁（主機自己的）照常看得到。設定 key：Android wristai_settings.talk_hide_presence。
+
+## iOS 1.1.429：視訊聲音輸出、不顯示上線狀態（2026-12-08，Claude Mac，main）
+- 主機已部署（d836fa6 的 server.py、talk.py；備份 .bak35），talk_test 45 項、push_test 通過，/v1/health 401，09:56:32 起來。
+- 視訊聲音輸出（新檔 `VideoAudioRoute.swift`）：視訊畫面下排「🔊 擴音 ▾」選單＝擴音、聽筒（只有 iPhone）、`availableInputs` 裡的藍牙 HFP／BLE、有線、USB、車用。擴音＝mode videoChat＋override .speaker；聽筒＝mode voiceChat＋override .none（videoChat 預設擴音）；耳機＝setPreferredInput(port)。預設有耳機用耳機、不然擴音；`routeChangeNotification` newDeviceAvailable → 改用耳機；選的不見了 → 回預設。joinVideo 開、leaveVideo 關（還原原本類別）。log「video audio → …」。iOS 不能指定純藍牙 A2DP 輸出（沒有麥克風的藍牙喇叭），只列有麥克風的。
+- 不顯示上線狀態：遠距對話設定加「不顯示我的上線狀態」（UserDefaults `talk_hide_presence`），每次 presence（含到背景那次）帶 `hidden`，切換時馬上對每台主機送一次。
+- 驗證：Release 建置 1.1.429 通過；沒裝機。
+
+### 選單「對話」改「通話」、遠距設定編排（1.1.430）
+
+- 主選單（圓弧、Android Auto）的遠距對話入口標籤改「通話」（使用者 2026-12-08）。頁面標題「遠距對話 · 設定」不變。
+- 遠距對話設定頁兩平台同一編排：①我的卡（頭貼、名字、說的語言、我的 ID＋QR、分享／複製）②名字輸入＋我說的語言③個人資料（簡介、所在地、工作、也會說的語言、時區、儲存）④來電鈴聲、訊息通知音、自動接收完整照片、不顯示我的上線狀態⑤通話時（先播原聲、唸出翻譯）⑥底部說明。
+
+## iOS：圓弧選單「通話」、遠距對話設定頁跟 Android 同編排（2026-12-08，Claude Mac，main）
+- `RootView` Tab.talk 標籤「對話」→「通話」（首頁小卡、總覽的「對話」按鈕沒改，Android 若也只改 Tab 就一致）。
+- `TalkMeTab` 改成 Android 順序：① 我的卡（highlight 底）：頭貼 64＋筆形鈕（Menu：選照片／移除頭貼）、名字大字＋「說 X」、我的 ID 大字等寬＋QR 縮圖（點放大）、分享／複製兩顆並排、說明；沒 ID 時「取得我的 ID」② 名字輸入框＋淺底「我說的語言／更改 ▾」＋說明 ③ 個人資料（MyProfileCard 不變）④ 通知卡：來電鈴聲、訊息通知音（左標籤右選擇）、自動接收完整照片、不顯示我的上線狀態 ⑤ 通話時 ⑥ 卡外灰字。
+- **iOS 有、Android 沒有的**（放在通知卡）：「試聽來電鈴聲／試聽訊息通知音」兩個按鈕、「聊天通知」（要通知權限）按鈕。
+- 驗證：Release 建置通過；畫面沒在模擬器／實機看過，沒裝機。
+
+
+## 視訊第一批：快捷反應＋通話中「＋」（2026-12-08，Claude Windows 寫規格，交給 Windows Codex 做 Android）
+
+使用者決定：照 Codex `VIDEO_CALL_PROPOSAL.md` 第一批做，**快捷反應、「＋」由 Codex 做；字幕辨識測試、視訊開始／結束流程由 Claude 做。** iOS 等 Android 實機驗過再交給 Mac。
+
+### 工作方式
+- Codex 在 `D:\AI_RUN\voiceAI`（分支 `codex/claude-integration`），先 `git merge origin/main`。小步 commit、推自己的分支、在 `交接/NOTICE.md` 最上面加一行。**不要推 main、不要裝手機**；Claude 看過改動、裝 Fold5 實測後才合進 main。
+- **不要改**（這幾天在 Fold5 實測修出來的，很容易弄回舊 bug）：`ChatDirectVideo` 的 join／leave／心跳／自動結束／`ENDED_QUIET_MS`、`ChatMediaSessions` 的保留連線、`ChatDirectMedia.setForeground`、`MainActivity` 子母畫面、`TalkGroupsUi` 的 ringJoin。需要動到時寫在 NOTICE 請 Claude 改。可以新增函式（例如送反應）和新的 StateFlow。
+- 跑 `./gradlew :talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug`。新字串補 `shared/src/main/assets/i18n/strings.json`（en、ko）。改 FEATURES.md。
+
+### A. 快捷反應
+- **talkcore**：`DirectChatPacket` 加 `Reaction(id: String, nonce: String)` ↔ `{"t":"video_react","r":"again","id":"<32 位小寫 hex>"}`；`r` 不在清單內就丟掉。新檔 `VideoReactions.kt`：固定 ID `got_it`（我懂了）、`again`（請再說一次）、`slower`（請說慢一點）、`heart` ❤️、`laugh` 😂、`party` 🎉；`label(id, lang)` 回傳那個語言的字（emoji 三個不用字）。文字語言至少：zh-TW、en、ko、ja、vi、th、id；沒有的語言退回 en。commonTest 測編碼／解碼、每個 ID × 每個語言都有字。
+- **送**：視訊畫面（`FullVideo`，`ChatDirectVideoControls.kt`）第一排加一顆「😊」，點了在按鈕列上方展開一排 6 個（3 句＋3 個 emoji），點一個就送給視訊中所有人並收起。只在本機視訊進行中能送；不寫進聊天記錄。
+- **收**：只在本機視訊進行中接受（不在視訊就丟），用 nonce 去重。顯示在畫面上方：「名字：請再說一次」，文字用**收件者自己的說話語言**（遠距對話設定的「我說的語言」），emoji 直接大大顯示；3 秒淡出，最多疊 3 則。不能擋到下方按鈕列和「離開視訊」。懸浮小視窗只閃一下 emoji，不顯示字。
+- 視訊結束就清掉畫面上的反應。
+
+### B. 通話中「＋」
+- 視訊畫面第一排加「＋」，選單三項：**相簿照片、文字、目前位置**。走聊天室原本的送出流程（佇列、回執、重傳都一樣），送到這個聊天室。
+- **不做拍照**：相機被視訊佔著，開系統相機會搶相機。之後要做再談。
+- 開相簿、文字輸入時視訊不能斷（現在離開視訊畫面已經不會掛斷，但開相簿會讓 Activity onStop，要實測不會被當成關子母畫面）。文字用視訊畫面上的小輸入框，不要跳離視訊。
+- 視訊中收到別人傳的照片、文字、位置：畫面上方出一則提示「名字 傳了照片」，點了視訊縮成小視窗、聊天室捲到那則。
+- 驗收：Fold5 對 iPad 視訊中，Fold5 傳照片／文字／位置，iPad 聊天室收得到，視訊沒斷；掛斷後聊天室還在。
+
+## iOS 遠距對話：iPhone 說的話沒送出（2026-12-08 10:30，Claude Mac，查證中）
+- 使用者說在 iPhone 13 Pro Max 有講話，但 iPhone 的通話記錄 RIYnHBK0K6QF 只有 6 句 Fold5 的（mine=false，直連收到），自己 0 句、沒有 m*.m4a。對方 ID PyZFS5hHW8（Stephanie Peng，zh-TW）對得上。
+- 最可能：兩支手機在同一個地方。Fold5 也聽到同一句、先辨識完、直連送到 iPhone，`TalkEcho.remember` 記下；iPhone 自己辨識出同一句時跟它相似度 ≥ 60% → 當回音丟掉（以前只有 NSLog，看不到）。另一可能：iPhone 麥克風沒開（對講模式沒按住、或辨識出錯）。
+- 已加 log（寫進 Documents/direct_log.txt，只記長度不記內容）：talk mic on/off（語言、模式、直連）、live restart、my line #id final len、echo dropped、sent via p2p／host、msg 結果。
+- 下一步：請使用者兩支手機分開（不同房間或一支戴耳機）再通一次，抓 log 判斷。若是同處回音誤判，要不要改規則請 Windows 決定（TalkEcho 在 talkcore 共用）。
+- iOS 1.1.431 跟上 TalkEcho since（50d90af）：一般模式 `lineSeen[l.id]`（那句第一次出字的毫秒）、對講 `Press.at`（按下的時間）傳給 `isEcho(mine:now:since:)`；TalkCore 重建、Release 建置通過，沒裝機。
 

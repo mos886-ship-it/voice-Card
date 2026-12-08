@@ -160,7 +160,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
             if (playable) MediaBrowserCompat.MediaItem.FLAG_PLAYABLE else MediaBrowserCompat.MediaItem.FLAG_BROWSABLE)
 
     private fun children(c: Context, parent: String): List<MediaBrowserCompat.MediaItem> = when (parent) {
-        ROOT -> listOf(item(TAB_TODAY, "今天".tr, null, false), item(TAB_TALK, "對話".tr, null, false), item(TAB_REPORTS, "報告".tr, null, false))
+        ROOT -> listOf(item(TAB_TODAY, "今天".tr, null, false), item(TAB_TALK, "通話".tr, null, false), item(TAB_REPORTS, "報告".tr, null, false))
         TAB_TALK -> talkItems(c)
         TAB_TODAY -> {
             val rec = PhoneRecorder.active.value

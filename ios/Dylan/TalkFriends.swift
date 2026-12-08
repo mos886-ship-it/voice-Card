@@ -72,6 +72,19 @@ final class TalkFriends: ObservableObject {
         return "{0} 已經是你的好友".trf(name)
     }
 
+    /// 邀請還沒用大D的朋友：主機給一次性、24 小時的邀請連結（https://主機/join#c=…）。
+    /// 朋友點了 → 裝 App → 開啟大D 就連上大D的主機，註冊時自動跟我成為好友（2026-12-07）。
+    func invite() async throws -> String {
+        guard let b = base else { throw Failure(message: "要先跟大D的主機配對".tr) }
+        if TalkStore.identity(b) == nil { try await register() }
+        guard let id = TalkStore.identity(b) else { throw Failure(message: "沒有通話身分".tr) }
+        let (code, j) = try await RemoteTalk.shared.http("POST", b + "/v1/talk/invite", body: [:], contactToken: id.token)
+        if code == 404 { throw Failure(message: "大D的主機還沒有邀請功能：請在 Mac 上重新部署大D的主機".tr) }
+        guard code == 200 else { throw error(code, j) }
+        guard let link = j["link"] as? String, !link.isEmpty else { throw Failure(message: "大D的主機回應看不懂".tr) }
+        return link
+    }
+
     func answer(_ r: Request, accept: Bool) async throws {
         guard let id = TalkStore.identity(r.base) else { return }
         let (code, j) = try await RemoteTalk.shared.http("POST", r.base + "/v1/talk/friend/answer",

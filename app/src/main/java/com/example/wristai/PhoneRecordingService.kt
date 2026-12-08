@@ -15,10 +15,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
+import android.media.AudioDeviceInfo
 import android.media.AudioRecord
+import android.media.AudioRouting
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -54,7 +58,14 @@ object PhoneRecorder {
 
     private val _active = MutableStateFlow<Active?>(null)
     val active: StateFlow<Active?> = _active.asStateFlow()
-    internal fun set(v: Active?) { _active.value = v }
+    internal fun set(v: Active?) {
+        _active.value = v
+        if (v == null) _inputDevice.value = null
+    }
+
+    private val _inputDevice = MutableStateFlow<AudioDeviceInfo?>(null)
+    val inputDevice: StateFlow<AudioDeviceInfo?> = _inputDevice.asStateFlow()
+    internal fun setInputDevice(device: AudioDeviceInfo?) { _inputDevice.value = device }
 
     /** 最近一次启动失败的原因（给 UI 显示）。 */
     private val _error = MutableStateFlow<String?>(null)
@@ -121,6 +132,25 @@ class PhoneRecordingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var recordJob: Job? = null
     private var audioRecord: AudioRecord? = null
+    private val routingListener = AudioRouting.OnRoutingChangedListener { router ->
+        if (router === audioRecord) {
+            PhoneRecorder.setInputDevice(router.routedDevice)
+            logMicSwitch(router as AudioRecord)
+        }
+    }
+    /** 用到一半換麥克風（聲音裝置面板、裝置插拔）：重新接到選的麥克風。 */
+    private val routeChanged: () -> Unit = { audioRecord?.let { AudioRoutes.routeInput(this, it, com.example.voiceai.talkcore.AudioScene.RECORD) } }
+    @Volatile private var micLog: Triple<String, Long, String>? = null   // 錄音編號、開始時間、上一次記的麥克風
+
+    /** 實際用的麥克風變了 → 報告「基本資料」接一段「幾分幾秒換成…」。 */
+    private fun logMicSwitch(record: AudioRecord) {
+        val (id, startedAt, last) = micLog ?: return
+        val code = AudioRoutes.micCode(record)
+        if (code == last) return
+        micLog = Triple(id, startedAt, code)
+        val sec = ((System.currentTimeMillis() - startedAt) / 1000).toInt()
+        MeetingStore.update(this, id) { m -> m.copy(mic = (m.mic ?: last) + ";$sec=$code") }
+    }
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -132,6 +162,8 @@ class PhoneRecordingService : Service() {
         }
         return START_NOT_STICKY
     }
+
+    private var micLease: MicrophoneControl.Lease? = null
 
     private fun startRecording(watchNode: String?, food: Boolean) {
         if (recordJob != null) { broadcastState(this); return }
@@ -151,6 +183,11 @@ class PhoneRecordingService : Service() {
             return
         }
 
+        micLease = MicrophoneControl.app.acquire(MicrophoneControl.Owner.PHONE_RECORDING)
+        if (micLease == null) {
+            fail("麥克風正在被大D的其他功能使用，請先停止該功能。".tr)
+            return
+        }
         // 编号带这台手机的装置代码：多台装置共用云端备份也不会撞（RecordingIds）
         val id = com.example.voiceai.shared.RecordingIds.newId(this, if (food) FoodLog.ID_PREFIX else "")
         val record = try { createAudioRecord() } catch (e: Exception) {
@@ -158,6 +195,8 @@ class PhoneRecordingService : Service() {
             return
         }
         audioRecord = record
+        val routeHandler = Handler(Looper.getMainLooper())
+        record.addOnRoutingChangedListener(routingListener, routeHandler)
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "WristAI:phoneRecording")
             .apply { acquire(MAX_RECORDING_MS) }
@@ -176,6 +215,7 @@ class PhoneRecordingService : Service() {
         }
         PhoneRecorder.setError(null)
         PhoneRecorder.set(PhoneRecorder.Active(id, startedAt))
+        AudioRoutes.sceneChanged()
         broadcastState(this)
         updateNotification(startedAt)
 
@@ -194,14 +234,22 @@ class PhoneRecordingService : Service() {
                 try {
                     AudioLevel.reset()
                     record.startRecording()
-                    // 实际用的麦克风（手机 / 车上蓝牙＋取样率）记进这笔，报告「基本資料」显示、方便比较辨识率
-                    val mic = MicRoute.describe(this@PhoneRecordingService, record)
+                    routeHandler.post { routingListener.onRoutingChanged(record) }
+                    // 实际用的麦克风（手机 / USB / 车上蓝牙＋取样率）记进这笔，报告「基本資料」显示、方便比较辨识率
+                    val code = AudioRoutes.micCode(record)
+                    val mic = if (code == MicRoute.PHONE && AudioRoutes.state.value.choice.inputMissing) "${MicRoute.PHONE}:fallback" else code
                     MeetingStore.update(this@PhoneRecordingService, id) { it.copy(mic = mic) }
+                    micLog = Triple(id, startedAt, code)
+                    AudioRoutes.listeners += routeChanged
                     while (isActive && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
                         val n = record.read(buffer, 0, buffer.size)
-                        if (n <= 0) continue
+                        if (n < 0) {
+                            stopReason = "錄音中斷：{0}".trf(n)
+                            break
+                        }
+                        if (n == 0) continue
                         AudioLevel.feed(buffer, n, AudioSpec.SAMPLE_RATE)   // 录音卡的音量条
-                        LiveCaptions.feed(buffer, n)                        // 即时翻译页开着才会用
+                        LiveCaptions.feed(buffer, n, LiveCaptions.Input.PHONE_RECORDING)
                         out.write(buffer, 0, n)
                         writer.write(buffer, n)
                         if (writer.samples >= segmentSamples) {
@@ -237,12 +285,23 @@ class PhoneRecordingService : Service() {
                 return@launch
             }
             if (seconds < MIN_RECORDING_SEC) {
+                val failure = stopReason
+                if (failure != null && (!food || FoodPhotos.files(this@PhoneRecordingService, id).isEmpty())) {
+                    MeetingStore.update(this@PhoneRecordingService, id) {
+                        it.copy(status = MeetingStatus.FAILED, durationSec = seconds, error = failure)
+                    }
+                    PhoneRecorder.setError(failure)
+                    WatchNotifier.sendStatus(this@PhoneRecordingService, watchNode, failure)
+                    scope.launch(Dispatchers.Main) { stopRecording() }
+                    return@launch
+                }
                 // 有照片的「拍＋說」：口述太短就当成只有照片
                 runCatching { wav.delete() }
                 MeetingStore.update(this@PhoneRecordingService, id) {
                     it.copy(status = MeetingStatus.RECEIVED, durationSec = 0.0, source = FoodPhotos.SOURCE, error = null)
                 }
                 ProcessMeetingWorker.enqueue(this@PhoneRecordingService, id)
+                if (stopReason != null) scope.launch(Dispatchers.Main) { stopRecording() }
                 return@launch
             }
             MeetingStore.update(this@PhoneRecordingService, id) {
@@ -271,13 +330,17 @@ class PhoneRecordingService : Service() {
     private fun createAudioRecord(): AudioRecord {
         val minBuf = AudioRecord.getMinBufferSize(AudioSpec.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
         // 手机多半放在桌上收整个会议室的声音：用 MIC（有自动增益），离得远的人声音也收得到；
-        // 设定选了车上 / 蓝牙麦克风（而且连着）就用通话来源走蓝牙（MicRoute）
+        // 声音装置面板选了蓝牙麦克风就用通话来源走蓝牙（AudioRoutes）
+        val choice = AudioRoutes.choose(this, com.example.voiceai.talkcore.AudioScene.RECORD).first
         val record = AudioRecord(
-            MicRoute.audioSource(this), AudioSpec.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioRoutes.audioSource(choice), AudioSpec.SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf * 2, 8192),
         )
-        check(record.state == AudioRecord.STATE_INITIALIZED) { "AudioRecord 初始化失敗".tr }
-        MicRoute.apply(this, record)
+        if (record.state != AudioRecord.STATE_INITIALIZED) {
+            record.release()
+            error("AudioRecord 初始化失敗".tr)
+        }
+        AudioRoutes.routeInput(this, record, com.example.voiceai.talkcore.AudioScene.RECORD)
         return record
     }
 
@@ -289,17 +352,20 @@ class PhoneRecordingService : Service() {
             return
         }
         audioRecord = null
+        AudioRoutes.listeners -= routeChanged
+        micLog = null
+        record.removeOnRoutingChangedListener(routingListener)
         scope.launch {
             runCatching { record.stop() }
             job.join()
             record.release()
-            MicRoute.release(this@PhoneRecordingService)   // 蓝牙通话通道还原（音乐恢复）
+            AudioRoutes.releaseInput(this@PhoneRecordingService)   // 蓝牙通话通道还原（音乐恢复）
             recordJob = null
             wakeLock?.let { if (it.isHeld) it.release() }
             wakeLock = null
             LiveCaptions.lastMeetingId = PhoneRecorder.active.value?.meetingId   // 翻译记录连到这段录音
             PhoneRecorder.set(null)
-            kotlinx.coroutines.withContext(Dispatchers.Main) { LiveCaptions.stop() }
+            kotlinx.coroutines.withContext(Dispatchers.Main) { LiveCaptions.stopInput(LiveCaptions.Input.PHONE_RECORDING); AudioRoutes.sceneChanged() }
             broadcastState(this@PhoneRecordingService)
             stopSelfCompletely()
         }
@@ -314,7 +380,9 @@ class PhoneRecordingService : Service() {
     }
 
     private fun stopSelfCompletely() {
-        MicRoute.release(this)   // 不管怎么结束都把蓝牙通话通道还原
+        AudioRoutes.listeners -= routeChanged
+        AudioRoutes.releaseInput(this)   // 不管怎么结束都把蓝牙通话通道还原
+        MicrophoneControl.app.release(micLease); micLease = null
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -348,7 +416,13 @@ class PhoneRecordingService : Service() {
     }
 
     override fun onDestroy() {
-        audioRecord?.let { runCatching { it.stop() }; it.release() }
+        audioRecord?.let {
+            it.removeOnRoutingChangedListener(routingListener)
+            runCatching { it.stop() }
+            it.release()
+        }
+        PhoneRecorder.setInputDevice(null)
+        MicrophoneControl.app.release(micLease); micLease = null
         wakeLock?.let { if (it.isHeld) it.release() }
         scope.cancel()
         super.onDestroy()

@@ -120,6 +120,7 @@ struct LiveTranslateView: View {
                 GhostButton(text: "停止翻譯".tr) { captions.stop() }
                 if recording { GradientButton(text: "停止錄音".tr) { rec.stop() } }
             }
+            AudioRouteButton().padding(.top, 6)
         } else if recording {
             GradientButton(text: "開始翻譯（目前的錄音）".tr) { start() }
         } else {
@@ -132,6 +133,7 @@ struct LiveTranslateView: View {
                     Text("同時錄音（錄完照常產生報告）".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
                 }
                 .tint(Brand.cyan)
+                AudioRouteButton().padding(.top, 4)
             }
         }
     }

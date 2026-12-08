@@ -64,6 +64,12 @@ IDLE_SECONDS = 3 * 3600
 RATE_PER_SEC = 8
 MAX_JOIN_FAILS = 10
 MAX_AUDIO = 400_000
+# 照片中繼（手機直連不通時）：發件手機先用收件人的裝置公鑰加密（格式 DP1，見 交接/HANDOFF.md「照片中繼」），
+# 主機只存看不懂的密文，收件人取走並回 ack 就刪，最多留 48 小時。
+RELAY_MAX = 1_600_000
+RELAY_KEEP = 48 * 3600
+RELAY_MAGIC = b"DP1\x00"
+RELAY_MIN = 4 + 65 + 12 + 16
 MAX_ROOM_AUDIO = 30_000_000
 ONLINE_SECONDS = 90
 GROUP_ACTIVITY_SECONDS = 40
@@ -88,6 +94,10 @@ GROUP_KEEP = 7 * 86400      # 留 7 天
 MAX_GROUP_TEXT = 2000
 GROUP_PER_SEC = 5           # 每人每秒最多 5 則
 STICKER_RE = 40             # 貼圖代號最長（App 內建的一套，只傳代號）
+# 表情回應（長按訊息；使用者 2026-12-07 要比 LINE、Kakao 好用）：固定幾個，不算新訊息、不增加未讀
+REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+CONTENT_KINDS = ("text", "sticker", "location", "voice")
+MAX_VOICE_SECONDS = 300
 
 
 def norm_uid(s):
@@ -134,8 +144,19 @@ class Rooms:
         self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
         self.group_activity = {}  # contact → (group, last successful poll)
         self.group_sent = {}    # cid → [最近送出的時間]（不存檔）
+        self.group_ver = {}     # gid → 已讀／表情回應變了幾次（長輪詢看到變了就回；不存檔）
+        self.direct_signals = {}  # (group, recipient) → short-lived signaling only; never persisted
+        self.relay = {}           # (gid, sender, to, photo) → {size, expires}；密文在 talk_relay/（測試時放記憶體）
+        self.relay_mem = {}
+        self.relay_acks = {}      # (gid, sender) → [{to, photo, expires}]（不存檔）
+        self.photo_wakes = {}  # 短效照片接收訊號去重，不含照片內容
+        self.location_slots = {}  # group → sharer → expiry; no coordinates
+        self.fg = {}            # cid → App 開在前面、正在長輪詢到這個時間（不存檔；這段時間來電不推播）
+        self.on_ring = None     # 來電推播：fn([(目標, 內容)])，主機設定；在另一個執行緒叫
+        self.on_chat = None     # 只接受排入背景佇列，不在聊天室鎖內送網路請求
         self._load()
         self._load_groups()
+        self._load_relay()
 
     # ---------- 聯絡人（存檔：只有名字、語言、雜湊、對象） ----------
     def _load(self):
@@ -167,6 +188,10 @@ class Rooms:
 
     def _contact(self, token):
         return self.by_hash.get(_hash(token)) if token else None
+
+    def contact_id(self, token):
+        with self.cond:
+            return self._contact(token)
 
     def has_contact(self, token):
         with self.cond:
@@ -332,12 +357,17 @@ class Rooms:
                 if y in cx.get(k, []):
                     cx[k].remove(y)
 
-    def register(self, contact_token, name, lang, dev=None):
-        """取得使用者 ID。有通話身分就用它；沒有的話要是配對過的裝置（[dev]）才給新的。"""
+    def register(self, contact_token, name, lang, dev=None, invited_by=None):
+        """取得使用者 ID。有通話身分就用它；沒有的話要是配對過的裝置（[dev]）才給新的。
+        [invited_by]：用「邀請朋友」的邀請碼配對來的 → 第一次建立身分時直接跟邀請人成為好友。"""
         with self.cond:
             if not self._contact(contact_token) and not dev:
                 raise TalkError(401, "要先跟大D的主機配對，或先用邀請連結加入過一次對話")
+            fresh = not self._contact(contact_token) and not (dev and dev in self.by_dev)
             cid, tok = self._ensure_contact(contact_token, name, lang, dev=dev)
+            if fresh and invited_by and invited_by in self.contacts and invited_by != cid:
+                self._befriend(cid, invited_by)
+                self._save()
             return {"contact": self._contact_out(cid, tok), "uid": show_uid(self._uid(cid))}
 
     def add_friend(self, contact_token, uid):
@@ -668,14 +698,30 @@ class Rooms:
             return {"calls": calls, "group_chats": group_chats, "online_users": users}
 
     # ---------- 上線、來電 ----------
-    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None):
+    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None, fg=None, hidden=None):
         """上線回報。[wait] > 0 且給了 [live]（App 知道正在響的來電房間）：沒變就等（最多 PRESENCE_WAIT 秒），
         有新來電、來電取消、響到時間就馬上回，鈴聲才不會晚 20 秒才響、取消了還一直響。"""
         deadline = self.clock() + max(0.0, min(float(wait or 0), PRESENCE_WAIT))
         known = set(str(x) for x in live) if isinstance(live, list) else None
         with self.cond:
+            me = self._contact(contact_token)
+            # 不顯示上線狀態（使用者 2026-12-08）：照常回報（來電、推播要用），只是朋友看到的一律「不在線上」、沒有最後上線時間
+            if me and hidden is not None and bool(self.contacts[me].get("hidden")) != bool(hidden):
+                if hidden:
+                    self.contacts[me]["hidden"] = True
+                else:
+                    self.contacts[me].pop("hidden", None)
+                self._save()
+            # App 在前面（fg）：長輪詢的這段時間來電直接回給它，不用推播；App 說到背景了 → 之後的來電要推播
+            if me and fg is not None:
+                if fg:
+                    self.fg[me] = deadline + 5
+                else:
+                    self.fg.pop(me, None)
             while True:
                 out = self._presence_once(contact_token, watch, name, lang)
+                if me and fg and self.fg.get(me, 0) > self.clock():
+                    self.fg[me] = max(self.fg[me], self.clock() + 8)   # 回了之後 App 馬上會再問
                 now_live = {c["room"] for c in out["calls"] if c["live"]}
                 if known is None or now_live != known or self.clock() >= deadline:
                     return out
@@ -704,7 +750,7 @@ class Rooms:
             for w in (watch or [])[:200]:
                 w = str(w)
                 if w in peers and w in self.contacts:
-                    t = self.seen.get(w)
+                    t = None if self.contacts[w].get("hidden") else self.seen.get(w)
                     status[w] = {"online": bool(t and now - t <= ONLINE_SECONDS), "seen": t,
                                  "name": self.contacts[w].get("name"), "lang": self.contacts[w].get("lang"),
                                  "uid": show_uid(self.contacts[w].get("uid")), "av": self.contacts[w].get("av", 0), "pv": self.contacts[w].get("pv", 0)}
@@ -720,6 +766,62 @@ class Rooms:
                 calls.append({**r, "live": live, "av": self.contacts.get(r.get("from"), {}).get("av", 0)})
             return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests,
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
+
+    # ---------- 來電推播（App 關掉也能響） ----------
+    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True, video=False):
+        """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。
+        video：iOS 1.1.418 起視訊邀請像來電響（apns 收 VoIP 視訊邀請、apns-chat 不再收 k=video 的一般通知）。"""
+        platform = str(platform or "")
+        if platform not in ("apns", "apns-chat", "fcm"):
+            raise TalkError(400, "不認得的推播平台")
+        token = str(token or "").strip()[:512]
+        env = "sandbox" if env == "sandbox" else "prod"
+        with self.cond:
+            cid = self._contact(contact_token)
+            if not cid:
+                raise TalkError(401, "不認得這個通話身分")
+            # 同一個 token 只屬於一個人（手機換帳號、重裝）
+            for other in self.contacts.values():
+                if other.get("push"):
+                    other["push"] = [t for t in other["push"] if t["t"] != token]
+            c = self.contacts[cid]
+            lst = c.get("push", [])
+            if token:
+                lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock()),
+                                                            "chat": platform in ("fcm", "apns-chat") and chat is True,
+                                                            "photo": platform in ("fcm", "apns-chat") and photo is True,
+                                                            "photo_auto": photo_auto is not False,
+                                                            "video": platform in ("apns", "apns-chat") and video is True,
+                                                            "sound": "DylanChatChime.caf" if platform == "apns-chat" and sound == "DylanChatChime.caf" else "default"}]
+            else:
+                lst = [t for t in lst if t["p"] != platform]
+            c["push"] = ([t for t in lst if t["p"] != "apns-chat"][-4:]
+                         + [t for t in lst if t["p"] == "apns-chat"][-4:])
+            self._save()
+            return {"ok": True, "count": len(c["push"])}
+
+    def drop_push(self, token):
+        """推播服務說這個 token 失效了 → 刪掉。"""
+        with self.cond:
+            changed = False
+            for c in self.contacts.values():
+                if any(t["t"] == token for t in c.get("push", [])):
+                    c["push"] = [t for t in c["push"] if t["t"] != token]
+                    changed = True
+            if changed:
+                self._save()
+
+    def _ring_push(self, to, ring):
+        """在 self.cond 裡叫：對方的 App 不在前面 → 把來電推到他的手機（另一個執行緒送）。"""
+        if not self.on_ring or self.fg.get(to, 0) > self.clock():
+            return
+        targets = [target for target in self.contacts.get(to, {}).get("push", []) if target["p"] != "apns-chat"]
+        if not targets:
+            return
+        payload = {"t": "ring", "me": to, "room": ring["room"], "code": ring["code"], "from": ring["from"],
+                   "name": ring["name"], "lang": ring["lang"], "at": ring["at"], "gname": ring.get("gname")}
+        jobs = [(t, payload) for t in targets]
+        threading.Thread(target=self.on_ring, args=(jobs,), daemon=True, name="talk-push").start()
 
     def dismiss(self, contact_token, room_id, decline=False):
         """看過的未接來電拿掉。[decline] = 響著的時候按「拒接」：一對一的通話結束，撥的人看到「對方拒接」。"""
@@ -759,6 +861,7 @@ class Rooms:
             mid, token = self._add(room, c["name"], c["lang"], owner=True, contact=cid, p2p=p2p)
             self.rings.setdefault(to, []).append({"room": room["id"], "code": room["code"], "from": cid,
                                                    "name": c["name"], "lang": c["lang"], "at": now})
+            self._ring_push(to, self.rings[to][-1])
             self.cond.notify_all()
             return {"room": room["id"], "code": room["code"], "member": mid, "token": token,
                     "members": self._public_members(room), "contact": {"id": cid}}
@@ -782,7 +885,7 @@ class Rooms:
             groups = [group for group in self.groups.values() if not group.get("dm")]
             cutoff = now - GROUP_KEEP
             messages = sum(
-                msg.get("at", 0) >= cutoff and msg.get("kind") in {"text", "sticker", "location"}
+                msg.get("at", 0) >= cutoff and msg.get("kind") in set(CONTENT_KINDS)
                 for group in groups for msg in group.get("msgs", [])
             )
             path = self._groups_path()
@@ -832,6 +935,9 @@ class Rooms:
     def _gtrim(self, g):
         cut = self.clock() - GROUP_KEEP
         g["msgs"] = [m for m in g["msgs"] if m["at"] >= cut][-MAX_GROUP_MSGS:]
+        if g.get("reacts"):
+            alive = {str(m["seq"]) for m in g["msgs"]}
+            g["reacts"] = {k: v for k, v in g["reacts"].items() if k in alive and v}
 
     def _gpost(self, g, cid, kind, **fields):
         g["seq"] += 1
@@ -846,7 +952,10 @@ class Rooms:
     def _gbrief(self, g):
         return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"], "dm": bool(g.get("dm")),
                 "members": [self._brief(m) for m in g["members"] if m in self.contacts],
-                "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts]}
+                "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts],
+                # 每個成員看到第幾則（已讀）、每則的表情回應 {seq: {成員: 表情}}
+                "reads": {m: n for m, n in g.get("reads", {}).items() if m in g["members"]},
+                "reacts": g.get("reacts", {})}
 
     def _check_friends(self, cid, ids):
         peers = set(self.contacts[cid]["peers"])
@@ -1000,10 +1109,19 @@ class Rooms:
             return self._gbrief(g)
 
     def group_post(self, contact_token, gid, body):
-        """送一則：kind = text（text）/ sticker（sticker 代號）/ location（lat、lon、acc、place）。"""
+        """送一則：kind = text（text）/ voice（text＝聽寫、dur）/ sticker（sticker 代號）/ location（lat、lon、acc、place）/
+        video（視訊邀請，沒有內容）/ videoend（state＝ended／cancelled，標到最後一則視訊邀請）。text、voice、sticker 可以帶 re（回覆哪一則的 seq）。"""
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            self._gtrim(g)
+            client = body.get("client")
+            if client is not None:
+                if not isinstance(client, str) or not re.fullmatch(r"[0-9a-f]{32}", client):
+                    raise TalkError(400, "不正確的訊息識別碼")
+                prior = next((m for m in g["msgs"] if m["from"] == cid and m.get("client") == client), None)
+                if prior:
+                    return {"seq": prior["seq"]}
             now = self.clock()
             sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
             if len(sent) >= GROUP_PER_SEC:
@@ -1017,12 +1135,23 @@ class Rooms:
                 # 這則的語言（傳送端偵測打的字）：只收像 en、zh-TW、nan-TW 的代碼；沒給就用對方設定的說話語言
                 lang = str(body.get("lang") or "").strip()
                 lang = lang if LANG_RE.fullmatch(lang) else None
-                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang)
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang, client=client, re=self._reply_to(g, body))
+            elif kind == "voice":
+                # 語音訊息：手機先轉成文字（text＝聽寫結果、dur＝秒數），收件人看到文字＋翻譯，可以唸出來
+                text = str(body.get("text") or "").strip()
+                if not text:
+                    raise TalkError(400, "訊息是空的")
+                lang = str(body.get("lang") or "").strip()
+                lang = lang if LANG_RE.fullmatch(lang) else None
+                dur = body.get("dur")
+                dur = max(1, min(MAX_VOICE_SECONDS, int(dur))) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None
+                m = self._gpost(g, cid, "voice", text=text[:MAX_GROUP_TEXT], lang=lang, dur=dur, client=client,
+                                re=self._reply_to(g, body))
             elif kind == "sticker":
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:
                     raise TalkError(400, "貼圖不對")
-                m = self._gpost(g, cid, "sticker", sticker=st)
+                m = self._gpost(g, cid, "sticker", sticker=st, client=client, re=self._reply_to(g, body))
             elif kind == "location":
                 try:
                     lat, lon = float(body.get("lat")), float(body.get("lon"))
@@ -1034,10 +1163,473 @@ class Rooms:
                 m = self._gpost(g, cid, "location", lat=round(lat, 6), lon=round(lon, 6),
                                 acc=int(acc) if isinstance(acc, (int, float)) else None,
                                 place=str(body.get("place") or "")[:80] or None)
+            elif kind == "video":
+                # 視訊邀請（聊天直連的視訊）：放進對話、推播「邀請你視訊」（使用者 2026-12-07）
+                m = self._gpost(g, cid, "video", client=client)
+            elif kind == "videoend":
+                # 視訊結束：標到最後一則還沒結果的視訊邀請上（ended＝有人加入過、cancelled＝沒人加入），
+                # 雙方的邀請卡改成「已結束／已取消」；不推播（使用者 2026-12-08）
+                state = body.get("state")
+                if state not in ("ended", "cancelled"):
+                    raise TalkError(400, "不正確的狀態")
+                target = next((x for x in reversed(g["msgs"]) if x["kind"] == "video"), None)
+                if target is None or target.get("state"):
+                    return {"seq": None}
+                target["state"] = state
+                m = self._gpost(g, cid, "videoend", re=target["seq"], state=state)
+                self._save_groups()
+                return {"seq": m["seq"]}
             else:
                 raise TalkError(400, "不支援這種訊息")
             self._save_groups()
+            if self.on_chat:
+                jobs = []
+                for member in g["members"]:
+                    if member == cid:
+                        continue
+                    payload = {"t": "chat", "me": member, "gid": gid, "seq": m["seq"]}
+                    if kind == "video":
+                        # at：手機收到太晚（例如剛開機才收到）就不當來電響
+                        payload["k"] = "video"
+                        payload["at"] = m["at"]
+                    targets = self.contacts.get(member, {}).get("push", [])
+                    ring = kind == "video" and any(t["p"] == "apns" and t.get("video") for t in targets)
+                    if ring:
+                        # iOS 1.1.418 起：視訊邀請走 VoIP 推播 → CallKit 響（App 沒開也響），一般通知就不送那幾支
+                        voip = {"t": "video", "me": member, "gid": gid, "seq": m["seq"], "at": m["at"], "from": cid,
+                                "name": self.contacts.get(cid, {}).get("name") or "", "gname": None if g.get("dm") else g.get("name")}
+                        jobs.extend((target, voip) for target in targets if target["p"] == "apns" and target.get("video"))
+                    jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat")
+                                and not (ring and target["p"] == "apns-chat" and target.get("video")))
+                if jobs:
+                    self.on_chat(jobs)
             return {"seq": m["seq"]}
+
+    @staticmethod
+    def _reply_to(g, body):
+        """回覆哪一則（re＝那則的 seq）：要是群組裡還在、看得到內容的訊息，不然就當沒回覆。"""
+        re_ = body.get("re")
+        if type(re_) is not int:
+            return None
+        return re_ if any(m["seq"] == re_ and m["kind"] in CONTENT_KINDS for m in g["msgs"]) else None
+
+    def _bump(self, g):
+        self.group_ver[g["id"]] = self.group_ver.get(g["id"], 0) + 1
+        self.cond.notify_all()
+
+    def group_react(self, contact_token, gid, body):
+        """長按訊息按表情：{seq, emoji}；emoji 空字串 = 取消。不算新訊息（不增加未讀、不推播）。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            self._gtrim(g)
+            seq, emoji = body.get("seq"), body.get("emoji") or ""
+            if type(seq) is not int or not any(m["seq"] == seq and m["kind"] in CONTENT_KINDS for m in g["msgs"]):
+                raise TalkError(404, "找不到這則訊息")
+            if emoji and emoji not in REACTIONS:
+                raise TalkError(400, "不支援這個表情")
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            mine = g.setdefault("reacts", {}).setdefault(str(seq), {})
+            if emoji:
+                mine[cid] = emoji
+            else:
+                mine.pop(cid, None)
+            if not mine:
+                g["reacts"].pop(str(seq), None)
+            self._save_groups()
+            self._bump(g)
+            return {"reacts": g.get("reacts", {}).get(str(seq), {})}
+
+    def group_read(self, contact_token, gid, body):
+        """我看到第幾則（已讀）：{seq}。只會往前，不會倒退。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            seq = body.get("seq")
+            if type(seq) is not int or seq < 0:
+                raise TalkError(400, "不正確的訊息識別碼")
+            seq = min(seq, g["seq"])
+            reads = g.setdefault("reads", {})
+            if seq > reads.get(cid, 0):
+                reads[cid] = seq
+                self._save_groups()
+                self._bump(g)
+            return {"ok": True}
+
+    def group_recall(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            group = self._group(gid, cid)
+            self._gtrim(group)
+            seq, photo = body.get("seq"), body.get("photo")
+            original = None
+            if type(seq) is int and photo is None:
+                original = next((m for m in group["msgs"] if m["seq"] == seq), None)
+                if original is None or original["from"] != cid or original["kind"] not in ("text", "sticker", "recalled"):
+                    raise TalkError(404, "找不到可收回的訊息")
+                if original["kind"] == "recalled":
+                    return {"ok": True}
+                target = f"msg:{seq}"
+            elif seq is None and isinstance(photo, str) and re.fullmatch(r"[0-9a-f]{32}", photo):
+                target = f"photo:{photo}"
+                if any(m["kind"] == "recall" and m["from"] == cid and m.get("who") == target for m in group["msgs"]):
+                    return {"ok": True}
+            else:
+                raise TalkError(400, "不正確的訊息識別碼")
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            if original is not None:
+                original.pop("text", None)
+                original.pop("sticker", None)
+                original["kind"] = "recalled"
+            self._gpost(group, cid, "recall", who=target)
+            self._save_groups()
+            return {"ok": True}
+
+    # ---------- 照片中繼（加密後經主機；主機看不到內容） ----------
+    def set_device_key(self, contact_token, pk):
+        """裝置公鑰（P-256 未壓縮 65 位元組，base64）。發件人用它加密照片。"""
+        import base64
+        import binascii
+        try:
+            raw = base64.b64decode(str(pk or ""), validate=True)
+        except (ValueError, binascii.Error):
+            raise TalkError(400, "公鑰格式不對")
+        if len(raw) != 65 or raw[0] != 4:
+            raise TalkError(400, "公鑰格式不對")
+        with self.cond:
+            cid = self._contact(contact_token)
+            if not cid:
+                raise TalkError(401, "不認得這個通話身分")
+            if self.contacts[cid].get("pk") != pk:
+                self.contacts[cid]["pk"] = pk
+                self._save()
+            return {"ok": True}
+
+    def group_keys(self, contact_token, gid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            return {"keys": {m: self.contacts[m]["pk"] for m in g["members"]
+                             if m != cid and m in self.contacts and self.contacts[m].get("pk")}}
+
+    def _relay_dir(self):
+        return os.path.join(os.path.dirname(os.path.abspath(self.path)), "talk_relay") if self.path else None
+
+    @staticmethod
+    def _relay_name(key):
+        return "_".join(key) + ".bin"
+
+    def _load_relay(self):
+        d = self._relay_dir()
+        if not d or not os.path.isdir(d):
+            return
+        for name in os.listdir(d):
+            parts = name[:-4].split("_") if name.endswith(".bin") else []
+            path = os.path.join(d, name)
+            if len(parts) != 4:
+                continue
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            self.relay[tuple(parts)] = {"size": st.st_size, "expires": st.st_mtime + RELAY_KEEP}
+
+    def _relay_drop(self, key):
+        self.relay.pop(key, None)
+        self.relay_mem.pop(key, None)
+        d = self._relay_dir()
+        if d:
+            try:
+                os.remove(os.path.join(d, self._relay_name(key)))
+            except OSError:
+                pass
+
+    def _relay_sweep(self):
+        now = self.clock()
+        for key in [k for k, v in self.relay.items() if v["expires"] <= now]:
+            self._relay_drop(key)
+        for k, rows in list(self.relay_acks.items()):
+            live = [r for r in rows if r["expires"] > now]
+            if live:
+                self.relay_acks[k] = live
+            else:
+                del self.relay_acks[k]
+
+    def group_relay_put(self, contact_token, gid, to, photo, data):
+        with self.cond:
+            sender = self._me(contact_token)
+            g = self._group(gid, sender)
+            if (not isinstance(to, str) or to == sender or to not in g["members"]
+                    or not isinstance(photo, str) or not re.fullmatch(r"[a-f0-9]{32}", photo)):
+                raise TalkError(400, "不支援的照片中繼")
+            if not isinstance(data, (bytes, bytearray)) or not RELAY_MIN <= len(data) <= RELAY_MAX or not data.startswith(RELAY_MAGIC):
+                raise TalkError(413 if isinstance(data, (bytes, bytearray)) and len(data) > RELAY_MAX else 400, "照片中繼格式不對")
+            self._relay_sweep()
+            key = (str(gid), sender, to, photo)
+            if key not in self.relay:
+                if sum(k[1] == sender for k in self.relay) >= 40 or len(self.relay) >= 2000:
+                    raise TalkError(429, "照片中繼忙碌")
+            d = self._relay_dir()
+            if d:
+                os.makedirs(d, exist_ok=True)
+                tmp = os.path.join(d, self._relay_name(key) + ".tmp")
+                with open(tmp, "wb") as f:
+                    f.write(bytes(data))
+                try:
+                    os.chmod(tmp, 0o600)
+                except OSError:
+                    pass
+                os.replace(tmp, os.path.join(d, self._relay_name(key)))
+            else:
+                self.relay_mem[key] = bytes(data)
+            self.relay[key] = {"size": len(data), "expires": self.clock() + RELAY_KEEP}
+            self.cond.notify_all()
+            targets = [t for t in self.contacts.get(to, {}).get("push", []) if t["p"] in ("fcm", "apns-chat") and t.get("photo")]
+            if self.on_chat and targets:
+                payload = {"t": "photo_relay", "me": to, "gid": str(gid), "photo": photo, "from": sender}
+                self.on_chat([(t, payload) for t in targets])
+            return {"ok": True}
+
+    def group_relay_get(self, contact_token, gid, sender, photo):
+        with self.cond:
+            cid = self._me(contact_token)
+            self._group(gid, cid)
+            self._relay_sweep()
+            key = (str(gid), str(sender), cid, str(photo))
+            if key not in self.relay:
+                raise TalkError(404, "找不到這張照片")
+            if key in self.relay_mem:
+                return self.relay_mem[key]
+            d = self._relay_dir()
+            try:
+                with open(os.path.join(d, self._relay_name(key)), "rb") as f:
+                    return f.read()
+            except (OSError, TypeError):
+                self._relay_drop(key)
+                raise TalkError(404, "找不到這張照片")
+
+    def group_relay_ack(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            self._group(gid, cid)
+            sender, photo = body.get("from"), body.get("photo")
+            if not isinstance(sender, str) or not isinstance(photo, str) or not re.fullmatch(r"[a-f0-9]{32}", photo):
+                raise TalkError(400, "不支援的照片中繼")
+            key = (str(gid), sender, cid, photo)
+            existed = key in self.relay
+            self._relay_drop(key)
+            if existed:
+                rows = self.relay_acks.setdefault((str(gid), sender), [])
+                rows.append({"to": cid, "photo": photo, "expires": self.clock() + 86400})
+                self.relay_acks[(str(gid), sender)] = rows[-100:]
+                self.cond.notify_all()
+            return {"ok": True}
+
+    def _prune_direct_signals(self):
+        now = self.clock()
+        for key, queue in list(self.direct_signals.items()):
+            live = [s for s in queue if s["expires"] > now]
+            if live:
+                self.direct_signals[key] = live
+            else:
+                del self.direct_signals[key]
+
+    def group_photo_wake(self, contact_token, gid, body):
+        with self.cond:
+            sender = self._me(contact_token)
+            group = self._group(gid, sender)
+            to, photo = body.get("to"), body.get("photo")
+            preview = body.get("preview")
+            is_offer = body.get("offer") is True or preview is not None
+            if (not isinstance(to, str) or to == sender or to not in group["members"]
+                    or not isinstance(photo, str) or not re.fullmatch(r"[a-f0-9]{32}", photo)):
+                raise TalkError(400, "不支援的照片接收訊號")
+            if preview is not None:
+                import base64
+                import binascii
+                if not isinstance(preview, str) or not 1 <= len(preview) <= 2400:
+                    raise TalkError(400, "照片縮圖格式不對")
+                try:
+                    jpeg = base64.b64decode(preview, validate=True)
+                except (ValueError, binascii.Error):
+                    raise TalkError(400, "照片縮圖格式不對")
+                if not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
+                    raise TalkError(400, "照片縮圖格式不對")
+            if is_offer:
+                offers = [o for o in group.get("photo_offers", []) if o["expires"] > self.clock()]
+                if not any(o["from"] == sender and o["to"] == to and o["photo"] == photo for o in offers):
+                    offers.append({"from": sender, "to": to, "photo": photo, "expires": self.clock() + 86400})
+                    group["photo_offers"] = offers[-150:]
+                    self._save_groups()
+            now = self.clock()
+            self.photo_wakes = {key: expiry for key, expiry in self.photo_wakes.items() if expiry > now}
+            key = (sender, to, gid, photo)
+            targets = [t for t in self.contacts.get(to, {}).get("push", []) if t["p"] in ("fcm", "apns-chat") and t.get("photo")]
+            if key in self.photo_wakes:
+                return {"queued": True, **({"offered": True} if is_offer else {})}
+            if not self.on_chat or not targets:
+                return {"queued": False, **({"offered": True} if is_offer else {})}
+            if len(self.photo_wakes) >= 160 or sum(k[0] == sender for k in self.photo_wakes) >= 12:
+                raise TalkError(429, "照片接收訊號忙碌")
+            self.photo_wakes[key] = now + 25
+            payload = {"t": "photo_wake", "me": to, "gid": gid, "photo": photo}
+            if is_offer:
+                payload.update({"offer": "1", "from": sender})
+                if preview is not None:
+                    payload["preview"] = preview
+            self.on_chat([(target, {**payload, "from": sender} if target["p"] == "apns-chat" else payload) for target in targets])
+            return {"queued": True, **({"offered": True} if is_offer else {})}
+
+    def group_photo_status(self, contact_token, gid, body):
+        with self.cond:
+            recipient = self._me(contact_token)
+            group = self._group(gid, recipient)
+            sender, photo, status = body.get("from"), body.get("photo"), body.get("status")
+            if status not in ("preview", "requested", "paused", "declined"):
+                raise TalkError(400, "不支援的照片狀態")
+            if not isinstance(sender, str) or sender not in group["members"]:
+                raise TalkError(404, "找不到照片")
+            offer = next((o for o in group.get("photo_offers", []) if o["from"] == sender
+                          and o["to"] == recipient and o["photo"] == photo and o["expires"] > self.clock()), None)
+            if offer is None:
+                raise TalkError(404, "找不到照片")
+            if status == "preview":
+                if offer.get("preview_received"):
+                    return {"ok": True}
+                offer["preview_received"] = True
+            elif offer.get("decision") != "declined":
+                # Repeated requests are idempotent; stale device updates cannot reopen a refusal.
+                if status == offer.get("decision"):
+                    return {"ok": True}
+                offer["decision"] = status
+            else:
+                return {"ok": True}
+            self._save_groups()
+            return {"ok": True}
+
+    def group_photo_request(self, contact_token, gid, body):
+        with self.cond:
+            recipient = self._me(contact_token)
+            group = self._group(gid, recipient)
+            sender, photo = body.get("from"), body.get("photo")
+            if not isinstance(sender, str) or not isinstance(photo, str) or sender not in group["members"]:
+                raise TalkError(404, "找不到照片")
+            now = self.clock()
+            offer = next((o for o in group.get("photo_offers", []) if o["from"] == sender
+                          and o["to"] == recipient and o["photo"] == photo and o["expires"] > now), None)
+            if offer is None or offer.get("decision") == "declined" or any(m["kind"] == "recall" and m["from"] == sender
+                                    and m.get("who") == f"photo:{photo}" for m in group["msgs"]):
+                raise TalkError(404, "找不到照片")
+            if offer.get("decision") != "requested":
+                offer["decision"] = "requested"
+                self._save_groups()
+            targets = [t for t in self.contacts.get(sender, {}).get("push", [])
+                       if t["p"] in ("fcm", "apns-chat") and t.get("photo")]
+            if not targets or not self.on_chat:
+                return {"queued": False}
+            if now - offer.get("requested_at", 0) < 10:
+                return {"queued": True}
+            offer["requested_at"] = now
+            self._save_groups()
+            payload = {"t": "photo_request", "me": sender, "gid": gid, "photo": photo}
+            self.on_chat([(target, payload) for target in targets])
+            return {"queued": True}
+
+    def group_direct_signal(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            recipient, sid, signal = body.get("to"), body.get("sid"), body.get("signal")
+            if (not isinstance(recipient, str) or recipient == cid or recipient not in g["members"]
+                    or not isinstance(sid, str) or not re.fullmatch(r"[a-f0-9]{32}", sid)
+                    or not isinstance(signal, dict)):
+                raise TalkError(400, "不支援的直連信令")
+            kind = signal.get("type")
+            if kind in ("offer", "answer"):
+                sdp = signal.get("sdp")
+                if not isinstance(sdp, str) or not sdp.startswith("v=0") or len(sdp) > 24_000:
+                    raise TalkError(400, "不支援的直連信令")
+                signal = {"type": kind, "sdp": sdp}
+            elif kind == "cand":
+                candidate, mid, index = signal.get("c"), signal.get("mid"), signal.get("idx")
+                if (not isinstance(candidate, str) or not candidate.startswith("candidate:") or len(candidate) > 1024
+                        or not isinstance(mid, str) or len(mid) > 32 or type(index) is not int or not 0 <= index < 8):
+                    raise TalkError(400, "不支援的直連信令")
+                signal = {"type": kind, "c": candidate, "mid": mid, "idx": index}
+            else:
+                raise TalkError(400, "不支援的直連信令")
+            self._prune_direct_signals()
+            key = (gid, recipient)
+            if key not in self.direct_signals and len(self.direct_signals) >= 128:
+                raise TalkError(429, "直連信令忙碌")
+            mailbox = self.direct_signals.setdefault(key, [])
+            if len(mailbox) >= 40:
+                raise TalkError(429, "直連信令忙碌")
+            mailbox.append({"from": cid, "sid": sid, "signal": signal, "expires": self.clock() + 30})
+            return {"ok": True}
+
+    def group_direct_poll(self, contact_token, gid, relay_url=None, relay_secret=None):
+        with self.cond:
+            cid = self._me(contact_token)
+            group = self._group(gid, cid)
+            self._prune_direct_signals()
+            result = {"signals": self.direct_signals.pop((gid, cid), [])}
+            self._relay_sweep()
+            waiting = [{"from": k[1], "photo": k[3], "size": v["size"]} for k, v in self.relay.items() if k[0] == str(gid) and k[2] == cid]
+            if waiting:
+                result["relay_photos"] = waiting[:20]
+            acks = self.relay_acks.pop((str(gid), cid), [])
+            if acks:
+                result["relay_acks"] = [{"to": a["to"], "photo": a["photo"]} for a in acks]
+            statuses = [{"to": o["to"], "photo": o["photo"], "preview": o.get("preview_received", False),
+                         "decision": o.get("decision", "")}
+                        for o in group.get("photo_offers", []) if o["from"] == cid and o["to"] in group["members"]
+                        and o["expires"] > self.clock() and (o.get("preview_received") or o.get("decision"))]
+            if statuses:
+                result["photo_status"] = statuses
+            if relay_url and relay_secret and re.fullmatch(
+                    r"turns?:[a-zA-Z0-9.-]+:[0-9]{1,5}(?:\?transport=(?:udp|tcp))?", relay_url):
+                import base64
+                import hashlib
+                import hmac
+                expires = (int(self.clock()) // 600 + 2) * 600
+                username = f"{expires}:{cid}"
+                password = base64.b64encode(hmac.new(relay_secret.encode(), username.encode(), hashlib.sha1).digest())
+                result["relay"] = {"url": relay_url, "username": username, "password": password.decode("ascii")}
+            return result
+
+    def group_location_slot(self, contact_token, gid, active):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            now = self.clock()
+            for room, members in list(self.location_slots.items()):
+                fresh = {member: expires for member, expires in members.items() if expires > now}
+                if fresh:
+                    self.location_slots[room] = fresh
+                else:
+                    del self.location_slots[room]
+            slots = self.location_slots.setdefault(gid, {})
+            for member in list(slots):
+                if member not in g["members"]:
+                    del slots[member]
+            if active is True:
+                if cid not in slots and len(slots) >= 4:
+                    return {"active": False}
+                slots[cid] = now + 25
+                return {"active": True}
+            slots.pop(cid, None)
+            if not slots:
+                self.location_slots.pop(gid, None)
+            return {"active": False}
 
     def group_poll(self, contact_token, gid, after, wait):
         deadline = self.clock() + max(0.0, min(float(wait or 0), 25.0))
@@ -1045,11 +1637,12 @@ class Rooms:
             cid = self._me(contact_token)
             group = self._group(gid, cid)
             self.group_activity[cid] = (group["id"], self.clock())
+            ver = self.group_ver.get(group["id"], 0)
             while True:
                 g = self._group(gid, cid)
                 self._gtrim(g)
                 msgs = [m for m in g["msgs"] if m["seq"] > after]
-                if msgs or self.clock() >= deadline:
+                if msgs or self.clock() >= deadline or self.group_ver.get(g["id"], 0) != ver:
                     return {**self._gbrief(g), "msgs": msgs}
                 self.cond.wait(timeout=max(0.05, deadline - self.clock()))
 
@@ -1077,6 +1670,7 @@ class Rooms:
                     self.rings.setdefault(m, []).append({"room": room["id"], "code": room["code"], "from": cid,
                                                           "name": c["name"], "lang": c["lang"], "at": now,
                                                           "group": g["id"], "gname": g["name"]})
+                    self._ring_push(m, self.rings[m][-1])
             self._gpost(g, cid, "call", room=room["id"], code=room["code"])
             self._save_groups()
             return {"room": room["id"], "code": room["code"], "member": mid, "token": token,

@@ -1,0 +1,44 @@
+package com.example.voiceai.talkcore
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class DirectChatPacketTest {
+    private val id = "a".repeat(32)
+
+    @Test
+    fun roundTripPreservesEachDirectPacket() {
+        val messages = listOf(
+            DirectChatPacket.Photo(id, 1, 2, "/9g="),
+            DirectChatPacket.Ack(id),
+            DirectChatPacket.Position(25.02, 121.51, 1_700_000L, 15_000L),
+            DirectChatPacket.Position(25.02, 121.51, 1_700_000L, 15_000L, id),
+            DirectChatPacket.Spot(id, 25.02, 121.51, 1_700_000L),
+            DirectChatPacket.SpotAck(id),
+            DirectChatPacket.StopLocation,
+            DirectChatPacket.JoinVideo,
+            DirectChatPacket.LeaveVideo,
+        )
+        messages.forEach { assertEquals(it, DirectChatPacket.decode(it.encode())) }
+    }
+
+    @Test
+    fun rejectsOversizedTransfersAndInvalidCoordinates() {
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Photo(id, 0, 100, "YQ==").encode()))
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Photo(id, 2, 2, "YQ==").encode()))
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Position(100.0, 0.0, 1L, 2L).encode()))
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Spot(id, 0.0, -181.0, 1L).encode()))
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Position(0.0, 0.0, 1L, DirectChatPacket.SHARE_MS + 1L).encode()))
+    }
+
+    @Test
+    fun fullChunkWithEscapedSlashesStillDecodes() {
+        // org.json 會把每個 "/" 寫成 "\/"；全是 "/" 的滿分段是最壞情況
+        val id = "0123456789abcdef0123456789abcdef"
+        val data = "/".repeat(4 * ((DirectChatPacket.CHUNK_BYTES + 2) / 3))
+        val escaped = DirectChatPacket.Photo(id, 0, 2, data).encode().replace("/", "\\/")
+        assertEquals(DirectChatPacket.Photo(id, 0, 2, data), DirectChatPacket.decode(escaped))
+        assertNull(DirectChatPacket.decode(DirectChatPacket.Photo(id, 0, 2, data + "AAAA").encode()))
+    }
+}

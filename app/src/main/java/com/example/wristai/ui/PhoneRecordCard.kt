@@ -68,7 +68,13 @@ fun rememberRecordStarter(): (Boolean) -> Unit {
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
             PhoneRecordingService.start(context, food = pendingFood.value)
     }
-    return { food ->
+    return start@{ food ->
+        // 聲音裝置的收音選了手錶：請手錶錄（手錶跳通知，點一下開始；錄完傳回手機）
+        if (com.example.wristai.AudioRoutes.choose(context, com.example.voiceai.talkcore.AudioScene.READ).first.watch &&
+            com.example.wristai.AudioRoutes.startOnWatch(context, food)) {
+            android.widget.Toast.makeText(context, "已請手錶開始錄音：在手錶上點一下通知就開始".tr, android.widget.Toast.LENGTH_LONG).show()
+            return@start
+        }
         pendingFood.value = food
         val prefs = context.getSharedPreferences("wristai_ui", android.content.Context.MODE_PRIVATE)
         val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -107,15 +113,12 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
         Spacer(Modifier.height(10.dp))
         GradientButton("記錄這一餐".tr, { com.example.wristai.FoodPhotos.pendingForVoice = null; start(food = true) },
             Modifier.fillMaxWidth().height(56.dp), recordDot = true)
-        // 在飲食頁保留拍照和拍照後補一句。
-        var photo by remember { mutableStateOf<Boolean?>(null) }
+        var photo by remember { mutableStateOf(false) }
         Spacer(Modifier.height(8.dp))
-        GhostButton("拍照記錄（最多 3 張）".tr, { photo = false }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(8.dp))
-        GhostButton("拍＋說：拍照再補一句".tr, { photo = true }, Modifier.fillMaxWidth())
-        photo?.let { voice ->
-            FoodPhotoCapture(withVoice = voice, onDismiss = { photo = null },
-                onStartVoice = { start(food = true) }, onFinished = { photo = null })
+        GhostButton("拍照記錄（最多 3 張）".tr, { photo = true }, Modifier.fillMaxWidth())
+        if (photo) {
+            FoodPhotoCapture(onDismiss = { photo = false },
+                onStartVoice = { start(food = true) }, onFinished = { photo = false })
         }
         error?.let {
             Spacer(Modifier.height(8.dp))
@@ -145,7 +148,10 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
             // 辨识语言：记住上次的选择，新录音用这个
             LangChooser()
             Spacer(Modifier.height(10.dp))
-            GradientButton("開始手機錄音".tr, { start() }, Modifier.fillMaxWidth(), recordDot = true)
+            AudioRouteButton()
+            Spacer(Modifier.height(10.dp))
+            val route by com.example.wristai.AudioRoutes.state.collectAsState()
+            GradientButton(if (route.choice.watch) "用手錶錄音".tr else "開始手機錄音".tr, { start() }, Modifier.fillMaxWidth(), recordDot = true)
         }
     } else {
         val now = remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -181,6 +187,8 @@ fun PhoneRecordCard(onOpenMeeting: (String) -> Unit, foodMode: Boolean = false) 
             }
             Spacer(Modifier.height(12.dp))
             LevelMeter()
+            Spacer(Modifier.height(10.dp))
+            AudioRouteButton()
             if (!food) {
                 Spacer(Modifier.height(10.dp))
                 GhostButton("即時翻譯".tr, { TranslatePage.open() }, Modifier.fillMaxWidth())

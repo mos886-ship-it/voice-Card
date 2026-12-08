@@ -1,15 +1,12 @@
 package com.example.wristai
 
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
-import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,7 +35,6 @@ import java.util.concurrent.ConcurrentHashMap
 object TalkTelecom {
     private const val TAG = "TalkTelecom"
     private const val SCHEME = "dylan"
-    private const val CHANNEL = "talk_incoming"
     private const val NOTIF_ID = 4820
     const val EXTRA_ROOM = "talk_room"
     const val EXTRA_NAME = "talk_name"
@@ -128,11 +124,7 @@ object TalkTelecom {
     internal fun showIncomingNotice(ctx: Context, room: String, name: String) {
         if (MainActivity.isVisible) return   // App 開著：對話頁有來電畫面
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "遠距對話來電".tr, NotificationManager.IMPORTANCE_HIGH).apply {
-            setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build())
-            enableVibration(true)
-        })
+        val channel = TalkNotificationSounds.channel(ctx, TalkSound.CALL)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         val full = PendingIntent.getActivity(ctx, 10, Intent(ctx, MainActivity::class.java).putExtra("route", "tab:talk")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
@@ -140,7 +132,7 @@ object TalkTelecom {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP), flags)
         val decline = PendingIntent.getBroadcast(ctx, 12, Intent(ctx, TalkCallReceiver::class.java).setAction(ACTION_DECLINE).putExtra(EXTRA_ROOM, room), flags)
         val person = Person.Builder().setName(name).setImportant(true).build()
-        val n: Notification = NotificationCompat.Builder(ctx, CHANNEL)
+        val n: Notification = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(name).setContentText("遠距對話來電".tr)
             .setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_MAX)

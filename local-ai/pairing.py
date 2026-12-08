@@ -16,6 +16,7 @@ import hashlib
 import hmac
 import html
 import io
+import json
 import secrets
 import threading
 import time
@@ -24,6 +25,8 @@ import urllib.parse
 PBKDF2_ROUNDS = 200_000
 MIN_PASSWORD = 8
 CODE_SECONDS = 600            # QR 配對碼有效 10 分鐘
+INVITE_SECONDS = 24 * 3600    # 邀請碼（App 裡「邀請朋友」）有效 24 小時、只能用一次
+INVITE_MAX_PER_SENDER = 10    # 每個人同時最多幾個還沒用的邀請碼
 PAIR_MAX_FAILS = 5            # 同一個 IP 錯幾次就封
 PAIR_BLOCK = 3600
 GLOBAL_MAX_FAILS = 30         # 全部來源一小時內錯幾次就暫停配對
@@ -113,6 +116,38 @@ class Pairing:
             exp = self.codes.pop(code, None) if code else None
         return bool(exp and exp > now)
 
+    # ---------- 邀請碼（2026-12-07 使用者：新使用者不用到主機那台 Mac 掃 QR；每個人都能邀請） ----------
+
+    def new_invite(self, sender):
+        """已加入的人（[sender] = 通話身分 id）在 App 裡按「邀請朋友」→ 一次性、24 小時的邀請碼。存雜湊（config.json）。"""
+        code = secrets.token_urlsafe(9)   # 12 字，跟一鍵配對連結同格式（App 只收 12 字）
+        now = time.time()
+        with self.lock:
+            invites = {h: v for h, v in self.cfg.get("invites", {}).items() if v["exp"] > now}
+            mine = sorted((v["exp"], h) for h, v in invites.items() if v["from"] == sender)
+            while len(mine) >= INVITE_MAX_PER_SENDER:   # 太多 → 最舊的作廢
+                invites.pop(mine.pop(0)[1], None)
+            invites[_hash_token(code)] = {"from": sender, "exp": int(now + INVITE_SECONDS)}
+            self.cfg["invites"] = invites
+        self.save()
+        return code, int(now + INVITE_SECONDS)
+
+    def _use_invite(self, code):
+        """用掉邀請碼 → 邀請人的通話身分 id；不對或過期 → None。"""
+        if not code:
+            return None
+        now = time.time()
+        with self.lock:
+            v = self.cfg.get("invites", {}).pop(_hash_token(code), None)
+        if v is None:
+            return None
+        self.save()
+        return v["from"] if v["exp"] > now else None
+
+    def invited_by(self, dev_id):
+        """這台裝置是誰邀請來的（通話身分 id）；不是用邀請碼配對的 → None。"""
+        return next((d.get("invited_by") for d in self.cfg["devices"] if d["id"] == dev_id), None)
+
     # ---------- 配對 ----------
 
     def blocked(self, ip):
@@ -131,9 +166,13 @@ class Pairing:
         why = self.blocked(ip)
         if why:
             raise PermissionError(why)
+        inviter = None
         if code:
             ok = self._use_code(code)
-            wrong = "QR 碼過期或已經用過，請重新整理配對頁再掃一次"
+            if not ok:
+                inviter = self._use_invite(code)
+                ok = inviter is not None
+            wrong = "邀請或 QR 碼過期、已經用過了，請對方重新產生一個"
         else:
             if not self.has_password:
                 raise PermissionError("主機還沒設定配對密碼：請用已連上的裝置到設定裡設定，或用 QR 碼配對")
@@ -154,8 +193,10 @@ class Pairing:
         token = secrets.token_urlsafe(32)
         first = not any(d.get("admin") for d in self.cfg["devices"])   # 還沒有管理者 → 這台就是
         dev = {"id": secrets.token_hex(4), "name": (name or "裝置").strip()[:60], "hash": _hash_token(token),
-               "created": int(time.time()), "last_seen": int(time.time()), "via": "qr" if code else "password",
-               "admin": first}
+               "created": int(time.time()), "last_seen": int(time.time()),
+               "via": "invite" if inviter else "qr" if code else "password", "admin": first}
+        if inviter:
+            dev["invited_by"] = inviter
         self.cfg["devices"].append(dev)
         self.save()
         self.log(f"paired device {dev['id']} ({dev['name']}) from {ip} via {dev['via']}")
@@ -202,6 +243,36 @@ class Pairing:
         return True
 
     # ---------- QR 配對頁 ----------
+
+    @staticmethod
+    def join_page(url, stores):
+        """GET /join#c=邀請碼（公開、不用登入、沒有秘密）：朋友點邀請連結開的頁面。
+        邀請碼放在 # 後面，不會送到主機、也不會進記錄；頁面用 JS 組出開 App 的連結。
+        [stores] = config.json 的 store_links（{"play": …, "ios": …}，商店／TestFlight 公開連結不寫進 repo）。"""
+        play = stores.get("play", "")
+        ios = stores.get("ios", "")
+        data = json.dumps({"url": url, "play": play, "ios": ios}).replace("<", r"\u003c")
+        return f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<title>加入大D</title>
+<style>body{{font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;background:#0b1020;color:#e8ecf5;margin:0;
+display:flex;min-height:100vh;align-items:center;justify-content:center}}.c{{max-width:440px;padding:28px;text-align:center}}
+h1{{font-size:26px;margin:0 0 8px}}p{{color:#9aa3b8;line-height:1.6;margin:8px 0}}
+a.b{{display:block;margin:14px 0;padding:14px;border-radius:14px;background:#5fd4ff;color:#0b1020;font-weight:700;text-decoration:none}}
+a.g{{background:transparent;border:1px solid #5fd4ff;color:#5fd4ff}}.s{{font-size:13px}}</style></head><body><div class="c">
+<h1>加入大D</h1>
+<p id="m">朋友邀請你一起用大D。先裝 App，再回來點「開啟大D」。</p>
+<div id="k"></div>
+<p class="s">邀請 24 小時內有效、只能用一次。用了之後你們會自動成為好友。</p></div>
+<script>(function(){{var d={data};var c=(location.hash.match(/c=([A-Za-z0-9_-]{{12}})/)||[])[1];
+var k=document.getElementById("k"),ua=navigator.userAgent,ios=/iPhone|iPad|iPod|Macintosh/.test(ua)&&"ontouchend" in document,and=/Android/.test(ua);
+function a(t,h,g){{if(!h)return;var e=document.createElement("a");e.className="b"+(g?" g":"");e.textContent=t;e.href=h;k.appendChild(e);}}
+if(!c){{document.getElementById("m").textContent="邀請連結不完整，請朋友重新傳一次。";return;}}
+var q="url="+encodeURIComponent(d.url)+"&code="+c;
+if(!ios)a("開啟大D（Android）","intent://pair?"+q+"#Intent;scheme=dylan-play;package=tw.dylan.wristai;"+(d.play?"S.browser_fallback_url="+encodeURIComponent(d.play)+";":"")+"end");
+if(!and)a("開啟大D（iPhone / iPad）","dylan://pair?"+q);
+if(!ios)a("下載 Android 版",d.play,1);
+if(!and)a("下載 iPhone / iPad 版（TestFlight）",d.ios,1);}})();</script></body></html>"""
 
     def page(self, url, lan_url):
         """GET /pair（只給區網 / 本機看）：一次性配對碼的 QR。"""

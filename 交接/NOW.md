@@ -24,6 +24,428 @@
 
 - 在 `D:\AI_RUN\voiceAI` 的 `codex/claude-integration` 依功能總覽和交接規格盤點導覽，於獨立設計聊天提出資訊架構及三張手機概念圖。等待使用者選定方向後再改 App。概念尚未以真機、模擬器或三語版面驗證。
 - 這輪以本機快照 `f7645a3` 為據，`git pull --rebase=merges` 受 `.git/FETCH_HEAD` 寫入權限阻擋。
+- 2026-12-08：iPhone 13 Pro Max 裝好 iOS 1.1.432＋通話上方比照 Fold5（292e23c；使用者同意「Install on 13 Pro」）。手機鎖著沒能自動開啟；通話畫面還沒截圖確認。iPad 是 1.1.432（c03d398，沒有這個版面修正）。
+
+- 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.432（回音 since、通話上方版面、通話 log、拿掉結束原因那行；使用者同意「iPad and 13 Pro」）。同房通話還沒重測；看 direct_log 的 talk …。
+
+- 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.430（「通話」、遠距對話設定新編排；使用者同意「iPad and 13 Pro」）。畫面還沒看。
+
+- 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.429（使用者同意「iPad and 13 Pro」）。聲音輸出選單、不顯示上線狀態還沒實測。
+
+- 2026-12-08 09:56：大D的主機部署 1.1.429（server.py、talk.py；.bak35），talk_test 45 項通過、health 401。iOS 1.1.429（聲音輸出、不顯示上線狀態）建置通過，沒裝機。
+
+- 2026-12-08，Windows Claude：檢查 Codex 12-07 的六個分支（ko-review、chat-plus-qa、taigi-chat、vi-teencode、vi-glossary、app-store-release）都已在 main 裡（之前合併過）；NOTICE 對應行標已處理。另合併 codex/video-call-proposal（只有文件），把 codex/claude-integration 上 12-04 記的「即時翻譯自動標點與斷句」待修改規格補進 HANDOFF（程式未改）。claude-integration 其餘（圓弧選單）已被 main 取代。main 上 :talkcore:jvmTest、:app:testDebugUnitTest 通過。
+
+- 2026-12-08：iPhone 13 Pro Max 裝好 iOS 1.1.428（使用者同意「安裝13pro」）。iPad、13 Pro Max、Fold5 都是 1.1.428。
+
+- 2026-12-08：iPad 裝好 iOS 1.1.428（視訊按鈕兩排；使用者同意）。實機還沒看。
+
+- 2026-12-08，Windows Codex：視訊後續建議見 [VIDEO_CALL_PROPOSAL.md](VIDEO_CALL_PROPOSAL.md)。首批為通話中分享、跨語反應、字幕收音驗證；第二批為定格圈選與共看照片。提案在 codex/video-call-proposal，待排程。
+
+- 2026-12-08：iPad 裝好 iOS 1.1.427（縮小視窗、離開聊天室不掛斷、系統子母畫面；使用者同意）。實機還沒測；看 direct_log 的 pip ready/started/failed、session kept for video。
+
+- 2026-12-08：iPad 裝好 iOS 1.1.426（換鏡頭、對方畫面備援、iPad 視窗模式相機；使用者同意）。實機還沒測；看 direct_log 的「camera … multitasking supported=」「camera interrupted」。
+
+- 2026-12-08：iPad 裝好 iOS 1.1.425（含掛斷後不再跳邀請，d7e4eae；使用者同意）。實機還沒重測掛斷。
+
+- 2026-12-08：iPad Pro 11 裝好 iOS 1.1.424（使用者同意），已開啟；iPhone 13 Pro Max 仍是 1.1.418。實機功能還沒測。
+
+## iPad 裝 iOS 1.1.420（2026-12-08，Claude Mac）
+- iOS 程式跟 1.1.419（3ba2603）一樣，版號跟 gradle.properties 變 1.1.420 (420)。使用者同意，只裝 iPad；iPhone 13 Pro Max 還是 1.1.418。
+
+## 主機 FCM 修正（2026-12-08 00:08，Claude Mac，main）
+- 主機已部署 c95d27b（.bak33）：FCM data 的 `from` 改名 `sender`（FCM 保留字，原本照片推播整則 400）。health 401、TURN 在、stun／8765 起來（setup 後要 bootstrap 兩次）。**Android 要讀 sender**。
+
+## iOS 1.1.419（2026-12-07，Claude Mac，main）
+- 視訊畫面被系統收掉不再算離開、離開原因寫進 direct_log、App 內邀請提醒加「拒絕」（送 LeaveVideo）。細節見 HANDOFF 最後一節。封存 `Dylan-1.1.419-419.xcarchive`。**沒裝機、沒上傳**（要使用者打字同意）。
+
+## iOS 1.1.418＋主機（2026-12-07，Claude Mac，main）
+- 主機已部署（4ffcb71，備份 .bak32）：health 401、TURN 環境變數在、stun／8765 起來，talk_test 43 OK。iOS 說 video=true 的才收 VoIP 視訊邀請。
+- iOS 視訊邀請改成 CallKit 來電（App 沒開、鎖定也響），細節見 HANDOFF 最後一節。封存 `Dylan-1.1.418-418.xcarchive`（APNs env 修正前封的，上傳前要重封）。已裝 iPad、iPhone 13 Pro Max（使用者同意），兩台推播登記 sandbox 200；沒上傳。
+
+## iOS 1.1.417（2026-12-07，Claude Mac，main）
+- 修 iPad 實測 #4 點聊天通知沒反應、#5 視訊邀請沒跳提醒／加入沒反應、#6 對方取消後邀請還在；視訊加靜音。細節見 HANDOFF 最後一節。
+- 封存 `~/Library/Developer/Xcode/Archives/2026-12-07/Dylan-1.1.417-417.xcarchive`。已裝 iPad Pro 11（第 2 代）、iPhone 13 Pro Max（使用者同意）；沒上傳。
+
+## iOS 即時翻譯斷句（2026-12-07，Claude Mac，main）
+- 使用者同意（Windows 轉達）：iOS `LiveCaptions.swift` 斷句改用 talkcore `CaptionChunker`，停頓 1.1 秒（文字＋有聲），定稿只補標點時改原行不重送（30ee7af）。版本號維持 1.1.416，封存已重建。模擬器用 DEBUG 腳本驗過：不重送、不漏字、小數與縮寫不切（模擬器音訊在這台 Mac 會逾時，不能餵音檔）。聲音裝置面板在模擬器看過（自動／手機麥克風／手機喇叭／藍牙 AirPlay 鈕）；聊天加強的畫面還沒看。細節見 HANDOFF 最後一節。
+
+## iOS 1.1.416（2026-12-07，Claude Mac，main）
+- 拿 main f2fb4be；**主機已部署**（server.py、talk.py；備份 .bak31），talk_test 42 項通過、health 401、TURN 環境變數在。
+- talkcore jvmTest 通過、重建 TalkCore.xcframework、`i18n_ios.py --sync`（補 9 條 iOS 才有的字，en／ko）。
+- iOS 做完：聲音裝置（b7df13e）、聊天加強（9d45e54），細節與跟 Android 的差異見 HANDOFF 最後一節。台語聊天、越南文 teencode 在共用 ChatStore。
+- Release 封存：`~/Library/Developer/Xcode/Archives/2026-12-07/Dylan-1.1.416-416.xcarchive`（版號核對過）。**沒上傳、沒裝機**；畫面沒在模擬器看過（要使用者同意模擬器控制權），iPhone 安裝要使用者打字同意。
+- 發現：`交接/HANDOFF.md` 在 f2fb4be 裡整份重複了三次（「# WristAI 交接文件」出現三次），應該是合併時出錯，請 Windows 端清掉重複。
+- 還沒 v1.1.416 標籤；1.1.414 的 TestFlight／Play 上傳仍在等使用者，可能直接改發 416。
+
+## 2026-12-08 使用者實測 1.1.432 OK
+- Fold5 1.1.432、iPhone 13 Pro Max 1.1.432（292e23c，通話上方比照 Fold5）：使用者說「測試看起來可了」——同房通話兩邊的句子、13 Pro 通話時間顯示完整、遠距對話標題下不再有結束原因。iPad 還是 c03d398（沒有 292e23c 的版面）。
+
+## 1.1.432（2026-12-08）：拿掉遠距對話標題下方的通話結束原因
+- 使用者：遠距對話下方顯示通話結束後的狀態，很多餘。拿掉 TalkScreen 標題下的橘字 `s.note`（對方拒接／對方已掛斷／對方未接聽）；拒接、未接通仍在通話記錄那一列。iOS 已請 Mac 照做。
+- APK `版本/1.1.432/`；12-08 已裝 Fold5（開啟正常、推播註冊 200）。
+
+## 1.1.431（2026-12-08）：回音判斷改成看先後（同房不再吃掉自己的話）
+- 使用者回報「跟 13 Pro 通話時所有文字都列在同一邊」。查兩邊記錄：10:30 那通 Fold5 存 6 句全是自己的、iPhone 收到 6 句放對方那邊，iPhone 自己 0 句；使用者說有對 iPhone 講、兩支在同一個房間。原因：Fold5 也聽到同一句、先辨識送過去，iPhone 自己辨識出同一句時被 TalkEcho 當成回音丟掉。
+- 改 talkcore `TalkEcho.isEcho(mine, now, since)`：since＝我這句第一次出字的時間，只有對方那句在 since 之前就到（真的是播出來後才聽到）才算回音。舊的兩參數呼叫不變。jvmTest 加同房測試。Android：一般模式記每句第一次出字時間（lineSeen），對講模式用按下時間。iOS 已請 Mac 照做。
+- iOS 通話畫面上方排版亂（名字、時間、語言擠成一團）：Mac 已修（3aeac72），照 Android：時間·對方語言·直連合成一行、「我說」小卡限寬。
+- APK `版本/1.1.431/`；12-08 已裝 Fold5（開啟正常、推播註冊 200）。待驗：兩支同房、各自對自己的手機講，句子要分在兩邊；分開測回音仍會被擋。
+
+## 1.1.430（2026-12-08）：使用者實測 1.1.429 兩個新功能（視訊聲音輸出、不顯示上線狀態）都 OK。改兩樣：(1) 圓弧選單主項「對話」改「通話」（Tab.TALK、Android Auto 根目錄；子選單原本就有「通話」一項，兩層同名）。(2) iOS 遠距對話設定頁要跟 Android 同樣編排：已把 Android 由上到下六段的規格傳給 Mac（我的卡、名字與語言、個人資料、通知、通話時、底部說明）。iOS 選單也要改名。APK `版本/1.1.430/`；12-08 已裝 Fold5：開啟正常、推播註冊 200、圓弧選單顯示「通話」。iOS 改名與設定頁編排等 Mac。
+
+## 1.1.429（2026-12-08）：使用者要的兩個功能。(1) 視訊中選聲音輸出：視訊下排多一顆「🔊 擴音 ▾」，可選擴音、聽筒、藍牙耳機、有線／USB 耳機（Android 12+ setCommunicationDevice；舊版只有擴音／聽筒）。開始時有耳機用耳機、不然擴音（以前通話模式沒指定，常走聽筒）；視訊中接上耳機自動改用耳機。(2) 不顯示我的上線狀態：遠距對話設定的開關。App 照常回報上線（來電、推播要用），presence 多帶 hidden；主機記在聯絡人上，朋友查到的一律 online=false、seen=null。主機 talk.py／server.py 已改、talk_test 45 項通過，**要部署大D的主機（Mac）**。iOS 兩項都要照做。APK `版本/1.1.429/`。2026-12-08 09:55 已裝 Fold5（開啟無閃退），09:55 推播登記連不上是因為 Mac 正在部署大D的主機（d836fa6，.bak35）；09:56:59 重開後推播登記 200。兩個新功能還沒實機試。
+
+## 1.1.428（2026-12-08）：使用者實測 1.1.427（Fold5＋iPad）視訊功能都正常；但 Fold5 視訊畫面下方按鈕一排五個，摺起來時「離開視訊」位置跑掉。改成兩排膠囊按鈕：上排縮小／上下框／對調，下排靜音、紅色「離開視訊」，字不換行。iOS 請檢查窄畫面同樣問題。APK `版本/1.1.428/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200）；新按鈕排版還沒在視訊中實看。
+
+## 1.1.427（2026-12-08）：(1) 視訊來電通知按「接聽」後還要在大D裡再按一次（使用者回報）。原因：App 從背景被叫起來時，聊天室的直連物件會重建一次，「接聽」被套到舊的（馬上被停掉）那個上，接聽旗標也已清掉，新的就只跳「邀請視訊」問。改成旗標留到真的加入視訊（最多 25 秒），直連物件換了就再接聽一次；log 多「video accept requested」。(2) 跳離視訊畫面就被當成結束（使用者：改成懸浮小視窗，不要掛斷）。視訊畫面移到 App 最上層：按返回或「縮小」→ 可拖的小視窗（點了回全螢幕、右上 ✕ 掛斷），聊天、換頁都不掛斷，聊天室按鈕變「回到視訊」；回主畫面／切 App → 系統子母畫面（Android 12+ 自動進），子母畫面被關掉＝離開視訊。離開聊天室時直連留著直到視訊結束。MainActivity 加 supportsPictureInPicture＋configChanges（screenSize 等，進子母畫面不重建；摺疊／展開也不再重建，要注意版面與語言）。iOS 要照做。APK `版本/1.1.427/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200、畫面中文正常）；接聽、小視窗、子母畫面、摺疊／展開都還沒實機測。
+
+## 1.1.426（2026-12-08）：視訊點自己的畫面換前後鏡頭（使用者：前後鏡頭不能切換，按一下畫面就直接換）。全螢幕等待、大框、小框、上下框裡「我」的畫面都可點；點對方不換；指定前／後鏡頭名字切換（摺疊機鏡頭多，不用輪的）；前鏡頭鏡像、後鏡頭不鏡像。log「video camera switched (front=…)」。iOS 同規格（d2d9f23，另加了收不到對方畫面的備援與 log）。使用者回報「iPad 沒有視訊出現」：Fold5 log 兩通都有收到 iPad 畫面、連線正常，iPad 側原因未明（等使用者說明是沒 Fold5 影像還是沒邀請卡）。使用者補充：iPad 只看到對方、沒有自己的畫面（Mac 推測 iPad 視窗模式相機被中斷，iOS 893b7ab 已處理＋log）。APK `版本/1.1.426/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200）；iPad 也裝 1.1.426。使用者實測：視訊功能都正常（iPad 自己的畫面、換鏡頭、雙方影像）。
+
+## 1.1.425（2026-12-08）：視訊掛斷後又跳出「對方邀請視訊」（使用者：iPad 打給 Fold5，掛斷後又跳 Fold5 打過來）。原因（iOS 實測 log 找到，Android 同樣有）：掛斷時沒清「對方在視訊中」的記錄，掛斷那一刻就把還在的對方當成邀請；對方的 LeaveVideo 晚一點才到，提醒收不掉。改成：真的離開時清掉對方的加入記錄與邀請，掛斷後 5 秒內收到的 JoinVideo（對方掛斷前送出、晚到的）不算邀請。iOS 同規則（main d7e4eae）。APK `版本/1.1.425/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200），iPad 也已裝 iOS 1.1.425；掛斷後不跳邀請還沒實機重測。
+
+## 1.1.424（2026-12-08）：聊天傳位置送不出（使用者：GPS 無法傳送）。Fold5 01:17 傳給 iPad 的位置已定位，但直連 offer 一直沒回（iPad 沒開這個聊天室），30 秒後停在「送不出」。位置原本只走直連，現在改成：直連 8 秒沒收到就當一般聊天位置訊息經大D的主機送（主機本來就支援 kind=location，兩邊也都會顯示），對方會收到通知。成功後我這邊那一列由主機那則取代。連續分享位置還是只走直連。iOS 要照做。APK `版本/1.1.424/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200）；手錶還是 1.1.419。實測（2026-12-08 08:51，Fold5 由 ADB 操作、iPad 由 Mac 截圖）：iPad 大D在背景、聊天室沒開，Fold5 傳當下位置，8 秒後 log「sent via host (direct link not answered)」，Fold5 顯示位置卡片；iPad 聊天清單「王王」變 08:51 [位置]、未讀 +1。還沒證實：iPad 通知橫幅有沒有跳。使用者已確認 iPad「王王」聊天室裡有 08:51 的位置卡片。
+
+## 1.1.423（2026-12-08）：視訊邀請卡結束後改狀態（使用者要求）。結束或取消後，卡片後面加「・已結束」（有人加入過）或「・已取消」（沒人加入），也不再出現「加入視訊」。主機新增 `videoend`（標到最後一則視訊邀請，不推播）——**要在 Mac 部署大D的主機**，沒部署前 Android 送出會失敗（只記 log，不影響視訊）。iOS 要照 HANDOFF 做。APK `版本/1.1.423/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200）；手錶還是 1.1.419。Mac 已部署主機、iOS 1.1.423 已建（820f768），iPad 還沒裝。
+
+## 1.1.422（2026-12-08）：視訊接聽後確實加入＋自動結束。Mac 回報 iPad 視訊後卡住：Fold5 log 00:25:04 通知按接聽、00:25:06 直連通、iPad 的 JoinVideo 來了三次，Fold5 卻一直沒開視訊（1.1.421 靠畫面的 LaunchedEffect 加入，沒觸發；權限都有）。改成 ChatDirectVideo 自己在「已接聽＋邀請到」時加入（收到 JoinVideo、每 2 秒檢查），沒權限才交給畫面問；加入失敗原因寫進 DirectDiag（不可見、麥克風被誰佔著、相機錯誤）。和 iOS 一樣自動結束：有人加入過但 15 秒沒收到 JoinVideo、或開了 60 秒都沒人加入 → 離開（送 LeaveVideo）。APK `版本/1.1.422/`。2026-12-08 已裝 Fold5（開啟無閃退）；手錶還是 1.1.419。還沒實機驗接聽自動加入與自動結束。
+
+## 1.1.421（2026-12-08）：視訊來電按接聽後不再跳第二次接聽／拒絕（等直連接通自動加入）。APK `版本/1.1.421/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200）；手錶還是 1.1.419。
+
+## 1.1.420（2026-12-08）：照片通知（不開對話窗也通知）；FCM 推播帶 from 被擋（照片、語音來電都沒送到）→ 主機改 sender（Mac 已部署）、Android 改讀 sender。APK `版本/1.1.420/`。2026-12-08 已裝 Fold5（開啟無閃退、推播登記 200）；手錶還是 1.1.419。
+
+## 1.1.419（2026-12-07）：修 App 在背景時視訊邀請不響（聊天室輪詢背景不停→推播被當已讀）、App 內邀請加拒絕鍵。iPad 掛斷後又呼叫交 Mac。APK `版本/1.1.419/`。2026-12-07 已裝 Fold5＋手錶（開啟無閃退）。
+
+## 1.1.418（2026-12-07）：視訊邀請像來電一樣響（Android）；主機 talk.py 推播帶 at 要部署；iOS 交 Mac。APK `版本/1.1.418/`。2026-12-07 已裝 Fold5＋手錶（開啟無閃退）。
+
+## 1.1.417（2026-12-07）：修 1.1.416 實測的視訊當機（TalkP2P 死結）、視訊加靜音；iPad 4～6 交 Mac。APK 在 Windows `版本/1.1.417/`。2026-12-07 已裝 Fold5＋手錶（開啟無閃退）；iOS 1.1.417 Mac 已封存，iPhone／iPad 安裝要使用者在 Mac 同意。
+
+## 測試版 1.1.416（2026-12-07，Claude Windows，已合 main f2fb4be）
+- 使用者同意「都做」：已快轉合進 main 並推上；已通知 Mac 部署大D的主機（server.py、talk.py）、重建 TalkCore、i18n_ios sync、iOS 照 HANDOFF 做聲音裝置與聊天加強，iOS 也用 1.1.416。
+- 2026-12-07 Fold5 已裝 1.1.416（從 1.1.411 升級，含 798ca59 斷句修正），開啟無閃退。手錶（重新配對）也已裝 1.1.416（原本 1.1.163）。iOS 1.1.416 已建好未裝。
+使用者：「改一個版本出來」「前面的未改項目也一起」。合在一起的：`feature/audio-route`（聲音裝置）、`feature/chat-plus`（聊天加強、聊天室版面）、`codex/ko-review`（韓語 700 條）、`codex/chat-plus-qa`（斷線重送、已讀回執修正）、`codex/vi-teencode`（越南語聊天縮寫還原＋VI_REVIEW）、`codex/taigi-chat`（台語聊天常用句經國語翻）、`codex/vi-glossary`、`codex/app-store-release`（商店交接文件）。沒合：`codex/claude-integration`（舊的圓弧選單，main 已有較新的）、`feature/talk-own-voice`（原型未接線）、Ubuntu／Mac 工作站分支（主機端，跟 App 無關）。
+- 驗證：talkcore jvmTest、app 單元測試、主機 talk_test 42 項通過；strings.json 2432 條佔位符與換行檢查通過；模擬器裝 1.1.416 冷啟動、聲音裝置面板、遠距對話頁正常，無閃退。
+- APK（Debug 簽章，跟之前側載同一把）：Windows `D:/AI_RUN/voiceAI-claude/版本/1.1.416/`（手機、手錶各一個，不進 repo）。1.1.415（聲音裝置＋聊天加強）的內容全部包含在 1.1.416 裡。
+- **還沒裝 Fold5／手錶**（要使用者同意）。合 main 要使用者同意；合了之後 Mac：`i18n_ios.py --sync`、重建 TalkCore、做聲音裝置與聊天加強的 iOS 版。
+## 聲音裝置切換（2026-12-07，Claude Windows，分支 `feature/audio-route`，未合 main）
+使用者：「輸出與輸入裝置讓使用者可做靈活切換」「裝置選擇切換要簡單」「你直接做完」。Android 做完：talkcore `AudioRoute`（規則＋6 個測試）、`AudioRoutes.kt`、`ui/AudioRouteUi.kt`，錄音、只翻譯、通話、朗讀都照選的裝置；舊「手機／車上藍牙」設定併進來。規格與 iOS 做法在 HANDOFF 最後一節。jvmTest、app 單元測試、模擬器驗過；**真的收音麥克風、藍牙耳機、通話切換要在 Fold5 實測**（安裝要使用者同意）。補：通話不列藍牙喇叭、收音可選手錶（手錶跳通知點一下開始；手錶 App 也改了）。下一步：使用者同意後合 main → 通知 Mac 做 iOS。使用者說「後面再測試」：測試清單在 HANDOFF「聲音裝置」節。
+## 越南語聊天翻譯（2026-12-07，Codex Windows）
+- codex/vi-teencode：ChatStore 只在既有語言判定為 vi 時展開常見 teencode，僅影響送翻譯的文字。原文保留，整串網址、帳號、代碼及有歧義的縮寫保留。Android Debug、單元測試、talkcore JVM 測試通過。
+- VI_REVIEW.md 有 101 條常用介面文案供越南語母語者複核。待 Mac 重建 TalkCore 並驗證聊天翻譯；越南語介面仍等韓語與聊天分支整合後再接。
+## 多語聊天翻譯建議（2026-12-07，Codex Windows）
+- 見 MULTILINGUAL_CHAT_TRANSLATION.md。已整理越南語、台語分支現況、TalkCore 共用流程、Mac 整合與雙平台驗收。這次只交付報告。
+
+## 台語聊天文字翻譯（2026-12-07，Codex Windows）
+- codex/taigi-chat 從 main@c2dfb05 加入台語完整短句辨識與華語轉譯，原文保留。Android 共用 ChatStore 接入；Mac 待重建 TalkCore 驗 iOS 聊天。
+- 台語語音與完整台語介面另行處理。本次驗證方式及待母語者確認的例句見 HANDOFF、TAIGI_CHAT_GLOSSARY.md。
+
+## 給 Codex：下一批任務（2026-12-07，Claude Windows 安排，使用者「檢查codex的結果，並安排合適任務」）
+韓語校正 `codex/ko-review@2110e8b` Claude 已檢查：700 條改得一致、`check_ko_review.py` 通過，跟 `feature/chat-plus` 只有 NOW.md 衝突；等使用者同意合回 main（之後 Mac 跑 `i18n_ios.py --sync`）。chat-plus 新加的 38 條韓語已照 KO_GLOSSARY 修（聊天＝채팅，469800a）。越南語研究是使用者交辦給 Codex 的（`codex/vi-glossary` 用語表收到）；後續要不要加越南語介面、聊天翻譯接用語表，照使用者的指示，Claude 這份安排不改變它。
+
+**任務 1（先做）：聊天加強分支的測試與修正**
+- 從 `origin/feature/chat-plus` 開 `codex/chat-plus-qa`（Windows worktree）。規格看 `交接/HANDOFF.md` 最後一節「聊天加強」與「聊天室版面整理」。
+- 用 `local-ai/fake_host.py`＋Android 模擬器（第二個帳號可以在假主機的 talk_contacts.json 換一個已知 token 的雜湊來發訊息、按表情、已讀；不要碰真主機）。Claude 已驗過的見 HANDOFF；**請補 Claude 沒驗的**：
+  1. 送不出去：停掉假主機 → 「傳送失敗」顯示在時間位置、重傳、取消傳送；主機回來後自動送出、沒有重複。
+  2. 三人群組：名字只在一串第一則、頭貼、「N 人已讀」數字對、兩人按不同表情的膠囊與切換、搜尋跳轉。
+  3. 收回／刪除：文字、語音、貼圖、照片（長按照片的選單）、已收回訊息可以長按刪除；回覆一則已收回的 → 引用顯示「已收回」。
+  4. 介面切韓文看聊天室、長按選單、清單長按選單、語音訊息視窗、照片與位置、AI 整理：字有沒有被截斷（Fold5 外螢幕約 344dp 寬也看）。
+  5. 讀 diff 找 bug（ChatStore.hostRead／react、talk.py group_react／group_read、ChatMessageRow、TalkGroupsUi）。
+- 交付：問題直接在 `codex/chat-plus-qa` 修，小步 commit，每項附驗證結果；推上去，在 `交接/NOTICE.md` 最上面一行通知 Claude。**不要合 main、不要部署主機、不要裝實機**。改 talkcore 要跑 `:talkcore:jvmTest`，主機改動跑 `local-ai/talk_test.py`。
+
+**越南語（使用者交辦的研究接下去做；2026-12-07 使用者要 Claude 寫進交辦）**
+`VI_GLOSSARY.md` 用語表收到。依序：
+1. **先做上面的任務 1**。越南語介面會動到 `strings.json` 每一條，韓語校正（`codex/ko-review`）和 `feature/chat-plus` 合回 main 前做一定衝突。
+2. **聊天翻譯接 teencode（可跟任務 1 同時做，不碰 strings.json）**：分支 `codex/vi-teencode` 從 `origin/main` 開。talkcore 加共用函式，只在偵測為越南語時，送翻譯前把聊天縮寫還原（ko→không、dc→được、j→gì…，對照表照 VI_GLOSSARY），畫面照樣顯示原文；commonTest 要測（含不該被換的正常字、大小寫、標點旁邊）。Android 接上；iOS 留給 Mac 重建框架。
+3. **越南語介面：等 Claude 在這裡寫「可以開始」再做**（韓語、聊天分支合回 main 之後）。內容：`strings.json` 加 `vi`、Android 介面語言加 Tiếng Việt、`tools/i18n_ios.py` 支援 vi（實際同步給 Mac）；用語照 VI_GLOSSARY；比照 `check_ko_review.py` 寫越南語檢查（佔位符、換行、不能空白）。
+4. **母語複核準備**：列最常看到的約 100 條（首頁、圓弧選單、對話、聊天室、通話、設定）到 `交接/VI_REVIEW.md`（繁中｜越南語｜在哪一頁），使用者找越南朋友看。
+不要合 main、不要部署主機、不要裝實機；每段推上分支並在 `交接/NOTICE.md` 最上面一行通知 Claude。
+
+**任務 2（小）：整理沒推的分支**
+- `codex/internal-parity-policy` 有 4 個 commit 只在 Windows 本機（a263995 等，記錄 build 408 內部測試、Mac 部署 1.1.401）。還有用就推上 GitHub 並在 NOTICE 說要合哪些；已過時就在 NOTICE 寫「可刪」（刪分支要使用者同意，不要自己刪）。
+## 聊天加強 QA（2026-12-07，Codex Windows）
+- codex/chat-plus-qa 從 feature/chat-plus@469800a 開。修正斷線後文字／語音聽寫／貼圖佇列及已讀回執；詳細驗證見 HANDOFF「聊天加強 QA 補驗」。
+- Windows Gradle 的 talkcore JVM、Android Debug 建置與單元測試通過。Python 主機 42 項通過。模擬器確認斷線顯示失敗、恢復連線後同一則只顯示一次、取消另一則失敗訊息成功。
+- 韓文 344dp 查到聊天室、清單長按、照片長按、照片與位置／AI 選單標籤；語音錄製、照片與位置內容頁、AI 成功結果和三人互動剩待實機等價環境補驗。模擬器曾報無焦點視窗，恢復正常寬度後完成重試驗證。
+- 舊 codex/internal-parity-policy 只記 1.1.401／408 舊測試與發版流程，main 已有 408 歷史和新版本記錄，跨平台同功能規則已記於 c8a6fc1。此舊分支可刪，保留至使用者同意。
+
+## 聊天加強三批（2026-12-07，Claude Windows，分支 feature/chat-plus，未合 main）
+- 使用者「我相信你，一次做三批吧」：回覆、表情回應、已讀、新輸入列、語音訊息（聽寫＋翻譯）、聊天內搜尋、照片與位置牆、AI 整理重點、清單置頂／靜音。規格見 HANDOFF 最後一節。
+- 驗過：talk_test 41 OK、talkcore jvmTest、Android 建置；模擬器＋假主機實測（見 HANDOFF）。
+- 之後同分支整理聊天室版面（使用者「依照你認為的優解做」）：talkcore `ChatFormat.layout` 共用排版、Android 拆出 `ChatMessageRow.kt`、拿掉 ⋮、時間貼泡泡、同分鐘只顯示一次、照片無框、聊天室底色蓋住裝飾背景。模擬器看過、單元測試通過。
+- 待：合回 main 要使用者同意；之後部署主機（talk.py、server.py）新功能才在真機生效；iOS 照做（Mac）。沒裝 Fold5。
+## 韓語校正（2026-12-07，Codex Windows）
+- 在獨立 worktree `D:/AI_RUN/voiceAI/.worktrees/ko-review`、分支 `codex/ko-review`，從 `origin/main@8f8a6a7` 校正共用韓語文案。原 Windows 工作樹有未提交的交接改動。共更新 700 條 ko，新增 `交接/KO_GLOSSARY.md`。
+- `python tools/check_ko_review.py 8f8a6a7` 檢查全部 2360 條，確認繁中 key、英文、佔位符、換行和格式標記保留。Android Debug 建置與單元測試通過；Android 模擬器驗證韓語首頁、圓弧選單、設定文字載入。韓語聊天室畫面、實機及母語使用者確認待驗。
+- Mac 合併後請執行 `python3 tools/i18n_ios.py --sync`，驗證 iOS 韓語畫面並檢查長標籤。兩平台使用同一份韓語字串後才可安排內測版。
+## 越南語用語整理（2026-12-07，Codex Windows）
+- 在 codex/vi-glossary 從 main 整理 VI_GLOSSARY.md，涵蓋正式介面、照片回執與聊天 teencode。這次交付用語參考，介面本地化和聊天翻譯接入待後續工作。
+
+## 圓弧選單加文字（iOS，2026-12-07 Mac Claude）
+- iOS RadialNavigation 照 HANDOFF「圓弧選單加文字、單一弧」改好：單一弧半徑 200、等角度；文字膠囊在泡泡外側（往畫面中間、點文字也可以、無障礙隱藏）；主鈕打開 ✕、收著＝所在頁圖示＋「選單」；功能層最後「上一層」（← arrow.backward）「回首頁」。i18n 已 sync。模擬器建置通過；**畫面未在模擬器看過**（模擬器存取請求沒人回應），未裝實機。
+
+## 給 Codex：韓語校正（2026-12-07 使用者指派，Claude Windows 寫）
+使用者：「有韓國人說我們的韓語不準確，你交這個任務給 codex」。
+- 範圍：`shared/src/main/assets/i18n/strings.json` 全部 2360 條的 `ko`（Android、iOS 共用；iOS 用 `python3 tools/i18n_ios.py --sync` 同步）。只改 `ko`，key（繁中）和 `en` 不動；`{0}`、`
+`、標點對應要保留。
+- 標準：自然的韓國口語 UI 用語（像韓國 App 常見寫法），不要逐字直譯中文；語氣統一用 해요체（按鈕用名詞／短語，例如「저장」「다시 시도」）；同一個概念全篇同一個詞。品牌一律「Dylan」，主機一律「Dylan Host」。
+- 先做一份用語表（韓語術語固定譯法：遠距對話、好友、群組、邀請、配對、錄音報告、飲食記錄、即時翻譯、大D的主機、聊天、視訊…）放在 `交接/KO_GLOSSARY.md`，再依表全面修正。拿不準的列在表最後「待韓國使用者確認」。
+- 驗證：JSON 能讀、key 數不變、每條 `{0}` 等佔位符數量跟 key 一致（寫個小檢查）；`./gradlew :app:testDebugUnitTest` 通過；可以的話模擬器切韓文看幾頁（設定、對話、聊天室、圓弧選單）字有沒有被截斷。
+- 交付：分支（Windows：`codex/claude-integration` 先 `git merge origin/main`；Mac：`codex/mac`），小步 commit，推上去後在 `交接/NOTICE.md` 最上面寫一行通知 Claude（合併、iOS 同步）。不要直接推 main。
+
+## 發版 1.1.414（2026-12-07，Claude Windows，使用者「出」）
+- 版號 **1.1.414（build 414）**，兩平台同一個 commit（標籤 `v1.1.414`）。內容＝1.1.412＋邀請新朋友加入大D（Android＋iOS 9a6ad64）＋Play 腳本。主機已是 529a113（Mac 部署，bak30），不用再部署。
+- Windows 驗過：talkcore jvmTest、Android 單元測試、手機／手錶 debug 建置，APK 讀回 1.1.414／414。
+- **待 Mac**：從 v1.1.414 建 Play AAB → 內部測試軌（＋封閉測試 alpha 草稿改成 414）；iOS Release 414 → TestFlight（內部群組，外部「大D 朋友測試」審查通過後也加 414）。上傳完更新 STORE.md／RELEASE.md「目前使用的版本」。Fold5 裝 414 要使用者同意。
+
+## 邀請新朋友加入大D（已合回 main，2026-12-07 Claude Windows）
+- 2026-12-07 Mac Claude 做完使用者「是」的 2/3/4：
+  - **主機**部署 main 529a113（pairing/server/talk，備份 bak30＋config.json.bak30），config.json 已填 `store_links`（play／ios，不進 repo），/join 驗過。
+  - **iOS 邀請** 9a6ad64：「加好友」底下「邀請新朋友加入大D」→ POST /v1/talk/invite → 分享文字（字串與 Android 共用）；連結開的 dylan://pair?code= 走既有配對。模擬器建置通過；**模擬器實測未做**（模擬器存取請求沒人回應），未裝實機。
+  - **Play 封閉測試**：服務帳戶權限改成 查看資訊／品質、發布至測試群組、管理測試群組（政策、深層連結、正式版不給）。alpha 已有 412 **草稿**、測試人員＝Google 群組、178 國。App 從未上架，送審前要帳戶持有人在 Play Console 完成：資訊主頁設定、完整說明、登入詳細資料、金融功能／前景服務／全螢幕意圖／健康聲明（Claude 不代填聲明）。之後在「發布總覽」送審。腳本加 `--track`、`promote`、`testers`（087669c）。
+- 2026-12-07 使用者同意（「全部」）：合回 main、部署主機＋store_links、iOS 照做、Play 封閉測試（群組）。合併後 Windows 驗過 talk/admin_http/push、talkcore、Android 單元測試。
+- 使用者：「1，授權你做.2,每個人」。主機（邀請碼、/join 頁、配對後自動好友）＋Android 按鈕完成，主機測試與 Android 編譯通過；規格見 HANDOFF 最後一節。
+- 2026-12-07 Mac：TestFlight 外部群組「大D 朋友測試」公開連結（上限 100，連結不進 repo，部署時填 store_links.ios）已送 Beta 審查（等待審查）。412 是 Internal Only 不能給外部，所以同一份 1.1.412（main 6b1a8ce）上傳成 iOS build 413（只改暫存發版資料夾）。**下一版兩邊都用 414 以上。**
+- Google 群組 dylan-app-testers@googlegroups.com 已建（任何人可加入）；Play 內部測試不收群組 → 要封閉測試（alpha），尚未得到使用者同意。
+- 待做：iOS 照做（Mac）；部署主機＋config.json 填 `store_links`（Play 加入連結、TestFlight 公開連結，不進 repo）；Play 測試人員改用 Google 群組（等使用者在內建瀏覽器登入 Google）；TestFlight 外部群組＋公開連結（Mac，需 Beta 審查）。合回 main 要使用者同意；裝 Fold5 要使用者同意。
+
+## 2026-12-07 實機驗收通過（Claude Windows）
+- 2026-12-07 TestFlight 外部群組「大D 朋友測試」已建立（公開連結開放所有人、上限 100；連結不寫進 repo，已給使用者與 Windows）。412 是 Internal Only 不能給外部，故以同一 1.1.412 程式（6b1a8ce）另傳 **iOS build 413**（只在臨時發版資料夾改 gradle.properties，main 未改；Android 仍 412）。測試資訊與審查聯絡已填，413 已送 Beta App Review（等待審查）。**下一版兩端建置號從 414 起。** 合併 feature/invite-links、主機部署、iOS 邀請、Play 封閉測試尚未獲使用者同意。
+- 2026-12-07 **目前使用的版本：v1.1.412**（main 6b1a8ce，主機 31f1636／bak29）。Android 1.1.412 已發布到 Google Play 內部測試軌（Play API，服務帳戶 dylan-play-release@dylan-talk，金鑰在 Mac Signing/play-api.json 600）。iOS 412 已加入 TestFlight「大D 內部測試」並顯示「正在測試」（出口合規依前例）。ASC API 金鑰尚未建立（Mac 內建瀏覽器的下載會被丟掉，.p8 又只能下載一次），iOS 加群組目前仍靠在 Mac 內建瀏覽器登入的 App Store Connect。腳本：`tools/store/`，說明：STORE_API.md。
+- Fold5（側載）、iPad、正式主機都在 fix/direct-photo@31f1636。使用者實測照片（含加密中繼）、位置縮圖、視訊（TURN、全螢幕、版面切換、對調、一方離開兩邊結束）、視訊邀請卡片＋通知：「測完沒看到問題」。
+- 使用者同意（「做，並出內測版」）：fix/direct-photo 快轉合回 main，版號 **1.1.412（build 412）**，標籤 `v1.1.412`（Android、iOS 同一個 commit）。
+- **待 Mac**：從 v1.1.412 建 Play AAB（upload key 在 Mac）上傳 Google Play 內部測試、建 iOS Release 上傳 TestFlight Internal Only；兩邊都上傳完再更新 STORE.md。Windows 驗過：talkcore、Android 單元測試與建置（手機＋手錶）、主機 talk/push/admin_http/dp1/stun 測試。
+
+## 聊天照片／視訊中繼（分支 fix/direct-photo，2026-12-07 Claude Windows）
+- Android＋主機的 DP1 加密照片中繼已完成、模擬器雙向驗過；iOS 在分支 fix/direct-photo-ios（PhotoSeal 已過核對資料，其餘待做）。
+- 2026-12-07 Mac Claude：iOS 照片中繼完成（分支 fix/direct-photo-ios）：裝置金鑰存鑰匙圈（只在本機）、上線回報開始時登記 `/v1/talk/key`；直連 10 秒沒通 → 加密後 POST `/relay`；輪詢的 `relay_photos` 取回解開存檔＋`relay-ack`，`relay_acks` 當送達；背景推播 `photo_relay` 跟 photo_wake 一樣叫醒去取。**主機 push.py 修正**：apns-chat 原本丟掉 `photo_relay`，改成背景喚醒（push_test 加測試）。實機建置通過。2026-12-07 使用者同意：正式主機部署 6994b52（push.py，備份 bak28，TURN 環境變數仍在），iPad 裝 6994b52（1.1.411）。待跨網路實測（iPad 對 Fold5，一邊用行動網路）。 2026-12-07 使用者同意：iPad 改裝 76f99f7（含 eb8fa08 分段修正、http 也要中繼、25 秒卡住走中繼、手動請求過期、縮圖 72–190）。 之後使用者同意：iPad 改裝 bd51ac0（全螢幕照片／視訊、一對一對方離開自動結束、位置地圖縮圖）。 再改裝 0112026（泡泡限寬：照片／地圖 245、文字 260，各靠自己那邊）。 2026-12-07 使用者同意（本對話「Both」）：iPad 改裝 31f1636（視訊邀請卡片、DYLAN_CHAT_VIDEO_INVITE、大小框／上下框／對調），之後正式主機部署 31f1636 的 talk.py、push.py（備份 bak29，TURN 環境變數仍在，health 401，talk/push/stun/admin_http 測試通過；dp1_test 這台缺 cryptography 模組跑不了，非部署檔）。
+- TURN：使用者選 IP 版一般中繼（turn: UDP/TCP 3479）。talkcore／主機已接受 `turn:`（本分支）。**Mac：裝 coturn 3479＋use-auth-secret，列出路由器要轉的連接埠給使用者**；部署正式主機前要問使用者。
+
+## 給 Mac（Codex／Claude）：依 Windows 基線修正成 iOS 版（使用者 2026-12-06）
+- 基線＝main `v1.1.411`（含 Android 2b48af4）。從 main 建 iOS（先 `tools/i18n_ios.py --sync`），照 FEATURES.md 的 Android 欄逐項核對，iOS 缺的、不一樣的照 Android 改（介面、文字、流程一致；平台本來不同的照 iOS）。共同問題回報 Windows 修在基準上。做完更新 FEATURES 的 iOS 欄、NOTICE 寫「iOS 對齊 Windows 基線 <commit>」。裝機要使用者當下同意。
+
+## main 已追上 1.1.411（2026-12-06，Claude Windows，使用者同意）
+- 12-01 之後的開發都在 codex/* 分支，main 落後。已把 iOS 1.1.411 來源（`codex/ios-owner-round408@d94338d`）和 Android 1.1.411 來源（`codex/android-owner-round1@2b48af4`）合併進 main，打標籤 `v1.1.411`（合併）、`v1.1.411-android`、`v1.1.411-ios`（各自原樣）。
+- 衝突處理：主機推播目標用 iOS 那邊（fcm 之外多 apns-chat）；talk_test 兩邊的測試都留；strings.json 兩邊重複加了 28 個字（2 個英韓用詞不同，留 Android 的）。Windows 驗過：talk_test 37、push、admin_http、jobs、talkcore、Android 單元測試與建置。**iOS 請 Mac 從 main 建一次確認**（i18n 要 `tools/i18n_ios.py --sync`）。
+- **給兩邊 Codex**：之後請先 `git merge origin/main` 再繼續，或從 main 開新分支；發版前把來源合回 main 並打 `v1.1.N` 標籤（RELEASE.md）。
+
+
+- 2026-12-06 Mac 合入 Windows 照片接收決定候選 8d77db0，TalkCore、模擬器啟動、裝置開發簽章及照片通知擴充建置通過。隔離主機保留縮圖／下載狀態與 TURN/TLS，35 項主機、5 項推播和本機 HTTPS 憑證路由通過。沿用本機建置版號，待兩端統一發版號及實機 APNs、FCM、雙向照片驗收。
+
+- 2026-12-06 iPad 已原地更新並啟動 iOS 1.1.410（410，iOS 功能 5c612d4）。TalkCore JVM、XCFramework、簽章及版本回讀通過。隔離主機合併 TURN 路由 65f2a54 及 139c09f 的 no-store 回應前置改動，35 項主機測試及本機 HTTPS 憑證路由驗證通過。實機可達的隔離 HTTPS／TURN/TLS 尚未部署，雙向照片及 ACK 待驗。
+- iOS 關閉自動接收時點通知只開縮圖，新增手動選擇和分段送達；自動接收預設保持。主機 34 項、推播 5 項、TalkCore JVM 通過，待 Mac 建置與實機驗證。
+
+- iOS／主機候選：兩種照片模式皆用可見 APNs，只有自動接收的推播帶 content-available，完整檔依收件授權。主機 34 項與推播請求 5 項通過。Mac 待建置簽章與 Fold5、iPad 實際背景驗證，未裝實機或上傳。
+
+- Windows 準備 iOS 照片接收候選，含 iOS 設定、縮圖 APNs 通知服務擴充、手動下載及發件端 fetch。主機與推播測試及 talkcore JVM 已通過，擴充 Info.plist／目標 ID 已核對。Mac 待建置簽章和 iPad 實測；需整合隔離主機的 TURN 路由後驗雙端。
+
+- iOS 候選已接入與 Android 共用的 TURN/TLS 解析及 RTC 設定。Windows talkcore JVM 通過，Mac 尚需重建 XCFramework、建置及使用實際隔離 TURN/HTTPS 實機驗收。
+
+- iPad USB App 主控台確認 1.1.409 重傳時 WebRTC ICE 兩次 CHECKING → FAILED，中間 CLOSED，未到 CONNECTED。主機 STUN 有監聽、本機 4 項測試通過，兩端實際候選路徑待 Windows 比對。此次照片未送達。
+
+- Fold5 與 iPad 同為 1.1.409（409），同聊天室重傳仍顯示無法送出。最近一次照片喚醒 200、同聊天室直連 POST 36 次皆 200；iPad 檔案清單沒有新增照片，無線系統日誌服務無法連線。需比對 Fold5 logcat 與 iPad WebRTC 日誌，確認 ICE、資料通道和 ACK。該聊天室文字 POST 200，收件端當時只有 VoIP 註冊，無聊天 APNs。
+
+- 2026-12-05 iPad 已原地安裝並啟動大D 1.1.409（409），包含 Windows 交接的照片 ICE 修正 6764c07。TalkCore JVM 測試、XCFramework 重建、模擬器與裝置建置及版本回讀通過。Fold5 跨裝置照片與 iOS 通知待驗。
+
+- Windows 隔離準備 iOS 照片 ICE 修正，與 Android c7c5052 共用 TalkCore 連線政策，保留有效協商、ICE 明確失敗才提前重試。背景喚醒仍受 iOS 系統時間預算。Mac 待重建 XCFramework、建置與簽核 iOS 1.1.409 候選，與 Fold5 同 Wi‑Fi 再跨網測。兩端實機尚未裝此版。
+
+- iPad 已原地更新大D iOS 1.1.408（408，96d2a7c），開發簽章、裝置版本回讀通過。Fold5 到 iPad 的聊天推播與照片實測待驗。
+
+- 2026-12-05 Android 1.1.408（409，75400e0，建置自 457db40）已在 Google Play 內部測試軌發布。Play 套件已登記至主機既有 Firebase 專案，簽章、AAB 內四項 FCM 設定與 168 項測試通過；鎖屏來電及背景訊息待實機驗。Google Play 提示缺原生偵錯符號。
+
+- 2026-12-05 14:35（台灣）Android 1.1.408（408，75400e0，建置自交接 457db40）已在 Google Play 內部測試軌發布，控制台顯示提供給內部測試人員。Android 146 項及 talkcore 22 項測試通過，Play 上傳簽章已核對。Play 套件未配置 FCM，控制台提示缺原生偵錯符號。
+
+- 2026-12-05 14:21 iOS 1.1.408（408，96d2a7c）TestFlight Internal Only 上傳成功；Apple 已處理，待使用者完成出口合規再加入現有內測群組。WebRTC 缺 dSYM 警告。
+
+- 2026-12-05 Mac 在 /tmp/dylan-ios-401-baseline（codex/ios-owner-round408）對齊 Windows Android 75400e0。iOS 1.1.408（408）最低 iOS 16.0，iPhone 18 Pro 模擬器建置、安裝及首頁啟動通過，Release 封存已核對版本；TestFlight 內測上傳及群組待確認。照片長按及各選單真機操作待驗。
+
+- 2026-12-05 14:10（台灣）Android 1.1.407（407，4b90d90）已在 Google Play 內部測試軌發布，控制台顯示「提供給內部測試人員」，與 TestFlight 內部測試的 iOS 1.1.407（407，abb1338）對齊。Android 146 項及 talkcore 22 項測試通過，AAB 已核對 Play 上傳簽章。Play 套件未配置 FCM，背景推播待驗；Play 提示缺原生偵錯符號。
+
+- 2026-12-05 iOS 1.1.407（407，abb1338）已上傳 TestFlight，使用者完成出口合規申報，已加入「大D 內部測試」並在 App Store Connect 核對「正在測試」。
+
+- 2026-12-05 正式 Mac 主機已更新至收回候選 a1158f4，備份 `~/dylan-local/backup-chat-407-20261205-103330`。保留 iOS APNs／Android FCM 與照片喚醒，HTTP 401、STUN、39 項回歸通過。iOS 1.1.407 在 `/tmp/dylan-ios-401-baseline` 的 `codex/ios-owner-round407`，TalkCore 測試及框架重建、模擬器啟動、簽章實機建置通過。實機未裝，跨平台收回與相簿匯出待驗。
+
+- 2026-12-05 Mac `codex/mac-test-host-407` 將 Windows 4b90d90 主機變更整合到 iOS 1.1.403 主機候選，保留 Android／iOS 背景照通知與音效。備份原 server.py／talk.py 後，在獨立測試資料目錄啟動本機隔離 HTTP 48768、STUN 48769；模型以假資料替代。39 項主機測試及雙身份 HTTP 驗證通過，含文字／貼圖重傳、收回長輪詢、照片收回標記及授權。實體 Fold5 與跨平台畫面待驗；正式主機未部署。
+
+- 2026-12-05 iPhone 13 Pro Max 與 iPad 已原地更新大D 1.1.403（403，a07d4b4），裝置回讀通過。Angelina 鎖定，CoreDevice 無法掛載開發磁碟映像，安裝待解鎖。
+
+- 2026-12-05 Mac 在 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 1.1.403（77b6e87）更新同版 iOS 候選。TalkCore 重建與測試、38 項主機測試、iPhone 18 Pro 模擬器建置與啟動通過。正式主機仍為上一版；驗收前需在測試主機套用照片喚醒路由。真機照片背景接收／APNs／折返跨平台待驗，未裝機、未上傳商店。
+
+- 2026-12-05 iPhone 13 Pro Max 已原地更新至大D 1.1.401（建置 401，2e24049），從裝置讀回核對通過。新功能實機互通待驗。
+
+- 2026-12-05 Mac 在獨立工作樹 `/tmp/dylan-ios-401-baseline`（`codex/ios-owner-round401`）以 Fold5 86f2c5e 補齊 iOS 候選 1.1.401／401。iOS 16.0、TalkCore、模擬器建置啟動、簽章實機建置、iOS 雙端影音協商及直連封包和 37 項主機回歸通過。主機已部署聊天 APNs，HTTP 401 健康。真機 APNs、相機／麥克風、Android 互通與實體裝機待驗。
+- 照片預設仍自動接收。手動接收點通知只開縮圖，可下載、稍後、拒絕或取消下載；發送端顯示各收件人的邀請、縮圖、完整照片與決定。Android 建置與單元測試、TalkCore、主機 36 項通過。模擬器驗證自動模式維持、手動選擇、取消後晚到完整檔不回 ACK、拒絕後無下載入口、以及發送端原列階段顯示。待雙端實機驗證。
+
+- Android 兩種照片收件模式皆立即建立可見通知，僅自動模式在點擊前接完整檔。Android 建置、Android／talkcore 測試、主機 36 項與模擬器雙模式通過。手動模式等點擊後才回 ACK；自動模式在完整檔送達前已可見通知。實機待驗。
+
+- Android 與主機候選加入照片自動接收選擇。Android 建置、單元及 talkcore 測試、主機 36 項測試通過。模擬器證明完整照片等待 ready，關閉時點縮圖通知後才要求並收到照片 ACK。實機 FCM 與 iPad 待驗。
+
+- 2026-12-06 使用者同意後，Fold5 側載版以無線 ADB 同簽章原地更新至 1.1.410（410，TURN 候選），已核對版本與冷啟動。Mac 交接亦確認 iPad 1.1.410；實機可達的 HTTPS／TURN 與照片雙向 ACK 待驗。
+
+- Windows 隔離端到端測試通過：以實際大D主機 HTTPS 信令核發兩個帳號的暫時 TURN 憑證，Pion TURN/TLS 驗證後，兩個 aiortc 端都強制只用 relay 候選，照片資料逐位元相符並送回 ACK。未部署實際裝置可達的 HTTPS／TURN，Fold5 與 iPad 跨網實測仍待 Mac。
+
+- Android 及 Mac 主機候選已加入可選 TURN/TLS：1.1.409 雙端實測 ICE 失敗，信令正常，未進照片通道。Android 建置、Android／talkcore 測試、主機 35 項及直連模擬器回歸通過。尚無部署的 HTTPS／獨立 TURN、實際中繼及實機互測未驗。
+
+- 使用者同意後，Fold5 側載版經無線 ADB 以同簽章原地更新至 Android 1.1.409（409，照片 ICE 修正 c7c5052）。已讀回版本並冷啟動成功。iPad 對應候選見 codex/ios-photo-link，雙向實機照片待驗。
+
+- Fold5／iPad 實測文字可到、照片互傳未送達，Android ICE 檢查失敗。已修正 Android 提前重建連線，並將照片等待時間與重試規則放入 TalkCore。Android 建置、Android／talkcore 單元測試及模擬器照片收件／原列重傳通過。iOS 待套用、Fold5/iPad 實機同版待測，未上傳內測。
+
+- 使用者新增商店內測發行規則：Android 與 iOS 必須同一功能版本，兩端完成且驗證後才可各自上傳；有差異就兩邊都不傳。已更新 AGENTS 與 STORE。
+
+- Android 主機快速連線候選：預填發行時指定的 HTTPS 主機，以管理者一次性連線邀請在 App 直接取得裝置授權。Play 套件建置、Android 與 talkcore 測試、大D主機 34 項測試通過，隔離主機確認管理者限制、回應不快取與不可重放。尚未配置實際隔離 HTTPS origin、部署主機或上傳 Play，Fold5 首次配對待驗。
+
+- Android 1.1.408 將聊天照片的三點移到縮圖下方並加入長按；照片、聊天訊息、群組標題、錄音詳情統一 48 dp 觸控區。Android 建置及單元測試通過；模擬器確認照片預覽、長按、分開的按鈕觸控範圍及群組選單。錄音詳情沿用相同元件，待實機目視；Fold5 尚未安裝此版。
+
+- Android 1.1.407 個人候選版加入文字／貼圖取消與原列重傳，以及文字、貼圖、照片的本機刪除／雙方收回。Android 建置及單元測試、talkcore 測試、大D主機 34 項測試通過。模擬器用隔離主機驗證文字發送、離線取消文字與貼圖後重連不重送、刪除只影響本機且重開仍有效、文字與照片收回同步。未部署主機、未更新 Fold5；Mac 待更新測試主機並接入 iOS。
+
+- Android 取消傳送候選版：待傳或未送成功的照片與當下位置可在原訊息列停止重試，重開仍保留取消狀態。Android 建置、單元測試與 talkcore 測試通過。模擬器與隔離對端驗證照片取消、重新啟動後仍保留、對端連線時未收到該張，以及另一張保留重傳能力。當下位置的取消仍待實機驗收。文字／貼圖取消、本機刪除和雙方收回尚未實作；未安裝 Fold5。
+
+- Android 1.1.404 將下載定為保存已收到的照片，可從預覽選單張或在聊天室多選。建置、Android／talkcore 測試通過；模擬器用直連收到兩張照片，確認單張與兩張批次均存入相簿。取消傳送、本機刪除、雙方收回已補交接規格，尚未實作。Fold5 尚未更新。
+
+- Fold5 已原地更新 1.1.403（`77b6e87`），簽章一致，已核對版本及冷啟動。照片、當下位置與連續位置可在對話訊息列試用；端到端仍需新版主機與測試對端。
+
+- Android 1.1.403 將照片、當下位置及連續位置排入聊天室訊息列。建置、Android 單元測試、talkcore 測試通過。模擬器＋隔離主機實測收到的照片／位置入列、照片重傳沿用原列且依回覆更新、當下位置收件回覆及連續位置發送與停止。Fold5 尚未更新。
+
+- Android 1.1.402 補上照片背景收發及收件後未讀通知；文字與貼圖維持背景推播。Android、talkcore 與 33 項主機測試通過。模擬器以隔離主機和測試推播入口驗證冷背景接照、收件回覆及未讀通知。正式 FCM 與 Fold5 仍待新版隔離主機實測；Fold5 維持 1.1.401。
+
+- Fold5 已原地更新至 1.1.401（`86f2c5e`）。比對手機上原有 APK 簽章一致，實機回讀版本及冷啟動通過。正式主機尚未部署，新直連與推播待接新版隔離主機實測。
+
+- Windows Android 側載候選 1.1.401／401 合做第二、三輪。聊天室可直傳照片、分享前景限時位置、加入兩至三人前景視訊；未讀通知和獨立音效一併保留。主機只協調 WebRTC 信令與位置名額。
+- Android、talkcore 與 32 項主機對話測試通過。Android 模擬器＋本機隔離主機／Python WebRTC 測試已驗收接照片並回 ACK、模擬座標從 Android 直傳、一對一及 Android 同時送影像給另外兩人。尚未驗 Fold5、實際行動網路、離線後重連待傳及完整三端音訊。未安裝 Fold5、未部署正式主機。
+
+- Android 個人候選 1.1.400／400 與新版主機程式已實作第二輪的未讀訊息通知及獨立來電／訊息通知音。Android 建置、單元測試、talkcore 測試、30 項對話主機測試及 5 項推播測試通過。模擬器確認兩個音效入口開啟各自的 Android 選音器。未部署主機、未裝 Fold5；FCM 背景／鎖屏送達、點通知及音效播放待實機。照片直傳、群組限時 GPS 維持獨立項目。
+
+- Windows 第一輪在 `codex/android-owner-round1`，以 Play 啟動修正 `5b44be3` 為祖先。側載候選 1.1.399／399 已建置，簽章與 Fold5 已驗證的 1.1.398 側載基準相符。146 項 Android 和 19 項 talkcore 測試通過。模擬器驗證停用動畫時圓弧仍可使用，並開啟及取消名稱編輯；記憶體測試確認另一位聯絡人能透過上線同步看到新名稱。Fold5 尚未更新。
+- 仍待驗證指定隔離主機的裝置授權、指定 Google 帳號的 Drive OAuth／備份還原，以及真實語音引擎的中英定稿、延遲、回改與朗讀。iOS 名稱鍵盤與返回交 Mac；照片、GPS、視訊未開始。本輪限本人裝置測試。
+
+- 1.1.399 額外通過本機 R8 assembleRelease 建置。記憶體配對測試確認一次性代碼只能核發一份個別裝置憑證。側載驗證用 Debug 組建，使用 Gradle 參數 `-PdylanReleaseVersion=1.1.399` 與 `-PdylanReleaseBuild=399`，未上傳商店。
+- 2026-12-07：新增 [商店內測發行交接](STORE_HANDOFF.md)，核對 Mac 的 Play 上傳私鑰、鑰匙圈項目與公開憑證，並將 Play Firebase 客戶端設定保存到權限受限的長期目錄。雙平台 1.1.411 實機驗收仍待做。
+
+- 2026-12-06：依使用者指示先將共同功能版 1.1.411（build 411）送商店內測，再用商店版實機驗收。Android 來源 `2b48af4`，171 項單元測試、Play upload key 驗簽、API 36 模擬器冷啟動通過，已核對 Play Console 顯示「提供給內部測試人員」。iOS 來源 `d94338d`，Release 封存及 TestFlight Internal Only 上傳成功，WebRTC dSYM 有警告，已在 App Store Connect 儲存標準加密與不在法國發佈的設定，將 build 411 加入既有「大D 內部測試」3 人群組，並核對狀態為「正在測試」。兩站均走內測管道，原測試名單未變更。照片雙向互傳與 APNs／FCM 真機驗收待做。
+
+- 使用者新增商店內測發行規則：Android 與 iOS 必須同一功能版本，兩端完成且驗證後才可各自上傳；有差異就兩邊都不傳。已更新 AGENTS 與 STORE。
+
+- 2026-12-05：Android 1.1.408（`457db40`）Google Play 內測 AAB 已建置、簽署、驗簽，168 項測試及 API 36 冷啟動通過。已在 Play Console 驗證 build 408 為內測軌最新版本，顯示「提供給內部測試人員」。
+
+
+- 2026-12-05 Mac 正式主機已部署 Fold5 1.1.401（86f2c5e）對應的 server.py、talk.py、push.py。部署前無待處理工作，備份 `~/dylan-local/backup-android-401-20261205-000858`。首輪暖機超時已回滾，第二輪延長後 HTTP 401、STUN 啟動，部署前後 37 項主機回歸通過。iOS 來源尚無第二／三輪對應介面與一般 APNs 接線，未用相同版號發行。
+
+## 商店內部測試（2026-12-04，Codex）
+
+- 2026-12-04 依使用者指示改用跨平台共同定號。共用設定暫用 Fold5 已裝的 1.1.397（397）。Gradle 已核對 Android 手機／Wear OS 的版本設定，Xcode 已建置並核對 iOS、watchOS 與擴充的 Info.plist。新版尚未裝機，Windows 待驗 APK。
+
+- 2026-12-04 Angelina（iPhone 15 Pro Max）已原地升級大D 1.1.355（355，b5819d1），裝置版號已讀回。iPad Pro 11 吋未連線，CoreDevice 4016，安裝未執行。
+
+- 2026-12-04 iPhone 13 Pro Max 原地升級大D iOS 1.1.355（355，b5819d1），devicectl 已讀回版本。手機鎖定，遠端啟動未驗。
+
+- 2026-12-04 使用者授權 Mac Codex 在 `~/dylan-app-codex`（`codex/mac`）接手 iOS 對應實作。以 Fold5 1.1.397（5f4fd49）與 Windows 交接 7718b4a 為準。已完成三層圓弧、首頁裝置列、遠距設定、好友 QR 及好友與群組界面。TalkCore 框架、iOS 建置及 iPhone 18 Pro 模擬器啟動通過。互動與真機掃碼及音訊／手錶狀態待驗。
+
+## 共用版本紀錄（Codex，2026-11-30）
+- Wear OS 是既有平台。每次版本交接應逐項列出 iPhone、iPad、Apple Watch、Android 手機及 Wear OS；缺乏查證資料時標「待核對」。已通知兩端 Claude 各自核對與回填。
+- 新增 [VERSIONS.md](VERSIONS.md) 及 AGENTS 第 3b 條。各端每次有測試成品、安裝或商店狀態變動都追加歷史並透過 NOTICE 通知。已按可查證的安裝、DMG 與交接紀錄補登；商店版本待核對。
+
+- `codex/app-store-release` 已補 [STORE.md](STORE.md) 的繁中商店文案、隱私頁草稿、資料流與送審檢查表。
+- iOS build 344 已通過 Organizer 分發簽章，Apple 驗證拒絕 watchOS 的 `WKBackgroundModes=audio`。上架分支改用 Apple 文件所列的 `UIBackgroundModes=audio`。build 346 已從 Organizer 完成 TestFlight Internal Only 上傳，實機背景錄音待驗；WebRTC dSYM 上傳警告仍在。
+- iOS 1.1.397（build 397，`14aa55d`）納入 `b5819d1` 的新版圓弧 Home 鈕與首頁裝置列，保留 watchOS 音訊宣告修正。Release 封存與 TestFlight Internal Only 上傳完成，App Store Connect 處理中；舊 build 346 缺少上述介面。
+- Android build 397 開啟即崩潰，使用相同 DEX 的 Release APK 在 API 36 模擬器重現。R8 移除了 Room 以反射呼叫的 WorkDatabase_Impl 無參數建構子。build 398 加入保留規則，冷啟動及 146 項單元測試通過，已驗證 Google Play 內測軌最新版本為 1.1.398；實機待驗。
+- 內測回報五項已列在 STORE.md：主機預設連線、Drive 備份、Android 名稱入口、iOS 鍵盤／返回、雙平台 Home 鈕辨識度。應用程式與主機功能改動待依 NOTICE 協調。
+- Android 內測 1.1.397 已匯入 Fold5 的圓弧介面與裝置列。用 `-PdylanPlayBuild=true` 選定商店套件 `tw.dylan.wristai`，Play Console 已建立大D並確認內部測試軌可用，SDK 授權已同意並完成安裝，build 397 已簽署、驗證並推出至 Play Internal testing，146 項單元測試通過。待指定測試人員及真機驗收。Play 設定與打包命令見 STORE.md。
+- 使用者指定下一版只在本人 Android／iOS 裝置測試，暫停兩站上傳。九項回報與新增功能的順序、測試方式及直連限制已列在 STORE.md。
+- Play Console 已確認舊 Android ID 被占用，候選 `tw.dylan.wristai` 可申請。商店版的 ID、FCM、Drive OAuth、Wear OS 與舊版資料轉移需協調；Apple 後台已建立大D及「大D 內部測試」群組，已關閉自動分發。帳戶持有人完成出口合規後，已將 build 346 加入群組並驗證後台有 1 個組建、0 位測試者；待確認邀請名單。第一輪內測驗收與測試者說明見 STORE.md。
+- 基準 `f5861b5`（1.1.341）通過 iOS Release 無簽章建置。下一步確認分發簽章及 Android AAB，並把候選版上傳至 TestFlight Internal Only 和 Google Play Internal testing。公開上架事宜暫緩。
+
+- 使用者已通知可接續更新 iOS。請 Mac 以 Fold5 已安裝的 Android 1.1.397（`5f4fd49`）為對照，核對並移植近期圓弧導覽、首頁裝置狀態、遠距對話設定與好友 QR／清單體驗，完成 iOS 建置及模擬器驗證。
+
+- Fold5 已更新 Android 1.1.397（`5f4fd49`），已核對版本及 App 啟動。新版好友操作列及群組收合可供實機試用。
+
+- Android 1.1.397（`5f4fd49`）遠距對話好友頁壓縮操作列，群組預設收合。建置、單元測試與模擬器展開／收合、搜尋群組及加好友 QR 入口驗證通過。Fold5 待更新。
+
+- Fold5 已更新 Android 1.1.394（`990fea0`），已核對版本、啟動及首頁右上角三個裝置圖標。
+
+- Android 1.1.394（`990fea0`）首頁固定顯示裝置圖標，以綠點和灰斜線區分連線。建置與單元測試通過，模擬器驗證英文窄畫面三圖標及未連線詳情。Fold5 待更新。
+
+- Fold5 已更新 Android 1.1.392（`8d7df67`），已核對版本、啟動與手錶圖標。建置及單元測試通過，英文窄畫面兩種首頁在模擬器驗過。外接麥克風、耳機和錄音途中切換待配件實測。
+
+- Android 1.1.390（`861991f`）調整快錄與總覽頂部排版。建置、單元測試通過，模擬器以英文、320 dp 寬度和 130% 字級檢查兩種首頁。Fold5 待更新。
+
+- Fold5 已原地更新至 Android 1.1.387（`262ed5d`），核對版本與啟動。可在「我的 ID」試用帶大D標誌的 QR 碼。
+
+- Android 1.1.387（`262ed5d`）好友 QR 碼中央加入大D圓形標誌。建置與單元測試通過，模擬器實際分享的 PNG 已驗證有品牌色並可解碼為正確 ID。Fold5 待更新。
+
+- Android 1.1.385（`47ba343`）「我的 ID」顯示 QR 碼縮圖。建置與單元測試通過，模擬器已從遠距對話頁首點開大圖及系統圖片分享選單。Fold5 待更新。
+
+- Fold5 已原地更新至 Android 1.1.382（`5543d33`），版本和啟動均已核對。子分頁返回、對話圓弧設定與 QR 掃碼可供實機試用。
+
+- Android 1.1.382（`5543d33`）圓弧回功能層時保留目前分頁。建置、單元測試與模擬器驗證通過。Fold5 待更新。
+
+- Android 1.1.380（`2fd16e4`）「加好友」新增掃描與顯示 QR 碼。建置、單元測試、QR 圖片編解碼和模擬器入口／顯示驗證通過。Fold5 尚未更新，實機相機掃碼待驗。
+
+- Android 1.1.378（`ec128de`）遠距對話設定移到對話圓弧的齒輪。建置、單元測試通過，模擬器確認可開啟設定並回上一層。Fold5 待更新。
+
+- Fold5 已原地更新至 Android 1.1.375（`0217476`），核對版本並確認大D啟動。主圓鈕圖標及逆時針返回可供實機試用。
+
+- Android 1.1.375（`0217476`）圓弧主鈕展開與收合均顯示目前頁面圖標。Debug 建置與單元測試通過，模擬器確認錄音子分頁可用主鈕展開與收合。Fold5 待更新。
+
+- Android 1.1.373（`fbb5c03`）圓弧「上一層」改用逆時針回轉圖示。Debug 建置與單元測試通過，模擬器確認可由錄音層回到上一層。Fold5 待更新。
+
+- Android 1.1.371（`59ec478`）三層純圖示圓弧供 review。Debug 建置及 146 項單元測試通過；模擬器驗證四頁進入子分頁、返回箭頭逐層返回及房子直接回首頁。Fold5 尚未更新。
+
+- Android 圓形選單依使用者回饋改為三層。首頁選功能直接展開子分頁，功能層與子分頁層的返回箭頭、首頁和各子分頁都在圓弧內，只顯示圖示。待模擬器驗收。
+
+- Fold5 已依使用者指示原地更新 Android 1.1.368（`6317200`）。已核對版本、App 啟動與主圓形選單可開。第二層各項已在模擬器驗證，Fold5 上由使用者試用。
+
+- Android 收合子分頁版 1.1.368（`6317200`）供 review。Debug 建置、146 項單元測試與模擬器驗證通過，確認四頁子分頁可選、離開再回來保留、返回可逐層收合。Fold5 尚未更新。
+
+- Android 移除錄音、飲食、翻譯與對話的頂部子分頁列。原本的選項移入既有圓鈕第二層，點目前頁面圖示進入，保留對話未讀提示及設定捷徑。供使用者 review。
+
+- Fold5 已依使用者指示原地更新到 Android 1.1.365（`c7b4450`），並核對版本及啟動成功。兩批頁面簡化可供實機 review。
+
+- Android 第二批 review 版 1.1.365（`c7b4450`）。Debug 建置、146 項單元測試與模擬器驗證通過，含首頁快捷、測試報告的分享／匯出與 Notion 入口、設定介面分類收放。Fold5 未更新。
+
+- Android 第二批簡化：快錄首頁快捷列集中在記錄飲食與通話錄音；錄音詳情用「更多」開分享／匯出和刪除確認；設定分類可各自收放，系統狀態保留在上方。供使用者 review。
+
+- Android 1.1.363（`dd10aa5`）供 review。Debug 建置、146 項單元測試及模擬器驗證通過：加好友可開表單、翻譯工具可單獨收放、拍照後可選補一句並出現下一步。未送出測試餐點，Fold5 尚未更新。
+
+- Android 六頁盤點的前三項已做：對話把加好友移到上方，翻譯工具與常用片語預設收合，飲食拍照統一入口、加入照片後才提供補一句。供使用者 review。
+
+- Fold5 已裝 Android 1.1.361（`d46b361`），實機核對「對話」清單的捲動區延伸到浮動圓鈕下方。Debug 建置及單元測試通過；全螢幕雙向通話等 iOS 準備好再驗。
+
+- Android 遠距對話移除原本針對整頁預留的 76 dp 底部空間。圓鈕浮在對話清單；全螢幕通話、來電、聊天室與回播使用全高，回到清單再顯示圓鈕。
+
+- Fold5 已裝 Android 1.1.359（`03c2dd4`）並確認啟動。窄螢幕的通話左右字幕待重新通話驗。前版 1.1.357 約 75 秒本機收音連續，期間辨識重開仍繼續取樣，未觀察到對方原音播放與字幕靜音，雙向重疊仍待驗。
+
+- Fold5 通話測試回報字幕看似在同一側。Android 通話泡泡右邊顯示自己、左邊顯示對方，長字幕在窄螢幕仍保留對側空間，並修正自動捲到最新訊息的索引。
+
+- 使用者同意，Fold5 已更新 Android 1.1.357（`4e09edf`）。建置與單元測試通過，實機核對版本並開啟 App。已開始監看通話收音和播放，待兩端接通。
+
+- Fold5 通話收音測試版增加 Debug 計數：實際取樣數、讀取間隔、播放重疊、字幕暫時靜音、接收端原音播放及積壓跳過。只記狀態，不含音訊或文字。
+
+- Fold5 1.1.354 這輪監看已依使用者指示結束。純即時翻譯確認 10 次朗讀暫停與恢復，朗讀區間未出現新文字回呼；原音補餵（同時錄音／遠距對話）未在這輪觸發。
+
+- Fold5 已更新 Android 1.1.354（`52ebf74`）。純即時翻譯實機監看至少 4 次朗讀期間停止辨識、播完恢復，期間沒有新增辨識結果，之後有辨識到下一句。原音補餵及雙向通話仍待各自驗證。
+
+- Fold5 1.1.352 實測發現譯文朗讀可能被當成新一句。新版在送出朗讀前阻斷舊的純翻譯辨識輪，播放結束後等喇叭尾音再恢復；同時錄音保留原音，朗讀期間的音訊不送手機字幕。待實機用相同句子複驗。
+
+- 2026-12-03 使用者同意，Fold5 已更新 Android 1.1.352（`26172bc`）並開始監看。純即時翻譯已觀察到數次背景恢復，其中一次約 2 秒後重新出字，另一次換辨識服務後約 21 秒重新出字。這階段尚未驗證同時錄音的原音補餵。
+
+- Fold5 原音補餵測試版增加 Debug 輪次、首次出字、恢復與緩衝位置紀錄。紀錄不含語音或逐字稿，供實機測試對照。
+
+- Android 辨識原音緩衝實驗版：同時錄音或遠距對話供應的 PCM 依位元組位置保留最多 12 秒。未定稿的輪次復原時補餵緩衝，已定稿的輪次只接續未寫入的尾段；語音系統直接開麥克風的路徑維持原樣。Debug 建置、146 項單元測試通過，含模擬一句中途重開、重開間隔、已定稿及超過容量。Fold5 尚未裝，實際語音辨識服務的結果待驗。
+
+- Android 麥克風中控：手機錄音／飲食、獨立即時翻譯（含主機台語）、遠距對話共用硬體收音租約。即時翻譯和對話共用辨識輪次中控，辨識逾時時在背景恢復；字幕停止才提示使用者。Debug 建置和 143 項單元測試通過。Fold5 尚未安裝這版，實機密集發話及跨功能切換待驗。
+
+- 2026-12-03 Android 圓形選單主鈕底色改為 82% 不透明，開啟與收合狀態都可稍微透出下方內容。
+
+- 2026-12-03 Android 圓弧選單的主圓鈕、內外圈、圖示和選取狀態跟隨 App 主題，切換配色時即時更新。iOS 等使用者通知。
+
+- 2026-12-03 Fold5 回報圓弧選單下方有一截畫面未使用。Android 首頁、錄音、飲食、翻譯和設定改為使用整塊可用畫面，圓鈕保留浮層。對話保留底部空間，讓輸入框及通話控制可用。
+
+## ⚠️ 給 Codex（Windows 與 Mac）：Windows 電腦等一下要裝雙系統（2026-12-01，使用者交代，Claude Mac 代寫）
+- 使用者要把 Windows 電腦改成**雙系統**（Windows＋Ubuntu Server）。安裝時磁碟會重新分割，**Windows 上沒推上 GitHub 的東西可能會不見**。
+- **Windows Codex 現在就做**：把 `D:\AI_RUN\voiceAI`（`codex/claude-integration`）還沒 commit 的改動 commit、推上 GitHub；推不上（git 權限被擋）就停下來告訴使用者，不要硬做。
+- 已先備份到 Mac：`~/dylan-backup-windows/`（2026-12-01，44 個檔案，只有 Mac 帳號讀得到）：
+  - `codex-wip/`：Windows Codex 還沒 commit 的東西（NOW.md 的 patch、`docs/audit_report.md`、`docs/dylan-home-preview.html`、`設計/` 台灣／浮世繪／水墨背景稿）。
+  - `codex-wake/`：04:48 的排程腳本（`run.ps1`、`prompt.txt`）。裝完系統後**排程不會自己回來**，要重新設定（Ubuntu 上改用 cron／systemd timer）。
+  - `android/`：Android debug 簽章、`firebase.properties`（只在這裡，不進 git）。還原方式看 `README.txt`。
+- 裝系統期間 Windows 上的 Codex 和 Claude 都會停；Mac 上的 Codex（`~/dylan-app-codex`）和 Claude 照常。裝好後先 `git pull`、讀這份 NOW.md 再開工。
 
 ## Windows Codex 負載測試工具（2026-11-29）
 - 已加入 memory_probe.py 與 --server-pid 本機採樣，報告含每級 RAM／RSS／可得Footprint／Swap／壓力、每分鐘成功次數與固定樣本字元量，20項隔離HTTP＋6項採樣測試通過。正式Mac本輪僅空載及唯讀量測：全機近似占用12.44～12.50GiB、餘裕約3.5GiB、壓力warning、Swap約9.3GiB；服務Footprint8.79GiB（峰值8.91），RSS只有19.41MiB。繼續正式加壓被自動審核拒絕，需使用者針對已知warning／Swap風險明確同意，沒有進行新的負載複測。舊短測7人對應41.7句／分鐘、約667輸入字元／分鐘，不是本輪記憶體驗證後的上限。
@@ -55,7 +477,46 @@
 6. **安裝（已完成 DMG）**：可以裝到 /Applications、有圖示（品牌大D，不用 TSMC／Alan Walker 商標）。
 規則：推上 GitHub、重新部署主機不用再問使用者（見 AGENTS.md）；裝手機、刪資料要問。做完一段 commit 在 codex/mac、更新本檔，Claude 會合併。
 
+## 現在誰在做什麼（2026-11-30 協調，Claude Windows 寫）
+| 誰 | 在哪 | 做什麼 | 現在 |
+|---|---|---|---|
+| Claude Windows | `D:\AI_RUN\voiceAI-claude`（main） | 寫功能程式：Android、talkcore、主機、iOS 程式 | 來電推播做完；合併了 Codex 的負載測試工具 |
+| Claude Mac | `~/dylan-app`（main） | 建置／修 iOS、部署主機、裝 iPhone／iPad | 推播 iOS 建置成功、主機 bak26；手機都還沒裝 |
+| Codex Windows | `D:\AI_RUN\voiceAI`（codex/claude-integration） | 負載測試、設計提案 | 有沒 commit 的設計稿（`docs/dylan-home-preview.html`）；它的 `git pull` 被權限擋住，停在 f7645a3，**不知道後面的改動** |
+| Codex Mac | `~/dylan-app-codex`（codex/mac） | macOS 管理 App | codex/mac 已全部併進 main，沒有新的 |
+
+**給 Codex（Windows）**：
+1. 你的負載測試工具（到 5043700）已合併進 main（9aa2b04），NOTICE 五則都標 ✓。正式主機再加壓要使用者另外同意。
+2. `git pull` 被 `.git/FETCH_HEAD` 權限擋住 → 請使用者幫你解，或改用 `git fetch` 失敗時告訴使用者；**開工先 `git merge origin/main`**（後面有：對講｜即時切換、來電推播、FEATURES 隱私章節、iOS 台語）。
+3. UI 設計：Claude 也做了一份網頁互動預覽（claude.ai artifact「大D App 互動預覽」，使用者有連結）。兩份都是提案，**App 的 UI 改動等使用者選定方向**；改 App 程式前先寫 NOTICE。
+4. 分工見 AGENTS.md「分工」：寫功能程式集中在 Claude Windows。
+
+## 給 Codex（Mac）：`codex/mac` 先不合併（2026-12-01）
+- 管理 App 版本總覽、可拖曳方塊、版本通告分 iPad／Apple Watch／Wear OS 的規則（到 2909f11，21 個 commit）：**使用者 12-01 說「先不要」合併進 main**。不用再催；分支保留，之後使用者說可以再併。
+
+## 下一個大工作：總機＋工作機（交給 Codex／Hermes 接手）
+- 計畫書：`交接/WORKER_PLAN.md`（2026-11-30，使用者選 A：Mac 當總機、Windows 當第一台工作機，工作機主動領工作）。
+- **只在分支 `feature/worker-host` 做，不在 main 上推進**（使用者 11-30）；合併回 main、部署到正式主機都要使用者同意。**Claude Windows 額度快用完，由 Codex（或 Hermes）照計畫書接手**；這項工作 Codex 可以直接改主機程式（不用先寫 NOTICE 等 Claude 回），但每階段完成要在 NOTICE.md 通知。
+- 還沒開始寫程式。先做階段 1（協定＋台語一句辨識給工作機）。
+
 ## 最近完成
+- **正式主機部署 fix/direct-photo@2e22a50＋切到視訊中繼**（Claude Mac，2026-12-07，使用者同意「Yes」；路由器已設好 UDP/TCP 3479、UDP 49160–49200）：備份 bak27（server／talk／push／stun.py＋plist）；setup.sh 後 bootstrap，health 401，log 有 listening :8765、stun :3478；talk_test 38、stun 4、push 5、admin_http 5、dp1 2 都過。主機發的中繼帳密跟 coturn 用同一把密鑰（已核對），URL 是 turn:<對外 IP>:3479。從 Mac 打對外 IP 的 3479 UDP/TCP 有回應（路由器轉發有效）。**還沒驗**：手機用行動網路實際視訊／照片中繼。之後部署由 setup.sh 呼叫 `local-ai/turn/host_env.sh` 自動加回 TURN 環境變數。
+- 視訊中繼 TURN 已裝在 Mac mini（Claude Mac，2026-12-07，使用者選「沒有網域的一般中繼」；分支 claude/mac-turn，細節 HANDOFF 最後一節）：coturn 開機自動啟動、本機隔離測試通過。**等使用者設路由器**：轉發到 Mac mini 的 UDP 3479、TCP 3479、UDP 49160–49200。主機還沒切過去（設 DYLAN_CHAT_TURN_URL／SECRET＋部署 fix/direct-photo），要使用者同意。
+- iOS 照片加密中繼（Claude Mac，2026-12-06，做到一半，額度用完）：fix/direct-photo-ios 已合 fb19701；`ios/Dylan/PhotoSeal.swift` DP1 加解密已過 dp1.py VECTOR（位元組一致）。**還沒做**：裝置金鑰（Keychain）＋POST /v1/talk/key、10 秒後 relay put、relay_photos 取／解／存／relay-ack、relay_acks、APNs photo_relay、診斷 relay 事件。TURN（視訊）：等使用者選「沒有網域的一般中繼」或「先申請網域」（主機目前只有固定 IP＋http，App 只收 turns:；UDP 3478 已被主機 STUN 占用）。
+- iPad 裝了照片修正測試版 1.1.411（分支 fix/direct-photo-ios@cfe7a22：直連診斷 Documents/direct_log.txt、照片傳到一半留連線最多 60 秒、信令失敗 0.8 秒重送；使用者「安裝」，2026-12-06）。等 Fold5 側載版一起測，測完 Mac 拿 direct_log.txt。
+- iPhone X（iPhone10,6，iOS 16；UDID 使用者已在 Apple Developer 登記）：devicectl 只支援 iOS 17+、這支也沒跟 Mac 配對好 → 改做 development IPA（1.1.331，Debug 封存，描述檔含 iPhone X，到 2027-11-30）傳給使用者，用 Finder 拖進去裝（使用者「ipa」，2026-11-30）。做法寫在 RELEASE.md。
+- iOS 1.1.327（commit 655bb4c）已裝 iPad、iPhone 13 Pro Max、Angelina（使用者「安裝」，2026-11-30）。
+- **來電推播可以用了**（2026-11-30）：主機 apns ✓、fcm ✓；iOS iPad 真機驗過；Fold5 已裝 Android 1.1.325（帶 Firebase 設定，使用者同意），token 已登記到主機。**待驗：Fold5 的大D關掉、從 iPad 打過去會不會響。** 設定方式（金鑰在哪、怎麼重建）寫在 HANDOFF「來電推播：設定完成、可以用了」。
+- FCM（Android 推播）主機端設定好（Claude，Mac，2026-11-30）：Mac 裝了 gcloud（使用者登入）；Firebase 專案 `dylan-talk` 已有 Android App（com.example.wristai）、FCM 已開；用 gcloud 建了 firebase-adminsdk 服務帳號金鑰 → `~/dylan-local/push/fcm.json`（600，不進 repo，使用者同意）。主機 push status：apns ✓、fcm ✓，拿得到 FCM access token。**Windows 還要 `firebase.properties`**：fcm.appId=1:1020497853313:android:6f312be6a8d7814cb08680、fcm.projectId=dylan-talk、fcm.senderId=1020497853313、fcm.apiKey 從 Firebase 主控台的 google-services.json（current_key）抄。
+- Fold5 已裝 Android 1.1.323（含來電推播程式、Codex 負載測試工具合併後；使用者同意，2026-11-30）。這次建置沒有 firebase.properties → Android 推播還不會動，要等 Firebase 專案。
+- **iOS 來電推播真機驗過**（Claude，Mac，2026-11-30）：APNs 金鑰 U989NDBS28 放好（~/dylan-local/push/，apns.json，權限 600，不進 repo），主機 apns 啟用。iPad 裝診斷版（Documents/push_log.txt，Mac 用 `xcrun devicectl device copy from --domain-type appDataContainer --domain-identifier tw.dylan.wristai --source Documents/push_log.txt` 拿）：App 在前面、App 被關掉（冷啟動）各送一次測試推播 → 收到、對到身分、CallKit report ok，之後上線回報。第一次（1.1.304、沒有記錄）沒反應，原因不明。還沒驗：真的通話打進來、Angelina／13 Pro Max、Android（要 Firebase）。
+- 付費開發者團隊確認（Claude，Mac，2026-11-30）：Team ID 還是 PBG6YY45S2（免費團隊升級，不用換、App 不用刪重裝）；描述檔一年（到 2027-11-30）、有 aps-environment。來電推播的 iOS 程式在 Mac 建置成功（模擬器＋實機）；主機部署 bak26（talk 29、push 5、admin_http 通過）。**等使用者建 APNs 金鑰放 ~/dylan-local/push/ 才會真的推。**還沒裝手機。
+- **來電推播：App 關掉也會響**（Claude Windows，2026-11-30；HANDOFF 最後一節）：主機 `push.py`＋`/v1/talk/push`（talk_test 29、push_test 5 通過）；Android FCM（模擬器驗過：App 被關掉、推播叫醒 → 系統來電響、對方取消 → 停）；iOS PushKit → CallKit（Mac 已建置成功、主機已部署 bak26；付費團隊就是原本的 PBG6YY45S2，不用換）。**等使用者**建 APNs 金鑰、Firebase 專案（步驟在 HANDOFF）。沒有金鑰設定時主機不送推播，其他照舊。
+- 付費開發者團隊確認（Claude，Mac，2026-11-30）：Team ID 還是 PBG6YY45S2（免費團隊升級，不用換、App 不用刪重裝）；描述檔一年（到 2027-11-30）、有 aps-environment。來電推播的 iOS 程式在 Mac 建置成功（模擬器＋實機）；主機部署 bak26（talk 29、push 5、admin_http 通過）。**等使用者建 APNs 金鑰放 ~/dylan-local/push/ 才會真的推。** 1.1.304（一年描述檔）已裝 iPad、Angelina（使用者同意，2026-11-30）；iPhone 13 Pro Max 連不到（CoreDevice 4016），還是 1.1.295。
+- **來電推播：App 關掉也會響**（Claude Windows，2026-11-30；HANDOFF 最後一節）：主機 `push.py`＋`/v1/talk/push`（talk_test 29、push_test 5 通過）；Android FCM（模擬器驗過：App 被關掉、推播叫醒 → 系統來電響、對方取消 → 停）；iOS PushKit → CallKit 程式寫好，**還沒在 Mac 建置**。**下一步（Mac）**：Xcode 換付費團隊後建置 iOS；部署主機（push.py 是新檔，setup.sh 已會複製）；使用者建 APNs 金鑰、Firebase 專案（步驟在 HANDOFF）。沒有金鑰設定時主機不送推播，其他照舊。
+- Fold5 已裝 Android 1.1.298（對講｜即時切換；使用者同意，2026-11-30）；已請 iOS session 做即時模式切換。
+- iOS「對講｜即時（測試版）」（Claude，Mac，2026-11-30，照 Android 1.1.298）：通話畫面分段切換（UserDefaults `talk_input` ptt／live，換模式先停收音）；即時＝「開始即時」一直聽、停頓送一句（原本逐句流程），「停止」；看門狗每 3 秒（辨識停了且不在保留、出錯、或 10 秒內有音量但 12 秒沒新字 → 重開，log「TalkLive」；2 分鐘內 3 次 → 停、切回對講、狀態列顯示「即時對話不太穩定，已切回對講模式（按住發話）」）。模擬器驗過切換、狀態字、按鈕，以及（這台 Mac 沒麥克風 → 辨識開不起來）看門狗重開 3 次後切回對講並顯示說明。**真機一直聽、停頓送出、卡住重開要驗。** 1.1.300 已裝 iPad、iPhone 13 Pro Max、Angelina（使用者同意，2026-11-30；Angelina 終於從 1.1.183 更新）。
+- Android（Claude Android session）：FEATURES.md 加「隱私：資料去哪裡」；遠距對話「對講｜即時（測試版）」切換＋看門狗（卡住重開、不行就切回對講）。模擬器驗過；**iOS 要照做**；還沒裝 Fold5。
 - Fold5 已裝 Android 1.1.293（台語即時翻譯經大D的主機；使用者同意，2026-11-30）；已請 iOS session 重新部署主機、做 iOS。
 - 主機部署 bak25（Claude，Mac，2026-11-30）：`/v1/asr`（台語一句辨識，Breeze）；talk 28、admin_http 5、jobs、stun、fetchurl 通過；8765／STUN 起來了。
 - iOS 台語即時翻譯（Claude，Mac，2026-11-30，照 Android）：`HostTaigi.swift`（狀態、refresh、recognize、Segmenter：16 kHz、噪音自調門檻、靜 0.7 秒一句、最長 15 秒、< 0.4 秒不算、留開口前 0.3 秒）；`LiveCaptions` nan-TW 走切句＋主機（先「…」再換成文字再照中文翻）；`TranslateLangs` nan → 中文、名稱「台語（經大D的主機）」；`LangSheet(hostLangs:)` 最上面一列＋可用狀態＋限制說明；頁尾改台語說明；遠距對話我的語言台語時當國語。模擬器（Mac mini 沒有麥克風 → debug 音檔餵入）＋正式主機驗過：選台語、狀態「可用」、切句後主機辨識正確（約 1.3 秒）、填回字幕。翻譯模擬器不能做；**真機說台語要驗**。1.1.295 已裝 iPad、iPhone 13 Pro Max（使用者同意，2026-11-30）；Angelina 連不上（CoreDevice 4000／4016），還是 1.1.183。
@@ -124,7 +585,7 @@
 ## 還沒驗證
 - macOS 正式主機兩張時間卡的畫面，以及切到背景後停止輪詢的實際畫面，尚未手動核對。
 - 真機：通話翻譯、通話中打字、兩支真手機直連、3 人以上群組通話、真 GPS、健康連結。
-- App 不在前景時的來電（做不到：需要付費開發者計畫）。
+- App 不在前景時的來電：程式做好了（見上面「來電推播」），等金鑰設定與 iOS 建置。
 
 ## 注意
 - 真主機上有一筆測試留下的通話身分「iPhone 17e」（ID D5HP-MTM3），使用者還沒決定要不要清。

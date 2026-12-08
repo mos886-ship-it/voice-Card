@@ -32,13 +32,20 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     GET    /v1/talk/groups               X-Contact-Token；我的群組 → {groups:[{id,name,owner,seq,members}]}
     GET    /v1/talk/groups/<gid>?after=N&wait=25   長輪詢群組的新訊息 → {…群組, msgs}
     POST   /v1/talk/groups               {name, members:[好友 id]} 建立（最多 6 人）
-    POST   /v1/talk/groups/<gid>/msg     {kind: text|sticker|location, text | sticker | lat,lon,acc,place}（留 7 天）
+    POST   /v1/talk/groups/<gid>/msg     {kind: text|voice|sticker|location, text | sticker | lat,lon,acc,place, re?, dur?}（留 7 天）
+    POST   /v1/talk/groups/<gid>/react   {seq, emoji}（👍❤️😂😮😢🙏，空字串取消；群組 JSON 的 reacts）
+    POST   /v1/talk/groups/<gid>/read    {seq} 我看到第幾則（群組 JSON 的 reads）
     POST   /v1/talk/groups/<gid>/add|leave|rename|call   邀請、退出、改名、群組通話（開房並讓其他成員都響）
     POST   /v1/talk/groups/<gid>/accept|decline  接受／拒絕群組邀請（被邀請的人要接受才加入）
     POST   /v1/talk/groups/<gid>/remove  {member} 建立者移出成員或收回邀請（msg kind remove）
     POST   /v1/talk/groups/dm            {to: 好友 id} 一對一聊天室（同一對好友固定一間；dm=true）
-    POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang, wait?, live?:[正在響的房間]}（有 wait＋live：沒變就等最多 20 秒，來電、取消、響到時間馬上回） → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
+    POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang, wait?, live?:[正在響的房間], hidden?:不顯示我的上線狀態}（有 wait＋live：沒變就等最多 20 秒，來電、取消、響到時間馬上回） → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
+    POST   /v1/talk/key       X-Contact-Token；{pk} 裝置公鑰（P-256 未壓縮，base64），照片中繼加密用
+    GET    /v1/talk/groups/<gid>/keys            → {keys: {成員 id: pk}}
+    POST   /v1/talk/groups/<gid>/relay           原始位元組（DP1 密文）；X-To、X-Photo → 存起來等收件人取（最多 48 小時）
+    GET    /v1/talk/groups/<gid>/relay?from=&photo=  收件人取密文；POST …/relay-ack {from, photo} 取到後刪掉
+    POST   /v1/talk/push      X-Contact-Token；{platform: apns|fcm, token, env: sandbox|prod, video} 登記來電推播（App 關掉也響）；token 空＝取消
     POST   /v1/talk/dismiss   X-Contact-Token；{room, decline?} 看過的未接來電拿掉；decline=true（響著時拒接）→ 一對一的通話結束（reason declined）
                        X-Food-Country: TW | US | JP | KR …（飲食：這一餐所在的國家，份量依當地；沒有 = TW）
                        X-Domain: auto | off | legal | medical …（領域專家模式，見 report_domains.json；沒有 = auto）
@@ -53,6 +60,7 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
                             模型在換／還沒載好 → 503；不支援的語言 → 400。
   GET  /v1/asr            → {"langs": ["nan"], "ready": true|false}（App 顯示「可用」狀態）
   配對（pairing.py）：
+  POST /v1/talk/invite    → 邀請朋友（X-Contact-Token）→ {"code", "expires", "url"}：一次性 24 小時；用它 POST /v1/pair {"code"} 配對，註冊身分時自動跟邀請人成為好友
   POST /v1/pair           → {"password": …} 或 {"code": QR 配對碼}，加 "name"（裝置名）；不用存取碼 → {"token", "id"}
   GET  /v1/devices        → {"devices": [{id, name, created, last_seen, via, current, admin}], "password_set", "admin"}
                             一般裝置只看得到自己
@@ -78,6 +86,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import queue
 import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -941,9 +950,47 @@ import shutil  # noqa: E402
 import sqlite3  # noqa: E402
 from urllib.parse import urlparse  # noqa: E402
 import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
+import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 
 TALK = talk.Rooms(contacts_path=os.path.join(HERE, "talk_contacts.json"))   # 通話對象（只有名字、語言、雜湊）
+PUSH = pushmod.Push(os.path.join(HERE, "push"), log=lambda m: print(m, flush=True))
+
+
+def _send_rings(jobs):
+    """來電推播（talk.py 在另一個執行緒叫）：失效的 token 刪掉。"""
+    for target, payload in jobs:
+        res = PUSH.send(target, payload)
+        print(f"push: {target.get('p')}/{target.get('env')} ring {payload.get('room')} → {res}", flush=True)
+        if res == "gone":
+            TALK.drop_push(target["t"])
+
+
+TALK.on_ring = _send_rings
+
+_chat_push_jobs = queue.Queue(maxsize=256)
+
+
+def _queue_chat_push(jobs):
+    for job in jobs:
+        try:
+            _chat_push_jobs.put_nowait(job)
+        except queue.Full:
+            break
+
+
+def _send_chat_push():
+    while True:
+        target, payload = _chat_push_jobs.get()
+        try:
+            if PUSH.send(target, payload) == "gone":
+                TALK.drop_push(target["t"])
+        finally:
+            _chat_push_jobs.task_done()
+
+
+TALK.on_chat = _queue_chat_push
+threading.Thread(target=_send_chat_push, name="chat-push", daemon=True).start()
 FEEDBACK_PATH = os.path.join(HERE, "feedback.jsonl")
 import stun  # noqa: E402  直連用的 STUN（UDP 3478）
 STUN_PORT = int(os.environ.get("DYLAN_STUN_PORT", "3478"))
@@ -963,11 +1010,13 @@ FAILS_LOCK = threading.Lock()
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
-    def _json(self, code, obj):
+    def _json(self, code, obj, *, no_store=False):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if no_store:
+            self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
 
@@ -1150,12 +1199,12 @@ class Handler(BaseHTTPRequestHandler):
         parts = self.path.split("?")[0].strip("/").split("/")   # v1 talk <room> [msg]
         return parts[2] if len(parts) >= 3 else ""
 
-    def _talk(self, fn):
+    def _talk(self, fn, *, no_store=False):
         try:
             res = fn()
             if isinstance(res, dict) and "room" in res and STUN_OK:
                 res["stun_port"] = STUN_PORT   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
-            return self._json(200, res)
+            return self._json(200, res, no_store=no_store)
         except talk.TalkError as e:
             return self._json(e.code, {"error": str(e)})
         except (ValueError, TypeError):
@@ -1175,6 +1224,16 @@ class Handler(BaseHTTPRequestHandler):
         ct = self.headers.get("X-Contact-Token", "")
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
+        if len(parts) == 5 and parts[4] == "keys":
+            return self._talk(lambda: TALK.group_keys(ct, parts[3]), no_store=True)
+        if len(parts) == 5 and parts[4] == "direct":
+            wants_relay = urllib.parse.parse_qs(u.query).get("relay") == ["1"]
+            return self._talk(lambda: {
+                **TALK.group_direct_poll(ct, parts[3],
+                    os.environ.get("DYLAN_CHAT_TURN_URL") if wants_relay else None,
+                    os.environ.get("DYLAN_CHAT_TURN_SECRET") if wants_relay else None),
+                "stun_port": STUN_PORT if STUN_OK else 0,
+            }, no_store=wants_relay)
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
 
@@ -1194,6 +1253,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or []))
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
+              "recall": lambda: TALK.group_recall(ct, gid, b),
+              "react": lambda: TALK.group_react(ct, gid, b),
+              "read": lambda: TALK.group_read(ct, gid, b),
+              "direct": lambda: TALK.group_direct_signal(ct, gid, b),
+              "photo-status": lambda: TALK.group_photo_status(ct, gid, b),
+              "photo-request": lambda: TALK.group_photo_request(ct, gid, b),
+              "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
+              "relay-ack": lambda: TALK.group_relay_ack(ct, gid, b),
+              "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
               "rename": lambda: TALK.group_rename(ct, gid, b.get("name")),
@@ -1250,6 +1318,23 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized() or not self._admin_only():
                 return
             return self._json(200, {**TALK.admin_stats(), "stun_running": STUN_OK})
+        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith("/relay"):
+            import urllib.parse
+            u = urllib.parse.urlparse(self.path)
+            q = urllib.parse.parse_qs(u.query)
+            gid = u.path.strip("/").split("/")[3]
+            try:
+                data = TALK.group_relay_get(self.headers.get("X-Contact-Token", ""), gid,
+                                            (q.get("from") or [""])[0], (q.get("photo") or [""])[0])
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path.split("?")[0] == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
             return self._group_get()
         if self.path.startswith("/v1/talk/profile/"):
@@ -1286,6 +1371,15 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             return self._talk(lambda: TALK.poll(self._talk_room(), self.headers.get("X-Talk-Token", ""),
                                                 int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
+        if self.path.split("?")[0] == "/join":   # 邀請連結開的頁面（公開、沒有秘密；邀請碼在 # 後面不會送來）
+            body = PAIR.join_page(CFG.get("public_url") or lan_url(), CFG.get("store_links") or {}).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.split("?")[0] == "/pair":
             if not self._local_only():
                 return self._json(403, {"error": "配對頁只能在家裡的網路打開"})
@@ -1466,6 +1560,16 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/talk/join":
             return self._talk(lambda: (lambda b: TALK.join(b.get("room"), b.get("code"), b.get("name"), b.get("lang"),
                                                             contact=b.get("contact"), p2p=bool(b.get("p2p"))))(self._body()))
+        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith("/relay"):
+            n = int(self.headers.get("Content-Length", "0") or 0)
+            if n <= 0 or n > talk.RELAY_MAX:
+                return self._json(413, {"error": "照片太大"})
+            data = self.rfile.read(n)
+            gid = self.path.split("?")[0].strip("/").split("/")[3]
+            return self._talk(lambda: TALK.group_relay_put(self.headers.get("X-Contact-Token", ""), gid,
+                                                           self.headers.get("X-To", ""), self.headers.get("X-Photo", ""), data))
+        if self.path == "/v1/talk/key":
+            return self._talk(lambda: TALK.set_device_key(self.headers.get("X-Contact-Token", ""), self._body().get("pk")))
         if self.path == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
             return self._group_post()
         if self.path == "/v1/talk/profile":
@@ -1484,7 +1588,17 @@ class Handler(BaseHTTPRequestHandler):
                 if not self._authorized():
                     return
                 dev = self._dev() or "main"
-            return self._talk(lambda: (lambda b: TALK.register(ct, b.get("name"), b.get("lang"), dev=dev))(self._body()))
+            inviter = PAIR.invited_by(dev) if dev else None
+            return self._talk(lambda: (lambda b: TALK.register(ct, b.get("name"), b.get("lang"), dev=dev, invited_by=inviter))(self._body()))
+        if self.path == "/v1/talk/invite":
+            # 邀請朋友：已加入的人產生一次性邀請碼；App 組成 dylan://pair?url=…&code=… 分享出去（點了就配對＋自動成為好友）
+            cid = TALK.contact_id(self.headers.get("X-Contact-Token", ""))
+            if not cid:
+                return self._json(401, {"error": "不認得這個通話身分"})
+            code, exp = PAIR.new_invite(cid)
+            base = CFG.get("public_url") or lan_url()
+            return self._json(200, {"code": code, "expires": exp, "url": base,
+                                    "link": base.rstrip("/") + "/join#c=" + code}, no_store=True)
         if self.path in ("/v1/talk/friend", "/v1/talk/friend/answer", "/v1/talk/unfriend"):
             ct = self.headers.get("X-Contact-Token", "")
             if self.path == "/v1/talk/friend":
@@ -1492,11 +1606,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/v1/talk/friend/answer":
                 return self._talk(lambda: (lambda b: TALK.answer_friend(ct, b.get("from"), bool(b.get("accept"))))(self._body()))
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
+        if self.path == "/v1/talk/push":
+            ct = self.headers.get("X-Contact-Token", "")
+            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True), b.get("video") is True),
+                                                  "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")
             if self.path == "/v1/talk/presence":
                 return self._talk(lambda: (lambda b: TALK.presence(ct, b.get("watch") or [], b.get("name"), b.get("lang"),
-                                                                    wait=b.get("wait") or 0, live=b.get("live")))(self._body()))
+                                                                    wait=b.get("wait") or 0, live=b.get("live"),
+                                                                    fg=b.get("fg"), hidden=b.get("hidden")))(self._body()))
             if self.path == "/v1/talk/call":
                 return self._talk(lambda: (lambda b: TALK.call(ct, b.get("to"), b.get("name"), b.get("lang"), p2p=bool(b.get("p2p"))))(self._body()))
             return self._talk(lambda: (lambda b: TALK.dismiss(ct, b.get("room"), decline=bool(b.get("decline"))))(self._body()))
@@ -1526,6 +1645,10 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"error": str(e)})
             return self._json(200, {"ok": True})
+        if self.path == "/v1/devices/setup-code":
+            if not self._authorized() or not self._admin_only():
+                return
+            return self._json(200, {"code": PAIR.new_code()}, no_store=True)
         if self.path == "/v1/pair":
             return self._pair()
         if self.path in ("/v1/password", "/v1/devices/revoke", "/v1/devices/admin"):

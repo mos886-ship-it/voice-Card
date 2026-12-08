@@ -58,9 +58,7 @@ fun RecordsHub(
         title = "錄音報告".tr,
         subtitle = if (meetings.isEmpty()) "會議、課堂、訪談、通話、靈感筆記".tr
             else "共 {0} 段 · {1}".trf(meetings.size, humanDuration(meetings.sumOf { it.durationSec })),
-        sections = listOf("錄音".tr, "分析".tr, "管理".tr, "設定".tr),
-        selected = Hubs.records,
-        onSelect = { Hubs.records = it },
+        tab = Tab.RECORDS,
         actions = { GhostButton("匯入".tr, chooseImport, icon = Icons.Filled.Add, tint = Brand.Cyan) },
     ) { s ->
         when (s) {

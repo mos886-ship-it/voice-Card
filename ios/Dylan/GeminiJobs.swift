@@ -369,6 +369,21 @@ final class GeminiJobs: NSObject, URLSessionDataDelegate, URLSessionDownloadDele
 
 /// 系統在背景把傳輸做完後，用這裡把 App 叫醒並交結果。
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        ChatNotifications.shared.start()
+        TalkPushKit.shared.start()   // 來電推播：被 VoIP 推播叫醒的冷啟動也要先接上
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        ChatNotifications.shared.receivedToken(deviceToken)
+    }
+
+    func application(_ application: UIApplication,
+                     didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        await ChatNotifications.shared.receiveBackground(userInfo)
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         guard identifier == GeminiJobs.sessionID || identifier == GeminiJobs.localSessionID else { completionHandler(); return }

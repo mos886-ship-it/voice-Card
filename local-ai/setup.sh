@@ -5,14 +5,16 @@
 set -e
 SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/dylan-local"
-mkdir -p "$DEST/samples"
-cp "$SRC/server.py" "$SRC/pairing.py" "$SRC/jobs.py" "$SRC/usage.py" "$SRC/talk.py" "$SRC/fetchurl.py" "$SRC/stun.py" "$SRC/convert_whisper.py" "$SRC/asr_test.py" "$SRC/llm_test.py" "$DEST/"
+mkdir -p "$DEST/samples" "$DEST/push"
+chmod 700 "$DEST/push"   # 來電推播的金鑰放這裡（見 push.py）
+cp "$SRC/server.py" "$SRC/pairing.py" "$SRC/jobs.py" "$SRC/usage.py" "$SRC/talk.py" "$SRC/fetchurl.py" "$SRC/stun.py" "$SRC/push.py" "$SRC/convert_whisper.py" "$SRC/asr_test.py" "$SRC/llm_test.py" "$DEST/"
 cp "$SRC/../shared/src/main/assets/report_domains.json" "$DEST/"   # 領域專家模式清單（跟 App 共用）
 [ -d "$DEST/venv" ] || /usr/bin/python3 -m venv "$DEST/venv"
 "$DEST/venv/bin/pip" install -q --upgrade pip
 "$DEST/venv/bin/pip" install -q -r "$SRC/requirements.txt"
 mkdir -p "$HOME/Library/LaunchAgents"
 sed "s|__HOME__|$HOME|g" "$SRC/com.dylan.localai.plist" > "$HOME/Library/LaunchAgents/com.dylan.localai.plist"
+[ -x "$SRC/turn/host_env.sh" ] && "$SRC/turn/host_env.sh"   # 視訊中繼的位址＋密鑰（有裝 TURN 才加；樣板沒有，不然每次部署會被洗掉）
 launchctl bootout "gui/$(id -u)/com.dylan.localai" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/com.dylan.localai.plist"
 echo "服務啟動中（第一次要下載模型，可能要 10 分鐘以上）。紀錄：$DEST/server.log"

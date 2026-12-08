@@ -54,9 +54,7 @@ import com.example.wristai.Settings
 import com.example.wristai.ui.theme.Brand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /** 「總覽」排布的主页：问候、快捷方块、今日统计、处理中、最新报告（设定 → 排布 → 總覽）。 */
@@ -70,7 +68,6 @@ fun OverviewDashboardScreen(
     val context = LocalContext.current
     val all by MeetingStore.meetings.collectAsState()
     val active by PhoneRecorder.active.collectAsState()
-    val watch = rememberWatchName()
     val engine = remember(all) { currentEngine(context) }
     LaunchedEffect(Unit) { MeetingStore.reload(context) }
 
@@ -95,35 +92,32 @@ fun OverviewDashboardScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // ---------- 问候 + 手表 ----------
+        // ---------- 問候 ----------
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BrandMark(40.dp)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    // 跟「快錄」的今天页同一套有温度的问候
-                    val now = rememberNowMinute()
-                    val dayStart = remember(now.get(java.util.Calendar.DAY_OF_YEAR)) {
-                        (now.clone() as java.util.Calendar).apply {
-                            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-                        }.timeInMillis
-                    }
-                    val food = todayFood(all)
-                    val g = greetingFor(now,
-                        all.count { it.createdAt >= dayStart && !com.example.wristai.FoodLog.isFood(it.id) && it.status != com.example.wristai.MeetingStatus.RECORDING },
-                        ateLunch = food.any { "午" in (it.nutrition?.meal ?: "") }, ateDinner = food.any { "晚" in (it.nutrition?.meal ?: "") },
-                        todayKcal = food.sumOf { it.nutrition?.kcal ?: 0 }, goal = com.example.wristai.Settings.dailyKcalGoal(LocalContext.current),
-                        usesFood = all.any { com.example.wristai.FoodLog.isFood(it.id) })
-                    Text(g.title, style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
-                    Text(g.line, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
-                    Text(SimpleDateFormat("M 月 d 日 EEEE".tr, com.example.voiceai.shared.I18n.locale).format(Date()),
-                        style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
-                    // 科技模式：目前会用的 AI 引擎
-                    if (UiMode.tech && engine.ready) Text("AI：{0}".trf(engine.name), style = MaterialTheme.typography.labelSmall,
-                        color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                val now = rememberNowMinute()
+                val dayStart = remember(now.get(Calendar.DAY_OF_YEAR)) {
+                    (now.clone() as Calendar).apply {
+                        set(Calendar.HOUR_OF_DAY, 0)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
                 }
-                // 商用模式：手表只在有连线时显示
-                if (watch != null || UiMode.tech) WatchPill(watch, onOpenSettings)
+                val food = todayFood(all)
+                val g = greetingFor(now,
+                    recordings.count { it.createdAt >= dayStart && it.status != MeetingStatus.RECORDING },
+                    ateLunch = food.any { "午" in it.nutrition?.meal.orEmpty() },
+                    ateDinner = food.any { "晚" in it.nutrition?.meal.orEmpty() },
+                    todayKcal = todayKcal, goal = goal, usesFood = usesFood)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BrandMark(40.dp)
+                    Text(g.title, modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.headlineSmall, color = Brand.Text)
+                }
+                Text(g.line, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                if (UiMode.tech && engine.ready) Text("AI：{0}".trf(engine.name), style = MaterialTheme.typography.labelSmall,
+                    color = Brand.TextFaint)
             }
         }
 

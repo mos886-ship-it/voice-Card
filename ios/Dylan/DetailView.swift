@@ -20,23 +20,19 @@ struct DetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar(title: "錄音詳情".tr, onBack: onBack) {
-                if let m = store.meetings.first(where: { $0.id == id }), m.status == .done, let md = store.report(m.id) {
-                    // 分享：文字／PDF／Word／Markdown（都在手機產生）、存到 Notion
-                    Menu {
+                Menu {
+                    if let m = store.meetings.first(where: { $0.id == id }), m.status == .done, let md = store.report(m.id) {
                         ForEach(ReportExport.Format.allCases) { f in
                             Button { exportReport(m, md, f) } label: { Label(f.label, systemImage: f.icon) }
                         }
                         if !m.isFood {
                             Button { saveToNotion(m, md) } label: { Label("存到 Notion".tr, systemImage: "square.and.arrow.up.on.square") }
                         }
-                    } label: {
-                        Image(systemName: "square.and.arrow.up").font(.system(size: 16, weight: .semibold)).foregroundStyle(Brand.text)
-                            .frame(width: 40, height: 40).background(Circle().fill(Brand.surface))
-                            .overlay(Circle().stroke(Brand.outline, lineWidth: 1))
                     }
-                    .accessibilityLabel("分享".tr)
-                }
-                IconCircle(systemImage: "trash", label: "刪除".tr, tint: Brand.error) { confirmDelete = true }
+                    Button(role: .destructive) { confirmDelete = true } label: {
+                        Label("刪除".tr, systemImage: "trash")
+                    }
+                } label: { MoreActionsIcon() }
             }
             if let m = store.meetings.first(where: { $0.id == id }) {
                 ScrollView {

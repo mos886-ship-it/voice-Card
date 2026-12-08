@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只有 debug 版：模擬主機推來的來電（測試「App 關掉也響」，不用真的 Firebase）
+     adb shell am broadcast -n com.example.wristai/.DebugPushReceiver -e me <我的id> -e room <房間> -e code <碼> -e from <對方id> -e name Ana -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver android:name=".DebugPushReceiver" android:exported="true" />
+    </application>
+</manifest>

@@ -58,7 +58,10 @@ object FoodPhotos {
     }
 
     /** 读进一张照片（相机或相簿），转正、缩小、去 EXIF，存到暂存区；失败回 null。 */
-    fun stage(context: Context, src: Uri): File? = runCatching {
+    fun stage(context: Context, src: Uri): File? =
+        encode(context, src, File(stagingDir(context), "p_${System.nanoTime()}.jpg"))
+
+    internal fun encode(context: Context, src: Uri, file: File): File? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(src)?.use { BitmapFactory.decodeStream(it, null, bounds) }
         val longest = maxOf(bounds.outWidth, bounds.outHeight).takeIf { it > 0 } ?: return null
@@ -78,11 +81,13 @@ object FoodPhotos {
         val scale = minOf(1f, LONG_EDGE.toFloat() / maxOf(decoded.width, decoded.height))
         val m = Matrix().apply { postScale(scale, scale); postRotate(rotation) }
         val out = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
-        val f = File(stagingDir(context), "p_${System.nanoTime()}.jpg")
-        f.outputStream().use { out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
-        if (out !== decoded) out.recycle()
-        decoded.recycle()
-        f
+        try {
+            file.outputStream().use { check(out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) }
+            file
+        } finally {
+            if (out !== decoded) out.recycle()
+            decoded.recycle()
+        }
     }.getOrNull()
 
     /** 把暂存的照片搬进记录资料夹（photo_1.jpg…）。 */

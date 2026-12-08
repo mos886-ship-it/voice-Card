@@ -1,22 +1,32 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
 
+// Android、Wear OS 與 Apple 平台使用同一組發版設定。
+val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
+val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
+val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
+
+val defaultHost = providers.gradleProperty("dylanDefaultHost").orElse("").get().trim().trimEnd('/')
+require(defaultHost.isEmpty() || Regex("https://[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+(?::[0-9]{1,5})?")
+    .matches(defaultHost) && defaultHost.substringAfter("https://").substringBefore(':').any(Char::isLetter)) {
+    "dylanDefaultHost must be an HTTPS DNS origin"
+}
+
 /**
- * 大D 的版本号（手机、手表一样）：
- * - versionName = gradle.properties 的 dylanVersion ＋ 第几个 commit，例如 1.1.63（设定 →「關於與授權」看得到）；
- * - versionCode = commit 数，每次提交自动加一，不会再忘记更新。
- * 改大版本（1.1 → 1.2）只要改 gradle.properties。没有 git 时退回 1。
+ * 來電推播（FCM）：Firebase 專案的設定放在 repo 根目錄的 firebase.properties；Play 使用 firebase.play.properties（均不進 git）：
+ *   fcm.appId=1:…:android:…   fcm.apiKey=…   fcm.projectId=…   fcm.senderId=…
+ * 沒有這個檔 → 建出來的 App 不登記推播（App 開著才收得到來電，跟以前一樣）。
  */
-val dylanBuild: Int = runCatching {
-    providers.exec {
-        commandLine("git", "rev-list", "--count", "HEAD")
-        isIgnoreExitValue = true
-    }.standardOutput.asText.get().trim().toIntOrNull()
-}.getOrNull() ?: 1
-val dylanVersion: String = (findProperty("dylanVersion") as String?) ?: "1.0"
+val firebaseConfigName = if (dylanPlayBuild) "firebase.play.properties" else "firebase.properties"
+val fcm = Properties().apply {
+    rootProject.file(firebaseConfigName).takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun fcmField(k: String) = "\"" + (fcm.getProperty(k) ?: "").replace("\"", "") + "\""
 
 android {
     namespace = "com.example.wristai"
@@ -25,17 +35,24 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.wristai"
+        applicationId = if (dylanPlayBuild) "tw.dylan.wristai" else "com.example.wristai"
+        manifestPlaceholders["hostSetupScheme"] = if (dylanPlayBuild) "dylan-play" else "dylan-local"
         minSdk = 26
         targetSdk = 37
-        versionCode = dylanBuild
-        versionName = "$dylanVersion.$dylanBuild"
+        versionCode = dylanReleaseBuild
+        versionName = dylanReleaseVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "DEFAULT_DYLAN_HOST", "\"${defaultHost}\"")
+        buildConfigField("String", "FCM_APP_ID", fcmField("fcm.appId"))
+        buildConfigField("String", "FCM_API_KEY", fcmField("fcm.apiKey"))
+        buildConfigField("String", "FCM_PROJECT_ID", fcmField("fcm.projectId"))
+        buildConfigField("String", "FCM_SENDER_ID", fcmField("fcm.senderId"))
     }
 
     buildTypes {
         release {
+            proguardFiles("proguard-rules.pro")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
@@ -53,6 +70,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -71,6 +89,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // 扫大D的主機的配对 QR 码（Google 扫码画面，不用相机权限）
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    implementation("com.google.zxing:core:3.5.4")
     // Google 云端硬碟备份：帐号授权（Identity AuthorizationClient）＋ Task.await
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation(libs.kotlinx.coroutines.play.services)
@@ -86,6 +105,8 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     // 遠距對話點對點直連（WebRTC 資料通道；主機只做 STUN 跟信令）
     implementation("io.github.webrtc-sdk:android:150.7871.04")
+    // 來電推播（App 關掉也響）：FCM，免費；沒有 firebase.properties 就不啟用
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     testImplementation(libs.junit)
     // 单元测试用真正的 org.json（Android 的版本在 JVM 测试里是空壳）
     testImplementation("org.json:json:20240303")

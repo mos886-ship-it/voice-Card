@@ -130,8 +130,17 @@ object TalkGroups {
     suspend fun refresh(c: Context) { load(c); store.refresh() }
     suspend fun sync(c: Context) { load(c); store.sync() }
     internal fun onPresence(c: Context, base: String, j: JSONObject) { load(c); store.onPresence(base, j.toString()) }
-    fun open(c: Context, g: Group) { load(c); store.open(g) }
-    fun close() = store.close()
+    /** 畫面上開著的聊天室（App 回前景要接著輪詢）。 */
+    @Volatile private var opened: Group? = null
+    fun open(c: Context, g: Group) { load(c); opened = g; store.open(g) }
+    fun close() { opened = null; store.close() }
+
+    /**
+     * App 進背景／回前景（[MainActivity] onStop／onStart 叫）。聊天室畫面的 DisposableEffect 要等下一幀才跑，
+     * App 在背景沒有畫面就不會跑 → 輪詢一直把新訊息標成已讀 → 推播被當成看過（使用者 2026-12-07：App 在背景視訊邀請不響）。
+     */
+    fun background() { if (opened != null) store.close() }
+    fun foreground(c: Context) { opened?.let { g -> load(c); store.open(g) } }
 
     /** 送出（kind = text／sticker／location，跟主機的格式一樣）。 */
     suspend fun send(c: Context, g: Group, body: JSONObject) {
@@ -141,6 +150,24 @@ object TalkGroups {
             "sticker" -> store.sendSticker(g, body.optString("sticker").removePrefix("e:"))
             "location" -> store.sendLocation(g, body.optDouble("lat"), body.optDouble("lon"), body.optInt("acc"), body.optString("place").ifBlank { null })
         }
+    }
+
+    /** 視訊邀請：對方的對話裡出現一則「邀請視訊」並跳通知。 */
+    suspend fun sendVideoInvite(c: Context, g: Group) { load(c); store.sendVideoInvite(g) }
+    suspend fun sendVideoEnd(c: Context, g: Group, connected: Boolean) { load(c); store.sendVideoEnd(g, connected) }
+    /** 聊天直連送不出的位置：改當一般聊天訊息經主機送。 */
+    suspend fun sendLocation(c: Context, g: Group, fix: com.example.voiceai.shared.GeoFix) {
+        load(c); store.sendLocation(g, fix.lat, fix.lon, fix.accuracy.toInt(), fix.place)
+    }
+
+    internal suspend fun sendQueued(c: Context, g: Group, item: ChatMessageOutbox.Entry): Int {
+        load(c)
+        return store.sendQueued(g, item.kind, item.content, item.id, item.re, item.dur)
+    }
+
+    internal suspend fun recall(c: Context, g: Group, seq: Int? = null, photo: String? = null) {
+        load(c)
+        store.recall(g, seq, photo)
     }
 
     /** 通話中打字的那句標什麼語言（共用的規則）。 */
@@ -161,6 +188,43 @@ object TalkGroups {
     suspend fun leave(c: Context, g: Group) {
         load(c); store.leave(g)
         if (chat.value == g.key) chat.value = null
+    }
+
+    // ---------- 長按訊息：表情回應 ----------
+    suspend fun react(c: Context, g: Group, seq: Int, emoji: String) { load(c); store.react(g, seq, emoji) }
+
+    // ---------- 聊天清單：置頂、關閉通知（只存在這支手機） ----------
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences("chat_list_prefs", Context.MODE_PRIVATE)
+    private val _pinned = MutableStateFlow<Set<String>?>(null)
+    private val _muted = MutableStateFlow<Set<String>?>(null)
+    fun pinned(c: Context): StateFlow<Set<String>?> { if (_pinned.value == null) _pinned.value = prefs(c).getStringSet("pinned", emptySet())!!.toSet(); return _pinned }
+    fun muted(c: Context): StateFlow<Set<String>?> { if (_muted.value == null) _muted.value = prefs(c).getStringSet("muted", emptySet())!!.toSet(); return _muted }
+    fun isMuted(c: Context, key: String) = key in muted(c).value.orEmpty()
+    fun togglePin(c: Context, key: String) {
+        val now = pinned(c).value.orEmpty().let { if (key in it) it - key else it + key }
+        prefs(c).edit().putStringSet("pinned", now).apply(); _pinned.value = now
+    }
+    fun toggleMute(c: Context, key: String) {
+        val now = muted(c).value.orEmpty().let { if (key in it) it - key else it + key }
+        prefs(c).edit().putStringSet("muted", now).apply(); _muted.value = now
+    }
+
+    // ---------- AI 整理聊天重點 ----------
+    /**
+     * 最近的聊天（翻好的字）交給 AI 整理重點＋待辦。先用大D的主機（免費、資料不出家門），沒有再用設定裡的 AI 金鑰。
+     * 回傳整理好的字；沒有可用的 AI → 丟出錯誤訊息。
+     */
+    suspend fun summarize(c: Context, g: Group, msgs: List<com.example.voiceai.talkcore.TalkMsg>, me: String?): String = withContext(Dispatchers.IO) {
+        val chat = com.example.voiceai.talkcore.ChatFormat.transcript(msgs, { com.example.wristai.ui.chatFormat.sender(g, it, me) })
+        if (chat.isBlank()) throw IllegalStateException("這個聊天還沒有可以整理的文字".tr)
+        val host = com.example.wristai.ai.LocalHost
+        val llm = if (host.active(c)) com.example.wristai.ai.OpenAiCompatLlm("大D的主機".tr, host.url(c).trimEnd('/') + "/v1", host.token(c),
+            host.lastTag(c), maxChars = 30_000, maxTokens = 1024)
+            else com.example.wristai.ai.AiConfig.llm(c) ?: throw IllegalStateException("沒有可用的 AI：請連上大D的主機，或在設定填 AI 金鑰".tr)
+        val language = com.example.voiceai.shared.I18n.locale.getDisplayName(com.example.voiceai.shared.I18n.locale)
+        val system = "You summarize a chat for the user. Write in $language. Give 3-7 short bullet points of what matters, " +
+            "then a line \"${"待辦".tr}:\" listing who needs to do what (or say there is none). Use only what the chat says; do not invent."
+        llm.complete(system, chat.takeLast(llm.maxChars)).trim()
     }
 
     /** 群組通話：開房並讓其他人都響（回傳主機的回應，進房用）。 */

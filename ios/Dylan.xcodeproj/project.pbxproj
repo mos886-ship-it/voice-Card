@@ -6,14 +6,6 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		AA0000000000000000000050 /* DylanWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000021 /* DylanWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		AA0000000000000000000054 /* DylanBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000022 /* DylanBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		AA0000000000000000000057 /* DylanWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* DylanWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		AA00000000000000000000A2 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000A1 /* WebRTC */; };
-		AA00000000000000000000B1 /* TalkCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B0 /* TalkCore.xcframework */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXAggregateTarget section */
 		AA00000000000000000000B3 /* TalkCore */ = {
 			isa = PBXAggregateTarget;
@@ -28,14 +20,16 @@
 		};
 /* End PBXAggregateTarget section */
 
+/* Begin PBXBuildFile section */
+		AA0000000000000000000050 /* DylanWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000021 /* DylanWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA0000000000000000000054 /* DylanBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000022 /* DylanBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA0000000000000000000057 /* DylanWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* DylanWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA00000000000000000000A2 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000A1 /* WebRTC */; };
+		AA00000000000000000000B1 /* TalkCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B0 /* TalkCore.xcframework */; };
+		AA0000000000000000000100 /* DylanPhotoNotification.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000101 /* DylanPhotoNotification.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
-		AA00000000000000000000B5 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = AA0000000000000000000001 /* Project object */;
-			proxyType = 1;
-			remoteGlobalIDString = AA00000000000000000000B3;
-			remoteInfo = TalkCore;
-		};
 		AA0000000000000000000051 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = AA0000000000000000000001 /* Project object */;
@@ -56,6 +50,20 @@
 			proxyType = 1;
 			remoteGlobalIDString = AA0000000000000000000033;
 			remoteInfo = DylanWidget;
+		};
+		AA00000000000000000000B5 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA00000000000000000000B3;
+			remoteInfo = TalkCore;
+		};
+		AA0000000000000000000109 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AA0000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA0000000000000000000103;
+			remoteInfo = DylanPhotoNotification;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -78,6 +86,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				AA0000000000000000000054 /* DylanBroadcast.appex in Embed Foundation Extensions */,
+				AA0000000000000000000100 /* DylanPhotoNotification.appex in Embed Foundation Extensions */,
 				AA0000000000000000000057 /* DylanWidget.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
@@ -91,6 +100,7 @@
 		AA0000000000000000000022 /* DylanBroadcast.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DylanBroadcast.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA0000000000000000000023 /* DylanWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DylanWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA00000000000000000000B0 /* TalkCore.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = TalkCore.xcframework; path = ../talkcore/build/XCFrameworks/release/TalkCore.xcframework; sourceTree = SOURCE_ROOT; };
+		AA0000000000000000000101 /* DylanPhotoNotification.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DylanPhotoNotification.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -117,6 +127,11 @@
 		AA0000000000000000000014 /* DylanWidget */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = DylanWidget;
+			sourceTree = "<group>";
+		};
+		AA0000000000000000000102 /* DylanPhotoNotification */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DylanPhotoNotification;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -152,6 +167,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000106 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -162,6 +184,7 @@
 				AA0000000000000000000011 /* DylanWatch */,
 				AA0000000000000000000012 /* Shared */,
 				AA0000000000000000000013 /* DylanBroadcast */,
+				AA0000000000000000000102 /* DylanPhotoNotification */,
 				AA0000000000000000000014 /* DylanWidget */,
 				AA00000000000000000000B0 /* TalkCore.xcframework */,
 				AA0000000000000000000003 /* Products */,
@@ -174,6 +197,7 @@
 				AA0000000000000000000020 /* Dylan.app */,
 				AA0000000000000000000021 /* DylanWatch.app */,
 				AA0000000000000000000022 /* DylanBroadcast.appex */,
+				AA0000000000000000000101 /* DylanPhotoNotification.appex */,
 				AA0000000000000000000023 /* DylanWidget.appex */,
 			);
 			name = Products;
@@ -199,6 +223,7 @@
 				AA00000000000000000000B6 /* PBXTargetDependency */,
 				AA0000000000000000000052 /* PBXTargetDependency */,
 				AA0000000000000000000056 /* PBXTargetDependency */,
+				AA000000000000000000010A /* PBXTargetDependency */,
 				AA0000000000000000000059 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
@@ -277,6 +302,27 @@
 			productReference = AA0000000000000000000023 /* DylanWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AA0000000000000000000103 /* DylanPhotoNotification */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA0000000000000000000104 /* Build configuration list for PBXNativeTarget "DylanPhotoNotification" */;
+			buildPhases = (
+				AA0000000000000000000105 /* Sources */,
+				AA0000000000000000000106 /* Frameworks */,
+				AA0000000000000000000107 /* Resources */,
+				AA0000000000000000000108 /* Set Version */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AA0000000000000000000102 /* DylanPhotoNotification */,
+			);
+			name = DylanPhotoNotification;
+			productName = DylanPhotoNotification;
+			productReference = AA0000000000000000000101 /* DylanPhotoNotification.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -308,6 +354,7 @@
 				en,
 				"zh-Hant",
 				Base,
+				ko,
 			);
 			mainGroup = AA0000000000000000000002;
 			minimizedProjectReferenceProxies = 1;
@@ -322,6 +369,7 @@
 				AA0000000000000000000030 /* Dylan */,
 				AA0000000000000000000031 /* DylanWatch */,
 				AA0000000000000000000032 /* DylanBroadcast */,
+				AA0000000000000000000103 /* DylanPhotoNotification */,
 				AA0000000000000000000033 /* DylanWidget */,
 				AA00000000000000000000B3 /* TalkCore */,
 			);
@@ -357,29 +405,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-/* End PBXResourcesBuildPhase section */
-
-/* Begin PBXShellScriptBuildPhase section */
-		AA00000000000000000000B2 /* Build TalkCore */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
+		AA0000000000000000000107 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-			);
-			name = "Build TalkCore";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
 			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "# 共用的 Kotlin 程式（talkcore）→ TalkCore.xcframework。talkcore 的檔案比框架新（或還沒建）才跑 Gradle，平常很快。\n# 要 JDK 17+：先用 JAVA_HOME，再找系統的，最後用 Homebrew 的 openjdk@21。\nROOT=\"${SRCROOT}/..\"\nXCF=\"$ROOT/talkcore/build/XCFrameworks/release/TalkCore.xcframework\"\nif [ -d \"$XCF\" ] && [ -z \"$(find \"$ROOT/talkcore/src\" \"$ROOT/talkcore/build.gradle.kts\" \"$ROOT/gradle/libs.versions.toml\" -newer \"$XCF\" -print -quit 2>/dev/null)\" ]; then\n  echo \"TalkCore up to date\"; exit 0\nfi\nJH=\"${JAVA_HOME:-}\"\n[ -x \"$JH/bin/java\" ] || JH=$(/usr/libexec/java_home -v 17+ 2>/dev/null)\n[ -x \"$JH/bin/java\" ] || JH=/opt/homebrew/opt/openjdk@21\n[ -x \"$JH/bin/java\" ] || { echo \"error: TalkCore 要 JDK 17 以上（brew install openjdk@21）\"; exit 1; }\ncd \"$ROOT\" && env -i HOME=\"$HOME\" PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin\" JAVA_HOME=\"$JH\" sh ./gradlew --no-daemon -q :talkcore:assembleTalkCoreReleaseXCFramework || exit 1\ntouch \"$XCF\"\n";
-			showEnvVarsInLog = 0;
 		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
 		AA0000000000000000000080 /* Set Version */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -398,7 +433,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 版本號跟 Android 一樣自動產生：<dylanVersion>.<commit 數>（例 1.1.63），build 號 = commit 數。\n# dylanVersion 只在 repo 根目錄的 gradle.properties 改（兩個平台共用）。\nROOT=\"${SRCROOT}/..\"\nBASE=$(sed -n 's/^dylanVersion=//p' \"$ROOT/gradle.properties\" 2>/dev/null | tr -d '[:space:]')\n[ -n \"$BASE\" ] || BASE=1.1\nCOUNT=$(git -C \"$ROOT\" rev-list --count HEAD 2>/dev/null) || COUNT=1\n[ -n \"$COUNT\" ] || COUNT=1\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASE.$COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $BASE.$COUNT\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $COUNT\" \"$PL\"\necho \"version $BASE.$COUNT ($COUNT) -> $PL\"\n";
+			shellScript = "set -eu\nROOT=\"${SRCROOT}/..\"\nVERSION=$(sed -n 's/^dylanReleaseVersion=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nBUILD=$(sed -n 's/^dylanReleaseBuild=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nif ! printf '%s\\n' \"$VERSION\" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || ! printf '%s\\n' \"$BUILD\" | grep -Eq '^[1-9][0-9]*$'; then\n  echo \"error: 根目錄 gradle.properties 的大D發版號或建置號無效\"\n  exit 1\nfi\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $VERSION\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $VERSION\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $BUILD\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $BUILD\" \"$PL\"\necho \"version $VERSION ($BUILD) -> $PL\"\n";
 			showEnvVarsInLog = 0;
 		};
 		AA0000000000000000000081 /* Set Version */ = {
@@ -419,7 +454,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 版本號跟 Android 一樣自動產生：<dylanVersion>.<commit 數>（例 1.1.63），build 號 = commit 數。\n# dylanVersion 只在 repo 根目錄的 gradle.properties 改（兩個平台共用）。\nROOT=\"${SRCROOT}/..\"\nBASE=$(sed -n 's/^dylanVersion=//p' \"$ROOT/gradle.properties\" 2>/dev/null | tr -d '[:space:]')\n[ -n \"$BASE\" ] || BASE=1.1\nCOUNT=$(git -C \"$ROOT\" rev-list --count HEAD 2>/dev/null) || COUNT=1\n[ -n \"$COUNT\" ] || COUNT=1\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASE.$COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $BASE.$COUNT\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $COUNT\" \"$PL\"\necho \"version $BASE.$COUNT ($COUNT) -> $PL\"\n";
+			shellScript = "set -eu\nROOT=\"${SRCROOT}/..\"\nVERSION=$(sed -n 's/^dylanReleaseVersion=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nBUILD=$(sed -n 's/^dylanReleaseBuild=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nif ! printf '%s\\n' \"$VERSION\" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || ! printf '%s\\n' \"$BUILD\" | grep -Eq '^[1-9][0-9]*$'; then\n  echo \"error: 根目錄 gradle.properties 的大D發版號或建置號無效\"\n  exit 1\nfi\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $VERSION\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $VERSION\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $BUILD\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $BUILD\" \"$PL\"\necho \"version $VERSION ($BUILD) -> $PL\"\n";
 			showEnvVarsInLog = 0;
 		};
 		AA0000000000000000000082 /* Set Version */ = {
@@ -440,7 +475,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 版本號跟 Android 一樣自動產生：<dylanVersion>.<commit 數>（例 1.1.63），build 號 = commit 數。\n# dylanVersion 只在 repo 根目錄的 gradle.properties 改（兩個平台共用）。\nROOT=\"${SRCROOT}/..\"\nBASE=$(sed -n 's/^dylanVersion=//p' \"$ROOT/gradle.properties\" 2>/dev/null | tr -d '[:space:]')\n[ -n \"$BASE\" ] || BASE=1.1\nCOUNT=$(git -C \"$ROOT\" rev-list --count HEAD 2>/dev/null) || COUNT=1\n[ -n \"$COUNT\" ] || COUNT=1\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASE.$COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $BASE.$COUNT\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $COUNT\" \"$PL\"\necho \"version $BASE.$COUNT ($COUNT) -> $PL\"\n";
+			shellScript = "set -eu\nROOT=\"${SRCROOT}/..\"\nVERSION=$(sed -n 's/^dylanReleaseVersion=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nBUILD=$(sed -n 's/^dylanReleaseBuild=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nif ! printf '%s\\n' \"$VERSION\" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || ! printf '%s\\n' \"$BUILD\" | grep -Eq '^[1-9][0-9]*$'; then\n  echo \"error: 根目錄 gradle.properties 的大D發版號或建置號無效\"\n  exit 1\nfi\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $VERSION\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $VERSION\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $BUILD\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $BUILD\" \"$PL\"\necho \"version $VERSION ($BUILD) -> $PL\"\n";
 			showEnvVarsInLog = 0;
 		};
 		AA0000000000000000000083 /* Set Version */ = {
@@ -461,7 +496,48 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# 版本號跟 Android 一樣自動產生：<dylanVersion>.<commit 數>（例 1.1.63），build 號 = commit 數。\n# dylanVersion 只在 repo 根目錄的 gradle.properties 改（兩個平台共用）。\nROOT=\"${SRCROOT}/..\"\nBASE=$(sed -n 's/^dylanVersion=//p' \"$ROOT/gradle.properties\" 2>/dev/null | tr -d '[:space:]')\n[ -n \"$BASE\" ] || BASE=1.1\nCOUNT=$(git -C \"$ROOT\" rev-list --count HEAD 2>/dev/null) || COUNT=1\n[ -n \"$COUNT\" ] || COUNT=1\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $BASE.$COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $BASE.$COUNT\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $COUNT\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $COUNT\" \"$PL\"\necho \"version $BASE.$COUNT ($COUNT) -> $PL\"\n";
+			shellScript = "set -eu\nROOT=\"${SRCROOT}/..\"\nVERSION=$(sed -n 's/^dylanReleaseVersion=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nBUILD=$(sed -n 's/^dylanReleaseBuild=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nif ! printf '%s\\n' \"$VERSION\" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || ! printf '%s\\n' \"$BUILD\" | grep -Eq '^[1-9][0-9]*$'; then\n  echo \"error: 根目錄 gradle.properties 的大D發版號或建置號無效\"\n  exit 1\nfi\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $VERSION\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $VERSION\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $BUILD\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $BUILD\" \"$PL\"\necho \"version $VERSION ($BUILD) -> $PL\"\n";
+			showEnvVarsInLog = 0;
+		};
+		AA00000000000000000000B2 /* Build TalkCore */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build TalkCore";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# 共用的 Kotlin 程式（talkcore）→ TalkCore.xcframework。talkcore 的檔案比框架新（或還沒建）才跑 Gradle，平常很快。\n# 要 JDK 17+：先用 JAVA_HOME，再找系統的，最後用 Homebrew 的 openjdk@21。\nROOT=\"${SRCROOT}/..\"\nXCF=\"$ROOT/talkcore/build/XCFrameworks/release/TalkCore.xcframework\"\nif [ -d \"$XCF\" ] && [ -z \"$(find \"$ROOT/talkcore/src\" \"$ROOT/talkcore/build.gradle.kts\" \"$ROOT/gradle/libs.versions.toml\" -newer \"$XCF\" -print -quit 2>/dev/null)\" ]; then\n  echo \"TalkCore up to date\"; exit 0\nfi\nJH=\"${JAVA_HOME:-}\"\n[ -x \"$JH/bin/java\" ] || JH=$(/usr/libexec/java_home -v 17+ 2>/dev/null)\n[ -x \"$JH/bin/java\" ] || JH=/opt/homebrew/opt/openjdk@21\n[ -x \"$JH/bin/java\" ] || { echo \"error: TalkCore 要 JDK 17 以上（brew install openjdk@21）\"; exit 1; }\ncd \"$ROOT\" && env -i HOME=\"$HOME\" PATH=\"/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin\" JAVA_HOME=\"$JH\" sh ./gradlew --no-daemon -q :talkcore:assembleTalkCoreReleaseXCFramework || exit 1\ntouch \"$XCF\"\n";
+			showEnvVarsInLog = 0;
+		};
+		AA0000000000000000000108 /* Set Version */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Set Version";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "set -eu\nROOT=\"${SRCROOT}/..\"\nVERSION=$(sed -n 's/^dylanReleaseVersion=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nBUILD=$(sed -n 's/^dylanReleaseBuild=//p' \"$ROOT/gradle.properties\" | tr -d '[:space:]')\nif ! printf '%s\\n' \"$VERSION\" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || ! printf '%s\\n' \"$BUILD\" | grep -Eq '^[1-9][0-9]*$'; then\n  echo \"error: 根目錄 gradle.properties 的大D發版號或建置號無效\"\n  exit 1\nfi\nPL=\"${TARGET_BUILD_DIR}/${INFOPLIST_PATH}\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleShortVersionString $VERSION\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleShortVersionString string $VERSION\" \"$PL\"\n/usr/libexec/PlistBuddy -c \"Set :CFBundleVersion $BUILD\" \"$PL\" 2>/dev/null || /usr/libexec/PlistBuddy -c \"Add :CFBundleVersion string $BUILD\" \"$PL\"\necho \"version $VERSION ($BUILD) -> $PL\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -495,14 +571,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA0000000000000000000105 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
-		AA00000000000000000000B6 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			target = AA00000000000000000000B3 /* TalkCore */;
-			targetProxy = AA00000000000000000000B5 /* PBXContainerItemProxy */;
-		};
 		AA0000000000000000000052 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = AA0000000000000000000031 /* DylanWatch */;
@@ -518,25 +596,19 @@
 			target = AA0000000000000000000033 /* DylanWidget */;
 			targetProxy = AA0000000000000000000058 /* PBXContainerItemProxy */;
 		};
+		AA00000000000000000000B6 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA00000000000000000000B3 /* TalkCore */;
+			targetProxy = AA00000000000000000000B5 /* PBXContainerItemProxy */;
+		};
+		AA000000000000000000010A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA0000000000000000000103 /* DylanPhotoNotification */;
+			targetProxy = AA0000000000000000000109 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
-		AA00000000000000000000B8 /* Debug */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-			};
-			name = Debug;
-		};
-		AA00000000000000000000B9 /* Release */ = {
-			isa = XCBuildConfiguration;
-			buildSettings = {
-				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
-			};
-			name = Release;
-		};
 		AA0000000000000000000070 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -595,12 +667,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "大D";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "大D 要連到你自己的 Mac，用它的 AI 整理錄音。";
+				INFOPLIST_KEY_NSCameraUsageDescription = "大D 用相機掃描好友或主機的 QR 碼，可拍照記錄飲食，或在你加入視訊後開啟鏡頭。";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "大D 不讀取任何健康資料；這項說明是系統要求。";
-				INFOPLIST_KEY_NSCameraUsageDescription = "大D 用相機拍下這一餐，估算熱量；照片會縮小、去掉位置資訊，只送給 Gemini 辨識。";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "即時翻譯要用語音辨識把手機錄音即時轉成文字再翻譯；能在手機上辨識的語言不會上傳。";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "大D 在開始錄音或拍照時記下地點，存在這支手機的記錄裡，方便日後回想在哪裡錄的、在哪裡吃的；不需要也能照常使用。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "大D 把飲食記錄的熱量、蛋白質、碳水和脂肪寫進「健康」。熱量為 AI 估算，僅供參考。";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "連到你自己的大D的主機，以及跟同一個網路的好友手機直接傳照片和視訊。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "大D 在開始錄音或拍照時記下地點，存在這支手機的記錄裡，方便日後回想在哪裡錄的、在哪裡吃的；不需要也能照常使用。聊天的即時位置只在你選擇分享時使用。";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "即時翻譯要用語音辨識把手機錄音即時轉成文字再翻譯；能在手機上辨識的語言不會上傳。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -633,12 +705,12 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "大D";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "大D 要連到你自己的 Mac，用它的 AI 整理錄音。";
+				INFOPLIST_KEY_NSCameraUsageDescription = "大D 用相機掃描好友或主機的 QR 碼，可拍照記錄飲食，或在你加入視訊後開啟鏡頭。";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "大D 不讀取任何健康資料；這項說明是系統要求。";
-				INFOPLIST_KEY_NSCameraUsageDescription = "大D 用相機拍下這一餐，估算熱量；照片會縮小、去掉位置資訊，只送給 Gemini 辨識。";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "即時翻譯要用語音辨識把手機錄音即時轉成文字再翻譯；能在手機上辨識的語言不會上傳。";
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "大D 在開始錄音或拍照時記下地點，存在這支手機的記錄裡，方便日後回想在哪裡錄的、在哪裡吃的；不需要也能照常使用。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "大D 把飲食記錄的熱量、蛋白質、碳水和脂肪寫進「健康」。熱量為 AI 估算，僅供參考。";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "連到你自己的大D的主機，以及跟同一個網路的好友手機直接傳照片和視訊。";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "大D 在開始錄音或拍照時記下地點，存在這支手機的記錄裡，方便日後回想在哪裡錄的、在哪裡吃的；不需要也能照常使用。聊天的即時位置只在你選擇分享時使用。";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "即時翻譯要用語音辨識把手機錄音即時轉成文字再翻譯；能在手機上辨識的語言不會上傳。";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -821,18 +893,75 @@
 			};
 			name = Release;
 		};
+		AA00000000000000000000B8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+			};
+			name = Debug;
+		};
+		AA00000000000000000000B9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+			};
+			name = Release;
+		};
+		AA000000000000000000010B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = PBG6YY45S2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/PhotoNotification-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "大D";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DYLAN_BUNDLE_ID).photo-notification";
+				PRODUCT_NAME = DylanPhotoNotification;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		AA000000000000000000010C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = PBG6YY45S2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "Config/PhotoNotification-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = "大D";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DYLAN_BUNDLE_ID).photo-notification";
+				PRODUCT_NAME = DylanPhotoNotification;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		AA00000000000000000000B7 /* Build configuration list for PBXAggregateTarget "TalkCore" */ = {
-			isa = XCConfigurationList;
-			buildConfigurations = (
-				AA00000000000000000000B8 /* Debug */,
-				AA00000000000000000000B9 /* Release */,
-			);
-			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
-		};
 		AA0000000000000000000060 /* Build configuration list for PBXProject "Dylan" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -874,6 +1003,24 @@
 			buildConfigurations = (
 				AA0000000000000000000078 /* Debug */,
 				AA0000000000000000000079 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA00000000000000000000B7 /* Build configuration list for PBXAggregateTarget "TalkCore" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA00000000000000000000B8 /* Debug */,
+				AA00000000000000000000B9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA0000000000000000000104 /* Build configuration list for PBXNativeTarget "DylanPhotoNotification" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA000000000000000000010B /* Debug */,
+				AA000000000000000000010C /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

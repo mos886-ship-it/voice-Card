@@ -70,6 +70,20 @@ object TalkFriends {
         } else "{0} 已經是你的好友".trf(k.name)
     }
 
+    /**
+     * 邀請還沒用大D的朋友：主機給一次性、24 小時的邀請連結（https://主機/join#c=…）。
+     * 朋友點了 → 裝 App → 開啟大D 就連上大D的主機，跟我自動成為好友（2026-12-07）。
+     */
+    suspend fun invite(c: Context, name: String, lang: String): String = withContext(Dispatchers.IO) {
+        val b = base(c) ?: throw IllegalStateException("要先跟大D的主機配對".tr)
+        if (TalkStore.identity(c, b) == null) register(c, name, lang)
+        val id = TalkStore.identity(c, b) ?: throw IllegalStateException("沒有通話身分".tr)
+        val (code, j) = RemoteTalk.http("POST", "$b/v1/talk/invite", JSONObject(), contactToken = id.token)
+        if (code == 404) throw IllegalStateException("大D的主機還沒有邀請功能：請在 Mac 上重新部署大D的主機".tr)
+        if (code != 200) throw IllegalStateException(error(code, j))
+        j.optString("link").ifBlank { throw IllegalStateException("大D的主機回應看不懂".tr) }
+    }
+
     suspend fun answer(c: Context, r: Request, accept: Boolean) = withContext(Dispatchers.IO) {
         val id = TalkStore.identity(c, r.base) ?: return@withContext
         val (code, j) = RemoteTalk.http("POST", "${r.base}/v1/talk/friend/answer", JSONObject().put("from", r.id).put("accept", accept),

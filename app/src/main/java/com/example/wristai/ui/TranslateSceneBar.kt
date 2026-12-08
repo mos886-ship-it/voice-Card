@@ -113,6 +113,11 @@ fun PhraseRow(source: String, target: String, sceneVersion: Int) {
         if (ok && f != null && f.length() > 0) runMenu(Uri.fromFile(f), cleanup = f) else f?.delete()
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { runMenu(it) } }
+    val openCamera = rememberCameraAccess {
+        val (file, uri) = FoodPhotos.newCaptureUri(context)
+        capture = file
+        runCatching { camera.launch(uri) }
+    }
 
     val phrases = TranslateScene.phrases(mode)
     if (phrases.isEmpty() && custom.isEmpty() && mode == TranslateScene.GENERAL) {
@@ -121,11 +126,7 @@ fun PhraseRow(source: String, target: String, sceneVersion: Int) {
     } else Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (mode == TranslateScene.TRAVEL) {
-            PhraseChip("📷 " + "拍菜單".tr, accent = true) {
-                val (f, uri) = FoodPhotos.newCaptureUri(context)
-                capture = f
-                runCatching { camera.launch(uri) }
-            }
+            PhraseChip("📷 " + "拍菜單".tr, accent = true, onClick = openCamera)
             PhraseChip("🖼 " + "選照片".tr, accent = true) {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
             }

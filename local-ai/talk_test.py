@@ -190,6 +190,26 @@ class ContactsTest(unittest.TestCase):
         # 群組的拒接不會結束通話（別人還可以接）
         self.assertEqual(talk.RING_SECONDS, 60)
 
+    def test_presence_hidden_shows_offline_but_still_rings(self):
+        a = self.r.create("dev1", "大D", "cmn-Hant-TW")
+        ca = a["contact"]
+        cb = self.r.join(a["room"], a["code"], "Yuki", "ja-JP")["contact"]
+        self.r.presence(cb["token"], [ca["id"]])
+        self.assertTrue(self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]["online"])
+        # Yuki 選了不顯示：大D 看到不在線上、沒有最後上線時間
+        self.r.presence(cb["token"], [ca["id"]], hidden=True)
+        st = self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]
+        self.assertFalse(st["online"])
+        self.assertIsNone(st["seen"])
+        # 沒帶 hidden 的回報不會把設定改掉；來電照樣收得到
+        self.r.presence(cb["token"], [ca["id"]])
+        self.assertFalse(self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]["online"])
+        call = self.r.call(ca["token"], cb["id"], "大D", "cmn-Hant-TW")
+        self.assertEqual(self.r.presence(cb["token"], [])["calls"][0]["room"], call["room"])
+        # 改回顯示
+        self.r.presence(cb["token"], [ca["id"]], hidden=False)
+        self.assertTrue(self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]["online"])
+
     def test_presence_waits_and_wakes_on_ring(self):
         (a, at, _), (b, bt, _) = self._friends("A", "B")
         out = {}
@@ -348,6 +368,339 @@ class ContactsTest(unittest.TestCase):
             self.r.answer_friend(tok, out[0][0], True)
         return out
 
+    def test_chat_turn_credentials_are_optional_and_member_scoped(self):
+        import base64
+        import hashlib
+        import hmac
+        (a, at, _), (b, _, _), (_, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        relay_url = "turns:relay.example.com:443?transport=tcp"
+        secret = "isolated-test-secret"
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid))
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "stun:relay.example.com:3478", secret))
+        self.assertNotIn("relay", self.r.group_direct_poll(at, gid, "turn:relay.example.com:3479;x", secret))
+        plain = self.r.group_direct_poll(at, gid, "turn:relay.example.com:3479", secret)["relay"]
+        self.assertEqual(plain["url"], "turn:relay.example.com:3479")
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_poll(ct, gid, relay_url, secret)
+        config = self.r.group_direct_poll(at, gid, relay_url, secret)["relay"]
+        timestamp, identity = config["username"].split(":")
+        self.assertEqual(identity, a)
+        self.assertGreater(int(timestamp), int(self.clock()))
+        digest = hmac.new(secret.encode(), config["username"].encode(), hashlib.sha1).digest()
+        self.assertEqual(config["password"], base64.b64encode(digest).decode())
+        self.assertEqual(config["url"], relay_url)
+
+    def test_chat_direct_mailbox_authorizes_only_current_members_and_expires(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        dm = self.r.open_dm(at, b)["id"]
+        packet = {"to": b, "sid": "a" * 32, "signal": {"type": "offer", "sdp": "v=0\r\n", "photo": "private"}}
+        self.r.group_direct_signal(at, dm, packet)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_poll(ct, dm)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_direct_signal(at, dm, {**packet, "to": c})
+        signals = self.r.group_direct_poll(bt, dm)["signals"]
+        self.assertEqual(len(signals), 1)
+        self.assertEqual(signals[0]["from"], a)
+        self.assertEqual(signals[0]["signal"], {"type": "offer", "sdp": "v=0\r\n"})
+        self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
+        self.r.group_direct_signal(at, dm, packet)
+        self.clock.t += 31
+        self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
+
+    def test_live_location_leases_limit_concurrent_sharers_and_release(self):
+        contacts = self._friends("A", "B", "C", "D", "E")
+        owner = contacts[0][1]
+        gid = self.r.create_group(owner, "Shared", [entry[0] for entry in contacts[1:]])["id"]
+        for _, token, _ in contacts[1:]:
+            self.r.group_answer(token, gid, True)
+        for _, token, _ in contacts[:4]:
+            self.assertTrue(self.r.group_location_slot(token, gid, True)["active"])
+        fifth = contacts[4][1]
+        self.assertFalse(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.r.group_location_slot(owner, gid, False)
+        self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.clock.t += 26
+        self.assertTrue(self.r.group_location_slot(owner, gid, True)["active"])
+
+    def test_invite_code_pairs_once_and_befriends_inviter(self):
+        import pairing
+        cfg = {"token": "main-fixture-token", "devices": [{"id": "own", "name": "mine", "hash": "x", "created": 1, "admin": True}]}
+        pair = pairing.Pairing(cfg, lambda: None, lambda *_: None)
+        (a, at, _), = self._friends("Inviter")
+        code, exp = pair.new_invite(a)
+        self.assertNotIn(code, str(cfg["invites"]))            # 只存雜湊
+        token, dev = pair.pair("10.0.0.9", code=code, name="Friend phone")
+        self.assertEqual(pair.invited_by(dev), a)
+        with self.assertRaises(PermissionError):                # 一次性
+            pair.pair("10.0.0.9", code=code)
+        friend = self.r.register(None, "Friend", "en-US", dev=dev, invited_by=pair.invited_by(dev))
+        fid = friend["contact"]["id"]
+        self.assertIn(a, self.r.contacts[fid]["peers"])
+        self.assertIn(fid, self.r.contacts[a]["peers"])
+        # 同一台再註冊不會重複加；不是邀請來的不會自動加
+        self.r.register(friend["contact"]["token"], "Friend", "en-US", invited_by=a)
+        other = self.r.register(None, "Stranger", "en-US", dev="plain-dev")
+        self.assertNotIn(a, self.r.contacts[other["contact"]["id"]]["peers"])
+        # 過期的邀請碼不能用；每人最多 10 個有效邀請碼
+        old, _ = pair.new_invite(a)
+        for h in cfg["invites"]:
+            cfg["invites"][h]["exp"] = 0
+        with self.assertRaises(PermissionError):
+            pair.pair("10.0.0.10", code=old)
+        for _ in range(12):
+            pair.new_invite(a)
+        self.assertEqual(sum(1 for v in cfg["invites"].values() if v["from"] == a), pairing.INVITE_MAX_PER_SENDER)
+
+    def test_chat_replies_voice_reactions_and_reads(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        gid = self.r.open_dm(at, b)["id"]
+        first = self.r.group_post(at, gid, {"kind": "text", "text": "hi"})["seq"]
+        self.clock.t += 2
+        reply = self.r.group_post(bt, gid, {"kind": "text", "text": "yo", "re": first})["seq"]
+        self.clock.t += 2
+        ghost = self.r.group_post(bt, gid, {"kind": "text", "text": "x", "re": 999})["seq"]
+        self.clock.t += 2
+        voice = self.r.group_post(bt, gid, {"kind": "voice", "text": "聽寫", "dur": 4.6, "lang": "zh-TW"})["seq"]
+        msgs = {m["seq"]: m for m in self.r.group_poll(at, gid, 0, 0)["msgs"]}
+        self.assertEqual(msgs[reply]["re"], first)
+        self.assertNotIn("re", msgs[ghost])
+        self.assertEqual((msgs[voice]["kind"], msgs[voice]["dur"]), ("voice", 4))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(bt, gid, {"kind": "voice", "text": " "})
+        # 表情回應：不增加序號（不算未讀），一人一個，可以換、可以取消
+        seq_before = self.r.group_poll(at, gid, 0, 0)["seq"]
+        self.r.group_react(bt, gid, {"seq": first, "emoji": "👍"})
+        self.r.group_react(at, gid, {"seq": first, "emoji": "❤️"})
+        self.clock.t += 2
+        self.r.group_react(bt, gid, {"seq": first, "emoji": "😂"})
+        g = self.r.group_poll(at, gid, voice, 0)
+        self.assertEqual(g["seq"], seq_before)
+        self.assertEqual(g["reacts"][str(first)], {b: "😂", a: "❤️"})
+        self.r.group_react(at, gid, {"seq": first, "emoji": ""})
+        self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reacts"][str(first)], {b: "😂"})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_react(at, gid, {"seq": first, "emoji": "💩"})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_react(at, gid, {"seq": 999, "emoji": "👍"})
+        # 已讀：只往前、不超過最新
+        self.r.group_read(bt, gid, {"seq": reply})
+        self.r.group_read(bt, gid, {"seq": 1})
+        self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reads"][b], reply)
+        self.r.group_read(bt, gid, {"seq": 10_000})
+        self.assertEqual(self.r.group_poll(at, gid, voice, 0)["reads"][b], seq_before)
+
+    def test_three_member_receipts_reactions_and_recalled_quote(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.create_group(at, "QA", [b, c])["id"]
+        self.r.group_answer(bt, gid, True)
+        self.r.group_answer(ct, gid, True)
+        seq = self.r.group_post(at, gid, {"text": "original"})["seq"]
+        self.r.group_read(bt, gid, {"seq": seq})
+        self.r.group_read(ct, gid, {"seq": seq})
+        self.r.group_react(bt, gid, {"seq": seq, "emoji": "👍"})
+        self.r.group_react(ct, gid, {"seq": seq, "emoji": "❤️"})
+        snapshot = self.r.group_poll(at, gid, 0, 0)
+        self.assertEqual([m for m in (b, c) if snapshot["reads"][m] == seq], [b, c])
+        self.assertEqual(snapshot["reacts"][str(seq)], {b: "👍", c: "❤️"})
+        reply = self.r.group_post(bt, gid, {"text": "reply", "re": seq})["seq"]
+        self.r.group_recall(at, gid, {"seq": seq})
+        msgs = {m["seq"]: m for m in self.r.group_poll(ct, gid, 0, 0)["msgs"]}
+        self.assertEqual(msgs[reply]["re"], seq)
+        self.assertEqual(msgs[seq]["kind"], "recalled")
+        self.assertNotIn("text", msgs[seq])
+
+    def test_group_poll_wakes_on_reaction(self):
+        import threading
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        gid = self.r.open_dm(at, b)["id"]
+        first = self.r.group_post(at, gid, {"kind": "text", "text": "hi"})["seq"]
+        out = {}
+        real = self.r   # 假時鐘不會走：只有表情回應的通知能叫醒
+        t = threading.Thread(target=lambda: out.update(real.group_poll(at, gid, first, 5)))
+        t.start()
+        import time as _t
+        _t.sleep(0.2)
+        real.group_react(bt, gid, {"seq": first, "emoji": "👍"})
+        t.join(3)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(out["reacts"][str(first)], {b: "👍"})
+
+    def test_chat_push_only_targets_capable_other_members_without_content(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        self.r.set_push(at, "fcm", "sender", chat=True)
+        self.r.set_push(bt, "fcm", "receiver", chat=True)
+        self.r.set_push(ct, "fcm", "old-android")
+        self.r.set_push(bt, "apns", "ios-voip", chat=True)
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        group = self.r.create_group(at, "Family", [b, c])
+        self.r.group_answer(bt, group["id"], True)
+        self.r.group_answer(ct, group["id"], True)
+        dm = self.r.open_dm(at, b)
+        for conversation in (group, dm):
+            for message in ({"text": "private contents"}, {"kind": "sticker", "sticker": "e:hi"}):
+                sent = self.r.group_post(at, conversation["id"], message)
+                self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
+                for _, payload in deliveries:
+                    self.assertEqual(payload, {"t": "chat", "me": b, "gid": conversation["id"], "seq": sent["seq"]})
+                deliveries.clear()
+        # 視訊邀請：放進對話，推播多帶 k=video（手機顯示「邀請你視訊」），沒有其他內容
+        sent = self.r.group_post(at, dm["id"], {"kind": "video"})
+        self.assertEqual({target["t"] for target, _ in deliveries}, {"receiver", "ios-chat"})
+        for _, payload in deliveries:
+            self.assertEqual(payload, {"t": "chat", "me": b, "gid": dm["id"], "seq": sent["seq"], "k": "video",
+                                       "at": self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["at"]})
+        self.assertEqual(self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["kind"], "video")
+
+    def test_video_end_marks_latest_invite_once_without_push(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        self.r.set_push(bt, "fcm", "receiver", chat=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        dm = self.r.open_dm(at, b)
+        self.assertEqual(self.r.group_post(at, dm["id"], {"kind": "videoend", "state": "ended"}), {"seq": None})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_post(at, dm["id"], {"kind": "videoend", "state": "weird"})
+        invite = self.r.group_post(at, dm["id"], {"kind": "video"})
+        deliveries.clear()
+        end = self.r.group_post(bt, dm["id"], {"kind": "videoend", "state": "cancelled"})
+        self.assertEqual(deliveries, [])
+        msgs = self.r.group_poll(at, dm["id"], invite["seq"] - 1, 0)["msgs"]
+        self.assertEqual(msgs[0]["state"], "cancelled")
+        self.assertEqual((msgs[1]["kind"], msgs[1]["re"], msgs[1]["state"]), ("videoend", invite["seq"], "cancelled"))
+        # 第二個結束（對方也送）不再改、不再多一則
+        self.assertEqual(self.r.group_post(at, dm["id"], {"kind": "videoend", "state": "ended"}), {"seq": None})
+        self.assertEqual(self.r.group_poll(at, dm["id"], end["seq"], 0)["msgs"], [])
+
+    def test_video_invite_rings_ios_via_voip_only_when_app_supports_it(self):
+        (a, at, _), (b, bt, _) = self._friends("A", "B")
+        self.r.set_push(bt, "fcm", "android", chat=True)
+        self.r.set_push(bt, "apns", "ios-voip", video=True)
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True, video=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        dm = self.r.open_dm(at, b)
+        sent = self.r.group_post(at, dm["id"], {"kind": "video"})
+        by = {target["t"]: payload for target, payload in deliveries}
+        at_ = self.r.group_poll(bt, dm["id"], sent["seq"] - 1, 0)["msgs"][-1]["at"]
+        self.assertEqual(set(by), {"android", "ios-voip"})   # iOS 一般通知不送（VoIP 那通會響）
+        self.assertEqual(by["ios-voip"], {"t": "video", "me": b, "gid": dm["id"], "seq": sent["seq"], "at": at_,
+                                          "from": a, "name": "A", "gname": None})
+        self.assertEqual(by["android"]["k"], "video")
+        # 一般文字訊息照舊走聊天推播
+        deliveries.clear()
+        self.r.group_post(at, dm["id"], {"text": "hi"})
+        self.assertEqual({target["t"] for target, _ in deliveries}, {"android", "ios-chat"})
+        # 舊版 iOS（沒說 video）：視訊邀請照舊是一般通知，不送 VoIP（舊 App 會報一通馬上掛掉的來電）
+        self.r.set_push(bt, "apns", "ios-voip")
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True)
+        deliveries.clear()
+        self.r.group_post(at, dm["id"], {"kind": "video"})
+        self.assertEqual({target["t"] for target, _ in deliveries}, {"android", "ios-chat"})
+
+    def test_outbox_retry_and_recall_sync_without_content(self):
+        (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        message = {"text": "fixture original", "client": "a" * 32}
+        sent = self.r.group_post(at, gid, message)
+        seq = sent["seq"]
+        self.assertEqual(self.r.group_post(at, gid, message), sent)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_recall(bt, gid, {"seq": seq})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_recall(ct, gid, {"photo": "b" * 32})
+        self.r.group_recall(at, gid, {"seq": seq})
+        self.r.group_recall(at, gid, {"seq": seq})
+        self.assertEqual(self.r.group_post(at, gid, message), sent)
+        unseen = self.r.group_poll(bt, gid, seq, 0)["msgs"]
+        self.assertEqual([(m["kind"], m["who"], m["from"]) for m in unseen], [("recall", f"msg:{seq}", a)])
+        history = self.r.group_poll(bt, gid, 0, 0)["msgs"]
+        recalled = next(m for m in history if m["seq"] == seq)
+        self.assertEqual(recalled["kind"], "recalled")
+        self.assertNotIn("text", recalled)
+        photo = "b" * 32
+        self.r.group_recall(at, gid, {"photo": photo})
+        self.r.group_recall(at, gid, {"photo": photo})
+        events = self.r.group_poll(bt, gid, unseen[-1]["seq"], 0)["msgs"]
+        self.assertEqual([(m["who"], m["from"]) for m in events], [(f"photo:{photo}", a)])
+        self.assertNotIn("text", events[0])
+
+    def test_photo_wake_is_member_scoped_and_deduplicated(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        self.r.set_push(bt, "apns-chat", "ios-chat", chat=True, photo=True)
+        self.r.set_push(bt, "apns", "ios-voip", photo=True)
+        self.r.set_push(bt, "fcm", "android", photo=True)
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        gid = self.r.open_dm(at, b)["id"]
+        body = {"to": b, "photo": "f" * 32}
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_wake(ct, gid, body)
+        self.assertEqual(self.r.group_photo_wake(at, gid, body), {"queued": True})
+        self.assertEqual(self.r.group_photo_wake(at, gid, body), {"queued": True})
+        by_token = {target["t"]: payload for target, payload in deliveries}
+        self.assertEqual(len(deliveries), 2)
+        self.assertEqual(set(by_token), {"ios-chat", "android"})
+        self.assertEqual(by_token["ios-chat"], {**by_token["android"], "from": a})
+
+    def test_photo_preview_and_manual_request_are_scoped(self):
+        import base64
+        (a, at, _), (b, bt, _), (_, ct, _) = self._friends("A", "B", "C")
+        group = self.r.open_dm(at, b)["id"]
+        self.r.set_push(at, "fcm", "sender", photo=True)
+        self.r.set_push(bt, "fcm", "receiver", photo=True)
+        pushes = []
+        self.r.on_chat = pushes.extend
+        photo = "c" * 32
+        preview = base64.b64encode(b"\xff\xd8fixture\xff\xd9").decode()
+        self.r.group_photo_wake(at, group, {"to": b, "photo": photo, "preview": preview})
+        self.assertEqual(pushes[-1][1]["preview"], preview)
+        self.assertNotIn("preview", self.r.groups[group]["photo_offers"][-1])
+        payload = {"from": a, "photo": photo}
+        self.assertNotIn("photo_status", self.r.group_direct_poll(at, group))
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_status(ct, group, {**payload, "status": "preview"})
+        self.r.group_photo_status(bt, group, {**payload, "status": "preview"})
+        self.assertNotIn("photo_status", self.r.group_direct_poll(bt, group))
+        rows = self.r.group_direct_poll(at, group)["photo_status"]
+        self.assertEqual(rows, [{"to": b, "photo": photo, "preview": True, "decision": ""}])
+        self.r.group_photo_status(bt, group, {**payload, "status": "paused"})
+        self.assertEqual(self.r.group_direct_poll(at, group)["photo_status"][0]["decision"], "paused")
+        self.r.group_photo_status(bt, group, {**payload, "status": "requested"})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(ct, group, {"from": a, "photo": photo})
+        self.assertTrue(self.r.group_photo_request(bt, group, {"from": a, "photo": photo})["queued"])
+        self.assertEqual(pushes[-1][1], {"t": "photo_request", "me": a, "gid": group, "photo": photo})
+        self.r.group_photo_status(bt, group, {**payload, "status": "declined"})
+        self.r.group_photo_status(bt, group, {**payload, "status": "requested"})
+        self.assertEqual(self.r.group_direct_poll(at, group)["photo_status"][0]["decision"], "declined")
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(bt, group, payload)
+        self.r.group_recall(at, group, {"photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_request(bt, group, {"from": a, "photo": photo})
+
+    def test_photo_wake_only_addresses_the_recipient_once_and_contains_no_photo(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        group = self.r.open_dm(at, b)["id"]
+        self.r.set_push(bt, "fcm", "background-photo", photo=True)
+        self.r.set_push(bt, "fcm", "older", chat=True)
+        photo = "a" * 32
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        body = {"to": b, "photo": photo, "data": "never queued"}
+        self.assertTrue(self.r.group_photo_wake(at, group, body)["queued"])
+        self.assertTrue(self.r.group_photo_wake(at, group, body)["queued"])
+        self.assertEqual(len(deliveries), 1)
+        target, payload = deliveries[0]
+        self.assertEqual(target["t"], "background-photo")
+        self.assertEqual(payload, {"t": "photo_wake", "me": b, "gid": group, "photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_photo_wake(at, group, {**body, "to": c})
+
     def test_group_create_post_poll(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
         g = self.r.create_group(at, "家人", [b, c])
@@ -504,6 +857,89 @@ class ContactsTest(unittest.TestCase):
         msgs = self.r.group_poll(bt, d["id"], 0, 0)["msgs"]
         mine = self.r.contacts[a].get("lang", "")
         self.assertEqual([m["lang"] for m in msgs[-3:]], ["es", mine, mine])   # 不合格式、沒給 → 設定的說話語言
+
+    def test_push_on_ring_unless_app_in_front(self):
+        import threading
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        sent, done = [], threading.Event()
+        self.r.on_ring = lambda jobs: (sent.extend(jobs), done.set())
+        self.r.set_push(bt, "apns", "ab" * 32, "sandbox")
+        self.r.set_push(bt, "fcm", "fcm-b", None)
+        # 同一個 token 換人登記 → 只屬於新的人
+        self.r.set_push(ct, "fcm", "fcm-b", None)
+        self.assertEqual([t["p"] for t in self.r.contacts[b]["push"]], ["apns"])
+        with self.assertRaises(talk.TalkError):
+            self.r.set_push(bt, "sms", "x")
+        # B 不在前面 → 打給 B 會推播（帶來電的資料，不帶通話內容）
+        call = self.r.call(at, b, "A", "zh-TW")
+        self.assertTrue(done.wait(2))
+        target, payload = sent[0]
+        self.assertEqual((target["p"], target["env"]), ("apns", "sandbox"))
+        self.assertEqual((payload["t"], payload["me"], payload["room"], payload["from"]), ("ring", b, call["room"], a))
+        self.assertEqual(payload["code"], self.r.presence(bt, [])["calls"][0]["code"])
+        # B 的 App 在前面長輪詢 → 不推播（直接從長輪詢收到）
+        sent.clear(); done.clear()
+        self.r.leave(call["room"], call["token"])
+        self.r.presence(bt, [], fg=True)
+        self.clock.t += talk.CALL_GAP + 1
+        self.r.call(at, b, "A", "zh-TW")
+        self.assertFalse(done.wait(0.3))
+        # B 說到背景了 → 又會推播；群組通話也會
+        self.r.presence(bt, [], fg=False)
+        g = self.r.create_group(at, "家", [b])
+        self.r.group_answer(bt, g["id"], True)
+        self.clock.t += talk.CALL_GAP + 1
+        self.r.group_call(at, g["id"], "A", "zh-TW")
+        self.assertTrue(done.wait(2))
+        self.assertEqual(sent[0][1]["gname"], "家")
+        # 推播服務說 token 失效 → 刪掉；token 空 = 取消；存檔重開還在
+        self.r.drop_push("ab" * 32)
+        self.assertEqual(self.r.contacts[b]["push"], [])
+        self.r.set_push(ct, "fcm", "", None)
+        self.assertEqual(self.r.contacts[c]["push"], [])
+        self.r.set_push(bt, "fcm", "fcm-b2", "prod")
+        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        self.assertEqual(r2.contacts[b]["push"][0]["t"], "fcm-b2")
+
+    def test_photo_relay_is_member_scoped_and_deleted_after_ack(self):
+        import base64
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.open_dm(at, b)["id"]
+        pk = base64.b64encode(b"" + b"k" * 64).decode()
+        with self.assertRaises(talk.TalkError):
+            self.r.set_device_key(bt, base64.b64encode(b"short").decode())
+        self.r.set_device_key(bt, pk)
+        self.assertEqual(self.r.group_keys(at, gid), {"keys": {b: pk}})
+        photo = "d" * 32
+        sealed = talk.RELAY_MAGIC + b"x" * 200
+        pushes = []
+        self.r.on_chat = pushes.extend
+        self.r.set_push(bt, "fcm", "b-phone", photo=True)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_put(at, gid, b, photo, b"not sealed" * 20)     # 不是 DP1 密文
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_put(ct, gid, b, photo, sealed)                 # 不是成員
+        self.r.group_relay_put(at, gid, b, photo, sealed)
+        self.assertEqual(pushes[-1][1], {"t": "photo_relay", "me": b, "gid": gid, "photo": photo, "from": a})
+        poll = self.r.group_direct_poll(bt, gid)
+        self.assertEqual(poll["relay_photos"], [{"from": a, "photo": photo, "size": len(sealed)}])
+        self.assertNotIn("relay_photos", self.r.group_direct_poll(at, gid))   # 發件人看不到別人的
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_get(at, gid, a, photo)                          # 只有收件人取得到
+        self.assertEqual(self.r.group_relay_get(bt, gid, a, photo), sealed)
+        self.r.group_relay_ack(bt, gid, {"from": a, "photo": photo})
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_get(bt, gid, a, photo)                          # 取走後刪掉
+        self.assertEqual(self.r.group_direct_poll(at, gid)["relay_acks"], [{"to": b, "photo": photo}])
+        self.assertNotIn("relay_acks", self.r.group_direct_poll(at, gid))     # 只回一次
+        # 48 小時沒人取就刪
+        self.r.group_relay_put(at, gid, b, "e" * 32, sealed)
+        self.clock.t += talk.RELAY_KEEP + 1
+        self.assertNotIn("relay_photos", self.r.group_direct_poll(bt, gid))
+        # 存檔模式：檔案權限、重開主機還在
+        self.r.group_relay_put(at, gid, b, "f" * 32, sealed)
+        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        self.assertEqual(r2.group_relay_get(bt, gid, a, "f" * 32), sealed)
 
     def test_dm_is_fixed_per_pair(self):
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")

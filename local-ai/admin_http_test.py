@@ -109,6 +109,41 @@ class AdminHTTPTest(unittest.TestCase):
             raise RuntimeError("Fake device did not pair")
         return device
 
+    def test_invite_link_pairs_new_device_and_befriends_inviter(self):
+        def call(path, body, contact=None, token=None):
+            h = {"Content-Type": "application/json"}
+            if contact:
+                h["X-Contact-Token"] = contact
+            if token:
+                h["Authorization"] = "Bearer " + token
+            r = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=json.dumps(body).encode(),
+                                       headers=h, method="POST")
+            try:
+                with urllib.request.urlopen(r, timeout=3) as resp:
+                    return resp.status, json.load(resp)
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, json.load(e)
+        status, me = call("/v1/talk/register", {"name": "Inviter", "lang": "zh-TW"}, token=self.normal["token"])
+        self.assertEqual(status, 200)
+        self.assertEqual(call("/v1/talk/invite", {})[0], 401)
+        status, inv = call("/v1/talk/invite", {}, contact=me["contact"]["token"])
+        self.assertEqual(status, 200)
+        self.assertRegex(inv["code"], r"^[A-Za-z0-9_-]{12}$")
+        self.assertTrue(inv["link"].endswith("/join#c=" + inv["code"]))
+        with urllib.request.urlopen(f"http://127.0.0.1:{self.port}/join", timeout=3) as page:   # 公開、不用登入
+            html = page.read().decode()
+        self.assertIn("加入大D", html)
+        self.assertNotIn(inv["code"], html)
+        status, dev = call("/v1/pair", {"name": "Friend", "code": inv["code"]})
+        self.assertEqual(status, 200)
+        self.assertNotEqual(call("/v1/pair", {"name": "Again", "code": inv["code"]})[0], 200)
+        status, friend = call("/v1/talk/register", {"name": "Friend", "lang": "en-US"}, token=dev["token"])
+        self.assertEqual(status, 200)
+        status, out = call("/v1/talk/friend", {"id": me["uid"]}, contact=friend["contact"]["token"])
+        self.assertEqual(status, 200)
+        self.assertEqual(out["status"], "friends")
+
     def test_quick_taiwanese_recognition(self):
         # 即時翻譯的台語：配對過的裝置才能用；不排隊、直接回文字（假主機回固定句子）
         self.assertEqual(self.request("asr")[0], 401)

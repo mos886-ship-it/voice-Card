@@ -75,6 +75,8 @@ final class RemoteTalk: ObservableObject {
     private var sent: [Int: (String, Bool)] = [:]
     private var sentAt: [Int: Date] = [:]
     private var lineStart: [Int: Int64] = [:]
+    /// 每句第一次出字的時間（毫秒）：回音比對只算「對方那句比我這句先到」的（TalkEcho since，1.1.431）
+    private var lineSeen: [Int: Int64] = [:]
     private var lastEnd: Int64 = 0
     private var talk: TalkStore.Talk?
     /// 對方定稿的句子：等翻譯好再播、存
@@ -99,7 +101,7 @@ final class RemoteTalk: ObservableObject {
 
     private func resetState() {
         room = nil; link = nil; me = nil; members = []; lines = []; connected = false; ended = false; error = nil
-        calling = nil; joinedAt = nil; sent = [:]; sentAt = [:]; lineStart = [:]; toTranslate = []; finals = [:]
+        calling = nil; joinedAt = nil; sent = [:]; sentAt = [:]; lineStart = [:]; lineSeen = [:]; toTranslate = []; finals = [:]
         note = nil; held = false; ringTimeout?.cancel(); ringTimeout = nil
     }
 
@@ -131,7 +133,7 @@ final class RemoteTalk: ObservableObject {
         held = on
         if on {
             pttRelease?.cancel(); pttRelease = nil
-            if let p = press { finishPress(p) } else { stopMic() }
+            if let p = press { finishPress(p) } else { stopMic() }   // 即時開著的話看門狗保留中不會重開
             TalkPlayer.shared.stopAll()
         }
     }
@@ -141,6 +143,7 @@ final class RemoteTalk: ObservableObject {
         guard held else { return }
         held = false
         TalkCallKit.shared.resume(room: room)
+        if liveOn && !LiveCaptions.shared.running { toggleMic() }
     }
 
     func isOnline(_ k: TalkStore.Contact) -> Bool { online[k.key] == true }
@@ -319,6 +322,7 @@ final class RemoteTalk: ObservableObject {
     }
 
     func leave(reason: String? = nil) {
+        liveOn = false; watchdog?.cancel(); watchdog = nil
         noteEnd(reason)
         let b = base, t = token, r = room
         pollTask?.cancel(); pollTask = nil
@@ -347,6 +351,7 @@ final class RemoteTalk: ObservableObject {
         TalkClip.enabled = true
         lastEnd = TalkClip.samples
         LiveCaptions.talkCall = true   // 通話模式：回音消除、播放時照樣聽（雙方可以同時說話）
+        DirectLog.log("talk mic on src=\(mySource) target=\(target) mode=\(liveMode ? "live" : "ptt") p2p=\(p2p?.open == true)")
         lc.start(sourceId: mySource, targetId: target)
     }
 
@@ -361,7 +366,7 @@ final class RemoteTalk: ObservableObject {
 
     /// 一次按住發話＝一則訊息（照 Android `Press`）：[id] 是這則的編號，[afterLine] 之後辨識出來的段落都併進來，
     /// [startSample] = 按下前 0.2 秒的麥克風位置（原聲片段從這裡剪到放開）。
-    private struct Press { let id: Int; let afterLine: Int; let startSample: Int64; let lang: String }
+    private struct Press { let id: Int; let afterLine: Int; let startSample: Int64; let lang: String; let at: Int64 = Int64(Date().timeIntervalSince1970 * 1000) }
     private var press: Press?
     private var pressSeq = 2_000_000
     /// 併進發話的段落編號上限（之後一般的一句一句送要跳過）。
@@ -379,7 +384,7 @@ final class RemoteTalk: ObservableObject {
         let pieces = pressPieces(p, ls)
         if let m = pieces.map(\.id).max(), m > pressLinesUpTo { pressLinesUpTo = m }
         let text = PttText.shared.join(pieces: pieces.map(\.original))
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs), let me else { return }
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs, since: p.at), let me else { return }
         upsert(Line(key: "\(me):m\(p.id)", from: me, name: "", original: text, lang: p.lang, translated: nil, mine: true, final: false))
         if text != pressSentText, Date().timeIntervalSince(pressSentAt) >= 0.6 {
             pressSentAt = Date(); pressSentText = text
@@ -390,6 +395,7 @@ final class RemoteTalk: ObservableObject {
     /// 按下：開始一次發話（每次都是新的一段辨識）。放開後 0.6 秒內又按下 → 接著同一次。
     func pttDown() {
         if held { resumeFromHold() }
+        liveNote = nil
         if press != nil && !pttFinishing { pttRelease?.cancel(); pttRelease = nil; return }   // 還在同一次
         let after = LiveCaptions.shared.lines.map(\.id).max() ?? 0
         pressLinesUpTo = max(pressLinesUpTo, after)
@@ -418,7 +424,7 @@ final class RemoteTalk: ObservableObject {
             if self.press?.id == p.id { self.press = nil }
             let text = PttText.shared.join(pieces: pieces.map(\.original))
             Task { @MainActor in
-                if !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs), let me = self.me {
+                if !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs, since: p.at), let me = self.me {
                     let tr = PttText.shared.joinTranslations(pieces: pieces.map(\.translated))
                     self.upsert(Line(key: "\(me):m\(p.id)", from: me, name: "", original: text, lang: p.lang, translated: tr, mine: true, final: true))
                     self.lineStart[p.id] = p.startSample
@@ -435,19 +441,106 @@ final class RemoteTalk: ObservableObject {
     /// 對方發話中：對方那句還沒說完，或正在播對方的話。
     var otherTalking: Bool { lines.contains { !$0.mine && !$0.final } || TalkPlayer.shared.playing }
 
+    // MARK: 對講｜即時（測試版）（照 Android：talk_input = ptt／live）
+
+    static let inputKey = "talk_input"
+    /// 即時對話模式（一直聽，停頓就送出一句）；預設對講（按住發話）
+    @Published var liveMode = UserDefaults.standard.string(forKey: RemoteTalk.inputKey) == "live"
+    /// 即時對話開著（按了「開始即時」）
+    @Published private(set) var liveOn = false
+    /// 即時對話自動切回對講時的說明（狀態列最優先顯示；換模式或再開始就清掉）
+    @Published var liveNote: String?
+    private var watchdog: Task<Void, Never>?
+    private var restarts: [Date] = []
+    private var lastTextAt = Date()
+
+    /// 換模式：先停掉正在收的。
+    func setLiveMode(_ on: Bool) {
+        guard on != liveMode else { return }
+        liveNote = nil
+        if liveOn { stopLive() }
+        if press != nil { pttRelease?.cancel(); pttRelease = nil; if let p = press { finishPress(p) } }
+        else if LiveCaptions.shared.running { stopMic() }
+        liveMode = on
+        UserDefaults.standard.set(on ? "live" : "ptt", forKey: Self.inputKey)
+    }
+
+    /// 即時：點一下開始（一直聽，停頓就送出；走原本逐句送的流程），再點停止。
+    func toggleLive() {
+        if liveOn { stopLive(); return }
+        if held { resumeFromHold() }
+        liveNote = nil
+        liveOn = true
+        restarts = []
+        lastTextAt = Date()
+        if !LiveCaptions.shared.running { toggleMic() }
+        watchdog?.cancel()
+        // 看門狗（以前會卡住）：每 3 秒看一次；辨識停了、出錯、或我一直在說但 12 秒沒新字 → 重開；2 分鐘內 3 次 → 切回對講
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard let self, self.liveOn, self.connected else { return }
+                if self.held { continue }
+                let lc = LiveCaptions.shared
+                let stuck = Date().timeIntervalSince(LiveCaptions.lastVoice) < 10 && Date().timeIntervalSince(self.lastTextAt) > 12
+                guard !lc.running || lc.error != nil || stuck else { continue }
+                self.restarts = self.restarts.filter { Date().timeIntervalSince($0) < 120 } + [Date()]
+                NSLog("[TalkLive] restart (running=\(lc.running) error=\(lc.error ?? "-") stuck=\(stuck)) #\(self.restarts.count)")
+                DirectLog.log("talk live restart running=\(lc.running) error=\(lc.error ?? "-") stuck=\(stuck) #\(self.restarts.count)")
+                if self.restarts.count >= 3 {
+                    self.stopLive()
+                    self.setLiveMode(false)
+                    self.liveNote = "即時對話不太穩定，已切回對講模式（按住發話）".tr
+                    return
+                }
+                self.stopMic()
+                self.lastTextAt = Date()
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                if self.liveOn, self.connected { self.toggleMic() }
+            }
+        }
+    }
+
+    func stopLive() {
+        liveOn = false
+        watchdog?.cancel(); watchdog = nil
+        stopMic()
+    }
+
     private func stopMic() {
-        if LiveCaptions.shared.running { LiveCaptions.shared.stop() }
+        if LiveCaptions.shared.running {
+            DirectLog.log("talk mic off\(LiveCaptions.shared.error.map { " error=\($0)" } ?? "")")
+            LiveCaptions.shared.stop()
+        }
         LiveCaptions.talkCall = false
         TalkClip.enabled = false
     }
 
     // MARK: 上線回報（App 開著時每 20 秒；回這些對象誰在線上、誰打給我）
 
+    /// 不顯示我的上線狀態（使用者 2026-12-08，跟 Android talk_hide_presence 一樣）。每次回報都帶給主機。
+    static let hidePresenceKey = "talk_hide_presence"
+    static var hidePresence: Bool { UserDefaults.standard.bool(forKey: hidePresenceKey) }
+
+    /// 改了馬上告訴每台主機
+    func pushHidePresence() {
+        let hidden = Self.hidePresence
+        Task {
+            for b in TalkStore.bases {
+                guard let id = TalkStore.identity(b) else { continue }
+                _ = try? await http("POST", b + "/v1/talk/presence", body: ["watch": [String](), "hidden": hidden], contactToken: id.token, timeout: 8)
+            }
+        }
+    }
+
     func startPresence() {
         guard presenceTask == nil, !TalkStore.bases.isEmpty else { return }
+        TalkPushKit.shared.upload()   // 來電推播 token 登記到主機（同樣的不重送）
+        PhotoSeal.register()          // 照片中繼用的裝置公鑰登記到主機
         presenceTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
+                ChatNotifications.shared.upload()
                 let started = Date()
                 let known = Set(self.calls.filter(\.live).map(\.room))
                 await self.presenceOnce(known: known)
@@ -462,6 +555,21 @@ final class RemoteTalk: ObservableObject {
 
     func stopPresence() { presenceTask?.cancel(); presenceTask = nil }
 
+    /// App 到背景了：告訴主機，之後的來電要推播（不然主機以為我還在前面長輪詢，不送推播）。
+    func reportBackground() {
+        let bases = TalkStore.bases
+        guard !bases.isEmpty else { return }
+        var bg = UIBackgroundTaskIdentifier.invalid
+        bg = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(bg) }
+        Task {
+            for b in bases {
+                guard let id = TalkStore.identity(b) else { continue }
+                _ = try? await http("POST", b + "/v1/talk/presence", body: ["watch": [String](), "fg": false, "hidden": Self.hidePresence], contactToken: id.token, timeout: 8)
+            }
+            UIApplication.shared.endBackgroundTask(bg)
+        }
+    }
+
     private func presenceOnce(known: Set<String> = []) async {
         var on: [String: Bool] = [:]
         var found: [Call] = []
@@ -470,7 +578,9 @@ final class RemoteTalk: ObservableObject {
             guard let id = TalkStore.identity(b) else { continue }
             let watch = store.contacts.filter { $0.base == b }
             // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
-            var pbody: [String: Any] = ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource]
+            var pbody: [String: Any] = ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource,
+                                        "fg": UIApplication.shared.applicationState == .active,   // App 在前面：主機直接從這裡給來電，不推播
+                                        "hidden": Self.hidePresence]   // 不顯示我的上線狀態（主機照常收回報，朋友看到不在線上）
             if bi == 0 { pbody["wait"] = 20; pbody["live"] = calls.filter { $0.live && $0.base == b && known.contains($0.room) }.map(\.room) }
             var urls: [String] = []
             for u in [watch.compactMap(\.lan).first, b].compactMap({ $0 }) where !urls.contains(u) { urls.append(u) }
@@ -562,13 +672,17 @@ final class RemoteTalk: ObservableObject {
         }
     }
 
+    private var lastSeenText = ""
     private func sendMine(_ ls: [LiveCaptions.Line]) {
+        let snap = ls.last.map { "\($0.id):\($0.original)" } ?? ""
+        if snap != lastSeenText { lastSeenText = snap; lastTextAt = Date() }
         // 對講機：按住發話的這一次整個當成一則（不照辨識器的分段一句一句送）
         if let p = press { if connected { pressUpdate(p, ls) }; return }
         guard connected, LiveCaptions.shared.running else { return }
         let lang = LiveCaptions.shared.source
         for l in ls.suffix(6) {
             if l.id <= pressLinesUpTo { continue }   // 已經併進某次發話的段落
+            if lineSeen[l.id] == nil { lineSeen[l.id] = TalkGroups.nowMs }
             if lineStart[l.id] == nil {
                 // 辨識器出字比開口晚：往前抓 1.2 秒，但不早於上一句結束
                 lineStart[l.id] = max(lastEnd, TalkClip.samples - Int64(1.2 * TalkClip.sampleRate))
@@ -583,10 +697,11 @@ final class RemoteTalk: ObservableObject {
                 continue
             }
             // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示（照 Android TalkEcho）
-            if TalkEcho.shared.isEcho(mine: l.original, now: TalkGroups.nowMs) {
+            if TalkEcho.shared.isEcho(mine: l.original, now: TalkGroups.nowMs, since: lineSeen[l.id] ?? TalkGroups.nowMs) {
                 sent[l.id] = (l.original, final)
                 if let me { lines.removeAll { $0.key == "\(me):m\(l.id)" } }
                 NSLog("[RemoteTalk] echo dropped: \(l.original)")
+                DirectLog.log("talk echo dropped #\(l.id) final=\(final) len=\(l.original.count)")   // 不記內容
                 continue
             }
             if l.partial, let at = sentAt[l.id], Date().timeIntervalSince(at) < 0.6 { continue }
@@ -594,7 +709,10 @@ final class RemoteTalk: ObservableObject {
             sent[l.id] = (l.original, final)
             if let me { upsert(Line(key: "\(me):m\(l.id)", from: me, name: "", original: l.original, lang: lang,
                                     translated: l.translated ?? l.draft, mine: true, final: final)) }
-            if final { finishMine(l.id, l.original, lang, l.translated) } else { post(l.id, l.original, lang, false, nil) }
+            if final {
+                DirectLog.log("talk my line #\(l.id) final len=\(l.original.count)")
+                finishMine(l.id, l.original, lang, l.translated)
+            } else { post(l.id, l.original, lang, false, nil) }
         }
     }
 
@@ -613,6 +731,7 @@ final class RemoteTalk: ObservableObject {
                 file = await Task.detached { TalkClip.clip(from: start, to: end, out: out) }.value
                 // 直連：原聲片段跟這句一起直接送給對方
                 if members.count == 2, let d = p2p, d.open, d.sendLine("m\(id)", text: text, lang: lang, final: true, clip: file.flatMap { try? Data(contentsOf: $0) }) {
+                    DirectLog.log("talk sent #\(id) via p2p clip=\(file != nil)")
                     record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
                     return
                 }
@@ -621,6 +740,7 @@ final class RemoteTalk: ObservableObject {
                     aid = j["audio"] as? String
                 }
             }
+            DirectLog.log("talk sent #\(id) via host audio=\(aid != nil) members=\(members.count) p2p=\(p2p?.open == true)")
             post(id, text, lang, true, aid)
             record(.init(mine: true, name: Self.myName, text: text, lang: lang, translated: translated, audio: file?.lastPathComponent, at: Date()))
         }
@@ -652,7 +772,10 @@ final class RemoteTalk: ObservableObject {
         guard let b = base, let t = token, let r = room else { return }
         var body: [String: Any] = ["line": "m\(id)", "text": text, "lang": lang, "final": final]
         if let audio { body["audio"] = audio }
-        Task { _ = try? await http("POST", "\(b)/v1/talk/\(r)/msg", body: body, talkToken: t) }
+        Task {
+            let res = try? await http("POST", "\(b)/v1/talk/\(r)/msg", body: body, talkToken: t)
+            if final || res?.0 != 200 { DirectLog.log("talk msg #\(id) final=\(final) → \(res.map { String($0.0) } ?? "error")") }
+        }
     }
 
     private func upsert(_ line: Line) {
@@ -918,7 +1041,7 @@ struct TalkView: View {
                         }
                     })
             } else {
-                TalkHome(back: back)
+                TalkHome(back: asTab ? nil : back, radial: asTab)
             }
         }
         .background { if !asTab { AppBackdrop() } }
@@ -983,20 +1106,22 @@ private struct RoundButton: View {
 
 private struct TalkHome: View {
     let back: (() -> Void)?
+    let radial: Bool
     @ObservedObject private var talk = RemoteTalk.shared
     @ObservedObject private var friends = TalkFriends.shared
     @ObservedObject private var store = TalkStore.shared
     @AppStorage("talk_tab") private var tab = 0
     enum Sheet: Identifiable {
-        case add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
+        case editName, qr(String), add, invite, newGroup, record(TalkStore.Talk), card(TalkStore.Contact)
         var id: String {
             switch self {
-            case .add: "add"; case .invite: "invite"; case .newGroup: "group"
+            case .editName: "editName"; case .qr(let id): "qr" + id; case .add: "add"; case .invite: "invite"; case .newGroup: "group"
             case .record(let t): "r" + t.id; case .card(let k): "c" + k.key
             }
         }
     }
     @State private var sheet: Sheet?
+    @AppStorage(RemoteTalk.nameKey) private var savedName = ""
     @ObservedObject private var groupStore = TalkGroups.shared
     @ObservedObject private var profiles = TalkProfile.shared
     @State private var removing: TalkStore.Contact?
@@ -1004,13 +1129,15 @@ private struct TalkHome: View {
     /// 「我的」（名字、頭貼、個人資料、語言、播放設定）：右上齒輪或好友頁最上面的自己打開，整頁、有返回
     @State private var showMe = false
     @State private var query = ""
-    @AppStorage("talk_groups_open") private var groupsOpen = true
+    @State private var searching = false
+    @State private var searchGroupsOpen = true
+    @AppStorage("talk_groups_open") private var groupsOpen = false
     @AppStorage("talk_friends_open") private var friendsOpen = true
 
     var body: some View {
-        if showMe {
+        if showMe || radial && tab == 3 {
             VStack(spacing: 0) {
-                TopBar(title: "我的".tr, onBack: { showMe = false }) { EmptyView() }.pageColumn().padding(.top, 8)
+                TopBar(title: "我的".tr, onBack: { showMe = false; if tab == 3 { tab = 0 } }) { EmptyView() }.pageColumn().padding(.top, 8)
                 ScrollView { TalkMeTab().pageColumn().padding(.vertical, 8) }
             }
         } else {
@@ -1040,10 +1167,10 @@ private struct TalkHome: View {
             // 像通訊軟體：好友｜聊天（一對一＋群組，未讀數）｜通話（未接、記錄）
             let chatUnread = groupStore.totalUnread
             let missed = talk.calls.filter { !$0.live }.count
-            SegmentTabs(selection: Binding(get: { min(tab, 2) }, set: { tab = $0 }),
+            if !radial { SegmentTabs(selection: Binding(get: { min(tab, 2) }, set: { tab = $0 }),
                         labels: ["好友".tr,
                                  "聊天".tr + (chatUnread > 0 ? " · " + (chatUnread > 99 ? "99+" : "\(chatUnread)") : ""),
-                                 "通話".tr + (missed > 0 ? " · \(missed)" : "")]).pageColumn().padding(.vertical, 8)
+                                 "通話".tr + (missed > 0 ? " · \(missed)" : "")]).pageColumn().padding(.vertical, 8) }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let e = talk.error ?? note {
@@ -1052,7 +1179,7 @@ private struct TalkHome: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(talk.error != nil ? Brand.warning : Brand.cyan))
                             .onTapGesture { talk.error = nil; note = nil }
                     }
-                    if talk.ended { Text(talk.note ?? "對話已結束。".tr).font(.bodyMedium).foregroundStyle(talk.note != nil ? Brand.warning : Brand.textMuted) }
+                    // 結束原因（對方拒接／已掛斷／未接聽）不另外顯示：通話記錄那列已經有（使用者 2026-12-08，Android 1.1.432）
                     switch min(tab, 2) {
                     case 1: ChatsTab()
                     case 2: recent
@@ -1062,12 +1189,9 @@ private struct TalkHome: View {
                 .pageColumn()
                 .padding(.vertical, 8)
             }
-            if tab == 0 {
-                GradientButton(text: "＋ " + "加好友".tr) { sheet = .add }
-                    .pageColumn().padding(.vertical, 10)
-            } else if tab == 1 {
+            if tab == 1 {
                 GradientButton(text: "＋ " + "建立群組".tr) { sheet = .newGroup }
-                    .pageColumn().padding(.vertical, 10)
+                    .pageColumn().padding(.top, 10).padding(.bottom, radial ? 82 : 10)
             }
         }
         // 邀請連結：等頁面出現好、或先關掉別的視窗，再開「用邀請連結」（同時開會被吃掉）
@@ -1076,6 +1200,8 @@ private struct TalkHome: View {
         // 一個 view 只掛一個 sheet（掛好幾個會有的打不開）
         .sheet(item: $sheet) { sh in
             switch sh {
+            case .editName: TalkNameEditor()
+            case .qr(let id): FriendQRSheet(id: id)
             case .add: AddFriendSheet { note = $0 }
             case .invite: InviteSheet()
             case .newGroup: PickFriendsSheet()
@@ -1104,8 +1230,10 @@ private struct TalkHome: View {
                 Text("各說各的語言，即時翻譯".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
             }
             Spacer()
-            // 設定（我的）
-            IconCircle(systemImage: "gearshape.fill", label: "我的".tr) { showMe = true }
+            if let uid = friends.myUid, !uid.isEmpty {
+                Button { sheet = .qr(uid) } label: { FriendQRThumbnail(id: uid) }.buttonStyle(.plain)
+            }
+            if !radial { IconCircle(systemImage: "gearshape.fill", label: "我的".tr) { showMe = true } }
         }
         .pageColumn()
         .padding(.top, 8)
@@ -1114,30 +1242,27 @@ private struct TalkHome: View {
     // MARK: 好友
 
     @ViewBuilder private var friendsTab: some View {
-        // 最上面是自己（點了到「我的」）
-        Button { showMe = true } label: {
-            HStack(spacing: 14) {
-                TalkAvatar(name: RemoteTalk.myName, size: 56, me: true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(RemoteTalk.myName).font(.titleMedium).foregroundStyle(Brand.text).lineLimit(1)
-                    let bio = profiles.mine.bio
-                    Text(!bio.isEmpty ? bio : (friends.myUid.map { "ID " + $0 } ?? "")).font(.bodySmall).foregroundStyle(Brand.textMuted).lineLimit(1)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Brand.textFaint)
+        HStack(spacing: 8) {
+            let name = savedName.isEmpty ? RemoteTalk.myName : savedName
+            TalkAvatar(name: name, size: 38, me: true)
+            if searching {
+                TextField("搜尋好友、群組、ID".tr, text: $query)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .onChange(of: query) { _ in searchGroupsOpen = true }
+            } else {
+                Button { sheet = .editName } label: {
+                    HStack(spacing: 5) {
+                        Text(name).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
+                        Image(systemName: "pencil").foregroundStyle(Brand.textMuted)
+                    }
+                }.buttonStyle(.plain).accessibilityLabel("編輯名稱".tr + "，" + name)
+                Spacer(minLength: 0)
             }
-            .padding(.vertical, 6).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        // 搜尋好友、群組（名字、暱稱、ID、群組名；好友＋群組超過 3 個才出現）
-        if store.contacts.count + groupStore.realGroups.count > 3 || !query.isEmpty {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Brand.textFaint)
-                TextField("搜尋好友、群組、ID".tr, text: $query).textInputAutocapitalization(.never).autocorrectionDisabled()
-                if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Brand.textFaint) }.buttonStyle(.plain) }
+            IconCircle(systemImage: searching ? "xmark" : "magnifyingglass", label: searching ? "關閉".tr : "搜尋好友、群組、ID".tr) {
+                searching.toggle()
+                if !searching { query = "" }
             }
-            .padding(.horizontal, 14).frame(minHeight: 44)
-            .background(Capsule().fill(Brand.surface)).overlay(Capsule().stroke(Brand.outline, lineWidth: 1))
+            IconCircle(systemImage: "person.badge.plus", label: "加好友".tr) { sheet = .add }
         }
         ForEach(friends.requests) { r in
             GlassCard {
@@ -1164,8 +1289,8 @@ private struct TalkHome: View {
         let others = shown.filter { !talk.isOnline($0) }
         // 群組（點了打開聊天室）
         if !shownGroups.isEmpty {
-            foldLabel("群組 · {0}".trf(shownGroups.count), open: $groupsOpen)
-            if groupsOpen {
+            foldLabel("群組 · {0}".trf(shownGroups.count), open: q.isEmpty ? $groupsOpen : $searchGroupsOpen)
+            if (q.isEmpty ? groupsOpen : searchGroupsOpen) {
                 VStack(spacing: 0) {
                     ForEach(shownGroups, id: \.key) { g in
                         Button { GroupPage.shared.openKey = g.key } label: {
@@ -1350,6 +1475,7 @@ private struct TalkHome: View {
 
 /// 我的：大字 ID、名字、說的語言、通話時的開關。
 private struct TalkMeTab: View {
+    @State private var qrID: String?
     @ObservedObject private var avatars = TalkAvatars.shared
     @State private var photo: PhotosPickerItem?
     @State private var pickingLang = false
@@ -1362,47 +1488,68 @@ private struct TalkMeTab: View {
     @State private var busy = false
     @State private var copied = false
 
+    // 編排跟 Android「遠距對話 · 設定」一樣（使用者 2026-12-08）：我的卡 → 名字與語言 → 個人資料 → 通知 → 通話時
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GlassCard {
+            // 1. 我的卡（強調色底）：頭貼、名字、語言、我的 ID
+            GlassCard(highlight: true) {
                 HStack(spacing: 14) {
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        TalkAvatar(name: name, size: 72, me: true)
+                    Menu {
+                        PhotosPicker(selection: $photo, matching: .images) { Label("選照片".tr, systemImage: "photo") }
+                        if avatars.hasMine {
+                            Button(role: .destructive) { Task { avatarNote = await avatars.setMine(nil) ?? "已移除頭貼".tr } } label: {
+                                Label("移除頭貼".tr, systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        TalkAvatar(name: name, size: 64, me: true)
                             .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "pencil").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                                    .frame(width: 24, height: 24).background(Circle().fill(Brand.cyan))
+                                Image(systemName: "pencil").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                    .frame(width: 22, height: 22).background(Circle().fill(Brand.cyan))
                             }
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("頭貼".tr)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("頭貼".tr).font(.titleSmall).foregroundStyle(Brand.text)
-                        Text("選一張照片，會裁成圓形；好友的清單和來電畫面都看得到。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name.isEmpty ? "你的名字（對方會看到）".tr : name).font(.titleLarge).foregroundStyle(Brand.text).lineLimit(1)
+                        Text("說 {0}".trf(TranslateLangs.name(talk.mySource))).font(.bodySmall).foregroundStyle(Brand.textMuted)
                         if let n = avatarNote { Text(n).font(.labelMedium).foregroundStyle(Brand.cyan) }
-                        if avatars.hasMine {
-                            Button("移除頭貼".tr) { Task { avatarNote = await avatars.setMine(nil) ?? "已移除頭貼".tr } }
-                                .font(.labelLarge).tint(Brand.warning)
-                        }
                     }
+                    Spacer(minLength: 0)
                 }
-            }
-            GlassCard {
-                Text("我的 ID".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
                 if let uid = friends.myUid, !uid.isEmpty {
-                    Text(uid).font(.system(size: 34, weight: .bold, design: .monospaced)).foregroundStyle(Brand.text)
-                        .textSelection(.enabled).padding(.vertical, 4)
-                    Text("朋友輸入這個 ID 就能加你；你接受後才能互相撥打。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
-                    HStack(spacing: 8) {
+                    Text("我的 ID".tr).font(.labelMedium).foregroundStyle(Brand.textMuted).padding(.top, 14)
+                    HStack {
+                        Text(uid).font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundStyle(Brand.text)
+                            .lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled)
+                        Spacer()
+                        Button { qrID = uid } label: {
+                            if let image = FriendQR.image(uid) {
+                                Image(uiImage: image).interpolation(.none).resizable().frame(width: 48, height: 48)
+                                    .padding(4).background(RoundedRectangle(cornerRadius: 6).fill(.white))
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("QR")
+                    }
+                    .sheet(isPresented: Binding(get: { qrID != nil }, set: { if !$0 { qrID = nil } })) {
+                        if let qrID { FriendQRSheet(id: qrID) }
+                    }
+                    HStack(spacing: 10) {
                         ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)) {
-                            Label("分享".tr, systemImage: "square.and.arrow.up")
+                            Label("分享".tr, systemImage: "square.and.arrow.up").font(.labelLarge)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(Capsule().stroke(Brand.cyan, lineWidth: 1))
                         }
                         .tint(Brand.cyan)
-                        Spacer()
-                        GhostButton(text: copied ? "已複製".tr : "複製".tr, systemImage: "doc.on.doc", tint: Brand.cyan) {
-                            UIPasteboard.general.string = uid; copied = true
+                        Button { UIPasteboard.general.string = uid; copied = true } label: {
+                            Label(copied ? "已複製".tr : "複製".tr, systemImage: "doc.on.doc").font(.labelLarge)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(Capsule().stroke(Brand.cyan, lineWidth: 1))
                         }
+                        .tint(Brand.cyan)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 10)
+                    Text("朋友輸入這個 ID 就能加你；你接受後才能互相撥打。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 8)
                 } else {
                     GradientButton(text: busy ? "連線中…".tr : "取得我的 ID".tr, enabled: !busy) {
                         busy = true
@@ -1411,33 +1558,50 @@ private struct TalkMeTab: View {
                             busy = false
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, 14)
                 }
             }
+            // 2. 名字與語言
             GlassCard {
-                Text("你的名字（對方會看到）".tr).font(.titleSmall).foregroundStyle(Brand.text)
-                TextField("你的名字（對方會看到）".tr, text: $name).textFieldStyle(.roundedBorder).padding(.top, 4)
+                TextField("你的名字（對方會看到）".tr, text: $name).textFieldStyle(.roundedBorder)
+                    .submitLabel(.done)
                     .onChange(of: name) { RemoteTalk.myName = $0 }
                 Button { pickingLang = true } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("我說的語言".tr).font(.bodyMedium).foregroundStyle(Brand.text)
-                            Text(TranslateLangs.name(talk.mySource)).font(.titleSmall).foregroundStyle(Brand.cyan)
+                            Text("我說的語言".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
+                            Text(TranslateLangs.name(talk.mySource)).font(.titleSmall).foregroundStyle(Brand.text)
                         }
                         Spacer()
                         Text("更改 ▾".tr).font(.labelLarge).foregroundStyle(Brand.cyan)
                     }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 10)
                 Text("對方說的話也會翻成這個語言；通話中點上方的語言也可以換。".tr)
-                    .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
+                    .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 6)
             }
             .sheet(isPresented: $pickingLang) {
                 LangSheet(side: .source, current: talk.mySource) { talk.changeLanguage($0) }
             }
+            // 3. 個人資料
             MyProfileCard()
+            // 4. 通知：鈴聲、通知音、自動接收照片、不顯示上線狀態（iOS 另有：開啟聊天通知權限、試聽）
+            GlassCard {
+                TalkSoundSettings(card: false)
+                Button { ChatNotifications.shared.request() } label: {
+                    Label("聊天通知".tr, systemImage: "bell").font(.bodyMedium)
+                }
+                .padding(.top, 8)
+                Divider().padding(.vertical, 8)
+                PhotoAutoReceiveSetting()
+                Divider().padding(.vertical, 8)
+                HidePresenceSetting()
+            }
+            // 5. 通話時
             GlassCard {
                 Text("通話時".tr).font(.titleSmall).foregroundStyle(Brand.text)
                 Toggle(isOn: $playOriginal) {
@@ -1471,7 +1635,42 @@ private struct TalkMeTab: View {
 }
 
 /// 加好友：輸入對方 ID（英文全大寫鍵盤）。
+private struct TalkNameEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
+    @State private var name = RemoteTalk.myName
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("名稱".tr, text: $name)
+                    .textContentType(.nickname)
+                    .submitLabel(.done)
+                    .focused($focused)
+                    .onSubmit(save)
+            }
+            .navigationTitle("編輯名稱".tr)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("儲存".tr, action: save) }
+            }
+        }
+        .task { focused = true }
+        .presentationDetents([.medium])
+    }
+
+    private func save() {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return }
+        RemoteTalk.myName = String(cleaned.prefix(60))
+        focused = false
+        dismiss()
+    }
+}
+
 private struct AddFriendSheet: View {
+    @State private var scanning = false
     let done: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var uid = ""
@@ -1489,7 +1688,43 @@ private struct AddFriendSheet: View {
                         .autocorrectionDisabled()
                         .onChange(of: uid) { v in let f = TalkFriends.format(v); if f != v { uid = f } }
                 } footer: { Text("輸入對方的 ID（對方在遠距對話頁最上面看得到）。".tr) }
+                Button { scanning = true } label: { Label("掃描 QR 碼".tr, systemImage: "qrcode.viewfinder") }
+                Section {
+                    Button {
+                        busy = true; error = nil
+                        Task {
+                            do {
+                                let link = try await TalkFriends.shared.invite()
+                                ReportExport.share(["一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)])
+                            } catch { self.error = error.localizedDescription }
+                            busy = false
+                        }
+                    } label: { Label("邀請新朋友加入大D".tr, systemImage: "person.badge.plus") }
+                    .disabled(busy)
+                } footer: { Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr) }
                 if let error { Text(error).foregroundStyle(.orange) }
+            }
+            .sheet(isPresented: $scanning) {
+                NavigationStack {
+                    Group {
+                        #if targetEnvironment(simulator)
+                        Text("相機無法使用".tr)
+                        #else
+                        QRScanner { raw in
+                            scanning = false
+                            let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                            if value.range(of: "^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$", options: .regularExpression) != nil {
+                                uid = TalkFriends.format(value)
+                                error = nil
+                            } else {
+                                error = "無效的好友 ID".tr
+                            }
+                        }
+                        #endif
+                    }
+                    .navigationTitle("掃描 QR 碼".tr)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { scanning = false } } }
+                }
             }
             .navigationTitle("加好友".tr).navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1557,40 +1792,51 @@ private struct InCallView: View {
 
     private var other: RemoteTalk.Member? { talk.members.first { $0.id != talk.me } }
 
+    private var statusLine: String {
+        if talk.liveMode {
+            return talk.liveOn ? (talk.otherTalking && !captions.running ? "對方發話中…".tr : "即時對話中：直接說，停頓就送出".tr)
+                : talk.otherTalking ? "對方發話中…".tr : "點下面的按鈕開始即時對話".tr
+        }
+        return captions.running ? "發話中…放開結束".tr : talk.otherTalking ? "對方發話中…".tr : "按住按鈕發話".tr
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 if let back { IconCircle(systemImage: "chevron.left", label: "返回".tr, action: back) }
                 // 點對方頭像：好友名片（通話中沒有撥打／移除）
                 Button { if other?.contact != nil { panel = .card } } label: {
-                    TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 40, base: talk.canon, id: other?.contact)
+                    TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 44, base: talk.canon, id: other?.contact)
                 }
                 .buttonStyle(.plain)
+                // 比照 Fold5（Android TalkScreen）：名字一行截尾；狀態「mm:ss · 對方語言 · 直連」不限行、放不下就換行（時間不會被切）；
+                // 右邊「我說」框不限寬（使用者 2026-12-08）
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "遠距對話".tr).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
-                    HStack(spacing: 6) {
-                        if let t = talk.joinedAt {
-                            TimelineView(.periodic(from: t, by: 1)) { ctx in
-                                Text(Fmt.clock(ctx.date.timeIntervalSince(t))).monospacedDigit()
-                            }
-                        } else {
-                            Text(talk.calling != nil ? "呼叫中…".tr : "等對方加入…".tr)
+                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "等對方加入…".tr)
+                        .font(.titleMedium).foregroundStyle(Brand.text).lineLimit(1).truncationMode(.tail)
+                    if let o = other, let t = talk.joinedAt {
+                        TimelineView(.periodic(from: t, by: 1)) { ctx in
+                            let sec = max(0, Int(ctx.date.timeIntervalSince(t)))
+                            Text(String(format: "%02d:%02d", sec / 60, sec % 60) + " · " + TranslateLangs.name(o.lang) + " · " + (talk.direct ? "直連".tr : "經主機".tr))
+                                .monospacedDigit().fixedSize(horizontal: false, vertical: true)
                         }
-                        if let o = other { Text("· " + TranslateLangs.name(talk.mySource) + " ⇄ " + TranslateLangs.name(o.lang)).lineLimit(1) }
-                        if other != nil {   // 直連（文字、原聲不經過主機）或經主機轉送
-                            Text("· " + (talk.direct ? "直連".tr : "經主機".tr)).foregroundStyle(talk.direct ? Brand.success : Brand.textFaint)
-                                .lineLimit(1).fixedSize()
-                        }
+                        .font(.labelMedium).foregroundStyle(Brand.success)
+                    } else {
+                        Text(talk.calling != nil ? "呼叫中…".tr : "等對方加入…".tr)
+                            .font(.labelMedium).foregroundStyle(Brand.warning).fixedSize(horizontal: false, vertical: true)
                     }
-                    .font(.labelMedium).foregroundStyle(Brand.textMuted)
                 }
-                Spacer()
-                // 換我說的語言
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // 我說的語言：點了換（通話中也可以）
                 Button { panel = .lang } label: {
                     VStack(alignment: .trailing, spacing: 0) {
                         Text("我說".tr).font(.labelSmall).foregroundStyle(Brand.textFaint)
-                        Text(TranslateLangs.name(talk.mySource) + " ▾").font(.labelLarge).foregroundStyle(Brand.cyan).lineLimit(1)
+                        Text(TranslateLangs.name(talk.mySource) + " ▾").font(.labelLarge).foregroundStyle(Brand.cyan)
                     }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.outline, lineWidth: 1))
+                    .fixedSize()
                 }
                 .buttonStyle(.plain)
             }
@@ -1658,9 +1904,16 @@ private struct InCallView: View {
                     }
                     .buttonStyle(.plain).pageColumn()
                 }
-                Text(captions.error ?? captions.status ?? (captions.running ? "發話中…放開結束".tr : talk.otherTalking ? "對方發話中…".tr : "按住按鈕發話".tr))
-                    .font(.labelMedium).foregroundStyle(captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
+                // 對講｜即時（測試版）
+                Picker("", selection: Binding(get: { talk.liveMode }, set: { talk.setLiveMode($0) })) {
+                    Text("對講".tr).tag(false)
+                    Text("即時（測試版）".tr).tag(true)
+                }
+                .pickerStyle(.segmented).pageColumn()
+                Text(talk.liveNote ?? captions.error ?? captions.status ?? statusLine)
+                    .font(.labelMedium).foregroundStyle(talk.liveNote != nil ? Brand.warning : captions.running ? Brand.success : Brand.textMuted).lineLimit(2)
                 MicLevelBar(active: captions.running).pageColumn()
+                AudioRouteButton().pageColumn()
                 HStack(spacing: 34) {
                     VStack(spacing: 4) {
                         RoundButton(systemImage: "waveform", fill: Brand.cyan, size: 52, outline: !playOriginal,
@@ -1668,9 +1921,16 @@ private struct InCallView: View {
                         Text("原聲".tr).font(.labelSmall).foregroundStyle(Brand.textMuted)
                     }
                     VStack(spacing: 4) {
-                        PushToTalkKey(held: captions.running, down: { talk.pttDown() }, up: { talk.pttUp() })
-                        Text(captions.running ? "放開結束".tr : "按住發話".tr).font(.labelSmall)
-                            .foregroundStyle(captions.running ? Brand.success : Brand.textMuted)
+                        if talk.liveMode {
+                            RoundButton(systemImage: talk.liveOn ? "stop.fill" : "mic.fill", fill: talk.liveOn ? Brand.recording : Brand.blue, size: 84,
+                                        label: talk.liveOn ? "停止".tr : "開始即時".tr) { talk.toggleLive() }
+                            Text(talk.liveOn ? "停止".tr : "開始即時".tr).font(.labelSmall)
+                                .foregroundStyle(talk.liveOn ? Brand.success : Brand.textMuted)
+                        } else {
+                            PushToTalkKey(held: captions.running, down: { talk.pttDown() }, up: { talk.pttUp() })
+                            Text(captions.running ? "放開結束".tr : "按住發話".tr).font(.labelSmall)
+                                .foregroundStyle(captions.running ? Brand.success : Brand.textMuted)
+                        }
                     }
                     VStack(spacing: 4) {
                         RoundButton(systemImage: "phone.down.fill", fill: Brand.error, size: 52, label: "掛斷".tr) { talk.leave() }
@@ -1917,3 +2177,35 @@ private struct MicLevelBar: View {
     }
 }
 
+
+@MainActor
+/// 不顯示我的上線狀態：朋友看到一律不在線上、沒有最後上線時間；來電、訊息照常
+private struct HidePresenceSetting: View {
+    @AppStorage(RemoteTalk.hidePresenceKey) private var hidden = false
+
+    var body: some View {
+        Toggle(isOn: $hidden) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("不顯示我的上線狀態".tr).font(.bodyMedium).foregroundStyle(Brand.text)
+                Text("朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
+            }
+        }
+        .tint(Brand.cyan)
+        .onChange(of: hidden) { _ in RemoteTalk.shared.pushHidePresence() }
+    }
+}
+
+private struct PhotoAutoReceiveSetting: View {
+    @AppStorage(ChatNotifications.autoPhotoKey) private var automatic = true
+
+    var body: some View {
+        Toggle(isOn: $automatic) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("自動接收完整照片".tr).font(.bodyMedium).foregroundStyle(Brand.text)
+                Text("兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
+            }
+        }
+        .tint(Brand.cyan)
+        .onChange(of: automatic) { _ in ChatNotifications.shared.upload() }
+    }
+}

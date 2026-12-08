@@ -34,7 +34,7 @@ enum class Tab(val route: String, private val quickLabel: String, private val ov
     RECORDS("tab:records", "錄音".tr, "錄音".tr),
     FOOD("tab:food", "飲食".tr, "飲食".tr),
     TRANSLATE("tab:translate", "翻譯".tr, "翻譯".tr),
-    TALK("tab:talk", "對話".tr, "對話".tr),
+    TALK("tab:talk", "通話".tr, "通話".tr),   // 使用者 2026-12-08：選單「對話」改「通話」
     SETTINGS("tab:settings", "設定".tr, "設定".tr);
 
     val label get() = when (AppTheme.layout) {

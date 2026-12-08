@@ -73,12 +73,20 @@ final class PhoneRecorder: ObservableObject {
         guard !isRecording else { return }
         do {
             let session = AVAudioSession.sharedInstance()
-            // 麥克風：手機或車上藍牙（設定 → 車用）
-            let micUsed = try CarMode.configureRecordingSession()
+            // 麥克風、聲音：照「聲音裝置」的選擇（AudioRoutes；自動 = 收音麥克風 > 有線 > 手機）
+            let micUsed = try AudioRoutes.shared.apply(.record)
             try session.setActive(true)
 
             let id = RecordingID.make(prefix: food ? Meeting.foodPrefix : "")
             CarMode.saveMic(id, micUsed)
+            // 錄到一半換了麥克風：重新指定（引擎會重開、錄音不中斷），報告記「;秒數=代碼」
+            var lastMic = micUsed
+            AudioRoutes.shared.listen("recorder") { [weak self] in
+                guard let self, self.isRecording, let since = self.since else { return }
+                guard let now = try? AudioRoutes.shared.apply(.record), now != lastMic else { return }
+                lastMic = now
+                CarMode.appendMic(id, seconds: Int(Date().timeIntervalSince(since)), now)
+            }
             interrupted = false
             AudioLevel.shared.reset()
             writer = SegmentWriter(dir: Self.pendingDir, recordingId: id,
@@ -183,6 +191,7 @@ final class PhoneRecorder: ObservableObject {
 
     func stop() {
         guard isRecording else { return }
+        AudioRoutes.shared.unlisten("recorder")
         LiveCaptions.shared.recordingStopped()   // 字幕跟著錄音停
         WidgetBridge.recordingStopped()
         watchdog?.invalidate()
