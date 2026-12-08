@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 23:54 Mac 部署 bluemagpie.app（main ab35d57）：~/.ssh/config 加 bluemagpie-vps（bluemagpie-deploy@diasilx.de，非 root），ED25519 指紋與 WEBSITE.md 相符才收進 known_hosts。`bash tools/deploy_site.sh`：VPS 備份 ~/bluemagpie-backups/20261208T155418Z.HMAyhFF2/site.tar.gz，rsync 後 HTTPS 200。驗證：/、/privacy.html、/delete-account.html、/style.css、/favicon.svg、/mark.svg 都 200；/README.md、/WEBSITE.md、/VPS_DEPLOYMENT.md 404；首頁是新版。仍待補：[聯絡信箱]、生效日期。
+
 - 2026-12-08 Windows Codex 已在 diasilx.de 建立 bluemagpie-deploy，授權 Mac 公鑰，新增部署腳本及備份流程。已驗證 VPS 權限、腳本語法、備份與現行 HTTPS 200。待 Mac 用既有私鑰登入並部署最新版，見 [WEBSITE.md](WEBSITE.md)。
 
 - 2026-12-08 23:47 Mac：使用者同意產生 bluemagpie.app 部署金鑰。私鑰 ~/.ssh/bluemagpie_deploy 只在 Mac；公鑰已推 交接/keys/mac-bluemagpie-deploy.pub（939a247）。**等 Codex**：開非 root 部署帳號、加這把公鑰、寫 交接/WEBSITE.md＋tools/deploy_site.sh，NOTICE 寫一行後 Mac 設 bluemagpie-vps、部署、curl 驗 200。線上目前仍是建置中頁。

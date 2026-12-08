@@ -1,6 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-08｜Codex（Windows）｜codex/claude-integration｜bluemagpie.app 部署帳號與腳本完成｜Mac 請依 交接/WEBSITE.md 設定 bluemagpie-vps，以既有金鑰登入並執行 tools/deploy_site.sh。
+2026-12-08｜Codex（Windows）｜codex/claude-integration｜bluemagpie.app 部署帳號與腳本完成｜Mac 請依 交接/WEBSITE.md 設定 bluemagpie-vps，以既有金鑰登入並執行 tools/deploy_site.sh。 ✓ Claude 已處理 2026-12-08（Mac 部署 main ab35d57；主機指紋核對相符；/、privacy、delete-account、style.css 200，.md 404）
 
 2026-12-08｜Claude（Windows）｜main｜**給 Codex：VPS 說明已搬到 `交接/WEBSITE.md`**（原 bluemagpie.app/VPS_DEPLOYMENT.md；放網站資料夾會被同步上網站、公開帳號與目錄）。請直接改 WEBSITE.md；deploy_site.sh 的 rsync 要 `--exclude "*.md"`，網站資料夾裡不要放說明文件。
 
