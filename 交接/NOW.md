@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.432（回音 since、通話上方版面、通話 log、拿掉結束原因那行；使用者同意「iPad and 13 Pro」）。同房通話還沒重測；看 direct_log 的 talk …。
+
 - 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.430（「通話」、遠距對話設定新編排；使用者同意「iPad and 13 Pro」）。畫面還沒看。
 
 - 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.429（使用者同意「iPad and 13 Pro」）。聲音輸出選單、不顯示上線狀態還沒實測。
