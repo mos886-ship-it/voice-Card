@@ -1814,9 +1814,14 @@ private struct InCallView: View {
                     Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "遠距對話".tr)
                         .font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1).truncationMode(.tail)
                     if let o = other, let t = talk.joinedAt {
-                        TimelineView(.periodic(from: t, by: 1)) { ctx in
-                            Text(Fmt.clock(ctx.date.timeIntervalSince(t)) + " · " + TranslateLangs.name(o.lang) + " · " + (talk.direct ? "直連".tr : "經主機".tr))
-                                .monospacedDigit().lineLimit(1).truncationMode(.middle)
+                        // 時間絕不截斷（iPhone 13 Pro 回報秒數被切掉）；後面的語言、直連可以截尾
+                        HStack(spacing: 0) {
+                            TimelineView(.periodic(from: t, by: 1)) { ctx in
+                                Text(Fmt.clock(ctx.date.timeIntervalSince(t))).monospacedDigit()
+                            }
+                            .fixedSize().layoutPriority(1)
+                            Text(" · " + TranslateLangs.name(o.lang) + " · " + (talk.direct ? "直連".tr : "經主機".tr))
+                                .lineLimit(1).truncationMode(.tail)
                         }
                         .font(.labelMedium).foregroundStyle(Brand.success)
                     } else {
@@ -1835,7 +1840,7 @@ private struct InCallView: View {
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.outline, lineWidth: 1))
-                    .frame(maxWidth: 150, alignment: .trailing)
+                    .frame(maxWidth: 120, alignment: .trailing)
                 }
                 .buttonStyle(.plain)
             }
