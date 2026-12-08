@@ -181,6 +181,8 @@ internal class ChatDirectVideo(
                 previousAudioMode = manager.mode
                 manager.mode = AudioManager.MODE_IN_COMMUNICATION
             }
+            // 聲音輸出：有耳機用耳機，不然擴音；視訊中可以換（使用者 2026-12-08）
+            VideoAudioRoute.start(context)
             mutableLocal.value = factory.createVideoTrack("dylan-chat-camera", videoSource)
             accepting.value = false
             minimized.value = false
@@ -224,6 +226,7 @@ internal class ChatDirectVideo(
         texture = null
         audio = null
         audioSource = null
+        if (video != null) VideoAudioRoute.stop(context)
         previousAudioMode?.let { previous ->
             runCatching {
                 val manager = context.getSystemService(AudioManager::class.java)

@@ -698,13 +698,20 @@ class Rooms:
             return {"calls": calls, "group_chats": group_chats, "online_users": users}
 
     # ---------- 上線、來電 ----------
-    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None, fg=None):
+    def presence(self, contact_token, watch, name=None, lang=None, wait=0, live=None, fg=None, hidden=None):
         """上線回報。[wait] > 0 且給了 [live]（App 知道正在響的來電房間）：沒變就等（最多 PRESENCE_WAIT 秒），
         有新來電、來電取消、響到時間就馬上回，鈴聲才不會晚 20 秒才響、取消了還一直響。"""
         deadline = self.clock() + max(0.0, min(float(wait or 0), PRESENCE_WAIT))
         known = set(str(x) for x in live) if isinstance(live, list) else None
         with self.cond:
             me = self._contact(contact_token)
+            # 不顯示上線狀態（使用者 2026-12-08）：照常回報（來電、推播要用），只是朋友看到的一律「不在線上」、沒有最後上線時間
+            if me and hidden is not None and bool(self.contacts[me].get("hidden")) != bool(hidden):
+                if hidden:
+                    self.contacts[me]["hidden"] = True
+                else:
+                    self.contacts[me].pop("hidden", None)
+                self._save()
             # App 在前面（fg）：長輪詢的這段時間來電直接回給它，不用推播；App 說到背景了 → 之後的來電要推播
             if me and fg is not None:
                 if fg:
@@ -743,7 +750,7 @@ class Rooms:
             for w in (watch or [])[:200]:
                 w = str(w)
                 if w in peers and w in self.contacts:
-                    t = self.seen.get(w)
+                    t = None if self.contacts[w].get("hidden") else self.seen.get(w)
                     status[w] = {"online": bool(t and now - t <= ONLINE_SECONDS), "seen": t,
                                  "name": self.contacts[w].get("name"), "lang": self.contacts[w].get("lang"),
                                  "uid": show_uid(self.contacts[w].get("uid")), "av": self.contacts[w].get("av", 0), "pv": self.contacts[w].get("pv", 0)}

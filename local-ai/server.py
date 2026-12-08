@@ -39,7 +39,7 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
     POST   /v1/talk/groups/<gid>/accept|decline  接受／拒絕群組邀請（被邀請的人要接受才加入）
     POST   /v1/talk/groups/<gid>/remove  {member} 建立者移出成員或收回邀請（msg kind remove）
     POST   /v1/talk/groups/dm            {to: 好友 id} 一對一聊天室（同一對好友固定一間；dm=true）
-    POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang, wait?, live?:[正在響的房間]}（有 wait＋live：沒變就等最多 20 秒，來電、取消、響到時間馬上回） → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
+    POST   /v1/talk/presence  X-Contact-Token；{watch:[聯絡人 id], name, lang, wait?, live?:[正在響的房間], hidden?:不顯示我的上線狀態}（有 wait＋live：沒變就等最多 20 秒，來電、取消、響到時間馬上回） → {me, peers:{id:{online,seen,name,lang}}, calls:[來電]}
     POST   /v1/talk/call      X-Contact-Token；{to, name, lang} → 開房並在對方留來電（只能打給通話過的對象）
     POST   /v1/talk/key       X-Contact-Token；{pk} 裝置公鑰（P-256 未壓縮，base64），照片中繼加密用
     GET    /v1/talk/groups/<gid>/keys            → {keys: {成員 id: pk}}
@@ -1615,7 +1615,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/v1/talk/presence":
                 return self._talk(lambda: (lambda b: TALK.presence(ct, b.get("watch") or [], b.get("name"), b.get("lang"),
                                                                     wait=b.get("wait") or 0, live=b.get("live"),
-                                                                    fg=b.get("fg")))(self._body()))
+                                                                    fg=b.get("fg"), hidden=b.get("hidden")))(self._body()))
             if self.path == "/v1/talk/call":
                 return self._talk(lambda: (lambda b: TALK.call(ct, b.get("to"), b.get("name"), b.get("lang"), p2p=bool(b.get("p2p"))))(self._body()))
             return self._talk(lambda: (lambda b: TALK.dismiss(ct, b.get("room"), decline=bool(b.get("decline"))))(self._body()))

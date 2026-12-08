@@ -503,6 +503,24 @@ object RemoteTalk {
     }
 
     // ---------- 上線回報（App 開著時；對話頁、首頁都會叫） ----------
+    /** 不顯示我的上線狀態（使用者 2026-12-08）。每次回報都帶給主機，改了馬上回報一次。 */
+    fun hidePresence(c: Context): Boolean =
+        c.getSharedPreferences("wristai_settings", 0).getBoolean("talk_hide_presence", false)
+
+    fun setHidePresence(c: Context, value: Boolean) {
+        c.getSharedPreferences("wristai_settings", 0).edit().putBoolean("talk_hide_presence", value).apply()
+        val ctx = c.applicationContext
+        scope.launch(Dispatchers.IO) {
+            for (b in TalkStore.bases(ctx)) {
+                val id = TalkStore.identity(ctx, b) ?: continue
+                runCatching {
+                    http("POST", "$b/v1/talk/presence", JSONObject().put("watch", JSONArray()).put("hidden", value),
+                        contactToken = id.token, readMs = 8_000)
+                }
+            }
+        }
+    }
+
     @Volatile private var appCtx: Context? = null
 
     fun startPresence(c: Context) {
@@ -532,6 +550,7 @@ object RemoteTalk {
                                 // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
                                 val body = JSONObject().put("watch", JSONArray(watch.map { it.id })).put("name", myName(ctx)).put("lang", mySource(ctx))
                                     .put("fg", MainActivity.isVisible)   // App 在前面：主機直接從這裡給來電，不推播
+                                    .put("hidden", hidePresence(ctx))    // 不顯示我的上線狀態（主機照常收回報，朋友看到不在線上）
                                 if (bi == 0) body.put("wait", 20).put("live", JSONArray(knownLive.filter { r -> _calls.value.any { it.room == r && it.base == b } }))
                                 http("POST", "$url/v1/talk/presence", body, contactToken = id.token, readMs = if (bi == 0) 30_000 else 8_000)
                             }
@@ -598,7 +617,7 @@ object RemoteTalk {
             for (b in TalkStore.bases(ctx)) {
                 val id = TalkStore.identity(ctx, b) ?: continue
                 runCatching {
-                    http("POST", "$b/v1/talk/presence", JSONObject().put("watch", JSONArray()).put("fg", false),
+                    http("POST", "$b/v1/talk/presence", JSONObject().put("watch", JSONArray()).put("fg", false).put("hidden", hidePresence(ctx)),
                         contactToken = id.token, readMs = 8_000)
                 }
             }

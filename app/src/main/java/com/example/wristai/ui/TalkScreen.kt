@@ -956,6 +956,12 @@ private fun MeTab(modifier: Modifier) {
                     autoReceive = it
                     com.example.wristai.TalkMessageNotice.setAutoReceive(context, it)
                 }
+                // 使用者 2026-12-08：上線狀態可以選擇不顯示
+                var hidden by remember { mutableStateOf(RemoteTalk.hidePresence(context)) }
+                ToggleRow("不顯示我的上線狀態".tr, "朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。".tr, hidden) {
+                    hidden = it
+                    RemoteTalk.setHidePresence(context, it)
+                }
             }
         }
         item {

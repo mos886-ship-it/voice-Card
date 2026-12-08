@@ -1558,3 +1558,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 顯示與翻譯：暫時文字及暫時譯文可更新，定稿後使用含標點的文字送譯／更新譯文。追蹤同一句的識別與已送範圍，處理辨識器回改字詞或插入標點，避免漏字、重複行、重複送出及重複朗讀。保留原始辨識文字以利核對；語意不明時不憑停頓硬猜問號或改寫內容。
 - 上下文：確認目前翻譯引擎的能力後再決定跨句上下文方式，避免直接拼接前文造成重譯、重播或額外延遲。
 - 驗收：中／英／韓固定音檔比較原文、標點、譯文與首段／定稿延遲；涵蓋問句、否定句、短換氣、連續長句、小數 `3.14`、英文縮寫、暫時結果回改與引擎忽略標點設定。共用規則跑 `:talkcore:jvmTest`，Android 建置與模擬器驗證，iOS 重建框架及建置由 Mac 端接續；實機安裝另依當下使用者同意。實作提交同步更新 `交接/FEATURES.md`。
+
+### 視訊聲音輸出、不顯示上線狀態（1.1.429）
+
+- 視訊聲音輸出：列 availableCommunicationDevices（擴音、聽筒、藍牙 SCO／BLE、有線、USB），預設耳機 > 擴音；使用者選的這通視訊內保留，接上新耳機改用耳機，選的那個不見了回預設。視訊結束 clearCommunicationDevice。iOS 對應：AVAudioSession overrideOutputAudioPort(.speaker／.none)＋AVRoutePickerView 或 setPreferredInput 列藍牙。
+- 不顯示上線狀態：POST /v1/talk/presence 可帶 hidden（true／false；沒帶＝不改）。主機存 contacts[id].hidden，_presence_once 回給別人的 online=false、seen=None；來電 rings、推播不受影響。管理頁（主機自己的）照常看得到。設定 key：Android wristai_settings.talk_hide_presence。

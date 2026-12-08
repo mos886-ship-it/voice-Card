@@ -233,8 +233,29 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 VideoButton(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr,
                     background = if (muted) Color(0x66FF8A80) else Color(0x33FFFFFF), onClick = video::toggleMute)
+                VideoAudioButton()
                 VideoButton("離開視訊".tr, background = Color(0xFFE53935), onClick = video::leave)
             }
+        }
+    }
+}
+
+/** 聲音從哪裡出來（擴音、聽筒、耳機）：點了選（使用者 2026-12-08）。 */
+@Composable
+private fun VideoAudioButton() {
+    val context = LocalContext.current
+    val outs by com.example.wristai.VideoAudioRoute.outs.collectAsState()
+    val current by com.example.wristai.VideoAudioRoute.current.collectAsState()
+    if (outs.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    val now = outs.firstOrNull { it.key == current }
+    Box {
+        VideoButton("🔊 " + (now?.label ?: "聲音".tr).take(10) + " ▾") { open = true }
+        androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            for (o in outs) androidx.compose.material3.DropdownMenuItem(
+                text = { Text((if (o.key == current) "✓ " else "    ") + o.label) },
+                onClick = { open = false; com.example.wristai.VideoAudioRoute.select(context, o.key) },
+            )
         }
     }
 }

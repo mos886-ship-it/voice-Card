@@ -190,6 +190,26 @@ class ContactsTest(unittest.TestCase):
         # 群組的拒接不會結束通話（別人還可以接）
         self.assertEqual(talk.RING_SECONDS, 60)
 
+    def test_presence_hidden_shows_offline_but_still_rings(self):
+        a = self.r.create("dev1", "大D", "cmn-Hant-TW")
+        ca = a["contact"]
+        cb = self.r.join(a["room"], a["code"], "Yuki", "ja-JP")["contact"]
+        self.r.presence(cb["token"], [ca["id"]])
+        self.assertTrue(self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]["online"])
+        # Yuki 選了不顯示：大D 看到不在線上、沒有最後上線時間
+        self.r.presence(cb["token"], [ca["id"]], hidden=True)
+        st = self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]
+        self.assertFalse(st["online"])
+        self.assertIsNone(st["seen"])
+        # 沒帶 hidden 的回報不會把設定改掉；來電照樣收得到
+        self.r.presence(cb["token"], [ca["id"]])
+        self.assertFalse(self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]["online"])
+        call = self.r.call(ca["token"], cb["id"], "大D", "cmn-Hant-TW")
+        self.assertEqual(self.r.presence(cb["token"], [])["calls"][0]["room"], call["room"])
+        # 改回顯示
+        self.r.presence(cb["token"], [ca["id"]], hidden=False)
+        self.assertTrue(self.r.presence(ca["token"], [cb["id"]])["peers"][cb["id"]]["online"])
+
     def test_presence_waits_and_wakes_on_ring(self):
         (a, at, _), (b, bt, _) = self._friends("A", "B")
         out = {}
