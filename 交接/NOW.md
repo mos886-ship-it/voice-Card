@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：iPhone 13 Pro Max 裝好 iOS 1.1.428（使用者同意「安裝13pro」）。iPad、13 Pro Max、Fold5 都是 1.1.428。
+
 - 2026-12-08：iPad 裝好 iOS 1.1.428（視訊按鈕兩排；使用者同意）。實機還沒看。
 
 - 2026-12-08：iPad 裝好 iOS 1.1.427（縮小視窗、離開聊天室不掛斷、系統子母畫面；使用者同意）。實機還沒測；看 direct_log 的 pip ready/started/failed、session kept for video。
