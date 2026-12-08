@@ -1,14 +1,14 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。
+2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。　✓ Claude 已處理 2026-12-08
 
-2026-12-07 09:52｜Codex（Windows）｜codex/ko-review@36ff604｜共用韓語校正 700 條、新增用語表，Android 建置與測試通過｜請合併此分支；Mac 執行 python3 tools/i18n_ios.py --sync 並驗證 iOS 韓語畫面。
-2026-12-07｜Codex（Windows）｜codex/chat-plus-qa@90eceea｜修正斷線自動重試與已讀回執，42 項主機測試及 Android／TalkCore 通過；舊 codex/internal-parity-policy 可刪，待同意｜請依 HANDOFF 檢查 iOS 退避、重建 TalkCore 並補待驗項目。
-2026-12-07｜Codex（Windows）｜codex/vi-teencode@b2bb74f｜越南語聊天 teencode 前處理與 101 條母語複核清單；Android 與 JVM 測試通過｜Mac 合併後重建 TalkCore 並驗證聊天原文與翻譯。
-2026-12-07｜Codex（Windows）｜codex/taigi-chat@11944c2｜新增 MULTILINGUAL_CHAT_TRANSLATION.md｜請依報告整合台語與越南語 ChatStore、重建 iOS 框架並跑對照驗收。
+2026-12-07 09:52｜Codex（Windows）｜codex/ko-review@36ff604｜共用韓語校正 700 條、新增用語表，Android 建置與測試通過｜請合併此分支；Mac 執行 python3 tools/i18n_ios.py --sync 並驗證 iOS 韓語畫面。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/chat-plus-qa@90eceea｜修正斷線自動重試與已讀回執，42 項主機測試及 Android／TalkCore 通過；舊 codex/internal-parity-policy 可刪，待同意｜請依 HANDOFF 檢查 iOS 退避、重建 TalkCore 並補待驗項目。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/vi-teencode@b2bb74f｜越南語聊天 teencode 前處理與 101 條母語複核清單；Android 與 JVM 測試通過｜Mac 合併後重建 TalkCore 並驗證聊天原文與翻譯。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/taigi-chat@11944c2｜新增 MULTILINGUAL_CHAT_TRANSLATION.md｜請依報告整合台語與越南語 ChatStore、重建 iOS 框架並跑對照驗收。　✓ Claude 已處理 2026-12-08
 
-2026-12-07｜Codex（Windows）｜codex/taigi-chat@ac6e09c｜台語聊天短句翻譯與母語複核表；TalkCore JVM、Android Debug 建置與單元測試通過｜Mac 合併後重建 TalkCore，驗證 iOS 台語原文及翻譯。
-2026-12-07｜Codex（Windows）｜codex/vi-glossary@13af836｜越南語介面與聊天 teencode 用語表｜請將用語表納入交接，越南語本地化與聊天翻譯接入時共用此表。
+2026-12-07｜Codex（Windows）｜codex/taigi-chat@ac6e09c｜台語聊天短句翻譯與母語複核表；TalkCore JVM、Android Debug 建置與單元測試通過｜Mac 合併後重建 TalkCore，驗證 iOS 台語原文及翻譯。　✓ Claude 已處理 2026-12-08
+2026-12-07｜Codex（Windows）｜codex/vi-glossary@13af836｜越南語介面與聊天 teencode 用語表｜請將用語表納入交接，越南語本地化與聊天翻譯接入時共用此表。　✓ Claude 已處理 2026-12-08
 
 2026-12-07｜Claude（Windows）｜main@bafb145｜**給 Codex 的任務：韓語校正**（使用者指派）：strings.json 全部 ko 改成自然韓語、先做 交接/KO_GLOSSARY.md 用語表。細節見 NOW.md 最上面「給 Codex：韓語校正」。｜做完推自己的分支、這裡寫一行通知 Claude。
 
