@@ -71,7 +71,7 @@ internal fun VideoAttachmentActions(
         if (callIsActive() && !media.sendCurrentLocation(duringVideo = true)) failed()
     }
     fun sendPhotos(uris: List<Uri>) {
-        if (callIsActive()) scope.launch { for (u in uris) if (!media.addPhoto(u)) { failed(); break } }
+        if (callIsActive()) media.sendPhotos(uris, ::failed)
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
         if (uris.size == 1) { if (callIsActive()) selectedPhoto = uris[0] } else sendPhotos(uris)
@@ -111,8 +111,8 @@ internal fun VideoAttachmentMenu(actions: VideoAttachmentActionsState, onOpen: (
         open = true
     }
     // 跟聊天室的「＋」同一個配置（最新照片＋清單）；視訊中相機被佔著，沒有拍照格
-    if (open) ChatPlusSheet(camera = false, onSendPhotos = actions.sendPhotos, onSeeAll = { open = false; actions.pickPhoto() }, onDismiss = { open = false }) {
-        PlusRow("🖼", PlusTint.photo, "照片".tr) { open = false; actions.pickPhoto() }
+    if (open) ChatPlusSheet(camera = false, onSendPhotos = actions.sendPhotos, onSeeAll = { open = false; actions.pickPhoto() }, onDismiss = { open = false }) { seeAll ->
+        PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
         PlusRow("📍", PlusTint.place, "目前位置".tr) { open = false; actions.sendLocation() }
         PlusDivider()
         PlusRow("💬", PlusTint.text, "文字".tr) { open = false; actions.typing = true }

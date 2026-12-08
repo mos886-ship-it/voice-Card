@@ -179,6 +179,13 @@ internal class ChatDirectMedia(
         mutableSending.value = emptySet()
     }
 
+    /** 送幾張照片。用聊天室自己的 scope：「＋」選單一關掉，畫面的 scope 就取消了，照片會送不出去（2026-12-08 使用者「送出後對話框沒反應」）。 */
+    fun sendPhotos(uris: List<Uri>, onFail: () -> Unit) {
+        scope.launch {
+            for (u in uris) if (!addPhoto(u)) { withContext(Dispatchers.Main) { onFail() }; break }
+        }
+    }
+
     suspend fun addPhoto(uri: Uri): Boolean {
         if (links.peers.isEmpty() || photos.value.size >= MAX_PHOTOS) return false
         val id = UUID.randomUUID().toString().replace("-", "")
@@ -323,6 +330,11 @@ internal class ChatDirectMedia(
             if (!sent) { DirectDiag.log("photo chunks sent ${DirectDiag.short(photo.id)} $i/$count stopped"); return }
         }
         DirectDiag.log("photo chunks sent ${DirectDiag.short(photo.id)} $count/$count ${bytes.size} bytes")
+    }
+
+    /** 連續分享位置，同樣用聊天室的 scope（選單關掉也不會被取消）。 */
+    fun startLocation(onFail: () -> Unit) {
+        scope.launch { if (!startLocation()) withContext(Dispatchers.Main) { onFail() } }
     }
 
     suspend fun startLocation(): Boolean {

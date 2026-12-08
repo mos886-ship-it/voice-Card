@@ -100,7 +100,8 @@ internal fun ChatPlusSheet(
     /** 「查看全部」沒拿到照片權限時的退路：開系統相片挑選器。 */
     onSeeAll: () -> Unit,
     onDismiss: () -> Unit,
-    rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+    /** rows 收到 seeAll：「照片」列也開 App 內全部照片頁（2026-12-08 使用者）。 */
+    rows: @Composable androidx.compose.foundation.layout.ColumnScope.(seeAll: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val selected = remember { mutableStateListOf<Uri>() }
@@ -116,6 +117,7 @@ internal fun ChatPlusSheet(
         granted = RecentPhotos.allowed(context)
         if (seeAllAfterAccess) { seeAllAfterAccess = false; if (granted) showAll = true else onSeeAll() }
     }
+    fun seeAll() { if (granted) showAll = true else { seeAllAfterAccess = true; access.launch(RecentPhotos.permissions) } }
     val recent by produceState(emptyList<Uri>(), granted) { value = if (granted) RecentPhotos.list(context, limit = 10) else emptyList() }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = capture; capture = null
@@ -151,7 +153,7 @@ internal fun ChatPlusSheet(
                 }
                 // 最近 10 張之後：查看全部（使用者 2026-12-08，照 Kakao）
                 item {
-                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable { if (granted) showAll = true else { seeAllAfterAccess = true; access.launch(RecentPhotos.permissions) } },
+                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable { seeAll() },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Box(Modifier.size(46.dp).clip(CircleShape).background(Brand.SurfaceHigh), contentAlignment = Alignment.Center) {
                             Text("→", fontSize = 22.sp, color = Brand.Text)
@@ -162,7 +164,7 @@ internal fun ChatPlusSheet(
                 }
             }
             PlusDivider()
-            rows()
+            rows(::seeAll)
         }
     }
     // 查看全部：App 內的全部照片（使用者 2026-12-08「缺了發送這個動作」，照 Kakao；沒權限才用系統挑選器）

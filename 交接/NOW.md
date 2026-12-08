@@ -26,6 +26,9 @@
 
 - 2026-12-03 Windows Codex 接回 Mac 新 UI。六頁水墨模塊原型在 `design/dylan-navigation.html`，決策與驗證範圍見 `design/dylan-navigation-handoff.md`。待確認實機操作和雙模式，原生 App 未修改。
 
+## 2026-12-08 1.1.439（Claude Windows）
+- 「照片」列開 App 內照片頁；修選照片送出後沒反應（選單關掉時取消了送出）；連續分享位置同樣修。Fold5 有 1.1.438；439 待同意安裝。
+
 ## 2026-12-08 1.1.438（Claude Windows）
 - 「查看全部」沒照片權限 → 先要權限，給了開 App 內頁面（N 發送），拒絕才用系統挑選器。Fold5 有 1.1.437；438 待使用者同意安裝。
 

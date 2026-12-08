@@ -1673,3 +1673,4 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 1.1.437（Android，Claude Windows）：「查看全部」改成 App 內全部照片頁 `AllPhotosDialog`（✕｜查看全部 總數｜N 發送；已選縮圖列可 ✕；三欄格狀、聊天室第一格相機；選取與最新照片列共用；發送關掉頁面與選單；沒權限才走系統挑選器）。「發送」鈕文字改成「N 發送」。同 iOS 56cf86c。
 - 1.1.438（Android，Claude Windows）：「查看全部」沒照片權限時，先跳權限要求；允許就開 App 內全部照片頁（有「N 發送」），拒絕才退回系統挑選器。原本沒權限直接開系統挑選器，使用者看到「完成」以為沒有發送（2026-12-08）。iOS 若有同樣的退路也請照做。
 - iOS「查看全部」權限（跟 Android 1.1.438 一樣）：還沒問過相簿權限 → 先 requestAuthorization，允許（含有限存取）就開 App 內頁，拒絕才退回系統挑選器；之前已拒絕的直接用系統挑選器。
+- 1.1.439（Android，Claude Windows）：(1)「＋」選單的「🖼 照片」列也開 App 內全部照片頁（跟「查看全部」同一個，沒權限先要權限，拒絕才用系統挑選器）。(2) 修「選照片送出後聊天室沒反應」：照片送出原本跑在「＋」選單畫面的 coroutine scope，選單一關就被取消；改成 `ChatDirectMedia.sendPhotos(uris, onFail)` 用聊天室自己的 scope。連續分享位置同樣的問題，一起改成 `startLocation(onFail)`。iOS 請確認：送照片的 Task 是否綁在 sheet 上、sheet 關掉會不會被取消。
