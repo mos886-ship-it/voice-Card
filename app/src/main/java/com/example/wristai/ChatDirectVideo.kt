@@ -60,6 +60,7 @@ internal class ChatDirectVideo(
     /** 接聽了但 20 秒都沒等到對方的邀請：對方已取消（畫面那邊跳提示）。 */
     val acceptExpired = MutableStateFlow(0)
     private var joinedAt = 0L
+    private var endedAt = -ENDED_QUIET_MS
     private var lastPeerJoin = 0L
     private var peerSeen = false
     private val tracks = mutableMapOf<String, VideoTrack>()
@@ -167,6 +168,10 @@ internal class ChatDirectVideo(
     fun leave() {
         if (local.value != null) {
             DirectDiag.log("video leave (connected=$peerSeen)")
+            endedAt = SystemClock.elapsedRealtime()
+            // 對方「在視訊中」的記錄一起清掉，不然掛斷後馬上被當成對方在邀請（iOS 同一個問題，2026-12-08）
+            signaledAt.clear()
+            mutableInvites.value = emptySet()
             onEnded(peerSeen)
         }
         for (peer in links.peers) {
@@ -226,6 +231,12 @@ internal class ChatDirectVideo(
 
     fun packet(peer: String, joined: Boolean) {
         if (!available) return
+        // 剛掛斷 5 秒內：對方掛斷前送出、晚到的 JoinVideo 不算新邀請，不然會又跳「邀請視訊」
+        // （使用者 2026-12-08：iPad 打給 Fold5，掛斷後又跳出對方打來）
+        if (joined && local.value == null && SystemClock.elapsedRealtime() - endedAt < ENDED_QUIET_MS) {
+            DirectDiag.once("vj-quiet-$peer", 10_000, "video join from ${DirectDiag.short(peer)} ignored (just ended)")
+            return
+        }
         if (joined) {
             signaledAt[peer] = SystemClock.elapsedRealtime()
             if (local.value != null) { peerSeen = true; lastPeerJoin = signaledAt.getValue(peer) }
@@ -252,5 +263,9 @@ internal class ChatDirectVideo(
             else links.setVideoMedia(peer, null, null)
         }
         mutableRemote.value = if (video == null) emptyMap() else tracks.filterKeys { it in joined }
+    }
+
+    private companion object {
+        const val ENDED_QUIET_MS = 5_000L
     }
 }

@@ -1507,3 +1507,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 修正（`ChatDirect.swift`）：真的離開時清 `joinedPeers`、記 `leftVideoAt`；離開後 5 秒內收到的 JoinVideo 不算邀請。Android 對應規則由 Windows 補。
 - 驗證：iOS Release 建置通過；還沒裝機實測。版號沒改（仍 1.1.424）。
 
+### 視訊掛斷後不再跳邀請（1.1.425）
+
+- 離開視訊（自己按、對方離開、自動結束）時清掉對方的「加入中」記錄與邀請。
+- 離開後 5 秒內收到的 JoinVideo 忽略（log：video join from X ignored (just ended)）；5 秒後對方還在送就照常當邀請。
+- iOS 同規則（d7e4eae，leftVideoAt）。
