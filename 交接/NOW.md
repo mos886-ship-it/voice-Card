@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 Mac Codex 完成大D「王王」品牌初稿與兩款原創「汪」通知音，詳見 [品牌交接](BRAND_WANGWANG.md)。待使用者定稿後由 Claude 接續評估。
+
 - 2026-12-04 依使用者指示為 iPhone X 匯出大D 1.1.397（397，5135e68）Debug 開發版 IPA。主程式最低 iOS 16.0，已驗完整簽章及與舊版 IPA 的已登記裝置清單，iPhone X 尚未安裝。
 
 - 2026-12-04 依使用者指示改用跨平台共同定號。共用設定暫用 Fold5 已裝的 1.1.397（397）。Gradle 已核對 Android 手機／Wear OS 的版本設定，Xcode 已建置並核對 iOS、watchOS 與擴充的 Info.plist。新版尚未裝機，Windows 待驗 APK。
