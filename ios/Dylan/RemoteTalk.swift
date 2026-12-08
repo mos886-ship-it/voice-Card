@@ -1806,41 +1806,37 @@ private struct InCallView: View {
                 if let back { IconCircle(systemImage: "chevron.left", label: "返回".tr, action: back) }
                 // 點對方頭像：好友名片（通話中沒有撥打／移除）
                 Button { if other?.contact != nil { panel = .card } } label: {
-                    TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 40, base: talk.canon, id: other?.contact)
+                    TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 44, base: talk.canon, id: other?.contact)
                 }
                 .buttonStyle(.plain)
-                // 跟 Android 一樣：名字一行、下面一行「00:12 · 對方語言 · 直連」（不換行，太長截掉）；右邊「我說」框（iPhone 窄螢幕以前擠成一團）
+                // 比照 Fold5（Android TalkScreen）：名字一行截尾；狀態「mm:ss · 對方語言 · 直連」不限行、放不下就換行（時間不會被切）；
+                // 右邊「我說」框不限寬（使用者 2026-12-08）
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "遠距對話".tr)
-                        .font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1).truncationMode(.tail)
+                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "等對方加入…".tr)
+                        .font(.titleMedium).foregroundStyle(Brand.text).lineLimit(1).truncationMode(.tail)
                     if let o = other, let t = talk.joinedAt {
-                        // 時間絕不截斷（iPhone 13 Pro 回報秒數被切掉）；後面的語言、直連可以截尾
-                        HStack(spacing: 0) {
-                            TimelineView(.periodic(from: t, by: 1)) { ctx in
-                                Text(Fmt.clock(ctx.date.timeIntervalSince(t))).monospacedDigit()
-                            }
-                            .fixedSize().layoutPriority(1)
-                            Text(" · " + TranslateLangs.name(o.lang) + " · " + (talk.direct ? "直連".tr : "經主機".tr))
-                                .lineLimit(1).truncationMode(.tail)
+                        TimelineView(.periodic(from: t, by: 1)) { ctx in
+                            let sec = max(0, Int(ctx.date.timeIntervalSince(t)))
+                            Text(String(format: "%02d:%02d", sec / 60, sec % 60) + " · " + TranslateLangs.name(o.lang) + " · " + (talk.direct ? "直連".tr : "經主機".tr))
+                                .monospacedDigit().fixedSize(horizontal: false, vertical: true)
                         }
                         .font(.labelMedium).foregroundStyle(Brand.success)
                     } else {
                         Text(talk.calling != nil ? "呼叫中…".tr : "等對方加入…".tr)
-                            .font(.labelMedium).foregroundStyle(Brand.warning).lineLimit(1)
+                            .font(.labelMedium).foregroundStyle(Brand.warning).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // 換我說的語言
+                // 我說的語言：點了換（通話中也可以）
                 Button { panel = .lang } label: {
                     VStack(alignment: .trailing, spacing: 0) {
                         Text("我說".tr).font(.labelSmall).foregroundStyle(Brand.textFaint)
                         Text(TranslateLangs.name(talk.mySource) + " ▾").font(.labelLarge).foregroundStyle(Brand.cyan)
-                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
                     .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.outline, lineWidth: 1))
-                    .frame(maxWidth: 120, alignment: .trailing)
+                    .fixedSize()
                 }
                 .buttonStyle(.plain)
             }
