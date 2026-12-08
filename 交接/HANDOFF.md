@@ -1679,3 +1679,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 分組與排版在 talkcore `PhotoAlbum`：`groups(rows)` 同一個人連續的照片、前後相隔 ≤ 60 秒、沒收回的併成一組（兩張以上）；`rows(n)` 一行 3 張，剩 1 張時最後改 2＋2，剩 2 張最後一行 2 張（4→2,2；5→3,2；7→3,2,2；14→3,3,3,3,2）。測試 `PhotoAlbumTest`。
   - 聊天室：一組照片是一個方格泡泡（寬約 270dp、格子正方、間隔 2dp、外圓角）。點一張 → 全螢幕從那張開始，左右滑；上方 ← 送件人名字與時間；下方縮圖列（目前那張有框）、「第 N 張，共 M 張」；收到的照片有「全部存到相簿」「存到相簿」，最後「完成」。長按 → 刪除（本機整組）／收回（整組）。自己送的整組顯示「傳送中 x／y」或「無法送出 x／y 張」與重傳、取消傳送（一起）。
   - iOS 請照做（用同一個 talkcore PhotoAlbum）。
+
+## 聊天照片相簿 iOS（2026-12-08，Claude Mac，main，跟 Android 1.1.440 一樣）
+- `ChatTimelineRows.rows`：排好的列用 talkcore `PhotoAlbum.groups` 分組，連續照片併成一列 `a:<第一張 id>`；通知／搜尋跳 `p:<id>` 時改跳所在相簿（`rowID`）。
+- `ios/Dylan/ChatPhotoAlbum.swift`：`ChatPhotoAlbumRow` 方格泡泡（寬 270、正方格、間隔 2、圓角 12，每行張數照 `PhotoAlbum.rows`）；點一張開 `ChatPhotoViewer`（TabView 左右滑、← 送件人＋時間、縮圖列目前那張有框、「第 N 張，共 M 張」、收到的有「全部存到相簿」「存到相簿」＋「完成」）。長按：刪除整組（本機，自己的先取消傳送）／收回整組（可收回的）。自己送的：一行「傳送中 x／y」或「無法送出 x／y 張」＋重傳／取消傳送（一起）。
+- Release 建置通過（TalkCore 已重建），尚未裝機。
+

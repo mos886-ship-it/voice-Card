@@ -161,6 +161,7 @@ struct ChatTimelineRows: View {
         var photo: ChatDirect.Photo? = nil
         var position: ChatDirect.Position? = nil
         var queued: ChatOutbox.Item? = nil
+        var album: [ChatDirect.Photo]? = nil
     }
 
     private var rows: [Row] {
@@ -173,7 +174,29 @@ struct ChatTimelineRows: View {
         let queued = outbox.items.filter {
             $0.group == key && !clients.contains($0.id) && $0.seq.map(sequences.contains) != true
         }.map { Row(id: "q:" + $0.id, at: $0.at, queued: $0) }
-        return (texts + photos + locations + queued).filter { !hidden.contains($0.id) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        let sorted = (texts + photos + locations + queued).filter { !hidden.contains($0.id) }.sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+        // 同一個人連續的照片（60 秒內、沒收回、兩張以上）併成一個相簿泡泡（使用者 2026-12-08，照 Kakao；talkcore PhotoAlbum）
+        let groups = PhotoAlbum.shared.groups(rows: sorted.map { r in
+            if let p = r.photo { return PhotoAlbum.Spot(from: p.sender, at: r.at, photo: true, recalled: p.recalled == true) }
+            return PhotoAlbum.Spot(from: "", at: r.at, photo: false, recalled: false)
+        })
+        guard !groups.isEmpty else { return sorted }
+        var out = [Row](), i = 0
+        for range in groups {
+            let first = Int(range.first), last = Int(range.last)
+            while i < first { out.append(sorted[i]); i += 1 }
+            let album = sorted[first...last].compactMap(\.photo)
+            out.append(Row(id: "a:" + album[0].id, at: sorted[last].at, album: album))
+            i = last + 1
+        }
+        while i < sorted.count { out.append(sorted[i]); i += 1 }
+        return out
+    }
+
+    /// 相簿裡的照片：通知、搜尋跳到 p:<id> 時改跳到那個相簿
+    private func rowID(_ id: String, in list: [Row]) -> String {
+        guard id.hasPrefix("p:") else { return id }
+        return list.first { $0.album?.contains { "p:" + $0.id == id } == true }?.id ?? id
     }
 
     var body: some View {
@@ -186,10 +209,10 @@ struct ChatTimelineRows: View {
                 let system = !["text", "sticker", "location", "recalled", "voice", "video"].contains(m.kind)
                 return ChatFormat.RowSpot(from: m.from, at: r.at, system: system)
             }
-            let from = r.photo?.sender ?? r.position?.sender ?? (me ?? "")
+            let from = r.photo?.sender ?? r.album?.first?.sender ?? r.position?.sender ?? (me ?? "")
             return ChatFormat.RowSpot(from: from == direct.id ? (me ?? from) : from, at: r.at, system: false)
         })
-        let target = targetPhoto.map { "p:" + $0 }
+        let target = targetPhoto.map { rowID("p:" + $0, in: list) }
         VStack(spacing: 0) {
         ScrollViewReader { proxy in
             ScrollView {
@@ -197,6 +220,7 @@ struct ChatTimelineRows: View {
                     ForEach(Array(list.enumerated()), id: \.element.id) { n, row in
                         if let index = row.message { message(index, layout[n]).id(row.id) }
                         else if let item = row.queued { queuedRow(item).id(row.id) }
+                        else if let album = row.album { ChatPhotoAlbumRow(direct: direct, photos: album, groupKey: key).id(row.id) }
                         else { ChatDirectTimeline(direct: direct, photo: row.photo, position: row.position, groupKey: key).id(row.id) }
                     }
                     if !notices.autoPhotos {
@@ -217,7 +241,7 @@ struct ChatTimelineRows: View {
             // 點引用、搜尋 ↑↓：跳到那一則
             .onChange(of: jump.target) { id in
                 guard let id else { return }
-                withAnimation { proxy.scrollTo(id, anchor: .center) }
+                withAnimation { proxy.scrollTo(rowID(id, in: list), anchor: .center) }
                 jump.target = nil
             }
         }
