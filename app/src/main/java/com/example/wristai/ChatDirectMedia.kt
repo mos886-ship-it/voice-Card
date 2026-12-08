@@ -496,6 +496,7 @@ internal class ChatDirectMedia(
                 it.id == packet.id && it.sender == null && !it.live && peer in it.pending
             }?.let { saveLocation(it.copy(pending = it.pending - peer, delivered = it.delivered + peer)) }
             DirectChatPacket.StopLocation -> liveByPeer.remove(peer)?.let { stopLocationRow(peer, it) }
+            is DirectChatPacket.Reaction -> video.receiveReaction(peer, packet)
             DirectChatPacket.JoinVideo -> if (foreground || video.local.value != null) video.packet(peer, joined = true)
             DirectChatPacket.LeaveVideo -> video.packet(peer, joined = false)
         }

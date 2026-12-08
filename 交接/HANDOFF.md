@@ -1619,6 +1619,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 視訊中收到別人傳的照片、文字、位置：畫面上方出一則提示「名字 傳了照片」，點了視訊縮成小視窗、聊天室捲到那則。
 - 驗收：Fold5 對 iPad 視訊中，Fold5 傳照片／文字／位置，iPad 聊天室收得到，視訊沒斷；掛斷後聊天室還在。
 
+### A 實作與驗證（Windows Codex）
+- Android 以直連傳送 `video_react`，只處理已加入視訊的參與者，依本次視訊的 nonce 去重。全螢幕上方最多三則、三秒淡出，小視窗短暫顯示 emoji。選項列在窄螢幕可橫向滑動。共用測試涵蓋六種封包及七種語言。
+- `:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` 通過。待 Fold5 驗證收件者語言、淡出與小視窗，再交 Mac 接續 iOS。
+
 ## iOS 遠距對話：iPhone 說的話沒送出（2026-12-08 10:30，Claude Mac，查證中）
 - 使用者說在 iPhone 13 Pro Max 有講話，但 iPhone 的通話記錄 RIYnHBK0K6QF 只有 6 句 Fold5 的（mine=false，直連收到），自己 0 句、沒有 m*.m4a。對方 ID PyZFS5hHW8（Stephanie Peng，zh-TW）對得上。
 - 最可能：兩支手機在同一個地方。Fold5 也聽到同一句、先辨識完、直連送到 iPhone，`TalkEcho.remember` 記下；iPhone 自己辨識出同一句時跟它相似度 ≥ 60% → 當回音丟掉（以前只有 NSLog，看不到）。另一可能：iPhone 麥克風沒開（對講模式沒按住、或辨識出錯）。

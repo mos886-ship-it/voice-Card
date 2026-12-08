@@ -5,6 +5,20 @@ import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import android.os.SystemClock
+import kotlinx.coroutines.delay
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.example.voiceai.talkcore.VideoReactions
+import com.example.wristai.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -139,6 +153,7 @@ internal fun DirectVideoOverlay() {
 
 @Composable
 private fun FloatingVideo(video: ChatDirectVideo, preview: VideoTrack, remote: VideoTrack?, front: Boolean) {
+    val reactions by video.reactions.collectAsState()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         val w = 120.dp; val h = 160.dp
@@ -159,6 +174,17 @@ private fun FloatingVideo(video: ChatDirectVideo, preview: VideoTrack, remote: V
                         (pos.x + drag.x).coerceIn(0f, maxX.coerceAtLeast(0f)), (pos.y + drag.y).coerceIn(0f, maxY.coerceAtLeast(0f)))
                 }
             }.pointerInput(Unit) { detectTapGestures { video.minimized.value = false } })
+            val emoji = reactions.lastOrNull { VideoReactions.isEmoji(it.id) }
+            var flash by remember(emoji) { mutableStateOf(false) }
+            LaunchedEffect(emoji) {
+                val remaining = 750L - (SystemClock.elapsedRealtime() - (emoji?.receivedAt ?: return@LaunchedEffect))
+                if (remaining > 0) {
+                    flash = true
+                    delay(remaining)
+                    flash = false
+                }
+            }
+            if (flash && emoji != null) Text(VideoReactions.label(emoji.id, "en"), Modifier.align(Alignment.Center), fontSize = 32.sp)
             Text("✕", Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clip(CircleShape)
                 .background(Color(0xCCE53935)).clickable(onClickLabel = "離開視訊".tr) { video.leave() }
                 .padding(top = 2.dp), color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -170,6 +196,9 @@ private fun FloatingVideo(video: ChatDirectVideo, preview: VideoTrack, remote: V
 private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<Map.Entry<String, VideoTrack>>, front: Boolean) {
     val names = video.names
     val muted by video.muted.collectAsState()
+    val reactions by video.reactions.collectAsState()
+    val language = Settings.translateSource(LocalContext.current)
+    var showReactions by remember { mutableStateOf(false) }
     // 版面可選「大小框」（一個大、一個右上角小）或「上下框」，兩邊可以對調（使用者 2026-12-07）；點自己的畫面＝換前後鏡頭
     var split by rememberSaveable { mutableStateOf(false) }
     var swapped by rememberSaveable { mutableStateOf(false) }
@@ -217,17 +246,52 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                 }
             }
         }
+        Column(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 42.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (reaction in reactions) key(reaction.nonce) {
+                val label = VideoReactions.label(reaction.id, language)
+                val emoji = VideoReactions.isEmoji(reaction.id)
+                val opacity = remember { Animatable(1f) }
+                LaunchedEffect(reaction) {
+                    val elapsed = SystemClock.elapsedRealtime() - reaction.receivedAt
+                    delay((2_650L - elapsed).coerceAtLeast(0))
+                    opacity.animateTo(0f, tween((3_000L - (SystemClock.elapsedRealtime() - reaction.receivedAt)).coerceIn(0L, 350L).toInt()))
+                }
+                Text(
+                    if (emoji) label else "{0}：{1}".trf(names[reaction.peer]?.takeIf { it.isNotBlank() } ?: "對方".tr, label),
+                    modifier = Modifier.alpha(opacity.value).clip(RoundedCornerShape(16.dp)).background(Color(0xCC000000)).padding(horizontal = 10.dp, vertical = 3.dp),
+                    color = Color.White,
+                    fontSize = if (emoji) 32.sp else 14.sp,
+                    maxLines = 1,
+                )
+            }
+        }
         // 按鈕分兩排（使用者 2026-12-08：Fold5 摺起來時一排五個擠到「離開視訊」跑掉）：
         // 上排畫面調整（縮小、版面、對調），下排通話（靜音、離開視訊）
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            AnimatedVisibility(visible = showReactions, exit = fadeOut()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    for (id in VideoReactions.ids) VideoButton(VideoReactions.label(id, language), compact = true) {
+                        video.sendReaction(id)
+                        showReactions = false
+                    }
+                }
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                VideoButton("縮小".tr) { video.minimized.value = true }
+                VideoButton("😊", compact = true, description = "快捷反應".tr) { showReactions = !showReactions }
+                VideoButton("縮小".tr, compact = true) { video.minimized.value = true }
                 if (others.isNotEmpty()) {
-                    VideoButton((if (split) "大小框" else "上下框").tr) { split = !split }
-                    VideoButton("對調".tr) { swapped = !swapped }
+                    VideoButton((if (split) "大小框" else "上下框").tr, compact = true) { split = !split }
+                    VideoButton("對調".tr, compact = true) { swapped = !swapped }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -261,9 +325,10 @@ private fun VideoAudioButton() {
 }
 
 @Composable
-private fun VideoButton(label: String, background: Color = Color(0x33FFFFFF), onClick: () -> Unit) {
+private fun VideoButton(label: String, background: Color = Color(0x33FFFFFF), compact: Boolean = false, description: String? = null, onClick: () -> Unit) {
     Text(label, Modifier.clip(RoundedCornerShape(20.dp)).background(background).clickable(onClick = onClick)
-        .padding(horizontal = 16.dp, vertical = 10.dp), color = Color.White, maxLines = 1, softWrap = false)
+        .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
+        .padding(horizontal = if (compact) 6.dp else 16.dp, vertical = 10.dp), color = Color.White, maxLines = 1, softWrap = false)
 }
 
 @Composable

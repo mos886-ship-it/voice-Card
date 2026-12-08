@@ -9,6 +9,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import java.util.UUID
+import com.example.voiceai.talkcore.VideoReactions
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.webrtc.AudioSource
@@ -88,6 +92,44 @@ internal class ChatDirectVideo(
     private var peerSeen = false
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
+    data class ReactionNotice(val peer: String, val id: String, val nonce: String, val receivedAt: Long)
+    private val mutableReactions = MutableStateFlow<List<ReactionNotice>>(emptyList())
+    val reactions = mutableReactions.asStateFlow()
+    private val reactionNonces = mutableSetOf<String>()
+    private var reactionTrack: VideoTrack? = null
+
+    private fun resetReactionsFor(track: VideoTrack?) {
+        if (reactionTrack === track) return
+        reactionTrack = track
+        reactionNonces.clear()
+        mutableReactions.value = emptyList()
+    }
+
+    fun sendReaction(id: String) {
+        if (local.value == null || id !in VideoReactions.ids) return
+        val packet = DirectChatPacket.Reaction(id, UUID.randomUUID().toString().replace("-", ""))
+        for (peer in signaledAt.keys) links.send(peer, packet)
+    }
+
+    fun receiveReaction(peer: String, packet: DirectChatPacket.Reaction) {
+        val track = local.value ?: return
+        if (peer !in signaledAt) return
+        if (reactionTrack !== track) {
+            resetReactionsFor(track)
+            scope.launch {
+                local.first { it !== track }
+                if (reactionTrack === track) resetReactionsFor(null)
+            }
+        }
+        if (!reactionNonces.add(packet.nonce)) return
+        val notice = ReactionNotice(peer, packet.id, packet.nonce, SystemClock.elapsedRealtime())
+        mutableReactions.value = (mutableReactions.value + notice).takeLast(3)
+        scope.launch {
+            delay(3_000)
+            if (reactionTrack === track) mutableReactions.value = mutableReactions.value - notice
+        }
+    }
+
     private var timer: Job? = null
     private var camera: CameraVideoCapturer? = null
     private var texture: SurfaceTextureHelper? = null
