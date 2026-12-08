@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.example.voiceai.talkcore.VideoReactions
 import com.example.wristai.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -317,7 +318,7 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 VideoButton(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr,
-                    background = if (muted) Color(0x66FF8A80) else Color(0x33FFFFFF), onClick = video::toggleMute)
+                    background = if (muted) Color(0xCCC62828) else VideoButtonBg, onClick = video::toggleMute)
                 VideoAudioButton()
                 VideoButton("離開視訊".tr, background = Color(0xFFE53935), onClick = video::leave)
             }
@@ -345,9 +346,13 @@ private fun VideoAudioButton() {
     }
 }
 
+internal val VideoButtonBg = Color(0xB3141414)
+
 @Composable
-internal fun VideoButton(label: String, background: Color = Color(0x33FFFFFF), compact: Boolean = false, description: String? = null, onClick: () -> Unit) {
-    Text(label, Modifier.clip(RoundedCornerShape(20.dp)).background(background).clickable(onClick = onClick)
+internal fun VideoButton(label: String, background: Color = VideoButtonBg, compact: Boolean = false, description: String? = null, onClick: () -> Unit) {
+    // 深色半透明底＋淡白框：亮的畫面上也看得清楚（使用者 2026-12-08：選項跟背景太接近）
+    Text(label, Modifier.clip(RoundedCornerShape(20.dp)).background(background)
+        .border(1.dp, Color(0x59FFFFFF), RoundedCornerShape(20.dp)).clickable(onClick = onClick)
         .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
         .padding(horizontal = if (compact) 6.dp else 16.dp, vertical = 10.dp), color = Color.White, maxLines = 1, softWrap = false)
 }

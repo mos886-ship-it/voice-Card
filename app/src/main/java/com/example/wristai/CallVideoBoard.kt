@@ -62,6 +62,7 @@ internal class CallVideoBoard(
     private var pages = emptyList<ByteArray>()
     private val pending = mutableMapOf<String, LinkedHashMap<String, Pending>>()
     private val seen = linkedSetOf<Pair<String, String>>()
+    private val mine = linkedSetOf<String>()
     private val closed = mutableSetOf<Pair<String, String>>()
     private val synced = mutableSetOf<String>()
     private val connections = mutableMapOf<String, String>()
@@ -143,7 +144,13 @@ internal class CallVideoBoard(
     private fun submit(action: Action) {
         val board = view.value ?: return
         val event = VideoBoardEvent(videoEventId(), board.id, action)
-        if (board.owner != null) enqueue(board.owner, event)
+        if (board.owner != null) {
+            // 看別人分享的：自己畫的線、清除先顯示，分享者轉回來的同一個事件不再重畫
+            if (action !is End) applyAction(event, board)
+            mine.add(event.nonce)
+            if (mine.size > MAX_REMEMBERED) mine.remove(mine.first())
+            enqueue(board.owner, event)
+        }
         else if (applyAction(event, board)) peers().forEach { enqueue(it, event) }
     }
 
@@ -181,7 +188,7 @@ internal class CallVideoBoard(
                 true
             }
             board == null || board.id != event.board -> false
-            ownerEvent -> applyAction(event, board)
+            ownerEvent -> if (event.nonce in mine) true else applyAction(event, board)
             board.owner == null && action !is Image && action !is Show -> {
                 val ok = applyAction(event, board)
                 if (ok) peers().forEach { enqueue(it, event) }
@@ -304,6 +311,7 @@ internal class CallVideoBoard(
         pageMarks.clear()
         parts = null
         seen.clear()
+        mine.clear()
         closed.clear()
         synced.clear()
         pending.clear()

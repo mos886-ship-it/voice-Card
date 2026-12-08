@@ -63,8 +63,12 @@ internal fun VideoCaptionPanel(video: ChatDirectVideo) {
             }
             if (visible) CaptionLine(video, line, target, live = true)
         }
+        if (status == CallVideoCaptions.Status.UNAVAILABLE) {
+            Text("本機語音辨識目前無法使用，仍可看其他人的字幕。".tr,
+                Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xDB000000)).padding(8.dp), color = Color.White)
+        }
         Box {
-            VideoButton("字幕".tr, background = if (enabled) Color(0xEE315F5C) else Color(0xCC000000), compact = true) {
+            VideoButton("字幕".tr, background = if (enabled) Color(0xEE315F5C) else VideoButtonBg, compact = true) {
                 menu = true
             }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
