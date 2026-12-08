@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08，Windows Codex：視訊後續建議見 [VIDEO_CALL_PROPOSAL.md](VIDEO_CALL_PROPOSAL.md)。首批為通話中分享、跨語反應、字幕收音驗證；第二批為定格圈選與共看照片。提案在 codex/video-call-proposal，待排程。
+
 - 2026-12-08：iPad 裝好 iOS 1.1.427（縮小視窗、離開聊天室不掛斷、系統子母畫面；使用者同意）。實機還沒測；看 direct_log 的 pip ready/started/failed、session kept for video。
 
 - 2026-12-08：iPad 裝好 iOS 1.1.426（換鏡頭、對方畫面備援、iPad 視窗模式相機；使用者同意）。實機還沒測；看 direct_log 的「camera … multitasking supported=」「camera interrupted」。
