@@ -5,63 +5,18 @@ import WebRTC
 
 struct ChatDirectControls: View {
     @ObservedObject var direct: ChatDirect
-    @State private var selectedPhoto: PhotosPickerItem?
-    @State private var draft: Data?
-    @State private var confirmLocation = false
     @State private var inviteAlert = false
     @ObservedObject private var page = GroupPage.shared
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Color.clear.frame(height: 0)
             if let error = direct.error {
                 Button(error) { direct.error = nil }.font(.bodySmall).tint(Brand.warning)
             }
-            HStack(spacing: 16) {
-                PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                    Label("照片".tr, systemImage: "photo")
-                }.disabled(!direct.supported)
-                Menu {
-                    Button("當下位置".tr) { Task { await direct.sendSpot() } }
-                    if direct.sharing {
-                        Button("停止分享位置".tr) { direct.stopLocation() }
-                    } else { Button("連續位置".tr) { confirmLocation = true } }
-                } label: { Label("傳位置".tr, systemImage: "location") }
-                .disabled(!direct.supported)
-                if direct.videoAvailable {
-                    Button {
-                        if direct.localVideo != nil { ChatVideo.shared.minimized = false }
-                        else {
-                            let starting = !direct.invitedToVideo
-                            Task {
-                                await direct.joinVideo()
-                                if starting, direct.localVideo != nil { await direct.sendVideoInvite() }
-                            }
-                        }
-                    } label: {
-                        Label(direct.localVideo != nil ? "回到視訊".tr : (direct.invitedToVideo ? "加入視訊".tr : "視訊".tr),
-                              systemImage: direct.localVideo != nil ? "arrow.up.left.and.arrow.down.right" : "video")
-                    }.disabled(!direct.supported)
-                }
-            }
-            .font(.labelMedium)
         }
-        .pageColumn().padding(.vertical, 6)
-        .onChange(of: selectedPhoto) { item in
-            guard let item else { return }
-            Task {
-                if let data = try? await item.loadTransferable(type: Data.self) { draft = data }
-                selectedPhoto = nil
-            }
-        }
-        .fullScreenCover(isPresented: Binding(get: { draft != nil }, set: { if !$0 { draft = nil } })) {
-            if let draft, let image = UIImage(data: draft) {
-                FullScreenPhoto(image: image, dismiss: { self.draft = nil }) {
-                    Button("取消".tr) { self.draft = nil }
-                    Button("送出".tr) { direct.addPhoto(draft); self.draft = nil }
-                }
-            }
-        }
+        .pageColumn().padding(.vertical, direct.error == nil ? 0 : 6)
         // 視訊畫面在 App 最上層（ChatVideoOverlay，RootView），離開聊天室不掛斷（1.1.427）
         // 對方開了視訊（7 秒內收到 JoinVideo）：跳提醒。對方離開（LeaveVideo）或 7 秒沒收到就收起來。
         .onChange(of: direct.invitedToVideo) { invited in
@@ -81,10 +36,6 @@ struct ChatDirectControls: View {
             Button("拒絕".tr, role: .cancel) { direct.declineVideo() }
         }
         .onChange(of: direct.localVideo != nil) { on in if on { inviteAlert = false } }
-        .confirmationDialog("分享即時位置？".tr, isPresented: $confirmLocation, titleVisibility: .visible) {
-            Button("分享 15 分鐘".tr) { direct.startLocation() }
-            Button("取消".tr, role: .cancel) {}
-        }
     }
 
     private func autoJoin() {

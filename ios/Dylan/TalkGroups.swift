@@ -560,6 +560,8 @@ struct GroupChatView: View {
     @ObservedObject private var notificationPage = GroupPage.shared
     @State private var text = ""
     @State private var stickers = false
+    @State private var plusOpen = false
+    @State private var exporting = false
     @State private var direct: ChatDirect?
     @Environment(\.scenePhase) private var scenePhase
     @State private var renaming = false
@@ -699,6 +701,19 @@ struct GroupChatView: View {
             if let direct { ChatMediaWall(direct: direct, messages: groups.msgs[key] ?? []) }
         }
         .sheet(isPresented: $summaryOpen) { ChatSummarySheet(result: summary, error: summaryError) }
+        .sheet(isPresented: $plusOpen) {
+            if let direct {
+                ChatRoomPlus(direct: direct, dismiss: { plusOpen = false }, onVoice: { if !voice.on { voice.start() } },
+                             onExport: { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { exporting = true } })
+            }
+        }
+        .sheet(isPresented: $exporting) {
+            if let direct {
+                ChatPhotoExport(direct: direct, photos: direct.photos.filter {
+                    $0.sender != direct.id && $0.recalled != true && !(outbox.hidden[key]?.contains("p:" + $0.id) ?? false)
+                })
+            }
+        }
         .onDisappear { voice.cancel(); jump.highlight = nil }
         .sheet(item: $chatSheet) { sh in
             if let g {
@@ -1010,6 +1025,13 @@ struct GroupChatView: View {
             }
             if let e = voice.error { Text(e).font(.bodySmall).foregroundStyle(Brand.warning).onTapGesture { voice.error = nil } }
             HStack(spacing: 8) {
+                // 「＋」：最新照片＋照片／位置｜視訊｜語音訊息（Kakao 配置，Android 1.1.435）
+                if direct != nil {
+                    Button { stickers = false; plusOpen = true } label: {
+                        Image(systemName: "plus").font(.system(size: 22, weight: .medium)).foregroundStyle(Brand.textMuted)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("更多".tr)
+                }
                 Button { stickers.toggle() } label: {
                     Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(stickers ? Brand.cyan : Brand.textMuted)
                 }

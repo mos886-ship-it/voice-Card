@@ -9846,5 +9846,25 @@
  "系統音效…": {
   "en": "System sounds…",
   "ko": "시스템 소리…"
+ },
+ "最新照片": {
+  "en": "Recent photos",
+  "ko": "최근 사진"
+ },
+ "發送": {
+  "en": "Send",
+  "ko": "보내기"
+ },
+ "允許顯示最近的照片": {
+  "en": "Allow recent photos",
+  "ko": "최근 사진 표시 허용"
+ },
+ "存照片到相簿": {
+  "en": "Save photos to album",
+  "ko": "사진을 앨범에 저장"
+ },
+ "查看全部": {
+  "en": "See all",
+  "ko": "전체 보기"
  }
 }

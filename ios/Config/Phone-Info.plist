@@ -43,6 +43,8 @@
 		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>聊天的「＋」顯示你最近的照片，方便直接挑選傳送；照片只在你按「發送」時才傳出去。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>將你選擇儲存的聊天照片加入相簿。</string>
 	<key>NSCameraUsageDescription</key>

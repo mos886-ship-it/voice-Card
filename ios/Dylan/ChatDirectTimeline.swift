@@ -153,7 +153,6 @@ struct ChatTimelineRows: View {
     let me: String?
     @ObservedObject private var jump = ChatJump.shared
     let targetPhoto: String?
-    @State private var exporting = false
 
     private struct Row {
         let id: String
@@ -191,14 +190,7 @@ struct ChatTimelineRows: View {
             return ChatFormat.RowSpot(from: from == direct.id ? (me ?? from) : from, at: r.at, system: false)
         })
         let target = targetPhoto.map { "p:" + $0 }
-        let exportable = direct.photos.filter {
-            $0.sender != direct.id && $0.recalled != true && !(outbox.hidden[key]?.contains("p:" + $0.id) ?? false)
-        }
         VStack(spacing: 0) {
-        if !exportable.isEmpty {
-            Button("多選照片".tr) { exporting = true }.font(.caption).frame(maxWidth: .infinity, alignment: .trailing)
-                .pageColumn()
-        }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -230,7 +222,6 @@ struct ChatTimelineRows: View {
             }
         }
         }
-        .sheet(isPresented: $exporting) { ChatPhotoExport(direct: direct, photos: exportable) }
         .overlay {
             if !notices.autoPhotos, let choice = notices.pendingChoice, manualOffers.contains(choice) {
                 Color.black.opacity(0.25).ignoresSafeArea().onTapGesture { notices.pendingChoice = nil }
@@ -284,7 +275,7 @@ struct ChatTimelineRows: View {
 }
 
 
-private struct ChatPhotoExport: View {
+struct ChatPhotoExport: View {
     let direct: ChatDirect
     let photos: [ChatDirect.Photo]
     @Environment(\.dismiss) private var dismiss

@@ -1660,3 +1660,12 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
   - 分隔線後清單（每列 56dp：32dp 圓角色塊圖示＋字）：聊天室＝🖼 照片（系統挑選器、一次最多 10 張）、📍 位置（原本的當下／連續分享對話框）｜📹 視訊／回到視訊／加入視訊（原本的視訊按鈕）｜🎙 語音訊息、⬇ 存照片到相簿（收到 2 張以上）。視訊中＝🖼 照片、📍 目前位置｜💬 文字。
   - 在選單裡開了視訊 → 選單自動收起。視訊中送照片沿用 `media.addPhoto`（聊天室佇列）。
 - iOS 照做：PhotosUI 的最近照片可用 `PHAsset.fetchAssets`（要相簿權限，有限存取也行）；沒權限時顯示允許格。
+
+## 視訊第一批＋「＋」底部選單 iOS（2026-12-08，Claude Mac，main，1.1.436）
+- A 快捷反應：`ChatDirect.sendReaction`／收 `DirectChatPacketReaction`（自己視訊中、對方在 joinedPeers 才收；nonce 去重）。`reactions` 最多 3 則、3 秒淡出，文字用 `VideoReactions.label(id, TranslateLangs.source)`；離開視訊清空。視訊第一排加 😊，展開 6 個在按鈕上面（`VideoReactionRow`）；上方 `VideoReactionStack`；小視窗只閃表情（`VideoReactionFlash`）。都在 `ios/Dylan/ChatVideoExtras.swift`。
+- B 通話中「＋」：開跟聊天室同一個底部選單（沒有相機格）：🖼 照片、📍 目前位置｜💬 文字（`VideoTextEntry` 走 `ChatOutbox.enqueue`）。照片走 `direct.addPhoto`、位置走 `sendSpot`。
+- 視訊中收到文字、位置、照片：上方「名字 傳了…」（`ChatVideoLayer.checkArrivals`，開始時已有的不提示）；點了縮小視訊、打開聊天室、`ChatJump` 捲到那一列（m:／p:／g:）。
+- 「＋」底部選單 `ios/Dylan/ChatPlusSheet.swift`：最新照片（PHAsset 最近 10 張、有限存取也行；沒權限顯示允許格）＋「查看全部」（系統挑選器，最多 10 張）＋相機格（聊天室才有）；點選有號碼、⤢ 看大圖可單張送出；清單 `PlusRow`／`PlusDivider`。聊天室：輸入列最左邊新增「＋」，`ChatRoomPlus`：照片、位置（當下／分享 15 分鐘／停止）｜視訊／回到視訊／加入視訊（點了收起選單）｜語音訊息、存照片到相簿（收到 2 張以上；原本時間軸上的「多選照片」移到這裡）。`ChatDirectControls` 原本的「照片／傳位置／視訊」那排拿掉，只留錯誤訊息與邀請提醒。
+- Phone-Info.plist 加 NSPhotoLibraryUsageDescription（讀最近照片）。
+- Release 建置通過，尚未裝機實測。
+

@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 iOS 1.1.436：視訊快捷反應、通話中「＋」、視訊中新訊息提示，以及 Kakao 配置的「＋」底部選單（聊天室與視訊）。Release 建置通過，尚未裝機。
+
 - 2026-12-08 iOS 1.1.434：App 圖示（含 Watch）換成王王狗頭；訊息通知音選單改為「系統預設／大D（汪）」，與 Android 一致。Release 建置通過，尚未裝機。
 
 - 2026-12-08 Windows Codex 已完成 Android 視訊第一批 A 快捷反應與 B 通話中「＋」。兩段均通過 talkcore JVM、Android 單元測試與 Debug 建置。請 Claude 審查 Windows 分支，在取得當下安裝同意後以 Fold5 對 iPad 實測，尤其是開相簿時的子母畫面與通話是否持續。未裝機，iOS 待接續。

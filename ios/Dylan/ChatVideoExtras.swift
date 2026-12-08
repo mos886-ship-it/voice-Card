@@ -79,36 +79,36 @@ struct VideoReactionFlash: View {
 
 // MARK: - B 通話中「＋」
 
-/// 「＋」：相簿照片／文字／目前位置，都走聊天室原本的流程（排隊、回條、重送一樣）。不能拍照（相機在視訊）。
+/// 「＋」：跟聊天室同一個配置（最新照片＋清單）；視訊中相機被佔著，沒有拍照格（Android 1.1.435）。
+/// 都走聊天室原本的流程（排隊、回條、重送一樣）。開相簿時視訊不斷：相簿是 App 裡的表單，App 還在前景。
 struct VideoPlusMenu: View {
     @ObservedObject var direct: ChatDirect
     @Binding var typing: Bool
     var opened: () -> Void = {}
+    @State private var open = false
     @State private var picking = false
-    @State private var item: PhotosPickerItem?
 
     var body: some View {
-        Menu {
-            Button { picking = true } label: { Label("相簿照片".tr, systemImage: "photo") }
-            Button { typing = true } label: { Label("文字".tr, systemImage: "text.cursor") }
-            Button { Task { await direct.sendSpot() } } label: { Label("目前位置".tr, systemImage: "location") }
-        } label: {
+        Button { opened(); open = true } label: {
             Text("＋").padding(.horizontal, 14).frame(minHeight: 44)
                 .background(Capsule().fill(.black.opacity(0.55)))
         }
         .accessibilityLabel("傳送到聊天室".tr)
         .disabled(!direct.supported)
-        .onTapGesture { opened() }
-        // 開相簿時視訊不斷：相簿是 App 裡的表單，App 還在前景
-        .photosPicker(isPresented: $picking, selection: $item, matching: .images)
-        .onChange(of: item) { picked in
-            guard let picked else { return }
-            Task {
-                if let data = try? await picked.loadTransferable(type: Data.self) { direct.addPhoto(data) }
-                else { direct.error = "傳送失敗".tr }
-                item = nil
+        .sheet(isPresented: $open) {
+            ChatPlusSheet(camera: false, send: send, dismiss: { open = false }, seeAll: { picking = true }) {
+                PlusRow(glyph: "🖼", tint: PlusTint.photo, label: "照片".tr) { picking = true }
+                PlusRow(glyph: "📍", tint: PlusTint.place, label: "目前位置".tr) { open = false; Task { await direct.sendSpot() } }
+                PlusDivider()
+                PlusRow(glyph: "💬", tint: PlusTint.text, label: "文字".tr) { open = false; typing = true }
             }
+            .plusPhotoPicker(isPresented: $picking) { send($0); open = false }
         }
+    }
+
+    private func send(_ list: [Data]) {
+        if list.isEmpty { direct.error = "傳送失敗".tr }
+        for d in list { direct.addPhoto(d) }
     }
 }
 
