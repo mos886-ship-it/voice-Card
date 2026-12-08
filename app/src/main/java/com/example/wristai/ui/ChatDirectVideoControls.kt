@@ -293,6 +293,7 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            VideoCaptionPanel(video)
             if (attachments.typing) VideoTextEntry(attachments)
             AnimatedVisibility(visible = showReactions, exit = fadeOut()) {
                 Row(

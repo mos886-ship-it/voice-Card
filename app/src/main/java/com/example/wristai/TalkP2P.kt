@@ -18,6 +18,7 @@ import org.webrtc.PeerConnectionFactory
 import org.webrtc.RtpReceiver
 import org.webrtc.RtpTransceiver
 import org.webrtc.SdpObserver
+import org.webrtc.audio.JavaAudioDeviceModule
 import org.webrtc.SessionDescription
 import java.nio.ByteBuffer
 
@@ -68,7 +69,16 @@ class TalkP2P(
                     builder.setVideoEncoderFactory(DefaultVideoEncoderFactory(egl.eglBaseContext, true, true))
                         .setVideoDecoderFactory(DefaultVideoDecoderFactory(egl.eglBaseContext))
                 }
-                builder.createPeerConnectionFactory().also { if (video) videoFactory = it else factory = it }
+                if (video && android.os.Build.VERSION.SDK_INT >= 33) {
+                    val audio = JavaAudioDeviceModule.builder(c.applicationContext)
+                        .setSamplesReadyCallback(VideoCaptionPcm::onSamples).createAudioDeviceModule()
+                    try {
+                        builder.setAudioDeviceModule(audio)
+                        builder.createPeerConnectionFactory().also { videoFactory = it }
+                    } finally {
+                        audio.release()
+                    }
+                } else builder.createPeerConnectionFactory().also { if (video) videoFactory = it else factory = it }
             }
         }
 

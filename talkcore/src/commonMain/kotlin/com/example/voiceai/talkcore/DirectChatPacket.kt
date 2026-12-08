@@ -22,6 +22,7 @@ sealed interface DirectChatPacket {
     data class SpotAck(val id: String) : DirectChatPacket
     data object StopLocation : DirectChatPacket
     data class Reaction(val id: String, val nonce: String) : DirectChatPacket
+    data class Caption(val id: String, val lang: String, val text: String) : DirectChatPacket
     data class Board(val event: VideoBoardEvent) : DirectChatPacket
     data object JoinVideo : DirectChatPacket
     data object LeaveVideo : DirectChatPacket
@@ -62,6 +63,7 @@ sealed interface DirectChatPacket {
                 put("id", packet.id)
             }
             is Reaction -> { put("t", "video_react"); put("r", packet.id); put("id", packet.nonce) }
+            is Caption -> { put("t", "video_caption"); put("id", packet.id); put("lang", packet.lang); put("text", packet.text) }
             is Board -> { put("t", "video_board"); packet.event.writeTo(this) }
             StopLocation -> put("t", "gps_end")
             JoinVideo -> put("t", "video_join")
@@ -118,6 +120,12 @@ sealed interface DirectChatPacket {
                 "video_react" -> {
                     val reaction = field("r")?.contentOrNull?.takeIf { it in VideoReactions.ids } ?: return null
                     Reaction(reaction, id() ?: return null)
+                }
+                "video_caption" -> {
+                    val lang = field("lang")?.takeIf { it.isString }?.contentOrNull?.takeIf(VideoCaptionHistory::validLanguage) ?: return null
+                    val caption = field("text")?.takeIf { it.isString }?.contentOrNull
+                        ?.takeIf { it.length <= VideoCaptionHistory.MAX_TEXT && it.isNotBlank() } ?: return null
+                    Caption(id() ?: return null, lang, caption)
                 }
                 "video_board" -> VideoBoardEvent.decode(obj)?.let(::Board)
                 "video_join" -> JoinVideo

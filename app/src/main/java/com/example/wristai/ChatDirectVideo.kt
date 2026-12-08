@@ -93,6 +93,16 @@ internal class ChatDirectVideo(
     private var peerSeen = false
     private val tracks = mutableMapOf<String, VideoTrack>()
     private val signaledAt = mutableMapOf<String, Long>()
+    val captions by lazy {
+        CallVideoCaptions(context, scope, local, muted) { packet ->
+            for (peer in signaledAt.keys) links.send(peer, packet)
+        }
+    }
+
+    fun receiveCaption(peer: String, packet: DirectChatPacket.Caption) {
+        if (local.value != null && peer in signaledAt) captions.receive(peer, packet)
+    }
+
     val board by lazy {
         CallVideoBoard(context, scope, local, { signaledAt.keys.toSet() }, links::openConnectionId, { peer, event ->
             links.send(peer, DirectChatPacket.Board(event))

@@ -117,6 +117,7 @@ internal fun VideoBoardScreen(video: ChatDirectVideo, board: CallVideoBoard.View
                 TextButton({ video.board.select(board.page.index + 1) }, enabled = board.page.index < board.page.total - 1) { Text("下一張".tr) }
             }
         }
+        VideoCaptionPanel(video)
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             VideoButton((if (drawing) "縮放" else "圈選").tr, compact = true) { drawing = !drawing }
             VideoButton("清除標記".tr, compact = true, onClick = video.board::clear)

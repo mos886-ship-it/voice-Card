@@ -6,6 +6,24 @@ import kotlin.test.assertNull
 
 class DirectChatPacketTest {
     @kotlin.test.Test
+    fun videoCaptionUsesBoundedCallHistoryAndRejectsInvalidWireData() {
+        val id = "0123456789abcdef0123456789abcdef"
+        val packet = DirectChatPacket.Caption(id, "vi-VN", "Xin chào!")
+        kotlin.test.assertEquals(packet, DirectChatPacket.decode(packet.encode()))
+        kotlin.test.assertNull(DirectChatPacket.decode(packet.copy(lang = "not a language").encode()))
+        kotlin.test.assertNull(DirectChatPacket.decode(packet.copy(text = "a".repeat(501)).encode()))
+        val line = VideoCaptionHistory.Line("speaker", packet)
+        val one = VideoCaptionHistory.append(emptyList(), line)
+        kotlin.test.assertEquals(one, VideoCaptionHistory.append(one, line))
+        kotlin.test.assertEquals(2, VideoCaptionHistory.append(one, line.copy(speaker = "another")).size)
+        val history = (0..15).fold(one) { lines, i ->
+            VideoCaptionHistory.append(lines, line.copy(caption = packet.copy(id = i.toString())))
+        }
+        kotlin.test.assertEquals(VideoCaptionHistory.MAX_LINES, history.size)
+        kotlin.test.assertEquals(listOf("請慢慢說。", "我正在看字幕。"), VideoCaptionHistory.segments("請慢慢說。 我正在看字幕。"))
+    }
+
+    @kotlin.test.Test
     fun videoBoardEventsRoundTripAndRejectInvalidPayloads() {
         val id = "0123456789abcdef0123456789abcdef"
         val start = VideoBoardEvent.Point(0f, 0.72f)

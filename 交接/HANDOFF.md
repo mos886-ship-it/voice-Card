@@ -1707,6 +1707,12 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - talkcore `VideoBoardEvent` 以 `video_board` 傳 show、image、mark、clear、end、ack。分享者負責排序與轉發標記；用 board／page／nonce 識別，影像由既有 9 KB 分段大小傳輸，已收到的事件回 ACK，斷線重連重送未確認事件。共享影像與標記只留在這次通話，聊天室原有照片傳送照常存到聊天室。
 - `:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` 通過。Fold5／iPad 真機要確認擷取方向、相簿、雙向標記、多人及重連。iOS 待實作；跨平台驗收需先接上同一封包。
 
+## C 視訊即時翻譯字幕（使用者追加，Windows Codex）
+- 視訊及共享畫面新增「字幕」選單。每位參與者自行啟用，使用「我說的語言」辨識自己的聲音，並可獨立設定譯入語言。關閉字幕、靜音或 App 進背景會停止本機辨識。裝置無本機辨識時仍可選擇接收字幕。
+- Android 13+ 以視訊 PeerConnectionFactory 的 WebRTC 原有收音回呼餵入 `SpeechRecognizer` 本機分段辨識，App 不另開錄音器。餵入管線非阻塞，辨識服務未讀取音訊時停止該次辨識。各裝置必須安裝所用語言的本機語音支援，Android 的服務能否使用外部音源仍須依裝置實測。
+- 跨平台封包 `{"t":"video_caption","id":"<32 位小寫 hex>","lang":"vi-VN","text":"…"}`。只在視訊中收送，按連線身分標示說話者。talkcore 共用封包驗證、斷句和最近 12 則規則。收件端使用既有 ML Kit 翻譯並保留原文；模型尚未下載或翻譯失敗先顯示原文。字幕只在通話記憶體保留，不進聊天或主機。
+- `:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` 通過。待驗同時說話、繁中／英／越語翻譯、擴音回音、藍牙輸入、切換麥克風、靜音與開關字幕不影響原本通話。請 Mac 重建 TalkCore，做 iOS 既有 WebRTC 收音的辨識驗證和字幕介面，再做 Fold5／iPad 雙向驗收。
+
 ## 照片編輯 iOS（2026-12-08，Claude Mac，main，跟 Android 1.1.442 一樣）
 - `ChatPhotoViewer` 下排：存到相簿｜分享｜編輯｜刪除。編輯開 `ios/Dylan/PhotoEditor.swift`（全螢幕）：上 ←／復原／發送；中間照片；「輸入簡短描述。」；下排 濾鏡｜裁切｜文字｜貼圖｜畫筆。
 - 濾鏡用 CIColorMatrix（係數同 Android；偏移 10/255），鮮豔用 CIColorControls 飽和 1.5。裁切：原始／1:1／4:3／3:4／16:9 置中＋↻ 90°。文字：卡片輸入＋7 色；貼圖 24 個；都可拖動。畫筆 7 色。復原依 history 一步步退。

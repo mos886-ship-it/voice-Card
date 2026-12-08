@@ -2377,6 +2377,13 @@
  "正在接收照片": { "en": "Receiving photo", "ko": "사진 수신 중" },
  "圈選": { "en": "Mark", "ko": "표시하기" },
  "清除標記": { "en": "Clear marks", "ko": "표시 지우기" },
+ "字幕": { "en": "Captions", "ko": "자막" },
+ "開啟字幕": { "en": "Turn on captions", "ko": "자막 켜기" },
+ "關閉字幕": { "en": "Turn off captions", "ko": "자막 끄기" },
+ "字幕語言：{0}": { "en": "Caption language: {0}", "ko": "자막 언어: {0}" },
+ "最近字幕": { "en": "Recent captions", "ko": "최근 자막" },
+ "本機語音辨識目前無法使用，仍可看其他人的字幕。": { "en": "On-device recognition is unavailable. You can still read captions from others.", "ko": "기기 내 음성 인식을 사용할 수 없습니다. 다른 참가자의 자막은 계속 볼 수 있어요." },
+ "請參與者各自開啟字幕，即可分享辨識文字。": { "en": "Participants can turn on captions to share their transcribed speech.", "ko": "참가자가 자막을 켜면 음성 인식 텍스트를 공유할 수 있어요." },
  "快捷反應": {
   "en": "Quick reactions",
   "ko": "빠른 반응"
