@@ -51,6 +51,7 @@ import com.example.wristai.ui.theme.ThemeMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
@@ -59,13 +60,40 @@ class MainActivity : ComponentActivity() {
         private val _visible = kotlinx.coroutines.flow.MutableStateFlow(false)
         internal val visible: kotlinx.coroutines.flow.StateFlow<Boolean> = _visible
         val isVisible get() = _visible.value
+        /** 現在是子母畫面（視訊中回主畫面）：最上層只畫影像。 */
+        private val _pip = kotlinx.coroutines.flow.MutableStateFlow(false)
+        internal val pip: kotlinx.coroutines.flow.StateFlow<Boolean> = _pip
+    }
+
+    /**
+     * 視訊中回主畫面／切到別的 App → 子母畫面，不掛斷（使用者 2026-12-08）。Android 12 起交給系統自動進，
+     * 更舊的在 [onUserLeaveHint] 自己進。
+     */
+    private fun pipParams(auto: Boolean): android.app.PictureInPictureParams =
+        android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4))
+            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(auto) }.build()
+
+    private fun videoOn() = ChatDirectVideo.active.value?.local?.value != null
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && videoOn()) runCatching { enterPictureInPictureMode(pipParams(false)) }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        _pip.value = isInPictureInPictureMode
+        DirectDiag.log("video pip ${if (isInPictureInPictureMode) "on" else "off"}")
     }
 
     /** Android 12 以下的个别 App 语言（13+ 系统处理）。 */
     override fun attachBaseContext(newBase: Context) { super.attachBaseContext(AppLocale.wrap(newBase)) }
 
     override fun onStart() { super.onStart(); _visible.value = true; TalkGroups.foreground(this) }
-    override fun onStop() { _visible.value = false; TalkGroups.background(); com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
+    override fun onStop() {
+        // 子母畫面被關掉（拖到垃圾桶）：當成離開視訊，不要在背景一直開著鏡頭
+        if (isInPictureInPictureMode && videoOn()) { DirectDiag.log("video pip closed"); ChatDirectVideo.active.value?.leave() }
+        _visible.value = false; TalkGroups.background(); com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +111,9 @@ class MainActivity : ComponentActivity() {
         CallRecordingWatcher.schedule(this)
         WatchNotifier.broadcastTheme(this)
         handleShare(intent)
+        lifecycleScope.launch {
+            ChatDirectVideo.active.collect { v -> runCatching { setPictureInPictureParams(pipParams(auto = v != null)) } }
+        }
         setContent {
             WristAI_ProjectTheme(AppTheme.mode, onBarsChanged = ::applySystemBars) {
                 Box(Modifier.fillMaxSize().background(Brand.Backdrop)) {
@@ -94,6 +125,8 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) { App() }
+                    // 視訊畫面在最上層：換頁、離開聊天室都還在（全螢幕、小視窗或子母畫面）
+                    com.example.wristai.ui.DirectVideoOverlay()
                 }
             }
         }

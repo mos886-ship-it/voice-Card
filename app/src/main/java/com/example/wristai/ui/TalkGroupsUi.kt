@@ -1,5 +1,6 @@
 package com.example.wristai.ui
 
+import kotlinx.coroutines.flow.first
 import com.example.voiceai.talkcore.ChatFormat
 import com.example.voiceai.talkcore.TalkGroup
 import com.example.voiceai.talkcore.TalkText
@@ -398,7 +399,12 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val ringJoin by com.example.wristai.VideoInviteRing.pending.collectAsState()
     LaunchedEffect(ringJoin, media?.video) {
         val v = media?.video ?: return@LaunchedEffect
-        if (ringJoin == g.key) { com.example.wristai.VideoInviteRing.pending.value = null; v.requestJoin() }
+        if (ringJoin != g.key) return@LaunchedEffect
+        v.requestJoin()
+        // 留到真的加入（最多 25 秒）才清：App 從背景被叫起來時聊天室的直連會重建一次，舊的那個接聽會跟著不見，
+        // 新的要再接聽一次（使用者 2026-12-08：按接聽後還要在大D裡再按一次）
+        kotlinx.coroutines.withTimeoutOrNull(25_000) { v.local.first { it != null } }
+        if (com.example.wristai.VideoInviteRing.pending.value == g.key) com.example.wristai.VideoInviteRing.pending.value = null
     }
     val names = g.members.associate { it.id to it.name }
     val incomingPhotoRecalls = remember(list) {

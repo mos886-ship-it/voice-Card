@@ -68,7 +68,12 @@ internal class ChatDirectVideo(
             override fun onCameraSwitchError(error: String?) { DirectDiag.log("video camera switch failed: $error") }
         }, target)
     }
+    /** 視訊畫面縮成小視窗（按返回、「縮小」）；不掛斷。 */
+    val minimized = MutableStateFlow(false)
+    /** 成員 id → 名字，給視訊畫面標名字（聊天室畫面更新）。 */
+    @Volatile var names: Map<String, String> = emptyMap()
     fun requestJoin() {
+        DirectDiag.log("video accept requested")
         accepting.value = true
         acceptingSince = SystemClock.elapsedRealtime()
         joinRequests.value += 1
@@ -178,6 +183,9 @@ internal class ChatDirectVideo(
             }
             mutableLocal.value = factory.createVideoTrack("dylan-chat-camera", videoSource)
             accepting.value = false
+            minimized.value = false
+            active.value?.takeIf { it !== this }?.leave()
+            active.value = this
             joinedAt = SystemClock.elapsedRealtime()
             peerSeen = signaledAt.isNotEmpty()
             lastPeerJoin = joinedAt
@@ -201,6 +209,8 @@ internal class ChatDirectVideo(
         }
         val video = local.value
         mutableLocal.value = null
+        if (active.value === this) active.value = null
+        minimized.value = false
         mutableRemote.value = emptyMap()
         runCatching { camera?.stopCapture() }
         runCatching { camera?.dispose() }
@@ -286,7 +296,9 @@ internal class ChatDirectVideo(
         mutableRemote.value = if (video == null) emptyMap() else tracks.filterKeys { it in joined }
     }
 
-    private companion object {
-        const val ENDED_QUIET_MS = 5_000L
+    companion object {
+        private const val ENDED_QUIET_MS = 5_000L
+        /** 正在視訊中的那一個（App 最上層的視訊畫面、子母畫面看這個）。同時只有一通。 */
+        val active = MutableStateFlow<ChatDirectVideo?>(null)
     }
 }

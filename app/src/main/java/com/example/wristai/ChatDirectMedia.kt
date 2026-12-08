@@ -228,7 +228,8 @@ internal class ChatDirectMedia(
         else {
             viewingPhotos = false
             stopLocation()
-            video.stop()
+            // 視訊中離開聊天室（縮小、換頁、子母畫面）不掛斷（使用者 2026-12-08）
+            if (video.local.value == null) video.stop()
             spotJobs.values.toList().forEach { it.cancel() }
         }
     }
@@ -495,7 +496,7 @@ internal class ChatDirectMedia(
                 it.id == packet.id && it.sender == null && !it.live && peer in it.pending
             }?.let { saveLocation(it.copy(pending = it.pending - peer, delivered = it.delivered + peer)) }
             DirectChatPacket.StopLocation -> liveByPeer.remove(peer)?.let { stopLocationRow(peer, it) }
-            DirectChatPacket.JoinVideo -> if (foreground) video.packet(peer, joined = true)
+            DirectChatPacket.JoinVideo -> if (foreground || video.local.value != null) video.packet(peer, joined = true)
             DirectChatPacket.LeaveVideo -> video.packet(peer, joined = false)
         }
     }

@@ -1527,3 +1527,11 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 使用者補充：iPad「只看到對方，沒有自己」。iPad 在視窗模式（台前調度，畫面左上有紅黃綠鈕），系統可能以「multiple foreground apps」中斷相機。已在 `joinVideo` 打開 `captureSession.isMultitaskingCameraAccessEnabled`（有支援時）、log「camera front multitasking supported=…」，並記錄相機中斷原因／恢復／錯誤（「camera interrupted: …」）。若 supported=false，要向 Apple 申請 `com.apple.developer.avfoundation.multitasking-camera-access` entitlement（使用者的帳號事），或請使用者全螢幕使用大D。
 - 實機確認（iPad 1.1.426，09:16–09:17）：`camera front multitasking supported=true`（不需另申請 entitlement），沒有「camera interrupted」；正常收到「remote video track」（didStartReceivingOn 有來，備援沒用到）；換鏡頭 4 次都 ok。使用者：「視訊功能都正常」。
 
+### 視訊接聽直接進、離開畫面不掛斷（1.1.427）
+
+- 接聽：來電通知的「接聽」旗標（VideoInviteRing.pending）留到 local 視訊真的開起來（最多 25 秒）才清；聊天室直連物件重建時對新的再 requestJoin。
+- 視訊畫面在 App 最上層（DirectVideoOverlay，看 ChatDirectVideo.active）：全螢幕 → 返回鍵／「縮小」→ 小視窗（120×160dp，可拖，點＝回全螢幕，✕＝離開視訊）。
+- 只有「離開視訊」、✕、對方離開（一對一）、自動結束（15 秒沒 JoinVideo／60 秒沒人加入）才掛斷。
+- 離開聊天室：ChatMediaSessions 在視訊中不收直連；ChatDirectMedia 背景時不停視訊、照收 JoinVideo。
+- 回主畫面：Android 子母畫面（3:4，12+ setAutoEnterEnabled，舊版 onUserLeaveHint），只畫對方影像（沒人就自己）；子母畫面關掉＝離開視訊。
+- iOS 對應：返回／縮小變 App 內小視窗；背景用 AVPictureInPictureController（iOS 15+ 視訊通話 PiP，需 multitasking camera，已開）。

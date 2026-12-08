@@ -32,8 +32,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import com.example.wristai.MainActivity
+import kotlin.math.roundToInt
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.wristai.ChatDirectVideo
@@ -43,19 +58,18 @@ import org.webrtc.SurfaceViewRenderer
 import org.webrtc.VideoTrack
 
 /**
- * 聊天視訊：按鈕＋全螢幕視訊畫面。
+ * 聊天視訊：聊天室裡的按鈕、邀請的詢問。
+ * 視訊畫面本身在 App 最上層（[DirectVideoOverlay]），離開聊天室、按返回、回主畫面都不會掛斷（使用者 2026-12-08）。
  * [onStart]：我先開視訊（不是加入別人的）時叫，用來在對話裡放一則「邀請視訊」並推播給對方（使用者 2026-12-07）。
  */
 @Composable
 internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, String>, onStart: () -> Unit = {}) {
     if (!video.available) return
+    video.names = names
     val context = LocalContext.current
     val local by video.local.collectAsState()
-    val remote by video.remote.collectAsState()
     val invites by video.invites.collectAsState()
     val requests by video.joinRequests.collectAsState()
-    val muted by video.muted.collectAsState()
-    val front by video.front.collectAsState()
     val required = remember { arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO) }
     fun join() {
         val starting = video.invites.value.isEmpty() && video.local.value == null
@@ -66,6 +80,7 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
         if (required.all { grants[it] == true }) join()
     }
     fun start() {
+        if (video.local.value != null) { video.minimized.value = false; return }
         if (required.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) join()
         else permissions.launch(required)
     }
@@ -89,68 +104,132 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
         )
     }
     TextButton(::start) {
-        Text(if (invites.isEmpty()) "視訊".tr else "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() }))
+        Text(when {
+            local != null -> "回到視訊".tr
+            invites.isEmpty() -> "視訊".tr
+            else -> "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() })
+        })
     }
-    // 點自己的畫面＝換前後鏡頭。視訊畫面：整個螢幕。版面可選「大小框」（一個大、一個右上角小）或「上下框」，兩邊可以對調（使用者 2026-12-07）
-    local?.let { preview ->
-        var split by rememberSaveable { mutableStateOf(false) }
-        var swapped by rememberSaveable { mutableStateOf(false) }
-        Dialog(onDismissRequest = video::leave, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-            Box(Modifier.fillMaxSize().background(Color.Black)) {
-                val others = remote.entries.toList()
-                val me = "我".tr
-                when {
-                    others.isEmpty() -> {
-                        DirectVideoSurface(preview, mirror = front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(), onTap = video::switchCamera)
-                        Text("等待對方加入視訊".tr, Modifier.align(Alignment.Center), color = Color.White)
-                    }
-                    split -> Column(Modifier.fillMaxSize()) {
-                        // 上下框：每個人一格；對調＝自己換到最上面
-                        val tiles = others.map { Triple(it.key, it.value, names[it.key].orEmpty()) }
-                        val mine = Triple("me", preview, me)
-                        for ((id, track, label) in if (swapped) listOf(mine) + tiles else tiles + mine) key(id) {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
-                                DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(),
-                                    onTap = if (id == "me") video::switchCamera else null)
-                                Text(label, Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
-                            }
-                        }
-                    }
-                    else -> {
-                        // 大小框：大的佔滿、照比例；小的在右上角。對調＝自己變大的（三人時只對調第一位）
-                        val (bigId, bigTrack) = if (swapped) "me" to preview else others.first().key to others.first().value
-                        val smallFirst = if (swapped) others.first().key to others.first().value else "me" to preview
-                        Column(Modifier.fillMaxSize()) {
-                            val bigs = listOf(bigId to bigTrack) + others.drop(1).map { it.key to it.value }
-                            for ((id, track) in bigs) key("big-$id") {
-                                Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = false, modifier = Modifier.fillMaxSize(),
-                                        onTap = if (id == "me") video::switchCamera else null)
-                                    Text(if (id == "me") me else names[id].orEmpty(), Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
-                                }
-                            }
-                        }
-                        key("small-${smallFirst.first}") {
-                            DirectVideoSurface(smallFirst.second, mirror = smallFirst.first == "me" && front, overlay = true, fill = true,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp),
-                                onTap = if (smallFirst.first == "me") video::switchCamera else null)
+}
+
+/**
+ * 視訊畫面，放在 App 最上層：
+ * - 平常整個螢幕；按返回或「縮小」→ 變成可以拖的小視窗，App 照常用（聊天、換頁都不掛斷）；點小視窗回到全螢幕。
+ * - 回主畫面／切到別的 App → 系統的子母畫面（[MainActivity] 處理），只顯示影像。
+ * 只有按「離開視訊」、對方離開或自動結束才掛斷（使用者 2026-12-08：跳離視訊視窗會被當成結束）。
+ */
+@Composable
+internal fun DirectVideoOverlay() {
+    val video = ChatDirectVideo.active.collectAsState().value ?: return
+    val preview = video.local.collectAsState().value ?: return
+    val remote by video.remote.collectAsState()
+    val minimized by video.minimized.collectAsState()
+    val pip by MainActivity.pip.collectAsState()
+    val front by video.front.collectAsState()
+    val others = remote.entries.toList()
+    when {
+        pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
+            val (id, track) = others.firstOrNull()?.let { it.key to it.value } ?: ("me" to preview)
+            key("pip-$id") { DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize()) }
+        }
+        minimized -> FloatingVideo(video, preview, others.firstOrNull()?.value, front)
+        else -> FullVideo(video, preview, others, front)
+    }
+}
+
+@Composable
+private fun FloatingVideo(video: ChatDirectVideo, preview: VideoTrack, remote: VideoTrack?, front: Boolean) {
+    val density = LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        val w = 120.dp; val h = 160.dp
+        val maxX = with(density) { (maxWidth - w - 12.dp).toPx() }
+        val maxY = with(density) { (maxHeight - h - 12.dp).toPx() }
+        var pos by remember { mutableStateOf(androidx.compose.ui.geometry.Offset(maxX, with(density) { 72.dp.toPx() })) }
+        Box(
+            Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }.size(w, h)
+                .clip(RoundedCornerShape(12.dp)).background(Color.Black),
+        ) {
+            val (id, track) = if (remote != null) "remote" to remote else "me" to preview
+            key("float-$id") { DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize()) }
+            // 拖動、點一下回到全螢幕（蓋在影像上、透明）
+            Box(Modifier.fillMaxSize().pointerInput(maxX, maxY) {
+                detectDragGestures { change, drag ->
+                    change.consume()
+                    pos = androidx.compose.ui.geometry.Offset(
+                        (pos.x + drag.x).coerceIn(0f, maxX.coerceAtLeast(0f)), (pos.y + drag.y).coerceIn(0f, maxY.coerceAtLeast(0f)))
+                }
+            }.pointerInput(Unit) { detectTapGestures { video.minimized.value = false } })
+            Text("✕", Modifier.align(Alignment.TopEnd).padding(4.dp).size(26.dp).clip(CircleShape)
+                .background(Color(0xCCE53935)).clickable(onClickLabel = "離開視訊".tr) { video.leave() }
+                .padding(top = 2.dp), color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<Map.Entry<String, VideoTrack>>, front: Boolean) {
+    val names = video.names
+    val muted by video.muted.collectAsState()
+    // 版面可選「大小框」（一個大、一個右上角小）或「上下框」，兩邊可以對調（使用者 2026-12-07）；點自己的畫面＝換前後鏡頭
+    var split by rememberSaveable { mutableStateOf(false) }
+    var swapped by rememberSaveable { mutableStateOf(false) }
+    BackHandler { video.minimized.value = true }
+    Box(Modifier.fillMaxSize().background(Color.Black)
+        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
+        val me = "我".tr
+        Box(Modifier.fillMaxSize().statusBarsPadding()) {
+            when {
+                others.isEmpty() -> {
+                    DirectVideoSurface(preview, mirror = front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(), onTap = video::switchCamera)
+                    Text("等待對方加入視訊".tr, Modifier.align(Alignment.Center), color = Color.White)
+                }
+                split -> Column(Modifier.fillMaxSize()) {
+                    // 上下框：每個人一格；對調＝自己換到最上面
+                    val tiles = others.map { Triple(it.key, it.value, names[it.key].orEmpty()) }
+                    val mine = Triple("me", preview, me)
+                    for ((id, track, label) in if (swapped) listOf(mine) + tiles else tiles + mine) key(id) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(),
+                                onTap = if (id == "me") video::switchCamera else null)
+                            Text(label, Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
                         }
                     }
                 }
-                Row(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                ) {
-                    if (others.isNotEmpty()) {
-                        TextButton({ split = !split }) { Text((if (split) "大小框" else "上下框").tr, color = Color.White) }
-                        TextButton({ swapped = !swapped }) { Text("對調".tr, color = Color.White) }
+                else -> {
+                    // 大小框：大的佔滿、照比例；小的在右上角。對調＝自己變大的（三人時只對調第一位）
+                    val (bigId, bigTrack) = if (swapped) "me" to preview else others.first().key to others.first().value
+                    val smallFirst = if (swapped) others.first().key to others.first().value else "me" to preview
+                    Column(Modifier.fillMaxSize()) {
+                        val bigs = listOf(bigId to bigTrack) + others.drop(1).map { it.key to it.value }
+                        for ((id, track) in bigs) key("big-$id") {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = false, modifier = Modifier.fillMaxSize(),
+                                    onTap = if (id == "me") video::switchCamera else null)
+                                Text(if (id == "me") me else names[id].orEmpty(), Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
+                            }
+                        }
                     }
-                    TextButton(video::toggleMute) {
-                        Text(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr, color = if (muted) Color(0xFFFF8A80) else Color.White)
+                    key("small-${smallFirst.first}") {
+                        DirectVideoSurface(smallFirst.second, mirror = smallFirst.first == "me" && front, overlay = true, fill = true,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp),
+                            onTap = if (smallFirst.first == "me") video::switchCamera else null)
                     }
-                    TextButton(video::leave) { Text("離開視訊".tr, color = Color.White) }
                 }
             }
+        }
+        Row(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            TextButton({ video.minimized.value = true }) { Text("縮小".tr, color = Color.White) }
+            if (others.isNotEmpty()) {
+                TextButton({ split = !split }) { Text((if (split) "大小框" else "上下框").tr, color = Color.White) }
+                TextButton({ swapped = !swapped }) { Text("對調".tr, color = Color.White) }
+            }
+            TextButton(video::toggleMute) {
+                Text(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr, color = if (muted) Color(0xFFFF8A80) else Color.White)
+            }
+            TextButton(video::leave) { Text("離開視訊".tr, color = Color.White) }
         }
     }
 }
