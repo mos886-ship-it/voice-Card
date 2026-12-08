@@ -73,7 +73,10 @@ struct DirectVideoScreen: View {
             }
             let mine = direct.localVideo.map { Tile(id: "me", track: $0, name: "我".tr) }
             if others.isEmpty {
-                if let mine { DirectVideoView(track: mine.track, fill: true, mirror: direct.frontCamera).ignoresSafeArea().onTapGesture { direct.switchCamera() } }
+                if let mine {
+                    DirectVideoView(track: mine.track, fill: true, mirror: direct.frontCamera).ignoresSafeArea().onTapGesture { direct.switchCamera() }
+                    caption(mine, bottom: true)
+                }
                 Text("等待對方加入視訊".tr).foregroundStyle(.white).shadow(radius: 2)
             } else if split {
                 let tiles = swapped ? [mine].compactMap { $0 } + others : others + [mine].compactMap { $0 }
@@ -83,6 +86,7 @@ struct DirectVideoScreen: View {
                             DirectVideoView(track: tile.track, fill: true, mirror: tile.me && direct.frontCamera).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
                                 .onTapGesture { if tile.me { direct.switchCamera() } }
                             label(tile.name)
+                            caption(tile, bottom: tile.id == tiles.last?.id)
                         }
                     }
                 }.ignoresSafeArea(edges: .horizontal)
@@ -96,6 +100,7 @@ struct DirectVideoScreen: View {
                             DirectVideoView(track: tile.track, fill: false, mirror: tile.me && direct.frontCamera).frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .onTapGesture { if tile.me { direct.switchCamera() } }
                             label(tile.name)
+                            caption(tile, bottom: tile.id == big.last?.id)
                         }
                     }
                 }.ignoresSafeArea(edges: .horizontal)
@@ -106,6 +111,7 @@ struct DirectVideoScreen: View {
                             DirectVideoView(track: small.track, fill: true, mirror: small.me && direct.frontCamera)
                                 .id("small-" + small.id)
                                 .onTapGesture { if small.me { direct.switchCamera() } }
+                                .overlay(VideoTileCaption(captions: direct.captions, speaker: small.me ? nil : small.id, small: true))
                                 .frame(width: 108, height: 144)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
@@ -122,7 +128,7 @@ struct DirectVideoScreen: View {
             // 兩排膠囊按鈕（跟 Android 1.1.428 一樣）：一排五個在窄螢幕會擠，「離開視訊」跑位
             VStack(spacing: 10) {
                 Spacer()
-                VideoCaptionPanel(captions: direct.captions, direct: direct)
+                VideoCaptionPanel(captions: direct.captions, direct: direct, showLines: false)
                 if typing { VideoTextEntry(groupKey: direct.groupKey, typing: $typing) }
                 if showReactions { VideoReactionRow(direct: direct) { showReactions = false } }
                 HStack(spacing: 8) {
@@ -150,6 +156,11 @@ struct DirectVideoScreen: View {
                 .padding(.horizontal, 16).frame(minHeight: 44)
                 .videoButton(color)
         }
+    }
+
+    /// 這格的字幕；最下面一格底部留 190 讓開按鈕（跟 Android 190dp 一樣）
+    private func caption(_ tile: Tile, bottom: Bool) -> some View {
+        VideoTileCaption(captions: direct.captions, speaker: tile.me ? nil : tile.id, bottomInset: bottom ? 190 : 0)
     }
 
     private func label(_ name: String) -> some View {

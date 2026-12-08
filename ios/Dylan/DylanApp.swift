@@ -14,6 +14,9 @@ struct DylanApp: App {
     var body: some Scene {
         WindowGroup {
             ThemedRoot()
+                #if DEBUG
+                .overlay { if ProcessInfo.processInfo.arguments.contains("-photoEditorTest") { PhotoEditorTest() } }
+                #endif
                 .background(LiveTranslateHost())   // 即時翻譯的翻譯工作（不跟著換頁消失）
                 .background(GroupTranslateHost())   // 聊天（群組、一對一）的翻譯：只掛這一個
                 .environmentObject(MeetingStore.shared)

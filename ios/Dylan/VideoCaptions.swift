@@ -212,6 +212,8 @@ private final class CaptionFeed: @unchecked Sendable {
 struct VideoCaptionPanel: View {
     @ObservedObject var captions: VideoCaptions
     let direct: ChatDirect
+    /// 視訊畫面＝false：字幕改放在各自的視訊框裡（VideoTileCaption），這裡只留按鈕；一起看照片沒有視訊框，仍顯示「名字：字幕」
+    var showLines = true
     @State private var history = false
     @State private var now = Date()
 
@@ -221,7 +223,7 @@ struct VideoCaptionPanel: View {
                 Text("本機語音辨識目前無法使用，仍可看其他人的字幕。".tr).font(.bodySmall).foregroundStyle(.white).lineLimit(2)
                     .padding(8).background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.86)))
             }
-            if captions.enabled {
+            if captions.enabled && showLines {
                 let latest = Array(captions.lines.reversed().reduce(into: [VideoCaptionHistory.Line]()) { out, line in
                     if !out.contains(where: { $0.speaker == line.speaker }) { out.append(line) }
                 }.prefix(2).reversed())
@@ -281,5 +283,34 @@ struct VideoCaptionPanel: View {
         var list = ["zh", "en", "ja", "ko", "vi", "th", "id", "fr", "de", "es"]
         if !list.contains(current) { list.insert(current, at: 0) }
         return list
+    }
+}
+
+/// 視訊框裡的字幕（Android 1.1.445，使用者：「自己字幕要放在自己的視頻框裡」）：這個人最新一句、7 秒後消失、不加名字。
+/// speaker＝nil 是我；小框（右上 108×144）用小字；最下面一格要讓開按鈕（bottomInset）。
+struct VideoTileCaption: View {
+    @ObservedObject var captions: VideoCaptions
+    let speaker: String?
+    var small = false
+    var bottomInset: CGFloat = 0
+    @State private var now = Date()
+
+    var body: some View {
+        VStack {
+            Spacer()
+            if captions.enabled, let line = captions.lines.last(where: { $0.speaker == speaker }),
+               now.timeIntervalSince1970 * 1000 - Double(line.receivedAtMs) < 7_000 {
+                Text(captions.translated[captions.key(line)] ?? line.caption.text)
+                    .font(small ? .system(size: 11) : .bodyMedium).foregroundStyle(.white)
+                    .lineLimit(small ? 4 : 3).multilineTextAlignment(.center)
+                    .padding(small ? 4 : 8)
+                    .background(RoundedRectangle(cornerRadius: small ? 6 : 12).fill(Color.black.opacity(0.86)))
+                    .padding(.horizontal, small ? 4 : 16)
+            }
+        }
+        .padding(.bottom, (small ? 4 : 12) + bottomInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { now = $0 }
     }
 }

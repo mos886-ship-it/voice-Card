@@ -1737,3 +1737,7 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
   - 視訊按鈕：`View.videoButton(_:)`（`VideoPill.fill` = #141414 70%、1pt 白 35% 框）；靜音中紅底；字幕、聲音輸出、＋都套用。
 
 - 1.1.445（Android，Claude Windows）：(1) 視訊字幕放在說話者自己的視訊框裡（使用者 2026-12-08：「視訊有兩個框，自己字幕要放在自己的視頻框裡」）：`VideoTileCaption(video, speaker)`，speaker＝null 是我、其他是 remote 的 key；只顯示最新一句、7 秒消失、不加名字；小框（右上 108×144）用 11sp；最下面一格底部留 190dp 避開按鈕。`VideoCaptionPanel(showLines=false)` 只留按鈕、選單、最近字幕、無法使用提示；一起看照片畫面沒有視訊框，仍在下方顯示「名字：字幕」。(2) 照片編輯器復原也包含濾鏡（`FilterStep`）、裁切／旋轉（`CropStep`）。iOS 請照做；另請在模擬器逐一試 iOS 編輯器的濾鏡、裁切、文字、貼圖（使用者回報「只能畫畫，其他工具不能用（裁圖那一排）」，Android 模擬器上都正常）。
+- 1.1.445（iOS，Claude Mac）：照上面做完。
+  - 字幕放進各自的視訊框：`VideoTileCaption(captions, speaker, small, bottomInset)`（speaker＝nil 是我、其他是 remoteVideos 的 key），最新一句、7 秒消失、不加名字；右上小框 11pt；最下面一格底部留 190pt。視訊畫面的 `VideoCaptionPanel(showLines: false)` 只留按鈕、選單、最近字幕、無法使用提示；一起看照片畫面照舊顯示「名字：字幕」。
+  - 照片編輯器在模擬器逐一試過（新增 Debug 啟動參數 `-photoEditorTest`，用 fullScreenCover 直接開編輯器）：濾鏡、裁切比例（原始/1:1/4:3/3:4/16:9）、↻90°、貼圖都正常；**文字壞了**：原本是疊在畫面上的對話框，點輸入框會穿透到後面的暗底而關掉 → 改成半高 sheet、自動聚焦。使用者說的「只能畫畫」很可能就是這個；濾鏡、裁切在模擬器無法重現，請使用者裝新版再試。「↻ 90°」被截斷 → 改「↻90°」可縮字。
+  - 復原：`PhotoEditModel.Step`（mark／filter／crop），濾鏡、裁切、旋轉都能退。

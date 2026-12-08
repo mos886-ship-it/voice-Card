@@ -123,16 +123,17 @@ final class PhotoEditModel: ObservableObject {
     enum Mode { case none, filter, crop, draw, sticker }
 
     let source: UIImage
-    @Published var rotation = 0 { didSet { rebuild() } }
-    @Published var aspect: CGFloat? { didSet { rebuild() } }
-    @Published var filter = 0 { didSet { refreshPreview() } }
+    @Published private(set) var rotation = 0 { didSet { rebuild() } }
+    @Published private(set) var aspect: CGFloat? { didSet { rebuild() } }
+    @Published private(set) var filter = 0 { didSet { refreshPreview() } }
     @Published var mode = Mode.none
     @Published var pen = UIColor.white
     @Published var strokes: [Stroke] = []
     @Published var items: [Item] = []
     @Published var current: [CGPoint] = []
-    /// 做過的動作（復原用）：筆畫或文字／貼圖的 id
-    @Published var history: [UUID] = []
+    /// 做過的動作（復原用；Android 1.1.445 起濾鏡、裁切／旋轉也能復原）
+    enum Step { case mark(UUID), filter(Int), crop(Int, CGFloat?) }
+    @Published var history: [Step] = []
     @Published private(set) var base: UIImage
     @Published private(set) var preview: UIImage
     @Published private(set) var thumbs: [UIImage] = []
@@ -162,19 +163,41 @@ final class PhotoEditModel: ObservableObject {
         thumbs = PhotoEdit.filters.indices.map { PhotoEdit.filtered(small, $0) }
     }
 
-    func add(_ item: Item) { items.append(item); history.append(item.id) }
+    func add(_ item: Item) { items.append(item); history.append(.mark(item.id)) }
+
+    func setFilter(_ index: Int) {
+        guard index != filter else { return }
+        history.append(.filter(filter)); filter = index
+    }
+
+    func rotate() {
+        history.append(.crop(rotation, aspect)); rotation = (rotation + 90) % 360
+    }
+
+    func setAspect(_ value: CGFloat?) {
+        guard value != aspect else { return }
+        history.append(.crop(rotation, aspect)); aspect = value
+    }
 
     func endStroke() {
         guard !current.isEmpty else { return }
         let s = Stroke(color: pen, points: current)
-        strokes.append(s); history.append(s.id)
+        strokes.append(s); history.append(.mark(s.id))
         current = []
     }
 
     func undo() {
         guard let last = history.popLast() else { return }
-        strokes.removeAll { $0.id == last }
-        items.removeAll { $0.id == last }
+        switch last {
+        case .mark(let id):
+            strokes.removeAll { $0.id == id }
+            items.removeAll { $0.id == id }
+        case .filter(let previous):
+            filter = previous
+        case .crop(let r, let a):
+            if r != rotation { rotation = r }
+            if a != aspect { aspect = a }
+        }
     }
 }
 
@@ -188,6 +211,7 @@ struct PhotoEditor: View {
     @State private var draftColor = UIColor.white
     @State private var sending = false
     @State private var dragStart: [UUID: CGPoint] = [:]
+    @FocusState private var textFocused: Bool
 
     init(image: UIImage, dismiss: @escaping () -> Void, send: @escaping (Data, String) -> Void) {
         _model = StateObject(wrappedValue: PhotoEditModel(image))
@@ -232,7 +256,8 @@ struct PhotoEditor: View {
             .padding(.vertical, 8)
         }
         .background(Color.black.ignoresSafeArea())
-        .overlay { if askText { textDialog } }
+        // 文字：用半高 sheet（原本疊在畫面上的對話框，點輸入框會穿透到後面的暗底而關掉）
+        .sheet(isPresented: $askText) { textDialog.presentationDetents([.height(250)]) }
     }
 
     private func toggle(_ m: PhotoEditModel.Mode) { model.mode = model.mode == m ? .none : m }
@@ -300,7 +325,7 @@ struct PhotoEditor: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(PhotoEdit.filters.indices, id: \.self) { i in
-                        Button { model.filter = i } label: {
+                        Button { model.setFilter(i) } label: {
                             VStack(spacing: 3) {
                                 Group {
                                     if model.thumbs.indices.contains(i) { Image(uiImage: model.thumbs[i]).resizable().scaledToFill() } else { Color.gray }
@@ -315,10 +340,10 @@ struct PhotoEditor: View {
             }.padding(.vertical, 8)
         case .crop:
             HStack {
-                chip("↻ 90°", false) { model.rotation = (model.rotation + 90) % 360 }
+                chip("↻90°", false) { model.rotate() }
                 ForEach(PhotoEdit.aspects.indices, id: \.self) { i in
                     let (label, value) = PhotoEdit.aspects[i]
-                    chip(label.tr, model.aspect == value) { model.aspect = value }
+                    chip(label.tr, model.aspect == value) { model.setAspect(value) }
                 }
             }.padding(.vertical, 8).padding(.horizontal, 8)
         case .draw:
@@ -359,7 +384,7 @@ struct PhotoEditor: View {
 
     private func chip(_ label: String, _ selected: Bool, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).font(.labelLarge).foregroundStyle(selected ? .black : .white).lineLimit(1)
+            Text(label).font(.labelLarge).foregroundStyle(selected ? .black : .white).lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .background(Capsule().fill(selected ? PhotoEdit.highlight : Color.white.opacity(0.15)))
         }
@@ -369,33 +394,64 @@ struct PhotoEditor: View {
     // MARK: 文字對話框（文字＋7 色）
 
     private var textDialog: some View {
-        ZStack {
-            Color.black.opacity(0.5).ignoresSafeArea().onTapGesture { askText = false }
-            VStack(alignment: .leading, spacing: 14) {
-                Text("文字".tr).font(.titleMedium.bold()).foregroundStyle(Brand.text)
-                TextField("", text: $draftText).textFieldStyle(.roundedBorder)
-                HStack {
-                    ForEach(PhotoEdit.colors.indices, id: \.self) { i in
-                        let c = PhotoEdit.colors[i]
+        VStack(alignment: .leading, spacing: 14) {
+            Text("文字".tr).font(.titleMedium.bold()).foregroundStyle(Brand.text)
+            TextField("", text: $draftText).textFieldStyle(.roundedBorder).focused($textFocused)
+                .submitLabel(.done).onSubmit(addText)
+            HStack {
+                ForEach(PhotoEdit.colors.indices, id: \.self) { i in
+                    let c = PhotoEdit.colors[i]
+                    Button { draftColor = c } label: {
                         Circle().fill(Color(c)).frame(width: 26, height: 26)
                             .overlay(Circle().stroke(c == draftColor ? Brand.cyan : .gray, lineWidth: c == draftColor ? 3 : 1))
-                            .frame(maxWidth: .infinity)
-                            .onTapGesture { draftColor = c }
                     }
+                    .buttonStyle(.plain).frame(maxWidth: .infinity)
                 }
-                HStack {
-                    Spacer()
-                    Button("取消".tr) { askText = false }
-                    Button("完成".tr) {
-                        askText = false
-                        let t = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !t.isEmpty { model.add(.init(text: t, color: draftColor, emoji: false, x: 0.5, y: 0.5)) }
-                    }.padding(.leading, 16)
-                }.tint(Brand.cyan)
             }
-            .padding(20)
-            .background(RoundedRectangle(cornerRadius: 16).fill(Brand.surface))
-            .padding(32)
+            HStack {
+                Spacer()
+                Button("取消".tr) { askText = false }
+                Button("完成".tr, action: addText).padding(.leading, 16)
+            }.tint(Brand.cyan)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(Brand.surface.ignoresSafeArea())
+        .onAppear { textFocused = true }
+    }
+
+    private func addText() {
+        askText = false
+        let t = draftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !t.isEmpty { model.add(.init(text: t, color: draftColor, emoji: false, x: 0.5, y: 0.5)) }
+    }
+}
+
+#if DEBUG
+/// 模擬器測照片編輯器用：`-photoEditorTest` 啟動就直接開編輯器（彩色漸層＋格線的測試圖）
+struct PhotoEditorTest: View {
+    @State private var open = true
+    private static let image: UIImage = {
+        let size = CGSize(width: 1200, height: 900)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
+            let colors = [UIColor.systemRed.cgColor, UIColor.systemYellow.cgColor, UIColor.systemBlue.cgColor] as CFArray
+            let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil)!
+            ctx.cgContext.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width, y: size.height), options: [])
+            UIColor.white.setStroke()
+            for x in stride(from: 0, through: size.width, by: 100) { UIBezierPath(rect: CGRect(x: x, y: 0, width: 1, height: size.height)).stroke() }
+            for y in stride(from: 0, through: size.height, by: 100) { UIBezierPath(rect: CGRect(x: 0, y: y, width: size.width, height: 1)).stroke() }
+        }
+    }()
+
+    var body: some View {
+        // 跟聊天室一樣用 fullScreenCover 開
+        Color.clear.fullScreenCover(isPresented: $open) {
+            PhotoEditor(image: Self.image, dismiss: { open = false }) { data, text in
+                DirectLog.log("photo editor test: sent \(data.count) bytes, caption \(text.count) chars")
+                open = false
+            }
         }
     }
 }
+#endif
