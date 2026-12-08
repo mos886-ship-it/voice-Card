@@ -6,6 +6,8 @@
 
 - 2026-12-08 Windows Codex 完成 Android 視訊第二批「定格圈選」及「一起看照片」。三項 Gradle 驗證通過。Fold5／iPad、多人、旋轉與重連待實機，Mac 待接續。依使用者加辦，下一步做視訊即時翻譯字幕。
 
+- 2026-12-08 iOS 1.1.442（d14c515）已裝到 iPad 與 iPhone 13 Pro Max（使用者同意）。iPad 已開啟；13 Pro 當時鎖著，安裝成功但沒自動開。
+
 - 2026-12-08 iOS：照片編輯（濾鏡、裁切、文字、貼圖、畫筆、描述後發送，跟 Android 1.1.442 一樣）。Release 建置通過，尚未裝機。
 
 - **2026-12-08 給 Windows Codex（使用者交辦）：開始做進階視訊對話第二批。** 規格見 [VIDEO_CALL_PROPOSAL.md](VIDEO_CALL_PROPOSAL.md)「第二批」與 HANDOFF 最後「視訊第二批（交給 Codex）」。在 `codex/claude-integration` 先 `git merge origin/main`（含 1.1.442），做完照慣例推分支＋寫 NOTICE。
