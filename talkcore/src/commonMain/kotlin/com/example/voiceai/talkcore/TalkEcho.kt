@@ -22,10 +22,17 @@ object TalkEcho {
     }
 
     /** 我這句跟最近播出來的哪句很像（字的兩兩組合重疊 ≥ 60%）→ 回音。太短的（< 4 個字）不判斷，免得「好」「OK」被吃掉。 */
-    fun isEcho(mine: String, now: Long): Boolean {
+    fun isEcho(mine: String, now: Long): Boolean = isEcho(mine, now, since = now)
+
+    /**
+     * since＝我這句第一次出字的時間。真的回音一定是「對方那句先到、播出來、我才聽到」；
+     * 對方那句比我這句開始得晚，表示兩支手機在同一個房間同時聽到同一個人說話（2026-12-08 Fold5＋13 Pro 同房測：
+     * iPhone 自己說的全被當回音丟掉，只剩 Fold5 送來的），不算回音。
+     */
+    fun isEcho(mine: String, now: Long, since: Long): Boolean {
         val a = key(mine)
         if (a.length < MIN_CHARS) return false
-        return heard.any { (at, t) -> now - at < WINDOW_MS && similarity(a, key(t)) >= THRESHOLD }
+        return heard.any { (at, t) -> now - at < WINDOW_MS && at <= since && similarity(a, key(t)) >= THRESHOLD }
     }
 
     fun clear() { heard = emptyList() }

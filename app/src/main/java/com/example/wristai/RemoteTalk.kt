@@ -106,6 +106,8 @@ object RemoteTalk {
     private val sentAt = mutableMapOf<Long, Long>()
     /** 自己每一句開始的樣本位置（剪原聲用）。 */
     private val lineStart = mutableMapOf<Long, Long>()
+    /** 每句第一次出字的時間（回音比對：對方那句比這句晚到＝同房，不算回音）。 */
+    private val lineSeen = mutableMapOf<Long, Long>()
     private var lastEnd = 0L
     /** 這次對話的記錄（存檔用）。 */
     private var talk: TalkStore.Talk? = null
@@ -311,7 +313,7 @@ object RemoteTalk {
         stopMic()
         TalkAudio.Player.stopAll()
         if (b != null && t != null && r != null) scope.launch(Dispatchers.IO) { runCatching { http("DELETE", "$b/v1/talk/$r", talkToken = t) } }
-        base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear()
+        base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear(); lineSeen.clear()
         talk = null
         endCall(reason)
     }
@@ -428,7 +430,7 @@ object RemoteTalk {
         val pieces = pressPieces(p, s)
         pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
         val text = com.example.voiceai.talkcore.PttText.join(pieces.map { it.original })
-        if (text.isBlank() || TalkEcho.isEcho(text, System.currentTimeMillis())) return
+        if (text.isBlank() || TalkEcho.isEcho(text, System.currentTimeMillis(), p.id)) return
         showMine(p.id, text, p.lang, null, false)
         val now = System.currentTimeMillis()
         if (text != pressSentText && now - pressSentAt >= 600) {
@@ -464,7 +466,7 @@ object RemoteTalk {
                     pieces.maxOfOrNull { it.id }?.let { if (it > pressLinesUpTo) pressLinesUpTo = it }
                     if (press === p) press = null
                     val text = com.example.voiceai.talkcore.PttText.join(pieces.map { it.original })
-                    if (text.isNotBlank() && !TalkEcho.isEcho(text, System.currentTimeMillis())) {
+                    if (text.isNotBlank() && !TalkEcho.isEcho(text, System.currentTimeMillis(), p.id)) {
                         val tr = com.example.voiceai.talkcore.PttText.joinTranslations(pieces.map { it.translated })
                         showMine(p.id, text, p.lang, tr, true)
                         lineStart[p.id] = p.startSample
@@ -664,7 +666,8 @@ object RemoteTalk {
                     val prev = sent[l.id]
                     if (prev != null && prev.first == l.original && prev.second == !l.partial) continue
                     // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示
-                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis())) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
+                    val seen = lineSeen.getOrPut(l.id) { System.currentTimeMillis() }
+                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis(), seen)) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
                     val now = System.currentTimeMillis()
                     if (l.partial && now - (sentAt[l.id] ?: 0L) < 600) continue
                     sentAt[l.id] = now

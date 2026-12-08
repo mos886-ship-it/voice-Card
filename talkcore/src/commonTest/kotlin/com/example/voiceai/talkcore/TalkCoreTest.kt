@@ -9,6 +9,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class TalkEchoTest {
+    @Test fun sameRoomLineThatStartedFirstIsNotEcho() {
+        val now = 1_000_000L
+        TalkEcho.remember("我們明天下午在車站見面", now - 500)              // 對方那句 0.5 秒前才到
+        assertFalse(TalkEcho.isEcho("我們明天下午在車站見面", now, since = now - 2_000))   // 我這句 2 秒前就開始出字：同房，不是回音
+        assertTrue(TalkEcho.isEcho("我們明天下午在車站見面", now, since = now - 200))      // 播出來之後才聽到：回音
+        assertTrue(TalkEcho.isEcho("我們明天下午在車站見面", now))                         // 舊的呼叫方式不變
+    }
+
     @AfterTest fun reset() = TalkEcho.clear()
 
     @Test fun relayPollRequiresSecureUrlAndCredentials() {
