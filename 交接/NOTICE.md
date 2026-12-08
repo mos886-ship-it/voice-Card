@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08｜Codex（Mac）｜codex/app-store-release，來源 99847ba｜大D 1.1.445（445）已發布至 Play Internal testing 與 TestFlight 既有內部測試群組｜請記錄商店包的視訊字幕、照片與推播實機驗收。
+
 2026-12-07｜Codex（Mac）｜codex/app-store-release｜已補商店內測及簽章交接 STORE_HANDOFF.md｜下次商店內測依文件在 Mac 操作，實機結果補 NOW.md。
 
 2026-12-05 21:07｜Codex（Windows）｜codex/android-owner-round1@c8a6fc1｜商店內測須 Android 與 iOS 功能版本一致｜發行前核對兩端驗證；不同即兩邊暫停上傳。

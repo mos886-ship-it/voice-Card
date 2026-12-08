@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：大D 1.1.445（build 445）已從 origin/main `99847ba` 以同一候選發行。Android 204 項單元測試、同 DEX 的 API 36 冷啟動、Play 上傳金鑰驗簽通過，Play Console 顯示「提供給內部測試人員」。iOS Release 封存與五個元件版號和簽章驗證通過，TestFlight 既有 3 人內測群組顯示 445「正在測試」。Android 原生偵錯符號與 iOS WebRTC dSYM 有警告；商店版視訊、字幕及照片功能尚待實機驗收。
+
 - 2026-12-07：新增 [商店內測發行交接](STORE_HANDOFF.md)，核對 Mac 的 Play 上傳私鑰、鑰匙圈項目與公開憑證，並將 Play Firebase 客戶端設定保存到權限受限的長期目錄。雙平台 1.1.411 實機驗收仍待做。
 
 - 2026-12-06：依使用者指示先將共同功能版 1.1.411（build 411）送商店內測，再用商店版實機驗收。Android 來源 `2b48af4`，171 項單元測試、Play upload key 驗簽、API 36 模擬器冷啟動通過，已核對 Play Console 顯示「提供給內部測試人員」。iOS 來源 `d94338d`，Release 封存及 TestFlight Internal Only 上傳成功，WebRTC dSYM 有警告，已在 App Store Connect 儲存標準加密與不在法國發佈的設定，將 build 411 加入既有「大D 內部測試」3 人群組，並核對狀態為「正在測試」。兩站均走內測管道，原測試名單未變更。照片雙向互傳與 APNs／FCM 真機驗收待做。
