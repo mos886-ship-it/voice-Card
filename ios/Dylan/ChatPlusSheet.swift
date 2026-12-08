@@ -11,6 +11,8 @@ struct ChatPlusSheet<Rows: View>: View {
     let dismiss: () -> Void
     /// 最後一格「查看全部」：系統相片挑選器（聊天室送多選；視訊中跟「照片」一樣）
     let seeAll: () -> Void
+    /// 清單裡「🖼 照片」也開 App 內全部照片頁（Android 1.1.439）：設成 true 就開
+    @Binding var browseRequest: Bool
     @ViewBuilder let rows: () -> Rows
 
     @StateObject private var recent = RecentPhotos()
@@ -55,12 +57,7 @@ struct ChatPlusSheet<Rows: View>: View {
                     ForEach(recent.ids, id: \.self) { id in photoTile(id) }
                     // 有相簿權限：開 App 裡的「查看全部」（跟 Kakao 一樣，選的照片帶過去、上面有「N 發送」）；沒權限才用系統挑選器
                     // 還沒問過權限：先問，允許（含有限存取）就開 App 內頁，拒絕才退回系統挑選器（跟 Android 1.1.438 一樣）
-                    Button {
-                        if recent.allowed { browsing = true }
-                        else if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
-                            recent.askAccess { ok in if ok { browsing = true } else { seeAll() } }
-                        } else { seeAll() }
-                    } label: {
+                    Button(action: openAll) {
                         VStack(spacing: 8) {
                             Image(systemName: "arrow.right").font(.system(size: 20, weight: .semibold)).foregroundStyle(Brand.text)
                                 .frame(width: 48, height: 48).background(Circle().fill(Brand.surfaceHigh))
@@ -78,6 +75,7 @@ struct ChatPlusSheet<Rows: View>: View {
         .background(Brand.surface.ignoresSafeArea())
         .presentationDetents([.medium, .large])
         .onAppear { recent.load() }
+        .onChange(of: browseRequest) { want in if want { browseRequest = false; openAll() } }
         .fullScreenCover(isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } })) {
             if let preview {
                 FullScreenPhoto(image: preview.image, dismiss: { self.preview = nil }) {
@@ -102,6 +100,14 @@ struct ChatPlusSheet<Rows: View>: View {
                 if let data = image?.jpegData(compressionQuality: 0.9) { send([data]); dismiss() }
             }.ignoresSafeArea()
         }
+    }
+
+    /// 有權限：App 內全部照片頁；還沒問過：先問，允許（含有限存取）才開；拒絕才退回系統挑選器（Android 1.1.438）
+    private func openAll() {
+        if recent.allowed { browsing = true }
+        else if PHPhotoLibrary.authorizationStatus(for: .readWrite) == .notDetermined {
+            recent.askAccess { ok in if ok { browsing = true } else { seeAll() } }
+        } else { seeAll() }
     }
 
     private func tile<C: View>(@ViewBuilder _ content: () -> C) -> some View {
@@ -431,12 +437,13 @@ struct ChatRoomPlus: View {
     let onVoice: () -> Void
     let onExport: () -> Void
     @State private var picking = false
+    @State private var wantAll = false
     @State private var askLocation = false
 
     var body: some View {
         let received = direct.photos.filter { $0.sender != direct.id && $0.recalled != true }.count
-        ChatPlusSheet(camera: true, send: send, dismiss: dismiss, seeAll: { picking = true }) {
-            PlusRow(glyph: "🖼", tint: PlusTint.photo, label: "照片".tr) { picking = true }
+        ChatPlusSheet(camera: true, send: send, dismiss: dismiss, seeAll: { picking = true }, browseRequest: $wantAll) {
+            PlusRow(glyph: "🖼", tint: PlusTint.photo, label: "照片".tr) { wantAll = true }
             PlusRow(glyph: "📍", tint: PlusTint.place, label: "位置".tr) { askLocation = true }
             if direct.videoAvailable {
                 PlusDivider()
