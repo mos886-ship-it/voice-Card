@@ -2339,14 +2339,38 @@
   "en": "Matched: {0}",
   "ko": "일치: {0}"
  },
- "對方": { "en": "Other participant", "ko": "상대방" },
- "傳送到聊天室": { "en": "Send to this chat", "ko": "이 채팅방에 보내기" },
- "相簿照片": { "en": "Photo from album", "ko": "앨범 사진" },
- "目前位置": { "en": "Current location", "ko": "현재 위치" },
- "{0} 傳了照片": { "en": "{0} sent a photo", "ko": "{0} 님이 사진을 보냈어요" },
- "{0} 傳了位置": { "en": "{0} shared a location", "ko": "{0} 님이 위치를 공유했어요" },
- "{0} 傳了訊息": { "en": "{0} sent a message", "ko": "{0} 님이 메시지를 보냈어요" },
- "快捷反應": { "en": "Quick reactions", "ko": "빠른 반응" },
+ "對方": {
+  "en": "Other participant",
+  "ko": "상대방"
+ },
+ "傳送到聊天室": {
+  "en": "Send to this chat",
+  "ko": "이 채팅방에 보내기"
+ },
+ "相簿照片": {
+  "en": "Photo from album",
+  "ko": "앨범 사진"
+ },
+ "目前位置": {
+  "en": "Current location",
+  "ko": "현재 위치"
+ },
+ "{0} 傳了照片": {
+  "en": "{0} sent a photo",
+  "ko": "{0} 님이 사진을 보냈어요"
+ },
+ "{0} 傳了位置": {
+  "en": "{0} shared a location",
+  "ko": "{0} 님이 위치를 공유했어요"
+ },
+ "{0} 傳了訊息": {
+  "en": "{0} sent a message",
+  "ko": "{0} 님이 메시지를 보냈어요"
+ },
+ "快捷反應": {
+  "en": "Quick reactions",
+  "ko": "빠른 반응"
+ },
  "{0}：{1}": {
   "en": "{0}: {1}",
   "ko": "{0}: {1}"
@@ -9814,5 +9838,13 @@
  "朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。": {
   "en": "Friends always see you as offline and can't see when you were last online. Calls and messages still come through.",
   "ko": "친구에게는 항상 '오프라인'으로 보이고 마지막 접속 시간도 보이지 않아요. 전화와 메시지는 그대로 받을 수 있어요."
+ },
+ "大D（汪）": {
+  "en": "Dylan (woof)",
+  "ko": "Dylan (멍)"
+ },
+ "系統音效…": {
+  "en": "System sounds…",
+  "ko": "시스템 소리…"
  }
 }

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- App 圖示：王王（2026-12-08 使用者選定；來源 brand/dylan-wangwang，產生程式 make_android_icons.ps1） -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
+    <background android:drawable="@color/wang_icon_bg" />
+    <foreground android:drawable="@drawable/ic_launcher_wang_fg" />
+    <monochrome android:drawable="@drawable/ic_launcher_wang_mono" />
 </adaptive-icon>

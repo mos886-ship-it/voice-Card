@@ -174,7 +174,7 @@ internal object TalkMessageNotice {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setSmallIcon(R.drawable.ic_stat_wang)   // 王王（2026-12-08）
             .setContentTitle("聊天訊息通知".tr)
             .setContentText((if (offer != null) "有人傳了一張照片" else if (photo) "你有未讀照片" else if (video) "有人邀請你視訊" else "你有新的未讀訊息").tr)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)

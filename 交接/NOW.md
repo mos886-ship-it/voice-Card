@@ -82,6 +82,12 @@
 - 發現：`交接/HANDOFF.md` 在 f2fb4be 裡整份重複了三次（「# WristAI 交接文件」出現三次），應該是合併時出錯，請 Windows 端清掉重複。
 - 還沒 v1.1.416 標籤；1.1.414 的 TestFlight／Play 上傳仍在等使用者，可能直接改發 416。
 
+## 1.1.434（2026-12-08）：王王圖示＋「汪」訊息通知音（Android）
+- 使用者：「加logo與聲音，兩邊都做」。logo＝Mac Codex 的王王狗頭（fee44b9 概念圖，搬到 `brand/dylan-wangwang/wangwang-icon.png`）；聲音＝使用者選定的 `wang-notify.wav`。
+- Android：App 圖示（自適應：米白 #F1E8D9 底＋狗頭前景、主題單色）換成王王；聊天訊息通知小圖示換成王王剪影；`res/raw/wang_notify.wav` 當訊息通知音內定（沒選過＝汪；選過系統預設的照舊；新頻道 ID 自動產生）。設定「訊息通知音」點了選「大D（汪）／系統音效…」。圖檔由 `brand/dylan-wangwang/make_android_icons.ps1` 產生。手錶圖示沒換。
+- iOS 圖示請 Mac 做（通知音 Mac 已做）。
+- APK `版本/1.1.434/`，還沒裝機。
+
 ## 1.1.433（2026-12-08）：合併 Codex 視訊快捷反應＋通話中「＋」
 - 合併 codex/claude-integration@509de73（A 快捷反應 6e29e4b、B「＋」6873be4）。審查：沒動視訊開始／結束、PiP、接聽流程；新增 sendReaction／receiveReaction、視訊中傳位置、VideoAttachmentUi。
 - Claude 修：反應字的語言只認 zh，說的語言是 cmn-Hant-TW／yue／nan／hak 會變英文 → 這些都用中文（talkcore 測試加上）。

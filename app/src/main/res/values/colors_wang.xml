@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 王王圖示的米白底（跟 brand/dylan-wangwang/wangwang-icon.png 一樣） -->
+    <color name="wang_icon_bg">#FFF1E8D9</color>
+</resources>

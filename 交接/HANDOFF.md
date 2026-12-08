@@ -1641,3 +1641,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - **Android 待做（Windows）**：用 wang-notify.wav 當聊天通知頻道的內定聲音（新頻道 ID，舊頻道聲音改不了），設定照 iOS「訊息通知音：預設／大D」。
 - 驗證：Release 建置通過、App 內有新 caf；沒裝機、沒實機聽過。
 
+
+## 王王 App 圖示＋「汪」訊息通知音 Android（2026-12-08，Claude Windows，1.1.434）
+- 圖示來源 `brand/dylan-wangwang/wangwang-icon.png`（Mac Codex 概念圖，使用者 12-08 要求放進 App）。Android 由 `make_android_icons.ps1`（PowerShell 7＋System.Drawing）產生 `drawable-nodpi/ic_launcher_wang_fg.png`（432，米白底，狗頭佔 60% 在安全區內）、`ic_launcher_wang_mono.png`（主題單色）、`ic_stat_wang.png`（96，通知小圖示）；`mipmap-anydpi/ic_launcher(_round).xml` 背景 `@color/wang_icon_bg` #F1E8D9。舊的「大D」書法圖示向量檔留著沒刪。手錶沒換。
+- 通知音：`res/raw/wang_notify.wav`；`TalkNotificationSounds.fallback`：CHAT 沒選過＝`android.resource://<pkg>/raw/wang_notify`，CALL 還是系統鈴聲；頻道 ID 依聲音 URI 雜湊，換聲音自動開新頻道。`TalkSoundPicker`：訊息通知音點了選「大D（汪）」（試聽一聲）或「系統音效…」（系統選擇器）。
+- iOS：圖示待 Mac 換（AppIcon 用同一張圖）；通知音已在 1a4e662。
