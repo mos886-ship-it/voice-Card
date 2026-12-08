@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：iPhone 13 Pro Max 裝好 iOS 1.1.432＋通話上方比照 Fold5（292e23c；使用者同意「Install on 13 Pro」）。手機鎖著沒能自動開啟；通話畫面還沒截圖確認。iPad 是 1.1.432（c03d398，沒有這個版面修正）。
+
 - 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.432（回音 since、通話上方版面、通話 log、拿掉結束原因那行；使用者同意「iPad and 13 Pro」）。同房通話還沒重測；看 direct_log 的 talk …。
 
 - 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.430（「通話」、遠距對話設定新編排；使用者同意「iPad and 13 Pro」）。畫面還沒看。
