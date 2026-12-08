@@ -47,6 +47,7 @@ import org.webrtc.VideoTrack
 
 internal class VideoAttachmentActionsState(
     val pickPhoto: () -> Unit,
+    val sendPhotos: (List<Uri>) -> Unit,
     val sendLocation: () -> Unit,
     val sendText: (String) -> Boolean,
 ) {
@@ -69,8 +70,11 @@ internal fun VideoAttachmentActions(
     fun sendLocation() {
         if (callIsActive() && !media.sendCurrentLocation(duringVideo = true)) failed()
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
-        if (callIsActive()) selectedPhoto = it
+    fun sendPhotos(uris: List<Uri>) {
+        if (callIsActive()) scope.launch { for (u in uris) if (!media.addPhoto(u)) { failed(); break } }
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.size == 1) { if (callIsActive()) selectedPhoto = uris[0] } else sendPhotos(uris)
     }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) sendLocation()
@@ -78,6 +82,7 @@ internal fun VideoAttachmentActions(
     val actions = remember {
         VideoAttachmentActionsState(
             pickPhoto = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            sendPhotos = { sendPhotos(it) },
             sendLocation = {
                 if (GeoFix.hasPermission(context)) sendLocation()
                 else permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -101,16 +106,16 @@ internal fun VideoAttachmentActions(
 @Composable
 internal fun VideoAttachmentMenu(actions: VideoAttachmentActionsState, onOpen: () -> Unit) {
     var open by remember { mutableStateOf(false) }
-    Box {
-        VideoButton("＋", compact = true, description = "傳送到聊天室".tr) {
-            onOpen()
-            open = true
-        }
-        DropdownMenu(open, { open = false }) {
-            DropdownMenuItem(text = { Text("相簿照片".tr) }, onClick = { open = false; actions.pickPhoto() })
-            DropdownMenuItem(text = { Text("文字".tr) }, onClick = { open = false; actions.typing = true })
-            DropdownMenuItem(text = { Text("目前位置".tr) }, onClick = { open = false; actions.sendLocation() })
-        }
+    VideoButton("＋", compact = true, description = "傳送到聊天室".tr) {
+        onOpen()
+        open = true
+    }
+    // 跟聊天室的「＋」同一個配置（最新照片＋清單）；視訊中相機被佔著，沒有拍照格
+    if (open) ChatPlusSheet(camera = false, onSendPhotos = actions.sendPhotos, onDismiss = { open = false }) {
+        PlusRow("🖼", PlusTint.photo, "照片".tr) { open = false; actions.pickPhoto() }
+        PlusRow("📍", PlusTint.place, "目前位置".tr) { open = false; actions.sendLocation() }
+        PlusDivider()
+        PlusRow("💬", PlusTint.text, "文字".tr) { open = false; actions.typing = true }
     }
 }
 

@@ -33,6 +33,9 @@
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- 自動整理通話錄音：讀取電話 App 存的通話錄音檔 -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- 「＋」選單的最新照片（2026-12-08）：Android 14 可以只給部分照片 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 饮食同步到健康：只写入营养（热量、三大营养素），不读任何健康资料 -->

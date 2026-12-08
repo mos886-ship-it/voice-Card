@@ -78,7 +78,11 @@ import org.webrtc.VideoTrack
  * [onStart]：我先開視訊（不是加入別人的）時叫，用來在對話裡放一則「邀請視訊」並推播給對方（使用者 2026-12-07）。
  */
 @Composable
-internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, String>, onStart: () -> Unit = {}) {
+internal fun ChatDirectVideoControls(
+    video: ChatDirectVideo, names: Map<String, String>, onStart: () -> Unit = {},
+    /** 按鈕長怎樣（「＋」選單裡是一列）；預設是文字按鈕。 */
+    button: @Composable (label: String, start: () -> Unit) -> Unit = { label, start -> TextButton(start) { Text(label) } },
+) {
     if (!video.available) return
     video.names = names
     val context = LocalContext.current
@@ -118,13 +122,11 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
             dismissButton = { TextButton(video::decline) { Text("拒絕".tr) } },
         )
     }
-    TextButton(::start) {
-        Text(when {
-            local != null -> "回到視訊".tr
-            invites.isEmpty() -> "視訊".tr
-            else -> "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() })
-        })
-    }
+    button(when {
+        local != null -> "回到視訊".tr
+        invites.isEmpty() -> "視訊".tr
+        else -> "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() })
+    }, ::start)
 }
 
 /**

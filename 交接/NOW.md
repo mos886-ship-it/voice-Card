@@ -84,6 +84,11 @@
 - 發現：`交接/HANDOFF.md` 在 f2fb4be 裡整份重複了三次（「# WristAI 交接文件」出現三次），應該是合併時出錯，請 Windows 端清掉重複。
 - 還沒 v1.1.416 標籤；1.1.414 的 TestFlight／Play 上傳仍在等使用者，可能直接改發 416。
 
+## 1.1.435（2026-12-08）：「＋」改成 Kakao 式底部選單
+- 使用者給 Kakao 截圖：「改為這個配置」。聊天室「＋」與視訊中「＋」都改成同一個底部選單 `ChatPlusSheet`：上「最新照片」＋右上「發送 n」；橫列＝📷相機格（聊天室才有）＋最近 30 張照片（點了選、右上號碼、最多 10 張；左下放大看）；下面清單：聊天室＝照片（系統挑選器多選）、位置｜視訊（ChatDirectVideoControls 的按鈕換成一列）｜語音訊息、存照片到相簿（收到 2 張以上才有）；視訊中＝照片、目前位置｜文字。檔案、聯絡人、預定訊息、捕獲、事件等 App 沒有的功能沒放。
+- 新權限 READ_MEDIA_IMAGES／READ_MEDIA_VISUAL_USER_SELECTED（≤12 用 READ_EXTERNAL_STORAGE）：沒給時橫列顯示「允許顯示最近的照片」。注意：上 Play 時 READ_MEDIA_IMAGES 可能要填用途聲明。
+- iOS 規格已傳 Mac（快捷反應、通話中「＋」、這個新版面）。APK `版本/1.1.435/`，還沒裝機。
+
 ## 1.1.434（2026-12-08）：王王圖示＋「汪」訊息通知音（Android）
 - 使用者：「加logo與聲音，兩邊都做」。logo＝Mac Codex 的王王狗頭（fee44b9 概念圖，搬到 `brand/dylan-wangwang/wangwang-icon.png`）；聲音＝使用者選定的 `wang-notify.wav`。
 - Android：App 圖示（自適應：米白 #F1E8D9 底＋狗頭前景、主題單色）換成王王；聊天訊息通知小圖示換成王王剪影；`res/raw/wang_notify.wav` 當訊息通知音內定（沒選過＝汪；選過系統預設的照舊；新頻道 ID 自動產生）。設定「訊息通知音」點了選「大D（汪）／系統音效…」。圖檔由 `brand/dylan-wangwang/make_android_icons.ps1` 產生。手錶圖示沒換。

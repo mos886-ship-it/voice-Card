@@ -1,0 +1,213 @@
+package com.example.wristai.ui
+
+import android.Manifest
+import android.content.ContentUris
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.util.Size
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.voiceai.shared.tr
+import com.example.wristai.FoodPhotos
+import com.example.wristai.ui.theme.Brand
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** 「＋」選單裡清單的一列（圖示＋字）。 */
+@Composable
+internal fun PlusRow(glyph: String, tint: Color, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(onClick = onClick).padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(tint), contentAlignment = Alignment.Center) {
+            Text(glyph, fontSize = 17.sp)
+        }
+        Spacer(Modifier.width(18.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, color = Brand.Text)
+    }
+}
+
+@Composable
+internal fun PlusDivider() = HorizontalDivider(Modifier.padding(vertical = 6.dp), color = Brand.Outline)
+
+internal object PlusTint {
+    val photo = Color(0xFF22B573); val place = Color(0xFF3D8BFD); val call = Color(0xFF22B573)
+    val text = Color(0xFF8A94A6); val voice = Color(0xFFF0506E)
+}
+
+/**
+ * 聊天室／視訊中的「＋」（照使用者 2026-12-08 給的 Kakao 配置）：
+ * 上面「最新照片」：相機格（camera＝true 才有）＋最近的照片，點了選（右上角號碼）、可多選，右上「發送」一次送出；角落放大鈕先看大圖。
+ * 下面一列一列（[PlusRow]、[PlusDivider]）。
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ChatPlusSheet(
+    camera: Boolean,
+    onSendPhotos: (List<Uri>) -> Unit,
+    onDismiss: () -> Unit,
+    rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    val context = LocalContext.current
+    val selected = remember { mutableStateListOf<Uri>() }
+    var preview by remember { mutableStateOf<Uri?>(null) }
+    var granted by remember { mutableStateOf(RecentPhotos.allowed(context)) }
+    var capture by remember { mutableStateOf<java.io.File?>(null) }
+    val access = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        granted = RecentPhotos.allowed(context)
+    }
+    val recent by produceState(emptyList<Uri>(), granted) { value = if (granted) RecentPhotos.list(context) else emptyList() }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = capture; capture = null
+        if (ok && f != null && f.length() > 0) { onSendPhotos(listOf(Uri.fromFile(f))); onDismiss() } else f?.delete()
+    }
+    val openCamera = rememberCameraAccess {
+        val (f, uri) = FoodPhotos.newCaptureUri(context)
+        capture = f
+        runCatching { takePicture.launch(uri) }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = Brand.Surface) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("最新照片".tr, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Brand.Text)
+                val n = selected.size
+                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (n > 0) Brand.Cyan else Brand.SurfaceHigh)
+                    .clickable(enabled = n > 0) { onSendPhotos(selected.toList()); onDismiss() }
+                    .padding(horizontal = 18.dp, vertical = 8.dp)) {
+                    Text(if (n > 0) "發送".tr + " $n" else "發送".tr, color = if (n > 0) Brand.Bg else Brand.TextFaint,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            Spacer(Modifier.size(10.dp))
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (camera) item {
+                    Tile(Modifier.background(Brand.SurfaceHigh).clickable { openCamera() }) {
+                        Text("📷", fontSize = 34.sp, modifier = Modifier.align(Alignment.Center))
+                    }
+                }
+                if (!granted) item {
+                    Tile(Modifier.background(Brand.SurfaceHigh).clickable { access.launch(RecentPhotos.permissions) }) {
+                        Text("允許顯示最近的照片".tr, Modifier.align(Alignment.Center).padding(10.dp),
+                            style = MaterialTheme.typography.labelMedium, color = Brand.TextMuted)
+                    }
+                }
+                items(recent, key = { it.toString() }) { uri ->
+                    val index = selected.indexOf(uri)
+                    Tile(Modifier.clickable { if (index >= 0) selected.remove(uri) else if (selected.size < 10) selected.add(uri) }) {
+                        val thumb by produceState<Bitmap?>(null, uri) { value = RecentPhotos.thumbnail(context, uri) }
+                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                        // 右上：選取圈（選了顯示第幾張）
+                        Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape)
+                            .background(if (index >= 0) Brand.Cyan else Color.Black.copy(alpha = 0.18f))
+                            .border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                            if (index >= 0) Text("${index + 1}", color = Brand.Bg, style = MaterialTheme.typography.labelMedium)
+                        }
+                        // 左下：放大看
+                        Box(Modifier.align(Alignment.BottomStart).padding(6.dp).size(26.dp).clip(RoundedCornerShape(6.dp))
+                            .background(Color.Black.copy(alpha = 0.55f)).clickable { preview = uri }, contentAlignment = Alignment.Center) {
+                            Text("⤢", color = Color.White, fontSize = 15.sp)
+                        }
+                    }
+                }
+            }
+            PlusDivider()
+            rows()
+        }
+    }
+    preview?.let { uri ->
+        ChatPhotoDialog(uri, onDismiss = { preview = null }, onSend = { preview = null; onSendPhotos(listOf(uri)); onDismiss() })
+    }
+}
+
+@Composable
+private fun Tile(modifier: Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    Box(Modifier.size(116.dp).clip(RoundedCornerShape(16.dp)).then(modifier), content = content)
+}
+
+/** 相簿「照片」：系統的相片挑選器，一次最多 10 張。 */
+@Composable
+internal fun rememberPickPhotos(onPicked: (List<Uri>) -> Unit): () -> Unit {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { if (it.isNotEmpty()) onPicked(it) }
+    return { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+}
+
+/** 手機相簿最近的照片（要相片讀取權限；Android 14 只給部分照片時也算，只列得到給的那些）。 */
+internal object RecentPhotos {
+    val permissions: Array<String> = when {
+        Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+        Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+        else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+    }
+
+    fun allowed(context: Context) = permissions.any { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    suspend fun list(context: Context, limit: Int = 30): List<Uri> = withContext(Dispatchers.IO) {
+        runCatching {
+            val out = mutableListOf<Uri>()
+            context.contentResolver.query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Images.Media._ID),
+                null, null, "${MediaStore.Images.Media.DATE_ADDED} DESC")?.use { c ->
+                while (c.moveToNext() && out.size < limit) out += ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0))
+            }
+            out
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun thumbnail(context: Context, uri: Uri): Bitmap? = withContext(Dispatchers.IO) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(uri, Size(320, 320), null)
+            else context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 8 }) }
+        }.getOrNull()
+    }
+}

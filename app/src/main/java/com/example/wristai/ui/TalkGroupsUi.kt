@@ -721,7 +721,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             }
         }
         // ＋：照片、位置、視訊（像 LINE／Kakao 收在一顆鈕裡）
-        if (plusOpen) media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null && !recalled(photo) && ChatTimelineRow.Photo(photo).stableKey !in hidden }) }
+        if (plusOpen) media?.let { ChatDirectMediaControls(it, names, photos.filter { photo -> photo.sender != null && !recalled(photo) && ChatTimelineRow.Photo(photo).stableKey !in hidden },
+            onVoice = { voiceOpen = true }, onDismiss = { plusOpen = false }) }
         replyTo?.let { r -> ReplyBar(chatFormat.quote(g, r, me)) { replyTo = null } }
         // ---------- 輸入列：＋｜打字｜貼圖｜麥克風（打了字變送出） ----------
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

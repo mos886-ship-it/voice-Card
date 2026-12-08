@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,56 +71,60 @@ import java.util.Date
 import java.io.File
 
 @Composable
-internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, String>, received: List<ChatDirectMedia.Photo>) {
+internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, String>, received: List<ChatDirectMedia.Photo>,
+                                     onVoice: () -> Unit = {}, onDismiss: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember { mutableStateOf<Uri?>(null) }
     var askLocation by remember { mutableStateOf(false) }
     var selectDownloads by remember { mutableStateOf(false) }
     val savePhotos = rememberSaveChatPhotos()
     fun failed() = Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show()
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { selected = it }
+    fun send(uris: List<Uri>) = scope.launch { for (u in uris) if (!media.addPhoto(u)) { failed(); break } }
+    val pickPhotos = rememberPickPhotos { send(it); onDismiss() }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) askLocation = true
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
-            Text("照片".tr)
-        }
-        if (received.size > 1) TextButton({ selectDownloads = true }) { Text("多選".tr) }
-        TextButton({
+    // 在這裡開了視訊（或回到視訊）→ 收起選單
+    val local by media.video.local.collectAsState()
+    val hadVideo = remember { media.video.local.value != null }
+    LaunchedEffect(local) { if (local != null && !hadVideo) onDismiss() }
+    // 「＋」：使用者 2026-12-08 照 Kakao 的配置——上面最新照片（相機＋最近照片），下面照片／位置｜視訊｜語音訊息
+    if (!askLocation && !selectDownloads) ChatPlusSheet(camera = true, onSendPhotos = { send(it) }, onDismiss = onDismiss) {
+        PlusRow("🖼", PlusTint.photo, "照片".tr, pickPhotos)
+        PlusRow("📍", PlusTint.place, "位置".tr) {
             if (GeoFix.hasPermission(context)) askLocation = true
             else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }) { Text("位置".tr) }
-        ChatDirectVideoControls(media.video, names, onStart = media::sendVideoInvite)
+        }
+        PlusDivider()
+        ChatDirectVideoControls(media.video, names, onStart = media::sendVideoInvite) { label, start ->
+            PlusRow("📹", PlusTint.call, label) { if (media.video.local.value != null) { start(); onDismiss() } else start() }
+        }
+        PlusDivider()
+        PlusRow("🎙", PlusTint.voice, "語音訊息".tr) { onDismiss(); onVoice() }
+        if (received.size > 1) PlusRow("⬇", PlusTint.text, "存照片到相簿".tr) { selectDownloads = true }
     }
-    if (selectDownloads) BatchPhotoDownload(received, onDismiss = { selectDownloads = false }) { files ->
+    if (selectDownloads) BatchPhotoDownload(received, onDismiss = { selectDownloads = false; onDismiss() }) { files ->
         selectDownloads = false
         savePhotos(files)
-    }
-    selected?.let { uri ->
-        ChatPhotoDialog(uri, onDismiss = { selected = null }, onSend = {
-            selected = null
-            scope.launch { if (!media.addPhoto(uri)) failed() }
-        })
+        onDismiss()
     }
     if (askLocation) AlertDialog(
-        onDismissRequest = { askLocation = false },
+        onDismissRequest = { askLocation = false; onDismiss() },
         title = { Text("分享位置".tr) },
         text = { Text("連續分享最多 15 分鐘，離開聊天室或切到背景時停止。".tr) },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 TextButton({
-                    askLocation = false
+                    askLocation = false; onDismiss()
                     if (!media.sendCurrentLocation()) failed()
                 }) { Text("傳送當下位置".tr) }
                 TextButton({
-                    askLocation = false
+                    askLocation = false; onDismiss()
                     scope.launch { if (!media.startLocation()) failed() }
                 }) { Text("連續分享".tr) }
             }
         },
-        dismissButton = { TextButton({ askLocation = false }) { Text("取消".tr) } },
+        dismissButton = { TextButton({ askLocation = false; onDismiss() }) { Text("取消".tr) } },
     )
 }
 
