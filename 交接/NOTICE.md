@@ -1,6 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-08｜Codex（Windows）｜codex/es-prep@4a08b57｜西班牙語介面、聊天簡寫、跨地區複核和測例｜請將 ES_PREP.md 納入後續本地化與聊天翻譯交接。
+2026-12-08｜Codex（Windows）｜codex/es-prep@bfc439f｜西班牙語介面、聊天簡寫、跨地區複核和測例｜請將 ES_PREP.md 納入後續本地化與聊天翻譯交接。
 
 2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。　✓ Claude 已處理 2026-12-08
 
