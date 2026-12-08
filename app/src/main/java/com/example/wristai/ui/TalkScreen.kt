@@ -308,11 +308,7 @@ private fun TalkHome(
             Text(err, style = MaterialTheme.typography.bodySmall, color = Brand.Warning,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
-        // 剛結束的通話為什麼結束（對方拒接／對方已掛斷／對方未接聽）
-        if (s.error == null) s.note?.let { n ->
-            Text(n, style = MaterialTheme.typography.bodyMedium, color = Brand.Warning,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-        }
+        // 剛結束的通話為什麼結束（對方拒接／已掛斷…）不再顯示在這裡：通話記錄那一列已經寫了（2026-12-08 使用者：多餘）
         when (tab) {
             0 -> FriendsTab(Modifier.weight(1f))
             1 -> ChatsTab(Modifier.weight(1f))
