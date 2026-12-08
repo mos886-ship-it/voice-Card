@@ -1,7 +1,7 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
-private enum FriendQR {
+enum FriendQR {
     static func image(_ id: String) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(id.utf8)

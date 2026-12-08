@@ -10,7 +10,7 @@ enum Tab: String, CaseIterable {
         case .records: return "錄音".tr
         case .food: return "飲食".tr
         case .translate: return "翻譯".tr
-        case .talk: return "對話".tr
+        case .talk: return "通話".tr
         case .settings: return "設定".tr
         }
     }

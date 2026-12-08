@@ -1471,50 +1471,68 @@ private struct TalkMeTab: View {
     @State private var busy = false
     @State private var copied = false
 
+    // 編排跟 Android「遠距對話 · 設定」一樣（使用者 2026-12-08）：我的卡 → 名字與語言 → 個人資料 → 通知 → 通話時
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GlassCard {
+            // 1. 我的卡（強調色底）：頭貼、名字、語言、我的 ID
+            GlassCard(highlight: true) {
                 HStack(spacing: 14) {
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        TalkAvatar(name: name, size: 72, me: true)
+                    Menu {
+                        PhotosPicker(selection: $photo, matching: .images) { Label("選照片".tr, systemImage: "photo") }
+                        if avatars.hasMine {
+                            Button(role: .destructive) { Task { avatarNote = await avatars.setMine(nil) ?? "已移除頭貼".tr } } label: {
+                                Label("移除頭貼".tr, systemImage: "trash")
+                            }
+                        }
+                    } label: {
+                        TalkAvatar(name: name, size: 64, me: true)
                             .overlay(alignment: .bottomTrailing) {
-                                Image(systemName: "pencil").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
-                                    .frame(width: 24, height: 24).background(Circle().fill(Brand.cyan))
+                                Image(systemName: "pencil").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                                    .frame(width: 22, height: 22).background(Circle().fill(Brand.cyan))
                             }
                     }
-                    .buttonStyle(.plain)
                     .accessibilityLabel("頭貼".tr)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("頭貼".tr).font(.titleSmall).foregroundStyle(Brand.text)
-                        Text("選一張照片，會裁成圓形；好友的清單和來電畫面都看得到。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name.isEmpty ? "你的名字（對方會看到）".tr : name).font(.titleLarge).foregroundStyle(Brand.text).lineLimit(1)
+                        Text("說 {0}".trf(TranslateLangs.name(talk.mySource))).font(.bodySmall).foregroundStyle(Brand.textMuted)
                         if let n = avatarNote { Text(n).font(.labelMedium).foregroundStyle(Brand.cyan) }
-                        if avatars.hasMine {
-                            Button("移除頭貼".tr) { Task { avatarNote = await avatars.setMine(nil) ?? "已移除頭貼".tr } }
-                                .font(.labelLarge).tint(Brand.warning)
-                        }
                     }
+                    Spacer(minLength: 0)
                 }
-            }
-            GlassCard {
-                Text("我的 ID".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
                 if let uid = friends.myUid, !uid.isEmpty {
-                    Button { qrID = uid } label: { FriendQRThumbnail(id: uid) }
-                        .buttonStyle(.plain)
-                        .sheet(isPresented: Binding(get: { qrID != nil }, set: { if !$0 { qrID = nil } })) {
-                            if let qrID { FriendQRSheet(id: qrID) }
+                    Text("我的 ID".tr).font(.labelMedium).foregroundStyle(Brand.textMuted).padding(.top, 14)
+                    HStack {
+                        Text(uid).font(.system(size: 26, weight: .bold, design: .monospaced)).foregroundStyle(Brand.text)
+                            .lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled)
+                        Spacer()
+                        Button { qrID = uid } label: {
+                            if let image = FriendQR.image(uid) {
+                                Image(uiImage: image).interpolation(.none).resizable().frame(width: 48, height: 48)
+                                    .padding(4).background(RoundedRectangle(cornerRadius: 6).fill(.white))
+                            }
                         }
-                    Text("朋友輸入這個 ID 就能加你；你接受後才能互相撥打。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
-                    HStack(spacing: 8) {
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("QR")
+                    }
+                    .sheet(isPresented: Binding(get: { qrID != nil }, set: { if !$0 { qrID = nil } })) {
+                        if let qrID { FriendQRSheet(id: qrID) }
+                    }
+                    HStack(spacing: 10) {
                         ShareLink(item: "我在大D的遠距對話 ID：{0}（在大D →「對話」→「加好友」輸入）".trf(uid)) {
-                            Label("分享".tr, systemImage: "square.and.arrow.up")
+                            Label("分享".tr, systemImage: "square.and.arrow.up").font(.labelLarge)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(Capsule().stroke(Brand.cyan, lineWidth: 1))
                         }
                         .tint(Brand.cyan)
-                        Spacer()
-                        GhostButton(text: copied ? "已複製".tr : "複製".tr, systemImage: "doc.on.doc", tint: Brand.cyan) {
-                            UIPasteboard.general.string = uid; copied = true
+                        Button { UIPasteboard.general.string = uid; copied = true } label: {
+                            Label(copied ? "已複製".tr : "複製".tr, systemImage: "doc.on.doc").font(.labelLarge)
+                                .frame(maxWidth: .infinity, minHeight: 40)
+                                .background(Capsule().stroke(Brand.cyan, lineWidth: 1))
                         }
+                        .tint(Brand.cyan)
                     }
-                    .padding(.top, 8)
+                    .padding(.top, 10)
+                    Text("朋友輸入這個 ID 就能加你；你接受後才能互相撥打。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 8)
                 } else {
                     GradientButton(text: busy ? "連線中…".tr : "取得我的 ID".tr, enabled: !busy) {
                         busy = true
@@ -1523,42 +1541,50 @@ private struct TalkMeTab: View {
                             busy = false
                         }
                     }
-                    .padding(.top, 6)
+                    .padding(.top, 14)
                 }
             }
+            // 2. 名字與語言
             GlassCard {
-                Text("你的名字（對方會看到）".tr).font(.titleSmall).foregroundStyle(Brand.text)
-                TextField("你的名字（對方會看到）".tr, text: $name).textFieldStyle(.roundedBorder).padding(.top, 4)
+                TextField("你的名字（對方會看到）".tr, text: $name).textFieldStyle(.roundedBorder)
                     .submitLabel(.done)
                     .onChange(of: name) { RemoteTalk.myName = $0 }
                 Button { pickingLang = true } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("我說的語言".tr).font(.bodyMedium).foregroundStyle(Brand.text)
-                            Text(TranslateLangs.name(talk.mySource)).font(.titleSmall).foregroundStyle(Brand.cyan)
+                            Text("我說的語言".tr).font(.labelMedium).foregroundStyle(Brand.textMuted)
+                            Text(TranslateLangs.name(talk.mySource)).font(.titleSmall).foregroundStyle(Brand.text)
                         }
                         Spacer()
                         Text("更改 ▾".tr).font(.labelLarge).foregroundStyle(Brand.cyan)
                     }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .padding(.top, 10)
                 Text("對方說的話也會翻成這個語言；通話中點上方的語言也可以換。".tr)
-                    .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 4)
+                    .font(.bodySmall).foregroundStyle(Brand.textMuted).padding(.top, 6)
             }
             .sheet(isPresented: $pickingLang) {
                 LangSheet(side: .source, current: talk.mySource) { talk.changeLanguage($0) }
             }
-            GlassCard {
-                Button { ChatNotifications.shared.request() } label: {
-                    Label("聊天通知".tr, systemImage: "bell")
-                }
-            }
-            TalkSoundSettings()
-            PhotoAutoReceiveSetting()
-            HidePresenceSetting()
+            // 3. 個人資料
             MyProfileCard()
+            // 4. 通知：鈴聲、通知音、自動接收照片、不顯示上線狀態（iOS 另有：開啟聊天通知權限、試聽）
+            GlassCard {
+                TalkSoundSettings(card: false)
+                Button { ChatNotifications.shared.request() } label: {
+                    Label("聊天通知".tr, systemImage: "bell").font(.bodyMedium)
+                }
+                .padding(.top, 8)
+                Divider().padding(.vertical, 8)
+                PhotoAutoReceiveSetting()
+                Divider().padding(.vertical, 8)
+                HidePresenceSetting()
+            }
+            // 5. 通話時
             GlassCard {
                 Text("通話時".tr).font(.titleSmall).foregroundStyle(Brand.text)
                 Toggle(isOn: $playOriginal) {
@@ -2138,14 +2164,14 @@ private struct HidePresenceSetting: View {
     @AppStorage(RemoteTalk.hidePresenceKey) private var hidden = false
 
     var body: some View {
-        GlassCard {
-            Toggle(isOn: $hidden) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("不顯示我的上線狀態".tr).font(.bodyMedium)
-                    Text("朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。".tr).font(.bodySmall)
-                }
+        Toggle(isOn: $hidden) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("不顯示我的上線狀態".tr).font(.bodyMedium).foregroundStyle(Brand.text)
+                Text("朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
             }
-        }.onChange(of: hidden) { _ in RemoteTalk.shared.pushHidePresence() }
+        }
+        .tint(Brand.cyan)
+        .onChange(of: hidden) { _ in RemoteTalk.shared.pushHidePresence() }
     }
 }
 
@@ -2153,13 +2179,13 @@ private struct PhotoAutoReceiveSetting: View {
     @AppStorage(ChatNotifications.autoPhotoKey) private var automatic = true
 
     var body: some View {
-        GlassCard {
-            Toggle(isOn: $automatic) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("自動接收完整照片".tr).font(.bodyMedium)
-                    Text("兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。".tr).font(.bodySmall)
-                }
+        Toggle(isOn: $automatic) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("自動接收完整照片".tr).font(.bodyMedium).foregroundStyle(Brand.text)
+                Text("兩種模式都會通知。關閉時先看縮圖，由你決定是否下載。".tr).font(.bodySmall).foregroundStyle(Brand.textMuted)
             }
-        }.onChange(of: automatic) { _ in ChatNotifications.shared.upload() }
+        }
+        .tint(Brand.cyan)
+        .onChange(of: automatic) { _ in ChatNotifications.shared.upload() }
     }
 }
