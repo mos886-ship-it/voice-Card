@@ -552,6 +552,12 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         if (p.sender == null && p.pending.isNotEmpty() && !p.cancelled) media?.cancelPhoto(p.id)
         hidden = ChatMessageOutbox.hide(context, chatKey, me, ChatTimelineRow.Photo(p).stableKey)
     }
+    /** 全螢幕「編輯」後發送：照片送出，有打描述就接著送一則文字。 */
+    fun sendEdited(file: java.io.File, caption: String) {
+        val m = media ?: return toast("傳送失敗".tr)
+        m.sendPhotos(listOf(Uri.fromFile(file))) { toast("傳送失敗".tr) }
+        if (caption.isNotBlank()) send("text", caption)
+    }
     val dateKey = remember { SimpleDateFormat("yyyy-MM-dd", com.example.voiceai.shared.I18n.locale) }
     // 每列要不要頭貼、時間：共用規則（talkcore ChatFormat.layout），iOS 用同一份
     val layouts = remember(timeline, me) {
@@ -725,7 +731,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                                 retry = { media?.retryPhoto(photo.id) },
                                 cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
                                 openActions = { menuOpen.value = true }, actions = actions,
-                                onDelete = { deletePhotoHere(photo) })
+                                onDelete = { deletePhotoHere(photo) }, onEditSend = ::sendEdited)
                         }
                     }
                     is ChatTimelineRow.Album -> {
@@ -747,7 +753,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                                 retry = { album.filter { it.eligiblePeers.isNotEmpty() && !it.cancelled }.forEach { media?.retryPhoto(it.id) } },
                                 cancel = { album.filter { it.eligiblePeers.isNotEmpty() && !it.cancelled }.forEach { media?.cancelPhoto(it.id) } },
                                 openActions = { menuOpen.value = true }, actions = actions,
-                                onDelete = { p -> deletePhotoHere(p) })
+                                onDelete = { p -> deletePhotoHere(p) }, onEditSend = ::sendEdited)
                         }
                     }
                     is ChatTimelineRow.Location -> {

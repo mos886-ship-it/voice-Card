@@ -91,7 +91,7 @@ private fun AlbumCell(file: File, modifier: Modifier) {
 @Composable
 internal fun ChatPhotoAlbum(photos: List<ChatDirectMedia.Photo>, names: Map<String, String>, sending: Set<String>,
                             retry: () -> Unit, cancel: () -> Unit, openActions: () -> Unit, actions: @Composable () -> Unit,
-                            onDelete: ((ChatDirectMedia.Photo) -> Unit)? = null) {
+                            onDelete: ((ChatDirectMedia.Photo) -> Unit)? = null, onEditSend: ((File, String) -> Unit)? = null) {
     var open by remember { mutableStateOf<Int?>(null) }
     val mine = photos.first().sender == null
     val gap = 2.dp
@@ -131,7 +131,7 @@ internal fun ChatPhotoAlbum(photos: List<ChatDirectMedia.Photo>, names: Map<Stri
     open?.let { start ->
         val who = photos.first().sender?.let { names[it] ?: it } ?: "我".tr
         ChatPhotoViewer(photos.map { it.file }, start, who, onDismiss = { open = null },
-            onDelete = onDelete?.let { del -> { i: Int -> photos.getOrNull(i)?.let(del); if (photos.size <= 1) open = null } })
+            onDelete = onDelete?.let { del -> { i: Int -> photos.getOrNull(i)?.let(del); if (photos.size <= 1) open = null } }, onEditSend = onEditSend)
     }
 }
 
@@ -140,7 +140,8 @@ internal fun ChatPhotoAlbum(photos: List<ChatDirectMedia.Photo>, names: Map<Stri
  * 最下面一排：存到相簿、分享、刪除（使用者 2026-12-08）。
  */
 @Composable
-internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismiss: () -> Unit, onDelete: ((Int) -> Unit)? = null) {
+internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismiss: () -> Unit, onDelete: ((Int) -> Unit)? = null,
+                             onEditSend: ((File, String) -> Unit)? = null) {
     if (files.isEmpty()) { onDismiss(); return }
     val context = androidx.compose.ui.platform.LocalContext.current
     val pager = rememberPagerState(initialPage = start.coerceIn(0, files.size - 1)) { files.size }
@@ -148,6 +149,7 @@ internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismi
     val scope = rememberCoroutineScope()
     val save = rememberSaveChatPhotos()
     var confirmDelete by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<File?>(null) }
     val page = pager.currentPage.coerceIn(0, files.size - 1)
     LaunchedEffect(page) { strip.animateScrollToItem((page - 2).coerceAtLeast(0)) }
     val time = files[page].lastModified()
@@ -183,9 +185,15 @@ internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismi
                 ViewerAction({ Text("⤓", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }, "存到相簿".tr) { save(listOf(files[page])) }
                 ViewerAction({ androidx.compose.material3.Icon(Icons.Filled.Share, null, tint = Color.White, modifier = Modifier.size(26.dp)) },
                     "分享".tr) { sharePhoto(context, files[page]) }
+                // 編輯後發送（使用者 2026-12-08，照三星相簿的編輯）
+                if (onEditSend != null) ViewerAction({ Text("✎", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) },
+                    "編輯".tr) { editing = files[page] }
                 if (onDelete != null) ViewerAction({ androidx.compose.material3.Icon(Icons.Filled.Delete, null, tint = Color.White, modifier = Modifier.size(26.dp)) },
                     "刪除".tr) { confirmDelete = true }
             }
+        }
+        editing?.let { f ->
+            PhotoEditor(f, onDismiss = { editing = null }, onSend = { out, caption -> editing = null; onDismiss(); onEditSend?.invoke(out, caption) })
         }
         if (confirmDelete) androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
