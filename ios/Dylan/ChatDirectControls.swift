@@ -158,25 +158,30 @@ struct DirectVideoScreen: View {
                     }.padding(12)
                 }
             }
-            VStack {
+            // 兩排膠囊按鈕（跟 Android 1.1.428 一樣）：一排五個在窄螢幕會擠，「離開視訊」跑位
+            VStack(spacing: 10) {
                 Spacer()
-                HStack {
+                HStack(spacing: 10) {
+                    pill("縮小".tr) { minimize() }
                     if !others.isEmpty {
-                        Spacer()
-                        Button((split ? "大小框" : "上下框").tr) { split.toggle() }
-                        Spacer()
-                        Button("對調".tr) { swapped.toggle() }
+                        pill((split ? "大小框" : "上下框").tr) { split.toggle() }
+                        pill("對調".tr) { swapped.toggle() }
                     }
-                    Spacer()
-                    Button("縮小".tr) { minimize() }
-                    Spacer()
-                    Button(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
-                    Spacer()
-                    Button("離開視訊".tr) { direct.leaveVideo("leave button (video screen)") }
-                    Spacer()
                 }
-                .font(.labelLarge).foregroundStyle(.white).padding(.bottom, 20)
+                HStack(spacing: 10) {
+                    pill(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
+                    pill("離開視訊".tr, color: Color(red: 0.86, green: 0.2, blue: 0.18)) { direct.leaveVideo("leave button (video screen)") }
+                }
             }
+            .font(.labelLarge).foregroundStyle(.white).padding(.horizontal, 12).padding(.bottom, 20)
+        }
+    }
+
+    private func pill(_ title: String, color: Color = .black.opacity(0.55), action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, 16).frame(minHeight: 44)
+                .background(Capsule().fill(color))
         }
     }
 
