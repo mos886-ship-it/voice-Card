@@ -17,6 +17,7 @@ struct ChatPlusSheet<Rows: View>: View {
     @State private var selected: [String] = []
     @State private var preview: (id: String, image: UIImage)?
     @State private var shooting = false
+    @State private var browsing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -28,7 +29,7 @@ struct ChatPlusSheet<Rows: View>: View {
                     let ids = selected
                     Task { send(await recent.data(ids)); dismiss() }
                 } label: {
-                    Text(n > 0 ? "發送".tr + " \(n)" : "發送".tr).font(.labelLarge)
+                    Text(n > 0 ? "\(n) " + "發送".tr : "發送".tr).font(.labelLarge)
                         .foregroundStyle(n > 0 ? Brand.bg : Brand.textFaint)
                         .padding(.horizontal, 18).padding(.vertical, 8)
                         .background(Capsule().fill(n > 0 ? Brand.cyan : Brand.surfaceHigh))
@@ -52,7 +53,8 @@ struct ChatPlusSheet<Rows: View>: View {
                         }.buttonStyle(.plain)
                     }
                     ForEach(recent.ids, id: \.self) { id in photoTile(id) }
-                    Button(action: seeAll) {
+                    // 有相簿權限：開 App 裡的「查看全部」（跟 Kakao 一樣，選的照片帶過去、上面有「N 發送」）；沒權限才用系統挑選器
+                    Button { if recent.allowed { browsing = true } else { seeAll() } } label: {
                         VStack(spacing: 8) {
                             Image(systemName: "arrow.right").font(.system(size: 20, weight: .semibold)).foregroundStyle(Brand.text)
                                 .frame(width: 48, height: 48).background(Circle().fill(Brand.surfaceHigh))
@@ -82,6 +84,12 @@ struct ChatPlusSheet<Rows: View>: View {
                 }
             }
         }
+        .fullScreenCover(isPresented: $browsing) {
+            RecentPhotosGrid(recent: recent, selected: $selected, camera: camera, close: { browsing = false }) { list in
+                browsing = false
+                send(list); dismiss()
+            }
+        }
         .fullScreenCover(isPresented: $shooting) {
             ChatCameraPicker { image in
                 shooting = false
@@ -95,41 +103,162 @@ struct ChatPlusSheet<Rows: View>: View {
     }
 
     private func photoTile(_ id: String) -> some View {
+        RecentPhotoCell(recent: recent, id: id, selected: $selected, side: 116, corner: 16) { image in preview = (id, image) }
+    }
+}
+
+/// 一格最近的照片：點了選（右上圈顯示第幾張，最多 10 張）、左下 ⤢ 看大圖
+struct RecentPhotoCell: View {
+    @ObservedObject var recent: RecentPhotos
+    let id: String
+    @Binding var selected: [String]
+    var side: CGFloat? = nil
+    var corner: CGFloat = 0
+    let expand: (UIImage) -> Void
+    @State private var thumb: UIImage?
+
+    var body: some View {
         let index = selected.firstIndex(of: id)
-        return ZStack {
-            if let thumb = recent.thumbs[id] {
-                Image(uiImage: thumb).resizable().scaledToFill()
-            } else {
-                Brand.surfaceHigh
+        Color.clear
+            .frame(width: side, height: side)
+            .aspectRatio(1, contentMode: .fill)
+            .overlay {
+                if let thumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Brand.surfaceHigh }
+            }
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: corner))
+            .overlay(RoundedRectangle(cornerRadius: corner).stroke(Brand.cyan, lineWidth: index != nil ? 3 : 0))
+            .contentShape(Rectangle())
+            .onTapGesture {
+                if let index { selected.remove(at: index) } else if selected.count < 10 { selected.append(id) }
+            }
+            // 右上：選取圈（選了顯示第幾張）
+            .overlay(alignment: .topTrailing) {
+                ZStack {
+                    Circle().fill(index != nil ? Brand.cyan : Color.black.opacity(0.18))
+                    Circle().stroke(Color.white, lineWidth: 2)
+                    if let index { Text("\(index + 1)").font(.labelMedium).foregroundStyle(Brand.bg) }
+                }
+                .frame(width: 26, height: 26).padding(6).allowsHitTesting(false)
+            }
+            // 左下：放大看
+            .overlay(alignment: .bottomLeading) {
+                Button {
+                    Task { if let image = await recent.large(id) { expand(image) } }
+                } label: {
+                    Text("⤢").font(.system(size: 15)).foregroundStyle(.white)
+                        .frame(width: 26, height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
+                }
+                .buttonStyle(.plain).padding(6).accessibilityLabel("放大".tr)
+            }
+            .task(id: id) { thumb = await recent.thumbnail(id) }
+    }
+}
+
+/// 「查看全部」（照使用者 2026-12-08 給的 Kakao 截圖）：✕、「查看全部 張數」、右上「N 發送」；
+/// 選了的照片排在上面一列（✕ 取消）；下面三欄全部照片（聊天室第一格是相機）。跟「最新照片」共用選取。
+struct RecentPhotosGrid: View {
+    @ObservedObject var recent: RecentPhotos
+    @Binding var selected: [String]
+    let camera: Bool
+    let close: () -> Void
+    let send: ([Data]) -> Void
+    @State private var preview: (id: String, image: UIImage)?
+    @State private var shooting = false
+    @State private var sending = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button(action: close) {
+                    Image(systemName: "xmark").font(.system(size: 20, weight: .medium)).foregroundStyle(Brand.text).frame(width: 44, height: 44)
+                }.accessibilityLabel("關閉".tr)
+                Spacer()
+                Text("查看全部".tr + " \(recent.count)").font(.titleMedium.bold()).foregroundStyle(Brand.text).lineLimit(1)
+                Spacer()
+                let n = selected.count
+                Button {
+                    sending = true
+                    let ids = selected
+                    Task { let list = await recent.data(ids); sending = false; send(list) }
+                } label: {
+                    Group {
+                        if sending { ProgressView() } else { Text(n > 0 ? "\(n) " + "發送".tr : "發送".tr) }
+                    }
+                    .font(.labelLarge).foregroundStyle(n > 0 ? Brand.bg : Brand.textFaint)
+                    .padding(.horizontal, 18).padding(.vertical, 8)
+                    .background(Capsule().fill(n > 0 ? Brand.cyan : Brand.surfaceHigh))
+                }
+                .buttonStyle(.plain).disabled(n == 0 || sending)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            if !selected.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(selected, id: \.self) { id in
+                            TrayThumb(recent: recent, id: id) { selected.removeAll { $0 == id } }
+                        }
+                    }.padding(.horizontal, 16).padding(.vertical, 10)
+                }
+            }
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 3), spacing: 3) {
+                    if camera && UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button { shooting = true } label: {
+                            Brand.surfaceHigh.aspectRatio(1, contentMode: .fill)
+                                .overlay(Image(systemName: "camera.fill").font(.system(size: 34)).foregroundStyle(.white))
+                        }.buttonStyle(.plain).accessibilityLabel("拍照".tr)
+                    }
+                    ForEach(0..<recent.count, id: \.self) { i in
+                        if let id = recent.id(at: i) {
+                            RecentPhotoCell(recent: recent, id: id, selected: $selected) { image in preview = (id, image) }
+                        }
+                    }
+                }
             }
         }
-        .frame(width: 116, height: 116).clipped()
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .contentShape(Rectangle())
-        .onTapGesture {
-            if let index { selected.remove(at: index) } else if selected.count < 10 { selected.append(id) }
+        .background(Brand.surface.ignoresSafeArea())
+        .fullScreenCover(isPresented: Binding(get: { preview != nil }, set: { if !$0 { preview = nil } })) {
+            if let preview {
+                FullScreenPhoto(image: preview.image, dismiss: { self.preview = nil }) {
+                    Button("取消".tr) { self.preview = nil }
+                    Button("送出".tr) {
+                        let id = preview.id
+                        self.preview = nil
+                        Task { send(await recent.data([id])) }
+                    }
+                }
+            }
         }
-        // 右上：選取圈（選了顯示第幾張）
+        .fullScreenCover(isPresented: $shooting) {
+            ChatCameraPicker { image in
+                shooting = false
+                if let data = image?.jpegData(compressionQuality: 0.9) { send([data]) }
+            }.ignoresSafeArea()
+        }
+    }
+}
+
+/// 上面一列選了的照片（右上 ✕ 取消）
+private struct TrayThumb: View {
+    @ObservedObject var recent: RecentPhotos
+    let id: String
+    let remove: () -> Void
+    @State private var thumb: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let thumb { Image(uiImage: thumb).resizable().scaledToFill() } else { Brand.surfaceHigh }
+        }
+        .frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(alignment: .topTrailing) {
-            ZStack {
-                Circle().fill(index != nil ? Brand.cyan : Color.black.opacity(0.18))
-                Circle().stroke(Color.white, lineWidth: 2)
-                if let index { Text("\(index + 1)").font(.labelMedium).foregroundStyle(Brand.bg) }
-            }
-            .frame(width: 26, height: 26).padding(6).allowsHitTesting(false)
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 22, height: 22).background(Circle().fill(Color.black.opacity(0.6)))
+            }.buttonStyle(.plain).offset(x: 6, y: -6).accessibilityLabel("取消".tr)
         }
-        // 左下：放大看
-        .overlay(alignment: .bottomLeading) {
-            Button {
-                Task { if let image = await recent.large(id) { preview = (id, image) } }
-            } label: {
-                Text("⤢").font(.system(size: 15)).foregroundStyle(.white)
-                    .frame(width: 26, height: 26)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(Color.black.opacity(0.55)))
-            }
-            .buttonStyle(.plain).padding(6).accessibilityLabel("放大".tr)
-        }
-        .task { await recent.thumbnail(id) }
+        .task(id: id) { thumb = await recent.thumbnail(id) }
     }
 }
 
@@ -170,9 +299,12 @@ enum PlusTint {
 /// 手機相簿最近的照片（要相簿權限；「有限存取」也行，只列得到給的那些）
 @MainActor
 final class RecentPhotos: ObservableObject {
+    /// 「最新照片」那排：最近 10 張
     @Published private(set) var ids: [String] = []
-    @Published private(set) var thumbs: [String: UIImage] = [:]
     @Published private(set) var allowed = false
+    /// 「查看全部」：全部照片（新到舊）
+    @Published private(set) var count = 0
+    private var all: PHFetchResult<PHAsset>?
     private var assets: [String: PHAsset] = [:]
     private let manager = PHCachingImageManager()
 
@@ -182,12 +314,17 @@ final class RecentPhotos: ObservableObject {
         guard allowed else { return }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.fetchLimit = 10
         let result = PHAsset.fetchAssets(with: .image, options: options)
-        var list = [String](), map = [String: PHAsset]()
-        result.enumerateObjects { asset, _, _ in list.append(asset.localIdentifier); map[asset.localIdentifier] = asset }
-        assets = map
-        ids = list
+        all = result
+        count = result.count
+        ids = (0..<min(10, result.count)).compactMap { id(at: $0) }
+    }
+
+    func id(at index: Int) -> String? {
+        guard let all, index < all.count else { return nil }
+        let asset = all.object(at: index)
+        assets[asset.localIdentifier] = asset
+        return asset.localIdentifier
     }
 
     func askAccess() {
@@ -199,13 +336,16 @@ final class RecentPhotos: ObservableObject {
         }
     }
 
-    func thumbnail(_ id: String) async {
-        guard thumbs[id] == nil, let asset = assets[id] else { return }
+    func thumbnail(_ id: String) async -> UIImage? {
+        guard let asset = assets[id] else { return nil }
         let options = PHImageRequestOptions()
-        options.deliveryMode = .opportunistic
+        options.deliveryMode = .highQualityFormat
+        options.resizeMode = .fast
         options.isNetworkAccessAllowed = true
-        manager.requestImage(for: asset, targetSize: CGSize(width: 240, height: 240), contentMode: .aspectFill, options: options) { [weak self] image, _ in
-            Task { @MainActor in if let image { self?.thumbs[id] = image } }
+        return await withCheckedContinuation { continuation in
+            manager.requestImage(for: asset, targetSize: CGSize(width: 240, height: 240), contentMode: .aspectFill, options: options) { image, _ in
+                continuation.resume(returning: image)
+            }
         }
     }
 
