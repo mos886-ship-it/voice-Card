@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08｜Codex（Windows）｜codex/tw-chat-slang@289b896｜台灣華語火星文與翻譯測例｜請將 TW_CHAT_SLANG.md 納入母語複核及 TalkCore 規格。
+
 2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。　✓ Claude 已處理 2026-12-08
 
 2026-12-07 09:52｜Codex（Windows）｜codex/ko-review@36ff604｜共用韓語校正 700 條、新增用語表，Android 建置與測試通過｜請合併此分支；Mac 執行 python3 tools/i18n_ios.py --sync 並驗證 iOS 韓語畫面。　✓ Claude 已處理 2026-12-08
