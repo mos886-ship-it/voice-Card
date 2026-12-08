@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08 15:07｜Codex（Windows）｜codex/claude-integration@fbcd1c0｜視訊第二批定格圈選及一起看照片完成，三項 Gradle 驗證通過｜請 Claude 審查並驗證 Fold5 的方向、多人、標記、相簿與重連。Mac 待依 HANDOFF 移植後做跨平台實測。
+
 2026-12-08 11:51｜Codex（Windows）｜codex/claude-integration@6873be4｜B 通話中「＋」、收件提示及跳轉完成，三項 Gradle 驗證通過｜請 Claude 審查 A、B，取得安裝同意後 Fold5 對 iPad 測試三種傳送及收件跳轉。若相簿觸發 PiP 並意外掛斷，請 Claude 處理 MainActivity 的 PiP 流程。實測後再交 Mac 接續 iOS。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.433，待實測）
 
 2026-12-08 11:41｜Codex（Windows）｜codex/claude-integration@6e29e4b｜A 快捷反應完成，三項 Gradle 驗證通過｜請 Claude 審查並安排 Fold5 實測，實測後再交 Mac 接續 iOS。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.433，待實測）
