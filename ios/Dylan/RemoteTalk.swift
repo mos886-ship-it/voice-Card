@@ -75,6 +75,8 @@ final class RemoteTalk: ObservableObject {
     private var sent: [Int: (String, Bool)] = [:]
     private var sentAt: [Int: Date] = [:]
     private var lineStart: [Int: Int64] = [:]
+    /// 每句第一次出字的時間（毫秒）：回音比對只算「對方那句比我這句先到」的（TalkEcho since，1.1.431）
+    private var lineSeen: [Int: Int64] = [:]
     private var lastEnd: Int64 = 0
     private var talk: TalkStore.Talk?
     /// 對方定稿的句子：等翻譯好再播、存
@@ -99,7 +101,7 @@ final class RemoteTalk: ObservableObject {
 
     private func resetState() {
         room = nil; link = nil; me = nil; members = []; lines = []; connected = false; ended = false; error = nil
-        calling = nil; joinedAt = nil; sent = [:]; sentAt = [:]; lineStart = [:]; toTranslate = []; finals = [:]
+        calling = nil; joinedAt = nil; sent = [:]; sentAt = [:]; lineStart = [:]; lineSeen = [:]; toTranslate = []; finals = [:]
         note = nil; held = false; ringTimeout?.cancel(); ringTimeout = nil
     }
 
@@ -364,7 +366,7 @@ final class RemoteTalk: ObservableObject {
 
     /// 一次按住發話＝一則訊息（照 Android `Press`）：[id] 是這則的編號，[afterLine] 之後辨識出來的段落都併進來，
     /// [startSample] = 按下前 0.2 秒的麥克風位置（原聲片段從這裡剪到放開）。
-    private struct Press { let id: Int; let afterLine: Int; let startSample: Int64; let lang: String }
+    private struct Press { let id: Int; let afterLine: Int; let startSample: Int64; let lang: String; let at: Int64 = Int64(Date().timeIntervalSince1970 * 1000) }
     private var press: Press?
     private var pressSeq = 2_000_000
     /// 併進發話的段落編號上限（之後一般的一句一句送要跳過）。
@@ -382,7 +384,7 @@ final class RemoteTalk: ObservableObject {
         let pieces = pressPieces(p, ls)
         if let m = pieces.map(\.id).max(), m > pressLinesUpTo { pressLinesUpTo = m }
         let text = PttText.shared.join(pieces: pieces.map(\.original))
-        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs), let me else { return }
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs, since: p.at), let me else { return }
         upsert(Line(key: "\(me):m\(p.id)", from: me, name: "", original: text, lang: p.lang, translated: nil, mine: true, final: false))
         if text != pressSentText, Date().timeIntervalSince(pressSentAt) >= 0.6 {
             pressSentAt = Date(); pressSentText = text
@@ -422,7 +424,7 @@ final class RemoteTalk: ObservableObject {
             if self.press?.id == p.id { self.press = nil }
             let text = PttText.shared.join(pieces: pieces.map(\.original))
             Task { @MainActor in
-                if !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs), let me = self.me {
+                if !text.trimmingCharacters(in: .whitespaces).isEmpty, !TalkEcho.shared.isEcho(mine: text, now: TalkGroups.nowMs, since: p.at), let me = self.me {
                     let tr = PttText.shared.joinTranslations(pieces: pieces.map(\.translated))
                     self.upsert(Line(key: "\(me):m\(p.id)", from: me, name: "", original: text, lang: p.lang, translated: tr, mine: true, final: true))
                     self.lineStart[p.id] = p.startSample
@@ -680,6 +682,7 @@ final class RemoteTalk: ObservableObject {
         let lang = LiveCaptions.shared.source
         for l in ls.suffix(6) {
             if l.id <= pressLinesUpTo { continue }   // 已經併進某次發話的段落
+            if lineSeen[l.id] == nil { lineSeen[l.id] = TalkGroups.nowMs }
             if lineStart[l.id] == nil {
                 // 辨識器出字比開口晚：往前抓 1.2 秒，但不早於上一句結束
                 lineStart[l.id] = max(lastEnd, TalkClip.samples - Int64(1.2 * TalkClip.sampleRate))
@@ -694,7 +697,7 @@ final class RemoteTalk: ObservableObject {
                 continue
             }
             // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示（照 Android TalkEcho）
-            if TalkEcho.shared.isEcho(mine: l.original, now: TalkGroups.nowMs) {
+            if TalkEcho.shared.isEcho(mine: l.original, now: TalkGroups.nowMs, since: lineSeen[l.id] ?? TalkGroups.nowMs) {
                 sent[l.id] = (l.original, final)
                 if let me { lines.removeAll { $0.key == "\(me):m\(l.id)" } }
                 NSLog("[RemoteTalk] echo dropped: \(l.original)")

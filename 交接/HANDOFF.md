@@ -1609,4 +1609,5 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 最可能：兩支手機在同一個地方。Fold5 也聽到同一句、先辨識完、直連送到 iPhone，`TalkEcho.remember` 記下；iPhone 自己辨識出同一句時跟它相似度 ≥ 60% → 當回音丟掉（以前只有 NSLog，看不到）。另一可能：iPhone 麥克風沒開（對講模式沒按住、或辨識出錯）。
 - 已加 log（寫進 Documents/direct_log.txt，只記長度不記內容）：talk mic on/off（語言、模式、直連）、live restart、my line #id final len、echo dropped、sent via p2p／host、msg 結果。
 - 下一步：請使用者兩支手機分開（不同房間或一支戴耳機）再通一次，抓 log 判斷。若是同處回音誤判，要不要改規則請 Windows 決定（TalkEcho 在 talkcore 共用）。
+- iOS 1.1.431 跟上 TalkEcho since（50d90af）：一般模式 `lineSeen[l.id]`（那句第一次出字的毫秒）、對講 `Press.at`（按下的時間）傳給 `isEcho(mine:now:since:)`；TalkCore 重建、Release 建置通過，沒裝機。
 
