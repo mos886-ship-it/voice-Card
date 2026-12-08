@@ -34,8 +34,8 @@ struct TalkSoundSettings: View {
                 Text("訊息通知音".tr).font(.bodyMedium).foregroundStyle(Brand.text)
                 Spacer()
                 Picker("訊息通知音".tr, selection: $chatChime) {
-                    Text("預設".tr).tag(false)
-                    Text("大D".tr).tag(true)
+                    Text("系統預設".tr).tag(false)
+                    Text("大D（汪）".tr).tag(true)
                 }.tint(Brand.cyan).onChange(of: chatChime) { _ in ChatNotifications.shared.upload() }
             }
             HStack {

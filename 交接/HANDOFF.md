@@ -1646,3 +1646,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 圖示來源 `brand/dylan-wangwang/wangwang-icon.png`（Mac Codex 概念圖，使用者 12-08 要求放進 App）。Android 由 `make_android_icons.ps1`（PowerShell 7＋System.Drawing）產生 `drawable-nodpi/ic_launcher_wang_fg.png`（432，米白底，狗頭佔 60% 在安全區內）、`ic_launcher_wang_mono.png`（主題單色）、`ic_stat_wang.png`（96，通知小圖示）；`mipmap-anydpi/ic_launcher(_round).xml` 背景 `@color/wang_icon_bg` #F1E8D9。舊的「大D」書法圖示向量檔留著沒刪。手錶沒換。
 - 通知音：`res/raw/wang_notify.wav`；`TalkNotificationSounds.fallback`：CHAT 沒選過＝`android.resource://<pkg>/raw/wang_notify`，CALL 還是系統鈴聲；頻道 ID 依聲音 URI 雜湊，換聲音自動開新頻道。`TalkSoundPicker`：訊息通知音點了選「大D（汪）」（試聽一聲）或「系統音效…」（系統選擇器）。
 - iOS：圖示待 Mac 換（AppIcon 用同一張圖）；通知音已在 1a4e662。
+
+## 王王 App 圖示 iOS（2026-12-08，Claude Mac，main，1.1.434）
+- `ios/Shared/Assets.xcassets/AppIcon.appiconset/icon-1024.png` 換成王王狗頭：1024²、無透明、底色取原圖米色（238,229,212），狗頭按墨線外框置中，佔約 72%。iOS 與 watchOS 共用這張；小工具沒有自己的圖示。產生方式：`swift brand/dylan-wangwang/make_ios_icon.swift brand/dylan-wangwang/wangwang-icon.png <out.png> 0.72`。
+- 訊息通知音選單改成跟 Android 一致：「系統預設」／「大D（汪）」。iOS 沒有系統音效選擇器，所以沒有「系統音效…」。來電鈴聲還是「預設／大D」。
+- Release 建置通過（1.1.434），尚未裝機。
+
