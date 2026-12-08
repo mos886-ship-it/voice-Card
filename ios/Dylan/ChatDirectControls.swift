@@ -104,8 +104,12 @@ struct ChatDirectControls: View {
 struct DirectVideoScreen: View {
     @ObservedObject var direct: ChatDirect
     var minimize: () -> Void = {}
+    var arrival: VideoArrival? = nil
+    var openArrival: () -> Void = {}
     @State private var split = false
     @State private var swapped = false
+    @State private var showReactions = false
+    @State private var typing = false
 
     private struct Tile: Identifiable { let id: String; let track: RTCVideoTrack; let name: String; var me: Bool { id == "me" } }
 
@@ -158,10 +162,20 @@ struct DirectVideoScreen: View {
                     }.padding(12)
                 }
             }
+            // 上方：新訊息提示、收到的反應（不蓋到下面兩排按鈕）
+            VStack(spacing: 4) {
+                if let arrival { VideoArrivalBanner(direct: direct, arrival: arrival, open: openArrival) }
+                VideoReactionStack(direct: direct)
+                Spacer()
+            }.padding(.top, 42).padding(.horizontal, 16)
             // 兩排膠囊按鈕（跟 Android 1.1.428 一樣）：一排五個在窄螢幕會擠，「離開視訊」跑位
             VStack(spacing: 10) {
                 Spacer()
-                HStack(spacing: 10) {
+                if typing { VideoTextEntry(groupKey: direct.groupKey, typing: $typing) }
+                if showReactions { VideoReactionRow(direct: direct) { showReactions = false } }
+                HStack(spacing: 8) {
+                    VideoPlusMenu(direct: direct, typing: $typing) { showReactions = false }
+                    VideoPill(title: "😊", compact: true) { showReactions.toggle() }.accessibilityLabel("快捷反應".tr)
                     pill("縮小".tr) { minimize() }
                     if !others.isEmpty {
                         pill((split ? "大小框" : "上下框").tr) { split.toggle() }

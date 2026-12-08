@@ -41,8 +41,24 @@ private struct ChatVideoLayer: View {
     @Binding var minimized: Bool
     @State private var offset = CGSize.zero
     @State private var drag = CGSize.zero
+    @ObservedObject private var groups = TalkGroups.shared
+    /// 視訊開始時已經有的（不提示）、最新一則提示
+    @State private var seen: Set<String>?
+    @State private var arrival: VideoArrival?
 
     var body: some View {
+        content
+            .onAppear { checkArrivals() }
+            .onChange(of: arrivalKey) { _ in checkArrivals() }
+    }
+
+    /// 聊天室、照片、位置有變就重算
+    private var arrivalKey: [String] {
+        [String(groups.msgs[direct.groupKey]?.last?.seq ?? 0), String(groups.msgs[direct.groupKey]?.count ?? 0),
+         direct.photos.map(\.id).joined(), direct.positions.keys.sorted().joined()]
+    }
+
+    @ViewBuilder private var content: some View {
         if direct.localVideo != nil {
             if minimized {
                 GeometryReader { geo in
@@ -62,10 +78,22 @@ private struct ChatVideoLayer: View {
                 }
                 .transition(.opacity)
             } else {
-                DirectVideoScreen(direct: direct, minimize: { minimized = true })
-                    .transition(.opacity)
+                DirectVideoScreen(direct: direct, minimize: { minimized = true }, arrival: arrival, openArrival: {
+                    if let a = arrival { arrival = nil; VideoArrivalJump.open(a, groupKey: direct.groupKey) }
+                })
+                .transition(.opacity)
             }
         }
+    }
+
+    /// 視訊中別人傳來照片、訊息、位置 → 上方提示最新一則
+    private func checkArrivals() {
+        let all = direct.arrivalCandidates()
+        let ids = Set(all.map(\.id))
+        guard let known = seen else { seen = ids; return }
+        if let fresh = all.last(where: { !known.contains($0.id) }) { arrival = fresh }
+        seen = known.union(ids)
+        if let a = arrival, !ids.contains(a.id) { arrival = nil }
     }
 
     private var mini: some View {
@@ -84,6 +112,7 @@ private struct ChatVideoLayer: View {
             .padding(4)
             .accessibilityLabel("離開視訊".tr)
         }
+        .overlay { VideoReactionFlash(direct: direct) }
         .frame(width: 120, height: 160)
         .background(Color.black)
         .clipShape(RoundedRectangle(cornerRadius: 12))

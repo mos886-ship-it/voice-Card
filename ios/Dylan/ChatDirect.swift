@@ -555,7 +555,45 @@ final class ChatDirect: ObservableObject {
             // 一對一：對方按了離開，我這邊也結束（使用者 2026-12-07）；三人時留著等其他人
             if peers.count == 1, localVideo != nil { DirectLog.log("video leave from \(DirectLog.short(peer)): 1:1, leaving too"); leaveVideo("peer left (1:1)"); return }
             publishVideo()
+        case let reaction as DirectChatPacketReaction:
+            // 只在我自己視訊中、對方也在視訊裡才收；同一個 nonce 只顯示一次（跟 Android 1.1.433 一樣）
+            guard localVideo != nil, joinedPeers[peer] != nil, seenReactions.insert(reaction.nonce).inserted else { return }
+            showReaction(reaction.id, from: peer)
         default: break
+        }
+    }
+
+    // MARK: - 視訊快捷反應（Android 1.1.433）
+
+    struct ShownReaction: Identifiable, Equatable {
+        let id: String       // nonce
+        let name: String
+        let text: String
+        let emoji: Bool
+    }
+    /// 畫面上方的反應（最多 3 則、3 秒淡出；視訊結束就清掉）
+    @Published private(set) var reactions: [ShownReaction] = []
+    private var seenReactions = Set<String>()
+
+    /// 送給視訊裡的每個人；不進聊天記錄
+    func sendReaction(_ reaction: String) {
+        guard localVideo != nil, VideoReactions.shared.ids.contains(reaction) else { return }
+        let nonce = Self.transferID()
+        seenReactions.insert(nonce)
+        let packet = DirectChatPacketReaction(id: reaction, nonce: nonce)
+        let sent = peers.filter { send(packet, to: $0) }.count
+        DirectLog.log("video reaction \(reaction) sent to \(sent)")
+    }
+
+    private func showReaction(_ reaction: String, from peer: String) {
+        let lang = TranslateLangs.source
+        let shown = ShownReaction(id: UUID().uuidString, name: photoRecipientNames([peer]),
+                                  text: VideoReactions.shared.label(id: reaction, lang: lang),
+                                  emoji: VideoReactions.shared.isEmoji(id: reaction))
+        DirectLog.log("video reaction \(reaction) from \(DirectLog.short(peer))")
+        reactions = Array((reactions + [shown]).suffix(3))
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            self?.reactions.removeAll { $0.id == shown.id }
         }
     }
 
@@ -843,6 +881,8 @@ final class ChatDirect: ObservableObject {
         localVideo = nil
         localAudio = nil
         micMuted = false
+        reactions = []
+        seenReactions.removeAll()
         videoStartedAt = nil
         peerJoinedThisVideo = false
         lastPeerVideo = nil

@@ -1,0 +1,194 @@
+import PhotosUI
+import TalkCore
+import SwiftUI
+
+// 視訊第一批（跟 Android 1.1.433 一樣）：A 快捷反應、B 通話中「＋」與新訊息提示。
+
+/// 視訊畫面的膠囊按鈕（跟 DirectVideoScreen 的一樣大小）
+struct VideoPill: View {
+    let title: String
+    var color: Color = .black.opacity(0.55)
+    var compact = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).lineLimit(1).minimumScaleFactor(0.7)
+                .padding(.horizontal, compact ? 12 : 16).frame(minHeight: 44)
+                .background(Capsule().fill(color))
+        }
+    }
+}
+
+// MARK: - A 快捷反應
+
+/// 展開的一排 6 個反應（在兩排按鈕上面）；點一個就送給視訊裡的每個人
+struct VideoReactionRow: View {
+    @ObservedObject var direct: ChatDirect
+    let done: () -> Void
+
+    var body: some View {
+        let lang = TranslateLangs.source
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(VideoReactions.shared.ids, id: \.self) { id in
+                    VideoPill(title: VideoReactions.shared.label(id: id, lang: lang), compact: true) {
+                        direct.sendReaction(id)
+                        done()
+                    }
+                }
+            }.padding(.horizontal, 8)
+        }
+    }
+}
+
+/// 畫面上方收到的反應：「名字：請再說一次」，表情放大；最多 3 則，3 秒淡出
+struct VideoReactionStack: View {
+    @ObservedObject var direct: ChatDirect
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(direct.reactions) { r in
+                Text(r.emoji ? r.text : "{0}：{1}".trf(r.name.isEmpty ? "對方".tr : r.name, r.text))
+                    .font(r.emoji ? .system(size: 32) : .system(size: 14))
+                    .foregroundStyle(.white).lineLimit(1)
+                    .padding(.horizontal, 10).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.8)))
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.35), value: direct.reactions)
+        .allowsHitTesting(false)
+    }
+}
+
+/// 小視窗：只閃表情
+struct VideoReactionFlash: View {
+    @ObservedObject var direct: ChatDirect
+
+    var body: some View {
+        ZStack {
+            if let r = direct.reactions.last(where: \.emoji) {
+                Text(r.text).font(.system(size: 44)).id(r.id).transition(.scale.combined(with: .opacity))
+            }
+        }
+        .animation(.spring(duration: 0.3), value: direct.reactions)
+        .allowsHitTesting(false)
+    }
+}
+
+// MARK: - B 通話中「＋」
+
+/// 「＋」：相簿照片／文字／目前位置，都走聊天室原本的流程（排隊、回條、重送一樣）。不能拍照（相機在視訊）。
+struct VideoPlusMenu: View {
+    @ObservedObject var direct: ChatDirect
+    @Binding var typing: Bool
+    var opened: () -> Void = {}
+    @State private var picking = false
+    @State private var item: PhotosPickerItem?
+
+    var body: some View {
+        Menu {
+            Button { picking = true } label: { Label("相簿照片".tr, systemImage: "photo") }
+            Button { typing = true } label: { Label("文字".tr, systemImage: "text.cursor") }
+            Button { Task { await direct.sendSpot() } } label: { Label("目前位置".tr, systemImage: "location") }
+        } label: {
+            Text("＋").padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Capsule().fill(.black.opacity(0.55)))
+        }
+        .accessibilityLabel("傳送到聊天室".tr)
+        .disabled(!direct.supported)
+        .onTapGesture { opened() }
+        // 開相簿時視訊不斷：相簿是 App 裡的表單，App 還在前景
+        .photosPicker(isPresented: $picking, selection: $item, matching: .images)
+        .onChange(of: item) { picked in
+            guard let picked else { return }
+            Task {
+                if let data = try? await picked.loadTransferable(type: Data.self) { direct.addPhoto(data) }
+                else { direct.error = "傳送失敗".tr }
+                item = nil
+            }
+        }
+    }
+}
+
+/// 視訊上的小輸入框
+struct VideoTextEntry: View {
+    let groupKey: String
+    @Binding var typing: Bool
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField("打字…".tr, text: $text, axis: .vertical)
+                .lineLimit(1...3).focused($focused)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 12).fill(.black.opacity(0.65)))
+                .foregroundStyle(.white)
+            Button("送出".tr) {
+                let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty, let g = TalkGroups.shared.group(groupKey) else { return }
+                ChatOutbox.shared.enqueue(g, kind: "text", content: t)
+                text = ""
+                typing = false
+            }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("取消".tr) { text = ""; typing = false }
+        }
+        .padding(.horizontal, 12)
+        .onAppear { focused = true }
+    }
+}
+
+// MARK: - 視訊中收到照片／訊息／位置
+
+struct VideoArrival: Equatable {
+    let id: String       // 聊天室裡那一列：m:<seq>／p:<photo>／g:<spot>
+    let sender: String
+    let kind: String     // photo／text／location
+}
+
+extension ChatDirect {
+    /// 別人傳來、聊天室裡看得到的東西（跟 Android rememberVideoMessageNotice 一樣：文字、位置、照片）
+    func arrivalCandidates() -> [VideoArrival] {
+        var list = [VideoArrival]()
+        for m in TalkGroups.shared.msgs[groupKey] ?? [] where !m.from.isEmpty && m.from != id && m.seq > 0 {
+            if m.kind == "text" { list.append(.init(id: "m:\(m.seq)", sender: m.from, kind: "text")) }
+            if m.kind == "location" { list.append(.init(id: "m:\(m.seq)", sender: m.from, kind: "location")) }
+        }
+        for p in positions.values where p.sender != id && !p.live { list.append(.init(id: "g:" + p.id, sender: p.sender, kind: "location")) }
+        for p in photos where p.sender != id { list.append(.init(id: "p:" + p.id, sender: p.sender, kind: "photo")) }
+        return list
+    }
+}
+
+/// 上方的「名字 傳了照片／訊息／位置」：點了縮成小視窗、聊天室跳到那一則
+struct VideoArrivalBanner: View {
+    @ObservedObject var direct: ChatDirect
+    let arrival: VideoArrival
+    let open: () -> Void
+
+    var body: some View {
+        let raw = direct.photoRecipientNames([arrival.sender])
+        let name = raw.isEmpty ? "對方".tr : raw
+        let label = switch arrival.kind {
+        case "photo": "{0} 傳了照片".trf(name)
+        case "location": "{0} 傳了位置".trf(name)
+        default: "{0} 傳了訊息".trf(name)
+        }
+        VideoPill(title: label, color: .black.opacity(0.85), action: open)
+            .font(.labelLarge).foregroundStyle(.white)
+    }
+}
+
+enum VideoArrivalJump {
+    /// 縮小視訊、打開聊天室、捲到那一則
+    @MainActor static func open(_ arrival: VideoArrival, groupKey: String) {
+        ChatVideo.shared.minimized = true
+        if TalkGroups.shared.openKey != groupKey { GroupPage.shared.openFromNotification(groupKey) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            ChatJump.shared.target = arrival.id
+            ChatJump.shared.highlight = arrival.id.hasPrefix("m:") ? arrival.id : nil
+        }
+    }
+}
