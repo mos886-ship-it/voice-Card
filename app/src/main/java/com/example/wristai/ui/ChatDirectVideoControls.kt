@@ -217,21 +217,32 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                 }
             }
         }
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 20.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+        // 按鈕分兩排（使用者 2026-12-08：Fold5 摺起來時一排五個擠到「離開視訊」跑掉）：
+        // 上排畫面調整（縮小、版面、對調），下排通話（靜音、離開視訊）
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            TextButton({ video.minimized.value = true }) { Text("縮小".tr, color = Color.White) }
-            if (others.isNotEmpty()) {
-                TextButton({ split = !split }) { Text((if (split) "大小框" else "上下框").tr, color = Color.White) }
-                TextButton({ swapped = !swapped }) { Text("對調".tr, color = Color.White) }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                VideoButton("縮小".tr) { video.minimized.value = true }
+                if (others.isNotEmpty()) {
+                    VideoButton((if (split) "大小框" else "上下框").tr) { split = !split }
+                    VideoButton("對調".tr) { swapped = !swapped }
+                }
             }
-            TextButton(video::toggleMute) {
-                Text(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr, color = if (muted) Color(0xFFFF8A80) else Color.White)
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                VideoButton(if (muted) "🔇 " + "取消靜音".tr else "🎤 " + "靜音".tr,
+                    background = if (muted) Color(0x66FF8A80) else Color(0x33FFFFFF), onClick = video::toggleMute)
+                VideoButton("離開視訊".tr, background = Color(0xFFE53935), onClick = video::leave)
             }
-            TextButton(video::leave) { Text("離開視訊".tr, color = Color.White) }
         }
     }
+}
+
+@Composable
+private fun VideoButton(label: String, background: Color = Color(0x33FFFFFF), onClick: () -> Unit) {
+    Text(label, Modifier.clip(RoundedCornerShape(20.dp)).background(background).clickable(onClick = onClick)
+        .padding(horizontal = 16.dp, vertical = 10.dp), color = Color.White, maxLines = 1, softWrap = false)
 }
 
 @Composable
