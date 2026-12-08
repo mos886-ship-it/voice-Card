@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 Windows Codex 已在 diasilx.de 建立 bluemagpie-deploy，授權 Mac 公鑰，新增部署腳本及備份流程。已驗證 VPS 權限、腳本語法、備份與現行 HTTPS 200。待 Mac 用既有私鑰登入並部署最新版，見 [WEBSITE.md](WEBSITE.md)。
+
 - 2026-12-08 23:47 Mac：使用者同意產生 bluemagpie.app 部署金鑰。私鑰 ~/.ssh/bluemagpie_deploy 只在 Mac；公鑰已推 交接/keys/mac-bluemagpie-deploy.pub（939a247）。**等 Codex**：開非 root 部署帳號、加這把公鑰、寫 交接/WEBSITE.md＋tools/deploy_site.sh，NOTICE 寫一行後 Mac 設 bluemagpie-vps、部署、curl 驗 200。線上目前仍是建置中頁。
 
 - 2026-12-08 Mac：bluemagpie.app 網站第一版（repo 根目錄 `bluemagpie.app/`）：index（品牌首頁：聊天翻譯、即時翻譯、視訊字幕、一起看照片；下載＝測試中、向朋友索取邀請）、privacy（依 PLAY_CONSOLE_SETUP 草稿，App 內刪除改寫成「開發中、先寫信」）、delete-account（Email 申請流程）。純靜態、無外部字型／JS／追蹤。iPhone 模擬器 Safari 與桌面寬度看過。待補：[聯絡信箱]、生效日期；**尚未部署**，VPS 上傳方式等使用者決定。
