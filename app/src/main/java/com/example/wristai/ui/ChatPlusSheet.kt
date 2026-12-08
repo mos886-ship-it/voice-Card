@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -104,6 +105,9 @@ internal fun ChatPlusSheet(
     val context = LocalContext.current
     val selected = remember { mutableStateListOf<Uri>() }
     var preview by remember { mutableStateOf<Uri?>(null) }
+    var showAll by remember { mutableStateOf(false) }
+    fun toggle(uri: Uri) { if (uri in selected) selected.remove(uri) else if (selected.size < 10) selected.add(uri) }
+    fun sendSelected() { onSendPhotos(selected.toList()); showAll = false; onDismiss() }
     var granted by remember { mutableStateOf(RecentPhotos.allowed(context)) }
     var capture by remember { mutableStateOf<java.io.File?>(null) }
     val access = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -124,13 +128,7 @@ internal fun ChatPlusSheet(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("最新照片".tr, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Brand.Text)
-                val n = selected.size
-                Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (n > 0) Brand.Cyan else Brand.SurfaceHigh)
-                    .clickable(enabled = n > 0) { onSendPhotos(selected.toList()); onDismiss() }
-                    .padding(horizontal = 18.dp, vertical = 8.dp)) {
-                    Text(if (n > 0) "發送".tr + " $n" else "發送".tr, color = if (n > 0) Brand.Bg else Brand.TextFaint,
-                        style = MaterialTheme.typography.labelLarge)
-                }
+                SendPill(selected.size, ::sendSelected)
             }
             Spacer(Modifier.size(10.dp))
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,26 +144,11 @@ internal fun ChatPlusSheet(
                     }
                 }
                 items(recent, key = { it.toString() }) { uri ->
-                    val index = selected.indexOf(uri)
-                    Tile(Modifier.clickable { if (index >= 0) selected.remove(uri) else if (selected.size < 10) selected.add(uri) }) {
-                        val thumb by produceState<Bitmap?>(null, uri) { value = RecentPhotos.thumbnail(context, uri) }
-                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                        // 右上：選取圈（選了顯示第幾張）
-                        Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape)
-                            .background(if (index >= 0) Brand.Cyan else Color.Black.copy(alpha = 0.18f))
-                            .border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
-                            if (index >= 0) Text("${index + 1}", color = Brand.Bg, style = MaterialTheme.typography.labelMedium)
-                        }
-                        // 左下：放大看
-                        Box(Modifier.align(Alignment.BottomStart).padding(6.dp).size(26.dp).clip(RoundedCornerShape(6.dp))
-                            .background(Color.Black.copy(alpha = 0.55f)).clickable { preview = uri }, contentAlignment = Alignment.Center) {
-                            Text("⤢", color = Color.White, fontSize = 15.sp)
-                        }
-                    }
+                    PhotoCell(uri, selected.indexOf(uri), Modifier.size(116.dp), { toggle(uri) }) { preview = uri }
                 }
                 // 最近 10 張之後：查看全部（使用者 2026-12-08，照 Kakao）
                 item {
-                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onSeeAll),
+                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable { if (granted) showAll = true else onSeeAll() },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Box(Modifier.size(46.dp).clip(CircleShape).background(Brand.SurfaceHigh), contentAlignment = Alignment.Center) {
                             Text("→", fontSize = 22.sp, color = Brand.Text)
@@ -179,8 +162,87 @@ internal fun ChatPlusSheet(
             rows()
         }
     }
+    // 查看全部：App 內的全部照片（使用者 2026-12-08「缺了發送這個動作」，照 Kakao；沒權限才用系統挑選器）
+    if (showAll) AllPhotosDialog(camera, selected, ::toggle, onPreview = { preview = it }, onCamera = { showAll = false; openCamera() },
+        onSend = ::sendSelected, onClose = { showAll = false })
     preview?.let { uri ->
         ChatPhotoDialog(uri, onDismiss = { preview = null }, onSend = { preview = null; onSendPhotos(listOf(uri)); onDismiss() })
+    }
+}
+
+/** 「N 發送」：沒選灰色；選了主色、數字在前（照 Kakao）。 */
+@Composable
+private fun SendPill(n: Int, onSend: () -> Unit) {
+    Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (n > 0) Brand.Cyan else Brand.SurfaceHigh)
+        .clickable(enabled = n > 0, onClick = onSend).padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Text(if (n > 0) "$n " + "發送".tr else "發送".tr, color = if (n > 0) Brand.Bg else Brand.TextFaint,
+            style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** 一格照片：點了選／取消（右上圈＋號碼，選了加主色框），左下 ⤢ 看大圖。 */
+@Composable
+private fun PhotoCell(uri: Uri, index: Int, modifier: Modifier, onToggle: () -> Unit, onPreview: () -> Unit) {
+    val context = LocalContext.current
+    Box(modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onToggle)
+        .then(if (index >= 0) Modifier.border(3.dp, Brand.Cyan, RoundedCornerShape(12.dp)) else Modifier)) {
+        val thumb by produceState<Bitmap?>(null, uri) { value = RecentPhotos.thumbnail(context, uri) }
+        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape)
+            .background(if (index >= 0) Brand.Cyan else Color.Black.copy(alpha = 0.18f))
+            .border(2.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+            if (index >= 0) Text("${index + 1}", color = Brand.Bg, style = MaterialTheme.typography.labelMedium)
+        }
+        Box(Modifier.align(Alignment.BottomStart).padding(6.dp).size(26.dp).clip(RoundedCornerShape(6.dp))
+            .background(Color.Black.copy(alpha = 0.55f)).clickable(onClick = onPreview), contentAlignment = Alignment.Center) {
+            Text("⤢", color = Color.White, fontSize = 15.sp)
+        }
+    }
+}
+
+/**
+ * 查看全部：上「✕｜查看全部 總數｜N 發送」，已選的小縮圖一排（右上 ✕ 取消），下面三欄全部照片（新到舊）；
+ * 聊天室第一格是相機。選取跟「最新照片」共用。
+ */
+@Composable
+private fun AllPhotosDialog(camera: Boolean, selected: List<Uri>, onToggle: (Uri) -> Unit, onPreview: (Uri) -> Unit,
+                            onCamera: () -> Unit, onSend: () -> Unit, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val all by produceState<List<Uri>?>(null) { value = RecentPhotos.list(context, limit = Int.MAX_VALUE) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(Modifier.fillMaxSize().background(Brand.Surface).navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("✕", fontSize = 22.sp, color = Brand.Text, modifier = Modifier.clip(CircleShape).clickable(onClick = onClose).padding(12.dp))
+                Text("查看全部".tr + (all?.let { " ${it.size}" } ?: ""), Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Brand.Text)
+                SendPill(selected.size, onSend)
+            }
+            if (selected.isNotEmpty()) LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(selected, key = { "s$it" }) { uri ->
+                    Box(Modifier.size(64.dp)) {
+                        val thumb by produceState<Bitmap?>(null, uri) { value = RecentPhotos.thumbnail(context, uri) }
+                        thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop) }
+                        Box(Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f))
+                            .clickable { onToggle(uri) }, contentAlignment = Alignment.Center) { Text("✕", color = Color.White, fontSize = 12.sp) }
+                    }
+                }
+            }
+            androidx.compose.foundation.lazy.grid.LazyVerticalGrid(androidx.compose.foundation.lazy.grid.GridCells.Fixed(3),
+                Modifier.fillMaxSize(), contentPadding = PaddingValues(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (camera) item {
+                    Box(Modifier.aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(Brand.SurfaceHigh).clickable(onClick = onCamera),
+                        contentAlignment = Alignment.Center) { Text("📷", fontSize = 34.sp) }
+                }
+                val list = all.orEmpty()
+                items(list.size, key = { list[it].toString() }) { i ->
+                    val uri = list[i]
+                    PhotoCell(uri, selected.indexOf(uri), Modifier.aspectRatio(1f), { onToggle(uri) }) { onPreview(uri) }
+                }
+            }
+        }
     }
 }
 
