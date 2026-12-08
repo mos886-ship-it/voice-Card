@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：iPad 裝好 iOS 1.1.426（換鏡頭、對方畫面備援、iPad 視窗模式相機；使用者同意）。實機還沒測；看 direct_log 的「camera … multitasking supported=」「camera interrupted」。
+
 - 2026-12-08：iPad 裝好 iOS 1.1.425（含掛斷後不再跳邀請，d7e4eae；使用者同意）。實機還沒重測掛斷。
 
 - 2026-12-08：iPad Pro 11 裝好 iOS 1.1.424（使用者同意），已開啟；iPhone 13 Pro Max 仍是 1.1.418。實機功能還沒測。
