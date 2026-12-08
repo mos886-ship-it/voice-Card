@@ -1,5 +1,33 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 Windows Codex 已完成 Android 視訊第一批 A 快捷反應與 B 通話中「＋」。兩段均通過 talkcore JVM、Android 單元測試與 Debug 建置。請 Claude 審查 Windows 分支，在取得當下安裝同意後以 Fold5 對 iPad 實測，尤其是開相簿時的子母畫面與通話是否持續。未裝機，iOS 待接續。
+
+- 2026-12-08 Windows Codex 已完成 A 快捷反應。talkcore JVM、Android 單元測試及 Debug 建置通過。下一步做 B 通話中「＋」。待 Claude 在 Fold5 驗證快捷反應，iOS 待接續。
+
+- 2026-12-04 Fold5 已以無線 ADB 原地更新側載版 1.1.397 → 1.1.398（398，c7245e0）。Windows 隔離 worktree Debug 建置通過，實機舊 APK 簽章相符，回讀版本與冷啟動通過。本版未包含後續三輪功能。
+
+- 2026-12-04 使用者要求記錄「即時翻譯自動標點與斷句」待修改事項。先開啟 Android 原生標點，再調整兩平台的停頓、切句與定稿送譯，保護小數／縮寫並避免回改時漏字、重複送出及朗讀；共用文字規則放 talkcore。需求與驗收已寫 HANDOFF，程式尚未修改。
+
+- Android 1.1.361 六頁導覽設計盤點：以模擬器截圖核對首頁快捷列、錄音匯入、飲食三種記錄、翻譯工具、對話加好友與設定。建議優先處理對話加好友與浮鈕重疊，再整理翻譯工具與飲食拍照入口。這輪是設計分析。
+
+- 2026-12-03 Fold5 已更新 Android 1.1.345（`codex/fold5-radial@3792407`）。主圓鈕底色 82% 不透明，圖示維持實色；Debug 建置、單元測試通過，實機確認水墨主鈕與背景混色。
+
+- 2026-12-03 Fold5 已更新 Android 1.1.344（`codex/fold5-radial@dd9b455`）。主圓鈕與內外圈跟隨 App 主題。已在實機比對水墨主鈕和內圈朱紅、外圈宣紙色，Debug 建置及單元測試通過。其餘主題未逐一實機比對。
+
+- 2026-12-03 Fold5 已更新 Android 1.1.343（`codex/fold5-radial@9b7c2e6`）。移除一般主頁的 76 dp 底部預留區，圓鈕仍浮在頁面上；對話頁保留安全距離。Debug 建置及單元測試通過，實機確認六顆都顯示、返回可收合。
+
+- 2026-12-03 Fold5 已依使用者同意原地更新至 Android 1.1.342（`codex/fold5-radial@328ee4e`，基於當時的 `origin/main` 加上 Android 圓弧選單）。Debug 建置與單元測試通過。實機確認版本、啟動、首頁圓鈕與來電推播註冊 HTTP 200。iOS 等通知。
+
+- 2026-12-03 使用者同意 Windows Codex 接手。Android 手機已接入 2＋4 圓弧選單，Debug 建置及 138 項單元測試通過，模擬器驗過六頁、點選、滑選、返回收合、設定與手勢換邊及重開保留。尚未在實體手機驗證。iOS 等使用者通知。
+
+- 2026-12-03 Windows Codex 接回 Mac 新 UI。六頁水墨模塊原型在 `design/dylan-navigation.html`，決策與驗證範圍見 `design/dylan-navigation-handoff.md`。待確認實機操作和雙模式，原生 App 未修改。
+
+## Windows Codex UI 設計（2026-11-30）
+
+- 新增可獨立開啟的 `docs/dylan-home-preview.html`，用示範資料呈現今天首頁、會議錄音計時與對講翻譯。App 程式未改。內建瀏覽器無法開啟本機頁面，待確認實際呈現與觸控手感。
+
+- 在 `D:\AI_RUN\voiceAI` 的 `codex/claude-integration` 依功能總覽和交接規格盤點導覽，於獨立設計聊天提出資訊架構及三張手機概念圖。等待使用者選定方向後再改 App。概念尚未以真機、模擬器或三語版面驗證。
+- 這輪以本機快照 `f7645a3` 為據，`git pull --rebase=merges` 受 `.git/FETCH_HEAD` 寫入權限阻擋。
 - 2026-12-08：iPhone 13 Pro Max 裝好 iOS 1.1.432＋通話上方比照 Fold5（292e23c；使用者同意「Install on 13 Pro」）。手機鎖著沒能自動開啟；通話畫面還沒截圖確認。iPad 是 1.1.432（c03d398，沒有這個版面修正）。
 
 - 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.432（回音 since、通話上方版面、通話 log、拿掉結束原因那行；使用者同意「iPad and 13 Pro」）。同房通話還沒重測；看 direct_log 的 talk …。

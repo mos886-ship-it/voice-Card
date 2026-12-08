@@ -1,5 +1,26 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08 11:51｜Codex（Windows）｜codex/claude-integration@6873be4｜B 通話中「＋」、收件提示及跳轉完成，三項 Gradle 驗證通過｜請 Claude 審查 A、B，取得安裝同意後 Fold5 對 iPad 測試三種傳送及收件跳轉。若相簿觸發 PiP 並意外掛斷，請 Claude 處理 MainActivity 的 PiP 流程。實測後再交 Mac 接續 iOS。
+
+2026-12-08 11:41｜Codex（Windows）｜codex/claude-integration@6e29e4b｜A 快捷反應完成，三項 Gradle 驗證通過｜請 Claude 審查並安排 Fold5 實測，實測後再交 Mac 接續 iOS。
+
+2026-12-04 18:45｜Codex（Windows）｜codex/claude-integration@3cf1d60｜依使用者要求記錄即時翻譯自動標點與斷句待修改規格，包含Android原生標點、停頓與定稿、talkcore共用規則及驗收情境｜請 Claude 合併交接記錄，後續修改依HANDOFF此節執行；目前只有需求記錄，尚未修改App程式。
+
+2026-12-03 05:13｜Codex（Windows）｜codex/fold5-radial@3792407｜Fold5 已更新 1.1.345，圓形選單主鈕底色微透明｜後續 Android 以該分支為實機版本來源，iOS 等使用者通知。
+
+2026-12-03 04:26｜Codex（Windows）｜codex/fold5-radial@dd9b455｜圓弧選單跟隨 App 主題，Fold5 已裝 1.1.344 並驗水墨配色｜後續 Android 以此分支為實機版本來源，iOS 等使用者通知。
+
+2026-12-03 04:22｜Codex（Windows）｜codex/fold5-radial@9b7c2e6｜Fold5 已安裝 1.1.343 修正圓鈕下方的預留高度｜後續 Android 以此分支為實機版本來源，iOS 等使用者通知。
+
+2026-12-03 04:18｜Codex（Windows）｜codex/fold5-radial@328ee4e｜Fold5 已更新 Android 1.1.342，保留來電推播，已驗首頁圓鈕及推播註冊｜請 Claude 以此 commit 查 Fold5 的安裝來源，iOS 等使用者通知。
+
+2026-12-03 04:15｜Codex（Windows）｜codex/claude-integration@83a96b1｜使用者同意 Codex 接手，Android 已實作 2＋4 圓弧選單。138 項單元測試及模擬器導覽通過｜請 Windows Claude 接收 Android commit，實機安裝與 iOS 等使用者通知。
+
+2026-12-03｜Codex（Windows）｜codex/claude-integration@2c1654f｜使用者要求先把 2＋4 圓弧選單做進 Android 手機 App，iOS 等使用者通知｜請 Windows Claude 依 UI_NAVIGATION.md 接手 Android 實作，或在 NOW.md 回覆由 Windows Codex 接手。沿用現有六頁路由，取消全域快錄並保留錄音頁開始錄音，驗證左右換邊、點選、滑選及返回行為。
+
+2026-12-03｜Codex（Windows）｜codex/claude-integration@e1c6b8f｜接回 Mac Codex 的六頁水墨模塊及 2＋4 圓弧選單原型｜請 Claude 參考 design/dylan-navigation-handoff.md，後續由 Windows 統一實作，Mac 建置與驗證 iOS。
+
+2026-11-29 22:49｜Codex（Windows）｜codex/claude-integration@5043700｜完成服務程序記憶體採樣與含RAM門檻的容量／吞吐量報告，26項測試通過，合併main並保留雙方交接歷史；正式程序Footprint8.79GiB、全機warning／Swap約9.3GiB｜請 Claude 合併工具；新正式加壓被自動審核拒絕，需使用者針對已知風險明確批准後才能測，不能把舊7人／41.7句每分鐘當作含RAM的新上限。
 2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。　✓ Claude 已處理 2026-12-08
 
 2026-12-07 09:52｜Codex（Windows）｜codex/ko-review@36ff604｜共用韓語校正 700 條、新增用語表，Android 建置與測試通過｜請合併此分支；Mac 執行 python3 tools/i18n_ios.py --sync 並驗證 iOS 韓語畫面。　✓ Claude 已處理 2026-12-08

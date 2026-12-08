@@ -1,5 +1,14 @@
 # WristAI 交接文件
 
+## 待修改：即時翻譯的自動標點與斷句（2026-12-04，使用者要求記錄）
+
+- 狀態：已記錄需求與驗收方式，程式尚未修改。使用者希望即時辨識能保留逗號、句號、問號等標點，改善閱讀與送譯的語意邊界。
+- 已查現況：Android `LiveCaptions.kt` 尚未設定 `RecognizerIntent.EXTRA_ENABLE_FORMATTING`，文字約 700 ms 未變就可能定稿送譯；iOS `LiveCaptions.swift` 已設定 `addsPunctuation = true`，但停頓送譯可能早於辨識器補上最終標點。文字未更新與音訊實際安靜須分別處理。
+- 修改順序：先在 Android 13+ 開啟原生自動標點，優先採低延遲模式，保留引擎不支援與舊系統的既有辨識流程；核對兩平台是否正確使用格式化結果。接著調整切句與定稿規則，平台共用的文字規則放在 `talkcore/`，原生辨識與音訊停頓資訊由各平台提供。
+- 切句策略：句號、問號、驚嘆號優先；短暫換氣先等後文，較長停頓或辨識器最終結果再定稿；持續說太久時仍依逗號、空白或合適邊界分段，保留最長等待／長度限制。停頓門檻用固定音檔對照調整，避免每次換氣都補句號或把「因為……所以……」切散。
+- 顯示與翻譯：暫時文字及暫時譯文可更新，定稿後使用含標點的文字送譯／更新譯文。追蹤同一句的識別與已送範圍，處理辨識器回改字詞或插入標點，避免漏字、重複行、重複送出及重複朗讀。保留原始辨識文字以利核對；語意不明時不憑停頓硬猜問號或改寫內容。
+- 上下文：確認目前翻譯引擎的能力後再決定跨句上下文方式，避免直接拼接前文造成重譯、重播或額外延遲。
+- 驗收：中／英／韓固定音檔比較原文、標點、譯文與首段／定稿延遲；涵蓋問句、否定句、短換氣、連續長句、小數 `3.14`、英文縮寫、暫時結果回改與引擎忽略標點設定。共用規則跑 `:talkcore:jvmTest`，Android 建置與模擬器驗證，iOS 重建框架及建置由 Mac 端接續；實機安裝另依當下使用者同意。實作提交同步更新 `交接/FEATURES.md`。
 - Mac 整合照片分段回覆與 TURN 時，直連 GET 同時保留 photo_status 與依請求回傳的短效 relay，使用既有 no-store 支援。隔離測試均通過，正式主機未更新。
 
 - Mac 將 65f2a54 的 TURN 路由套到現行 Mac 主機副本時，必須一併套入 139c09f 的 Handler._json no_store 支援。只套 TURN 路由會讓直連 GET 回 HTTP 400。隔離 HTTPS 回歸同時確認原呼叫、兩個成員可取不快取的短效憑證，以及非成員拒絕。
@@ -1173,6 +1182,12 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - iOS 要照做（同一個 /v1/asr；限制說明、可用狀態一樣）。
 - **iOS 已做（2026-11-30，Claude iOS）**：`HostTaigi.swift`（ObservableObject：status／refresh(force:)／recognize([Int16])／Segmenter（AVAudioConverter 轉 16 kHz Int16））；`LiveCaptions.hostSegmenter`（feed 時交給切句器）、`startHost`、`hostSentence`；`LangSheet(hostLangs: true)` 只有即時翻譯頁用；`RemoteTalk.mySource` 台語時回 zh-TW。debug：Documents/debug_caption.json 可用 {"file":"x.wav","source":"nan-TW","targetId":"en"}；模擬器（Mac mini 沒麥克風）台語模式麥克風打不開也照跑，好讓音檔餵進去。
 
+## Android 2＋4 圓弧選單（2026-12-03）
+
+- 使用者同意由 Windows Codex 接手 Android，iOS 等使用者通知。Android 手機六個主頁沿用既有路由。右下預設的主圓鈕收合顯示目前頁圖示，展開有 55% 遮罩及關閉圖示，錄音與對話在內圈。
+- 支援點選、按住主鈕滑入後放開選取、收合時往內橫滑換邊。「設定 → 介面 → 圓形選單位置」可切換並記住位置。返回鍵先收合，開啟選單時下方頁面不接收點擊。原有通話與未讀提示延伸到收合主鈕。
+- 首頁錄音入口改為開啟錄音報告，錄音頁保留手機錄音控制。首頁保留進行中的計時卡。飲食頁保留口述、拍照和拍照後補一句。
+- Windows 驗證：`:app:assembleDebug`、`:app:testDebugUnitTest`（138 項）通過。Android 模擬器核對六頁路由、錄音頁開始按鈕、返回先收合、橫滑與設定換邊、按住滑選、重開保留位置。實體手機的拇指觸及範圍與觸覺待驗。
 ## 遠距對話：「對講｜即時（測試版）」切換（2026-11-30，Claude Android）
 - 使用者同意 Hermes 的建議做「即時對話模式」（先 Telecom、再這個）。
 - 通話畫面音量條上面一個切換：對講（預設，按住發話）｜即時（測試版）。存在 wristai_settings `talk_input`（ptt／live）。換模式會先停掉正在收的。
@@ -1603,6 +1618,15 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 開相簿、文字輸入時視訊不能斷（現在離開視訊畫面已經不會掛斷，但開相簿會讓 Activity onStop，要實測不會被當成關子母畫面）。文字用視訊畫面上的小輸入框，不要跳離視訊。
 - 視訊中收到別人傳的照片、文字、位置：畫面上方出一則提示「名字 傳了照片」，點了視訊縮成小視窗、聊天室捲到那則。
 - 驗收：Fold5 對 iPad 視訊中，Fold5 傳照片／文字／位置，iPad 聊天室收得到，視訊沒斷；掛斷後聊天室還在。
+
+### A 實作與驗證（Windows Codex）
+- Android 以直連傳送 `video_react`，只處理已加入視訊的參與者，依本次視訊的 nonce 去重。全螢幕上方最多三則、三秒淡出，小視窗短暫顯示 emoji。選項列在窄螢幕可橫向滑動。共用測試涵蓋六種封包及七種語言。
+- `:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` 通過。待 Fold5 驗證收件者語言、淡出與小視窗，再交 Mac 接續 iOS。
+
+### B 實作與驗證（Windows Codex）
+- 全螢幕第一排「＋」提供相簿照片、內嵌文字輸入、目前位置。沿用聊天室照片預覽與傳輸、文字佇列、位置權限及直連／主機備援。從其他頁面展開仍可傳回本通視訊的聊天室。
+- 視訊上方會提示收到的照片、文字與當下位置。點提示縮小視訊，沿用聊天室路由，捲到對應訊息或可接收的照片項目。收到相簿邀請但正在自動下載時，聊天室等照片可顯示再定位。
+- `:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` 通過。Fold5 對 iPad 雙向傳三種訊息、提示跳轉、掛斷後記錄以及開相簿時是否因系統 PiP 而斷線，皆待 Claude 實測。若系統相簿觸發 PiP 並被判定關閉，請 Claude 在 MainActivity 的 PiP 流程處理。
 
 ## iOS 遠距對話：iPhone 說的話沒送出（2026-12-08 10:30，Claude Mac，查證中）
 - 使用者說在 iPhone 13 Pro Max 有講話，但 iPhone 的通話記錄 RIYnHBK0K6QF 只有 6 句 Fold5 的（mine=false，直連收到），自己 0 句、沒有 m*.m4a。對方 ID PyZFS5hHW8（Stephanie Peng，zh-TW）對得上。

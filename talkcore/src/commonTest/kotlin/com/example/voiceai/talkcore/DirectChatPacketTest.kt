@@ -5,6 +5,22 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class DirectChatPacketTest {
+    @kotlin.test.Test
+    fun videoReactionWireFormatAndLabels() {
+        val nonce = "0123456789abcdef0123456789abcdef"
+        for (id in VideoReactions.ids) {
+            val packet = DirectChatPacket.Reaction(id, nonce)
+            kotlin.test.assertEquals("""{"t":"video_react","r":"$id","id":"$nonce"}""", packet.encode())
+            kotlin.test.assertEquals(packet, DirectChatPacket.decode(packet.encode()))
+            for (language in listOf("zh-TW", "en", "ko", "ja", "vi", "th", "id")) {
+                kotlin.test.assertTrue(VideoReactions.label(id, language).isNotBlank(), "$id/$language")
+            }
+        }
+        kotlin.test.assertNull(DirectChatPacket.decode(DirectChatPacket.Reaction("unknown", nonce).encode()))
+        kotlin.test.assertNull(DirectChatPacket.decode(DirectChatPacket.Reaction("again", nonce.uppercase()).encode()))
+        kotlin.test.assertEquals("Please say that again", VideoReactions.label("again", "fr"))
+    }
+
     private val id = "a".repeat(32)
 
     @Test
