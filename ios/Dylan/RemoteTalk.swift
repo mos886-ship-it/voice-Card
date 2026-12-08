@@ -511,6 +511,21 @@ final class RemoteTalk: ObservableObject {
 
     // MARK: 上線回報（App 開著時每 20 秒；回這些對象誰在線上、誰打給我）
 
+    /// 不顯示我的上線狀態（使用者 2026-12-08，跟 Android talk_hide_presence 一樣）。每次回報都帶給主機。
+    static let hidePresenceKey = "talk_hide_presence"
+    static var hidePresence: Bool { UserDefaults.standard.bool(forKey: hidePresenceKey) }
+
+    /// 改了馬上告訴每台主機
+    func pushHidePresence() {
+        let hidden = Self.hidePresence
+        Task {
+            for b in TalkStore.bases {
+                guard let id = TalkStore.identity(b) else { continue }
+                _ = try? await http("POST", b + "/v1/talk/presence", body: ["watch": [String](), "hidden": hidden], contactToken: id.token, timeout: 8)
+            }
+        }
+    }
+
     func startPresence() {
         guard presenceTask == nil, !TalkStore.bases.isEmpty else { return }
         TalkPushKit.shared.upload()   // 來電推播 token 登記到主機（同樣的不重送）
@@ -542,7 +557,7 @@ final class RemoteTalk: ObservableObject {
         Task {
             for b in bases {
                 guard let id = TalkStore.identity(b) else { continue }
-                _ = try? await http("POST", b + "/v1/talk/presence", body: ["watch": [String](), "fg": false], contactToken: id.token, timeout: 8)
+                _ = try? await http("POST", b + "/v1/talk/presence", body: ["watch": [String](), "fg": false, "hidden": Self.hidePresence], contactToken: id.token, timeout: 8)
             }
             UIApplication.shared.endBackgroundTask(bg)
         }
@@ -557,7 +572,8 @@ final class RemoteTalk: ObservableObject {
             let watch = store.contacts.filter { $0.base == b }
             // 第一台主機：沒變就讓主機等（最多 20 秒），有來電、來電取消馬上回 → 鈴聲不會晚 20 秒才響
             var pbody: [String: Any] = ["watch": watch.map(\.id), "name": Self.myName, "lang": mySource,
-                                        "fg": UIApplication.shared.applicationState == .active]   // App 在前面：主機直接從這裡給來電，不推播
+                                        "fg": UIApplication.shared.applicationState == .active,   // App 在前面：主機直接從這裡給來電，不推播
+                                        "hidden": Self.hidePresence]   // 不顯示我的上線狀態（主機照常收回報，朋友看到不在線上）
             if bi == 0 { pbody["wait"] = 20; pbody["live"] = calls.filter { $0.live && $0.base == b && known.contains($0.room) }.map(\.room) }
             var urls: [String] = []
             for u in [watch.compactMap(\.lan).first, b].compactMap({ $0 }) where !urls.contains(u) { urls.append(u) }
@@ -1541,6 +1557,7 @@ private struct TalkMeTab: View {
             }
             TalkSoundSettings()
             PhotoAutoReceiveSetting()
+            HidePresenceSetting()
             MyProfileCard()
             GlassCard {
                 Text("通話時".tr).font(.titleSmall).foregroundStyle(Brand.text)
@@ -2116,6 +2133,22 @@ private struct MicLevelBar: View {
 
 
 @MainActor
+/// 不顯示我的上線狀態：朋友看到一律不在線上、沒有最後上線時間；來電、訊息照常
+private struct HidePresenceSetting: View {
+    @AppStorage(RemoteTalk.hidePresenceKey) private var hidden = false
+
+    var body: some View {
+        GlassCard {
+            Toggle(isOn: $hidden) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("不顯示我的上線狀態".tr).font(.bodyMedium)
+                    Text("朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。".tr).font(.bodySmall)
+                }
+            }
+        }.onChange(of: hidden) { _ in RemoteTalk.shared.pushHidePresence() }
+    }
+}
+
 private struct PhotoAutoReceiveSetting: View {
     @AppStorage(ChatNotifications.autoPhotoKey) private var automatic = true
 

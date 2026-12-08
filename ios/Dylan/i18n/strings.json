@@ -9790,5 +9790,21 @@
  "縮小": {
   "en": "Minimize",
   "ko": "작게 보기"
+ },
+ "擴音": {
+  "en": "Speaker",
+  "ko": "스피커"
+ },
+ "USB 耳機": {
+  "en": "USB headset",
+  "ko": "USB 헤드셋"
+ },
+ "不顯示我的上線狀態": {
+  "en": "Hide my online status",
+  "ko": "내 접속 상태 숨기기"
+ },
+ "朋友看到你一律「不在線上」，也看不到最後上線時間；來電、訊息照常收得到。": {
+  "en": "Friends always see you as offline and can't see when you were last online. Calls and messages still come through.",
+  "ko": "친구에게는 항상 '오프라인'으로 보이고 마지막 접속 시간도 보이지 않아요. 전화와 메시지는 그대로 받을 수 있어요."
  }
 }

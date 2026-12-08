@@ -169,6 +169,7 @@ struct DirectVideoScreen: View {
                     }
                 }
                 HStack(spacing: 10) {
+                    VideoAudioMenu()
                     pill(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
                     pill("離開視訊".tr, color: Color(red: 0.86, green: 0.2, blue: 0.18)) { direct.leaveVideo("leave button (video screen)") }
                 }

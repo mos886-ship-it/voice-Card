@@ -1563,3 +1563,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 
 - 視訊聲音輸出：列 availableCommunicationDevices（擴音、聽筒、藍牙 SCO／BLE、有線、USB），預設耳機 > 擴音；使用者選的這通視訊內保留，接上新耳機改用耳機，選的那個不見了回預設。視訊結束 clearCommunicationDevice。iOS 對應：AVAudioSession overrideOutputAudioPort(.speaker／.none)＋AVRoutePickerView 或 setPreferredInput 列藍牙。
 - 不顯示上線狀態：POST /v1/talk/presence 可帶 hidden（true／false；沒帶＝不改）。主機存 contacts[id].hidden，_presence_once 回給別人的 online=false、seen=None；來電 rings、推播不受影響。管理頁（主機自己的）照常看得到。設定 key：Android wristai_settings.talk_hide_presence。
+
+## iOS 1.1.429：視訊聲音輸出、不顯示上線狀態（2026-12-08，Claude Mac，main）
+- 主機已部署（d836fa6 的 server.py、talk.py；備份 .bak35），talk_test 45 項、push_test 通過，/v1/health 401，09:56:32 起來。
+- 視訊聲音輸出（新檔 `VideoAudioRoute.swift`）：視訊畫面下排「🔊 擴音 ▾」選單＝擴音、聽筒（只有 iPhone）、`availableInputs` 裡的藍牙 HFP／BLE、有線、USB、車用。擴音＝mode videoChat＋override .speaker；聽筒＝mode voiceChat＋override .none（videoChat 預設擴音）；耳機＝setPreferredInput(port)。預設有耳機用耳機、不然擴音；`routeChangeNotification` newDeviceAvailable → 改用耳機；選的不見了 → 回預設。joinVideo 開、leaveVideo 關（還原原本類別）。log「video audio → …」。iOS 不能指定純藍牙 A2DP 輸出（沒有麥克風的藍牙喇叭），只列有麥克風的。
+- 不顯示上線狀態：遠距對話設定加「不顯示我的上線狀態」（UserDefaults `talk_hide_presence`），每次 presence（含到背景那次）帶 `hidden`，切換時馬上對每台主機送一次。
+- 驗證：Release 建置 1.1.429 通過；沒裝機。
+

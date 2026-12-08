@@ -725,6 +725,7 @@ final class ChatDirect: ObservableObject {
         do {
             try session.setCategory(.playAndRecord, mode: .videoChat, options: [.defaultToSpeaker, .allowBluetoothHFP])
             try session.setActive(true)
+            VideoAudioRoute.shared.start()   // 預設有耳機用耳機、不然擴音；使用者可在視訊畫面換
         } catch {
             leaveVideo("audio session failed")
             self.error = "無法開啟視訊".tr
@@ -847,9 +848,10 @@ final class ChatDirect: ObservableObject {
         lastPeerVideo = nil
         camera?.stopCapture()
         camera = nil
+        if previousAudio != nil { VideoAudioRoute.shared.stop() }
         if let (category, mode, options) = previousAudio {
             let session = AVAudioSession.sharedInstance()
-            if session.mode == .videoChat { try? session.setCategory(category, mode: mode, options: options) }
+            if session.mode == .videoChat || session.mode == .voiceChat { try? session.setCategory(category, mode: mode, options: options) }
         }
         previousAudio = nil
         publishVideo()
