@@ -13,12 +13,14 @@ object VideoReactions {
     private val phraseIds = listOf("got_it", "again", "slower")
     private val emoji = mapOf("heart" to "❤️", "laugh" to "😂", "party" to "🎉")
     val ids = phraseIds + emoji.keys
+    private val chinese = setOf("zh", "cmn", "yue", "nan", "hak")
 
     fun isEmoji(id: String): Boolean = id in emoji
 
     fun label(id: String, lang: String): String {
         emoji[id]?.let { return it }
-        val language = lang.substringBefore('-').substringBefore('_').lowercase()
+        // 說的語言可能是 cmn-Hant-TW、yue-Hant-HK、nan-TW、hak-TW 這類辨識碼：都用中文
+        val language = lang.substringBefore('-').substringBefore('_').lowercase().let { if (it in chinese) "zh" else it }
         return (phrases[language] ?: phrases.getValue("en")).getOrNull(phraseIds.indexOf(id)).orEmpty()
     }
 }

@@ -19,6 +19,7 @@ class DirectChatPacketTest {
         kotlin.test.assertNull(DirectChatPacket.decode(DirectChatPacket.Reaction("unknown", nonce).encode()))
         kotlin.test.assertNull(DirectChatPacket.decode(DirectChatPacket.Reaction("again", nonce.uppercase()).encode()))
         kotlin.test.assertEquals("Please say that again", VideoReactions.label("again", "fr"))
+        for (code in listOf("cmn-Hant-TW", "yue-Hant-HK", "nan-TW", "hak-TW", "zh-TW")) kotlin.test.assertEquals("請再說一次", VideoReactions.label("again", code))
     }
 
     private val id = "a".repeat(32)

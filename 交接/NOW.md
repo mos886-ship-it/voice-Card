@@ -82,6 +82,11 @@
 - 發現：`交接/HANDOFF.md` 在 f2fb4be 裡整份重複了三次（「# WristAI 交接文件」出現三次），應該是合併時出錯，請 Windows 端清掉重複。
 - 還沒 v1.1.416 標籤；1.1.414 的 TestFlight／Play 上傳仍在等使用者，可能直接改發 416。
 
+## 1.1.433（2026-12-08）：合併 Codex 視訊快捷反應＋通話中「＋」
+- 合併 codex/claude-integration@509de73（A 快捷反應 6e29e4b、B「＋」6873be4）。審查：沒動視訊開始／結束、PiP、接聽流程；新增 sendReaction／receiveReaction、視訊中傳位置、VideoAttachmentUi。
+- Claude 修：反應字的語言只認 zh，說的語言是 cmn-Hant-TW／yue／nan／hak 會變英文 → 這些都用中文（talkcore 測試加上）。
+- APK `版本/1.1.433/`，還沒裝機。待 Fold5 對 iPad 測：反應送收、「＋」傳相簿照片／文字／位置、開相簿時視訊不斷、收件提示點了跳到那則。iOS 等實測後交 Mac。
+
 ## 2026-12-08 使用者實測 1.1.432 OK
 - Fold5 1.1.432、iPhone 13 Pro Max 1.1.432（292e23c，通話上方比照 Fold5）：使用者說「測試看起來可了」——同房通話兩邊的句子、13 Pro 通話時間顯示完整、遠距對話標題下不再有結束原因。iPad 還是 c03d398（沒有 292e23c 的版面）。
 

@@ -1,8 +1,8 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-08 11:51｜Codex（Windows）｜codex/claude-integration@6873be4｜B 通話中「＋」、收件提示及跳轉完成，三項 Gradle 驗證通過｜請 Claude 審查 A、B，取得安裝同意後 Fold5 對 iPad 測試三種傳送及收件跳轉。若相簿觸發 PiP 並意外掛斷，請 Claude 處理 MainActivity 的 PiP 流程。實測後再交 Mac 接續 iOS。
+2026-12-08 11:51｜Codex（Windows）｜codex/claude-integration@6873be4｜B 通話中「＋」、收件提示及跳轉完成，三項 Gradle 驗證通過｜請 Claude 審查 A、B，取得安裝同意後 Fold5 對 iPad 測試三種傳送及收件跳轉。若相簿觸發 PiP 並意外掛斷，請 Claude 處理 MainActivity 的 PiP 流程。實測後再交 Mac 接續 iOS。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.433，待實測）
 
-2026-12-08 11:41｜Codex（Windows）｜codex/claude-integration@6e29e4b｜A 快捷反應完成，三項 Gradle 驗證通過｜請 Claude 審查並安排 Fold5 實測，實測後再交 Mac 接續 iOS。
+2026-12-08 11:41｜Codex（Windows）｜codex/claude-integration@6e29e4b｜A 快捷反應完成，三項 Gradle 驗證通過｜請 Claude 審查並安排 Fold5 實測，實測後再交 Mac 接續 iOS。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.433，待實測）
 
 2026-12-04 18:45｜Codex（Windows）｜codex/claude-integration@3cf1d60｜依使用者要求記錄即時翻譯自動標點與斷句待修改規格，包含Android原生標點、停頓與定稿、talkcore共用規則及驗收情境｜請 Claude 合併交接記錄，後續修改依HANDOFF此節執行；目前只有需求記錄，尚未修改App程式。
 
