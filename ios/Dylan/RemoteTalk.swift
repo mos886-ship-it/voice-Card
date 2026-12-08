@@ -1806,31 +1806,33 @@ private struct InCallView: View {
                     TalkAvatar(name: other?.name ?? talk.calling ?? "?", size: 40, base: talk.canon, id: other?.contact)
                 }
                 .buttonStyle(.plain)
+                // 跟 Android 一樣：名字一行、下面一行「00:12 · 對方語言 · 直連」（不換行，太長截掉）；右邊「我說」框（iPhone 窄螢幕以前擠成一團）
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "遠距對話".tr).font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1)
-                    HStack(spacing: 6) {
-                        if let t = talk.joinedAt {
-                            TimelineView(.periodic(from: t, by: 1)) { ctx in
-                                Text(Fmt.clock(ctx.date.timeIntervalSince(t))).monospacedDigit()
-                            }
-                        } else {
-                            Text(talk.calling != nil ? "呼叫中…".tr : "等對方加入…".tr)
+                    Text(other.map { profiles.display(base: talk.canon, id: $0.contact, name: $0.name) } ?? talk.calling ?? "遠距對話".tr)
+                        .font(.titleSmall).foregroundStyle(Brand.text).lineLimit(1).truncationMode(.tail)
+                    if let o = other, let t = talk.joinedAt {
+                        TimelineView(.periodic(from: t, by: 1)) { ctx in
+                            Text(Fmt.clock(ctx.date.timeIntervalSince(t)) + " · " + TranslateLangs.name(o.lang) + " · " + (talk.direct ? "直連".tr : "經主機".tr))
+                                .monospacedDigit().lineLimit(1).truncationMode(.middle)
                         }
-                        if let o = other { Text("· " + TranslateLangs.name(talk.mySource) + " ⇄ " + TranslateLangs.name(o.lang)).lineLimit(1) }
-                        if other != nil {   // 直連（文字、原聲不經過主機）或經主機轉送
-                            Text("· " + (talk.direct ? "直連".tr : "經主機".tr)).foregroundStyle(talk.direct ? Brand.success : Brand.textFaint)
-                                .lineLimit(1).fixedSize()
-                        }
+                        .font(.labelMedium).foregroundStyle(Brand.success)
+                    } else {
+                        Text(talk.calling != nil ? "呼叫中…".tr : "等對方加入…".tr)
+                            .font(.labelMedium).foregroundStyle(Brand.warning).lineLimit(1)
                     }
-                    .font(.labelMedium).foregroundStyle(Brand.textMuted)
                 }
-                Spacer()
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // 換我說的語言
                 Button { panel = .lang } label: {
                     VStack(alignment: .trailing, spacing: 0) {
                         Text("我說".tr).font(.labelSmall).foregroundStyle(Brand.textFaint)
-                        Text(TranslateLangs.name(talk.mySource) + " ▾").font(.labelLarge).foregroundStyle(Brand.cyan).lineLimit(1)
+                        Text(TranslateLangs.name(talk.mySource) + " ▾").font(.labelLarge).foregroundStyle(Brand.cyan)
+                            .lineLimit(1).minimumScaleFactor(0.7)
                     }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Brand.surfaceHigh))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Brand.outline, lineWidth: 1))
+                    .frame(maxWidth: 150, alignment: .trailing)
                 }
                 .buttonStyle(.plain)
             }
