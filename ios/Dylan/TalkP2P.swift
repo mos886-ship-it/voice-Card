@@ -196,7 +196,12 @@ final class TalkP2P: NSObject, RTCPeerConnectionDelegate, RTCDataChannelDelegate
         let enabled = videoAuthorized
         lock.unlock()
         transceiver.receiver.track?.isEnabled = enabled
-        if let track = transceiver.receiver.track as? RTCVideoTrack { onVideo?(track) }
+        if let track = transceiver.receiver.track as? RTCVideoTrack { diag?("remote video track"); onVideo?(track) }
+    }
+
+    /// 對方的視訊 track（沒收到 didStartReceivingOn 時的備援；iPad 2026-12-08 看不到對方畫面）
+    var remoteVideoTrack: RTCVideoTrack? {
+        (pc?.transceivers ?? []).first(where: { $0.mediaType == .video })?.receiver.track as? RTCVideoTrack
     }
 
     func sendPacket(_ data: Data) -> Bool {

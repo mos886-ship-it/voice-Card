@@ -1512,3 +1512,10 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 離開視訊（自己按、對方離開、自動結束）時清掉對方的「加入中」記錄與邀請。
 - 離開後 5 秒內收到的 JoinVideo 忽略（log：video join from X ignored (just ended)）；5 秒後對方還在送就照常當邀請。
 - iOS 同規則（d7e4eae，leftVideoAt）。
+
+## iOS 視訊：看不到對方畫面的備援、點自己畫面換鏡頭（2026-12-08，Claude Mac，main）
+- 使用者回報 1.1.425「iPad 沒有視訊出現」。iPad direct_log 09:06–09:07：連線、video join from Fold5 都正常，但 iOS 沒記收到對方 track（沒 log），查不出是沒收到 `didStartReceivingOn` 還是畫面沒畫。
+- 修正：`TalkP2P.remoteVideoTrack`（直接拿 video transceiver 的 receiver track）；`publishVideo` 在我開著視訊、對方已加入但還沒有 track 時用它補上。log 新增「remote video track」「remote video track from transceiver」「showing N remote video(s)」，下次可直接看。
+- 鏡頭切換（跟 Android 同規格）：點自己的畫面（全螢幕等待畫面、大框、小框、上下框裡的「我」）→ `ChatDirect.switchCamera()` 前後互換；沒另一顆鏡頭就不動；`frontCamera` 決定鏡像（前鏡頭鏡像、後鏡頭不鏡像）。log「switch camera to front/back ok」。
+- 驗證：Release 建置通過；還沒裝機。版號仍 1.1.425。
+

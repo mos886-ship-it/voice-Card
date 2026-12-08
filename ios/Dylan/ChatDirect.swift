@@ -88,6 +88,8 @@ final class ChatDirect: ObservableObject {
     private var lastPeerVideo: Date?
     private var capturing = false
     private var camera: RTCCameraVideoCapturer?
+    /// 自己的畫面用前鏡頭（鏡像）；點自己的畫面換後鏡頭就不鏡像
+    @Published private(set) var frontCamera = true
     private var localAudio: RTCAudioTrack?
     private var previousAudio: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var stunPort = 0
@@ -705,10 +707,7 @@ final class ChatDirect: ObservableObject {
               !PhoneRecorder.shared.isRecording, !RemoteTalk.shared.connected, !RemoteTalk.shared.busy,
               let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == .front })
                 ?? RTCCameraVideoCapturer.captureDevices().first,
-              let format = RTCCameraVideoCapturer.supportedFormats(for: device).min(by: {
-                  abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - 640)
-                    < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - 640)
-              }) else {
+              let format = Self.format(for: device) else {
             DirectLog.log("join video failed (permission, camera or app not active)")
             error = "無法開啟視訊".tr
             return
@@ -727,7 +726,8 @@ final class ChatDirect: ObservableObject {
         let source = factory.videoSource()
         let camera = RTCCameraVideoCapturer(delegate: source)
         self.camera = camera
-        let fps = Int(min(15, format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 15))
+        let fps = Self.fps(format)
+        frontCamera = device.position != .back
         let started = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
             camera.startCapture(with: device, format: format, fps: fps) { error in
                 continuation.resume(returning: error == nil)
@@ -747,6 +747,32 @@ final class ChatDirect: ObservableObject {
         lastPeerVideo = peerJoinedThisVideo ? Date() : nil
         localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
         refreshVideo()
+    }
+
+    private static func format(for device: AVCaptureDevice) -> AVCaptureDevice.Format? {
+        RTCCameraVideoCapturer.supportedFormats(for: device).min(by: {
+            abs(CMVideoFormatDescriptionGetDimensions($0.formatDescription).width - 640)
+              < abs(CMVideoFormatDescriptionGetDimensions($1.formatDescription).width - 640)
+        })
+    }
+
+    private static func fps(_ format: AVCaptureDevice.Format) -> Int {
+        Int(min(15, format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 15))
+    }
+
+    /// 點自己的畫面：前後鏡頭互換（使用者 2026-12-08）；只有一顆鏡頭就不動
+    func switchCamera() {
+        guard localVideo != nil, let camera else { return }
+        let want: AVCaptureDevice.Position = frontCamera ? .back : .front
+        guard let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == want }),
+              let format = Self.format(for: device) else { return }
+        camera.startCapture(with: device, format: format, fps: Self.fps(format)) { [weak self] error in
+            Task { @MainActor in
+                guard let self, self.camera === camera else { return }
+                if error == nil { self.frontCamera = want == .front }
+                DirectLog.log("switch camera to \(want == .front ? "front" : "back") \(error == nil ? "ok" : "failed")")
+            }
+        }
     }
 
     /// 我先開視訊（不是加入別人的）：對話裡放一則「邀請視訊」，主機推播給對方。
@@ -837,11 +863,18 @@ final class ChatDirect: ObservableObject {
     private func publishVideo() {
         let show = localVideo != nil
         for (peer, link) in links {
+            if show, joinedPeers[peer] != nil, remoteTracks[peer] == nil, let track = link.connection.remoteVideoTrack {
+                DirectLog.log("remote video track from transceiver (\(DirectLog.short(peer)))")
+                remoteTracks[peer] = track
+            }
             let enabled = show && joinedPeers[peer] != nil
             link.connection.setVideoMedia(audio: enabled ? localAudio : nil, video: enabled ? localVideo : nil)
         }
         let tracks = show ? remoteTracks.filter { joinedPeers[$0.key] != nil } : [:]
-        if remoteVideos != tracks { remoteVideos = tracks }
+        if remoteVideos != tracks {
+            DirectLog.log("showing \(tracks.count) remote video(s)")
+            remoteVideos = tracks
+        }
         let invite = !show && !joinedPeers.isEmpty
         if invitedToVideo != invite { invitedToVideo = invite }
     }

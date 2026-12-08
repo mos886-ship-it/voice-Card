@@ -121,14 +121,15 @@ private struct DirectVideoScreen: View {
             }
             let mine = direct.localVideo.map { Tile(id: "me", track: $0, name: "我".tr) }
             if others.isEmpty {
-                if let mine { DirectVideoView(track: mine.track, fill: true, mirror: true).ignoresSafeArea() }
+                if let mine { DirectVideoView(track: mine.track, fill: true, mirror: direct.frontCamera).ignoresSafeArea().onTapGesture { direct.switchCamera() } }
                 Text("等待對方加入視訊".tr).foregroundStyle(.white).shadow(radius: 2)
             } else if split {
                 let tiles = swapped ? [mine].compactMap { $0 } + others : others + [mine].compactMap { $0 }
                 VStack(spacing: 0) {
                     ForEach(tiles) { tile in
                         ZStack(alignment: .topLeading) {
-                            DirectVideoView(track: tile.track, fill: true, mirror: tile.me).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                            DirectVideoView(track: tile.track, fill: true, mirror: tile.me && direct.frontCamera).frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+                                .onTapGesture { if tile.me { direct.switchCamera() } }
                             label(tile.name)
                         }
                     }
@@ -140,7 +141,8 @@ private struct DirectVideoScreen: View {
                 VStack(spacing: 0) {
                     ForEach(big) { tile in
                         ZStack(alignment: .topLeading) {
-                            DirectVideoView(track: tile.track, fill: false, mirror: tile.me).frame(maxWidth: .infinity, maxHeight: .infinity)
+                            DirectVideoView(track: tile.track, fill: false, mirror: tile.me && direct.frontCamera).frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .onTapGesture { if tile.me { direct.switchCamera() } }
                             label(tile.name)
                         }
                     }
@@ -149,8 +151,9 @@ private struct DirectVideoScreen: View {
                     VStack {
                         HStack {
                             Spacer()
-                            DirectVideoView(track: small.track, fill: true, mirror: small.me)
+                            DirectVideoView(track: small.track, fill: true, mirror: small.me && direct.frontCamera)
                                 .id("small-" + small.id)
+                                .onTapGesture { if small.me { direct.switchCamera() } }
                                 .frame(width: 108, height: 144)
                                 .clipShape(RoundedRectangle(cornerRadius: 10))
                         }
