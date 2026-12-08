@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 23:47 Mac：使用者同意產生 bluemagpie.app 部署金鑰。私鑰 ~/.ssh/bluemagpie_deploy 只在 Mac；公鑰已推 交接/keys/mac-bluemagpie-deploy.pub（939a247）。**等 Codex**：開非 root 部署帳號、加這把公鑰、寫 交接/WEBSITE.md＋tools/deploy_site.sh，NOTICE 寫一行後 Mac 設 bluemagpie-vps、部署、curl 驗 200。線上目前仍是建置中頁。
+
 - 2026-12-08 Mac：bluemagpie.app 網站第一版（repo 根目錄 `bluemagpie.app/`）：index（品牌首頁：聊天翻譯、即時翻譯、視訊字幕、一起看照片；下載＝測試中、向朋友索取邀請）、privacy（依 PLAY_CONSOLE_SETUP 草稿，App 內刪除改寫成「開發中、先寫信」）、delete-account（Email 申請流程）。純靜態、無外部字型／JS／追蹤。iPhone 模擬器 Safari 與桌面寬度看過。待補：[聯絡信箱]、生效日期；**尚未部署**，VPS 上傳方式等使用者決定。
 
 - 2026-12-08 21:47 Mac 部署大D的主機（main ee02edc，/join 的 iPhone 步驟拆成 安裝 TestFlight → 加入大D測試 → 開啟大D，避免兌換碼）：備份 bak37（server/talk/pairing），setup.sh 後手動 bootstrap；health 401、TURN 在、21:47:52 stun/listening。測試 admin_http 6、talk 45、push 5、stun 4、fetchurl 5、load_test 20、memory_probe 6 全過。模擬器 Safari 看到新的 3 步。config 的 store_links.ios 是 TestFlight 公開連結（testflight.apple.com/join/ 格式，未貼出）；公開頁目前顯示「檢視大D Beta 版」（不是「不接受新測試人員」），表示連結啟用、外部群組有可用組建。ASC 內建瀏覽器仍未登入、沒有 API 金鑰，審查細節與群組組建清單查不到。
