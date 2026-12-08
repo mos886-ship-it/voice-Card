@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import org.webrtc.VideoTrack
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -35,6 +36,16 @@ internal class ChatDirectMedia(
     private val scope: CoroutineScope,
 ) {
     @Volatile private var currentGroup: TalkGroup = group
+
+    val group get() = currentGroup
+
+    fun queueVideoText(text: String): Boolean {
+        if (video.local.value == null) return false
+        val g = currentGroup
+        val me = TalkGroups.myId(context, g.base) ?: return false
+        ChatMessageOutbox.forChat(context, g, me).enqueue("text", text)
+        return true
+    }
 
     /** 我開了視訊：對話裡放一則「邀請視訊」（主機會推播給對方）。 */
     fun sendVideoInvite() {
@@ -91,7 +102,7 @@ internal class ChatDirectMedia(
     /** 直連開著、對方也要了（ready），但一直沒 ack 的開始時間：太久就也走中繼（2026-12-07 實測：通道開著但分段一直湊不齊）。 */
     private val stuckSince = mutableMapOf<Pair<String, String>, Long>()
     private val relayBusy = mutableSetOf<Pair<String, String>>()
-    val video: ChatDirectVideo = ChatDirectVideo(context, links, scope) { connected ->
+    val video: ChatDirectVideo = ChatDirectVideo(context, links, scope, this) { connected ->
         val g = currentGroup
         scope.launch { runCatching { TalkGroups.sendVideoEnd(context, g, connected) }.onFailure { DirectDiag.log("video end failed ${it.message}") } }
     }
@@ -381,17 +392,19 @@ internal class ChatDirectMedia(
         }
     }
 
-    fun sendCurrentLocation(): Boolean {
-        if (!foreground || !GeoFix.hasPermission(context) || links.peers.isEmpty()) return false
+    fun sendCurrentLocation(duringVideo: Boolean = false): Boolean {
+        val track = if (duringVideo) video.local.value ?: return false else null
+        if ((!foreground && track == null) || !GeoFix.hasPermission(context) || links.peers.isEmpty()) return false
         val id = UUID.randomUUID().toString().replace("-", "")
         if (!saveLocation(LocationMessage(id, null, System.currentTimeMillis(), false, null, pending = links.peers))) return false
-        retrySpot(id)
+        retrySpot(id, track)
         return true
     }
 
-    fun retrySpot(id: String) {
+    fun retrySpot(id: String, videoTrack: VideoTrack? = null) {
+        fun canSend() = if (videoTrack == null) foreground else video.local.value === videoTrack && MainActivity.isVisible
         val entry = locations.value.firstOrNull { it.id == id && it.sender == null && !it.live && !it.cancelled && it.pending.isNotEmpty() } ?: return
-        if (!foreground || spotJobs[id]?.isActive == true) return
+        if (!canSend() || spotJobs[id]?.isActive == true) return
         mutableSendingSpots.value += id
         spotJobs[id] = scope.launch {
             try {
@@ -400,7 +413,7 @@ internal class ChatDirectMedia(
                 if (entry.fix == null && !saveLocation(entry.copy(fix = fix))) return@launch
                 val started = SystemClock.elapsedRealtime()
                 val end = started + SEND_LIMIT_MS
-                while (foreground && SystemClock.elapsedRealtime() < end) {
+                while (canSend() && SystemClock.elapsedRealtime() < end) {
                     val current = locations.value.firstOrNull { it.sender == null && it.id == id } ?: break
                     if (current.cancelled || current.pending.isEmpty()) break
                     // 直連一直不通（對方沒開這個聊天室，iPhone／iPad 在背景就不會接直連）：改當一般聊天訊息經大D的主機送，

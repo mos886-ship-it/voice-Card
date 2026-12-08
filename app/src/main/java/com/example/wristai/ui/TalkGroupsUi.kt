@@ -578,8 +578,34 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         }
         LaunchedEffect(target) { target?.let { jumpTo(it) } }
         val openPhoto = com.example.wristai.TalkMessageNotice.pendingPhotos.value
+        val videoJump = VideoMessageNotice.pendingJump?.takeIf { it.chatKey == chatKey }
+        LaunchedEffect(videoJump, timeline.takeIf { videoJump != null }, pendingOffers.takeIf { videoJump != null }) {
+            if (videoJump != null) {
+                val index = timeline.indexOfFirst { row ->
+                    when (row) {
+                        is ChatTimelineRow.Message -> videoJump.kind in setOf("text", "location") &&
+                            row.message.seq.toString() == videoJump.id && row.message.from == videoJump.sender
+                        is ChatTimelineRow.Photo -> videoJump.kind == "photo" &&
+                            row.photo.id == videoJump.id && row.photo.sender == videoJump.sender
+                        is ChatTimelineRow.Location -> videoJump.kind == "spot" &&
+                            row.location.id == videoJump.id && row.location.sender == videoJump.sender
+                        is ChatTimelineRow.Pending -> false
+                    }
+                }
+                val offerIndex = if (videoJump.kind == "photo") pendingOffers.indexOfFirst {
+                    it.photo == videoJump.id && it.sender == videoJump.sender
+                } else -1
+                val targetIndex = when {
+                    index >= 0 -> index + 1
+                    offerIndex >= 0 -> timeline.size + offerIndex + 1
+                    else -> return@LaunchedEffect
+                }
+                ls.scrollToItem(targetIndex)
+                if (VideoMessageNotice.pendingJump == videoJump) VideoMessageNotice.pendingJump = null
+            }
+        }
         LaunchedEffect(timeline.lastOrNull()?.stableKey, openPhoto) {
-            if (timeline.isEmpty()) return@LaunchedEffect
+            if (videoJump != null || timeline.isEmpty()) return@LaunchedEffect
             val photoIndex = if (openPhoto == chatKey) timeline.indexOfLast { it is ChatTimelineRow.Photo } else -1
             if (photoIndex >= 0) {
                 ls.scrollToItem(photoIndex + 1)

@@ -53,6 +53,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -141,13 +142,19 @@ internal fun DirectVideoOverlay() {
     val pip by MainActivity.pip.collectAsState()
     val front by video.front.collectAsState()
     val others = remote.entries.toList()
-    when {
-        pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
-            val (id, track) = others.firstOrNull()?.let { it.key to it.value } ?: ("me" to preview)
-            key("pip-$id") { DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize()) }
+    val notice = rememberVideoMessageNotice(video, preview)
+    var openedNotice by remember(preview) { mutableStateOf<VideoMessageNotice?>(null) }
+    VideoAttachmentActions(video, preview, visible = !pip && !minimized) { attachments ->
+        when {
+            pip -> Box(Modifier.fillMaxSize().background(Color.Black)) {
+                val (id, track) = others.firstOrNull()?.let { it.key to it.value } ?: ("me" to preview)
+                key("pip-$id") { DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize()) }
+            }
+            minimized -> FloatingVideo(video, preview, others.firstOrNull()?.value, front)
+            else -> FullVideo(video, preview, others, front, attachments, notice?.takeUnless { it == openedNotice }) {
+                openedNotice = notice
+            }
         }
-        minimized -> FloatingVideo(video, preview, others.firstOrNull()?.value, front)
-        else -> FullVideo(video, preview, others, front)
     }
 }
 
@@ -193,7 +200,9 @@ private fun FloatingVideo(video: ChatDirectVideo, preview: VideoTrack, remote: V
 }
 
 @Composable
-private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<Map.Entry<String, VideoTrack>>, front: Boolean) {
+private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<Map.Entry<String, VideoTrack>>, front: Boolean,
+    attachments: VideoAttachmentActionsState, notice: VideoMessageNotice?, onNoticeOpened: () -> Unit,
+) {
     val names = video.names
     val muted by video.muted.collectAsState()
     val reactions by video.reactions.collectAsState()
@@ -202,7 +211,11 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
     // 版面可選「大小框」（一個大、一個右上角小）或「上下框」，兩邊可以對調（使用者 2026-12-07）；點自己的畫面＝換前後鏡頭
     var split by rememberSaveable { mutableStateOf(false) }
     var swapped by rememberSaveable { mutableStateOf(false) }
-    BackHandler { video.minimized.value = true }
+    BackHandler {
+        if (attachments.typing) attachments.typing = false
+        else if (showReactions) showReactions = false
+        else video.minimized.value = true
+    }
     Box(Modifier.fillMaxSize().background(Color.Black)
         .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
         val me = "我".tr
@@ -251,6 +264,7 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            if (notice != null) VideoMessageBanner(video, notice, onNoticeOpened)
             for (reaction in reactions) key(reaction.nonce) {
                 val label = VideoReactions.label(reaction.id, language)
                 val emoji = VideoReactions.isEmoji(reaction.id)
@@ -272,9 +286,10 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
         // 按鈕分兩排（使用者 2026-12-08：Fold5 摺起來時一排五個擠到「離開視訊」跑掉）：
         // 上排畫面調整（縮小、版面、對調），下排通話（靜音、離開視訊）
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (attachments.typing) VideoTextEntry(attachments)
             AnimatedVisibility(visible = showReactions, exit = fadeOut()) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
@@ -287,6 +302,7 @@ private fun FullVideo(video: ChatDirectVideo, preview: VideoTrack, others: List<
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                VideoAttachmentMenu(attachments) { showReactions = false }
                 VideoButton("😊", compact = true, description = "快捷反應".tr) { showReactions = !showReactions }
                 VideoButton("縮小".tr, compact = true) { video.minimized.value = true }
                 if (others.isNotEmpty()) {
@@ -325,7 +341,7 @@ private fun VideoAudioButton() {
 }
 
 @Composable
-private fun VideoButton(label: String, background: Color = Color(0x33FFFFFF), compact: Boolean = false, description: String? = null, onClick: () -> Unit) {
+internal fun VideoButton(label: String, background: Color = Color(0x33FFFFFF), compact: Boolean = false, description: String? = null, onClick: () -> Unit) {
     Text(label, Modifier.clip(RoundedCornerShape(20.dp)).background(background).clickable(onClick = onClick)
         .then(if (description == null) Modifier else Modifier.semantics { contentDescription = description })
         .padding(horizontal = if (compact) 6.dp else 16.dp, vertical = 10.dp), color = Color.White, maxLines = 1, softWrap = false)

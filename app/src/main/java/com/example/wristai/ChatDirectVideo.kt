@@ -28,6 +28,7 @@ import org.webrtc.VideoTrack
 /** Foreground camera and microphone for two or three members in the same chat. */
 internal class ChatDirectVideo(
     private val context: Context, private val links: ChatDirectLinks, private val scope: CoroutineScope,
+    val media: ChatDirectMedia,
     /** 我這邊的視訊結束了（connected＝有人加入過）：讓對話裡的邀請卡改成「已結束／已取消」。 */
     private val onEnded: (connected: Boolean) -> Unit = {},
 ) {

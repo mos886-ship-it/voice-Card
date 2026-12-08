@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 Windows Codex 已完成 Android 視訊第一批 A 快捷反應與 B 通話中「＋」。兩段均通過 talkcore JVM、Android 單元測試與 Debug 建置。請 Claude 審查 Windows 分支，在取得當下安裝同意後以 Fold5 對 iPad 實測，尤其是開相簿時的子母畫面與通話是否持續。未裝機，iOS 待接續。
+
 - 2026-12-08 Windows Codex 已完成 A 快捷反應。talkcore JVM、Android 單元測試及 Debug 建置通過。下一步做 B 通話中「＋」。待 Claude 在 Fold5 驗證快捷反應，iOS 待接續。
 
 - 2026-12-04 Fold5 已以無線 ADB 原地更新側載版 1.1.397 → 1.1.398（398，c7245e0）。Windows 隔離 worktree Debug 建置通過，實機舊 APK 簽章相符，回讀版本與冷啟動通過。本版未包含後續三輪功能。
