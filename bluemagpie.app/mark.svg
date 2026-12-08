@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="藍鵲 Blue Magpie">
+<path d="M36 64 C28 74 19 81 9 90 L19 90 C28 83 37 77 46 70 Z" fill="#1E4FA8"/>
+<circle cx="53" cy="44" r="28" fill="#1E4FA8"/>
+<circle cx="50" cy="45" r="12.5" fill="#121417"/>
+<polygon points="61,41.5 74,45.5 61,49.5" fill="#D93A2B"/>
+<circle cx="54.5" cy="41.5" r="3.4" fill="#F4C430"/>
+<circle cx="55" cy="41.5" r="1.5" fill="#121417"/>
+</svg>

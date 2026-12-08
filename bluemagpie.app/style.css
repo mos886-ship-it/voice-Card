@@ -1,0 +1,139 @@
+/* 藍鵲 Blue Magpie 網站：純 CSS、不載入外部字型或腳本。配色見 設計/藍鵲/README.md */
+:root {
+  --blue: #1E4FA8;      /* 鵲藍 */
+  --ink: #121417;       /* 夜羽黑 */
+  --red: #D93A2B;       /* 喙紅 */
+  --yellow: #F4C430;    /* 眼圈黃 */
+  --white: #FFFFFF;     /* 尾羽白 */
+  --sky: #EEF3FA;       /* 晴空 */
+  --muted: #4A5361;
+  --line: #D6DFEC;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: var(--white);
+  font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+a { color: var(--blue); }
+
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+/* 頁首 */
+header.top {
+  border-bottom: 1px solid var(--line);
+  background: var(--white);
+}
+header.top .wrap {
+  display: flex; align-items: center; justify-content: space-between;
+  min-height: 64px; gap: 12px;
+}
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+.brand img { width: 40px; height: 40px; }
+.brand .zh { font-weight: 900; font-size: 20px; line-height: 1.1; display: block; }
+.brand .en { font-weight: 700; font-size: 12px; letter-spacing: .06em; color: var(--blue); display: block; }
+nav.links { display: flex; gap: 18px; font-size: 15px; }
+nav.links a { color: var(--ink); text-decoration: none; }
+nav.links a:hover { color: var(--blue); }
+
+/* 首屏 */
+.hero { background: var(--sky); }
+.hero .wrap {
+  display: grid; grid-template-columns: 1.2fr .8fr; gap: 32px; align-items: center;
+  padding-top: 64px; padding-bottom: 64px;
+}
+.hero h1 { font-size: 46px; line-height: 1.2; margin: 0 0 16px; font-weight: 900; letter-spacing: .01em; }
+.hero h1 .accent { color: var(--blue); }
+.hero p.lead { font-size: 19px; color: var(--muted); margin: 0 0 24px; }
+.hero .art { display: flex; justify-content: center; }
+.hero .art img { width: min(280px, 70vw); height: auto; border-radius: 22%; box-shadow: 0 18px 40px rgba(30, 79, 168, .25); }
+
+.pill {
+  display: inline-block; padding: 12px 22px; border-radius: 999px;
+  background: var(--blue); color: var(--white); font-weight: 700; text-decoration: none;
+}
+.pill.ghost { background: transparent; color: var(--blue); border: 2px solid var(--blue); }
+.tag {
+  display: inline-block; font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: var(--yellow); color: var(--ink); margin-bottom: 14px;
+}
+
+/* 區塊 */
+section { padding: 56px 0; }
+section h2 { font-size: 30px; font-weight: 900; margin: 0 0 8px; }
+section p.sub { color: var(--muted); margin: 0 0 28px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+.card {
+  border: 1px solid var(--line); border-radius: 18px; padding: 22px;
+  background: var(--white);
+}
+.card .icon {
+  width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center;
+  background: var(--sky); color: var(--blue); font-size: 22px; margin-bottom: 10px;
+}
+.card h3 { margin: 0 0 6px; font-size: 20px; font-weight: 900; }
+.card p { margin: 0; color: var(--muted); }
+
+.band { background: var(--blue); color: var(--white); }
+.band h2 { color: var(--white); }
+.band p.sub { color: rgba(255, 255, 255, .85); }
+.band .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; counter-reset: step; }
+.band .step { background: rgba(255, 255, 255, .1); border-radius: 18px; padding: 20px; }
+.band .step b { display: block; font-size: 18px; margin-bottom: 4px; }
+.band .step b::before {
+  counter-increment: step; content: counter(step);
+  display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 8px;
+  border-radius: 50%; background: var(--yellow); color: var(--ink); font-size: 15px;
+}
+
+.values { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.values div { border-left: 4px solid var(--yellow); padding: 4px 0 4px 14px; }
+.values b { display: block; font-size: 18px; }
+.values span { color: var(--muted); }
+
+/* 文件頁（隱私權政策、刪除帳號） */
+.doc { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; }
+.doc h1 { font-size: 34px; font-weight: 900; margin: 0 0 6px; }
+.doc .meta { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
+.doc h2 { font-size: 22px; font-weight: 900; margin: 32px 0 8px; }
+.doc ul, .doc ol { padding-left: 1.3em; }
+.doc li { margin: 6px 0; }
+.note {
+  background: var(--sky); border-left: 4px solid var(--blue); border-radius: 10px;
+  padding: 14px 16px; margin: 18px 0;
+}
+.note.warn { border-left-color: var(--red); }
+.placeholder { background: var(--yellow); padding: 0 6px; border-radius: 4px; font-weight: 700; }
+
+/* 頁尾 */
+footer.bottom { border-top: 1px solid var(--line); padding: 28px 0; color: var(--muted); font-size: 14px; }
+footer.bottom .wrap { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: space-between; }
+footer.bottom a { color: var(--muted); }
+
+/* 手機 */
+@media (max-width: 760px) {
+  body { font-size: 16px; }
+  nav.links { gap: 12px; font-size: 14px; }
+  .hero .wrap { grid-template-columns: 1fr; padding-top: 36px; padding-bottom: 40px; text-align: center; }
+  .hero .art { order: -1; }
+  .hero .art img { width: 132px; }
+  .hero h1 { font-size: 32px; }
+  .hero p.lead { font-size: 17px; }
+  section { padding: 40px 0; }
+  section h2 { font-size: 25px; }
+  .grid, .band .steps, .values { grid-template-columns: 1fr; }
+  .doc h1 { font-size: 28px; }
+}
+
+@media (max-width: 380px) {
+  nav.links a.hide-xs { display: none; }
+}
