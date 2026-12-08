@@ -547,6 +547,11 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             },
         )
     }
+    /** 全螢幕看照片時按「刪除」：只從這台刪一張（還在送的先取消）。 */
+    fun deletePhotoHere(p: com.example.wristai.ChatDirectMedia.Photo) {
+        if (p.sender == null && p.pending.isNotEmpty() && !p.cancelled) media?.cancelPhoto(p.id)
+        hidden = ChatMessageOutbox.hide(context, chatKey, me, ChatTimelineRow.Photo(p).stableKey)
+    }
     val dateKey = remember { SimpleDateFormat("yyyy-MM-dd", com.example.voiceai.shared.I18n.locale) }
     // 每列要不要頭貼、時間：共用規則（talkcore ChatFormat.layout），iOS 用同一份
     val layouts = remember(timeline, me) {
@@ -719,7 +724,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                             else ChatPhotoMessage(photo, names, photo.id in sendingPhotos,
                                 retry = { media?.retryPhoto(photo.id) },
                                 cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
-                                openActions = { menuOpen.value = true }, actions = actions)
+                                openActions = { menuOpen.value = true }, actions = actions,
+                                onDelete = { deletePhotoHere(photo) })
                         }
                     }
                     is ChatTimelineRow.Album -> {
@@ -740,7 +746,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                             ChatPhotoAlbum(album, names, sendingPhotos,
                                 retry = { album.filter { it.eligiblePeers.isNotEmpty() && !it.cancelled }.forEach { media?.retryPhoto(it.id) } },
                                 cancel = { album.filter { it.eligiblePeers.isNotEmpty() && !it.cancelled }.forEach { media?.cancelPhoto(it.id) } },
-                                openActions = { menuOpen.value = true }, actions = actions)
+                                openActions = { menuOpen.value = true }, actions = actions,
+                                onDelete = { p -> deletePhotoHere(p) })
                         }
                     }
                     is ChatTimelineRow.Location -> {

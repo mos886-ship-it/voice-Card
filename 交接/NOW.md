@@ -28,6 +28,9 @@
 
 - 2026-12-03 Windows Codex 接回 Mac 新 UI。六頁水墨模塊原型在 `design/dylan-navigation.html`，決策與驗證範圍見 `design/dylan-navigation-handoff.md`。待確認實機操作和雙模式，原生 App 未修改。
 
+## 2026-12-08 1.1.441（Claude Windows）
+- 相簿格子改正方形（下排不再截斷）；全螢幕加存到相簿／分享／刪除、黃框。Fold5 有 1.1.440；441 待同意安裝。
+
 ## 2026-12-08 1.1.440（Claude Windows）
 - 聊天照片相簿：連續送的照片合成方格泡泡，點開左右滑、縮圖列、第 N 張共 M 張（talkcore PhotoAlbum）。Fold5 有 1.1.439；440 待同意安裝。iOS 待移植。
 

@@ -130,7 +130,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
 
 @Composable
 internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, String>, sending: Boolean, retry: () -> Unit, cancel: () -> Unit,
-    openActions: () -> Unit, actions: @Composable () -> Unit) {
+    openActions: () -> Unit, actions: @Composable () -> Unit, onDelete: (() -> Unit)? = null) {
     var preview by remember { mutableStateOf(false) }
     var thumbnail by remember(photo.file) { mutableStateOf<ImageBitmap?>(null) }
     val savePhotos = rememberSaveChatPhotos()
@@ -190,8 +190,9 @@ internal fun ChatPhotoMessage(photo: ChatDirectMedia.Photo, names: Map<String, S
                 TextButton(cancel) { Text("取消傳送".tr) }
             }
         }
-        if (preview) ChatPhotoDialog(Uri.fromFile(photo.file), onDismiss = { preview = false },
-            onDownload = if (photo.sender == null) null else ({ savePhotos(listOf(photo.file)) }))
+        // 單張也用同一個全螢幕（存到相簿、分享、刪除）
+        if (preview) ChatPhotoViewer(listOf(photo.file), 0, photo.sender?.let { names[it] ?: it } ?: "我".tr,
+            onDismiss = { preview = false }, onDelete = onDelete?.let { del -> { _: Int -> preview = false; del() } })
     }
 }
 

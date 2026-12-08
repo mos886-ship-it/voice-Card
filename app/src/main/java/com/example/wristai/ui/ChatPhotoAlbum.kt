@@ -18,8 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,6 +27,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -87,21 +90,25 @@ private fun AlbumCell(file: File, modifier: Modifier) {
  */
 @Composable
 internal fun ChatPhotoAlbum(photos: List<ChatDirectMedia.Photo>, names: Map<String, String>, sending: Set<String>,
-                            retry: () -> Unit, cancel: () -> Unit, openActions: () -> Unit, actions: @Composable () -> Unit) {
+                            retry: () -> Unit, cancel: () -> Unit, openActions: () -> Unit, actions: @Composable () -> Unit,
+                            onDelete: ((ChatDirectMedia.Photo) -> Unit)? = null) {
     var open by remember { mutableStateOf<Int?>(null) }
     val mine = photos.first().sender == null
     val gap = 2.dp
-    val width = ChatTokens.MediaMax + 40.dp
-    val cell = (width - gap * 2) / 3
     Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-        Column(Modifier.width(width).clip(RoundedCornerShape(ChatTokens.MediaCorner)), verticalArrangement = Arrangement.spacedBy(gap)) {
-            var index = 0
-            for (n in PhotoAlbum.rows(photos.size)) {
-                Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    repeat(n) {
-                        val i = index++
-                        AlbumCell(photos[i].file, Modifier.weight(1f).height(cell).combinedClickable(
-                            onClick = { open = i }, onLongClickLabel = "訊息操作".tr, onLongClick = openActions))
+        // 每格都是正方形：一行 2 張的格子比較大（原本跟 3 張同高，直的照片只剩上半，使用者 2026-12-08「下方照片會被截斷」）
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
+            val width = maxWidth
+            Column(Modifier.width(width).clip(RoundedCornerShape(ChatTokens.MediaCorner)), verticalArrangement = Arrangement.spacedBy(gap)) {
+                var index = 0
+                for (n in PhotoAlbum.rows(photos.size)) {
+                    val cell = (width - gap * (n - 1)) / n
+                    Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        repeat(n) {
+                            val i = index++
+                            AlbumCell(photos[i].file, Modifier.weight(1f).height(cell).combinedClickable(
+                                onClick = { open = i }, onLongClickLabel = "訊息操作".tr, onLongClick = openActions))
+                        }
                     }
                 }
             }
@@ -123,22 +130,30 @@ internal fun ChatPhotoAlbum(photos: List<ChatDirectMedia.Photo>, names: Map<Stri
     }
     open?.let { start ->
         val who = photos.first().sender?.let { names[it] ?: it } ?: "我".tr
-        ChatPhotoViewer(photos.map { it.file }, start, who, saveable = !mine, onDismiss = { open = null })
+        ChatPhotoViewer(photos.map { it.file }, start, who, onDismiss = { open = null },
+            onDelete = onDelete?.let { del -> { i: Int -> photos.getOrNull(i)?.let(del); if (photos.size <= 1) open = null } })
     }
 }
 
-/** 全螢幕看照片：左右滑、下面縮圖列與「第 N 張，共 M 張」、存到相簿（照 Kakao）。 */
+/**
+ * 全螢幕看照片（照 Kakao／三星相簿）：左右滑、上面送件人與時間、下面縮圖列與「第 N 張，共 M 張」，
+ * 最下面一排：存到相簿、分享、刪除（使用者 2026-12-08）。
+ */
 @Composable
-internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, saveable: Boolean, onDismiss: () -> Unit) {
-    val pager = rememberPagerState(initialPage = start.coerceIn(0, (files.size - 1).coerceAtLeast(0))) { files.size }
+internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismiss: () -> Unit, onDelete: ((Int) -> Unit)? = null) {
+    if (files.isEmpty()) { onDismiss(); return }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val pager = rememberPagerState(initialPage = start.coerceIn(0, files.size - 1)) { files.size }
     val strip = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val save = rememberSaveChatPhotos()
-    LaunchedEffect(pager.currentPage) { strip.animateScrollToItem((pager.currentPage - 2).coerceAtLeast(0)) }
-    val time = remember(files) { files.maxOfOrNull { it.lastModified() } ?: 0L }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color.Black)) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    val page = pager.currentPage.coerceIn(0, files.size - 1)
+    LaunchedEffect(page) { strip.animateScrollToItem((page - 2).coerceAtLeast(0)) }
+    val time = files[page].lastModified()
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Column(Modifier.fillMaxSize().background(Color.Black).systemBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("←", Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onDismiss).padding(12.dp), color = Color.White, fontSize = 24.sp)
                 Column(Modifier.weight(1f)) {
                     Text(who, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -146,8 +161,8 @@ internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, saveabl
                         color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { page ->
-                val image = rememberPhotoBitmap(files[page], 1)
+            HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { files[it].path }) { p ->
+                val image = rememberPhotoBitmap(files[p], 1)
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     image?.let { Image(it, "照片".tr, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
                 }
@@ -156,23 +171,53 @@ internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, saveabl
                 LazyRow(state = strip, contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     itemsIndexed(files, key = { _, f -> f.path }) { i, f ->
-                        val selected = i == pager.currentPage
-                        AlbumCell(f, Modifier.size(52.dp).clip(RoundedCornerShape(6.dp))
-                            .then(if (selected) Modifier.border(BorderStroke(2.dp, Brand.Accent), RoundedCornerShape(6.dp)) else Modifier)
+                        AlbumCell(f, Modifier.size(56.dp).clip(RoundedCornerShape(6.dp))
+                            .then(if (i == page) Modifier.border(BorderStroke(2.dp, Color(0xFFFFD43B)), RoundedCornerShape(6.dp)) else Modifier)
                             .clickable { scope.launch { pager.animateScrollToPage(i) } })
                     }
                 }
-                Text("第 {0} 張，共 {1} 張".trf(pager.currentPage + 1, files.size), Modifier.fillMaxWidth().padding(top = 8.dp),
+                Text("第 {0} 張，共 {1} 張".trf(page + 1, files.size), Modifier.fillMaxWidth().padding(top = 8.dp),
                     color = Color.White, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             }
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.End) {
-                if (saveable) {
-                    if (files.size > 1) TextButton({ save(files) }) { Text("全部存到相簿".tr, color = Color.White) }
-                    TextButton({ save(listOf(files[pager.currentPage])) }) { Text("存到相簿".tr, color = Color.White) }
-                }
-                TextButton(onDismiss) { Text("完成".tr, color = Color.White) }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                ViewerAction({ Text("⤓", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold) }, "存到相簿".tr) { save(listOf(files[page])) }
+                ViewerAction({ androidx.compose.material3.Icon(Icons.Filled.Share, null, tint = Color.White, modifier = Modifier.size(26.dp)) },
+                    "分享".tr) { sharePhoto(context, files[page]) }
+                if (onDelete != null) ViewerAction({ androidx.compose.material3.Icon(Icons.Filled.Delete, null, tint = Color.White, modifier = Modifier.size(26.dp)) },
+                    "刪除".tr) { confirmDelete = true }
             }
-            Spacer(Modifier.height(4.dp))
         }
+        if (confirmDelete) androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("刪除訊息".tr) },
+            text = { Text("只從這台裝置的聊天室刪除。".tr) },
+            dismissButton = { TextButton({ confirmDelete = false }) { Text("取消".tr) } },
+            confirmButton = { TextButton({ confirmDelete = false; onDelete?.invoke(page) }) { Text("刪除".tr) } },
+        )
     }
+}
+
+@Composable
+private fun ViewerAction(icon: @Composable () -> Unit, label: String, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) { icon() }
+        Text(label, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** 分享一張聊天照片：複製到 cache/share（FileProvider 只開這個資料夾）再開系統分享。 */
+private fun sharePhoto(context: android.content.Context, file: File) {
+    runCatching {
+        val dir = File(context.cacheDir, "share").apply { mkdirs() }
+        val out = File(dir, "dylan-photo-${file.nameWithoutExtension.takeLast(12)}.jpg")
+        file.copyTo(out, overwrite = true)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", out)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "分享".tr).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure { android.widget.Toast.makeText(context, "失敗".tr, android.widget.Toast.LENGTH_SHORT).show() }
 }
