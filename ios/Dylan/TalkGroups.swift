@@ -661,7 +661,7 @@ struct GroupChatView: View {
         .onAppear { groups.open(key) }
         .onDisappear { direct?.stopWhenIdle(); groups.close() }
         .task(id: g?.key) {
-            direct?.stop()
+            if direct?.localVideo != nil { direct?.stopWhenIdle() } else { direct?.stop() }
             ChatNotifications.shared.stopBackgroundPhoto(groupKey: key)
             direct = g.flatMap { ChatDirect.reclaim($0.key) ?? ChatDirect(group: $0) }
             direct?.syncPhotoRecalls(groups.msgs[key] ?? [])

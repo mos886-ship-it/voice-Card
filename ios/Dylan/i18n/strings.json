@@ -9782,5 +9782,13 @@
  "對方已取消視訊": {
   "en": "The video call was cancelled",
   "ko": "상대가 영상 통화를 취소했어요"
+ },
+ "回到視訊": {
+  "en": "Back to video",
+  "ko": "영상 통화로 돌아가기"
+ },
+ "縮小": {
+  "en": "Minimize",
+  "ko": "작게 보기"
  }
 }

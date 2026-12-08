@@ -166,6 +166,12 @@ final class ChatDirect: ObservableObject {
 
     /// 離開聊天室或切到背景：有照片在傳就先留著直連（最多 60 秒；iOS 背景時間通常只給約 30 秒），傳完再關。
     func stopWhenIdle() {
+        // 視訊中離開聊天室或切背景：不掛斷，直連留著（視訊結束時 leaveVideo 再收）
+        if localVideo != nil, polling != nil {
+            if Self.lingering[group.key] !== self { DirectLog.log("session kept for video") }
+            Self.lingering[group.key] = self
+            return
+        }
         guard busy, polling != nil else { stop(); return }
         guard grace == nil else { return }
         DirectLog.log("session kept for in-flight photo")
@@ -692,6 +698,8 @@ final class ChatDirect: ObservableObject {
 
     func joinVideo() async {
         guard !capturing, localVideo == nil else { return }
+        // 另一個聊天室還在視訊（縮在小視窗）：先結束那個，同時只有一個視訊
+        if let other = ChatVideo.shared.direct, other !== self { other.leaveVideo("another video started") }
         // 開不了要講原因（iPad 回報：按了「加入視訊」沒反應）
         guard supported, videoAvailable,
               !PhoneRecorder.shared.isRecording, !RemoteTalk.shared.connected, !RemoteTalk.shared.busy else {
@@ -752,6 +760,7 @@ final class ChatDirect: ObservableObject {
         peerJoinedThisVideo = !joinedPeers.isEmpty
         lastPeerVideo = peerJoinedThisVideo ? Date() : nil
         localVideo = factory.videoTrack(with: source, trackId: "dylan-chat-camera")
+        ChatVideo.shared.started(self)
         refreshVideo()
     }
 
@@ -824,6 +833,9 @@ final class ChatDirect: ObservableObject {
             // 對方是在我的視訊裡，不是在邀請我：清掉，不然 publishVideo 會把他們當成邀請跳提醒
             joinedPeers.removeAll()
             leftVideoAt = Date()
+            ChatVideo.shared.ended(self)
+            // 聊天室已經關了（視訊撐著直連）：視訊結束就把直連也收掉
+            if Self.lingering[group.key] === self { Task { @MainActor [weak self] in self?.stopWhenIdle() } }
         }
         localVideo?.isEnabled = false
         localAudio?.isEnabled = false

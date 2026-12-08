@@ -30,7 +30,7 @@ struct ChatDirectControls: View {
                 .disabled(!direct.supported)
                 if direct.videoAvailable {
                     Button {
-                        if direct.localVideo != nil { direct.leaveVideo("leave button") }
+                        if direct.localVideo != nil { ChatVideo.shared.minimized = false }
                         else {
                             let starting = !direct.invitedToVideo
                             Task {
@@ -39,8 +39,8 @@ struct ChatDirectControls: View {
                             }
                         }
                     } label: {
-                        Label(direct.localVideo != nil ? "離開視訊".tr : (direct.invitedToVideo ? "加入視訊".tr : "視訊".tr),
-                              systemImage: direct.localVideo != nil ? "video.slash" : "video")
+                        Label(direct.localVideo != nil ? "回到視訊".tr : (direct.invitedToVideo ? "加入視訊".tr : "視訊".tr),
+                              systemImage: direct.localVideo != nil ? "arrow.up.left.and.arrow.down.right" : "video")
                     }.disabled(!direct.supported)
                 }
             }
@@ -62,12 +62,7 @@ struct ChatDirectControls: View {
                 }
             }
         }
-        // 視訊畫面：整個螢幕（跟 Android 一樣，使用者 2026-12-07）
-        // 畫面被系統收掉（iPad 上跳別的視窗、版面重排）不算離開：只有按「離開視訊」或對方離開才結束
-        .fullScreenCover(isPresented: Binding(get: { direct.localVideo != nil },
-                                              set: { if !$0 { DirectLog.log("video screen dismissed by system (kept in video)") } })) {
-            DirectVideoScreen(direct: direct)
-        }
+        // 視訊畫面在 App 最上層（ChatVideoOverlay，RootView），離開聊天室不掛斷（1.1.427）
         // 對方開了視訊（7 秒內收到 JoinVideo）：跳提醒。對方離開（LeaveVideo）或 7 秒沒收到就收起來。
         .onChange(of: direct.invitedToVideo) { invited in
             inviteAlert = invited && direct.localVideo == nil && !direct.recentlyDeclined
@@ -106,8 +101,9 @@ struct ChatDirectControls: View {
 /// - 大小框：一個人佔滿（照比例），另一個放右上角 108×144（填滿裁切）。對調＝自己變大的。
 /// - 上下框：每人一格（填滿裁切）。對調＝自己換到最上面。
 /// - 還在等對方：自己的畫面佔滿。底部：上下框／大小框、對調、離開視訊。
-private struct DirectVideoScreen: View {
+struct DirectVideoScreen: View {
     @ObservedObject var direct: ChatDirect
+    var minimize: () -> Void = {}
     @State private var split = false
     @State private var swapped = false
 
@@ -116,6 +112,7 @@ private struct DirectVideoScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
+            PiPAnchor(direct: direct).frame(width: 1, height: 1)
             let others = direct.remoteVideos.keys.sorted().compactMap { peer in
                 direct.remoteVideos[peer].map { Tile(id: peer, track: $0, name: direct.photoRecipientNames([peer])) }
             }
@@ -171,6 +168,8 @@ private struct DirectVideoScreen: View {
                         Button("對調".tr) { swapped.toggle() }
                     }
                     Spacer()
+                    Button("縮小".tr) { minimize() }
+                    Spacer()
                     Button(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
                     Spacer()
                     Button("離開視訊".tr) { direct.leaveVideo("leave button (video screen)") }
@@ -186,7 +185,7 @@ private struct DirectVideoScreen: View {
     }
 }
 
-private struct DirectVideoView: UIViewRepresentable {
+struct DirectVideoView: UIViewRepresentable {
     let track: RTCVideoTrack
     var fill = true
     var mirror = false

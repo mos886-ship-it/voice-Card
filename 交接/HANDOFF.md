@@ -1535,3 +1535,12 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 離開聊天室：ChatMediaSessions 在視訊中不收直連；ChatDirectMedia 背景時不停視訊、照收 JoinVideo。
 - 回主畫面：Android 子母畫面（3:4，12+ setAutoEnterEnabled，舊版 onUserLeaveHint），只畫對方影像（沒人就自己）；子母畫面關掉＝離開視訊。
 - iOS 對應：返回／縮小變 App 內小視窗；背景用 AVPictureInPictureController（iOS 15+ 視訊通話 PiP，需 multitasking camera，已開）。
+
+## iOS 1.1.427：視訊縮小、離開聊天室不掛斷、系統子母畫面（2026-12-08，Claude Mac，main）
+- 新檔 `ChatVideoOverlay.swift`：`ChatVideo.shared`（目前視訊的 ChatDirect＋`minimized`），`ChatVideoOverlay` 掛在 RootView 最上層（來電畫面之下）。全螢幕 `DirectVideoScreen` 多了「縮小」；小視窗 120×160 可拖、點＝回全螢幕、✕＝離開視訊（log「close button (mini window)」）。原本聊天室裡的 fullScreenCover 拿掉。
+- 聊天室視訊按鈕：視訊中顯示「回到視訊」（展開），不再是「離開視訊」。
+- 直連不掛：`stopWhenIdle` 視訊中把 ChatDirect 放 `lingering`（log「session kept for video」），polling 照跑（JoinVideo、15 秒／60 秒自動結束照常）；回到同一聊天室 `reclaim` 拿回。視訊結束時若還在 lingering 就收掉直連。換群組的 `.task(id:)` 視訊中也改走 `stopWhenIdle`。同時只能一個視訊：別的聊天室開視訊會先結束舊的。
+- 系統子母畫面：`ChatVideoPiP`（`AVPictureInPictureController` + `AVPictureInPictureVideoCallViewController`，3:4，`canStartPictureInPictureAutomaticallyFromInline`），來源是視訊畫面／小視窗後面的 `PiPAnchor`；只畫對方（沒人就自己）。背景時使用者關掉子母畫面＝離開視訊（「pip closed by user」）；按回 App＝展開全螢幕。log：pip ready／started／failed／stopped。
+- CallKit 接聽：iOS 本來就是接聽→`autoJoinVideo`→聊天室直連 supported 且 App active 就自動加入（09:06 實機 log 接聽後 0.5 秒 audio on），沒有 Android「直連物件重建」的問題，沒改。小缺口：`autoJoinVideo` 沒有 25 秒過期。
+- 驗證：`i18n_ios.py --sync`（回到視訊、縮小）、Release 建置 1.1.427 通過。**沒裝機、沒實測**（子母畫面要實機）。
+

@@ -102,6 +102,8 @@ struct RootView: View {
         }
         .toast($toast)
         // 來電：整頁（App 開著時任何畫面）
+        // 聊天視訊：全螢幕或小視窗，離開聊天室也還在（1.1.427）
+        .overlay { ChatVideoOverlay() }
         .overlay { IncomingCallView().animation(.easeOut, value: RemoteTalk.shared.calls) }
         // 遠距對話：推一頁（用全螢幕蓋在翻譯頁上會跟翻譯頁自己的視窗打架，打不開）
         .onChange(of: talkPage.presented) { on in
