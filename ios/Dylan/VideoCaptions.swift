@@ -5,7 +5,7 @@ import TalkCore
 
 /// 視訊即時字幕（跟 Android 1.1.443 CallVideoCaptions 一樣）：通話的麥克風聲音（VideoAudioDevice）同時給手機上的語音辨識，
 /// 講的人送原文 DirectChatPacket.Caption，收的人照自己選的字幕語言翻譯；最近 12 句（talkcore VideoCaptionHistory）。
-/// 靜音或 App 在背景就不辨識。只用手機上的辨識（不上傳）；手機辨識不了這個語言＝「本機語音辨識目前無法使用」，仍可看別人的字幕。
+/// 靜音或 App 在背景就不辨識。手機上辨識優先，辨識不了的語言在「允許線上辨識」開著時用 Apple 線上辨識；都不行＝「本機語音辨識目前無法使用」，仍可看別人的字幕。
 @MainActor
 final class VideoCaptions: ObservableObject {
     enum Status { case off, waiting, listening, unavailable }
@@ -96,13 +96,16 @@ final class VideoCaptions: ObservableObject {
                 guard let self, self.status == .waiting else { return }
                 let locale = TranslateLangs.source
                 let recognizer = SFSpeechRecognizer(locale: Locale(identifier: locale))
-                guard auth == .authorized, let recognizer, recognizer.supportsOnDeviceRecognition,
+                // 手機上辨識優先；手機辨識不了的語言，設定「允許線上辨識」開著才送 Apple（Android 1.1.444 也會換線上）
+                guard auth == .authorized, let recognizer, recognizer.isAvailable,
+                      recognizer.supportsOnDeviceRecognition || LiveCaptions.allowOnline,
                       VideoCaptionHistory.shared.validLanguage(tag: locale) else {
                     DirectLog.log("captions unavailable (auth=\(auth.rawValue) locale=\(locale))")
                     self.status = .unavailable
                     return
                 }
                 self.recognizer = recognizer
+                DirectLog.log("captions on (\(locale), \(recognizer.supportsOnDeviceRecognition ? "on-device" : "online"))")
                 VideoAudioDevice.shared.setTap { [feed = self.feed] samples, count in feed.push(samples, count) }
                 self.watchdog = Task { [weak self] in
                     while !Task.isCancelled {
@@ -134,7 +137,7 @@ final class VideoCaptions: ObservableObject {
     private func beginTask() {
         guard let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
-        request.requiresOnDeviceRecognition = true
+        request.requiresOnDeviceRecognition = recognizer.supportsOnDeviceRecognition
         request.shouldReportPartialResults = true
         if #available(iOS 16, *) { request.addsPunctuation = true }
         self.request = request
@@ -142,6 +145,7 @@ final class VideoCaptions: ObservableObject {
         lastText = ""
         lastChange = Date()
         startedAt = Date()
+        _ = VideoAudioDevice.shared.takeEchoStats()
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let text = result?.bestTranscription.formattedString ?? ""
             let final = result?.isFinal ?? false
@@ -165,7 +169,15 @@ final class VideoCaptions: ObservableObject {
     private func finishSentence() {
         let raw = lastText.trimmingCharacters(in: .whitespacesAndNewlines)
         lastText = ""
+        let echo = VideoAudioDevice.shared.takeEchoStats()
         guard !raw.isEmpty, let direct, direct.localVideo != nil, !direct.micMuted else { return }
+        // 防回音（Android 1.1.444）：對方正在播、而麥克風沒有明顯比喇叭大＝聽到的是對方的聲音，不送也不顯示
+        let mine = echo.voiced > 0 && (echo.far == 0 || Double(echo.clear) >= Double(echo.voiced) * 0.3)
+        guard mine else {
+            DirectLog.log("caption dropped as echo (\(raw.count) chars, voiced=\(echo.voiced) clear=\(echo.clear) far=\(echo.far))")
+            return
+        }
+        DirectLog.log("caption sent (\(raw.count) chars, voiced=\(echo.voiced) clear=\(echo.clear) far=\(echo.far))")
         let lang = TranslateLangs.source
         for text in VideoCaptionHistory.shared.segments(text: raw) {
             let caption = DirectChatPacketCaption(id: VideoBoard.eventID(), lang: lang, text: text)
@@ -205,6 +217,10 @@ struct VideoCaptionPanel: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            if captions.status == .unavailable {
+                Text("本機語音辨識目前無法使用，仍可看其他人的字幕。".tr).font(.bodySmall).foregroundStyle(.white).lineLimit(2)
+                    .padding(8).background(RoundedRectangle(cornerRadius: 12).fill(Color.black.opacity(0.86)))
+            }
             if captions.enabled {
                 let latest = Array(captions.lines.reversed().reduce(into: [VideoCaptionHistory.Line]()) { out, line in
                     if !out.contains(where: { $0.speaker == line.speaker }) { out.append(line) }
@@ -231,7 +247,7 @@ struct VideoCaptionPanel: View {
                 }
             } label: {
                 Text("字幕".tr).lineLimit(1).padding(.horizontal, 12).frame(minHeight: 44)
-                    .background(Capsule().fill(captions.enabled ? Color(red: 0x31 / 255, green: 0x5F / 255, blue: 0x5C / 255).opacity(0.93) : .black.opacity(0.8)))
+                    .videoButton(captions.enabled ? Color(red: 0x31 / 255, green: 0x5F / 255, blue: 0x5C / 255).opacity(0.93) : VideoPill.fill)
             }
             .foregroundStyle(.white)
         }

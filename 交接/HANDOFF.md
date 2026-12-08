@@ -1730,3 +1730,8 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
   - 一起看照片（`CallVideoBoard.submit`）：看別人分享時，自己的畫線、清除先在本機顯示，記下 nonce；分享者轉回同一個事件時不再重畫。
   - 視訊按鈕 `VideoButton`：預設底色 #B3141414＋1dp 白 35% 框；靜音中改紅底。
   - iOS 請查：iPad 字幕「我」其實是 Fold5 說的話 → iPad 可能把喇叭播出的對方聲音（回音）當成自己的話辨識。建議：對方正在播出聲音、而自己輸入音量不比播出大時，不送辨識結果；或用耳機時才開。也請確認 iOS 看別人分享時畫線是否馬上顯示（同上）、iOS 是否會轉發參與者的畫線。
+- 1.1.444（iOS，Claude Mac）：照上面做完。
+  - 字幕防回音（`VideoAudioDevice` ＋ `VideoCaptions.finishSentence`）：辨識用的是 VPIO 處理過（已消回音）的麥克風，跟送 WebRTC 同一份。每次 callback 記：麥克風有聲（RMS>250）、對方在播（播出 RMS>300，慢慢衰減）、麥克風明顯（不在播或麥克風 > 播出×0.5）。一句結束時：沒有有聲 → 丟；對方有播且「明顯」< 有聲的 30% → 丟。direct_log：`captions on (…, on-device/online)`、`caption sent/dropped as echo (… voiced= clear= far=)`。
+  - 辨識：手機上優先；手機辨識不了的語言，「允許線上辨識」（`LiveCaptions.allowOnline`）開著就用 Apple 線上。iOS 的 SFSpeech 自己會轉取樣，仍送 48 kHz。無法使用時字幕區直接顯示。
+  - 一起看照片（`VideoBoard.submit`）：參與者的 Mark/Clear 先本機套用，記 `owner|nonce` 到 seen；分享者轉回來只回 ack。iOS 當分享者時，本來就會套用參與者的 Mark/Clear/End、用同一 nonce 轉給所有人並回 ack。
+  - 視訊按鈕：`View.videoButton(_:)`（`VideoPill.fill` = #141414 70%、1pt 白 35% 框）；靜音中紅底；字幕、聲音輸出、＋都套用。

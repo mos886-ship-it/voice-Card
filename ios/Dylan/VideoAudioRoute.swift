@@ -146,7 +146,7 @@ struct VideoAudioMenu: View {
                 Image(systemName: "chevron.down").font(.caption2)
             }
             .padding(.horizontal, 16).frame(minHeight: 44)
-            .background(Capsule().fill(.black.opacity(0.55)))
+            .videoButton()
         }
     }
 }

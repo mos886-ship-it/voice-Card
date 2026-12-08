@@ -23,6 +23,11 @@ final class VideoAudioDevice: NSObject, RTCAudioDevice {
     private static let maxFrames = 4_096
     /// 字幕的收音（在音訊執行緒呼叫，要很快）
     private var tap: ((UnsafePointer<Int16>, Int) -> Void)?
+    /// 字幕防回音（Android 1.1.444）：每段時間的「麥克風有聲」「對方正在播」「麥克風明顯比喇叭大」次數
+    private var stats = EchoStats()
+    private var playLevel: Double = 0
+
+    struct EchoStats { var voiced = 0, clear = 0, far = 0 }
 
     override init() {
         buffer = .allocate(capacity: Self.maxFrames)
@@ -42,7 +47,22 @@ final class VideoAudioDevice: NSObject, RTCAudioDevice {
     }
 
     func setTap(_ tap: ((UnsafePointer<Int16>, Int) -> Void)?) {
-        lock.lock(); self.tap = tap; lock.unlock()
+        lock.lock(); self.tap = tap; stats = EchoStats(); lock.unlock()
+    }
+
+    /// 取出從上次到現在的統計並歸零（字幕一句結束時用）
+    func takeEchoStats() -> EchoStats {
+        lock.lock(); defer { stats = EchoStats(); lock.unlock() }
+        return stats
+    }
+
+    static let voicedLevel = 250.0, farLevel = 300.0
+
+    private static func rms(_ p: UnsafePointer<Int16>, _ n: Int) -> Double {
+        guard n > 0 else { return 0 }
+        var sum = 0.0
+        for i in 0..<n { let v = Double(p[i]); sum += v * v }
+        return (sum / Double(n)).squareRoot()
     }
 
     // MARK: RTCAudioDevice
@@ -155,7 +175,19 @@ final class VideoAudioDevice: NSObject, RTCAudioDevice {
                                                                             mData: UnsafeMutableRawPointer(buffer)))
         let status = AudioUnitRender(unit, flags, ts, bus, frames, &list)
         guard status == noErr else { return status }
-        lock.lock(); let d = delegate, record = wantRecord, tap = self.tap; lock.unlock()
+        // VPIO 處理過（已消回音）的麥克風聲音：同一份給 WebRTC 和字幕
+        let mic = Self.rms(UnsafePointer(buffer), Int(frames))
+        lock.lock()
+        let d = delegate, record = wantRecord, tap = self.tap
+        if tap != nil {
+            let farOn = playLevel > Self.farLevel
+            if farOn { stats.far += 1 }
+            if mic > Self.voicedLevel {
+                stats.voiced += 1
+                if !farOn || mic > playLevel * 0.5 { stats.clear += 1 }
+            }
+        }
+        lock.unlock()
         if record, let d { _ = d.deliverRecordedData(flags, ts, Int(bus), frames, &list, nil, nil) }
         tap?(UnsafePointer(buffer), Int(frames))
         return noErr
@@ -165,7 +197,17 @@ final class VideoAudioDevice: NSObject, RTCAudioDevice {
                          _ bus: UInt32, _ frames: UInt32, _ data: UnsafeMutablePointer<AudioBufferList>?) -> OSStatus {
         guard let data else { return noErr }
         lock.lock(); let d = delegate, play = wantPlay; lock.unlock()
-        if play, let d { return d.getPlayoutData(flags, ts, Int(bus), frames, data) }
+        if play, let d {
+            let status = d.getPlayoutData(flags, ts, Int(bus), frames, data)
+            let list = UnsafeMutableAudioBufferListPointer(data)
+            if let p = list.first?.mData {
+                let level = Self.rms(p.assumingMemoryBound(to: Int16.self), Int(frames))
+                // 對方聲音會留在房間一下：上升立刻跟、下降慢慢退
+                lock.lock(); playLevel = max(level, playLevel * 0.85); lock.unlock()
+            }
+            return status
+        }
+        lock.lock(); playLevel = 0; lock.unlock()
         for b in UnsafeMutableAudioBufferListPointer(data) { if let p = b.mData { memset(p, 0, Int(b.mDataByteSize)) } }
         return noErr
     }

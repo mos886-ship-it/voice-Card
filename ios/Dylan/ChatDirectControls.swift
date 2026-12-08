@@ -136,7 +136,7 @@ struct DirectVideoScreen: View {
                 }
                 HStack(spacing: 10) {
                     VideoAudioMenu()
-                    pill(direct.micMuted ? "取消靜音".tr : "靜音".tr) { direct.toggleMute() }
+                    pill(direct.micMuted ? "取消靜音".tr : "靜音".tr, color: direct.micMuted ? VideoPill.red : VideoPill.fill) { direct.toggleMute() }
                     pill("離開視訊".tr, color: Color(red: 0.86, green: 0.2, blue: 0.18)) { direct.leaveVideo("leave button (video screen)") }
                 }
             }
@@ -144,11 +144,11 @@ struct DirectVideoScreen: View {
         }
     }
 
-    private func pill(_ title: String, color: Color = .black.opacity(0.55), action: @escaping () -> Void) -> some View {
+    private func pill(_ title: String, color: Color = VideoPill.fill, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, 16).frame(minHeight: 44)
-                .background(Capsule().fill(color))
+                .videoButton(color)
         }
     }
 

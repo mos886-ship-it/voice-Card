@@ -108,7 +108,15 @@ final class VideoBoard: ObservableObject {
     private func submit(_ action: VideoBoardEventAction) {
         guard let board = view, let direct else { return }
         let event = VideoBoardEvent(nonce: Self.eventID(), board: board.id, action: action)
-        if let owner = board.owner { enqueue(owner, event) }
+        if let owner = board.owner {
+            // 參與者（Android 1.1.444）：自己的畫線／清除先在本機顯示，並記下 nonce，分享者轉發回來的同一筆只回 ack 不重畫
+            if action is VideoBoardEvent.Mark || action is VideoBoardEvent.Clear, apply(event, board) {
+                let identity = owner + "|" + event.nonce
+                seenSet.insert(identity); seen.append(identity)
+                if seen.count > Self.maxRemembered { seenSet.remove(seen.removeFirst()) }
+            }
+            enqueue(owner, event)
+        }
         else if apply(event, board) { direct.videoPeers.forEach { enqueue($0, event) } }
     }
 

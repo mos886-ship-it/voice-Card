@@ -4,10 +4,19 @@ import SwiftUI
 
 // 視訊第一批（跟 Android 1.1.433 一樣）：A 快捷反應、B 通話中「＋」與新訊息提示。
 
+extension View {
+    /// 視訊按鈕的底（Android 1.1.444）：深色半透明 #B3141414＋1pt 白色 35% 框
+    func videoButton(_ fill: Color = VideoPill.fill) -> some View {
+        background(Capsule().fill(fill)).overlay(Capsule().strokeBorder(Color.white.opacity(0.35), lineWidth: 1))
+    }
+}
+
 /// 視訊畫面的膠囊按鈕（跟 DirectVideoScreen 的一樣大小）
 struct VideoPill: View {
+    static let fill = Color(red: 0x14 / 255, green: 0x14 / 255, blue: 0x14 / 255).opacity(0.70)
+    static let red = Color(red: 0.86, green: 0.2, blue: 0.18)
     let title: String
-    var color: Color = .black.opacity(0.55)
+    var color: Color = VideoPill.fill
     var compact = false
     let action: () -> Void
 
@@ -15,7 +24,7 @@ struct VideoPill: View {
         Button(action: action) {
             Text(title).lineLimit(1).minimumScaleFactor(0.7)
                 .padding(.horizontal, compact ? 12 : 16).frame(minHeight: 44)
-                .background(Capsule().fill(color))
+                .videoButton(color)
         }
     }
 }
@@ -93,7 +102,7 @@ struct VideoPlusMenu: View {
     var body: some View {
         Button { opened(); open = true } label: {
             Text("＋").padding(.horizontal, 14).frame(minHeight: 44)
-                .background(Capsule().fill(.black.opacity(0.55)))
+                .videoButton()
         }
         .accessibilityLabel("傳送到聊天室".tr)
         .disabled(!direct.supported)
