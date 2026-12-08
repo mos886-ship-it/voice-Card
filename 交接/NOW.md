@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：iPad、iPhone 13 Pro Max 裝好 iOS 1.1.429（使用者同意「iPad and 13 Pro」）。聲音輸出選單、不顯示上線狀態還沒實測。
+
 - 2026-12-08 09:56：大D的主機部署 1.1.429（server.py、talk.py；.bak35），talk_test 45 項通過、health 401。iOS 1.1.429（聲音輸出、不顯示上線狀態）建置通過，沒裝機。
 
 - 2026-12-08，Windows Claude：檢查 Codex 12-07 的六個分支（ko-review、chat-plus-qa、taigi-chat、vi-teencode、vi-glossary、app-store-release）都已在 main 裡（之前合併過）；NOTICE 對應行標已處理。另合併 codex/video-call-proposal（只有文件），把 codex/claude-integration 上 12-04 記的「即時翻譯自動標點與斷句」待修改規格補進 HANDOFF（程式未改）。claude-integration 其餘（圓弧選單）已被 main 取代。main 上 :talkcore:jvmTest、:app:testDebugUnitTest 通過。
