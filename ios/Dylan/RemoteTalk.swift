@@ -1179,7 +1179,7 @@ private struct TalkHome: View {
                             .background(RoundedRectangle(cornerRadius: 12).fill(talk.error != nil ? Brand.warning : Brand.cyan))
                             .onTapGesture { talk.error = nil; note = nil }
                     }
-                    if talk.ended { Text(talk.note ?? "對話已結束。".tr).font(.bodyMedium).foregroundStyle(talk.note != nil ? Brand.warning : Brand.textMuted) }
+                    // 結束原因（對方拒接／已掛斷／未接聽）不另外顯示：通話記錄那列已經有（使用者 2026-12-08，Android 1.1.432）
                     switch min(tab, 2) {
                     case 1: ChatsTab()
                     case 2: recent
