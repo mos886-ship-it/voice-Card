@@ -88,7 +88,7 @@
 - 使用者：「加logo與聲音，兩邊都做」。logo＝Mac Codex 的王王狗頭（fee44b9 概念圖，搬到 `brand/dylan-wangwang/wangwang-icon.png`）；聲音＝使用者選定的 `wang-notify.wav`。
 - Android：App 圖示（自適應：米白 #F1E8D9 底＋狗頭前景、主題單色）換成王王；聊天訊息通知小圖示換成王王剪影；`res/raw/wang_notify.wav` 當訊息通知音內定（沒選過＝汪；選過系統預設的照舊；新頻道 ID 自動產生）。設定「訊息通知音」點了選「大D（汪）／系統音效…」。圖檔由 `brand/dylan-wangwang/make_android_icons.ps1` 產生。手錶圖示沒換。
 - iOS 圖示請 Mac 做（通知音 Mac 已做）。
-- APK `版本/1.1.434/`，還沒裝機。
+- APK `版本/1.1.434/`；12-08 已裝 Fold5（無線偵錯埠換成 33859；開啟正常、推播註冊 200）。iOS 圖示 Mac 已做（b1c8a25，還沒裝機）。
 
 ## 1.1.433（2026-12-08）：合併 Codex 視訊快捷反應＋通話中「＋」
 - 合併 codex/claude-integration@509de73（A 快捷反應 6e29e4b、B「＋」6873be4）。審查：沒動視訊開始／結束、PiP、接聽流程；新增 sendReaction／receiveReaction、視訊中傳位置、VideoAttachmentUi。
