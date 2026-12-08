@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08，Windows Codex：西班牙語介面文案、聊天簡寫、翻譯測例與複核計畫見 [ES_PREP.md](ES_PREP.md)。準備資料在 codex/es-prep，待母語複核與排程。
+
 - 2026-12-08，Windows Claude：檢查 Codex 12-07 的六個分支（ko-review、chat-plus-qa、taigi-chat、vi-teencode、vi-glossary、app-store-release）都已在 main 裡（之前合併過）；NOTICE 對應行標已處理。另合併 codex/video-call-proposal（只有文件），把 codex/claude-integration 上 12-04 記的「即時翻譯自動標點與斷句」待修改規格補進 HANDOFF（程式未改）。claude-integration 其餘（圓弧選單）已被 main 取代。main 上 :talkcore:jvmTest、:app:testDebugUnitTest 通過。
 
 - 2026-12-08：iPhone 13 Pro Max 裝好 iOS 1.1.428（使用者同意「安裝13pro」）。iPad、13 Pro Max、Fold5 都是 1.1.428。
