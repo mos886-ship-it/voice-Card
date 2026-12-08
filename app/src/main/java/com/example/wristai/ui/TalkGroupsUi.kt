@@ -301,6 +301,9 @@ private sealed class ChatTimelineRow(val stableKey: String, val at: Long) {
     class Message(val message: TalkMsg) : ChatTimelineRow("text:${message.seq}", message.at)
     class Pending(val entry: ChatMessageOutbox.Entry) : ChatTimelineRow("pending:${entry.id}", entry.at)
     class Photo(val photo: com.example.wristai.ChatDirectMedia.Photo) : ChatTimelineRow("photo:${photo.file.name}", photo.file.lastModified())
+    /** 同一個人一次送好幾張 → 一個相簿泡泡（talkcore PhotoAlbum）。 */
+    class Album(val photos: List<com.example.wristai.ChatDirectMedia.Photo>) :
+        ChatTimelineRow("album:${photos.first().file.name}", photos.last().file.lastModified())
     class Location(val location: com.example.wristai.ChatDirectMedia.LocationMessage) :
         ChatTimelineRow("location:${location.sender}:${location.id}", location.at)
 }
@@ -460,14 +463,28 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             )
         }
     }
-    val timeline = remember(list, photos, locations, outgoing, hidden, me) {
+    val timeline = remember(list, photos, locations, outgoing, hidden, me, incomingPhotoRecalls, rememberedPhotoRecalls) {
         val own = list.filter { it.from == me }
         val synced = own.mapNotNull { it.client }.toSet()
         val seqs = own.map { it.seq }.toSet()
-        (list.filterNot { it.kind == "recall" || it.kind == "videoend" }.map(ChatTimelineRow::Message) +
+        val rows = (list.filterNot { it.kind == "recall" || it.kind == "videoend" }.map(ChatTimelineRow::Message) +
             photos.map(ChatTimelineRow::Photo) + locations.map(ChatTimelineRow::Location) +
             outgoing.filterNot { it.id in synced || it.seq in seqs }.map(ChatTimelineRow::Pending))
             .filterNot { it.stableKey in hidden }.sortedBy { it.at }
+        // 連續的照片併成相簿（使用者 2026-12-08，照 Kakao）
+        val groups = com.example.voiceai.talkcore.PhotoAlbum.groups(rows.map { r ->
+            if (r is ChatTimelineRow.Photo) com.example.voiceai.talkcore.PhotoAlbum.Spot(r.photo.sender ?: me.orEmpty(), r.at, true, recalled(r.photo))
+            else com.example.voiceai.talkcore.PhotoAlbum.Spot("", r.at, false)
+        })
+        if (groups.isEmpty()) rows else buildList {
+            var i = 0
+            for (range in groups) {
+                while (i < range.first) add(rows[i++])
+                add(ChatTimelineRow.Album(rows.subList(range.first, range.last + 1).map { (it as ChatTimelineRow.Photo).photo }))
+                i = range.last + 1
+            }
+            while (i < rows.size) add(rows[i++])
+        }
     }
     confirmation?.let { (row, recall) ->
         AlertDialog(
@@ -478,7 +495,26 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             confirmButton = {
                 TextButton({
                     confirmation = null
-                    if (!recall) {
+                    if (row is ChatTimelineRow.Album) {
+                        val own = row.photos.filter { it.sender == null }
+                        if (!recall) {
+                            own.filter { it.pending.isNotEmpty() && !it.cancelled }.forEach { media?.cancelPhoto(it.id) }
+                            row.photos.forEach { hidden = ChatMessageOutbox.hide(context, chatKey, me, ChatTimelineRow.Photo(it).stableKey) }
+                        } else if (!recalling) {
+                            recalling = true
+                            scope.launch {
+                                try {
+                                    for (p in own) { media?.cancelPhoto(p.id); TalkGroups.recall(context, g, photo = p.id) }
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    toast("無法收回訊息".tr)
+                                } finally {
+                                    recalling = false
+                                }
+                            }
+                        }
+                    } else if (!recall) {
                         if (row is ChatTimelineRow.Photo && row.photo.sender == null && row.photo.pending.isNotEmpty() &&
                             !row.photo.cancelled && media?.cancelPhoto(row.photo.id) != true
                         ) {
@@ -519,6 +555,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                 is ChatTimelineRow.Message -> ChatFormat.RowSpot(r.message.from, r.at, chatFormat.systemText(g, r.message, me) != null)
                 is ChatTimelineRow.Pending -> ChatFormat.RowSpot(me.orEmpty(), r.at)
                 is ChatTimelineRow.Photo -> ChatFormat.RowSpot(r.photo.sender ?: me.orEmpty(), r.at)
+                is ChatTimelineRow.Album -> ChatFormat.RowSpot(r.photos.first().sender ?: me.orEmpty(), r.at)
                 is ChatTimelineRow.Location -> ChatFormat.RowSpot(r.location.sender ?: me.orEmpty(), r.at)
             }
         })
@@ -587,6 +624,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                             row.message.seq.toString() == videoJump.id && row.message.from == videoJump.sender
                         is ChatTimelineRow.Photo -> videoJump.kind == "photo" &&
                             row.photo.id == videoJump.id && row.photo.sender == videoJump.sender
+                        is ChatTimelineRow.Album -> videoJump.kind == "photo" &&
+                            row.photos.any { it.id == videoJump.id && it.sender == videoJump.sender }
                         is ChatTimelineRow.Location -> videoJump.kind == "spot" &&
                             row.location.id == videoJump.id && row.location.sender == videoJump.sender
                         is ChatTimelineRow.Pending -> false
@@ -606,7 +645,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         }
         LaunchedEffect(timeline.lastOrNull()?.stableKey, openPhoto) {
             if (videoJump != null || timeline.isEmpty()) return@LaunchedEffect
-            val photoIndex = if (openPhoto == chatKey) timeline.indexOfLast { it is ChatTimelineRow.Photo } else -1
+            val photoIndex = if (openPhoto == chatKey) timeline.indexOfLast { it is ChatTimelineRow.Photo || it is ChatTimelineRow.Album } else -1
             if (photoIndex >= 0) {
                 ls.scrollToItem(photoIndex + 1)
                 com.example.wristai.TalkMessageNotice.pendingPhotos.value = null
@@ -680,6 +719,27 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                             else ChatPhotoMessage(photo, names, photo.id in sendingPhotos,
                                 retry = { media?.retryPhoto(photo.id) },
                                 cancel = { if (media?.cancelPhoto(photo.id) != true) toast("無法取消傳送".tr) },
+                                openActions = { menuOpen.value = true }, actions = actions)
+                        }
+                    }
+                    is ChatTimelineRow.Album -> {
+                        val album = row.photos
+                        val mine = album.first().sender == null
+                        val menuOpen = remember { mutableStateOf(false) }
+                        val actions: @Composable () -> Unit = {
+                            MessageActions(
+                                delete = { confirmation = row to false },
+                                recall = if (mine && album.any { it.delivered.isNotEmpty() }) ({ confirmation = row to true }) else null,
+                                openState = menuOpen,
+                                showButton = false,
+                            )
+                        }
+                        val who = album.first().sender?.let { names[it] }.orEmpty()
+                        MessageRow(mine, lay.first, name = if (g.dm) null else who,
+                            avatar = album.first().sender?.let { s -> { avatarOf(s, who) } }, time = time) {
+                            ChatPhotoAlbum(album, names, sendingPhotos,
+                                retry = { album.filter { it.eligiblePeers.isNotEmpty() && !it.cancelled }.forEach { media?.retryPhoto(it.id) } },
+                                cancel = { album.filter { it.eligiblePeers.isNotEmpty() && !it.cancelled }.forEach { media?.cancelPhoto(it.id) } },
                                 openActions = { menuOpen.value = true }, actions = actions)
                         }
                     }

@@ -1675,3 +1675,7 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - iOS「查看全部」權限（跟 Android 1.1.438 一樣）：還沒問過相簿權限 → 先 requestAuthorization，允許（含有限存取）就開 App 內頁，拒絕才退回系統挑選器；之前已拒絕的直接用系統挑選器。
 - 1.1.439（Android，Claude Windows）：(1)「＋」選單的「🖼 照片」列也開 App 內全部照片頁（跟「查看全部」同一個，沒權限先要權限，拒絕才用系統挑選器）。(2) 修「選照片送出後聊天室沒反應」：照片送出原本跑在「＋」選單畫面的 coroutine scope，選單一關就被取消；改成 `ChatDirectMedia.sendPhotos(uris, onFail)` 用聊天室自己的 scope。連續分享位置同樣的問題，一起改成 `startLocation(onFail)`。iOS 請確認：送照片的 Task 是否綁在 sheet 上、sheet 關掉會不會被取消。
 - iOS（跟 Android 1.1.439 一樣）：「＋」清單的「🖼 照片」也開 App 內全部照片頁（`ChatPlusSheet.browseRequest`，權限流程同「查看全部」）。送照片、分享位置：Swift 的 `Task {}` 不會因為 sheet 關掉而取消；照片進 `ChatDirect.addPhoto`、連續位置是 `ChatDirect` 自己的 `location` Task，都屬於聊天室，不屬於選單。
+- 1.1.440（Android，Claude Windows）：聊天照片相簿（使用者 2026-12-08 附 Kakao 截圖「發送後不要全部攤開，點擊照片後可以看每一張」）。
+  - 分組與排版在 talkcore `PhotoAlbum`：`groups(rows)` 同一個人連續的照片、前後相隔 ≤ 60 秒、沒收回的併成一組（兩張以上）；`rows(n)` 一行 3 張，剩 1 張時最後改 2＋2，剩 2 張最後一行 2 張（4→2,2；5→3,2；7→3,2,2；14→3,3,3,3,2）。測試 `PhotoAlbumTest`。
+  - 聊天室：一組照片是一個方格泡泡（寬約 270dp、格子正方、間隔 2dp、外圓角）。點一張 → 全螢幕從那張開始，左右滑；上方 ← 送件人名字與時間；下方縮圖列（目前那張有框）、「第 N 張，共 M 張」；收到的照片有「全部存到相簿」「存到相簿」，最後「完成」。長按 → 刪除（本機整組）／收回（整組）。自己送的整組顯示「傳送中 x／y」或「無法送出 x／y 張」與重傳、取消傳送（一起）。
+  - iOS 請照做（用同一個 talkcore PhotoAlbum）。

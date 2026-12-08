@@ -296,7 +296,7 @@ internal fun ChatPhotoDialog(uri: Uri, onDismiss: () -> Unit, onSend: (() -> Uni
 }
 
 @Composable
-private fun rememberSaveChatPhotos(): (List<File>) -> Unit {
+internal fun rememberSaveChatPhotos(): (List<File>) -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var requested by remember { mutableStateOf(emptyList<File>()) }
