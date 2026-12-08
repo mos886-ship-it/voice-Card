@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 iOS：照片編輯（濾鏡、裁切、文字、貼圖、畫筆、描述後發送，跟 Android 1.1.442 一樣）。Release 建置通過，尚未裝機。
+
 - **2026-12-08 給 Windows Codex（使用者交辦）：開始做進階視訊對話第二批。** 規格見 [VIDEO_CALL_PROPOSAL.md](VIDEO_CALL_PROPOSAL.md)「第二批」與 HANDOFF 最後「視訊第二批（交給 Codex）」。在 `codex/claude-integration` 先 `git merge origin/main`（含 1.1.442），做完照慣例推分支＋寫 NOTICE。
 
 - 2026-12-08 iOS：聊天照片相簿（一次多張併成方格泡泡，點開左右滑，跟 Android 1.1.440 一樣）。Release 建置通過，尚未裝機。

@@ -1701,3 +1701,10 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 事件格式（定格開始／圖片、筆畫、清除、切換到第幾張、結束）放 talkcore，加 `jvmTest`；新字串補 strings.json（en、ko）。
 - 驗收：Fold5 對 iPad 一對一、再三人；開檢視畫面時通話與子母畫面維持；慢網與斷線恢復後不重複、不殘留；掛斷後定格與標記消失，主動傳的照片仍留在聊天室。
 - 第一批 C「即時翻譯字幕」還沒做，順序照使用者指示：先做第二批。
+
+## 照片編輯 iOS（2026-12-08，Claude Mac，main，跟 Android 1.1.442 一樣）
+- `ChatPhotoViewer` 下排：存到相簿｜分享｜編輯｜刪除。編輯開 `ios/Dylan/PhotoEditor.swift`（全螢幕）：上 ←／復原／發送；中間照片；「輸入簡短描述。」；下排 濾鏡｜裁切｜文字｜貼圖｜畫筆。
+- 濾鏡用 CIColorMatrix（係數同 Android；偏移 10/255），鮮豔用 CIColorControls 飽和 1.5。裁切：原始／1:1／4:3／3:4／16:9 置中＋↻ 90°。文字：卡片輸入＋7 色；貼圖 24 個；都可拖動。畫筆 7 色。復原依 history 一步步退。
+- 座標存 0～1 比例；文字＝寬 7.5%、貼圖 14%、筆粗 1.2%，預覽與輸出一致。發送：原尺寸畫好 JPEG 0.92 → `direct.addPhoto`；描述非空再 `ChatOutbox.enqueue` 文字；編輯器與看圖都關。
+- Release 建置通過，尚未裝機。
+

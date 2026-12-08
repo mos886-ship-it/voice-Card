@@ -98,7 +98,7 @@ private struct AlbumCell: View {
 }
 
 /// 全螢幕看照片（照 Kakao；單張也用這個）：左右滑；上面 ← 送件人＋時間；下面縮圖列（目前那張黃框）＋「第 N 張，共 M 張」；
-/// 最下面一排照三星相簿：存到相簿｜分享｜刪除（Android 1.1.441）。刪除只刪這一張（本機隱藏；自己還在送的先取消）。
+/// 最下面一排照三星相簿：存到相簿｜分享｜編輯｜刪除（Android 1.1.441、1.1.442）。刪除只刪這一張（本機隱藏；自己還在送的先取消）。
 struct ChatPhotoViewer: View {
     let direct: ChatDirect
     let groupKey: String
@@ -107,6 +107,7 @@ struct ChatPhotoViewer: View {
     @State private var page: Int
     @State private var confirmDelete = false
     @State private var saved = false
+    @State private var editing: UIImage?
 
     init(direct: ChatDirect, photos: [ChatDirect.Photo], start: Int, groupKey: String, dismiss: @escaping () -> Void) {
         self.direct = direct
@@ -127,6 +128,19 @@ struct ChatPhotoViewer: View {
             Button("取消".tr, role: .cancel) {}
             Button("刪除".tr, role: .destructive) { deleteCurrent() }
         } message: { Text("只從這台裝置的聊天室刪除。".tr) }
+        // 編輯後發送（Android 1.1.442）：原尺寸畫好走聊天室的送照片；有描述再送一則文字；編輯器和看圖都關掉
+        .fullScreenCover(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+            if let editing {
+                PhotoEditor(image: editing, dismiss: { self.editing = nil }) { data, caption in
+                    direct.addPhoto(data)
+                    if !caption.isEmpty, let g = TalkGroups.shared.group(groupKey) {
+                        ChatOutbox.shared.enqueue(g, kind: "text", content: caption)
+                    }
+                    self.editing = nil
+                    dismiss()
+                }
+            }
+        }
     }
 
     @ViewBuilder private func content(_ current: ChatDirect.Photo) -> some View {
@@ -184,6 +198,7 @@ struct ChatPhotoViewer: View {
             } else {
                 label("square.and.arrow.up", "分享".tr).opacity(0.4)
             }
+            action("slider.horizontal.3", "編輯".tr) { if let image = direct.image(current) { editing = image } }
             action("trash", "刪除".tr) { confirmDelete = true }
         }
         .foregroundStyle(.white).padding(.top, 10).padding(.bottom, 6)
