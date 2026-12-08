@@ -1611,3 +1611,9 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 下一步：請使用者兩支手機分開（不同房間或一支戴耳機）再通一次，抓 log 判斷。若是同處回音誤判，要不要改規則請 Windows 決定（TalkEcho 在 talkcore 共用）。
 - iOS 1.1.431 跟上 TalkEcho since（50d90af）：一般模式 `lineSeen[l.id]`（那句第一次出字的毫秒）、對講 `Press.at`（按下的時間）傳給 `isEcho(mine:now:since:)`；TalkCore 重建、Release 建置通過，沒裝機。
 
+## 「汪」訊息通知音（2026-12-08，Claude Mac，main）
+- 使用者選定：單聲「汪」A 版當**內定**訊息通知音（樂器音發「汪」，有拖尾、沒有回音，0.65 秒）。來源 `brand/dylan-wangwang/wang-notify.wav`（44.1 kHz 單聲道 PCM），產生程式 `brand/dylan-wangwang/wang_vocoder.py`（vocoder：Meijia 說的「汪」當嘴型，樂器音當聲源）。Codex 的 wang-soft／wang-bright 沒被採用。
+- iOS：`DylanChatChime.caf` 換成這個聲音；「訊息通知音」沒設定過＝大D（`TalkSoundSettings.chatChimeOn`，以前內定是系統音）；選過「預設」的照舊。主機推播照原本規則送 `DylanChatChime.caf`。
+- **Android 待做（Windows）**：用 wang-notify.wav 當聊天通知頻道的內定聲音（新頻道 ID，舊頻道聲音改不了），設定照 iOS「訊息通知音：預設／大D」。
+- 驗證：Release 建置通過、App 內有新 caf；沒裝機、沒實機聽過。
+

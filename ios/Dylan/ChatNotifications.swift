@@ -127,7 +127,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
         guard let token else { return }
         for base in TalkStore.bases {
             guard let identity = TalkStore.identity(base) else { continue }
-            let sound = UserDefaults.standard.bool(forKey: TalkSoundSettings.chatKey) ? "DylanChatChime.caf" : "default"
+            let sound = TalkSoundSettings.chatChimeOn ? "DylanChatChime.caf" : "default"
             let key = base + "|" + identity.id + "|" + token
             let auto = UserDefaults.standard.object(forKey: Self.autoPhotoKey) as? Bool ?? true
             let configuration = "\(sound)|\(auto)|video|\(TalkPushKit.env)"
@@ -325,7 +325,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
         let content = UNMutableNotificationContent()
         content.title = "大D".tr
         content.body = "收到一張照片".tr
-        content.sound = UserDefaults.standard.bool(forKey: TalkSoundSettings.chatKey)
+        content.sound = TalkSoundSettings.chatChimeOn
             ? UNNotificationSound(named: UNNotificationSoundName("DylanChatChime.caf")) : .default
         content.threadIdentifier = groupKey
         content.userInfo = ["t": "photo_local", "key": groupKey, "photo": id]

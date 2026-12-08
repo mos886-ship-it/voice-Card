@@ -3,13 +3,15 @@ import SwiftUI
 
 struct TalkSoundSettings: View {
     static let chatKey = "talk_chat_chime"
+    /// 訊息通知音：沒設定過＝大D「汪」（內定，使用者 2026-12-08）；選過「預設」才用系統音
+    static var chatChimeOn: Bool { UserDefaults.standard.object(forKey: chatKey) as? Bool ?? true }
     static let callKey = "talk_call_chime"
     static var ringtoneFile: String? {
         UserDefaults.standard.bool(forKey: callKey) ? "DylanCallChime.caf" : nil
     }
 
     @AppStorage(Self.callKey) private var callChime = false
-    @AppStorage(Self.chatKey) private var chatChime = false
+    @AppStorage(Self.chatKey) private var chatChime = true
     @State private var preview: AVAudioPlayer?
     /// false：不包卡片（放在遠距對話設定的「通知」卡裡）
     var card = true
