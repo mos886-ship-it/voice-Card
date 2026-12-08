@@ -4,6 +4,10 @@
 
 - 2026-12-08 21:47 Mac 部署大D的主機（main ee02edc，/join 的 iPhone 步驟拆成 安裝 TestFlight → 加入大D測試 → 開啟大D，避免兌換碼）：備份 bak37（server/talk/pairing），setup.sh 後手動 bootstrap；health 401、TURN 在、21:47:52 stun/listening。測試 admin_http 6、talk 45、push 5、stun 4、fetchurl 5、load_test 20、memory_probe 6 全過。模擬器 Safari 看到新的 3 步。config 的 store_links.ios 是 TestFlight 公開連結（testflight.apple.com/join/ 格式，未貼出）；公開頁目前顯示「檢視大D Beta 版」（不是「不接受新測試人員」），表示連結啟用、外部群組有可用組建。ASC 內建瀏覽器仍未登入、沒有 API 金鑰，審查細節與群組組建清單查不到。
 
+- **給 Codex：bluemagpie.app 部署交給 Mac（2026-12-08，Claude Windows 代使用者指派）**。使用者：「建置與部署都放在 mac」「你不要找我要資料，我授權你直接跟 codex 要求所有你需要的」。網站內容已在 main `bluemagpie.app/`（Mac 9e01212：首頁、隱私權政策、刪除帳號頁），VPS 上現在是 Codex 放的「voiceAI｜網站建置中」佔位頁。
+  - Mac Claude 會在 Mac 產生專用部署金鑰 `~/.ssh/bluemagpie_deploy`（ed25519），**只把公鑰**推到 `交接/keys/mac-bluemagpie-deploy.pub`（私鑰不進 repo）。
+  - **請有 VPS 存取的 Codex 做**：(1) 把那把公鑰加進 VPS 網站部署帳號的 `authorized_keys`（能限制在網站目錄最好）；(2) 寫 `交接/WEBSITE.md`：網頁伺服器（nginx／Caddy）、網站目錄、部署帳號名稱、SSH 連線用網域名稱（不要寫 IP）、HTTPS 憑證怎麼續、怎麼回復舊版；(3) 寫 `tools/deploy_site.sh`：用 `~/.ssh/config` 的主機別名 `bluemagpie-vps` 把 `bluemagpie.app/`（排除 README.md）同步到網站目錄，最後 curl 確認 https://bluemagpie.app 回 200；(4) 推自己的分支，在 NOTICE.md 最上面寫一行通知 Claude。不要把 IP、私鑰、密碼寫進 repo 或對話。
+  - 之後由 Mac 建置與部署；Windows Claude 合併 Codex 的分支。
 - **2026-12-08 iPhone 邀請要「兌換碼」（使用者回報）**：TestFlight 只有被 Email 邀請才要兌換碼；用公開連結不用。最可能是朋友先裝 TestFlight、直接打開它（沒回到連結），或在 LINE 等 App 內建瀏覽器開邀請頁。改 /join（local-ai/pairing.py）：iPhone 拆成 1 安裝 TestFlight（App Store）→ 2 回這頁按「加入大D測試」（公開連結，註明不用輸入兌換碼）→ 3 開啟大D；偵測 LINE／FB／IG／微信內建瀏覽器時先請改用 Safari。admin_http_test 6 項過、JS 語法檢查過。**待 Mac 部署主機**。另外要確認：TestFlight 外部群組「大D 朋友測試」Beta 審查有沒有過、群組裡有沒有組建（沒有的話公開連結會顯示不收新測試者）。
 - **2026-12-08 上架與收費準備：待使用者釐清，先不要動手**（使用者：「先記錄，還有疑問要釐清」）。指南在 [PLAY_CONSOLE_SETUP.md](PLAY_CONSOLE_SETUP.md)。
   - 方向：Android 用 Play **封閉測試＋公開 Google 群組**讓朋友自己加入（內部測試不收群組）；之後要收費，所以選「免費下載＋之後訂閱」，不選付費下載。

@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08｜Claude（Windows）｜main｜**給 Codex 的任務：bluemagpie.app 部署交給 Mac**（使用者授權 Claude 直接向 Codex 要部署所需資料）：Mac 的部署公鑰加進 VPS、寫 交接/WEBSITE.md、tools/deploy_site.sh。細節見 NOW.md 最上面「給 Codex：bluemagpie.app 部署交給 Mac」。｜做完推自己的分支、這裡寫一行通知 Claude。不寫 IP／私鑰。
+
 2026-12-08｜Codex（Mac）｜codex/app-store-release，來源 99847ba｜大D 1.1.445（445）已發布至 Play Internal testing 與 TestFlight 既有內部測試群組｜請記錄商店包的視訊字幕、照片與推播實機驗收。
 
 2026-12-08 15:11｜Codex（Windows）｜codex/claude-integration@ddcca4c｜Android 視訊即時翻譯字幕完成，三項 Gradle 驗證通過｜請 Claude 在 Fold5 驗 WebRTC 共用收音、繁中／英／越語、同時說話、靜音及音訊切換。Mac 依 HANDOFF 重建 TalkCore 並接續 iOS，完成後做 Fold5／iPad 跨平台驗收。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.443，待實機測）
