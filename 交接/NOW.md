@@ -26,6 +26,9 @@
 
 - 2026-12-03 Windows Codex 接回 Mac 新 UI。六頁水墨模塊原型在 `design/dylan-navigation.html`，決策與驗證範圍見 `design/dylan-navigation-handoff.md`。待確認實機操作和雙模式，原生 App 未修改。
 
+## 2026-12-08 1.1.438（Claude Windows）
+- 「查看全部」沒照片權限 → 先要權限，給了開 App 內頁面（N 發送），拒絕才用系統挑選器。Fold5 有 1.1.437；438 待使用者同意安裝。
+
 ## Windows Codex UI 設計（2026-11-30）
 
 - 新增可獨立開啟的 `docs/dylan-home-preview.html`，用示範資料呈現今天首頁、會議錄音計時與對講翻譯。App 程式未改。內建瀏覽器無法開啟本機頁面，待確認實際呈現與觸控手感。

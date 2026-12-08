@@ -97,7 +97,7 @@ internal object PlusTint {
 internal fun ChatPlusSheet(
     camera: Boolean,
     onSendPhotos: (List<Uri>) -> Unit,
-    /** 橫列最後的「查看全部」：開系統相片挑選器。 */
+    /** 「查看全部」沒拿到照片權限時的退路：開系統相片挑選器。 */
     onSeeAll: () -> Unit,
     onDismiss: () -> Unit,
     rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
@@ -110,8 +110,11 @@ internal fun ChatPlusSheet(
     fun sendSelected() { onSendPhotos(selected.toList()); showAll = false; onDismiss() }
     var granted by remember { mutableStateOf(RecentPhotos.allowed(context)) }
     var capture by remember { mutableStateOf<java.io.File?>(null) }
+    // 按「查看全部」時還沒權限：先要權限，給了就開 App 內頁面，不給才用系統挑選器（使用者 2026-12-08「沒看到發送」）
+    var seeAllAfterAccess by remember { mutableStateOf(false) }
     val access = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = RecentPhotos.allowed(context)
+        if (seeAllAfterAccess) { seeAllAfterAccess = false; if (granted) showAll = true else onSeeAll() }
     }
     val recent by produceState(emptyList<Uri>(), granted) { value = if (granted) RecentPhotos.list(context, limit = 10) else emptyList() }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -148,7 +151,7 @@ internal fun ChatPlusSheet(
                 }
                 // 最近 10 張之後：查看全部（使用者 2026-12-08，照 Kakao）
                 item {
-                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable { if (granted) showAll = true else onSeeAll() },
+                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable { if (granted) showAll = true else { seeAllAfterAccess = true; access.launch(RecentPhotos.permissions) } },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                         Box(Modifier.size(46.dp).clip(CircleShape).background(Brand.SurfaceHigh), contentAlignment = Alignment.Center) {
                             Text("→", fontSize = 22.sp, color = Brand.Text)
