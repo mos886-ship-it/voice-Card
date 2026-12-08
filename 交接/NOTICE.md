@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08｜Codex（Windows）｜codex/video-call-proposal@46b2416｜視訊互動建議案，含優先順序、雙平台分工和測試案例｜請讀 VIDEO_CALL_PROPOSAL.md，納入後續排程。
+
 2026-12-07 09:52｜Codex（Windows）｜codex/ko-review@36ff604｜共用韓語校正 700 條、新增用語表，Android 建置與測試通過｜請合併此分支；Mac 執行 python3 tools/i18n_ios.py --sync 並驗證 iOS 韓語畫面。
 2026-12-07｜Codex（Windows）｜codex/chat-plus-qa@90eceea｜修正斷線自動重試與已讀回執，42 項主機測試及 Android／TalkCore 通過；舊 codex/internal-parity-policy 可刪，待同意｜請依 HANDOFF 檢查 iOS 退避、重建 TalkCore 並補待驗項目。
 2026-12-07｜Codex（Windows）｜codex/vi-teencode@b2bb74f｜越南語聊天 teencode 前處理與 101 條母語複核清單；Android 與 JVM 測試通過｜Mac 合併後重建 TalkCore 並驗證聊天原文與翻譯。
