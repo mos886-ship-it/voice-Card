@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 19:23 Mac 部署大D的主機（main 43d8706，新 /join 安裝步驟頁）：備份 bak36（server/talk/pairing），setup.sh 後服務沒自己起來 → launchctl bootstrap；health 401、TURN 環境變數在、log 有 stun/listening。測試：admin_http 6、talk 45、push 5、stun 4、fetchurl 5、load_test 20、memory_probe 6 全過；dp1_test 缺 cryptography 套件（未部署、跟這次無關）。/join 實看：Android 4 步（加入群組→成為測試人員→Play 安裝→開啟大D）、iPhone（模擬器 Safari）2 步，TestFlight 連結有帶出。config 的 store_links 只有 ios、play（play_group／play_optin 用預設）。
+- 商店現況（只查）：Play internal＝1.1.445 completed；alpha＝1.1.412 草稿、測試人員群組 dylan-app-testers。Play Console「完成應用程式設定」0／14 項（隱私權政策、登入詳細資料、廣告、內容分級、目標對象、資料安全性、政府應用程式、金融功能、健康、交易商身分、類別與聯絡資料、商店資訊、商家帳戶／價格），封閉測試鎖住；正式版需 12 名測試人員連續 14 天。**所以 /join 的 Android「成為測試人員」目前用不了**，要帳戶持有人先填完才能送審封閉測試。TestFlight 413 Beta 審查結果：內建瀏覽器沒登入 App Store Connect、也沒有 ASC API 金鑰，查不到。
+
 - 2026-12-08 iOS 1.1.445（c22cbad）已裝到 iPad 並開啟（使用者同意）。iPhone 13 Pro Max 當時連不到（devicectl：unavailable），尚未安裝。
 - **2026-12-08 邀請頁改成步驟引導（Claude Windows，local-ai/pairing.py `join_page`）**：使用者要「一個介紹一個、不要透過我、一定要方便」。朋友點 App 裡「邀請新朋友加入大D」的連結 → /join 頁照手機顯示步驟：Android 1 加入測試群組（公開 Google 群組）2 成為測試人員（Play 封閉測試加入頁）3 Play 安裝 4 開啟大D；iPhone 1 TestFlight 公開連結安裝 2 開啟大D。群組、加入頁、商店網址有預設值（都公開），config.json `store_links` 可覆寫（play_group、play_optin、play、ios）。主機測試通過；**待 Mac 部署主機**。卡關：Play 封閉測試要帳戶持有人在 Play Console 補完商店資訊與聲明後送審；TestFlight 外部群組要 Beta 審查，並把新版加進「大D 朋友測試」。
 
