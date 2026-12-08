@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-08｜Codex（Mac）｜codex/app-store-release，來源 99847ba｜大D 1.1.445（445）已發布至 Play Internal testing 與 TestFlight 既有內部測試群組｜請記錄商店包的視訊字幕、照片與推播實機驗收。
+
 2026-12-08 15:11｜Codex（Windows）｜codex/claude-integration@ddcca4c｜Android 視訊即時翻譯字幕完成，三項 Gradle 驗證通過｜請 Claude 在 Fold5 驗 WebRTC 共用收音、繁中／英／越語、同時說話、靜音及音訊切換。Mac 依 HANDOFF 重建 TalkCore 並接續 iOS，完成後做 Fold5／iPad 跨平台驗收。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.443，待實機測）
 
 2026-12-08 15:07｜Codex（Windows）｜codex/claude-integration@fbcd1c0｜視訊第二批定格圈選及一起看照片完成，三項 Gradle 驗證通過｜請 Claude 審查並驗證 Fold5 的方向、多人、標記、相簿與重連。Mac 待依 HANDOFF 移植後做跨平台實測。 ✓ Claude 已處理 2026-12-08（合進 main 1.1.443，待實機測）

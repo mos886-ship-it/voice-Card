@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：大D 1.1.445（build 445）已從 origin/main `99847ba` 以同一候選發行。Android 204 項單元測試、同 DEX 的 API 36 冷啟動、Play 上傳金鑰驗簽通過，Play Console 顯示「提供給內部測試人員」。iOS Release 封存與五個元件版號和簽章驗證通過，TestFlight 既有 3 人內測群組顯示 445「正在測試」。Android 原生偵錯符號與 iOS WebRTC dSYM 有警告；商店版視訊、字幕及照片功能尚待實機驗收。
+
 - 2026-12-08 iOS 1.1.445（c22cbad）已裝到 iPad 並開啟（使用者同意）。iPhone 13 Pro Max 當時連不到（devicectl：unavailable），尚未安裝。
 - **2026-12-08 邀請頁改成步驟引導（Claude Windows，local-ai/pairing.py `join_page`）**：使用者要「一個介紹一個、不要透過我、一定要方便」。朋友點 App 裡「邀請新朋友加入大D」的連結 → /join 頁照手機顯示步驟：Android 1 加入測試群組（公開 Google 群組）2 成為測試人員（Play 封閉測試加入頁）3 Play 安裝 4 開啟大D；iPhone 1 TestFlight 公開連結安裝 2 開啟大D。群組、加入頁、商店網址有預設值（都公開），config.json `store_links` 可覆寫（play_group、play_optin、play、ios）。主機測試通過；**待 Mac 部署主機**。卡關：Play 封閉測試要帳戶持有人在 Play Console 補完商店資訊與聲明後送審；TestFlight 外部群組要 Beta 審查，並把新版加進「大D 朋友測試」。
 
