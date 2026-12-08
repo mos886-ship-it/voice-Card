@@ -85,24 +85,10 @@ struct ChatDirectTimeline: View {
             }
             .padding(.vertical, 4)
         }
-        // 點縮圖看全圖：整個螢幕、黑底、照片照比例放到最大，底部按鈕（跟 Android ChatPhotoDialog 一樣，使用者 2026-12-07）
+        // 點縮圖看全圖：單張也用相簿的全螢幕（存到相簿｜分享｜刪除，Android 1.1.441）
         .fullScreenCover(isPresented: $expanded) {
-            if let photo, let image = direct.image(photo) {
-                let mine = photo.sender == direct.id
-                FullScreenPhoto(image: image, dismiss: { expanded = false }) {
-                    if !mine {
-                        Button("完成".tr) { expanded = false }
-                        Button("存到相簿".tr) {
-                            Task {
-                                do { try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAsset(from: image) } }
-                                catch { direct.error = "無法儲存照片".tr }
-                                expanded = false
-                            }
-                        }
-                    } else {
-                        Button("完成".tr) { expanded = false }
-                    }
-                }
+            if let photo {
+                ChatPhotoViewer(direct: direct, photos: [photo], start: 0, groupKey: groupKey) { expanded = false }
             }
         }
     }

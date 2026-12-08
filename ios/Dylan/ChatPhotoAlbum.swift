@@ -10,12 +10,12 @@ struct ChatPhotoAlbumRow: View {
     let groupKey: String
     @State private var open: Int?
 
-    private let width: CGFloat = 270
+    /// 最寬 270，窄螢幕跟可用空間走
+    private var width: CGFloat { min(270, UIScreen.main.bounds.width - 96) }
     private let gap: CGFloat = 2
 
     var body: some View {
         let mine = photos.first?.sender == direct.id
-        let cell = (width - gap * 2) / 3
         TimelineView(.periodic(from: Date(), by: 1)) { tick in
             HStack {
                 if mine { Spacer(minLength: 48) }
@@ -24,10 +24,12 @@ struct ChatPhotoAlbumRow: View {
                         let layout = PhotoAlbum.shared.rows(count: Int32(photos.count)).map { Int(truncating: $0) }
                         ForEach(Array(layout.enumerated()), id: \.offset) { r, n in
                             let first = layout.prefix(r).reduce(0, +)
+                            // 每格正方形：一行 2 張的格子比 3 張的大（Android 1.1.441：原本同高 → 直的照片只剩上半）
+                            let cell = (width - gap * CGFloat(n - 1)) / CGFloat(n)
                             HStack(spacing: gap) {
                                 ForEach(first..<(first + n), id: \.self) { i in
                                     AlbumCell(direct: direct, photo: photos[i])
-                                        .frame(maxWidth: .infinity).frame(height: cell).clipped()
+                                        .frame(width: cell, height: cell).clipped()
                                         .contentShape(Rectangle())
                                         .onTapGesture { open = i }
                                 }
@@ -46,7 +48,7 @@ struct ChatPhotoAlbumRow: View {
         }
         .fullScreenCover(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
             if let start = open {
-                ChatPhotoViewer(direct: direct, photos: photos, start: start, saveable: !mine) { open = nil }
+                ChatPhotoViewer(direct: direct, photos: photos, start: start, groupKey: groupKey) { open = nil }
             }
         }
     }
@@ -95,95 +97,129 @@ private struct AlbumCell: View {
     }
 }
 
-/// 全螢幕看照片（照 Kakao）：左右滑；上面 ← 送件人＋時間；下面縮圖列（目前那張有框）＋「第 N 張，共 M 張」；
-/// 收到的照片可「全部存到相簿」「存到相簿」，再「完成」。
+/// 全螢幕看照片（照 Kakao；單張也用這個）：左右滑；上面 ← 送件人＋時間；下面縮圖列（目前那張黃框）＋「第 N 張，共 M 張」；
+/// 最下面一排照三星相簿：存到相簿｜分享｜刪除（Android 1.1.441）。刪除只刪這一張（本機隱藏；自己還在送的先取消）。
 struct ChatPhotoViewer: View {
     let direct: ChatDirect
-    let photos: [ChatDirect.Photo]
-    let saveable: Bool
+    let groupKey: String
     let dismiss: () -> Void
+    @State private var photos: [ChatDirect.Photo]
     @State private var page: Int
+    @State private var confirmDelete = false
+    @State private var saved = false
 
-    init(direct: ChatDirect, photos: [ChatDirect.Photo], start: Int, saveable: Bool, dismiss: @escaping () -> Void) {
+    init(direct: ChatDirect, photos: [ChatDirect.Photo], start: Int, groupKey: String, dismiss: @escaping () -> Void) {
         self.direct = direct
-        self.photos = photos
-        self.saveable = saveable
+        self.groupKey = groupKey
         self.dismiss = dismiss
+        _photos = State(initialValue: photos)
         _page = State(initialValue: min(max(0, start), max(0, photos.count - 1)))
     }
 
+    private static let highlight = Color(red: 1, green: 0xD4 / 255, blue: 0x3B / 255)
+
     var body: some View {
-        let current = photos[page]
-        let who = current.sender == direct.id ? "我".tr : direct.photoRecipientNames([current.sender])
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button(action: dismiss) {
-                    Image(systemName: "arrow.left").font(.system(size: 22, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44)
-                }.accessibilityLabel("返回".tr)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(who).font(.titleMedium.bold()).foregroundStyle(.white).lineLimit(1)
-                    if let at = current.created {
-                        Text(Self.time.string(from: at)).font(.labelMedium).foregroundStyle(.white.opacity(0.7))
-                    }
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            TabView(selection: $page) {
-                ForEach(photos.indices, id: \.self) { i in
-                    Group {
-                        if let image = direct.image(photos[i]) { Image(uiImage: image).resizable().scaledToFit() }
-                        else { ProgressView().tint(.white) }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .tag(i)
-                }
-            }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            if photos.count > 1 {
-                ScrollViewReader { proxy in
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 6) {
-                            ForEach(photos.indices, id: \.self) { i in
-                                AlbumCell(direct: direct, photo: photos[i])
-                                    .frame(width: 52, height: 52).clipped()
-                                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Brand.cyan, lineWidth: i == page ? 2 : 0))
-                                    .onTapGesture { withAnimation { page = i } }
-                                    .id(i)
-                            }
-                        }.padding(.horizontal, 12)
-                    }
-                    .onAppear { proxy.scrollTo(page, anchor: .center) }
-                    .onChange(of: page) { p in withAnimation { proxy.scrollTo(p, anchor: .center) } }
-                }
-                .padding(.top, 8)
-                Text("第 {0} 張，共 {1} 張".trf(page + 1, photos.count)).font(.bodyMedium).foregroundStyle(.white).padding(.top, 8)
-            }
-            HStack(spacing: 16) {
-                Spacer()
-                if saveable {
-                    if photos.count > 1 { Button("全部存到相簿".tr) { save(photos) } }
-                    Button("存到相簿".tr) { save([current]) }
-                }
-                Button("完成".tr, action: dismiss)
-            }
-            .foregroundStyle(.white).padding(.horizontal, 16).padding(.vertical, 10)
+            if photos.indices.contains(page) { content(photos[page]) }
         }
         .background(Color.black.ignoresSafeArea())
+        .alert("刪除訊息".tr, isPresented: $confirmDelete) {
+            Button("取消".tr, role: .cancel) {}
+            Button("刪除".tr, role: .destructive) { deleteCurrent() }
+        } message: { Text("只從這台裝置的聊天室刪除。".tr) }
     }
 
-    private func save(_ list: [ChatDirect.Photo]) {
-        let images = list.compactMap { direct.image($0) }
-        guard !images.isEmpty else { return }
+    @ViewBuilder private func content(_ current: ChatDirect.Photo) -> some View {
+        let who = current.sender == direct.id ? "我".tr : direct.photoRecipientNames([current.sender])
+        HStack(spacing: 8) {
+            Button(action: dismiss) {
+                Image(systemName: "arrow.left").font(.system(size: 22, weight: .medium)).foregroundStyle(.white).frame(width: 44, height: 44)
+            }.accessibilityLabel("返回".tr)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(who).font(.titleMedium.bold()).foregroundStyle(.white).lineLimit(1)
+                if let at = current.created {
+                    Text(Self.time.string(from: at)).font(.labelMedium).foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        TabView(selection: $page) {
+            ForEach(photos.indices, id: \.self) { i in
+                Group {
+                    if let image = direct.image(photos[i]) { Image(uiImage: image).resizable().scaledToFit() }
+                    else { ProgressView().tint(.white) }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .tag(i)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+        if photos.count > 1 {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(photos.indices, id: \.self) { i in
+                            AlbumCell(direct: direct, photo: photos[i])
+                                .frame(width: 52, height: 52).clipped()
+                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Self.highlight, lineWidth: i == page ? 2.5 : 0))
+                                .onTapGesture { withAnimation { page = i } }
+                                .id(i)
+                        }
+                    }.padding(.horizontal, 12).padding(.vertical, 3)
+                }
+                .onAppear { proxy.scrollTo(page, anchor: .center) }
+                .onChange(of: page) { p in withAnimation { proxy.scrollTo(p, anchor: .center) } }
+            }
+            .padding(.top, 8)
+            Text("第 {0} 張，共 {1} 張".trf(page + 1, photos.count)).font(.bodyMedium).foregroundStyle(.white).padding(.top, 8)
+        }
+        HStack(spacing: 0) {
+            action(saved ? "checkmark" : "square.and.arrow.down", "存到相簿".tr) { save(current) }
+            if let image = direct.image(current) {
+                ShareLink(item: Image(uiImage: image), preview: SharePreview("照片".tr, image: Image(uiImage: image))) {
+                    label("square.and.arrow.up", "分享".tr)
+                }
+            } else {
+                label("square.and.arrow.up", "分享".tr).opacity(0.4)
+            }
+            action("trash", "刪除".tr) { confirmDelete = true }
+        }
+        .foregroundStyle(.white).padding(.top, 10).padding(.bottom, 6)
+        .onChange(of: page) { _ in saved = false }
+    }
+
+    private func action(_ icon: String, _ text: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) { label(icon, text) }.buttonStyle(.plain)
+    }
+
+    private func label(_ icon: String, _ text: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon).font(.system(size: 22))
+            Text(text).font(.labelSmall)
+        }
+        .frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
+    }
+
+    private func save(_ photo: ChatDirect.Photo) {
+        guard let image = direct.image(photo) else { return }
         Task {
             do {
-                try await PHPhotoLibrary.shared().performChanges {
-                    for image in images { PHAssetChangeRequest.creationRequestForAsset(from: image) }
-                }
+                try await PHPhotoLibrary.shared().performChanges { PHAssetChangeRequest.creationRequestForAsset(from: image) }
+                saved = true
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
             } catch { direct.error = "無法儲存照片".tr }
         }
+    }
+
+    /// 只刪這一張：本機隱藏；自己還在送的先取消
+    private func deleteCurrent() {
+        guard photos.indices.contains(page) else { return }
+        let photo = photos.remove(at: page)
+        if photo.sender == direct.id { direct.cancelPhoto(photo.id) }
+        ChatOutbox.shared.hide("p:" + photo.id, group: groupKey)
+        if photos.isEmpty { dismiss() } else { page = min(page, photos.count - 1) }
     }
 
     private static let time: DateFormatter = {
