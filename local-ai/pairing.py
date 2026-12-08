@@ -283,8 +283,10 @@ if(!ios){{
 }}
 if(!and){{
   if(!ios)st("iPhone / iPad");
-  st("1. 安裝大D","沒有 TestFlight 會先請你安裝，再按「接受」「安裝」。");a("用 TestFlight 安裝大D",d.ios,1);
-  st("2. 回到這頁");a("開啟大D","dylan://pair?"+q);
+  if(ios&&/ Line\\/|FBAN|FBAV|Instagram|MicroMessenger/.test(ua))st("請先改用 Safari 開這頁","按右上角或右下角的「⋯」→「用 Safari 開啟」，不然 TestFlight 接不到邀請。");
+  st("1. 安裝 TestFlight","Apple 的測試 App，已經有就跳過。裝好後不要直接打開它，回到這頁。");a("到 App Store 安裝 TestFlight","https://apps.apple.com/app/testflight/id899247664",1);
+  st("2. 回到這頁，加入大D測試","按下面的按鈕會打開 TestFlight，再按「接受」「安裝」。不用輸入兌換碼：TestFlight 如果要你輸入兌換碼，表示是直接打開它的，回到這頁再按一次這個按鈕。");a("加入大D測試",d.ios,1);
+  st("3. 回到這頁");a("開啟大D","dylan://pair?"+q);
 }}}})();</script></body></html>"""
 
     def page(self, url, lan_url):
