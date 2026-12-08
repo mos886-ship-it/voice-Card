@@ -88,7 +88,7 @@ internal object PlusTint {
 
 /**
  * 聊天室／視訊中的「＋」（照使用者 2026-12-08 給的 Kakao 配置）：
- * 上面「最新照片」：相機格（camera＝true 才有）＋最近的照片，點了選（右上角號碼）、可多選，右上「發送」一次送出；角落放大鈕先看大圖。
+ * 上面「最新照片」（可左右拖）：相機格（camera＝true 才有）＋最近 10 張照片＋「查看全部」，點了選（右上角號碼）、可多選，右上「發送」一次送出；角落放大鈕先看大圖。
  * 下面一列一列（[PlusRow]、[PlusDivider]）。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,6 +96,8 @@ internal object PlusTint {
 internal fun ChatPlusSheet(
     camera: Boolean,
     onSendPhotos: (List<Uri>) -> Unit,
+    /** 橫列最後的「查看全部」：開系統相片挑選器。 */
+    onSeeAll: () -> Unit,
     onDismiss: () -> Unit,
     rows: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
@@ -107,7 +109,7 @@ internal fun ChatPlusSheet(
     val access = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         granted = RecentPhotos.allowed(context)
     }
-    val recent by produceState(emptyList<Uri>(), granted) { value = if (granted) RecentPhotos.list(context) else emptyList() }
+    val recent by produceState(emptyList<Uri>(), granted) { value = if (granted) RecentPhotos.list(context, limit = 10) else emptyList() }
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val f = capture; capture = null
         if (ok && f != null && f.length() > 0) { onSendPhotos(listOf(Uri.fromFile(f))); onDismiss() } else f?.delete()
@@ -159,6 +161,17 @@ internal fun ChatPlusSheet(
                             .background(Color.Black.copy(alpha = 0.55f)).clickable { preview = uri }, contentAlignment = Alignment.Center) {
                             Text("⤢", color = Color.White, fontSize = 15.sp)
                         }
+                    }
+                }
+                // 最近 10 張之後：查看全部（使用者 2026-12-08，照 Kakao）
+                item {
+                    Column(Modifier.size(width = 116.dp, height = 116.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onSeeAll),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Box(Modifier.size(46.dp).clip(CircleShape).background(Brand.SurfaceHigh), contentAlignment = Alignment.Center) {
+                            Text("→", fontSize = 22.sp, color = Brand.Text)
+                        }
+                        Spacer(Modifier.size(8.dp))
+                        Text("查看全部".tr, style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
                     }
                 }
             }

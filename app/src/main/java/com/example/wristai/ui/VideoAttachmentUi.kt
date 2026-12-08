@@ -111,7 +111,7 @@ internal fun VideoAttachmentMenu(actions: VideoAttachmentActionsState, onOpen: (
         open = true
     }
     // 跟聊天室的「＋」同一個配置（最新照片＋清單）；視訊中相機被佔著，沒有拍照格
-    if (open) ChatPlusSheet(camera = false, onSendPhotos = actions.sendPhotos, onDismiss = { open = false }) {
+    if (open) ChatPlusSheet(camera = false, onSendPhotos = actions.sendPhotos, onSeeAll = { open = false; actions.pickPhoto() }, onDismiss = { open = false }) {
         PlusRow("🖼", PlusTint.photo, "照片".tr) { open = false; actions.pickPhoto() }
         PlusRow("📍", PlusTint.place, "目前位置".tr) { open = false; actions.sendLocation() }
         PlusDivider()

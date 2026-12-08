@@ -89,7 +89,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
     val hadVideo = remember { media.video.local.value != null }
     LaunchedEffect(local) { if (local != null && !hadVideo) onDismiss() }
     // 「＋」：使用者 2026-12-08 照 Kakao 的配置——上面最新照片（相機＋最近照片），下面照片／位置｜視訊｜語音訊息
-    if (!askLocation && !selectDownloads) ChatPlusSheet(camera = true, onSendPhotos = { send(it) }, onDismiss = onDismiss) {
+    if (!askLocation && !selectDownloads) ChatPlusSheet(camera = true, onSendPhotos = { send(it) }, onSeeAll = pickPhotos, onDismiss = onDismiss) {
         PlusRow("🖼", PlusTint.photo, "照片".tr, pickPhotos)
         PlusRow("📍", PlusTint.place, "位置".tr) {
             if (GeoFix.hasPermission(context)) askLocation = true
