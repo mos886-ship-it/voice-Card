@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08：iPad Pro 11 裝好 iOS 1.1.424（使用者同意），已開啟；iPhone 13 Pro Max 仍是 1.1.418。實機功能還沒測。
+
 ## iPad 裝 iOS 1.1.420（2026-12-08，Claude Mac）
 - iOS 程式跟 1.1.419（3ba2603）一樣，版號跟 gradle.properties 變 1.1.420 (420)。使用者同意，只裝 iPad；iPhone 13 Pro Max 還是 1.1.418。
 
