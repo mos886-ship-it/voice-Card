@@ -55,6 +55,7 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
     val invites by video.invites.collectAsState()
     val requests by video.joinRequests.collectAsState()
     val muted by video.muted.collectAsState()
+    val front by video.front.collectAsState()
     val required = remember { arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO) }
     fun join() {
         val starting = video.invites.value.isEmpty() && video.local.value == null
@@ -90,7 +91,7 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
     TextButton(::start) {
         Text(if (invites.isEmpty()) "視訊".tr else "加入視訊 · {0}".trf(invites.joinToString { names[it].orEmpty() }))
     }
-    // 視訊畫面：整個螢幕。版面可選「大小框」（一個大、一個右上角小）或「上下框」，兩邊可以對調（使用者 2026-12-07）
+    // 點自己的畫面＝換前後鏡頭。視訊畫面：整個螢幕。版面可選「大小框」（一個大、一個右上角小）或「上下框」，兩邊可以對調（使用者 2026-12-07）
     local?.let { preview ->
         var split by rememberSaveable { mutableStateOf(false) }
         var swapped by rememberSaveable { mutableStateOf(false) }
@@ -100,7 +101,7 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
                 val me = "我".tr
                 when {
                     others.isEmpty() -> {
-                        DirectVideoSurface(preview, mirror = true, overlay = false, fill = true, modifier = Modifier.fillMaxSize())
+                        DirectVideoSurface(preview, mirror = front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(), onTap = video::switchCamera)
                         Text("等待對方加入視訊".tr, Modifier.align(Alignment.Center), color = Color.White)
                     }
                     split -> Column(Modifier.fillMaxSize()) {
@@ -109,7 +110,8 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
                         val mine = Triple("me", preview, me)
                         for ((id, track, label) in if (swapped) listOf(mine) + tiles else tiles + mine) key(id) {
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                DirectVideoSurface(track, mirror = id == "me", overlay = false, fill = true, modifier = Modifier.fillMaxSize())
+                                DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = true, modifier = Modifier.fillMaxSize(),
+                                    onTap = if (id == "me") video::switchCamera else null)
                                 Text(label, Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
                             }
                         }
@@ -122,14 +124,16 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
                             val bigs = listOf(bigId to bigTrack) + others.drop(1).map { it.key to it.value }
                             for ((id, track) in bigs) key("big-$id") {
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    DirectVideoSurface(track, mirror = id == "me", overlay = false, fill = false, modifier = Modifier.fillMaxSize())
+                                    DirectVideoSurface(track, mirror = id == "me" && front, overlay = false, fill = false, modifier = Modifier.fillMaxSize(),
+                                        onTap = if (id == "me") video::switchCamera else null)
                                     Text(if (id == "me") me else names[id].orEmpty(), Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White)
                                 }
                             }
                         }
                         key("small-${smallFirst.first}") {
-                            DirectVideoSurface(smallFirst.second, mirror = smallFirst.first == "me", overlay = true, fill = true,
-                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp))
+                            DirectVideoSurface(smallFirst.second, mirror = smallFirst.first == "me" && front, overlay = true, fill = true,
+                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp).size(width = 108.dp, height = 144.dp),
+                                onTap = if (smallFirst.first == "me") video::switchCamera else null)
                         }
                     }
                 }
@@ -152,7 +156,7 @@ internal fun ChatDirectVideoControls(video: ChatDirectVideo, names: Map<String, 
 }
 
 @Composable
-private fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, overlay: Boolean, fill: Boolean, modifier: Modifier) {
+private fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, overlay: Boolean, fill: Boolean, modifier: Modifier, onTap: (() -> Unit)? = null) {
     val context = LocalContext.current
     // 疊在上面（小框）要在建立時設定，所以 overlay 變了就重建
     val renderer = remember(context, track, overlay) {
@@ -164,6 +168,9 @@ private fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, overlay: Bool
     }
     renderer.setScalingType(if (fill) RendererCommon.ScalingType.SCALE_ASPECT_FILL else RendererCommon.ScalingType.SCALE_ASPECT_FIT)
     renderer.setMirror(mirror)
+    // 點自己的畫面換前後鏡頭（使用者 2026-12-08）
+    renderer.setOnClickListener(onTap?.let { tap -> android.view.View.OnClickListener { tap() } })
+    if (onTap == null) renderer.isClickable = false
     DisposableEffect(track, renderer) {
         runCatching { track.addSink(renderer) }
         onDispose {

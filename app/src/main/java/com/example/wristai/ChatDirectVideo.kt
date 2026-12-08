@@ -50,6 +50,24 @@ internal class ChatDirectVideo(
         mutableMuted.value = now
         runCatching { audio?.setEnabled(!now) }
     }
+    private val mutableFront = MutableStateFlow(true)
+    /** 自己現在用前鏡頭（畫面要鏡像）；後鏡頭不鏡像。 */
+    val front: StateFlow<Boolean> = mutableFront
+    private var frontName: String? = null
+    private var backName: String? = null
+    /** 視訊中點自己的畫面：前後鏡頭互換（使用者 2026-12-08）。只有一顆鏡頭就不動。 */
+    fun switchCamera() {
+        val capturer = camera ?: return
+        // 指定前／後鏡頭的名字切換（摺疊機有好幾顆鏡頭，照順序輪會輪到別顆）
+        val target = (if (mutableFront.value) backName else frontName) ?: return
+        capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+            override fun onCameraSwitchDone(isFront: Boolean) {
+                mutableFront.value = isFront
+                DirectDiag.log("video camera switched (front=$isFront)")
+            }
+            override fun onCameraSwitchError(error: String?) { DirectDiag.log("video camera switch failed: $error") }
+        }, target)
+    }
     fun requestJoin() {
         accepting.value = true
         acceptingSince = SystemClock.elapsedRealtime()
@@ -139,6 +157,9 @@ internal class ChatDirectVideo(
             val cameraName = enumerator.deviceNames.firstOrNull(enumerator::isFrontFacing)
                 ?: enumerator.deviceNames.firstOrNull() ?: error("Camera unavailable")
             val capturer = enumerator.createCapturer(cameraName, null) ?: error("Camera unavailable")
+            frontName = enumerator.deviceNames.firstOrNull(enumerator::isFrontFacing)
+            backName = enumerator.deviceNames.firstOrNull(enumerator::isBackFacing)
+            mutableFront.value = enumerator.isFrontFacing(cameraName)
             camera = capturer
             val helper = SurfaceTextureHelper.create("DylanDirectCamera", TalkP2P.egl.eglBaseContext)
                 ?: error("Camera texture unavailable")

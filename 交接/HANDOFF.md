@@ -1519,3 +1519,8 @@ Locmodel 先前產生的 `shared` 程式碼無法編譯（用了不存在的 API
 - 鏡頭切換（跟 Android 同規格）：點自己的畫面（全螢幕等待畫面、大框、小框、上下框裡的「我」）→ `ChatDirect.switchCamera()` 前後互換；沒另一顆鏡頭就不動；`frontCamera` 決定鏡像（前鏡頭鏡像、後鏡頭不鏡像）。log「switch camera to front/back ok」。
 - 驗證：Release 建置通過；還沒裝機。版號仍 1.1.425。
 
+### 視訊換前後鏡頭（1.1.426）
+
+- 點自己的畫面（等待全螢幕、大框、小框、上下框）＝前後鏡頭互換；點對方不動作；沒有另一顆就不動作。
+- Android 用 CameraVideoCapturer.switchCamera(handler, 名字)，指定第一顆前／後鏡頭；前鏡頭鏡像、後鏡頭不鏡像。
+- iOS 同規格（d2d9f23）。
