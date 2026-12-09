@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac → dylan-s1 跨機驗收通過，4a6ebe1 的 JSONB 45 項、關聯式 45 項、關聯式管理 HTTP 6 項均過。兩端測試轉送與叢集已停止，臨時權限已撤。下一階段為還原演練與負載對照。
+
 - 2026-12-10 Mac Codex 重驗 S1 關聯式 4a6ebe1，45 項通過。已核對 SSH 主機身分並確認可達，現有 Mac 公鑰登入未獲授權，跨機轉送待確認。見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。
 
 - 2026-12-10 Mac Codex 驗收 dylan-s1 的 7bd8ba4／39af8d9。JSON 75 項、Mac 暫存 PostgreSQL 18 的聊天 45 項與管理 HTTP 6 項及遷移回滾通過。跨機等待受控連線與 S1 關聯式讀寫提交。詳見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。
