@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜關聯式 4a6ebe1 的 45 項通過，SSH 已確認主機身分｜待專用跨機轉送授權，再測 S1 隔離資料庫。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜獨立驗過 S1 JSON、PostgreSQL 18 與遷移回滾｜S1 接續關聯式讀寫並核對受控跨機連線，Mac 接手對照。
 
 2026-12-09｜Codex（Mac）｜feature/worker-host（本提交）｜dylan-s1 實施計畫與 Mac 隔離 JSON 基線 75 項通過｜dylan-s1 接續原本機資料層，先同步驗證過的實作，Mac 負責整合對照。

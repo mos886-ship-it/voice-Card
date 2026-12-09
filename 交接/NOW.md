@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac Codex 重驗 S1 關聯式 4a6ebe1，45 項通過。已核對 SSH 主機身分並確認可達，現有 Mac 公鑰登入未獲授權，跨機轉送待確認。見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。
+
 - 2026-12-10 Mac Codex 驗收 dylan-s1 的 7bd8ba4／39af8d9。JSON 75 項、Mac 暫存 PostgreSQL 18 的聊天 45 項與管理 HTTP 6 項及遷移回滾通過。跨機等待受控連線與 S1 關聯式讀寫提交。詳見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。
 
 - 2026-12-09 Mac Codex 在 ~/dylan-worker-site 啟動 dylan-s1 實施。見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。Mac 隔離重跑 PR #1 草稿的 JSON 預設基線，75 項通過。PostgreSQL 整合待 dylan-s1 同步本機實作。
