@@ -1,0 +1,34 @@
+[Unit]
+Description=Dylan S1 non-AI backend for the Mac entry point
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/dylan-s1/armed
+ConditionPathExists=/etc/dylan-s1/non-ai.env
+ConditionPathExists=/var/lib/dylan-s1/config.json
+
+[Service]
+Type=simple
+User=dylan-s1-service
+Group=dylan-s1-service
+WorkingDirectory=/opt/dylan-s1/non-ai
+EnvironmentFile=/etc/dylan-s1/non-ai.env
+ExecCondition=/usr/bin/python3 -I /opt/dylan-s1/non-ai/deploy/check_s1_activation.py
+ExecStart=/usr/bin/env DYLAN_SERVICE_MODE=non-ai DYLAN_BIND_HOST=127.0.0.1 DYLAN_DATA_DIR=/var/lib/dylan-s1 DYLAN_TRUSTED_PROXY_IP=127.0.0.1 DYLAN_ENABLE_STUN=0 DYLAN_IDENTITY_ORIGIN= /usr/bin/python3 -E /opt/dylan-s1/non-ai/server.py
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/dylan-s1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜已準備未登入可自啟的系統級非 AI unit 候選，靜態驗證與啟動攔截測試通過｜待佈建獨立服務帳號及維護窗口；Mac 既有 TURN 銜接、映射及回復見 `交接/DYLAN_S1_SYSTEM_SERVICE.md`。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Mac AI 的 opt-in S1 身分 adapter 與裝置清單讀取已通過隔離雙程序測試｜Mac 請依 `交接/DYLAN_S1_NON_AI.md` 接 split gateway，驗證可信入口來源、封住公開 `/internal/` 並重跑整合。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜獨立 coturn loopback 驗收通過，App 同格式短效憑證可做 UDP／TCP Allocation 並雙向回送 UDP 媒體｜Mac 請看 `交接/DYLAN_S1_TURN.md`，正式 TURN 與外部映射維持現況。
