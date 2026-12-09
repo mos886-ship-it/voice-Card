@@ -103,3 +103,9 @@ S1 已確認 PostgreSQL 正式叢集及應用角色可用，目標目前沒有�
 使用者已授權 Mac 到 S1 的常駐 SSH 轉送，以及 S1 專用 SSH 帳號的限定規則。Mac 已建立專用金鑰、核對並固定 S1 ED25519 主機指紋、檢查 loopback 轉送埠並 lint 暫存 LaunchAgent。S1 的 OpenSSH 無法在逐公鑰選項以 `permitlisten=none` 限制遠端轉送，需以專用帳號的 `Match` 設 `AllowTcpForwarding local`、固定 `PermitOpen`、`PermitListen none` 和 `MaxSessions 0`，以及禁止 agent、TTY、X11、StreamLocal。S1 Codex 的 `sudo -n` 受 `no new privileges` 阻擋，未建立專用帳號或套用設定；Mac 的常駐程序尚未載入。
 
 S1 非 AI 常駐單元尚未安裝或驗過冷啟動。S1 已以 TLS/HTTP 核對 APNs 正式與沙盒、FCM 與 Google OAuth 可達；Mac 現有服務有 TURN 設定，正式推播與外部媒體仍待實機確認。Mac 以合成資料測試切換後更名、新增訊息、已讀與反應，在暫停寫入的隔離條件下由關聯表匯回另一個空白 JSON 目錄，內容完整且舊快照不變。這項演練涵蓋聊天資料，配對、附件及派送狀態仍要依清單回移。
+
+### 常駐通道實機跨機驗收
+
+S1 專用帳號已生效。Mac 載入 loopback 專用 SSH LaunchAgent 並透過已固定的 S1 ED25519 主機金鑰建立轉送。實測拒絕 shell、remote forwarding 及不同目的埠。重新啟動該 LaunchAgent 後，S1 隔離後端健康檢查回 HTTP 200。這是 Mac 使用者登入後的 LaunchAgent；完整兩機重開與未登入可用性尚未驗證。
+
+Mac 用 split gateway、Mac 假推論與 S1 真非 AI `102936a` 走實際通道。合成配對、管理權限變更、撤銷、舊本機憑證拒絕、群組長輪詢收到新訊息及頭貼位元組完整性均通過。S1 已停止隔離 HTTP 並清理暫存，保留常駐受限 SSH 權限；正式資料尚未匯入，正式 App 入口未切換。正式 APNs／FCM、外網 TURN 和完整冷啟動仍待驗收。

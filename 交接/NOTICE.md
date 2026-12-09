@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜常駐受限 SSH 已載入，實機跨機分流及授權通過，S1 已停測試 HTTP｜待正式推播、外網 TURN 和冷啟動。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜常駐 SSH 已授權，Mac 已準備但 S1 尚待管理員套用限定規則；聊天 JSON 回退已演練｜正式流量暫未切換。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜驗通 S1 唯一裝置授權與獨立 TURN 隔離中繼｜外部 App 通話、正式推播和受控傳輸仍須整批驗收。
