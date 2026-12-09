@@ -58,3 +58,22 @@ journalctl -u dylan-s1-turn.service -b --since '<測試開始時間>' --until '<
 ```
 
 若只確認 allocation 或只有控制流量，或單邊採直連，不列為兩台媒體驗收通過。若失敗，撤下候選的 arm 標記、停用候選，讓新通話繼續使用原 Mac TURN；未取得證據前保持正式路徑。
+
+### 已核對的外網控制路徑
+
+2026-12-10 台北時間 02:07:59 前後，Mac 對現有公開名稱的 UDP、TCP Binding 各 2 次成功，S1 日誌對帳共 4 次。未設公開映射時，Mac 與 S1 對帳兩個 Allocation 及兩個 Refresh 釋放成功，但回傳的 relay 位址與公開 DNS 不符。之後 Mac 經受限 SSH 提交單次簽章的公開 IPv4，S1 只重啟隔離 coturn 並輪換合成秘密。02:12:45 啟動的映射候選，Mac 複驗 UDP／TCP relay 位址都符合公開 DNS，relay 埠在核准區間。S1 對帳又有 2 個 Allocation、2 個 Refresh 成功，雙向 peer media 記錄為 0。這輪證明外網控制和 relay 位址公告，未做真機媒體。映射候選設定為運作 10 分鐘後自動停止並清理。公開位址和臨時秘密均未記進 Git。
+
+### 下一輪真機短窗開關
+
+先以同一份候選樣板做合成配置：用受控映射資料和本機生成的合成秘密替換三個佔位符，保留 peer 禁止和配額，用 `check_s1_turn.validate_config` 核對渲染內容。本機隔離重跑使用本文件的 policy 與 smoke 命令。正式簽發密鑰屬另一項授權，尚未收到該授權前不開收件或配置現有候選。
+
+真機窗口核准後，先確認舊測試已關閉、正式 coturn 與非 AI 候選仍未啟用，已授權埠無佔用。用獨立 0700 目錄存單次測試配置，0600 權限。若當次主要驗收需要 Mac 現有 App 簽發金鑰，在獨立授權和受限 SSH 內用已驗的一次性 CMS、短時 nonce 與 Mac SSH 簽章交付；密鑰不要放進身分回應、環境輸出或 unit 命令列。配置校驗成功再啟動同一份模板的單獨 transient unit。窗口不得啟用永久 unit，也不應調整 S1 正式配置。操作範例，以本機變數指向已審查的 coturn 執行檔與該次私有配置；解開套件時另對該程序提供其函式庫路徑。
+
+```sh
+systemd-run --user --unit=dylan-turn-device-fixture \
+  --property=RuntimeMaxSec=10min --property=UMask=0077 \
+  --property="ExecStopPost=/usr/bin/find $fixture_dir -depth -delete" \
+  "$turnserver" -c "$fixture_dir/turn.conf"
+```
+
+其中 `fixture_dir` 必須是本輪新建且由測試帳號擁有的暫存目錄，不能指向任何正式或共用目錄。結束後提前執行 `systemctl --user stop dylan-turn-device-fixture.service`，並確認測試 listener 與暫存目錄均已消失。若到期則由 systemd 自動執行同樣清理。只保留去識別的 Allocation／Refresh 成功計數、雙向 peer 媒體封包和 bytes、測試時段及兩台的 ICE relay 驗收結論。原始 journal 留在受限主機，不貼出映射值、使用者名稱或完整 provider/relay 日誌。
