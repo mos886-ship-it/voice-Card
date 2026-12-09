@@ -9,6 +9,12 @@
 # - 自動產生 PostgreSQL / Redis 密碼，寫到 ~/.config/dylan-datastore/secrets.env（權限 600），畫面上不顯示。
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "請用 sudo 執行"; exit 1; }
+# 終端機的地區設定（例如 zh_TW 但系統沒產生）會讓 initdb 失敗，一律用 C.UTF-8
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
+unset LANGUAGE
+LOG="$(dirname "$(readlink -f "$0")")/datastore_setup.log"
+exec > >(tee -a "$LOG") 2>&1
+echo "==== $(date -Is) 開始（紀錄：$LOG）"
 OWNER="${SUDO_USER:?請用 sudo 從你自己的帳號執行}"
 OWNER_HOME="$(getent passwd "$OWNER" | cut -d: -f6)"
 SECRETS_DIR="$OWNER_HOME/.config/dylan-datastore"
@@ -41,7 +47,9 @@ DATA="/mnt/ssd/postgresql/$PGV/main"
 if ! pg_lsclusters -h | awk '{print $1,$2,$6}' | grep -q "^$PGV main $DATA$"; then
   pg_lsclusters -h | grep -q "^$PGV main " && pg_dropcluster --stop "$PGV" main   # 安裝時自動建在 /var/lib 的空叢集
   install -d -o postgres -g postgres -m 700 /mnt/ssd/postgresql
-  pg_createcluster -d "$DATA" "$PGV" main
+  # 上次初始化失敗留下的半成品（沒有登記成叢集）先改名放旁邊，不刪
+  [ -e "$DATA" ] && mv "$DATA" "$DATA.failed-$(date +%Y%m%d%H%M%S)"
+  pg_createcluster --locale=C.UTF-8 -d "$DATA" "$PGV" main
 fi
 cat > "/etc/postgresql/$PGV/main/conf.d/dylan.conf" <<EOF
 listen_addresses = 'localhost'
