@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Fold5／iPad 一次性加密收件及普通推播已通過離線測試｜窗口與結果以當次通知為準，正式服務維持原狀。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Fold5／iPad 兩槽推播離線演練與驗收清理流程完成｜等待 Mac 現行推播的真機基準確認；本輪沒有開收件或做實際發送，見 `交接/DYLAN_S1_PUSH_FIXTURE.md`。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜已準備未登入可自啟的系統級非 AI unit 候選，靜態驗證與啟動攔截測試通過｜待佈建獨立服務帳號及維護窗口；Mac 既有 TURN 銜接、映射及回復見 `交接/DYLAN_S1_SYSTEM_SERVICE.md`。
