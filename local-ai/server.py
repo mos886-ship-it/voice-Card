@@ -94,7 +94,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 warnings.filterwarnings("ignore")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG = os.path.join(HERE, "config.json")
+SERVICE_MODE = os.environ.get("DYLAN_SERVICE_MODE", "full")
+if SERVICE_MODE not in ("full", "non-ai"):
+    raise SystemExit("DYLAN_SERVICE_MODE must be full or non-ai")
+NON_AI = SERVICE_MODE == "non-ai"
+DATA_DIR = os.environ.get("DYLAN_DATA_DIR")
+if NON_AI and (not DATA_DIR or not os.path.isabs(DATA_DIR) or not os.path.isdir(DATA_DIR)):
+    raise SystemExit("non-ai mode requires an existing absolute DYLAN_DATA_DIR")
+DATA_DIR = DATA_DIR or HERE
+BIND_HOST = os.environ.get("DYLAN_BIND_HOST", "127.0.0.1" if NON_AI else "0.0.0.0")
+TRUSTED_PROXY = os.environ.get("DYLAN_TRUSTED_PROXY_IP", "") if NON_AI else ""
+if TRUSTED_PROXY:
+    TRUSTED_PROXY = str(ipaddress.ip_address(TRUSTED_PROXY))
+CONFIG = os.path.join(DATA_DIR, "config.json")
 PORT = 8765
 SERVICE_STARTED_AT = time.time()
 
@@ -132,7 +144,7 @@ def log(msg):
 
 
 # 紀錄檔超過 5 MB 就只留最後 1 MB（launchd 會一直往同一個檔寫）
-_LOG = os.path.join(HERE, "server.log")
+_LOG = os.path.join(DATA_DIR, "server.log")
 try:
     if os.path.getsize(_LOG) > 5_000_000:
         with open(_LOG, "rb") as f:
@@ -179,17 +191,18 @@ if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載�
 LLM_OPTIONS.update(CFG.get("extra_llm", {}))
 ASR_OPTIONS.update(CFG.get("extra_asr", {}))
 
-log("loading models…")
 import gc  # noqa: E402
 
-import numpy as np  # noqa: E402
-import opencc  # noqa: E402
-from funasr import AutoModel  # noqa: E402
+if not NON_AI:
+    log("loading models…")
+    import numpy as np  # noqa: E402
+    import opencc  # noqa: E402
+    from funasr import AutoModel  # noqa: E402
 
-# FunASR 一直載著：選 Breeze 時也用它的 cam++ 分說話者。CPU 比 GPU 快（實測 3.6s vs 5.9s）
-FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
-                   disable_update=True, device="cpu", log_level="ERROR")
-S2TW = opencc.OpenCC("s2twp")
+    # Breeze 也用 FunASR 的 cam++ 分說話者。
+    FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc",
+                       spk_model="cam++", disable_update=True, device="cpu", log_level="ERROR")
+    S2TW = opencc.OpenCC("s2twp")
 GPU = threading.Lock()   # 一次一筆；換模型也要拿這把鎖，處理到一半不會被換掉
 BUSY = {"n": 0}
 BUSY_LOCK = threading.Lock()
@@ -292,7 +305,8 @@ def model_tag(asr=None):
 
 _asr = CFG.get("asr", DEFAULT_ASR)
 _llm = CFG.get("llm", DEFAULT_LLM)
-apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
+if not NON_AI:
+    apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
 
 # ---------------- 提示詞（照 Android；逐字稿版） ----------------
 
@@ -869,6 +883,11 @@ def save_config():
 
 def status(dev=None):
     """[dev] = 發請求的裝置（"main" = 主存取碼）：加上它是不是管理者、現在送的話要排多久。"""
+    if NON_AI:
+        return {"ok": True, "state": "ready", "ai_enabled": False, "jobs": False,
+                "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available,
+                "usage_users": USAGE.available, "admin": PAIR.is_admin(dev),
+                "service_started_at": SERVICE_STARTED_AT}
     with BUSY_LOCK:
         n = BUSY["n"]
     q = JOBS.preview(dev or "main")
@@ -890,7 +909,7 @@ PAIR = Pairing(CFG, save_config, log)
 from jobs import Jobs, QueueFull  # noqa: E402
 from usage import CURRENT as USAGE_CURRENT, Usage  # noqa: E402
 
-USAGE = Usage(os.path.join(HERE, "usage.sqlite3"))
+USAGE = Usage(os.path.join(DATA_DIR, "usage.sqlite3"))
 
 
 def usage_subject(device):
@@ -932,10 +951,12 @@ def run_job(j, path):
         busy(-1)
 
 
-JOBS = Jobs(os.path.join(HERE, "jobs"), run_job, log)
+JOBS = None if NON_AI else Jobs(os.path.join(DATA_DIR, "jobs"), run_job, log)
 
 
 def lan_url():
+    if NON_AI:
+        return CFG.get("public_url") or f"http://localhost:{CFG.get('port', PORT)}"
     try:
         name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
     except OSError:
@@ -955,9 +976,9 @@ import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 
 from talk_store import from_env as talk_store_from_env  # noqa: E402
 
-TALK_CONTACTS_PATH = os.path.join(HERE, "talk_contacts.json")
+TALK_CONTACTS_PATH = os.path.join(DATA_DIR, "talk_contacts.json")
 TALK = talk.Rooms(contacts_path=TALK_CONTACTS_PATH, store=talk_store_from_env(TALK_CONTACTS_PATH))
-PUSH = pushmod.Push(os.path.join(HERE, "push"), log=lambda m: print(m, flush=True))
+PUSH = pushmod.Push(os.path.join(DATA_DIR, "push"), log=lambda m: print(m, flush=True))
 
 
 def _send_rings(jobs):
@@ -994,16 +1015,25 @@ def _send_chat_push():
 
 TALK.on_chat = _queue_chat_push
 threading.Thread(target=_send_chat_push, name="chat-push", daemon=True).start()
-FEEDBACK_PATH = os.path.join(HERE, "feedback.jsonl")
+FEEDBACK_PATH = os.path.join(DATA_DIR, "feedback.jsonl")
 import stun  # noqa: E402  直連用的 STUN（UDP 3478）
 STUN_PORT = int(os.environ.get("DYLAN_STUN_PORT", "3478"))
+PUBLIC_STUN_PORT = int(os.environ.get("DYLAN_PUBLIC_STUN_PORT", "0")) if NON_AI else 0
+if not 0 <= PUBLIC_STUN_PORT <= 65535:
+    raise SystemExit("DYLAN_PUBLIC_STUN_PORT must be between 0 and 65535")
 STUN_OK = False
+
+
+def advertised_stun_port():
+    return PUBLIC_STUN_PORT or (STUN_PORT if STUN_OK else 0)
 
 
 def start_stun():
     """開 STUN（UDP）；連接埠被佔用就不開（直連照樣會試，只是沒有主機的 STUN）。"""
     global STUN_OK
-    STUN_OK = stun.StunServer(port=STUN_PORT).start()
+    if NON_AI and os.environ.get("DYLAN_ENABLE_STUN") != "1":
+        return
+    STUN_OK = stun.StunServer(port=STUN_PORT, host=BIND_HOST).start()
     log(f"stun on udp :{STUN_PORT}" if STUN_OK else f"stun: udp {STUN_PORT} busy, direct calls use host candidates only")   # App 送來的翻譯錯誤回報（只存在這台主機）
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
@@ -1052,8 +1082,19 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         return self._json(200, {"text": text, "ms": int((time.time() - t0) * 1000)})
 
+    def _client_ip(self):
+        peer = self.client_address[0]
+        if peer == TRUSTED_PROXY:
+            forwarded = self.headers.get_all("X-Dylan-Client-IP", [])
+            if len(forwarded) == 1:
+                try:
+                    return str(ipaddress.ip_address(forwarded[0]))
+                except ValueError:
+                    pass
+        return peer
+
     def _authorized(self):
-        ip = self.client_address[0]
+        ip = self._client_ip()
         now = time.time()
         with FAILS_LOCK:
             rec = FAILS.get(ip)
@@ -1205,8 +1246,8 @@ class Handler(BaseHTTPRequestHandler):
     def _talk(self, fn, *, no_store=False):
         try:
             res = fn()
-            if isinstance(res, dict) and "room" in res and STUN_OK:
-                res["stun_port"] = STUN_PORT   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
+            if isinstance(res, dict) and "room" in res and advertised_stun_port():
+                res["stun_port"] = advertised_stun_port()   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
             return self._json(200, res, no_store=no_store)
         except talk.TalkError as e:
             return self._json(e.code, {"error": str(e)})
@@ -1235,7 +1276,7 @@ class Handler(BaseHTTPRequestHandler):
                 **TALK.group_direct_poll(ct, parts[3],
                     os.environ.get("DYLAN_CHAT_TURN_URL") if wants_relay else None,
                     os.environ.get("DYLAN_CHAT_TURN_SECRET") if wants_relay else None),
-                "stun_port": STUN_PORT if STUN_OK else 0,
+                "stun_port": advertised_stun_port(),
             }, no_store=wants_relay)
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
@@ -1303,7 +1344,21 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error:
             return self._json(503, {"error": "用量資料庫不可用"})
 
+    def _ai_unavailable(self):
+        if self._authorized():
+            self._json(503, {"error": "這項服務請使用 Mac 的正式入口"}, no_store=True)
+
     def do_GET(self):
+        path = self.path.partition("?")[0]
+        if NON_AI and path == "/internal/v1/identity":
+            if self.client_address[0] != TRUSTED_PROXY:
+                return self._json(404, {"error": "not found"})
+            if self._authorized():
+                return self._json(200, {"device": self._dev(), "admin": PAIR.is_admin(self._dev())},
+                                  no_store=True)
+            return
+        if NON_AI and (path in ("/v1/asr", "/v1/models", "/v1/jobs") or path.startswith("/v1/jobs/")):
+            return self._ai_unavailable()
         if self.path == "/v1/asr":
             if not self._authorized():
                 return
@@ -1384,7 +1439,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.split("?")[0] == "/pair":
-            if not self._local_only():
+            if NON_AI or not self._local_only():
                 return self._json(403, {"error": "配對頁只能在家裡的網路打開"})
             body = PAIR.page(CFG.get("public_url") or lan_url(), lan_url()).encode("utf-8")
             self.send_response(200)
@@ -1451,7 +1506,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(202, status(self._dev()))
 
     def _pair(self):
-        ip = self.client_address[0]
+        ip = self._client_ip()
         try:
             body = self._body()
         except ValueError:
@@ -1530,6 +1585,10 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
+        if NON_AI and self.path.partition("?")[0] in (
+            "/v1/asr", "/v1/chat/completions", "/v1/config", "/v1/jobs", "/v1/process"
+        ):
+            return self._ai_unavailable()
         if self.path == "/v1/asr":
             return self._quick_asr()
         if self.path == "/v1/usage/assign":
@@ -1728,6 +1787,8 @@ class Handler(BaseHTTPRequestHandler):
         return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
 
     def do_DELETE(self):
+        if NON_AI and self.path.startswith("/v1/jobs/"):
+            return self._ai_unavailable()
         if self.path.startswith("/v1/talk/"):
             return self._talk(lambda: TALK.leave(self._talk_room(), self.headers.get("X-Talk-Token", "")))
         if not self.path.startswith("/v1/jobs/"):
@@ -1743,8 +1804,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
+    if JOBS is not None:
+        JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
     start_stun()
-    srv = ThreadingHTTPServer(("0.0.0.0", CFG.get("port", PORT)), Handler)
+    srv = ThreadingHTTPServer((BIND_HOST, CFG.get("port", PORT)), Handler)
     log(f"listening on :{CFG.get('port', PORT)}")
     srv.serve_forever()

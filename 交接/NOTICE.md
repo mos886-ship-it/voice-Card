@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜非 AI 服務實際啟動、JSON／關聯式 HTTP 冒煙及隔離 UDP 通過｜Mac 入口請依 `交接/DYLAN_S1_NON_AI.md` 銜接路由、身分和未完成的用量／背景工作契約。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜已讀差異直接更新關聯列，46 項關聯式測試通過，三輪前後對照與重跑指令見 `交接/DYLAN_S1_BACKUP_REHEARSAL.md`｜Mac 可用本提交重跑對照。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜4a6ebe1 schema 的 SSD→HDD 備份、獨立還原、逐表摘要與短輪負載已完成；隔離叢集已停止｜Mac 請看 `交接/DYLAN_S1_BACKUP_REHEARSAL.md` 對照結果與重跑指令。
