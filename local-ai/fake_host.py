@@ -19,6 +19,8 @@ import types
 HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8765)
+ap.add_argument("--bind", default="0.0.0.0")
+ap.add_argument("--no-stun", action="store_true")
 ap.add_argument("--seconds", type=float, default=8)
 ap.add_argument("--password", default="")
 ap.add_argument("--dir", default="", help="用這個資料夾（重開時保留佇列，測重開機接著做）")
@@ -27,7 +29,7 @@ args = ap.parse_args()
 work = args.dir or tempfile.mkdtemp(prefix="dylan-fake-")
 os.makedirs(work, exist_ok=True)
 shutil.copy(os.path.join(HERE, "..", "shared", "src", "main", "assets", "report_domains.json"), work)   # 領域專家模式清單
-for f in ("server.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "fetchurl.py", "stun.py", "push.py"):
+for f in ("server.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "talk_store.py", "fetchurl.py", "stun.py", "push.py"):
     shutil.copy(os.path.join(HERE, f), work)
 cfg = os.path.join(work, "config.json")
 if not os.path.exists(cfg):
@@ -83,7 +85,8 @@ if args.password:
 print("work dir:", work, flush=True)
 print("main token:", S.CFG["token"], flush=True)
 S.JOBS.start()
-S.start_stun()
-srv = S.ThreadingHTTPServer(("0.0.0.0", args.port), S.Handler)
+if not args.no_stun:
+    S.start_stun()
+srv = S.ThreadingHTTPServer((args.bind, args.port), S.Handler)
 print(f"fake host on :{args.port}, {args.seconds}s per job", flush=True)
 srv.serve_forever()

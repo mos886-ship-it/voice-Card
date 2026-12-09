@@ -1,4 +1,4 @@
--- Isolated migration rehearsal. The application still uses the original JSONB tables.
+-- Build the opt-in relational backend from a JSONB snapshot in a single transaction.
 LOCK TABLE talk_contacts, talk_groups IN SHARE MODE;
 
 CREATE TABLE talk_contact_profiles (
@@ -25,11 +25,11 @@ CREATE TABLE talk_group_members (
 );
 CREATE TABLE talk_group_messages (
     group_id text NOT NULL REFERENCES talk_group_headers(id),
-    seq bigint NOT NULL,
+    seq bigint,
     position integer NOT NULL,
     body jsonb NOT NULL,
-    PRIMARY KEY (group_id, seq),
-    UNIQUE (group_id, position)
+    PRIMARY KEY (group_id, position),
+    UNIQUE (group_id, seq)
 );
 CREATE TABLE talk_group_reads (
     group_id text NOT NULL REFERENCES talk_group_headers(id),

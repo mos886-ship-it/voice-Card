@@ -127,10 +127,146 @@ class PgStore:
         return int(n or 0)
 
 
+class RelationalPgStore(PgStore):
+    """Version 2 storage. Deploy the migration before enabling this backend."""
+
+    PARENTS = {"contacts": ("talk_contact_profiles", "profile"),
+               "groups": ("talk_group_headers", "metadata")}
+    LISTS = {"contacts": ("talk_contact_relationships", "contact_id", "peer_id",
+                          ("peers", "req_in", "req_out")),
+             "groups": ("talk_group_members", "group_id", "contact_id", ("members", "invited"))}
+
+    def __init__(self, dsn, connect=None):
+        if connect is None:
+            from psycopg import connect
+        self.conn = connect(dsn)
+        self.lock = threading.Lock()
+        self.last = {"contacts": {}, "groups": {}}
+        try:
+            with self.conn.transaction():
+                if not self.conn.execute(
+                    "SELECT 1 FROM talk_schema_migrations WHERE version = 2"
+                ).fetchone():
+                    raise ValueError("PostgreSQL talk schema version 2 is required")
+        except Exception:
+            self.conn.close()
+            raise
+
+    def _load(self, kind):
+        parent, column = self.PARENTS[kind]
+        connection_table, owner, target, _ = self.LISTS[kind]
+        # A single statement snapshot keeps headers and child rows consistent
+        # even when another connection commits while the process is loading.
+        group_columns = """
+            , COALESCE((SELECT jsonb_agg(body ORDER BY position) FROM talk_group_messages
+                        WHERE group_id = p.id), '[]')
+            , COALESCE((SELECT jsonb_object_agg(contact_id, seq) FROM talk_group_reads
+                        WHERE group_id = p.id), '{}')
+            , COALESCE((SELECT jsonb_object_agg(seq, entries) FROM (
+                SELECT seq, jsonb_object_agg(contact_id, emoji) AS entries
+                  FROM talk_group_reactions WHERE group_id = p.id GROUP BY seq
+              ) AS reactions), '{}')
+        """ if kind == "groups" else ""
+        with self.lock, self.conn.transaction():
+            rows = self.conn.execute(f"""
+                SELECT p.id, p.{column},
+                       COALESCE((SELECT jsonb_object_agg(kind, entries) FROM (
+                           SELECT kind, jsonb_agg({target} ORDER BY position) AS entries
+                             FROM {connection_table} WHERE {owner} = p.id GROUP BY kind
+                       ) AS lists), '{{}}')
+                       {group_columns}
+                FROM {parent} AS p
+                """).fetchall()
+            result = {}
+            for key, header, lists, *group_values in rows:
+                header.update(lists)
+                for field, value in zip(("msgs", "reads", "reacts"), group_values):
+                    if field in header or value:
+                        header[field] = value
+                result[key] = header
+            self.last[kind] = {key: _dump(value) for key, value in result.items()}
+        return result
+
+    def _save(self, kind, data):
+        parent, column = self.PARENTS[kind]
+        connection_table, owner, target, fields = self.LISTS[kind]
+        with self.lock:
+            now = {key: _dump(value) for key, value in data.items()}
+            old = self.last[kind]
+            changed = [key for key, value in now.items() if old.get(key) != value]
+            deleted = old.keys() - now.keys()
+            if not changed and not deleted:
+                return
+            with self.conn.transaction(), self.conn.cursor() as cursor:
+                for key in sorted(set(changed) | deleted):
+                    cursor.execute(f"SELECT 1 FROM {parent} WHERE id = %s FOR UPDATE", (key,))
+                    cursor.execute(f"DELETE FROM {connection_table} WHERE {owner} = %s", (key,))
+                    if kind == "groups":
+                        for table in ("talk_group_reactions", "talk_group_reads", "talk_group_messages"):
+                            cursor.execute(f"DELETE FROM {table} WHERE group_id = %s", (key,))
+                    if key in deleted:
+                        cursor.execute(f"DELETE FROM {parent} WHERE id = %s", (key,))
+                        continue
+
+                    value = data[key]
+                    header = value.copy()
+                    for field in fields:
+                        if field in header:
+                            header[field] = []
+                    if kind == "groups":
+                        for field, empty in (("msgs", []), ("reads", {}), ("reacts", {})):
+                            if field in header:
+                                header[field] = empty
+                    cursor.execute(
+                        f"INSERT INTO {parent} (id, {column}) VALUES (%s, %s::jsonb) "
+                        f"ON CONFLICT (id) DO UPDATE SET {column} = EXCLUDED.{column}",
+                        (key, _dump(header)),
+                    )
+                    cursor.executemany(
+                        f"INSERT INTO {connection_table} ({owner}, kind, position, {target}) "
+                        "VALUES (%s, %s, %s, %s)",
+                        [(key, field, pos, member) for field in fields
+                         for pos, member in enumerate(value.get(field, []), 1)],
+                    )
+                    if kind == "groups":
+                        self._save_group_children(cursor, key, value)
+            self.last[kind] = now
+
+    @staticmethod
+    def _save_group_children(cursor, key, group):
+        cursor.executemany(
+            "INSERT INTO talk_group_messages (group_id, seq, position, body) VALUES (%s, %s, %s, %s::jsonb)",
+            [(key, msg.get("seq"), pos, _dump(msg)) for pos, msg in enumerate(group.get("msgs", []), 1)],
+        )
+        cursor.executemany(
+            "INSERT INTO talk_group_reads (group_id, contact_id, seq) VALUES (%s, %s, %s)",
+            [(key, reader, seq) for reader, seq in group.get("reads", {}).items()],
+        )
+        cursor.executemany(
+            "INSERT INTO talk_group_reactions (group_id, seq, contact_id, emoji) VALUES (%s, %s, %s, %s)",
+            [(key, int(seq), contact, emoji) for seq, entries in group.get("reacts", {}).items()
+             for contact, emoji in entries.items()],
+        )
+
+    def groups_bytes(self):
+        with self.lock, self.conn.transaction():
+            return int(self.conn.execute("""
+                SELECT pg_total_relation_size('talk_group_headers')
+                     + pg_total_relation_size('talk_group_members')
+                     + pg_total_relation_size('talk_group_messages')
+                     + pg_total_relation_size('talk_group_reads')
+                     + pg_total_relation_size('talk_group_reactions')
+                """).fetchone()[0])
+
+
 def from_env(contacts_path):
     """server.py 用：有設 DYLAN_TALK_PG 就用 PostgreSQL，不然照舊用 JSON 檔。"""
     dsn = os.environ.get("DYLAN_TALK_PG", "").strip()
-    return PgStore(dsn) if dsn else JsonStore(contacts_path)
+    if not dsn:
+        return JsonStore(contacts_path)
+    if os.environ.get("DYLAN_TALK_PG_RELATIONAL") == "1":
+        return RelationalPgStore(dsn)
+    return PgStore(dsn)
 
 
 def import_json(contacts_path, dsn):

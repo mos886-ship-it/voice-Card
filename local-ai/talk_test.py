@@ -1,6 +1,7 @@
 """遠距對話中繼（talk.py）的測試：python talk_test.py"""
 import json
 import os
+from pathlib import Path
 import threading
 import time
 import unittest
@@ -21,12 +22,19 @@ def make_rooms(*args, contacts_path=None, **kwargs):
     import psycopg
     from psycopg import sql
 
-    from talk_store import PgStore
+    from talk_store import PgStore, RelationalPgStore, SCHEMA
+
+    relational = os.environ.get("DYLAN_TALK_PG_RELATIONAL") == "1"
 
     if contacts_path not in _test_schemas:
         schema = "talk_test_" + uuid.uuid4().hex
         with psycopg.connect(dsn) as conn:
             conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            if relational:
+                conn.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
+                conn.execute(SCHEMA)
+                migration = Path(__file__).with_name("datastore") / "migrations" / "002_talk_relational.sql"
+                conn.execute(migration.read_text(encoding="utf-8"))
         _test_schemas[contacts_path] = schema
 
         def drop_schema():
@@ -42,7 +50,8 @@ def make_rooms(*args, contacts_path=None, **kwargs):
         unittest.addModuleCleanup(conn.close)
         return conn
 
-    return talk.Rooms(*args, contacts_path=contacts_path, store=PgStore(dsn, connect), **kwargs)
+    backend = RelationalPgStore if relational else PgStore
+    return talk.Rooms(*args, contacts_path=contacts_path, store=backend(dsn, connect), **kwargs)
 
 
 class Clock:

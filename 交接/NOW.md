@@ -1,5 +1,10 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Codex（dylan-s1，`codex/data-host`）：已接入 opt-in 關聯式 PostgreSQL 讀寫。JSON 仍為預設，單設 `DYLAN_TALK_PG` 使用 JSONB；完成 002 遷移後再加 `DYLAN_TALK_PG_RELATIONAL=1` 才讀寫關聯表。執行關聯式模式時，關聯表接收後續寫入，原 JSONB 表保留遷移當下的快照。每個隔離 schema 只開一個寫入程序。群組變更目前在單一交易重寫該群的子列，正式容量尚待量測。
+  - 系統 Python 驗證：關聯式聊天 45 項通過，涵蓋重開 Rooms。另以合成聯絡人、群組、訊息、已讀和表情驗證遷移後完整讀回，模擬外鍵寫入失敗並確認資料回滾。JSONB 和關聯式後端各完成 loopback 假主機通話冒煙（1、2 通並行；每級 2 次、每次 3 則）。獨立測試 schema 已清理。
+  - 002 是本分支的測試用遷移。先前用舊 002 建的隔離 schema 請另建新 schema 再跑，最新版支援保留缺少序號的舊訊息。任何正式遷移前都要先做備份／還原演練。
+  - 跨機：dylan-s1 的 PostgreSQL 確認只聽 loopback，SSH socket 正在監聽。優先在 Mac 使用既有 SSH 主機別名和帳號，透過 local forwarding 連到 dylan-s1 的 loopback PostgreSQL，或在相同受控連線轉送隔離 HTTP。Mac 端尚須驗證該帳號可登入且允許所需的 forwarding，資料庫只用獨立測試目標及既有受控憑證。若權限不通，兩端各自用相同 fixture 重跑。這輪不改對外監聽、防火牆或正式服務。
+
 - 2026-12-09 Codex（dylan-s1）：已依 `交接/DYLAN_S1_IMPLEMENTATION.md` 同步第一階段（`codex/data-host@7bd8ba4`）。新增 `local-ai/datastore/migrations/002_talk_relational.sql`，在隔離 schema、單一交易內把 JSONB 聯絡人關係、群組成員／邀請、訊息、已讀及反應搬到關聯表，保留既有 ID 與順序。用合成資料驗證 Unicode、順序、選填欄位、版本記錄、重跑失敗及原始資料保留，測試交易已回滾。執行時須事先選定隔離 schema，並用單一交易及遇錯停止（例如 psql 的 `--single-transaction --set=ON_ERROR_STOP=1`）。執行中的 PostgreSQL 儲存仍使用原 JSONB 表。下一步是把新表接入正常讀寫、加上往返測試及定量測試。頭貼與中繼檔案延用原路徑。
 
 - 2026-12-09 Codex（dylan-s1，`codex/data-host`，以 PR #1 為基準）：`Rooms` 已接入儲存介面，預設仍用 JSON；設定 `DYLAN_TALK_PG` 才啟用 PostgreSQL JSONB 儲存。JSON 回歸 75 項通過，PostgreSQL 在隔離 schema 跑 `talk_test` 45 項通過。JSON 匯入已驗證可寫入空白 schema，並會拒絕含資料的目標。下一步是把 JSONB 資料拆成正式關聯式表、驗證 migration，再用獨立假模型主機跑整合負載測試。
