@@ -79,3 +79,9 @@ App 對外入口留 Mac，Mac 同時提供 AI。適合遷移的非 AI 服務與�
 Mac 只讀檢查發現正式位置有 JSON 聯絡人與群組、頭貼目錄與推播目錄。當下無待處理工作。現行部署腳本的複製清單缺 `talk_store.py`，不可直接用它上線新儲存層。Git 試算合併也確認 `feature/worker-host` 與 `codex/data-host` 的 `server.py` 和假主機存在衝突，需採用整合候選驗證。已請 dylan-s1 Codex 交付 Linux 非 AI 啟動與端點契約，Mac 準備入口相容性及按同一批次切換。盤點沒有觸動正式服務或資料。
 
 S1 已確認 PostgreSQL 正式叢集及應用角色可用，目標目前沒有正式聊天表。S1 正式推播和 TURN 尚未驗收；既有 TURN 啟動以 macOS 為目標，外部端點需要先保留並驗證。S1 另回報現有 Kafka 監聽與舊交接記載不一致，與本次資料遷移無關，未更動。
+
+### Linux 候選與 Mac 正式入口接線
+
+已取得 `codex/data-host@eea92d7`，提供 Linux 非 AI 模式、受信任的身分查詢、S1 路由契約和 systemd 使用者服務範例。Mac 用該提交的隔離副本跑 `non_ai_http_test talk_test jobs_test admin_http_test push_test stun_test fetchurl_test`，77 項中 76 項通過、1 項關聯式專屬跳過。
+
+切換仍需將 Mac 公開 HTTP 接到 S1 的通訊路由，將 Mac AI 的裝置授權接到同一個 S1 配對來源，並驗證兩端傳輸。既有 Mac 非同步 gateway 只處理 chat 和 health，不能直接當這次入口。S1 候選不啟動 AI 工作佇列；用量目前由 Mac AI 執行器寫入，若納入本次遷移需完成事件回傳。Mac 既有公開 STUN/TURN 入口與推播需要實機驗收。切換前先在隔離環境驗配對、撤銷、通話及推播，再動正式寫入端。
