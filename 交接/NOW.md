@@ -1,5 +1,12 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-09 Codex（dylan-s1，`codex/data-host`，以 PR #1 為基準）：`Rooms` 已接入儲存介面，預設仍用 JSON；設定 `DYLAN_TALK_PG` 才啟用 PostgreSQL JSONB 儲存。JSON 回歸 75 項通過，PostgreSQL 在隔離 schema 跑 `talk_test` 45 項通過。JSON 匯入已驗證可寫入空白 schema，並會拒絕含資料的目標。下一步是把 JSONB 資料拆成正式關聯式表、驗證 migration，再用獨立假模型主機跑整合負載測試。
+
+  - 工作副本：`work/voice-Card`，分支 `codex/data-host`，基準為 PR #1 的 `c30644d`。使用此分支的提交進行跨機對照。
+  - 回歸驗證：在 `local-ai/` 執行 `python3 -m unittest talk_test jobs_test admin_http_test push_test stun_test fetchurl_test`。75 項通過，STUN 測試結束時有一筆背景執行緒例外，仍待查。
+  - PostgreSQL 驗證：使用測試帳號連線，設定 `DYLAN_TALK_TEST_PG` 後執行 `python3 -m unittest talk_test`。測試建立獨立 schema，結束後清理。密碼從本機秘密檔傳入 `PGPASSWORD`。
+  - 下一位先看 `git status --short` 和 `git diff`。以本分支為基準，繼續第 2 階段的正式關聯式 schema 與遷移，再用獨立測試主機跑整合負載測試。正式主機切換另行處理。
+
 - 2026-12-09 22:58 Claude（dylan-s1）：PostgreSQL／Redis／Kafka 已裝好並驗證；使用者指定資料層重寫交給 Codex，Claude 停止寫程式。狀態與計畫：[DATA_HOST.md](DATA_HOST.md)。待使用者：`sudo apt install -y python3-psycopg python3-redis python3-confluent-kafka`。
 
 - 2026-12-09 Claude（dylan-s1，Ubuntu，192.168.0.25）：使用者新增 Linux 主機並決定新架構：dylan-s1 = 前線通訊＋資料層（PostgreSQL 8GB／Redis 4GB／Kafka 4.4 KRaft 2GB，都只聽本機），Mac mini 改成只做 AI 推論。假模型主機（fake_host）已在 dylan-s1 跑、保留當基準；不用模型的主機測試在這台全過。安裝腳本寫好、等使用者 sudo 執行。正式主機仍是 Mac，路由器沒動。細節與重寫計畫：[DATA_HOST.md](DATA_HOST.md)。

@@ -135,13 +135,23 @@ def from_env(contacts_path):
 
 def import_json(contacts_path, dsn):
     """把現有的 talk_contacts.json＋talk_groups.json 搬進 PostgreSQL（Mac 正式資料搬家用；不刪原檔）。"""
-    src, dst = JsonStore(contacts_path), PgStore(dsn)
-    c, g = src.load_contacts(), src.load_groups()
-    dst.load_contacts()
-    dst.load_groups()
-    dst.save_contacts(c)
-    dst.save_groups(g)
-    return len(c), len(g)
+    src = JsonStore(contacts_path)
+    with open(src.contacts_path, encoding="utf-8") as f:
+        contacts = json.load(f)["contacts"]
+    with open(src.groups_path, encoding="utf-8") as f:
+        groups = json.load(f)["groups"]
+    if not isinstance(contacts, dict) or not isinstance(groups, dict):
+        raise ValueError("匯入來源的 contacts 和 groups 必須是物件")
+
+    dst = PgStore(dsn)
+    with dst.conn, dst.conn.transaction():
+        for table in TABLES.values():
+            dst.conn.execute(f"LOCK TABLE {table} IN SHARE ROW EXCLUSIVE MODE")
+            if dst.conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
+                raise ValueError("匯入目標已有資料，請使用空白的 PostgreSQL schema")
+        dst.save_contacts(contacts)
+        dst.save_groups(groups)
+    return len(contacts), len(groups)
 
 
 if __name__ == "__main__":

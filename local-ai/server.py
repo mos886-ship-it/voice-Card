@@ -953,7 +953,10 @@ import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 
-TALK = talk.Rooms(contacts_path=os.path.join(HERE, "talk_contacts.json"))   # 通話對象（只有名字、語言、雜湊）
+from talk_store import from_env as talk_store_from_env  # noqa: E402
+
+TALK_CONTACTS_PATH = os.path.join(HERE, "talk_contacts.json")
+TALK = talk.Rooms(contacts_path=TALK_CONTACTS_PATH, store=talk_store_from_env(TALK_CONTACTS_PATH))
 PUSH = pushmod.Push(os.path.join(HERE, "push"), log=lambda m: print(m, flush=True))
 
 

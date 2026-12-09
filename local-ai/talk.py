@@ -49,12 +49,13 @@
 """
 import re
 import hashlib
-import json
 import os
 import secrets
 import string
 import threading
 import time
+
+from talk_store import JsonStore
 
 MAX_ROOMS = 30
 MAX_MEMBERS = 6
@@ -127,11 +128,14 @@ LANG_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
 
 
 class Rooms:
-    def __init__(self, clock=time.time, contacts_path=None):
+    def __init__(self, clock=time.time, contacts_path=None, *, store=None):
         self.clock = clock
         self.rooms = {}
         self.cond = threading.Condition()
         self.path = contacts_path
+        self.store = store
+        if self.store is None and contacts_path:
+            self.store = JsonStore(contacts_path)
         self.contacts = {}      # id → {name, lang, hash, dev, peers:[id]}
         self.by_hash = {}       # 雜湊 → id
         self.by_dev = {}        # 配對裝置 → id
@@ -160,13 +164,9 @@ class Rooms:
 
     # ---------- 聯絡人（存檔：只有名字、語言、雜湊、對象） ----------
     def _load(self):
-        if not self.path or not os.path.exists(self.path):
+        if self.store is None:
             return
-        try:
-            with open(self.path, encoding="utf-8") as f:
-                self.contacts = json.load(f).get("contacts", {})
-        except (OSError, ValueError):
-            self.contacts = {}
+        self.contacts = self.store.load_contacts()
         for cid, c in self.contacts.items():
             self.by_hash[c["hash"]] = cid
             if c.get("dev"):
@@ -175,16 +175,8 @@ class Rooms:
                 self.by_uid[c["uid"]] = cid
 
     def _save(self):
-        if not self.path:
-            return
-        tmp = self.path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"contacts": self.contacts}, f, ensure_ascii=False)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp, self.path)
+        if self.store is not None:
+            self.store.save_contacts(self.contacts)
 
     def _contact(self, token):
         return self.by_hash.get(_hash(token)) if token else None
@@ -867,9 +859,6 @@ class Rooms:
                     "members": self._public_members(room), "contact": {"id": cid}}
 
     # ---------- 群組 ----------
-    def _groups_path(self):
-        return os.path.join(os.path.dirname(os.path.abspath(self.path)), "talk_groups.json") if self.path else None
-
     def admin_stats(self):
         """只回傳彙總數字，不回傳身分、對話內容或存取碼。"""
         with self.cond:
@@ -888,36 +877,17 @@ class Rooms:
                 msg.get("at", 0) >= cutoff and msg.get("kind") in set(CONTENT_KINDS)
                 for group in groups for msg in group.get("msgs", [])
             )
-            path = self._groups_path()
-            try:
-                group_file_bytes = os.path.getsize(path) if path else 0
-            except OSError:
-                group_file_bytes = 0
+            group_file_bytes = self.store.groups_bytes() if self.store is not None else 0
             return {"online": online, "friendships": len(friendships), "groups": len(groups),
                     "group_messages": messages, "group_file_bytes": group_file_bytes}
 
     def _load_groups(self):
-        p = self._groups_path()
-        if not p or not os.path.exists(p):
-            return
-        try:
-            with open(p, encoding="utf-8") as f:
-                self.groups = json.load(f).get("groups", {})
-        except (OSError, ValueError):
-            self.groups = {}
+        if self.store is not None:
+            self.groups = self.store.load_groups()
 
     def _save_groups(self):
-        p = self._groups_path()
-        if not p:
-            return
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"groups": self.groups}, f, ensure_ascii=False)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp, p)
+        if self.store is not None:
+            self.store.save_groups(self.groups)
 
     def _me(self, contact_token):
         cid = self._contact(contact_token)
