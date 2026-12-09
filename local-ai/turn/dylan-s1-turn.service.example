@@ -1,0 +1,32 @@
+[Unit]
+Description=Dylan S1 TURN media relay
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/dylan-s1-turn/armed
+ConditionPathExists=/etc/dylan-s1-turn/turn.conf
+
+[Service]
+Type=simple
+User=dylan-s1-turn
+Group=dylan-s1-turn
+UMask=0077
+RuntimeDirectory=dylan-s1-turn
+RuntimeDirectoryMode=0700
+ExecCondition=/usr/bin/python3 -I /usr/libexec/dylan-s1-turn/check_s1_turn.py
+ExecStart=/usr/bin/turnserver -c /etc/dylan-s1-turn/turn.conf
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

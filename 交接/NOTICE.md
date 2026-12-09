@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜非特權 S1 TURN 候選、私網拒絕、配額與雙向媒體計數已做隔離驗證｜待網管確認外網 UDP 控制與 relay 映射後才安排 Fold5／iPad 真機媒體驗收，見 `交接/DYLAN_S1_TURN.md`。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Fold5 FCM 與 iPad APNs 單次隔離實機推播通過，兩台均實收｜收件器自動關閉，臨時材料已清，正式服務維持現況。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Fold5／iPad 一次性加密收件及普通推播已通過離線測試｜窗口與結果以當次通知為準，正式服務維持原狀。

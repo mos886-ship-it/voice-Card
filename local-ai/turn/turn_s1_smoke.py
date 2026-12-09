@@ -1,6 +1,7 @@
 """Validate S1 coturn allocations and bidirectional media with app-generated credentials."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 from talk import Rooms
+from turn_peer_counters import summarize
 
 
 def main():
@@ -45,7 +47,7 @@ def main():
         conf = work / "turnserver.conf"
         conf.write_text(
             (HERE / "turnserver.s1-fixture.conf").read_text(encoding="utf-8")
-            + f"static-auth-secret={secret}\nuserdb={work / 'turndb'}\npidfile={work / 'turn.pid'}\n",
+            + f"verbose\nstatic-auth-secret={secret}\nuserdb={work / 'turndb'}\npidfile={work / 'turn.pid'}\n",
             encoding="utf-8",
         )
         peer.bind((host, 0))
@@ -107,6 +109,12 @@ def main():
                     except subprocess.TimeoutExpired:
                         server.kill()
                         server.wait()
+                log.seek(0)
+                counters = summarize(log, {relay["username"]})
+                if counters != {"bidirectional_sessions": 2, "peer_rx_packets": 16,
+                                "peer_rx_bytes": 1600, "peer_tx_packets": 16, "peer_tx_bytes": 1600}:
+                    raise RuntimeError(f"Coturn media counters did not match the isolated echo test: {counters}")
+                print(json.dumps(counters, sort_keys=True))
         finally:
             stopped.set()
             worker.join(timeout=2)
