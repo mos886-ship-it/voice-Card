@@ -97,3 +97,9 @@ S1 已確認 PostgreSQL 正式叢集及應用角色可用，目標目前沒有�
 `codex/data-host@102936a` 以選配 `DYLAN_IDENTITY_ORIGIN` 讓 Mac AI 每請求透過受控 loopback 上游向 S1 核驗。Mac 不使用本機配對做備援。Mac 以非同步入口、S1 真非 AI 程序與 Mac 假推論程序做三程序測試，S1 新配對能查 AI health，管理權限升級在下一請求生效，舊 Mac 存取碼及已撤銷裝置回 401，S1 停止後 AI 回 503；公開入口查內部身分端點回 404。候選一般回歸 79 項，78 通過、1 項關聯式專屬跳過；既有與 split gateway 7 項皆通過。入口對兩端都重建已核驗的來源欄位。
 
 `codex/data-host@e4b7881` 提供獨立 coturn 隔離配置。S1 與 Mac 個別重跑，UDP 及 TCP 接入各送出、回送、收回 8 個 UDP 媒體封包。真實對外映射、雙網 App 視訊及 APNs／FCM 仍待實機驗證。Mac 另只讀核對現有 JSON，未見缺失序號、孤立反應或非整數的已讀標記。正式服務或網路設定沒有變動。
+
+### 常駐通道與切換回復演練
+
+使用者已授權 Mac 到 S1 的常駐 SSH 轉送，以及 S1 專用 SSH 帳號的限定規則。Mac 已建立專用金鑰、核對並固定 S1 ED25519 主機指紋、檢查 loopback 轉送埠並 lint 暫存 LaunchAgent。S1 的 OpenSSH 無法在逐公鑰選項以 `permitlisten=none` 限制遠端轉送，需以專用帳號的 `Match` 設 `AllowTcpForwarding local`、固定 `PermitOpen`、`PermitListen none` 和 `MaxSessions 0`，以及禁止 agent、TTY、X11、StreamLocal。S1 Codex 的 `sudo -n` 受 `no new privileges` 阻擋，未建立專用帳號或套用設定；Mac 的常駐程序尚未載入。
+
+S1 非 AI 常駐單元尚未安裝或驗過冷啟動。S1 已以 TLS/HTTP 核對 APNs 正式與沙盒、FCM 與 Google OAuth 可達；Mac 現有服務有 TURN 設定，正式推播與外部媒體仍待實機確認。Mac 以合成資料測試切換後更名、新增訊息、已讀與反應，在暫停寫入的隔離條件下由關聯表匯回另一個空白 JSON 目錄，內容完整且舊快照不變。這項演練涵蓋聊天資料，配對、附件及派送狀態仍要依清單回移。
