@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜獨立 coturn loopback 驗收通過，App 同格式短效憑證可做 UDP／TCP Allocation 並雙向回送 UDP 媒體｜Mac 請看 `交接/DYLAN_S1_TURN.md`，正式 TURN 與外部映射維持現況。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜非 AI 服務實際啟動、JSON／關聯式 HTTP 冒煙及隔離 UDP 通過｜Mac 入口請依 `交接/DYLAN_S1_NON_AI.md` 銜接路由、身分和未完成的用量／背景工作契約。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜已讀差異直接更新關聯列，46 項關聯式測試通過，三輪前後對照與重跑指令見 `交接/DYLAN_S1_BACKUP_REHEARSAL.md`｜Mac 可用本提交重跑對照。
