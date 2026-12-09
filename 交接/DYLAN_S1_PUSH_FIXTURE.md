@@ -34,3 +34,9 @@ JSON 明文只允許 `purpose = dylan-s1-two-device-push`、`version = 1` 與兩
 經受限 SSH 抓 `GET /fixture/cert.pem` 與 `GET /fixture/nonce`。用 OpenSSL CMS AES-256-GCM（binary、DER）封裝。簽章原文依序為 nonce、小寫十六進位 DER SHA-256、固定 purpose，每行以 LF 終止。SSH namespace 為 `dylan-push-fixture`。在 `POST /fixture/submit` 傳 JSON，欄位只允許 `nonce`、`ciphertext`（Base64 DER）、`signature`（Base64 SSH 簽章檔）。再送不會重試。
 
 日誌與 HTTP 回應只保留兩台的供應端 HTTP 結果，以及 Fold5 的 OAuth HTTP 結果。若通信失敗，JSON 內為 null。單次接收驗簽後即消耗 nonce。簽章私鑰副本只短暫用於本機簽章，任何供應端請求前即移除；HTTP header 暫存完整清理由同一私有目錄管理。驗收服務結束後由 transient unit 清理臨時 CMS 私鑰和全部暫存檔案。
+
+## 真機驗收結果
+
+2026-12-10，已用受限 SSH 完成一次性 CMS 與簽章驗收，S1 只處理一份提交。Fold5 的 Google OAuth 和 FCM 均回 HTTP 200，iPad 的 APNs sandbox 普通通知回 HTTP 200。Mac 端回報兩台實機皆收到「大D S1 推播測試」。沒有重送。
+
+S1 接收器已自動關閉，測試監聽已停止，臨時配置、CMS 私鑰及簽章材料所在目錄已清理。正式非 AI 服務仍停用且未武裝；現有 SSH 及 PostgreSQL 繼續運作。
