@@ -159,3 +159,11 @@ Mac 與 S1 沿用原受限通道驗通一次性合成配置收件：Mac 固定�
 ### S1 真機推播收件確認
 
 使用者已確認 Mac 基準通知收到，並明確確認接著由 S1 發出的「大D S1 推播測試」兩台都收到。S1 使用 `3208aed` 的一次性隔離接收器，Mac 核對臨時公開憑證、依固定用途簽章後經受限 SSH 加密傳送必要的兩台資料。Fold5 的 Google OAuth 200、FCM 200；iPad 的 APNs 200。每台只送一則普通可見通知，未向第三台發送。此結果驗證 S1 到指定真機的普通通知送達，沒有測 VoIP 來電、CallKit、Android Telecom 或外部 TURN 媒體。
+
+### 外網 TURN 的 App 驗收入口
+
+核對目前 main 的 Android `ChatDirectLinks` 與 iOS `ChatDirect`，兩端都在聊天的 direct poll 請求 TURN relay，並把回傳的 relay 設定帶入聊天視訊連線。獨立「遠距對話」語音入口目前只把 STUN 傳給其 P2P 建構器，不能把該入口通話成功當成 TURN 已驗。
+
+待網管確認外網映射後，以 Fold5 行動網路與 iPad 另一個可獨立出網的 Wi-Fi 開同一聊天內的視訊。測試窗口只發隔離 TURN 設定；各端驗證畫面與聲音雙向可用。以 iPad 聊天直連診斷的 nominated `relay` candidate 加上 S1 在同一通話期間的 relay 資料收送計數判定。本機候選存在、只有 Allocation、視訊成功但走 P2P，均不足以證明媒體確實經 S1。記錄只留 candidate 類型、傳輸協定、計數與結果。
+
+S1 已推 `codex/data-host@3c58988`，包含非特權 TURN 候選與計數工具。隔離驗收 6 類私網或本機 peer 均回 403，超單用戶或全局配額回 486，釋放後可再分配。UDP、TCP 控制各一個 allocation，合計雙向各 16 封包及 1,600 bytes。S1 當下沒有正式 TURN 監聽，外網映射尚未確認。外網需要 UDP 3479、UDP 49160–49200 及回程，若提供 TCP 控制則加 TCP 3479。
