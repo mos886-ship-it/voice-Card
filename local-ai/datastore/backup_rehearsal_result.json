@@ -1,0 +1,106 @@
+{
+  "ssd_device": "/dev/sda1",
+  "hdd_device": "/dev/sdb1",
+  "archive_bytes": 22604752,
+  "dump_seconds": 0.291,
+  "restore_seconds": 0.709,
+  "restored_and_original_match": true,
+  "table_fingerprints": {
+    "talk_contacts": {
+      "rows": 2,
+      "sha256": "71e81f189f3cf0a215b5f03af022bdeade701db11e60f1a00af23793758aa2a0"
+    },
+    "talk_groups": {
+      "rows": 40,
+      "sha256": "a79eeb81bef2e31c620fa244f3f207e772580641fc4caa32c75fcb0b1c21a0ee"
+    },
+    "talk_contact_profiles": {
+      "rows": 2,
+      "sha256": "152b4c695456b5cf3008e33fbd5f07af9ff0ae0ce473b67a731b9cde046c73f3"
+    },
+    "talk_contact_relationships": {
+      "rows": 2,
+      "sha256": "3da2249649206aa833e00db8c5313b92f3aca00c95d126e3ffc625743dff47dc"
+    },
+    "talk_group_headers": {
+      "rows": 40,
+      "sha256": "a0b22a45cfe32bce0f4430467683c8a2bdf07248aa7e82bb31d3c5416b520225"
+    },
+    "talk_group_members": {
+      "rows": 80,
+      "sha256": "6be4810b9e8840a95daae318dfdbfe3462a28c4c6d3a14af074de8510263d774"
+    },
+    "talk_group_messages": {
+      "rows": 10000,
+      "sha256": "1fcd65cc8d67606f47a79700be9f2a217062a970609fa6a6f8f97526a2e964ab"
+    },
+    "talk_group_reads": {
+      "rows": 40,
+      "sha256": "6be9d69bf3e44e5f523d1dae8f23e91b6ba47f02d02809bf7b55ec30091ccd63"
+    },
+    "talk_group_reactions": {
+      "rows": 40,
+      "sha256": "909216dff09933a1bdd7dd4515cd9b366cb80ca8a87a3ae13294d50ea11899ab"
+    },
+    "talk_schema_migrations": {
+      "rows": 1,
+      "sha256": "93cf0041a4dcbeb50f0a94b6f1c45ac8b0c9035e3bce738ef9ffc951d694743a"
+    }
+  },
+  "chat_only": {
+    "elapsed_seconds": 5.073,
+    "host_cpu_busy_pct": 59.3,
+    "host_io_wait_pct": 1.34,
+    "host_ram_available_min_mib": 26576.2,
+    "host_swap_used_start_mib": 0,
+    "host_swap_used_end_mib": 0,
+    "disk_deltas": {
+      "sda1": {
+        "read_mib": 0.0,
+        "write_mib": 31.688,
+        "busy_pct": 1.73
+      },
+      "sdb1": {
+        "read_mib": 0.0,
+        "write_mib": 0.156,
+        "busy_pct": 7.55
+      }
+    },
+    "read_p95_ms": 0.82,
+    "write_p95_ms": 129.139,
+    "samples": 42,
+    "operations_started_during_dump": 0,
+    "background_dump_seconds": []
+  },
+  "chat_and_backup": {
+    "elapsed_seconds": 5.099,
+    "host_cpu_busy_pct": 66.72,
+    "host_io_wait_pct": 3.6,
+    "host_ram_available_min_mib": 26586.1,
+    "host_swap_used_start_mib": 0,
+    "host_swap_used_end_mib": 0,
+    "disk_deltas": {
+      "sda1": {
+        "read_mib": 0.0,
+        "write_mib": 29.711,
+        "busy_pct": 1.45
+      },
+      "sdb1": {
+        "read_mib": 0.0,
+        "write_mib": 108.094,
+        "busy_pct": 22.38
+      }
+    },
+    "read_p95_ms": 0.84,
+    "write_p95_ms": 134.782,
+    "samples": 41,
+    "operations_started_during_dump": 15,
+    "background_dump_seconds": [
+      0.342,
+      0.346,
+      0.336,
+      0.334,
+      0.34
+    ]
+  }
+}
