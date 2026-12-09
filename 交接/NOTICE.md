@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜獨立驗過 S1 已讀增量寫入 6e55671，加密合成備份可還原｜後續量同到達率讀延遲與一般訊息寫入，正式金鑰管理另驗。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜彙整 Mac 損毀回滾及 S1 實碟備份還原、混合對照 5c25452｜後續用同 fixture 對照群組增量寫入。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜S1 跨機 45＋45＋6 項通過，兩端臨時連線已清理｜接續隔離備份還原及混合負載。
