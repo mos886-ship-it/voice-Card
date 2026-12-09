@@ -167,3 +167,13 @@ Mac 與 S1 沿用原受限通道驗通一次性合成配置收件：Mac 固定�
 待網管確認外網映射後，以 Fold5 行動網路與 iPad 另一個可獨立出網的 Wi-Fi 開同一聊天內的視訊。測試窗口只發隔離 TURN 設定；各端驗證畫面與聲音雙向可用。以 iPad 聊天直連診斷的 nominated `relay` candidate 加上 S1 在同一通話期間的 relay 資料收送計數判定。本機候選存在、只有 Allocation、視訊成功但走 P2P，均不足以證明媒體確實經 S1。記錄只留 candidate 類型、傳輸協定、計數與結果。
 
 S1 已推 `codex/data-host@3c58988`，包含非特權 TURN 候選與計數工具。隔離驗收 6 類私網或本機 peer 均回 403，超單用戶或全局配額回 486，釋放後可再分配。UDP、TCP 控制各一個 allocation，合計雙向各 16 封包及 1,600 bytes。S1 當下沒有正式 TURN 監聽，外網映射尚未確認。外網需要 UDP 3479、UDP 49160–49200 及回程，若提供 TCP 控制則加 TCP 3479。
+
+### 網管更改映射後的首輪控制面驗證
+
+使用者確認 TURN Port 已指向 S1。隔離 coturn 啟動前，Mac 從現有公開名稱探測控制埠未獲回應；候選啟動後 UDP 和 TCP 的 Binding 各 2/2，S1 入站日誌對帳一致。Mac 以受限 SSH 換取的一次性短效測試憑證，對公開名稱做 UDP、TCP Allocation，各成功並確認釋放，回傳的中繼埠均落在核准範圍。初版棧未設 `external-ip`，回傳的中繼位址與公開 DNS 不同，需在隔離服務補上映射後複驗。這一輪的控制探測來自 Mac，外部兩網真機媒體仍待驗。
+
+Mac 在受限通道驗簽交付公開映射後，S1 暫存 coturn 設定 `external-ip`。Mac 以新短效測試憑證對同一公開名稱重測，UDP、TCP Allocation 均成功，回傳的 relay 位址與公開 DNS 一致、埠皆在核准範圍，兩筆分配釋放成功。這輪驗到控制面及公告的中繼端點；尚須真機雙向媒體才驗到 UDP 中繼及回程。使用者另明確授權一次短時相容視訊測試，正式 TURN 密鑰僅允許沿既有受限加密路徑交付給 S1 臨時候選，短窗結束要清理。
+
+短時真機相容候選沿原受限通道，一次性 CMS 加密交付既有簽發密鑰。Mac 最初測試器誤用用途字串作 SSH namespace，被驗簽拒絕；依接收器指定的 namespace 修正後同窗口回 200 且隔離 coturn 本機健康通過。真機窗口到台北時間 02:28:59，正式 App 入口未切換。Fold5 行動網路／iPad Wi-Fi 的聊天內視訊和 S1 媒體計數另待對帳。
+
+使用者確認 Fold5／iPad 聊天視訊雙向聲音與畫面正常，且兩台已退出。S1 核對：4 筆 Allocation 成功並全關閉、13 次 CreatePermission 成功。coturn peer relay 計數（排除 TURN 控制）有 1 筆雙向 allocation，收 8 封包／704 bytes、送 58 封包／5,536 bytes；全窗收 8 封包／704 bytes、送 118 封包／11,296 bytes。確有雙向 peer relay，但計數無法區分 ICE 探測與視訊、聲音資料，且沒有選中 ICE candidate pair 的裝置證據，尚未證明整段視訊媒體經 S1。S1 已關閉隔離 TURN 和收件器並清理臨時密鑰、設定和原始日誌。正式入口與正式服務沒有切換。
