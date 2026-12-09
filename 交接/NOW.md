@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-09 Codex（dylan-s1）：已依 `交接/DYLAN_S1_IMPLEMENTATION.md` 同步第一階段（`codex/data-host@7bd8ba4`）。新增 `local-ai/datastore/migrations/002_talk_relational.sql`，在隔離 schema、單一交易內把 JSONB 聯絡人關係、群組成員／邀請、訊息、已讀及反應搬到關聯表，保留既有 ID 與順序。用合成資料驗證 Unicode、順序、選填欄位、版本記錄、重跑失敗及原始資料保留，測試交易已回滾。執行時須事先選定隔離 schema，並用單一交易及遇錯停止（例如 psql 的 `--single-transaction --set=ON_ERROR_STOP=1`）。執行中的 PostgreSQL 儲存仍使用原 JSONB 表。下一步是把新表接入正常讀寫、加上往返測試及定量測試。頭貼與中繼檔案延用原路徑。
+
 - 2026-12-09 Codex（dylan-s1，`codex/data-host`，以 PR #1 為基準）：`Rooms` 已接入儲存介面，預設仍用 JSON；設定 `DYLAN_TALK_PG` 才啟用 PostgreSQL JSONB 儲存。JSON 回歸 75 項通過，PostgreSQL 在隔離 schema 跑 `talk_test` 45 項通過。JSON 匯入已驗證可寫入空白 schema，並會拒絕含資料的目標。下一步是把 JSONB 資料拆成正式關聯式表、驗證 migration，再用獨立假模型主機跑整合負載測試。
 
   - 工作副本：`work/voice-Card`，分支 `codex/data-host`，基準為 PR #1 的 `c30644d`。使用此分支的提交進行跨機對照。
