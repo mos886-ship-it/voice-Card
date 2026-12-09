@@ -10,6 +10,7 @@ Rooms 一律在自己的鎖裡呼叫 save_*，所以這裡不用再管多執行�
 選 PostgreSQL：環境變數 DYLAN_TALK_PG（連線字串，例如 "host=127.0.0.1 dbname=dylan user=dylan"；
 密碼用 PGPASSWORD 或 ~/.pgpass，不要寫進設定檔或 repo）。需要 python3-psycopg。
 """
+from copy import deepcopy
 import json
 import os
 import threading
@@ -184,22 +185,24 @@ class RelationalPgStore(PgStore):
                     if field in header or value:
                         header[field] = value
                 result[key] = header
-            self.last[kind] = {key: _dump(value) for key, value in result.items()}
+            self.last[kind] = deepcopy(result)
         return result
 
     def _save(self, kind, data):
         parent, column = self.PARENTS[kind]
         connection_table, owner, target, fields = self.LISTS[kind]
         with self.lock:
-            now = {key: _dump(value) for key, value in data.items()}
             old = self.last[kind]
-            changed = [key for key, value in now.items() if old.get(key) != value]
-            deleted = old.keys() - now.keys()
+            changed = {key: value for key, value in data.items() if old.get(key) != value}
+            deleted = old.keys() - data.keys()
             if not changed and not deleted:
                 return
             with self.conn.transaction(), self.conn.cursor() as cursor:
                 for key in sorted(set(changed) | deleted):
                     cursor.execute(f"SELECT 1 FROM {parent} WHERE id = %s FOR UPDATE", (key,))
+                    if kind == "groups" and key in changed and key in old:
+                        if self._save_reads_only(cursor, key, old[key], changed[key]):
+                            continue
                     cursor.execute(f"DELETE FROM {connection_table} WHERE {owner} = %s", (key,))
                     if kind == "groups":
                         for table in ("talk_group_reactions", "talk_group_reads", "talk_group_messages"):
@@ -230,7 +233,37 @@ class RelationalPgStore(PgStore):
                     )
                     if kind == "groups":
                         self._save_group_children(cursor, key, value)
-            self.last[kind] = now
+            for key in deleted:
+                del old[key]
+            old.update(deepcopy(changed))
+
+    @staticmethod
+    def _save_reads_only(cursor, key, previous, current):
+        if "reads" not in current or (
+            {field: value for field, value in previous.items() if field != "reads"}
+            != {field: value for field, value in current.items() if field != "reads"}
+        ):
+            return False
+
+        old_reads = previous.get("reads", {})
+        new_reads = current["reads"]
+        if "reads" not in previous:
+            cursor.execute(
+                "UPDATE talk_group_headers SET metadata = jsonb_set(metadata, '{reads}', '{}') WHERE id = %s",
+                (key,),
+            )
+        removed = old_reads.keys() - new_reads.keys()
+        if removed:
+            cursor.execute(
+                "DELETE FROM talk_group_reads WHERE group_id = %s AND contact_id = ANY(%s)",
+                (key, sorted(removed)),
+            )
+        cursor.executemany(
+            "INSERT INTO talk_group_reads (group_id, contact_id, seq) VALUES (%s, %s, %s) "
+            "ON CONFLICT (group_id, contact_id) DO UPDATE SET seq = EXCLUDED.seq",
+            [(key, contact, seq) for contact, seq in new_reads.items() if old_reads.get(contact) != seq],
+        )
+        return True
 
     @staticmethod
     def _save_group_children(cursor, key, group):

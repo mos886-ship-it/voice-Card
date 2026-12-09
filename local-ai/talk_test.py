@@ -501,6 +501,46 @@ class ContactsTest(unittest.TestCase):
             pair.new_invite(a)
         self.assertEqual(sum(1 for v in cfg["invites"].values() if v["from"] == a), pairing.INVITE_MAX_PER_SENDER)
 
+    def test_relational_read_update_preserves_message_and_member_rows(self):
+        from talk_store import RelationalPgStore
+
+        store = self.r.store
+        if not isinstance(store, RelationalPgStore):
+            self.skipTest("Relational PostgreSQL mode only")
+
+        from psycopg import DataError
+
+        group = {"id": "fixture", "members": ["reader", "other"],
+                 "msgs": [{"seq": 1, "kind": "text", "text": "測試"},
+                          {"seq": 2, "kind": "text", "text": "再測"}]}
+        groups = {"fixture": group}
+        store.save_groups(groups)
+
+        def unchanged_rows():
+            return store.conn.execute(
+                "SELECT 'message', position, xmin::text FROM talk_group_messages "
+                "UNION ALL SELECT 'member', position, xmin::text FROM talk_group_members "
+                "ORDER BY 1, 2"
+            ).fetchall()
+
+        original_rows = unchanged_rows()
+        group["reads"] = {"reader": 1, "other": 1}
+        store.save_groups(groups)
+        group["reads"] = {"reader": 2}
+        store.save_groups(groups)
+        self.assertEqual(unchanged_rows(), original_rows)
+        restarted = make_rooms(clock=self.clock, contacts_path=self.path)
+        self.assertEqual(restarted.groups, groups)
+
+        group["reads"]["reader"] = "invalid bigint"
+        with self.assertRaises(DataError):
+            store.save_groups(groups)
+        self.assertEqual(store.load_groups(), restarted.groups)
+        group["reads"]["reader"] = 1
+        store.save_groups(groups)
+        self.assertEqual(store.load_groups(), groups)
+        self.assertEqual(unchanged_rows(), original_rows)
+
     def test_chat_replies_voice_reactions_and_reads(self):
         (a, at, _), (b, bt, _) = self._friends("A", "B")
         gid = self.r.open_dm(at, b)["id"]
