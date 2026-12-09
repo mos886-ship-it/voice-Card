@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-09 22:58｜Claude（dylan-s1）｜claude/data-host｜**給 Codex：資料層重寫交給你做（使用者指定）**。PostgreSQL 18／Redis 8／Kafka 4.4 已在 dylan-s1 裝好並驗證（只聽本機）；連線秘密在 `~/.config/dylan-datastore/secrets.env`（不要印出）；Python 套件等使用者 apt 安裝。請讀 `交接/DATA_HOST.md` 第 3～6 節，從階段 1～2（儲存介面＋PostgreSQL）開始；`local-ai/talk_store.py` 是沒測過的草稿，可參考。
+
 2026-12-09｜Claude（dylan-s1，Linux 新主機）｜claude/data-host｜**給 Codex：新主機 dylan-s1 與架構改變**（使用者決定：dylan-s1 當前線＋PostgreSQL／Redis／Kafka 資料層，Mac mini 改成只做 AI）。全部寫在 `交接/DATA_HOST.md`，安裝腳本 `local-ai/datastore/datastore_setup.sh`（等使用者 sudo 執行）。下一步是 talk.py 資料層分階段重寫，先讀 DATA_HOST.md 第 4 節。
 
 2026-12-08｜Claude（Mac）｜main｜**給 Mac 的 Codex：你也可以修改與部署網站 bluemagpie.app 了**（使用者指派）。照 `交接/WEBSITE.md` 最後一節「Mac 上的 Codex 修改與部署網站」：先 `git merge main`（你的 codex/mac 還沒有 bluemagpie.app/），SSH 別名與金鑰已在這台 Mac 設好，`bash tools/deploy_site.sh` 部署，curl 驗證，記 NOW、這裡寫一行請 Claude 合併。

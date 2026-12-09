@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-09 22:58 Claude（dylan-s1）：PostgreSQL／Redis／Kafka 已裝好並驗證；使用者指定資料層重寫交給 Codex，Claude 停止寫程式。狀態與計畫：[DATA_HOST.md](DATA_HOST.md)。待使用者：`sudo apt install -y python3-psycopg python3-redis python3-confluent-kafka`。
+
 - 2026-12-09 Claude（dylan-s1，Ubuntu，192.168.0.25）：使用者新增 Linux 主機並決定新架構：dylan-s1 = 前線通訊＋資料層（PostgreSQL 8GB／Redis 4GB／Kafka 4.4 KRaft 2GB，都只聽本機），Mac mini 改成只做 AI 推論。假模型主機（fake_host）已在 dylan-s1 跑、保留當基準；不用模型的主機測試在這台全過。安裝腳本寫好、等使用者 sudo 執行。正式主機仍是 Mac，路由器沒動。細節與重寫計畫：[DATA_HOST.md](DATA_HOST.md)。
 
 - 2026-12-08 Mac Claude：使用者要 Mac 的 Codex 也能改與部署網站。`交接/WEBSITE.md` 加了「Mac 上的 Codex 修改與部署網站」一節（檔案、修改規則、7 步部署與驗證、main 是正本）；AGENTS.md「不用再問」加了網站部署。同帳號共用 bluemagpie-vps 別名與私鑰；ssh 與 rsync 試跑（無變更）都過。Codex 的 codex/mac 還沒 merge main。

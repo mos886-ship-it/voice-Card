@@ -1,6 +1,6 @@
 # 新主機 dylan-s1：前線＋資料層（PostgreSQL＋Redis＋Kafka）
 
-更新：2026-12-09（Claude，在 dylan-s1 上寫）
+更新：2026-12-09 22:58（Claude，在 dylan-s1 上寫）。**使用者指定：資料層重寫交給 Codex 做。**
 
 > **給 Codex：** 這份是新主機與架構改變的交接。讀完先看最後的「下一步」。不寫進 repo：密碼、對外 IP、存取碼。
 
@@ -47,9 +47,11 @@ torch 2.8（requirements.txt 固定版本）沒有 Python 3.14 的 wheel；這�
 - 驗證過：`/v1/health` 從區網回 401（沒帶存取碼）、帶存取碼回 ready＋admin；`/v1/talk/stats` 正常。
 - 這台用系統 Python 跑過的測試**全過**：`talk_test`、`jobs_test`、`push_test`、`stun_test`、`fetchurl_test`、`admin_http_test`、`load_test_test`、`memory_probe_test`。
 
-### 3b. 資料層三套（腳本已寫好，**等使用者執行**）
-腳本：`local-ai/datastore/datastore_setup.sh`（這台的工作副本在 `/mnt/ssd/VoiceCall/setup/`）。
-執行：`sudo bash local-ai/datastore/datastore_setup.sh`
+### 3b. 資料層三套（**已安裝、已驗證**，2026-12-09 22:56）
+腳本：`local-ai/datastore/datastore_setup.sh`（這台的工作副本在 `/mnt/ssd/VoiceCall/setup/`，執行紀錄 `datastore_setup.log`）。可重跑，已裝好的會略過。
+第一次執行遇到兩個 initdb 問題，已修進腳本：地區設定（改固定 C.UTF-8）、`/mnt/ssd/postgresql/18` 被建成 root 擁有（改成整個 chown 給 postgres）。
+
+驗證結果：`postgresql@18-main`、`redis-server`、`kafka` 都 active；PostgreSQL 18.7 用 dylan 帳號從 127.0.0.1 登入成功、shared_buffers 8GB；Redis PONG、maxmemory 4294967296、dir /mnt/ssd/redis；Kafka 4.4 可連（目前沒有 topic）。裝完全機約用 6 GB 記憶體。
 
 | 服務 | 版本 | 資料位置 | 記憶體 | 埠 |
 |---|---|---|---|---|
@@ -74,6 +76,18 @@ ss -tlnp | grep -E ':(5432|6379|9092|9093) '
 
 ---
 
+## 3c. 還沒裝：Python 連線套件
+系統 Python 3.14 還沒有 PostgreSQL／Redis／Kafka 的連線程式庫。已請使用者執行（要 sudo，使用者自己打）：
+```bash
+sudo apt install -y python3-psycopg python3-redis python3-confluent-kafka
+```
+確認：`python3 -c "import psycopg, redis, confluent_kafka"`。用 Ubuntu 套件，不用建 venv（服務程式也用系統 Python 跑）。
+
+### 程式怎麼拿連線資訊
+- 秘密檔：`~/.config/dylan-datastore/secrets.env`（mos886，權限 600）。欄位：`PG_USER`、`PG_DB`、`PG_PASSWORD`、`PG_URL_HOST`、`REDIS_PASSWORD`、`KAFKA_BOOTSTRAP`。**不要印出、不要複製進 repo 或交接文件。**
+- 用法：`set -a; . ~/.config/dylan-datastore/secrets.env; set +a`，再讓程式讀環境變數（PostgreSQL 可以用 `PGPASSWORD`）。之後做 systemd 服務時用 `EnvironmentFile=` 指向這個檔。
+- 測試用的資料庫：在 `dylan` 資料庫裡另開 schema（例如 `talk_test`）或測完 DROP，不要碰之後的正式表。
+
 ## 4. 資料層重寫計畫（talk.py）
 
 ### 現在資料存在哪
@@ -89,6 +103,17 @@ ss -tlnp | grep -E ':(5432|6379|9092|9093) '
 | 配對裝置（`config.json` 的 devices）、工作佇列（`jobs/`） | JSON | 先不動 |
 
 `talk.py` 約 1700 行、97 個函式，全部資料在一個 `Rooms` 物件裡、一把鎖保護。
+
+### 存檔的接縫（已確認）
+talk.py 存檔只經過四個地方：`Rooms._load()`／`_save()`（聯絡人）、`_load_groups()`／`_save_groups()`（群組），加上 `admin_stats()` 讀 talk_groups.json 的大小。`Rooms.__init__` 最後呼叫 `_load()`、`_load_groups()`、`_load_relay()`。server.py 第 956 行建立 `talk.Rooms(contacts_path=...)`。頭貼（`talk_avatars/`）和照片中繼（`talk_relay/`）是另外的檔案。
+
+**草稿可參考**：`local-ai/talk_store.py`（Claude 寫到一半交出來的，**沒接進 talk.py、沒測過**）：`JsonStore`（照原本 JSON 檔）、`PgStore`（每筆聯絡人／群組一列 JSONB，存檔時只寫有變的列）、`from_env()`（有 `DYLAN_TALK_PG` 就用 PostgreSQL）、`import_json()`（把 Mac 的 JSON 搬進 PostgreSQL）。要用就接，不合適就改或丟掉。
+
+### 測試方式
+- 每一階段 `python3 talk_test.py` 45 項全過（JSON 模式，行為不變）。
+- 加一組同樣的測試跑 PostgreSQL 模式（`DYLAN_TALK_PG` 有設才跑，沒設就 skip，Windows／Mac 不受影響）；重開 Rooms 後資料要一樣（照 talk_test 裡 r2 = Rooms(...) 那些重載測試）。
+- 其他主機測試也要過：`jobs_test`、`admin_http_test`、`push_test`、`stun_test`、`fetchurl_test`（dylan-s1 系統 Python 都能直接跑）。
+- 整合：`fake_host.py` 加上 `DYLAN_TALK_PG`，用 load_test.py 的 call 模式打一輪。
 
 ### 分階段（每階段都要 `talk_test.py` 45 項全過，行為不變）
 1. **儲存介面**：把 `Rooms` 的讀寫抽成介面（`JsonStore` 照舊、`PgStore` 新增），預設仍是 JSON。測試對兩種都跑。
@@ -110,7 +135,8 @@ Python 套件（之後要的）：`psycopg[binary]`、`redis`、Kafka client（`
 
 ---
 
-## 6. 下一步
-1. 使用者執行 `datastore_setup.sh`，Claude 驗證三套。
-2. 階段 1～2（儲存介面＋PostgreSQL）。Windows 是開發基準：要在 Windows 做的話，本機用 Docker 或原生 PostgreSQL 測；整合測試在 dylan-s1 跑。
-3. 有改動就照 AGENTS.md：推自己的分支、NOTICE.md 寫一行。
+## 6. 下一步（Codex）
+1. 確認使用者裝好 3c 的三個套件。
+2. 從 `claude/data-host`（[PR 1](https://github.com/mos886-ship-it/voice-Card/pull/1)）開自己的分支，做第 4 節階段 1～2（儲存介面＋PostgreSQL），照上面的測試方式驗證。Windows 是開發基準：在 Windows 做就用本機 PostgreSQL 測；整合測試在 dylan-s1 跑。
+3. 每段照 AGENTS.md：推自己的分支、NOTICE.md 寫一行。
+4. 不要動：路由器、Mac 正式主機、dylan-s1 上的假模型主機（使用者要留著當基準，資料層驗證完才停）。
