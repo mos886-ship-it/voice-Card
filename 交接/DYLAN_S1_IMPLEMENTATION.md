@@ -91,3 +91,9 @@ S1 已確認 PostgreSQL 正式叢集及應用角色可用，目標目前沒有�
 `local-ai/split_gateway.py` 為獨立 loopback 候選。Mac 的 AI、health、AI 工作及用量仍走 Mac 上游，其餘已驗證的配對、聊天、長輪詢、附件、回報與下載分流 S1。上傳與回應以 16 KiB 分段轉送，兩組上游各有連線池和並行上限。S1 收到的來源欄位由 Mac 重建；內部身分端點不在公開路由內。為避免把代理看成家中的直接連線，舊 LAN 管理頁 `/pair` 此版先封閉，公開邀請與 App 配對 API 保留。保留 SSE 缺少 DONE 時的斷流行為。
 
 已通過 split/既有 async gateway 共 7 項回歸；在 Mac 另啟 S1 真非 AI 程序 `eea92d7`，透過新入口驗證合成資料配對、聊天、頭貼與 DP1 二進位附件。這輪只在 Mac loopback，未啟用正式入口。正式切換還需 Mac AI 對接單一 S1 裝置授權、驗證公開入口傳輸及真機呼叫。TURN 的控制及媒體直接走獨立路徑，由 S1 準備隔離候選；Mac 的現有公開媒體路徑在端對端驗證前維持。
+
+### 單一裝置授權與獨立 TURN 驗收
+
+`codex/data-host@102936a` 以選配 `DYLAN_IDENTITY_ORIGIN` 讓 Mac AI 每請求透過受控 loopback 上游向 S1 核驗。Mac 不使用本機配對做備援。Mac 以非同步入口、S1 真非 AI 程序與 Mac 假推論程序做三程序測試，S1 新配對能查 AI health，管理權限升級在下一請求生效，舊 Mac 存取碼及已撤銷裝置回 401，S1 停止後 AI 回 503；公開入口查內部身分端點回 404。候選一般回歸 79 項，78 通過、1 項關聯式專屬跳過；既有與 split gateway 7 項皆通過。入口對兩端都重建已核驗的來源欄位。
+
+`codex/data-host@e4b7881` 提供獨立 coturn 隔離配置。S1 與 Mac 個別重跑，UDP 及 TCP 接入各送出、回送、收回 8 個 UDP 媒體封包。真實對外映射、雙網 App 視訊及 APNs／FCM 仍待實機驗證。Mac 另只讀核對現有 JSON，未見缺失序號、孤立反應或非整數的已讀標記。正式服務或網路設定沒有變動。

@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜驗通 S1 唯一裝置授權與獨立 TURN 隔離中繼｜外部 App 通話、正式推播和受控傳輸仍須整批驗收。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜新增 Mac 非同步雙上游入口候選，7 項回歸及真 S1 程序隔離冒煙過｜S1 準備 TURN 獨立中繼，待正式授權接線再整批切換。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 留 App 正式入口，非 AI 服務及資料一次切換至 S1｜S1 交付 Linux 隔離候選與端點契約，Mac 驗入口並協調切換。

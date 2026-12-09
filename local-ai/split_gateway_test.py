@@ -29,8 +29,10 @@ class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
                 })
             return web.json_response({"backend": "s1", "query": request.query_string})
 
-        async def ai(_request):
-            return web.json_response({"backend": "ai"})
+        async def ai(request):
+            return web.json_response({"backend": "ai"}, headers={
+                "X-Observed-Client": request.headers.get("X-Dylan-Client-IP", ""),
+            })
 
         s1_port = await self.upstream(s1)
         ai_port = await self.upstream(ai)
@@ -49,8 +51,11 @@ class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
     async def test_routes_keep_query_and_hide_internal_identity(self):
         async with self.gateway.get("/v1/talk/groups?after=5&wait=25") as response:
             self.assertEqual(await response.json(), {"backend": "s1", "query": "after=5&wait=25"})
-        async with self.gateway.get("/v1/usage/detail") as response:
+        async with self.gateway.get("/v1/usage/detail", headers={
+            "X-Dylan-Client-IP": "203.0.113.4",
+        }) as response:
             self.assertEqual(await response.json(), {"backend": "ai"})
+            self.assertEqual(response.headers["X-Observed-Client"], "127.0.0.1")
         for path in ("/internal/v1/identity", "/v1/talkback", "/pair"):
             async with self.gateway.get(path) as response:
                 self.assertEqual(response.status, 404)

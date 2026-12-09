@@ -76,7 +76,7 @@ def create_app(ai_port, s1_port, *, limit=128, keepalive=30):
         response = None
         try:
             headers = relay_headers(request.headers, CLIENT_FIELDS)
-            if backend == "s1" and request.remote:
+            if request.remote:
                 headers["X-Dylan-Client-IP"] = str(ip_address(request.remote))
             if request.can_read_body and "Content-Length" not in headers:
                 raise web.HTTPLengthRequired()
