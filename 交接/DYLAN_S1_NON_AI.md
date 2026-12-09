@@ -19,7 +19,7 @@ DYLAN_SERVICE_MODE=non-ai DYLAN_DATA_DIR=/absolute/fixture-data \
 | 行為 | 端點與要求 |
 | --- | --- |
 | 配對與裝置信任 | S1 處理 `POST /v1/pair`、`GET /v1/devices`、`POST /v1/devices/{setup-code,revoke,admin}`、`POST /v1/password`。Mac 代理邀請頁 `GET /join`，連結使用 S1 設定中的 Mac 公開 `public_url`。舊 HTML `GET /pair` 在 S1 回 403，避免把內部代理的來源位址當成外部使用者仍在家中。需保留 QR 管理入口時，Mac 先做本地限制，再用 S1 的已驗證管理端點核發。 |
-| Mac AI 的授權 | S1 是配對設定及裝置身分的唯一寫入端。Mac 從受控傳輸呼叫 S1 `GET /internal/v1/identity`，送原始 Bearer 並取得目前裝置 ID 與管理旗標，保留撤銷及重新配對語義。端點僅接受設定的可信代理來源，仍要求有效 Bearer。Mac 不應把該路徑轉送給公開客戶端；S1 不可達時 AI 請求應失敗關閉。Mac 尚須接入此授權流程。 |
+| Mac AI 的授權 | S1 是配對設定及裝置身分的唯一寫入端。Mac 從受控傳輸呼叫 S1 `GET /internal/v1/identity`，送原始 Bearer 並取得目前裝置 ID 與管理旗標，保留撤銷及重新配對語義。端點僅接受設定的可信代理來源，仍要求有效 Bearer。Mac 不應把該路徑轉送給公開客戶端；S1 不可達時 AI 請求應失敗關閉。Mac 的 AI 服務可選用下節的身分 adapter。 |
 | 聊天、通話與附件 | 整個 `/v1/talk` 和 `/v1/talk/*` 按原方法和 query 轉給同一 S1 程序，包含好友、邀請、註冊、presence、頭貼、群組、直接信令、音訊、中繼與 ack、push 註冊及管理統計。S1 持有聯絡人與群組 DB，`talk_avatars/` 和 `talk_relay/` 仍是 S1 私有檔案。通話、presence、即時信令和部分快取存在程序記憶體，切換時先讓進行中通話結束。 |
 | 通知 | 生產 APNs VoIP、APNs 聊天及 FCM 發送配置應由受控途徑放在 S1 私有 `push/`；S1 為唯一派送者，遷移時不要讓兩邊同時發送。測試已覆蓋推播註冊及模擬傳送，真實裝置收件待驗證。既有派送依賴 OpenSSL、支援 HTTP/2 的 curl 或相應 HTTPS 路徑。 |
 | 用量、回饋、下載 | S1 提供 `GET /v1/usage`、`/v1/usage/{directory,detail,users}`、`POST /v1/usage/assign`、`POST /v1/feedback` 和 `POST /v1/fetch_url`。用量 SQLite 現由 Mac 的 AI 執行器本地寫入；在建立受控事件回傳與去重前，不可把 S1 的空用量報表當正式來源。下載要核對 yt-dlp、ffmpeg 和外連策略。 |
@@ -31,6 +31,19 @@ DYLAN_SERVICE_MODE=non-ai DYLAN_DATA_DIR=/absolute/fixture-data \
 - Mac 覆蓋任何客戶端自帶的 `X-Dylan-Client-IP`，只傳由 Mac 驗證的實際來源。S1 只從 `DYLAN_TRUSTED_PROXY_IP` 指定的一個連線來源採信單一合法位址，讓配對與 Bearer 限流維持每來源的行為。其他客戶端的同名標頭不生效。代理通道應使用既有受控傳輸。
 - 通話與群組長輪詢最多 25 秒，代理讀取逾時需留餘裕，且不可快取。Mac 的 jobs 長輪詢最多 1,500 秒；舊同步 process 有心跳，AI 串流需維持原回傳方式。
 - UDP STUN 不走 HTTP 代理。Mac 保持公開 UDP 路徑時，S1 廣告該公開埠；若之後用 S1 回 STUN，公開 UDP 必須以保持實際來源的方式送達 S1 並先從外部驗證。TURN 是獨立的 coturn 控制與媒體中繼，群組請求才按既有流程發短效設定。移交需驗證連線、短效憑證、relay 埠和雙向媒體，HTTP 路由不能替代 UDP 或 TURN。
+
+## Mac AI 身分 adapter
+
+Mac 啟動 `server.py` 時可設 `DYLAN_IDENTITY_ORIGIN=http://127.0.0.1:<local-tunnel-port>`（或 IPv6 loopback），指向受控的 S1 HTTP 轉送。只接受明確的 loopback IP 和 port，不接受網域、額外路徑、帳密、query 或 fragment，不跟隨重導，也不讀環境代理。S1 的 `DYLAN_TRUSTED_PROXY_IP` 對應受控轉送在 S1 的來源；Mac 的同名設定只在確定入口會清除並覆蓋來源標頭時，指向 Mac 入口端的可信代理。
+
+Mac AI 每次請求以原 Bearer 向 S1 查驗。成功後採用 S1 回傳的裝置 ID 與管理旗標，供工作所有權、配額、用量和管理判斷。S1 拒絕或限流維持 401／429，異常、無法連線、重導或畸形回應回 503。Mac 不查詢舊配對檔作為替代。S1 的 `/internal/v1/inventory` 供 Mac 的 `GET /v1/devices`、用量使用者清單和用量指派做明確讀取。管理者才可取得聯絡人活動，普通裝置僅能看自己的裝置。公開入口仍須阻擋 `/internal/` 並把配對、裝置寫入及聊天路由直接送 S1。
+
+```sh
+cd local-ai
+python3 -m unittest identity_http_test
+```
+
+用真實 S1 非 AI 程序及隔離 Mac 模型替身對照。測試涵蓋新裝置立即生效、撤銷 401、管理旗標更新、裝置所有權、即時裝置清單、來源偽造無法繞過限流 429、斷線／畸形／重導回 503、舊本機 Bearer 無法退回。分流入口的整合驗收由 Mac 繼續執行。
 
 ## 冒煙驗證與回復
 

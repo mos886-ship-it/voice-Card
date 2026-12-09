@@ -91,6 +91,8 @@ import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from identity_adapter import IdentityAdapter, IdentityError
+
 warnings.filterwarnings("ignore")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -98,12 +100,19 @@ SERVICE_MODE = os.environ.get("DYLAN_SERVICE_MODE", "full")
 if SERVICE_MODE not in ("full", "non-ai"):
     raise SystemExit("DYLAN_SERVICE_MODE must be full or non-ai")
 NON_AI = SERVICE_MODE == "non-ai"
+IDENTITY_ORIGIN = os.environ.get("DYLAN_IDENTITY_ORIGIN", "")
+if NON_AI and IDENTITY_ORIGIN:
+    raise SystemExit("non-ai mode owns pairing and cannot use DYLAN_IDENTITY_ORIGIN")
+try:
+    IDENTITY = IdentityAdapter(IDENTITY_ORIGIN) if IDENTITY_ORIGIN else None
+except ValueError as exc:
+    raise SystemExit(str(exc)) from None
 DATA_DIR = os.environ.get("DYLAN_DATA_DIR")
 if NON_AI and (not DATA_DIR or not os.path.isabs(DATA_DIR) or not os.path.isdir(DATA_DIR)):
     raise SystemExit("non-ai mode requires an existing absolute DYLAN_DATA_DIR")
 DATA_DIR = DATA_DIR or HERE
 BIND_HOST = os.environ.get("DYLAN_BIND_HOST", "127.0.0.1" if NON_AI else "0.0.0.0")
-TRUSTED_PROXY = os.environ.get("DYLAN_TRUSTED_PROXY_IP", "") if NON_AI else ""
+TRUSTED_PROXY = os.environ.get("DYLAN_TRUSTED_PROXY_IP", "") if NON_AI or IDENTITY else ""
 if TRUSTED_PROXY:
     TRUSTED_PROXY = str(ipaddress.ip_address(TRUSTED_PROXY))
 CONFIG = os.path.join(DATA_DIR, "config.json")
@@ -172,6 +181,8 @@ def load_config():
 CFG = load_config()
 
 if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載入模型）
+    if IDENTITY:
+        raise SystemExit("pairing password is managed by S1")
     from pairing import Pairing
 
     def _save():
@@ -881,12 +892,14 @@ def save_config():
     os.chmod(CONFIG, 0o600)
 
 
-def status(dev=None):
+def status(dev=None, *, admin=None):
     """[dev] = 發請求的裝置（"main" = 主存取碼）：加上它是不是管理者、現在送的話要排多久。"""
+    if admin is None:
+        admin = PAIR.is_admin(dev)
     if NON_AI:
         return {"ok": True, "state": "ready", "ai_enabled": False, "jobs": False,
                 "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available,
-                "usage_users": USAGE.available, "admin": PAIR.is_admin(dev),
+                "usage_users": USAGE.available, "admin": admin,
                 "service_started_at": SERVICE_STARTED_AT}
     with BUSY_LOCK:
         n = BUSY["n"]
@@ -898,13 +911,13 @@ def status(dev=None):
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
+            "admin": admin, "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
 
 
 sys.path.insert(0, HERE)
 from pairing import Pairing  # noqa: E402
 
-PAIR = Pairing(CFG, save_config, log)
+PAIR = None if IDENTITY else Pairing(CFG, save_config, log)
 
 from jobs import Jobs, QueueFull  # noqa: E402
 from usage import CURRENT as USAGE_CURRENT, Usage  # noqa: E402
@@ -1093,8 +1106,20 @@ class Handler(BaseHTTPRequestHandler):
                     pass
         return peer
 
-    def _authorized(self):
+    def _authorized(self, *, inventory=False):
         ip = self._client_ip()
+        if IDENTITY:
+            try:
+                self.remote_identity = IDENTITY.resolve(
+                    self.headers.get("Authorization", ""), ip, inventory=inventory
+                )
+            except IdentityError as exc:
+                error = {401: "存取碼不對", 429: "存取碼錯太多次，請一小時後再試",
+                         503: "目前無法向配對主機驗證身分"}
+                self._json(exc.status, {"error": error[exc.status]}, no_store=True)
+                return False
+            self.device_id = self.remote_identity["device"]
+            return True
         now = time.time()
         with FAILS_LOCK:
             rec = FAILS.get(ip)
@@ -1164,9 +1189,24 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def _is_admin(self):
+        return self.remote_identity["admin"] if IDENTITY else PAIR.is_admin(self._dev())
+
+    def _devices(self):
+        return self.remote_identity["devices"] if IDENTITY else PAIR.devices(self._dev())
+
+    def _s1_owned(self, path):
+        return IDENTITY and (
+            path in ("/join", "/pair", "/v1/pair", "/v1/password", "/v1/talk")
+            or path.startswith(("/v1/talk/", "/v1/devices/"))
+        )
+
+    def _s1_only(self):
+        self._json(503, {"error": "這項服務由 S1 提供，請使用正式入口"}, no_store=True)
+
     def _admin_only(self):
         """只有管理者能做的事（換模型、改配對密碼、管別台裝置）。不是 → 回 403。"""
-        if PAIR.is_admin(self._dev()):
+        if self._is_admin():
             return True
         self._json(403, {"error": "只有大D的主機的管理者可以做這件事"})
         return False
@@ -1318,7 +1358,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._talk(fn)
 
     def _usage(self, path, query):
-        if not self._authorized() or not self._admin_only():
+        if not self._authorized(inventory=path == "/v1/usage/users") or not self._admin_only():
             return
         if not USAGE.available:
             return self._json(503, {"error": "用量資料庫不可用"})
@@ -1330,7 +1370,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/v1/usage/users":
                 result = USAGE.users(
                     int(query.get("start", ["0"])[0]), int(query.get("end", ["0"])[0]),
-                    PAIR.devices(self._dev()), TALK.admin_activity(people=True),
+                    self._devices(),
+                    self.remote_identity["contacts"] if IDENTITY else TALK.admin_activity(people=True),
                 )
             else:
                 result = USAGE.summary(
@@ -1350,13 +1391,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.partition("?")[0]
-        if NON_AI and path == "/internal/v1/identity":
+        if NON_AI and path in ("/internal/v1/identity", "/internal/v1/inventory"):
             if self.client_address[0] != TRUSTED_PROXY:
                 return self._json(404, {"error": "not found"})
-            if self._authorized():
-                return self._json(200, {"device": self._dev(), "admin": PAIR.is_admin(self._dev())},
-                                  no_store=True)
-            return
+            if not self._authorized():
+                return
+            admin = self._is_admin()
+            result = {"device": self._dev(), "admin": admin}
+            if path == "/internal/v1/inventory":
+                result.update(devices=self._devices(), password_set=PAIR.has_password,
+                              contacts=TALK.admin_activity(people=True) if admin else [])
+            return self._json(200, result, no_store=True)
+        if self._s1_owned(path):
+            return self._s1_only()
         if NON_AI and (path in ("/v1/asr", "/v1/models", "/v1/jobs") or path.startswith("/v1/jobs/")):
             return self._ai_unavailable()
         if self.path == "/v1/asr":
@@ -1450,14 +1497,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path == "/v1/devices":
-            if not self._authorized():
+            if not self._authorized(inventory=True):
                 return
-            return self._json(200, {"devices": PAIR.devices(self._dev()),
-                                    "password_set": PAIR.has_password, "admin": PAIR.is_admin(self._dev())})
+            password_set = self.remote_identity["password_set"] if IDENTITY else PAIR.has_password
+            return self._json(200, {"devices": self._devices(), "password_set": password_set,
+                                    "admin": self._is_admin()}, no_store=bool(IDENTITY))
         if self.path.split("?")[0] == "/v1/jobs" or self.path.startswith("/v1/jobs/"):
             if not self._authorized():
                 return
-            admin = PAIR.is_admin(self._dev())
+            admin = self._is_admin()
             if self.path.startswith("/v1/jobs/"):
                 j = JOBS.get(self._job_id(), self._dev(), admin)
                 # ?wait=秒（最多 1500）：還沒做完就先等著，做完或逾時才回（iPhone 在背景只能靠這種長等待拿結果）
@@ -1474,10 +1522,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         if self.path == "/v1/health":
-            return self._json(200, status(self._dev()))
+            return self._json(200, status(self._dev(), admin=self._is_admin()))
         opts = lambda d: [{"id": k, "label": v["label"]} for k, v in d.items() if asr_ready(k)]  # noqa: E731
         oa = [{"id": llm_tag(), "object": "model", "created": 0, "owned_by": "dylan"}]
-        self._json(200, {**status(self._dev()), "asr_options": opts(ASR_OPTIONS), "llm_options": opts(LLM_OPTIONS),
+        self._json(200, {**status(self._dev(), admin=self._is_admin()), "asr_options": opts(ASR_OPTIONS), "llm_options": opts(LLM_OPTIONS),
                          "langs": [k for k in LANG_ASR if asr_ready(lang_asr(k))],
                          "object": "list", "data": oa})
 
@@ -1496,14 +1544,14 @@ class Handler(BaseHTTPRequestHandler):
         CFG["asr"], CFG["llm"] = asr, llm
         save_config()
         if asr == CUR["asr"] and llm == CUR["llm"]:
-            return self._json(200, status(self._dev()))
+            return self._json(200, status(self._dev(), admin=self._is_admin()))
         CUR.update(state="loading", ready_at=None)
 
         def work():
             with GPU:   # 正在處理的那筆做完才換
                 apply_models(asr, llm)
         threading.Thread(target=work, daemon=True).start()
-        self._json(202, status(self._dev()))
+        self._json(202, status(self._dev(), admin=self._is_admin()))
 
     def _pair(self):
         ip = self._client_ip()
@@ -1585,21 +1633,24 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
-        if NON_AI and self.path.partition("?")[0] in (
+        path = self.path.partition("?")[0]
+        if self._s1_owned(path):
+            return self._s1_only()
+        if NON_AI and path in (
             "/v1/asr", "/v1/chat/completions", "/v1/config", "/v1/jobs", "/v1/process"
         ):
             return self._ai_unavailable()
         if self.path == "/v1/asr":
             return self._quick_asr()
         if self.path == "/v1/usage/assign":
-            if not self._authorized() or not self._admin_only():
+            if not self._authorized(inventory=True) or not self._admin_only():
                 return
             if not USAGE.available:
                 return self._json(503, {"error": "用量資料庫不可用"})
             try:
                 body = self._body()
                 device = body.get("device")
-                if not any(item["id"] == device for item in PAIR.devices(self._dev())):
+                if not any(item["id"] == device for item in self._devices()):
                     return self._json(404, {"error": "找不到配對裝置"})
                 USAGE.assign(device, person=body.get("person"), name=body.get("name"))
                 return self._json(200, {"ok": True})
@@ -1787,6 +1838,8 @@ class Handler(BaseHTTPRequestHandler):
         return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
 
     def do_DELETE(self):
+        if self._s1_owned(self.path.partition("?")[0]):
+            return self._s1_only()
         if NON_AI and self.path.startswith("/v1/jobs/"):
             return self._ai_unavailable()
         if self.path.startswith("/v1/talk/"):
@@ -1795,7 +1848,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
             return
-        if not JOBS.cancel(self._job_id(), self._dev(), PAIR.is_admin(self._dev())):
+        if not JOBS.cancel(self._job_id(), self._dev(), self._is_admin()):
             return self._json(404, {"error": "找不到這筆工作"})
         self._json(200, {"ok": True})
 
