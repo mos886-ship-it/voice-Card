@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac Codex 驗收 dylan-s1 的 7bd8ba4／39af8d9。JSON 75 項、Mac 暫存 PostgreSQL 18 的聊天 45 項與管理 HTTP 6 項及遷移回滾通過。跨機等待受控連線與 S1 關聯式讀寫提交。詳見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。
+
 - 2026-12-09 Mac Codex 在 ~/dylan-worker-site 啟動 dylan-s1 實施。見 [實施計畫](DYLAN_S1_IMPLEMENTATION.md)。Mac 隔離重跑 PR #1 草稿的 JSON 預設基線，75 項通過。PostgreSQL 整合待 dylan-s1 同步本機實作。
 
 - 2026-12-04 Windows Codex 已轉交 Fold5 Android 1.1.397 的 iOS 改版與模擬器驗證。Mac 已讀取 7718b4a 的通知、狀態、功能總覽與規格，確認 codex/mac 工作樹乾淨。已在 NOTICE.md 通知 Mac Claude，等 NOW.md 分工回覆後才修改 iOS。

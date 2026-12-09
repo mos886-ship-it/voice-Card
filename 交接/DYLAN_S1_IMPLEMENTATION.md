@@ -27,3 +27,9 @@ dylan-s1 實測為 Xeon E3-1220 v6（4 核／4 執行緒）、系統可見 30 Gi
 ## 啟動紀錄
 
 Mac 用 PR #1 的 `c30644d` 隔離副本，加上假主機所需共用 assets，在 loopback 跑 `talk_test jobs_test admin_http_test push_test stun_test fetchurl_test`，JSON 預設基線 75 項通過。這輪沒有連到 PostgreSQL。等 dylan-s1 同步本機實作後，以同一組回歸做跨機資料層對照。
+
+### 2026-12-10 Mac 獨立驗收
+
+已抓到 `codex/data-host` 的 `7bd8ba4`（JSON／JSONB 雙後端）及 `39af8d9`（關聯式遷移）。針對該分支在 Mac 獨立副本跑 JSON 基線 75 項，再以獨立日誌和 Unix socket 的 PostgreSQL 18.7 跑聊天 45 項、管理 HTTP 6 項，全部通過。用同一暫存叢集測得 SQL 遷移保留好友順序、群組訊息順序、Unicode、已讀、反應及來源原文，交易回滾後無遷移資料表。測試叢集已停止。Mac 測試用 Homebrew PostgreSQL 18 未註冊常駐服務。
+
+以上為 Mac 本機驗收。Mac 目前無法用既有 SSH 別名連上 S1，尚待 S1 確認受控連線與關聯式讀寫提交；跨機效能與正式資料遷移尚未驗證。
