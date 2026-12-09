@@ -46,7 +46,8 @@ PGV="$(ls /usr/lib/postgresql | sort -n | tail -1)"
 DATA="/mnt/ssd/postgresql/$PGV/main"
 if ! pg_lsclusters -h | awk '{print $1,$2,$6}' | grep -q "^$PGV main $DATA$"; then
   pg_lsclusters -h | grep -q "^$PGV main " && pg_dropcluster --stop "$PGV" main   # 安裝時自動建在 /var/lib 的空叢集
-  install -d -o postgres -g postgres -m 700 /mnt/ssd/postgresql
+  install -d -o postgres -g postgres -m 700 /mnt/ssd/postgresql "/mnt/ssd/postgresql/$PGV"
+  chown -R postgres:postgres /mnt/ssd/postgresql   # 前一次留下 root 擁有的資料夾，initdb（postgres 身分）會進不去
   # 上次初始化失敗留下的半成品（沒有登記成叢集）先改名放旁邊，不刪
   [ -e "$DATA" ] && mv "$DATA" "$DATA.failed-$(date +%Y%m%d%H%M%S)"
   pg_createcluster --locale=C.UTF-8 -d "$DATA" "$PGV" main
