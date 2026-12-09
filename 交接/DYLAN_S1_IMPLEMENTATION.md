@@ -109,3 +109,11 @@ S1 非 AI 常駐單元尚未安裝或驗過冷啟動。S1 已以 TLS/HTTP 核對
 S1 專用帳號已生效。Mac 載入 loopback 專用 SSH LaunchAgent 並透過已固定的 S1 ED25519 主機金鑰建立轉送。實測拒絕 shell、remote forwarding 及不同目的埠。重新啟動該 LaunchAgent 後，S1 隔離後端健康檢查回 HTTP 200。這是 Mac 使用者登入後的 LaunchAgent；完整兩機重開與未登入可用性尚未驗證。
 
 Mac 用 split gateway、Mac 假推論與 S1 真非 AI `102936a` 走實際通道。合成配對、管理權限變更、撤銷、舊本機憑證拒絕、群組長輪詢收到新訊息及頭貼位元組完整性均通過。S1 已停止隔離 HTTP 並清理暫存，保留常駐受限 SSH 權限；正式資料尚未匯入，正式 App 入口未切換。正式 APNs／FCM、外網 TURN 和完整冷啟動仍待驗收。
+
+### 兩端服務重啟驗收
+
+S1 以 systemd 使用者服務執行 `102936a` 非 AI 隔離後端，重啟後 PID 變更、健康檢查通過，重啟前的合成配對身分及聊天訊息均保留。Mac 利用已驗證的常駐 SSH 通道，以暫存 LaunchAgent 啟動 split gateway，重啟 PID 更換後 **3.203 秒**恢復，原 S1 Bearer 可取得 AI 健康狀態，裝置清單仍回報原裝置。沒有重啟實體機。
+
+S1 使用者管理器仍為 degraded，未設定 linger。這次證據只涵蓋已登入時的服務重啟；正式切換仍要驗證 S1 開機未登入可用，以及 Mac 登入後的常駐通道和入口。Mac 現行 TURN 正式程序仍載入，S1 無正式 coturn 監聽且無可確認外網映射；S1 沒有已驗證的真機推播設定，這輪未送推播。
+
+Mac 暫存入口已卸載。S1 確認停用合成 systemd 服務、隔離埠關閉及資料清理；受限常駐通道保留，正式 SSH 與 PostgreSQL 仍正常。
