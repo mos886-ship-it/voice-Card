@@ -85,3 +85,9 @@ S1 已確認 PostgreSQL 正式叢集及應用角色可用，目標目前沒有�
 已取得 `codex/data-host@eea92d7`，提供 Linux 非 AI 模式、受信任的身分查詢、S1 路由契約和 systemd 使用者服務範例。Mac 用該提交的隔離副本跑 `non_ai_http_test talk_test jobs_test admin_http_test push_test stun_test fetchurl_test`，77 項中 76 項通過、1 項關聯式專屬跳過。
 
 切換仍需將 Mac 公開 HTTP 接到 S1 的通訊路由，將 Mac AI 的裝置授權接到同一個 S1 配對來源，並驗證兩端傳輸。既有 Mac 非同步 gateway 只處理 chat 和 health，不能直接當這次入口。S1 候選不啟動 AI 工作佇列；用量目前由 Mac AI 執行器寫入，若納入本次遷移需完成事件回傳。Mac 既有公開 STUN/TURN 入口與推播需要實機驗收。切換前先在隔離環境驗配對、撤銷、通話及推播，再動正式寫入端。
+
+### Mac 雙上游入口候選
+
+`local-ai/split_gateway.py` 為獨立 loopback 候選。Mac 的 AI、health、AI 工作及用量仍走 Mac 上游，其餘已驗證的配對、聊天、長輪詢、附件、回報與下載分流 S1。上傳與回應以 16 KiB 分段轉送，兩組上游各有連線池和並行上限。S1 收到的來源欄位由 Mac 重建；內部身分端點不在公開路由內。為避免把代理看成家中的直接連線，舊 LAN 管理頁 `/pair` 此版先封閉，公開邀請與 App 配對 API 保留。保留 SSE 缺少 DONE 時的斷流行為。
+
+已通過 split/既有 async gateway 共 7 項回歸；在 Mac 另啟 S1 真非 AI 程序 `eea92d7`，透過新入口驗證合成資料配對、聊天、頭貼與 DP1 二進位附件。這輪只在 Mac loopback，未啟用正式入口。正式切換還需 Mac AI 對接單一 S1 裝置授權、驗證公開入口傳輸及真機呼叫。TURN 的控制及媒體直接走獨立路徑，由 S1 準備隔離候選；Mac 的現有公開媒體路徑在端對端驗證前維持。
