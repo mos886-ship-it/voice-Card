@@ -765,12 +765,13 @@ class Rooms:
                     "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
 
     # ---------- 來電推播（App 關掉也能響） ----------
-    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True, video=False):
+    def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True, video=False, *, bundle=None):
         """登記這支手機的推播 token（platform：apns＝iOS VoIP、fcm＝Android）；token 空＝取消。每人最多 4 支。
         video：iOS 1.1.418 起視訊邀請像來電響（apns 收 VoIP 視訊邀請、apns-chat 不再收 k=video 的一般通知）。"""
         platform = str(platform or "")
         if platform not in ("apns", "apns-chat", "fcm"):
             raise TalkError(400, "不認得的推播平台")
+        bundle = "app.bluemagpie.chat" if platform in ("apns", "apns-chat") and bundle == "app.bluemagpie.chat" else None
         token = str(token or "").strip()[:512]
         env = "sandbox" if env == "sandbox" else "prod"
         with self.cond:
@@ -785,13 +786,14 @@ class Rooms:
             lst = c.get("push", [])
             if token:
                 lst = [t for t in lst if t["t"] != token] + [{"p": platform, "t": token, "env": env, "at": int(self.clock()),
+                                                            **({"bundle": bundle} if bundle else {}),
                                                             "chat": platform in ("fcm", "apns-chat") and chat is True,
                                                             "photo": platform in ("fcm", "apns-chat") and photo is True,
                                                             "photo_auto": photo_auto is not False,
                                                             "video": platform in ("apns", "apns-chat") and video is True,
                                                             "sound": "DylanChatChime.caf" if platform == "apns-chat" and sound == "DylanChatChime.caf" else "default"}]
             else:
-                lst = [t for t in lst if t["p"] != platform]
+                lst = [t for t in lst if t["p"] != platform or t.get("bundle") != bundle]
             c["push"] = ([t for t in lst if t["p"] != "apns-chat"][-4:]
                          + [t for t in lst if t["p"] == "apns-chat"][-4:])
             self._save()

@@ -143,6 +143,8 @@ class Push:
                 if target.get("photo_auto") is not False:
                     payload["aps"]["content-available"] = 1
             collapse = hashlib.sha256(f'{thread}|{payload["photo"]}'.encode()).hexdigest() if offer else thread
+        if target.get("bundle") == "app.bluemagpie.chat":
+            topic = "app.bluemagpie.chat" if chat else "app.bluemagpie.chat.voip"
         conf = "\n".join([
             "url = " + _curl_quote(f"https://{host}/3/device/{tok}"),
             "header = " + _curl_quote("authorization: bearer " + jwt),

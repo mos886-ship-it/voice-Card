@@ -247,16 +247,21 @@ class Pairing:
     # ---------- QR 配對頁 ----------
 
     @staticmethod
-    def join_page(url, stores):
+    def join_page(url, stores, *, chat_edition=False):
         """GET /join#c=邀請碼（公開、不用登入、沒有秘密）：朋友點邀請連結開的頁面。
         邀請碼放在 # 後面，不會送到主機、也不會進記錄；頁面用 JS 組出開 App 的連結。
         [stores] = config.json 的 store_links（{"play": …, "ios": …}，商店／TestFlight 公開連結不寫進 repo）。"""
         # Android 走 Play 封閉測試：先加入公開的 Google 群組 → 成為測試人員 → 安裝。網址都是公開的（套件名、公開群組）。
-        group = stores.get("play_group", "https://groups.google.com/g/dylan-app-testers")
-        optin = stores.get("play_optin", "https://play.google.com/apps/testing/tw.dylan.wristai")
-        play = stores.get("play", "https://play.google.com/store/apps/details?id=tw.dylan.wristai")
+        package = "app.bluemagpie.chat" if chat_edition else "tw.dylan.wristai"
+        group = stores.get("play_group", "" if chat_edition else "https://groups.google.com/g/dylan-app-testers")
+        optin = stores.get("play_optin", f"https://play.google.com/apps/testing/{package}")
+        play = stores.get("play", f"https://play.google.com/store/apps/details?id={package}")
         ios = stores.get("ios", "")
-        data = json.dumps({"url": url, "play": play, "group": group, "optin": optin, "ios": ios}).replace("<", r"<")
+        data = json.dumps({
+            "url": url, "play": play, "group": group, "optin": optin, "ios": ios, "package": package,
+            "androidScheme": "dylan-play-chat" if chat_edition else "dylan-play",
+            "iosScheme": "dylan-chat" if chat_edition else "dylan",
+        }).replace("<", r"\u003c")
         return f"""<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
 <title>加入大D</title>
@@ -278,17 +283,17 @@ if(!c){{document.getElementById("m").textContent="邀請連結不完整，請朋
 var q="url="+encodeURIComponent(d.url)+"&code="+c;
 if(!ios){{
   if(!and)st("Android 手機");
-  st("1. 加入測試群組","用手機上 Play 商店的 Google 帳號，按「加入群組」。");a("加入測試群組",d.group,1);
-  st("2. 成為測試人員","按「成為測試人員」。");a("成為測試人員",d.optin,1);
-  st("3. 安裝大D");a("到 Play 商店安裝",d.play,1);
-  st("4. 回到這頁");a("開啟大D","intent://pair?"+q+"#Intent;scheme=dylan-play;package=tw.dylan.wristai;end");
+  if(d.group){{st("加入測試群組","用手機上 Play 商店的 Google 帳號，按「加入群組」。");a("加入測試群組",d.group,1);}}
+  st("成為測試人員","按「成為測試人員」。");a("成為測試人員",d.optin,1);
+  st("安裝大D");a("到 Play 商店安裝",d.play,1);
+  st("回到這頁");a("開啟大D","intent://pair?"+q+"#Intent;scheme="+d.androidScheme+";package="+d.package+";end");
 }}
 if(!and){{
   if(!ios)st("iPhone / iPad");
   if(ios&&/ Line\\/|FBAN|FBAV|Instagram|MicroMessenger/.test(ua))st("請先改用 Safari 開這頁","按右上角或右下角的「⋯」→「用 Safari 開啟」，不然 TestFlight 接不到邀請。");
   st("1. 安裝 TestFlight","Apple 的測試 App，已經有就跳過。裝好後不要直接打開它，回到這頁。");a("到 App Store 安裝 TestFlight","https://apps.apple.com/app/testflight/id899247664",1);
   st("2. 回到這頁，加入大D測試","按下面的按鈕會打開 TestFlight，再按「接受」「安裝」。不用輸入兌換碼：TestFlight 如果要你輸入兌換碼，表示是直接打開它的，回到這頁再按一次這個按鈕。");a("加入大D測試",d.ios,1);
-  st("3. 回到這頁");a("開啟大D","dylan://pair?"+q);
+  st("3. 回到這頁");a("開啟大D",d.iosScheme+"://pair?"+q);
 }}}})();</script></body></html>"""
 
     def page(self, url, lan_url):
