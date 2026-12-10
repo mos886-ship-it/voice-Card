@@ -1,0 +1,18 @@
+# Use with an independent account and Mac key. The current Mac→S1 account is unchanged.
+Match User dylan-mac-ai-reverse
+    AuthenticationMethods publickey
+    PubkeyAuthentication yes
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AllowTcpForwarding remote
+    AllowStreamLocalForwarding no
+    GatewayPorts no
+    PermitOpen none
+    PermitListen 127.0.0.1:48768
+    MaxSessions 0
+    PermitTTY no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTunnel no
+    PermitUserRC no
+Match all

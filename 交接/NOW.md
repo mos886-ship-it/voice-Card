@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 確認目前公開入口是 HTTP 加明示 TCP 埠，Mac AI 私有埠 48778，Mac 未開 sshd。S1 候選加入明確 HTTP 選項與獨立 Mac→S1 AI 反向轉送模板，6 項測試通過。待管理員建立專用帳號與 Mac 公鑰，再驗真 AI、配對和通話。
+
 - 2026-12-10 S1 已接手公開入口遷移。本分支 `codex/s1-ingress` 提供隔離 split gateway、TLS 與 loopback unit 候選。待 Mac 核對既有 HTTPS 終止與專用 AI 轉送，再驗真機與安排切流。見 [入口交接](DYLAN_S1_INGRESS.md)。
 
 - 2026-12-10 正式 Fold5 → iPad 測試：使用者確認 iPad 收到，Kafka partition 0 已提交 offset 1、log end 1、lag 0，PostgreSQL outbox 為 total 1 / published 1 / completed 1。使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。

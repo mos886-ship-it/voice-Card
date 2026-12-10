@@ -14,14 +14,26 @@ Mac 的入口有 6 條已建立 TCP 連線。vmmap physical footprint 為入口 
 
 ## S1 隔離候選與現場預檢
 
-S1 候選分支 `codex/s1-ingress` 基於已啟用 Redis／Kafka 的 `220fe3d`，移植 Mac 的 split gateway 路由和測試。S1 目前有 App 通訊 48769、私有管理 48770、TURN 3479，現場未見 TCP 80 或 443 監聽。這只能證明 S1 現況，尚待 Mac／路由器管理員確認現有公開 HTTPS 終止方式、對外 TCP 端口、網域憑證續期及 TCP／UDP 是否有綁定規則。
+S1 候選分支 `codex/s1-ingress` 基於已啟用 Redis／Kafka 的 `220fe3d`，移植 Mac 的 split gateway 路由和測試。S1 目前有 App 通訊 48769、私有管理 48770、TURN 3479，現場未見 TCP 80 或 443 監聽。Mac 已核對目前公開 App URL 為 `http://` 加明示 TCP 埠，匿名 health 為 401，無 HTTPS 轉址。S1 切換時保留原 scheme、主機名稱和公開 TCP 埠。路由器管理員需核對該 TCP 規則與既有 STUN／TURN 端口是否獨立。
 
-`local-ai/deploy/dylan-s1-ingress.service.example` 提供 loopback 48767 的隔離候選，48769 為 S1 通訊後端，48768 為預留的 S1 本機 AI 轉送埠。系統 Python 目前沒有 aiohttp，正式候選裝機由管理員執行 `sudo apt install python3-aiohttp`。隔離測試以 Ubuntu 套件解包至暫存位置執行，無須調整系統套件。候選若直接對非 loopback 位址監聽，需指定 `--tls-cert` 與 `--tls-key`，TLS 從 1.2 起。請先沿用現行 HTTPS 主機名稱及信任鏈，確認續期機制；資料與金鑰只透過受控交付。若現有 App 網址實際使用其他終止方式，先核對是否應在 S1 延續同一種終止。這輪未接公網。
+`local-ai/deploy/dylan-s1-ingress.service.example` 提供 loopback 48767 的隔離候選，48769 為 S1 通訊後端，48768 為預留的 S1 本機 AI 轉送埠。系統 Python 目前沒有 aiohttp，正式候選裝機由管理員執行 `sudo apt install python3-aiohttp`。隔離測試以 Ubuntu 套件解包至暫存位置執行，無須調整系統套件。候選的非 loopback 監聽需明確指定 `--allow-public-http` 才能沿用原 App URL；隔離 TLS 僅證明候選另支援 TLS，正式切換不變更 App 網址或協定。維護窗口前以 loopback 跑完整驗收。這輪未接公網。
 
-隔離回歸 4 項通過，涵蓋長輪詢與 AI 容量分離、二進位附件、帶完成標記的 AI SSE、轉送來源及私有路徑拒絕。以臨時 TLS 憑證走 S1 真通訊端點時，匿名群組查詢 401、管理路徑 404、未接 AI 隧道的 AI health 502。systemd unit 語法檢查通過。
+隔離回歸 6 項通過，涵蓋長輪詢與 AI 容量分離、二進位附件、帶完成標記的 AI SSE、轉送來源、私有路徑拒絕及非 loopback HTTP 明確啟用。以臨時 TLS 憑證走 S1 真通訊端點時，匿名群組查詢 401、管理路徑 404、未接 AI 隧道的 AI health 502。systemd unit 語法檢查通過。
 
 ### 受限 AI 通道
 
-- 建議由 S1 使用本機服務專用金鑰對 Mac 專用 OpenSSH 帳號建立 `-N -T -L 127.0.0.1:48768:127.0.0.1:<Mac-AI實際私有埠>`。Mac 需先提供既有可用受控通道，或授權獨立的非管理員帳號與 `Match User`，限制 publickey、`AllowTcpForwarding local`、`PermitOpen` 僅該私有 AI 埠、`PermitListen none`、`MaxSessions 0`，關閉代理轉送、PTY、X11 與 tunnel。用已核對主機金鑰、`StrictHostKeyChecking=yes` 與 `ExitOnForwardFailure=yes`。Mac 現有到 S1 的方向繼續供 AI 核驗身分，無須放寬現有 SSH 權限。
-- 真機驗收前，S1 透過 loopback 48767 用合成配對和附件測長輪詢、AI SSE、斷線時 AI 502 與聊天分流、私有管理和身分路徑 404。Mac 需確認經受限通道到真 AI 串流並維持 S1 配對撤銷生效。測試完成後，按已核准窗口從兩台真機驗 TLS、聊天／附件／通知與現有通話路徑。
-- 路由器僅在確認 WAN 的公開 HTTP(S) **TCP** 端口與目標後，將該條映射從 Mac 的公開入口改指 S1 同協定服務，測試前先記錄原 TCP 規則。保留外部 Mac STUN 與 S1 TURN 的端口和 UDP 映射。回復時將該 TCP 規則改回 Mac，回驗原 App 網址及 S1 單一寫入端。真正的公網 TLS、受限 AI 通道與切流都還未執行。
+Mac 已確認未見 SSH 服務監聽，Mac AI 只聽 127.0.0.1:48778。S1 使用既有 SSH 監聽，另建專用非管理員帳號 `dylan-mac-ai-reverse` 和獨立金鑰。Mac 主動發起反向轉送，S1 入口只讀取 127.0.0.1:48768。Mac → S1 舊帳號、TURN、路由器和防火牆規則都無需為這條 AI 隧道更動。
+
+- 需由 S1 管理員安裝 [專用 Match 模板](../local-ai/deploy/dylan-s1-mac-ai-reverse.sshd.conf.example)。確認現有 sshd 確實 Include 這份 drop-in 路徑；保留既有配置。使用獨立的非管理員帳號，shell 設 `/usr/sbin/nologin`、無密碼登入。只加入 Mac 新專用公鑰，`authorized_keys` 權限 0600，逐 key 選項使用 `restrict,port-forwarding,permitlisten="127.0.0.1:48768"`。Match 明確禁止 local forwarding、Unix socket forwarding、所有 sessions 及遠端非 loopback 綁定。
+- 用 `sudo sshd -t` 核對完整正式配置，再用 `sudo sshd -T -C user=dylan-mac-ai-reverse,host=localhost,addr=127.0.0.1` 確認 `allowtcpforwarding remote`、`permitlisten 127.0.0.1:48768`、`gatewayports no`、`maxsessions 0` 與 `permitopen none`，並比較舊帳號的有效值是否與變更前一致。只在檢查通過後保留原登入並 `sudo systemctl reload ssh.service`。模板已在隔離主機金鑰下通過語法與實效設定檢查，尚未在正式 sshd 套用。
+- Mac 使用本機指定金鑰與已核對的主機金鑰檔，先在前景執行下列指令。S1 主機與現有 SSH 埠沿用 Mac 私有 SSH 設定；`s1-ai-reverse` 是指向專用帳號的獨立本機別名。
+
+```bash
+ssh -N -T -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+    -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 \
+    -R 127.0.0.1:48768:127.0.0.1:48778 s1-ai-reverse
+```
+
+反向轉送的 Mac 目標由 Mac 的 ssh 程序指定；S1 以專用金鑰和固定 loopback 監聽約束該連線。試跑時確認 48768 只綁 loopback、指定轉送可用、shell 及其他 TCP 轉送被拒。先用合成裝置驗 S1 入口的配對、長輪詢、附件、真 Mac AI SSE、撤銷身分及管理路徑 404，再讓 Fold5／iPad 用原 App 驗聊天、通知和通話。正式切流完成前保留 Mac gateway 為回復目標。
+
+回復 AI 隧道時，先停止 Mac 專用 ssh 程序或其 LaunchAgent，確認 S1 48768 已關閉；再由 S1 管理員撤除本次專用公鑰和 drop-in，做 `sshd -t` 後 reload。原通道繼續運作。若已切換公開流量，先將唯一被修改的 WAN HTTP TCP 規則改回 Mac，再停止 S1 公開入口。Mac 的 STUN、S1 的 TURN 控制埠與 UDP relay 映射保留原值。正式入口及真機測試待專用 AI 隧道就緒。

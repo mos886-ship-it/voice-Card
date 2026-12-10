@@ -126,6 +126,8 @@ def main():
     parser.add_argument("--limit", type=int, default=128)
     parser.add_argument("--tls-cert")
     parser.add_argument("--tls-key")
+    parser.add_argument("--allow-public-http", action="store_true",
+                        help="explicitly preserve the existing HTTP App URL on a non-loopback bind")
     args = parser.parse_args()
     ports = (args.ai_port, args.s1_port, args.port)
     if any(not 1 <= port <= 65535 for port in ports) or len(set(ports)) != 3 or not 1 <= args.limit <= 1024:
@@ -136,8 +138,10 @@ def main():
         parser.error("--host must be an IP address")
     if bool(args.tls_cert) != bool(args.tls_key):
         parser.error("--tls-cert and --tls-key must be specified together")
-    if not host.is_loopback and not args.tls_cert:
-        parser.error("non-loopback ingress requires TLS")
+    if args.allow_public_http and args.tls_cert:
+        parser.error("--allow-public-http cannot be combined with TLS")
+    if not host.is_loopback and not (args.tls_cert or args.allow_public_http):
+        parser.error("non-loopback binding requires TLS or explicit --allow-public-http")
     context = None
     if args.tls_cert:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

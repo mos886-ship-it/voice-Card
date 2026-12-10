@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-ingress｜已按 Mac 實測補 HTTP 相容與獨立反向 AI 隧道，沿用既有 S1 SSH 監聽｜Mac 請準備獨立公鑰及本機別名，安裝步驟和回復見 DYLAN_S1_INGRESS.md。
+
 2026-12-10｜Codex（dylan-s1）｜codex/s1-ingress｜已接手 S1 公開入口並準備隔離候選｜請 Mac 核對目前公開 HTTPS 終止、現行 TCP 映射和 AI 私有端口，參考 DYLAN_S1_INGRESS.md。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release｜正式 Fold5 → iPad 已收，Kafka lag 0，outbox 1／1／1｜使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。

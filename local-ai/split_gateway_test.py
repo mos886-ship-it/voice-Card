@@ -1,6 +1,9 @@
 """Verify split ingress behavior against two independent loopback services."""
 import asyncio
+import contextlib
+import io
 import unittest
+from unittest.mock import patch
 
 try:
     from aiohttp import web
@@ -8,7 +11,7 @@ try:
 except ImportError as exc:
     raise unittest.SkipTest("Optional async gateway dependencies are unavailable") from exc
 
-from split_gateway import create_app
+from split_gateway import create_app, main
 
 
 class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
@@ -96,3 +99,30 @@ class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(response.status, 200)
             self.assertEqual(response.content_type, "text/event-stream")
             self.assertEqual(await response.read(), b'data: {"fixture":true}\n\ndata: [DONE]\n\n')
+
+
+class SplitGatewayBindTest(unittest.TestCase):
+    args = ["split_gateway", "--ai-port", "48768", "--s1-port", "48769",
+            "--host", "192.0.2.10"]
+
+    @patch("split_gateway.web.run_app")
+    def test_public_http_requires_explicit_opt_in(self, run_app):
+        with patch("sys.argv", self.args), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as exc:
+                main()
+        self.assertEqual(exc.exception.code, 2)
+        run_app.assert_not_called()
+
+        with patch("sys.argv", self.args + ["--allow-public-http"]):
+            main()
+        self.assertEqual(run_app.call_args.kwargs["host"], "192.0.2.10")
+        self.assertIsNone(run_app.call_args.kwargs["ssl_context"])
+
+    @patch("split_gateway.web.run_app")
+    def test_http_opt_in_conflicts_with_tls(self, run_app):
+        args = self.args + ["--allow-public-http", "--tls-cert", "unused", "--tls-key", "unused"]
+        with patch("sys.argv", args), contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as exc:
+                main()
+        self.assertEqual(exc.exception.code, 2)
+        run_app.assert_not_called()
