@@ -177,3 +177,13 @@ Mac 在受限通道驗簽交付公開映射後，S1 暫存 coturn 設定 `extern
 短時真機相容候選沿原受限通道，一次性 CMS 加密交付既有簽發密鑰。Mac 最初測試器誤用用途字串作 SSH namespace，被驗簽拒絕；依接收器指定的 namespace 修正後同窗口回 200 且隔離 coturn 本機健康通過。真機窗口到台北時間 02:28:59，正式 App 入口未切換。Fold5 行動網路／iPad Wi-Fi 的聊天內視訊和 S1 媒體計數另待對帳。
 
 使用者確認 Fold5／iPad 聊天視訊雙向聲音與畫面正常，且兩台已退出。S1 核對：4 筆 Allocation 成功並全關閉、13 次 CreatePermission 成功。coturn peer relay 計數（排除 TURN 控制）有 1 筆雙向 allocation，收 8 封包／704 bytes、送 58 封包／5,536 bytes；全窗收 8 封包／704 bytes、送 118 封包／11,296 bytes。確有雙向 peer relay，但計數無法區分 ICE 探測與視訊、聲音資料，且沒有選中 ICE candidate pair 的裝置證據，尚未證明整段視訊媒體經 S1。S1 已關閉隔離 TURN 和收件器並清理臨時密鑰、設定和原始日誌。正式入口與正式服務沒有切換。
+
+### Mac 切換候選與端口分工
+
+以 `codex/data-host@b6c36b2` 封存的單獨來源，加上 `feature/worker-host` 的 split gateway，在 Mac 私有暫存目錄組裝。S1 候選回歸 79 項中 78 通過、1 項關聯式限定跳過；Mac 非同步入口 7 項皆通過。入口新增顯式 `--host`，預設 loopback，已以 IPv6 loopback 測真正監聽及公開路徑無法存取內部身分；非法位址在啟動前拒絕。
+
+Mac 現有 AI venv 是 Python 3.9.6，非同步入口驗收使用獨立 Python 3.14 venv。候選 LaunchAgent 的 AI HTTP 保留私有 loopback，上游連 S1 的受限通道；Mac 廣告給 App 的既有 HTTP 埠由 gateway 接管。公開 UDP STUN 應保持可達，需由 Mac AI 候選單獨設定 STUN bind，同時避免因切換 HTTP 後端埠而寫回原配對設定。兩個暫存模板已通過 plist 語法檢查，AI 候選埠目前可用。模板未複製正式 TURN 金鑰或其他秘密，正式代理、既有 AI 和入口沒有改動。
+
+切換前須取得含獨立 HTTP/STUN bind 的可測伺服器版本，並核對 S1 未武裝部署的安裝／回復條件。切換時保留現有 Mac 模型與 AI 用量／任務資料，先停寫及落盤快照，確認 S1 匯入，啟用單一 S1 通訊寫入後才交接 Mac 公開監聽；驗收失敗依原寫入回復順序處理。未在這輪複製或部署正式憑證。
+
+Mac 以隔離副本原型驗證 HTTP 後端改走 loopback 獨立埠、STUN 獨立綁定及保留原 config 埠；錯誤埠和 STUN 位址均在開機前拒絕。這是 Mac 暫存原型，需以 S1 提交重跑後作為部署候選。Mac 從現行公開 TURN 名稱做 Binding，短窗清理後 UDP/TCP 都暫未取得回應。對外映射已指向 S1，正式 S1 TURN 尚未部署。

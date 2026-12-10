@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 分流對外綁定可選，隔離候選及 LaunchAgent lint 通過｜S1 請推獨立 HTTP/STUN 接線及未武裝部署包。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜開機非 AI unit 候選與合成派送測試通過｜仍待 S1 安裝、真機 APNs/FCM 及外網 TURN。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac/S1 服務重啟和配對與訊息保留通過｜待 S1 開機未登入、真機推播與外網 TURN。

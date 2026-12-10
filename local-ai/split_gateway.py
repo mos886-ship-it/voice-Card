@@ -1,4 +1,4 @@
-"""Isolated Mac ingress for splitting AI and S1 communications traffic."""
+"""Mac ingress for splitting AI and S1 communications traffic."""
 import argparse
 import asyncio
 from ipaddress import ip_address
@@ -121,13 +121,18 @@ def main():
     parser.add_argument("--ai-port", type=int, required=True)
     parser.add_argument("--s1-port", type=int, required=True)
     parser.add_argument("--port", type=int, default=48767)
+    parser.add_argument("--host", default="127.0.0.1", help="IP address to bind (default: loopback)")
     parser.add_argument("--limit", type=int, default=128)
     args = parser.parse_args()
     ports = (args.ai_port, args.s1_port, args.port)
     if any(not 1 <= port <= 65535 for port in ports) or len(set(ports)) != 3 or not 1 <= args.limit <= 1024:
         parser.error("invalid or duplicate ports, or invalid concurrency")
+    try:
+        host = str(ip_address(args.host))
+    except ValueError:
+        parser.error("--host must be an IP address")
     web.run_app(create_app(args.ai_port, args.s1_port, limit=args.limit),
-                host="127.0.0.1", port=args.port, access_log=None, print=None,
+                host=host, port=args.port, access_log=None, print=None,
                 handler_cancellation=True, shutdown_timeout=5)
 
 
