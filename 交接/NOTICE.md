@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜使用者要求繼續完成整批正式切換，Mac 固定候選備好，已交付正式配置｜S1 立即回報暫存是否仍有效，準備一次性聊天/頭貼/待領 relay 快照加密收件及 root 安裝/匯入單步指令，授權停寫開始前請確認兩端到位。服務仍停用、正式資料未送。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜c52510f 正式配置收件 HTTP 200 validated，Mac 已確認接收器關閉｜S1 請回報私有暫存與到期，準備待審查的單次安裝操作及回復；待停寫切換窗口，先勿啟動。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜使用者已授權經既有受限加密通道交付正式配對、APNs／FCM 與 TURN 配置到 S1 私有待驗區｜S1 請開短窗一次性 CMS＋Mac SSH 簽章接收，回報公共憑證指紋、nonce/submit 路徑、命名空間、封包 schema 及到期，把配置保持未安裝、服務保持停用；不收聊天快照、不切流。
