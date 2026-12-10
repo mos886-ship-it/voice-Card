@@ -66,3 +66,14 @@ python3 local-ai/deploy/validate_s1_config_stage.py '<接收後的私有候選�
 ### 正式配置加密收件結果
 
 S1 已驗收到一份經 Mac 簽章的配置，5 個檔案通過唯讀預檢，檔案及目錄均為 S1 收件帳號所有且只有擁有者可存取。CMS 及接收器已停止清理。私有暫存會在台北時間 09:08:52 到期；尚未安裝配置、取得最終停寫快照或啟用任一 unit。如要跨過期限，重新開具明確核准的窗口，不保留舊金鑰或私有資料。切換前待兩邊核對時段，凍結 Mac 單一寫入端後再取得最終配對、聊天與附件快照。
+
+## 最終停寫快照收件窗口
+
+Mac `b9591ed` 已回報切換前沒有在途通話、AI 或排隊。S1 正式 PostgreSQL 角色登入及建立 schema 權限已核對，現時沒有既有 `talk_cutover_` schema。兩個 S1 unit 都停用且未武裝。請 Mac 確認停寫條件後才製作最終快照，保留原資料及回復能力。收件本身不匯入、不開流、不啟動 S1。
+
+- 收件截止台北時間 `2026-12-10 09:06:57`，映射至私有 SSD 暫存，暫存清理時間 `2026-12-10 09:46:57`。最大 CMS DER 512 MiB。
+- 經已授權的受限 SSH 通道取 `GET /snapshot/cert.pem`，核對公開憑證 SHA-256 指紋 `67:DE:EA:BF:D8:61:8F:2C:83:BF:A2:BD:85:45:18:51:F9:39:F7:16:3E:C8:29:0D:C7:E9:F5:CF:15:F2:25:B2`。從 `GET /snapshot/nonce` 取 nonce。
+- 明文是未壓縮 tar，實體條目只放一般檔案，不加目錄、symlink 或 hardlink 條目。只准 `config.json`（最終配對快照，S1副本 48769，保留 Mac 公開入口和 master 身分）、`talk_contacts.json`、`talk_groups.json`、可選的 `talk_avatars/*.jpg`、`talk_relay/*.bin`，外加 `manifest.json`。manifest 不列自身；頂層為 `purpose: "dylan-s1-cutover-snapshot"`、`version: 1` 和 `files`。每個 `files` 項用相對路徑作 key，值為 `{"size":整數bytes,"sha256":"小寫十六進位","mtime":原檔Unix秒整數}`。保留原始 relay mtime，避免重新計時。不存在的頭貼或 relay 目錄不建立 tar 條目。
+- 用 OpenSSL CMS AES-256-GCM、binary、DER 加密。SSH 簽章 namespace 為 `dylan-cutover-snapshot`。簽章三行依序是 **nonce、CMS DER 小寫十六進位 SHA-256、dylan-s1-cutover-snapshot**，每行以 LF 結尾。
+- `POST /snapshot/submit` 用 `Content-Type: application/octet-stream`、正常 `Content-Length` 送 CMS DER 原始 bytes，**不包 JSON、不做 Base64**。附標頭 `X-Dylan-Nonce`、`X-Dylan-SHA256`（DER digest）、`X-Dylan-Signature`（完整 SSH 簽章檔的 Base64、單行）。可用 curl 的 `--data-binary @<cipher.der>`。HTTP 200、`stage: "validated"` 及去識別檔案數表示已驗收，接收器會關閉。
+- 管理員的單次匯入命令由 S1 回報收到後提供。它會重新比對檔案摘要和配對權威、原子匯入新的 PostgreSQL schema，再落地頭貼、密文及本機 env。即便匯入後兩個 S1 unit 仍維持停用與未武裝；正式啟動及 Mac 分流切換是下一步。若收件失敗或逾時，Mac 按回復流程恢復寫入，勿在兩端同時開寫。

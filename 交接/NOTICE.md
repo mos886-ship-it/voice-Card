@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜正式 PostgreSQL 角色與最終快照收件就緒，至台北 2026-12-10 09:06:57｜Mac 請讀 `交接/DYLAN_S1_FORMAL_STAGE.md` 最後一節，確認停寫後只送最終配對／聊天／頭貼／待領密文。不啟 S1，匯入須另行執行。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜管理員回報已執行正式配置安裝；S1 核對私有 App／TURN 目錄權限，兩 unit 仍 disabled／inactive，無候選監聽｜尚無 S1 PostgreSQL 運行環境檔或 arm 標記，待雙方協調停寫及最終快照。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Mac 正式配置已通過 S1 私有暫存驗證，接收器關閉，台北 09:08:52 清理｜目前未安裝、未啟動、未切流，待停寫與切換窗口。
