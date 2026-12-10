@@ -47,6 +47,7 @@
 - 原聲片段一段最多 400 KB、每間房最多 30 MB（超過丟最舊的）；只在記憶體。
 - 房間 3 小時沒人說話自動關閉；開房的人離開 = 關房。對話內容只在記憶體，不寫硬碟、不寫紀錄檔。
 """
+from copy import deepcopy
 import re
 import hashlib
 import os
@@ -129,7 +130,7 @@ LANG_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
 
 
 class Rooms:
-    def __init__(self, clock=time.time, contacts_path=None, *, store=None, presence=None):
+    def __init__(self, clock=time.time, contacts_path=None, *, store=None, presence=None, chat_outbox=False):
         self.clock = clock
         self.rooms = {}
         self.cond = threading.Condition()
@@ -158,6 +159,7 @@ class Rooms:
         self.location_slots = {}  # group → sharer → expiry; no coordinates
         self.fg = {}            # cid → App 開在前面、正在長輪詢到這個時間（不存檔；這段時間來電不推播）
         self.on_ring = None     # 來電推播：fn([(目標, 內容)])，主機設定；在另一個執行緒叫
+        self.chat_outbox = chat_outbox
         self.on_chat = None     # 只接受排入背景佇列，不在聊天室鎖內送網路請求
         self._load()
         self._load_groups()
@@ -1087,6 +1089,7 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            previous = deepcopy(g) if self.chat_outbox else None
             self._gtrim(g)
             client = body.get("client")
             if client is not None:
@@ -1154,9 +1157,8 @@ class Rooms:
                 return {"seq": m["seq"]}
             else:
                 raise TalkError(400, "不支援這種訊息")
-            self._save_groups()
-            if self.on_chat:
-                jobs = []
+            jobs = []
+            if self.on_chat or self.chat_outbox:
                 for member in g["members"]:
                     if member == cid:
                         continue
@@ -1174,7 +1176,16 @@ class Rooms:
                         jobs.extend((target, voip) for target in targets if target["p"] == "apns" and target.get("video"))
                     jobs.extend((target, payload) for target in targets if target["p"] in ("fcm", "apns-chat") and target.get("chat")
                                 and not (ring and target["p"] == "apns-chat" and target.get("video")))
-                if jobs:
+            if self.chat_outbox:
+                try:
+                    self.store.save_groups_with_chat(self.groups, jobs)
+                except Exception:
+                    self.groups[gid] = previous
+                    self.group_sent[cid] = sent
+                    raise
+            else:
+                self._save_groups()
+                if jobs and self.on_chat:
                     self.on_chat(jobs)
             return {"seq": m["seq"]}
 

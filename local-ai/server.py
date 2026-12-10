@@ -1003,14 +1003,18 @@ import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 
+from talk_outbox import start_worker, worker_config
 from talk_presence import from_env as talk_presence_from_env
 from talk_store import from_env as talk_store_from_env  # noqa: E402
 
 TALK_CONTACTS_PATH = os.path.join(DATA_DIR, "talk_contacts.json")
+TALK_STORE = talk_store_from_env(TALK_CONTACTS_PATH)
+CHAT_OUTBOX = worker_config(TALK_STORE) if NON_AI else None
 TALK = talk.Rooms(
     contacts_path=TALK_CONTACTS_PATH,
-    store=talk_store_from_env(TALK_CONTACTS_PATH),
+    store=TALK_STORE,
     presence=talk_presence_from_env() if NON_AI else None,
+    chat_outbox=CHAT_OUTBOX is not None,
 )
 PUSH = pushmod.Push(os.path.join(DATA_DIR, "push"), log=lambda m: print(m, flush=True))
 
@@ -1049,6 +1053,15 @@ def _send_chat_push():
 
 TALK.on_chat = _queue_chat_push
 threading.Thread(target=_send_chat_push, name="chat-push", daemon=True).start()
+
+
+def _dispatch_outbox(target, payload):
+    result = PUSH.send(target, payload)
+    if result == "gone":
+        TALK.drop_push(target["t"])
+    return result
+
+
 FEEDBACK_PATH = os.path.join(DATA_DIR, "feedback.jsonl")
 import stun  # noqa: E402  直連用的 STUN（UDP 3478）
 STUN_PORT = int(os.environ.get("DYLAN_STUN_PORT", "3478"))
@@ -1878,6 +1891,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if CHAT_OUTBOX is not None:
+        start_worker(*CHAT_OUTBOX, _dispatch_outbox, log)
     if JOBS is not None:
         JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
     start_stun()
