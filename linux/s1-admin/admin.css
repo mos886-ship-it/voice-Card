@@ -1,0 +1,22 @@
+window {
+  background: #11191d;
+  color: #e8f2f2;
+  font-family: "Noto Sans CJK TC", sans-serif;
+}
+headerbar { background: #162126; color: #e8f2f2; box-shadow: none; border-bottom: 1px solid #2c4148; }
+headerbar button { border-radius: 8px; }
+.nav { border-bottom: 1px solid #2c4148; padding: 12px 28px; }
+.nav button { padding: 5px 14px; }
+.headline { font-weight: 800; font-size: 27px; }
+.section-title { font-weight: 700; font-size: 16px; }
+.card { background: #1a282e; border: 1px solid #30474d; border-radius: 12px; padding: 13px 15px; }
+.card-title { font-weight: 700; font-size: 14px; }
+.detail { color: #adbec2; font-size: 12px; }
+.badge { font-weight: 700; font-size: 12px; }
+.ok { color: #9be7c8; }
+.degraded { color: #ffd18f; }
+.unknown { color: #c1caf0; }
+.unit-row { padding: 10px 12px; border-bottom: 1px solid #2c4148; }
+.progress { padding-top: 3px; }
+.progress trough { background: #0e1b21; }
+.progress progress { background: #68baaa; }

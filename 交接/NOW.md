@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 新增 S1 本機 GTK 後台程式，依 Mac Dylan Host Admin 模組方式顯示服務與資源。實機讀取現行 HTTPS／舊入口、Redis／Kafka、Mac AI 通道、備份與續期排程。只讀，無須部署或修改正式服務。
+
 - 2026-12-10 管理頁按現行 S1 公開入口／通訊／資料／推播與 Mac AI／STUN 重新編排，新增 S1 入口、Redis、Kafka 和 AI 私有通道的探測。Mac 模型仍待回報。候選基於正式資料版 220fe3d，待 S1 管理員套用。
 
 - 2026-12-10 正式 Fold5 → iPad 測試：使用者確認 iPad 收到，Kafka partition 0 已提交 offset 1、log end 1、lag 0，PostgreSQL outbox 為 total 1 / published 1 / completed 1。使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。

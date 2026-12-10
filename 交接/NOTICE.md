@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11｜Codex（dylan-s1）｜codex/s1-desktop-admin｜提供 S1 本機原生唯讀管理程式，沿用目前管理摘要及系統探測｜Mac 管理 API 契約維持 v1。
+
 2026-12-10｜Codex（dylan-s1）｜codex/s1-admin-architecture｜依 1d0bfcc 及正式資料層 220fe3d 更新 GUI 與選填摘要欄位，區分 Mac AI 通道、推論樣本及未探測 STUN｜已備妥由正式資料版升級的安裝包。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release｜正式 Fold5 → iPad 已收，Kafka lag 0，outbox 1／1／1｜使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。
