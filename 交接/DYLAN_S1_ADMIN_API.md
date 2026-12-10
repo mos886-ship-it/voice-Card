@@ -2,6 +2,10 @@
 
 S1 在獨立的 IPv4 loopback 管理埠提供 `GET /internal/v1/admin/summary`。使用現有 S1 管理者裝置或主存取碼的 `Authorization: Bearer <token>`。讀取摘要不更新裝置活動時間。缺少或無效憑證回 401，普通裝置回 403，其他 GET 路徑回 404。回應使用 `Cache-Control: no-store`。公開 App 埠沒有此端點。
 
+## S1 網頁
+
+經受限通道開啟管理埠的根路徑 `/`。頁面使用同一個摘要 API，管理者憑證僅在單次請求傳送，讀取完成即清空輸入欄。部署候選時將 `local-ai/admin/index.html` 放到 `server.py` 旁的 `admin/` 子目錄。頁面載入本身只回傳介面，狀態資料由摘要 API 驗證權限後提供。
+
 ## Mac 整合
 
 - 先用 [混合狀態 fixture](../local-ai/admin/summary-v1.fixture.json) 和 [v1 JSON Schema](../local-ai/admin/summary-v1.schema.json) 在 Dylan Host Admin 驗證獨立區塊。以 `schema_version` 選解碼器。未知版本顯示摘要版本不支援。v1 忽略新增欄位與未知區塊，缺少的區塊顯示未知。單一區塊或選填欄位解碼失敗時，其餘區塊仍可呈現。

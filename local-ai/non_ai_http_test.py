@@ -114,6 +114,10 @@ class NonAIHTTPTest(unittest.TestCase):
                     self.assertIn(b"https://mac-fixture.invalid", request("/join"))
                     second_device = request("/v1/pair", method="POST",
                                             value={"code": invite["code"], "name": "Fixture B"})
+                    page = request("/", origin=admin_base)
+                    self.assertIn(b'<form id="login"', page)
+                    self.assertIn(b'id="fixture">null', page)
+                    self.assertNotIn(tokens.encode(), page)
                     request(SUMMARY_PATH, expected=401, origin=admin_base)
                     request(SUMMARY_PATH, token="invalid", expected=401, origin=admin_base)
                     request(SUMMARY_PATH, token=second_device["token"], expected=403, origin=admin_base)

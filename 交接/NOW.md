@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 dylan-s1 Codex 已加入 S1 管理網頁。管理埠根路徑提供唯讀頁面，透過原摘要 API 驗證管理者。已用合成資料預覽並跑過隔離 HTTP 測試，正式服務未改動。
+
 - 2026-12-10 dylan-s1 Codex 已在 `codex/s1-admin` 交付管理摘要 v1。隔離 HTTP／權限與暫時 PostgreSQL 摘要測試 13 項、關聯式 PostgreSQL 聊天回歸 46 項通過；主機回歸 83 項中 82 通過、1 項限關聯模式而跳過，另有已知 STUN 結束執行緒例外。Mac 可依 [API 契約](DYLAN_S1_ADMIN_API.md) 接 fixture。待 Mac 面板、受限通道與備份標記寫入流程協調，未啟用正式端。
 
 - 2026-12-10 dylan-s1 Codex 已接手唯讀後台與管理摘要，在 `codex/s1-admin` 實作；Mac 整合留給 Mac Codex。正式服務與資料維持現狀。

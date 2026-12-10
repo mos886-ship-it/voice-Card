@@ -1877,8 +1877,11 @@ def start_s1_admin():
     port = os.environ.get("DYLAN_S1_ADMIN_PORT")
     if not NON_AI or not port:
         return
+    from pathlib import Path
+
     import s1_admin
 
+    page = Path(__file__).with_name("admin") / "index.html"
     summary = s1_admin.Summary({
         "non_ai": lambda: {"status": "ok"},
         "postgresql": lambda: s1_admin.postgres_status(
@@ -1898,6 +1901,19 @@ def start_s1_admin():
             pass
 
         def do_GET(self):
+            if self.path == "/":
+                try:
+                    body = page.read_bytes()
+                except OSError:
+                    return self._json(503, {"error": "page_unavailable"}, no_store=True)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                return self.wfile.write(body)
             if self.path != s1_admin.PATH:
                 return self._json(404, {"error": "not_found"}, no_store=True)
             authenticated, device = PAIR.check(self.headers.get("Authorization", ""), record_activity=False)

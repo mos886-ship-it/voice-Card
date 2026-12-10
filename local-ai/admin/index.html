@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dylan S1 管理台</title>
+<style>
+  :root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #0d181c; color: #eef6f3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(1080px, 100% - 36px); margin: clamp(32px, 7vw, 86px) auto; }
+  header, .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  header { border-bottom: 1px solid #284148; padding-bottom: 24px; }
+  h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.5rem); letter-spacing: -.04em; line-height: 1.12; }
+  .toolbar { margin: 20px 0; }
+  form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  form[hidden] { display: none; }
+  label, input, button { font: inherit; }
+  input, button { border-radius: 8px; padding: 8px 12px; border: 1px solid #536d73; }
+  input { background: #101f24; color: inherit; max-width: 100%; }
+  button { background: #a4e9cc; color: #102821; font-weight: 700; cursor: pointer; }
+  :focus-visible { outline: 3px solid #b0dcff; outline-offset: 3px; }
+  .context, #feedback, .detail { color: #b8cdcd; }
+  #feedback { margin: 0; }
+  section { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  article { background: #15262c; border: 1px solid #2d464d; border-radius: 14px; padding: 20px; min-height: 145px; }
+  h2 { margin: 0 0 10px; font-size: 1.1rem; }
+  article p { margin: 6px 0 0; }
+  .state { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+  .ok { color: #a4e9cc; }
+  .degraded { color: #ffd493; }
+  .unknown { color: #c1d0e5; }
+  @media (max-width: 720px) { section { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 440px) { section { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Dylan S1 管理台</h1><span class="context" id="context">唯讀</span></header>
+  <div class="toolbar">
+    <p id="feedback" role="status">尚未讀取摘要</p>
+    <form id="login" hidden>
+      <label for="token">管理者存取碼</label>
+      <input id="token" type="password" required autocomplete="off" spellcheck="false">
+      <button>讀取狀態</button>
+    </form>
+  </div>
+  <section id="services" aria-label="服務狀態"></section>
+</main>
+<script type="application/json" id="fixture">null</script>
+<script>
+  const labels = {
+    non_ai: "非 AI 服務", postgresql: "PostgreSQL", turn: "TURN",
+    push: "推播設定", backup: "備份",
+  };
+  const states = {ok: "正常", degraded: "需注意", unknown: "未知"};
+  const reasons = {
+    missing_data: "缺少狀態資料", invalid_data: "狀態資料格式有誤", timeout: "查詢逾時",
+    unsupported_version: "狀態版本不支援", probe_failed: "無法取得狀態",
+    unit_not_active: "服務未啟動", not_configured: "設定未齊備", backup_failed: "最近一次備份失敗",
+  };
+  const form = document.querySelector("#login");
+  const token = document.querySelector("#token");
+  const feedback = document.querySelector("#feedback");
+  const services = document.querySelector("#services");
+  const fixture = JSON.parse(document.querySelector("#fixture").textContent);
+  const time = new Intl.DateTimeFormat("zh-TW", {
+    dateStyle: "medium", timeStyle: "medium", timeZone: "Asia/Taipei",
+  });
+
+  function formatTime(value) {
+    const date = new Date(value);
+    return typeof value === "string" && Number.isFinite(date.getTime())
+      ? time.format(date) + "（台北）" : "";
+  }
+
+  function details(key, item) {
+    const lines = [];
+    if (Object.hasOwn(reasons, item.reason)) lines.push(reasons[item.reason]);
+    if (key === "postgresql" && item.storage === "relational") lines.push("關聯式儲存");
+    if (key === "postgresql" && item.storage === "jsonb") lines.push("JSONB 儲存");
+    if (key === "push") {
+      for (const [field, label] of [["apns", "APNs"], ["fcm", "FCM"]]) {
+        if (typeof item[field] === "boolean") lines.push(label + (item[field] ? " 已設定" : " 未設定"));
+      }
+    }
+    if (key === "turn") lines.push("systemd 服務狀態");
+    if (key === "backup" && formatTime(item.finished_at)) lines.push(formatTime(item.finished_at));
+    return lines;
+  }
+
+  function render(summary) {
+    services.replaceChildren();
+    for (const [key, label] of Object.entries(labels)) {
+      const item = summary?.services?.[key] ?? {};
+      const state = Object.hasOwn(states, item.status) ? item.status : "unknown";
+      const article = document.createElement("article");
+      const heading = document.createElement("h2");
+      const status = document.createElement("p");
+      heading.textContent = label;
+      status.className = "state " + state;
+      status.textContent = states[state];
+      article.append(heading, status);
+      for (const line of details(key, item)) {
+        const detail = document.createElement("p");
+        detail.className = "detail";
+        detail.textContent = line;
+        article.append(detail);
+      }
+      services.append(article);
+    }
+  }
+
+  if (fixture) {
+    document.querySelector("#context").textContent = "預覽 · 合成資料";
+    feedback.textContent = formatTime(fixture.generated_at);
+    render(fixture);
+  } else {
+    form.hidden = false;
+    render(null);
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = form.querySelector("button");
+      button.disabled = true;
+      feedback.textContent = "讀取中…";
+      try {
+        const response = await fetch("/internal/v1/admin/summary", {
+          headers: {Authorization: "Bearer " + token.value},
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        });
+        if (response.status === 401) throw new Error("管理者存取碼無效");
+        if (response.status === 403) throw new Error("此裝置沒有管理權限");
+        if (!response.ok) throw new Error("無法讀取管理摘要");
+        const summary = await response.json();
+        if (summary.schema_version !== 1) throw new Error("摘要版本不支援");
+        render(summary);
+        feedback.textContent = formatTime(summary.generated_at) || "已讀取摘要";
+      } catch (error) {
+        render(null);
+        feedback.textContent = ["TypeError", "TimeoutError"].includes(error.name)
+          ? "管理連線失敗或逾時" : error.message;
+      } finally {
+        token.value = "";
+        button.disabled = false;
+      }
+    });
+  }
+</script>
+</body>
+</html>
