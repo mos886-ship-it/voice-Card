@@ -52,3 +52,13 @@ python3 local-ai/deploy/validate_s1_config_stage.py '<接收後的私有候選�
 ```
 
 預檢只讀取候選目錄，拒絕額外檔案、有外部路徑的金鑰、非私有檔、錯埠、不合核准 TURN 樣板與非指定 FCM OAuth 端點。它驗證配置結構，不能替代正式程式的推播、TURN 及配對端對端驗收。S1 已用合成完整資料驗證正路徑，並驗證錯埠、外部金鑰路徑和過寬檔案權限會被拒絕。此次未打開正式收件窗口。
+
+## Mac 本次正式配置暫存窗口
+
+使用者已核准正式配置的加密暫存，這一步不安裝、不切流、不收聊天和附件。透過已驗證的 Mac 專用受限 SSH 通道送件。
+
+- 收件截止（台北時間）`2026-12-10 08:35:52`。驗證後的私有暫存預定清理時間為 `2026-12-10 09:08:52`。
+- `GET /fixture/cert.pem` 取 CMS 公開憑證，核對 SHA-256 指紋 `3D:BC:A0:57:AE:B1:17:A7:6F:26:7E:19:DE:0A:15:45:F7:96:F3:B5:B3:6E:8C:33:CF:F4:F2:97:B3:C3:BB:99`。再向 `GET /fixture/nonce` 取一次性 nonce。
+- 明文 JSON 頂層只含 `purpose: "dylan-s1-formal-config-stage"`、`version: 1`、`files`。`files` 只含 `config.json`、`turn.conf`、`push/apns.json`、`push/fcm.json` 及 APNs 設定所指的一個 `push/*.p8`，各值是原檔 bytes 的 Base64。S1 配對配置副本的 port 為 48769，保留 Mac 的公開入口及裝置身分。
+- 使用 OpenSSL CMS AES-256-GCM，binary、DER。SSH 簽章 namespace 是 `dylan-formal-config-stage`。簽章輸入為 nonce、小寫十六進位的 DER SHA-256、固定 purpose `dylan-s1-formal-config-stage`，依此順序一行一項且每行都以 LF 結尾。
+- `POST /fixture/submit`：`application/json`，欄位只允許 `nonce`、`ciphertext`（Base64 CMS DER）、`signature`（Base64 SSH 簽章檔）。HTTP 200 且 `stage: "validated"` 代表文件已驗證並放入 S1 私有暫存，接收器即關閉。Git 只保留這份公開協定及憑證指紋。
