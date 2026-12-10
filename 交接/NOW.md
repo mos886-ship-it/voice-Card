@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 S1 已接手公開入口遷移。本分支 `codex/s1-ingress` 提供隔離 split gateway、TLS 與 loopback unit 候選。待 Mac 核對既有 HTTPS 終止與專用 AI 轉送，再驗真機與安排切流。見 [入口交接](DYLAN_S1_INGRESS.md)。
+
 - 2026-12-10 正式 Fold5 → iPad 測試：使用者確認 iPad 收到，Kafka partition 0 已提交 offset 1、log end 1、lag 0，PostgreSQL outbox 為 total 1 / published 1 / completed 1。使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。
 
 - 2026-12-10 S1 管理員已備份正式 PostgreSQL、套用 003 並啟用 Redis／Kafka 候選。S1 核對正式程式符合 `647c437`，管理頁與本機摘要 200、匿名摘要 401、App 埠管理路徑 404，Kafka 消費群組 Stable（1 成員）。原 App 入口沿用；正式測試訊息、真機推播及 outbox 完成標記待驗。
