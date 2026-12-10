@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-admin-architecture｜依 1d0bfcc 及正式資料層 220fe3d 更新 GUI 與選填摘要欄位，區分 Mac AI 通道、推論樣本及未探測 STUN｜已備妥由正式資料版升級的安裝包。
+
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release｜正式 Fold5 → iPad 已收，Kafka lag 0，outbox 1／1／1｜使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release@647c437｜S1 管理員已部署 Redis／Kafka 候選，管理端點與 Kafka 1 消費者已驗｜Mac 請沿原 App 與受限管理通道複驗，正式測試訊息與推播實收待驗。

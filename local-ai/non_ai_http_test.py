@@ -38,6 +38,7 @@ class NonAIHTTPTest(unittest.TestCase):
             local_ui = os.environ.get("DYLAN_TEST_ADMIN_LOCAL_UI", "1")
             env["DYLAN_S1_ADMIN_LOCAL_UI"] = local_ui
             env["DYLAN_S1_MAC_AI_PUBLISH"] = "1"
+            env.pop("DYLAN_S1_ADMIN_AI_LINK_PORT", None)
             env.pop("DYLAN_S1_MAC_AI_PORT", None)
             env.pop("DYLAN_S1_MAC_AI_TOKEN_FILE", None)
             admin_base = f"http://127.0.0.1:{admin_port}"
@@ -145,7 +146,9 @@ class NonAIHTTPTest(unittest.TestCase):
                     self.assertEqual(Path(work, "config.json").read_bytes(), config)
                     self.assertEqual(summary["schema_version"], 1)
                     self.assertEqual(summary["services"]["non_ai"], {"status": "ok"})
-                    self.assertEqual(set(summary["services"]), {"non_ai", "mac_ai", "postgresql", "turn", "push", "backup"})
+                    self.assertEqual(set(summary["services"]), {"ingress", "non_ai", "redis", "kafka", "mac_ai_link",
+                                      "mac_ai", "postgresql", "turn", "push", "backup"})
+                    self.assertEqual(summary["services"]["mac_ai_link"]["reason"], "not_configured")
                     self.assertEqual(summary["services"]["mac_ai"]["reason"], "waiting_for_sample")
                     sample_path = "/internal/v1/admin/mac-ai-sample"
                     sample = {"state": "ready", "queue": 1, "busy": True, "error": "fixture-secret"}

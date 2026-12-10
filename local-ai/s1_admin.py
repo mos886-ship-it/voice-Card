@@ -84,6 +84,28 @@ class MacAISample:
         return sample
 
 
+def mac_ai_link_status(port):
+    if not port:
+        return {"status": "unknown", "reason": "not_configured"}
+    try:
+        port = int(port)
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        return {"status": "unknown", "reason": "invalid_data"}
+    conn = HTTPConnection("127.0.0.1", port, timeout=1)
+    try:
+        conn.request("GET", "/v1/health")
+        with conn.getresponse() as response:
+            if response.status in (200, 401):
+                return {"status": "ok"}
+            return {"status": "degraded", "reason": "unexpected_response"}
+    except ConnectionError:
+        return {"status": "degraded", "reason": "link_unreachable"}
+    finally:
+        conn.close()
+
+
 def mac_ai_status(port, credential_file):
     if not port or not credential_file:
         return {"status": "unknown", "reason": "not_configured"}

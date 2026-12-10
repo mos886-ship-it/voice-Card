@@ -22,6 +22,10 @@ S1 啟用 `DYLAN_S1_MAC_AI_PUBLISH=1` 後，Mac 可沿用已驗證到管理埠 4
 
 回報成功回 200，未授權回 401／403，資料錯誤回 400。S1 只在記憶體保留最近樣本，90 秒後標成逾時；此模式啟用時優先於反向轉送探測。免密碼瀏覽頁仍只讀摘要，不能發布樣本。兩端都可沿用既有管理通道及憑證，無須新增反向轉送。
 
+## 現行架構檢視
+
+依 `codex/s1-ingress@1d0bfcc` 的正式分工顯示 S1 入口與通訊、S1 資料與推播、Mac AI 與 STUN。摘要 v1 增加選填的 `ingress`、`redis`、`kafka` 與 `mac_ai_link`。前三項讀取 systemd unit 狀態。設定 `DYLAN_S1_ADMIN_AI_LINK_PORT=48768` 後，管理程序探測既有 AI 反向 SSH 的 loopback HTTP 端點。匿名 401 或 200 表示可取得 HTTP 回應。模型狀態仍依實際 Mac 樣本，Mac STUN 標示未探測。
+
 ## Mac 整合
 
 - 先用 [混合狀態 fixture](../local-ai/admin/summary-v1.fixture.json) 和 [v1 JSON Schema](../local-ai/admin/summary-v1.schema.json) 在 Dylan Host Admin 驗證獨立區塊。以 `schema_version` 選解碼器。未知版本顯示摘要版本不支援。v1 忽略新增欄位與未知區塊，缺少的區塊顯示未知。單一區塊或選填欄位解碼失敗時，其餘區塊仍可呈現。

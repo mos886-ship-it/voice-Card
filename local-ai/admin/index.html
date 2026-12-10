@@ -22,17 +22,20 @@
   :focus-visible { outline: 3px solid #b0dcff; outline-offset: 3px; }
   .context, #feedback, .detail { color: #b8cdcd; }
   #feedback { margin: 0; }
-  section { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .region { margin-top: 32px; }
+  .region > h2 { font-size: 1.35rem; margin: 0 0 12px; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   article { background: #15262c; border: 1px solid #2d464d; border-radius: 14px; padding: 20px; min-height: 145px; }
   h2 { margin: 0 0 10px; font-size: 1.1rem; }
+  h3 { margin: 0 0 6px; font-size: 1.05rem; }
   article p { margin: 6px 0 0; }
   .state { display: flex; align-items: center; gap: 8px; font-weight: 700; }
   .state::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
   .ok { color: #a4e9cc; }
   .degraded { color: #ffd493; }
   .unknown { color: #c1d0e5; }
-  @media (max-width: 720px) { section { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 440px) { section { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 440px) { .cards { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
@@ -47,18 +50,34 @@
       <button>讀取狀態</button>
     </form>
   </div>
-  <section id="services" aria-label="服務狀態"></section>
+  <div id="services"></div>
 </main>
 <script type="application/json" id="fixture">null</script>
 <script>
-  const labels = {
-    mac_ai: "Mac AI 推論", non_ai: "非 AI 服務", postgresql: "PostgreSQL", turn: "TURN",
-    push: "推播設定", backup: "備份",
-  };
+  const regions = [
+    ["S1 · 入口與通訊", {
+      ingress: ["公開 App 入口", "接收 App HTTP，將 AI 請求轉送 Mac"],
+      non_ai: ["通訊服務", "配對、聊天、附件與通話信令"],
+      turn: ["TURN", "媒體中繼服務"],
+    }],
+    ["S1 · 資料與推播", {
+      postgresql: ["PostgreSQL", "聊天與推播事件的主要資料庫"],
+      redis: ["Redis", "跨程序在線狀態"],
+      kafka: ["Kafka", "背景推播事件"],
+      push: ["APNs／FCM", "推播供應商設定"],
+      backup: ["備份", "最近一次備份結果"],
+    }],
+    ["Mac · AI 與 STUN", {
+      mac_ai_link: ["S1 → Mac AI 通道", "經私有通道查詢 Mac AI HTTP"],
+      mac_ai: ["Mac AI 推論", "模型就緒、忙碌與等候工作"],
+      mac_stun: ["Mac STUN", "協助裝置建立直連"],
+    }],
+  ];
   const states = {ok: "正常", degraded: "需注意", unknown: "未知"};
   const reasons = {
     missing_data: "缺少狀態資料", invalid_data: "狀態資料格式有誤", timeout: "查詢逾時",
     unsupported_version: "狀態版本不支援", probe_failed: "無法取得狀態",
+    link_unreachable: "AI 私有通道未連通", unexpected_response: "AI 私有端點回應異常",
     waiting_for_sample: "等待 Mac 回報", stale_sample: "Mac 回報已逾時",
     upstream_auth: "Mac AI 驗證失敗", unexpected_service: "轉送目的端未提供 AI",
     unit_not_active: "服務未啟動", not_configured: "設定未齊備", backup_failed: "最近一次備份失敗",
@@ -95,30 +114,47 @@
         if (typeof item[field] === "boolean") lines.push(label + (item[field] ? " 已設定" : " 未設定"));
       }
     }
-    if (key === "turn") lines.push("systemd 服務狀態");
+    if (["ingress", "turn", "redis", "kafka"].includes(key) && item.status) {
+      lines.push("systemd 服務狀態");
+    }
+    if (key === "mac_ai_link" && item.status === "ok") lines.push("已收到 HTTP 回應");
     if (key === "backup" && formatTime(item.finished_at)) lines.push(formatTime(item.finished_at));
     return lines;
   }
 
   function render(summary) {
     services.replaceChildren();
-    for (const [key, label] of Object.entries(labels)) {
-      const item = summary?.services?.[key] ?? {};
-      const state = Object.hasOwn(states, item.status) ? item.status : "unknown";
-      const article = document.createElement("article");
-      const heading = document.createElement("h2");
-      const status = document.createElement("p");
-      heading.textContent = label;
-      status.className = "state " + state;
-      status.textContent = states[state];
-      article.append(heading, status);
-      for (const line of details(key, item)) {
-        const detail = document.createElement("p");
-        detail.className = "detail";
-        detail.textContent = line;
-        article.append(detail);
+    for (const [title, cards] of regions) {
+      const region = document.createElement("section");
+      const regionTitle = document.createElement("h2");
+      const grid = document.createElement("div");
+      region.className = "region";
+      grid.className = "cards";
+      regionTitle.textContent = title;
+      region.append(regionTitle, grid);
+      for (const [key, [label, description]] of Object.entries(cards)) {
+        const item = summary?.services?.[key] ?? {};
+        const hasState = Object.hasOwn(states, item.status);
+        const state = hasState ? item.status : "unknown";
+        const article = document.createElement("article");
+        const heading = document.createElement("h3");
+        const caption = document.createElement("p");
+        const status = document.createElement("p");
+        heading.textContent = label;
+        caption.className = "detail";
+        caption.textContent = description;
+        status.className = "state " + state;
+        status.textContent = key === "mac_stun" ? "未探測" : hasState ? states[state] : "尚無資料";
+        article.append(heading, caption, status);
+        for (const line of details(key, item)) {
+          const detail = document.createElement("p");
+          detail.className = "detail";
+          detail.textContent = line;
+          article.append(detail);
+        }
+        grid.append(article);
       }
-      services.append(article);
+      services.append(region);
     }
   }
 

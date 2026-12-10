@@ -69,6 +69,7 @@ class S1AdminTest(unittest.TestCase):
             (200, {"ok": True, "jobs": True, "state": "loading"}),
             (200, {"ok": True, "jobs": False, "state": "ready"}),
             (401, {}),
+            (401, {}),
         ]
 
         class FixtureHandler(BaseHTTPRequestHandler):
@@ -76,7 +77,7 @@ class S1AdminTest(unittest.TestCase):
                 pass
 
             def do_GET(self):
-                if self.path != "/v1/health" or self.headers.get("Authorization") != "Bearer fixture":
+                if self.path != "/v1/health" or self.headers.get("Authorization") not in (None, "Bearer fixture"):
                     self.send_error(400)
                     return
                 status, data = inputs.pop(0)
@@ -99,6 +100,7 @@ class S1AdminTest(unittest.TestCase):
                 })
                 self.assertEqual(s1_admin.mac_ai_status(port, credential)["reason"], "unexpected_service")
                 self.assertEqual(s1_admin.mac_ai_status(port, credential)["reason"], "upstream_auth")
+                self.assertEqual(s1_admin.mac_ai_link_status(port), {"status": "ok"})
             finally:
                 server.shutdown()
                 thread.join()

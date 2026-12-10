@@ -28,6 +28,18 @@
       "model_state": "ready",
       "busy": true,
       "queue": 2
+    },
+    "ingress": {
+      "status": "ok"
+    },
+    "redis": {
+      "status": "ok"
+    },
+    "kafka": {
+      "status": "ok"
+    },
+    "mac_ai_link": {
+      "status": "ok"
     }
   }
 }

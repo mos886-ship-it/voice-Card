@@ -1903,7 +1903,11 @@ def start_s1_admin():
     local_ui = os.environ.get("DYLAN_S1_ADMIN_LOCAL_UI") == "1"
     mac_ai = s1_admin.MacAISample() if os.environ.get("DYLAN_S1_MAC_AI_PUBLISH") == "1" else None
     summary = s1_admin.Summary({
+        "ingress": lambda: s1_admin.unit_status("dylan-s1-ingress.service"),
         "non_ai": lambda: {"status": "ok"},
+        "redis": lambda: s1_admin.unit_status("redis-server.service"),
+        "kafka": lambda: s1_admin.unit_status("kafka.service"),
+        "mac_ai_link": lambda: s1_admin.mac_ai_link_status(os.environ.get("DYLAN_S1_ADMIN_AI_LINK_PORT")),
         "mac_ai": mac_ai.read if mac_ai is not None else lambda: s1_admin.mac_ai_status(
             os.environ.get("DYLAN_S1_MAC_AI_PORT"),
             os.environ.get("DYLAN_S1_MAC_AI_TOKEN_FILE"),
