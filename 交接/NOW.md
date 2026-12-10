@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 Mac 完成 S1 正式 AI 樣本首筆 POST 200；已載入 30 秒 LaunchAgent 並核對 S1 摘要。Mac 暫存、佇列、用量、STUN 及隧道已回填 DYLAN_SYSTEM_HANDOFF.md。
+
+
 - 2026-12-11 正式架構交接補上聊天照片手機保存、S1 待領密文／ACK／48 小時清掃和頭貼目錄。
 
 - 2026-12-10 [大D 現行系統架構與交接](DYLAN_SYSTEM_HANDOFF.md) 為正式現況入口。S1 已承接公開 HTTP、通訊、資料層、推播與 TURN；Mac 保留 AI／STUN。含真機驗收、開機狀態、維運指令與回切。
