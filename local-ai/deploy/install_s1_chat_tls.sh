@@ -78,8 +78,18 @@ if ! nginx -t; then
 fi
 systemctl enable --now nginx
 systemctl reload nginx
-code=$(probe -H "Host: $DOMAIN" http://127.0.0.1/v1/health)
-[[ $code == 401 || $code == 301 || $code == 308 ]]
+for attempt in {1..15}; do
+    code=$(probe -H "Host: $DOMAIN" http://127.0.0.1/v1/health 2>/dev/null || true)
+    if [[ $code == 401 || $code == 301 || $code == 308 ]]; then
+        break
+    fi
+    sleep 1
+done
+if [[ $code != 401 && $code != 301 && $code != 308 ]]; then
+    echo "nginx HTTP health returned $code after reload. ACME was not attempted." >&2
+    exit 1
+fi
+echo "nginx health check passed ($code)."
 
 args=(--nginx -d "$DOMAIN" --agree-tos --non-interactive)
 if [[ -n $EMAIL ]]; then
