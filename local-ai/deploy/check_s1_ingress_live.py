@@ -4,7 +4,9 @@ import asyncio
 import json
 from pathlib import Path
 import sys
+import time
 
+from aiohttp import ClientTimeout
 from aiohttp.test_utils import TestClient, TestServer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -37,27 +39,42 @@ async def verify():
             "messages": [{"role": "user", "content": "Reply with OK only."}],
             "stream": True, "max_tokens": 8, "temperature": 0,
         }
-        async with client.post("/v1/chat/completions", headers=auth, json=request, timeout=60) as response:
-            print(f"Mac AI SSE: {response.status}", flush=True)
-            if response.status != 200 or response.content_type != "text/event-stream":
-                raise SystemExit("Mac AI did not return a successful SSE response.")
-            done = False
-            content = False
-            async for line in response.content:
-                if line.rstrip() == b"data: [DONE]":
-                    done = True
-                    continue
-                if line.startswith(b"data: "):
-                    event = json.loads(line[6:])
-                    content |= any(bool(choice.get("delta", {}).get("content"))
-                                   for choice in event.get("choices", []))
-            if not done or not content:
-                raise SystemExit("Mac AI SSE did not contain both content and the DONE marker.")
-            print("Mac AI SSE: content and DONE verified.", flush=True)
+        done = False
+        content = False
+        events = 0
+        started = time.monotonic()
+        phase = "response headers"
+        try:
+            timeout = ClientTimeout(total=180, sock_connect=5, sock_read=120)
+            async with client.post("/v1/chat/completions", headers=auth, json=request, timeout=timeout) as response:
+                print(f"Mac AI SSE: {response.status}", flush=True)
+                if response.status != 200 or response.content_type != "text/event-stream":
+                    raise SystemExit("Mac AI did not return a successful SSE response.")
+                phase = "stream body"
+                async for line in response.content:
+                    if line.rstrip() == b"data: [DONE]":
+                        done = True
+                        break
+                    if line.startswith(b"data: "):
+                        events += 1
+                        event = json.loads(line[6:])
+                        if event.get("error"):
+                            raise SystemExit("Mac AI reported an error event after opening SSE.")
+                        for choice in event.get("choices") or []:
+                            content |= bool((choice.get("delta") or {}).get("content"))
+        except Exception as exc:
+            elapsed = time.monotonic() - started
+            raise SystemExit(
+                f"Mac AI SSE interrupted: {type(exc).__name__}, phase={phase}, "
+                f"events={events}, content={content}, done={done}, elapsed={elapsed:.1f}s."
+            ) from None
+        if not done or not content:
+            raise SystemExit(f"Mac AI SSE incomplete: events={events}, content={content}, done={done}.")
+        print("Mac AI SSE: content and DONE verified.", flush=True)
 
 
 if __name__ == "__main__":
     try:
         asyncio.run(verify())
-    except Exception:
-        raise SystemExit("Loopback smoke test interrupted.") from None
+    except Exception as exc:
+        raise SystemExit(f"Loopback smoke test interrupted: {type(exc).__name__}.") from None
