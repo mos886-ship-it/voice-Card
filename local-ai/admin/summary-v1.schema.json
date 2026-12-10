@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dylan S1 Admin Summary v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "services"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "services": {
+      "type": "object",
+      "required": [
+        "non_ai",
+        "postgresql",
+        "turn",
+        "push",
+        "backup"
+      ],
+      "properties": {
+        "non_ai": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "degraded",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "postgresql": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "degraded",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "storage": {
+              "enum": [
+                "jsonb",
+                "relational"
+              ]
+            }
+          }
+        },
+        "turn": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "degraded",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        },
+        "push": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "degraded",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "apns": {
+              "type": "boolean"
+            },
+            "fcm": {
+              "type": "boolean"
+            }
+          }
+        },
+        "backup": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "degraded",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "finished_at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    }
+  }
+}

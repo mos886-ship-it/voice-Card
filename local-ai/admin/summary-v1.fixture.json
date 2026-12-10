@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-10T06:00:00+00:00",
+  "services": {
+    "non_ai": {
+      "status": "ok"
+    },
+    "postgresql": {
+      "status": "ok",
+      "storage": "relational"
+    },
+    "turn": {
+      "status": "unknown",
+      "reason": "timeout"
+    },
+    "push": {
+      "status": "degraded",
+      "reason": "not_configured",
+      "apns": true,
+      "fcm": false
+    },
+    "backup": {
+      "status": "ok",
+      "finished_at": "2026-12-10T04:00:00+00:00"
+    }
+  }
+}

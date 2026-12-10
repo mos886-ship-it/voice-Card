@@ -12,6 +12,7 @@ import unittest
 import urllib.error
 import urllib.request
 
+from s1_admin import PATH as SUMMARY_PATH
 from talk import RELAY_MAGIC, RELAY_MIN
 
 
@@ -30,6 +31,11 @@ class NonAIHTTPTest(unittest.TestCase):
                        DYLAN_BIND_HOST="127.0.0.1", DYLAN_ENABLE_STUN="0",
                        DYLAN_TRUSTED_PROXY_IP="127.0.0.1",
                        DYLAN_TALK_PG=os.environ.get("DYLAN_NON_AI_HTTP_TEST_PG", ""))
+            with socket.socket() as admin_reservation:
+                admin_reservation.bind(("127.0.0.1", 0))
+                admin_port = admin_reservation.getsockname()[1]
+            env["DYLAN_S1_ADMIN_PORT"] = str(admin_port)
+            admin_base = f"http://127.0.0.1:{admin_port}"
             test_stun = os.environ.get("DYLAN_NON_AI_HTTP_TEST_STUN") == "1"
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp_reservation:
                 udp_reservation.bind(("127.0.0.1", 0))
@@ -40,7 +46,7 @@ class NonAIHTTPTest(unittest.TestCase):
                 env.pop("DYLAN_TALK_PG_RELATIONAL", None)
 
             def request(path, *, token=None, contact=None, method="GET", value=None,
-                        expected=200, extra_headers=None):
+                        expected=200, extra_headers=None, origin=base):
                 headers = dict(extra_headers or {})
                 if token is not None:
                     headers["Authorization"] = "Bearer " + token
@@ -52,7 +58,7 @@ class NonAIHTTPTest(unittest.TestCase):
                 else:
                     body = json.dumps(value).encode() if value is not None else None
                     headers["Content-Type"] = "application/json"
-                req = urllib.request.Request(base + path, headers=headers, data=body, method=method)
+                req = urllib.request.Request(origin + path, headers=headers, data=body, method=method)
                 try:
                     response = urllib.request.urlopen(req, timeout=2)
                 except urllib.error.HTTPError as exc:
@@ -108,6 +114,23 @@ class NonAIHTTPTest(unittest.TestCase):
                     self.assertIn(b"https://mac-fixture.invalid", request("/join"))
                     second_device = request("/v1/pair", method="POST",
                                             value={"code": invite["code"], "name": "Fixture B"})
+                    request(SUMMARY_PATH, expected=401, origin=admin_base)
+                    request(SUMMARY_PATH, token="invalid", expected=401, origin=admin_base)
+                    request(SUMMARY_PATH, token=second_device["token"], expected=403, origin=admin_base)
+                    request(SUMMARY_PATH, token=tokens, expected=404)
+                    request("/v1/health", token=tokens, expected=404, origin=admin_base)
+                    request(SUMMARY_PATH, token=tokens, method="POST", expected=501, origin=admin_base)
+                    config = Path(work, "config.json").read_bytes()
+                    summary = request(SUMMARY_PATH, token=device["token"], origin=admin_base)
+                    self.assertEqual(Path(work, "config.json").read_bytes(), config)
+                    self.assertEqual(summary["schema_version"], 1)
+                    self.assertEqual(summary["services"]["non_ai"], {"status": "ok"})
+                    self.assertEqual(set(summary["services"]), {"non_ai", "postgresql", "turn", "push", "backup"})
+                    self.assertEqual(summary["services"]["backup"]["reason"], "missing_data")
+                    self.assertEqual(summary["services"]["postgresql"]["status"],
+                                     "ok" if env["DYLAN_TALK_PG"] else "unknown")
+                    for private in (tokens, device["id"], device["token"], "Fixture A"):
+                        self.assertNotIn(private, json.dumps(summary))
                     second = request("/v1/talk/register", token=second_device["token"], method="POST",
                                      value={"name": "Fixture B", "lang": "en"})["contact"]
                     group = request("/v1/talk/groups", contact=first["token"], method="POST",

@@ -60,7 +60,7 @@ class Pairing:
 
     # ---------- 存取碼檢查（每個請求） ----------
 
-    def check(self, auth_header):
+    def check(self, auth_header, *, record_activity=True):
         """回傳 (是否通過, 裝置 id 或 "main")。固定時間比對。"""
         given = auth_header[7:] if auth_header.startswith("Bearer ") else ""
         if not given:
@@ -71,6 +71,8 @@ class Pairing:
         for d in self.cfg["devices"]:
             if hmac.compare_digest(h, d["hash"]):
                 found = d
+        if found and not record_activity:
+            return True, found["id"]
         if found:
             now = time.time()
             found["last_seen"] = int(now)

@@ -1872,10 +1872,57 @@ class Handler(BaseHTTPRequestHandler):
         log(f"http {self.client_address[0]} " + fmt % args)
 
 
+def start_s1_admin():
+    """Bind an opt-in admin-only listener that shares the existing pairing state."""
+    port = os.environ.get("DYLAN_S1_ADMIN_PORT")
+    if not NON_AI or not port:
+        return
+    import s1_admin
+
+    summary = s1_admin.Summary({
+        "non_ai": lambda: {"status": "ok"},
+        "postgresql": lambda: s1_admin.postgres_status(
+            os.environ.get("DYLAN_TALK_PG", "").strip(),
+            os.environ.get("DYLAN_TALK_PG_RELATIONAL") == "1",
+        ),
+        "turn": lambda: s1_admin.unit_status("dylan-s1-turn.service"),
+        "push": lambda: s1_admin.push_status(PUSH.status),
+        "backup": lambda: s1_admin.backup_status(os.path.join(DATA_DIR, "backup-status.json")),
+    })
+
+    class AdminHandler(BaseHTTPRequestHandler):
+        timeout = 5
+        _json = Handler._json
+
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            if self.path != s1_admin.PATH:
+                return self._json(404, {"error": "not_found"}, no_store=True)
+            authenticated, device = PAIR.check(self.headers.get("Authorization", ""), record_activity=False)
+            if not authenticated:
+                return self._json(401, {"error": "unauthorized"}, no_store=True)
+            if not PAIR.is_admin(device):
+                return self._json(403, {"error": "forbidden"}, no_store=True)
+            return self._json(200, summary.read(), no_store=True)
+
+    try:
+        port = int(port)
+        if not 1 <= port <= 65535:
+            raise ValueError
+        listener = ThreadingHTTPServer(("127.0.0.1", port), AdminHandler)
+    except (ValueError, OSError, OverflowError):
+        log("S1 management listener could not bind")
+        return
+    threading.Thread(target=listener.serve_forever, name="s1-admin-http", daemon=True).start()
+
+
 if __name__ == "__main__":
     if JOBS is not None:
         JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
     start_stun()
     srv = ThreadingHTTPServer((BIND_HOST, HTTP_PORT), Handler)
+    start_s1_admin()
     log(f"listening on :{HTTP_PORT}")
     srv.serve_forever()

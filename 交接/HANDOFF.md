@@ -1741,3 +1741,7 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
   - 字幕放進各自的視訊框：`VideoTileCaption(captions, speaker, small, bottomInset)`（speaker＝nil 是我、其他是 remoteVideos 的 key），最新一句、7 秒消失、不加名字；右上小框 11pt；最下面一格底部留 190pt。視訊畫面的 `VideoCaptionPanel(showLines: false)` 只留按鈕、選單、最近字幕、無法使用提示；一起看照片畫面照舊顯示「名字：字幕」。
   - 照片編輯器在模擬器逐一試過（新增 Debug 啟動參數 `-photoEditorTest`，用 fullScreenCover 直接開編輯器）：濾鏡、裁切比例（原始/1:1/4:3/3:4/16:9）、↻90°、貼圖都正常；**文字壞了**：原本是疊在畫面上的對話框，點輸入框會穿透到後面的暗底而關掉 → 改成半高 sheet、自動聚焦。使用者說的「只能畫畫」很可能就是這個；濾鏡、裁切在模擬器無法重現，請使用者裝新版再試。「↻ 90°」被截斷 → 改「↻90°」可縮字。
   - 復原：`PhotoEditModel.Step`（mark／filter／crop），濾鏡、裁切、旋轉都能退。
+
+## S1 唯讀管理摘要 v1（2026-12-10）
+
+S1 管理摘要以獨立 loopback 埠與現有管理者憑證提供五個區塊。契約、JSON schema、混合狀態 fixture 與 Mac 設定見 [DYLAN_S1_ADMIN_API.md](DYLAN_S1_ADMIN_API.md)。Mac 先做 fixture 驗收，兩機連線另行協調。

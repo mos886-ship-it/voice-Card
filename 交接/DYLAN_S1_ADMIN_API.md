@@ -1,0 +1,21 @@
+# Dylan S1 唯讀管理摘要 v1
+
+S1 在獨立的 IPv4 loopback 管理埠提供 `GET /internal/v1/admin/summary`。使用現有 S1 管理者裝置或主存取碼的 `Authorization: Bearer <token>`。讀取摘要不更新裝置活動時間。缺少或無效憑證回 401，普通裝置回 403，其他 GET 路徑回 404。回應使用 `Cache-Control: no-store`。公開 App 埠沒有此端點。
+
+## Mac 整合
+
+- 先用 [混合狀態 fixture](../local-ai/admin/summary-v1.fixture.json) 和 [v1 JSON Schema](../local-ai/admin/summary-v1.schema.json) 在 Dylan Host Admin 驗證獨立區塊。以 `schema_version` 選解碼器。未知版本顯示摘要版本不支援。v1 忽略新增欄位與未知區塊，缺少的區塊顯示未知。單一區塊或選填欄位解碼失敗時，其餘區塊仍可呈現。
+- 日後 S1 核准導入候選時，安裝更新的 `server.py`、`pairing.py` 與 `s1_admin.py`，在非 AI 服務環境設定 `DYLAN_S1_ADMIN_PORT` 為未占用的埠。預設關閉。Mac 經受限轉送取得本機埠，需協調 SSH 轉送目的地許可。Mac 設定只需本機管理 URL 及現有管理者憑證，沿用原本的安全儲存。管理埠不得加進公開 gateway。
+- 正常管理摘要回 200，個別查詢失敗仍回 200 並附服務狀態。S1 摘要採樣等待約 1.5 秒，Mac 的請求逾時應留轉送和 HTTP 開銷，例如 5 秒。整條通道不通時，Mac 以自己的連線狀態表示。
+
+| 區塊 | 檢查方式 |
+| --- | --- |
+| `non_ai` | 同一非 AI 程序提供摘要，且 App HTTP 已成功綁定埠。 |
+| `postgresql` | 使用既有設定開獨立連線跑 `SELECT 1`，回報是否可查詢及配置的儲存模式。 |
+| `turn` | 讀取 `dylan-s1-turn.service` 的 systemd 狀態。 |
+| `push` | APNs 和 FCM 的設定旗標。 |
+| `backup` | 最近一次備份工作的結果與時間，取自資料目錄下由受信任備份流程原子更新的 `backup-status.json`。 |
+
+備份標記格式為 `{"schema_version":1,"ok":true,"finished_at":"2026-12-10T04:00:00+00:00"}`。部署前需協調信賴的標記寫入者。標記缺少時回 `unknown/missing_data`，毀損或缺必要欄位時回 `unknown/invalid_data`，版本不支援時回 `unknown/unsupported_version`。備份結果只描述最近一次工作，時間可供 Mac 顯示及判斷新舊。
+
+`status` 為 `ok`、`degraded` 或 `unknown`。`reason` 是固定分類，例如 `not_configured`、`unit_not_active`、`backup_failed`、`timeout` 或 `probe_failed`。TURN 為程序狀態，外部媒體路徑另行驗證。推播旗標代表設定存在，送達仍需真機驗證。摘要不傳回例外原文、配對資料或服務位置。
