@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 管理 App 的 S1 後台改為自適應服務卡，推播與備份資訊各自對齊。Swift 14 項通過；正式 S1 管理連線已在 `codex/s1-admin@71d1742` 驗收。
+
 - 2026-12-10 Mac 已整合 S1 摘要 v1（S1 `codex/s1-admin@a34b9f3`），Swift 14 項通過。待協調 S1 候選專用管理埠及受限 SSH；正式端尚未啟用。
 
 - 2026-12-10 Codex（Mac）更新 Dylan Host Admin 的正式分流顯示。入口及 S1 通道分別顯示，STUN 由 Mac 提供且標明未探測，重啟僅控制 Mac AI。正式管理端唯讀路徑與 Swift 12 項測試通過。

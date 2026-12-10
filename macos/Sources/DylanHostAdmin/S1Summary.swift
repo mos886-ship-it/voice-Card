@@ -85,25 +85,11 @@ struct S1SummaryModule: View {
     var body: some View {
         DashboardModule(title: "S1 後台", icon: "server.rack", tint: .blue) {
             if let summary {
-                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170), spacing: 8)], spacing: 8) {
                     ForEach(S1Summary.Service.allCases) { service in
-                        GridRow {
-                            Text(service.title)
-                            let entry = summary[service]
-                            switch entry?.status ?? .unknown {
-                            case .ok: ServiceSignal(title: "正常", level: .normal)
-                            case .degraded: ServiceSignal(title: "異常", level: .stopped)
-                            case .unknown: ServiceSignal(title: "未知", level: .pending)
-                            }
-                            if service == .push, let entry {
-                                Text("APNs \(configured(entry.apns)) · FCM \(configured(entry.fcm))")
-                            } else if let finishedAt = entry?.finishedAt {
-                                Text(finishedAt.formatted(date: .abbreviated, time: .shortened))
-                            }
-                        }
+                        serviceCard(service, entry: summary[service])
                     }
                 }
-                .font(DashboardTypography.note)
             } else {
                 Text(message).font(DashboardTypography.note).foregroundStyle(.secondary)
             }
@@ -134,6 +120,54 @@ struct S1SummaryModule: View {
                 try? await Task.sleep(for: .seconds(8))
             }
         }
+    }
+
+    private func serviceCard(_ service: S1Summary.Service, entry: S1Summary.Entry?) -> some View {
+        let status = entry?.status ?? .unknown
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(service.title)
+                .font(DashboardTypography.body.weight(.semibold))
+            statusLabel(status)
+            if service == .push, let entry {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        Text("APNs \(configured(entry.apns))").fixedSize()
+                        Text("FCM \(configured(entry.fcm))").fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("APNs \(configured(entry.apns))")
+                        Text("FCM \(configured(entry.fcm))")
+                    }
+                }
+                .font(DashboardTypography.note)
+                .foregroundStyle(.secondary)
+            } else if service == .backup {
+                Text(entry?.finishedAt?.formatted(date: .abbreviated, time: .shortened) ?? "尚無備份時間")
+                    .font(DashboardTypography.note)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+        .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func statusLabel(_ status: S1Summary.Status) -> some View {
+        let label: String
+        let level: ServiceSignal.Level
+        switch status {
+        case .ok: (label, level) = ("正常", .normal)
+        case .degraded: (label, level) = ("異常", .stopped)
+        case .unknown: (label, level) = ("未知", .pending)
+        }
+        return Label(label, systemImage: level.symbol + ".circle.fill")
+            .font(DashboardTypography.note.weight(.semibold))
+            .foregroundStyle(.primary)
+            .labelStyle(.titleAndIcon)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(level.color.opacity(0.18), in: Capsule())
     }
 
     private func configured(_ value: Bool?) -> String {
