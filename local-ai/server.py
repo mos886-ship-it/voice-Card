@@ -1985,6 +1985,18 @@ def start_s1_admin():
     threading.Thread(target=listener.serve_forever, name="s1-admin-http", daemon=True).start()
 
 
+def start_s1_directory():
+    uid = os.environ.get("DYLAN_S1_DIRECTORY_UID")
+    if not NON_AI or not uid:
+        return
+    import s1_local_directory
+
+    def read():
+        return s1_local_directory.inventory(TALK.admin_activity(people=True), PAIR.devices("main"))
+
+    s1_local_directory.start(uid, read, log)
+
+
 if __name__ == "__main__":
     if CHAT_OUTBOX is not None:
         start_worker(*CHAT_OUTBOX, _dispatch_outbox, log)
@@ -1993,5 +2005,6 @@ if __name__ == "__main__":
     start_stun()
     srv = ThreadingHTTPServer((BIND_HOST, HTTP_PORT), Handler)
     start_s1_admin()
+    start_s1_directory()
     log(f"listening on :{HTTP_PORT}")
     srv.serve_forever()
