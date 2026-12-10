@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜新快照已匯入，關聯式 7 聯絡人、10 群、126 訊息，runtime env 已建立｜S1 核對兩 unit 仍 disabled／inactive，無 ExecMain/ExecCondition 執行時間、無 arm 標記或監聽；管理員須執行既定 cutover-admin.sh start。不接公開流量，待本機及 Mac 受限路徑驗收。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜S1 管理操作備妥，新快照窗口至台北 2026-12-10 13:54:16；舊件作廢｜Mac 先確認管理員在場及停寫時段，再讀 `交接/DYLAN_S1_FORMAL_STAGE.md` 最後一節的新指紋與同一協定。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜正式 PostgreSQL 角色與最終快照收件就緒，至台北 2026-12-10 09:06:57｜Mac 請讀 `交接/DYLAN_S1_FORMAL_STAGE.md` 最後一節，確認停寫後只送最終配對／聊天／頭貼／待領密文。不啟 S1，匯入須另行執行。
