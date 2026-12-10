@@ -1,0 +1,61 @@
+# 大D 現行系統架構與交接
+
+2026-12-10 台北時間。**公開 App HTTP 入口在 dylan-s1，Mac 保留 AI 與 STUN。** App 沿用原 HTTP 網址。S1 是配對及通訊的唯一寫入端，閉環包含 PostgreSQL、Redis、Kafka 與推播。Mac 舊 split gateway 已停用，保留啟動設定供回切。[入口切換與 Mac 收尾](DYLAN_S1_INGRESS.md)
+
+## 流量與資料流
+
+```mermaid
+flowchart LR
+    App["Fold5 / iPad / 其他 App"] -->|"原 HTTP URL · 公開 TCP 48765"| Gateway["S1 split gateway · LAN TCP 48767"]
+    Gateway -->|"配對、裝置、聊天、附件、信令"| Talk["S1 非 AI · loopback 48769"]
+    Gateway -->|"AI、jobs、usage"| Relay["S1 loopback 48768 · Mac 專用反向 SSH"]
+    Relay --> AI["Mac AI · loopback 48778"]
+    AI -->|"逐請求身分查驗 · 既有受限 SSH"| Talk
+    Talk -->|"聊天＋outbox 同交易"| PG["S1 PostgreSQL"]
+    Talk -->|"在線狀態與 TTL"| Redis["S1 Redis"]
+    PG --> Publish["S1 outbox 派送器"]
+    Publish --> Kafka["S1 Kafka"]
+    Kafka --> Worker["S1 推播消費端"]
+    Worker -->|"重查資格、寫入完成標記"| PG
+    Worker --> Providers["APNs / FCM"]
+    Providers --> App
+    App -->|"STUN 探測 · 3478"| STUN["Mac STUN"]
+    App -->|"TURN 控制 3479 · UDP relay 49160–49200"| TURN["S1 TURN"]
+```
+
+## 主機分工
+
+| 位置 | 正式服務與維運重點 |
+| --- | --- |
+| 路由器 | 公開 App TCP `48765` 轉送至 S1 TCP `48767`。Mac STUN `3478` 及 S1 TURN `3479` TCP／UDP、relay `49160–49200` UDP 沿用既有映射。 |
+| S1 公開入口 | `dylan-s1-ingress.service`，綁 LAN TCP `48767`。依既有 App 路徑分流。匿名 health／聊天需授權，內部身分及管理路徑在公開入口回 404。 |
+| S1 通訊 | `dylan-s1-non-ai-system.service`，loopback TCP `48769`。配對、裝置、聊天、附件與通話信令由 S1 處理；頭貼與待領密文由 S1 私有檔案管理。 |
+| S1 資料層 | `postgresql@18-main.service`，loopback TCP `5432`，正式關聯式 schema 已套用 003；Redis TCP `6379`、Kafka broker／controller TCP `9092／9093` 皆只聽 loopback。Redis 保存在線活動與 TTL。 |
+| S1 推播與媒體 | 聊天 outbox 經 Kafka `dylan-s1-chat-push-v1` 送至 S1 消費端，使用 APNs／FCM 派送。`dylan-s1-turn.service` 提供媒體中繼。 |
+| Mac AI | Mac 私有 HTTP TCP `48778` 處理模型、SSE、AI 工作與用量。Mac 發起專用 SSH reverse forwarding，使 S1 可經 loopback `48768` 存取。Mac 另沿既有受限 SSH 到 S1 驗證裝置身分。 |
+| 管理 | S1 管理頁 TCP `48770` 綁 loopback；Mac 的 Dylan Host Admin 分別走私有 AI 與 S1 管理通道。S1 `ssh.socket` 已啟用，既有身分、管理與新增反向 AI 通道各自受限。 |
+
+## 正式驗收與限制
+
+- Fold5 走行動網路，使用原 App 網址完成聊天、AI 回覆及與 iPad 的視訊，雙方音畫正常。S1 已驗真 Mac AI SSE 回 `200`、有內容且收到 `DONE`。Mac 停用舊 gateway 後，原 App URL 的授權 AI／聊天仍回 `200`，公開管理回 `404`，Mac STUN Binding 通過。[入口紀錄](DYLAN_S1_INGRESS.md)
+- 正式推播驗收中，Fold5 送一則聊天，iPad 恰好顯示一次系統通知，對應 outbox 已發布並完成。此次盤點 Kafka 已提交 offset 與 log end 均為 4，lag 0。隔離演練已驗 Kafka 暫停時聊天照常寫入、恢復後補送及重播去重。一般通知已驗，來電推播另驗。[資料交接](DYLAN_S1_DATA_RELEASE.md) · [正式推播紀錄](https://github.com/mos886-ship-it/voice-Card/commit/220fe3d)
+- S1 入口、通訊、TURN、PostgreSQL、Redis、Kafka 都是 `enabled`、`active`。本次切換後未重開實體 S1。真機視訊已證實端到端通話，是否全程選用 S1 TURN relay 仍需以 ICE 選路和持續媒體計數驗證。[TURN 驗收方法](DYLAN_S1_TURN.md)
+- Mac 回報舊入口停用前 physical footprint 為 31.4 MiB，新增的 AI 反向 SSH 為 2656 KiB，估算淨釋放約 28.8 MiB。這是兩項程序的差額估算，尚無整機或高負載對照。[Mac 收尾紀錄](https://github.com/mos886-ship-it/voice-Card/commit/8b8ccfd)
+
+## 接手後的檢查與回復
+
+```bash
+systemctl is-active dylan-s1-ingress.service dylan-s1-non-ai-system.service \
+  dylan-s1-turn.service postgresql@18-main.service redis-server.service kafka.service ssh.socket
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:48768/v1/health
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:48770/internal/v1/admin/local-summary
+/opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server 127.0.0.1:9092 \
+  --group dylan-s1-chat-push-v1-push-v1 --describe
+```
+
+預期 AI 匿名 health `401`、本機管理摘要 `200`。公開入口由原 App URL 驗證。若只有 AI 失敗，先查 S1 `48768`、Mac AI 與反向 SSH。若聊天可寫但通知未到，依序核對 PostgreSQL outbox 的未發布／未完成筆數、Kafka group lag 和推播供應商。推播供應商成功回覆到資料庫標記完成之間若程序中斷，仍可能重送。Kafka topic 保留七天，交接建議已完成 outbox 保留十四天，再小批次清理；未完成列先查原因。[部署、復原與清理指令](DYLAN_S1_DATA_RELEASE.md)
+
+- **只回切公開入口**：Mac 依保留的 LaunchAgent 恢復舊 gateway，先驗它仍可透過既有 SSH 轉送 S1 通訊，再將同一條 WAN TCP `48765` 規則改回原 Mac 目標。S1 繼續作為資料寫入端，Mac AI、STUN 與 S1 TURN 保持既有配置。[入口回復](DYLAN_S1_INGRESS.md)
+- **資料層故障**：先保全 S1 最新 PostgreSQL、配置及附件。003 部署有 PostgreSQL 備份，合成環境曾做備份還原演練。若需恢復舊應用版本，依資料交接回復程式與私有環境，保留聊天資料、003 與 outbox。若連資料寫入端也要回切，另行安排停寫、資料同步與對帳。[資料回復](DYLAN_S1_DATA_RELEASE.md) · [正式遷移歷史](DYLAN_S1_MIGRATION_REPORT.md)
+
+其他交接入口：[S1 管理 API](DYLAN_S1_ADMIN_API.md) · [備份演練](DYLAN_S1_BACKUP_REHEARSAL.md) · [非 AI 路由契約](DYLAN_S1_NON_AI.md)。正式憑證維持於各服務的私有設定，交接不含固定主機位址、存取碼或裝置 token。

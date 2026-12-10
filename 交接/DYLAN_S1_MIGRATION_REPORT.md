@@ -1,5 +1,7 @@
 # Mac 與 dylan-s1 正式遷移交接報告
 
+本文件記錄第一階段遷移。現行入口、Redis／Kafka 與正式驗收請見 [大D 現行系統架構與交接](DYLAN_SYSTEM_HANDOFF.md)。
+
 2026-12-10，台北時間。**正式遷移已完成。** Mac 繼續承接 App 的公開入口、AI 和 STUN。dylan-s1 是配對與聊天的唯一寫入端，並承接正式推播與 TURN。S1 的非 AI、TURN 與 PostgreSQL 目前均為 `enabled`、`active`。Mac 已停用舊 TURN，保留原設定與 LaunchAgent 供回復。 [Mac 正式收尾紀錄](https://github.com/mos886-ship-it/voice-Card/commit/193f8bf)
 
 ## 正式服務分工
