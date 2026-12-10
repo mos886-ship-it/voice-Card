@@ -15,6 +15,7 @@ gi.require_version("Graphene", "1.0")
 from gi.repository import Gdk, Gio, GLib, Graphene, Gtk
 
 from host_status import REASONS, UNITS, snapshot
+from local_directory import PAGE_SIZE, directory_rows, read_directory, search_page
 
 GROUPS = (
     ("S1 · 入口與通訊", (
@@ -165,12 +166,96 @@ def page():
     return scroll, content
 
 
+class DirectoryView(Gtk.Box):
+    COLUMNS = {
+        "users": ("名稱", "使用者 ID", "狀態", "配對裝置 ID", "最後上線"),
+        "devices": ("裝置名稱", "裝置 ID", "角色", "配對方式", "配對時間", "最後上線"),
+    }
+
+    def __init__(self, kind, title):
+        super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        self.kind = kind
+        self.rows = []
+        self.index = 0
+        self.error = "正在讀取本機名錄"
+        for edge in ("start", "end", "top", "bottom"):
+            getattr(self, "set_margin_" + edge)(24)
+        self.append(label(title, "headline"))
+        prompt = "搜尋名稱、ID 或狀態" if kind == "users" else "搜尋名稱、ID 或角色"
+        self.search = Gtk.SearchEntry(placeholder_text=prompt)
+        self.search.update_property([Gtk.AccessibleProperty.LABEL], [prompt])
+        self.search.connect("search-changed", self.search_changed)
+        self.append(self.search)
+        headers = self.row(self.COLUMNS[kind], "directory-head")
+        self.append(headers)
+        self.table = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        scroll = Gtk.ScrolledWindow(vexpand=True)
+        scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_child(self.table)
+        self.append(scroll)
+        footer = Gtk.Box(spacing=10)
+        self.count = label("", "detail")
+        self.count.set_hexpand(True)
+        self.previous = Gtk.Button(label="上一頁")
+        self.next = Gtk.Button(label="下一頁")
+        self.number = label("", "detail")
+        self.previous.connect("clicked", lambda _button: self.go(-1))
+        self.next.connect("clicked", lambda _button: self.go(1))
+        for widget in (self.count, self.previous, self.number, self.next):
+            footer.append(widget)
+        self.append(footer)
+        self.render()
+
+    def row(self, cells, style):
+        row = Gtk.Box(spacing=10, homogeneous=True)
+        row.add_css_class(style)
+        for cell in cells:
+            widget = label(cell, "detail" if style == "directory-head" else None)
+            widget.set_selectable(style != "directory-head")
+            widget.set_width_chars(8)
+            widget.set_max_width_chars(20)
+            row.append(widget)
+        return row
+
+    def search_changed(self, _entry):
+        self.index = 0
+        self.render()
+
+    def go(self, offset):
+        self.index += offset
+        self.render()
+
+    def load(self, entries, error):
+        rows = directory_rows(self.kind, entries)
+        if rows == self.rows and error == self.error:
+            return
+        self.rows, self.error = rows, error
+        self.render()
+
+    def render(self):
+        page, count, self.index, pages = search_page(self.rows, self.search.get_text(), self.index)
+        clear(self.table)
+        if self.error:
+            self.table.append(label(self.error, "detail"))
+        elif not page:
+            self.table.append(label("找不到符合的資料" if self.search.get_text().strip() else "暫無資料", "detail"))
+        else:
+            for row in page:
+                self.table.append(self.row(row, "unit-row"))
+        start = self.index * PAGE_SIZE
+        self.count.set_text(f"第 {start + 1}–{start + len(page)} 筆，共 {count} 筆" if count else "0 筆")
+        self.number.set_text(f"{self.index + 1} / {pages}")
+        self.previous.set_sensitive(self.index > 0)
+        self.next.set_sensitive(self.index + 1 < pages)
+
+
 class AdminWindow(Gtk.ApplicationWindow):
     def __init__(self, application, capture_path=None):
         super().__init__(application=application, title="大D的主機 · S1")
         self.set_default_size(1200, 860)
         self.capture_path = capture_path
         self.loading = False
+        self.directory_loading = False
         self.closed = False
 
         header = Gtk.HeaderBar()
@@ -183,18 +268,25 @@ class AdminWindow(Gtk.ApplicationWindow):
         self.set_titlebar(header)
         root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         self.set_child(root)
-        stack = Gtk.Stack(vexpand=True)
-        tabs = Gtk.StackSwitcher(stack=stack, halign=Gtk.Align.START)
+        self.stack = Gtk.Stack(vexpand=True)
+        tabs = Gtk.StackSwitcher(stack=self.stack, halign=Gtk.Align.START)
         navigation = Gtk.Box()
         navigation.add_css_class("nav")
         navigation.append(tabs)
         root.append(navigation)
-        root.append(stack)
+        root.append(self.stack)
 
         overview, self.overview = page()
         services, self.services = page()
-        stack.add_titled(overview, "overview", "總覽")
-        stack.add_titled(services, "services", "系統服務")
+        self.directories = {
+            "users": DirectoryView("users", "使用者"),
+            "devices": DirectoryView("devices", "配對裝置"),
+        }
+        self.stack.add_titled(overview, "overview", "總覽")
+        for kind, directory in self.directories.items():
+            self.stack.add_titled(directory, kind, "使用者" if kind == "users" else "配對裝置")
+        self.stack.add_titled(services, "services", "系統服務")
+        self.stack.connect("notify::visible-child-name", lambda *_args: self.refresh_directory())
         self.overview.append(label("正在讀取 S1 狀態", "headline"))
         self.services.append(label("正在讀取 systemd 狀態", "headline"))
 
@@ -213,6 +305,7 @@ class AdminWindow(Gtk.ApplicationWindow):
         return GLib.SOURCE_CONTINUE
 
     def refresh(self):
+        self.refresh_directory()
         if self.loading:
             return
         self.loading = True
@@ -223,6 +316,35 @@ class AdminWindow(Gtk.ApplicationWindow):
             GLib.idle_add(self.show_snapshot, result)
 
         threading.Thread(target=load, daemon=True, name="s1-status").start()
+
+    def refresh_directory(self):
+        if self.directory_loading or self.stack.get_visible_child_name() not in self.directories:
+            return
+        self.directory_loading = True
+
+        def load():
+            try:
+                rows = read_directory()
+                error = None
+            except FileNotFoundError:
+                rows = {}
+                error = "S1 本機名錄服務尚未啟用"
+            except PermissionError:
+                rows = {}
+                error = "這個 Linux 帳號沒有名錄權限"
+            except (OSError, ValueError):
+                rows = {}
+                error = "無法讀取名錄。請確認已用獲准的 S1 本機帳號登入。"
+            GLib.idle_add(self.show_directory, rows, error)
+
+        threading.Thread(target=load, daemon=True, name="s1-directory").start()
+
+    def show_directory(self, rows, error):
+        self.directory_loading = False
+        if not self.closed:
+            for kind, view in self.directories.items():
+                view.load(rows.get(kind, []), error)
+        return GLib.SOURCE_REMOVE
 
     def show_snapshot(self, result):
         if self.closed:

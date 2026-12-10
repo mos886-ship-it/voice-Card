@@ -12,7 +12,7 @@ with target.open("wb") as executable:
     executable.write(b"#!/usr/bin/python3\n")
     with zipfile.ZipFile(executable, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.write(source / "s1_admin_app.py", "__main__.py")
-        for name in ("host_status.py", "admin.css"):
+        for name in ("host_status.py", "local_directory.py", "admin.css"):
             archive.write(source / name, name)
 target.chmod(0o755)
 PY

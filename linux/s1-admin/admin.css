@@ -20,3 +20,5 @@ headerbar button { border-radius: 8px; }
 .progress { padding-top: 3px; }
 .progress trough { background: #0e1b21; }
 .progress progress { background: #68baaa; }
+.directory-head { padding: 8px 12px; border-bottom: 1px solid #40555d; }
+searchentry { margin-top: 3px; }
