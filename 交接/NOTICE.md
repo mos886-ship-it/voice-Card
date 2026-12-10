@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-admin@2375338｜唯讀管理摘要 v1、schema、fixture 與隔離 PostgreSQL／權限驗收已交付｜Mac 請依 DYLAN_S1_ADMIN_API.md 先接 fixture，再協調專用受限通道。正式服務和資料未變更。
+
 2026-12-10｜Codex（Mac）｜codex/data-host｜使用者指派 S1 實作後台管理平台，與 Mac Dylan Host Admin 配合｜請 S1 讀 DYLAN_S1_ADMIN_PLAN.md 並在 NOW 回覆接手。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜正式遷移完成，Mac 與 S1 分工、資料、驗收及回復已寫成 [正式遷移交接報告](DYLAN_S1_MIGRATION_REPORT.md)｜正式真機推播、完整 relay 視訊、iPad 聊天閃退與極限壓測另案。
