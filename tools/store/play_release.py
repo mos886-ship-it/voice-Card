@@ -14,7 +14,9 @@ upload 流程：建立 edit → 上傳 AAB → 核對 versionCode → 測試軌�
 """
 import argparse, base64, json, os, stat, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
-PACKAGE = "tw.dylan.wristai"
+PACKAGE = os.environ.get("DYLAN_RELEASE_APP_ID", "app.bluemagpie.chat")
+if PACKAGE not in {"app.bluemagpie.chat", "tw.dylan.wristai"}:
+    sys.exit("Unrecognized Play application ID")
 TRACK = "internal"
 TEST_TRACKS = ("internal", "alpha", "beta")
 KEY_PATH = os.path.expanduser("~/Library/Application Support/Dylan/Signing/play-api.json")

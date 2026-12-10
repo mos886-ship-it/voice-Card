@@ -27,7 +27,6 @@ done
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 SIGN="$HOME/Library/Application Support/Dylan/Signing"
 OUTDIR="$HOME/Library/Application Support/Dylan/Internal Builds"
-IOS_LAST="$OUTDIR/ios-last-build"          # 沒有 ASC API 金鑰時用來記 iOS 最後上傳的建置號
 export JAVA_HOME="${JAVA_HOME:-/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home}"
 if [ -z "${ANDROID_HOME:-}" ]; then
   for d in "$HOME/Library/Android/sdk" /private/tmp/dylan-android-sdk.*; do [ -d "$d/platforms" ] && { ANDROID_HOME="$d"; break; }; done
@@ -54,6 +53,17 @@ BUILD="$(sed -n 's/^dylanReleaseBuild=//p' "$WT/gradle.properties")"
 [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "dylanReleaseBuild 不是數字" >&2; exit 1; }
 note "$TAG = ${COMMIT:0:7}，版號 $VER，建置號 $BUILD，worktree $WT"
 
+DYLAN_RELEASE_APP_ID="$(sed -n 's/^dylanStoreAppId=//p' "$WT/gradle.properties")"
+DYLAN_RELEASE_APP_ID="${DYLAN_RELEASE_APP_ID:-tw.dylan.wristai}"
+[[ "$DYLAN_RELEASE_APP_ID" = "tw.dylan.wristai" || "$DYLAN_RELEASE_APP_ID" = "app.bluemagpie.chat" ]]
+export DYLAN_RELEASE_APP_ID
+if [[ "$DYLAN_RELEASE_APP_ID" = "tw.dylan.wristai" ]]; then
+  IOS_LAST="$OUTDIR/ios-last-build"
+  PLAY_FIREBASE="firebase.play.properties"
+else
+  IOS_LAST="$OUTDIR/ios-last-build-$DYLAN_RELEASE_APP_ID"
+  PLAY_FIREBASE="firebase.play.$DYLAN_RELEASE_APP_ID.properties"
+fi
 STORE_HOST="$(sed -n 's/^dylanStoreHost=//p' "$WT/gradle.properties")"
 if [ -n "$STORE_HOST" ]; then
   [[ "$STORE_HOST" =~ ^https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || {
@@ -73,13 +83,13 @@ if [ -n "$STORE_HOST" ]; then
 fi
 
 # ---------- 2. 建置號要大於兩邊商店已有的 ----------
-if [ $DO_ANDROID = 1 ]; then
+if [ $DO_ANDROID = 1 ] && [ $UPLOAD = 1 ]; then
   PLAY_MAX="$($PY "$REPO/tools/store/play_release.py" latest)"
   [ "$BUILD" -gt "$PLAY_MAX" ] || { echo "建置號 $BUILD 不大於 Play 上的 $PLAY_MAX" >&2; exit 1; }
   note "Play 目前最大 versionCode $PLAY_MAX"
 fi
 HAVE_ASC=0; [ -f "$SIGN/asc-api.p8" ] && [ -f "$SIGN/asc-api.properties" ] && HAVE_ASC=1
-if [ $DO_IOS = 1 ]; then
+if [ $DO_IOS = 1 ] && [ $UPLOAD = 1 ]; then
   if [ $HAVE_ASC = 1 ]; then IOS_MAX="$($PY "$REPO/tools/store/testflight_release.py" latest)"
   else IOS_MAX="$(cat "$IOS_LAST" 2>/dev/null || echo 0)"; fi
   [ "$BUILD" -gt "$IOS_MAX" ] || { echo "建置號 $BUILD 不大於 TestFlight 上的 $IOS_MAX" >&2; exit 1; }
@@ -89,7 +99,7 @@ fi
 # ---------- 3. Android：AAB → 簽 upload key → Play ----------
 if [ $DO_ANDROID = 1 ]; then
   [ -n "$ANDROID_HOME" ] || { echo "找不到 Android SDK（設 ANDROID_HOME）" >&2; exit 1; }
-  cp "$SIGN/firebase.play.properties" "$WT/firebase.play.properties"
+  cp "$SIGN/$PLAY_FIREBASE" "$WT/$PLAY_FIREBASE"
   note "建 Play AAB（gradle bundleRelease）…"
   LOG="$OUTDIR/release-$VER-android.log"; mkdir -p "$OUTDIR"
   (cd "$WT" && ./gradlew -q --no-daemon -PdylanPlayBuild=true "-PdylanDefaultHost=$STORE_HOST" :app:bundleRelease) > "$LOG" 2>&1 || { tail -20 "$LOG"; exit 1; }
@@ -136,6 +146,8 @@ if [ $DO_IOS = 1 ]; then
     BUILT_HOST="$(/usr/libexec/PlistBuddy -c 'Print :DylanDefaultHost' "$ARCH/Products/$APP_PATH/Info.plist")"
     [ "$BUILT_HOST" = "$STORE_HOST" ] || { echo "iOS 封存入口與發布設定不同" >&2; exit 1; }
   fi
+  ARCHIVE_ID="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' "$ARCH/Info.plist")"
+  [ "$ARCHIVE_ID" = "$DYLAN_RELEASE_APP_ID" ] || { echo "iOS 識別碼與目標商店項目不符" >&2; exit 1; }
   note "封存完成：$ARCH"
   if [ $UPLOAD = 1 ]; then
     if [ $HAVE_ASC = 1 ]; then

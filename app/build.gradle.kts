@@ -9,6 +9,7 @@ plugins {
 // Android、Wear OS 與 Apple 平台使用同一組發版設定。
 val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
 val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
+val dylanStoreAppId = providers.gradleProperty("dylanStoreAppId").get()
 val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
 
 val defaultHost = providers.gradleProperty("dylanDefaultHost")
@@ -20,15 +21,17 @@ require(defaultHost.isEmpty() || Regex("https://[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+
 }
 
 /**
- * 來電推播（FCM）：Firebase 專案的設定放在 repo 根目錄的 firebase.properties；Play 使用 firebase.play.properties（均不進 git）：
+ * 來電推播（FCM）：Firebase 專案的設定放在 repo 根目錄的 firebase.properties；Play 使用依 application ID 命名的 firebase.play.*.properties（均不進 git）：
  *   fcm.appId=1:…:android:…   fcm.apiKey=…   fcm.projectId=…   fcm.senderId=…
  * 沒有這個檔 → 建出來的 App 不登記推播（App 開著才收得到來電，跟以前一樣）。
  */
-val firebaseConfigName = if (dylanPlayBuild) "firebase.play.properties" else "firebase.properties"
+val firebaseConfigName = if (dylanPlayBuild) "firebase.play.$dylanStoreAppId.properties" else "firebase.properties"
 val fcm = Properties().apply {
     rootProject.file(firebaseConfigName).takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 fun fcmField(k: String) = "\"" + (fcm.getProperty(k) ?: "").replace("\"", "") + "\""
+
+val hostSetupScheme = if (dylanPlayBuild) "dylan-play-chat" else "dylan-local"
 
 android {
     namespace = "com.example.wristai"
@@ -37,14 +40,15 @@ android {
     }
 
     defaultConfig {
-        applicationId = if (dylanPlayBuild) "tw.dylan.wristai" else "com.example.wristai"
-        manifestPlaceholders["hostSetupScheme"] = if (dylanPlayBuild) "dylan-play" else "dylan-local"
+        applicationId = if (dylanPlayBuild) dylanStoreAppId else "com.example.wristai"
+        manifestPlaceholders["hostSetupScheme"] = hostSetupScheme
         minSdk = 26
         targetSdk = 37
         versionCode = dylanReleaseBuild
         versionName = dylanReleaseVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        buildConfigField("String", "HOST_SETUP_SCHEME", "\"$hostSetupScheme\"")
         buildConfigField("String", "DEFAULT_DYLAN_HOST", "\"${defaultHost}\"")
         buildConfigField("String", "FCM_APP_ID", fcmField("fcm.appId"))
         buildConfigField("String", "FCM_API_KEY", fcmField("fcm.apiKey"))

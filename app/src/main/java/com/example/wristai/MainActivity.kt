@@ -255,7 +255,7 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
-        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme in setOf("dylan-play", "dylan-local")) {
+        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme == BuildConfig.HOST_SETUP_SCHEME) {
             com.example.wristai.ui.PendingPair.setupLink = intent.data.toString()
             setIntent(Intent(this, MainActivity::class.java))
             return
@@ -321,7 +321,7 @@ private fun App() {
         val link = setupLink ?: return@LaunchedEffect
         val host = com.example.wristai.ai.LocalHost
         if (!host.configured(context)) {
-            val setup = host.parseSetupLink(link, context.packageName == "tw.dylan.wristai", BuildConfig.DEFAULT_DYLAN_HOST)
+            val setup = host.parseSetupLink(link, BuildConfig.HOST_SETUP_SCHEME, BuildConfig.DEFAULT_DYLAN_HOST)
             val connected = setup != null && withContext(Dispatchers.IO) {
                 runCatching {
                     host.pair(context, setup.urls.single(), code = setup.code, followRedirects = false)

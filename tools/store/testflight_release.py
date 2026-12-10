@@ -16,7 +16,8 @@ add-group：等 Apple 處理完（VALID）→ 出口合規未申報就停下（�
 """
 import argparse, base64, json, os, plistlib, stat, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
-APP_ID = "6842674882"
+APP_ID = None
+BUNDLE_ID = os.environ.get("DYLAN_RELEASE_APP_ID", "app.bluemagpie.chat")
 TEAM_ID = "PBG6YY45S2"
 GROUP = "大D 內部測試"
 EXTERNAL_GROUP = "大D 朋友測試"
@@ -188,6 +189,13 @@ def main():
     g.add_argument("--group", default=GROUP, help=f"群組名稱（預設「{GROUP}」；外部「{EXTERNAL_GROUP}」會順便送 Beta 審查）")
     g.set_defaults(fn=cmd_add_group)
     a = p.parse_args()
+    global APP_ID
+    if BUNDLE_ID not in {"app.bluemagpie.chat", "tw.dylan.wristai"}:
+        p.error("Unrecognized App Store bundle ID")
+    matches = call("GET", "/v1/apps?" + q({"filter[bundleId]": BUNDLE_ID})).get("data", [])
+    if len(matches) != 1:
+        p.error(f"Could not find the App Store Connect app record for {BUNDLE_ID}")
+    APP_ID = matches[0]["id"]
     a.fn(a)
 
 

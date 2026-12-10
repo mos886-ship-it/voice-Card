@@ -217,7 +217,7 @@ enum LocalAI {
     /// 相機掃到的 dylan://pair?url=…&lan=…&code=…：先試對外位址，連不到再試區網位址。回傳用的位址。
     @discardableResult
     static func pair(link: URL) async throws -> String {
-        guard link.scheme == "dylan", link.host == "pair",
+        guard ["dylan", "dylan-chat"].contains(link.scheme ?? ""), link.host == "pair",
               let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
               let code = items.first(where: { $0.name == "code" })?.value else {
             throw GeminiClient.Failure(message: "這不是大D的主機的配對 QR 碼".tr)

@@ -34,10 +34,10 @@ struct WidgetSnapshot: Codable {
     func label(_ k: String) -> String { labels[k] ?? k }
 }
 
-/// 小工具按鈕的連結：App 收到後照做（dylan://action/<名稱>）。
+/// 小工具按鈕的連結：App 收到後照做（dylan-chat://action/<名稱>）。
 enum WidgetAction: String {
     case toggle, food, translate, todos, open
-    var url: URL { URL(string: "dylan://action/" + rawValue)! }
+    var url: URL { URL(string: "dylan-chat://action/" + rawValue)! }
 }
 
 #if canImport(ActivityKit)

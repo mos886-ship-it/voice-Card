@@ -7,7 +7,7 @@ import ActivityKit
 /// App 這邊的小工具與即時動態（照 Android `HomeWidget`＋懸浮翻譯；iOS 用 Live Activity）：
 /// - `changed()`：錄音、報告、飲食、待辦變了 → 1 秒後更新 App Group 的 WidgetSnapshot、叫小工具重整。
 /// - 錄音中顯示計時的即時動態；即時翻譯中顯示最新一句的即時動態。
-/// - `handle(url)`：小工具按鈕（dylan://action/…）。
+/// - `handle(url)`：小工具按鈕（dylan-chat://action/…）。
 @MainActor
 enum WidgetBridge {
     private static var pending: DispatchWorkItem?
@@ -41,7 +41,7 @@ enum WidgetBridge {
     // MARK: 小工具按鈕
 
     static func handle(_ url: URL) -> Bool {
-        guard url.scheme == "dylan", url.host == "action", let a = WidgetAction(rawValue: url.lastPathComponent) else { return false }
+        guard url.scheme == "dylan-chat", url.host == "action", let a = WidgetAction(rawValue: url.lastPathComponent) else { return false }
         let rec = PhoneRecorder.shared
         switch a {
         case .toggle:

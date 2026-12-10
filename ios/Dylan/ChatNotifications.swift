@@ -134,7 +134,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
             guard registered[key] != configuration, registering.insert(key).inserted else { continue }
             Task {
                 defer { registering.remove(key) }
-                let body: [String: Any] = ["platform": "apns-chat", "token": token, "env": TalkPushKit.env, "chat": true, "sound": sound, "photo": true, "photo_auto": auto, "video": true]
+                let body: [String: Any] = ["platform": "apns-chat", "bundle": Bundle.main.bundleIdentifier ?? "", "token": token, "env": TalkPushKit.env, "chat": true, "sound": sound, "photo": true, "photo_auto": auto, "video": true]
                 let response = try? await RemoteTalk.shared.http("POST", base + "/v1/talk/push", body: body,
                                                                   contactToken: identity.token, timeout: 10)
                 if response?.0 == 200 { registered[key] = configuration }

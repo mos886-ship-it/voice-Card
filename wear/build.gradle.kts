@@ -7,6 +7,7 @@ plugins {
 // Android、Wear OS 與 Apple 平台使用同一組發版設定。
 val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
 val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
+val dylanStoreAppId = providers.gradleProperty("dylanStoreAppId").get()
 val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
 
 android {
@@ -17,7 +18,7 @@ android {
 
     defaultConfig {
         // 必须与手机 App 相同，Wear Data Layer 才会互通
-        applicationId = if (dylanPlayBuild) "tw.dylan.wristai" else "com.example.wristai"
+        applicationId = if (dylanPlayBuild) dylanStoreAppId else "com.example.wristai"
         minSdk = 26
         targetSdk = 37
         versionCode = dylanReleaseBuild

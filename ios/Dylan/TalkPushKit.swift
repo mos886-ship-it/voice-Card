@@ -58,7 +58,7 @@ final class TalkPushKit: NSObject, PKPushRegistryDelegate {
             for b in bases {
                 guard let id = TalkStore.identity(b) else { continue }
                 let code = (try? await RemoteTalk.shared.http("POST", b + "/v1/talk/push",
-                    body: ["platform": "apns", "token": token, "env": Self.env, "video": true], contactToken: id.token, timeout: 10))?.0 ?? 0
+                    body: ["platform": "apns", "bundle": Bundle.main.bundleIdentifier ?? "", "token": token, "env": Self.env, "video": true], contactToken: id.token, timeout: 10))?.0 ?? 0
                 Self.log("register on host: \(code)")
                 if code != 200 { ok = false }   // 舊主機沒有這個功能（404）：下次再試
             }

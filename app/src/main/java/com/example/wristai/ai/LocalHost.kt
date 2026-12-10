@@ -289,9 +289,8 @@ object LocalHost {
     }
 
     /** The owner shares a one-use grant for the exact distribution and an HTTPS host. */
-    fun parseSetupLink(link: String, play: Boolean, trustedHost: String): PairLink? = runCatching {
+    fun parseSetupLink(link: String, scheme: String, trustedHost: String): PairLink? = runCatching {
         val uri = java.net.URI(link)
-        val scheme = if (play) "dylan-play" else "dylan-local"
         if (uri.scheme != scheme || uri.host != "pair" || !uri.path.isNullOrEmpty() ||
             uri.userInfo != null || uri.port != -1 || uri.fragment != null) return null
         val values = uri.rawQuery?.split('&') ?: return null

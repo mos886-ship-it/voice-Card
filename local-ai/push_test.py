@@ -96,6 +96,11 @@ class PushTest(unittest.TestCase):
             chat = {"t": "chat", "me": "m", "gid": "g", "seq": 42}
             self.assertEqual(p.send({"p": "apns-chat", "t": "AB12cd", "env": "sandbox"}, chat), "ok")
             self.assertIn("apns-topic: tw.dylan.wristai", seen["cfg"])
+            self.assertEqual(p.send({"p": "apns-chat", "t": "AB12cd", "bundle": "app.bluemagpie.chat"}, chat), "ok")
+            self.assertIn("apns-topic: app.bluemagpie.chat", seen["cfg"])
+            self.assertEqual(p.send({"p": "apns", "t": "AB12cd", "bundle": "app.bluemagpie.chat"}, {"t": "ring"}), "ok")
+            self.assertIn("apns-topic: app.bluemagpie.chat.voip", seen["cfg"])
+            self.assertEqual(p.send({"p": "apns-chat", "t": "AB12cd", "env": "sandbox"}, chat), "ok")
             self.assertNotIn("tw.dylan.wristai.voip", seen["cfg"])
             self.assertIn("apns-push-type: alert", seen["cfg"])
             self.assertIn("apns-collapse-id:", seen["cfg"])

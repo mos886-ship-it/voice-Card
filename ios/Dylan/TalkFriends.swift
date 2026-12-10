@@ -78,10 +78,13 @@ final class TalkFriends: ObservableObject {
         guard let b = base else { throw Failure(message: "要先跟大D的主機配對".tr) }
         if TalkStore.identity(b) == nil { try await register() }
         guard let id = TalkStore.identity(b) else { throw Failure(message: "沒有通話身分".tr) }
-        let (code, j) = try await RemoteTalk.shared.http("POST", b + "/v1/talk/invite", body: [:], contactToken: id.token)
+        let (code, j) = try await RemoteTalk.shared.http("POST", b + "/v1/talk/invite",
+                                                           body: ["edition": "chat"], contactToken: id.token)
         if code == 404 { throw Failure(message: "大D的主機還沒有邀請功能：請在 Mac 上重新部署大D的主機".tr) }
         guard code == 200 else { throw error(code, j) }
-        guard let link = j["link"] as? String, !link.isEmpty else { throw Failure(message: "大D的主機回應看不懂".tr) }
+        guard let link = j["link"] as? String,
+              URLComponents(string: link)?.queryItems?.contains(URLQueryItem(name: "edition", value: "chat")) == true
+        else { throw Failure(message: "大D的主機回應看不懂".tr) }
         return link
     }
 

@@ -1372,7 +1372,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.poll(self._talk_room(), self.headers.get("X-Talk-Token", ""),
                                                 int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
         if self.path.split("?")[0] == "/join":   # 邀請連結開的頁面（公開、沒有秘密；邀請碼在 # 後面不會送來）
-            body = PAIR.join_page(CFG.get("public_url") or lan_url(), CFG.get("store_links") or {}).encode("utf-8")
+            from urllib.parse import parse_qs, urlsplit
+            chat_edition = parse_qs(urlsplit(self.path).query).get("edition") == ["chat"]
+            links = CFG.get("store_links_chat" if chat_edition else "store_links") or {}
+            if chat_edition and not (links.get("ios") and links.get("play_optin")):
+                return self._json(503, {"error": "新測試版的商店連結尚未啟用"}, no_store=True)
+            body = PAIR.join_page(CFG.get("public_url") or lan_url(), links, chat_edition=chat_edition).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -1595,10 +1600,15 @@ class Handler(BaseHTTPRequestHandler):
             cid = TALK.contact_id(self.headers.get("X-Contact-Token", ""))
             if not cid:
                 return self._json(401, {"error": "不認得這個通話身分"})
+            chat_edition = self._body().get("edition") == "chat"
+            links = CFG.get("store_links_chat") or {}
+            if chat_edition and not (links.get("ios") and links.get("play_optin")):
+                return self._json(503, {"error": "新測試版的商店連結尚未啟用"}, no_store=True)
             code, exp = PAIR.new_invite(cid)
             base = CFG.get("public_url") or lan_url()
+            join_path = "/join?edition=chat" if chat_edition else "/join"
             return self._json(200, {"code": code, "expires": exp, "url": base,
-                                    "link": base.rstrip("/") + "/join#c=" + code}, no_store=True)
+                                    "link": base.rstrip("/") + join_path + "#c=" + code}, no_store=True)
         if self.path in ("/v1/talk/friend", "/v1/talk/friend/answer", "/v1/talk/unfriend"):
             ct = self.headers.get("X-Contact-Token", "")
             if self.path == "/v1/talk/friend":
@@ -1608,7 +1618,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
         if self.path == "/v1/talk/push":
             ct = self.headers.get("X-Contact-Token", "")
-            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True), b.get("video") is True),
+            return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True), b.get("video") is True, bundle=b.get("bundle")),
                                                   "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
             ct = self.headers.get("X-Contact-Token", "")

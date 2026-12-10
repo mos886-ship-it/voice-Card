@@ -27,13 +27,13 @@ class PairLinkTest {
 
     @Test fun setupRequiresCorrectDistributionAndTrustedOrigin() {
         val host = "https://host.example.com"
-        val link = "dylan-play://pair?url=https%3A%2F%2Fhost.example.com&code=Ab-c_9xYz012"
-        assertEquals(listOf(host), LocalHost.parseSetupLink(link, true, host)?.urls)
-        assertNull(LocalHost.parseSetupLink(link, false, host))
-        assertNull(LocalHost.parseSetupLink(link, true, ""))
-        assertNull(LocalHost.parseSetupLink(link.replace("host.example.com", "other.example.com"), true, host))
-        assertNull(LocalHost.parseSetupLink(link.replace("https", "http"), true, host))
-        assertNull(LocalHost.parseSetupLink("$link&code=Ab-c_9xYz012", true, host))
+        val link = "dylan-play-chat://pair?url=https%3A%2F%2Fhost.example.com&code=Ab-c_9xYz012"
+        assertEquals(listOf(host), LocalHost.parseSetupLink(link, "dylan-play-chat", host)?.urls)
+        assertNull(LocalHost.parseSetupLink(link, "dylan-local", host))
+        assertNull(LocalHost.parseSetupLink(link, "dylan-play-chat", ""))
+        assertNull(LocalHost.parseSetupLink(link.replace("host.example.com", "other.example.com"), "dylan-play-chat", host))
+        assertNull(LocalHost.parseSetupLink(link.replace("https", "http"), "dylan-play-chat", host))
+        assertNull(LocalHost.parseSetupLink("$link&code=Ab-c_9xYz012", "dylan-play-chat", host))
     }
 
     @Test fun modelNames() {

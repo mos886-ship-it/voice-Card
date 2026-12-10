@@ -27,10 +27,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>tw.dylan.pair</string>
+			<string>$(DYLAN_BUNDLE_ID).pair</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>dylan</string>
+				<string>dylan-chat</string>
 			</array>
 		</dict>
 	</array>
