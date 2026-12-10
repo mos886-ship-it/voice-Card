@@ -1,6 +1,9 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
 - 2026-12-10 Windows Claude：使用者選 B，App 入口改用網域 `chat.bluemagpie.app`（子網域直連 S1，不繞德國 VPS；實測 VPS RTT 0.29～0.31 秒）。已驗：DNS `chat` 解析＝本機對外位址（MATCH）；路由器 TCP 80/443→192.168.0.25 已由使用者設好；S1 48767 health 401 正常；S1 目前 80/443 沒有 listener（nginx 未裝）。已備 `local-ai/deploy/install_s1_chat_tls.sh`＋nginx 範本（`bash -n` 通過、範本 sed 渲染看過，**尚未在 S1 執行**）。**下一步（等 S1 執行安裝）**：乾跑→簽發→改 `public_url`→App 預設位址（Android `-PdylanDefaultHost=https://chat.bluemagpie.app`、iOS `LocalAI.defaultURL`）→Fold5／iPad 實機驗聊天、AI、視訊。
+  - 接手第一步：拿到 S1 安裝輸出（本機 health 碼、certbot 結果）→ 手機關 Wi-Fi、行動網路開 `https://chat.bluemagpie.app/v1/health` 要 401 → 改 `config.json` 的 `public_url` 並重啟 → App 預設值（Android `-PdylanDefaultHost=https://chat.bluemagpie.app`、iOS `LocalAI.defaultURL`）→ Fold5／iPad 實機驗聊天、長輪詢、AI、視訊。
+  - 未驗證：安裝腳本沒在 S1 跑過；80／443 外網可達性未證實（LAN 端連不上只證明 S1 沒 listener）；`public_url` 與 App 預設值都還是舊的。
+  - 規格、驗收門檻、回滾：`交接/HANDOFF.md` 最上面「App 入口網域 chat.bluemagpie.app」＋`交接/HOST_CONNECT.md` 1b。
 
 - 2026-12-10 Mac Claude：使用者要「QR code 配對」＝朋友掃碼就配好主機。規格寫進 HANDOFF 最上面「待做：邀請 QR 碼」：把現有一次性邀請連結（/join#c=…）顯示成大QR、螢幕不變暗、App 內掃描也認邀請連結。主機不用改。等 Windows 做 Android 基準，Mac 再移植 iOS。
 
