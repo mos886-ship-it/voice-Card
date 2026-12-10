@@ -29,6 +29,8 @@ struct HostConnection: Equatable, Sendable {
 
     var client: HostClient { HostClient(port: port, token: token) }
 
+    func s1Client(port: Int) -> HostClient { HostClient(port: port, token: token) }
+
     private struct Configuration: Decodable {
         let port: Int?
         let token: String

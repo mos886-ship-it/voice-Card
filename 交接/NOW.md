@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 已整合 S1 摘要 v1（S1 `codex/s1-admin@a34b9f3`），Swift 14 項通過。待協調 S1 候選專用管理埠及受限 SSH；正式端尚未啟用。
+
 - 2026-12-10 Codex（Mac）更新 Dylan Host Admin 的正式分流顯示。入口及 S1 通道分別顯示，STUN 由 Mac 提供且標明未探測，重啟僅控制 Mac AI。正式管理端唯讀路徑與 Swift 12 項測試通過。
 
 - 2026-12-10 使用者確認正式採用 Mac 入口、AI／STUN 與 S1 通訊／資料／TURN 的配置。現場重核 Mac gateway、AI、S1 通道皆 running，入口健康與聊天路徑匿名回 401，舊 Mac TURN disabled。S1 正式移轉報告見 `codex/data-host@2f05798`。iPad 1.1.445 聊天閃退由 `codex/mac@cea7c04` 追蹤，未列入移轉已驗項目。

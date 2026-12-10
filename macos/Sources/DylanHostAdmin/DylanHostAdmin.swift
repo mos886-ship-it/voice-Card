@@ -35,6 +35,7 @@ private enum AppAppearance: String, CaseIterable, Identifiable {
 private struct HostView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("dashboardAppearance") private var appearance: AppAppearance = .system
+    @AppStorage("s1ManagementPort") private var s1ManagementPort = ""
     @State private var manualConnection: HostConnection?
     @State private var snapshot: HostSnapshot?
     @State private var updated: Date?
@@ -201,6 +202,11 @@ private struct HostView: View {
                         .accessibilityLabel("連接埠")
                 }
                 GridRow {
+                    Text("S1 管理轉送埠")
+                    TextField("選填", text: $s1ManagementPort)
+                        .accessibilityLabel("S1 管理轉送埠")
+                }
+                GridRow {
                     Text("主機存取碼")
                     SecureField("輸入存取碼", text: $draftToken)
                         .accessibilityLabel("主機存取碼")
@@ -282,6 +288,10 @@ private struct HostView: View {
                 stunStatusModule(data?.talk)
             }
 
+            if data?.health.admin == true, let activeConnection,
+               splitServices != nil || !s1ManagementPort.isEmpty {
+                S1SummaryModule(connection: activeConnection, port: Int(s1ManagementPort))
+            }
             SystemResourcesView()
             if let health = data?.health, health.showsWorkers {
                 WorkersModule(health: health)

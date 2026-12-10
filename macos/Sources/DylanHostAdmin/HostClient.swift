@@ -239,18 +239,24 @@ struct HostClient: Sendable {
         return try decoder.decode(Response.self, from: data)
     }
 
+    func s1Summary() async throws -> S1Summary {
+        let data = try await send("admin/summary", prefix: "/internal/v1/", timeout: 5)
+        return try JSONDecoder().decode(S1Summary.self, from: data)
+    }
+
     private func send(
-        _ endpoint: String, method: String = "GET", body: Data? = nil, query: [URLQueryItem] = []
+        _ endpoint: String, method: String = "GET", body: Data? = nil, query: [URLQueryItem] = [],
+        prefix: String = "/v1/", timeout: TimeInterval = 8
     ) async throws -> Data {
         guard (1...65535).contains(port) else { throw HostError.invalidPort }
         var address = URLComponents()
         address.scheme = "http"
         address.host = "127.0.0.1"
         address.port = port
-        address.path = "/v1/\(endpoint)"
+        address.path = prefix + endpoint
         if !query.isEmpty { address.queryItems = query }
         guard let url = address.url else { throw HostError.invalidResponse }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = method
         request.httpBody = body
         if body != nil { request.setValue("application/json", forHTTPHeaderField: "Content-Type") }

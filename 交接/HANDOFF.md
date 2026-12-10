@@ -1337,3 +1337,5 @@ Mac 以獨立區網純調度實測 CPU 報告，HTTP 202 → 原 ID done，model
 ## macOS 管理 App：Mac／S1 分流
 
 管理 App 沿用 Mac 本機入口。分流模式在 Mac AI 服務卡分別顯示入口及 S1 SSH 通道的 launchd 狀態，原重啟操作只針對 Mac AI。STUN 卡標示由 Mac 提供、未探測，避免將 S1 聊天統計的 STUN 欄位當作 Mac 的狀態。
+
+Mac 管理 App 的「S1 後台」卡支援摘要 v1，分別顯示通訊、PostgreSQL、TURN、推播配置與最近備份。連線設定可填專用 SSH 轉送的本機埠，使用現有管理者存取碼及五秒請求時限。未知或有誤的個別區塊可降級顯示，S1 連線錯誤獨立於主面板。
