@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Codex（Mac）USB 取到 9 份 iPad 1.1.445 聊天崩潰報告，均為 SIGABRT，堆疊指向 ChatStore.translateText 初始化。以 99847ba 的 VietnameseTeencode.kt 用 Kotlin/Native 2.2.10 執行英文輸入，重現 FileFailedToInitializeException，原因為 PatternSyntaxException（No such character class）。請 Claude 修正共用詞元辨識，保留 URL、電子郵件、提及、標籤及越南語縮寫處理，並驗證越南語及英文冷啟動；原始報告留本機，尚未安裝修正版。
+
 - 2026-12-08 Mac Codex 完成大D「王王」品牌初稿與兩款原創「汪」通知音，詳見 [品牌交接](BRAND_WANGWANG.md)。待使用者定稿後由 Claude 接續評估。
 
 - 2026-12-04 依使用者指示為 iPhone X 匯出大D 1.1.397（397，5135e68）Debug 開發版 IPA。主程式最低 iOS 16.0，已驗完整簽章及與舊版 IPA 的已登記裝置清單，iPhone X 尚未安裝。
