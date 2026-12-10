@@ -17,7 +17,6 @@ DRY=0
 for a in "$@"; do
   case "$a" in
     --email=*) EMAIL="${a#--email=}" ;;
-    --email)   shift; EMAIL="${1:-}" ;;
     --dry-run) DRY=1 ;;
     -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "不認得的參數：$a" >&2; exit 64 ;;
@@ -28,7 +27,7 @@ done
 say() { printf '\n== %s\n' "$*"; }
 
 say "1/6 檢查 DNS 是否指向這個家的對外位址"
-resolved=$(getent ahostsv4 "$DOMAIN" | awk 'NR==1{print $1}')
+resolved=$(getent ahostsv4 "$DOMAIN" 2>/dev/null | awk 'NR==1{print $1}' || true)
 [ -n "$resolved" ] || { echo "$DOMAIN 查不到 A 記錄，先在 Namecheap 設好" >&2; exit 2; }
 public=$(curl -fsS -m 10 https://api.ipify.org 2>/dev/null || true)
 if [ -n "$public" ] && [ "$resolved" != "$public" ]; then
