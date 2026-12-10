@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac AI 反向轉送已接通，S1 48768 只聽 loopback。隔離入口對真後端匿名 401／私有 404 符合預期，合成配對回歸通過。真 AI 200＋DONE 尚待 S1 使用既有私有服務憑證執行單次驗收；路由器只改原公開 HTTP TCP 規則。
+
 - 2026-12-10 Mac 專用反向 SSH 已獲 S1 接受，常駐 LaunchAgent running，footprint 2432 KiB。原 Mac gateway 與身分通道仍在。S1 真 AI 與公開入口尚待驗收。
 
 - 2026-12-10 管理員已套用 Mac AI 專用反向 SSH 帳號。S1 複查 SSH 與正式非 AI 服務 active，尚待 Mac 以專用別名建立 48768 loopback listener。正式入口未切換。

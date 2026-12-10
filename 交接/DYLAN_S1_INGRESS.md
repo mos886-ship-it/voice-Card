@@ -43,3 +43,16 @@ ssh -N -T -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
 反向轉送的 Mac 目標由 Mac 的 ssh 程序指定；S1 以專用金鑰和固定 loopback 監聽約束該連線。試跑時確認 48768 只綁 loopback、指定轉送可用、shell 及其他 TCP 轉送被拒。先用合成裝置驗 S1 入口的配對、長輪詢、附件、真 Mac AI SSE、撤銷身分及管理路徑 404，再讓 Fold5／iPad 用原 App 驗聊天、通知和通話。正式切流完成前保留 Mac gateway 為回復目標。
 
 回復 AI 隧道時，先停止 Mac 專用 ssh 程序或其 LaunchAgent，確認 S1 48768 已關閉；再由 S1 管理員僅撤除 `/etc/ssh/dylan-mac-ai-reverse.authorized_keys` 與 `/etc/ssh/sshd_config.d/99-dylan-mac-ai-reverse.conf`，做 `sshd -t` 後 reload。若要移除本次帳號，執行 `sudo userdel dylan-mac-ai-reverse`。原通道繼續運作。若已切換公開流量，先將唯一被修改的 WAN HTTP TCP 規則改回 Mac，再停止 S1 公開入口。Mac 的 STUN、S1 的 TURN 控制埠與 UDP relay 映射保留原值。正式入口及真機測試待專用 AI 隧道就緒。
+
+## Mac 反向轉送已接通
+
+Mac 已回報專用 LaunchAgent 啟動，S1 實測 48768 只聽 127.0.0.1。以臨時 loopback gateway 連真後端測試，Mac health 和匿名 AI SSE 回 401，S1 裝置清單、無效配對和匿名群組回 401，內部身分與管理路徑回 404。合成配對／非 AI HTTP 回歸 3 項通過。
+
+正式授權憑證由 S1 的服務帳號擁有，Codex 工作階段無法讀取。管理員可執行下列單次冒煙。腳本只印狀態、SSE 內容是否存在及完成標記，使用後關閉臨時入口。正式通訊保持運行。
+
+```bash
+sudo apt install python3-aiohttp
+sudo /usr/bin/python3 /home/mos886/.codex/worktrees/s1-data-integration/voice-Card/local-ai/deploy/check_s1_ingress_live.py
+```
+
+真 AI 與兩台真機驗證通過後，路由器只需要更改目前 App URL 對應的那條 WAN **TCP** port forwarding。WAN 外部 TCP 埠與公開名稱沿用，內部目標從 Mac 改成 S1 的 LAN 介面，內部埠設為 S1 公開 HTTP 候選的監聽埠，本方案用 TCP 48767。切換前需要 S1 公開候選已用該 LAN 介面與 `--allow-public-http` 啟動並可從 LAN 測到。留存 Mac 舊 TCP 目標以便回復，保留所有 STUN／TURN 映射和 Mac 舊 gateway。
