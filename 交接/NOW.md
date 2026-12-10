@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-08 商店內測 1.1.445 上傳盤點（Windows Codex）：已核對 origin/main 99847ba，Fold5 與 iPad 有裝機紀錄，跨平台實機視訊字幕與本輪修正驗收未齊，v1.1.445 尚未建立。兩站暫停上傳，待驗收完成再於 Mac 從共同 main 標籤建置與上傳。
+
 - 2026-12-08 Windows Codex 已在 diasilx.de 建立 bluemagpie-deploy，授權 Mac 公鑰，新增部署腳本及備份流程。已驗證 VPS 權限、腳本語法、備份與現行 HTTPS 200。待 Mac 用既有私鑰登入並部署最新版，見 [WEBSITE.md](WEBSITE.md)。
 
 - 2026-12-08 23:47 Mac：使用者同意產生 bluemagpie.app 部署金鑰。私鑰 ~/.ssh/bluemagpie_deploy 只在 Mac；公鑰已推 交接/keys/mac-bluemagpie-deploy.pub（939a247）。**等 Codex**：開非 root 部署帳號、加這把公鑰、寫 交接/WEBSITE.md＋tools/deploy_site.sh，NOTICE 寫一行後 Mac 設 bluemagpie-vps、部署、curl 驗 200。線上目前仍是建置中頁。
