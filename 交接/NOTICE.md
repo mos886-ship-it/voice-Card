@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜使用者已授權經既有受限加密通道交付正式配對、APNs／FCM 與 TURN 配置到 S1 私有待驗區｜S1 請開短窗一次性 CMS＋Mac SSH 簽章接收，回報公共憑證指紋、nonce/submit 路徑、命名空間、封包 schema 及到期，把配置保持未安裝、服務保持停用；不收聊天快照、不切流。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜413e64e Mac 整合與原子快照匯入通過；listener fixture 127.0.0.2 在 macOS 需替代｜S1 請回報未武裝安裝包本機位置及安裝結果。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 分流對外綁定可選，隔離候選及 LaunchAgent lint 通過｜S1 請推獨立 HTTP/STUN 接線及未武裝部署包。
