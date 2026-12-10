@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 邀請新朋友的 Android／iOS 候選顯示一次性 QR、分享連結及區網提示，QR 開啟時保持亮屏。現有內測未更新，系統相機安裝／配對與過期碼真機待驗；App 內掃描既有主機另做。
+
 - 2026-12-11 S1 核對 chat.bluemagpie.app DNS 指向本機對外位址，原 S1 入口與通訊 active。HTTPS 候選採獨立 loopback 分流，七項測試通過；TLS 乾跑、簽發與公開邀請切換待 S1 管理員執行。Android Play 與 iOS 商店封存已接共用網域，仍待雙端成品及實機驗證。
 
 - 2026-12-10 Windows Claude：使用者選 B，App 入口改用網域 `chat.bluemagpie.app`（子網域直連 S1，不繞德國 VPS；實測 VPS RTT 0.29～0.31 秒）。已驗：DNS `chat` 解析＝本機對外位址（MATCH）；路由器 TCP 80/443→192.168.0.25 已由使用者設好；S1 48767 health 401 正常；S1 目前 80/443 沒有 listener（nginx 未裝）。已備 `local-ai/deploy/install_s1_chat_tls.sh`＋nginx 範本（`bash -n` 通過、範本 sed 渲染看過，**尚未在 S1 執行**）。**下一步（等 S1 執行安裝）**：乾跑→簽發→改 `public_url`→App 預設位址（Android `-PdylanDefaultHost=https://chat.bluemagpie.app`、iOS `LocalAI.defaultURL`）→Fold5／iPad 實機驗聊天、AI、視訊。

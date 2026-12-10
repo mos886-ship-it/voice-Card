@@ -1676,6 +1676,7 @@ private struct AddFriendSheet: View {
     @State private var uid = ""
     @State private var busy = false
     @State private var error: String?
+    @State private var inviteLink: String?
 
     var body: some View {
         NavigationStack {
@@ -1694,14 +1695,13 @@ private struct AddFriendSheet: View {
                         busy = true; error = nil
                         Task {
                             do {
-                                let link = try await TalkFriends.shared.invite()
-                                ReportExport.share(["一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)])
+                                inviteLink = try await TalkFriends.shared.invite()
                             } catch { self.error = error.localizedDescription }
                             busy = false
                         }
                     } label: { Label("邀請新朋友加入大D".tr, systemImage: "person.badge.plus") }
                     .disabled(busy)
-                } footer: { Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr) }
+                } footer: { Text("請朋友掃描邀請 QR 碼，安裝並開啟 App 後就會自動成為好友。".tr) }
                 if let error { Text(error).foregroundStyle(.orange) }
             }
             .sheet(isPresented: $scanning) {
@@ -1725,6 +1725,12 @@ private struct AddFriendSheet: View {
                     .navigationTitle("掃描 QR 碼".tr)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { scanning = false } } }
                 }
+            }
+            .navigationDestination(isPresented: Binding(
+                get: { inviteLink != nil },
+                set: { if !$0 { inviteLink = nil } }
+            )) {
+                if let inviteLink { FriendInviteQRView(link: inviteLink) }
             }
             .navigationTitle("加好友".tr).navigationBarTitleDisplayMode(.inline)
             .toolbar {

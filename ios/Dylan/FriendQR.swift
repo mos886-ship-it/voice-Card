@@ -1,5 +1,6 @@
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import TalkCore
 
 enum FriendQR {
     static func image(_ id: String) -> UIImage? {
@@ -66,6 +67,54 @@ struct FriendQRSheet: View {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("Dylan-Friend-QR-\(UUID().uuidString).png")
             if let png = FriendQR.image(id)?.pngData(), (try? png.write(to: url, options: .atomic)) != nil {
                 share = url
+            }
+        }
+    }
+}
+
+struct FriendInviteQRView: View {
+    let link: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var previousIdleSetting: Bool?
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                if let image = FriendQR.image(link) {
+                    Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
+                        .frame(maxWidth: 290)
+                        .accessibilityLabel("邀請 QR 碼".tr)
+                }
+                Text("請朋友用手機相機掃描。24 小時內有效、只能用一次。".tr)
+                if InviteHost.shared.isLanOnly(host: URLComponents(string: link)?.host ?? "") {
+                    Text("朋友要連到同一個 Wi-Fi 才能用。".tr)
+                        .foregroundStyle(.secondary)
+                }
+                Button {
+                    ReportExport.share(["一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)])
+                } label: {
+                    Label("分享連結".tr, systemImage: "square.and.arrow.up")
+                }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            .padding()
+        }
+        .navigationTitle("邀請 QR 碼".tr)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) { Button("完成".tr) { dismiss() } }
+        }
+        .onAppear {
+            if previousIdleSetting == nil {
+                previousIdleSetting = UIApplication.shared.isIdleTimerDisabled
+                UIApplication.shared.isIdleTimerDisabled = true
+            }
+        }
+        .onDisappear {
+            if let previousIdleSetting {
+                UIApplication.shared.isIdleTimerDisabled = previousIdleSetting
+                self.previousIdleSetting = nil
             }
         }
     }
