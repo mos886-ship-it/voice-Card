@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 新任務：dylan-s1 Codex 實作 S1 後台管理平台及管理摘要 API，Mac Codex 整合 Dylan Host Admin。分工與驗收見 [實作計畫](DYLAN_S1_ADMIN_PLAN.md)，待 S1 回報接手。
+
 - 2026-12-10 Mac／dylan-s1 正式遷移完成。Mac 仍是 App 公開入口及 AI/STUN，S1 成為配對和聊天的唯一寫入端，承接推播與 TURN。S1 的非 AI／TURN 已 enabled 且 active，Mac 舊 TURN 已停用。詳見 [正式遷移交接報告](DYLAN_S1_MIGRATION_REPORT.md)。
 
 - 2026-12-10 Codex（dylan-s1，`codex/data-host`）：已接入 opt-in 關聯式 PostgreSQL 讀寫。JSON 仍為預設，單設 `DYLAN_TALK_PG` 使用 JSONB；完成 002 遷移後再加 `DYLAN_TALK_PG_RELATIONAL=1` 才讀寫關聯表。執行關聯式模式時，關聯表接收後續寫入，原 JSONB 表保留遷移當下的快照。每個隔離 schema 只開一個寫入程序。群組變更目前在單一交易重寫該群的子列，正式容量尚待量測。
