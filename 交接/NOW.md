@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 S1 正式候選新增管理員唯讀 PostgreSQL 預檢，直接使用服務環境檔，避免抄錄 DSN。隔離關聯式 PostgreSQL 回歸 54 項全數通過。現場確認 Kafka topic 尚未建立，正式 App 仍是 0622709。詳見 [正式候選交接](DYLAN_S1_DATA_RELEASE.md)。
+
 - 2026-12-10 S1 正式候選分支 `codex/s1-data-release` 已合併部署中管理頁 `0622709` 與資料整合 `3002b15`。隔離演練通過，回歸 88 通過、1 跳過。最後複查 Kafka 雙埠已只聽 loopback。備份／003／topic、私有 env、驗收與回復見 [正式候選交接](DYLAN_S1_DATA_RELEASE.md)。等待管理員套用應用候選。
 
 - 2026-12-10 S1 候選已整合真 Redis 在線與 PostgreSQL 同交易 outbox → Kafka → 推播消費。隔離驗證通過交易回滾、Kafka 停機仍可寫入、恢復補送與重播去重。分支 `codex/s1-data-integration`。正式 broker 與 controller 都尚非 loopback，正式啟用需管理員先調整。見 [功能驗收與部署條件](DYLAN_S1_REDIS_KAFKA.md)。

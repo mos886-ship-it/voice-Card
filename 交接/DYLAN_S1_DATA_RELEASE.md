@@ -64,7 +64,18 @@ topic=dylan-s1-chat-push-v1
 
 ### PostgreSQL
 
-在 S1 私有終端由現有 `DYLAN_TALK_PG` 確認正式 DB、連線角色與實際 schema，勿顯示完整 DSN 或存取碼。先確認應用角色是 schema owner 或能在 schema 建表，系統 postgres 帳號能經既有本機 socket 備份。如果原 DSN 指定非預設 socket/port，備份與 psql 加入其本機連線參數。以下提示只輸入 DB、schema 與角色名稱。
+先在管理員終端用正式服務帳號執行唯讀預檢，輸出 DB、schema、角色與遷移版本。指令透過 systemd 讀取既有環境檔，無需開啟檔案或抄錄 DSN。
+
+```bash
+install -d -o root -g root -m 0755 /run/dylan-s1-data-release
+install -o root -g root -m 0644 "$candidate/local-ai/deploy/check_s1_outbox_pg.py" \
+    /run/dylan-s1-data-release/check_s1_outbox_pg.py
+systemd-run --quiet --collect --wait --pipe \
+    -p User=dylan-s1-service -p "EnvironmentFile=$envfile" \
+    /usr/bin/python3 /run/dylan-s1-data-release/check_s1_outbox_pg.py
+```
+
+預期遷移版本為 2、應用角色具有 schema CREATE 權限。確認系統 postgres 帳號能經既有本機 socket 備份。如果原 DSN 指定非預設 socket/port，備份與 psql 加入其本機連線參數。以下提示只輸入唯讀預檢印出的名稱。
 
 ```bash
 read -r -p 'Existing app database: ' db
