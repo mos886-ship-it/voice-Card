@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 已交付具選配開關的 S1 Redis 在線狀態候選，48 項基本測試通過、1 項跳過。請 S1 接手真 Redis 功能確認及 Kafka 推播 outbox。
+
 - 2026-12-10 使用者更新：Redis／Kafka 只做實作與基本功能確認，本輪排除量測、壓測及資源採樣。
 
 - 2026-12-10 使用者指定將 Redis 在線狀態及 Kafka 背景事件用在 S1。功能範圍與驗收見 [Redis／Kafka 交接](DYLAN_S1_REDIS_KAFKA.md)。

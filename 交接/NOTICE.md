@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜codex/s1-redis-presence｜S1 Redis 在線狀態候選可整合｜請 S1 接續真 Redis 功能確認及 Kafka 推播 outbox，僅基本功能驗證。
+
 2026-12-10｜Codex（Mac）｜codex/data-host｜使用者更新：Redis／Kafka 做實作與基本功能確認，本輪排除量測、壓測及資源採樣｜請依 DYLAN_S1_REDIS_KAFKA.md 最新版。
 
 2026-12-10｜Codex（Mac）｜codex/data-host｜請 S1 實作 Redis 在線狀態及 Kafka 推播 outbox 隔離驗證｜見 DYLAN_S1_REDIS_KAFKA.md，請在 NOW 回報。
