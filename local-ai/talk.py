@@ -55,6 +55,7 @@ import string
 import threading
 import time
 
+from talk_presence import Presence
 from talk_store import JsonStore
 
 MAX_ROOMS = 30
@@ -128,7 +129,7 @@ LANG_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
 
 
 class Rooms:
-    def __init__(self, clock=time.time, contacts_path=None, *, store=None):
+    def __init__(self, clock=time.time, contacts_path=None, *, store=None, presence=None):
         self.clock = clock
         self.rooms = {}
         self.cond = threading.Condition()
@@ -142,7 +143,7 @@ class Rooms:
         self.by_uid = {}        # 使用者 ID → id
         self.mem_avatars = {}   # 沒有存檔路徑（測試）時頭貼放記憶體
         self.last_friend = {}
-        self.seen = {}          # id → 最後回報時間（不存檔）
+        self.seen = Presence() if presence is None else presence
         self.rings = {}         # id → [{room, code, from, name, lang, at}]（不存檔）
         self.last_call = {}
         self.groups = {}        # gid → {id, name, owner, members:[cid], created, seq, msgs:[…]}
@@ -212,7 +213,7 @@ class Rooms:
         c = self.contacts[cid]
         c["name"] = (str(name or "")[:30] or c.get("name") or "?")
         c["lang"] = str(lang or c.get("lang") or "")[:20]
-        self.seen[cid] = self.clock()
+        self.seen.record(cid, self.clock())
         self._save()
         return cid, new_token
 
@@ -607,7 +608,7 @@ class Rooms:
                     active_at = self.clock()
                     member["active_at"] = active_at
                     if member.get("contact"):
-                        self.seen[member["contact"]] = active_at   # 在對話裡也算上線
+                        self.seen.record(member["contact"], active_at)   # 在對話裡也算上線
                 msgs = [m for m in room["msgs"] if m["seq"] > after and m.get("to", mid) == mid]
                 if msgs or room["ended"] or self.clock() >= deadline:
                     return {"msgs": msgs, "members": self._public_members(room), "ended": room["ended"],
@@ -675,17 +676,18 @@ class Rooms:
                         active_chat[cid] = gid
                     else:
                         chats.setdefault(gid, []).append(self.contacts[cid]["name"])
+            seen_by_contact = self.seen.lookup(self.contacts)
             if people:
                 return [{"id": cid, "name": contact["name"], "device": contact.get("dev"),
-                         "last_seen": self.seen.get(cid),
-                         "online": cid in self.seen and now - self.seen[cid] <= ONLINE_SECONDS,
+                         "last_seen": seen_by_contact.get(cid),
+                         "online": cid in seen_by_contact and now - seen_by_contact[cid] <= ONLINE_SECONDS,
                          "call_rooms": call_rooms.get(cid, []), "chat_room": active_chat.get(cid)}
                         for cid, contact in self.contacts.items()]
             group_chats = [{"id": gid, "name": self.groups[gid]["name"],
                             "direct": bool(self.groups[gid].get("dm")), "participants": participants}
                            for gid, participants in chats.items()]
             users = [{"id": cid, "name": self.contacts[cid]["name"], "last_seen": seen}
-                     for cid, seen in self.seen.items() if cid in self.contacts and now - seen <= ONLINE_SECONDS]
+                     for cid, seen in seen_by_contact.items() if cid in self.contacts and now - seen <= ONLINE_SECONDS]
             users.sort(key=lambda user: user["last_seen"], reverse=True)
             return {"calls": calls, "group_chats": group_chats, "online_users": users}
 
@@ -730,7 +732,7 @@ class Rooms:
             if not cid:
                 raise TalkError(401, "不認得這個通話身分")
             now = self.clock()
-            self.seen[cid] = now
+            self.seen.record(cid, now)
             c = self.contacts[cid]
             if name:
                 c["name"] = str(name)[:30]
@@ -739,10 +741,11 @@ class Rooms:
             peers = set(c["peers"])
             out = set(c.get("req_out", []))
             status = {}
-            for w in (watch or [])[:200]:
-                w = str(w)
+            watched = [str(w) for w in (watch or [])[:200]]
+            seen_by_contact = self.seen.lookup({w for w in watched if w in peers})
+            for w in watched:
                 if w in peers and w in self.contacts:
-                    t = None if self.contacts[w].get("hidden") else self.seen.get(w)
+                    t = None if self.contacts[w].get("hidden") else seen_by_contact.get(w)
                     status[w] = {"online": bool(t and now - t <= ONLINE_SECONDS), "seen": t,
                                  "name": self.contacts[w].get("name"), "lang": self.contacts[w].get("lang"),
                                  "uid": show_uid(self.contacts[w].get("uid")), "av": self.contacts[w].get("av", 0), "pv": self.contacts[w].get("pv", 0)}
@@ -846,7 +849,7 @@ class Rooms:
                 c["name"] = str(name)[:30]
             if lang:
                 c["lang"] = str(lang)[:20]
-            self.seen[cid] = now
+            self.seen.record(cid, now)
             room = self._new_room(c.get("dev"))
             room["one"] = True          # 一對一的來電（拒接、有人掛斷就整通結束）
             room["ring_to"] = to
@@ -864,7 +867,7 @@ class Rooms:
         with self.cond:
             now = self.clock()
             online = sum(cid in self.contacts and now - seen <= ONLINE_SECONDS
-                         for cid, seen in self.seen.items())
+                         for cid, seen in self.seen.lookup(self.contacts).items())
             friendships = {
                 tuple(sorted((cid, peer)))
                 for cid, contact in self.contacts.items()
@@ -893,7 +896,7 @@ class Rooms:
         cid = self._contact(contact_token)
         if not cid:
             raise TalkError(401, "不認得這個通話身分")
-        self.seen[cid] = self.clock()
+        self.seen.record(cid, self.clock())
         return cid
 
     def _group(self, gid, cid):

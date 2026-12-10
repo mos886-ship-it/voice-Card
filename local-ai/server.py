@@ -1003,10 +1003,15 @@ import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 
+from talk_presence import from_env as talk_presence_from_env
 from talk_store import from_env as talk_store_from_env  # noqa: E402
 
 TALK_CONTACTS_PATH = os.path.join(DATA_DIR, "talk_contacts.json")
-TALK = talk.Rooms(contacts_path=TALK_CONTACTS_PATH, store=talk_store_from_env(TALK_CONTACTS_PATH))
+TALK = talk.Rooms(
+    contacts_path=TALK_CONTACTS_PATH,
+    store=talk_store_from_env(TALK_CONTACTS_PATH),
+    presence=talk_presence_from_env() if NON_AI else None,
+)
 PUSH = pushmod.Push(os.path.join(DATA_DIR, "push"), log=lambda m: print(m, flush=True))
 
 
