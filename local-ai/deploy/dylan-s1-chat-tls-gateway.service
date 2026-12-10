@@ -1,0 +1,18 @@
+[Unit]
+Description=Dylan S1 loopback gateway for the nginx HTTPS frontend
+After=network-online.target dylan-s1-non-ai-system.service
+
+[Service]
+Type=simple
+User=dylan-s1-service
+Group=dylan-s1-service
+ExecStart=/usr/bin/python3 -E /opt/dylan-s1/ingress/split_gateway_https.py --port 48772 --s1-port 48769 --ai-port 48768 --trust-local-nginx
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

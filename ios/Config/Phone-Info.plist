@@ -34,6 +34,8 @@
 			</array>
 		</dict>
 	</array>
+	<key>DylanDefaultHost</key>
+	<string>$(DYLAN_DEFAULT_HOST)</string>
 	<key>DylanAppGroup</key>
 	<string>group.$(DYLAN_BUNDLE_ID)</string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

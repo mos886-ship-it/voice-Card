@@ -1,5 +1,9 @@
 # 發佈版本（Android＋iOS）與登入方式
 
+## App 網域與商店封存
+
+Android Play 預填與 iOS 商店封存共用標籤版 `gradle.properties` 的 `dylanStoreHost`。Mac 先用 `tools/store/release.sh <tag> --no-upload` 建候選，核對兩端都使用 `https://chat.bluemagpie.app`。商店 AAB 需另核對簽章、版本碼及實際設定頁；iOS 腳本會核對封存 Info.plist。發布仍須同版雙端實機驗收，再上指定測試軌。網域未通過 health 401、join 200、內部管理 404 時，發布腳本在上傳前停止。更新既有安裝時保留已儲存主機，實機驗收後再手動切換。
+
 Android / iOS 的商店內測操作與簽章保管請見[商店內測發行交接](STORE_HANDOFF.md)。
 
 > 每次「裝手機／發版」照這份做。會變的狀態（誰在做什麼、裝到哪一版）寫在 `NOW.md`；這份只放固定的做法。

@@ -25,12 +25,17 @@ enum LocalAI {
         return "大D的主機：".tr + parts.map { names[$0] ?? $0 }.joined(separator: " ＋ ")
     }
 
-    /// 預設位址：模擬器跟 Mac 是同一台，用 localhost；真機要填 Mac 的區網名稱（例如 http://Dylan-Mac-mini.local:8765）或 Tailscale 位址。
+    /// 商店封存注入 HTTPS 入口。開發環境可輸入自架主機，模擬器沿用本機測試入口。
     static var defaultURL: String {
         #if targetEnvironment(simulator)
         return "http://localhost:8765"
         #else
-        return ""
+        let configuredHost = Bundle.main.object(forInfoDictionaryKey: "DylanDefaultHost") as? String ?? ""
+        guard let url = URL(string: configuredHost),
+              url.scheme == "https", let host = url.host, host.contains("."),
+              url.path.isEmpty, url.query == nil, url.fragment == nil,
+              url.user == nil, url.password == nil else { return "" }
+        return configuredHost
         #endif
     }
 

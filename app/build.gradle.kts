@@ -11,7 +11,9 @@ val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
 val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
 val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
 
-val defaultHost = providers.gradleProperty("dylanDefaultHost").orElse("").get().trim().trimEnd('/')
+val defaultHost = providers.gradleProperty("dylanDefaultHost")
+    .orElse(if (dylanPlayBuild) providers.gradleProperty("dylanStoreHost") else providers.provider { "" })
+    .get().trim().trimEnd('/')
 require(defaultHost.isEmpty() || Regex("https://[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+(?::[0-9]{1,5})?")
     .matches(defaultHost) && defaultHost.substringAfter("https://").substringBefore(':').any(Char::isLetter)) {
     "dylanDefaultHost must be an HTTPS DNS origin"

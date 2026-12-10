@@ -54,6 +54,20 @@ BUILD="$(sed -n 's/^dylanReleaseBuild=//p' "$WT/gradle.properties")"
 [[ "$BUILD" =~ ^[0-9]+$ ]] || { echo "dylanReleaseBuild 不是數字" >&2; exit 1; }
 note "$TAG = ${COMMIT:0:7}，版號 $VER，建置號 $BUILD，worktree $WT"
 
+STORE_HOST="$(sed -n 's/^dylanStoreHost=//p' "$WT/gradle.properties")"
+if [ -n "$STORE_HOST" ]; then
+  [[ "$STORE_HOST" =~ ^https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || {
+    echo "dylanStoreHost 必須是 HTTPS 網域" >&2; exit 1;
+  }
+  if [ "$UPLOAD" = 1 ]; then
+    for check in '/v1/health 401' '/join 200' '/internal/v1/admin/local-summary 404'; do
+      read -r path expected <<< "$check"
+      status="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w '%{http_code}' "$STORE_HOST$path")"
+      [ "$status" = "$expected" ] || { echo "商店主機 $path 回 $status，預期 $expected" >&2; exit 1; }
+    done
+  fi
+fi
+
 # ---------- 2. 建置號要大於兩邊商店已有的 ----------
 if [ $DO_ANDROID = 1 ]; then
   PLAY_MAX="$($PY "$REPO/tools/store/play_release.py" latest)"
@@ -74,7 +88,7 @@ if [ $DO_ANDROID = 1 ]; then
   cp "$SIGN/firebase.play.properties" "$WT/firebase.play.properties"
   note "建 Play AAB（gradle bundleRelease）…"
   LOG="$OUTDIR/release-$VER-android.log"; mkdir -p "$OUTDIR"
-  (cd "$WT" && ./gradlew -q --no-daemon -PdylanPlayBuild=true :app:bundleRelease) > "$LOG" 2>&1 || { tail -20 "$LOG"; exit 1; }
+  (cd "$WT" && ./gradlew -q --no-daemon -PdylanPlayBuild=true "-PdylanDefaultHost=$STORE_HOST" :app:bundleRelease) > "$LOG" 2>&1 || { tail -20 "$LOG"; exit 1; }
   AAB="$OUTDIR/Dylan-$VER-internal.aab"
   DYLAN_PLAY_UPLOAD_PASSWORD="$(security find-generic-password -a mac -s 'Dylan Google Play upload key' -w)" \
     "$JAVA_HOME/bin/jarsigner" -keystore "$SIGN/play-upload.p12" -storetype PKCS12 -storepass:env DYLAN_PLAY_UPLOAD_PASSWORD \
@@ -109,10 +123,15 @@ if [ $DO_IOS = 1 ]; then
   rm -rf "$ARCH"
   note "iOS Release 封存…"
   (cd "$WT/ios" && xcodebuild -project Dylan.xcodeproj -scheme Dylan -configuration Release -destination generic/platform=iOS \
-     -archivePath "$ARCH" -allowProvisioningUpdates archive) >> "$LOG" 2>&1 || { grep -E "error:" "$LOG" | sort -u | head; exit 1; }
+     -archivePath "$ARCH" "DYLAN_DEFAULT_HOST=$STORE_HOST" -allowProvisioningUpdates archive) >> "$LOG" 2>&1 || { grep -E "error:" "$LOG" | sort -u | head; exit 1; }
   AV="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleShortVersionString' "$ARCH/Info.plist")"
   AB="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' "$ARCH/Info.plist")"
   [ "$AV" = "$VER" ] && [ "$AB" = "$BUILD" ] || { echo "封存版號 $AV ($AB) 跟 $VER ($BUILD) 不同" >&2; exit 1; }
+  if [ -n "$STORE_HOST" ]; then
+    APP_PATH="$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:ApplicationPath' "$ARCH/Info.plist")"
+    BUILT_HOST="$(/usr/libexec/PlistBuddy -c 'Print :DylanDefaultHost' "$ARCH/Products/$APP_PATH/Info.plist")"
+    [ "$BUILT_HOST" = "$STORE_HOST" ] || { echo "iOS 封存入口與發布設定不同" >&2; exit 1; }
+  fi
   note "封存完成：$ARCH"
   if [ $UPLOAD = 1 ]; then
     if [ $HAVE_ASC = 1 ]; then

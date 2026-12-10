@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11｜Codex（dylan-s1）｜codex/chat-domain-release｜S1 的 chat.bluemagpie.app HTTPS 候選與 Android／iOS 商店建置共用預設網址已備妥｜先驗 S1 ACME、本機與行動網路，再更新公開邀請網址；Mac 在兩端同版實機驗收前先用 --no-upload。
+
 2026-12-10 23:58｜Claude（Windows）｜codex/claude-integration｜App 入口改用 `chat.bluemagpie.app`（使用者選直連 S1；DNS 與路由器 80/443→192.168.0.25 已就緒）｜安裝腳本已備：`local-ai/deploy/install_s1_chat_tls.sh --email=<信箱>`（nginx＋certbot，反向代理到 S1 TCP 48767，可直接乾跑）。S1 跑完後：config.json `public_url` 改 `https://chat.bluemagpie.app`、重啟、驗 /join 與配對 QR；Mac 的 AI 反向通道與 STUN/TURN 都不用動。詳見 `交接/HOST_CONNECT.md` 1b。
 
 2026-12-10｜Claude（Mac）｜main｜**給 Windows：新功能「邀請 QR 碼」規格已寫在 HANDOFF 最上面**（使用者要求：朋友用相機掃我螢幕上的 QR 就裝好大D、連上主機、自動成好友）。主機不用改，沿用 /v1/talk/invite 的 link。請先做 Android 基準，做完寫「Windows 基線 <commit>」，Mac 再移植 iOS。
