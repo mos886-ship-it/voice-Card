@@ -134,6 +134,22 @@ struct HostClient: Sendable {
     let port: Int
     let token: String
 
+    private let s1Port: Int?
+
+    init(port: Int, token: String, s1Port: Int? = nil) {
+        self.port = port
+        self.token = token
+        self.s1Port = s1Port
+    }
+
+    func port(for endpoint: String) -> Int {
+        let root = endpoint.split(separator: "/", maxSplits: 1).first
+        if root == "talk" || root == "devices" {
+            return s1Port ?? port
+        }
+        return port
+    }
+
     private static let session: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8
@@ -248,6 +264,7 @@ struct HostClient: Sendable {
         _ endpoint: String, method: String = "GET", body: Data? = nil, query: [URLQueryItem] = [],
         prefix: String = "/v1/", timeout: TimeInterval = 8
     ) async throws -> Data {
+        let port = port(for: endpoint)
         guard (1...65535).contains(port) else { throw HostError.invalidPort }
         var address = URLComponents()
         address.scheme = "http"

@@ -439,7 +439,9 @@ private struct HostView: View {
                 .labelStyle(.iconOnly)
                 .controlSize(.small)
                 if let splitServices {
-                    splitServiceSignal("Mac 入口", state: splitServices.gateway)
+                    if activeConnection?.s1Port == nil {
+                        splitServiceSignal("Mac 入口", state: splitServices.gateway)
+                    }
                     splitServiceSignal("S1 通道", state: splitServices.tunnel)
                 }
                 HStack(spacing: 5) {

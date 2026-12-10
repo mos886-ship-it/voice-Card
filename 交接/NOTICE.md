@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host｜管理 App 接入 Mac AI 和 S1 本機直連｜配合公開入口轉移到 S1。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host｜使用者定案：無 GPU 且能提高 Mac AI 效率的工作優先交 S1｜後續以相同負載對照兩機指標。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host｜管理 App 新增獨立使用者與裝置名錄｜Mac 管理 App 可建置更新。

@@ -3,6 +3,15 @@ import Testing
 @testable import DylanHostAdmin
 
 struct HostConnectionTests {
+    @Test func directRoutesSendCommunicationToS1Only() throws {
+        let client = try #require(HostConnection(port: 10001, token: "test", s1Port: 10002)).client
+        #expect(client.port(for: "health") == 10001)
+        #expect(client.port(for: "usage/users") == 10001)
+        #expect(client.port(for: "devices/admin") == 10002)
+        #expect(client.port(for: "talk/activity") == 10002)
+        #expect(HostConnection(port: 10001, token: "test", s1Port: 10001) == nil)
+    }
+
     @Test(arguments: [
         (#"{"token":"local-fixture-token"}"#, 8765),
         (#"{"port":48766,"token":"local-fixture-token","devices":[]}"#, 48766)
