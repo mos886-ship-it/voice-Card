@@ -6,6 +6,9 @@ struct UserOverview: View {
     let client: HostClient
     let devices: [HostSnapshot.Device]
 
+    let expanded: Bool
+    let openDirectory: () -> Void
+
     @State private var onlineOnly = false
     @State private var showingDetails = false
     @State private var selectedID: String?
@@ -30,6 +33,9 @@ struct UserOverview: View {
                         Text("共 \(users.count) 筆").foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
+                    if users != nil && !expanded {
+                        Button("開啟名錄", action: openDirectory).controlSize(.small)
+                    }
                     Button("用量與歸屬") {
                         selectedID = nil
                         showingUsage = true
@@ -39,26 +45,7 @@ struct UserOverview: View {
                 }
                 .font(DashboardTypography.note)
 
-                if users != nil {
-                    HStack(spacing: 6) {
-                        Text("姓名").frame(maxWidth: .infinity, alignment: .leading)
-                        Text("遠距狀態").frame(width: 120, alignment: .leading)
-                        Text("今日 token").frame(width: 96, alignment: .trailing)
-                        Color.clear.frame(width: 10, height: 1)
-                    }
-                    .font(DashboardTypography.note.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 6)
-                    if filtered.isEmpty {
-                        Text(onlineOnly ? "目前無人上線" : "目前沒有使用者資料")
-                            .font(DashboardTypography.note).foregroundStyle(.secondary)
-                    } else {
-                        ScrollView {
-                            LazyVStack(spacing: 4) {
-                                ForEach(filtered) { user in userRow(user) }
-                            }
-                        }
-                        .frame(height: min(CGFloat(filtered.count) * 52 - 4, 204))
-                    }
+                if users != nil && expanded {
                     HStack {
                         Toggle("只看上線", isOn: $onlineOnly)
                         Spacer()
@@ -68,7 +55,27 @@ struct UserOverview: View {
                         }
                     }
                     .font(DashboardTypography.note).controlSize(.small)
-                } else {
+
+                    DirectoryList(
+                        items: filtered,
+                        searchPrompt: "搜尋姓名、使用者 ID 或裝置",
+                        headings: {
+                            HStack(spacing: 6) {
+                                Text("姓名").frame(maxWidth: .infinity, alignment: .leading)
+                                Text("遠距狀態").frame(width: 120, alignment: .leading)
+                                Text("今日 token").frame(width: 96, alignment: .trailing)
+                                Color.clear.frame(width: 10, height: 1)
+                            }
+                        },
+                        matches: { user, query in
+                            user.name.localizedStandardContains(query) ||
+                            user.id.localizedStandardContains(query) ||
+                            user.devices.contains { $0.name.localizedStandardContains(query) }
+                        },
+                        row: userRow
+                    )
+                    .id(onlineOnly)
+                } else if users == nil {
                     Text("主機尚未提供整合使用者狀態")
                         .font(DashboardTypography.note).foregroundStyle(.secondary)
                 }

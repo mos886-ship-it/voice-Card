@@ -42,6 +42,15 @@ private struct HostView: View {
     @State private var error: String?
     @State private var loading = false
 
+    private enum Directory: String, CaseIterable, Identifiable {
+        case overview = "總覽"
+        case users = "使用者"
+        case devices = "配對裝置"
+
+        var id: Self { self }
+    }
+
+    @State private var directory = Directory.overview
     @State private var jobFilter: JobStatus?
     @State private var jobPage = 0
     @State private var showingQueue = false
@@ -112,8 +121,32 @@ private struct HostView: View {
     }
 
     var body: some View {
-        dashboard(snapshot)
-            .padding(12)
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("頁面", selection: $directory) {
+                ForEach(Directory.allCases) { page in Text(page.rawValue).tag(page) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: 330)
+
+            switch directory {
+            case .overview:
+                ScrollView { dashboard(snapshot) }
+            case .users:
+                if let snapshot {
+                    usageModule(snapshot, expanded: true)
+                } else {
+                    connectionPrompt
+                }
+            case .devices:
+                if let snapshot {
+                    deviceModule(snapshot.devices)
+                } else {
+                    connectionPrompt
+                }
+            }
+        }
+        .padding(12)
             .frame(minWidth: 930, minHeight: 820, alignment: .top)
         .toolbar {
             ToolbarItemGroup {
@@ -319,7 +352,15 @@ private struct HostView: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     sectionHeader("配對裝置", icon: "iphone")
-                    if let data { deviceModule(data.devices) }
+                    if let data {
+                        DashboardModule(title: "裝置名錄", icon: "iphone", tint: .teal) {
+                            HStack {
+                                Text("\(data.devices.devices.count.formatted()) 台")
+                                Spacer()
+                                Button("開啟名錄") { directory = .devices }
+                            }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -354,10 +395,12 @@ private struct HostView: View {
     }
 
     @ViewBuilder
-    private func usageModule(_ data: HostSnapshot) -> some View {
+    private func usageModule(_ data: HostSnapshot, expanded: Bool = false) -> some View {
         if data.health.admin, data.health.aiUsage == true, let client = activeConnection?.client {
             UserOverview(users: data.usageUsers?.users, total: data.usageToday,
-                         client: client, devices: data.devices.devices)
+                         client: client, devices: data.devices.devices, expanded: expanded) {
+                directory = .users
+            }
         } else {
             DashboardModule(title: "使用者", icon: "person.2", tint: .teal) {
                 Text(data.health.admin ? "主機未提供用量資料" : "僅管理者可查看")
@@ -728,63 +771,64 @@ private struct HostView: View {
                         .foregroundStyle(.secondary)
                 }
                 .font(DashboardTypography.note)
-                if data.devices.isEmpty {
-                    Text("沒有可見的配對裝置").font(DashboardTypography.note).foregroundStyle(.secondary)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 4) {
-                            ForEach(data.devices) { device in
-                                HStack(spacing: 6) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(device.name).font(DashboardTypography.body.weight(.semibold))
-                                            .lineLimit(1).help(device.name)
-                                        HStack(spacing: 5) {
-                                            Text(device.admin ? "管理者" : "一般裝置")
-                                            if let lastSeen = device.lastSeen {
-                                                Text(lastSeen, format: .dateTime.month().day().hour().minute())
-                                                    .help("最後連線")
-                                            } else {
-                                                Text("無連線紀錄")
-                                            }
-                                        }
-                                        .font(DashboardTypography.note).foregroundStyle(.secondary)
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.8)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    if canManage {
-                                        Menu {
-                                            Button(device.admin ? "改為一般裝置" : "設為管理者") {
-                                                pendingChange = AdminChange(
-                                                    action: .deviceRole(device.id, !device.admin),
-                                                    title: device.admin ? "改為一般裝置" : "設為管理者",
-                                                    detail: device.name
-                                                )
-                                            }
-                                            Button("停用裝置", role: .destructive) {
-                                                pendingChange = AdminChange(
-                                                    action: .revokeDevice(device.id), title: "停用裝置",
-                                                    detail: "「\(device.name)」將失去存取權，必須重新配對。"
-                                                )
-                                            }
-                                        } label: {
-                                            Image(systemName: "ellipsis.circle")
-                                        }
-                                        .menuStyle(.borderlessButton)
-                                        .menuIndicator(.hidden)
-                                        .fixedSize()
-                                        .accessibilityLabel("管理裝置")
-                                        .disabled(!canSubmitChange)
-                                    }
-                                }
-                                .font(DashboardTypography.note)
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 6)
-                                .background(.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 5))
+                DirectoryList(
+                    items: data.devices,
+                    searchPrompt: "搜尋裝置名稱或 ID",
+                    headings: {
+                        HStack {
+                            Text("裝置名稱").frame(maxWidth: .infinity, alignment: .leading)
+                            Text("權限").frame(width: 105, alignment: .leading)
+                            Text("最後連線").frame(width: 190, alignment: .leading)
+                            if canManage { Text("操作").frame(width: 38) }
+                        }
+                    },
+                    matches: { device, query in
+                        [device.name, device.id].contains { $0.localizedStandardContains(query) }
+                    }
+                ) { device in
+                    HStack {
+                        Text(device.name).font(DashboardTypography.body.weight(.semibold))
+                            .lineLimit(1).help(device.name)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Text(device.admin ? "管理者" : "一般裝置")
+                            .frame(width: 105, alignment: .leading)
+                        Group {
+                            if let lastSeen = device.lastSeen {
+                                Text(lastSeen, format: .dateTime.year().month().day().hour().minute())
+                            } else {
+                                Text("無連線紀錄").foregroundStyle(.secondary)
                             }
                         }
+                        .frame(width: 190, alignment: .leading)
+                        if canManage {
+                            Menu {
+                                Button(device.admin ? "改為一般裝置" : "設為管理者") {
+                                    pendingChange = AdminChange(
+                                        action: .deviceRole(device.id, !device.admin),
+                                        title: device.admin ? "改為一般裝置" : "設為管理者",
+                                        detail: device.name
+                                    )
+                                }
+                                Button("停用裝置", role: .destructive) {
+                                    pendingChange = AdminChange(
+                                        action: .revokeDevice(device.id), title: "停用裝置",
+                                        detail: "「\(device.name)」將失去存取權，必須重新配對。"
+                                    )
+                                }
+                            } label: {
+                                Image(systemName: "ellipsis.circle")
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .accessibilityLabel("管理裝置")
+                            .frame(width: 38)
+                            .disabled(!canSubmitChange)
+                        }
                     }
-                    .frame(height: min(CGFloat(data.devices.count) * 50, 154))
+                    .font(DashboardTypography.body)
+                    .padding(.vertical, 9)
+                    .padding(.horizontal, 8)
                 }
             }
         }
