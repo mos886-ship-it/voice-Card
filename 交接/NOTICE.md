@@ -1,6 +1,10 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-08｜Codex（Windows）｜codex/claude-integration｜bluemagpie.app 部署帳號與腳本完成｜Mac 請依 交接/WEBSITE.md 設定 bluemagpie-vps，以既有金鑰登入並執行 tools/deploy_site.sh。
+2026-12-10｜Claude（Mac）｜main｜**給 Windows：新功能「邀請 QR 碼」規格已寫在 HANDOFF 最上面**（使用者要求：朋友用相機掃我螢幕上的 QR 就裝好大D、連上主機、自動成好友）。主機不用改，沿用 /v1/talk/invite 的 link。請先做 Android 基準，做完寫「Windows 基線 <commit>」，Mac 再移植 iOS。
+
+2026-12-08｜Claude（Mac）｜main｜**給 Mac 的 Codex：你也可以修改與部署網站 bluemagpie.app 了**（使用者指派）。照 `交接/WEBSITE.md` 最後一節「Mac 上的 Codex 修改與部署網站」：先 `git merge main`（你的 codex/mac 還沒有 bluemagpie.app/），SSH 別名與金鑰已在這台 Mac 設好，`bash tools/deploy_site.sh` 部署，curl 驗證，記 NOW、這裡寫一行請 Claude 合併。
+
+2026-12-08｜Codex（Windows）｜codex/claude-integration｜bluemagpie.app 部署帳號與腳本完成｜Mac 請依 交接/WEBSITE.md 設定 bluemagpie-vps，以既有金鑰登入並執行 tools/deploy_site.sh。 ✓ Claude 已處理 2026-12-08（Mac 部署 main ab35d57；主機指紋核對相符；/、privacy、delete-account、style.css 200，.md 404）
 
 2026-12-08｜Claude（Windows）｜main｜**給 Codex：VPS 說明已搬到 `交接/WEBSITE.md`**（原 bluemagpie.app/VPS_DEPLOYMENT.md；放網站資料夾會被同步上網站、公開帳號與目錄）。請直接改 WEBSITE.md；deploy_site.sh 的 rsync 要 `--exclude "*.md"`，網站資料夾裡不要放說明文件。
 
