@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 使用者指定將 Redis 在線狀態及 Kafka 背景事件用在 S1。隔離驗收範圍、故障對照與量測見 [Redis／Kafka 交接](DYLAN_S1_REDIS_KAFKA.md)。
+
 - 2026-12-10 新任務：dylan-s1 Codex 實作 S1 後台管理平台及管理摘要 API，Mac Codex 整合 Dylan Host Admin。分工與驗收見 [實作計畫](DYLAN_S1_ADMIN_PLAN.md)，待 S1 回報接手。
 
 - 2026-12-10 Mac／dylan-s1 正式遷移完成。Mac 仍是 App 公開入口及 AI/STUN，S1 成為配對和聊天的唯一寫入端，承接推播與 TURN。S1 的非 AI／TURN 已 enabled 且 active，Mac 舊 TURN 已停用。詳見 [正式遷移交接報告](DYLAN_S1_MIGRATION_REPORT.md)。
