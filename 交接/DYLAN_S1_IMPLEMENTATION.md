@@ -187,3 +187,11 @@ Mac 現有 AI venv 是 Python 3.9.6，非同步入口驗收使用獨立 Python 3
 切換前須取得含獨立 HTTP/STUN bind 的可測伺服器版本，並核對 S1 未武裝部署的安裝／回復條件。切換時保留現有 Mac 模型與 AI 用量／任務資料，先停寫及落盤快照，確認 S1 匯入，啟用單一 S1 通訊寫入後才交接 Mac 公開監聽；驗收失敗依原寫入回復順序處理。未在這輪複製或部署正式憑證。
 
 Mac 以隔離副本原型驗證 HTTP 後端改走 loopback 獨立埠、STUN 獨立綁定及保留原 config 埠；錯誤埠和 STUN 位址均在開機前拒絕。這是 Mac 暫存原型，需以 S1 提交重跑後作為部署候選。Mac 從現行公開 TURN 名稱做 Binding，短窗清理後 UDP/TCP 都暫未取得回應。對外映射已指向 S1，正式 S1 TURN 尚未部署。
+
+### 413e64e 正式候選的 Mac 重驗
+
+Mac 核對 S1 `413e64e` 的獨立 HTTP/STUN、未武裝部署和原子匯入。上游 listener 測例使用 Linux 的 127.0.0.2，Mac 預設無法直接綁定；只在 Mac 測試副本把 STUN 改為 wildcard bind，探測仍走 loopback。調整後，S1 服務回歸 81 項中 80 通過、1 項關聯式專屬跳過，Mac gateway 7 項全過。三程序再驗分流、原設定 HTTP 埠保留、獨立 UDP STUN、配對、管理權限、撤銷及 S1 斷線封閉，均通過。
+
+使用 `migrate_talk_snapshot.py` 對 Mac 正式聊天 JSON 做 Unix socket 本機唯讀演練。完整內容核對通過（7 聯絡人、10 群、126 訊息），重跑同 schema 被拒且已匯入資料保持。暫存資料庫已停止並清理，正式資料未送到 S1。
+
+S1 未武裝安裝包另在 S1 本機。Mac 已檢查 repo 中的安裝腳本 Bash 語法；root 實際安裝待 S1 管理員執行。安裝驗收僅整備非 AI、TURN 及匯入工具，正式 unit 維持 disabled/inactive。Mac 與 S1 的程式就緒後才進入受控配置交付和單一寫入者切換。

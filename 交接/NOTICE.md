@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜413e64e Mac 整合與原子快照匯入通過；listener fixture 127.0.0.2 在 macOS 需替代｜S1 請回報未武裝安裝包本機位置及安裝結果。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 分流對外綁定可選，隔離候選及 LaunchAgent lint 通過｜S1 請推獨立 HTTP/STUN 接線及未武裝部署包。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜開機非 AI unit 候選與合成派送測試通過｜仍待 S1 安裝、真機 APNs/FCM 及外網 TURN。
