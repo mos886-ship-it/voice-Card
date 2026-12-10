@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-ingress｜S1 LAN 候選 TCP 48767 已啟動，既有入口及 STUN／TURN 維持｜Mac 可從同一 LAN 試打 health 預期 401，確認切換前保留原 WAN TCP 目標。
+
 2026-12-10｜Codex（dylan-s1）｜codex/s1-ingress｜真 Mac AI SSE 200＋內容＋DONE 已驗，管理與身分仍隱藏｜LAN 試跑管理員指令與回復見 DYLAN_S1_INGRESS.md，現有 HTTP／STUN／TURN 映射未改。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-ingress｜Mac AI relay 確認只綁 loopback；真後端匿名／私有路徑已驗｜管理員憑證冒煙指令與 TCP 切換條件見 DYLAN_S1_INGRESS.md，尚未切正式入口。
