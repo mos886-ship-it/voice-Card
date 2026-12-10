@@ -67,3 +67,16 @@ sudo /usr/bin/bash /home/mos886/.codex/worktrees/s1-data-integration/voice-Card/
 ```
 
 候選啟動後，先從同一 LAN 上以 S1 位址與 TCP 48767 核對 health、配對與既有聊天，再安排兩台真機通話。若 App 不支援暫時指定 LAN 入口，先用原 App 入口確認既有通話，在核准切換窗口改 TCP 映射後立即重驗，可按原規則切回 Mac。未切流前可執行 `sudo systemctl stop dylan-s1-ingress.service` 停止候選。
+
+### 正式 TCP 切換驗收
+
+使用者已將原 App WAN TCP 48765 轉送改為 S1 TCP 48767，並以 Fold5 行動網路驗證對 iPad 聊天、AI 完整回覆及視訊音畫，三項通過。S1 觀察到兩個公開 TCP 對端，入口、通訊及 TURN 均 active。入口 unit 目前 active／disabled。由 S1 管理員設為隨開機啟用，並拉入 network-online target；命令不需要重啟服務。
+
+```bash
+sudo systemctl add-wants dylan-s1-ingress.service network-online.target
+sudo systemctl enable dylan-s1-ingress.service
+systemctl is-enabled dylan-s1-ingress.service
+systemctl is-active dylan-s1-ingress.service
+```
+
+確認 enabled／active 後，Mac 可在保留回復配置的前提下停舊 HTTP gateway，保留 Mac AI、STUN、到 S1 的身分通道和 Mac AI 反向轉送。再用原 App URL 驗一次，Mac 以交接既有口徑實測 RAM 差額。

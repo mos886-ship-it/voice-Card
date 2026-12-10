@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 正式 HTTP WAN TCP 48765 已改指 S1 TCP 48767，Fold5 行動網路到 iPad 的聊天、AI、視訊均通過，S1 觀察兩個外網 TCP 對端。入口目前 active／disabled，待 S1 管理員設開機啟用，再由 Mac 停舊 gateway 並量 RAM。
+
 - 2026-12-10 S1 LAN 候選已啟動並複驗。TCP 48767 只綁單一 LAN 介面、AI 48768 只綁 loopback，health／群組匿名 401、私有身分／管理 404。正式非 AI／TURN active，候選目前未設自啟。待 LAN 真機與路由器正式 TCP 切換窗口。
 
 - 2026-12-10 S1 授權隔離入口已驗真 Mac AI SSE 200、內容與 DONE，裝置、聊天活動、健康 200，私有路徑 404。已備 LAN TCP 48767 試跑安裝器，尚待管理員啟動、兩台真機通話及正式 TCP 切換。
