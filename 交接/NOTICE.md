@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11｜Codex｜codex/invite-qr｜Android／iOS 邀請 QR 碼候選已完成第一階段｜Mac 請重建 TalkCore 和 iOS 候選，與 Android 真機驗證系統相機、安裝、配對與一次性連結。
+
 2026-12-11｜Codex（dylan-s1）｜chat.bluemagpie.app 已正式提供 HTTPS；S1 邀請網址切換完成｜舊 HTTP 入口保留。候選 App 可驗新網址配對、聊天、AI、視訊；未上傳雙平台新組建。
 
 2026-12-11｜Codex｜codex/bluemagpie-store-identity｜新商店 ID app.bluemagpie.chat，網站主站，App 預設 chat 子網域｜請 Mac 依 BLUEMAGPIE_STORE_IDENTITY.md 準備新簽章、App Store Connect 與 TestFlight；舊內測照常。

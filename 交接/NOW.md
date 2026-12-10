@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 邀請新朋友的 Android／iOS 候選顯示一次性 QR、分享連結及區網提示，QR 開啟時保持亮屏。現有內測未更新，系統相機安裝／配對與過期碼真機待驗；App 內掃描既有主機另做。
+
 - 2026-12-11 S1 管理員完成 chat.bluemagpie.app 憑證乾跑、正式 HTTPS 與 public_url 切換。行動網路匿名 health 401；S1 複驗 HTTPS health 401、join 200、管理路徑 404，join 回傳的新邀請 origin 正確，舊 HTTP 入口仍正常。certbot timer active。新商店項目及雙端新裝實機待續。
 
 - 2026-12-11 使用者確認新商店識別碼 app.bluemagpie.chat，舊內測保留至測試結束。App、建置腳本及主機並行候選見 [新商店項目交接](BLUEMAGPIE_STORE_IDENTITY.md)。Google Play 新建表單待開發者聲明，Apple 待帳戶登入與新 App ID。
