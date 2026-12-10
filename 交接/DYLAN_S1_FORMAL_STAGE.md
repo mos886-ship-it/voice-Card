@@ -62,3 +62,7 @@ python3 local-ai/deploy/validate_s1_config_stage.py '<接收後的私有候選�
 - 明文 JSON 頂層只含 `purpose: "dylan-s1-formal-config-stage"`、`version: 1`、`files`。`files` 只含 `config.json`、`turn.conf`、`push/apns.json`、`push/fcm.json` 及 APNs 設定所指的一個 `push/*.p8`，各值是原檔 bytes 的 Base64。S1 配對配置副本的 port 為 48769，保留 Mac 的公開入口及裝置身分。
 - 使用 OpenSSL CMS AES-256-GCM，binary、DER。SSH 簽章 namespace 是 `dylan-formal-config-stage`。簽章輸入為 nonce、小寫十六進位的 DER SHA-256、固定 purpose `dylan-s1-formal-config-stage`，依此順序一行一項且每行都以 LF 結尾。
 - `POST /fixture/submit`：`application/json`，欄位只允許 `nonce`、`ciphertext`（Base64 CMS DER）、`signature`（Base64 SSH 簽章檔）。HTTP 200 且 `stage: "validated"` 代表文件已驗證並放入 S1 私有暫存，接收器即關閉。Git 只保留這份公開協定及憑證指紋。
+
+### 正式配置加密收件結果
+
+S1 已驗收到一份經 Mac 簽章的配置，5 個檔案通過唯讀預檢，檔案及目錄均為 S1 收件帳號所有且只有擁有者可存取。CMS 及接收器已停止清理。私有暫存會在台北時間 09:08:52 到期；尚未安裝配置、取得最終停寫快照或啟用任一 unit。如要跨過期限，重新開具明確核准的窗口，不保留舊金鑰或私有資料。切換前待兩邊核對時段，凍結 Mac 單一寫入端後再取得最終配對、聊天與附件快照。

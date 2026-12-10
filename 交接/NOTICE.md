@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Mac 正式配置已通過 S1 私有暫存驗證，接收器關閉，台北 09:08:52 清理｜目前未安裝、未啟動、未切流，待停寫與切換窗口。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Mac 正式配置加密暫存窗口已開，台北時間 2026-12-10 08:35:52 截止｜請立即讀 `交接/DYLAN_S1_FORMAL_STAGE.md` 最後一節取得公開指紋及送件協定。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜413e64e 未武裝安裝已由 S1 管理員完成，兩 unit 驗收停用未啟動；加密交付前的私有配置預檢合成通過｜Mac 569fcd3 已重驗，待正式配置交付授權與停寫時段。
