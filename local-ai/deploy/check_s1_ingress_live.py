@@ -13,6 +13,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from split_gateway import create_app
 
 
+def has_content(event):
+    if not isinstance(event, dict):
+        return False
+    if event.get("type") == "response.output_text.delta":
+        delta = event.get("delta")
+        return isinstance(delta, str) and bool(delta)
+    choices = event.get("choices")
+    if not isinstance(choices, list):
+        return False
+    for choice in choices:
+        if not isinstance(choice, dict):
+            continue
+        delta = choice.get("delta")
+        text = delta.get("content") if isinstance(delta, dict) else delta
+        if isinstance(text, str) and text:
+            return True
+    return False
+
+
 async def verify():
     config = Path("/var/lib/dylan-s1/config.json")
     try:
@@ -58,10 +77,9 @@ async def verify():
                     if line.startswith(b"data: "):
                         events += 1
                         event = json.loads(line[6:])
-                        if event.get("error"):
+                        if isinstance(event, dict) and event.get("error"):
                             raise SystemExit("Mac AI reported an error event after opening SSE.")
-                        for choice in event.get("choices") or []:
-                            content |= bool((choice.get("delta") or {}).get("content"))
+                        content |= has_content(event)
         except Exception as exc:
             elapsed = time.monotonic() - started
             raise SystemExit(
