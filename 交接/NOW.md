@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 正式架構交接補上聊天照片手機保存、S1 待領密文／ACK／48 小時清掃和頭貼目錄。
+
 - 2026-12-10 [大D 現行系統架構與交接](DYLAN_SYSTEM_HANDOFF.md) 為正式現況入口。S1 已承接公開 HTTP、通訊、資料層、推播與 TURN；Mac 保留 AI／STUN。含真機驗收、開機狀態、維運指令與回切。
 
 - 2026-12-10 Mac 舊 split-gateway 已卸載停用。停用前 footprint 31.4 MiB／RSS 4.1 MiB，新增反向 AI SSH footprint 2656 KiB／RSS 1.3 MiB，跨配置估算淨釋放約 28.8 MiB footprint。公開 AI／聊天 200、管理路徑 404、Mac STUN Binding 通過。Mac 管理 App 1.1.463 改讀私有 AI 與 S1 既有通道，提交 feature/worker-host@9465832。

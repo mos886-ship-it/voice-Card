@@ -35,6 +35,17 @@ flowchart LR
 | Mac AI | Mac 私有 HTTP TCP `48778` 處理模型、SSE、AI 工作與用量。Mac 發起專用 SSH reverse forwarding，使 S1 可經 loopback `48768` 存取。Mac 另沿既有受限 SSH 到 S1 驗證裝置身分。 |
 | 管理 | S1 管理頁 TCP `48770` 綁 loopback；Mac 的 Dylan Host Admin 分別走私有 AI 與 S1 管理通道。S1 `ssh.socket` 已啟用，既有身分、管理與新增反向 AI 通道各自受限。 |
 
+## 聊天照片的暫存與保存位置
+
+| 路徑 | 照片存放與清理 |
+| --- | --- |
+| 手機 App 私有目錄 | Android 使用 `filesDir/direct-chat/<聊天室鍵雜湊>/`，iOS 使用 App 沙盒的 `Documents/chat-direct/<聊天室鍵雜湊>/`。傳送端保留待送照片，收件端存入自己的 App 目錄。 |
+| WebRTC 直連或經 TURN 轉送封包 | S1 TURN 轉送媒體封包。這條路徑不會在 S1 建立照片檔。 |
+| 直連未完成，改用主機照片中繼 | 手機先加密，再經 S1 通訊服務上傳。S1 暫存於 `/var/lib/dylan-s1/talk_relay/`，內容是待領的加密 `.bin`。寫入時先使用同目錄的 `.bin.tmp`，完成後原子改名。收件端確認已保存並回 ACK 時刪除；未領檔案自上傳起 48 小時到期，由中繼流程巡檢時清掃。 |
+| 聊天頭貼 | S1 的 `/var/lib/dylan-s1/talk_avatars/`，由 S1 通訊服務管理。頭貼屬個人資料，與傳照中繼及其 48 小時期限分開。 |
+
+聊天照片的中繼檔屬於 S1 通訊服務的私有資料目錄。PostgreSQL 儲存聊天資料與相關狀態；中繼照片檔落在上述檔案目錄。Mac AI 不處理或保存聊天傳照檔。移機或備份時，待領密文應與 S1 聊天資料一致保全，避免遺失尚未確認收取的照片。
+
 ## 正式驗收與限制
 
 - Fold5 走行動網路，使用原 App 網址完成聊天、AI 回覆及與 iPad 的視訊，雙方音畫正常。S1 已驗真 Mac AI SSE 回 `200`、有內容且收到 `DONE`。Mac 停用舊 gateway 後，原 App URL 的授權 AI／聊天仍回 `200`，公開管理回 `404`，Mac STUN Binding 通過。[入口紀錄](DYLAN_S1_INGRESS.md)
