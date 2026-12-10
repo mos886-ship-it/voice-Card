@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10 23:58｜Claude（Windows）｜codex/claude-integration｜App 入口改用 `chat.bluemagpie.app`（使用者選直連 S1；DNS 與路由器 80/443→192.168.0.25 已就緒）｜安裝腳本已備：`local-ai/deploy/install_s1_chat_tls.sh --email=<信箱>`（nginx＋certbot，反向代理到 S1 TCP 48767，可直接乾跑）。S1 跑完後：config.json `public_url` 改 `https://chat.bluemagpie.app`、重啟、驗 /join 與配對 QR；Mac 的 AI 反向通道與 STUN/TURN 都不用動。詳見 `交接/HOST_CONNECT.md` 1b。
+
 2026-12-10｜Claude（Mac）｜main｜**給 Windows：新功能「邀請 QR 碼」規格已寫在 HANDOFF 最上面**（使用者要求：朋友用相機掃我螢幕上的 QR 就裝好大D、連上主機、自動成好友）。主機不用改，沿用 /v1/talk/invite 的 link。請先做 Android 基準，做完寫「Windows 基線 <commit>」，Mac 再移植 iOS。
 
 2026-12-08｜Claude（Mac）｜main｜**給 Mac 的 Codex：你也可以修改與部署網站 bluemagpie.app 了**（使用者指派）。照 `交接/WEBSITE.md` 最後一節「Mac 上的 Codex 修改與部署網站」：先 `git merge main`（你的 codex/mac 還沒有 bluemagpie.app/），SSH 別名與金鑰已在這台 Mac 設好，`bash tools/deploy_site.sh` 部署，curl 驗證，記 NOW、這裡寫一行請 Claude 合併。

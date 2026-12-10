@@ -1,0 +1,44 @@
+# chat.bluemagpie.app：App 連大D主機的 HTTPS 入口（S1）
+#
+# 由 local-ai/deploy/install_s1_chat_tls.sh 安裝到
+#   /etc/nginx/sites-available/chat.bluemagpie.app
+# 上游是 S1 上既有的 split gateway（公開 HTTP 入口，管理與資料路徑已在那邊擋掉）。
+# 憑證由 certbot --nginx 加在這個 server 區塊（會自動補 listen 443 ssl 與 HTTP→HTTPS 轉址）。
+#
+# 不要在這裡放 IP、帳號或金鑰；上游位址由安裝腳本偵測後寫入。
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name chat.bluemagpie.app;
+
+    server_tokens off;
+
+    # App 會傳照片／附件，留足夠的內容大小；影片走 WebRTC，不經過這裡。
+    client_max_body_size 64m;
+
+    # 長輪詢與 AI SSE：不要緩衝、不要因為安靜就斷線。
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_request_buffering off;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+    send_timeout 600s;
+
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+
+    location / {
+        proxy_pass http://__UPSTREAM__;
+    }
+
+    # 這個網域只服務 App API，不要被搜尋引擎收錄。
+    location = /robots.txt {
+        add_header Content-Type text/plain;
+        return 200 "User-agent: *\nDisallow: /\n";
+    }
+}

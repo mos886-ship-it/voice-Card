@@ -17,8 +17,37 @@
   App ──http──▶ Dylan-Mac-mini.local:8765  或  192.168.0.23:8765 ──▶ 服務
 
 出門（行動網路 / 別人的 Wi-Fi）
-  App ──http──▶ <固定 IP>:48765 ──▶ 路由器轉埠 ──▶ 192.168.0.23:8765 ──▶ 服務
+  App ──https──▶ chat.bluemagpie.app ──▶ S1:48767（見 1b）
+  （舊路徑，回復用）App ──http──▶ <固定 IP>:48765 ──▶ 路由器轉埠 ──▶ 192.168.0.23:8765 ──▶ 服務
 ```
+
+## 1b. App 入口的網域 chat.bluemagpie.app（2026-12-10 起）
+
+出門一律填 `https://chat.bluemagpie.app`，不要再填固定 IP。公開 HTTP 入口在 12-10 已由 Mac 切到 S1（TCP 48767）；換成網域是為了之後換機器、換 IP、搬家時 App 不用改設定。
+
+| 項目 | 值 |
+|---|---|
+| App 入口 | `https://chat.bluemagpie.app`（TLS 在 S1 終結，反向代理到 S1 的 TCP 48767） |
+| DNS | Namecheap：A `chat` → 家的固定 IP（2026-12-10 已設，實測解析＝對外位址） |
+| 路由器 | TCP 80、443 → S1 `192.168.0.25`（2026-12-10 已設）；原本 48765→S1:48767 保留當回復路徑 |
+| S1 安裝 | `sudo bash local-ai/deploy/install_s1_chat_tls.sh --email=<信箱>`；nginx 範本 `local-ai/deploy/nginx_chat_bluemagpie.conf.example` |
+| 主機設定 | `config.json` 的 `public_url` 改 `https://chat.bluemagpie.app`，重啟後 /join 與配對 QR 都用新網址 |
+| App 建置 | Android 用 Gradle 參數 `-PdylanDefaultHost=https://chat.bluemagpie.app`（只放位址、不入庫）；iOS 新裝預設位址另改 |
+
+步驟：
+
+1. S1 先乾跑驗憑證：`sudo bash local-ai/deploy/install_s1_chat_tls.sh --email=<信箱> --dry-run`；通過後拿掉 `--dry-run` 真的簽發。
+2. 腳本會印本機 HTTPS health（預期 401）；再用手機關 Wi-Fi 開 `https://chat.bluemagpie.app/v1/health`，必須回 401。回 000／timeout 表示路由器 80／443 沒生效或 ISP 封鎖，先查這個再往下做。
+3. 改 `public_url` → 重啟服務 → 看 /join 與配對 QR 是否帶新網址。
+4. Fold5／iPad 換位址或重掃 QR，驗聊天、長輪詢、AI、視訊。
+5. 更新這一節與 `NOW.md`。
+
+注意：
+
+- 不要動 48765 那條（回復用），也不要動 STUN／TURN 的 UDP 規則。
+- 這個網域只服務 App API；管理與資料路徑由 S1 入口擋掉（404），nginx 沒有另外開放的目錄。
+- 憑證續期看 `systemctl list-timers | grep certbot`；偶爾跑一次 `certbot renew --dry-run`。
+- 壞掉時：`sudo rm /etc/nginx/sites-enabled/chat.bluemagpie.app && sudo systemctl reload nginx`，App 位址改回原本的 48765 就回到舊路徑。
 
 在家也可以用固定 IP（路由器支援「回送」，已實測）；但這時主機看到的來源 IP 是固定 IP 本身，在家打錯存取碼 10 次會把自己家封鎖一小時（見第 7 節）。
 
