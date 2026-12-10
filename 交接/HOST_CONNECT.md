@@ -18,6 +18,8 @@
 2. S1 本機應驗得 HTTPS health 401、`/join` 200、私有管理路徑 404 且 certbot timer active。以手機關 Wi-Fi 走行動網路驗 health 401，再執行 `sudo bash local-ai/deploy/set_s1_chat_public_url.sh` 更新正式邀請網址。該步會重啟 S1 通訊服務，選無進行中通話的時段。腳本會將原設定留在 root 專用備份。
 3. 以同 Wi-Fi、行動網路與熱點驗 Fold5／iPad 的新裝邀請與升級、配對、聊天、長輪詢、附件、AI SSE 及視訊。執行 `sudo certbot renew --dry-run` 確認續期。
 
+監控、部署驗證及外部可用性探測一律以 `GET /v1/health` 取狀態碼。匿名探測預期 HTTP 401，授權健康查詢預期 200。後端對 `HEAD /v1/health` 回 501，因此健康檢查請使用 `curl -sS -o /dev/null -w '%{http_code}\n'`，避免 `curl -I` 或 `--head`。
+
 Android Play 與 iOS 商店封存由同一個 `dylanStoreHost` 設定產生，存取碼仍經配對取得。現有 App 的手動主機位址保留，也可在設定頁輸入新的 HTTPS 網域。既有聊天快取依主機位址建索引，所以改掉已儲存的主機之前，須用升級候選實機驗舊身分與聊天記錄。未驗證前保留原 App 入口，不自動把已配對裝置搬到新位址。
 
 回切時先恢復 `public_url` 的私有備份並重啟 S1 通訊；需要停 HTTPS 時只停用此站台及獨立 HTTPS 分流服務。原公開入口及媒體服務可繼續使用。
