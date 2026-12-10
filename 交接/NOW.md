@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 使用者確認正式採用 Mac 入口、AI／STUN 與 S1 通訊／資料／TURN 的配置。現場重核 Mac gateway、AI、S1 通道皆 running，入口健康與聊天路徑匿名回 401，舊 Mac TURN disabled。S1 正式移轉報告見 `codex/data-host@2f05798`。iPad 1.1.445 聊天閃退由 `codex/mac@cea7c04` 追蹤，未列入移轉已驗項目。
+
 - 2026-12-10 S1 正式遷移收尾完成。S1 4e42f69 確認兩正式服務 enabled/active；Mac 舊 coturn 已卸載停用，保留回復設定。停用後 Mac AI/STUN、S1 聊天與公開 TURN UDP/TCP Allocation 均驗過。iPad 閃退和極限壓測另待處理。
 
 - 2026-12-10 正式 App 已切通：Mac 公開 gateway 保留入口，AI/STUN 留 Mac，S1 承接配對、聊天 PostgreSQL、推播配置及公開 TURN。原快照 7 聯絡人／10 聊天室／126 訊息匯入，正式 gateway 真 AI SSE 200/DONE；S1 開機自啟待管理員 enable 確認。
