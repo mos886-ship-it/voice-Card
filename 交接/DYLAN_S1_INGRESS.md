@@ -48,7 +48,7 @@ ssh -N -T -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
 
 Mac 已回報專用 LaunchAgent 啟動，S1 實測 48768 只聽 127.0.0.1。以臨時 loopback gateway 連真後端測試，Mac health 和匿名 AI SSE 回 401，S1 裝置清單、無效配對和匿名群組回 401，內部身分與管理路徑回 404。合成配對／非 AI HTTP 回歸 3 項通過。
 
-正式授權憑證由 S1 的服務帳號擁有，Codex 工作階段無法讀取。管理員可執行下列單次冒煙。腳本只印狀態、SSE 內容是否存在及完成標記，使用後關閉臨時入口。正式通訊保持運行。
+S1 管理員已使用既有私有憑證執行單次冒煙。裝置清單、聊天活動、Mac health 都回 200，兩個私有路徑回 404。真 Mac AI SSE 回 200、有內容且收到 DONE。腳本只印驗收狀態，使用後關閉臨時入口。正式通訊保持運行。
 
 ```bash
 sudo apt install python3-aiohttp
@@ -56,3 +56,14 @@ sudo /usr/bin/python3 /home/mos886/.codex/worktrees/s1-data-integration/voice-Ca
 ```
 
 真 AI 與兩台真機驗證通過後，路由器只需要更改目前 App URL 對應的那條 WAN **TCP** port forwarding。WAN 外部 TCP 埠與公開名稱沿用，內部目標從 Mac 改成 S1 的 LAN 介面，內部埠設為 S1 公開 HTTP 候選的監聽埠，本方案用 TCP 48767。切換前需要 S1 公開候選已用該 LAN 介面與 `--allow-public-http` 啟動並可從 LAN 測到。留存 Mac 舊 TCP 目標以便回復，保留所有 STUN／TURN 映射和 Mac 舊 gateway。
+
+
+### S1 LAN 試跑
+
+S1 管理員可用下列指令將候選設為獨立 systemd 服務。安裝器選用 S1 的 IPv4 預設路由來源位址，限私有 LAN 位址，僅監聽 TCP 48767。啟動前確認兩個回送後端正常。開機自啟、路由器 WAN TCP 規則及 STUN／TURN 映射先維持現狀。
+
+```bash
+sudo /usr/bin/bash /home/mos886/.codex/worktrees/s1-data-integration/voice-Card/local-ai/deploy/stage_s1_ingress_lan.sh
+```
+
+候選啟動後，先從同一 LAN 上以 S1 位址與 TCP 48767 核對 health、配對與既有聊天，再安排兩台真機通話。若 App 不支援暫時指定 LAN 入口，先用原 App 入口確認既有通話，在核准切換窗口改 TCP 映射後立即重驗，可按原規則切回 Mac。未切流前可執行 `sudo systemctl stop dylan-s1-ingress.service` 停止候選。
