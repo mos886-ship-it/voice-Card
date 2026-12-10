@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 S1 公開 HTTP 已切換並驗原網址。入口 systemd 已確認 enabled／active、依賴 network-online；尚未重開實體機。S1 通訊與 TURN 均 active。Mac 可停用舊 HTTP gateway 並量 RSS／physical footprint，保留 Mac AI、STUN 與雙向通道。
+
 - 2026-12-10 正式 HTTP WAN TCP 48765 已改指 S1 TCP 48767，Fold5 行動網路到 iPad 的聊天、AI、視訊均通過，S1 觀察兩個外網 TCP 對端。入口目前 active／disabled，待 S1 管理員設開機啟用，再由 Mac 停舊 gateway 並量 RAM。
 
 - 2026-12-10 S1 LAN 候選已啟動並複驗。TCP 48767 只綁單一 LAN 介面、AI 48768 只綁 loopback，health／群組匿名 401、私有身分／管理 404。正式非 AI／TURN active，候選目前未設自啟。待 LAN 真機與路由器正式 TCP 切換窗口。
