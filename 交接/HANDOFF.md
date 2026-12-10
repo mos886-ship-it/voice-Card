@@ -1,35 +1,27 @@
 # WristAI 交接文件
 
-## App 入口網域 chat.bluemagpie.app（2026-12-10，Windows Claude 起草，等 S1 執行）
+## App 入口網域 chat.bluemagpie.app（2026-12-10 起草，2026-12-11 已上線）
 
-- 使用者決定：**子網域直連 S1**，App 的即時 API 不繞德國 VPS。理由有實測：從台灣到 VPS 單趟 TCP 0.29～0.31 秒、TLS 0.58 秒、TTFB 0.87～0.91 秒；長輪詢、AI SSE、附件走這條會多等一個來回。靜態網站留在 VPS 沒問題。
-- 對外拓撲：
-  - 網站 `bluemagpie.app` → Hetzner VPS（nginx + Let's Encrypt，`bash tools/deploy_site.sh`；說明 `交接/WEBSITE.md`）**不動**
-  - App API `chat.bluemagpie.app` → 家的固定 IP → 路由器 TCP 80／443 → S1（Ubuntu，區網 `192.168.0.25`）→ nginx → S1 的 TCP 48767 split gateway → 資料層在 S1；AI 經反向 SSH 到 Mac `127.0.0.1:48778`
-  - 舊入口 `TCP 48765 → S1:48767` 保留（回切與尚未更新的 App 用）
-  - STUN 在 Mac、TURN 在 S1，UDP 映射不動
-- 使用者已完成（2026-12-10）：Namecheap 加 A `chat` → 家的固定 IP（實測解析＝本機對外位址）；路由器 TCP 80→`192.168.0.25`、TCP 443→`192.168.0.25`。S1 目前 80／443 沒有 listener，所以外網還進不來。
-- 程式與檔案（在 `codex/claude-integration` d7dce7d，main 還沒有）：
-  - `local-ai/deploy/install_s1_chat_tls.sh`：root 安裝器。依序驗 DNS 是否指向本機對外位址 → 自動找 48767 在哪個介面（health 要 401／200）→ 裝 nginx／certbot／python3-certbot-nginx → 寫入 site 設定（舊檔先備份）→ `nginx -t` 後 reload → 本機驗 health 401 → `certbot --nginx --redirect` 簽發 → 本機 HTTPS health 驗 401 → 印外部驗證與回滾。可重複執行，憑證沒到期不會重簽。
-  - `local-ai/deploy/nginx_chat_bluemagpie.conf.example`：server block。`proxy_buffering off`、`proxy_read_timeout／send_timeout 600s`（長輪詢與 SSE）、`client_max_body_size 64m`、`server_tokens off`、robots disallow；上游位址由腳本寫入，檔案本身不含 IP。
-  - `交接/HOST_CONNECT.md` 1b：連線與維護的正本（只寫網域名，不寫 IP）。
-- S1 執行（S1 管理員；這台開發機沒有 S1 的 SSH 金鑰）：
-  1. 把兩個檔放到同一資料夾：`git -C <repo> fetch origin codex/claude-integration`，再 `git show origin/codex/claude-integration:local-ai/deploy/install_s1_chat_tls.sh`、`…:nginx_chat_bluemagpie.conf.example` 各存一份（腳本用 `dirname $0` 找範本）。
-  2. `sudo bash install_s1_chat_tls.sh --email=<信箱> --dry-run`，要看到 Let's Encrypt 的 `The dry run was successful`。
-  3. 通過再 `sudo bash install_s1_chat_tls.sh --email=<信箱>`；結尾要是「本機 HTTPS health = 401」＋ certbot 續期 timer。
-- 跑完之後接手的人要做：
-  1. `config.json` 的 `public_url` 改 `https://chat.bluemagpie.app`，重啟服務，驗 `/join` 頁與配對 QR 帶的是新網址（邀請連結也是它產生的）。
-  2. Android 內測建置加 `-PdylanDefaultHost=https://chat.bluemagpie.app`（`app/build.gradle.kts` 的 `require()` 只收 HTTPS DNS origin，值不進程式碼）。
-  3. iOS `ios/Dylan/LocalAI.swift` 的 `defaultURL` 真機分支改成同一個網址（目前回空字串，新裝要使用者自己填）。
-  4. 實機：Fold5 用 4G ↔ iPad 驗聊天、長輪詢、AI SSE、視訊；朋友的 `/join` 首次安裝流程。
-  5. 更新 `交接/HOST_CONNECT.md`、`NOW.md`、`NOTICE.md`。
-- 驗收門檻（沒達到不算完成）：
-  - 手機關 Wi-Fi、用行動網路開 `https://chat.bluemagpie.app/v1/health` 回 401。這是唯一能證明 ISP 沒封 80／443 的證據；LAN 內 curl 不算。
-  - `systemctl list-timers | grep certbot` 有續期排程，`certbot renew --dry-run` 通過。
-  - 三種網路都過：同一個 Wi-Fi、雙方 4G、一端熱點。
-- 回滾：`sudo rm /etc/nginx/sites-enabled/chat.bluemagpie.app && sudo systemctl reload nginx`，App 位址改回 `固定 IP:48765`（那條轉埠留著）；網站與 Mac AI 通道都不受影響。
-- 已知風險：ISP 封 80／443 就換 Namecheap DNS-01 或 Cloudflare 代理（App 位址不變，只換簽憑證的方法）；憑證 90 天續期一定要驗一次；443 對外只代理 App API，管理與資料路徑由 S1 入口回 404。
-- 尚未驗證（別當成已完成）：安裝腳本只在 Windows 做過 `bash -n` 與範本 sed 渲染檢視，**沒有在 S1 執行過**；DNS／路由器只從 LAN 端測過（`chat.bluemagpie.app:80` 連不上，符合「S1 沒 listener」，但不等於外網可達）。
+- 使用者決定：子網域直連 S1，App 的即時 API 不繞德國 VPS。理由是實測：從台灣到 VPS 單趟 TCP 0.29～0.31 秒、TLS 0.58 秒、TTFB 0.87～0.91 秒；靜態網站留 VPS 沒問題。
+- 現況（2026-12-11 00:40 由 Windows Claude 實測，不是照文件抄）：
+  - S1 `192.168.0.25` 的 80／443／48767 都在聽
+  - 憑證：Let's Encrypt（CN=YE2），CN／SAN 只有 `chat.bluemagpie.app`，2026-12-10 23:25 簽發、2027-03-10 到期
+  - `GET https://chat.bluemagpie.app/v1/health` → 401；`http://` → 301 轉 HTTPS；`/join` → 200 且是「加入大D」安裝頁
+  - `HEAD /v1/health` → 501（後端 Python http.server 系不支援 HEAD）：健康檢查一律用 GET，別用 `curl -I`／`--head`
+  - 憑證是 LE 用外網 HTTP-01 驗過的，所以「ISP 封 80／443」這個風險已排除；仍需手機行動網路實測（見未驗清單）
+- 拓撲：網站 `bluemagpie.app` → Hetzner VPS（nginx + LE，`bash tools/deploy_site.sh`）；App API → 家的固定 IP → 路由器 TCP 80／443 → S1 nginx → 只綁 loopback 的 HTTPS 分流（`dylan-s1-chat-tls-gateway.service`：48772 → S1 通訊 48769／Mac 私有 AI 48768）；舊入口 `TCP 48765 → S1:48767` 保留回切；STUN 在 Mac、TURN 在 S1，UDP 映射不動。
+- 檔案：`local-ai/deploy/install_s1_chat_tls.sh`（Codex 改寫：`--check`／`--dry-run`，nginx 沒起來會等才跑 ACME）、`nginx_chat_bluemagpie.conf.example`、`dylan-s1-chat-tls-gateway.service`、`set_s1_chat_public_url.sh`（改 `public_url` 後重啟 S1 通訊，原設定留 root 備份）、`local-ai/split_gateway.py`＋`split_gateway_test.py`。**操作步驟正本在 `交接/HOST_CONNECT.md` 第 1 節**（原本這裡的 1b 已被它取代）。
+- 已完成（Codex／dylan-s1，2026-12-11 00:01～00:38，commit aa471ce e736036 2f3435b bf37cfa f053b97 d3cf110）：
+  - S1 HTTPS 候選、ACME 乾跑與正式簽發、公開邀請網址切換（`public_url` = `https://chat.bluemagpie.app`）
+  - App 預設主機：`gradle.properties` 的 `dylanStoreHost=https://chat.bluemagpie.app`（Play 建置自動帶入）、iOS `DylanDefaultHost=$(DYLAN_DEFAULT_HOST)`；開發版仍可用 `-PdylanDefaultHost` 覆蓋
+  - 新商店識別碼 `app.bluemagpie.chat`（舊 `tw.dylan.wristai` 內測照舊到結束）→ `交接/BLUEMAGPIE_STORE_IDENTITY.md`
+- 還沒做／沒驗（別當成已完成）：
+  - 實機一項都沒簽收：Fold5／iPad 在同 Wi-Fi、雙方行動網路、一端熱點三種情境的新裝邀請與升級、配對、聊天、長輪詢、附件、AI SSE、視訊
+  - 已配對裝置不會自動搬到新位址（聊天快取依主機位址建索引），要先在實機驗舊身分與聊天記錄
+  - 我沒有存取碼，無法獨立驗證「邀請連結內容真的是新網址」；只驗到 `/join` 在新網域回 200
+  - `sudo certbot renew --dry-run` 尚無人回報結果、certbot timer 未核對
+  - 帳戶持有人待辦：Play Console 新 App 表單與開發者聲明、Apple 新 App ID 與簽章、Firebase 新套件註冊、APNs topic 驗證、新 TestFlight 群組
+- 回滾：還原 `public_url` 的 root 備份並重啟 S1 通訊；要停 HTTPS 只停站台與 `dylan-s1-chat-tls-gateway.service`；原 48765 入口與 STUN／TURN 不受影響。
 
 ## 待做：邀請 QR 碼，朋友掃了就配好主機（2026-12-10，使用者要求）
 

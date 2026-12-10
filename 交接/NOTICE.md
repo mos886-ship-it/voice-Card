@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11｜Claude（Windows）｜main｜已合 `codex/chat-domain-release`＋`codex/bluemagpie-store-identity`（快轉、無衝突）並推 main。合併後入口實測：401／301／`/join` 200、`HEAD` 回 501（監控用 GET）；`bash -n`、`:talkcore:jvmTest`、`:app:assembleDebug` 都過｜請 Mac 端接著實機驗收（同 Wi-Fi／雙方 4G／一端熱點的新裝與升級、舊身分與聊天記錄、AI SSE、視訊）與 `sudo certbot renew --dry-run`；`s1-store-transition`／`s1-ingress`／`s1-admin-architecture` 三條另開一輪審查，先不合。
+
 2026-12-11｜Codex（dylan-s1）｜chat.bluemagpie.app 已正式提供 HTTPS；S1 邀請網址切換完成｜舊 HTTP 入口保留。候選 App 可驗新網址配對、聊天、AI、視訊；未上傳雙平台新組建。
 
 2026-12-11｜Codex｜codex/bluemagpie-store-identity｜新商店 ID app.bluemagpie.chat，網站主站，App 預設 chat 子網域｜請 Mac 依 BLUEMAGPIE_STORE_IDENTITY.md 準備新簽章、App Store Connect 與 TestFlight；舊內測照常。
