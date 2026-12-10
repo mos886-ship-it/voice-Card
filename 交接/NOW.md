@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 已生成 AI 反向 SSH 專用金鑰並準備尚未載入的 LaunchAgent。AI 私有 HTTP 匿名回 401，原 App 入口持續運作。待 S1 獨立帳號與授權公鑰套用後開始驗收。
+
 - 2026-12-10 Mac 確認目前公開入口是 HTTP 加明示 TCP 埠，Mac AI 私有埠 48778，Mac 未開 sshd。S1 候選加入明確 HTTP 選項與獨立 Mac→S1 AI 反向轉送模板，6 項測試通過。待管理員建立專用帳號與 Mac 公鑰，再驗真 AI、配對和通話。
 
 - 2026-12-10 S1 已接手公開入口遷移。本分支 `codex/s1-ingress` 提供隔離 split gateway、TLS 與 loopback unit 候選。待 Mac 核對既有 HTTPS 終止與專用 AI 轉送，再驗真機與安排切流。見 [入口交接](DYLAN_S1_INGRESS.md)。
