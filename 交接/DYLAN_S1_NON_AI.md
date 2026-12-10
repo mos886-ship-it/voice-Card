@@ -56,3 +56,9 @@ DYLAN_NON_AI_HTTP_TEST_STUN=1 python3 -m unittest non_ai_http_test
 測試用真實非 AI 程序，未用模型替身。JSON 和獨立 PostgreSQL 關聯式模式皆驗過配對、身分查詢、邀請、聊天、頭貼、DP1 二進位中繼與 ack、推播註冊、用量管理和 AI 路徑拒絕。STUN 另以 UDP Binding request 驗證。尚未驗證 Mac 正式入口代理或正式推播、TURN、外部連線。
 
 回復時先暫停新的突變請求及派送，留存 S1 切換後的配對、聊天、附件及其他正式寫入，核對並回移後再由 Mac 恢復單一寫入。若還沒有切換後寫入，可直接恢復 Mac 路由及原本的服務。正式切換的同批驗收需包含 Mac 的後端授權、用量及背景工作依賴。
+
+## Mac AI 的獨立 HTTP 與 STUN 監聽
+
+Mac full mode 可用 `DYLAN_BIND_HOST` 綁住 AI 的 loopback，並由 `DYLAN_HTTP_PORT` 指定獨立 TCP 埠。它只影響該程序的監聽埠，`config.json` 原本的 port 和 App 公開入口維持原值。若需要保留 Mac 的實際公開 UDP STUN，單獨指定 `DYLAN_STUN_BIND_HOST` 為已核准的 IPv4 監聽介面。未提供時維持原本的 HTTP 設定和共用 bind 行為。非法或超範圍 HTTP 埠與非 IPv4 STUN 監聽值，會在載入模型和讀入配置前阻止啟動。S1 non-ai 拒絕這兩個覆寫，繼續由原本的受控啟動條件限埠與介面。
+
+`python3 -m unittest listener_config_test identity_http_test non_ai_http_test` 會啟動真實入口和隔離模型替身，驗證獨立 TCP／UDP、AI 健康、空佇列容量、模型與配置 API、正確 STUN Binding、設定檔 port 維持，以及錯誤值與非 AI 覆寫在啟動前拒絕。

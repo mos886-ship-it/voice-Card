@@ -115,6 +115,21 @@ BIND_HOST = os.environ.get("DYLAN_BIND_HOST", "127.0.0.1" if NON_AI else "0.0.0.
 TRUSTED_PROXY = os.environ.get("DYLAN_TRUSTED_PROXY_IP", "") if NON_AI or IDENTITY else ""
 if TRUSTED_PROXY:
     TRUSTED_PROXY = str(ipaddress.ip_address(TRUSTED_PROXY))
+HTTP_PORT_OVERRIDE = os.environ.get("DYLAN_HTTP_PORT")
+STUN_BIND_OVERRIDE = os.environ.get("DYLAN_STUN_BIND_HOST")
+if NON_AI and (HTTP_PORT_OVERRIDE is not None or STUN_BIND_OVERRIDE is not None):
+    raise SystemExit("DYLAN_HTTP_PORT and DYLAN_STUN_BIND_HOST are only supported in full mode")
+if HTTP_PORT_OVERRIDE is not None:
+    if (not re.fullmatch(r"[0-9]{1,5}", HTTP_PORT_OVERRIDE)
+            or not 1 <= int(HTTP_PORT_OVERRIDE) <= 65535):
+        raise SystemExit("DYLAN_HTTP_PORT must be an integer from 1 to 65535")
+    HTTP_PORT_OVERRIDE = int(HTTP_PORT_OVERRIDE)
+if STUN_BIND_OVERRIDE is not None:
+    try:
+        STUN_BIND_OVERRIDE = str(ipaddress.IPv4Address(STUN_BIND_OVERRIDE))
+    except ValueError:
+        raise SystemExit("DYLAN_STUN_BIND_HOST must be a literal IPv4 address") from None
+STUN_BIND_HOST = STUN_BIND_OVERRIDE if STUN_BIND_OVERRIDE is not None else BIND_HOST
 CONFIG = os.path.join(DATA_DIR, "config.json")
 PORT = 8765
 SERVICE_STARTED_AT = time.time()
@@ -179,6 +194,7 @@ def load_config():
 # ---------------- 模型 ----------------
 
 CFG = load_config()
+HTTP_PORT = HTTP_PORT_OVERRIDE if HTTP_PORT_OVERRIDE is not None else CFG.get("port", PORT)
 
 if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載入模型）
     if IDENTITY:
@@ -1046,7 +1062,7 @@ def start_stun():
     global STUN_OK
     if NON_AI and os.environ.get("DYLAN_ENABLE_STUN") != "1":
         return
-    STUN_OK = stun.StunServer(port=STUN_PORT, host=BIND_HOST).start()
+    STUN_OK = stun.StunServer(port=STUN_PORT, host=STUN_BIND_HOST).start()
     log(f"stun on udp :{STUN_PORT}" if STUN_OK else f"stun: udp {STUN_PORT} busy, direct calls use host candidates only")   # App 送來的翻譯錯誤回報（只存在這台主機）
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
@@ -1860,6 +1876,6 @@ if __name__ == "__main__":
     if JOBS is not None:
         JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
     start_stun()
-    srv = ThreadingHTTPServer((BIND_HOST, CFG.get("port", PORT)), Handler)
-    log(f"listening on :{CFG.get('port', PORT)}")
+    srv = ThreadingHTTPServer((BIND_HOST, HTTP_PORT), Handler)
+    log(f"listening on :{HTTP_PORT}")
     srv.serve_forever()

@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜S1 未武裝依賴／unit 整備與 JSON→關聯原子匯入通過合成還原；Mac 可分離 AI HTTP 與 STUN｜見 `交接/DYLAN_S1_FORMAL_STAGE.md` 與 `交接/DYLAN_S1_NON_AI.md`，未套用正式配置或切流。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜S1 外網 Binding、簽章映射後 UDP/TCP Allocation 與釋放通過，無媒體計數｜真機媒體待獨立授權；短窗啟停與去識別驗收見 `交接/DYLAN_S1_TURN.md`。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜非特權 S1 TURN 候選、私網拒絕、配額與雙向媒體計數已做隔離驗證｜待網管確認外網 UDP 控制與 relay 映射後才安排 Fold5／iPad 真機媒體驗收，見 `交接/DYLAN_S1_TURN.md`。

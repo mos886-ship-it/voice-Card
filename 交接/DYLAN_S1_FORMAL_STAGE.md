@@ -1,0 +1,42 @@
+# S1 整批正式遷移的未武裝整備
+
+App 的公開入口仍由 Mac 持有。此階段只整備 S1 程式、非 AI／TURN unit、TURN 執行相依與獨立匯入工具。安裝、正式配置交付、停寫匯入及流量切換是分開的操作。未安排切換前，兩個正式 unit 維持 disabled、inactive，且沒有 arm 標記。
+
+## S1 安裝與前置檢查
+
+本機部署包的 `stage-s1-unarmed.sh` 可先以非 root 跑 `check`。待 S1 管理員審查後，從本機終端以 sudo 執行 `stage` 一次。它核對已安裝且未武裝的 `66f0540` App 候選、現有 SSH／PostgreSQL、服務帳號、配置不存在、監聽埠無衝突、校驗和、systemd 語法及依賴。既有非 AI unit 和資料目錄不覆寫。只更新該已辨識版本的 `server.py` 並保留原版備份。其他既有配置或同名路徑衝突會停止。
+
+- 非 AI 用既有非管理員 `dylan-s1-service`。依賴系統 Python、psycopg、OpenSSL、支援 HTTP/2 的 curl、現有 PostgreSQL 18。網頁匯入若要開放，再核對 yt-dlp／ffmpeg。
+- TURN 使用獨立非登入帳號 `dylan-s1-turn`。安裝包內含已比對 Ubuntu 套件的 coturn 和同機缺少的函式庫，解開到 root 擁有的私有安裝樹。這個步驟不註冊或啟動 Ubuntu 預設 coturn unit。此為 S1 的離線候選，正式維護時應由管理員審核並同步官方安全更新與套件依賴。
+- 非 AI 環境檔、正式 `config.json`、TURN 配置與啟動標記須在後續授權階段另外放入。非 AI HTTP 和 PostgreSQL 保持本機監聽。受限 SSH 不需增加 shell、SFTP 或其他目的地。路由器、防火牆與現有測試／正式服務不在安裝腳本的修改範圍內。
+
+## 配置加密交付與安裝權限
+
+沿已驗證的專用 SSH 轉送，以一次性 nonce、Mac SSH 簽章及 S1 臨時 CMS AES-256-GCM 公開憑證取得核准的配置。正式接收須獨立確認欄位、整批範圍與時段，再短時啟用接收器。小型配對／推播／TURN 配置與資料快照分開，資料較大的快照使用獨立的有界傳輸和完整性清單，不沿用合成 receiver 的大小限制。交付後只放入 0700 待驗目錄，檔案 0600。驗證簽章、內容、檔名及摘要後由管理員逐檔安裝，不在聊天、Git、命令列或日誌貼秘密。不得以 root 解開未檢查的歸檔路徑、連結或特殊檔。
+
+| 正式項目 | 安裝位置與權限 |
+| --- | --- |
+| 非 AI 運行設定 | `/etc/dylan-s1/non-ai.env`，root 所有，0600 |
+| 配對和聊天附件 | `/var/lib/dylan-s1/`，`dylan-s1-service` 所有、0700。配對 `config.json` 及附件私有檔 0600 |
+| 推播配置 | 服務資料目錄的私有 `push/`，帳號所有、0700，核准的必要檔 0600；裝置 token 只存在核准的聊天資料中 |
+| TURN 渲染配置 | `/etc/dylan-s1-turn/turn.conf`，root／`dylan-s1-turn`，0640，嚴格符合核准樣板、受控映射和現有 peer／配額規則 |
+| arm 標記 | 待切換批准才分別建立 root 擁有的 `/etc/dylan-s1/armed`、`/etc/dylan-s1-turn/armed` |
+
+## JSON 原子匯入與合成回復演練
+
+在同一寫入端已暫停的前提下，留存 Mac 配對、`talk_contacts.json`、`talk_groups.json`、頭貼、待領取 relay 檔及核准的推播配置快照。已核對確實從未建立群組檔時，使用明確的空 `groups` 物件。資料匯入角色需能在指定資料庫建立 schema。使用新 schema，登入與密碼由本機受控環境載入，勿在命令列帶密碼。
+
+```sh
+python3 /opt/dylan-s1/migration/datastore/migrate_talk_snapshot.py \
+  '<待驗快照的私有目錄>' --schema '<新的 talk_ 開頭 schema>'
+```
+
+匯入工具透過 `DYLAN_TALK_MIGRATION_PG` 取得 DSN。它在單一交易建立資料專用 schema、匯入 JSONB、套用 002、以關聯式讀路徑重建所有資料並核對內容與摘要。任何錯誤會回滾；現有 schema 一律拒絕覆寫。成功輸出 schema 名、聯絡人、群組與訊息筆數。App 連線另用 `DYLAN_TALK_PG`、`DYLAN_TALK_PG_RELATIONAL=1`，明確固定此 schema 的 search path。驗收前仍須確認服務角色具有運行所需表權限。
+
+S1 在獨立 PostgreSQL 18 暫存叢集重跑合成匯入。結果為 **2 聯絡人、40 群組、10,000 訊息**。重複使用同一 schema 被拒。從 SSD 備份該 schema 到 HDD，備份 **997,311 bytes／0.198 秒**；還原到另一獨立 DB **0.164 秒**。兩個 DB 的關聯讀回與原 JSON 的 canonical SHA-256 完全一致。演練叢集已清理，未使用正式資料或 DB 寫入。
+
+## 切換與可回滾條件
+
+1. 雙方就緒後才排維護窗口。先確認 Mac 的分流、遠端授權、AI 既有 jobs／usage 資料責任、受限通道和所有備份。正式推播切換只有一個派送端。S1 真機視訊可正常使用，但短窗的 peer 計數未證明整段雙向視訊走 S1；若媒體同批切到 S1，須先做選定 ICE relay 與媒體 bytes 的驗收。
+2. 停止 Mac 的配對／聊天寫入與通知派送，待在途工作處理妥當後取得最後快照。先在 S1 未武裝狀態匯入新 schema、安裝私有配置並逐項核對，再按當次核准啟用、驗收與切流。這些步驟不在 root staging 命令裡。
+3. 尚未有正式配置且候選未啟動時，可在 S1 用同一部署包執行 `rollback`。它會核對安裝記錄，還原原 App 程式並移除本次新增的檔案，保留既有專用帳號及正式設定。若未曾接收正式寫入，恢復 Mac 原入口及單寫入者即可。若已接收 S1 正式寫入，須先停寫、備份 S1，匯出關聯式聊天成原 JSON 結構並核對回移，將 S1 新配對、附件及待派送狀態一併對帳，才恢復 Mac 寫入和派送。不可直接回到舊快照而丟棄增量。
