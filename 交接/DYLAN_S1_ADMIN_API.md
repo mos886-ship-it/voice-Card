@@ -16,6 +16,12 @@ S1 在獨立的 IPv4 loopback 管理埠提供 `GET /internal/v1/admin/summary`�
 
 兩項設定尚未就緒時 UI 顯示未知；Mac AI 逾時、驗證失敗或意外連到非 AI 服務時，其餘 S1 區塊仍正常顯示。模型就緒及工作佇列屬健康訊號，實際推論出字另行驗收。
 
+### 經現有 Mac → S1 通道回報
+
+S1 啟用 `DYLAN_S1_MAC_AI_PUBLISH=1` 後，Mac 可沿用已驗證到管理埠 48770 的 SSH 本機轉送。Mac 以既有管理者 Bearer 每 30 秒送 `POST /internal/v1/admin/mac-ai-sample`，JSON 只包含內部 AI 健康回應的 `state`（ready／loading／error）、`busy` 布林值與 `queue` 非負整數，例如 `{"state":"ready","busy":false,"queue":0}`。請先核對取樣自 AI HTTP，且 health 的 `ok`、`jobs` 都是 true。Mac 端死亡或健康查詢失敗時停止送樣，避免舊樣本看起來仍正常。
+
+回報成功回 200，未授權回 401／403，資料錯誤回 400。S1 只在記憶體保留最近樣本，90 秒後標成逾時；此模式啟用時優先於反向轉送探測。免密碼瀏覽頁仍只讀摘要，不能發布樣本。兩端都可沿用既有管理通道及憑證，無須新增反向轉送。
+
 ## Mac 整合
 
 - 先用 [混合狀態 fixture](../local-ai/admin/summary-v1.fixture.json) 和 [v1 JSON Schema](../local-ai/admin/summary-v1.schema.json) 在 Dylan Host Admin 驗證獨立區塊。以 `schema_version` 選解碼器。未知版本顯示摘要版本不支援。v1 忽略新增欄位與未知區塊，缺少的區塊顯示未知。單一區塊或選填欄位解碼失敗時，其餘區塊仍可呈現。

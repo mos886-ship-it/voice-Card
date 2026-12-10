@@ -51,6 +51,17 @@ class S1AdminTest(unittest.TestCase):
             run.side_effect = subprocess.TimeoutExpired("systemctl", 1)
             self.assertEqual(s1_admin.run_probe(lambda: s1_admin.unit_status("fixture.service"))["reason"], "timeout")
 
+    @patch("s1_admin.time.monotonic")
+    def test_mac_ai_sample_expires(self, clock):
+        cache = s1_admin.MacAISample()
+        self.assertEqual(cache.read()["reason"], "waiting_for_sample")
+        clock.return_value = 50
+        cache.publish({"state": "ready", "busy": True, "private": "redacted"})
+        clock.return_value = 139
+        self.assertEqual(cache.read(), {"status": "ok", "model_state": "ready", "busy": True})
+        clock.return_value = 140
+        self.assertEqual(cache.read()["reason"], "stale_sample")
+
     def test_mac_ai_health_over_loopback(self):
         inputs = [
             (200, {"ok": True, "jobs": True, "state": "ready", "busy": True, "queue": 2,

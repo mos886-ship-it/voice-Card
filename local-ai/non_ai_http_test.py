@@ -37,6 +37,7 @@ class NonAIHTTPTest(unittest.TestCase):
             env["DYLAN_S1_ADMIN_PORT"] = str(admin_port)
             local_ui = os.environ.get("DYLAN_TEST_ADMIN_LOCAL_UI", "1")
             env["DYLAN_S1_ADMIN_LOCAL_UI"] = local_ui
+            env["DYLAN_S1_MAC_AI_PUBLISH"] = "1"
             env.pop("DYLAN_S1_MAC_AI_PORT", None)
             env.pop("DYLAN_S1_MAC_AI_TOKEN_FILE", None)
             admin_base = f"http://127.0.0.1:{admin_port}"
@@ -138,14 +139,26 @@ class NonAIHTTPTest(unittest.TestCase):
                     request(SUMMARY_PATH, token=second_device["token"], expected=403, origin=admin_base)
                     request(SUMMARY_PATH, token=tokens, expected=404)
                     request("/v1/health", token=tokens, expected=404, origin=admin_base)
-                    request(SUMMARY_PATH, token=tokens, method="POST", expected=501, origin=admin_base)
+                    request(SUMMARY_PATH, token=tokens, method="POST", expected=404, origin=admin_base)
                     config = Path(work, "config.json").read_bytes()
                     summary = request(SUMMARY_PATH, token=device["token"], origin=admin_base)
                     self.assertEqual(Path(work, "config.json").read_bytes(), config)
                     self.assertEqual(summary["schema_version"], 1)
                     self.assertEqual(summary["services"]["non_ai"], {"status": "ok"})
                     self.assertEqual(set(summary["services"]), {"non_ai", "mac_ai", "postgresql", "turn", "push", "backup"})
-                    self.assertEqual(summary["services"]["mac_ai"]["reason"], "not_configured")
+                    self.assertEqual(summary["services"]["mac_ai"]["reason"], "waiting_for_sample")
+                    sample_path = "/internal/v1/admin/mac-ai-sample"
+                    sample = {"state": "ready", "queue": 1, "busy": True, "error": "fixture-secret"}
+                    request(sample_path, method="POST", value=sample, expected=401, origin=admin_base)
+                    request(sample_path, token=second_device["token"], method="POST", value=sample,
+                            expected=403, origin=admin_base)
+                    request(sample_path, token=tokens, method="POST", value={"state": "unsupported"},
+                            expected=400, origin=admin_base)
+                    request(sample_path, token=tokens, method="POST", value=sample, origin=admin_base)
+                    updated = request(SUMMARY_PATH, token=tokens, origin=admin_base)
+                    self.assertEqual(updated["services"]["mac_ai"], {
+                        "status": "ok", "model_state": "ready", "busy": True, "queue": 1,
+                    })
                     self.assertEqual(summary["services"]["backup"]["reason"], "missing_data")
                     self.assertEqual(summary["services"]["postgresql"]["status"],
                                      "ok" if env["DYLAN_TALK_PG"] else "unknown")

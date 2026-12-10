@@ -1883,9 +1883,10 @@ def start_s1_admin():
 
     page = Path(__file__).with_name("admin") / "index.html"
     local_ui = os.environ.get("DYLAN_S1_ADMIN_LOCAL_UI") == "1"
+    mac_ai = s1_admin.MacAISample() if os.environ.get("DYLAN_S1_MAC_AI_PUBLISH") == "1" else None
     summary = s1_admin.Summary({
         "non_ai": lambda: {"status": "ok"},
-        "mac_ai": lambda: s1_admin.mac_ai_status(
+        "mac_ai": mac_ai.read if mac_ai is not None else lambda: s1_admin.mac_ai_status(
             os.environ.get("DYLAN_S1_MAC_AI_PORT"),
             os.environ.get("DYLAN_S1_MAC_AI_TOKEN_FILE"),
         ),
@@ -1928,12 +1929,32 @@ def start_s1_admin():
                 return self._json(200, summary.read(), no_store=True)
             if self.path != s1_admin.PATH:
                 return self._json(404, {"error": "not_found"}, no_store=True)
+            if self._admin_authorized():
+                return self._json(200, summary.read(), no_store=True)
+
+        def _admin_authorized(self):
             authenticated, device = PAIR.check(self.headers.get("Authorization", ""), record_activity=False)
             if not authenticated:
-                return self._json(401, {"error": "unauthorized"}, no_store=True)
+                self._json(401, {"error": "unauthorized"}, no_store=True)
+                return False
             if not PAIR.is_admin(device):
-                return self._json(403, {"error": "forbidden"}, no_store=True)
-            return self._json(200, summary.read(), no_store=True)
+                self._json(403, {"error": "forbidden"}, no_store=True)
+                return False
+            return True
+
+        def do_POST(self):
+            if mac_ai is None or self.path != s1_admin.MAC_AI_SAMPLE_PATH:
+                return self._json(404, {"error": "not_found"}, no_store=True)
+            if not self._admin_authorized():
+                return
+            try:
+                size = int(self.headers.get("Content-Length", ""))
+                if not 1 <= size <= 1024 or self.headers.get("Transfer-Encoding"):
+                    raise ValueError
+                mac_ai.publish(json.loads(self.rfile.read(size)))
+            except (ValueError, UnicodeError, TimeoutError):
+                return self._json(400, {"error": "invalid_sample"}, no_store=True)
+            return self._json(200, {"ok": True}, no_store=True)
 
     try:
         port = int(port)

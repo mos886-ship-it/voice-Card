@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import subprocess
 import threading
+import time
 
 
 PATH = "/internal/v1/admin/summary"
@@ -39,6 +40,48 @@ def postgres_status(dsn, relational):
         conn.execute("SET statement_timeout = '750ms'")
         conn.execute("SELECT 1").fetchone()
     return {"status": "ok", "storage": "relational" if relational else "jsonb"}
+
+
+MAC_AI_SAMPLE_PATH = "/internal/v1/admin/mac-ai-sample"
+MAC_AI_SAMPLE_TTL = 90
+
+
+def mac_ai_sample(data):
+    """Return only the public summary fields from a Mac AI health response."""
+    if not isinstance(data, dict):
+        raise ValueError("invalid health summary")
+    state = data.get("state")
+    if state not in ("ready", "loading", "error"):
+        raise ValueError("invalid model state")
+    result = {"status": "ok" if state == "ready" else "degraded", "model_state": state}
+    busy = data.get("busy")
+    if type(busy) is bool:
+        result["busy"] = busy
+    queue = data.get("queue")
+    if type(queue) is int and queue >= 0:
+        result["queue"] = queue
+    return result
+
+
+class MacAISample:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.latest = None
+
+    def publish(self, payload):
+        sample = mac_ai_sample(payload)
+        with self.lock:
+            self.latest = (time.monotonic(), sample)
+
+    def read(self):
+        with self.lock:
+            latest = self.latest
+        if latest is None:
+            return {"status": "unknown", "reason": "waiting_for_sample"}
+        received, sample = latest
+        if time.monotonic() - received >= MAC_AI_SAMPLE_TTL:
+            return {"status": "unknown", "reason": "stale_sample"}
+        return sample
 
 
 def mac_ai_status(port, credential_file):
@@ -79,17 +122,10 @@ def mac_ai_status(port, credential_file):
 
     if data.get("ok") is not True or data.get("jobs") is not True or data.get("ai_enabled") is False:
         return {"status": "unknown", "reason": "unexpected_service"}
-    state = data.get("state")
-    if state not in ("ready", "loading", "error"):
+    try:
+        return mac_ai_sample(data)
+    except ValueError:
         return {"status": "unknown", "reason": "missing_data"}
-    result = {"status": "ok" if state == "ready" else "degraded", "model_state": state}
-    busy = data.get("busy")
-    if type(busy) is bool:
-        result["busy"] = busy
-    queue = data.get("queue")
-    if type(queue) is int and queue >= 0:
-        result["queue"] = queue
-    return result
 
 
 def push_status(read_status):
