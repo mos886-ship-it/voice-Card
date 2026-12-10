@@ -6,7 +6,7 @@
 
 - S1 正式單元為 `dylan-s1-non-ai-system.service`，執行帳號 `dylan-s1-service`，程式位於 `/opt/dylan-s1/non-ai`，環境檔 `/etc/dylan-s1/non-ai.env` 權限為 root 0600。
 - S1 管理頁與本機免密碼摘要為 200、匿名授權摘要為 401。原 App 埠的 health 匿名為 401、管理摘要為 404。
-- Kafka 單機 KRaft 原啟動配置為 `/etc/kafka/server.properties`。9092 與 9093 均有非 loopback 監聽。觀察到 1 條已建立連線且對端是本機。S1 現有 App 的可讀單元和程式未找到 Kafka 設定。取樣只能證明當時的連線，管理員仍需向可能使用 S1 Kafka 的設備確認，再在維護窗口重查。
+- Kafka 單機 KRaft 原啟動配置為 `/etc/kafka/server.properties`。本輪最後複查，9092 與 9093 都已只聽 loopback，磁碟配置也已符合。較早取樣觀察到 1 條已建立連線且對端是本機。S1 現有 App 的可讀單元和程式未找到 Kafka 設定。取樣只能證明當時的連線，管理員仍需向可能使用 S1 Kafka 的設備確認，再在維護窗口重查。
 - PostgreSQL 18、Redis、Kafka 都 active，系統 Python 具有 psycopg、redis、confluent-kafka。Redis 本機端點有認證要求。
 
 ## 維護窗口與管理員指令
@@ -41,10 +41,13 @@ test "$(sha256sum "$app/server.py" | cut -d' ' -f1)" = dc589ddde60ad4c6f89c75203
 
 ```bash
 python3 "$candidate/local-ai/deploy/s1_kafka_loopback.py" "$backup/kafka.properties" > "$backup/kafka.loopback"
-cp -a "$backup/kafka.properties" /etc/kafka/.server.properties.s1-new
-cat "$backup/kafka.loopback" > /etc/kafka/.server.properties.s1-new
-mv -T /etc/kafka/.server.properties.s1-new /etc/kafka/server.properties
-systemctl restart kafka.service
+if ! cmp -s "$backup/kafka.properties" "$backup/kafka.loopback"; then
+    cmp -s "$backup/kafka.properties" /etc/kafka/server.properties
+    cp -a "$backup/kafka.properties" /etc/kafka/.server.properties.s1-new
+    cat "$backup/kafka.loopback" > /etc/kafka/.server.properties.s1-new
+    mv -T /etc/kafka/.server.properties.s1-new /etc/kafka/server.properties
+    systemctl restart kafka.service
+fi
 ss -Hltn '( sport = :9092 or sport = :9093 )'
 /opt/kafka/bin/kafka-metadata-quorum.sh --bootstrap-server 127.0.0.1:9092 describe --status
 /opt/kafka/bin/kafka-topics.sh --bootstrap-server 127.0.0.1:9092 --list
@@ -94,6 +97,7 @@ SQL
 先在私有終端以 `sudoedit /etc/dylan-s1/non-ai.env` 準備環境檔。保留現有設定，設定下列三個鍵各一次。Redis URL 使用既有 Redis 管理方式取得的應用認證，格式為 `redis://使用者:經 URL 編碼的密碼@127.0.0.1:6379/0`，若使用預設 Redis 使用者則留空使用者名稱。把值填進檔案，避免放在命令列或聊天。Kafka 及 topic 值如下。
 
 ```ini
+DYLAN_TALK_REDIS_URL=redis://<由管理員在本機填寫>@127.0.0.1:6379/0
 DYLAN_TALK_KAFKA=127.0.0.1:9092
 DYLAN_TALK_KAFKA_TOPIC=dylan-s1-chat-push-v1
 ```

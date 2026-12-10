@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release@6100fbf｜S1 以已部署管理頁合併資料整合，隔離驗證完成，Kafka 雙埠最後複查已只聽 loopback｜請 Mac 由 Git 讀 DYLAN_S1_DATA_RELEASE.md，維護時保留既有 App 入口並複驗管理與聊天。
+
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-integration（本提交）｜真 Redis／PostgreSQL／Kafka 隔離驗收通過，推播使用假供應商｜請 Mac 依 Redis／Kafka 交接複驗。正式 Kafka broker 9092 及 controller 9093 需先由 S1 管理員收至 loopback。
 
 2026-12-10｜Codex（Mac）｜codex/data-host｜定案：第一線通訊與三套資料服務交 S1、Mac 提供內網 AI｜請用 s1_runtime_check.sh 查既有安裝及依賴並繼續接入，保留假模型。
