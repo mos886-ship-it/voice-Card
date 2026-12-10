@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 正式 App 已切通：Mac 公開 gateway 保留入口，AI/STUN 留 Mac，S1 承接配對、聊天 PostgreSQL、推播配置及公開 TURN。原快照 7 聯絡人／10 聊天室／126 訊息匯入，正式 gateway 真 AI SSE 200/DONE；S1 開機自啟待管理員 enable 確認。
+
 - 2026-12-10 S1 管理員回報 import/start 均成功，但 Mac 實測 SSH 目的地 loopback HTTP 拒絕、公開 TURN Binding 拒絕，私有 AI 因 S1 授權不可達回 503。維持停寫，待 S1 檢查服務 PID、監聽及啟動錯誤；未接公開分流。
 
 - 2026-12-10 重切換輪：Mac 舊寫入停止，849e0b2 新快照六檔 HTTP 200 validated。Mac AI 候選只開 loopback，公開分流尚未啟動。待 S1 管理員 import 和 start，分流驗過才 enable。
