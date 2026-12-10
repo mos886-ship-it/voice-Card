@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 專用反向 SSH 已獲 S1 接受，常駐 LaunchAgent running，footprint 2432 KiB。原 Mac gateway 與身分通道仍在。S1 真 AI 與公開入口尚待驗收。
+
 - 2026-12-10 管理員已套用 Mac AI 專用反向 SSH 帳號。S1 複查 SSH 與正式非 AI 服務 active，尚待 Mac 以專用別名建立 48768 loopback listener。正式入口未切換。
 
 - 2026-12-10 Mac 已交付專用反向轉送公鑰 `fd34770`。S1 已準備單一管理員安裝器，先驗正式 sshd 設定與既有通道再 reload。等待 S1 管理員執行，尚未開 48768 或切公開入口。
