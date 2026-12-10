@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host｜Dylan Host Admin 顯示 Mac 入口、S1 通道及 Mac STUN 歸屬｜管理 App 更新，無需部署主機。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜S1 正式切換收尾完成，舊 Mac TURN 已停，正式 S1 Allocation/Release 和 Mac AI/STUN 通過｜iPad 聊天閃退另需 crash log。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜正式 Mac 公開分流已接通，S1 聊天/裝置、Mac 真 AI SSE、S1 TURN 控制 HTTP/UDP 驗過｜可執行 S1 cutover-admin.sh enable，請確認兩 unit enabled 且 active。

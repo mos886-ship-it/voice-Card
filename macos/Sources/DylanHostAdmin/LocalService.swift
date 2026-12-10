@@ -46,8 +46,24 @@ actor LocalService {
 
     private var target: String { "\(domain)/\(Self.label)" }
 
-    func state() -> State {
-        guard let result = try? run(["print", target]) else { return .unavailable }
+    struct SplitServices: Equatable {
+        let gateway: State
+        let tunnel: State
+    }
+
+    func splitServices() -> SplitServices? {
+        let gateway = "com.dylan.split-gateway"
+        let agent = home.appending(path: "Library/LaunchAgents/\(gateway).plist")
+        let gatewayState = state(label: gateway)
+        guard gatewayState == .running || gatewayState == .loaded ||
+                FileManager.default.fileExists(atPath: agent.path) else { return nil }
+        return SplitServices(gateway: gatewayState, tunnel: state(label: "com.dylan.s1-http-tunnel"))
+    }
+
+    func state() -> State { state(label: Self.label) }
+
+    private func state(label: String) -> State {
+        guard let result = try? run(["print", "\(domain)/\(label)"]) else { return .unavailable }
         if result.status == 0 {
             let stateLine = result.output.split(separator: "\n")
                 .lazy.map { $0.trimmingCharacters(in: .whitespaces) }

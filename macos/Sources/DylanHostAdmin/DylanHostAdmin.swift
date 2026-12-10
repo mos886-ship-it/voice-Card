@@ -49,6 +49,7 @@ private struct HostView: View {
     @State private var draftPort = "8765"
     @State private var draftToken = ""
     @State private var serviceState: LocalService.State?
+    @State private var splitServices: LocalService.SplitServices?
     @State private var serviceBusy = false
     @State private var confirmRestart = false
     @State private var serviceMessage: String?
@@ -356,7 +357,7 @@ private struct HostView: View {
     }
 
     private func serviceModule(_ health: HostSnapshot.Health?) -> some View {
-        DashboardModule(title: "後台服務", icon: "server.rack", tint: .blue, fillsHeight: true) {
+        DashboardModule(title: splitServices == nil ? "後台服務" : "Mac AI 服務", icon: "server.rack", tint: .blue, fillsHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 7) {
                     ServiceSignal(title: serviceStateTitle, level: serviceSignalLevel)
@@ -384,6 +385,10 @@ private struct HostView: View {
                 }
                 .labelStyle(.iconOnly)
                 .controlSize(.small)
+                if let splitServices {
+                    splitServiceSignal("Mac 入口", state: splitServices.gateway)
+                    splitServiceSignal("S1 通道", state: splitServices.tunnel)
+                }
                 HStack(spacing: 5) {
                     if let start = health?.serviceStartedAt {
                         compactElapsed(since: start, event: "啟動")
@@ -508,10 +513,20 @@ private struct HostView: View {
         .minimumScaleFactor(0.85)
     }
 
+    private func splitServiceSignal(_ title: String, state: LocalService.State) -> some View {
+        switch state {
+        case .running: ServiceSignal(title: "\(title)執行中", level: .normal)
+        case .loaded, .unloaded: ServiceSignal(title: "\(title)未執行", level: .stopped)
+        case .unavailable: ServiceSignal(title: "\(title)狀態未知", level: .pending)
+        }
+    }
+
     private func stunStatusModule(_ stats: HostSnapshot.TalkStats?) -> some View {
         DashboardModule(title: "STUN", icon: "network", tint: .teal, fillsHeight: true) {
             VStack(alignment: .leading, spacing: 4) {
-                if let stats {
+                if splitServices != nil {
+                    ServiceSignal(title: "由 Mac 提供・未探測", level: .pending)
+                } else if let stats {
                     ServiceSignal(title: stats.stunRunning ? "執行中" : "未啟動",
                                   level: stats.stunRunning ? .normal : .stopped)
                 } else {
@@ -521,7 +536,7 @@ private struct HostView: View {
                     .font(DashboardTypography.note.weight(.semibold))
                 Text("預設連接埠 UDP 3478")
                     .font(DashboardTypography.note).foregroundStyle(.secondary)
-                if stats?.stunRunning == true {
+                if splitServices == nil, stats?.stunRunning == true {
                     Text("主機已啟動，外網可達性未檢測")
                         .font(DashboardTypography.note).foregroundStyle(.secondary)
                         .lineLimit(1).minimumScaleFactor(0.8)
@@ -846,8 +861,10 @@ private struct HostView: View {
         defer { loading = false }
 
         let state = await localService.state()
+        let topology = await localService.splitServices()
         guard !Task.isCancelled else { return }
         serviceState = state
+        splitServices = topology
 
         let connection: HostConnection
         if let manualConnection {

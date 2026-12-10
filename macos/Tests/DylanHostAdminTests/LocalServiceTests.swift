@@ -5,6 +5,22 @@ import Testing
 struct LocalServiceTests {
     private let target = "gui/123/com.dylan.localai"
 
+    @Test func splitServicesTrackGatewayAndTunnelIndependently() async throws {
+        let home = try makeHome()
+        let standalone = LocalService(home: home, domain: "gui/123") { _ in
+            (113, "Could not find service")
+        }
+        #expect(await standalone.splitServices() == nil)
+        let split = LocalService(home: home, domain: "gui/123") { args in
+            if args.last == "gui/123/com.dylan.split-gateway" {
+                return (0, "state = running")
+            }
+            #expect(args == ["print", "gui/123/com.dylan.s1-http-tunnel"])
+            return (113, "Could not find service")
+        }
+        #expect(await split.splitServices() == .init(gateway: .running, tunnel: .unloaded))
+    }
+
     @Test func runningHostChecksQueueAndApiBusyBeforeRestart() async throws {
         let home = try makeHome()
         defer { try? FileManager.default.removeItem(at: home) }
