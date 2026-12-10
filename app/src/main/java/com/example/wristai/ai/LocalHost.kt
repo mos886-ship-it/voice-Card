@@ -2,6 +2,7 @@ package com.example.wristai.ai
 
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
+import com.example.wristai.BuildConfig
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
@@ -48,6 +49,13 @@ object LocalHost {
     /** 使用者打的位址整理成「http://主机:埠」：去掉空白与结尾的「/」，没写 http:// 就补上。 */
     fun normalize(raw: String): String {
         var v = raw.trim().trimEnd('/')
+        val storeHost = BuildConfig.DEFAULT_DYLAN_HOST
+        if (storeHost.startsWith("https://")) {
+            val authority = storeHost.removePrefix("https://")
+            if (v.equals(authority, ignoreCase = true) || v.equals("http://$authority", ignoreCase = true)) {
+                return storeHost
+            }
+        }
         if (v.isNotEmpty() && !v.startsWith("http://", true) && !v.startsWith("https://", true)) v = "http://${v}"
         return v
     }

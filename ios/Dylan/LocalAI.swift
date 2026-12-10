@@ -48,6 +48,14 @@ enum LocalAI {
     static func normalize(_ raw: String) -> String {
         var v = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         while v.hasSuffix("/") { v.removeLast() }
+        let releaseHost = defaultURL
+        if releaseHost.hasPrefix("https://") {
+            let authority = String(releaseHost.dropFirst("https://".count))
+            if v.caseInsensitiveCompare(authority) == .orderedSame ||
+                v.caseInsensitiveCompare("http://" + authority) == .orderedSame {
+                return releaseHost
+            }
+        }
         if !v.isEmpty, !v.lowercased().hasPrefix("http://"), !v.lowercased().hasPrefix("https://") { v = "http://" + v }
         return v
     }

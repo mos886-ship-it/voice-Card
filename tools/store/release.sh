@@ -65,6 +65,10 @@ if [ -n "$STORE_HOST" ]; then
       status="$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w '%{http_code}' "$STORE_HOST$path")"
       [ "$status" = "$expected" ] || { echo "商店主機 $path 回 $status，預期 $expected" >&2; exit 1; }
     done
+    join_page="$(curl -fsS --connect-timeout 5 --max-time 15 "$STORE_HOST/join")"
+    [[ "$join_page" == *"$STORE_HOST"* ]] || {
+      echo "邀請頁仍使用舊主機，請先更新 S1 public_url" >&2; exit 1;
+    }
   fi
 fi
 
