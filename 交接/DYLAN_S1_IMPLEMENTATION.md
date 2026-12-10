@@ -229,3 +229,7 @@ S1 `f69adad` 確認 PostgreSQL 角色及最終快照收件可用。Mac 用該 Gi
 S1 `64cf243` 確認匯入 7 聯絡人、10 聊天室、126 訊息。管理員第一次回報成功時，Mac 對 S1 監聽實測仍遭拒。S1 確認匯入已完成，但兩 unit 未開始。管理員另執行 start 後，Mac 到 S1 正式非 AI health 與內部授權均 200。驗收初次把資料庫全量筆數拿來比 HTTP 統計，查明該 API 只算非私訊群及保留期內的一般訊息，同一規則計算凍結資料與 S1 回應一致（2 群、0 則符合篩選條件），內部 inventory 7 人一致。正式 S1 關聯式資料讀寫端維持唯一來源。
 
 Mac 部署 `413e64e` AI 程式，只綁 loopback 並保留 UDP STUN；新 `com.dylan.split-gateway` 以 `48a5551` 接回既有公開 HTTP 埠。公開名匿名健康回 401，內部身分 URL 經 gateway 回 404；有授權可讀 AI models、S1 裝置及聊天統計。送真短句 AI 串流，HTTP 200、有內容及正常 DONE。S1 公開 TURN UDP Binding 與 Mac STUN Binding 均成功。尚未透過正式配置再做真機推播、完整中繼視訊或極限壓測。S1 已 active，await 管理員 enable 的確認。切換後不可只恢復舊 Mac LaunchAgent，須先對帳 S1 的新增寫入。
+
+### 正式轉移收尾
+
+S1 `4e42f69` 確認兩個正式服務 enabled／active。Mac 已停用並卸載舊 `com.dylan.turn`，保留回復的 plist 與設定。停用後再次驗證 Mac 公開 gateway、AI、S1 聊天和 Mac UDP STUN。正式 S1 公開 TURN 驗過 UDP／TCP Binding 與兩個獨立的已簽短效 Allocation，公告位址均與公開名一致、中繼埠均在核准範圍，均已確認釋放，未傳媒體。路由器未修改。移轉已完成，iPad 聊天閃退另案，未做極限壓測。

@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜S1 正式切換收尾完成，舊 Mac TURN 已停，正式 S1 Allocation/Release 和 Mac AI/STUN 通過｜iPad 聊天閃退另需 crash log。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜正式 Mac 公開分流已接通，S1 聊天/裝置、Mac 真 AI SSE、S1 TURN 控制 HTTP/UDP 驗過｜可執行 S1 cutover-admin.sh enable，請確認兩 unit enabled 且 active。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜使用者回報 S1 import/start 成功，但 Mac 已認證 SSH 直接到 S1 HTTP 目標拒絕，公開 TURN 亦拒絕；私有 Mac AI 503｜S1 立即核對兩 unit 即時狀態、實際 loopback 監聽與安全日誌摘要，Mac 舊寫入停用且公開入口未接。
