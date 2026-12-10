@@ -188,14 +188,14 @@ class RelationalPgStore(PgStore):
             self.last[kind] = deepcopy(result)
         return result
 
-    def _save(self, kind, data):
+    def _save(self, kind, data, *, jobs=()):
         parent, column = self.PARENTS[kind]
         connection_table, owner, target, fields = self.LISTS[kind]
         with self.lock:
             old = self.last[kind]
             changed = {key: value for key, value in data.items() if old.get(key) != value}
             deleted = old.keys() - data.keys()
-            if not changed and not deleted:
+            if not changed and not deleted and not jobs:
                 return
             with self.conn.transaction(), self.conn.cursor() as cursor:
                 for key in sorted(set(changed) | deleted):
@@ -233,9 +233,15 @@ class RelationalPgStore(PgStore):
                     )
                     if kind == "groups":
                         self._save_group_children(cursor, key, value)
+                if jobs:
+                    from talk_outbox import enqueue
+                    enqueue(cursor, jobs)
             for key in deleted:
                 del old[key]
             old.update(deepcopy(changed))
+
+    def save_groups_with_chat(self, groups, jobs):
+        self._save("groups", groups, jobs=jobs)
 
     @staticmethod
     def _save_reads_only(cursor, key, previous, current):

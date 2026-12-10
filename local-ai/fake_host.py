@@ -29,7 +29,7 @@ args = ap.parse_args()
 work = args.dir or tempfile.mkdtemp(prefix="dylan-fake-")
 os.makedirs(work, exist_ok=True)
 shutil.copy(os.path.join(HERE, "..", "shared", "src", "main", "assets", "report_domains.json"), work)   # 領域專家模式清單
-for f in ("server.py", "identity_adapter.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "talk_store.py", "fetchurl.py", "stun.py", "push.py"):
+for f in ("server.py", "identity_adapter.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "talk_store.py", "talk_presence.py", "talk_outbox.py", "fetchurl.py", "stun.py", "push.py"):
     shutil.copy(os.path.join(HERE, f), work)
 cfg = os.path.join(work, "config.json")
 if not os.path.exists(cfg):

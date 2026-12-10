@@ -7,7 +7,7 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HOME/dylan-local"
 mkdir -p "$DEST/samples" "$DEST/push"
 chmod 700 "$DEST/push"   # 來電推播的金鑰放這裡（見 push.py）
-cp "$SRC/server.py" "$SRC/identity_adapter.py" "$SRC/talk_store.py" "$SRC/pairing.py" "$SRC/jobs.py" "$SRC/usage.py" "$SRC/talk.py" "$SRC/fetchurl.py" "$SRC/stun.py" "$SRC/push.py" "$SRC/convert_whisper.py" "$SRC/asr_test.py" "$SRC/llm_test.py" "$DEST/"
+cp "$SRC/server.py" "$SRC/identity_adapter.py" "$SRC/talk_store.py" "$SRC/talk_presence.py" "$SRC/talk_outbox.py" "$SRC/pairing.py" "$SRC/jobs.py" "$SRC/usage.py" "$SRC/talk.py" "$SRC/fetchurl.py" "$SRC/stun.py" "$SRC/push.py" "$SRC/convert_whisper.py" "$SRC/asr_test.py" "$SRC/llm_test.py" "$DEST/"
 cp "$SRC/../shared/src/main/assets/report_domains.json" "$DEST/"   # 領域專家模式清單（跟 App 共用）
 [ -d "$DEST/venv" ] || /usr/bin/python3 -m venv "$DEST/venv"
 "$DEST/venv/bin/pip" install -q --upgrade pip

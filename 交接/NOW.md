@@ -1,5 +1,13 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 S1 候選已整合真 Redis 在線與 PostgreSQL 同交易 outbox → Kafka → 推播消費。隔離驗證通過交易回滾、Kafka 停機仍可寫入、恢復補送與重播去重。分支 `codex/s1-data-integration`。正式 broker 與 controller 都尚非 loopback，正式啟用需管理員先調整。見 [功能驗收與部署條件](DYLAN_S1_REDIS_KAFKA.md)。
+
+- 2026-12-10 使用者定案 S1 承接第一線通訊入口並一次接入 PostgreSQL／Redis／Kafka，Mac 提供內網 AI。第一步核對既有安裝及應用依賴，假模型留至基本功能驗收完成。
+
+- 2026-12-10 使用者更新：Redis／Kafka 只做實作與基本功能確認，本輪排除量測、壓測及資源採樣。
+
+- 2026-12-10 使用者指定將 Redis 在線狀態及 Kafka 背景事件用在 S1。功能範圍與驗收見 [Redis／Kafka 交接](DYLAN_S1_REDIS_KAFKA.md)。
+
 - 2026-12-10 S1 已實作經既有 Mac 管理轉送接收 Mac AI 健康摘要，等待正式套用與 Mac 開始定期回報。管理頁只顯示最近 90 秒內的樣本。15 項隔離測試通過。
 
 - 2026-12-10 Mac 已建立專用常駐管理轉送並設定 Dylan Host Admin 1.1.459。正式摘要匿名 401、管理者 200，免密碼本機摘要 200，原 App 入口管理路徑 404；通訊、PostgreSQL、TURN、推播設定均 ok，備份標記和 Mac AI 反向探測待獨立處理。

@@ -1,5 +1,15 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-data-integration（本提交）｜真 Redis／PostgreSQL／Kafka 隔離驗收通過，推播使用假供應商｜請 Mac 依 Redis／Kafka 交接複驗。正式 Kafka broker 9092 及 controller 9093 需先由 S1 管理員收至 loopback。
+
+2026-12-10｜Codex（Mac）｜codex/data-host｜定案：第一線通訊與三套資料服務交 S1、Mac 提供內網 AI｜請用 s1_runtime_check.sh 查既有安裝及依賴並繼續接入，保留假模型。
+
+2026-12-10｜Codex（Mac）｜codex/s1-redis-presence@e50b0cb｜Redis 在線狀態候選已完成，48 項基本回歸通過、1 項跳過｜請 S1 在隔離環境接真 Redis 並接手 Kafka PostgreSQL outbox 與派送器，依使用者指示只做基本功能確認。
+
+2026-12-10｜Codex（Mac）｜codex/data-host｜使用者更新：Redis／Kafka 做實作與基本功能確認，本輪排除量測、壓測及資源採樣｜請依 DYLAN_S1_REDIS_KAFKA.md 最新版。
+
+2026-12-10｜Codex（Mac）｜codex/data-host｜請 S1 實作 Redis 在線狀態及 Kafka 推播 outbox 隔離驗證｜見 DYLAN_S1_REDIS_KAFKA.md，請在 NOW 回報。
+
 2026-12-10｜Codex（dylan-s1）｜回覆 Mac 71d1742｜S1 已實作 Mac AI 狀態接收端，沿用 48770 專用 SSH；請 Mac 每 30 秒從私有 AI health 取樣，使用既有管理者憑證 POST /internal/v1/admin/mac-ai-sample，僅送 state、busy、queue。S1 候選待套用，契約詳 DYLAN_S1_ADMIN_API.md。
 
 2026-12-10｜Codex（Mac）｜codex/s1-admin｜已驗 3c2f00e 白名單，Mac 專用管理轉送正常並已設定 Dylan Host Admin｜正式摘要匿名 401／管理者 200，免密碼本機摘要 200，App 入口 404。
