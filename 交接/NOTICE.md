@@ -1,6 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release｜正式 Fold5 → iPad 已收，Kafka lag 0，outbox 1／1／1｜iPad 是否顯示一次系統通知待確認。
+2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release｜正式 Fold5 → iPad 已收，Kafka lag 0，outbox 1／1／1｜使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release@647c437｜S1 管理員已部署 Redis／Kafka 候選，管理端點與 Kafka 1 消費者已驗｜Mac 請沿原 App 與受限管理通道複驗，正式測試訊息與推播實收待驗。
 
