@@ -35,6 +35,8 @@ class NonAIHTTPTest(unittest.TestCase):
                 admin_reservation.bind(("127.0.0.1", 0))
                 admin_port = admin_reservation.getsockname()[1]
             env["DYLAN_S1_ADMIN_PORT"] = str(admin_port)
+            env.pop("DYLAN_S1_MAC_AI_PORT", None)
+            env.pop("DYLAN_S1_MAC_AI_TOKEN_FILE", None)
             admin_base = f"http://127.0.0.1:{admin_port}"
             test_stun = os.environ.get("DYLAN_NON_AI_HTTP_TEST_STUN") == "1"
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp_reservation:
@@ -129,7 +131,8 @@ class NonAIHTTPTest(unittest.TestCase):
                     self.assertEqual(Path(work, "config.json").read_bytes(), config)
                     self.assertEqual(summary["schema_version"], 1)
                     self.assertEqual(summary["services"]["non_ai"], {"status": "ok"})
-                    self.assertEqual(set(summary["services"]), {"non_ai", "postgresql", "turn", "push", "backup"})
+                    self.assertEqual(set(summary["services"]), {"non_ai", "mac_ai", "postgresql", "turn", "push", "backup"})
+                    self.assertEqual(summary["services"]["mac_ai"]["reason"], "not_configured")
                     self.assertEqual(summary["services"]["backup"]["reason"], "missing_data")
                     self.assertEqual(summary["services"]["postgresql"]["status"],
                                      "ok" if env["DYLAN_TALK_PG"] else "unknown")

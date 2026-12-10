@@ -1,5 +1,6 @@
 """Synthetic verification of S1 management health probes."""
 from datetime import datetime
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 from pathlib import Path
 import subprocess
@@ -49,6 +50,47 @@ class S1AdminTest(unittest.TestCase):
             self.assertEqual(s1_admin.unit_status("fixture.service")["reason"], "unit_not_active")
             run.side_effect = subprocess.TimeoutExpired("systemctl", 1)
             self.assertEqual(s1_admin.run_probe(lambda: s1_admin.unit_status("fixture.service"))["reason"], "timeout")
+
+    def test_mac_ai_health_over_loopback(self):
+        inputs = [
+            (200, {"ok": True, "jobs": True, "state": "ready", "busy": True, "queue": 2,
+                   "error": "private details", "model": "private model"}),
+            (200, {"ok": True, "jobs": True, "state": "loading"}),
+            (200, {"ok": True, "jobs": False, "state": "ready"}),
+            (401, {}),
+        ]
+
+        class FixtureHandler(BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                if self.path != "/v1/health" or self.headers.get("Authorization") != "Bearer fixture":
+                    self.send_error(400)
+                    return
+                status, data = inputs.pop(0)
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps(data).encode())
+
+        with HTTPServer(("127.0.0.1", 0), FixtureHandler) as server, tempfile.TemporaryDirectory() as folder:
+            credential = Path(folder, "credential")
+            credential.write_text("fixture\n")
+            thread = threading.Thread(target=server.serve_forever)
+            thread.start()
+            try:
+                port = server.server_port
+                self.assertEqual(s1_admin.mac_ai_status(port, credential), {
+                    "status": "ok", "model_state": "ready", "busy": True, "queue": 2,
+                })
+                self.assertEqual(s1_admin.mac_ai_status(port, credential), {
+                    "status": "degraded", "model_state": "loading",
+                })
+                self.assertEqual(s1_admin.mac_ai_status(port, credential)["reason"], "unexpected_service")
+                self.assertEqual(s1_admin.mac_ai_status(port, credential)["reason"], "upstream_auth")
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_push_uses_only_configuration_flags(self):
         result = s1_admin.push_status(lambda: {"apns": True, "fcm": False, "secret": "hidden"})

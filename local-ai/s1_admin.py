@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import datetime, timezone
+from http.client import HTTPConnection
 import json
 from pathlib import Path
 import subprocess
@@ -38,6 +39,57 @@ def postgres_status(dsn, relational):
         conn.execute("SET statement_timeout = '750ms'")
         conn.execute("SELECT 1").fetchone()
     return {"status": "ok", "storage": "relational" if relational else "jsonb"}
+
+
+def mac_ai_status(port, credential_file):
+    if not port or not credential_file:
+        return {"status": "unknown", "reason": "not_configured"}
+    try:
+        port = int(port)
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        return {"status": "unknown", "reason": "invalid_data"}
+
+    with Path(credential_file).open(encoding="ascii") as stream:
+        token = stream.read(4097).strip()
+    if not token or len(token) > 4096 or not token.isprintable() or any(ch.isspace() for ch in token):
+        return {"status": "unknown", "reason": "invalid_data"}
+
+    conn = HTTPConnection("127.0.0.1", port, timeout=1)
+    try:
+        conn.request("GET", "/v1/health", headers={"Authorization": "Bearer " + token})
+        with conn.getresponse() as response:
+            if response.status in (401, 403):
+                return {"status": "unknown", "reason": "upstream_auth"}
+            if response.status != 200:
+                return {"status": "unknown", "reason": "probe_failed"}
+            body = response.read(16385)
+    finally:
+        conn.close()
+
+    try:
+        if len(body) > 16384:
+            raise ValueError
+        data = json.loads(body)
+        if not isinstance(data, dict):
+            raise ValueError
+    except (ValueError, UnicodeError):
+        return {"status": "unknown", "reason": "invalid_data"}
+
+    if data.get("ok") is not True or data.get("jobs") is not True or data.get("ai_enabled") is False:
+        return {"status": "unknown", "reason": "unexpected_service"}
+    state = data.get("state")
+    if state not in ("ready", "loading", "error"):
+        return {"status": "unknown", "reason": "missing_data"}
+    result = {"status": "ok" if state == "ready" else "degraded", "model_state": state}
+    busy = data.get("busy")
+    if type(busy) is bool:
+        result["busy"] = busy
+    queue = data.get("queue")
+    if type(queue) is int and queue >= 0:
+        result["queue"] = queue
+    return result
 
 
 def push_status(read_status):

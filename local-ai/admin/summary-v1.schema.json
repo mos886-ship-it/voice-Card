@@ -130,6 +130,38 @@
               "format": "date-time"
             }
           }
+        },
+        "mac_ai": {
+          "type": "object",
+          "required": [
+            "status"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "degraded",
+                "unknown"
+              ]
+            },
+            "reason": {
+              "type": "string"
+            },
+            "model_state": {
+              "enum": [
+                "ready",
+                "loading",
+                "error"
+              ]
+            },
+            "busy": {
+              "type": "boolean"
+            },
+            "queue": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
         }
       }
     }

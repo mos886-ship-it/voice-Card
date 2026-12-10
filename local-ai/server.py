@@ -1884,6 +1884,10 @@ def start_s1_admin():
     page = Path(__file__).with_name("admin") / "index.html"
     summary = s1_admin.Summary({
         "non_ai": lambda: {"status": "ok"},
+        "mac_ai": lambda: s1_admin.mac_ai_status(
+            os.environ.get("DYLAN_S1_MAC_AI_PORT"),
+            os.environ.get("DYLAN_S1_MAC_AI_TOKEN_FILE"),
+        ),
         "postgresql": lambda: s1_admin.postgres_status(
             os.environ.get("DYLAN_TALK_PG", "").strip(),
             os.environ.get("DYLAN_TALK_PG_RELATIONAL") == "1",

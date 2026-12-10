@@ -22,6 +22,12 @@
     "backup": {
       "status": "ok",
       "finished_at": "2026-12-10T04:00:00+00:00"
+    },
+    "mac_ai": {
+      "status": "ok",
+      "model_state": "ready",
+      "busy": true,
+      "queue": 2
     }
   }
 }

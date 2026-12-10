@@ -51,13 +51,14 @@
 <script type="application/json" id="fixture">null</script>
 <script>
   const labels = {
-    non_ai: "非 AI 服務", postgresql: "PostgreSQL", turn: "TURN",
+    mac_ai: "Mac AI 推論", non_ai: "非 AI 服務", postgresql: "PostgreSQL", turn: "TURN",
     push: "推播設定", backup: "備份",
   };
   const states = {ok: "正常", degraded: "需注意", unknown: "未知"};
   const reasons = {
     missing_data: "缺少狀態資料", invalid_data: "狀態資料格式有誤", timeout: "查詢逾時",
     unsupported_version: "狀態版本不支援", probe_failed: "無法取得狀態",
+    upstream_auth: "Mac AI 驗證失敗", unexpected_service: "轉送目的端未提供 AI",
     unit_not_active: "服務未啟動", not_configured: "設定未齊備", backup_failed: "最近一次備份失敗",
   };
   const form = document.querySelector("#login");
@@ -78,6 +79,12 @@
   function details(key, item) {
     const lines = [];
     if (Object.hasOwn(reasons, item.reason)) lines.push(reasons[item.reason]);
+    if (key === "mac_ai") {
+      const modelStates = {ready: "模型就緒", loading: "模型載入中", error: "模型載入失敗"};
+      if (Object.hasOwn(modelStates, item.model_state)) lines.push(modelStates[item.model_state]);
+      if (typeof item.busy === "boolean") lines.push(item.busy ? "正在處理" : "目前閒置");
+      if (Number.isInteger(item.queue) && item.queue >= 0) lines.push("等候工作 " + item.queue + " 件");
+    }
     if (key === "postgresql" && item.storage === "relational") lines.push("關聯式儲存");
     if (key === "postgresql" && item.storage === "jsonb") lines.push("JSONB 儲存");
     if (key === "push") {

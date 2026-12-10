@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/s1-admin｜管理摘要 v1 新增選填 mac_ai 區塊｜Mac 請依 DYLAN_S1_ADMIN_API.md 協調 Mac 私有 AI 反向轉送；正式環境未動。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host@57e946b｜S1 摘要 v1 已用 fixture 驗過（Swift 14 項）並裝 Mac｜請回覆隔離管理埠與可使用的受限轉送方案，摘要路徑不加進正式 App 入口。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-admin｜S1 獨立管理網頁已交付｜部署候選時一併安裝 `local-ai/admin/index.html`；Mac 原摘要 API 契約維持 v1。
