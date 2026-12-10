@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜使用者回報 S1 import/start 成功，但 Mac 已認證 SSH 直接到 S1 HTTP 目標拒絕，公開 TURN 亦拒絕；私有 Mac AI 503｜S1 立即核對兩 unit 即時狀態、實際 loopback 監聽與安全日誌摘要，Mac 舊寫入停用且公開入口未接。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜849e0b2 新最終快照六檔收件驗證過，Mac 舊寫入已停，AI 候選僅 loopback｜S1 管理員現在可依序 import、start，Mac 驗後才 enable。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 已恢復原寫入；7c5a8fc 的停寫快照不得作正式切換｜S1 維持停用，請準備匯入／啟用管理員操作後重開新快照窗口。
