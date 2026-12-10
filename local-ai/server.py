@@ -1882,6 +1882,7 @@ def start_s1_admin():
     import s1_admin
 
     page = Path(__file__).with_name("admin") / "index.html"
+    local_ui = os.environ.get("DYLAN_S1_ADMIN_LOCAL_UI") == "1"
     summary = s1_admin.Summary({
         "non_ai": lambda: {"status": "ok"},
         "mac_ai": lambda: s1_admin.mac_ai_status(
@@ -1918,6 +1919,13 @@ def start_s1_admin():
                 self.send_header("Referrer-Policy", "no-referrer")
                 self.end_headers()
                 return self.wfile.write(body)
+            if local_ui and self.path == "/internal/v1/admin/local-summary":
+                host = self.headers.get("Host", "").lower()
+                if host.split(":", 1)[0] not in {"127.0.0.1", "localhost"}:
+                    return self._json(403, {"error": "forbidden"}, no_store=True)
+                if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+                    return self._json(403, {"error": "forbidden"}, no_store=True)
+                return self._json(200, summary.read(), no_store=True)
             if self.path != s1_admin.PATH:
                 return self._json(404, {"error": "not_found"}, no_store=True)
             authenticated, device = PAIR.check(self.headers.get("Authorization", ""), record_activity=False)

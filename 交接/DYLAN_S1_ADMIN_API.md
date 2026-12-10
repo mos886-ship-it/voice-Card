@@ -6,6 +6,10 @@ S1 在獨立的 IPv4 loopback 管理埠提供 `GET /internal/v1/admin/summary`�
 
 經受限通道開啟管理埠的根路徑 `/`。頁面使用同一個摘要 API，管理者憑證僅在單次請求傳送，讀取完成即清空輸入欄。部署候選時將 `local-ai/admin/index.html` 放到 `server.py` 旁的 `admin/` 子目錄。頁面載入本身只回傳介面，狀態資料由摘要 API 驗證權限後提供。
 
+### 本機免輸入存取碼
+
+設定 `DYLAN_S1_ADMIN_LOCAL_UI=1` 後，管理頁自動讀取獨立的 `/internal/v1/admin/local-summary`。只有能連到 S1 loopback 管理埠或獲准建立 SSH 轉送的人能讀取，因此同一台 S1 上的本機使用者也能看到唯讀摘要。此路徑只接受 localhost 或 127.0.0.1 的 Host，拒絕跨站瀏覽器請求。原本的 `/internal/v1/admin/summary` 仍使用既有管理者驗證，App 服務埠無這兩條管理路徑。
+
 ## Mac AI 狀態
 
 管理摘要 v1 新增選填區塊 `mac_ai`。S1 設定 `DYLAN_S1_MAC_AI_PORT` 指向 S1 loopback 上經核准的反向轉送埠，目的端為 Mac 私有 AI HTTP。設定 `DYLAN_S1_MAC_AI_TOKEN_FILE` 指向 S1 服務帳號可讀的私有憑證檔，檔案只放專用配對裝置的存取碼，普通裝置權限即可。既有 Mac → S1 通道是否允許反向轉送需與 Mac 協調。探測使用現有 `GET /v1/health`，只回報模型狀態、忙碌旗標和等候工作數。憑證、主機位址、模型名稱及錯誤原文不進摘要。

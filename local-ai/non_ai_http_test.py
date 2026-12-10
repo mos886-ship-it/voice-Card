@@ -35,6 +35,8 @@ class NonAIHTTPTest(unittest.TestCase):
                 admin_reservation.bind(("127.0.0.1", 0))
                 admin_port = admin_reservation.getsockname()[1]
             env["DYLAN_S1_ADMIN_PORT"] = str(admin_port)
+            local_ui = os.environ.get("DYLAN_TEST_ADMIN_LOCAL_UI", "1")
+            env["DYLAN_S1_ADMIN_LOCAL_UI"] = local_ui
             env.pop("DYLAN_S1_MAC_AI_PORT", None)
             env.pop("DYLAN_S1_MAC_AI_TOKEN_FILE", None)
             admin_base = f"http://127.0.0.1:{admin_port}"
@@ -120,6 +122,17 @@ class NonAIHTTPTest(unittest.TestCase):
                     self.assertIn(b'<form id="login"', page)
                     self.assertIn(b'id="fixture">null', page)
                     self.assertNotIn(tokens.encode(), page)
+                    local_path = "/internal/v1/admin/local-summary"
+                    request(local_path, expected=404)
+                    if local_ui == "1":
+                        local_summary = request(local_path, origin=admin_base)
+                        self.assertEqual(local_summary["services"]["non_ai"], {"status": "ok"})
+                        request(local_path, expected=403, origin=admin_base,
+                                extra_headers={"Host": "example.invalid"})
+                        request(local_path, expected=403, origin=admin_base,
+                                extra_headers={"Sec-Fetch-Site": "cross-site"})
+                    else:
+                        request(local_path, expected=404, origin=admin_base)
                     request(SUMMARY_PATH, expected=401, origin=admin_base)
                     request(SUMMARY_PATH, token="invalid", expected=401, origin=admin_base)
                     request(SUMMARY_PATH, token=second_device["token"], expected=403, origin=admin_base)

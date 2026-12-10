@@ -14,7 +14,7 @@
   h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.5rem); letter-spacing: -.04em; line-height: 1.12; }
   .toolbar { margin: 20px 0; }
   form { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  form[hidden] { display: none; }
+  [hidden] { display: none !important; }
   label, input, button { font: inherit; }
   input, button { border-radius: 8px; padding: 8px 12px; border: 1px solid #536d73; }
   input { background: #101f24; color: inherit; max-width: 100%; }
@@ -40,6 +40,7 @@
   <header><h1>Dylan S1 管理台</h1><span class="context" id="context">唯讀</span></header>
   <div class="toolbar">
     <p id="feedback" role="status">尚未讀取摘要</p>
+    <button id="refresh" type="button" hidden>重新整理</button>
     <form id="login" hidden>
       <label for="token">管理者存取碼</label>
       <input id="token" type="password" required autocomplete="off" spellcheck="false">
@@ -63,6 +64,7 @@
   };
   const form = document.querySelector("#login");
   const token = document.querySelector("#token");
+  const refresh = document.querySelector("#refresh");
   const feedback = document.querySelector("#feedback");
   const services = document.querySelector("#services");
   const fixture = JSON.parse(document.querySelector("#fixture").textContent);
@@ -119,39 +121,51 @@
     }
   }
 
+  async function readSummary(url, button, headers = {}) {
+    button.disabled = true;
+    feedback.textContent = "讀取中…";
+    try {
+      const response = await fetch(url, {
+        headers, cache: "no-store", signal: AbortSignal.timeout(5000),
+      });
+      if (response.status === 404 && button === refresh && refresh.hidden) {
+        form.hidden = false;
+        feedback.textContent = "請輸入管理者存取碼";
+        return;
+      }
+      if (button === refresh) refresh.hidden = false;
+      if (response.status === 401) throw new Error("管理者存取碼無效");
+      if (response.status === 403) throw new Error("請透過本機管理網址開啟");
+      if (!response.ok) throw new Error("無法讀取管理摘要");
+      const summary = await response.json();
+      if (summary.schema_version !== 1) throw new Error("摘要版本不支援");
+      render(summary);
+      feedback.textContent = formatTime(summary.generated_at) || "已讀取摘要";
+    } catch (error) {
+      if (button === refresh) refresh.hidden = false;
+      render(null);
+      feedback.textContent = ["TypeError", "TimeoutError"].includes(error.name)
+        ? "管理連線失敗或逾時" : error.message;
+    } finally {
+      token.value = "";
+      button.disabled = false;
+    }
+  }
+
   if (fixture) {
     document.querySelector("#context").textContent = "預覽 · 合成資料";
     feedback.textContent = formatTime(fixture.generated_at);
     render(fixture);
   } else {
-    form.hidden = false;
+    const localPath = "/internal/v1/admin/local-summary";
     render(null);
-    form.addEventListener("submit", async (event) => {
+    readSummary(localPath, refresh);
+    refresh.addEventListener("click", () => readSummary(localPath, refresh));
+    form.addEventListener("submit", (event) => {
       event.preventDefault();
-      const button = form.querySelector("button");
-      button.disabled = true;
-      feedback.textContent = "讀取中…";
-      try {
-        const response = await fetch("/internal/v1/admin/summary", {
-          headers: {Authorization: "Bearer " + token.value},
-          cache: "no-store",
-          signal: AbortSignal.timeout(5000),
-        });
-        if (response.status === 401) throw new Error("管理者存取碼無效");
-        if (response.status === 403) throw new Error("此裝置沒有管理權限");
-        if (!response.ok) throw new Error("無法讀取管理摘要");
-        const summary = await response.json();
-        if (summary.schema_version !== 1) throw new Error("摘要版本不支援");
-        render(summary);
-        feedback.textContent = formatTime(summary.generated_at) || "已讀取摘要";
-      } catch (error) {
-        render(null);
-        feedback.textContent = ["TypeError", "TimeoutError"].includes(error.name)
-          ? "管理連線失敗或逾時" : error.message;
-      } finally {
-        token.value = "";
-        button.disabled = false;
-      }
+      readSummary("/internal/v1/admin/summary", form.querySelector("button"), {
+        Authorization: "Bearer " + token.value,
+      });
     });
   }
 </script>
