@@ -213,3 +213,7 @@ Mac 本機已固定 `413e64e` 後端與 `48a5551` 分流入口的部署來源，
 ### S1 正式配置安裝後的停寫檢查
 
 S1 `4b1cea4` 回報管理員已安裝私有 App／TURN 配置，兩個 unit 停用且沒有正式後端監聽；PostgreSQL 運行環境及啟動標記尚未放入。此進度已跨過暫存交付階段。Mac 重新核對現行 health/talk activity/talk stats 均 HTTP 200、busy false、queue 0、當下通話 0、online 0，附件中繼未見待領取檔案。此為停寫前觀察，切換前會再次查證。已通知 S1 就緒 PostgreSQL 運行角色、加密快照接收、配對對帳及管理員匯入操作。Mac 尚未停止正式寫入或複製正式快照。
+
+### 最終停寫與 S1 收件
+
+S1 `f69adad` 確認 PostgreSQL 角色及最終快照收件可用。Mac 用該 Git 交接的公開憑證指紋與協定，核對原健康、排隊與通話後停寫。第一次把 launchctl 卸載當作同步處理，未送出快照即中止，原服務已恢復並重新確認 ready。修正為等待已卸載後，第二次停寫成功。Mac 只在記憶體組裝核准的 6 個檔案和 manifest，CMS AES-256-GCM 加密後經受限 SSH 送達，S1 回 HTTP 200、validated。Mac 保留原資料和回復備份，原正式寫入程序已卸載，等待 S1 管理員匯入；S1 正式 unit 尚未啟用。
