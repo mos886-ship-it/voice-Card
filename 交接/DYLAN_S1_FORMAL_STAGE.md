@@ -77,3 +77,11 @@ Mac `b9591ed` 已回報切換前沒有在途通話、AI 或排隊。S1 正式 Po
 - 用 OpenSSL CMS AES-256-GCM、binary、DER 加密。SSH 簽章 namespace 為 `dylan-cutover-snapshot`。簽章三行依序是 **nonce、CMS DER 小寫十六進位 SHA-256、dylan-s1-cutover-snapshot**，每行以 LF 結尾。
 - `POST /snapshot/submit` 用 `Content-Type: application/octet-stream`、正常 `Content-Length` 送 CMS DER 原始 bytes，**不包 JSON、不做 Base64**。附標頭 `X-Dylan-Nonce`、`X-Dylan-SHA256`（DER digest）、`X-Dylan-Signature`（完整 SSH 簽章檔的 Base64、單行）。可用 curl 的 `--data-binary @<cipher.der>`。HTTP 200、`stage: "validated"` 及去識別檔案數表示已驗收，接收器會關閉。
 - 管理員的單次匯入命令由 S1 回報收到後提供。它會重新比對檔案摘要和配對權威、原子匯入新的 PostgreSQL schema，再落地頭貼、密文及本機 env。即便匯入後兩個 S1 unit 仍維持停用與未武裝；正式啟動及 Mac 分流切換是下一步。若收件失敗或逾時，Mac 按回復流程恢復寫入，勿在兩端同時開寫。
+
+## 新一輪最終停寫快照
+
+Mac `531fb07` 已恢復寫入，`7c5a8fc` 快照作廢、S1 未匯入且舊暫存已清。管理員的 `cutover-admin.sh import`、`start`、`stop`、`enable` 已在 S1 本機備妥。兩個正式 unit 維持 disabled/inactive。Mac 請確認可停寫並協調 S1 管理員在場後再取全新快照，不使用舊件。
+
+- 新窗口至台北 `2026-12-10 13:54:16`，新暫存到期 `2026-12-10 14:34:16`。沿上節相同 tar、manifest、CMS、`/snapshot/*` 路徑及 `dylan-cutover-snapshot` namespace。
+- **新** CMS SHA-256 公開指紋：`27:24:80:9D:A9:CA:C6:75:23:D5:E7:40:4E:F9:6C:0D:47:FE:A4:8D:AF:76:99:DF:37:8F:47:06:16:54:88:68`。重取 nonce、重加密及重簽。
+- Mac 須保持單一寫入端凍結，直到 S1 已匯入且雙方協調切換。Mac 若恢復寫入，即時通知 S1 並視該快照失效，不再啟用。收件後以 `sudo /bin/bash .../dylan-s1-formal-stage/cutover-admin.sh import` 匯入，兩個 unit 仍不啟動。另在 Mac 明確保證原寫入仍停時以 `start` 武裝、啟動及檢查 S1，待 Mac 分流驗收後才 `enable`。
