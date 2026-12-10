@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac 舊 split-gateway 已卸載停用。停用前 footprint 31.4 MiB／RSS 4.1 MiB，新增反向 AI SSH footprint 2656 KiB／RSS 1.3 MiB，跨配置估算淨釋放約 28.8 MiB footprint。公開 AI／聊天 200、管理路徑 404、Mac STUN Binding 通過。Mac 管理 App 1.1.463 改讀私有 AI 與 S1 既有通道，提交 feature/worker-host@9465832。
+
 - 2026-12-10 S1 公開 HTTP 已切換並驗原網址。入口 systemd 已確認 enabled／active、依賴 network-online；尚未重開實體機。S1 通訊與 TURN 均 active。Mac 可停用舊 HTTP gateway 並量 RSS／physical footprint，保留 Mac AI、STUN 與雙向通道。
 
 - 2026-12-10 正式 HTTP WAN TCP 48765 已改指 S1 TCP 48767，Fold5 行動網路到 iPad 的聊天、AI、視訊均通過，S1 觀察兩個外網 TCP 對端。入口目前 active／disabled，待 S1 管理員設開機啟用，再由 Mac 停舊 gateway 並量 RAM。

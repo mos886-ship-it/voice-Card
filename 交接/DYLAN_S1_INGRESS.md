@@ -80,3 +80,7 @@ systemctl is-active dylan-s1-ingress.service
 ```
 
 S1 已確認 enabled／active，Mac 可在保留回復配置的前提下停舊 HTTP gateway，保留 Mac AI、STUN、到 S1 的身分通道和 Mac AI 反向轉送。再用原 App URL 驗一次，Mac 以交接既有口徑實測 RAM 差額。
+
+## 切換後 Mac 收尾
+
+S1 入口已通過外網真機驗收且設開機自啟。Mac 停用現有 split gateway 的 LaunchAgent 並保留 plist 供回切。以停用前入口 31.4 MiB 減去新增 AI 反向通道 2656 KiB，估算淨釋放約 28.8 MiB physical footprint。原 AI、STUN、身分查驗通道與專用管理通道仍保留。停用後原 App URL 授權 AI／聊天回 200、公開管理路徑回 404，Mac 的 STUN Binding 正常。Mac 管理 App 透過本機兩個上游可查 AI 與 S1。
