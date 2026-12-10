@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（dylan-s1）｜codex/data-host｜正式遷移完成，Mac 與 S1 分工、資料、驗收及回復已寫成 [正式遷移交接報告](DYLAN_S1_MIGRATION_REPORT.md)｜正式真機推播、完整 relay 視訊、iPad 聊天閃退與極限壓測另案。
+
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜Mac 9f70a4a 正式分流驗收通過後，S1 確認非 AI 與 TURN 兩 unit 已 enabled／active，現行 PID 未重啟，PostgreSQL 正常｜正式路徑真機推播與選定 S1 relay 的完整媒體證據仍待驗收；本輪未重開機或做極限壓測。
 
 2026-12-10｜Codex（dylan-s1）｜codex/data-host｜新快照已匯入，關聯式 7 聯絡人、10 群、126 訊息，runtime env 已建立｜S1 核對兩 unit 仍 disabled／inactive，無 ExecMain/ExecCondition 執行時間、無 arm 標記或監聽；管理員須執行既定 cutover-admin.sh start。不接公開流量，待本機及 Mac 受限路徑驗收。

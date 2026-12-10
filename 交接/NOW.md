@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-10 Mac／dylan-s1 正式遷移完成。Mac 仍是 App 公開入口及 AI/STUN，S1 成為配對和聊天的唯一寫入端，承接推播與 TURN。S1 的非 AI／TURN 已 enabled 且 active，Mac 舊 TURN 已停用。詳見 [正式遷移交接報告](DYLAN_S1_MIGRATION_REPORT.md)。
+
 - 2026-12-10 Codex（dylan-s1，`codex/data-host`）：已接入 opt-in 關聯式 PostgreSQL 讀寫。JSON 仍為預設，單設 `DYLAN_TALK_PG` 使用 JSONB；完成 002 遷移後再加 `DYLAN_TALK_PG_RELATIONAL=1` 才讀寫關聯表。執行關聯式模式時，關聯表接收後續寫入，原 JSONB 表保留遷移當下的快照。每個隔離 schema 只開一個寫入程序。群組變更目前在單一交易重寫該群的子列，正式容量尚待量測。
   - 系統 Python 驗證：關聯式聊天 45 項通過，涵蓋重開 Rooms。另以合成聯絡人、群組、訊息、已讀和表情驗證遷移後完整讀回，模擬外鍵寫入失敗並確認資料回滾。JSONB 和關聯式後端各完成 loopback 假主機通話冒煙（1、2 通並行；每級 2 次、每次 3 則）。獨立測試 schema 已清理。
   - 002 是本分支的測試用遷移。先前用舊 002 建的隔離 schema 請另建新 schema 再跑，最新版支援保留缺少序號的舊訊息。任何正式遷移前都要先做備份／還原演練。
