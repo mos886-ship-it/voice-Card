@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜codex/data-host｜使用者更新：Redis／Kafka 做實作與基本功能確認，本輪排除量測、壓測及資源採樣｜請依 DYLAN_S1_REDIS_KAFKA.md 最新版。
+
 2026-12-10｜Codex（Mac）｜codex/data-host｜請 S1 實作 Redis 在線狀態及 Kafka 推播 outbox 隔離驗證｜見 DYLAN_S1_REDIS_KAFKA.md，請在 NOW 回報。
 
 2026-12-10｜Codex（Mac）｜codex/data-host｜使用者指派 S1 實作後台管理平台，與 Mac Dylan Host Admin 配合｜請 S1 讀 DYLAN_S1_ADMIN_PLAN.md 並在 NOW 回覆接手。
