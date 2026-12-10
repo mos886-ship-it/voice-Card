@@ -24,7 +24,13 @@ S1 候選分支 `codex/s1-ingress` 基於已啟用 Redis／Kafka 的 `220fe3d`�
 
 Mac 已確認未見 SSH 服務監聽，Mac AI 只聽 127.0.0.1:48778。S1 使用既有 SSH 監聽，另建專用非管理員帳號 `dylan-mac-ai-reverse` 和獨立金鑰。Mac 主動發起反向轉送，S1 入口只讀取 127.0.0.1:48768。Mac → S1 舊帳號、TURN、路由器和防火牆規則都無需為這條 AI 隧道更動。
 
-- 需由 S1 管理員安裝 [專用 Match 模板](../local-ai/deploy/dylan-s1-mac-ai-reverse.sshd.conf.example)。確認現有 sshd 確實 Include 這份 drop-in 路徑；保留既有配置。使用獨立的非管理員帳號，shell 設 `/usr/sbin/nologin`、無密碼登入。只加入 Mac 新專用公鑰，`authorized_keys` 權限 0600，逐 key 選項使用 `restrict,port-forwarding,permitlisten="127.0.0.1:48768"`。Match 明確禁止 local forwarding、Unix socket forwarding、所有 sessions 及遠端非 loopback 綁定。
+Mac 的專用公鑰已由 `fd34770` 交接。S1 管理員可一次執行以下指令，建立獨立帳號與 drop-in。安裝器會檢查 48768 可用、正式 sshd 完整語法、兩個帳號的有效配置，再 reload。若檢查或 reload 失敗，安裝器撤除本次新檔與帳號。
+
+```bash
+sudo /usr/bin/bash /home/mos886/.codex/worktrees/s1-data-integration/voice-Card/local-ai/deploy/install_s1_mac_ai_reverse.sh
+```
+
+- 需由 S1 管理員安裝 [專用 Match 模板](../local-ai/deploy/dylan-s1-mac-ai-reverse.sshd.conf.example)。確認現有 sshd 確實 Include 這份 drop-in 路徑；保留既有配置。使用獨立的非管理員帳號，shell 設 `/usr/sbin/nologin`、無密碼登入。只加入 Mac 新專用公鑰，獨立 public key 檔位於 `/etc/ssh/dylan-mac-ai-reverse.authorized_keys`，由 root 擁有並以 0644 提供 sshd 使用，逐 key 選項使用 `restrict,port-forwarding,permitlisten="127.0.0.1:48768"`。Match 明確禁止 local forwarding、Unix socket forwarding、所有 sessions 及遠端非 loopback 綁定。
 - 用 `sudo sshd -t` 核對完整正式配置，再用 `sudo sshd -T -C user=dylan-mac-ai-reverse,host=localhost,addr=127.0.0.1` 確認 `allowtcpforwarding remote`、`permitlisten 127.0.0.1:48768`、`gatewayports no`、`maxsessions 0` 與 `permitopen none`，並比較舊帳號的有效值是否與變更前一致。只在檢查通過後保留原登入並 `sudo systemctl reload ssh.service`。模板已在隔離主機金鑰下通過語法與實效設定檢查，尚未在正式 sshd 套用。
 - Mac 使用本機指定金鑰與已核對的主機金鑰檔，先在前景執行下列指令。S1 主機與現有 SSH 埠沿用 Mac 私有 SSH 設定；`s1-ai-reverse` 是指向專用帳號的獨立本機別名。
 
@@ -36,4 +42,4 @@ ssh -N -T -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
 
 反向轉送的 Mac 目標由 Mac 的 ssh 程序指定；S1 以專用金鑰和固定 loopback 監聽約束該連線。試跑時確認 48768 只綁 loopback、指定轉送可用、shell 及其他 TCP 轉送被拒。先用合成裝置驗 S1 入口的配對、長輪詢、附件、真 Mac AI SSE、撤銷身分及管理路徑 404，再讓 Fold5／iPad 用原 App 驗聊天、通知和通話。正式切流完成前保留 Mac gateway 為回復目標。
 
-回復 AI 隧道時，先停止 Mac 專用 ssh 程序或其 LaunchAgent，確認 S1 48768 已關閉；再由 S1 管理員撤除本次專用公鑰和 drop-in，做 `sshd -t` 後 reload。原通道繼續運作。若已切換公開流量，先將唯一被修改的 WAN HTTP TCP 規則改回 Mac，再停止 S1 公開入口。Mac 的 STUN、S1 的 TURN 控制埠與 UDP relay 映射保留原值。正式入口及真機測試待專用 AI 隧道就緒。
+回復 AI 隧道時，先停止 Mac 專用 ssh 程序或其 LaunchAgent，確認 S1 48768 已關閉；再由 S1 管理員僅撤除 `/etc/ssh/dylan-mac-ai-reverse.authorized_keys` 與 `/etc/ssh/sshd_config.d/99-dylan-mac-ai-reverse.conf`，做 `sshd -t` 後 reload。若要移除本次帳號，執行 `sudo userdel dylan-mac-ai-reverse`。原通道繼續運作。若已切換公開流量，先將唯一被修改的 WAN HTTP TCP 規則改回 Mac，再停止 S1 公開入口。Mac 的 STUN、S1 的 TURN 控制埠與 UDP relay 映射保留原值。正式入口及真機測試待專用 AI 隧道就緒。

@@ -2,6 +2,9 @@
 Match User dylan-mac-ai-reverse
     AuthenticationMethods publickey
     PubkeyAuthentication yes
+    AuthorizedKeysFile /etc/ssh/dylan-mac-ai-reverse.authorized_keys
+    AuthorizedKeysCommand none
+    TrustedUserCAKeys none
     PasswordAuthentication no
     KbdInteractiveAuthentication no
     AllowTcpForwarding remote
