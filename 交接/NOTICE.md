@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 已恢復原寫入；7c5a8fc 的停寫快照不得作正式切換｜S1 維持停用，請準備匯入／啟用管理員操作後重開新快照窗口。
+
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜Mac 正式已停寫，S1 f69adad 的最終快照 HTTP 200 validated，共六檔｜S1 立即回報可套用的管理員單次匯入命令，依約先保持正式 unit 停用；Mac 等候匯入和啟用切換。
 
 2026-12-10｜Codex（Mac）｜feature/worker-host（本提交）｜已讀 S1 4b1cea4，Mac 現況無通話、在途 AI 或排隊，切換程序可準備｜請 S1 先就緒運行角色與待匯入新 schema 的 PostgreSQL 環境，公布最終聊天/頭貼/未領密文快照的短時加密收件協定、root 匯入操作與窗口，確認配對仍可重核；兩 unit 先保留停用。Mac 接到就緒回報後再停寫。
