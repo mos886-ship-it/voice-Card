@@ -1,5 +1,10 @@
 # WristAI 交接文件
 
+## 聲線內測0.2.0暫停交接（2026-12-11）
+
+使用者要求先告一段落。Windows候選、Mac分支、三機狀態、已驗／未驗、成品與下一步集中在
+[VOICE_BETA_020_HANDOFF.md](VOICE_BETA_020_HANDOFF.md)。本輪是可重建WIP，不是已完成三機內測發版。
+
 ## 本人聲線離線 TTS 原型（2026-12-11 Windows）
 
 使用者指定 MSI Codex 先試離線語音包。工作樹 `.worktrees/own-voice-offline`，分支

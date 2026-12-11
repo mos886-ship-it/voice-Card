@@ -10,7 +10,7 @@ import java.io.File
 class VoiceDataActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        val installed = File(filesDir, "voices/synthetic.bin").isFile &&
+        val installed = listOf("synthetic", "own").any { File(filesDir, "voices/$it.bin").isFile } &&
             listOf("qwen-talker-0.6b-base-Q4_K_M.gguf", "qwen-tokenizer-12hz-Q4_K_M.gguf")
                 .all { File(filesDir, "models/$it").isFile }
         val voices = arrayListOf("zho-TWN", "eng-USA", "kor-KOR")

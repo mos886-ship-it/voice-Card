@@ -1,4 +1,6 @@
+import java.util.Properties
 plugins { alias(libs.plugins.android.application) }
+val beta = Properties().apply { rootProject.file("voice-engine/beta.properties").inputStream().use { load(it) } }
 android {
     namespace = "app.bluemagpie.voice"
     compileSdk = 36
@@ -7,8 +9,8 @@ android {
         applicationId = "app.bluemagpie.voice.prototype"
         minSdk = 31
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1-prototype"
+        versionCode = beta.getProperty("voiceBetaBuild").toInt()
+        versionName = beta.getProperty("voiceBetaVersion")
         ndk { abiFilters += listOf("x86_64", "arm64-v8a") }
         externalNativeBuild.cmake {
             targets += "qwen3_tts_jni"

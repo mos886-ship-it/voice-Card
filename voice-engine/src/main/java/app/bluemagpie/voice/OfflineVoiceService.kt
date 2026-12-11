@@ -10,12 +10,11 @@ import java.util.Locale
 
 /** Research engine. Model loading is lazy, synthesis is serialized by TextToSpeechService. */
 class OfflineVoiceService : TextToSpeechService() {
-    private var engine: QwenEngine? = null
     @Volatile private var stopped = false
     @Volatile private var stopAtMs = 0L
     private val locales = listOf(Locale.TAIWAN, Locale.US, Locale.KOREA)
     private var loadedLocale = Locale.US
-    private fun ready() = File(filesDir, "voices/synthetic.bin").isFile &&
+    private fun ready() = listOf("synthetic", "own").any { File(filesDir, "voices/$it.bin").isFile } &&
         listOf("qwen-tokenizer-12hz-Q4_K_M.gguf", "qwen-talker-0.6b-base-Q4_K_M.gguf")
             .all { File(filesDir, "models/$it").isFile }
     private fun locale(language: String) = locales.find { language == it.language || language == it.isO3Language || language == "chi" && it.language == "zh" }
@@ -27,11 +26,12 @@ class OfflineVoiceService : TextToSpeechService() {
         return available
     }
     override fun onGetLanguage() = arrayOf(loadedLocale.isO3Language, loadedLocale.isO3Country, "")
-    override fun onGetVoices(): List<Voice> = if (!ready()) emptyList() else locales.map {
-        Voice("dylan.synthetic.${it.language}", it, Voice.QUALITY_NORMAL, Voice.LATENCY_VERY_HIGH, false, emptySet())
-    }
+    override fun onGetVoices(): List<Voice> = if (!ready()) emptyList() else listOf("synthetic", "own")
+        .filter { File(filesDir, "voices/$it.bin").isFile }.flatMap { profile -> locales.map {
+            Voice("dylan.$profile.${it.language}", it, Voice.QUALITY_NORMAL, Voice.LATENCY_VERY_HIGH, false, emptySet())
+        } }
     override fun onGetDefaultVoiceNameFor(language: String, country: String, variant: String): String? =
-        locale(language)?.let { "dylan.synthetic.${it.language}" }?.takeIf { ready() }
+        locale(language)?.let { requested -> onGetVoices().find { it.locale.language == requested.language }?.name }
     override fun onIsValidVoiceName(voiceName: String) = if (onGetVoices().any { it.name == voiceName }) TextToSpeech.SUCCESS else TextToSpeech.ERROR
     override fun onLoadVoice(voiceName: String): Int {
         val voice = onGetVoices().find { it.name == voiceName } ?: return TextToSpeech.ERROR
@@ -46,19 +46,18 @@ class OfflineVoiceService : TextToSpeechService() {
     override fun onSynthesizeText(request: SynthesisRequest, callback: SynthesisCallback) {
         stopped = false
         stopAtMs = 0
+        synchronized(VoiceNativeRuntime.lock) {
+            if (stopped) return@synchronized
+            VoiceNativeRuntime.busy = true
+            try { synthesize(request, callback) } finally { VoiceNativeRuntime.busy = false }
+        }
+    }
+    private fun synthesize(request: SynthesisRequest, callback: SynthesisCallback) {
         val start = SystemClock.elapsedRealtime()
         try {
             if (!ready()) { callback.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return }
             val language = locale(request.language)?.language ?: run { callback.error(TextToSpeech.ERROR_INVALID_REQUEST); return }
-            val native = engine ?: QwenEngine().also {
-                it.setBackendPreference(QwenEngine.BACKEND_CPU)
-                it.setCpuThreads(4)
-                it.setProgressCallback { tokens, maximum ->
-                    if (tokens % 16 == 0) Log.i("DylanOfflineVoice", "TOKENS generated=$tokens limit=$maximum")
-                }
-                check(it.loadModels(File(filesDir, "models").path, "qwen-talker-0.6b-base-Q4_K_M.gguf")) { it.getLastError().orEmpty() }
-                engine = it
-            }
+            val native = VoiceNativeRuntime.obtain(filesDir)
             if (stopped) {
                 Log.i("DylanOfflineVoice", "CANCELLED phase=model-load afterStopMs=${SystemClock.elapsedRealtime()-stopAtMs}")
                 return
@@ -100,7 +99,9 @@ class OfflineVoiceService : TextToSpeechService() {
                 !stopped
             }
             val params = QwenEngine.NativeParams(languageId = when(language) { "zh" -> 2055; "ko" -> 2064; else -> 2050 }, maxAudioTokens = 256)
-            val embedding = File(filesDir, "voices/synthetic.bin").path
+            val profile = if (request.voiceName?.startsWith("dylan.own.") == true) "own" else "synthetic"
+            val embedding = File(filesDir, "voices/$profile.bin").path
+            check(File(embedding).isFile) { "Voice profile is missing" }
             val result = if (streaming) {
                 native.synthesizeStreaming(request.charSequenceText.toString(), embedding, params, sink)
             } else {
@@ -120,5 +121,5 @@ class OfflineVoiceService : TextToSpeechService() {
             callback.error(TextToSpeech.ERROR_SYNTHESIS)
         }
     }
-    override fun onDestroy() { engine?.close(); engine = null; super.onDestroy() }
+    override fun onDestroy() { VoiceNativeRuntime.releaseAsync(); super.onDestroy() }
 }
