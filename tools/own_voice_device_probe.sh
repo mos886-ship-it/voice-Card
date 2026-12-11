@@ -22,13 +22,13 @@ sleep 3
 test "$(settings get global airplane_mode_on)" = 1
 test "$(settings get global wifi_on)" = 0
 echo 'AIRPLANE=1 WIFI=0' > "$output/network.txt"
-am start -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language en
+am start -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language en --es operation full
 sleep 2
 process_id="$(pidof app.bluemagpie.voice.prototype)"
 test -n "$process_id"
 for language in en zh ko; do
     if [ "$language" != en ]; then
-        am start --activity-single-top -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language "$language"
+        am start --activity-single-top -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language "$language" --es operation full
     fi
     count=0
     while :; do

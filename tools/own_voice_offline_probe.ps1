@@ -1,7 +1,8 @@
 param(
     [string]$Serial = 'emulator-5554',
     [string]$Adb = "$env:LOCALAPPDATA/Android/Sdk/platform-tools/adb.exe",
-    [int]$TimeoutSeconds = 600
+    [int]$TimeoutSeconds = 600,
+    [ValidateSet('full','stream')][string]$Mode = 'full'
 )
 # PowerShell 7.4+ preserves native stdout bytes for the WAV exports.
 $ErrorActionPreference = 'Stop'
@@ -13,17 +14,17 @@ function A { & $Adb -s $Serial @args }
 if ((A shell settings get global airplane_mode_on).Trim() -ne '1') { throw 'Enable airplane mode on the emulator first' }
 if ((A shell settings get global wifi_on).Trim() -ne '0') { throw 'Disable emulator Wi-Fi first' }
 A shell am force-stop app.bluemagpie.voice.prototype | Out-Null
-A shell am start -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language en | Out-Null
+A shell am start -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language en --es operation $Mode | Out-Null
 $processId = ''
 for ($attempt = 0; $attempt -lt 20 -and !$processId; $attempt++) {
     Start-Sleep -Milliseconds 500
-    $processId = ([string](A shell pidof app.bluemagpie.voice.prototype)).Trim()
+    $processId = ('' + (A shell pidof app.bluemagpie.voice.prototype)).Trim()
 }
 if (!$processId) { throw 'Prototype process not started' }
 $results = @()
 foreach ($language in @('en','zh','ko')) {
     if ($language -ne 'en') {
-        A shell am start --activity-single-top -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language $language | Out-Null
+        A shell am start --activity-single-top -n app.bluemagpie.voice.prototype/app.bluemagpie.voice.ProbeActivity --es language $language --es operation $Mode | Out-Null
     }
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $maximumPssKiB = 0
@@ -36,7 +37,13 @@ foreach ($language in @('en','zh','ko')) {
         if ($done) {
             $first = $log | Select-String "CLIENT_PCM language=$language ms=(\d+)" | Select-Object -First 1
             if (!$first) { throw 'Completion without PCM is not a synthesis pass' }
-            $results += [pscustomobject]@{ language=$language; mode=$(if($language -eq 'en'){'cold'}else{'warm'}); firstPcmMs=[long]$first.Matches[0].Groups[1].Value; completeMs=[long]$done.Matches[0].Groups[1].Value; sampledMaxPssKiB=$maximumPssKiB }
+            $chunks = @($log | Select-String "CHUNK language=$language ms=(\d+)")
+            $maximumGap = 0L
+            for ($index=1; $index -lt $chunks.Count; $index++) {
+                $gap = [long]$chunks[$index].Matches[0].Groups[1].Value - [long]$chunks[$index-1].Matches[0].Groups[1].Value
+                $maximumGap = [Math]::Max($maximumGap, $gap)
+            }
+            $results += [pscustomobject]@{ language=$language; mode=$(if($language -eq 'en'){'cold'}else{'warm'}); synthesisMode=$Mode; firstPcmMs=[long]$first.Matches[0].Groups[1].Value; completeMs=[long]$done.Matches[0].Groups[1].Value; sampledMaxPssKiB=$maximumPssKiB; chunkCount=$chunks.Count; maxChunkGapMs=$maximumGap }
             & $Adb -s $Serial exec-out run-as app.bluemagpie.voice.prototype cat "files/result-$language.wav" > "$out/$language.wav"
             break
         }

@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 11:15 Windows MSI Codex，`.worktrees/own-voice-offline`：使用者接受下一輪後完成模擬器原生串流實驗。0.64 秒 PCM 段／2 秒 context，三語離線 WAV 通過；en 冷首段／完整 33.941／71.954s，zh 暖 5.395／45.431s，ko 暖 5.151／50.922s。段間最長 9.3–11.3 秒、抽樣 PSS 1.50 GiB，不能接即時通話；整句維持預設，只有 `dylan.streaming=true` 才進串流。冷載入取消無 PCM（原生仍再載入6.938s）；首段後取消本次原生8ms返回；同程序取消後 `Hi.` 2.429s成功恢復。最終 APK 建置、啟動不隱式生成、三語音色列舉與 helper shell 語法通過。Fold5 沒有再裝第二輪版本，沒有改主機；等待模型生成／聲碼器瓶頸研究，iPad 尚無對照。原始資料見 OWN_VOICE_OFFLINE.md 第二輪章。
+
 - 2026-12-11 10:47 Windows MSI Codex，`.worktrees/own-voice-offline`：使用者在此聊天同意後，Fold5 無線 ADB 安裝隔離 TTS APK，三語飛航＋Wi-Fi 關的新句生成通過。首 PCM／整句完成 en 冷 16.504／16.529s、zh 暖 18.448／18.450s、ko 暖 18.806／18.807s；抽樣最高 PSS 1.62 GiB、App 配置約 858.58 MiB。自主腳本＋watchdog 避免 Wi-Fi 關閉後無法取回結果，測後飛航／Wi-Fi／預設三星 TTS 比對均恢復，原型程序已停；沒有刪使用者資料，沒有改正式 App 或部署 S1。原始 WAV／log 在忽略的 `build/own-voice/fold5/`。1.5 秒目標仍失敗；真人音質未試聽，iPad 擴充與引擎未完成，沒有雙端真機結果。見 OWN_VOICE_OFFLINE.md；Mac 可依同一三句和模型接續，不可繼承此次裝機同意。
 
 - 2026-12-11 10:31 Windows MSI Codex：離線聲線 Windows 基線 `31c5083` 已推 `codex/claude-integration` 與 `codex/own-voice-offline`。三語產物與容量報告已保留；模擬器原型程序已停止、飛航關閉且 Wi-Fi 恢復。未安裝實機、未刪使用者資料、未部署主機。待 Mac 平台驗證、真人本人聲線試聽，以及 S1／好友撤回串接；即時效能仍不達標。

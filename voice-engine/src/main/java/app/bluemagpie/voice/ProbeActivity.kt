@@ -68,6 +68,7 @@ class ProbeActivity : Activity() {
             }.show()
     }
     private fun runProbe() {
+        if (!intent.hasExtra("operation")) return
         if (intent.getStringExtra("operation") == "list") {
             val nativeTts = tts ?: return
             val voices = nativeTts.voices?.filter { it.name.startsWith("dylan.") }.orEmpty()
@@ -91,14 +92,26 @@ class ProbeActivity : Activity() {
         if (voice == null) return
         nativeTts.voice = voice
         val start = SystemClock.elapsedRealtime()
+        val operation = intent.getStringExtra("operation")
         nativeTts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            private var firstPcm = true
             override fun onStart(id: String) { Log.i("DylanOfflineVoice", "CLIENT_START language=$language ms=${SystemClock.elapsedRealtime()-start}") }
-            override fun onAudioAvailable(id: String, audio: ByteArray) { Log.i("DylanOfflineVoice", "CLIENT_PCM language=$language ms=${SystemClock.elapsedRealtime()-start} bytes=${audio.size}") }
+            override fun onAudioAvailable(id: String, audio: ByteArray) {
+                Log.i("DylanOfflineVoice", "CLIENT_PCM language=$language ms=${SystemClock.elapsedRealtime()-start} bytes=${audio.size}")
+                if (firstPcm && operation == "cancelAfterFirst") status.post { nativeTts.stop() }
+                firstPcm = false
+            }
+            override fun onStop(id: String, interrupted: Boolean) { Log.i("DylanOfflineVoice", "CLIENT_STOP language=$language ms=${SystemClock.elapsedRealtime()-start} interrupted=$interrupted") }
             override fun onDone(id: String) { Log.i("DylanOfflineVoice", "CLIENT_DONE language=$language ms=${SystemClock.elapsedRealtime()-start}") }
             @Deprecated("Framework callback") override fun onError(id: String) { Log.e("DylanOfflineVoice", "CLIENT_ERROR language=$language") }
             override fun onError(id: String, code: Int) { Log.e("DylanOfflineVoice", "CLIENT_ERROR language=$language code=$code") }
         })
-        nativeTts.synthesizeToFile(text, Bundle(), File(filesDir, "result-$language.wav"), language)
+        val resultName = if (operation?.startsWith("cancel") == true) "cancel-$language" else "result-$language"
+        val params = Bundle().apply {
+            if (operation == "stream" || operation?.startsWith("cancel") == true) putBoolean("dylan.streaming", true)
+        }
+        nativeTts.synthesizeToFile(text, params, File(filesDir, "$resultName.wav"), language)
+        if (operation == "cancelEarly") status.postDelayed({ nativeTts.stop() }, 500)
         status.text = "${ui("正在離線合成")} $language\n$text\n${voice.name}"
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); runProbe() }

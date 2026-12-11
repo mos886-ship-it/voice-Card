@@ -12,6 +12,7 @@ import java.util.Locale
 class OfflineVoiceService : TextToSpeechService() {
     private var engine: QwenEngine? = null
     @Volatile private var stopped = false
+    @Volatile private var stopAtMs = 0L
     private val locales = listOf(Locale.TAIWAN, Locale.US, Locale.KOREA)
     private var loadedLocale = Locale.US
     private fun ready() = File(filesDir, "voices/synthetic.bin").isFile &&
@@ -37,9 +38,14 @@ class OfflineVoiceService : TextToSpeechService() {
         loadedLocale = voice.locale
         return TextToSpeech.SUCCESS
     }
-    override fun onStop() { stopped = true }
+    override fun onStop() {
+        stopAtMs = SystemClock.elapsedRealtime()
+        stopped = true
+        Log.i("DylanOfflineVoice", "STOP_REQUEST")
+    }
     override fun onSynthesizeText(request: SynthesisRequest, callback: SynthesisCallback) {
         stopped = false
+        stopAtMs = 0
         val start = SystemClock.elapsedRealtime()
         try {
             if (!ready()) { callback.error(TextToSpeech.ERROR_NOT_INSTALLED_YET); return }
@@ -53,28 +59,62 @@ class OfflineVoiceService : TextToSpeechService() {
                 check(it.loadModels(File(filesDir, "models").path, "qwen-talker-0.6b-base-Q4_K_M.gguf")) { it.getLastError().orEmpty() }
                 engine = it
             }
-            val result = native.synthesize(request.charSequenceText.toString(), speakerEmbeddingPath = File(filesDir, "voices/synthetic.bin").path,
-                params = QwenEngine.NativeParams(languageId = when(language) { "zh" -> 2055; "ko" -> 2064; else -> 2050 }, maxAudioTokens = 256))
-            check(result.success && result.audio != null && result.audio.isNotEmpty()) { result.errorMsg.orEmpty() }
-            if (stopped) { callback.error(TextToSpeech.STOPPED); return }
-            // Upstream JNI returns complete PCM. Do not claim streaming/token progress as first audio.
-            val firstAudioMs = SystemClock.elapsedRealtime() - start
-            check(callback.start(result.sampleRate, AudioFormat.ENCODING_PCM_16BIT, 1) == TextToSpeech.SUCCESS)
-            val pcm = result.audio!!
-            val chunk = ByteArray(callback.maxBufferSize.coerceAtLeast(2).let { it - it % 2 })
-            var index = 0
-            while (index < pcm.size && !stopped) {
-                val count = minOf(chunk.size / 2, pcm.size - index)
-                repeat(count) { offset ->
-                    val value = (pcm[index + offset].coerceIn(-1f, 1f) * 32767).toInt()
-                    chunk[offset * 2] = value.toByte()
-                    chunk[offset * 2 + 1] = (value shr 8).toByte()
-                }
-                if (callback.audioAvailable(chunk, 0, count * 2) != TextToSpeech.SUCCESS) return
-                index += count
+            if (stopped) {
+                Log.i("DylanOfflineVoice", "CANCELLED phase=model-load afterStopMs=${SystemClock.elapsedRealtime()-stopAtMs}")
+                return
             }
-            if (!stopped) callback.done()
-            Log.i("DylanOfflineVoice", "language=$language firstPcmMs=$firstAudioMs completeMs=${SystemClock.elapsedRealtime()-start} audioSamples=${pcm.size} sampleRate=${result.sampleRate}")
+            var firstAudioMs = -1L
+            var sampleCount = 0L
+            var sampleRate = 0
+            var previousChunkMs = 0L
+            var maxChunkGapMs = 0L
+            val streaming = request.params.getBoolean("dylan.streaming", false)
+            Log.i("DylanOfflineVoice", "SYNTH_MODE language=$language streaming=$streaming")
+            val sink = QwenEngine.AudioChunkCallback audio@{ pcm, rate, from, to, _, _, _, _, _, _ ->
+                if (stopped) return@audio false
+                check(from == sampleCount && to - from == pcm.size.toLong()) { "Non-contiguous streaming audio" }
+                val now = SystemClock.elapsedRealtime() - start
+                if (firstAudioMs < 0) {
+                    firstAudioMs = now
+                    sampleRate = rate
+                    if (callback.start(rate, AudioFormat.ENCODING_PCM_16BIT, 1) != TextToSpeech.SUCCESS) return@audio false
+                } else {
+                    check(rate == sampleRate)
+                    maxChunkGapMs = maxOf(maxChunkGapMs, now - previousChunkMs)
+                }
+                previousChunkMs = now
+                Log.i("DylanOfflineVoice", "CHUNK language=$language ms=$now from=$from samples=${pcm.size} rate=$rate")
+                val chunk = ByteArray(callback.maxBufferSize.coerceAtLeast(2).let { it - it % 2 })
+                var index = 0
+                while (index < pcm.size && !stopped) {
+                    val count = minOf(chunk.size / 2, pcm.size - index)
+                    repeat(count) { offset ->
+                        val value = (pcm[index + offset].coerceIn(-1f, 1f) * 32767).toInt()
+                        chunk[offset * 2] = value.toByte()
+                        chunk[offset * 2 + 1] = (value shr 8).toByte()
+                    }
+                    if (callback.audioAvailable(chunk, 0, count * 2) != TextToSpeech.SUCCESS) return@audio false
+                    index += count
+                }
+                sampleCount += pcm.size
+                !stopped
+            }
+            val params = QwenEngine.NativeParams(languageId = when(language) { "zh" -> 2055; "ko" -> 2064; else -> 2050 }, maxAudioTokens = 256)
+            val embedding = File(filesDir, "voices/synthetic.bin").path
+            val result = if (streaming) {
+                native.synthesizeStreaming(request.charSequenceText.toString(), embedding, params, sink)
+            } else {
+                native.synthesize(request.charSequenceText.toString(), speakerEmbeddingPath = embedding, params = params).also {
+                    if (it.success && it.audio != null) sink.onAudioChunk(it.audio, it.sampleRate, 0, it.audio.size.toLong(), 0, 0, 0, 0, 0, 0f)
+                }
+            }
+            if (stopped) {
+                Log.i("DylanOfflineVoice", "CANCELLED nativeReturnedMs=${SystemClock.elapsedRealtime()-start} afterStopMs=${SystemClock.elapsedRealtime()-stopAtMs}")
+                return
+            }
+            check(result.success && sampleCount > 0) { result.errorMsg.orEmpty() }
+            callback.done()
+            Log.i("DylanOfflineVoice", "language=$language firstPcmMs=$firstAudioMs completeMs=${SystemClock.elapsedRealtime()-start} audioSamples=$sampleCount sampleRate=$sampleRate maxChunkGapMs=$maxChunkGapMs")
         } catch (failure: Exception) {
             Log.e("DylanOfflineVoice", "synthesis failed", failure)
             callback.error(TextToSpeech.ERROR_SYNTHESIS)

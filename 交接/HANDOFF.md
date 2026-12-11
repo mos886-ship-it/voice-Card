@@ -7,6 +7,8 @@
 [OWN_VOICE_OFFLINE.md](OWN_VOICE_OFFLINE.md)。這輪取代舊本人聲線的線上合成方向，
 Mac／S1 只做儲存授權下載，不做線上合成。先用合成參考聲音；Fold5 後續已在 Windows 本聊天獲安裝同意並完成隔離 APK 三語離線補驗，結果見報告。
 共有好友授權、撤回與收聽偏好規則在 `OfflineVoicePolicy.kt`，Mac 移植需重建 TalkCore。
+同日第二輪新增明確開啟的原生 PCM 串流與取消實驗：模擬器暖機首段約 5 秒，但段間 9–11 秒，
+整句更慢，因此保留整句預設，不更新正式通話。Fold5 未安裝第二輪。詳見上述報告第二輪章。
 
 ## App 入口網域 chat.bluemagpie.app（2026-12-10 起草，2026-12-11 已上線）
 

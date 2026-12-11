@@ -46,6 +46,16 @@ class QwenEngine : AutoCloseable {
         fun onProgress(tokensGenerated: Int, maxTokens: Int)
     }
 
+    fun interface AudioChunkCallback {
+        fun onAudioChunk(audio: FloatArray, sampleRate: Int, startSample: Long, endSample: Long,
+            startFrame: Int, endFrame: Int, startTextByte: Int, endTextByte: Int,
+            alignmentKind: Int, confidence: Float): Boolean
+    }
+
+    fun synthesizeStreaming(text: String, speakerEmbeddingPath: String, params: NativeParams,
+        callback: AudioChunkCallback): NativeResult = nativeSynthesizeStreaming(nativePtr, text,
+            null, speakerEmbeddingPath, params, 0.64f, 2.0f, false, callback)
+
     init {
         System.loadLibrary("qwen3_tts_jni")
         nativePtr = nativeInit()
@@ -114,6 +124,9 @@ class QwenEngine : AutoCloseable {
         speakerEmbeddingPath: String?,
         params: NativeParams?,
     ): NativeResult
+    private external fun nativeSynthesizeStreaming(ptr: Long, text: String, referenceWav: String?,
+        speakerEmbeddingPath: String?, params: NativeParams?, chunkSeconds: Float,
+        leftContextSeconds: Float, collectAudio: Boolean, callback: AudioChunkCallback): NativeResult
     private external fun nativeGetLastError(ptr: Long): String?
     private external fun nativeGetModelCapabilities(ptr: Long): NativeCapabilities?
     private external fun nativeExtractSpeakerEmbedding(ptr: Long, referenceWav: String, outputPath: String): Boolean
