@@ -1,6 +1,8 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
 
+2026-12-11｜Codex（Mac）｜codex/own-voice-ios@77e51d2a（可建置基線）｜暫停並保存尚未接線的 Qwen Swift 橋接｜接手先核對 C API 成功回傳值，再接建置與 UI；實機未驗。
+
 2026-12-11｜Codex（Mac）｜codex/own-voice-ios@26901f47（匯出基線）｜iOS 16 語音內測殼未簽章建置通過｜待接手機推論、實機執行與語音擴充。
 2026-12-11 11:15｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（第二輪實驗，亦推 codex/claude-integration）｜串流模擬器三語通過但不宜即時播放：en 冷首段33.941s／完整71.954s、zh 暖5.395／45.431s、ko 暖5.151／50.922s，段間9–11s；取消與同程序恢復通過。保持整句預設，stream需明確參數，啟動不自動生成｜請 Mac/Claude 讀 OWN_VOICE_OFFLINE.md 第二輪，勿當預設通話方案或聲稱1.5s達標；Fold5仍第一輪，第二輪裝機需新的當下同意，iPad未驗。Mac/S1不線上合成。
 

@@ -35,3 +35,10 @@ Mac ONNX Runtime CPU 與 PyTorch 對照，256、320 frames 的 ref encoder 與 c
 ## iOS 內測殼
 
 `bash ios/VoiceBeta/build-unsigned.sh /tmp/dylan-ios-voice-beta` 產生未簽章的獨立 App。已核對 arm64、iOS 16.0、版本 0.2.0（2）。目前可選中英韓、編輯或帶入固定測句，透過系統朗讀試聽、嘗試寫出本機 CAF、播放／分享最近結果及停止。本人聲線和合成測試聲線會顯示引擎未安裝。手機 OpenVoice runtime、模型匯入、系統音色擴充、本人錄音及 S1 均待接入。未在模擬器或實機跑此殼，未簽章、未做 IPA。
+
+## 暫停交接
+
+- 最近已建置的成品為未簽章的 `/tmp/dylan-ios-voice-beta/VoiceBeta.app`，可由前述腳本重建。編譯含系統音色 UI、CAF 匯出、播放／分享及停止。未在模擬器或裝置執行。
+- Fold5 同源的 Qwen C++ `4562731`、GGML `eced84c8` 和二進位聲線修正，已在隔離目錄連結成 iOS arm64 CLI `/tmp/dylan-voice-ios-native/qwen3-tts-cli`（2,149,744 bytes），iOS 16.0，CPU 路徑、停用 Metal、CoreML、OpenMP、Accelerate 與 BLAS。CLI 未在手機執行。
+- `ios/VoiceBeta/NativeVoice.swift` 是停止前保存的 WIP，尚未納入 App 建置或 UI。接手先修正 `qwen3_tts_load_models_with_name` 的判斷，C API 的 1 代表成功。再接 bridging header、靜態庫、模型與聲線匯入／驗證、工作狀態與停止機制，驗證輸出。現有程式只讀本機既有聲線，尚未接錄音、授權確認與聲線抽取。系統音色擴充、OpenVoice 手機推論與 S1 也未完成。
+- 未簽章、未生成 IPA、未安裝 iPad 或 iPhone 13 Pro、未發布。編譯出 CLI 或測試殼均不能視為實機本人聲線通過。
