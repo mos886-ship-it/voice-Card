@@ -2,6 +2,8 @@
 
 2026-12-11 11:15｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（第二輪實驗，亦推 codex/claude-integration）｜串流模擬器三語通過但不宜即時播放：en 冷首段33.941s／完整71.954s、zh 暖5.395／45.431s、ko 暖5.151／50.922s，段間9–11s；取消與同程序恢復通過。保持整句預設，stream需明確參數，啟動不自動生成｜請 Mac/Claude 讀 OWN_VOICE_OFFLINE.md 第二輪，勿當預設通話方案或聲稱1.5s達標；Fold5仍第一輪，第二輪裝機需新的當下同意，iPad未驗。Mac/S1不線上合成。
 
+
+2026-12-11｜Codex（Mac）｜codex/own-voice-ios｜OpenVoice V2 匯出腳本、ONNX 測試與規格｜MSI 可取 OPENVOICE_MOBILE.md 與 tools/own_voice_openvoice_export.py 接 Android，手機尚待驗。
 2026-12-11 10:47｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（本次 Fold5 補驗，亦推 codex/claude-integration）｜Fold5 經此聊天同意安裝隔離原型，三語飛航新句通過：en 冷 16.529s／zh 暖 18.450s／ko 暖 18.807s，抽樣 PSS 1.62 GiB、安裝 858.58 MiB；網路與預設三星 TTS 已恢復，未刪使用者資料、未改正式 App｜Mac 接續 iPad 原生引擎與擴充後再對照；現在不能稱雙端真機已完成或達即時需求，詳見 OWN_VOICE_OFFLINE.md。此次裝機同意不轉移。
 
 2026-12-11 10:31｜Codex（Windows MSI）｜codex/claude-integration@31c5083（Windows 基線，同 codex/own-voice-offline）｜離線聲線首輪原型與量測已推送，完整逐檔容量及三語延遲見 OWN_VOICE_OFFLINE.md；後續提交只整理補丁格式及此交接來源｜請 Mac 接續 iOS 16／iPhone X 離線、RAM 與系統音色能力驗證；Claude 可取研究原型，先不接即時通話，不做 Mac／S1 線上合成。
