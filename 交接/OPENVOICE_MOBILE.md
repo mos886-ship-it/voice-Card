@@ -31,3 +31,7 @@ Mac ONNX Runtime CPU 與 PyTorch 對照，256、320 frames 的 ref encoder 與 c
 | ref_encoder.onnx | 3258423 | 67394c9a957aab45dea9e645233b32865948dd58e9fcb9ffecd7a4ddb3e6bb7e |
 
 未量化合計 131,313,299 bytes。不需 ONNX external data。不同 PyTorch／ONNX 工具版本的匯出位元組可不同；應各自驗證數值後產生發佈雜湊。合成 Kathy 特徵本機檔 SHA-256 為 af71eb459e0c14e7d0aa7a16c5f790ed919d191e2a470d91a3e1eeb627098527，尚未跨機傳送。
+
+## iOS 內測殼
+
+`bash ios/VoiceBeta/build-unsigned.sh /tmp/dylan-ios-voice-beta` 產生未簽章的獨立 App。已核對 arm64、iOS 16.0、版本 0.2.0（2）。目前可選中英韓、編輯或帶入固定測句，透過系統朗讀試聽、嘗試寫出本機 CAF、播放／分享最近結果及停止。本人聲線和合成測試聲線會顯示引擎未安裝。手機 OpenVoice runtime、模型匯入、系統音色擴充、本人錄音及 S1 均待接入。未在模擬器或實機跑此殼，未簽章、未做 IPA。

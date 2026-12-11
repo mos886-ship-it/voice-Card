@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+
+- Mac iOS 語音內測殼 0.2.0（2）未簽章 arm64 建置通過，最低 iOS 16.0；系統語音介面及 CAF 匯出程式待執行驗證。OpenVoice 手機引擎和系統擴充待接，未裝實機。
 - 2026-12-11 11:15 Windows MSI Codex，`.worktrees/own-voice-offline`：使用者接受下一輪後完成模擬器原生串流實驗。0.64 秒 PCM 段／2 秒 context，三語離線 WAV 通過；en 冷首段／完整 33.941／71.954s，zh 暖 5.395／45.431s，ko 暖 5.151／50.922s。段間最長 9.3–11.3 秒、抽樣 PSS 1.50 GiB，不能接即時通話；整句維持預設，只有 `dylan.streaming=true` 才進串流。冷載入取消無 PCM（原生仍再載入6.938s）；首段後取消本次原生8ms返回；同程序取消後 `Hi.` 2.429s成功恢復。最終 APK 建置、啟動不隱式生成、三語音色列舉與 helper shell 語法通過。Fold5 沒有再裝第二輪版本，沒有改主機；等待模型生成／聲碼器瓶頸研究，iPad 尚無對照。原始資料見 OWN_VOICE_OFFLINE.md 第二輪章。
 
 
