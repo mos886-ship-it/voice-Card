@@ -1,4 +1,15 @@
 {
+ "大D 離線聲線實驗": { "en": "Dylan Offline Voice Experiment", "ko": "Dylan 오프라인 음성 실험" },
+ "正在離線合成": { "en": "Synthesizing offline", "ko": "오프라인 합성 중" },
+ "已刪除": { "en": "Deleted", "ko": "삭제했어요" },
+ "刪除失敗": { "en": "Deletion failed", "ko": "삭제하지 못했어요" },
+ "模型與合成參考樣本須由測試工具放入。": { "en": "Load models and a synthetic reference with the test tools.", "ko": "테스트 도구로 모델과 합성 참조 음성을 넣어 주세요." },
+ "刪除本機合成參考錄音": { "en": "Delete local synthetic reference", "ko": "로컬 합성 참조 녹음 삭제" },
+ "移除本機測試聲線與系統音色": { "en": "Remove local test voice and system voice entry", "ko": "로컬 테스트 음성과 시스템 음성 항목 제거" },
+ "移除測試聲線？": { "en": "Remove test voice?", "ko": "테스트 음성을 제거할까요?" },
+ "刪除參考錄音？": { "en": "Delete reference recording?", "ko": "참조 녹음을 삭제할까요?" },
+ "移除後不再列出這個測試音色，共用模型會保留。": { "en": "This test voice will be removed from the voice list. Shared models will be kept.", "ko": "이 테스트 음성을 목록에서 제거합니다. 공용 모델은 유지됩니다." },
+ "只刪除合成參考錄音，已抽取的測試聲線會保留。": { "en": "Only the synthetic reference recording will be deleted. The extracted test voice will be kept.", "ko": "합성 참조 녹음만 삭제합니다. 추출된 테스트 음성은 유지됩니다." },
  "音檔太短或無法解碼（{0} 秒）": {
   "en": "Audio is too short or can't be decoded ({0} s)",
   "ko": "오디오가 너무 짧거나 디코딩할 수 없어요({0}초)"
