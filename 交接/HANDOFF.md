@@ -5,7 +5,7 @@
 使用者指定 MSI Codex 先試離線語音包。工作樹 `.worktrees/own-voice-offline`，分支
 `codex/own-voice-offline`。模型逐檔容量、原型架構、實測及待完成事項見
 [OWN_VOICE_OFFLINE.md](OWN_VOICE_OFFLINE.md)。這輪取代舊本人聲線的線上合成方向，
-Mac／S1 只做儲存授權下載，不做線上合成。先用合成參考聲音，未在 Fold5 裝機。
+Mac／S1 只做儲存授權下載，不做線上合成。先用合成參考聲音；Fold5 後續已在 Windows 本聊天獲安裝同意並完成隔離 APK 三語離線補驗，結果見報告。
 共有好友授權、撤回與收聽偏好規則在 `OfflineVoicePolicy.kt`，Mac 移植需重建 TalkCore。
 
 ## App 入口網域 chat.bluemagpie.app（2026-12-10 起草，2026-12-11 已上線）

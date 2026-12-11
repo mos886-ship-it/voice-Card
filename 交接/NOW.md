@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 10:47 Windows MSI Codex，`.worktrees/own-voice-offline`：使用者在此聊天同意後，Fold5 無線 ADB 安裝隔離 TTS APK，三語飛航＋Wi-Fi 關的新句生成通過。首 PCM／整句完成 en 冷 16.504／16.529s、zh 暖 18.448／18.450s、ko 暖 18.806／18.807s；抽樣最高 PSS 1.62 GiB、App 配置約 858.58 MiB。自主腳本＋watchdog 避免 Wi-Fi 關閉後無法取回結果，測後飛航／Wi-Fi／預設三星 TTS 比對均恢復，原型程序已停；沒有刪使用者資料，沒有改正式 App 或部署 S1。原始 WAV／log 在忽略的 `build/own-voice/fold5/`。1.5 秒目標仍失敗；真人音質未試聽，iPad 擴充與引擎未完成，沒有雙端真機結果。見 OWN_VOICE_OFFLINE.md；Mac 可依同一三句和模型接續，不可繼承此次裝機同意。
+
 - 2026-12-11 10:31 Windows MSI Codex：離線聲線 Windows 基線 `31c5083` 已推 `codex/claude-integration` 與 `codex/own-voice-offline`。三語產物與容量報告已保留；模擬器原型程序已停止、飛航關閉且 Wi-Fi 恢復。未安裝實機、未刪使用者資料、未部署主機。待 Mac 平台驗證、真人本人聲線試聽，以及 S1／好友撤回串接；即時效能仍不達標。
 
 - 2026-12-11 Windows MSI Codex，隔離工作樹 `.worktrees/own-voice-offline`／`codex/own-voice-offline`：完成本人聲線離線第一輪研究 APK `voice-engine/`。Qwen3-TTS 0.6B Q4_K_M 兩模型下載 SHA-256 通過，合計 883,879,808 bytes；含雙 ABI APK 與 4,298-byte 個人測試包，初次下載 898,405,845 bytes（856.79 MiB），模擬器實際 App 配置 857.73 MiB。飛航＋Wi-Fi 關、APK 無網路權限，Android 系統列出三語音色並可選語言；三句新文輸出有效 WAV，en 冷啟動首 PCM／完成 28.192／28.254s、zh 暖機 17.529／17.601s、ko 暖機 21.150／21.166s；抽樣最高 PSS 1.30 GiB。離線管線可行，1.5s 即時通話目標不通過，不能外推 Fold5／iPhone X。`:voice-engine:assembleDebug`、`:app:assembleDebug`、`:talkcore:jvmTest`（57 項）通過。錄音與聲線皆為合成測資，未裝 Fold5，未部署 S1，尚未真人試聽。共有授權／撤回／本機聆聽偏好規則與打包工具已寫，S1 分享、刪包、好友同步、正式 App UI 尚未串接；本機刪除確認按鈕未點選驗收。完整逐檔容量、原始測試產物及 Mac iOS 16 接續見 [OWN_VOICE_OFFLINE.md](OWN_VOICE_OFFLINE.md)。

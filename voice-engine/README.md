@@ -44,6 +44,13 @@ Never treat their specification as completed implementation.
 
 ## Space accounting
 
+Physical wireless testing requires fresh user approval in the acting chat.
+`tools/own_voice_device_probe.sh` runs on-device with nohup while Wi-Fi is off,
+restores the saved airplane/Wi-Fi state on exit, and starts an independent
+ten-minute recovery watchdog. It never changes the default system TTS engine.
+Do not use it without recording the original settings or treat another chat's
+approval as installation permission. It leaves its synthetic test files intact.
+
 `models.json` is the complete required model download manifest, not all optional
 variants in the upstream repository. Add APK bytes, native-library extraction,
 speaker profile, retained recordings, generated WAV/cache, and temporary download

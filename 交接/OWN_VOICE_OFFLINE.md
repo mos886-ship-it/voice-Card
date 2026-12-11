@@ -9,7 +9,7 @@
 - Qwen3-TTS 0.6B Base Q4_K_M，Apache-2.0。原生執行期 MIT，來源與固定版本見
   `voice-engine/README.md`。選用 CPU 完整 GGUF 管線，沒有 Python、遠端合成或預錄句子回放。
 - `voice-engine/` 是獨立研究 APK，不改正式大D的 TTS 設定。Android 12+，x86_64 與
-  arm64-v8a 建置通過；ARM64 實機尚未驗證。測試僅限模擬器，未取得本對話裝 Fold5 同意。
+  arm64-v8a 建置通過；首輪僅測模擬器，後續經使用者在 Windows 當下聊天打字「同意」，已完成下方 Fold5 真機補驗。此同意不轉移給其他協作者或後續裝機。
 - `TextToSpeechService`、Android 系統引擎發現與 CHECK_TTS_DATA 握手；安裝資料後列出
   `dylan.synthetic.zh/en/ko`，三者皆標記不需網路。未裝資料不宣告可用音色。
 - 合成測資由 Windows 內建 System.Speech 產生，未使用真人錄音，也不是使用者本人音色。
@@ -105,3 +105,33 @@ Android 系統已發現本引擎，TTS 客戶端確實綁定 `app.bluemagpie.voi
 
 原始產物在忽略目錄 `build/own-voice/probe-20261211-102400/`（results.json、raw.log、en/zh/ko.wav），
 可由 `tools/own_voice_offline_probe.ps1` 重新測。權重、錄音、聲線、APK、WAV 均未進 git。
+
+## Fold5 真機補驗（2026-12-11）
+
+MSI 無線 ADB，SM-F946B／Android API 37，使用上方相同雙 ABI APK 的 ARM64 原生庫、相同兩個模型、
+相同合成聲線與相同三句文字。使用者先在此 Windows 聊天同意安裝，安裝的是隔離套件
+`app.bluemagpie.voice.prototype`，未改正式大D。手機預設 TTS 維持三星引擎。
+裝機後已在 Fold5 讀回兩權重與聲線的 SHA-256，比對固定模型清單及 MSI 原始合成聲線均通過。
+
+| 語言 | 模型狀態 | 客戶端首 PCM | 整句 WAV 完成 | 音訊長度 | 抽樣最高 PSS |
+| --- | --- | ---: | ---: | ---: | ---: |
+| en | 冷啟動含模型載入 | 16.504 s | 16.529 s | 3.04 s | 1,415,783 KiB |
+| zh | 暖機 | 18.448 s | 18.450 s | 3.92 s | 1,693,309 KiB |
+| ko | 暖機 | 18.806 s | 18.807 s | 3.76 s | 1,693,973 KiB |
+
+- 手機本機紀錄飛航=1、Wi-Fi=0。因無線 ADB 會斷線，使用 `tools/own_voice_device_probe.sh`
+  自主測試，EXIT trap 還原網路；另有十分鐘 watchdog。測完重新連線核對飛航=0、Wi-Fi=1、
+  預設 TTS 與測前一致，原型程序停止。未留下預設 TTS 切換。
+- 三語 WAV 都是 24 kHz／單聲道／16-bit、非靜音，峰值未達滿刻度；系統音色列出三個，
+  `setLanguage`／語言讀回與 offline 標記通過。尚無人類試聽、語音辨識比對或聲線相似度評分。
+- 最高抽樣 PSS **1.6155 GiB**，約 1.62 GiB；不是完整峰值，也不是背景長時間穩定性測試。
+- 完整首次下載仍為 **898,405,845 bytes（856.79 MiB，本輪個人 ZIP 範例）**。
+  實際 APK 安裝目錄 14,211 KiB＋App 私有資料 864,977 KiB＝879,188 KiB，約 **858.58 MiB**。
+  含三份生成音訊、合成參考樣本與當下快取；另有約 843 MiB adb staging 模型副本，未刪除。
+- 三語各測一次，沒有 P95、長時間熱負載或耗電結論。模型採樣使兩平台生成音訊長度略不同，
+  不能把單次時間直接當成精準硬體加速比。iPad 原生引擎與擴充尚待 Mac 完成，**尚無 iPad 對照結果**。
+- 結論：Fold5 離線新句管線通過，但 **1.5 秒即時目標仍未達成**；不接正式即時通話。
+  未做 S1 分享撤回、好友下載同步或任何 Mac／S1 線上合成。
+
+原始紀錄與 WAV 保存在 MSI `build/own-voice/fold5/`，測前與測後設定比對通過。
+未刪手機或主機上的使用者資料；實機安裝權限仍須每次依當下聊天重新取得。

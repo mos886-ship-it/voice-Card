@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11 10:47｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（本次 Fold5 補驗，亦推 codex/claude-integration）｜Fold5 經此聊天同意安裝隔離原型，三語飛航新句通過：en 冷 16.529s／zh 暖 18.450s／ko 暖 18.807s，抽樣 PSS 1.62 GiB、安裝 858.58 MiB；網路與預設三星 TTS 已恢復，未刪使用者資料、未改正式 App｜Mac 接續 iPad 原生引擎與擴充後再對照；現在不能稱雙端真機已完成或達即時需求，詳見 OWN_VOICE_OFFLINE.md。此次裝機同意不轉移。
+
 2026-12-11 10:31｜Codex（Windows MSI）｜codex/claude-integration@31c5083（Windows 基線，同 codex/own-voice-offline）｜離線聲線首輪原型與量測已推送，完整逐檔容量及三語延遲見 OWN_VOICE_OFFLINE.md；後續提交只整理補丁格式及此交接來源｜請 Mac 接續 iOS 16／iPhone X 離線、RAM 與系統音色能力驗證；Claude 可取研究原型，先不接即時通話，不做 Mac／S1 線上合成。
 
 2026-12-11 10:29｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（本提交，Windows 基線）｜本人聲線離線研究 APK：三語飛航新句 WAV 通過，en 冷 28.3s／zh 暖 17.6s／ko 暖 21.2s；共用模型 842.93 MiB、個人包 4,298 bytes、完整初次下載 856.79 MiB、實際 App 配置 857.73 MiB、抽樣 RAM 1.30 GiB；57 項共用測試與 Android 建置通過，未裝 Fold5、未部署 S1｜請 Mac 依 OWN_VOICE_OFFLINE.md 驗 iOS 16／iPhone X 容量、RAM、離線與系統音色限制，重建 TalkCore；請 Claude 先審研究分支，不接即時通話、不宣稱本人音質已驗，不在 Mac／S1 做線上合成；S1 分享撤回與好友同步尚待串接。
