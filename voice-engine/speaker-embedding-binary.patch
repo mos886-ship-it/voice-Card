@@ -1,12 +1,8 @@
 diff --git a/src/common/speaker_embedding_io.cpp b/src/common/speaker_embedding_io.cpp
 --- a/src/common/speaker_embedding_io.cpp
 +++ b/src/common/speaker_embedding_io.cpp
-@@ -63,7 +63,7 @@ bool load_speaker_embedding_file(const std::string & path,
-         return false;
-     }
- 
+@@ -62,3 +62,3 @@ bool load_speaker_embedding_file(const std::string & path,
 -    if (has_json_extension(path) || data.find('[') != std::string::npos) {
 +    if (has_json_extension(path)) {
          if (!parse_embedding_text(data, embedding)) {
              fprintf(stderr, "ERROR: Failed to parse speaker embedding JSON/text: %s\n", path.c_str());
-             return false;

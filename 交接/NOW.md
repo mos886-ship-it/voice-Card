@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-11 10:31 Windows MSI Codex：離線聲線 Windows 基線 `31c5083` 已推 `codex/claude-integration` 與 `codex/own-voice-offline`。三語產物與容量報告已保留；模擬器原型程序已停止、飛航關閉且 Wi-Fi 恢復。未安裝實機、未刪使用者資料、未部署主機。待 Mac 平台驗證、真人本人聲線試聽，以及 S1／好友撤回串接；即時效能仍不達標。
+
 - 2026-12-11 Windows MSI Codex，隔離工作樹 `.worktrees/own-voice-offline`／`codex/own-voice-offline`：完成本人聲線離線第一輪研究 APK `voice-engine/`。Qwen3-TTS 0.6B Q4_K_M 兩模型下載 SHA-256 通過，合計 883,879,808 bytes；含雙 ABI APK 與 4,298-byte 個人測試包，初次下載 898,405,845 bytes（856.79 MiB），模擬器實際 App 配置 857.73 MiB。飛航＋Wi-Fi 關、APK 無網路權限，Android 系統列出三語音色並可選語言；三句新文輸出有效 WAV，en 冷啟動首 PCM／完成 28.192／28.254s、zh 暖機 17.529／17.601s、ko 暖機 21.150／21.166s；抽樣最高 PSS 1.30 GiB。離線管線可行，1.5s 即時通話目標不通過，不能外推 Fold5／iPhone X。`:voice-engine:assembleDebug`、`:app:assembleDebug`、`:talkcore:jvmTest`（57 項）通過。錄音與聲線皆為合成測資，未裝 Fold5，未部署 S1，尚未真人試聽。共有授權／撤回／本機聆聽偏好規則與打包工具已寫，S1 分享、刪包、好友同步、正式 App UI 尚未串接；本機刪除確認按鈕未點選驗收。完整逐檔容量、原始測試產物及 Mac iOS 16 接續見 [OWN_VOICE_OFFLINE.md](OWN_VOICE_OFFLINE.md)。
 
 - 2026-12-11 Windows Claude：依使用者指示把 `codex/chat-domain-release` 與 `codex/bluemagpie-store-identity` 快轉合進本分支（線性歷史、無衝突，`origin/main` 已是 HEAD 祖先），並推上 main。合併後實測入口：S1 80／443／48767 都在聽、憑證 Let's Encrypt 2027-03-10 到期、`GET https://chat.bluemagpie.app/v1/health` 401、`http://` 301、`/join` 200、`HEAD` 501（健康檢查要用 GET）。驗證：`bash -n` 三支腳本（install_s1_chat_tls.sh、set_s1_chat_public_url.sh、tools/store/release.sh）通過；`:talkcore:jvmTest`＋`:app:assembleDebug` BUILD SUCCESSFUL（54s，APK 已重生）；`local-ai/split_gateway_test.py` 本機缺 aiohttp 自動跳過。HANDOFF 那節已從「等 S1 執行」改成「已上線」事實與未驗清單。
