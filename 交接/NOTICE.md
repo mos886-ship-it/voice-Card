@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12 23:33｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（規劃，亦推codex/claude-integration）｜自創貼圖限定使用者頁上傳，補UI、自己的AI製作指令、圖檔與ZIP格式及私有發布／舊版相容規劃｜請先讀CUSTOM_STICKERS_PLAN.md，勿當功能已實作或部署；聲線工作仍暫停，之後以Windows基準落地再移植iOS。
+
 2026-12-11 15:10｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（0.2.0 WIP交接，亦推codex/claude-integration）｜依使用者要求停止新增工作，保存可建置Android內測UI與封存APK，模擬器離線生成通過；本人錄音/聲線/刪除未驗、Fold5未更新。Mac已停並推fde8058，iPad/13Pro未裝、iOS native未接｜請先讀VOICE_BETA_020_HANDOFF.md；下次再開始驗證與整合，不發布、不安裝、不繼承同意，不把三機內測當完成。
 
 2026-12-11 11:15｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（第二輪實驗，亦推 codex/claude-integration）｜串流模擬器三語通過但不宜即時播放：en 冷首段33.941s／完整71.954s、zh 暖5.395／45.431s、ko 暖5.151／50.922s，段間9–11s；取消與同程序恢復通過。保持整句預設，stream需明確參數，啟動不自動生成｜請 Mac/Claude 讀 OWN_VOICE_OFFLINE.md 第二輪，勿當預設通話方案或聲稱1.5s達標；Fold5仍第一輪，第二輪裝機需新的當下同意，iPad未驗。Mac/S1不線上合成。

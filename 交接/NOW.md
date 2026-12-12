@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-12 23:33 Windows MSI Codex，隔離工作樹 `.worktrees/sticker-plan`／`codex/sticker-plan`：依使用者要求補自創貼圖規劃，唯一上傳入口是使用者頁；聊天室不建立／上傳草稿。UI、給自己的AI複製指令、PNG/JPEG多圖與ZIP範本、標準尺寸、私有發布／版本／舊版替代與移除規則寫在 CUSTOM_STICKERS_PLAN.md。只有文件變更，沒有生成素材或實作聊天功能、沒有部署／裝機；聲線工作維持暫停。
+
 - **2026-12-11 15:10 Windows MSI Codex 暫停交接**：使用者指示「先告一段落，交接」。Android聲線內測0.2.0（2）已建置，模擬器UI→飛航整句WAV通過；錄音、本人聲線、刪除、生命週期新流程尚未驗，不能發布。APK已封存 `build/own-voice/handoff-0.2.0-20261211/android/`（10,696,702 bytes＋SHA/manifest/build log）。Fold5未更新0.2.0；Mac已停並推 `origin/codex/own-voice-ios@fde8058`，iOS殼僅未簽章編譯，Qwen Swift橋接未接App／未編譯，iPad與13Pro均未裝機。模擬器原型已停、飛航0／Wi-Fi1，沒有刪使用者資料或部署。**先讀 [VOICE_BETA_020_HANDOFF.md](VOICE_BETA_020_HANDOFF.md)** 再接手，不重跑過去試驗、不繼承舊裝機同意。
 
 - 2026-12-11 11:15 Windows MSI Codex，`.worktrees/own-voice-offline`：使用者接受下一輪後完成模擬器原生串流實驗。0.64 秒 PCM 段／2 秒 context，三語離線 WAV 通過；en 冷首段／完整 33.941／71.954s，zh 暖 5.395／45.431s，ko 暖 5.151／50.922s。段間最長 9.3–11.3 秒、抽樣 PSS 1.50 GiB，不能接即時通話；整句維持預設，只有 `dylan.streaming=true` 才進串流。冷載入取消無 PCM（原生仍再載入6.938s）；首段後取消本次原生8ms返回；同程序取消後 `Hi.` 2.429s成功恢復。最終 APK 建置、啟動不隱式生成、三語音色列舉與 helper shell 語法通過。Fold5 沒有再裝第二輪版本，沒有改主機；等待模型生成／聲碼器瓶頸研究，iPad 尚無對照。原始資料見 OWN_VOICE_OFFLINE.md 第二輪章。
