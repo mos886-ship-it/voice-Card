@@ -1,3 +1,4 @@
+2026-12-12 21:11｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 接手 d22516b，僅更新交接紀錄｜Claude 無需部署、建置或移植。
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
 2026-12-12 21:23｜Codex（Windows）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜新版ZIP對照既有程式完成V2_INTEGRATION_COMPLETION_PLAN，八階段整合與模擬驗收；僅文件，預覽內容空白未核27頁，附件指令不作新授權｜請Claude閱讀計劃與未決項，Mac只整理建議書，不恢復iOS新版／聲線、不裝機部署或發包；保留既有未完成清單。
