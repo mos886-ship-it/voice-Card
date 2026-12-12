@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-12 Windows MSI Codex，`.worktrees/sticker-plan`：依使用者要求盤點其餘未完成工作，整合今天10項回報、新帳號／多裝置、使用者頁自創貼圖、已寫待驗功能及發版條件。詳見 ROADMAP_2026-12.md；BUG_REPORT與DYLAN_ACCOUNT_REGISTRATION為其他規劃分支快照，非程式合併。部分舊待做標記與現存程式矛盾，先核對不重寫。建議先定契約／修既有體驗，再帳號與素材擁有權、貼圖、同版三機驗收；本輪只有文件，未開發／部署／裝機，聲線仍暫停。
+
 - 2026-12-12 23:33 Windows MSI Codex，隔離工作樹 `.worktrees/sticker-plan`／`codex/sticker-plan`：依使用者要求補自創貼圖規劃，唯一上傳入口是使用者頁；聊天室不建立／上傳草稿。UI、給自己的AI複製指令、PNG/JPEG多圖與ZIP範本、標準尺寸、私有發布／版本／舊版替代與移除規則寫在 CUSTOM_STICKERS_PLAN.md。只有文件變更，沒有生成素材或實作聊天功能、沒有部署／裝機；聲線工作維持暫停。
 
 - **2026-12-11 15:10 Windows MSI Codex 暫停交接**：使用者指示「先告一段落，交接」。Android聲線內測0.2.0（2）已建置，模擬器UI→飛航整句WAV通過；錄音、本人聲線、刪除、生命週期新流程尚未驗，不能發布。APK已封存 `build/own-voice/handoff-0.2.0-20261211/android/`（10,696,702 bytes＋SHA/manifest/build log）。Fold5未更新0.2.0；Mac已停並推 `origin/codex/own-voice-ios@fde8058`，iOS殼僅未簽章編譯，Qwen Swift橋接未接App／未編譯，iPad與13Pro均未裝機。模擬器原型已停、飛航0／Wi-Fi1，沒有刪使用者資料或部署。**先讀 [VOICE_BETA_020_HANDOFF.md](VOICE_BETA_020_HANDOFF.md)** 再接手，不重跑過去試驗、不繼承舊裝機同意。

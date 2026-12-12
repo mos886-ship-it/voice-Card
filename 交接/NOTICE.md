@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12 23:45｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（整合盤點，亦推codex/claude-integration）｜合併規劃視角：10項回報＋帳號多裝置＋使用者頁貼圖＋已有程式待驗＋發版門檻；附兩來源分支文件快照｜請先讀ROADMAP_2026-12.md，不按舊待做清單重寫、不當功能已完成；沒有程式合併／部署／裝機，聲線仍暫停。
+
 2026-12-12 23:33｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（規劃，亦推codex/claude-integration）｜自創貼圖限定使用者頁上傳，補UI、自己的AI製作指令、圖檔與ZIP格式及私有發布／舊版相容規劃｜請先讀CUSTOM_STICKERS_PLAN.md，勿當功能已實作或部署；聲線工作仍暫停，之後以Windows基準落地再移植iOS。
 
 2026-12-11 15:10｜Codex（Windows MSI）｜codex/own-voice-offline@HEAD（0.2.0 WIP交接，亦推codex/claude-integration）｜依使用者要求停止新增工作，保存可建置Android內測UI與封存APK，模擬器離線生成通過；本人錄音/聲線/刪除未驗、Fold5未更新。Mac已停並推fde8058，iPad/13Pro未裝、iOS native未接｜請先讀VOICE_BETA_020_HANDOFF.md；下次再開始驗證與整合，不發布、不安裝、不繼承同意，不把三機內測當完成。
