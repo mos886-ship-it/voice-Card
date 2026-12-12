@@ -34,6 +34,7 @@
 3. 改動小步、分開 commit（commit 訊息寫清楚做了什麼）。功能的規格與驗證結果寫進 `交接/HANDOFF.md`。
 3a. **新增、改名、拿掉任何使用者看得到的功能，同一個 commit 更新 `交接/FEATURES.md`**（功能總覽：在哪一頁、Android／iOS 有沒有、一句話說明）。這份是給大家快速了解 App 的，要一直是最新的。
 4. 每次 commit 或停下前，更新 `交接/NOW.md`：正在做什麼、做到哪、下一步、還沒驗證的。
+4a. 每次向使用者總結，除了已完成與驗證結果，也要列出「未完成／後續工作」，區分尚未實作、已有程式但未驗證、暫停或等待使用者確認的項目；不能只報完成項而省略剩餘工作。
 5. 推之前再 `git pull --rebase=merges`；`strings.json`、`HANDOFF.md` 常因兩邊都在最後加內容而衝突，兩邊都保留即可。
 7. **推完要通知：**
    - Claude 之間（Mac 的 iOS session、Windows 的 Android session）：每次推上 main，就用 SendMessage 傳一段給對方：改了什麼、版本、對方或主機要做什麼。只寫 NOW.md 不夠。

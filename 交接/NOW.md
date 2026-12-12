@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 使用者新增回報規則：每次總結都要列出未完成與後續工作，區分未實作／未驗證／暫停或待確認；已寫入 AGENTS.md。程式與測試結果仍為 c8b71af，這次僅更新回報規則。
+
 - Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：第一批 Android 修正完成並只做模擬。相簿 QR／嚴格共用解析、產品下載分享不再呼叫舊主機邀請 API、餐點詳情與營養來源、PDF 附照片；talkcore 63、Android單元153、指定模擬器3項通過，實際PDF已逐頁轉圖檢視。證據 `build/redesign-evidence/`，細節 HANDOFF。新版帳號／邀請接受、EXIF時間／GPS、貼圖與其餘待辦未完成；本輪不測實機、不部署、不發包，聲線仍暫停。
 - **使用者最新分工：iOS 先不做新版程式；Android 經使用者確認後才發包。目前 Mac 只整理新版建議書，收到 Windows 基線也不可自動開始 iOS 移植／建置或發包。** 已更新 AGENTS／FEATURES／新版TODO，通知見 NOTICE。
 
