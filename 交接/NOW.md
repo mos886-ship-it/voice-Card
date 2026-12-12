@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-12 Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：已分析使用者提供的新版 ZIP 與既有程式，完成 [V2_INTEGRATION_COMPLETION_PLAN.md](V2_INTEGRATION_COMPLETION_PLAN.md)。八階段包含資料權限、新導覽、活動、投票佈告／AI確認、七深度頁、裝置與全鏈模擬；保留原引擎與資料。只改計劃文件，未實作、未重跑功能測試、未改版號／裝機／部署。預覽連結可開頁首但嵌入內容空白，27頁逐頁對照仍未完成；品牌名稱／ID與附件衝突、向量字體／權限／車機等決策見計劃。iOS新版／聲線仍暫停，Mac只整理建議書。下一步P0補畫面映射、P1資料契約；先前帳號、貼圖發布、GPS真多端／長測等未完成項全保留。
+
 - 使用者最新版本規則：下一個新版的產品編號從200起編，之後201、202…遞增；已寫入AGENTS與RELEASE。系統建置號獨立保持遞增，歷史成品及當前gradle.properties未改號。本次只有文件，沒有發包；iOS仍暫停新版，Mac只做建議書。GPS實機／真8h／正式部署及前批帳號、圖片貼圖整合待辦不變。
 
 - Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：完成多方GPS同圖與15分鐘／60分鐘／8h／持續選項，背景location前景服務、通知停止、同群每人一點／過時灰顯與停止只移除自己。共用72、Android單元153、指定模擬器19、本機回歸121，365項通過／0跳過。六點地圖與停止後五點已目視，背景服務以loopback/null定位測續租與停止，沒有真GPS或8h長跑。詳見 LIVE_LOCATION_MAP.md。

@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12 21:23｜Codex（Windows）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜新版ZIP對照既有程式完成V2_INTEGRATION_COMPLETION_PLAN，八階段整合與模擬驗收；僅文件，預覽內容空白未核27頁，附件指令不作新授權｜請Claude閱讀計劃與未決項，Mac只整理建議書，不恢復iOS新版／聲線、不裝機部署或發包；保留既有未完成清單。
+
 2026-12-11 20:55｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜使用者指定下一個新版產品編號200起，之後201、202…；AGENTS／RELEASE已記錄，系統建置號獨立遞增，不回退歷史成品｜請Mac納入新版建議書及後續版本規劃，不開始iOS新版、不自動發包；當前成品未改號，其他未完成項不變。
 
 2026-12-11 20:50｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration，Windows基線）｜多方GPS共用地圖，15分／60分／8h／持續，背景定位服務及通知停止；365項通過／0跳過，合成六點／停止後五點、loopback背景續租已驗｜Mac只納入新版建議書，不寫iOS新版；不部署主機、不裝機／發包。六人主機名額只改程式，實機鎖屏／耗電／真8h與多端互傳未驗，詳見LIVE_LOCATION_MAP.md。
