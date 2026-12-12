@@ -62,6 +62,62 @@ class RedesignSimulationTest {
         assertTrue(runCatching { FriendQrImage.read(context, Uri.fromFile(invalid)) }.isFailure)
     }
 
+    @Test fun userPageIsTheDraftEntryAndDoesNotClaimActivation() {
+        val activity = instrumentation.startActivitySync(android.content.Intent(context, SimulationPreviewActivity::class.java)
+            .putExtra("user", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            var node = findText("我的貼圖")!!
+            while (!node.isClickable && node.parent != null) node = node.parent
+            assertTrue(node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            assertNotNull(findText("草稿僅存此裝置，尚未上傳或啟用，聊天室不能傳送。"))
+            assertNotNull(findText("匯入貼圖包 ZIP"))
+            screenshot("my-stickers.png")
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
+    }
+
+    @Test fun userPageEnglishAndKoreanEntriesRemainVisible() {
+        for ((lang, label) in listOf("en" to "My stickers", "ko" to "내 스티커")) {
+            I18n.setOverride(context, lang)
+            val activity = instrumentation.startActivitySync(android.content.Intent(context, SimulationPreviewActivity::class.java)
+                .putExtra("user", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                assertNotNull(findText(label))
+                screenshot("user-$lang.png")
+            } finally { instrumentation.runOnMainSync { activity.finish() } }
+        }
+        I18n.setOverride(context, "zh")
+    }
+
+    @Test fun selectedCoordinatesArePreviewedAndOnlySentAfterConfirmation() {
+        val prefs = context.getSharedPreferences("location_simulation", 0)
+        prefs.edit().remove("selected").commit()
+        val activity = instrumentation.startActivitySync(android.content.Intent(context, SimulationPreviewActivity::class.java)
+            .putExtra("location", true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            assertNotNull(findText("確認傳送位置"))
+            fun editables(node: android.view.accessibility.AccessibilityNodeInfo?): List<android.view.accessibility.AccessibilityNodeInfo> {
+                if (node == null) return emptyList()
+                return (if (node.isEditable) listOf(node) else emptyList()) + (0 until node.childCount).flatMap { editables(node.getChild(it)) }
+            }
+            val fields = editables(instrumentation.uiAutomation.rootInActiveWindow)
+            assertEquals(3, fields.size)
+            fun set(node: android.view.accessibility.AccessibilityNodeInfo, value: String) {
+                val args = android.os.Bundle().apply { putCharSequence(android.view.accessibility.AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value) }
+                assertTrue(node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            }
+            set(fields[0], "25.0"); set(fields[1], "121.0"); set(fields[2], "合成地點")
+            assertNotNull(findText("📍 合成地點\n25.0, 121.0"))
+            assertFalse(prefs.contains("selected"))
+            screenshot("location-preview.png")
+            var send = findText("確認傳送位置")!!
+            while (!send.isClickable && send.parent != null) send = send.parent
+            assertTrue(send.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            val selected = com.example.voiceai.shared.GeoFix.fromJson(prefs.getString("selected", null))!!
+            assertEquals(25.0, selected.lat, 0.00001); assertEquals("manual", selected.source)
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
+    }
+
     @Test fun pdfPreservesTextAndFitsPortraitAndLandscapePhotos() {
         val photos = listOf(photo("portrait.png", 400, 800), photo("landscape.png", 800, 400))
         val pdf = File(output, "meal-photos.pdf")

@@ -12,6 +12,14 @@ class SimulationPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!BuildConfig.APPLICATION_ID.endsWith(".simulation")) { finish(); return }
-        setContent { WristAI_ProjectTheme(AppTheme.mode) { AddFriendDialog { finish() } } }
+        setContent { WristAI_ProjectTheme(AppTheme.mode) {
+            if (intent.getBooleanExtra("location", false)) com.example.wristai.ui.LocationShareDialog(
+                onDismiss = { finish() }, onSend = { fix ->
+                    getSharedPreferences("location_simulation", 0).edit().putString("selected", fix.toJson()).commit()
+                    true
+                }, onLive = {})
+            else if (intent.getBooleanExtra("user", false)) com.example.wristai.ui.UserScreen { finish() }
+            else AddFriendDialog { finish() }
+        } }
     }
 }

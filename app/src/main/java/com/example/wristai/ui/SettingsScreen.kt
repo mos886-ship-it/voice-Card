@@ -83,6 +83,8 @@ fun SettingsScreen(
     onOpenPillar: (Tab) -> Unit = {},
 ) {
     val context = LocalContext.current
+    var showUser by remember { mutableStateOf(false) }
+    if (showUser) { UserScreen { showUser = false }; return }
     var gemini by remember { mutableStateOf(Settings.geminiKey(context)) }
     var claude by remember { mutableStateOf(Settings.apiKey(context)) }
     // 「关于与授权」页（设定里的子页面）
@@ -101,6 +103,7 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SystemStatusCard()
+            GhostButton("使用者".tr, { showUser = true }, Modifier.fillMaxWidth())
 
             // ---------- 三大主轴各自的设定（在各分页的「設定」） ----------
             SettingsGroup("功能設定".tr, initiallyOpen = true, card = true) {
