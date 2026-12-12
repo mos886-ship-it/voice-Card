@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12 23:50｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（第4項解耦，亦推codex/claude-integration）｜使用者指定加入／好友邀請不綁私有大D主機；不帶主機位址／配對憑證，不自動配對或改設定，帳號服務仍可沿用S1｜請依VERSION_REDESIGN_TODO.md與DYLAN_ACCOUNT_REGISTRATION.md最新修訂，不按歷史主機邀請流程重做；僅改規劃，仍只模擬、不測實機，聲線仍暫停。
+
 2026-12-12 23:47｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（大改版模擬範圍，亦推codex/claude-integration）｜使用者指定只做模擬驗證、實機不做，已列10批待辦並修正本輪三機驗收安排｜請以VERSION_REDESIGN_TODO.md為當前範圍，不裝機／測實機、不以替身結果宣稱硬體已驗；只有規劃，聲線仍暫停。
 
 2026-12-12 23:45｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（整合盤點，亦推codex/claude-integration）｜合併規劃視角：10項回報＋帳號多裝置＋使用者頁貼圖＋已有程式待驗＋發版門檻；附兩來源分支文件快照｜請先讀ROADMAP_2026-12.md，不按舊待做清單重寫、不當功能已完成；沒有程式合併／部署／裝機，聲線仍暫停。
