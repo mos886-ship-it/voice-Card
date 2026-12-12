@@ -156,6 +156,8 @@ class MainActivity : ComponentActivity() {
             val route = intent.data?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
             val key = route?.getQueryParameter("key")
             TalkMessageNotice.pendingPhotos.value = key?.takeIf { route.getQueryParameter("open") == "photos" }
+            TalkMessageNotice.pendingGroupInvite.value = key?.takeIf { route.getQueryParameter("open") == "invite" }
+            TalkMessageNotice.focusGroupInvite.value = TalkMessageNotice.pendingGroupInvite.value
             if (key != null) {
                 // 視訊邀請的來電通知：按了（接聽或點通知）就收起來；接聽 → 進聊天室後自動加入視訊
                 VideoInviteRing.cancel(this, key)
@@ -349,13 +351,34 @@ private fun App() {
         if (com.example.wristai.ui.TalkPage.open) { com.example.wristai.ui.TalkPage.open = false; go(Tab.TALK.route) }
     }
     val pendingChat = TalkMessageNotice.pendingChat.value
+    val groupInvites by TalkGroups.invites.collectAsState()
+    val shownInvites = remember { mutableSetOf<String>() }
+    var invitePrompt by remember { mutableStateOf<com.example.voiceai.talkcore.TalkInvite?>(null) }
+    LaunchedEffect(groupInvites) {
+        val keys = groupInvites.map { "${it.base}|${it.id}" }.toSet()
+        shownInvites.retainAll(keys)
+        if (invitePrompt?.let { "${it.base}|${it.id}" !in keys } == true) invitePrompt = null
+        groupInvites.firstOrNull { "${it.base}|${it.id}" !in shownInvites }?.let {
+            shownInvites += "${it.base}|${it.id}"
+            invitePrompt = it
+        }
+    }
+    invitePrompt?.let { invitation -> androidx.compose.material3.AlertDialog(
+        onDismissRequest = { invitePrompt = null }, title = { androidx.compose.material3.Text("你有新的群組邀請".tr) },
+        text = { androidx.compose.material3.Text(invitation.name) },
+        confirmButton = { androidx.compose.material3.TextButton({
+            invitePrompt = null; TalkGroups.chat.value = null; Hubs.select(Tab.TALK, 1); go(Tab.TALK.route, section = true)
+        }) { androidx.compose.material3.Text("查看邀請".tr) } },
+        dismissButton = { androidx.compose.material3.TextButton({ invitePrompt = null }) { androidx.compose.material3.Text("稍後".tr) } }) }
     LaunchedEffect(pendingChat) {
         val key = pendingChat ?: return@LaunchedEffect
         Hubs.select(Tab.TALK, 1)
         go(Tab.TALK.route, section = true)
         TalkGroups.load(context)
+        if (TalkMessageNotice.pendingGroupInvite.value == key) TalkGroups.chat.value = null
         if (TalkGroups.state.value.groups.none { it.key == key }) TalkGroups.refresh(context)
-        if (TalkGroups.state.value.groups.any { it.key == key }) TalkGroups.chat.value = key
+        if (TalkMessageNotice.pendingGroupInvite.value != key && TalkGroups.state.value.groups.any { it.key == key }) TalkGroups.chat.value = key
+        TalkMessageNotice.pendingGroupInvite.value = null
         TalkMessageNotice.pendingChat.value = null
     }
     // App 開著就回報上線（有遠距對話身分才做），朋友打來就直接開來電畫面

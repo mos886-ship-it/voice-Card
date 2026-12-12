@@ -540,6 +540,8 @@ class ContactsTest(unittest.TestCase):
         self.r.group_answer(bt, group["id"], True)
         self.r.group_answer(ct, group["id"], True)
         dm = self.r.open_dm(at, b)
+        self.assertTrue(all(payload["t"] == "group_invite" for _, payload in deliveries))
+        deliveries.clear()  # Invitation delivery is distinct from the chat-message cases below.
         for conversation in (group, dm):
             for message in ({"text": "private contents"}, {"kind": "sticker", "sticker": "e:hi"}):
                 sent = self.r.group_post(at, conversation["id"], message)
@@ -954,6 +956,26 @@ class ContactsTest(unittest.TestCase):
         with self.assertRaises(talk.TalkError):
             self.r.group_add(at, d1["id"], [c])                         # 一對一不能加人
         self.assertTrue(self.r.presence(at, [])["groups"][d1["id"]]["dm"])
+
+    def test_group_invite_push_targets_pending_invitees_and_no_duplicates(self):
+        (_, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        self.r.set_push(bt, "fcm", "synthetic-b", chat=True)
+        self.r.set_push(ct, "fcm", "synthetic-c", chat=True)
+        group = self.r.create_group(at, "simulation", [b])
+        self.assertEqual(len(deliveries), 1)
+        payload = deliveries[0][1]
+        self.assertEqual(payload["t"], "group_invite")
+        self.assertEqual(payload["me"], b)
+        self.assertEqual(payload["gid"], group["id"])
+        self.assertNotIn("name", payload)
+        self.r.group_add(at, group["id"], [b])
+        self.assertEqual(len(deliveries), 1)
+        self.r.group_add(at, group["id"], [c])
+        self.assertEqual(len(deliveries), 2)
+        self.assertEqual(deliveries[-1][1]["me"], c)
+        self.assertGreater(deliveries[-1][1]["seq"], payload["seq"])
 
 if __name__ == "__main__":
     unittest.main()

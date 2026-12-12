@@ -413,6 +413,14 @@ internal class ChatDirectMedia(
         return true
     }
 
+    fun sendSelectedLocation(fix: GeoFix): Boolean {
+        if (!com.example.voiceai.talkcore.LocationDraft(fix.lat, fix.lon, fix.place.orEmpty()).valid || !foreground || links.peers.isEmpty()) return false
+        val id = UUID.randomUUID().toString().replace("-", "")
+        if (!saveLocation(LocationMessage(id, null, System.currentTimeMillis(), false, fix, pending = links.peers))) return false
+        retrySpot(id)
+        return true
+    }
+
     fun retrySpot(id: String, videoTrack: VideoTrack? = null) {
         fun canSend() = if (videoTrack == null) foreground else video.local.value === videoTrack && MainActivity.isVisible
         val entry = locations.value.firstOrNull { it.id == id && it.sender == null && !it.live && !it.cancelled && it.pending.isNotEmpty() } ?: return

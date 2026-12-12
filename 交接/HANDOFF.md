@@ -1,5 +1,15 @@
 # WristAI 交接文件
 
+## 群組／位置接線與最終模擬結果
+
+最新可重跑結果、逐項範圍與未完成清單見 [REDESIGN_SIMULATION_RESULTS.md](REDESIGN_SIMULATION_RESULTS.md)。共用69＋Android單元153＋指定模擬器16＋本機契約／回歸121，合計359項通過，最終0跳過；沒有實機或對外發包。
+
+群組標題及更多選單加「群組屬性」，個人置頂／靜音只影響本機；共用 `GroupPermissions` 保留服務現有規則。主機新增 `group_invite` 推播給尚未成為成員的受邀者，避免普通聊天推播漏掉；重複加人不重發，payload不含聊天內容或憑證。Android依帳號／序號去重、提供通知與前景邀請提醒，點擊到邀請清單定位目標，不自動接受。真推播未送，正式主機未部署。
+
+位置選單接 `LocationShareDialog`，`sendSelectedLocation` 將明確確認的座標交給既有佇列／重試路徑；手動座標不需定位權限。既有連續分享15分鐘／背景停止不改。只有元件、座標規則與既有傳輸回歸結果，未宣稱兩台完整聊天傳輸或地圖點選已驗。
+
+帳號／貼圖權限以 `account_sandbox.py`／`sticker_sandbox.py` 做純記憶體契約；不由server.py載入，不是Passkey或正式附件API，App不使用合成session。runner `tools/redesign_simulation_checks.py` 明確列出本機套件，排除會跑模型或打真主機的CLI。依賴只裝在忽略的build venv。
+
 ## 使用者頁本機貼圖草稿與位置預覽元件
 
 設定 → 使用者 → 我的貼圖是唯一建立／匯入／管理入口；聊天室沒有上傳入口。使用者頁明示新帳號服務尚未接入，不冒充登入成功。貼圖草稿支援多張 PNG／JPEG、AI ZIP、淺深背景縮圖、包名／說明／排序（第一張為封面）、確認刪包，以及匯出 `.dylanstickers` 後再匯入。AI指令依繁中／英／韓輸出，不呼叫外部AI。圖片正規化為512×512透明PNG，主體等比放入448×448，縮圖128×128，支援EXIF方向；JPEG不去背。

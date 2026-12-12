@@ -991,6 +991,7 @@ class Rooms:
             for m in others:
                 self._gpost(g, cid, "invite", who=m, who_name=self.contacts[m].get("name", ""))
             self._save_groups()
+            self._push_group_invites(g, others)
             return self._gbrief(g)
 
     def list_groups(self, contact_token):
@@ -1012,7 +1013,20 @@ class Rooms:
                 inv.append(m)
                 self._gpost(g, cid, "invite", who=m, who_name=self.contacts[m].get("name", ""))
             self._save_groups()
+            self._push_group_invites(g, new)
             return self._gbrief(g)
+
+    def _push_group_invites(self, group, recipients):
+        """Invitation recipients are not members yet, so ordinary chat pushes exclude them."""
+        if not self.on_chat:
+            return
+        jobs = []
+        for member in recipients:
+            payload = {"t": "group_invite", "me": member, "gid": group["id"], "seq": group["seq"]}
+            jobs.extend((target, payload) for target in self.contacts.get(member, {}).get("push", [])
+                        if target["p"] in ("fcm", "apns-chat") and target.get("chat"))
+        if jobs:
+            self.on_chat(jobs)
 
     def group_answer(self, contact_token, gid, accept):
         """接受／拒絕群組邀請。"""
