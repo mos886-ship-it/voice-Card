@@ -73,6 +73,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_home_info" />
         </receiver>
+        <service android:name=".LiveLocationService" android:exported="false" android:foregroundServiceType="location" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

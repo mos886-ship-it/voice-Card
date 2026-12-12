@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +54,9 @@ internal fun ChatMapThumbnail(lat: Double, lon: Double, modifier: Modifier = Mod
     val context = LocalContext.current
     val key = "%.5f,%.5f".format(java.util.Locale.US, lat, lon)
     var image by remember(key) { mutableStateOf(MapThumbs.memory.get(key)) }
-    LaunchedEffect(key) {
+    val visible by com.example.wristai.MainActivity.visible.collectAsState()
+    LaunchedEffect(key,visible) {
+        if(!visible || com.example.wristai.BuildConfig.APPLICATION_ID.endsWith(".simulation")) return@LaunchedEffect
         if (image == null) image = withContext(Dispatchers.IO) { MapThumbs.render(context, lat, lon) }?.also { MapThumbs.memory.put(key, it) }
     }
     Box(modifier.fillMaxWidth().height(130.dp).clip(RoundedCornerShape(10.dp)).background(Brand.TextMuted.copy(alpha = 0.15f))) {
@@ -64,7 +67,7 @@ internal fun ChatMapThumbnail(lat: Double, lon: Double, modifier: Modifier = Mod
     }
 }
 
-private object MapThumbs {
+internal object MapThumbs {
     private const val ZOOM = 16
     private const val TILE = 256
     private const val WIDTH = 420
@@ -98,20 +101,30 @@ private object MapThumbs {
         out.asImageBitmap()
     }.getOrNull()
 
-    private fun tile(context: Context, x: Int, y: Int): Bitmap? {
+    internal fun tile(context: Context, x: Int, y: Int, zoom: Int = ZOOM): Bitmap? {
         val dir = File(context.cacheDir, "osm_tiles").apply { mkdirs() }
-        val file = File(dir, "${ZOOM}_${x}_${y}.png")
+        val file = File(dir, "${zoom}_${x}_${y}.png")
         if (file.isFile && System.currentTimeMillis() - file.lastModified() < 30L * 24 * 3600 * 1000) {
             BitmapFactory.decodeFile(file.path)?.let { return it }
         }
-        val conn = URL("https://tile.openstreetmap.org/$ZOOM/$x/$y.png").openConnection() as HttpURLConnection
+        val conn = URL("https://tile.openstreetmap.org/$zoom/$x/$y.png").openConnection() as HttpURLConnection
         return try {
             conn.connectTimeout = 8_000
             conn.readTimeout = 8_000
             conn.setRequestProperty("User-Agent", "Dylan-chat-map/1.1 (Android)")
             if (conn.responseCode != 200) return null
-            val bytes = conn.inputStream.use { it.readBytes() }
+            if (conn.contentLengthLong > 1024 * 1024) return null
+            val bytes = conn.inputStream.use { input ->
+                val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(8192)
+                while(true) { val read = input.read(buffer); if(read < 0) break
+                    if(output.size() + read > 1024 * 1024) return null
+                    output.write(buffer,0,read)
+                }; output.toByteArray()
+            }
             runCatching { file.writeBytes(bytes) }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds=true }
+            BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
+            if(bounds.outWidth != TILE || bounds.outHeight != TILE) return null
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         } finally {
             conn.disconnect()

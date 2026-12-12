@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11 20:50｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration，Windows基線）｜多方GPS共用地圖，15分／60分／8h／持續，背景定位服務及通知停止；365項通過／0跳過，合成六點／停止後五點、loopback背景續租已驗｜Mac只納入新版建議書，不寫iOS新版；不部署主機、不裝機／發包。六人主機名額只改程式，實機鎖屏／耗電／真8h與多端互傳未驗，詳見LIVE_LOCATION_MAP.md。
+
 2026-12-11 01:05｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜Windows基線：群組屬性／受邀者獨立推播契約與Android提醒、位置確認接既有佇列、帳號／貼圖發布純記憶體替身；359項通過／0跳過，結果與未完成全列REDESIGN_SIMULATION_RESULTS.md｜Mac只整理新版建議書，不開發iOS新版、不部署本批主機、不裝機／發包；正式登入與圖片貼圖上傳聊天仍未接，不能宣稱整套大改版完成。
 
 2026-12-11 01:00｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜Windows基線：使用者頁本機貼圖草稿／AI ZIP／編輯排序／匯出與位置預覽元件，32張大圖合成匯入及異常包拒絕通過｜Mac只整理新版建議書，不移植iOS；上傳啟用與圖片貼圖聊天未接，仍不發包／不測實機，下一批補群組與契約結果。

@@ -88,6 +88,46 @@ class RedesignSimulationTest {
         I18n.setOverride(context, "zh")
     }
 
+    @Test fun liveMapShowsSixParticipantsAndStopRemovesOnlySelf() {
+        val prefs = context.getSharedPreferences("location_simulation",0)
+        prefs.edit().remove("mapStopped").commit()
+        val activity = instrumentation.startActivitySync(android.content.Intent(context,SimulationPreviewActivity::class.java)
+            .putExtra("map",true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            assertNotNull(findText("我 · 即時位置"))
+            assertNotNull(findText("合成乙 · 位置已過時"))
+            listOf("合成丙","合成丁","合成戊","合成己").forEach { assertNotNull(findText("$it · 即時位置")) }
+            android.os.SystemClock.sleep(300)
+            screenshot("live-map-six.png")
+            var stop = findText("停止分享")!!
+            while(!stop.isClickable && stop.parent != null) stop=stop.parent
+            assertTrue(stop.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+            instrumentation.waitForIdleSync()
+            assertTrue(prefs.getBoolean("mapStopped",false))
+            waitForTextGone("我 · 即時位置")
+            assertNotNull(findText("合成己 · 即時位置"))
+            android.os.SystemClock.sleep(300)
+            screenshot("live-map-stopped-self.png")
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
+    }
+
+    @Test fun allFourLiveSharingDurationsAreSelectable() {
+        val prefs = context.getSharedPreferences("location_simulation",0)
+        val activity = instrumentation.startActivitySync(android.content.Intent(context,SimulationPreviewActivity::class.java)
+            .putExtra("duration",true).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        try {
+            assertNotNull(findText("● 15 分鐘"))
+            for(choice in com.example.voiceai.talkcore.LocationDuration.entries.drop(1)) {
+                var node = findText("○ ${choice.label}")!!
+                while(!node.isClickable && node.parent != null) node=node.parent
+                assertTrue(node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))
+                assertNotNull(findText("● ${choice.label}"))
+                assertEquals(choice.name,prefs.getString("duration",null))
+            }
+            screenshot("live-location-durations.png")
+        } finally { instrumentation.runOnMainSync { activity.finish() } }
+    }
+
     @Test fun selectedCoordinatesArePreviewedAndOnlySentAfterConfirmation() {
         val prefs = context.getSharedPreferences("location_simulation", 0)
         prefs.edit().remove("selected").commit()
@@ -161,24 +201,37 @@ class RedesignSimulationTest {
 
     private fun screenshot(name: String) {
         instrumentation.waitForIdleSync()
+        // Accessibility can update before the next rendered frame reaches the screenshot surface.
+        android.os.SystemClock.sleep(300)
+        instrumentation.waitForIdleSync()
         val bitmap = instrumentation.uiAutomation.takeScreenshot()
         File(output, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
     }
 
     private fun findText(text: String): android.view.accessibility.AccessibilityNodeInfo? {
-        fun visit(node: android.view.accessibility.AccessibilityNodeInfo?): android.view.accessibility.AccessibilityNodeInfo? {
-            if (node == null) return null
-            if (node.text?.toString() == text && node.isVisibleToUser) return node
-            for (i in 0 until node.childCount) visit(node.getChild(i))?.let { return it }
-            return null
-        }
         val deadline = android.os.SystemClock.uptimeMillis() + 8000
         do {
             instrumentation.waitForIdleSync()
-            visit(instrumentation.uiAutomation.rootInActiveWindow)?.let { return it }
+            immediateText(instrumentation.uiAutomation.rootInActiveWindow,text)?.let { return it }
             android.os.SystemClock.sleep(100)
         } while (android.os.SystemClock.uptimeMillis() < deadline)
         return null
+    }
+
+    private fun immediateText(node: android.view.accessibility.AccessibilityNodeInfo?, text: String): android.view.accessibility.AccessibilityNodeInfo? {
+        if(node == null) return null
+        if(node.text?.toString() == text && node.isVisibleToUser) return node
+        for(i in 0 until node.childCount) immediateText(node.getChild(i),text)?.let { return it }
+        return null
+    }
+    private fun waitForTextGone(text: String) {
+        val deadline=android.os.SystemClock.uptimeMillis()+5000
+        while(android.os.SystemClock.uptimeMillis()<deadline) {
+            instrumentation.waitForIdleSync()
+            if(immediateText(instrumentation.uiAutomation.rootInActiveWindow,text)==null) return
+            android.os.SystemClock.sleep(100)
+        }
+        fail("Text did not disappear after the action")
     }
 }

@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：完成多方GPS同圖與15分鐘／60分鐘／8h／持續選項，背景location前景服務、通知停止、同群每人一點／過時灰顯與停止只移除自己。共用72、Android單元153、指定模擬器19、本機回歸121，365項通過／0跳過。六點地圖與停止後五點已目視，背景服務以loopback/null定位測續租與停止，沒有真GPS或8h長跑。詳見 LIVE_LOCATION_MAP.md。
+- **未完成／限制**：正式主機六人名額未部署，舊端仍可能限4；六客戶端真互傳、實機鎖屏／耗電／真8h、真圖塊與拖曳縮放未驗。帳號／圖片貼圖等前批未完成項仍保留。沒有操作實機、發包或上傳商店；iOS仍暫停，Mac只做建議書。
+
 - Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：後續Android修正與隔離回歸已存好，照片EXIF基線83af6e6、貼圖草稿／位置預覽a220e06，這批補群組屬性／邀請通知與位置佇列接線、純記憶體帳號／貼圖發布契約及可重跑runner。最終共用69、Android單元153、模擬器16、本機121，359項全過／0跳過；測試環境補aiohttp與既有Git OpenSSL，沒有全域安裝。32張合成大圖PSS抽樣286.4MiB，不能外推實機。
 - **未完成**：正式帳號／Passkey／遷移／裝置管理與邀請接續、圖片貼圖真上傳／聊天室／舊版替代、草稿裁切與單張增刪、地圖選點及完整雙假客戶端流程、部分小尺寸／相簿／通知端到端。詳見 REDESIGN_SIMULATION_RESULTS.md，不把替身當正式功能。沒有操作實機、正式部署、對外發包或商店上傳；iOS／聲線仍暫停，Mac只整理建議書。
 

@@ -12,7 +12,7 @@ import com.example.voiceai.talkcore.DirectChatPacket
 import com.example.voiceai.talkcore.DirectChatConnection.PHOTO_SEND_MS
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.CHUNK_BYTES
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.MAX_PHOTO_BYTES
-import com.example.voiceai.talkcore.DirectChatPacket.Companion.SHARE_MS
+import com.example.voiceai.talkcore.LocationDuration
 import com.example.voiceai.talkcore.DirectChatPacket.Companion.STALE_MS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +34,7 @@ internal class ChatDirectMedia(
     private val context: Context,
     group: TalkGroup,
     private val scope: CoroutineScope,
+    private val readLocation: suspend () -> GeoFix? = { GeoFix.current(context, 4_000) },
 ) {
     @Volatile private var currentGroup: TalkGroup = group
 
@@ -245,7 +246,6 @@ internal class ChatDirectMedia(
         if (value) video.start()
         else {
             viewingPhotos = false
-            stopLocation()
             // 視訊中離開聊天室（縮小、換頁、子母畫面）不掛斷（使用者 2026-12-08）
             if (video.local.value == null) video.stop()
             spotJobs.values.toList().forEach { it.cancel() }
@@ -333,11 +333,11 @@ internal class ChatDirectMedia(
     }
 
     /** 連續分享位置，同樣用聊天室的 scope（選單關掉也不會被取消）。 */
-    fun startLocation(onFail: () -> Unit) {
-        scope.launch { if (!startLocation()) withContext(Dispatchers.Main) { onFail() } }
+    fun startLocation(onFail: () -> Unit, duration: LocationDuration = LocationDuration.FIFTEEN_MINUTES) {
+        scope.launch { if (!startLocation(duration)) withContext(Dispatchers.Main) { onFail() } }
     }
 
-    suspend fun startLocation(): Boolean {
+    suspend fun startLocation(duration: LocationDuration = LocationDuration.FIFTEEN_MINUTES): Boolean {
         if (gps?.isActive == true || !MainActivity.isVisible || !GeoFix.hasPermission(context) || links.peers.isEmpty()) return false
         if (!links.locationSlot(true)) return false
         if (!MainActivity.isVisible) {
@@ -348,19 +348,23 @@ internal class ChatDirectMedia(
         val startedAt = System.currentTimeMillis()
         val id = UUID.randomUUID().toString().replace("-", "")
         localLive = id
-        if (!saveLocation(LocationMessage(id, null, startedAt, true, null, startedAt + SHARE_MS))) {
+        if (!saveLocation(LocationMessage(id, null, startedAt, true, null, duration.deadline(startedAt)))) {
             stopLocation()
             return false
         }
-        val expiresAt = SystemClock.elapsedRealtime() + SHARE_MS
+        if (!LiveLocationService.begin(context)) { stopLocation(); return false }
+        val expiresAt = duration.deadline(SystemClock.elapsedRealtime())
         gps = scope.launch {
             try {
                 var last: GeoFix? = null
                 var lastSent = 0L
                 val sentTo = mutableSetOf<String>()
                 while (isActive && SystemClock.elapsedRealtime() < expiresAt) {
+                    if (!GeoFix.hasPermission(context)) break
                     if (!links.locationSlot(true)) break
-                    val fix = GeoFix.current(context, 4_000)
+                    val fix = try { readLocation() }
+                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) { null }
                     val now = SystemClock.elapsedRealtime()
                     if (fix != null && now < expiresAt && System.currentTimeMillis() - fix.at < STALE_MS) {
                         val moved = last?.let { previous ->
@@ -378,7 +382,7 @@ internal class ChatDirectMedia(
                         links.peers.forEach { peer ->
                             if (peer !in sentTo) {
                                 links.connect(peer)
-                                if (links.send(peer, DirectChatPacket.Position(fix.lat, fix.lon, fix.at, expiresAt - now, id))) sentTo += peer
+                                if (links.send(peer, DirectChatPacket.Position(fix.lat, fix.lon, fix.at, duration.packetLease(expiresAt - now), id))) sentTo += peer
                             }
                         }
                     }
@@ -394,6 +398,7 @@ internal class ChatDirectMedia(
     fun stopLocation() {
         val wasSharing = mutableSharing.value
         mutableSharing.value = false
+        LiveLocationService.refresh()
         gps?.cancel()
         gps = null
         localLive?.let { stopLocationRow(null, it) }

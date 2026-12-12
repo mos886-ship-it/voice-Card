@@ -152,6 +152,13 @@ class MainActivity : ComponentActivity() {
 
     /** 从录音机等 App「分享」音频到 WristAI。 */
     private fun handleShare(intent: Intent?) {
+        if (intent?.action == LiveLocationService.ACTION_OPEN) {
+            com.example.wristai.ui.TalkPage.open = true
+            Hubs.select(Tab.TALK,1)
+            TalkMessageNotice.pendingChat.value = ChatMediaSessions.sharingGroups().firstOrNull()?.key
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         if (intent?.action == TalkMessageNotice.ACTION_OPEN) {
             val route = intent.data?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
             val key = route?.getQueryParameter("key")

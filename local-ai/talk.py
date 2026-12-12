@@ -1638,7 +1638,7 @@ class Rooms:
                 if member not in g["members"]:
                     del slots[member]
             if active is True:
-                if cid not in slots and len(slots) >= 4:
+                if cid not in slots and len(slots) >= MAX_GROUP_MEMBERS:
                     return {"active": False}
                 slots[cid] = now + 25
                 return {"active": True}

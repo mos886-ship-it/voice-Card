@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun LocationShareDialog(onDismiss: () -> Unit, onSend: (GeoFix) -> Boolean, onLive: () -> Unit) {
+internal fun LocationShareDialog(onDismiss: () -> Unit, onSend: (GeoFix) -> Boolean, onLive: (com.example.voiceai.talkcore.LocationDuration) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var latitude by remember { mutableStateOf("") }
@@ -28,6 +28,7 @@ internal fun LocationShareDialog(onDismiss: () -> Unit, onSend: (GeoFix) -> Bool
     var fix by remember { mutableStateOf<GeoFix?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var duration by remember { mutableStateOf(com.example.voiceai.talkcore.LocationDuration.FIFTEEN_MINUTES) }
     val draft = LocationDraft.parse(latitude, longitude, label)
     fun locate() {
         busy = true; error = null
@@ -51,9 +52,11 @@ internal fun LocationShareDialog(onDismiss: () -> Unit, onSend: (GeoFix) -> Bool
             TextButton({ if (GeoFix.hasPermission(context)) locate() else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }, enabled = !busy) {
                 Text((if (busy) "定位中…" else "使用當下位置").tr)
             }
-            Text("連續分享最多 15 分鐘，離開聊天室或切到背景時停止。".tr)
+            Text("連續分享時間".tr)
+            LocationDurationPicker(duration) { duration = it }
+            Text("切到背景仍會分享，通知列可停止；系統終止或權限失效時中止。".tr)
             TextButton({
-                if (GeoFix.hasPermission(context)) { onLive(); onDismiss() }
+                if (GeoFix.hasPermission(context)) { onLive(duration); onDismiss() }
                 else error = "連續分享需要定位權限，請先使用當下位置。".tr
             }, enabled = !busy) { Text("連續分享".tr) }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -66,4 +69,11 @@ internal fun LocationShareDialog(onDismiss: () -> Unit, onSend: (GeoFix) -> Bool
             }
         }, enabled = draft != null && !busy) { Text("確認傳送位置".tr) } },
         dismissButton = { TextButton(onDismiss) { Text("取消".tr) } })
+}
+
+@Composable
+internal fun LocationDurationPicker(selected: com.example.voiceai.talkcore.LocationDuration, onSelected: (com.example.voiceai.talkcore.LocationDuration) -> Unit) {
+    Column { com.example.voiceai.talkcore.LocationDuration.entries.forEach { choice ->
+        TextButton({ onSelected(choice) }) { Text((if(selected == choice) "● " else "○ ") + choice.label.tr) }
+    } }
 }

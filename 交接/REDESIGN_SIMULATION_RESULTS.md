@@ -1,5 +1,7 @@
 # Android 大改版：本輪實作與模擬驗證
 
+本文件為前批基線；後續多方GPS共同地圖與四種時長已追加，最新365項測試及界線見 [LIVE_LOCATION_MAP.md](LIVE_LOCATION_MAP.md)。該規格取代本文件歷史15分鐘／背景停止的描述。其餘帳號／貼圖與端到端未完成項不變。
+
 Windows MSI，`D:\AI_RUN\voiceAI\.worktrees\sticker-plan`，分支 `codex/redesign-simulation`，同步推 `codex/claude-integration`。iOS不寫新版，Mac只整理建議書；沒有操作實機、對外發包、部署正式主機、上傳商店或刪使用者正式資料。聲線仍暫停。
 
 ## 已實作與結果

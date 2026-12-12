@@ -410,16 +410,18 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
 
     def test_live_location_leases_limit_concurrent_sharers_and_release(self):
-        contacts = self._friends("A", "B", "C", "D", "E")
+        contacts = self._friends("A", "B", "C", "D", "E", "F")
         owner = contacts[0][1]
         gid = self.r.create_group(owner, "Shared", [entry[0] for entry in contacts[1:]])["id"]
         for _, token, _ in contacts[1:]:
             self.r.group_answer(token, gid, True)
-        for _, token, _ in contacts[:4]:
+        for _, token, _ in contacts:
             self.assertTrue(self.r.group_location_slot(token, gid, True)["active"])
         fifth = contacts[4][1]
-        self.assertFalse(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.assertEqual(len(self.r.location_slots[gid]), 6)
         self.r.group_location_slot(owner, gid, False)
+        self.assertEqual(len(self.r.location_slots[gid]), 5)
         self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
         self.clock.t += 26
         self.assertTrue(self.r.group_location_slot(owner, gid, True)["active"])

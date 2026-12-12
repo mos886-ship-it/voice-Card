@@ -11,13 +11,17 @@ import kotlinx.coroutines.SupervisorJob
 
 /** All callers acquire and release on main. One mailbox poll per room, also during a foreground/background transition. */
 internal object ChatMediaSessions {
+    fun sharingCount() = sessions.values.count { it.media.sharing.value }
+    fun sharingGroups() = sessions.values.filter { it.media.sharing.value }.map { it.media.group }
+    fun stopAllLocations() { sessions.values.toList().forEach { it.media.stopLocation() } }
     private data class Entry(val media: ChatDirectMedia, var refs: Int)
     private val sessions = mutableMapOf<String, Entry>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    fun acquire(context: Context, group: TalkGroup): ChatDirectMedia {
+    fun acquire(context: Context, group: TalkGroup, locationSource: (suspend () -> com.example.voiceai.shared.GeoFix?)? = null): ChatDirectMedia {
         val entry = sessions.getOrPut(group.key) {
-            Entry(ChatDirectMedia(context.applicationContext, group, scope), 0)
+            val app = context.applicationContext
+            Entry(ChatDirectMedia(app, group, scope, locationSource ?: { com.example.voiceai.shared.GeoFix.current(app, 4_000) }), 0)
         }
         entry.refs++
         entry.media.updatePeers(group)
@@ -29,14 +33,25 @@ internal object ChatMediaSessions {
         val entry = sessions[key] ?: return
         entry.refs--
         if (entry.refs == 0) {
+            if (entry.media.sharing.value) {
+                scope.launch {
+                    entry.media.sharing.first { !it }
+                    if (entry.refs == 0 && sessions[key] === entry) {
+                        // Re-evaluate video and photo retention after location sharing ends.
+                        entry.refs = 1
+                        release(key)
+                    }
+                }
+                return
+            }
             // 視訊中：離開聊天室、切到背景都不掛斷，等視訊結束（或又打開聊天室）再收（使用者 2026-12-08）
             if (entry.media.video.local.value != null) {
                 DirectDiag.log("session kept for video")
                 scope.launch {
                     entry.media.video.local.first { it == null }
                     if (entry.refs == 0 && sessions[key] === entry) {
-                        sessions.remove(key)
-                        entry.media.stop()
+                        entry.refs = 1
+                        release(key)
                         DirectDiag.log("session closed after video")
                     }
                 }

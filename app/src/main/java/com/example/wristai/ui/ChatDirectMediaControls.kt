@@ -105,7 +105,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
         onDismiss()
     }
     if (askLocation) LocationShareDialog(onDismiss = { askLocation = false; onDismiss() },
-        onSend = media::sendSelectedLocation, onLive = { media.startLocation(::failed) })
+        onSend = media::sendSelectedLocation, onLive = { duration -> media.startLocation(::failed, duration) })
 }
 
 @Composable

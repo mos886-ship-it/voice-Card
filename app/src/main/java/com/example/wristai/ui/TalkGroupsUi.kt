@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -407,6 +408,13 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val media = directMedia
     val photos = media?.photos?.collectAsState()?.value.orEmpty()
     val locations = media?.locations?.collectAsState()?.value.orEmpty()
+    val liveSharing = media?.sharing?.collectAsState()?.value == true
+    var showLiveMap by remember(g.key) { mutableStateOf(false) }
+    var openedMultiMap by remember(g.key) { mutableStateOf(false) }
+    val participantIds = locations.filter { it.live && it.activeUntil > System.currentTimeMillis() }.map { it.sender ?: "self" }.toSet()
+    LaunchedEffect(participantIds) {
+        if (participantIds.size >= 2 && !openedMultiMap) { openedMultiMap = true; showLiveMap = true }
+    }
     val sendingPhotos = media?.sending?.collectAsState()?.value.orEmpty()
     val sendingSpots = media?.sendingSpots?.collectAsState()?.value.orEmpty()
     // 對方正在邀請視訊的人（7 秒內收過 JoinVideo）：對話裡的邀請卡只在邀請還有效時給「加入視訊」
@@ -625,6 +633,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             }
         }
         // ---------- 搜尋 ----------
+        if (liveSharing || participantIds.isNotEmpty()) GhostButton("多人位置地圖".tr, { showLiveMap = true }, Modifier.fillMaxWidth().padding(horizontal=16.dp))
         val matches = remember(list, query) { ChatFormat.search(list, query) }
         if (searching) ChatSearchBar(query, { query = it; hit = 0 }, matches.size, hit.coerceAtMost((matches.size - 1).coerceAtLeast(0)),
             onPrev = { if (matches.isNotEmpty()) hit = (hit - 1 + matches.size) % matches.size },
@@ -864,6 +873,11 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         onDismiss = { wallOpen = false })
     wallPhoto?.let { p -> ChatPhotoDialog(Uri.fromFile(p.file), onDismiss = { wallPhoto = null }) }
     if (summaryOpen) SummaryDialog(summary, summaryError) { summaryOpen = false }
+    if(showLiveMap && visible) androidx.compose.ui.window.Dialog({ showLiveMap = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize().systemBarsPadding()) {
+            GroupLiveMap(liveMapPoints(locations,names),liveSharing,{ media?.stopLocation() },{ showLiveMap = false })
+        }
+    }
     if (properties) {
         val pinned by TalkGroups.pinned(context).collectAsState()
         val muted by TalkGroups.muted(context).collectAsState()
