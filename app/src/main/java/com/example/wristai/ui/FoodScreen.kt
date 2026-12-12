@@ -259,7 +259,7 @@ private fun FoodAnalysis(food: List<Meeting>) {
             val top = meals.first().value.size.toFloat()
             for ((meal, list) in meals) ShareBar(meal.tr, "{0} 次 · 平均 {1} 大卡".trf(list.size, list.sumOf { it.nutrition!!.kcal } / list.size), list.size / top)
         }
-        Text("熱量為 AI 依口述估算，僅供參考，不能取代營養師或醫療建議。".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+        Text("熱量為 AI 依口述或照片估算，僅供參考，不能取代營養師或醫療建議。".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
     }
 }
 

@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：第一批 Android 修正完成並只做模擬。相簿 QR／嚴格共用解析、產品下載分享不再呼叫舊主機邀請 API、餐點詳情與營養來源、PDF 附照片；talkcore 63、Android單元153、指定模擬器3項通過，實際PDF已逐頁轉圖檢視。證據 `build/redesign-evidence/`，細節 HANDOFF。新版帳號／邀請接受、EXIF時間／GPS、貼圖與其餘待辦未完成；本輪不測實機、不部署、不發包，聲線仍暫停。
+- **使用者最新分工：iOS 先不做新版程式；Android 經使用者確認後才發包。目前 Mac 只整理新版建議書，收到 Windows 基線也不可自動開始 iOS 移植／建置或發包。** 已更新 AGENTS／FEATURES／新版TODO，通知見 NOTICE。
+
 - 2026-12-12 Windows MSI Codex，`.worktrees/sticker-plan`：依使用者修訂，第4項改成獨立產品加入／帳號／好友邀請，不綁私有大D主機、不帶主機配對資料、不改既有主機設定；主機連線另在設定操作。已同步新版TODO、帳號規格及ROADMAP，舊邀請配對描述只當歷史。只有文件修改，仍只規劃模擬驗證，不開發、不測實機，聲線維持暫停。
 
 - 2026-12-12 23:47 Windows MSI Codex，`.worktrees/sticker-plan`：使用者改定大改版期間「只做模擬驗證，實機不做」。已列 VERSION_REDESIGN_TODO.md 的10批待辦、模擬可驗與硬體未驗界線，並更新ROADMAP／貼圖規劃，不再安排本輪三機驗收。只改文件，沒有啟動實作、操作實機、部署或商店上傳，聲線仍暫停。

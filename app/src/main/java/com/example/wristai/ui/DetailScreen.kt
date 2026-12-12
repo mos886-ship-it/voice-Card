@@ -115,7 +115,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 kotlinx.coroutines.delay(3000)
             }
         }
-        TopBar("錄音詳情".tr, onBack) {
+        TopBar(com.example.voiceai.talkcore.RecordPresentation.detailTitle(com.example.wristai.FoodLog.isFood(id)).tr, onBack) {
             Box {
                 MoreActionsButton("更多".tr) { actionsOpen = true }
                 DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
@@ -139,7 +139,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 append(withRecordingTime(report, meeting, geo))
                 if (transcript != null) append("\n\n## 逐字稿\n".tr).append(Speakers.apply(transcript, names))
             }
-        }, onDismiss = { exporting = false }, footer = "大D")
+        }, onDismiss = { exporting = false }, footer = "大D",
+            photos = if (com.example.wristai.FoodLog.isFood(id)) com.example.wristai.FoodPhotos.files(context, id) else emptyList())
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),

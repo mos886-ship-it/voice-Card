@@ -11,8 +11,10 @@ val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
 val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
 val dylanStoreAppId = providers.gradleProperty("dylanStoreAppId").get()
 val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
+val dylanSimulationBuild = providers.gradleProperty("dylanSimulationBuild").map(String::toBooleanStrict).getOrElse(false)
+require(!dylanSimulationBuild || !dylanPlayBuild) { "Simulation builds cannot be Play builds" }
 
-val defaultHost = providers.gradleProperty("dylanDefaultHost")
+val defaultHost = if (dylanSimulationBuild) "" else providers.gradleProperty("dylanDefaultHost")
     .orElse(if (dylanPlayBuild) providers.gradleProperty("dylanStoreHost") else providers.provider { "" })
     .get().trim().trimEnd('/')
 require(defaultHost.isEmpty() || Regex("https://[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+)+(?::[0-9]{1,5})?")
@@ -27,11 +29,11 @@ require(defaultHost.isEmpty() || Regex("https://[A-Za-z0-9-]+(?:[.][A-Za-z0-9-]+
  */
 val firebaseConfigName = if (dylanPlayBuild) "firebase.play.$dylanStoreAppId.properties" else "firebase.properties"
 val fcm = Properties().apply {
-    rootProject.file(firebaseConfigName).takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    if (!dylanSimulationBuild) rootProject.file(firebaseConfigName).takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 fun fcmField(k: String) = "\"" + (fcm.getProperty(k) ?: "").replace("\"", "") + "\""
 
-val hostSetupScheme = if (dylanPlayBuild) "dylan-play-chat" else "dylan-local"
+val hostSetupScheme = if (dylanSimulationBuild) "dylan-simulation" else if (dylanPlayBuild) "dylan-play-chat" else "dylan-local"
 
 android {
     namespace = "com.example.wristai"
@@ -40,12 +42,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = if (dylanPlayBuild) dylanStoreAppId else "com.example.wristai"
+        applicationId = if (dylanSimulationBuild) "com.example.wristai.simulation" else if (dylanPlayBuild) dylanStoreAppId else "com.example.wristai"
         manifestPlaceholders["hostSetupScheme"] = hostSetupScheme
         minSdk = 26
         targetSdk = 37
         versionCode = dylanReleaseBuild
-        versionName = dylanReleaseVersion
+        versionName = dylanReleaseVersion + if (dylanSimulationBuild) "-simulation" else ""
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "HOST_SETUP_SCHEME", "\"$hostSetupScheme\"")
@@ -77,6 +79,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { variant ->
+        if (dylanSimulationBuild) variant.enable = false
     }
 }
 

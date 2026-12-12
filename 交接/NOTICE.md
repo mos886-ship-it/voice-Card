@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-13 00:17｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推 codex/claude-integration，Windows 基線）｜Android 第一批：相簿QR、產品下載分享不配對主機、餐點詳情／來源、PDF照片；共用63＋單元153＋模擬器3通過｜使用者最新指示：iOS 先不做新版程式，Mac 目前只整理新版建議書；不可自動移植／建新版／發包。Android 等使用者確認才發包，仍不做實機。帳號／邀請接受、EXIF、貼圖等未完成，請只參考HANDOFF整理建議書。
+
 2026-12-12 23:50｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（第4項解耦，亦推codex/claude-integration）｜使用者指定加入／好友邀請不綁私有大D主機；不帶主機位址／配對憑證，不自動配對或改設定，帳號服務仍可沿用S1｜請依VERSION_REDESIGN_TODO.md與DYLAN_ACCOUNT_REGISTRATION.md最新修訂，不按歷史主機邀請流程重做；僅改規劃，仍只模擬、不測實機，聲線仍暫停。
 
 2026-12-12 23:47｜Codex（Windows MSI）｜codex/sticker-plan@HEAD（大改版模擬範圍，亦推codex/claude-integration）｜使用者指定只做模擬驗證、實機不做，已列10批待辦並修正本輪三機驗收安排｜請以VERSION_REDESIGN_TODO.md為當前範圍，不裝機／測實機、不以替身結果宣稱硬體已驗；只有規劃，聲線仍暫停。

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.BitmapFactory
+import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
@@ -160,7 +162,7 @@ object ReportExport {
     private const val PAGE_H = 842
     private const val MARGIN = 48f
 
-    fun pdf(title: String, md: String, out: File, footer: String = "") {
+    fun pdf(title: String, md: String, out: File, footer: String = "", photos: List<File> = emptyList()) {
         val doc = PdfDocument()
         val width = (PAGE_W - 2 * MARGIN).toInt()
         var pageNo = 0
@@ -210,6 +212,7 @@ object ReportExport {
             return sb
         }
 
+        try {
         newPage()
         draw(title, paint(20f, bold = true), gapAfter = 14f)
         val accent = Color.rgb(31, 78, 121)
@@ -240,9 +243,32 @@ object ReportExport {
                 y += 8f
             }
         }
+        photos.forEachIndexed { index, file ->
+            // Decode one bounded image at a time; fit a fresh page without stretching.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.path, bounds)
+            require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Photo ${index + 1} cannot be decoded" }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1600) sample *= 2
+            val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+                ?: error("Photo ${index + 1} cannot be decoded")
+            try {
+                newPage()
+                draw("${index + 1} / ${photos.size}", paint(10f))
+                val height = PAGE_H - MARGIN - y
+                val scale = minOf(width.toFloat() / bitmap.width, height / bitmap.height)
+                val w = bitmap.width * scale; val h = bitmap.height * scale
+                val left = MARGIN + (width - w) / 2
+                page!!.canvas.drawBitmap(bitmap, null, RectF(left, y, left + w, y + h), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+            } finally { bitmap.recycle() }
+        }
         page?.let { doc.finishPage(it) }
+        page = null
         out.outputStream().use { doc.writeTo(it) }
-        doc.close()
+        } finally {
+            page?.let { doc.finishPage(it) }
+            doc.close()
+        }
     }
 
     // ---------- 存檔＋分享 ----------
@@ -250,13 +276,13 @@ object ReportExport {
     fun safeName(title: String) = title.replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), " ").trim().take(60).ifEmpty { "report" }
 
     /** 產生檔案（cache/share/），回傳檔案。在背景執行緒呼叫。 */
-    fun write(c: Context, title: String, md: String, f: Format, footer: String = ""): File {
+    fun write(c: Context, title: String, md: String, f: Format, footer: String = "", photos: List<File> = emptyList()): File {
         val dir = File(c.cacheDir, "share").apply { mkdirs() }
         val out = File(dir, safeName(title) + "." + f.ext)
         when (f) {
             Format.MARKDOWN -> out.writeText("# $title\n\n$md\n")
             Format.WORD -> out.writeBytes(docx(title, md))
-            Format.PDF -> pdf(title, md, out, footer)
+            Format.PDF -> pdf(title, md, out, footer, photos)
         }
         return out
     }

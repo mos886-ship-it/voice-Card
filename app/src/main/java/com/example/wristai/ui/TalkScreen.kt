@@ -115,6 +115,11 @@ import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.example.voiceai.talkcore.JoinInput
+import com.example.voiceai.talkcore.JoinInputKind
+import com.example.wristai.FriendQrImage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -324,13 +329,6 @@ private fun friendIdShareText(uid: String) =
 private fun shareId(context: android.content.Context, uid: String) {
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
         .putExtra(Intent.EXTRA_TEXT, friendIdShareText(uid)), "分享我的 ID".tr)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-}
-
-/** 邀請連結（一次性、24 小時）用分享選單傳出去。 */
-private fun shareInvite(context: android.content.Context, link: String) {
-    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, "一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)), "邀請新朋友加入大D".tr)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
@@ -585,7 +583,7 @@ private fun openChat(c: android.content.Context, k: TalkStore.Contact) {
 }
 
 @Composable
-private fun AddFriendDialog(onDismiss: () -> Unit) {
+internal fun AddFriendDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val myUid by TalkFriends.myUid.collectAsState()
@@ -593,11 +591,44 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var scanning by remember { mutableStateOf(false) }
     var showQr by rememberSaveable { mutableStateOf(false) }
+    var showProductJoin by rememberSaveable { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
     val ownId = myUid
     if (showQr && ownId != null) {
         FriendQrDialog(ownId) { showQr = false }
         return
+    }
+    if (showProductJoin) {
+        ProductJoinDialog { showProductJoin = false }
+        return
+    }
+    fun acceptScan(raw: String) {
+        uid = ""
+        val result = JoinInput.parse(raw)
+        when (result.kind) {
+            JoinInputKind.FRIEND_ID -> { uid = result.friendId; scanError = null }
+            JoinInputKind.HOST_PAIRING -> scanError = "這是主機配對碼，請到主機設定操作；不會更改目前設定。".tr
+            JoinInputKind.PRODUCT_INVITE -> scanError = "已讀取新版好友邀請；帳號入口準備中，尚未加入好友，也不會更改主機設定。".tr
+            JoinInputKind.PRODUCT_HOME -> showProductJoin = true
+            JoinInputKind.INVALID -> scanError = "這個 QR 碼沒有大D好友 ID".tr
+        }
+    }
+    val imagePicker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) { scanning = false }
+        else scope.launch {
+            scanError = null
+            val results = runCatching { withContext(Dispatchers.IO) { FriendQrImage.read(context, uri) } }
+            results.onSuccess { codes ->
+                when (codes.size) {
+                    0 -> { uid = ""; scanError = "圖片中找不到 QR 碼".tr }
+                    1 -> acceptScan(codes.single())
+                    else -> { uid = ""; scanError = "圖片有多個 QR 碼，請裁切後再選取".tr }
+                }
+            }.onFailure { uid = ""; scanError = "無法讀取 QR 圖片，請換一張圖片".tr }
+            scanning = false
+        }
     }
 
     AlertDialog(onDismissRequest = onDismiss,
@@ -621,15 +652,16 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                         .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                     GmsBarcodeScanning.getClient(context, options).startScan()
                         .addOnSuccessListener { code ->
-                            val id = code.rawValue.orEmpty().trim().uppercase()
-                            if (friendQrId.matches(id)) uid = id
-                            else scanError = "這個 QR 碼沒有大D好友 ID".tr
+                            acceptScan(code.rawValue.orEmpty())
                         }
                         .addOnFailureListener {
                             scanError = "沒辦法開啟掃描：{0}".trf("請確認手機有 Google Play 服務".tr)
                         }
                         .addOnCompleteListener { scanning = false }
                 }) { Text("掃描 QR 碼".tr) }
+                TextButton(enabled = !scanning && !busy, onClick = {
+                    scanning = true; scanError = null; imagePicker.launch("image/*")
+                }) { Text("從相簿選 QR 圖片".tr) }
                 if (ownId != null) {
                     TextButton(enabled = !scanning && !busy, onClick = { showQr = true }) {
                         Text("我的 QR 碼".tr)
@@ -637,17 +669,11 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                 }
                 scanError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Spacer(Modifier.height(8.dp))
-                Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr,
+                Text("朋友還沒用大D？可以分享產品下載資訊；不會配對主機或自動加入好友。".tr,
                     style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
                 TextButton(enabled = !scanning && !busy, onClick = {
-                    busy = true
-                    scope.launch {
-                        runCatching { TalkFriends.invite(context, myName(context), Settings.translateSource(context)) }
-                            .onSuccess { link -> shareInvite(context, link) }
-                            .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
-                        busy = false
-                    }
-                }) { Text("邀請新朋友加入大D".tr) }
+                    showProductJoin = true
+                }) { Text("分享大D下載資訊".tr) }
             }
         },
         confirmButton = {
@@ -664,7 +690,24 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
         dismissButton = { TextButton(onDismiss) { Text("取消".tr) } })
 }
 
-private val friendQrId = Regex("[A-Z0-9]{4}-?[A-Z0-9]{4}")
+@Composable
+private fun ProductJoinDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val qr = rememberFriendQr(JoinInput.PRODUCT_HOME)
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("分享大D下載資訊".tr) },
+        text = { Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(qr.asImageBitmap(), "產品下載 QR 碼".tr, Modifier.size(216.dp), filterQuality = FilterQuality.None)
+            Text("這是產品入口，不含主機位址或配對碼。新版帳號加入流程準備中，掃碼不會自動成為好友。".tr,
+                style = MaterialTheme.typography.bodySmall)
+        } },
+        confirmButton = { TextButton({
+            val text = "一起來用大D：產品與下載資訊".tr + "\n\n" + JoinInput.PRODUCT_HOME
+            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, text), "分享".tr))
+        }) { Text("分享連結".tr) } },
+        dismissButton = { TextButton(onDismiss) { Text("返回".tr) } })
+}
 
 @Composable
 private fun rememberFriendQr(uid: String): Bitmap {

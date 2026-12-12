@@ -6,6 +6,8 @@
 內容會持續增加：學到新規則、新流程就補在這裡。
 
 ## 誰在做什麼
+**本輪大改版的最新指示（優先於下列一般分工）：Windows 先開發 Android，只做模擬驗證、不做實機。Android 等使用者確認後才發包；本機模擬測試 APK 不作對外發包。iOS 先不寫新版程式，Mac 目前只整理新版建議書，不依 Windows commit 自動移植、建置或發新版。恢復 iOS 新版開發須等使用者後續指示。**
+
 - 使用者：產品負責人。推上 GitHub、部署主機不用再問；安裝到手機、刪資料要他同意（見下面）。
 **分工（2026-12-06 使用者：「為了程式與界面一致性，以 Windows 端開發程式，iOS 依據其修改成 iOS 版」）：**
 - **Windows 端是開發基準**（Windows 的 Codex 或 Claude，`D:\AI_RUN\voiceAI*`）：新功能、介面、主機（local-ai）、共用程式 talkcore 都先在 Windows 端做，Android 是**第一個做好、當基準**的版本。做完在 HANDOFF 寫規格（畫面、文字、流程），在 NOTICE 寫「Windows 基線 <commit>」通知 Mac。

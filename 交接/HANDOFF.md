@@ -1,5 +1,21 @@
 # WristAI 交接文件
 
+## 大改版第一批 Android 修正與模擬結果
+
+最新分工：使用者要求 iOS 先不做新版程式，Android 經使用者確認後才發包；Mac 目前只整理新版建議書。以下 Windows 基線供建議書參考，不是 iOS 移植或發包通知。聲線維持暫停。
+
+- 對話 → 加好友：新增「從相簿選 QR 圖片」，系統選取器回傳 URI 後在背景縮圖解碼（最長邊 2048），支援一般／反白 QR，多碼要求裁切，不猜接收者。失敗清空舊 ID，取消選圖保留原輸入。共用 `JoinInput` 嚴格區分好友 ID、產品首頁、新版邀請、舊主機碼與無效內容；邀請字串不寫 log。
+- 舊「邀請新朋友加入大D」改「分享大D下載資訊」：只產生公開產品首頁 QR／分享文字，URL 獨立換行，不呼叫 `TalkFriends.invite`、不做主機配對、不自動成為好友。新版邀請僅辨識並提示帳號入口準備中，尚未發行／接受；不能標成第4項整套完成。既有私有主機設定與歷史深層連結相容程式仍在，未在本批全面重構。
+- 餐點詳情更名；營養來源依照片／口述／兩者顯示，組字規則在 `RecordPresentation`；新增字串補 en／ko。
+- 餐點詳情匯出 PDF 附上照片，每張獨立頁、等比例完整放入，單張解碼上限約 1600 像素，逐張釋放。使用已轉正的 FoodPhotos 檔案，不宣稱任意原始 EXIF 圖皆已處理。無照片仍照既有文字匯出；Word／Markdown 仍只有文字，畫面明示。
+- 隔離模擬建置：`-PdylanSimulationBuild=true`，套件 `com.example.wristai.simulation`、版本加 `-simulation`、不讀 Firebase、不帶預設主機、獨立設定 scheme、禁 Play 與 release。debug-only `SimulationPreviewActivity` 不走 MainActivity 網路啟動。這是本機測試產物，未對外發包。
+
+驗證：`:talkcore:jvmTest` 63 項、`:app:testDebugUnitTest` 153 項通過；隔離 Debug APK 與 androidTest APK 建置通過。明確指定 `adb -s emulator-5554` 執行 `RedesignSimulationTest`，3 項通過：圖片 URI 讀碼／壞圖、下載入口設定不變＋實際帶 logo 畫面 QR 反解、PDF 橫直兩圖／文字舊行為／壞圖失敗後可重試。測試 guard 只容許 simulation 套件與模擬器。
+
+實際 Android 產生 `meal-photos.pdf`（74,765 bytes，文字1頁＋照片2頁）、`text-only.pdf`（24,592 bytes）；用 Poppler 每頁轉 PNG 並目視確認中文、表格、頁腳、照片比例與方向。證據在忽略的 `build/redesign-evidence/`，測試記錄 `build/redesign-instrumentation.log`。既有 Espresso 在 API37 的 InputManager 反射不相容，本批使用平台 instrumentation；冷啟動曾 ANR，重試後最終3項通過，不能因此宣稱整個 API37 相容完成。
+
+未驗／下一批：系統相簿選取器完整互動、相機掃碼、LINE 收件端點擊、新帳號登入與接受／過期／撤銷、多裝置、自創貼圖、照片原始時間／GPS、其他語言及小尺寸畫面、iOS 均未完成驗收。拍照按鈕原本已排第一，未冒充本輪新增。沒有操作實機、部署、上傳商店、產生 IPA 或刪使用者資料。
+
 ## 加入與好友邀請解耦（大改版第4項最新修訂）
 
 使用者要求不要綁大D的主機。第4項只處理產品下載、帳號註冊／登入及好友確認接受，
