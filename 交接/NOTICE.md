@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12｜Codex（Mac）｜codex/mac（本筆提交）｜收錄藍鵲大D C1 品牌原始素材及規格｜需要套用時請從 brand/dylan-blue-magpie-c1 取用。
+
 2026-12-10｜Codex（Mac）｜codex/mac｜iPad 已透過 USB 覆蓋安裝大D 1.1.445，查到 build 445｜聊天翻譯閃退修正仍待原工作接續。
 
 2026-12-10｜Codex（Mac）｜codex/mac｜iPad 1.1.445 聊天閃退已從 USB 及 Kotlin/Native 重現｜請 Claude 修復 talkcore VietnameseTeencode 並安排 iOS 驗證；若交由 Codex 修，請回覆 NOW.md。

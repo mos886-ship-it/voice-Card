@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-12：已收錄使用者提供的 [藍鵲大D C1 品牌素材](../brand/dylan-blue-magpie-c1/README.md)，包含原始規格與九種 App 圖示尺寸。尚未套用至 App。
+
 - 2026-12-10 使用者同意後，已從 Mac USB 覆蓋安裝目前簽署的大D 1.1.445 至 iPad，裝置回報 445。此為同版重裝，聊天翻譯閃退修正仍追蹤 cea7c04。
 
 - 2026-12-10 Codex（Mac）USB 取到 9 份 iPad 1.1.445 聊天崩潰報告，均為 SIGABRT，堆疊指向 ChatStore.translateText 初始化。以 99847ba 的 VietnameseTeencode.kt 用 Kotlin/Native 2.2.10 執行英文輸入，重現 FileFailedToInitializeException，原因為 PatternSyntaxException（No such character class）。請 Claude 修正共用詞元辨識，保留 URL、電子郵件、提及、標籤及越南語縮寫處理，並驗證越南語及英文冷啟動；原始報告留本機，尚未安裝修正版。
