@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-12 Windows MSI Codex，f94b/voiceAI，codex/v2-development：V2 整合 P1 帳號資料層首批。S1 002/003 + 獨立帳號 001 在 PGlite 模擬通過，既有帳號替身 6 項通過。下一步接隔離服務的舊身分證明與裝置權限，未接 App、正式登入、管理、活動及 27 頁。多連線競爭與舊憑證撤銷待驗。維持只模擬，不發包、不部署、不碰實機，iOS 新版與本人聲線暫停。
 - 2026-12-12 21:29 Windows MSI Codex，sticker-plan／codex/redesign-simulation：使用者重貼預覽後已成功載入，讀27頁清單、逐一點選入口，抽查騎乘／AI設定視覺；V2_INTEGRATION_COMPLETION_PLAN最上方新增完整原頁碼與建議route映射，更正先前空白狀態。內頁全流程／全尺寸尚未驗，未改程式；其餘未完成與iOS／聲線／實機／發包暫停不變。
 - 2026-12-12 Windows MSI Codex｜V2 獨立工作樹 C:\Users\mos88\.codex\worktrees\f94b\voiceAI（codex/v2-development）接手 d22516b，已含 main b625d9d 與 GPS 7af9ae7。僅核對交接，365 項沿用前輪，未重跑。後續先做隔離帳號遷移、管理與登入邀請，再補圖片貼圖與地圖操作。多端重連、尺寸及長測待驗。維持只模擬，暫停實機、發包、部署、iOS 新版及本人聲線。
 
