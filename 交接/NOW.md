@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-12 Windows MSI Codex｜V2 獨立工作樹 C:\Users\mos88\.codex\worktrees\f94b\voiceAI（codex/v2-development）接手 d22516b，已含 main b625d9d 與 GPS 7af9ae7。僅核對交接，365 項沿用前輪，未重跑。後續先做隔離帳號遷移、管理與登入邀請，再補圖片貼圖與地圖操作。多端重連、尺寸及長測待驗。維持只模擬，暫停實機、發包、部署、iOS 新版及本人聲線。
 
 - 使用者最新版本規則：下一個新版的產品編號從200起編，之後201、202…遞增；已寫入AGENTS與RELEASE。系統建置號獨立保持遞增，歷史成品及當前gradle.properties未改號。本次只有文件，沒有發包；iOS仍暫停新版，Mac只做建議書。GPS實機／真8h／正式部署及前批帳號、圖片貼圖整合待辦不變。
 
