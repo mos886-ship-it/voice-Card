@@ -1,5 +1,8 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-12 新增 [使用者回報 10 項](BUG_REPORT_2026-12-12.md)，涵蓋邀請、群組、GPS 與餐點／PDF，待 Windows 先重現並做 Android 基線。
+
+
 - 2026-12-11 Windows Claude：依使用者指示把 `codex/chat-domain-release` 與 `codex/bluemagpie-store-identity` 快轉合進本分支（線性歷史、無衝突，`origin/main` 已是 HEAD 祖先），並推上 main。合併後實測入口：S1 80／443／48767 都在聽、憑證 Let's Encrypt 2027-03-10 到期、`GET https://chat.bluemagpie.app/v1/health` 401、`http://` 301、`/join` 200、`HEAD` 501（健康檢查要用 GET）。驗證：`bash -n` 三支腳本（install_s1_chat_tls.sh、set_s1_chat_public_url.sh、tools/store/release.sh）通過；`:talkcore:jvmTest`＋`:app:assembleDebug` BUILD SUCCESSFUL（54s，APK 已重生）；`local-ai/split_gateway_test.py` 本機缺 aiohttp 自動跳過。HANDOFF 那節已從「等 S1 執行」改成「已上線」事實與未驗清單。
   - 未合、另開一輪審查：`codex/s1-store-transition`（ahead 55）、`codex/s1-ingress`（ahead 69）、`codex/s1-admin-architecture`（ahead 55），三者互相不是祖先。
   - 下一步：Fold5／iPad 三種網路實機驗收（新裝邀請與升級、舊身分與聊天記錄）、`certbot renew --dry-run`＋timer 核對、商店帳戶持有人表單（Play 新 App、Apple 新 App ID、Firebase 新套件、APNs topic）。
