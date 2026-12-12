@@ -352,7 +352,7 @@ private fun TranslateSettings(onOpenSettings: () -> Unit) {
  * 手機有沒有這個語言的離線語音辨識。兩個都有 = 沒網路也能用。
  */
 @Composable
-private fun DownloadedLangsCard(source: String) {
+internal fun DownloadedLangsCard(source: String) {
     val have by TranslateModels.downloaded.collectAsState()
     val support by TranslateLangs.support.collectAsState()
     val mine = TranslateLangs.mlkitOf(source) ?: "zh"
@@ -434,7 +434,7 @@ private fun SettingSwitch(title: String, detail: String, on: Boolean, onChange: 
  * 只用 Wi-Fi 下载的开关。
  */
 @Composable
-private fun OfflineModelsCard(source: String, target: String) {
+internal fun OfflineModelsCard(source: String, target: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val have by TranslateModels.downloaded.collectAsState()

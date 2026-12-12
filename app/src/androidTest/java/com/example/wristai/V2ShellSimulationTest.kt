@@ -1,0 +1,95 @@
+package com.example.wristai
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.voiceai.shared.I18n
+import com.example.voiceai.talkcore.*
+import com.example.wristai.ui.V2Shell
+import com.example.wristai.ui.kinds
+import org.junit.*
+import java.time.LocalDate
+
+class V2ShellSimulationTest {
+    @get:Rule val compose = createComposeRule()
+    private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val storage="v2-test-"+java.util.UUID.randomUUID()
+    private val prefs get()=ctx.getSharedPreferences(storage,0)
+    private val today=LocalDate.now().toEpochDay()
+    private fun state()=V2Workspace.decode(prefs.getString("workspace",null)!!)
+    private fun start(initial:V2Workspace=V2Workspace(),small:Boolean=false) {
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        prefs.edit().putString("workspace",initial.encode()).commit()
+        compose.setContent {
+            val density=LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides if(small) Density(density.density,1.35f) else density) {
+                Box(Modifier.safeDrawingPadding().then(if(small) Modifier.width(320.dp) else Modifier.fillMaxSize())) {
+                    V2Shell(storage) {_,_->error("Unexpected legacy route")}
+                }
+            }
+        }
+    }
+    private fun tap(tag:String) {
+        val n=compose.onNodeWithTag(tag)
+        if(!tag.startsWith("nav")) n.performScrollTo()
+        n.performClick()
+        compose.waitForIdle()
+    }
+    private fun input(tag:String,text:String) {
+        compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
+    }
+    private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
+    @Test fun joinDinnerVoteBoardRecord() {
+        start()
+        tap("nav0");tap("建立群組");input("群組名稱","Club");tap("下一步")
+        compose.onNodeWithText("Mina").performClick()
+        tap("下一步");tap("完成建群")
+        Assert.assertEquals(setOf(2),state().groups.single().invited)
+        tap("nav4");tap("切換模擬身分");tap("Mina")
+        tap("加入群組");tap("接受邀請");tap("發起活動")
+        input("活動名稱","Lunch");input("集合點","Park");tap("建立活動")
+        tap("報名");tap("群組投票");tap("贊成");tap("確認成團")
+        input("佈告或清單內容","Noon");tap("發布佈告");tap("查看佈告")
+        compose.onNodeWithText("Noon").assertExists()
+        tap("nav1");input("搜尋活動、群組、人物或日期","Lunch");tap("查看活動")
+        tap("開始活動");tap("結束活動")
+        Assert.assertEquals(V2Phase.DONE,state().events.single().phase)
+    }
+    @Test fun allDepthPages() {
+        var s=club
+        V2Kind.entries.forEach { s=s.launch(1,1,it,it.name,today,"",1,4,setOf(1)) }
+        start(s)
+        kinds.forEachIndexed { i,label ->
+            tap("nav1");input("搜尋活動、群組、人物或日期",V2Kind.entries[i].name)
+            compose.waitForIdle()
+            tap("查看活動");tap(label)
+            when(i) {
+                0,1->tap("新增模擬定位")
+                2->tap("A +1")
+                3->{input("桿數","4");tap("儲存")}
+                4->tap("回報平安")
+                5->{input("總費用","100");tap("更新分帳")}
+                6->{input("備註","Test");tap("分享給受邀者")}
+            }
+            Assert.assertNotEquals(V2Detail(),state().events[i].detail)
+        }
+    }
+    @Test fun personalAndFoodAtLargeFont() {
+        start(small=true)
+        tap("nav3");input("餐點名稱","Lunch");input("熱量","540");tap("補記餐點")
+        tap("週");tap("月")
+        Assert.assertEquals(540,state().meals.single().kcal)
+        tap("nav4");tap("我的騎乘符號");tap("★")
+        Assert.assertEquals("★",state().symbols[1])
+        tap("nav4");tap("AI 助理設定")
+        compose.onNodeWithText(I18n.tr("允許佈告草稿")).performScrollTo().performClick()
+        compose.waitForIdle()
+        Assert.assertTrue("board" in state().permissions[1].orEmpty())
+    }
+}

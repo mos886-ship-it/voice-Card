@@ -300,7 +300,7 @@ class MainActivity : ComponentActivity() {
 private fun App() {
     val context = androidx.compose.ui.platform.LocalContext.current
     // 路由：底部三个分页（tab:records / tab:food / tab:settings）、详情（detail:<id>）、第一次使用引导
-    var route by rememberSaveable { mutableStateOf(if (Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
+    var route by rememberSaveable { mutableStateOf(if (BuildConfig.APPLICATION_ID.endsWith(".simulation") || Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
     // 从详情返回时回到原本的分页
     var lastTab by rememberSaveable { mutableStateOf(Tab.HOME.route) }
     var navigationOpen by rememberSaveable { mutableStateOf(false) }
@@ -408,9 +408,21 @@ private fun App() {
     if (route == "tab:files" || route == "files") { Hubs.records = 2; go(Tab.RECORDS.route, section = true) }
     if (route == "translate") route = Tab.TRANSLATE.route
     if (route == "talk") route = Tab.TALK.route
+    val simulation = BuildConfig.APPLICATION_ID.endsWith(".simulation")
+    val savedShell = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    if (simulation && route == Tab.HOME.route) {
+        savedShell.SaveableStateProvider("v2") {
+            com.example.wristai.ui.V2Shell { target, section ->
+                Tab.entries.find { it.route == target }?.let { Hubs.select(it, section) }
+                go(target, section = true)
+            }
+        }
+        return
+    }
     val tab = Tab.entries.firstOrNull { it.route == route }
     fun goUp(current: Tab, keepMenuOpen: Boolean) {
         when {
+            simulation -> go(Tab.HOME.route)
             current == Tab.HOME -> navigationOpen = false
             inSection -> {
                 inSection = false
@@ -420,7 +432,7 @@ private fun App() {
         }
     }
     // 詳情回到原分頁，子分頁回到功能，功能回到首頁。
-    if (route.startsWith("detail:")) BackHandler { route = lastTab }
+    if (route.startsWith("detail:")) BackHandler { route = if (simulation) Tab.HOME.route else lastTab }
     else if (tab != null && tab != Tab.HOME) BackHandler { goUp(tab, keepMenuOpen = false) }
     /** 各主轴的「設定」小分页（从共用设定页的连结过去）。 */
     fun openPillarSettings(t: Tab) {

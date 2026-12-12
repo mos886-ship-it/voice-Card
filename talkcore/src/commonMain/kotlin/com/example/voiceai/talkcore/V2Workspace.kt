@@ -179,6 +179,15 @@ data class V2Workspace(
         require("board" in permissions[actor].orEmpty())
         return state.add(actor,e.id,p.text,false)
     }
+    fun report(actor: Int,id: Int,now: Long) = change(actor,id) {
+        require(it.kind == V2Kind.FAMILY && (it.active || it.phase == V2Phase.RUNNING))
+        it.copy(detail = it.detail.copy(reports = it.detail.reports + (actor to now)))
+    }
+    fun menu(actor: Int,id: Int,text: String) = change(actor,id) {
+        require(it.kind == V2Kind.DINNER && (it.active || it.phase == V2Phase.RUNNING))
+        require(text.isNotBlank() && text.length <= 300)
+        it.copy(detail = it.detail.copy(menu = it.detail.menu + (actor to text)))
+    }
     fun detail(actor: Int,id: Int,solo: Boolean): V2Detail {
         visible(actor).single { it.id == id }.let { return if (solo) personal["$actor:$id"] ?: V2Detail() else it.detail }
     }
@@ -186,7 +195,7 @@ data class V2Workspace(
         val e = visible(actor).single { it.id == id }
         require(e.phase != V2Phase.CANCELLED && e.phase != V2Phase.DONE)
         if (solo) return copy(personal = personal + ("$actor:$id" to value))
-        require(actor == e.host)
+        require(actor == e.host && value.reports == e.detail.reports && value.menu == e.detail.menu)
         return change(actor,id,true) { it.copy(detail = value) }
     }
 }

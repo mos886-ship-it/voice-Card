@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-12 21:47 Windows MSI Codex f94b/voiceAI，codex/v2-development：僅 .simulation 啟用 V2Shell，四個合成身分、本機版本化快照、五入口、三分頁、建群與入群、活動／投票／佈告／記錄、七活動頁、補記餐點與語言包。舊通話聊天、翻譯、使用者與設定透過入口保留，合成群組不自動映射舊聊天室。新增 125 組英韓字串。共用 89、Android 153、API 37 模擬器 V2ShellSimulationTest 3 項通過。下一步手勢、裝置、復原及多語驗證。AI 草稿為手動，裝置頁僅說明，未接真帳號與同步。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-12 21:39 Windows MSI Codex f94b/voiceAI，codex/v2-development：V2Workspace / V2Detail 共用模擬契約，序列化版本、舊快照拒寫、邀請、活動、報名、候補、確認、改期、24 小時復原、佈告草稿及七類活動計算。新增 17 項 JVM 測試通過。下一步接 Android 模擬介面與本機持久化，尚未接真實身分、網路及通知。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-12 Windows MSI Codex，f94b/voiceAI，codex/v2-development：V2 整合 P1 帳號資料層首批。S1 002/003 + 獨立帳號 001 在 PGlite 模擬通過，既有帳號替身 6 項通過。下一步接隔離服務的舊身分證明與裝置權限，未接 App、正式登入、管理、活動及 27 頁。多連線競爭與舊憑證撤銷待驗。維持只模擬，不發包、不部署、不碰實機，iOS 新版與本人聲線暫停。
 - 2026-12-12 21:29 Windows MSI Codex，sticker-plan／codex/redesign-simulation：使用者重貼預覽後已成功載入，讀27頁清單、逐一點選入口，抽查騎乘／AI設定視覺；V2_INTEGRATION_COMPLETION_PLAN最上方新增完整原頁碼與建議route映射，更正先前空白狀態。內頁全流程／全尺寸尚未驗，未改程式；其餘未完成與iOS／聲線／實機／發包暫停不變。

@@ -1,0 +1,326 @@
+package com.example.wristai.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.voiceai.shared.tr
+import com.example.voiceai.talkcore.*
+import com.example.wristai.*
+import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.delay
+
+internal val kinds = listOf("騎乘","登山","羽球","高爾夫","家庭平安","聚餐","回診照顧")
+internal val phases = listOf("投票中","已成團","進行中","已完成","已取消")
+internal val people = listOf("","Kai","Mina","Jo","Lea")
+internal val ink = Color(0xFF123353)
+internal val ocean = Color(0xFF006966)
+private val mist = Color(0xFFE2F3F0)
+
+@Composable internal fun Head(label: String) {
+    Text(label,color=ink,fontSize=21.sp,fontWeight=FontWeight.Bold)
+}
+@Composable internal fun Note(label: String) {
+    Text(label,color=Color(0xFF405A71),fontSize=15.sp)
+}
+@Composable internal fun Panel(content: @Composable ColumnScope.()->Unit) {
+    Column(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(20.dp)).padding(16.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+}
+@Composable internal fun Act(label: String, primary: Boolean=false, click: ()->Unit) {
+    Button(click,Modifier.fillMaxWidth().testTag(label),shape=RoundedCornerShape(14.dp),
+        colors=ButtonDefaults.buttonColors(containerColor=if(primary) ocean else mist,
+            contentColor=if(primary) Color.White else ocean)) { Text(label.tr,fontWeight=FontWeight.SemiBold) }
+}
+@Composable internal fun Choices(items: List<String>,selected: Int,select:(Int)->Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        items.forEachIndexed { i,item ->
+            FilterChip(i==selected,{select(i)},{Text(item.tr)},Modifier.testTag(item),
+                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=ink,selectedLabelColor=Color.White))
+        }
+    }
+}
+@Composable internal fun Input(label: String,value: String,set:(String)->Unit) {
+    OutlinedTextField(value,{set(it.take(300))},Modifier.fillMaxWidth().testTag(label),
+        label={Text(label.tr)},singleLine=true,shape=RoundedCornerShape(14.dp))
+}
+@Composable internal fun Toggle(label: String,value: Boolean,click:()->Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick=click).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(label.tr,Modifier.weight(1f),color=ink)
+        Checkbox(value,null)
+    }
+}
+@Composable internal fun Days(day: Long,set:(Long)->Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+        IconButton({set(day-1)}) { Icon(Icons.Default.KeyboardArrowLeft,"前一天".tr) }
+        Text(LocalDate.ofEpochDay(day).toString(),fontWeight=FontWeight.Bold,color=ink)
+        IconButton({set(day+1)}) { Icon(Icons.Default.KeyboardArrowRight,"後一天".tr) }
+    }
+}
+
+@Composable
+internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->Unit) {
+    check(BuildConfig.APPLICATION_ID.endsWith(".simulation"))
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(storage,0) }
+    val store = remember { V2Store({prefs.getString("workspace",null)}, {prefs.edit().putString("workspace",it).commit()}) }
+    val initial = remember { runCatching { store.load() } }
+    if (initial.isFailure) {
+        Note("資料版本無法讀取，已保留原檔".tr)
+        Act("設定") { legacy(Tab.SETTINGS.route,0) }
+        return
+    }
+    var state by remember { mutableStateOf(initial.getOrThrow()) }
+    var actor by rememberSaveable { mutableIntStateOf(prefs.getInt("actor",1)) }
+    var page by rememberSaveable { mutableStateOf("today") }
+    var contacts by rememberSaveable { mutableStateOf("groups") }
+    var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var gid by rememberSaveable { mutableIntStateOf(0) }
+    var eid by rememberSaveable { mutableIntStateOf(0) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
+    val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+    var day by rememberSaveable { mutableLongStateOf(today) }
+    var error by remember { mutableStateOf(false) }
+    var user by rememberSaveable { mutableStateOf(false) }
+    if (user) { UserScreen { user=false }; return }
+    val groups = state.groups.filter { actor in it.members }
+    val group = groups.find { it.id == gid }
+    val visible = state.visible(actor)
+    val event = visible.find { it.id == eid }
+    val pending = state.proposals.filter { p -> p.actor == actor && visible.any { it.id == p.event } }
+    val targets = (1..people.lastIndex).filter { it != actor }
+    fun go(to: String,root: Boolean=false) {
+        stack = if(root) emptyList() else if (to == page) stack else stack+page
+        page=to
+        if(to in listOf("groups","friends","chats")) contacts=to
+    }
+    fun back() { page=stack.lastOrNull() ?: "today"; stack=stack.dropLast(if(stack.isEmpty()) 0 else 1) }
+    fun open(e: V2Event) { gid=e.group; eid=e.id; go("event") }
+    fun save(block: V2Workspace.()->V2Workspace): Boolean = try {
+        state=store.save(state,state.block())
+        true
+    } catch (_: Exception) {
+        runCatching { store.load() }.onSuccess { state=it }
+        error=true
+        false
+    }
+    BackHandler(page!="today" || stack.isNotEmpty()) { back() }
+    if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
+        text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
+    val nav = listOf("聯絡人","記錄","大D","飲食","我的")
+    val routes = listOf(contacts,"records","actions","food","me")
+    val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
+    val top = listOf("today","suggestions","board")
+    val meetings by MeetingStore.meetings.collectAsState()
+    MaterialTheme(colorScheme=lightColorScheme(primary=ocean,onSurface=ink)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFFF2F6FA))) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=ink) }
+                Text("大D".tr,color=ink,fontWeight=FontWeight.Black,fontSize=23.sp,
+                    modifier=Modifier.clickable { go("today",true) }.padding(6.dp))
+                Spacer(Modifier.weight(1f))
+                TextButton({go("account")}) { Text("模擬".tr+" · "+people[actor]) }
+            }
+            if(page in top) Box(Modifier.padding(horizontal=16.dp)) {
+                Choices(listOf("今天","建議","佈告"),top.indexOf(page)) { go(top[it],true) }
+            }
+            key(page,actor,eid.takeIf { page=="event" }) {
+                val scroll = rememberScrollState()
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    @Composable fun Cards(items: List<V2Event>,posts: Boolean=false) {
+                        if(items.isEmpty()) Note("目前沒有活動".tr)
+                        items.forEach { e ->
+                            Panel {
+                                Note(kinds[e.kind.ordinal].tr+"  ·  "+LocalDate.ofEpochDay(e.day)+"  ·  "+phases[e.phase.ordinal].tr)
+                                Head(e.title)
+                                Note(state.group(actor,e.group).name+"  ·  "+e.place)
+                                if(posts) e.board.forEach { Note(it) }
+                                Act("查看活動") { open(e) }
+                            }
+                        }
+                    }
+                    if(page in listOf("groups","friends","chats")) {
+                        val tabs=listOf("groups","friends","chats")
+                        Choices(listOf("群組","好友","對話"),tabs.indexOf(page)) { go(tabs[it],true) }
+                    }
+                    when(page) {
+                        "today" -> {
+                            Column(Modifier.fillMaxWidth().background(ink,RoundedCornerShape(22.dp)).padding(20.dp),
+                                verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Text(LocalDate.ofEpochDay(today).toString(),color=Color(0xFF9CE1D1))
+                                Text("今天的安排".tr,color=Color.White,fontSize=26.sp,fontWeight=FontWeight.Bold)
+                                Text("待處理".tr+"  "+(pending.size+state.groups.count {actor in it.invited && now<it.expires}+
+                                    visible.count { it.phase==V2Phase.OPEN && actor !in it.votes }),color=Color.White)
+                                Act("發起活動") { go("launch") }
+                            }
+                            if(state.groups.any { actor in it.invited && now<it.expires }) Act("加入群組",true) { go("join") }
+                            if(pending.isNotEmpty()) Act("建議") { go("suggestions") }
+                            Days(day) {day=it}
+                            Cards(visible.filter { it.day==day })
+                            Act("群組活動") { go("all") }
+                            Act("通話") { legacy(Tab.TALK.route,2) }
+                        }
+                        "actions" -> {
+                            Head("大D".tr)
+                            Act("發起活動",true) { go("launch") }
+                            Act("錄音") {legacy(Tab.RECORDS.route,0)}
+                            Act("翻譯") {legacy(Tab.TRANSLATE.route,0)}
+                            Act("通話") {legacy(Tab.TALK.route,2)}
+                        }
+                        "suggestions" -> {
+                            Head("建議".tr+" · "+pending.size)
+                            pending.forEach { p ->
+                                Panel {
+                                    Head(visible.single { it.id==p.event }.title)
+                                    Note("手動草稿，確認後才會發布".tr)
+                                    Note(p.text)
+                                    if(now<p.expires && visible.any { it.id==p.event && it.version==p.version })
+                                        Act("確認發布",true) { save { decide(actor,p,true,System.currentTimeMillis()) } }
+                                    else Note("已失效".tr)
+                                    Act("不用") { save { decide(actor,p,false,now) } }
+                                }
+                            }
+                            Cards(visible.filter { it.phase==V2Phase.OPEN && actor !in it.votes })
+                        }
+                        "board" -> Cards(visible.filter { it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED }.sortedByDescending { it.id },true)
+                        "account" -> {
+                            Head("切換模擬身分".tr)
+                            Note("僅使用本機合成資料".tr)
+                            people.drop(1).forEachIndexed { i,name -> Act(name,actor==i+1) {
+                                actor=i+1; prefs.edit().putInt("actor",actor).apply()
+                                gid=0; eid=0; day=today; go("today",true)
+                            } }
+                        }
+                        "groups" -> {
+                            Act("建立群組",true) { go("create") }
+                            Act("加入群組") { go("join") }
+                            groups.forEach { g -> Panel {
+                                Head(g.name)
+                                Note(people[g.owner]+" · "+g.members.size)
+                                Act("群組首頁") { gid=g.id;go("group") }
+                            } }
+                        }
+                        "friends" -> {
+                            targets.forEach { who -> Panel {
+                                Head(people[who])
+                                when {
+                                    state.linked(actor,who) -> Note("已加入".tr)
+                                    V2Workspace.pair(who,actor) in state.friendRequests -> Act("接受邀請") { save {friend(actor,who,true)} }
+                                    V2Workspace.pair(actor,who) in state.friendRequests -> Note("已邀請".tr)
+                                    else -> Act("邀請好友") { save {friend(actor,who,false)} }
+                                }
+                            } }
+                            Act("好友") { legacy(Tab.TALK.route,0) }
+                        }
+                        "chats" -> {
+                            Head("對話".tr)
+                            Act("聊天室",true) {legacy(Tab.TALK.route,1)}
+                            Act("通話") {legacy(Tab.TALK.route,2)}
+                            Act("發起活動") {go("launch")}
+                        }
+                        "create" -> V2Create(targets) { name,invited,anyone,ai ->
+                            val id=state.next
+                            if(save { create(actor,name,invited,now,anyone,ai) }) {gid=id; go("group",true)}
+                        }
+                        "join" -> {
+                            Head("加入群組".tr)
+                            val invites=state.groups.filter { actor in it.invited && now<it.expires }
+                            if(invites.isEmpty()) Note("沒有待接受的邀請".tr)
+                            invites.forEach { g -> Panel {
+                                Head(g.name)
+                                Note("邀請者".tr+" · "+people[g.owner])
+                                Note("成員".tr+" · "+g.members.size)
+                                Act("接受邀請",true) {
+                                    if(save { respond(actor,g.id,System.currentTimeMillis(),true) }) {gid=g.id;go("group",true)}
+                                }
+                                Act("拒絕") {save {respond(actor,g.id,System.currentTimeMillis(),false)}}
+                            } }
+                        }
+                        "group" -> group?.let { g ->
+                            Head(g.name)
+                            Panel {
+                                Note("管理員".tr+" · "+people[g.owner])
+                                Note("成員".tr+" · "+g.members.joinToString { people[it] })
+                                if(g.owner==actor) Act("管理成員") {go("manage")}
+                                if(g.owner==actor || g.anyoneHosts) Act("發起活動",true) {go("launch")}
+                                Act("聊天室") {legacy(Tab.TALK.route,1)}
+                            }
+                            Cards(visible.filter {it.group==gid})
+                        }
+                        "manage" -> group?.let { g ->
+                            Head(g.name)
+                            targets.forEach { who -> Panel {
+                                Head(people[who])
+                                when(who) {
+                                    in g.members -> Act("移出群組") {save {remove(actor,gid,who)}}
+                                    in g.invited -> Act("撤回邀請") {save {invite(actor,gid,g.invited-who,now)}}
+                                    else -> Act("邀請") {save {invite(actor,gid,g.invited+who,now)}}
+                                }
+                            } }
+                        }
+                        "all" -> { Head("群組活動".tr); Cards(visible.sortedBy {it.day}) }
+                        "launch" -> {
+                            val allowed=groups.filter { it.anyoneHosts || it.owner==actor }
+                            if(allowed.isEmpty()) {
+                                Act("建立群組") {go("create")}
+                                Act("加入群組") {go("join")}
+                            } else V2Launch(allowed,gid,actor,today) { action ->
+                                val id=state.next
+                                if(save(action)) {gid=state.events.first {it.id==id}.group;eid=id;go("event",true)}
+                            }
+                        }
+                        "event","vote","detail" -> event?.let { e ->
+                            V2EventPage(page,state,actor,e,now,today,::save,{go(it)},{go(it,true)})
+                        }
+                        "records" -> {
+                            var q by rememberSaveable { mutableStateOf("") }
+                            Head("記錄".tr)
+                            Input("搜尋活動、群組、人物或日期",q) {q=it}
+                            Act("錄音") {legacy(Tab.RECORDS.route,0)}
+                            Cards(visible.filter { e ->
+                                listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
+                                    e.going.joinToString {people[it]}).any {it.contains(q,true)}
+                            })
+                            state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
+                                Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
+                            }
+                            meetings.filter {it.title.orEmpty().contains(q,true)}.forEach { m ->
+                                Act(m.title ?: m.id) {legacy("detail:"+m.id,0)}
+                            }
+                        }
+                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy)
+                        else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical=6.dp)) {
+                nav.forEachIndexed { i,label ->
+                    val selected=routes[i]==page
+                    Column(Modifier.weight(1f).testTag("nav$i").clickable {go(routes[i],true)}.padding(vertical=6.dp),
+                        horizontalAlignment=Alignment.CenterHorizontally) {
+                        Icon(icons[i],null,Modifier.background(if(i==2) ocean else if(selected) mist else Color.Transparent,
+                            RoundedCornerShape(16.dp)).padding(horizontal=12.dp,vertical=4.dp),tint=if(i==2) Color.White else ocean)
+                        Text(label.tr,color=if(selected) ocean else ink,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
