@@ -1,6 +1,8 @@
 2026-12-12 21:11｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 接手 d22516b，僅更新交接紀錄｜Claude 無需部署、建置或移植。
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12 21:29｜Codex（Windows）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜新版預覽已載入，補齊27頁原頁碼／route／階段映射與規則差異，修正先前空白判定；只文件｜請閱讀V2計劃頂部更正，納入建議書；未做Android新版實作，未逐頁完整驗收，iOS／聲線／實機／發包仍暫停。
+
 2026-12-12 21:23｜Codex（Windows）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜新版ZIP對照既有程式完成V2_INTEGRATION_COMPLETION_PLAN，八階段整合與模擬驗收；僅文件，預覽內容空白未核27頁，附件指令不作新授權｜請Claude閱讀計劃與未決項，Mac只整理建議書，不恢復iOS新版／聲線、不裝機部署或發包；保留既有未完成清單。
 
 2026-12-11 20:55｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜使用者指定下一個新版產品編號200起，之後201、202…；AGENTS／RELEASE已記錄，系統建置號獨立遞增，不回退歷史成品｜請Mac納入新版建議書及後續版本規劃，不開始iOS新版、不自動發包；當前成品未改號，其他未完成項不變。

@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-12 21:29 Windows MSI Codex，sticker-plan／codex/redesign-simulation：使用者重貼預覽後已成功載入，讀27頁清單、逐一點選入口，抽查騎乘／AI設定視覺；V2_INTEGRATION_COMPLETION_PLAN最上方新增完整原頁碼與建議route映射，更正先前空白狀態。內頁全流程／全尺寸尚未驗，未改程式；其餘未完成與iOS／聲線／實機／發包暫停不變。
 - 2026-12-12 Windows MSI Codex｜V2 獨立工作樹 C:\Users\mos88\.codex\worktrees\f94b\voiceAI（codex/v2-development）接手 d22516b，已含 main b625d9d 與 GPS 7af9ae7。僅核對交接，365 項沿用前輪，未重跑。後續先做隔離帳號遷移、管理與登入邀請，再補圖片貼圖與地圖操作。多端重連、尺寸及長測待驗。維持只模擬，暫停實機、發包、部署、iOS 新版及本人聲線。
 
 - 2026-12-12 Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：已分析使用者提供的新版 ZIP 與既有程式，完成 [V2_INTEGRATION_COMPLETION_PLAN.md](V2_INTEGRATION_COMPLETION_PLAN.md)。八階段包含資料權限、新導覽、活動、投票佈告／AI確認、七深度頁、裝置與全鏈模擬；保留原引擎與資料。只改計劃文件，未實作、未重跑功能測試、未改版號／裝機／部署。預覽連結可開頁首但嵌入內容空白，27頁逐頁對照仍未完成；品牌名稱／ID與附件衝突、向量字體／權限／車機等決策見計劃。iOS新版／聲線仍暫停，Mac只整理建議書。下一步P0補畫面映射、P1資料契約；先前帳號、貼圖發布、GPS真多端／長測等未完成項全保留。
