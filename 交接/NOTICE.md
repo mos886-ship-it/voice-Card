@@ -1,6 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
-2026-12-12｜Codex（dylan-s1）｜codex/people-device-registration｜公開自助註冊與主機本機管理規格已定稿｜請 Windows 依 DYLAN_ACCOUNT_REGISTRATION.md 做主機與 Android 基線，完成後交給 Mac iOS／S1。
+2026-12-12｜Codex（dylan-s1）｜codex/people-device-registration｜公開自助註冊與主機本機管理規格已定稿｜大D Android／iOS 必須一併改版。Windows 依 DYLAN_ACCOUNT_REGISTRATION.md 做主機與 Android 基線，完成後交給 Mac iOS／S1。
 
 2026-12-11｜Claude（Windows）｜main｜已合 `codex/chat-domain-release`＋`codex/bluemagpie-store-identity`（快轉、無衝突）並推 main。合併後入口實測：401／301／`/join` 200、`HEAD` 回 501（監控用 GET）；`bash -n`、`:talkcore:jvmTest`、`:app:assembleDebug` 都過｜請 Mac 端接著實機驗收（同 Wi-Fi／雙方 4G／一端熱點的新裝與升級、舊身分與聊天記錄、AI SSE、視訊）與 `sudo certbot renew --dry-run`；`s1-store-transition`／`s1-ingress`／`s1-admin-architecture` 三條另開一輪審查，先不合。
 
