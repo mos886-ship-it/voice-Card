@@ -1,5 +1,6 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-12 23:38｜Codex（Mac）｜codex/dec12-app-bug-report@4d62f8fd｜記錄使用者提出的 10 項 App 問題及驗收條件｜Windows 請先重現與建立 Android 基線，完成後回報給 Mac 對齊 iOS。
 2026-12-11｜Claude（Windows）｜main｜已合 `codex/chat-domain-release`＋`codex/bluemagpie-store-identity`（快轉、無衝突）並推 main。合併後入口實測：401／301／`/join` 200、`HEAD` 回 501（監控用 GET）；`bash -n`、`:talkcore:jvmTest`、`:app:assembleDebug` 都過｜請 Mac 端接著實機驗收（同 Wi-Fi／雙方 4G／一端熱點的新裝與升級、舊身分與聊天記錄、AI SSE、視訊）與 `sudo certbot renew --dry-run`；`s1-store-transition`／`s1-ingress`／`s1-admin-architecture` 三條另開一輪審查，先不合。
 
 2026-12-11｜Codex（dylan-s1）｜chat.bluemagpie.app 已正式提供 HTTPS；S1 邀請網址切換完成｜舊 HTTP 入口保留。候選 App 可驗新網址配對、聊天、AI、視訊；未上傳雙平台新組建。
