@@ -145,7 +145,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.owner==actor || it.anyoneHosts}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
@@ -173,6 +173,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                 "photo" -> legacy(Tab.FOOD.route,0)
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
                 "call" -> legacy(Tab.TALK.route,2)
+                "back" -> back()
                 "contacts" -> go(contacts,true)
                 "myQr" -> showQr=true
                 "friendRequests","create","join","grouphome" -> go(route)

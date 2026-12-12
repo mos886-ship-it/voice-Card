@@ -1,3 +1,4 @@
+2026-12-13 07:46｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Implement native activity preview and seven isolated sample states｜僅模擬，不部署、不移植。
 2026-12-13 11:27｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match native activity templates and save per-group drafts｜僅模擬，不部署、不移植。
 2026-12-13 11:21｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match native group home and scope local activity and board lists｜僅模擬，不部署、不移植。
 2026-12-13 11:16｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match join preview and filter active local invitations｜僅模擬，不部署、不移植。

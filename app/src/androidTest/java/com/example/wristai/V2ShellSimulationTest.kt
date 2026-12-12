@@ -82,6 +82,17 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
     }
+    @Test fun activitySamplesKeepIndependentChoices() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("請假");tap("水果一盒");tap("火鍋")
+        tap("🥾 登山")
+        compose.onNodeWithTag("水果一盒").assertDoesNotExist()
+        for(tag in listOf("🚴 騎乘","🏸 羽球","⛳ 高爾夫","🍲 聚餐","🏥 回診","🍲 聚會")) tap(tag)
+        compose.onNodeWithText("你已請假；候補會依序遞補，大D 私下通知遞補者。").assertExists()
+        compose.onNodeWithText("✓ 你投了「火鍋」，截止前可以改投。").assertExists()
+        Assert.assertTrue(state().events.isEmpty())
+    }
     @Test fun groupHomeSeparatesSampleAndLocalMembers() {
         start(club)
         tap("nav0");tap("群組首頁")

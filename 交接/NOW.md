@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-13 07:46 Windows MSI Codex f94b/voiceAI，codex/v2-development：10 活動詳情預設聚會 10 組並排，原圖 SVG 地圖與藍鵲圖釘，切換七樣本回歸。共用 93、Android 153、模擬流程 14、視覺 1 通過。合併網站基線 ca01ea6。其餘樣本圖面及多尺寸未驗，深度頁待接，下一頁騎乘。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 11:27 Windows MSI Codex f94b/voiceAI，codex/v2-development：09 發起活動六組對照。七樣本、模組、時間及範圍保存。發布接既有表單，尚未接時間投票、訪客、模組執行及再發起來源。93 共用、153 Android、13 流程及截圖測試通過。下一頁活動詳情。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 11:21 Windows MSI Codex f94b/voiceAI，codex/v2-development：08 群組首頁六組對照，家庭範例與本機群組分開，管理／聊天入口回歸。talkcore 93、Android 153、模擬流程 12、截圖 1 通過。範例提醒未送出，改期取消為說明，地點詳情暫接活動清單。下一頁發起活動。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 11:16 Windows MSI Codex f94b/voiceAI，codex/v2-development：07 加入群組三組對照。有效邀請才可接受或拒絕，範例確認僅存本機旗標。talkcore 93、Android 153、流程 11、截圖 1 通過。QR 掃描及 LINE 未接，待驗其他尺寸。下一頁群組首頁。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。

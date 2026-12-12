@@ -20,7 +20,7 @@ import com.example.voiceai.talkcore.*
     }
 }
 
-@Composable private fun GroupLink(title:String,sub:String,launch:Boolean,action:()->Unit) {
+@Composable internal fun GroupLink(title:String,sub:String,launch:Boolean,action:()->Unit) {
     val shape=RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().background(if(launch)Paper.gold else Color.White,shape)
         .then(if(launch)Modifier else Modifier.border(1.14.dp,Paper.darkLine,shape))
@@ -133,9 +133,9 @@ import com.example.voiceai.talkcore.*
                 Spacer(Modifier.fillMaxWidth(.86f).fillMaxHeight().background(Color(0xFF2A9BC4),CircleShape))
             }
             Spacer(Modifier.height(10.dp))
-            GroupPills(listOf("✓ 我參加","請假","📍 地點"),attendance){if(it<2)attendance=it else open("all")}
+            GroupPills(listOf("✓ 我參加","請假","📍 地點"),attendance){if(it<2)attendance=it else open("activity")}
             Spacer(Modifier.height(12.dp))
-            GroupLink("查看活動詳情 ›","出席名單、攜帶清單、天氣、GPS、費用、照片都在活動專頁",false){open("all")}
+            GroupLink("查看活動詳情 ›","出席名單、攜帶清單、天氣、GPS、費用、照片都在活動專頁",false){open("activity")}
         }
         Spacer(Modifier.height(12.dp))
         SheetCard {
