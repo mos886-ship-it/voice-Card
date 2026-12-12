@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-11 00:58｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜Windows 基線：保留餐點照片本機 EXIF 側錄，修原始時間／GPS與8種方向，缺資料明示且不冒用當下位置｜Mac只納入新版建議書，不開始iOS新版；後續草稿貼圖、群組／位置與契約測試分批接續，仍不發包／不操作實機。
+
 2026-12-11｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推 codex/claude-integration）｜使用者要求每次總結列出未完成及後續工作，已補 AGENTS.md 4a｜請往後回報同時列尚未實作、未驗證、暫停／待確認項目；Mac 仍只整理新版建議書，iOS 不開發新版。
 
 2026-12-13 00:17｜Codex（Windows MSI）｜codex/redesign-simulation@HEAD（亦推 codex/claude-integration，Windows 基線）｜Android 第一批：相簿QR、產品下載分享不配對主機、餐點詳情／來源、PDF照片；共用63＋單元153＋模擬器3通過｜使用者最新指示：iOS 先不做新版程式，Mac 目前只整理新版建議書；不可自動移植／建新版／發包。Android 等使用者確認才發包，仍不做實機。帳號／邀請接受、EXIF、貼圖等未完成，請只參考HANDOFF整理建議書。

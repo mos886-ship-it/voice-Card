@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：依「把剩下能做的跑完」繼續。餐點 EXIF 來源保存與缺資料說明完成，圖片本體仍去EXIF，不替相簿照片填現在位置。貼圖草稿、群組通知／屬性、位置預覽及隔離帳號契約亦在本工作樹接續，最終回歸後分批提交；iOS仍不開發、Mac只做建議書，不對外發包／操作實機。
+
 - 使用者新增回報規則：每次總結都要列出未完成與後續工作，區分未實作／未驗證／暫停或待確認；已寫入 AGENTS.md。程式與測試結果仍為 c8b71af，這次僅更新回報規則。
 
 - Windows MSI Codex，`.worktrees/sticker-plan`／`codex/redesign-simulation`：第一批 Android 修正完成並只做模擬。相簿 QR／嚴格共用解析、產品下載分享不再呼叫舊主機邀請 API、餐點詳情與營養來源、PDF 附照片；talkcore 63、Android單元153、指定模擬器3項通過，實際PDF已逐頁轉圖檢視。證據 `build/redesign-evidence/`，細節 HANDOFF。新版帳號／邀請接受、EXIF時間／GPS、貼圖與其餘待辦未完成；本輪不測實機、不部署、不發包，聲線仍暫停。

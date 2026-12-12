@@ -58,8 +58,12 @@ object FoodPhotos {
     }
 
     /** 读进一张照片（相机或相簿），转正、缩小、去 EXIF，存到暂存区；失败回 null。 */
-    fun stage(context: Context, src: Uri): File? =
-        encode(context, src, File(stagingDir(context), "p_${System.nanoTime()}.jpg"))
+    fun stage(context: Context, src: Uri, fromGallery: Boolean = true): File? {
+        val metadata = FoodPhotoMetadata.read(context, src, fromGallery)
+        return encode(context, src, File(stagingDir(context), "p_${System.nanoTime()}.jpg"))?.let { image ->
+            runCatching { metadata.write(image); image }.getOrElse { image.delete(); null }
+        }
+    }
 
     internal fun encode(context: Context, src: Uri, file: File): File? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -70,16 +74,22 @@ object FoodPhotos {
         val decoded = context.contentResolver.openInputStream(src)?.use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
         } ?: return null
-        val rotation = context.contentResolver.openInputStream(src)?.use {
-            when (ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-        } ?: 0f
+        val orientation = runCatching { context.contentResolver.openInputStream(src)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        } }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
         val scale = minOf(1f, LONG_EDGE.toFloat() / maxOf(decoded.width, decoded.height))
-        val m = Matrix().apply { postScale(scale, scale); postRotate(rotation) }
+        val m = Matrix().apply {
+            postScale(scale, scale)
+            when (orientation) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { postScale(-1f, 1f); postRotate(270f) }
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> { postScale(-1f, 1f); postRotate(90f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            }
+        }
         val out = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
         try {
             file.outputStream().use { check(out.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) }
@@ -95,20 +105,29 @@ object FoodPhotos {
         val start = files(context, id).size
         staged.take(MAX - start).forEachIndexed { i, f ->
             val dst = File(MeetingStore.dir(context, id), "photo_${start + i + 1}.jpg")
+            val metadata = FoodPhotoMetadata.load(f)
             if (!f.renameTo(dst)) { f.copyTo(dst, overwrite = true); f.delete() }
+            metadata?.write(dst)
+            FoodPhotoMetadata.sidecar(f).delete()
         }
     }
 
     /** 只有照片（没有口述）：建一笔饮食记录并开始处理，回传记录 id。 */
     fun createPhotoOnly(context: Context, staged: List<File>): String {
         val id = com.example.voiceai.shared.RecordingIds.newId(context, FoodLog.ID_PREFIX)
+        val now = System.currentTimeMillis()
+        val metadata = staged.firstOrNull()?.let { FoodPhotoMetadata.load(it) }
         MeetingStore.save(context, Meeting(
-            id = id, status = MeetingStatus.RECEIVED, createdAt = System.currentTimeMillis(), durationSec = 0.0,
+            id = id, status = MeetingStatus.RECEIVED, createdAt = metadata?.capturedAt ?: now, durationSec = 0.0,
             watchNodeId = null, title = null, error = null, source = SOURCE,
+            importedAt = if (metadata?.fromGallery == true) now else null,
             lang = SpeechLang.currentCode(context), dialect = SpeechLang.currentDialect(context),
         ))
         attach(context, id, staged)
+        metadata?.geo?.let { MeetingStore.saveGeo(context, id, it) }
         ProcessMeetingWorker.enqueue(context, id)
+        // Imported images must never inherit the phone's present location.
+        if (metadata?.fromGallery == true || metadata?.geo != null) { cancelGeo(); return id }
         // 位置：等打开拍照时开始的定位（没有就现在定位），存成这笔记录的地点
         val app = context.applicationContext
         val job = geoJob ?: kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)

@@ -74,7 +74,7 @@ fun FoodPhotoCapture(
         if (uris.isEmpty()) { cleanup?.delete(); return }
         busy = true
         scope.launch {
-            val files = withContext(Dispatchers.IO) { uris.mapNotNull { FoodPhotos.stage(context, it) } }
+            val files = withContext(Dispatchers.IO) { uris.mapNotNull { FoodPhotos.stage(context, it, fromGallery = cleanup == null) } }
             cleanup?.delete()   // 相机原图读完（缩小存好）才删
             staged.addAll(files.take(FoodPhotos.MAX - staged.size))
             busy = false
