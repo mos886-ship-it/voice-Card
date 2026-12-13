@@ -1,4 +1,5 @@
 # V2 分工：Windows Claude × Windows Codex
+- 2026-12-13 Mac Claude：**Codex 額度用完，剩下的工作全部移給 Windows Claude，見第 2f 節。**
 - 2026-12-13 13:38 Windows MSI Codex f94b/voiceAI，codex/v2-development。已恢復 C1，原樣備份 codex/v2-c1-wip@55b7d23 後合併 Windows Claude T1 018a13a。第 15 家庭平安、16 聚餐、17 回診原生 Compose 模擬已接上，281 組英韓翻譯與 T1 全數保留。交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。
 - 2026-12-13 Mac Claude：家人與健康資料同意已定案（`V2_MODULE_ARCHITECTURE.md` 第 4c 節）：受邀家人自己選擇同意、逐項分享。規則 **W6** 給 Windows Claude，畫面併入 Codex 第 2e 節第 4 步。
 - 2026-12-13 Mac Claude：**Codex 先讀第 2e 節派工單**，現在就能開工，不必等 Windows Claude。
@@ -126,6 +127,25 @@ Windows Claude 正在做 T1b，鎖住 `V2Today.kt`、`V2Shell.kt`、`ActivityMod
 - 健康資料：已定案（第 4c 節）。真群組只顯示對方同意分享的項目；未成年人的同意仍待決，模擬先不分年齡。
 - 僅模擬；正式服務、iOS、本人聲線、發包及實機暫停。
 
+## 2f. Codex 額度用完，改由 Windows Claude 接手（2026-12-13 Mac，產品負責人：「codex 用盡」）
+
+Codex 停在第 2e 節第 3 步做完（`b299a534`）。這不是產品負責人要求的暫停，適用第 2b 節接手規則，**不必等 4 小時**，Windows Claude 直接接手。Codex 交還給 Windows Claude 的檔案與 Codex 的 `V2Family.kt`、`FamilySimulation.kt`、`V2Dinner.kt`、`V2Care.kt`、`V2Activities.kt` 在接手期間都歸 Windows Claude。
+
+**Mac 已驗**：在 `b299a534` 重跑 `:talkcore:jvmTest` 162 項、`:app:testDebugUnitTest` 166 項全過；聚餐、回診的固定樣本已不在 `talkcore/commonMain`。（模擬流程與截圖未在 Mac 跑。）
+
+**Windows Claude 依序做**
+
+| 順序 | 工作 | 備註 |
+|---|---|---|
+| 1 | **W6** 家庭平安邀請與同意規則（第 2e 節 W6、架構文件第 4c 節） | talkcore，可在沒有模擬器時先做 |
+| 2 | **第 2e 節第 4 步**：`FamilyPage` 加 `group`，邀請、同意、分享設定畫面，只顯示對方同意的項目 | 呼叫處在 `ActivityScreens.groupPages["safety"]` |
+| 3 | **第 2e 節第 5 步**：`V2GroupHome.kt` 第 173 行改 `safetyRoute(自己的群組 ID)` | 一行 |
+| 4 | **補驗證（一次跑完，不分批重跑）**：模擬流程整套（含 T1b 未驗的 `todayShowsFamilySafetyCard`、`V2DeepSimulationTest` 改點「自訂活動」、Codex 第 1–3 步的聚餐回診流程、第 2 步新流程）＋視覺比對 18 頁與 C1 頁面 | 已驗的截圖只比對不重拍 |
+
+**模擬器**：用自己的 `emulator-5554`（關了就重開）；**不要用 Codex 的 5582**，那是 Codex 隔離環境，Codex 回來還要用。開不起來就照第 2b 節寫「未驗」，不可標完成。
+
+**Codex 回來時**：先讀本節與狀態表，不重做 Windows Claude 已接手的步驟；改做檢查（對照原稿看第 15–17 頁與家庭平安新畫面），發現寫進第 5 節。
+
 ## 3. 工作項目與順序
 
 | 代號 | 負責 | 內容 | 前置 |
@@ -159,7 +179,7 @@ Windows Claude 正在做 T1b，鎖住 `V2Today.kt`、`V2Shell.kt`、`ActivityMod
 | C5 | **完成**（Windows Claude）：存檔一律 schema 2（讀舊檔自動升級）、活動與個人資料存 `StoredModule`、草稿存代號；`report`／`menu`／`updateDetail`／`detail` 已移除；活動頁改依模組分支。模擬器上 288 份 C5 前真存檔（229 場、七種活動、含 20 場抽籤）升級→存→降級逐份還原；talkcore 154、Android 單元、模擬流程 23、視覺 18 頁全過。見下方「C5 交付」 | 2026-12-13 |
 | T1 | **完成**（Windows Claude，標準：重構；設計稿樣本畫面不變，有真活動才顯示卡片）。已提交 `codex/v2-development`。已跑：talkcore 160、Android 單元、模擬流程 24（含新增今天頁卡片與通知流程）、視覺 17 頁與改版前相同（只有原稿半邊 WebView 雜訊 4 點）；佈告頁（bulletin）截圖步驟在模擬器上一直逾時、這輪沒拍成，佈告頁程式沒動。**交還** `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json` 給 Codex。未做：`safety` 卡片（C1 合併後接回時做）、建議／佈告頁吃模組卡、手錶 | 2026-12-13 |
 | T1b＋A1＋A2 外殼 | **程式完成，模擬器流程與截圖未驗**（Windows Claude，標準：重構）。**T1b**：talkcore `todayCards` 加群組常駐模組卡（依 `ActivityModules.groupFeatures`，只列自己所在且有資料的真群組，排在活動之後，`event` 為 null）；`CardText` 加 `safety.card.self／report／missing`（英韓已補）；平安卡不是急件不發通知；今天頁不再對示範家庭寫特例。**A1**：`ActivityInfo.label` 為活動名稱唯一來源（第 6 張「自訂活動」），`ActivityScreens.label` 改讀它（`V2ActivityScreensTest.labelsComeFromRegistry`）。**A2 外殼**：`familyRoute` 拿掉；群組常駐頁路由 `groups/<群組 ID>/<代號>`：`ActivityScreens.groupPages`（代號 → 畫面）、`groupRoute`、**`safetyRoute(groupId)`（第 2e 節第 5 步用）**、`parseGroupRoute`、`canOpenGroup`（真群組要是成員；示範家庭只能開自己的）、`defaultGroup`（沒帶 ID 時：目前群組 → 第一個所在群組 → 示範家庭）；`V2Shell`、`V2Today` 只依登記表解析，沒有 safety 特例。`FamilyPage` 現在從 `ActivityScreens.groupPages["safety"]` 呼叫（不在 `V2Today`），第 2e 節第 4 步加 `group` 參數時改那一行。`V2GroupHome.kt` 第 173 行為了編譯改一行：「平安回報」開 `groups/:id/safety`，外殼補成目前群組；第 5 步改成 `safetyRoute(自己的 ID)`。已跑：talkcore 166、Android 單元 162 全過。**未驗**：模擬流程（`todayShowsFamilySafetyCard` 改成真群組、`V2DeepSimulationTest` 改點「自訂活動」）與截圖——Windows Claude 用的 emulator-5554 已關閉，沒有自行重開、也沒用 Codex 的 5582。**交還** `V2Today.kt`、`V2Shell.kt`、`V2ActivityScreens.kt`、`V2GroupHome.kt`、`ActivityModule*.kt`、`V2Cards.kt`、`strings.json` 給 Codex | 2026-12-13 |
-| W6 | **待做**（Windows Claude）：家庭平安邀請與同意規則，見第 2e 節 W6 與架構文件第 4c 節 | 2026-12-13 |
+| W6＋第 2e 節第 4、5 步＋補驗證 | **Windows Claude 接手**（Codex 額度用完，第 2f 節）：W6 → 家庭平安畫面 → 群組頁 → 一次補跑模擬流程與截圖 | 2026-12-13 |
 | A1–A5 | Windows Claude 負責 A1、A2 外殼。Codex 第 2e 節已至步驟 3。活動詳情沿用聚餐、回診元件，群組與個人分開存檔。V2ActTest 8 項全過，聚餐、回診從 V2EventPage 進入及既有深度流程共 3 項通過。既有驗收圖未改，未重拍整批 18 頁。接下來家庭群組，等 W6 才接分享動作。 正式環境、實機、發包、iOS、本人聲線暫停。 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
