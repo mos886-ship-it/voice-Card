@@ -102,6 +102,11 @@ import com.example.voiceai.talkcore.*
                 }
                 Spacer(Modifier.height(12.dp))
             }
+            SheetCard(modifier=Modifier.touch("平安回報"){open(ActivityScreens.safetyRoute(group.id))}) {      // 自己群組的家庭平安頁
+                Label("🏠 家庭平安頁")
+                BodyNote("邀請家人、平安回報、分享設定")
+            }
+            Spacer(Modifier.height(12.dp))
             return@Column
         }
         if(summary) {
@@ -170,7 +175,7 @@ import com.example.voiceai.talkcore.*
             Label("待處理",line=26.4f)
             Spacer(Modifier.height(6.dp))
             GroupHistory("確認週報分享範圍","飲食週報要送到 LINE 給誰？","1")
-            Box(Modifier.touch("平安回報"){open(ActivityScreens.features.getValue("safety"))}){
+            Box(Modifier.touch("平安回報"){open(ActivityScreens.safetyRoute(group?.id ?: ActivityScreens.sampleGroup(actor)))}){                 // 自己群組的平安頁；示範群組頁開示範家庭
                 GroupHistory("平安回報","今天全員已回報","完成",last=true)
             }
         }
