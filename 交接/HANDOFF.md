@@ -1966,3 +1966,9 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 骰子名次：第一輪全員擲完才比；同點的人才加擲下一輪，一直到排出完整順序；被排除的人不列名次。揭曉＝順序完整時自動鎖定。
 - 爬梯子：選線不能改；全員選好參加者可揭曉；期限到發起人可揭曉，沒選的人依名單順序代選剩下的線（記為代選）。
 - 尚未做：Android 畫面與存進活動（C2，Codex）、模組登記（W2）、主機「先承諾後揭曉」（P1 後端，本輪不做）。
+
+## V2 模組契約與登記表（W2，2026-12-13 Windows Claude）
+- 架構 `交接/V2_MODULE_ARCHITECTURE.md` 第 4 節；程式 `talkcore/.../ActivityModule.kt`、`ActivityModules.kt`；測試 `ActivityModulesTest.kt`（7 項，talkcore 共 122 項通過）。介面表在 `交接/V2_WORK_SPLIT.md` 第 4 節。
+- 七種活動以穩定代號登記（`dinner`、`hike`、`ride`、`badminton`、`golf`、`family`、`care`），順序與 `V2LaunchDraft.kind()` 一致並有測試鎖住；資料暫時仍是 `V2Detail`（`LegacyActivity`），C4 逐一換成自己的模組。
+- 抽籤 `draw` 是第一個真正照契約寫的模組：動作經 `ActionContext.of` 權限閘門（成員、受邀、未取消，scope＝受邀 ∩ 目前成員）後才進 `apply`；卡片與記錄回傳 strings.json 鍵＋參數。
+- 未決：第 6 張樣本「自訂活動」與 `V2Kind.FAMILY`／第 15 頁「家庭平安」的代號（V2_WORK_SPLIT 第 5 節）；能力宣告中的健康資料同意範圍。

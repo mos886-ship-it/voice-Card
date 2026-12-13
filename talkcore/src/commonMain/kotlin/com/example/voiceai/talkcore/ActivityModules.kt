@@ -1,0 +1,163 @@
+package com.example.voiceai.talkcore
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/**
+ * V2 模組登記表。新增一種活動或服務卡：寫一個 [ActivityModule]，加進 [ActivityModules.activities] 或 [ActivityModules.features]。
+ * 外殼（V2Shell／V2Today）只透過這裡找模組。
+ */
+object ActivityModules {
+    /** 七種活動（順序＝發起頁樣本順序，與 V2LaunchDraft.sample 一致）。資料暫時還是 V2Detail，C4 逐一搬成各自的資料類別。 */
+    val activities: List<ActivityInfo> = listOf(
+        ActivityInfo(LegacyActivity("dinner",V2Kind.DINNER,setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(LegacyActivity("hike",V2Kind.HIKE,setOf(Capability.LOCATION))),
+        ActivityInfo(LegacyActivity("ride",V2Kind.RIDE,setOf(Capability.LOCATION,Capability.BLE_SENSOR,Capability.HEALTH)),
+            listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(LegacyActivity("badminton",V2Kind.BADMINTON),listOf(FeatureSlot(DrawModule.id,true))),
+        ActivityInfo(LegacyActivity("golf",V2Kind.GOLF,max = 16),listOf(FeatureSlot(DrawModule.id,false))),
+        // 樣本第 6 張標題是「自訂活動」，舊存檔的種類是 FAMILY；代號定案前見 V2_WORK_SPLIT.md 第 5 節。
+        ActivityInfo(LegacyActivity("family",V2Kind.FAMILY,setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(LegacyActivity("care",V2Kind.CARE)),
+    )
+
+    /** 可以掛在活動上的共用服務卡。 */
+    val features: List<ActivityModule<*>> = listOf(DrawModule)
+
+    val all: List<ActivityModule<*>> get() = activities.map { it.module } + features
+
+    fun byId(id: String): ActivityModule<*>? = all.firstOrNull { it.id == id }
+    fun activity(id: String): ActivityInfo? = activities.firstOrNull { it.module.id == id }
+    fun activity(kind: V2Kind): ActivityInfo = activities.single { (it.module as LegacyActivity).kind == kind }
+    fun forSample(sample: Int): ActivityInfo = activities[sample]
+    fun sampleOf(id: String): Int = activities.indexOfFirst { it.module.id == id }
+
+    /** 平台畫面登記表少了哪些代號（Android／iOS 測試用：回傳空才算齊）。 */
+    fun missingScreens(screens: Set<String>): List<String> = all.map { it.id }.filter { it !in screens }
+
+    /** 登記一致性：回傳所有問題，空清單表示正常。 */
+    fun problems(): List<String> {
+        val out = mutableListOf<String>()
+        val ids = all.map { it.id }
+        ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach { out += "duplicate id $it" }
+        ids.filterNot { ID.matches(it) }.forEach { out += "bad id $it" }
+        all.filter { it.detailVersion < 1 }.forEach { out += "bad version ${it.id}" }
+        all.filter { it.maxParticipants !in 1..100 }.forEach { out += "bad max ${it.id}" }
+        all.forEach { m ->
+            @Suppress("UNCHECKED_CAST") val mm = m as ActivityModule<Any?>
+            val back = runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion) }.getOrNull()
+            if (back != mm.empty()) out += "round trip ${m.id}"
+            if (runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion+1) }.isSuccess) out += "accepts future ${m.id}"
+        }
+        val kinds = activities.map { (it.module as? LegacyActivity)?.kind }
+        if (kinds.toSet() != V2Kind.entries.toSet() || kinds.size != V2Kind.entries.size) out += "kinds not one-to-one"
+        activities.forEach { a ->
+            a.features.forEach { f -> if (features.none { it.id == f.module }) out += "unknown feature ${f.module} in ${a.module.id}" }
+            if (a.features.map { it.module }.toSet().size != a.features.size) out += "repeated feature in ${a.module.id}"
+        }
+        return out
+    }
+
+    private val ID = Regex("[a-z][a-z0-9_]{1,23}")
+}
+
+/** 一種活動：規則模組，加上預設可掛的服務卡（defaultOn＝發起時預設勾選）。 */
+data class ActivityInfo(val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList())
+data class FeatureSlot(val module: String, val defaultOn: Boolean)
+
+private val moduleJson = Json { encodeDefaults = false }
+
+/** 還沒搬家的活動：資料仍是共用的 V2Detail，動作仍走 V2Workspace／V2Detail。C4 搬家時換成各自的模組。 */
+class LegacyActivity(
+    override val id: String, val kind: V2Kind,
+    override val needs: Set<Capability> = emptySet(), max: Int = 100
+) : ActivityModule<V2Detail> {
+    override val detailVersion = 1
+    override val maxParticipants = max
+    override fun empty() = V2Detail()
+    override fun encode(d: V2Detail) = moduleJson.encodeToString(V2Detail.serializer(),d)
+    override fun decode(raw: String, version: Int): V2Detail {
+        require(version in 1..detailVersion)
+        return moduleJson.decodeFromString(V2Detail.serializer(),raw)
+    }
+    override fun apply(d: V2Detail, action: ModuleAction, ctx: ActionContext): V2Detail =
+        throw IllegalArgumentException("$id not moved to module actions yet")
+    override fun cards(e: EventView, d: V2Detail, viewer: Int): List<ModuleCard> = emptyList()
+    override fun summary(e: EventView, d: V2Detail) =
+        RecordSummary(id,"v2.record.activity",listOf(e.title,e.place),e.going.toSet())
+}
+
+/** 爬梯子・骰子的動作。seed 由平台用安全亂數產生（Android：SecureRandom().nextLong()）。 */
+@Serializable
+sealed class DrawAction : ModuleAction {
+    @Serializable data class Ladder(val people: List<Int>, val outcomes: List<String>, val seed: Long, val minutes: Int = 10) : DrawAction()
+    @Serializable data class Dice(val people: List<Int>, val dice: Int, val high: Boolean, val seed: Long, val minutes: Int = 10) : DrawAction()
+    @Serializable data class Pick(val lane: Int) : DrawAction()
+    @Serializable data object Reveal : DrawAction()
+    @Serializable data object Roll : DrawAction()
+    @Serializable data class Settle(val person: Int, val proxy: Boolean) : DrawAction()
+}
+
+/**
+ * 第一個共用服務卡：爬梯子・骰子（規則在 Draw.kt）。
+ * 卡片鍵（strings.json 要補，C2）：
+ * draw.card.idle、draw.card.waiting(type, done, total, deadline)、draw.card.your_turn(type)、
+ * draw.card.result(type, no, 結果)、draw.record(次數)；type 為 ladder／dice。
+ * 爬梯子結果參數為「人:結果」以逗號串起；骰子為名次順序的人。
+ */
+object DrawModule : ActivityModule<DrawDetail> {
+    override val id = "draw"
+    override val detailVersion = 1
+    override val needs = emptySet<Capability>()
+    override val maxParticipants = Draw.DICE_MAX
+    override fun empty() = DrawDetail()
+    override fun encode(d: DrawDetail) = moduleJson.encodeToString(DrawDetail.serializer(),d)
+    override fun decode(raw: String, version: Int): DrawDetail {
+        require(version in 1..detailVersion)
+        return moduleJson.decodeFromString(DrawDetail.serializer(),raw)
+    }
+
+    override fun apply(d: DrawDetail, action: ModuleAction, ctx: ActionContext): DrawDetail {
+        require(action is DrawAction) { "not a draw action" }
+        require(ctx.actor in ctx.scope)
+        val e = ctx.event
+        fun starts() = require(Draw.canStart(ctx.actor,e.host,ctx.owner,ctx.anyoneHosts,e.going)) { "cannot start" }
+        return when (action) {
+            is DrawAction.Ladder -> { starts(); d.ladder(ctx.actor,action.people,action.outcomes,ctx.scope,ctx.now,action.seed,action.minutes) }
+            is DrawAction.Dice -> { starts(); d.dice(ctx.actor,action.people,action.dice,action.high,ctx.scope,ctx.now,action.seed,action.minutes) }
+            is DrawAction.Pick -> d.pick(ctx.actor,action.lane,ctx.scope)
+            DrawAction.Reveal -> d.reveal(ctx.actor,ctx.scope,ctx.now)
+            DrawAction.Roll -> d.roll(ctx.actor,ctx.scope)
+            is DrawAction.Settle -> d.settle(ctx.actor,action.person,action.proxy,ctx.now)
+        }
+    }
+
+    override fun cards(e: EventView, d: DrawDetail, viewer: Int): List<ModuleCard> {
+        if (viewer !in e.audience) return emptyList()
+        val cur = d.current
+        if (cur != null) {
+            val type = typeKey(cur)
+            val waiting = cur.waitingFor()
+            val total = if (cur.type == DrawType.LADDER) cur.people.size else cur.people.size - cur.proxy.count { !it.value }
+            val done = if (cur.type == DrawType.LADDER) cur.picks.size else total - waiting.size
+            val out = mutableListOf(ModuleCard(id,"draw.card.waiting",listOf(type,"$done","$total","${cur.deadline}"),cur.people))
+            if (viewer in waiting) out.add(0,ModuleCard(id,"draw.card.your_turn",listOf(type),listOf(viewer),urgent = true))
+            return out
+        }
+        val last = d.rounds.lastOrNull() ?: return listOf(ModuleCard(id,"draw.card.idle"))
+        return listOf(resultCard(last))
+    }
+
+    override fun summary(e: EventView, d: DrawDetail): RecordSummary {
+        val done = d.rounds.filter { it.revealed }
+        return RecordSummary(id,"draw.record",listOf("${done.size}"),done.flatMap { it.people }.toSet(),done.map { resultCard(it) })
+    }
+
+    private fun typeKey(r: DrawRound) = if (r.type == DrawType.LADDER) "ladder" else "dice"
+    private fun resultCard(r: DrawRound): ModuleCard {
+        val text = if (r.type == DrawType.LADDER) r.people.joinToString(",") { "$it:${r.outcomeOf(it)}" }
+                   else r.result!!.joinToString(",")
+        val order = if (r.type == DrawType.LADDER) r.people else r.result!!
+        return ModuleCard(id,"draw.card.result",listOf(typeKey(r),"${r.no}",text),order)
+    }
+}

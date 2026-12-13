@@ -41,7 +41,8 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 |---|---|---|
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
 | C1 | 進行中（Codex，第 15 頁家庭） | 2026-12-13 |
-| C2、W2、C3、C4、W3、C5 | 未開始 | — |
+| W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
+| C2、C3、C4、W3、C5 | 未開始 | — |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
@@ -68,11 +69,33 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - `scope`＝活動受邀範圍裡、仍在群組內的人（例如 `event.audience ∩ group.members`）；被移出的人不在 scope，就不能擲也看不到。預設參加者帶 `event.going`。
 - `seed`：Android 用 `java.security.SecureRandom().nextLong()` 產生後傳入，**不可用時間**。
 - `minutes` 1–60，預設 10。揭曉後寫活動佈告、通知等屬於畫面串接（C2）。
-- 尚未接：`DrawDetail` 存進活動（C2 決定放哪；W3 存檔升級時再歸到模組資料）、模組登記（W2）。
+- 尚未接：`DrawDetail` 存進活動（C2 決定放哪；W3 存檔升級時再歸到模組資料）。模組登記已在 W2 完成（代號 `draw`）。
+
+### W2 介面（給 C2、C3、C4，Codex 接）
+
+檔案 `talkcore/.../ActivityModule.kt`（契約）、`ActivityModules.kt`（登記表、抽籤模組）。
+
+| 名稱 | 用途 |
+|---|---|
+| `ActivityModule<D>` | 契約：`id`、`detailVersion`、`needs: Set<Capability>`、`maxParticipants`、`empty/encode/decode(raw, version)`、`apply(d, action, ctx)`、`cards(e, d, viewer)`、`summary(e, d)` |
+| `ActivityModules.activities` | 七種活動，**順序＝發起頁樣本順序**（跟 `V2LaunchDraft.kind()` 一致，有測試鎖住）；代號 `dinner`、`hike`、`ride`、`badminton`、`golf`、`family`、`care`。每種附 `features`（可掛的服務卡與是否預設勾選） |
+| `ActivityModules.features` | 共用服務卡，目前只有 `DrawModule`（代號 `draw`） |
+| `ActivityModules.byId(id)`、`activity(id)`、`activity(kind)`、`forSample(i)`、`sampleOf(id)` | C3 外殼用這些找模組，取代 `"golf"`、`"golfgroup"` 等字串比對 |
+| `ActivityModules.missingScreens(screens)` | Android 畫面登記表（`id → ActivityScreens`）做好後，在 Android 單元測試呼叫，回傳空才算齊 |
+| `ActivityModules.problems()` | 登記一致性（代號唯一、格式、版本、存檔往返、拒絕未來版本、七種活動一對一、服務卡存在） |
+| `ActionContext.of(ws, eventId, actor, now)` | 權限閘門：群組成員、在受邀範圍、活動未取消；`scope`＝受邀 ∩ 目前成員。**呼叫模組 `apply` 前一定先過這裡** |
+| `DrawAction.Ladder/Dice/Pick/Reveal/Roll/Settle` | 抽籤動作，給 `DrawModule.apply`；發起資格由模組用 `Draw.canStart` 檢查 |
+| `ModuleCard(module, key, args, people, urgent)`、`RecordSummary` | 卡片與記錄回傳 strings.json 的鍵＋參數，文字由畫面組 |
+| `StoredModule(module, version, detail)` | 存檔裡的一份模組資料（W3 會用） |
+| `Capability` | `LOCATION`、`BLE_SENSOR`、`HEALTH`、`CAMERA`；外殼依 `needs` 統一要權限 |
+
+- 抽籤卡片的鍵（C2 要補進 `strings.json`，含 en、ko）：`draw.card.idle`、`draw.card.waiting`（類型、已完成、總數、期限）、`draw.card.your_turn`（類型）、`draw.card.result`（類型、第幾次、結果）、`draw.record`（次數）；類型參數為 `ladder`／`dice`。另 `v2.record.activity`（標題、地點）給尚未搬家的活動。
+- 七種活動目前是 `LegacyActivity`：資料仍是 `V2Detail`，`apply` 一律拒絕（動作照舊走 `V2Workspace`），`cards` 空。**C4 搬家時**：在 `talkcore` 新增該活動的模組檔（例 `GolfModule.kt`），把 `ActivityModules.activities` 裡對應那一行換成新模組（**只改那一行，Codex 可直接改**），順序不可動；`problems()` 與 `ActivityModulesTest` 要保持通過（Legacy 的 `kind` 檢查屆時改由 W3 的對照表負責，我會配合調整測試）。
+- 能力宣告是依現有功能先填的保守值：騎乘 `LOCATION`＋`BLE_SENSOR`＋`HEALTH`；登山、聚餐、`family` 為 `LOCATION`；其他空。健康資料同意範圍仍待產品負責人決定。
 
 ## 5. 檢查發現（R）
 
-（尚無）
+- 2026-12-13 Windows Claude（W2 時發現，**待產品負責人或 Codex 定案，W3 前要決定**）：發起頁第 6 張樣本標題是「✏️ 自訂活動」，但 `V2LaunchDraft.kind()` 把它對到 `V2Kind.FAMILY`，而 C1 正在做的第 15 頁是「家庭平安」。登記表暫用代號 `family`（跟舊存檔一致）。代號寫進存檔後永不改名，請在 W3 前確認：第 6 張是「自訂活動」還是「家庭平安」？若兩者都要，需要新增一種活動與代號（例 `custom`），樣本順序也要一起定。
 
 ## 6. 協作流程
 

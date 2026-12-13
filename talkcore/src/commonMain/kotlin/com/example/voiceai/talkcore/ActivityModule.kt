@@ -1,0 +1,83 @@
+package com.example.voiceai.talkcore
+
+/**
+ * V2 活動模組契約（規則端）。架構：交接/V2_MODULE_ARCHITECTURE.md 第 4 節。
+ *
+ * - 外殼與核心只透過 [ActivityModules] 找模組，不認識模組內部欄位。
+ * - 寫入一律先過 [ActionContext.of]（成員、受邀範圍、活動未取消），通過才呼叫 [ActivityModule.apply]。
+ * - 模組只看得到 [ActionContext.scope]（受邀且仍在群組的人），看不到群組其他資料。
+ * - 卡片與記錄回傳 i18n 鍵和參數，文字由各平台組（strings.json）。
+ */
+
+/** 模組需要的系統能力；外殼據此統一要權限並記同意，模組不得自行要。 */
+enum class Capability { LOCATION, BLE_SENSOR, HEALTH, CAMERA }
+
+/** 模組自己定義的動作都實作這個介面（各模組用自己的 sealed class）。 */
+interface ModuleAction
+
+/** 模組看得到的活動共通欄位（不含其他模組資料）。 */
+data class EventView(
+    val id: Int, val group: Int, val host: Int, val title: String, val day: Long, val place: String,
+    val phase: V2Phase, val audience: Set<Int>, val going: List<Int>
+) {
+    companion object {
+        fun of(e: V2Event) = EventView(e.id,e.group,e.host,e.title,e.day,e.place,e.phase,e.audience,e.going)
+    }
+}
+
+/** 已通過權限閘門的動作環境。只能用 [of] 建立正式的；測試可直接建。 */
+data class ActionContext(
+    val actor: Int, val now: Long, val event: EventView,
+    val owner: Int, val anyoneHosts: Boolean,
+    /** 受邀範圍 ∩ 目前群組成員。被移出群組的人不在這裡。 */
+    val scope: Set<Int>
+) {
+    companion object {
+        /** 權限閘門：是群組成員、在受邀範圍、活動未取消。不通過丟 IllegalArgumentException。 */
+        fun of(ws: V2Workspace, event: Int, actor: Int, now: Long): ActionContext {
+            val e = requireNotNull(ws.events.singleOrNull { it.id == event }) { "no event" }
+            val g = requireNotNull(ws.groups.singleOrNull { it.id == e.group }) { "no group" }
+            require(actor in g.members && actor in e.audience) { "not invited" }
+            require(e.phase != V2Phase.CANCELLED) { "cancelled" }
+            return ActionContext(actor,now,EventView.of(e),g.owner,g.anyoneHosts,e.audience intersect g.members)
+        }
+    }
+}
+
+/** 給「今天／建議／佈告」的卡片。key 是 strings.json 的鍵，args 依序帶入；people 是相關的人（顯示頭像）。 */
+data class ModuleCard(
+    val module: String, val key: String, val args: List<String> = emptyList(),
+    val people: List<Int> = emptyList(), val urgent: Boolean = false
+)
+
+/** 給「記錄」搜尋與彙整的摘要。 */
+data class RecordSummary(
+    val module: String, val key: String, val args: List<String> = emptyList(),
+    val people: Set<Int> = emptySet(), val lines: List<ModuleCard> = emptyList()
+)
+
+interface ActivityModule<D> {
+    /** 穩定代號，寫入存檔與 API，永不改名、不用索引。小寫英數與底線。 */
+    val id: String
+    /** 本模組資料格式版本，從 1 起。 */
+    val detailVersion: Int
+    val needs: Set<Capability>
+    /** 本模組一次能處理的人數上限（跟聊天、通話容量分開）。 */
+    val maxParticipants: Int
+    fun empty(): D
+    fun encode(d: D): String
+    /** 讀存檔；version 比 [detailVersion] 舊的要在這裡升級，比較新的要拒絕。 */
+    fun decode(raw: String, version: Int): D
+    /** 只接受本模組的動作；違規丟 IllegalArgumentException，資料不變。 */
+    fun apply(d: D, action: ModuleAction, ctx: ActionContext): D
+    fun cards(e: EventView, d: D, viewer: Int): List<ModuleCard>
+    fun summary(e: EventView, d: D): RecordSummary
+}
+
+/** 存檔裡的一份模組資料：代號＋版本＋模組自己序列化的字串。 */
+@kotlinx.serialization.Serializable
+data class StoredModule(val module: String, val version: Int, val detail: String) {
+    companion object {
+        fun <D> of(m: ActivityModule<D>, d: D) = StoredModule(m.id,m.detailVersion,m.encode(d))
+    }
+}
