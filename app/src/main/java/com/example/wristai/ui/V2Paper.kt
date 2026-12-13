@@ -60,7 +60,7 @@ internal object Paper {
 }
 
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,
-                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start) {
+                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE) {
     val value=text.tr
     val zh=com.example.voiceai.shared.I18n.lang=="zh"
     val display=buildAnnotatedString {
@@ -70,7 +70,7 @@ internal object Paper {
             else append(c)
         }
     }
-    BasicText(display,modifier,style=TextStyle(textAlign=align,color=color,fontSize=size.sp,fontWeight=FontWeight(weight),
+    BasicText(display,modifier,maxLines=maxLines,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=TextStyle(textAlign=align,color=color,fontSize=size.sp,fontWeight=FontWeight(weight),
         localeList=if(zh) LocaleList("zh-Hant-TW") else LocaleList.current,
         fontFamily=if(serif) FontFamily.Serif else FontFamily.SansSerif,letterSpacing=spacing.em,lineHeight=line.sp,
         lineHeightStyle=LineHeightStyle(LineHeightStyle.Alignment.Center,LineHeightStyle.Trim.None)))

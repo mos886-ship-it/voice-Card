@@ -1,5 +1,6 @@
 package com.example.wristai.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -108,7 +109,7 @@ import com.example.voiceai.talkcore.V2Workspace
     }
 }
 
-@Composable internal fun PaperTabs(fan:Boolean,open:(String)->Unit) {
+@Composable internal fun PaperTabs(fan:Boolean,active:Int,open:(String)->Unit) {
     val icons=listOf(R.raw.v2_contacts,R.raw.v2_records,R.raw.v2_center,R.raw.v2_food,R.raw.v2_mine)
     val routes=listOf("groups","records","actions","food","me")
     Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.line))
@@ -133,9 +134,9 @@ import com.example.voiceai.talkcore.V2Workspace
             } else Box(Modifier.weight(1f).heightIn(min=71.dp).touch("nav$i") {open(routes[i])},
                 contentAlignment=Alignment.TopCenter) {
                 Column(Modifier.padding(top=5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Bird(icons[i],38f,true)
+                    Box(Modifier.graphicsLayer { if(i==active){translationY=-3.dp.toPx();scaleX=1.16f;scaleY=1.16f} }) { Bird(icons[i],38f,i!=active) }
                     Spacer(Modifier.height(1.5.dp))
-                    Label(label,15.2f,Paper.second,900,22f)
+                    Label(label,15.2f,if(i==active) Paper.navy else Paper.second,900,22f)
                 }
                 if(i==0) Box(Modifier.offset(x=16.dp)) {CountDot(5,20)}
             }
@@ -150,15 +151,16 @@ import com.example.voiceai.talkcore.V2Workspace
     Column(Modifier.fillMaxSize().background(Paper.ground)) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(when(page){"today"->0;"board","bulletin"->2;else->1},state.remaining(actor),open)
+                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),open)
                 Box(Modifier.weight(1f)) {
                     if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
+                    else if(page=="groups") GroupsBody(state,actor,save,open)
                     else if(page=="board" || page=="bulletin") BulletinBody(state,actor,save,open)
                     else SuggestionsBody(state,actor,save,open)
                 }
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        PaperTabs(fan,if(page=="groups") 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }

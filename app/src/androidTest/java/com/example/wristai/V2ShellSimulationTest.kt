@@ -45,6 +45,19 @@ class V2ShellSimulationTest {
         compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
     }
     private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
+    @Test fun groupsSearchAndConfirm() {
+        start()
+        tap("nav0")
+        input("contactSearch","羽球")
+        compose.onNodeWithText("週三羽球夜").assertExists()
+        compose.onNodeWithText("我們這一家").assertDoesNotExist()
+        input("contactSearch","")
+        tap("確認出席")
+        Assert.assertEquals(setOf(1),state().hikingConfirmed)
+        tap("今天")
+        tap("nav0")
+        compose.onNodeWithText("✓ 已確認出席").assertExists()
+    }
     @Test fun suggestionsPersistAndSnooze() {
         start()
         tap("建議")

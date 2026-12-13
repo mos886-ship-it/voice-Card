@@ -137,9 +137,9 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val meetings by MeetingStore.meetings.collectAsState()
-    if(page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save) { route ->
-            when(route) {
+            if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") } else when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
                 "photo" -> legacy(Tab.FOOD.route,0)
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
@@ -148,7 +148,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                 "group" -> if(group==null) go("groups",true) else go("group")
                 "vote" -> {
                     val item=visible.firstOrNull { it.phase==V2Phase.OPEN }
-                    if(item==null) go("all") else {gid=item.group;eid=item.id;go("vote")}
+                    if(item==null) go(if(page=="groups") "suggestions" else "all") else {gid=item.group;eid=item.id;go("vote")}
                 }
                 else -> go(route,true)
             }
@@ -217,15 +217,6 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             people.drop(1).forEachIndexed { i,name -> Act(name,actor==i+1) {
                                 actor=i+1; prefs.edit().putInt("actor",actor).apply()
                                 gid=0; eid=0; day=today; go("today",true)
-                            } }
-                        }
-                        "groups" -> {
-                            Act("建立群組",true) { go("create") }
-                            Act("加入群組") { go("join") }
-                            groups.forEach { g -> Panel {
-                                Head(g.name)
-                                Note(people[g.owner]+" · "+g.members.size)
-                                Act("群組首頁") { gid=g.id;go("group") }
                             } }
                         }
                         "friends" -> {

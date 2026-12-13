@@ -53,6 +53,7 @@ data class V2Workspace(
     val proposals: List<V2Proposal> = emptyList(), val personal: Map<String,V2Detail> = emptyMap(),
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
+    val hikingConfirmed:Set<Int> = emptySet(),
     val likes: Map<Int,Set<Int>> = emptyMap(),
     val suggestions: Map<Int,Map<Int,Int>> = emptyMap(),
     val messages: List<V2Message> = emptyList(),
