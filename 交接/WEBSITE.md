@@ -50,7 +50,8 @@ Mac 的 Codex 與 Claude 用同一個 macOS 帳號，所以上面的 `bluemagpie
 | `index.html` | 官方網站（藍鵲大D BlueMagpie D，深藍主色），**使用者 2026-12-13 上傳的設計稿 ZIP 直接採用、文字照原文**。單頁含 8 個畫面（#home #features #scenarios #devices #privacy #support #about #download，hash 切換），右上中文／EN 切換（翻譯表在檔尾 `EXACT`，新增中文字要一起加英文）。內容包含 V2 規劃中的功能（建議欄佈告欄、活動深度頁、Muse AI 貼圖、手錶車機），使用者選擇照原文不加標註。Mac Claude 只做了：內嵌圖片拆到 `assets/`、拿掉 Google Fonts（改用系統字型）、圖示改用 png、頁尾「支援」加隱私權政策／刪除帳號連結。下載頁三張卡都寫「籌備中」，**沒有任何商店連結**；樣式全在檔內 `<style>`，不吃 `style.css` |
 | `privacy.html` | 隱私權政策（Play 上架必填網址）。內容要跟 App 實際做的事一致；App 內刪除帳號還是「開發中」 |
 | `delete-account.html` | 刪除帳號說明（Play 必填網址），目前是寫信申請 |
-| `style.css` | 只剩 `privacy.html`、`delete-account.html` 使用（V2 紙色風格，和新首頁深藍風格不同，之後可再統一） |
+| `style.css` | 舊紙色樣式，2026-12-13 起**沒有頁面使用**，留著沒刪 |
+| `doc.css` | `privacy.html`、`delete-account.html` 的樣式，配色字型跟新首頁一致（米色頁首、深藍頁尾） |
 | `favicon-64.png`、`apple-touch-icon.png` | 取自設計稿 ZIP 的 App 圖示（2026-12-13 換）。舊的 `favicon.svg`、`mark.svg` 已不用，留著沒刪 |
 | `v2/` | 舊首頁「新版搶先看」用圖，換成新首頁後**已沒有頁面使用**，留著沒刪 |
 | `assets/` | 新首頁用圖 28 張 webp（檔名是內容雜湊前 10 碼），大圖已縮到寬 1600 |
@@ -83,3 +84,5 @@ Mac 的 Codex 與 Claude 用同一個 macOS 帳號，所以上面的 `bluemagpie
 - 網站整站用 V2 風格。
 - V2 新版 App 先不發，繼續做完；網站維持「開發中、還沒開放下載」。
 - 下載區維持邀請制，不放公開商店連結、不收候補名單。
+
+- 2026-12-13 使用者提供聯絡信箱 **info@bluemagpie.app**，已填入隱私權政策與刪除帳號頁（含頁尾）。隱私權政策「生效日期」的日仍是 `[日]` 佔位，等使用者決定。
