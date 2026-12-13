@@ -10,17 +10,25 @@ import kotlinx.serialization.json.Json
 object ActivityModules {
     /**
      * 七種活動（順序＝發起頁樣本順序，與 V2LaunchDraft.sample 一致）。kind＝舊存檔的種類名稱（W3 後只供升級用）。
-     * 已搬成模組的（W4）：hike、ride、badminton、golf。其餘（dinner、custom、care）暫用 LegacyActivity，資料仍是 V2Detail。
+     * parts＝發起頁該樣本的模組勾選項代號，順序與 app 的 V2Templates.activitySamples[i].modules 一一對應（改那邊要一起改這裡）；
+     * 服務卡（features，例如 draw）接在 parts 後面。
      */
     val activities: List<ActivityInfo> = listOf(
-        ActivityInfo(V2Kind.DINNER,LegacyActivity("dinner",setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(V2Kind.HIKE,HikeModule),
-        ActivityInfo(V2Kind.RIDE,RideModule,listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(V2Kind.BADMINTON,BadmintonModule,listOf(FeatureSlot(DrawModule.id,true))),
-        ActivityInfo(V2Kind.GOLF,GolfModule,listOf(FeatureSlot(DrawModule.id,false))),
-        // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱仍是 FAMILY，W3 存檔升級時改對照。
-        ActivityInfo(V2Kind.FAMILY,LegacyActivity("custom",setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(V2Kind.CARE,LegacyActivity("care")),
+        ActivityInfo(V2Kind.DINNER,DinnerModule,listOf(FeatureSlot(DrawModule.id,false)),
+            listOf("attendance","booking","menu_vote","diet","split","photo_wall","meet_gps")),
+        ActivityInfo(V2Kind.HIKE,HikeModule,emptyList(),
+            listOf("attendance_carpool","meet_gps_straggler","gear","weather_vote","summit_checkin","safe_return","split")),
+        ActivityInfo(V2Kind.RIDE,RideModule,listOf(FeatureSlot(DrawModule.id,false)),
+            listOf("attendance","pace_groups","meet_supply","gear_check","gps_straggler","ride_dashboard","photo_wall","split")),
+        ActivityInfo(V2Kind.BADMINTON,BadmintonModule,listOf(FeatureSlot(DrawModule.id,true)),
+            listOf("attendance_waitlist","court","teams","scoreboard","split","gear_shuttles","photos")),
+        ActivityInfo(V2Kind.GOLF,GolfModule,listOf(FeatureSlot(DrawModule.id,false)),
+            listOf("attendance_waitlist","flights_tee","scorecard","net_ranking","special_awards","split","after_meal","photos")),
+        // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱是 FAMILY，W3 存檔升級時改成 custom。
+        ActivityInfo(V2Kind.FAMILY,CustomModule,listOf(FeatureSlot(DrawModule.id,false)),
+            listOf("attendance","meet_gps","checklist","vote","split","photos","safety_report")),
+        ActivityInfo(V2Kind.CARE,CareModule,emptyList(),
+            listOf("escort_duties","queue","meds","orders","leave_reminder","translate_call","split")),
     )
 
     /** 可以掛在活動上的共用服務卡。 */
@@ -66,8 +74,11 @@ object ActivityModules {
         }
         val kinds = activities.map { it.kind }
         if (kinds.toSet() != V2Kind.entries.toSet() || kinds.size != V2Kind.entries.size) out += "kinds not one-to-one"
-        activities.filter { it.module !is LegacyActivity && it.module !is LegacyBridge<*> }
-            .forEach { out += "no legacy bridge ${it.module.id}" }
+        activities.filter { it.module !is LegacyBridge<*> }.forEach { out += "no legacy bridge ${it.module.id}" }
+        activities.forEach { a ->
+            if (a.parts.isEmpty() || a.options.toSet().size != a.options.size) out += "bad parts ${a.module.id}"
+            a.parts.filterNot { ID.matches(it) }.forEach { out += "bad part $it in ${a.module.id}" }
+        }
         activities.forEach { a ->
             a.features.forEach { f -> if (features.none { it.id == f.module }) out += "unknown feature ${f.module} in ${a.module.id}" }
             if (a.features.map { it.module }.toSet().size != a.features.size) out += "repeated feature in ${a.module.id}"
@@ -79,30 +90,16 @@ object ActivityModules {
 }
 
 /** 一種活動：規則模組，加上預設可掛的服務卡（defaultOn＝發起時預設勾選）。 */
-data class ActivityInfo(val kind: V2Kind, val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList())
+data class ActivityInfo(
+    val kind: V2Kind, val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList(),
+    val parts: List<String> = emptyList()
+) {
+    /** 發起頁勾選項的完整代號清單（parts 後接服務卡）。 */
+    val options get() = parts + features.map { it.module }
+}
 data class FeatureSlot(val module: String, val defaultOn: Boolean)
 
 private val moduleJson = Json { encodeDefaults = false }
-
-/** 還沒搬家的活動：資料仍是共用的 V2Detail，動作仍走 V2Workspace／V2Detail。C4 搬家時換成各自的模組。 */
-class LegacyActivity(
-    override val id: String,
-    override val needs: Set<Capability> = emptySet(), max: Int = 100
-) : ActivityModule<V2Detail> {
-    override val detailVersion = 1
-    override val maxParticipants = max
-    override fun empty() = V2Detail()
-    override fun encode(d: V2Detail) = moduleJson.encodeToString(V2Detail.serializer(),d)
-    override fun decode(raw: String, version: Int): V2Detail {
-        require(version in 1..detailVersion)
-        return moduleJson.decodeFromString(V2Detail.serializer(),raw)
-    }
-    override fun apply(d: V2Detail, action: ModuleAction, ctx: ActionContext): V2Detail =
-        throw IllegalArgumentException("$id not moved to module actions yet")
-    override fun cards(e: EventView, d: V2Detail, viewer: Int): List<ModuleCard> = emptyList()
-    override fun summary(e: EventView, d: V2Detail) =
-        RecordSummary(id,"v2.record.activity",listOf(e.title,e.place),e.going.toSet())
-}
 
 /** 爬梯子・骰子的動作。seed 由平台用安全亂數產生（Android：SecureRandom().nextLong()）。 */
 @Serializable

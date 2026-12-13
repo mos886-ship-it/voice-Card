@@ -83,14 +83,14 @@ class ActivityModulesTest {
         assertEquals(setOf(2,3,4),s.people)
     }
 
-    @Test fun moduleRejectsForeignActionsAndLegacyHasNoActionsYet() {
+    @Test fun everyModuleRejectsForeignActions() {
         val c = ActionContext.of(ws,10,1,0)
         val other = object : ModuleAction {}
         assertFailsWith<IllegalArgumentException> { DrawModule.apply(DrawModule.empty(),other,c) }
-        val care = ActivityModules.activity("care")!!.module as LegacyActivity
-        assertFailsWith<IllegalArgumentException> { care.apply(care.empty(),other,c) }
-        val d = V2Detail(companions = setOf(2))
-        assertEquals(d,care.decode(care.encode(d),1))
+        for (a in ActivityModules.activities) {
+            @Suppress("UNCHECKED_CAST") val m = a.module as ActivityModule<Any?>
+            assertFailsWith<IllegalArgumentException> { m.apply(m.empty(),other,c) }
+        }
         assertFailsWith<IllegalArgumentException> { GolfModule.apply(GolfModule.empty(),other,c) }
     }
 

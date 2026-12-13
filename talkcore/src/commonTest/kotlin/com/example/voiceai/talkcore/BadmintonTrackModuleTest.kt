@@ -94,6 +94,6 @@ class BadmintonTrackModuleTest {
         assertSame(BadmintonModule,ActivityModules.activity(V2Kind.BADMINTON).module)
         assertEquals(setOf(Capability.LOCATION,Capability.BLE_SENSOR,Capability.HEALTH),RideModule.needs)
         assertEquals(setOf(Capability.LOCATION),HikeModule.needs)
-        assertEquals(listOf("dinner","custom","care"),ActivityModules.activities.filter { it.module is LegacyActivity }.map { it.module.id })
+        assertTrue(ActivityModules.activities.all { it.module is LegacyBridge<*> })
     }
 }
