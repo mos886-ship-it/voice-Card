@@ -1,3 +1,4 @@
+2026-12-13 10:48｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match the native suggestions page and persist simulated decisions｜僅模擬，不部署、不移植。
 2026-12-13 10:41｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Align native Today and fan with C1 preview and preserve simulation chat and map work｜僅模擬，不部署、不移植。
 2026-12-12 21:47｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Connect simulation shell, invitations, events, seven activity views and personal tools｜僅模擬，不部署、不移植。
 2026-12-12 21:39｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add V2 group, activity and voting simulation rules in talkcore｜僅模擬，不部署、不移植。

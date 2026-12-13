@@ -137,8 +137,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val meetings by MeetingStore.meetings.collectAsState()
-    if(page=="today") {
-        V2Today { route ->
+    if(page=="today" || (page=="suggestions" && pending.isEmpty())) {
+        V2Today(page,state,actor,::save) { route ->
             when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
                 "photo" -> legacy(Tab.FOOD.route,0)

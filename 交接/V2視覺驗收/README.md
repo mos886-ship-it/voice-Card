@@ -19,3 +19,11 @@
 ```powershell
 ./tools/v2_compare.ps1 -Serial emulator-5554 -Archive "$env:USERPROFILE\Downloads\藍鵲大D-Codex交接包.zip" -Screen today
 ```
+
+## 02 建議
+
+[首屏](suggest.png) · [手錶與投票](suggest-358.png) · [投票與家庭](suggest-730.png) · [家庭與登山](suggest-1080.png) · [登山與飲食](suggest-1410.png) · [飲食與羽球](suggest-1740.png) · [羽球與佈告](suggest-2020.png) · [頁尾](suggest-end.png)
+
+- 版面與文案。依原稿七張卡的次序與文字，四個篩選依寬度換行。修正標題字型、說明虛線框、按鈕間距與逐卡累積高度差。原生排字、陰影、虛線節距仍有細微差異。
+- 顏色與圖示。延用第 1 頁圖示和 Logo 行。生活、確認、群組分別用 frameAzure／frameRed／frameGreen，佈告欄編輯標籤依原稿改為 goldSoft 搭 #7A5A06。保留預覽文字內的符號。
+- 互動。已驗篩選、延後投票不扣件數、投票後扣件、切頁保留與重送防重。使用者不會收到真通知。卡片是預覽的合成情境，回覆與提醒狀態只在本機，並未連結正式帳號與排程。舊流程中手動新增的待發布草稿仍保留原有審核入口，該狀態尚未視覺驗收。

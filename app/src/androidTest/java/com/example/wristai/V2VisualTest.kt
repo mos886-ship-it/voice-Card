@@ -30,13 +30,13 @@ class V2VisualTest {
         val hash=MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") {"%02x".format(it)}
         Assert.assertEquals("38f60e744891cfcbacf3e18a03fb2752158585c9397512d4955fddc8e43b1ec4",hash)
         val screen=InstrumentationRegistry.getArguments().getString("screen")!!
-        require(screen=="today")
+        require(screen in listOf("today","suggest"))
         var ready by mutableStateOf(false)
         var web: WebView?=null
         var native by mutableStateOf(false)
         rule.setContent {
             Box(Modifier.width(376.dp).height(640.dp).testTag("viewport")) {
-                if(native) com.example.wristai.ui.V2Today {} else AndroidView(factory={ context ->
+                if(native) com.example.wristai.ui.V2Today(screen) {} else AndroidView(factory={ context ->
                     WebView(context).apply {
                         web=this
                         settings.allowFileAccess=false
@@ -83,11 +83,22 @@ class V2VisualTest {
                 }))
             """.trimIndent()) { data->File(dir,"$screen-layout.json").writeText(data) }
         }
+        val offsets=when(screen) {
+            "suggest" -> listOf(358,730,1080,1410,1740,2020)
+            else -> emptyList()
+        }
         shot("reference")
-        rule.runOnUiThread { web!!.evaluateJavascript("document.getElementById('centerD').click()",null) }
-        Thread.sleep(500)
-        shot("reference-fan")
-        rule.runOnUiThread { web!!.evaluateJavascript("document.getElementById('centerD').click()",null) }
+        for(offset in offsets) {
+            rule.runOnUiThread { web!!.evaluateJavascript("document.getElementById('appBody').scrollTop=$offset",null) }
+            Thread.sleep(250)
+            shot("reference-$offset")
+        }
+        if(screen=="today") {
+            rule.runOnUiThread { web!!.evaluateJavascript("document.getElementById('centerD').click()",null) }
+            Thread.sleep(500)
+            shot("reference-fan")
+            rule.runOnUiThread { web!!.evaluateJavascript("document.getElementById('centerD').click()",null) }
+        }
         rule.runOnUiThread {
             web!!.evaluateJavascript("document.getElementById('appBody').scrollTop=99999",null)
         }
@@ -96,11 +107,23 @@ class V2VisualTest {
         rule.runOnUiThread {native=true}
         rule.waitForIdle()
         shot("native")
-        rule.onNodeWithTag("nav2").performClick()
-        rule.waitForIdle()
-        shot("native-fan")
-        rule.onNodeWithTag("nav2").performClick()
-        rule.onNodeWithTag("todayBody").performTouchInput { swipeUp() }
+        var previous=0
+        val density=ctx.resources.displayMetrics.density
+        for(offset in offsets) {
+            rule.onNodeWithTag(screen+"Body").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {
+                it(0f,(offset-previous)*density)
+            }
+            rule.waitForIdle()
+            shot("native-$offset")
+            previous=offset
+        }
+        if(screen=="today") {
+            rule.onNodeWithTag("nav2").performClick()
+            rule.waitForIdle()
+            shot("native-fan")
+            rule.onNodeWithTag("nav2").performClick()
+        }
+        rule.onNodeWithTag(screen+"Body").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.ScrollBy) {it(0f,50000f)}
         rule.waitForIdle()
         shot("native-end")
         rule.runOnUiThread { web!!.destroy() }

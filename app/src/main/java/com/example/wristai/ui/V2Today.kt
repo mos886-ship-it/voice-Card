@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.wristai.R
+import com.example.voiceai.talkcore.V2Workspace
 
 @Composable private fun Tile(label:String,title:String,summary:String,color:Color,frame:Color,
                              modifier:Modifier=Modifier,wide:Boolean=false,board:Boolean=false) {
@@ -29,7 +30,7 @@ import com.example.wristai.R
     }
 }
 
-@Composable internal fun TodayBody(open:(String)->Unit) {
+@Composable internal fun TodayBody(remaining:Int,confirm:Int,voted:Boolean,open:(String)->Unit) {
     val shape=RoundedCornerShape(18.dp)
     val scroll=rememberScrollState()
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(scroll)
@@ -50,7 +51,11 @@ import com.example.wristai.R
             Paper.gold,Paper.goldFrame,Modifier.fillMaxWidth(),wide=true)
         Spacer(Modifier.height(9.dp))
         Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            Tile("💡 建議","7 個等你確認","3 個要你確認，其餘是生活與群組提醒",Paper.red,Paper.redFrame,
+            Tile("💡 建議","$remaining 個等你確認",when {
+                remaining==0 -> "都處理完了，今天很清爽"
+                confirm==0 -> "生活與群組提醒，有空再看"
+                else -> "$confirm 個要你確認，其餘是生活與群組提醒"
+            },Paper.red,Paper.redFrame,
                 Modifier.weight(1f).fillMaxHeight().touch("todaySuggest") {open("suggestions")})
             Tile("佈告","3 則新貼文","媽媽的牛肉麵、登山團活動照片",Paper.blue,Paper.blueFrame,
                 Modifier.weight(1f).fillMaxHeight().touch("todayBoard") {open("board")},board=true)
@@ -59,7 +64,7 @@ import com.example.wristai.R
         Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             Tile("🍱 飲食","已記 2 餐 · 約 1,200 大卡","目標 1,800，晚餐還沒記，拍一張就好",Paper.green,
                 Paper.greenFrame,Modifier.weight(1f).fillMaxHeight().touch("todayFood") {open("food")})
-            Tile("👥 群組找你","2 件待確認 · 1 個投票","老朋友聚餐投票週五截止，還差你一票",Paper.blue,
+            Tile("👥 群組找你","2 件待確認 · 1 個投票",if(voted) "你已回覆，結果週五公布後貼佈告欄" else "老朋友聚餐投票週五截止，還差你一票",Paper.blue,
                 Paper.blueFrame,Modifier.weight(1f).fillMaxHeight())
         }
         Spacer(Modifier.height(12.dp))
@@ -79,7 +84,7 @@ import com.example.wristai.R
             .border(1.15.dp,Paper.line,shape).padding(16.dp)) {
             Label("群組找你",line=26.4f)
             Spacer(Modifier.height(6.dp))
-            val lines=listOf("週日晚餐 6 人已確認，還差你","集合時間改 7:30，待你確認","週五 18:00 截止 · 還差 3 人未投")
+            val lines=listOf("週日晚餐 6 人已確認，還差你","集合時間改 7:30，待你確認",if(voted) "週五 18:00 截止 · 還差 2 人未投" else "週五 18:00 截止 · 還差 3 人未投")
             listOf("我們這一家","週六登山團","老朋友聚餐 · 投票中").forEachIndexed { i,title ->
                 if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
                 Row(Modifier.fillMaxWidth().then(if(i==2) Modifier.touch("todayVote") {open("vote")} else Modifier)
@@ -138,14 +143,18 @@ import com.example.wristai.R
     }
 }
 
-@Composable internal fun V2Today(open:(String)->Unit) {
+@Composable internal fun V2Today(page:String="today",state:V2Workspace=V2Workspace(),actor:Int=1,
+                                save:V2Save={false},open:(String)->Unit) {
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
     Column(Modifier.fillMaxSize().background(Paper.ground)) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(0,open)
-                Box(Modifier.weight(1f)) { TodayBody(open) }
+                LogoRow(if(page=="today") 0 else 1,state.remaining(actor),open)
+                Box(Modifier.weight(1f)) {
+                    if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
+                    else SuggestionsBody(state,actor,save,open)
+                }
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }

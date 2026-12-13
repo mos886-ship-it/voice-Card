@@ -33,7 +33,11 @@ $log = & $adb -s $Serial shell am instrument -w -e screen $Screen -e class com.e
 if (($log -join ' ') -notmatch 'OK \(1 test\)' -or ($log -join ' ') -match 'IGNORED|INSTRUMENTATION_FAILED|FAILURES') {
     throw "Visual test failed for $Screen"
 }
-$parts = if ($Screen -eq 'today') { '','-end','-fan' } else { '','-end' }
+$parts = switch ($Screen) {
+    'today' { '','-end','-fan' }
+    'suggest' { '','-358','-730','-1080','-1410','-1740','-2020','-end' }
+    default { '','-end' }
+}
 foreach ($part in $parts) {
     $out = New-Object Drawing.Bitmap 762,640
     $graphics = [Drawing.Graphics]::FromImage($out)

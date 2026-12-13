@@ -60,7 +60,7 @@ internal object Paper {
 }
 
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,
-                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f) {
+                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false) {
     val value=text.tr
     val zh=com.example.voiceai.shared.I18n.lang=="zh"
     val display=buildAnnotatedString {
@@ -71,21 +71,21 @@ internal object Paper {
     }
     BasicText(display,modifier,style=TextStyle(color=color,fontSize=size.sp,fontWeight=FontWeight(weight),
         localeList=if(zh) LocaleList("zh-Hant-TW") else LocaleList.current,
-        fontFamily=FontFamily.SansSerif,letterSpacing=spacing.em,lineHeight=line.sp,
+        fontFamily=if(serif) FontFamily.Serif else FontFamily.SansSerif,letterSpacing=spacing.em,lineHeight=line.sp,
         lineHeightStyle=LineHeightStyle(LineHeightStyle.Alignment.Center,LineHeightStyle.Trim.None)))
 }
 
-@Composable internal fun CountDot(count:Int,size:Int=17) {
+@Composable internal fun CountDot(count:Int,size:Int=17,muted:Boolean=true) {
     Box(Modifier.size(size.dp).background(Paper.red,CircleShape),contentAlignment=Alignment.Center) {
         Label(count.toString(),if(size==17) 10.56f else if(size==20) 11.52f else 13.6f,
-            if(size==24) Paper.muted else Color.White,900)
+            if(size==24 && muted) Paper.muted else Color.White,900)
     }
 }
 
 internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable(
     interactionSource=null,indication=null,onClick=action)
 
-@Composable internal fun LogoRow(selected:Int,open:(String)->Unit) {
+@Composable internal fun LogoRow(selected:Int,remaining:Int,open:(String)->Unit) {
     Row(Modifier.fillMaxWidth().padding(start=11.dp,end=11.dp,top=6.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Image(painterResource(R.drawable.v2_c1),null,Modifier.size(25.dp).clip(RoundedCornerShape(8.dp)))
@@ -105,7 +105,7 @@ internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable
                     if(i==2) Bird(R.raw.v2_bulletin_board,17f)
                     Label((when(i){0->"☀︎ ";1->"💡 ";else->""})+label.tr,13.12f,
                         if(active) Color.White else Paper.second,900,18f)
-                    if(i!=0) CountDot(if(i==1) 7 else 3)
+                    if(i==2 || (i==1 && remaining>0)) CountDot(if(i==1) remaining else 3)
                 }
             }
         }

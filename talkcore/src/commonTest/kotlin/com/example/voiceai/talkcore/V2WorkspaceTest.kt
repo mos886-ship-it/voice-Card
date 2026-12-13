@@ -31,6 +31,16 @@ class V2WorkspaceTest {
         assertFails {s.updateDetail(1,2,false,V2Detail(reports=mapOf(2 to 1L)))}
         assertTrue(s.report(2,2,0).detail(1,2,false).fresh(2,10))
     }
+    @Test fun suggestionBadges() {
+        val pending=base.chooseSuggestion(1,1,3)
+        assertEquals(7,pending.remaining(1))
+        val voted=pending.chooseSuggestion(1,1,0)
+        assertEquals(voted,voted.chooseSuggestion(1,1,1))
+        assertEquals(2,voted.confirmations(1))
+        assertEquals(7,voted.remaining(2))
+        assertEquals(6,V2Workspace.decode(voted.encode()).remaining(1))
+        assertFails { voted.chooseSuggestion(1,0,0) }
+    }
     @Test fun invitation() {
         assertEquals(group,group.respond(2,1,10,true))
         assertFails { invited.respond(2,1,86400000,true) }

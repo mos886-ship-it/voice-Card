@@ -37,7 +37,7 @@ class V2ShellSimulationTest {
     }
     private fun tap(tag:String) {
         val n=compose.onNodeWithTag(tag)
-        if(!tag.startsWith("nav")) n.performScrollTo()
+        if(!tag.startsWith("nav") && tag !in listOf("今天","建議","佈告")) n.performScrollTo()
         n.performClick()
         compose.waitForIdle()
     }
@@ -45,6 +45,21 @@ class V2ShellSimulationTest {
         compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
     }
     private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
+    @Test fun suggestionsPersistAndSnooze() {
+        start()
+        tap("建議")
+        tap("要你確認")
+        compose.onNodeWithTag("suggestCard0").assertDoesNotExist()
+        tap("suggest-1-3")
+        Assert.assertEquals(7,state().remaining(1))
+        tap("suggest-1-2")
+        Assert.assertEquals(6,state().remaining(1))
+        tap("全部")
+        tap("suggest-0-2")
+        Assert.assertEquals(5,state().remaining(1))
+        tap("今天");tap("建議")
+        compose.onNodeWithTag("suggest-0-2").assertDoesNotExist()
+    }
     @Test fun todayActions() {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         val routes=mutableListOf<String>()

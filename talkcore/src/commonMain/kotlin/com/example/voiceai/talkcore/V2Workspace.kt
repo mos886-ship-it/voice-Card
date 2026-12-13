@@ -53,6 +53,7 @@ data class V2Workspace(
     val proposals: List<V2Proposal> = emptyList(), val personal: Map<String,V2Detail> = emptyMap(),
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
+    val suggestions: Map<Int,Map<Int,Int>> = emptyMap(),
     val messages: List<V2Message> = emptyList(),
     val enabled: Map<Int,Set<String>> = emptyMap(),
     val permissions: Map<Int,Set<String>> = emptyMap()
@@ -65,6 +66,17 @@ data class V2Workspace(
             return a * 100 + b
         }
     }
+    // Stable order of the seven bundled simulation cards. Snoozing a vote keeps it open.
+    fun chooseSuggestion(actor:Int,index:Int,option:Int):V2Workspace {
+        val choices=suggestions[actor].orEmpty()
+        require(index in 0..6 && option in 0 until listOf(3,4,3,2,2,2,2)[index])
+        require(index!=0 || option!=0)
+        if(index in choices && !(index==1 && choices[index]==3)) return this
+        return copy(suggestions=suggestions+(actor to (choices+(index to option))))
+    }
+    fun resolved(actor:Int,index:Int) = suggestions[actor]?.get(index)?.let {index!=1 || it!=3} ?: false
+    fun remaining(actor:Int) = (0..6).count { !resolved(actor,it) }
+    fun confirmations(actor:Int) = listOf(1,2,6).count { !resolved(actor,it) }
     fun activate(actor:Int,draft:String):V2Workspace {
         val ids=enabled[actor].orEmpty()
         return copy(enabled=enabled+(actor to if(draft in ids) ids-draft else ids+draft))
