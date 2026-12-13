@@ -71,7 +71,8 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W5 | **完成**（Windows Claude）：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 已移除；登記表記下發起頁各勾選項代號（`parts`）。介面見下方「W5 介面」 | 2026-12-13 |
 | W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
 | C2 | **完成（模擬）**（Windows Claude）：活動頁抽籤卡＋`draw` 頁、`V2Templates` 五個樣本最後加「爬梯子・骰子」（羽球預設開）、`V2Event.features["draw"]` 存抽籤、揭曉寫佈告；talkcore 145、Android 單元、模擬流程 4＋既有 18 通過；截圖在 `交接/V2視覺驗收/C2/`。未做見下方「C2 交付」 | 2026-12-13 |
-| C3、C4、C5 | **改由 Windows Claude 接手**（第 2b 節），C2 之後依序做，未開始 | 2026-12-13 |
+| C3 | **Windows Claude 接手，進行中**：外殼、今天頁、活動預覽改由登記表找畫面，行為不變 | 2026-12-13 |
+| C4、C5 | **改由 Windows Claude 接手**（第 2b 節），C3 之後依序做，未開始 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
