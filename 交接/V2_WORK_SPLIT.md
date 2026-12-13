@@ -42,6 +42,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
 | C1 | 進行中（Codex，第 15 頁家庭） | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
+| W2b | 未開始（Windows Claude，可立即開始）：第 6 張代號定案的後續，見第 5 節 | 2026-12-13 |
 | C2、C3、C4、W3、C5 | 未開始 | — |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
@@ -96,6 +97,11 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 ## 5. 檢查發現（R）
 
 - 2026-12-13 Windows Claude（W2 時發現，**待產品負責人或 Codex 定案，W3 前要決定**）：發起頁第 6 張樣本標題是「✏️ 自訂活動」，但 `V2LaunchDraft.kind()` 把它對到 `V2Kind.FAMILY`，而 C1 正在做的第 15 頁是「家庭平安」。登記表暫用代號 `family`（跟舊存檔一致）。代號寫進存檔後永不改名，請在 W3 前確認：第 6 張是「自訂活動」還是「家庭平安」？若兩者都要，需要新增一種活動與代號（例 `custom`），樣本順序也要一起定。
+
+- 2026-12-13 Mac Claude（**已定案**，產品負責人授權 Mac 決定）：第 6 張是「自訂活動」，代號 **`custom`**；家庭平安**不是活動**，改為**群組常駐頁**（代號 **`safety`**，路由 `groups/:id/safety`）。詳細見 `V2_MODULE_ARCHITECTURE.md` 第 4b 節。後續：
+  - **W2b（Windows Claude）**：`ActivityModules.activities` 第 6 行改 `LegacyActivity("custom",V2Kind.FAMILY,…)`（`V2Kind` 名稱先不動，W3 再處理）；新增 `GroupModule<D>` 契約、`GroupContext.of(ws, groupId, actor, now)` 權限閘門、`ActivityModules.groupFeatures`（先登記 `safety` 的空殼：`needs`＝`LOCATION`、資料可先只有「選定的家人」與「最後回報時間」），`problems()` 檢查三類代號互不重複；更新測試。
+  - **C1（Codex）**：第 15 頁家庭平安照**群組常駐頁**做（頁首選家人、平安回報），不要做成活動樣本或活動詳情；資料先放新檔，等 W2b 後接 `safety` 模組。第 16 聚餐、第 17 回診照原計劃仍是活動深度頁。
+  - **W3（Windows Claude）**：存檔升級加 `FAMILY → custom`；`v2_activities.json` 樣本改以 `module` 代號對照（JSON 由 Codex 加欄位）。
 
 ## 6. 協作流程
 
