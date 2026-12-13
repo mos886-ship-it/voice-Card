@@ -1,5 +1,10 @@
 # WristAI 交接文件
 
+## 2026-12-13 12:56 V2 Android 模擬
+
+Codex 已接續 C1 第 15–17 頁，先交家庭平安共用資料與驗證。V2Workspace.safety／updateSafety 經 GroupContext.of、SafetyModule、groupModules，示範家庭以負 actor ID 隔離，不新增聯絡人或活動。talkcore 156、Android 單元 158 通過。獨立模擬器 5582 已跑通家庭頁原型與兩種截圖，畫面尚未隨此提交，Claude 進行中的今天頁、通知、外殼及 strings.json 不改。接著串接家庭頁，再聚餐、回診。
+
+
 ## 2026-12-13 08:30 V2 Android 模擬
 
 第 14 頁高爾夫單人 4、群組 10 組並排圖。調整標題、推桿框線和排行換行。共用 104、Android 單元 153、模擬流程 18 通過，末次微調重跑共用、單元、兩模式截圖及高爾夫流程。語音、GPS、費用和佈告為模擬。多尺寸及多語未驗。下一頁家庭。

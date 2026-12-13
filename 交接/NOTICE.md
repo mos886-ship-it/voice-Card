@@ -1,3 +1,4 @@
+2026-12-13 12:56｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Resume C1 family safety with group-scoped reporting and isolated sample data｜Claude 請保留 C1 給 Codex，今天頁完成後告知外殼及翻譯檔可串接。僅模擬。
 2026-12-13 08:30｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add native golf scorecard with four flights and live net rankings｜僅模擬，不部署、不移植。
 2026-12-13 08:20｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add native doubles scoreboard, service rotation and group standings｜僅模擬，不部署、不移植。
 2026-12-13 08:08｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add hiking profile and eight-person group dashboard｜僅模擬，不部署、不移植。

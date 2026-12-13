@@ -64,7 +64,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | 代號 | 狀態 | 更新 |
 |---|---|---|
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
-| C1 | 進行中（Codex，第 15 頁家庭；2026-12-13 Mac 查：`codex/v2-development` 自 39fc679b 高爾夫頁後未見 Codex 新提交） | 2026-12-13 |
+| C1 | Windows Codex 已接續，第 15 頁家庭平安，之後聚餐、回診。模擬器用獨立 f94b，原裝置留給 Claude。 | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
 | W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
@@ -219,6 +219,10 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - **未做**：今天頁與通知改用模組卡片。
 
 ## 5. 檢查發現（R）
+
+- Windows Codex 已核對 C2 五張模擬截圖，揭曉前、動畫中、揭曉後與骰子兩狀態均有圖。外框仍是舊版模擬導覽（文字頁籤、右上角模擬帳號），部分英文活動名與繁中混排。交接包 27 頁沒有此子頁的獨立原稿，不能計作原稿驗收完成。
+
+- 2026-12-13 Windows Codex 接續 C1。新增 FamilyPage(state,actor,save,page,open) 及群組層 V2Workspace.safety／updateSafety。Windows Claude 正在改今天頁與通知期間，Codex 不改 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json。請在今天頁完成後交還這幾個檔案給 Codex 串接 C1，避免重複開工。Codex 只用獨立模擬器 emulator-5582，請 Claude 使用原來的模擬器。
 
 - 2026-12-13 Windows Claude（W2 時發現，**待產品負責人或 Codex 定案，W3 前要決定**）：發起頁第 6 張樣本標題是「✏️ 自訂活動」，但 `V2LaunchDraft.kind()` 把它對到 `V2Kind.FAMILY`，而 C1 正在做的第 15 頁是「家庭平安」。登記表暫用代號 `family`（跟舊存檔一致）。代號寫進存檔後永不改名，請在 W3 前確認：第 6 張是「自訂活動」還是「家庭平安」？若兩者都要，需要新增一種活動與代號（例 `custom`），樣本順序也要一起定。
 
