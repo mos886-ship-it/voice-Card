@@ -52,6 +52,7 @@ Mac 的 Codex 與 Claude 用同一個 macOS 帳號，所以上面的 `bluemagpie
 | `delete-account.html` | 刪除帳號說明（Play 必填網址），目前是寫信申請 |
 | `style.css` | 共用樣式。品牌色 `#1E4FA8`（藍）、`#121417`、`#D93A2B`、`#F4C430`、`#EEF3FA` |
 | `favicon.svg`、`mark.svg` | 圖示 |
+| `v2/` | 首頁「新版搶先看：藍鵲大D」區塊用圖：C1 標誌 `c1.webp`、6 張 V2 Android 原生模擬畫面（取自 `codex/v2-development` 的 `交接/V2視覺驗收/` 右半邊，376×640，設計稿範例資料）。V2 正式開放前文案須保留「開發中、還沒開放下載」 |
 | `README.md` | 說明，不會上傳 |
 
 還沒填的佔位：`[聯絡信箱]`、生效日期 `[日]`。等使用者給，不要自己編。
