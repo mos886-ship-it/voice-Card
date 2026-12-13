@@ -1,5 +1,7 @@
 package com.example.voiceai.talkcore
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -12,12 +14,13 @@ import kotlinx.serialization.json.Json
  *  "colors":{"ground":"#FFF4F6","sel":"#C2185B","action":"#C2185B"},
  *  "radiusScale":1.2,"pillRadius":null,"serif":false,"art":"none"}
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class ThemeSpec(
-    val format: Int = 1,
+    @EncodeDefault val format: Int = 1,          // 匯出一定寫版本與底稿，跟規範一致
     val id: String,
     val name: String,
-    val base: String = "paper",
+    @EncodeDefault val base: String = "paper",
     val colors: Map<String, String> = emptyMap(),
     val dark: Boolean? = null,
     val serif: Boolean? = null,

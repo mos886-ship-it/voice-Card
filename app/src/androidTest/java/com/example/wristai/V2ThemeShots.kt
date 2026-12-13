@@ -37,11 +37,13 @@ class V2ThemeShots {
                     }
                 }
             }
-            for(th in V2Theme.entries) for(s in (InstrumentationRegistry.getArguments().getString("screens") ?: "today,grouphome,theme").split(",")) {
-                V2Look.key=th.key; screen=s
+            V2Look.load(InstrumentationRegistry.getInstrumentation().targetContext)                     // 讀進已匯入的主題
+            val keys=InstrumentationRegistry.getArguments().getString("themes")?.split(",") ?: V2Theme.entries.map {it.key}
+            for(k in keys) for(s in (InstrumentationRegistry.getArguments().getString("screens") ?: "today,grouphome,theme").split(",")) {
+                V2Look.key=k; screen=s
                 rule.waitForIdle(); Thread.sleep(500)
                 val b=rule.onNodeWithTag("viewport").captureToImage().asAndroidBitmap()
-                File(dir,"theme-${th.key}-$s.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
+                File(dir,"theme-$k-$s.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
             }
         } finally { V2Look.key="paper" }
     }

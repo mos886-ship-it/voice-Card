@@ -21,6 +21,10 @@ class ThemeFileTest {
         assertEquals(s, ThemeFiles.parse(ThemeFiles.encode(s)))
     }
 
+    @Test fun exportAlwaysWritesFormatAndBase() {
+        val text = ThemeFiles.encode(ThemeSpec(id = "my-theme", name = "我的主題"))
+        assertTrue(text.contains("\"format\":1") && text.contains("\"base\":\"paper\""), text)
+    }
     @Test fun colorsConvert() {
         assertEquals(0xFFFFF4F6L, ThemeFiles.argb("#FFF4F6"))
         assertEquals(0x80C2185BL, ThemeFiles.argb("#80c2185b"))
