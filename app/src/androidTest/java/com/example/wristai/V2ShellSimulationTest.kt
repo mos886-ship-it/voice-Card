@@ -82,6 +82,23 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
     }
+    @Test fun doublesServiceRotationAndReset() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("🏸 羽球");tap("🏸 開啟羽球記分板")
+        tap("＋1 我方得分")
+        compose.onNodeWithText("18 : 15").assertExists()
+        compose.onNodeWithTag("群組").performClick()
+        compose.onNodeWithText("第 2 局 18 : 15 · 小芬發球").assertExists()
+        tap("🔄 下一輪輪替")
+        compose.onNodeWithText("下一輪：建宏、志明上場").assertExists()
+        compose.onNodeWithTag("單人").performClick()
+        repeat(3){tap("＋1 我方得分")}
+        compose.onNodeWithText("比賽結束").assertExists()
+        tap("⏹ 結束今晚");tap("↺ 重新示範")
+        compose.onNodeWithText("17 : 15").assertExists()
+    }
+
     @Test fun hikeRestAndSummitGuard() {
         start()
         tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")

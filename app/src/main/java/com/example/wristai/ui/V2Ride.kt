@@ -61,7 +61,7 @@ internal fun Double.f(n:Int=1)=String.format(Locale.US,"%."+n+"f",this)
         }
     }
 }
-@Composable internal fun NightHead(title:String,live:String,back:()->Unit) {
+@Composable internal fun NightHead(title:String,live:String,red:Boolean=live=="LIVE",back:()->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.heightIn(min=40.dp).background(Color(0xFF16233C),CircleShape).border(1.14.dp,Color(0xFF2A3C5E),CircleShape)
             .touch("‹ 活動詳情",back).padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
@@ -69,11 +69,11 @@ internal fun Double.f(n:Int=1)=String.format(Locale.US,"%."+n+"f",this)
         }
         W(9f)
         Label(title,20.8f,snow,700,modifier=Modifier.weight(1f),spacing=.04f,serif=true)
-        val color=if(live=="LIVE")coral else amber
+        val color=if(red)coral else amber
         Row(Modifier.background(color.copy(.16f),CircleShape).border(1.14.dp,color.copy(.55f),CircleShape)
             .padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
             Spacer(Modifier.size(8.dp).background(color,CircleShape));W(6f)
-            Label(live,12.48f,if(live=="LIVE")Color(0xFFFF9B9B) else amber,900,20.6f,spacing=.08f)
+            Label(live,12.48f,if(red)Color(0xFFFF9B9B) else amber,900,20.6f,spacing=.08f)
         }
     }
 }

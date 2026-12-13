@@ -148,8 +148,9 @@ import com.example.voiceai.talkcore.V2Workspace
                                 save:V2Save={false},detail:@Composable (() -> Unit)?=null,still:Boolean=false,open:(String)->Unit) {
     val samples=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val hiking=page=="hiking" || page=="hikinggroup"
-    val riding=hiking || page=="ride" || page=="ridegroup"
-    var team by androidx.compose.runtime.saveable.rememberSaveable(page) {mutableStateOf(page=="ridegroup" || page=="hikinggroup")}
+    val ball=page=="ball" || page=="ballgroup"
+    val riding=ball || hiking || page=="ride" || page=="ridegroup"
+    var team by androidx.compose.runtime.saveable.rememberSaveable(page) {mutableStateOf(page=="ballgroup" || page=="ridegroup" || page=="hikinggroup")}
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
     Column(Modifier.fillMaxSize().background(Paper.ground)) {
@@ -157,7 +158,8 @@ import com.example.voiceai.talkcore.V2Workspace
             Column {
                 LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(riding)team else null,{team=it},open)
                 Box(Modifier.weight(1f)) {
-                    if(hiking) HikeBody(team,still,open)
+                    if(ball) BallBody(team,{team=it},still,open)
+                    else if(hiking) HikeBody(team,still,open)
                     else if(riding) RideBody(team,still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
                     else if(page=="activity") samples.SaveableStateProvider("activity"){ ActivityBody({open("back")},open) }
