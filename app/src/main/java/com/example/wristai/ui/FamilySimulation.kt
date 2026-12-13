@@ -72,7 +72,7 @@ internal fun V2Workspace.withFamilySample(actor:Int):V2Workspace {
 fun V2Workspace.reportFamilySample(actor:Int,now:Long):V2Workspace {
     val ws=withFamilySample(actor)
     val relatives=ws.groups.last().members-actor
-    return ws.updateSafety(-actor,actor,SafetyAction.Choose(relatives),now)
+    return ws.updateSafety(-actor,actor,SafetyAction.Invite(relatives),now)
         .updateSafety(-actor,actor,SafetyAction.Report,now).copy(groups=groups)
 }
 

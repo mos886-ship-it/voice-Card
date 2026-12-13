@@ -114,29 +114,34 @@ class ActivityModulesTest {
         val m = SafetyModule
         fun ctx(actor: Int,now: Long = 0,w: V2Workspace = ws) = GroupContext.of(w,1,actor,now)
         var d = m.empty()
-        assertFailsWith<IllegalArgumentException> { m.apply(d,SafetyAction.Choose(setOf(3)),ctx(3)) }   // 不能選自己
-        assertFailsWith<IllegalArgumentException> { m.apply(d,SafetyAction.Choose(setOf(9)),ctx(3)) }   // 不是成員
+        assertFailsWith<IllegalArgumentException> { m.apply(d,SafetyAction.Invite(setOf(3)),ctx(3)) }   // 不能邀自己
+        assertFailsWith<IllegalArgumentException> { m.apply(d,SafetyAction.Invite(setOf(9)),ctx(3)) }   // 不是成員
         assertFailsWith<IllegalArgumentException> { m.apply(d,DrawAction.Roll,ctx(3)) }                  // 別的模組的動作
-        d = m.apply(d,SafetyAction.Choose(setOf(1,2)),ctx(3))
-        d = m.apply(d,SafetyAction.Choose(setOf(1)),ctx(4))
+        // 3 邀請 1、2；4 邀請 1。都同意（預設只分享平安）
+        d = m.apply(d,SafetyAction.Invite(setOf(1,2)),ctx(3))
+        d = m.apply(d,SafetyAction.Invite(setOf(1)),ctx(4))
+        d = m.apply(d,SafetyAction.Accept(3),ctx(1))
+        d = m.apply(d,SafetyAction.Accept(3),ctx(2))
+        d = m.apply(d,SafetyAction.Accept(4),ctx(1))
         val g = GroupView.of(group)
         assertEquals(listOf("safety.card.self","safety.card.missing"),m.cards(g,d,2).map { it.key })
         d = m.apply(d,SafetyAction.Report,ctx(3,500))
         assertEquals(listOf("3","500"),m.cards(g,d,2)[1].args)
         assertEquals(listOf(3,4),m.watching(g,d,1))
-        assertEquals(emptyList(),m.watching(g,d,5))                                    // 沒被選的人看不到
+        assertEquals(emptyList(),m.watching(g,d,5))                                    // 沒有分享給他的人看不到
         assertEquals(emptyList(),m.cards(g,d,9))
         // 被移出群組：他的回報不再顯示，他也看不到
         val gone = GroupView.of(group.copy(members = group.members - 3))
         assertEquals(listOf(4),m.watching(gone,d,1))
         assertEquals(emptyList(),m.cards(gone,d,3))
-        // 取消分享、存檔往返
-        d = m.apply(d,SafetyAction.Choose(emptySet()),ctx(4))
+        // 撤回分享、存檔往返
+        d = m.apply(d,SafetyAction.SetShare(1,emptySet()),ctx(4))
         assertEquals(listOf(3),m.watching(g,d,1))
         val stored = StoredModule.of(m,d)
         assertEquals("safety",stored.module)
+        assertEquals(2,stored.version)
         assertEquals(d,m.decode(stored.detail,stored.version))
-        assertFailsWith<IllegalArgumentException> { m.decode(stored.detail,2) }
+        assertFailsWith<IllegalArgumentException> { m.decode(stored.detail,3) }
         assertEquals(setOf(Capability.LOCATION),m.needs)
     }
 }

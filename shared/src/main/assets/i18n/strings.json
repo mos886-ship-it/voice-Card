@@ -11401,5 +11401,6 @@
  "活動提醒": {"en": "Activity reminders", "ko": "활동 알림"},
  "你上次回報平安：{0}": {"en": "You last checked in: {0}", "ko": "마지막 안부 확인: {0}"},
  "{0} 已回報平安：{1}": {"en": "{0} checked in: {1}", "ko": "{0} 님 안부 확인: {1}"},
- "{0} 還沒回報平安": {"en": "{0} hasn't checked in yet", "ko": "{0} 님은 아직 안부를 알리지 않았어요"}
+ "{0} 還沒回報平安": {"en": "{0} hasn't checked in yet", "ko": "{0} 님은 아직 안부를 알리지 않았어요"},
+ "{0} 邀請你當家人，要不要分享平安": {"en": "{0} invited you as family — share your check-ins?", "ko": "{0} 님이 가족으로 초대했어요. 안부를 공유할까요?"}
 }

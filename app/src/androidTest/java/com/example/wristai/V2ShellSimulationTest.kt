@@ -91,7 +91,7 @@ class V2ShellSimulationTest {
     @Test fun todayShowsFamilySafetyCard() {
         val now=System.currentTimeMillis()
         val s=V2Workspace(groups=listOf(V2Group(1,"Family",owner=2,members=setOf(1,2),expires=0),V2Group(2,"Other",owner=3,members=setOf(3),expires=0)))
-            .updateSafety(1,2,SafetyAction.Choose(setOf(1)),now)                                      // Mina 選了你當家人
+            .updateSafety(1,2,SafetyAction.Invite(setOf(1)),now)                                      // Mina 邀請你：她的平安分享給你
         start(s)
         compose.waitUntil(5000) { compose.onAllNodesWithText("Mina 還沒回報平安").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("下午 3 點陪媽媽回診").assertCountEquals(1)                    // 平安卡不是急件，「今日最重要」維持範例
