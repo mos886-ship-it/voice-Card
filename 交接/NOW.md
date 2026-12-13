@@ -78,6 +78,7 @@
 
 - 2026-12-11 Windows MSI Codex，隔離工作樹 `.worktrees/own-voice-offline`／`codex/own-voice-offline`：完成本人聲線離線第一輪研究 APK `voice-engine/`。Qwen3-TTS 0.6B Q4_K_M 兩模型下載 SHA-256 通過，合計 883,879,808 bytes；含雙 ABI APK 與 4,298-byte 個人測試包，初次下載 898,405,845 bytes（856.79 MiB），模擬器實際 App 配置 857.73 MiB。飛航＋Wi-Fi 關、APK 無網路權限，Android 系統列出三語音色並可選語言；三句新文輸出有效 WAV，en 冷啟動首 PCM／完成 28.192／28.254s、zh 暖機 17.529／17.601s、ko 暖機 21.150／21.166s；抽樣最高 PSS 1.30 GiB。離線管線可行，1.5s 即時通話目標不通過，不能外推 Fold5／iPhone X。`:voice-engine:assembleDebug`、`:app:assembleDebug`、`:talkcore:jvmTest`（57 項）通過。錄音與聲線皆為合成測資，未裝 Fold5，未部署 S1，尚未真人試聽。共有授權／撤回／本機聆聽偏好規則與打包工具已寫，S1 分享、刪包、好友同步、正式 App UI 尚未串接；本機刪除確認按鈕未點選驗收。完整逐檔容量、原始測試產物及 Mac iOS 16 接續見 [OWN_VOICE_OFFLINE.md](OWN_VOICE_OFFLINE.md)。
 
+- 2026-12-13 Mac Claude：**V2 分工（給 Windows Claude）**——產品負責人指定由 Windows Claude 與 Codex 協作 V2。請 Windows Claude 切到 `codex/v2-development`，讀 `交接/V2_WORK_SPLIT.md`，從 W1（爬梯子・骰子規則，`talkcore` 新檔 `Draw.kt`＋測試，規格 `交接/V2_LADDER_DICE.md`）開始；Codex 繼續 Android 畫面（第 15 頁家庭起）。Mac Claude 不寫 V2 程式。僅模擬，發版、iOS、實機與正式主機暫停。
 - 2026-12-13 Mac Claude（main）：依使用者「手機版背景藍鵲飛看不全」改手機／平板首屏背景（細節見 WEBSITE.md 最後一行）。320／375／414／768 寬與桌面 1440 看過；已部署。
 - 2026-12-13 Mac Claude（main）：依使用者「首頁第一眼太擠」精簡首屏（細節見 WEBSITE.md 最後一行），英文版同步加翻譯。桌面 1440／1280／1024、手機 375 中英文看過；已部署。
 - 2026-12-13 Mac Claude（main）：使用者確認隱私權政策生效日期為 2026 年 12 月 13 日，已填入並部署；網站上已無任何佔位。
