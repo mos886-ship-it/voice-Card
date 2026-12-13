@@ -1993,3 +1993,7 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 規格：`交接/V2_LADDER_DICE.md`；交付與未做清單：`交接/V2_WORK_SPLIT.md`「C2 交付」。
 - 規則全在 talkcore（`Draw.kt`、`DrawModule`、`V2Workspace.draw`、`Draw.path`），Android 只畫（`app/.../ui/V2Draw.kt`）。iOS 恢復時照同樣的卡、頁、字串做，畫走線用 `Draw.path`。
 - 驗證：talkcore 145、Android 單元（含 `V2TemplatesTest` 檢查發起頁清單與登記表代號對齊）、模擬流程 `V2DrawSimulationTest` 4 項＋`V2ShellSimulationTest` 18 項，截圖 `交接/V2視覺驗收/C2/`。
+
+## V2 外殼改由登記表找畫面（C3，Android 模擬，2026-12-13 Windows Claude）
+- `ActivityScreens`（`app/.../ui/V2ActivityScreens.kt`）是 Android 的活動畫面登記表，對應 talkcore `ActivityModules`；iOS 恢復時照同一份代號做自己的畫面登記表，用 `ActivityModules.missingScreens` 檢查有沒有漏。
+- 使用者看得到的行為不變（未改 FEATURES）；驗證見 `V2_WORK_SPLIT.md`「C3 交付」。

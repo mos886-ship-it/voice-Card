@@ -71,7 +71,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W5 | **完成**（Windows Claude）：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 已移除；登記表記下發起頁各勾選項代號（`parts`）。介面見下方「W5 介面」 | 2026-12-13 |
 | W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
 | C2 | **完成（模擬）**（Windows Claude）：活動頁抽籤卡＋`draw` 頁、`V2Templates` 五個樣本最後加「爬梯子・骰子」（羽球預設開）、`V2Event.features["draw"]` 存抽籤、揭曉寫佈告；talkcore 145、Android 單元、模擬流程 4＋既有 18 通過；截圖在 `交接/V2視覺驗收/C2/`。未做見下方「C2 交付」 | 2026-12-13 |
-| C3 | **Windows Claude 接手，進行中**：外殼、今天頁、活動預覽改由登記表找畫面，行為不變 | 2026-12-13 |
+| C3 | **完成**（Windows Claude）：新增 Android 畫面登記表 `ActivityScreens`；`V2Shell`、`V2Today`、活動預覽深度連結不再比對活動字串；視覺對照 10 頁 100 張與改版前逐位元相同（ballgroup 僅 HTML 原稿那半邊 4 像素雜訊）、模擬流程 22、Android 單元全過。見下方「C3 交付」 | 2026-12-13 |
 | C4、C5 | **改由 Windows Claude 接手**（第 2b 節），C3 之後依序做，未開始 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
@@ -187,6 +187,13 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 畫面（`app/.../ui/V2Draw.kt`）：活動頁佈告上方「爬梯子・骰子」卡（無進行中→說明；進行中→已選／已擲 x／y 人＋期限、輪到你了；揭曉後→最新結果）→「打開爬梯子・骰子」到 `draw` 頁：發起（主辦或群組管理者；可勾參加的人、爬梯子填結果、骰子 1–3 顆、比大／比小、期限 5／10／30 分）、爬梯子選線（揭曉前不畫橫槓、上下都遮住）、揭曉（名單都選完任何參加者可按；期限到發起人可按，由大D 代選）、走線動畫可略過、骰子大顆＋排行（同點只列同點的人並給「同點加擲」）、期限到發起人可逐人代擲或排除、所有揭曉紀錄由新到舊。
 - 模擬流程 `V2DrawSimulationTest`：聚餐爬梯子 4 人選線→揭曉→佈告；羽球骰子 4 人同點加擲→結果→再抽顯示「第 2 次」；高爾夫同分決勝只勾 2 人；一般成員不能發起、登山沒有抽籤卡。
 - **未做／未驗**：模擬身分只有 4 人，「羽球 6 人」只在 talkcore 測（`DrawTest`）；手錶「輪到你擲」未做；輪到你、揭曉的通知未做（今天頁與通知改由模組卡顯示是 C3 的事，`draw.card.*` 鍵到時補）；期限到不會自動代選，要發起人按；英、韓文字串已補但未截圖；其他尺寸、深色、大字未驗；抽籤卡用活動頁現有元件（`Panel`／`Act`），非 `V2Paper` 原稿樣式（V2_LADDER_DICE 沒有原稿圖）。
+
+### C3 交付（給 C4 與 Codex）
+
+- `app/.../ui/V2ActivityScreens.kt`：`ActivityScreens.byModule`（模組代號 → `ActivityScreen(route, teamRoute, dashboard)`）；聚餐、自訂活動、回診目前沒有儀表頁（`route=null`，活動預覽連到「全部」）。`features`：服務卡／群組常駐模組的路由（目前 `draw`）。`routes`、`forRoute(page)`、`deepLink(sample)`。
+- 外殼 `V2Shell` 用 `ActivityScreens.routes`，今天頁 `V2Today` 用 `forRoute` 取儀表與單人／群組，活動預覽深度連結用 `deepLink`（依登記表的樣本順序）。
+- `V2ActivityScreensTest`：每個模組都有畫面（`ActivityModules.missingScreens`）、路由與改版前相同、預覽連結相同。**`safety` 目前被列為缺畫面**（Codex 的 C1 第 15 頁）：做好後在 `ActivityScreens.features` 加 `"safety" to "<路由>"`，並把測試的預期改成空清單。
+- 還沒動（屬 C4）：活動頁 `V2EventPage`／`V2Deep` 依 `V2Kind` 分支、`kinds` 名稱表；今天頁與通知改用模組卡片（`cards`，含 `draw.card.*` 等鍵）也在 C4 各活動接模組時一起做。
 
 ## 5. 檢查發現（R）
 

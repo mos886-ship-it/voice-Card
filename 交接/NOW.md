@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-13 Windows Claude，codex/v2-development：**C3 完成**——新增 Android 畫面登記表 `ActivityScreens`（模組代號 → 儀表頁），外殼、今天頁、活動預覽深度連結改由登記表找畫面，不再比對 "golf"、"ball" 等字串。行為不變：視覺對照 10 頁 100 張與改版前逐位元相同、模擬流程 22、Android 單元、talkcore 145 全過。`safety` 畫面等 C1。下一步 C4（各活動畫面改接模組：高爾夫→羽球→登山→騎乘→聚餐→回診→自訂）。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Windows Claude，codex/v2-development：接手 **C3（外殼改由登記表找模組，行為不變）**，會改 `V2Shell.kt`、`V2Today.kt`、`V2ActivityPreview.kt`（深度頁連結）並新增 Android 畫面登記表。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Mac Claude，codex/v2-development：在 Mac 獨立重跑 fa869eaf（C2 完成後）：`:talkcore:jvmTest` 145 項、`:app:testDebugUnitTest` 154 項全過（模擬流程與截圖測試未在 Mac 跑）。抽查 C2 符合 `V2_LADDER_DICE.md`：種子用 `SecureRandom`、五個樣本「爬梯子・骰子」都加在模組清單最後、爬梯子揭曉前不畫橫槓也不顯示結果。只改本行。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Windows Claude，codex/v2-development：**C2 完成（模擬）**——活動頁「爬梯子・骰子」卡與抽籤頁（`V2Draw.kt`）、發起頁五個樣本最後加「爬梯子・骰子」（羽球預設開）、抽籤存在 `V2Event.features["draw"]`、揭曉同一次存檔寫活動佈告；talkcore 145、Android 單元、模擬流程（新 4＋既有 18）通過；截圖 `交接/V2視覺驗收/C2/`。未做：手錶、通知、期限自動代選、6 人 UI 流程（模擬只有 4 人）、英韓與其他尺寸截圖。細節在 `V2_WORK_SPLIT.md`「C2 交付」。下一步 C3（外殼改由登記表找模組）。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
