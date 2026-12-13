@@ -1983,3 +1983,8 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 玩法不變：測試把模組結果和 `V2Detail.stroke`／`point`（20 場隨機完整比賽）／`reading`／`arrived`／`ascent` 逐一比對。
 - 權限照 `updateDetail`：群組資料主辦改、個人資料（`solo`）自己改、結束或取消後不能改。
 - 過渡：`LegacyBridge.fromLegacy／toLegacy` 讓畫面在存檔升級（W3）前就能經模組讀寫。測試 `GolfModuleTest`、`BadmintonTrackModuleTest`（共 8 項），talkcore 共 131 項通過。
+
+## V2 聚餐、回診、自訂活動模組與存檔升級（W5、W3，2026-12-13 Windows Claude）
+- W5：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 移除；`ActivityInfo.parts` 記下發起頁各勾選項代號（與 V2Templates 順序一一對應）。回診醫囑：AI 整理與非陪診者手寫都要陪診者確認，其他家人才看得到；健康資料只限受邀家人。
+- W3：`V2Migration.kt`，JSON 層轉換 schema 1↔2；不合模組的資料保留在 `legacyDetail`／`personalLegacy`／`legacyModules`，v1→v2→v1 完全還原（測試含七種活動、個人資料、草稿、超出範圍索引）。schema 2 才有的新資料降級時會丟掉。
+- 測試：`DinnerCareModuleTest`（6）、`V2MigrationTest`（5），talkcore 共 142 項通過。V2Workspace 本身還是 schema 1，C5 由 Codex 切換。

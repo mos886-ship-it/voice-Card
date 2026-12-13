@@ -46,8 +46,9 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
 | W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
-| W5 | 未開始（Windows Claude，W4 之後） | 2026-12-13 |
-| C2、C3、C4、W3、C5 | 未開始（C2、C3 Codex 可立即開始；W3 改等 W4） | — |
+| W5 | **完成**（Windows Claude）：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 已移除；登記表記下發起頁各勾選項代號（`parts`）。介面見下方「W5 介面」 | 2026-12-13 |
+| W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
+| C2、C3、C4、C5 | 未開始（全部可以開始：C2、C3 隨時；C4 接 W4、W5 模組；C5 接 W3） | — |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
@@ -97,6 +98,30 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 抽籤卡片的鍵（C2 要補進 `strings.json`，含 en、ko）：`draw.card.idle`、`draw.card.waiting`（類型、已完成、總數、期限）、`draw.card.your_turn`（類型）、`draw.card.result`（類型、第幾次、結果）、`draw.record`（次數）；類型參數為 `ladder`／`dice`。另 `v2.record.activity`（標題、地點）給尚未搬家的活動。
 - 七種活動目前是 `LegacyActivity`：資料仍是 `V2Detail`，`apply` 一律拒絕（動作照舊走 `V2Workspace`），`cards` 空。**C4 搬家時**：在 `talkcore` 新增該活動的模組檔（例 `GolfModule.kt`），把 `ActivityModules.activities` 裡對應那一行換成新模組（**只改那一行，Codex 可直接改**），順序不可動；`problems()` 與 `ActivityModulesTest` 要保持通過（Legacy 的 `kind` 檢查屆時改由 W3 的對照表負責，我會配合調整測試）。
 - 能力宣告是依現有功能先填的保守值：騎乘 `LOCATION`＋`BLE_SENSOR`＋`HEALTH`；登山、聚餐、`custom` 為 `LOCATION`；其他空。健康資料同意範圍仍待產品負責人決定。
+
+### W5 介面（給 C4 第 16、17 頁與自訂活動，Codex 接）
+
+| 代號 | 物件 | 資料 | 動作（誰能做） |
+|---|---|---|---|
+| `dinner` | `DinnerModule` | `DinnerDetail(booking, dishes, picks, voteUntil, votes, diet, expense, paid, photos, notes)`；`tally()`、`voteOpen(now)`、`split(n)` | 主辦：`Book`、`Unbook`、`Menu(dishes, picks=3, until)`（會清舊票）、`Expense`、`Paid(person, paid)`、`Note`；受邀者：`Vote(dishes)`（最多 picks 道、截止前；空＝收回）、`Diet(text)`（空＝刪）、`Photo(caption)` |
+| `care` | `CareModule` | `CareDetail(companions, duties, queue, meds, orders, notes)`；`ordersFor(viewer, host)`、`ahead` | 主辦：`Escort(person, on)`、`Duty(person, task)`、`Note`；主辦或陪診者：`Queue(number, current)`、`AddMed`、`RemoveMed`、`AddOrder(text, source)`；**陪診者**：`ConfirmOrder(index)` |
+| `custom` | `CustomModule` | `CustomDetail(reports)`；`fresh(person, now)` | 受邀者：`Report`（照 `V2Workspace.report`） |
+
+- 醫囑：陪診者手寫的直接算確認；主辦手寫或 AI 整理（`OrderSource.AI`）都要陪診者 `ConfirmOrder` 後，其他家人才看得到（`ordersFor`）。
+- 活動結束後全部不能改；個人資料（`solo`）自己改，回診個人資料的陪診只能勾自己（照舊畫面）。
+- 新欄位（訂位、投票、照片、繳費、分工、候診、用藥、醫囑）**舊格式存不下**，`toLegacy` 只帶回舊有欄位；要用這些新功能須等 C5 改成 schema 2 存檔。
+- 卡片鍵（補 strings.json，含 en、ko）：`dinner.card.vote_me`、`dinner.card.vote`、`dinner.card.booking`、`dinner.card.unpaid`、`dinner.card.split`、`dinner.record`；`care.card.confirm`、`care.card.duty`、`care.card.queue`、`care.card.orders`、`care.record`；`custom.card.report_me`、`custom.card.reported`、`custom.record`（參數見各模組檔頭註解）。
+- `ActivityInfo.parts`：各樣本勾選項代號，順序與 `app/.../V2Templates.kt` 的 `modules` 清單一一對應（**改那邊的清單要同步改這裡**）；`options`＝`parts`＋服務卡（`draw`）。C2 在模組清單最後加「爬梯子・骰子」正好對到 `options` 最後一個。
+
+### W3 存檔格式（給 C5，Codex 接）
+
+`V2Migration.upgrade(raw)`／`downgrade(raw)`／`schema(raw)`／`read(module, stored)`。schema 2 跟 1 的差別（其他欄位不變）：
+
+- `events[]`：沒有 `kind`、`detail`；有 `module`（代號）與 `data`（`StoredModule`）；少數有 `legacyDetail`（舊 detail 混到別的活動欄位時原樣保留，降級還原）。`FAMILY` → `custom`。
+- `personal`：`"人:活動"` → `StoredModule`；找不到活動的放 `personalLegacy`。
+- `launchDrafts`：`{module, parts, time, scope}`（取代 `sample`、`modules` 索引）；索引超出範圍時多一個 `legacyModules`。
+- 預留：`events[].features`（服務卡資料，代號 → `StoredModule`，例如 `draw`）、根層 `groupModules`（群組 ID → 代號 → `StoredModule`，例如 `safety`）。
+- C5 做法建議：`V2Workspace.decode` 先 `V2Migration.upgrade`，再用 schema 2 的類別讀；寫入一律 schema 2。降級只在需要回到舊版時用，schema 2 才有的資料會丟掉。
 
 ### W4 介面（給 C4，Codex 接）
 
