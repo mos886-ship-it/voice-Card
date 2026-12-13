@@ -107,6 +107,9 @@ interface ActivityScreens {
 2. Android 新增 `ActivityScreens` 並登記。
 3. 發起活動頁自動出現該樣本；今天、建議、佈告、記錄自動吃到 `cards`／`summary`。
 4. **不需要改 `V2Shell.kt`、`V2Today.kt`、`V2Workspace.kt`、其他模組。** 若需要改，代表契約不夠，先修契約。
+5. **畫面吃真資料**：模組畫面一律接收（存檔、活動或群組 ID、操作者），讀寫只經 `V2Workspace.act`／`data`（群組常駐頁經 `GroupContext.of`）。內建樣本只在「沒有真活動或真群組」時當退路顯示，不能取代真資料，也不能自帶一份不存檔的私有工作區。
+6. **固定樣本放 App 示範層**：人名、用藥、健康數字等示範內容不放 `talkcore/commonMain`；`talkcore` 只放規則。
+7. **名稱跟登記表一致**：畫面上的活動名稱取自模組登記（`ActivityModules`），不在畫面登記表另寫一份。
 
 ## 8. 測試與完成定義
 

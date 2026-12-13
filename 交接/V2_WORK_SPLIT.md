@@ -1,6 +1,7 @@
 # V2 分工：Windows Claude × Windows Codex
 - 2026-12-13 13:38 Windows MSI Codex f94b/voiceAI，codex/v2-development。已恢復 C1，原樣備份 codex/v2-c1-wip@55b7d23 後合併 Windows Claude T1 018a13a。第 15 家庭平安、16 聚餐、17 回診原生 Compose 模擬已接上，281 組英韓翻譯與 T1 全數保留。交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。
-- 2026-12-13 Mac Claude：**先讀第 2c 節**（解開今天頁與 C1 的檔案互鎖；已驗證過的步驟不重做）。
+- 2026-12-13 Mac Claude：**先讀第 2d 節**（C1 三頁與家庭平安要照模組架構修正，已驗證的樣本畫面不重拍）；第 2c 節互鎖已解開。
+- 2026-12-13 Mac Claude：第 2c 節（解開今天頁與 C1 的檔案互鎖；已驗證過的步驟不重做）。
 - 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機模擬，等待 Claude 交還外殼與翻譯檔。
 
 2026-12-13（台灣），產品負責人在 Mac 對話中要求「請你分配工作」，隨後更正為「由 Windows Claude 跟 Codex 協作」。本文件由 Mac Claude 依此分配；Mac Claude 不寫 V2 程式，只維護規格文件。界線不變：僅 Android 與本機模擬；正式服務、iOS、本人聲線、發包及實機暫停。
@@ -81,6 +82,25 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 3. **Windows Claude 接回 T1**：C1 合併、狀態表寫明交還後，從 `claude/v2-today-cards`（或主線）接著做，並加入 `safety` 的卡片。之前已過的測試，對沒變的部分仍然有效；只重跑今天頁、通知相關的截圖與流程，再跑一次 talkcore 與 Android 單元測試。
 4. **Codex 檢查**：照第 2b 節，Codex 對照截圖檢查 T1。C2 抽籤頁依上面的「無原稿」標準記錄，已寫在第 5 節的意見不必再提。
 
+## 2d. C1 與家庭平安回到模組架構（2026-12-13 Mac 檢查 ab9788f，產品負責人：「服務卡的架構要照你的規劃」）
+
+Mac 對照 `V2_MODULE_ARCHITECTURE.md` 檢查 C1 合併後的程式。規則端（`DinnerModule`、`CareModule`、`SafetyModule`，權限閘門、存檔）是對的；畫面端有下列偏離，第 7 節驗收清單已補上第 5–7 條，之後照此驗收。
+
+| # | 偏離 | 位置 | 修正 | 負責 |
+|---|---|---|---|---|
+| A1 | 自訂活動在畫面登記表的名稱寫成「家庭平安」，跟第 4b 節定案相反（第 6 張是「自訂活動」`custom`，家庭平安是群組常駐頁 `safety`）。來源是 C5（85d4c96），不是 Codex | `V2ActivityScreens.kt` 第 29 行 | 名稱改「自訂活動」，並改成從 `ActivityModules` 取名稱（第 7 節第 7 條）；`V2ActivityScreensTest` 加「每個模組名稱與登記表相同」 | Windows Claude |
+| A2 | 家庭平安只接到示範家庭（群組 ID 寫死成 `-actor`）；群組頁「平安回報」不論在哪個群組都開同一個示範家庭；`V2Today`、`V2Shell` 對它另寫特例分支，違反第 7 節第 4 條 | `ActivityScreens.familyRoute`、`V2Today.kt` 第 184 行、`V2Shell.kt` 第 148、178 行、`V2GroupHome.kt` 第 173 行 | 路由 `groups/:id/safety` 帶真群組 ID；群組頁傳自己的 ID；外殼依 `features` 解析群組常駐頁，不在 `V2Today` 寫特例。示範家庭只在沒有真群組時當退路 | Windows Claude（路由、外殼、今天頁，順便做 safety 卡片）＋Codex（`V2GroupHome`、`V2Family` 收群組 ID） |
+| A3 | 家庭平安頁的成員、狀態全來自示範資料 `FamilySimulation`，真群組只用到回報時間 | `V2Family.kt` | 真群組：成員、回報、誰在關注都讀 `safety(group, actor)` 與群組成員，按鈕走 `updateSafety`；示範家庭的營養、血壓、行程等只在示範退路顯示 | Codex |
+| A4 | 聚餐、回診儀表頁各自建一份不存檔的私有樣本工作區（`rememberSaveable` 存樣本），開真的聚餐或回診活動也只看到 8 人樣本；真活動頁（`V2Activities.kt`）沒有訂位、點餐投票、照片、繳費、候診、醫囑、用藥等 W5 動作，所以這些功能實際上用不到 | `V2Dinner.kt` 第 57 行、`V2Care.kt` 第 46 行、`V2Activities.kt` | `DinnerBody`／`CareBody` 改收（存檔、活動 ID、操作者、`save`），經 `act`／`data` 讀寫真活動；沒有真活動時才用樣本。真活動頁的聚餐、回診直接重用這兩頁的元件，不另畫一套 | Codex |
+| A5 | 固定樣本（人名、菜色、用藥、血壓問題、家人分工）放在 `talkcore/commonMain` | `DinnerSimulation.kt`、`CareSimulation.kt` | 移到 App 示範層，跟 `FamilySimulation` 一樣；`talkcore` 只留規則 | Codex（跟 A4 一起做） |
+
+**不浪費已驗證的部分**
+- 規則端不動：`DinnerModule`、`CareModule`、`SafetyModule`、`safety`／`updateSafety` 與其測試都沿用。
+- 樣本畫面不重畫：A3、A4 只改資料從哪裡來，樣本退路的畫面必須跟現在一樣。27 張逐頁並排圖與今天、佈告、家庭 12 張**不重拍新圖**，只重跑既有截圖比對，確認逐位元相同即可。
+- 新增驗證只針對新行為：每頁一條模擬流程，證明「開真活動（或真群組）→ 操作 → 存檔 → 重開還在」；權限沿用既有閘門測試，加「非成員打不開別的群組的平安頁」一條。
+
+**順序**：A1、A2 的外殼部分（Windows Claude 正在做 T1b、持有這些檔，**併在 T1b 一起做**，safety 卡片直接接真群組）→ 寫明交還 → A2 群組頁、A3、A4、A5（Codex）→ Windows Claude 把 safety 卡片接到真群組。每步照第 2c 節規則：鎖檔寫狀態表，用完寫「交還」。
+
 ## 3. 工作項目與順序
 
 | 代號 | 負責 | 內容 | 前置 |
@@ -114,6 +134,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C5 | **完成**（Windows Claude）：存檔一律 schema 2（讀舊檔自動升級）、活動與個人資料存 `StoredModule`、草稿存代號；`report`／`menu`／`updateDetail`／`detail` 已移除；活動頁改依模組分支。模擬器上 288 份 C5 前真存檔（229 場、七種活動、含 20 場抽籤）升級→存→降級逐份還原；talkcore 154、Android 單元、模擬流程 23、視覺 18 頁全過。見下方「C5 交付」 | 2026-12-13 |
 | T1 | **完成**（Windows Claude，標準：重構；設計稿樣本畫面不變，有真活動才顯示卡片）。已提交 `codex/v2-development`。已跑：talkcore 160、Android 單元、模擬流程 24（含新增今天頁卡片與通知流程）、視覺 17 頁與改版前相同（只有原稿半邊 WebView 雜訊 4 點）；佈告頁（bulletin）截圖步驟在模擬器上一直逾時、這輪沒拍成，佈告頁程式沒動。**交還** `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json` 給 Codex。未做：`safety` 卡片（C1 合併後接回時做）、建議／佈告頁吃模組卡、手錶 | 2026-12-13 |
 | T1b | **Windows Claude 接回，進行中**：今天頁與通知加入家庭平安（`safety`）卡片與文案翻譯；鎖 `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`V2Cards.kt`、`strings.json` | 2026-12-13 |
+| A1–A5 | **待做**（第 2d 節）：C1 三頁與家庭平安回到模組架構。A1、A2 外殼部分 Windows Claude 先做，A2 群組頁、A3–A5 Codex 接 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
