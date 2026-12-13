@@ -25,7 +25,7 @@ class ActivityModulesTest {
     @Test fun samplesMatchLegacyDraftOrder() {
         for (i in 0..6) {
             val legacy = V2LaunchDraft(i,emptyList(),0,0).kind()
-            assertEquals(legacy,(ActivityModules.forSample(i).module as LegacyActivity).kind)
+            assertEquals(legacy,ActivityModules.forSample(i).kind)
             assertEquals(i,ActivityModules.sampleOf(ActivityModules.activity(legacy).module.id))
         }
         assertEquals(16,ActivityModules.activity("golf")!!.module.maxParticipants)
@@ -87,10 +87,11 @@ class ActivityModulesTest {
         val c = ActionContext.of(ws,10,1,0)
         val other = object : ModuleAction {}
         assertFailsWith<IllegalArgumentException> { DrawModule.apply(DrawModule.empty(),other,c) }
-        val golf = ActivityModules.activity("golf")!!.module as LegacyActivity
-        assertFailsWith<IllegalArgumentException> { golf.apply(golf.empty(),other,c) }
-        val d = V2Detail().stroke(0,0,4)
-        assertEquals(d,golf.decode(golf.encode(d),1))
+        val care = ActivityModules.activity("care")!!.module as LegacyActivity
+        assertFailsWith<IllegalArgumentException> { care.apply(care.empty(),other,c) }
+        val d = V2Detail(companions = setOf(2))
+        assertEquals(d,care.decode(care.encode(d),1))
+        assertFailsWith<IllegalArgumentException> { GolfModule.apply(GolfModule.empty(),other,c) }
     }
 
     @Test fun diceRollsGoThroughContract() {

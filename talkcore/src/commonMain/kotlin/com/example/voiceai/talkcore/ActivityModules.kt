@@ -8,17 +8,20 @@ import kotlinx.serialization.json.Json
  * 外殼（V2Shell／V2Today）只透過這裡找模組。
  */
 object ActivityModules {
-    /** 七種活動（順序＝發起頁樣本順序，與 V2LaunchDraft.sample 一致）。資料暫時還是 V2Detail，C4 逐一搬成各自的資料類別。 */
+    /**
+     * 七種活動（順序＝發起頁樣本順序，與 V2LaunchDraft.sample 一致）。kind＝舊存檔的種類名稱（W3 後只供升級用）。
+     * 已搬成模組的（W4）：golf。其餘暫用 LegacyActivity，資料仍是 V2Detail。
+     */
     val activities: List<ActivityInfo> = listOf(
-        ActivityInfo(LegacyActivity("dinner",V2Kind.DINNER,setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(LegacyActivity("hike",V2Kind.HIKE,setOf(Capability.LOCATION))),
-        ActivityInfo(LegacyActivity("ride",V2Kind.RIDE,setOf(Capability.LOCATION,Capability.BLE_SENSOR,Capability.HEALTH)),
+        ActivityInfo(V2Kind.DINNER,LegacyActivity("dinner",setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(V2Kind.HIKE,LegacyActivity("hike",setOf(Capability.LOCATION))),
+        ActivityInfo(V2Kind.RIDE,LegacyActivity("ride",setOf(Capability.LOCATION,Capability.BLE_SENSOR,Capability.HEALTH)),
             listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(LegacyActivity("badminton",V2Kind.BADMINTON),listOf(FeatureSlot(DrawModule.id,true))),
-        ActivityInfo(LegacyActivity("golf",V2Kind.GOLF,max = 16),listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(V2Kind.BADMINTON,LegacyActivity("badminton"),listOf(FeatureSlot(DrawModule.id,true))),
+        ActivityInfo(V2Kind.GOLF,GolfModule,listOf(FeatureSlot(DrawModule.id,false))),
         // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱仍是 FAMILY，W3 存檔升級時改對照。
-        ActivityInfo(LegacyActivity("custom",V2Kind.FAMILY,setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(LegacyActivity("care",V2Kind.CARE)),
+        ActivityInfo(V2Kind.FAMILY,LegacyActivity("custom",setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(V2Kind.CARE,LegacyActivity("care")),
     )
 
     /** 可以掛在活動上的共用服務卡。 */
@@ -34,7 +37,7 @@ object ActivityModules {
     fun byId(id: String): ActivityModule<*>? = all.firstOrNull { it.id == id }
     fun groupById(id: String): GroupModule<*>? = groupFeatures.firstOrNull { it.id == id }
     fun activity(id: String): ActivityInfo? = activities.firstOrNull { it.module.id == id }
-    fun activity(kind: V2Kind): ActivityInfo = activities.single { (it.module as LegacyActivity).kind == kind }
+    fun activity(kind: V2Kind): ActivityInfo = activities.single { it.kind == kind }
     fun forSample(sample: Int): ActivityInfo = activities[sample]
     fun sampleOf(id: String): Int = activities.indexOfFirst { it.module.id == id }
 
@@ -62,8 +65,10 @@ object ActivityModules {
             if (back != mm.empty()) out += "round trip ${m.id}"
             if (runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion+1) }.isSuccess) out += "accepts future ${m.id}"
         }
-        val kinds = activities.map { (it.module as? LegacyActivity)?.kind }
+        val kinds = activities.map { it.kind }
         if (kinds.toSet() != V2Kind.entries.toSet() || kinds.size != V2Kind.entries.size) out += "kinds not one-to-one"
+        activities.filter { it.module !is LegacyActivity && it.module !is LegacyBridge<*> }
+            .forEach { out += "no legacy bridge ${it.module.id}" }
         activities.forEach { a ->
             a.features.forEach { f -> if (features.none { it.id == f.module }) out += "unknown feature ${f.module} in ${a.module.id}" }
             if (a.features.map { it.module }.toSet().size != a.features.size) out += "repeated feature in ${a.module.id}"
@@ -75,14 +80,14 @@ object ActivityModules {
 }
 
 /** 一種活動：規則模組，加上預設可掛的服務卡（defaultOn＝發起時預設勾選）。 */
-data class ActivityInfo(val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList())
+data class ActivityInfo(val kind: V2Kind, val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList())
 data class FeatureSlot(val module: String, val defaultOn: Boolean)
 
 private val moduleJson = Json { encodeDefaults = false }
 
 /** 還沒搬家的活動：資料仍是共用的 V2Detail，動作仍走 V2Workspace／V2Detail。C4 搬家時換成各自的模組。 */
 class LegacyActivity(
-    override val id: String, val kind: V2Kind,
+    override val id: String,
     override val needs: Set<Capability> = emptySet(), max: Int = 100
 ) : ActivityModule<V2Detail> {
     override val detailVersion = 1

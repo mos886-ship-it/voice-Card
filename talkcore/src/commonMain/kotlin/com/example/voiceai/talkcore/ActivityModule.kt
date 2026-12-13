@@ -18,10 +18,11 @@ interface ModuleAction
 /** 模組看得到的活動共通欄位（不含其他模組資料）。 */
 data class EventView(
     val id: Int, val group: Int, val host: Int, val title: String, val day: Long, val place: String,
-    val phase: V2Phase, val audience: Set<Int>, val going: List<Int>
+    val phase: V2Phase, val audience: Set<Int>, val going: List<Int>,
+    val limit: Int = 100, val radius: Int = 100
 ) {
     companion object {
-        fun of(e: V2Event) = EventView(e.id,e.group,e.host,e.title,e.day,e.place,e.phase,e.audience,e.going)
+        fun of(e: V2Event) = EventView(e.id,e.group,e.host,e.title,e.day,e.place,e.phase,e.audience,e.going,e.limit,e.radius)
     }
 }
 
@@ -30,16 +31,24 @@ data class ActionContext(
     val actor: Int, val now: Long, val event: EventView,
     val owner: Int, val anyoneHosts: Boolean,
     /** 受邀範圍 ∩ 目前群組成員。被移出群組的人不在這裡。 */
-    val scope: Set<Int>
+    val scope: Set<Int>,
+    /** true＝改自己的個人資料（V2Workspace.personal），不必是主辦。 */
+    val solo: Boolean = false
 ) {
+    /** 活動資料的編輯規則（照 V2Workspace.updateDetail）：群組資料只有主辦能改、個人資料自己改；已結束不能改。 */
+    fun requireEditor() {
+        require(event.phase != V2Phase.DONE) { "event done" }
+        require(solo || actor == event.host) { "host only" }
+    }
+
     companion object {
         /** 權限閘門：是群組成員、在受邀範圍、活動未取消。不通過丟 IllegalArgumentException。 */
-        fun of(ws: V2Workspace, event: Int, actor: Int, now: Long): ActionContext {
+        fun of(ws: V2Workspace, event: Int, actor: Int, now: Long, solo: Boolean = false): ActionContext {
             val e = requireNotNull(ws.events.singleOrNull { it.id == event }) { "no event" }
             val g = requireNotNull(ws.groups.singleOrNull { it.id == e.group }) { "no group" }
             require(actor in g.members && actor in e.audience) { "not invited" }
             require(e.phase != V2Phase.CANCELLED) { "cancelled" }
-            return ActionContext(actor,now,EventView.of(e),g.owner,g.anyoneHosts,e.audience intersect g.members)
+            return ActionContext(actor,now,EventView.of(e),g.owner,g.anyoneHosts,e.audience intersect g.members,solo)
         }
     }
 }
@@ -72,6 +81,16 @@ interface ActivityModule<D> {
     fun apply(d: D, action: ModuleAction, ctx: ActionContext): D
     fun cards(e: EventView, d: D, viewer: Int): List<ModuleCard>
     fun summary(e: EventView, d: D): RecordSummary
+}
+
+/**
+ * 過渡用（W3 存檔升級前）：活動資料仍存在 V2Event.detail／V2Workspace.personal 的 V2Detail 裡。
+ * 畫面可以先 fromLegacy → 模組 apply → toLegacy 再用 updateDetail 存回；W3 也用 fromLegacy 拆舊存檔。
+ */
+interface LegacyBridge<D> {
+    fun fromLegacy(v: V2Detail): D
+    /** 把模組資料寫回 base，其他活動的欄位保持原樣。 */
+    fun toLegacy(d: D, base: V2Detail): V2Detail
 }
 
 /** 存檔裡的一份模組資料：代號＋版本＋模組自己序列化的字串。 */
