@@ -10,14 +10,13 @@ import kotlinx.serialization.json.Json
 object ActivityModules {
     /**
      * 七種活動（順序＝發起頁樣本順序，與 V2LaunchDraft.sample 一致）。kind＝舊存檔的種類名稱（W3 後只供升級用）。
-     * 已搬成模組的（W4）：golf。其餘暫用 LegacyActivity，資料仍是 V2Detail。
+     * 已搬成模組的（W4）：hike、ride、badminton、golf。其餘（dinner、custom、care）暫用 LegacyActivity，資料仍是 V2Detail。
      */
     val activities: List<ActivityInfo> = listOf(
         ActivityInfo(V2Kind.DINNER,LegacyActivity("dinner",setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(V2Kind.HIKE,LegacyActivity("hike",setOf(Capability.LOCATION))),
-        ActivityInfo(V2Kind.RIDE,LegacyActivity("ride",setOf(Capability.LOCATION,Capability.BLE_SENSOR,Capability.HEALTH)),
-            listOf(FeatureSlot(DrawModule.id,false))),
-        ActivityInfo(V2Kind.BADMINTON,LegacyActivity("badminton"),listOf(FeatureSlot(DrawModule.id,true))),
+        ActivityInfo(V2Kind.HIKE,HikeModule),
+        ActivityInfo(V2Kind.RIDE,RideModule,listOf(FeatureSlot(DrawModule.id,false))),
+        ActivityInfo(V2Kind.BADMINTON,BadmintonModule,listOf(FeatureSlot(DrawModule.id,true))),
         ActivityInfo(V2Kind.GOLF,GolfModule,listOf(FeatureSlot(DrawModule.id,false))),
         // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱仍是 FAMILY，W3 存檔升級時改對照。
         ActivityInfo(V2Kind.FAMILY,LegacyActivity("custom",setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
