@@ -30,7 +30,7 @@ class V2VisualTest {
         val hash=MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") {"%02x".format(it)}
         Assert.assertEquals("38f60e744891cfcbacf3e18a03fb2752158585c9397512d4955fddc8e43b1ec4",hash)
         val screen=InstrumentationRegistry.getArguments().getString("screen")!!
-        require(screen in listOf("today","suggest","bulletin","groups","friends"))
+        require(screen in listOf("today","suggest","bulletin","groups","friends","create"))
         var ready by mutableStateOf(false)
         var web: WebView?=null
         var native by mutableStateOf(false)
@@ -84,6 +84,7 @@ class V2VisualTest {
             """.trimIndent()) { data->File(dir,"$screen-layout.json").writeText(data) }
         }
         val offsets=when(screen) {
+            "create" -> listOf(380)
             "friends" -> listOf(380,760,1140)
             "groups" -> listOf(380,760)
             "bulletin" -> listOf(380,770,1150)

@@ -60,7 +60,7 @@ internal object Paper {
 }
 
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,
-                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE) {
+                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE,strong:List<String> = emptyList()) {
     val value=text.tr
     val zh=com.example.voiceai.shared.I18n.lang=="zh"
     val display=buildAnnotatedString {
@@ -68,6 +68,10 @@ internal object Paper {
             if(c=='—' && zh) withStyle(SpanStyle(textGeometricTransform=androidx.compose.ui.text.style.TextGeometricTransform(scaleX=1.43f))) { append(c) }
             else if(c=='·' && zh) withStyle(SpanStyle(letterSpacing=.70.em)) { append(c) }
             else append(c)
+        }
+        if(zh) for(word in strong) {
+            val start=value.indexOf(word)
+            if(start>=0) addStyle(SpanStyle(fontWeight=FontWeight.Bold,color=Paper.navy),start,start+word.length)
         }
     }
     BasicText(display,modifier,maxLines=maxLines,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=TextStyle(textAlign=align,color=color,fontSize=size.sp,fontWeight=FontWeight(weight),

@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-13 11:12 Windows MSI Codex f94b/voiceAI，codex/v2-development：06 建群三組對照。底部先填既有表單再到群組首頁。10 項流程含釘選保存通過，修正初始說明後單元和截圖通過。未驗多尺寸、群組首頁快捷與管理者核准流程，下一頁加入群組。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 11:06 Windows MSI Codex f94b/voiceAI，codex/v2-development：05 好友五組截圖比對。搜尋測試排除同名輸入框後重跑 10 項模擬流程全過，talkcore 93、Android 153、截圖測試 1 通過。QR 與邀請為模擬，未驗跨端及其他尺寸。下一頁建立群組。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 11:01 Windows MSI Codex f94b/voiceAI，codex/v2-development：04 群組四組截圖比對，搜尋與出席狀態測試通過。talkcore 93、Android 153、模擬流程 9、截圖測試 1。待驗其他尺寸，下一頁好友。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 10:55 Windows MSI Codex f94b/voiceAI，codex/v2-development：第 3 頁佈告欄完成五處並排對照，保留 交接/V2視覺驗收。共用 93、Android 153、模擬器 8 項通過。原稿情境按讚僅本機，活動實際貼文仍保留原流程待對照。下一頁 04 聯絡人群組。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。

@@ -138,9 +138,10 @@ class V2ShellSimulationTest {
     }
     @Test fun joinDinnerVoteBoardRecord() {
         start()
-        tap("nav0");tap("建立群組");input("群組名稱","Club");tap("下一步")
+        tap("nav0");tap("建立群組");tap("登山健行");tap("建立完成，看群組首頁");input("群組名稱","Club");tap("下一步")
         compose.onNodeWithText("Mina").performClick()
         tap("下一步");tap("完成建群")
+        Assert.assertEquals(setOf(0,1),state().groups.single().pinnedTemplates)
         Assert.assertEquals(setOf(2),state().groups.single().invited)
         tap("nav4");tap("切換模擬身分");tap("Mina")
         tap("nav0");tap("加入群組");tap("接受邀請");tap("發起活動")

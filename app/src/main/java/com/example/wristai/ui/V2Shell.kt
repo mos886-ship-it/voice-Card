@@ -141,8 +141,14 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val meetings by MeetingStore.meetings.collectAsState()
-    if(page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
-        V2Today(page,state,actor,::save) { route ->
+    var anyoneHosts by rememberSaveable { mutableStateOf(true) }
+    var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
+    if(page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+        V2Today(page,state,actor,::save,creation={
+            CreateBody(anyoneHosts,{anyoneHosts=it},selectedPins,{ id ->
+                selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
+            }) {go("createDetails")}
+        }) { route ->
             if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") } else when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
                 "photo" -> legacy(Tab.FOOD.route,0)
@@ -246,9 +252,9 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             Act("通話") {legacy(Tab.TALK.route,2)}
                             Act("發起活動") {go("launch")}
                         }
-                        "create" -> V2Create(targets) { name,invited,anyone,ai ->
+                        "createDetails" -> V2Create(targets,anyoneHosts) { name,invited,anyone,ai ->
                             val id=state.next
-                            if(save { create(actor,name,invited,now,anyone,ai) }) {gid=id; go("group",true)}
+                            if(save { create(actor,name,invited,now,anyone,ai,selectedPins.toSet()) }) {anyoneHosts=true;selectedPins=listOf(0);gid=id; go("group",true)}
                         }
                         "join" -> {
                             Head("加入群組".tr)

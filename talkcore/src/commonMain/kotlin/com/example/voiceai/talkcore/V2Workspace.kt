@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
 data class V2Group(
     val id: Int, val name: String, val owner: Int, val members: Set<Int> = setOf(owner),
     val invited: Set<Int> = emptySet(), val expires: Long, val anyoneHosts: Boolean = true,
-    val assistants: Boolean = false, val friendsOnly: Boolean = false
+    val assistants: Boolean = false, val friendsOnly: Boolean = false, val pinnedTemplates:Set<Int> = emptySet()
 )
 
 enum class V2Kind { RIDE, HIKE, BADMINTON, GOLF, FAMILY, DINNER, CARE }
@@ -121,10 +121,11 @@ data class V2Workspace(
         require(pair(b,a) in friendRequests)
         return copy(friends = friends + pair(b,a), friendRequests = friendRequests - pair(b,a) - pair(a,b))
     }
-    fun create(actor: Int, name: String, invited: Set<Int>, now: Long, anyone: Boolean, ai: Boolean): V2Workspace {
+    fun create(actor: Int, name: String, invited: Set<Int>, now: Long, anyone: Boolean, ai: Boolean, pins:Set<Int> = emptySet()): V2Workspace {
+        require(pins.all {it in 0..5})
         require(name.isNotBlank() && name.length <= 80 && actor !in invited)
         return copy(next = next+1, groups = groups + V2Group(next,name.trim(),actor,
-            invited = invited, expires = now+86400000, anyoneHosts = anyone, assistants = ai))
+            invited = invited, expires = now+86400000, anyoneHosts = anyone, assistants = ai, pinnedTemplates = pins))
     }
     fun group(actor: Int,id: Int) = groups.single { it.id == id && actor in it.members }
     fun visible(actor: Int) = events.filter { e -> actor in e.audience && groups.any { it.id == e.group && actor in it.members } }

@@ -9,11 +9,11 @@ import java.time.LocalTime
 
 internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
 
-@Composable internal fun V2Create(targets:List<Int>,create:(String,Set<Int>,Boolean,Boolean)->Unit) {
+@Composable internal fun V2Create(targets:List<Int>,initialAnyone:Boolean,create:(String,Set<Int>,Boolean,Boolean)->Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     var name by rememberSaveable { mutableStateOf("") }
     var invited by rememberSaveable { mutableStateOf(listOf<Int>()) }
-    var anyone by rememberSaveable { mutableStateOf(true) }
+    var anyone by rememberSaveable { mutableStateOf(initialAnyone) }
     var ai by rememberSaveable { mutableStateOf(false) }
     Head("建立群組".tr+"   "+(step+1)+" / 3")
     Panel {
