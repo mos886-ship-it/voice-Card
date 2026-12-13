@@ -711,6 +711,19 @@ table.scorecard td.under{color:var(--red)}
   .hero p.sub{font-size:16.5px;margin-bottom:24px}
   .modules-band{padding:34px 0 38px}
 }
+/* ===== 手機首屏：藍鵲完整露出（2026-12-13 使用者：手機版藍鵲看不全） ===== */
+@media(max-width:900px) and (min-width:601px){
+  .hero{background-color:#041a32;
+    background-image:linear-gradient(180deg,rgba(4,26,50,0) 0,rgba(4,26,50,0) 52vw,rgba(4,26,50,.7) 68vw,#041a32 79vw),url(assets/29b84d1dda.webp);
+    background-size:100% 100%,150% auto;background-position:0 0,36% 0;background-repeat:no-repeat}
+  .hero-in{padding-top:68vw}
+}
+@media(max-width:600px){
+  .hero{background-color:#041a32;
+    background-image:linear-gradient(180deg,rgba(4,26,50,0) 0,rgba(4,26,50,0) 74vw,rgba(4,26,50,.7) 94vw,#041a32 106vw),url(assets/29b84d1dda.webp);
+    background-size:100% 100%,200% auto;background-position:0 0,41% 0;background-repeat:no-repeat}
+  .hero-in{padding-top:94vw}
+}
 #intl,#how,#recording{scroll-margin-top:78px}
 
 /* ===== 聊天・通話・視訊：對方語系用自己的語言展現 ===== */
