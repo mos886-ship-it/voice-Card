@@ -82,6 +82,26 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
     }
+    @Test fun rideSwitchAndHideHeart() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("🚴 騎乘");tap("🚴 開啟騎乘儀表")
+        tap("⏸ 暫停")
+        compose.onNodeWithTag("群組").performClick()
+        compose.onNodeWithTag("rideHeart2").assertExists()
+        tap("分享我的心率給全組")
+        compose.onNodeWithTag("rideHeart2").assertDoesNotExist()
+        compose.onNodeWithText("5 人分布").assertExists()
+        compose.onNodeWithTag("單人").performClick()
+        compose.onNodeWithTag("▶ 繼續").assertExists()
+        compose.onNodeWithTag("群組").performClick()
+        compose.onNodeWithTag("rideHeart2").assertDoesNotExist()
+        compose.onNodeWithTag("單人").performClick()
+        tap("⏹ 結束");tap("⏹ 結束")
+        compose.onNodeWithText("已結束").assertExists()
+        tap("‹ 活動詳情")
+        compose.onNodeWithTag("🚴 開啟騎乘儀表").assertExists()
+    }
     @Test fun activitySamplesKeepIndependentChoices() {
         start()
         tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")

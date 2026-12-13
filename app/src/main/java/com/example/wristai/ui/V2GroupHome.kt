@@ -24,7 +24,7 @@ import com.example.voiceai.talkcore.*
     val shape=RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth().background(if(launch)Paper.gold else Color.White,shape)
         .then(if(launch)Modifier else Modifier.border(1.14.dp,Paper.darkLine,shape))
-        .touch(if(launch)"發起活動" else title,action).padding(if(launch)16.dp else 14.dp),
+        .touch(if(title=="＋ 發起活動")"發起活動" else title,action).padding(if(launch)16.dp else 14.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
         Label(title,16.32f,if(launch)Color.White else Paper.navy,900,23f)
         Label(sub,13.12f,if(launch)Color.White.copy(.92f) else Paper.muted,if(launch)700 else 500,19.2f,modifier=Modifier.padding(horizontal=if(launch)5.dp else 0.dp),align=TextAlign.Center)

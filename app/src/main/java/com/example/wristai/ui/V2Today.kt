@@ -145,16 +145,20 @@ import com.example.voiceai.talkcore.V2Workspace
 }
 
 @Composable internal fun V2Today(page:String="today",state:V2Workspace=V2Workspace(),actor:Int=1,
-                                save:V2Save={false},detail:@Composable (() -> Unit)?=null,open:(String)->Unit) {
+                                save:V2Save={false},detail:@Composable (() -> Unit)?=null,still:Boolean=false,open:(String)->Unit) {
+    val samples=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val riding=page=="ride" || page=="ridegroup"
+    var team by androidx.compose.runtime.saveable.rememberSaveable(page) {mutableStateOf(page=="ridegroup")}
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
     Column(Modifier.fillMaxSize().background(Paper.ground)) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),open)
+                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(riding)team else null,{team=it},open)
                 Box(Modifier.weight(1f)) {
-                    if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
-                    else if(page=="activity") ActivityBody({open("back")},open)
+                    if(riding) RideBody(team,still,open)
+                    else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
+                    else if(page=="activity") samples.SaveableStateProvider("activity"){ ActivityBody({open("back")},open) }
                     else if(page=="launch" || page=="initiate") {if(detail!=null) detail() else InitiateBody(null,null,{}){_,_->false}}
                     else if(page=="group" || page=="grouphome") {if(detail!=null) detail() else GroupHomeBody(null,actor,emptyList(),open)}
                     else if(page=="join") {if(detail!=null) detail() else JoinBody(emptyList(),false){_,_->}}
@@ -167,6 +171,6 @@ import com.example.voiceai.talkcore.V2Workspace
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,if(page in listOf("groups","friends","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        PaperTabs(fan,if(riding || page in listOf("groups","friends","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }

@@ -30,13 +30,14 @@ class V2VisualTest {
         val hash=MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") {"%02x".format(it)}
         Assert.assertEquals("38f60e744891cfcbacf3e18a03fb2752158585c9397512d4955fddc8e43b1ec4",hash)
         val screen=InstrumentationRegistry.getArguments().getString("screen")!!
-        require(screen in listOf("today","suggest","bulletin","groups","friends","create","join","grouphome","initiate","activity"))
+        require(screen in listOf("today","suggest","bulletin","groups","friends","create","join","grouphome","initiate","activity","ride","ridegroup"))
+        val target=screen.removeSuffix("group")
         var ready by mutableStateOf(false)
         var web: WebView?=null
         var native by mutableStateOf(false)
         rule.setContent {
             Box(Modifier.width(376.dp).height(640.dp).testTag("viewport")) {
-                if(native) com.example.wristai.ui.V2Today(screen) {} else AndroidView(factory={ context ->
+                if(native) com.example.wristai.ui.V2Today(screen,still=true) {} else AndroidView(factory={ context ->
                     WebView(context).apply {
                         web=this
                         settings.allowFileAccess=false
@@ -54,14 +55,16 @@ class V2VisualTest {
                             }
                             override fun onPageFinished(view:WebView,url:String) {
                                 view.evaluateJavascript("""
-                                    document.querySelector('[data-screen-btn="$screen"]').click();
+                                    document.querySelector('[data-screen-btn="$target"]').click();
+                                    if("$target"==="ride") window.__rideLeave();
+                                    if("$screen"==="ridegroup") document.querySelector('[data-ride-view="group"]').click();
                                     const phone=document.querySelector('.phone-screen');
                                     document.body.append(phone);
                                     const css=document.createElement('style');
                                     css.textContent='body > :not(.phone-screen):not(svg), .statusbar{display:none!important} .phone-screen{position:fixed;inset:0;height:100%;border-radius:0} html,body{height:100%;padding:0;overflow:hidden} .tabbar{padding-bottom:10px} .fan{bottom:90px} *{transition:none!important;animation:none!important}';
                                     document.head.append(css);
                                     document.querySelector('.app-screen.on').dataset.screen
-                                """.trimIndent()) { result -> ready=result=="\"$screen\"" }
+                                """.trimIndent()) { result -> ready=result=="\"$target\"" }
                             }
                         }
                         loadUrl("https://preview.invalid/")
@@ -79,11 +82,12 @@ class V2VisualTest {
             web!!.evaluateJavascript("""
                 JSON.stringify([...document.querySelectorAll('.app-topbar *, .app-screen.on *, .tabbar *')].filter(e=>e.offsetWidth).map(e=>{
                   const r=e.getBoundingClientRect(),s=getComputedStyle(e);
-                  return [e.className||e.innerText.slice(0,8),...[r.x,r.y,r.width,r.height].map(Math.round),s.fontSize,s.lineHeight,s.fontWeight];
+                  return [e.className||(e.innerText||"").slice(0,8),...[r.x,r.y,r.width,r.height].map(Math.round),s.fontSize,s.lineHeight,s.fontWeight];
                 }))
             """.trimIndent()) { data->File(dir,"$screen-layout.json").writeText(data) }
         }
         val offsets=when(screen) {
+            "ride","ridegroup" -> (400..2000 step 400).toList()
             "activity" -> (400..3200 step 400).toList()
             "initiate" -> listOf(350,700,1000,1200)
             "grouphome" -> listOf(400,800,1200,1450)

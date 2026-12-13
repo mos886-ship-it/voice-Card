@@ -90,7 +90,7 @@ internal object Paper {
 internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable(
     interactionSource=null,indication=null,onClick=action)
 
-@Composable internal fun LogoRow(selected:Int,remaining:Int,open:(String)->Unit) {
+@Composable internal fun LogoRow(selected:Int,remaining:Int,mode:Boolean?=null,switch:(Boolean)->Unit={},open:(String)->Unit) {
     Row(Modifier.fillMaxWidth().padding(start=11.dp,end=11.dp,top=6.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Image(painterResource(R.drawable.v2_c1),null,Modifier.size(25.dp).clip(RoundedCornerShape(8.dp)))
@@ -98,7 +98,7 @@ internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable
         Label("藍鵲",13.76f,weight=900)
         Label("大D",13.76f,Paper.gold,900)
         Spacer(Modifier.weight(1f))
-        Row(Modifier.background(Paper.inset,CircleShape).border(1.5.dp,Paper.darkLine,CircleShape).padding(4.dp),
+        if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(Paper.inset,CircleShape).border(1.5.dp,Paper.darkLine,CircleShape).padding(4.dp),
             horizontalArrangement=Arrangement.spacedBy(2.dp)) {
             listOf("今天","建議","佈告").forEachIndexed { i,label ->
                 val active=selected==i
