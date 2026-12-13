@@ -72,7 +72,8 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
 | C2 | **完成（模擬）**（Windows Claude）：活動頁抽籤卡＋`draw` 頁、`V2Templates` 五個樣本最後加「爬梯子・骰子」（羽球預設開）、`V2Event.features["draw"]` 存抽籤、揭曉寫佈告；talkcore 145、Android 單元、模擬流程 4＋既有 18 通過；截圖在 `交接/V2視覺驗收/C2/`。未做見下方「C2 交付」 | 2026-12-13 |
 | C3 | **完成**（Windows Claude）：新增 Android 畫面登記表 `ActivityScreens`；`V2Shell`、`V2Today`、活動預覽深度連結不再比對活動字串；視覺對照 10 頁 100 張與改版前逐位元相同（ballgroup 僅 HTML 原稿那半邊 4 像素雜訊）、模擬流程 22、Android 單元全過。見下方「C3 交付」 | 2026-12-13 |
-| C4、C5 | **改由 Windows Claude 接手**（第 2b 節），C3 之後依序做，未開始 | 2026-12-13 |
+| C4 | **現有畫面完成**（Windows Claude）：七種活動深度頁的讀寫全部經模組（`V2Workspace.act`／`data`），畫面不再自己改 `V2Detail`；新舊寫法逐動作比對相同（`V2ActTest`）；視覺對照 18 頁全跑、與改版前相同（發起頁 4 張是 C2 刻意加的「爬梯子・骰子」）；模擬流程 23、Android 單元、talkcore 153 全過。第 15–17 頁接 `safety`／W5 模組等 C1 畫面。見下方「C4 交付」 | 2026-12-13 |
+| C5 | **改由 Windows Claude 接手**（第 2b 節），未開始 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
@@ -194,6 +195,15 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 外殼 `V2Shell` 用 `ActivityScreens.routes`，今天頁 `V2Today` 用 `forRoute` 取儀表與單人／群組，活動預覽深度連結用 `deepLink`（依登記表的樣本順序）。
 - `V2ActivityScreensTest`：每個模組都有畫面（`ActivityModules.missingScreens`）、路由與改版前相同、預覽連結相同。**`safety` 目前被列為缺畫面**（Codex 的 C1 第 15 頁）：做好後在 `ActivityScreens.features` 加 `"safety" to "<路由>"`，並把測試的預期改成空清單。
 - 還沒動（屬 C4）：活動頁 `V2EventPage`／`V2Deep` 依 `V2Kind` 分支、`kinds` 名稱表；今天頁與通知改用模組卡片（`cards`，含 `draw.card.*` 等鍵）也在 C4 各活動接模組時一起做。
+
+### C4 交付（給 C5、C1 與 Codex）
+
+- talkcore `V2Workspace.act(actor, id, solo, action, now)`：閘門 `ActionContext.of` → 該活動模組 `apply` → 寫回（目前經 `LegacyBridge` 存回 `V2Detail`；沒變就不升版本）。誰能做由模組判斷：主辦改群組資料、本人改個人資料、受邀者回報平安（`CustomAction.Report`）與分享忌口偏好（`DinnerAction.Diet`）。
+- talkcore `V2Workspace.data(actor, id, solo, module)`：畫面讀模組資料型別（`GolfDetail`、`TrackDetail`…）。**C5 只要改這兩個方法的存取（改存 `StoredModule`），畫面不用動。**
+- Android `V2Deep`（`V2Activities.kt`）：七種活動的按鈕全改成模組動作（`GolfAction.Stroke`、`BadmintonAction.Point/Doubles`、`TrackAction.Add`、`CustomAction.Report`、`DinnerAction.Diet/Expense/Note`、`CareAction.Escort/Note`），讀取全改 `state.data(...)`；`updateDetail`、`report`、`menu` 畫面已不用（talkcore 仍保留給舊測試，C5 一併移除）。
+- 與舊版的細微差異（照模組規則）：聚餐偏好與備註會去掉前後空白；聚餐、回診備註最多 50 則；個人資料也要在受邀範圍內（畫面本來只給受邀者看）。
+- 測試：`V2ActTest`（每個畫面動作新舊寫法存檔結果逐字相同、該擋的照擋）、`V2DeepSimulationTest`（一般受邀者回報平安、分享偏好、不能改高爾夫群組記分但能記個人分）。
+- **未做**：第 15–17 頁（家庭平安 `safety`、聚餐 W5 新功能如訂位與點餐投票、回診醫囑確認）要等 C1 的畫面；今天頁與通知改用模組卡片（`cards`、各模組的 `*.card.*` 鍵）未做，因為會改變現有畫面，建議等 C1 一起排。
 
 ## 5. 檢查發現（R）
 

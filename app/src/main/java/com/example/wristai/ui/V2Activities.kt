@@ -175,14 +175,17 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
     if(family) Choices(members.map {people[it]},who) {who=it}
     else Choices(listOf("群組","個人"),if(solo) 1 else 0) {solo=it==1}
     key(solo,who) {
-        val d=state.detail(actor,e.id,solo)
+        val module=ActivityModules.activity(e.kind).module
+        fun <D> data(m:ActivityModule<D>)=state.data(actor,e.id,solo,m)
         val canEdit=(solo || actor==e.host) && e.phase!=V2Phase.CANCELLED && e.phase!=V2Phase.DONE
         var text by rememberSaveable {mutableStateOf("")}
-        fun edit(change:V2Detail.()->V2Detail) { save {updateDetail(actor,e.id,solo,d.change())} }
+        /** C4：所有活動資料都經 talkcore 模組改（權限與規則在模組，畫面不再自己改 V2Detail）。 */
+        fun act(action:ModuleAction,personal:Boolean=solo) = save {act(actor,e.id,personal,action,now)}
         if(!canEdit && !family) Note("群組資料由發起人管理".tr)
         Panel {
             when(e.kind) {
                 V2Kind.RIDE,V2Kind.HIKE -> {
+                    val d=data(module as TrackModule)
                     val sample=d.reading(now)
                     Note("合成定位".tr+" · "+e.place)
                     Head((sample?.metres ?: "--").toString()+" m   ·   "+(sample?.speed ?: "--")+" km/h")
@@ -194,19 +197,20 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
                     Note(if(d.arrived(e.radius,now)) "已到達".tr else "尚未確認到達".tr)
                     if(canEdit) Act("新增模擬定位",true) {
                         val i=d.track.size+1
-                        edit {copy(track=track+V2Sample(System.currentTimeMillis(),100+i*3,(160-i*40).coerceAtLeast(0),
-                            8,if(e.kind==V2Kind.HIKE) 4 else 18,i*40,i*55))}
+                        act(TrackAction.Add(V2Sample(System.currentTimeMillis(),100+i*3,(160-i*40).coerceAtLeast(0),
+                            8,if(e.kind==V2Kind.HIKE) 4 else 18,i*40,i*55)))
                     }
                 }
                 V2Kind.BADMINTON -> {
+                    val d=data(BadmintonModule)
                     if(canEdit && d.games.isEmpty() && d.left+d.right==0)
-                        Toggle("雙打",d.doubles) {edit {copy(doubles=!doubles)}}
+                        Toggle("雙打",d.doubles) {act(BadmintonAction.Doubles(!d.doubles))}
                     Head("A   "+d.left+"  :  "+d.right+"   B")
                     Note("發球".tr+" · "+if(d.serveLeft) "A" else "B")
                     d.games.forEach { Note(it) }
                     if(canEdit && maxOf(d.leftWins,d.rightWins)<2) {
-                        Act("A +1",true) {edit {point(true)}}
-                        Act("B +1") {edit {point(false)}}
+                        Act("A +1",true) {act(BadmintonAction.Point(true))}
+                        Act("B +1") {act(BadmintonAction.Point(false))}
                     }
                 }
                 V2Kind.GOLF -> {
@@ -215,45 +219,47 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
                     val count=if(solo) 1 else e.limit.coerceAtMost(16)
                     Choices(List(count) {"${'A'+it/4}${it%4+1}"},player) {player=it}
                     Choices(List(18) {(it+1).toString()},hole) {hole=it}
-                    val scores=d.holes[player]
+                    val scores=data(GolfModule).holes[player]
                     Head("總桿".tr+" "+(scores?.sum() ?: 0))
                     Note("本洞".tr+" "+(scores?.get(hole) ?: "—"))
                     if(canEdit) {
                         Input("桿數",text) {text=it.filter(Char::isDigit).take(2)}
-                        if((text.toIntOrNull() ?: 0)>0) Act("儲存",true) {edit {stroke(player,hole,text.toInt())};text=""}
+                        if((text.toIntOrNull() ?: 0)>0) Act("儲存",true) {act(GolfAction.Stroke(player,hole,text.toInt()));text=""}
                     }
                 }
                 V2Kind.FAMILY -> {
                     val person=members[who]
                     Head(people[person])
-                    Note(if(d.fresh(person,now)) "一小時內已回報".tr else "尚無近期回報".tr)
+                    Note(if(data(CustomModule).fresh(person,now)) "一小時內已回報".tr else "尚無近期回報".tr)
                     if(person==actor && (e.active || e.phase==V2Phase.RUNNING))
-                        Act("回報平安",true) {save {report(actor,e.id,now)}}
+                        Act("回報平安",true) {act(CustomAction.Report,personal=false)}
                 }
                 V2Kind.DINNER -> {
+                    val d=data(DinnerModule)
                     val count=if(solo) 1 else e.going.size
                     Head("分帳".tr+" · "+count)
                     if(count>0) Note(d.split(count).joinToString("  /  "))
                     if(canEdit) {
                         var cost by rememberSaveable {mutableStateOf(d.expense.toString())}
                         Input("總費用",cost) {cost=it.filter(Char::isDigit).take(8)}
-                        if(cost.isNotBlank()) Act("更新分帳") {edit {copy(expense=cost.toInt())}}
+                        if(cost.isNotBlank()) Act("更新分帳") {act(DinnerAction.Expense(cost.toInt()))}
                     }
-                    d.menu.forEach { (person,item) -> Note(people[person]+" · "+item) }
+                    d.diet.forEach { (person,item) -> Note(people[person]+" · "+item) }
                     if(e.active || e.phase==V2Phase.RUNNING) {
                         Input("菜單偏好",text) {text=it}
                         if(text.isNotBlank()) Act(if(solo) "儲存" else "分享給受邀者") {
-                            if(solo) edit {copy(menu=menu+(actor to text))} else save {menu(actor,e.id,text)}
+                            act(DinnerAction.Diet(text))
                             text=""
                         }
                     }
                 }
                 V2Kind.CARE -> {
+                    val d=data(CareModule)
                     Note("人工輸入".tr)
                     Note("陪診".tr+" · "+d.companions.joinToString {people[it]})
                     if(canEdit) members.filter { !solo || it==actor }.forEach { person ->
                         Toggle(people[person],person in d.companions) {
-                            edit {copy(companions=if(person in companions) companions-person else companions+person)}
+                            act(CareAction.Escort(person,person !in d.companions))
                         }
                     }
                 }
@@ -261,12 +267,12 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
         }
         if(e.kind==V2Kind.DINNER || e.kind==V2Kind.CARE) Panel {
             Head(if(e.kind==V2Kind.DINNER) "過敏與餐廳備註".tr else "藥單與醫囑來源".tr)
-            d.notes.forEach {Note(it)}
+            (if(e.kind==V2Kind.DINNER) data(DinnerModule).notes else data(CareModule).notes).forEach {Note(it)}
             if(canEdit) {
                 var note by rememberSaveable {mutableStateOf("")}
                 Input("備註",note) {note=it}
                 if(note.isNotBlank()) Act(if(solo) "儲存" else "分享給受邀者") {
-                    edit {copy(notes=notes+note)};note=""
+                    act(if(e.kind==V2Kind.DINNER) DinnerAction.Note(note) else CareAction.Note(note));note=""
                 }
             }
         }

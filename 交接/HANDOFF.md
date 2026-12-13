@@ -1997,3 +1997,7 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 ## V2 外殼改由登記表找畫面（C3，Android 模擬，2026-12-13 Windows Claude）
 - `ActivityScreens`（`app/.../ui/V2ActivityScreens.kt`）是 Android 的活動畫面登記表，對應 talkcore `ActivityModules`；iOS 恢復時照同一份代號做自己的畫面登記表，用 `ActivityModules.missingScreens` 檢查有沒有漏。
 - 使用者看得到的行為不變（未改 FEATURES）；驗證見 `V2_WORK_SPLIT.md`「C3 交付」。
+
+## V2 活動畫面改接模組（C4，Android 模擬，2026-12-13 Windows Claude）
+- 活動資料的讀寫入口：`V2Workspace.act`（寫）、`V2Workspace.data`（讀），權限與規則在各模組；iOS 恢復時畫面一律呼叫這兩個，不要自己改 `V2Detail`。
+- 使用者看得到的行為不變（只有聚餐偏好／備註去前後空白、備註上限 50 則）；細節與驗證見 `V2_WORK_SPLIT.md`「C4 交付」。

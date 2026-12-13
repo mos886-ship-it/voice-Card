@@ -274,6 +274,27 @@ data class V2Workspace(
                 board = if (revealed) it.board + describe(after.rounds.last()) else it.board)
         }
     }
+    /**
+     * C4：活動資料一律經模組改——權限閘門 `ActionContext.of` → 該活動模組的 `apply` → 寫回。
+     * 誰能做由模組判斷（主辦、個人資料本人、受邀者如回報平安與忌口）。C5 前資料仍存在 `V2Detail`
+     * （經 `LegacyBridge` 轉換，只動到該活動的欄位）；C5 改存 `StoredModule`，呼叫端不用改。
+     */
+    fun act(actor: Int,id: Int,solo: Boolean,action: ModuleAction,now: Long): V2Workspace {
+        val e = visible(actor).single { it.id == id }
+        val ctx = ActionContext.of(this,id,actor,now,solo)
+        val base = detail(actor,id,solo)
+        val next = ActivityModules.activity(e.kind).module.applyLegacy(base,action,ctx)
+        if (next == base) return this
+        if (solo) return copy(personal = personal + ("$actor:$id" to next))
+        return change(actor,id) { it.copy(detail = next) }
+    }
+    /** C4：畫面讀活動資料用模組的資料型別（C5 改存 StoredModule 後，呼叫端不用改）。module 必須是這個活動的模組。 */
+    fun <D> data(actor: Int,id: Int,solo: Boolean,module: ActivityModule<D>): D {
+        val e = visible(actor).single { it.id == id }
+        require(ActivityModules.activity(e.kind).module === module) { "${module.id} is not this event's module" }
+        @Suppress("UNCHECKED_CAST")
+        return (module as LegacyBridge<D>).fromLegacy(detail(actor,id,solo))
+    }
     fun detail(actor: Int,id: Int,solo: Boolean): V2Detail {
         visible(actor).single { it.id == id }.let { return if (solo) personal["$actor:$id"] ?: V2Detail() else it.detail }
     }
@@ -289,4 +310,11 @@ data class V2Workspace(
 @Serializable
 data class V2Meal(val owner: Int,val day: Long,val title: String,val kcal: Int) {
     init { require(title.isNotBlank() && kcal in 0..99999) }
+}
+
+/** 經舊格式（V2Detail）套用模組動作；七種活動模組都實作 LegacyBridge。 */
+@Suppress("UNCHECKED_CAST")
+internal fun <D> ActivityModule<D>.applyLegacy(base: V2Detail,action: ModuleAction,ctx: ActionContext): V2Detail {
+    val bridge = this as? LegacyBridge<D> ?: error("$id has no legacy bridge")
+    return bridge.toLegacy(apply(bridge.fromLegacy(base),action,ctx),base)
 }

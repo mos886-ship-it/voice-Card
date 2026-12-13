@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-13 Windows Claude，codex/v2-development：**C4（現有畫面）完成**——七種活動深度頁讀寫全經 talkcore 模組（新增 `V2Workspace.act`／`data`），新舊寫法逐動作比對相同；視覺對照 18 頁與改版前相同（發起頁 4 張更新為 C2 加的「爬梯子・骰子」）；模擬流程 23、Android 單元、talkcore 153 全過。未做：第 15–17 頁接 safety／W5 新功能（等 C1）、今天頁改用模組卡片。下一步 C5（存檔改 schema 2）。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Windows Claude，codex/v2-development：**C3 完成**——新增 Android 畫面登記表 `ActivityScreens`（模組代號 → 儀表頁），外殼、今天頁、活動預覽深度連結改由登記表找畫面，不再比對 "golf"、"ball" 等字串。行為不變：視覺對照 10 頁 100 張與改版前逐位元相同、模擬流程 22、Android 單元、talkcore 145 全過。`safety` 畫面等 C1。下一步 C4（各活動畫面改接模組：高爾夫→羽球→登山→騎乘→聚餐→回診→自訂）。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Windows Claude，codex/v2-development：接手 **C3（外殼改由登記表找模組，行為不變）**，會改 `V2Shell.kt`、`V2Today.kt`、`V2ActivityPreview.kt`（深度頁連結）並新增 Android 畫面登記表。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Mac Claude，codex/v2-development：在 Mac 獨立重跑 fa869eaf（C2 完成後）：`:talkcore:jvmTest` 145 項、`:app:testDebugUnitTest` 154 項全過（模擬流程與截圖測試未在 Mac 跑）。抽查 C2 符合 `V2_LADDER_DICE.md`：種子用 `SecureRandom`、五個樣本「爬梯子・骰子」都加在模組清單最後、爬梯子揭曉前不畫橫槓也不顯示結果。只改本行。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
