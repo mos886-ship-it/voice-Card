@@ -27,41 +27,41 @@ import kotlinx.coroutines.delay
 
 internal val phases = listOf("投票中","已成團","進行中","已完成","已取消")
 internal val people = listOf("","Kai","Mina","Jo","Lea")
-internal val ink = Color(0xFF123353)
-internal val ocean = Color(0xFF006966)
-private val mist = Color(0xFFE2F3F0)
+internal val ink: Color get() = V2Look.t.shellInk
+internal val ocean: Color get() = V2Look.t.shellAccent
+private val mist: Color get() = V2Look.t.shellSoft
 
 @Composable internal fun Head(label: String) {
     Text(label,color=ink,fontSize=21.sp,fontWeight=FontWeight.Bold)
 }
 @Composable internal fun Note(label: String) {
-    Text(label,color=Color(0xFF405A71),fontSize=15.sp)
+    Text(label,color=V2Look.t.shellNote,fontSize=15.sp)
 }
 @Composable internal fun Panel(content: @Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White,RoundedCornerShape(20.dp)).padding(16.dp),
+    Column(Modifier.fillMaxWidth().background(Paper.card,Paper.round(20.dp)).padding(16.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
 }
 @Composable internal fun Act(label: String, primary: Boolean=false, click: ()->Unit) {
-    Button(click,Modifier.fillMaxWidth().testTag(label),shape=RoundedCornerShape(14.dp),
+    Button(click,Modifier.fillMaxWidth().testTag(label),shape=Paper.round(14.dp),
         colors=ButtonDefaults.buttonColors(containerColor=if(primary) ocean else mist,
-            contentColor=if(primary) Color.White else ocean)) { Text(label.tr,fontWeight=FontWeight.SemiBold) }
+            contentColor=if(primary) Paper.onSel else ocean)) { Text(label.tr,fontWeight=FontWeight.SemiBold) }
 }
 @Composable internal fun Choices(items: List<String>,selected: Int,select:(Int)->Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         items.forEachIndexed { i,item ->
-            FilterChip(i==selected,{select(i)},{Text(item.tr)},Modifier.testTag(item),
-                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=ink,selectedLabelColor=Color.White))
+            FilterChip(i==selected,{select(i)},{Text(item.tr)},Modifier.testTag(item),shape=Paper.pill,
+                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Paper.sel,selectedLabelColor=Paper.onSel,labelColor=ink))
         }
     }
 }
 @Composable internal fun Input(label: String,value: String,set:(String)->Unit) {
     OutlinedTextField(value,{set(it.take(300))},Modifier.fillMaxWidth().testTag(label),
-        label={Text(label.tr)},singleLine=true,shape=RoundedCornerShape(14.dp))
+        label={Text(label.tr)},singleLine=true,shape=Paper.round(14.dp))
 }
 @Composable internal fun Toggle(label: String,value: Boolean,click:()->Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick=click).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
         Text(label.tr,Modifier.weight(1f),color=ink)
-        Checkbox(value,null)
+        Checkbox(value,null,colors=CheckboxDefaults.colors(checkedColor=Paper.sel,checkmarkColor=Paper.onSel,uncheckedColor=V2Look.t.darkLine))
     }
 }
 @Composable internal fun Days(day: Long,set:(Long)->Unit) {
@@ -77,6 +77,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     check(BuildConfig.APPLICATION_ID.endsWith(".simulation"))
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(storage,0) }
+    remember { V2Look.load(context) }                                                    // V2 主題（含匯入的）
     val store = remember { V2Store({prefs.getString("workspace",null)}, {prefs.edit().putString("workspace",it).commit()}) }
     val initial = remember { runCatching { store.load() } }
     if (initial.isFailure) {
@@ -195,8 +196,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         }
         return
     }
-    MaterialTheme(colorScheme=lightColorScheme(primary=ocean,onSurface=ink)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFFF2F6FA))) {
+    MaterialTheme(colorScheme=V2Look.scheme()) {
+        Column(Modifier.fillMaxSize().background(V2Look.t.shellBg).themeArt()) {
             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
                 if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=ink) }
                 Text("大D".tr,color=ink,fontWeight=FontWeight.Black,fontSize=23.sp,
@@ -362,13 +363,13 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Color.White).padding(vertical=6.dp)) {
+            Row(Modifier.fillMaxWidth().background(Paper.card).padding(vertical=6.dp)) {
                 nav.forEachIndexed { i,label ->
                     val selected=routes[i]==page
                     Column(Modifier.weight(1f).testTag("nav$i").clickable {go(routes[i],true)}.padding(vertical=6.dp),
                         horizontalAlignment=Alignment.CenterHorizontally) {
                         Icon(icons[i],null,Modifier.background(if(i==2) ocean else if(selected) mist else Color.Transparent,
-                            RoundedCornerShape(16.dp)).padding(horizontal=12.dp,vertical=4.dp),tint=if(i==2) Color.White else ocean)
+                            Paper.round(16.dp)).padding(horizontal=12.dp,vertical=4.dp),tint=if(i==2) Paper.card else ocean)
                         Text(label.tr,color=if(selected) ocean else ink,fontSize=12.sp,fontWeight=FontWeight.Bold)
                     }
                 }

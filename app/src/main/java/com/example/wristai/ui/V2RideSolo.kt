@@ -54,7 +54,7 @@ import kotlin.math.*
         H(2f)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf("平均速度","最高速度","配速組目標").forEachIndexed {i,label->
-                val shape=RoundedCornerShape(13.dp)
+                val shape=Paper.round(13.dp)
                 Column(Modifier.weight(1f).heightIn(min=63.dp).background(Color(0xFF0D1628),shape).border(1.dp,track,shape),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     Ink(label,12f,slate)
@@ -137,7 +137,7 @@ import kotlin.math.*
             }
             5->Row(Modifier.height(34.dp),horizontalArrangement=Arrangement.spacedBy(4.dp),verticalAlignment=Alignment.Bottom) {
                 repeat(14){j->Spacer(Modifier.weight(1f).height((14+4*cos(j*.33+d.seconds*.12)).dp)
-                    .background(Brush.verticalGradient(listOf(amber,orange)),RoundedCornerShape(3.dp)))}
+                    .background(Brush.verticalGradient(listOf(amber,orange)),Paper.round(3.dp)))}
             }
         }
         H(3f);Ink(sub,12.48f,steel,700,17.63f,Modifier.padding(end=2.dp))

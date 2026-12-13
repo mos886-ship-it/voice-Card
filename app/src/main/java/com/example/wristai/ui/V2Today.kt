@@ -19,10 +19,10 @@ import com.example.voiceai.talkcore.todayCards
 
 @Composable private fun Tile(label:String,title:String,summary:String,color:Color,frame:Color,
                              modifier:Modifier=Modifier,wide:Boolean=false,board:Boolean=false) {
-    val shape=RoundedCornerShape(14.dp)
+    val shape=Paper.round(14.dp)
     val edge=if(wide) 2.dp else 1.14.dp
     Column(modifier.shadow(2.dp,shape,ambientColor=Paper.navy.copy(.25f),spotColor=Paper.navy.copy(.25f))
-        .background(if(wide) Paper.cream else Color.White,shape).border(edge,frame,shape)
+        .background(if(wide) Paper.cream else Paper.card,shape).border(edge,frame,shape)
         .padding(horizontal=13.dp+edge,vertical=10.35.dp+edge)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             if(board) {Bird(R.raw.v2_bulletin_board,20f);Spacer(Modifier.width(3.dp))}
@@ -46,15 +46,15 @@ import com.example.voiceai.talkcore.todayCards
     /** 點卡片去哪：活動卡進活動頁；群組常駐模組卡（家庭平安）進該模組在群組下的頁面。 */
     fun target(c:TodayCard)=c.event?.let { "event/$it" }
         ?: ActivityScreens.groupRoutes[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
-    val shape=RoundedCornerShape(18.dp)
+    val shape=Paper.round(18.dp)
     val scroll=rememberScrollState()
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(scroll)
         .padding(start=18.dp,end=18.dp,top=10.dp,bottom=18.dp)) {
-        Row(Modifier.fillMaxWidth().shadow(3.dp,shape).background(Color.White,shape)
+        Row(Modifier.fillMaxWidth().shadow(3.dp,shape).background(Paper.card,shape)
             .border(1.15.dp,Paper.goldFrame,shape).padding(horizontal=13.dp,vertical=11.25.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.v2_c1),null,Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                .border(1.dp,Paper.line,RoundedCornerShape(12.dp)))
+            Image(painterResource(R.drawable.v2_c1),null,Modifier.size(40.dp).clip(Paper.round(12.dp))
+                .border(1.dp,Paper.line,Paper.round(12.dp)))
             Spacer(Modifier.width(10.dp))
             Column {
                 Label("早安，今天重點在這裡",16.32f,line=26.93f)
@@ -92,17 +92,17 @@ import com.example.voiceai.talkcore.todayCards
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             listOf("🎙 說一聲","📷 拍一張").forEachIndexed { i,label ->
-                Column(Modifier.weight(1f).background(if(i==0) Paper.navy else Paper.gold,RoundedCornerShape(16.dp))
+                Column(Modifier.weight(1f).background(if(i==0) Paper.navy else Paper.gold,Paper.round(16.dp))
                     .touch(label) {open(if(i==0) "say" else "photo")}.padding(12.dp),
                     horizontalAlignment=Alignment.CenterHorizontally) {
-                    Label(label,16f,Color.White,900,23f)
+                    Label(label,16f,Paper.card,900,23f)
                     Spacer(Modifier.height(1.5.dp))
-                    Label(if(i==0) "語音記飲食／待辦" else "拍照辨識熱量營養",12.48f,Color.White.copy(.85f),500,18f)
+                    Label(if(i==0) "語音記飲食／待辦" else "拍照辨識熱量營養",12.48f,Paper.card.copy(.85f),500,18f)
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(Color.White,shape)
+        Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(Paper.card,shape)
             .border(1.15.dp,Paper.line,shape).padding(16.dp)) {
             Label("群組找你",line=26.4f)
             Spacer(Modifier.height(6.dp))
@@ -111,8 +111,8 @@ import com.example.voiceai.talkcore.todayCards
                 if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
                 Row(Modifier.fillMaxWidth().touch(c.event?.let { "todayEvent$it" } ?: "todayGroup${c.group}") {open(target(c))}
                     .padding(horizontal=2.dp,vertical=11.8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i%3],RoundedCornerShape(14.dp)),
-                        contentAlignment=Alignment.Center) {Label(groupName(c.group).take(1),16f,Color.White,900)}
+                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i%3],Paper.round(14.dp)),
+                        contentAlignment=Alignment.Center) {Label(groupName(c.group).take(1),16f,Paper.card,900)}
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Label(c.title,line=21.6f)
@@ -126,8 +126,8 @@ import com.example.voiceai.talkcore.todayCards
                 if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
                 Row(Modifier.fillMaxWidth().then(if(i==2) Modifier.touch("todayVote") {open("vote")} else Modifier)
                     .padding(horizontal=2.dp,vertical=11.8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i],RoundedCornerShape(14.dp)),
-                        contentAlignment=Alignment.Center) {Label(listOf("家","山","友")[i],16f,Color.White,900)}
+                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i],Paper.round(14.dp)),
+                        contentAlignment=Alignment.Center) {Label(listOf("家","山","友")[i],16f,Paper.card,900)}
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Label(title,line=21.6f)
@@ -139,9 +139,9 @@ import com.example.voiceai.talkcore.todayCards
             }
         }
         Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.navy,RoundedCornerShape(16.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.navy,Paper.round(16.dp))
             .touch("familyCall") {open("call")},contentAlignment=Alignment.Center) {
-            Label("📞 一鍵打給家人（即時翻譯）",16.32f,Color.White,900)
+            Label("📞 一鍵打給家人（即時翻譯）",16.32f,Paper.card,900)
         }
     }
 }
@@ -150,7 +150,7 @@ import com.example.voiceai.talkcore.todayCards
     val icons=listOf(R.raw.v2_contacts,R.raw.v2_records,R.raw.v2_center,R.raw.v2_food,R.raw.v2_mine)
     val routes=listOf("contacts","records","actions","food","me")
     Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.line))
-    Row(Modifier.fillMaxWidth().background(Color.White).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
+    Row(Modifier.fillMaxWidth().background(Paper.card).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
         listOf("聯絡人","記錄","大D","飲食","我的").forEachIndexed { i,label ->
             if(i==2) {
                 Column(Modifier.width(72.dp).height(71.dp).touch("nav2") {open("actions")},
@@ -158,13 +158,13 @@ import com.example.voiceai.talkcore.todayCards
                     Box(Modifier.offset(y=(-15).dp).size(62.dp),
                         contentAlignment=Alignment.Center) {
                             if(fan) Box(Modifier.requiredSize(68.dp).border(3.dp,Paper.gold,CircleShape))
-                            Box(Modifier.size(62.dp).shadow(12.dp,CircleShape).background(Paper.navy,CircleShape)
-                                .border(4.dp,Color.White,CircleShape),contentAlignment=Alignment.Center) {
+                            Box(Modifier.size(62.dp).shadow(12.dp,CircleShape).background(Paper.sel,CircleShape)
+                                .border(4.dp,Paper.card,CircleShape),contentAlignment=Alignment.Center) {
                                 Bird(icons[i],56f)
                             }
                             if(fan) Box(Modifier.align(Alignment.TopEnd).offset(1.dp,(-1).dp).size(27.dp)
-                                .background(Paper.red,CircleShape).border(2.dp,Color.White,CircleShape),
-                                contentAlignment=Alignment.Center) {Label("✕",11.52f,Color.White,900)}
+                                .background(Paper.red,CircleShape).border(2.dp,Paper.card,CircleShape),
+                                contentAlignment=Alignment.Center) {Label("✕",11.52f,Paper.card,900)}
                         }
                     Label(label,12.48f,Paper.navy,900,20.59f,Modifier.offset(y=(-6).dp).requiredHeight(21.dp))
                 }
@@ -197,7 +197,7 @@ import com.example.voiceai.talkcore.todayCards
     var team by androidx.compose.runtime.saveable.rememberSaveable(page) {mutableStateOf(screen?.second==true)}
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
-    Column(Modifier.fillMaxSize().background(Paper.ground)) {
+    Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         Box(Modifier.weight(1f)) {
             Column {
                 LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open)

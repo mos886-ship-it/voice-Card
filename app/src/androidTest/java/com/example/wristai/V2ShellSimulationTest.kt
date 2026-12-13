@@ -91,11 +91,11 @@ class V2ShellSimulationTest {
     @Test fun todayShowsFamilySafetyCard() {
         val now=System.currentTimeMillis()
         val s=V2Workspace(groups=listOf(V2Group(1,"Family",owner=2,members=setOf(1,2),expires=0),V2Group(2,"Other",owner=3,members=setOf(3),expires=0)))
-            .updateSafety(1,2,SafetyAction.Invite(setOf(1)),now)                                      // Mina 邀請你：她的平安分享給你
+            .updateSafety(1,1,SafetyAction.Invite(setOf(2)),now)                                      // 你邀請 Mina
+            .updateSafety(1,2,SafetyAction.Accept(1),now)                                             // Mina 接受：你的平安分享給她、她的平安分享給你
         start(s)
         compose.waitUntil(5000) { compose.onAllNodesWithText("Mina 還沒回報平安").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("下午 3 點陪媽媽回診").assertCountEquals(1)                    // 平安卡不是急件，「今日最重要」維持範例
-        Assert.assertTrue(compose.onAllNodesWithText("Mina 邀請你當家人，要不要分享平安").fetchSemanticsNodes().isNotEmpty())   // 上方「群組找你」與清單都會列
         tap("todayGroup1")
         compose.waitUntil(5000) { compose.onAllNodesWithTag("familyGroupBody").fetchSemanticsNodes().isNotEmpty() }   // 真群組的平安頁
         compose.onNodeWithTag("safetyStatus2").assertTextEquals("Mina 還沒回報平安")
@@ -195,6 +195,39 @@ class V2ShellSimulationTest {
         Assert.assertTrue(state().posts(1,1).single().pinned)
         tap("刪除")
         Assert.assertTrue(state().posts(1,1).isEmpty())
+    }
+    /** 主題：內建切換（選擇鈕、功能鈕跟著變）、貼上 JSON 匯入、錯的檔不收、重開還在、移除；最後還原藍鵲紙本。 */
+    @Test fun themeSwitchImportAndRemove() {
+        val ctx=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        ctx.getSharedPreferences("v2-look",0).edit().clear().commit()
+        try {
+            start()
+            tap("nav4"); tap("外觀主題")
+            tap("theme_taiwan")
+            Assert.assertEquals("taiwan",com.example.wristai.ui.V2Look.key)
+            Assert.assertTrue(com.example.wristai.ui.V2Look.t.dark)
+            input("貼上主題 JSON","""{"id":"bad id","name":"X"}""")
+            tap("匯入貼上的主題")
+            Assert.assertTrue(com.example.wristai.ui.V2Look.custom.isEmpty())
+            compose.onNodeWithText("主題代號只能用小寫英文、數字、- 或 _",substring=true).assertExists()
+            input("貼上主題 JSON","""{"format":1,"id":"sakura","name":"櫻花","base":"ink","colors":{"sel":"#C2185B","action":"#C2185B"},"pillRadius":-1,"art":"none"}""")
+            tap("匯入貼上的主題")
+            Assert.assertEquals("sakura",com.example.wristai.ui.V2Look.key)
+            val t=com.example.wristai.ui.V2Look.t
+            Assert.assertEquals(androidx.compose.ui.graphics.Color(0xFFC2185B),t.sel)
+            Assert.assertTrue(t.serif)                                                                // 照底稿水墨
+            Assert.assertNull(t.art)
+            com.example.wristai.ui.V2Look.key="paper"; com.example.wristai.ui.V2Look.custom=emptyList()
+            com.example.wristai.ui.V2Look.load(ctx)                                                   // 重開還在
+            Assert.assertEquals("sakura",com.example.wristai.ui.V2Look.key)
+            Assert.assertEquals(1,com.example.wristai.ui.V2Look.custom.size)
+            tap("移除「櫻花」")
+            Assert.assertEquals("paper",com.example.wristai.ui.V2Look.key)
+            Assert.assertTrue(com.example.wristai.ui.V2Look.custom.isEmpty())
+        } finally {
+            ctx.getSharedPreferences("v2-look",0).edit().clear().commit()
+            com.example.wristai.ui.V2Look.key="paper"; com.example.wristai.ui.V2Look.custom=emptyList()
+        }
     }
     @Test fun joinCodeOnlyFiltersPendingInvitations() {
         start(club)

@@ -37,7 +37,7 @@ private fun tee(i:Int)=GolfSimulation.tees[i]+" 開球".tr
                 repeat(2){c->
                     val i=r*2+c
                     val active=d.selected==i
-                    val shape=RoundedCornerShape(15.dp)
+                    val shape=Paper.round(15.dp)
                     val n=format(d.teamScore(i))
                     Column(Modifier.weight(1f).heightIn(min=if(r==0)179.dp else 158.dp)
                         .background(if(active)deepGrass else grass,shape).border(if(active)2.dp else 1.dp,if(active)flights[i] else turf,shape)
@@ -162,8 +162,8 @@ private fun tee(i:Int)=GolfSimulation.tees[i]+" 開球".tr
             H(10f)
             Row(verticalAlignment=Alignment.CenterVertically){
                 Ink(groupName(i),13.12f,if(i==1)amber else ice,line=23f,mod=Modifier.width(74.dp))
-                Box(Modifier.weight(1f).height(17.dp).background(courtDark,RoundedCornerShape(6.dp))){
-                    Spacer(Modifier.fillMaxHeight().fillMaxWidth(n/16f).background(if(n>=12)coral else if(n>=8)amber else mint,RoundedCornerShape(6.dp)))
+                Box(Modifier.weight(1f).height(17.dp).background(courtDark,Paper.round(6.dp))){
+                    Spacer(Modifier.fillMaxHeight().fillMaxWidth(n/16f).background(if(n>=12)coral else if(n>=8)amber else mint,Paper.round(6.dp)))
                 }
                 W(10f);Ink("第 %d 洞 · 慢 %d 分".tr.format(d.current(i),n),13.12f,weight=900,mod=Modifier.width(116.dp),center=true)
             }

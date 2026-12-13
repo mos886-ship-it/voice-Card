@@ -32,7 +32,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         else->Color(0xFFE1F0F5)
     }
     Box(Modifier.background(bg,CircleShape).padding(horizontal=9.dp,vertical=2.dp)) {
-        Label(text,12f,when(color){Paper.gold->Color(0xFF7A5A06);Paper.navy->Color.White;else->color},900,19.8f)
+        Label(text,12f,when(color){Paper.gold->Color(0xFF7A5A06);Paper.navy->Paper.card;else->color},900,19.8f)
     }
 }
 @Composable private fun ActivityHeader(text:String,tag:String,color:Color=Paper.blue) {
@@ -45,7 +45,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
     Gap()
     Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
         labels.forEachIndexed {i,text->
-            val shape=RoundedCornerShape(12.dp)
+            val shape=Paper.round(12.dp)
             val gold=i==0 && !neutral
             val red=neutral && i==2
             val bg=if(gold)Paper.gold else if(dark) Paper.navy else Paper.ground
@@ -53,7 +53,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
             Box(Modifier.weight(1f).heightIn(min=if(dark)44.dp else 46.dp)
                 .background(bg,shape).border(1.14.dp,line,shape).touch(text){click(i)}.padding(11.dp),
                 contentAlignment=Alignment.Center) {
-                Label(text,13.33f,when {gold->Color.White;red->Paper.red;dark->Color(0xFFC9D2E4);else->Paper.second},
+                Label(text,13.33f,when {gold->Paper.card;red->Paper.red;dark->Color(0xFFC9D2E4);else->Paper.second},
                     900,20f,align=androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -75,13 +75,13 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         }
         Label("切換活動樣本範例——注意每場的發起群組都不同：樣本跟著活動走，任何群都能發起。",14.08f,Paper.muted,400,23.23f,strong=listOf("活動樣本"))
         Gap(8f)
-        val shape=RoundedCornerShape(22.dp)
+        val shape=Paper.round(22.dp)
         FlowRow(Modifier.fillMaxWidth().background(Paper.inset,shape).border(1.14.dp,Paper.darkLine,shape).padding(6.dp),
             maxItemsInEachRow=4,horizontalArrangement=Arrangement.spacedBy(5.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
             listOf("🍲 聚會","🥾 登山","🚴 騎乘","🏸 羽球","⛳ 高爾夫","🍲 聚餐","🏥 回診").forEachIndexed {i,text->
                 Box(Modifier.width(77.8.dp).heightIn(min=44.dp).then(if(index==i) Modifier.shadow(6.dp,CircleShape) else Modifier).background(if(index==i)Paper.navy else Color.Transparent,CircleShape)
                     .touch(text){index=i}.padding(horizontal=1.dp),contentAlignment=Alignment.Center) {
-                    Label(text,14.72f,if(index==i)Color.White else Paper.second,900,20f)
+                    Label(text,14.72f,if(index==i)Paper.card else Paper.second,900,20f)
                 }
             }
         }
@@ -109,7 +109,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
     ).joinToString("；")+"。"
     Gap()
     val frame=listOf(Paper.blueFrame,Paper.greenFrame,Paper.goldFrame,Paper.redFrame,Paper.greenFrame,Paper.redFrame,Paper.blueFrame)[index]
-    SheetCard(frame,modifier=Modifier.border(1.9.dp,frame,RoundedCornerShape(18.dp))) {
+    SheetCard(frame,modifier=Modifier.border(1.9.dp,frame,Paper.round(18.dp))) {
         Gap(4f)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(3.5.dp)) {
             SmallTag(a.str("tplTag"));SmallTag(a.str("recur"),Paper.gold);SmallTag("報名中",Paper.green)
@@ -123,10 +123,10 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             listOf("✓ 我參加","請假","候補").forEachIndexed {i,text->
                 val id=listOf(0,1,3)[i]
-                val shape=RoundedCornerShape(12.dp)
+                val shape=Paper.round(12.dp)
                 Box(Modifier.weight(1f).height(50.dp).background(if(id==rsvp)Paper.navy else Paper.ground,shape)
                     .border(1.dp,if(id==rsvp)Paper.navy else Paper.darkLine,shape).touch(text){rsvp=id},contentAlignment=Alignment.Center) {
-                    Label(text,14f,if(id==rsvp)Color.White else Paper.second,900)
+                    Label(text,14f,if(id==rsvp)Paper.card else Paper.second,900)
                 }
             }
         }
@@ -138,13 +138,13 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         })
     }
     Gap(14f)
-    Column(Modifier.fillMaxWidth().background(Paper.navy,RoundedCornerShape(18.dp)).padding(15.dp)) {
-        Label("🤖 大D 秘書摘要",15.68f,Color.White,700,25.87f)
+    Column(Modifier.fillMaxWidth().background(Paper.navy,Paper.round(18.dp)).padding(15.dp)) {
+        Label("🤖 大D 秘書摘要",15.68f,Paper.card,700,25.87f)
         Gap(5f)
         Label(summary,14.4f,Color(0xFFC9D2E4),400,23.76f)
         val remind=if(names[2].isEmpty())"全員已回覆，不用提醒".tr else "私下提醒未回的 ".tr+names[2].size+" 人".tr
         Actions(listOf(remind,"去群組對話"),dark=true){if(it==0)reminder=true else open("chats")}
-        if(reminder) Label(remind,13f,Color.White)
+        if(reminder) Label(remind,13f,Paper.card)
     }
     Gap()
     GroupLink(a.names("deep")[0],a.names("deep")[1],true){open(ActivityScreens.groupRoutes[a.optString("groupFeature")] ?: ActivityScreens.deepLink(a.getString("module")))}
@@ -158,7 +158,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         val colors=listOf(Paper.green,Paper.red,Paper.gold,Paper.blue)
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             names.forEachIndexed {i,group->
-                val shape=RoundedCornerShape(12.dp)
+                val shape=Paper.round(12.dp)
                 Column(Modifier.weight(1f).height(72.dp).background(colors[i].copy(.12f),shape).border(1.dp,colors[i],shape),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     Label(group.size.toString(),20.8f,weight=900)
@@ -174,7 +174,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
                     list.ifEmpty {listOf("目前沒有")}.forEach {n->
                         Box(Modifier.background(if(n=="你")Paper.navy else Paper.ground,CircleShape)
                             .border(.8.dp,Paper.line,CircleShape).padding(horizontal=12.dp,vertical=5.dp)) {
-                            Label(n,13.6f,when(n){"你"->Color.White;"目前沒有"->Paper.muted;else->Paper.second},900,18.8f)
+                            Label(n,13.6f,when(n){"你"->Paper.card;"目前沒有"->Paper.muted;else->Paper.second},900,18.8f)
                         }
                     }
                 }
@@ -193,10 +193,10 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         checks.forEachIndexed {i,c->
             if(i>0) Hairline()
             val on=i in done
-            val shape=RoundedCornerShape(8.dp)
+            val shape=Paper.round(8.dp)
             Row(Modifier.fillMaxWidth().heightIn(min=62.6.dp).touch(c.getString(0)){done=if(on)done-i else done+i},
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(26.dp).background(if(on)Paper.green else Color.White,shape)
+                Box(Modifier.size(26.dp).background(if(on)Paper.green else Paper.card,shape)
                     .border(1.4.dp,if(on)Paper.green else Paper.darkLine,shape)) { if(on) Label("✓",13.6f,Paper.muted) }
                 Column(Modifier.weight(1f)) {
                     Box {
@@ -232,7 +232,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         val total=opts.sumOf {it.getInt(1)}+if(vote>=0)1 else 0
         opts.forEachIndexed {i,opt->
             val count=opt.getInt(1)+if(vote==i)1 else 0
-            val shape=RoundedCornerShape(12.dp)
+            val shape=Paper.round(12.dp)
             Gap(10f)
             Box(Modifier.fillMaxWidth().height(50.dp).clip(shape).border(1.dp,Paper.darkLine,shape).touch(opt.getString(0)){vote=i}) {
                 Spacer(Modifier.fillMaxWidth(count.toFloat()/total.coerceAtLeast(1)).fillMaxHeight().background(Color(0xFFE1F0F5)))
@@ -265,9 +265,9 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             a.getJSONArray("photos").rows().forEach {photo->
                 val colors=Regex("#[A-Fa-f0-9]{6}").findAll(photo.getString(1)).map {Color(android.graphics.Color.parseColor(it.value))}.toList()
-                Box(Modifier.weight(1f).height(82.dp).background(Brush.linearGradient(colors),RoundedCornerShape(14.dp))
+                Box(Modifier.weight(1f).height(82.dp).background(Brush.linearGradient(colors),Paper.round(14.dp))
                     .padding(7.dp),contentAlignment=Alignment.BottomCenter) {
-                    Label(photo.getString(0),12f,Color.White,900)
+                    Label(photo.getString(0),12f,Paper.card,900)
                 }
             }
         }
@@ -300,7 +300,7 @@ private fun Modifier.drawLineThrough()=drawBehind {
     SheetCard {
         ActivityHeader("📍 集合點與 GPS 共享",if(share)"共享中" else "未開啟",Paper.gold)
         Gap(10f)
-        Box(Modifier.fillMaxWidth().height(270.dp).border(1.dp,Color(0xFF3A4A68),RoundedCornerShape(18.dp)).clip(RoundedCornerShape(18.dp)).background(Color(0xFF17243D))) {
+        Box(Modifier.fillMaxWidth().height(270.dp).border(1.dp,Color(0xFF3A4A68),Paper.round(18.dp)).clip(Paper.round(18.dp)).background(Color(0xFF17243D))) {
             val context=LocalContext.current
             val svg=remember {context.resources.openRawResource(R.raw.v2_meet_map).use {
                 com.caverock.androidsvg.SVG.getFromInputStream(it)
@@ -312,10 +312,10 @@ private fun Modifier.drawLineThrough()=drawBehind {
                 Triple("","你 · Dylan",if(share)a.str("gpsEta") else "開啟共享後顯示")).forEachIndexed {i,p->
                 Column(Modifier.offset(listOf(15,165,23)[i].dp,listOf(36,68,158)[i].dp)
                     .graphicsLayer {alpha=if(i==2 && !share).45f else 1f},horizontalAlignment=Alignment.CenterHorizontally) {
-                    val pin=if(i==1)RoundedCornerShape(12.dp) else RoundedCornerShape(50,50,14,50)
+                    val pin=if(i==1)Paper.round(12.dp) else RoundedCornerShape(50,50,14,50)
                     Box(Modifier.size(if(i==2)42.dp else 36.dp).graphicsLayer {rotationZ=if(i==1)0f else 45f}
                         .background(listOf(Paper.red,Paper.green,Color.Transparent)[i],pin)
-                        .border(2.5.dp,Color.White,pin),contentAlignment=Alignment.Center) {
+                        .border(2.5.dp,Paper.card,pin),contentAlignment=Alignment.Center) {
                         if(i==2) Box(Modifier.size(36.dp).drawWithContent {
                             val paint=Paint().apply {
                                 colorFilter=ColorFilter.colorMatrix(ColorMatrix().apply {setToSaturation(if(share)1f else .15f)})
@@ -324,11 +324,11 @@ private fun Modifier.drawLineThrough()=drawBehind {
                             drawContent()
                             drawContext.canvas.restore()
                         }.background(Paper.gold,CircleShape),contentAlignment=Alignment.Center) {Bird(R.raw.v2_magpie,27f)}
-                        else Label(p.first,14.4f,Color.White,900,modifier=Modifier.graphicsLayer {rotationZ=if(i==1)0f else -45f})
+                        else Label(p.first,14.4f,Paper.card,900,modifier=Modifier.graphicsLayer {rotationZ=if(i==1)0f else -45f})
                     }
                     Gap(4f)
-                    Column(Modifier.background(Color(0xCC141C2D),RoundedCornerShape(8.dp)).padding(horizontal=8.dp,vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Label(p.second,12f,Color.White,900,16f);Label(p.third,11.7f,Paper.cream,900,16f)
+                    Column(Modifier.background(Color(0xCC141C2D),Paper.round(8.dp)).padding(horizontal=8.dp,vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Label(p.second,12f,Paper.card,900,16f);Label(p.third,11.7f,Paper.cream,900,16f)
                     }
                 }
             }

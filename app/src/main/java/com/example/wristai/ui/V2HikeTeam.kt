@@ -101,9 +101,9 @@ private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gol
                     val meters=d.gap(r).roundToInt()
                     Row(Modifier.fillMaxWidth().heightIn(min=23.3.dp),verticalAlignment=Alignment.CenterVertically) {
                         Ink(hikeNames[r.id],13.6f,if(r.id==3)amber else ice,900,mod=Modifier.width(74.dp))
-                        Box(Modifier.weight(1f).height(16.dp).background(Color(0xFF0D1628),RoundedCornerShape(5.dp)).border(.7.dp,track,RoundedCornerShape(5.dp))) {
+                        Box(Modifier.weight(1f).height(16.dp).background(Color(0xFF0D1628),Paper.round(5.dp)).border(.7.dp,track,Paper.round(5.dp))) {
                             Spacer(Modifier.fillMaxWidth((meters/600f).coerceIn(0f,1f)).fillMaxHeight()
-                                .background(if(meters>300)coral else if(meters>180)amber else mint,RoundedCornerShape(5.dp)))
+                                .background(if(meters>300)coral else if(meters>180)amber else mint,Paper.round(5.dp)))
                         }
                         Label(if(meters==0)"領隊" else "落後 ".tr+meters+" m",13.9f,snow,800,20f,Modifier.width(107.dp),align=TextAlign.End)
                     }
@@ -122,7 +122,7 @@ private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gol
     NightCard(158) {
         NightTitle("❤️ 全組心率區間","8 人分布");H(12f)
         val zones=listOf(cyan,mint,amber,orange,coral)
-        Row(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.fillMaxWidth().height(26.dp).clip(Paper.round(10.dp)),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
             zones.forEachIndexed {i,c->
                 val count=d.team.count {HikeSimulation.zone(it.heart)==i}
                 if(count>0) Box(Modifier.weight(count+.3f).fillMaxHeight().background(c),contentAlignment=Alignment.Center) {
@@ -134,7 +134,7 @@ private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gol
         FlowRow(horizontalArrangement=Arrangement.spacedBy(13.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             listOf("Z1 恢復","Z2 耐力","Z3 有氧","Z4 乳酸","Z5 極限").forEachIndexed {i,t->
                 Row(Modifier.heightIn(min=21.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Spacer(Modifier.size(10.dp).background(zones[i],RoundedCornerShape(3.dp)));W(5f);Ink(t,12f,slate)
+                    Spacer(Modifier.size(10.dp).background(zones[i],Paper.round(3.dp)));W(5f);Ink(t,12f,slate)
                 }
             }
         }

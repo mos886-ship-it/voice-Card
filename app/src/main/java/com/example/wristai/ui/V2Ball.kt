@@ -65,7 +65,7 @@ private fun BallSimulation.report():String {
             H(12f)
             Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 listOf("＋1 我方得分","＋1 對方得分").forEachIndexed {i,label->
-                    val shape=RoundedCornerShape(16.dp)
+                    val shape=Paper.round(16.dp)
                     Column(Modifier.weight(1f).heightIn(min=65.dp).then(if(i==0)Modifier.background(ballGold,shape)
                         else Modifier.background(Color(0xFF16233C),shape).border(1.dp,track,shape)).touch(label){
                             closed=d.ended
@@ -139,7 +139,7 @@ private fun BallSimulation.report():String {
         repeat(3){i->
             val active=i==d.games.size && !d.ended
             val score=if(active)d.us to d.them else d.games.getOrNull(i)
-            val shape=RoundedCornerShape(13.dp)
+            val shape=Paper.round(13.dp)
             Column(Modifier.weight(1f).heightIn(min=63.dp).background(courtDark,shape).border(1.14.dp,if(active)amber else track,shape),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                 Ink(gameName(i+1)+(if(active)" · 進行中".tr else ""),11.52f,steel)
@@ -151,7 +151,7 @@ private fun BallSimulation.report():String {
 }
 
 @Composable private fun Court(d:BallSimulation) {
-    val shape=RoundedCornerShape(8.dp)
+    val shape=Paper.round(8.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().height(150.dp).background(
         Brush.verticalGradient(listOf(Color(0xFF1D593B),Color(0xFF16432D))),shape).border(2.3.dp,snow.copy(.75f),shape)) {
         Canvas(Modifier.fillMaxSize()){

@@ -21,13 +21,13 @@ import com.example.voiceai.talkcore.*
 }
 
 @Composable internal fun GroupLink(title:String,sub:String,launch:Boolean,action:()->Unit) {
-    val shape=RoundedCornerShape(16.dp)
-    Column(Modifier.fillMaxWidth().background(if(launch)Paper.gold else Color.White,shape)
+    val shape=Paper.round(16.dp)
+    Column(Modifier.fillMaxWidth().background(if(launch)Paper.action else Paper.card,shape)
         .then(if(launch)Modifier else Modifier.border(1.14.dp,Paper.darkLine,shape))
         .touch(if(title=="＋ 發起活動")"發起活動" else title,action).padding(if(launch)16.dp else 14.dp),
         horizontalAlignment=Alignment.CenterHorizontally) {
-        Label(title,16.32f,if(launch)Color.White else Paper.navy,900,23f)
-        Label(sub,13.12f,if(launch)Color.White.copy(.92f) else Paper.muted,if(launch)700 else 500,19.2f,modifier=Modifier.padding(horizontal=if(launch)5.dp else 0.dp),align=TextAlign.Center)
+        Label(title,16.32f,if(launch)Paper.onAction else Paper.navy,900,23f)
+        Label(sub,13.12f,if(launch)Paper.onAction.copy(.92f) else Paper.muted,if(launch)700 else 500,19.2f,modifier=Modifier.padding(horizontal=if(launch)5.dp else 0.dp),align=TextAlign.Center)
     }
 }
 
@@ -116,17 +116,17 @@ import com.example.voiceai.talkcore.*
         }
         if(summary) {
             Spacer(Modifier.height(14.dp))
-            Column(Modifier.fillMaxWidth().background(Paper.navy,RoundedCornerShape(18.dp)).padding(15.dp)) {
-                Label("🤖 大D 整理好了",15.68f,Color.White,700,25.87f)
+            Column(Modifier.fillMaxWidth().background(Paper.navy,Paper.round(18.dp)).padding(15.dp)) {
+                Label("🤖 大D 整理好了",15.68f,Paper.card,700,25.87f)
                 Spacer(Modifier.height(5.dp))
                 Label("週日晚餐 6 人確認、1 人未回；媽媽回診改下午 3 點，已同步到大家的今天頁。",14.4f,Color(0xFFC9D2E4),400,23.76f,modifier=Modifier.padding(end=9.dp))
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                     listOf("提醒未回覆的人","先不用").forEachIndexed {i,label->
-                        val shape=RoundedCornerShape(12.dp)
+                        val shape=Paper.round(12.dp)
                         Box(Modifier.weight(1f).heightIn(min=44.dp).then(if(i==0)Modifier.background(Paper.gold,shape)
                             else Modifier.border(1.14.dp,Color(0xFF3A4A68),shape)).touch(label){summary=false},
-                            contentAlignment=Alignment.Center) {Label(label,13.33f,if(i==0)Color.White else Color(0xFFC9D2E4),900)}
+                            contentAlignment=Alignment.Center) {Label(label,13.33f,if(i==0)Paper.card else Color(0xFFC9D2E4),900)}
                     }
                 }
             }

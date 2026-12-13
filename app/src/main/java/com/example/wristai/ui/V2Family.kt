@@ -22,14 +22,14 @@ private val days=listOf("一","二","三","四","五","六","日")
 private fun Int.number()=String.format(Locale.US,"%,d",this)
 
 @Composable internal fun FamilyBar(member:Int,choose:(Int)->Unit){
-    Row(Modifier.background(Paper.inset,CircleShape).border(1.14.dp,Paper.darkLine,CircleShape).padding(4.dp),
+    Row(Modifier.background(Paper.inset,Paper.pill).border(1.14.dp,Paper.darkLine,Paper.pill).padding(4.dp),
         horizontalArrangement=Arrangement.spacedBy(2.dp)){
         listOf(0,1,2,5).forEach{i->
             val active=member==i
             Box(Modifier.width(if(i==5)34.dp else 49.dp).heightIn(min=36.dp)
-                .then(if(active)Modifier.shadow(4.dp,CircleShape).background(Paper.navy,CircleShape) else Modifier)
+                .then(if(active)Modifier.shadow(4.dp,Paper.pill).background(Paper.sel,Paper.pill) else Modifier)
                 .touch("familySwitch$i"){choose(i)},contentAlignment=Alignment.Center){
-                Ink(FamilySimulation.members[i].name,14f,if(active)snow else Paper.second,900)
+                Ink(FamilySimulation.members[i].name,14f,if(active)Paper.onSel else Paper.second,900)
             }
         }
     }
@@ -37,7 +37,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
 
 @Composable internal fun WarmCard(min:Int,content:@Composable ColumnScope.()->Unit){
     H(12f)
-    val shape=RoundedCornerShape(18.dp)
+    val shape=Paper.round(18.dp)
     Column(Modifier.fillMaxWidth().heightIn(min=min.dp).shadow(6.dp,shape,ambientColor=Paper.navy.copy(.38f),spotColor=Paper.navy.copy(.27f))
         .background(snow,shape).border(1.14.dp,Paper.line,shape).padding(horizontal=16.dp).padding(top=16.dp),content=content)
 }
@@ -53,7 +53,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
     if(group!=null){
         var fan by remember{mutableStateOf(false)}
         androidx.activity.compose.BackHandler(fan){fan=false}
-        Column(Modifier.fillMaxSize().background(Paper.ground)){
+        Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()){
             Box(Modifier.weight(1f)){
                 Column{
                     LogoRow(-1,state.remaining(actor),open=open)
@@ -71,7 +71,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
     val time=remember(actor,state.groupModules){state.sampleReportTime(actor)}
     val zone=java.time.ZoneId.systemDefault()
     val reported=time!=null && java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate()==java.time.LocalDate.now(zone)
-    Column(Modifier.fillMaxSize().background(Paper.ground)){
+    Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()){
         Box(Modifier.weight(1f)){
             Column{
                 LogoRow(-1,state.remaining(actor),open=open,member=member,choose={member=it})
@@ -106,7 +106,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
             WarmTitle("📞 語音翻譯通話",m.call)
             H(12f)
             @Composable fun Action(label:String,sub:String,color:Color,min:Int,mod:Modifier,click:()->Unit){
-                Column(mod.heightIn(min=min.dp).background(color,RoundedCornerShape(17.dp)).touch(label,click).padding(horizontal=6.dp),
+                Column(mod.heightIn(min=min.dp).background(color,Paper.round(17.dp)).touch(label,click).padding(horizontal=6.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     Ink(label,17f,weight=900,line=23f,center=true)
                     Ink(sub,12.48f,snow.copy(.9f),700,17f,Modifier.padding(horizontal=2.dp),center=true)
@@ -141,7 +141,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
             FamilySimulation.members.forEachIndexed{i,p->
                 val active=d.selected==i
                 val pending=i==FamilySimulation.SELF && !d.reported
-                val shape=RoundedCornerShape(14.dp)
+                val shape=Paper.round(14.dp)
                 Column(Modifier.weight(if(active)1.05f else 1f).heightIn(min=103.dp)
                     .background(if(active)Paper.cream else Paper.ground,shape).border(if(active)2.dp else 1.dp,if(active)Paper.gold else Paper.line,shape)
                     .touch("familyMember$i"){choose(i)},horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
@@ -246,7 +246,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
         m.dates.forEachIndexed{i,event->
             if(i!=0)Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.line.copy(.65f)))
             Row(Modifier.padding(top=10.5.dp,bottom=if(i==2)0.dp else 10.5.dp),verticalAlignment=Alignment.CenterVertically){
-                val shape=RoundedCornerShape(12.dp)
+                val shape=Paper.round(12.dp)
                 Column(Modifier.width(54.dp).heightIn(min=61.dp).background(Paper.ground,shape).border(1.dp,Paper.darkLine,shape),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     Ink(event.month,10.24f,Paper.gold,900,17f,Modifier.wrapContentWidth(Alignment.Start,unbounded=true))

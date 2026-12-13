@@ -89,8 +89,8 @@ private fun GolfSimulation.lastHole():String {
 @Composable private fun HoleCard(d:GolfSimulation,dist:Int,status:String,update:(GolfSimulation)->Unit,record:()->Unit){
     // Paint the card edge behind the wide controls so it never crosses the plus button.
     Column(Modifier.fillMaxWidth().heightIn(min=440.dp)
-        .background(Color(0xFF24365A),RoundedCornerShape(18.dp)).padding(1.14.dp)
-        .background(night,RoundedCornerShape(17.dp)).padding(horizontal=14.86.dp).padding(top=14.86.dp)){
+        .background(Color(0xFF24365A),Paper.round(18.dp)).padding(1.14.dp)
+        .background(night,Paper.round(17.dp)).padding(horizontal=14.86.dp).padding(top=14.86.dp)){
         Row(Modifier.heightIn(min=36.dp),verticalAlignment=Alignment.Bottom){
             Ink(if(d.finished)"18 洞完成" else holeName(d.hole),32f,weight=900,line=36f,mod=Modifier.offset(y=(-6).dp))
             W(10f)
@@ -104,7 +104,7 @@ private fun GolfSimulation.lastHole():String {
             val width=minOf(350.dp,maxWidth+38.dp)
             Row(Modifier.wrapContentWidth(Alignment.Start,unbounded=true).width(width),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                 listOf("這一洞桿數","推桿數").forEachIndexed{i,title->
-                    val shape=RoundedCornerShape(15.dp)
+                    val shape=Paper.round(15.dp)
                     Column(Modifier.weight(1f).heightIn(min=97.dp).background(grass,shape).border(1.14.dp,turf,shape).padding(horizontal=9.dp),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                         Ink(title,13f,leaf,900,22f)
@@ -126,7 +126,7 @@ private fun GolfSimulation.lastHole():String {
         Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
             listOf("開球上球道","標準桿上果嶺").forEachIndexed{i,label->
                 val on=if(i==0)d.fairway else d.gir
-                val shape=RoundedCornerShape(13.dp)
+                val shape=Paper.round(13.dp)
                 Column(Modifier.weight(1f).heightIn(min=59.dp).background(if(on)Color(0xFF1E5B3A) else grass,shape)
                     .border(1.dp,if(on)mint else Color(0xFF2E6B4A),shape).touch(label){
                         if(!d.finished)update(if(i==0)d.copy(fairway=!on) else d.copy(gir=!on))
@@ -138,7 +138,7 @@ private fun GolfSimulation.lastHole():String {
         }
         H(11.5f)
         val label=if(d.finished)"✓ 本場已記錄完成" else "✓ 記錄這一洞"
-        Column(Modifier.fillMaxWidth().heightIn(min=68.dp).background(Brush.verticalGradient(listOf(mint,Color(0xFF2E9E6B))),RoundedCornerShape(16.dp))
+        Column(Modifier.fillMaxWidth().heightIn(min=68.dp).background(Brush.verticalGradient(listOf(mint,Color(0xFF2E9E6B))),Paper.round(16.dp))
             .touch(label,record),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
             Ink(label,17f,Color(0xFF06281A),900)
             Ink(if(d.finished)"戰績貼上球隊佈告欄，餐敘頒獎" else "同組組長互核，成績即時進小組與總排行",11.52f,Color(0xFF06281A))

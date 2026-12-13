@@ -16,11 +16,11 @@ import com.example.voiceai.talkcore.V2Group
 
 @Composable private fun JoinButton(text:String,outline:Boolean=false,action:()->Unit) {
     Spacer(Modifier.height(14.dp))
-    val shape=RoundedCornerShape(16.dp)
-    Box(Modifier.fillMaxWidth().heightIn(min=if(outline)58.dp else 56.dp).background(if(outline) Color.White else Paper.navy,shape)
+    val shape=Paper.round(16.dp)
+    Box(Modifier.fillMaxWidth().heightIn(min=if(outline)58.dp else 56.dp).background(if(outline) Paper.card else Paper.navy,shape)
         .then(if(outline)Modifier.border(1.14.dp,Paper.darkLine,shape) else Modifier)
         .touch(text,action).padding(16.dp),contentAlignment=Alignment.Center) {
-        Label(text,16.32f,if(outline)Paper.navy else Color.White,900,23f)
+        Label(text,16.32f,if(outline)Paper.navy else Paper.card,900,23f)
     }
 }
 
@@ -44,7 +44,7 @@ import com.example.voiceai.talkcore.V2Group
             SheetCard {
                 Label("輸入邀請碼")
                 BasicTextField(code,{code=it.take(16)},Modifier.fillMaxWidth().testTag("inviteCode").padding(vertical=12.dp)
-                    .border(1.dp,Paper.line,RoundedCornerShape(12.dp)).padding(12.dp),
+                    .border(1.dp,Paper.line,Paper.round(12.dp)).padding(12.dp),
                     singleLine=true,textStyle=TextStyle(color=Paper.navy,fontSize=16.sp))
                 if(invites.none {it.id.toString()==code.trim()}) Label("沒有待接受的邀請",14.4f,Paper.muted)
             }
@@ -60,10 +60,10 @@ import com.example.voiceai.talkcore.V2Group
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     listOf("出席狀態","平安回報","健康資料（不分享）").forEachIndexed {i,text->
-                        val bg=if(i<2)Paper.navy else Color.White
+                        val bg=if(i<2)Paper.navy else Paper.card
                         Box(Modifier.background(bg,CircleShape).border(1.14.dp,if(i<2)bg else Paper.darkLine,CircleShape)
                             .padding(horizontal=16.45.dp,vertical=9.2.dp)) {
-                            Label(text,14.4f,if(i<2)Color.White else Paper.second,700,23.76f)
+                            Label(text,14.4f,if(i<2)Paper.card else Paper.second,700,23.76f)
                         }
                     }
                 }

@@ -47,10 +47,11 @@ import java.time.ZoneId
 @Composable internal fun V2Me(page:String,state:V2Workspace,actor:Int,save:V2Save,
                               go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit) {
     val ctx=LocalContext.current
-    val pages=listOf("symbol","watch","car","languages","assistants")
-    val names=listOf("我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定")
+    val pages=listOf("theme","symbol","watch","car","languages","assistants")
+    val names=listOf("外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定")
     Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)
     when(page) {
+        "theme" -> V2ThemePage()
         "symbol" -> Panel {
             val symbols=listOf("◆","●","▲","★","✦","⬟")
             Head((state.symbols[actor] ?: "◆")+"   "+people[actor])

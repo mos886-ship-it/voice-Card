@@ -128,7 +128,7 @@ import kotlin.math.*
         repeat(2){i->
             if(i==1){H();Spacer(Modifier.fillMaxWidth().height(1.dp).background(track));H()}
             Row(verticalAlignment=Alignment.CenterVertically){
-                val shape=RoundedCornerShape(12.dp)
+                val shape=Paper.round(12.dp)
                 Column(Modifier.size(52.dp,62.dp).background(courtDark,shape).border(1.dp,track,shape),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                     Ink((3+i).toString(),19f,amber,900);Ink("號場",11.52f,steel)

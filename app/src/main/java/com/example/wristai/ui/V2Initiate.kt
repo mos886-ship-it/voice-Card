@@ -13,7 +13,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.*
 
 @Composable internal fun BackPill(label:String,back:()->Unit) {
-    Box(Modifier.heightIn(min=40.dp).background(Color.White,CircleShape).border(1.14.dp,Paper.darkLine,CircleShape)
+    Box(Modifier.heightIn(min=40.dp).background(Paper.card,CircleShape).border(1.14.dp,Paper.darkLine,CircleShape)
         .touch(label,back).padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
         Label(label,14.08f,Paper.second,900,20f)
     }
@@ -45,9 +45,9 @@ import com.example.voiceai.talkcore.*
                     row.forEach { i->
                         val option=activitySamples[i]
                         val on=sample==i
-                        val shape=RoundedCornerShape(16.dp)
+                        val shape=Paper.round(16.dp)
                         Column(Modifier.weight(1f).fillMaxHeight().heightIn(min=76.dp)
-                            .background(if(on)Paper.cream else Color.White,shape)
+                            .background(if(on)Paper.cream else Paper.card,shape)
                             .border(if(on)1.9.dp else 1.14.dp,if(on)Paper.gold else Paper.line,shape)
                             .touch(option.title){sample=i;modules=option.defaults;saved=false}
                             .padding(horizontal=if(on)14.dp else 13.dp,vertical=if(on)16.dp else 15.1.dp),
@@ -70,11 +70,11 @@ import com.example.voiceai.talkcore.*
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 item.modules.forEachIndexed {i,text->
                     val on=i in modules
-                    Box(Modifier.heightIn(min=42.dp).background(if(on)Paper.green else Color.White,CircleShape)
+                    Box(Modifier.heightIn(min=42.dp).background(if(on)Paper.green else Paper.card,CircleShape)
                         .border(1.14.dp,if(on)Paper.green else Paper.darkLine,CircleShape)
                         .touch(text){modules=if(on)modules-i else modules+i;saved=false}.padding(horizontal=16.65.dp),
                         contentAlignment=Alignment.Center) {
-                        Label((if(on)"✓ " else "")+text.tr,14.4f,if(on)Color.White else Paper.second,800,20f)
+                        Label((if(on)"✓ " else "")+text.tr,14.4f,if(on)Paper.card else Paper.second,800,20f)
                     }
                 }
             }
@@ -115,11 +115,11 @@ import com.example.voiceai.talkcore.*
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             listOf("先存草稿","發布活動").forEachIndexed {i,label->
-                val shape=RoundedCornerShape(12.dp)
+                val shape=Paper.round(12.dp)
                 Box(Modifier.weight(1f).heightIn(min=46.dp).background(if(i==0)Paper.ground else Paper.gold,shape)
                     .border(1.14.dp,if(i==0)Paper.darkLine else Paper.gold,shape)
                     .touch(label){saved=submit(V2LaunchDraft.of(sample,modules,time,scope),i==1)},contentAlignment=Alignment.Center) {
-                    Label(label,13.33f,if(i==0)Paper.second else Color.White,900)
+                    Label(label,13.33f,if(i==0)Paper.second else Paper.card,900)
                 }
             }
         }

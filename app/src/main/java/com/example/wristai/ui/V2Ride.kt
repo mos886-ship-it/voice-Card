@@ -49,14 +49,14 @@ internal fun Double.f(n:Int=1)=String.format(Locale.US,"%."+n+"f",this)
     }
 }
 @Composable internal fun ModeBar(group:Boolean,switch:(Boolean)->Unit) {
-    Row(Modifier.background(Paper.inset,CircleShape).border(1.14.dp,Paper.darkLine,CircleShape).padding(4.dp),
+    Row(Modifier.background(Paper.inset,Paper.pill).border(1.14.dp,Paper.darkLine,Paper.pill).padding(4.dp),
         horizontalArrangement=Arrangement.spacedBy(2.dp)) {
         listOf("單人","群組").forEachIndexed {i,label->
             val active=(i==1)==group
-            Row(Modifier.width(71.5.dp).heightIn(min=36.dp).then(if(active) Modifier.shadow(4.dp,CircleShape).background(Paper.navy,CircleShape) else Modifier)
+            Row(Modifier.width(71.5.dp).heightIn(min=36.dp).then(if(active) Modifier.shadow(4.dp,Paper.pill).background(Paper.sel,Paper.pill) else Modifier)
                 .touch(label){switch(i==1)},horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                 Box(Modifier.alpha(if(active)1f else .7f)){Bird(if(i==0)R.raw.v2_mine else R.raw.v2_everyone,19f)}
-                W(5f);Ink(label,13.76f,if(active)snow else Paper.second,900)
+                W(5f);Ink(label,13.76f,if(active)Paper.onSel else Paper.second,900)
             }
         }
     }
@@ -149,7 +149,7 @@ internal val riderColors=listOf(Paper.blue,Paper.green,Paper.gold,Paper.red,Colo
             }
         }
         H(13f)
-        val shape=RoundedCornerShape(16.dp)
+        val shape=Paper.round(16.dp)
         Column(Modifier.fillMaxWidth().heightIn(min=88.dp).background(Color(0xFF0D1628),shape)
             .border(1.dp,track,shape).padding(horizontal=13.dp,vertical=10.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
@@ -171,7 +171,7 @@ internal val riderColors=listOf(Paper.blue,Paper.green,Paper.gold,Paper.red,Colo
     H(13f)
     Row(Modifier.height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
         labels.forEachIndexed {i,text->
-            val shape=RoundedCornerShape(14.dp)
+            val shape=Paper.round(14.dp)
             Column(Modifier.weight(if(i==0)1.25f else 1f).fillMaxHeight().heightIn(min=if(group)86.dp else 64.dp)
                 .background(if(i==0)Brush.verticalGradient(listOf(amber,Color(0xFFE5AB37))) else Brush.verticalGradient(listOf(night,night)),shape)
                 .border(1.dp,when{ i==0->amber;i==2 && warning->coral.copy(.55f);else->track},shape)

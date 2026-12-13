@@ -24,7 +24,7 @@ private val wheat=Color(0xFFF4E3B9)
 private val ochre=Color(0xFF7A5A06)
 
 @Composable private fun CareButton(label:String,sub:String,color:Color,mod:Modifier=Modifier,action:()->Unit){
-    val shape=RoundedCornerShape(15.dp)
+    val shape=Paper.round(15.dp)
     val ghost=color==snow
     val text=if(ghost)Paper.navy else snow
     Column(mod.fillMaxWidth().heightIn(min=if(ghost || label=="🎙 語音記錄醫囑")68.dp else 65.dp)
@@ -123,7 +123,7 @@ private val ochre=Color(0xFF7A5A06)
         WarmTitle("💊 用藥清單","藥袋照片辨識 · 待醫師確認")
         d.detail.meds.forEachIndexed{i,med->
             Row(Modifier.heightIn(min=64.5.dp),verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.size(42.dp).background(sky,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){Ink(if(i==2)"🌙" else "💊",20f)}
+                Box(Modifier.size(42.dp).background(sky,Paper.round(13.dp)),contentAlignment=Alignment.Center){Ink(if(i==2)"🌙" else "💊",20f)}
                 W(11f)
                 Column(Modifier.weight(1f)){
                     Ink(med.name,16f,Paper.navy,700,23f)
@@ -147,12 +147,12 @@ private val ochre=Color(0xFF7A5A06)
                     val i=r*2+c
                     val on=i in d.event.checked
                     val label=d.event.checklist[i]
-                    val shape=RoundedCornerShape(13.dp)
+                    val shape=Paper.round(13.dp)
                     Row(Modifier.weight(1f).heightIn(min=if(r==0)65.dp else 54.dp).background(if(on)sage else Paper.ground,shape)
                         .border(1.dp,if(on)Paper.greenFrame else Paper.line,shape).touch(label){update(d.check(i))}
                         .padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically){
-                        Box(Modifier.size(26.dp).background(if(on)Paper.green else snow,RoundedCornerShape(7.dp))
-                            .border(1.dp,if(on)Paper.green else Paper.darkLine,RoundedCornerShape(7.dp)),contentAlignment=Alignment.Center){
+                        Box(Modifier.size(26.dp).background(if(on)Paper.green else snow,Paper.round(7.dp))
+                            .border(1.dp,if(on)Paper.green else Paper.darkLine,Paper.round(7.dp)),contentAlignment=Alignment.Center){
                             if(on)Ink("✓",16f,weight=900)
                         }
                         W(9f);Ink(label,15.3f,Paper.navy,900,20f)

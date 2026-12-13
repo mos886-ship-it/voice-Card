@@ -18,25 +18,25 @@ import org.json.JSONArray
 
 private val types=listOf("all","confirm","life","group")
 
-@Composable internal fun SheetCard(border:Color=Paper.line,bg:Color=Color.White,modifier:Modifier=Modifier,
+@Composable internal fun SheetCard(border:Color=Paper.line,bg:Color=Paper.card,modifier:Modifier=Modifier,
                                    content:@Composable ColumnScope.()->Unit) {
-    val shape=RoundedCornerShape(18.dp)
+    val shape=Paper.round(18.dp)
     Column(modifier.fillMaxWidth().shadow(2.dp,shape).background(bg,shape).border(1.14.dp,border,shape)
         .padding(horizontal=16.dp,vertical=15.6.dp),content=content)
 }
 
 @Composable internal fun PaperPill(label:String,on:Boolean=false,small:Boolean=false,click:()->Unit) {
     Box(Modifier.heightIn(min=if(small)36.dp else 40.dp)
-        .background(if(on)Paper.navy else Color.White,CircleShape)
-        .border(1.14.dp,if(on)Paper.navy else Paper.darkLine,CircleShape)
+        .background(if(on)Paper.sel else Paper.card,Paper.pill)
+        .border(1.14.dp,if(on)Paper.sel else Paper.darkLine,Paper.pill)
         .touch(label,click).padding(horizontal=if(small)13.dp else 16.dp,vertical=if(small)7.dp else 9.dp),
         contentAlignment=Alignment.Center) {
-        Label(label,14.4f,if(on)Color.White else Paper.second,700,20f)
+        Label(label,14.4f,if(on)Paper.onSel else Paper.second,700,20f)
     }
 }
 
 @Composable private fun Reason(text:String) {
-    Box(Modifier.fillMaxWidth().background(Paper.ground,RoundedCornerShape(12.dp)).drawBehind {
+    Box(Modifier.fillMaxWidth().background(Paper.ground,Paper.round(12.dp)).drawBehind {
         val u=1.dp.toPx()
         drawRoundRect(Paper.darkLine,cornerRadius=CornerRadius(12*u),
             style=Stroke(u,pathEffect=PathEffect.dashPathEffect(floatArrayOf(2*u,1.5f*u))))
@@ -100,14 +100,14 @@ private val types=listOf("all","confirm","life","group")
                         val option=options.getJSONObject(i)
                         val later=index==1 && i==3 && choices[index]==3
                         val label=if(later) "✓ 好，截止前 3 小時再提醒你一次" else option.getString("label")
-                        val shape=RoundedCornerShape(12.dp)
+                        val shape=Paper.round(12.dp)
                         Box(Modifier.weight(1f).heightIn(min=46.dp).background(if(i==0) Paper.gold else Paper.ground,shape)
                             .border(1.14.dp,if(i==0) Paper.gold else Paper.darkLine,shape)
                             .touch("suggest-$index-$i") {
                                 if(option.getString("result")=="watch") open("watch")
                                 else if(!later) save {chooseSuggestion(actor,index,i)}
                             }.padding(12.dp),contentAlignment=Alignment.Center) {
-                            Label(label,13.33f,if(i==0) Color.White else Paper.second,900,19f)
+                            Label(label,13.33f,if(i==0) Paper.card else Paper.second,900,19f)
                         }
                     }
                 }

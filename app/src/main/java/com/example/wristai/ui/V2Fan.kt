@@ -45,13 +45,13 @@ import com.example.wristai.R
                 val icon=listOf(R.raw.v2_say,R.raw.v2_photo,R.raw.v2_recording_report,R.raw.v2_translate)[i]
                 val click={open(listOf("say","photo","record","translate")[i])}
                 Box(Modifier.offset((x-.075f*w).dp,(y-.075f*w).dp).size((w*.15f).dp)
-                    .shadow(6.dp,CircleShape).background(Color.White,CircleShape)
+                    .shadow(6.dp,CircleShape).background(Paper.card,CircleShape)
                     .border((w*.0085f).dp,border,CircleShape).touch(title,click),contentAlignment=Alignment.Center) {
                     Bird(icon,w*.118f)
                 }
                 Column(Modifier.offset((x+dx-.105f*w).dp,(y+dy-.05f*w).dp).width((.21f*w).dp)
                     .touch("fanText$i",click),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Label(title,.043f*w,Color.White,700,.0559f*w)
+                    Label(title,.043f*w,Paper.card,700,.0559f*w)
                     Label(listOf("說給大D聽","拍美食","整理成重點","國台客互譯")[i],.033f*w,Color(0xFFE8D9AE),400,.0429f*w)
                 }
             }

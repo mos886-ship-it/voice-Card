@@ -82,8 +82,8 @@ import com.example.voiceai.talkcore.V2Workspace
             Label("加好友只是能一對一對話、通話、邀請進群組；你的飲食、健康、記錄不會因此被看到。邀好友進群組後，他也只看得到該群組的佈告欄與活動。封鎖、隱藏、刪除好友在好友頁長按或「我的」裡處理。",14.4f,Paper.muted,400,23.76f)
         }
         Spacer(Modifier.height(14.5.dp))
-        val shape=RoundedCornerShape(16.dp)
-        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Color.White,shape).border(1.14.dp,Paper.darkLine,shape)
+        val shape=Paper.round(16.dp)
+        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.card,shape).border(1.14.dp,Paper.darkLine,shape)
             .touch("inviteGroup"){open("groups")},contentAlignment=Alignment.Center) {
             Label("從好友邀請進群組 ›",16.32f,Paper.second,900)
         }

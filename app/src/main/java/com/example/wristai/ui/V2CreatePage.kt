@@ -11,9 +11,9 @@ import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 
 @Composable internal fun PaperTag(text:String,blue:Boolean=false,modifier:Modifier=Modifier) {
-    Box(modifier.background(if(blue)Color(0xFFE1F0F5) else Color(0xFFF1E2BC),CircleShape)
+    Box(modifier.background(if(blue)V2Look.t.tagBlue else V2Look.t.tagGold,Paper.pill)
         .padding(horizontal=9.dp,vertical=2.dp)) {
-        Label(text,12f,if(blue)Paper.blue else Color(0xFF7A5A06),900,19.8f)
+        Label(text,12f,if(blue)Paper.blue else V2Look.t.tagGoldText,900,19.8f)
     }
 }
 
@@ -26,9 +26,9 @@ import com.example.voiceai.shared.tr
 
 @Composable internal fun PaperAction(text:String,click:()->Unit) {
     Spacer(Modifier.height(14.dp))
-    Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.gold,RoundedCornerShape(16.dp))
+    Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.action,Paper.round(16.dp))
         .touch(text,click).padding(16.dp),contentAlignment=Alignment.Center) {
-        Label(text,16.32f,Color.White,900,23f)
+        Label(text,16.32f,Paper.onAction,900,23f)
     }
 }
 
@@ -78,10 +78,10 @@ import com.example.voiceai.shared.tr
                 labels.forEachIndexed {i,title ->
                     val on=i in pins
                     val icon=listOf("🍲","🥾","🚴","🏸","🏥","✏️")[i]
-                    Box(Modifier.heightIn(min=42.dp).background(if(on) Paper.green else Color.White,CircleShape)
-                        .border(1.14.dp,if(on)Paper.green else Paper.darkLine,CircleShape)
+                    Box(Modifier.heightIn(min=42.dp).background(if(on) Paper.sel else Paper.card,Paper.pill)
+                        .border(1.14.dp,if(on)Paper.sel else Paper.darkLine,Paper.pill)
                         .touch(title){pin(i)}.padding(horizontal=16.45.dp,vertical=9.dp),contentAlignment=Alignment.Center) {
-                        Label((if(on)"✓ " else "")+icon+" "+title.tr,14.4f,if(on)Color.White else Paper.second,800,20f)
+                        Label((if(on)"✓ " else "")+icon+" "+title.tr,14.4f,if(on)Paper.card else Paper.second,800,20f)
                     }
                 }
             }

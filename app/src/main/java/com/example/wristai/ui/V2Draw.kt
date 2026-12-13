@@ -90,8 +90,8 @@ internal fun drawBoardText(r:DrawRound):String {
     val scroll=androidx.compose.foundation.rememberScrollState()
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
-    androidx.compose.material3.MaterialTheme(colorScheme=androidx.compose.material3.lightColorScheme(primary=ocean,onSurface=ink)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFFF2F6FA))) {
+    androidx.compose.material3.MaterialTheme(colorScheme=V2Look.scheme()) {
+        Column(Modifier.fillMaxSize().background(V2Look.t.shellBg).themeArt()) {
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize().testTag("groupDrawPage").verticalScroll(scroll).padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -234,8 +234,8 @@ internal fun drawBoardText(r:DrawRound):String {
     val n=r.people.size
     val byLane=r.picks.entries.associate {(p,lane)->lane to p}
     val rungs=remember(r.seed,n) {Draw.ladder(r.seed,n)}
-    Column(Modifier.fillMaxWidth().testTag("ladder").background(Paper.ground,RoundedCornerShape(16.dp))
-        .border(1.dp,Paper.darkLine,RoundedCornerShape(16.dp)).padding(10.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("ladder").background(Paper.ground,Paper.round(16.dp))
+        .border(1.dp,Paper.darkLine,Paper.round(16.dp)).padding(10.dp)) {
         Row(Modifier.fillMaxWidth()) {
             (0 until n).forEach { lane ->
                 Label(byLane[lane]?.let {who(it)} ?: "？",13f,byLane[lane]?.let {laneColors[r.people.indexOf(it)%laneColors.size]} ?: Paper.muted,
@@ -284,7 +284,7 @@ internal fun drawBoardText(r:DrawRound):String {
 @Composable private fun DiceFaces(faces:List<Int>) {
     Row(Modifier.fillMaxWidth().testTag("dice"),horizontalArrangement=Arrangement.spacedBy(12.dp,Alignment.CenterHorizontally)) {
         faces.forEach { f ->
-            Canvas(Modifier.size(72.dp).background(Color.White,RoundedCornerShape(14.dp)).border(2.dp,Paper.navy,RoundedCornerShape(14.dp))) {
+            Canvas(Modifier.size(72.dp).background(Paper.card,Paper.round(14.dp)).border(2.dp,Paper.navy,Paper.round(14.dp))) {
                 val c=size.width
                 val at={a:Float,b:Float->Offset(c*a,c*b)}
                 val pips=when(f) {

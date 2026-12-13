@@ -26,7 +26,7 @@ import com.example.wristai.R
                 .touch(label){open(listOf("groups","friends","chats")[i])},
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
                 Bird(listOf(R.raw.v2_groups,R.raw.v2_friends,R.raw.v2_chat)[i],24f)
-                Label(label,15.52f,if(i==active) Color.White else Paper.second,900)
+                Label(label,15.52f,if(i==active) Paper.card else Paper.second,900)
                 if(i==1 && invitations>0) CountDot(invitations,20)
                 if(i==2) CountDot(3,20)
             }
@@ -38,7 +38,7 @@ import com.example.wristai.R
 @Composable internal fun ContactSearch(label:String,query:String,change:(String)->Unit) {
     var focused by remember {mutableStateOf(false)}
     BasicTextField(query,change,Modifier.fillMaxWidth().testTag("contactSearch").onFocusChanged{focused=it.isFocused}
-        .background(Color.White,CircleShape).then(if(focused)Modifier.border(3.dp,Color(0xFFF1E2BC),CircleShape) else Modifier)
+        .background(Paper.card,CircleShape).then(if(focused)Modifier.border(3.dp,Color(0xFFF1E2BC),CircleShape) else Modifier)
         .border(1.14.dp,if(focused)Paper.gold else Paper.darkLine,CircleShape)
         .heightIn(min=48.dp).padding(horizontal=19.dp,vertical=13.dp),
         singleLine=true,textStyle=TextStyle(color=Color(0xFF1D2739),fontSize=15.2.sp,lineHeight=25.08.sp),
@@ -52,20 +52,20 @@ import com.example.wristai.R
     Spacer(Modifier.height(12.dp))
     Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         listOf(first,second).forEachIndexed {i,text->
-            Column(Modifier.weight(1f).background(if(i==0)Paper.navy else Paper.gold,RoundedCornerShape(16.dp))
+            Column(Modifier.weight(1f).background(if(i==0)Paper.navy else Paper.gold,Paper.round(16.dp))
                 .touch(text.dropWhile {it!=' '}.trim().ifBlank {text}) {click(i)}.padding(12.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
-                Label(text,16f,Color.White,900,23f)
+                Label(text,16f,Paper.card,900,23f)
                 Spacer(Modifier.height(2.dp))
-                Label(if(i==0)firstSmall else secondSmall,12.48f,Color.White.copy(.85f),500,18f)
+                Label(if(i==0)firstSmall else secondSmall,12.48f,Paper.card.copy(.85f),500,18f)
             }
         }
     }
 }
 
 @Composable internal fun ContactsCard(pending:Boolean=false,content:@Composable ColumnScope.()->Unit) {
-    val shape=RoundedCornerShape(18.dp)
-    Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(if(pending)Color(0xFFFFFBF0) else Color.White,shape)
+    val shape=Paper.round(18.dp)
+    Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(if(pending)Color(0xFFFFFBF0) else Paper.card,shape)
         .border(1.14.dp,if(pending)Paper.goldFrame else Paper.line,shape)
         .padding(horizontal=if(pending)16.dp else 15.dp,vertical=if(pending)9.dp else 3.dp),content=content)
 }
@@ -79,10 +79,10 @@ import com.example.wristai.R
 }
 
 @Composable internal fun ContactAvatar(symbol:String,color:Color,badge:Int=0) {
-    Box(Modifier.size(44.dp).background(color,RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
-        Label(symbol,16.8f,Color.White,900)
+    Box(Modifier.size(44.dp).background(color,Paper.round(14.dp)),contentAlignment=Alignment.Center) {
+        Label(symbol,16.8f,Paper.card,900)
         if(badge>0) Box(Modifier.align(Alignment.TopEnd).offset(7.dp,(-7).dp)
-            .shadow(2.dp,CircleShape).border(2.dp,Color.White,CircleShape)) {CountDot(badge,24)}
+            .shadow(2.dp,CircleShape).border(2.dp,Paper.card,CircleShape)) {CountDot(badge,24)}
     }
 }
 
@@ -95,10 +95,10 @@ import com.example.wristai.R
 @Composable internal fun ContactButtons(first:String,second:String,action:(Int)->Unit) {
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp,Alignment.End)) {
         listOf(first,second).forEachIndexed {i,label->
-            Box(Modifier.heightIn(min=42.dp).background(if(i==0)Paper.gold else Color.White,CircleShape)
+            Box(Modifier.heightIn(min=42.dp).background(if(i==0)Paper.gold else Paper.card,CircleShape)
                 .border(1.14.dp,if(i==0)Paper.gold else Paper.darkLine,CircleShape)
                 .touch(label){action(i)}.padding(horizontal=16.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
-                Label(label,14.08f,if(i==0)Color.White else Paper.second,900,20f)
+                Label(label,14.08f,if(i==0)Paper.card else Paper.second,900,20f)
             }
         }
     }
@@ -191,8 +191,8 @@ import com.example.wristai.R
                 14.4f,Paper.muted,400,23.76f)
         }
         Spacer(Modifier.height(14.dp))
-        val shape=RoundedCornerShape(16.dp)
-        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Color.White,shape).border(1.14.dp,Paper.darkLine,shape)
+        val shape=Paper.round(16.dp)
+        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.card,shape).border(1.14.dp,Paper.darkLine,shape)
             .touch("inviteFriends"){open("friends")},contentAlignment=Alignment.Center) {
             Label("邀請好友加入群組 ›",16.32f,Paper.second,900)
         }

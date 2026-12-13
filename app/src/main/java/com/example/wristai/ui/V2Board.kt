@@ -22,7 +22,7 @@ private val trim=Color(0xFFA9713A)
 private val brown=Color(0xFF3E2712)
 private val note=Color(0xFFFFFDF4)
 
-private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).drawBehind {
+private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehind {
     val u=1.dp.toPx()
     drawRoundRect(wood,cornerRadius=CornerRadius(20*u))
     val inset=Offset(7*u,7*u)
@@ -57,7 +57,7 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
 @Composable private fun BoxScope.Pin(color:Color,pinned:Boolean=false) {
     val d=if(pinned) 17 else 14
     Box(Modifier.align(Alignment.TopCenter).offset(y=(-6).dp).size(d.dp).shadow(3.dp,CircleShape).drawBehind {
-        drawCircle(Brush.radialGradient(listOf(Color.White.copy(.85f),color),
+        drawCircle(Brush.radialGradient(listOf(Paper.card.copy(.85f),color),
             Offset(size.width*.35f,size.height*.30f),size.width*.47f))
     })
 }
@@ -91,7 +91,7 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
             onDrawBehind {drawRect(brush)}
         }
         .padding(if(large)12.dp else 9.dp),contentAlignment=Alignment.BottomStart) {
-        Label(text,if(large)16f else 13.6f,Color.White,900,if(large)26.4f else 22.44f)
+        Label(text,if(large)16f else 13.6f,Paper.card,900,if(large)26.4f else 22.44f)
     }
 }
 
@@ -106,14 +106,14 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
         "上週六的照片整理好了，大D 已自動歸到這次活動。下週集合改 7:30，記得確認。",
         "上一輪三家餐廳投票結束：「老地方熱炒」勝出，已加到大家的今天頁，管理者確認後才貼上來。這一輪投票進行中，結果一樣會貼在這裡。")
     val scope=listOf("🔒 只有家庭群成員看得到","🔒 只有家庭群成員看得到 · 地點有公開","🔒 只有登山團成員看得到","🔒 只有好友群成員看得到")
-    val shape=RoundedCornerShape(18.dp)
+    val shape=Paper.round(18.dp)
     Spacer(Modifier.height(if(i==0)13.dp else 16.dp))
     Box(Modifier.fillMaxWidth().rotate(when(i){0->0f;2->.35f;else->-.35f}).testTag("post$i")) {
-        Column(Modifier.fillMaxWidth().shadow(5.dp,shape).background(if(i==0)Color(0xFFFFF9E8) else Color.White,shape)
+        Column(Modifier.fillMaxWidth().shadow(5.dp,shape).background(if(i==0)Color(0xFFFFF9E8) else Paper.card,shape)
             .border(if(i==0)2.3.dp else 1.9.dp,edge,shape).padding(if(i==0)17.3.dp else 16.7.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.size(44.dp).background(color,RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
-                    Label(listOf("媽","D","山","🤖")[i],16.8f,Color.White,900)
+                Box(Modifier.size(44.dp).background(color,Paper.round(14.dp)),contentAlignment=Alignment.Center) {
+                    Label(listOf("媽","D","山","🤖")[i],16.8f,Paper.card,900)
                 }
                 Column(Modifier.weight(1f).padding(end=10.dp)) {
                     Label(listOf("媽媽","Dylan","阿哲","大D 整理")[i],line=21.6f)
@@ -121,7 +121,7 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
                         13.12f,Paper.muted,400,18.25f)
                 }
                 Tag(labels[i],listOf(Color(0xFFF1E2BC),Color(0xFFF9E4E2),Color(0xFFE2F0E8),Paper.navy)[i],
-                    listOf(Color(0xFF7A5A06),Paper.red,Paper.green,Color.White)[i],limit=listOf(77,80,86,71)[i])
+                    listOf(Color(0xFF7A5A06),Paper.red,Paper.green,Paper.card)[i],limit=listOf(77,80,86,71)[i])
             }
             if(i==1) {
                 Spacer(Modifier.height(9.55.dp))
@@ -171,7 +171,7 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
             }
             Spacer(Modifier.height(14.dp))
             Box(Modifier.padding(horizontal=2.dp).rotate(-.4f)) {
-                val shape=RoundedCornerShape(6.dp)
+                val shape=Paper.round(6.dp)
                 Label("大家分享都貼在這裡。不是公開牆——每個群組有自己的佈告欄，只有成員看得到；這一頁彙整你加入的群組。",
                     14.4f,Paper.second,400,23.04f,Modifier.fillMaxWidth().shadow(4.dp,shape).background(note,shape)
                         .border(1.14.dp,Paper.line,shape).padding(horizontal=14.dp,vertical=12.dp),spacing=.016f)
@@ -185,7 +185,7 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
                         .border(1.14.dp,if(on) Paper.navy else trim,CircleShape)
                         .touch(title) {if(i==4) open("groups") else filter=i}
                         .padding(horizontal=16.dp,vertical=9.dp),contentAlignment=Alignment.Center) {
-                        Label(title,14.4f,if(on)Color.White else Color(0xFF4A2F14),700,20f)
+                        Label(title,14.4f,if(on)Paper.card else Color(0xFF4A2F14),700,20f)
                     }
                 }
             }
@@ -196,9 +196,9 @@ private fun Modifier.cork()=shadow(7.dp,RoundedCornerShape(20.dp),clip=false).dr
                     BoardPost(i,i in state.likes[actor].orEmpty(),{save {like(actor,i)}},open)
             }
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.gold,RoundedCornerShape(16.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.gold,Paper.round(16.dp))
                 .touch("＋ 貼上佈告欄") {open("food")},contentAlignment=Alignment.Center) {
-                Label("＋ 貼上佈告欄",16.32f,Color.White,900)
+                Label("＋ 貼上佈告欄",16.32f,Paper.card,900)
             }
             Spacer(Modifier.height(12.dp))
             Label("貼之前先選群組與公開範圍；想讓群外朋友看，再送 LINE。",14.08f,Color(0xFF4A2F14),700,23.23f,

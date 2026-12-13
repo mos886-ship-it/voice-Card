@@ -106,9 +106,9 @@ import kotlin.math.*
                     Row(Modifier.fillMaxWidth().heightIn(min=23.3.dp),verticalAlignment=Alignment.CenterVertically) {
                         RideAvatar(r.id,21);W(6f)
                         Ink(if(r.id==2)"你" else names[r.id],13.6f,if(r.id==2)amber else ice,900,mod=Modifier.width(47.dp))
-                        Box(Modifier.weight(1f).height(16.dp).background(Color(0xFF0D1628),RoundedCornerShape(5.dp)).border(.7.dp,track,RoundedCornerShape(5.dp))) {
+                        Box(Modifier.weight(1f).height(16.dp).background(Color(0xFF0D1628),Paper.round(5.dp)).border(.7.dp,track,Paper.round(5.dp))) {
                             Spacer(Modifier.fillMaxWidth((meters/1000f).coerceIn(.012f,1f)).fillMaxHeight()
-                                .background(if(meters>500)coral else if(meters>250)amber else mint,RoundedCornerShape(5.dp)))
+                                .background(if(meters>500)coral else if(meters>250)amber else mint,Paper.round(5.dp)))
                         }
                         Label(if(meters==0)"領騎" else "${meters} m · +"+delay/60+":"+(delay%60).toString().padStart(2,'0'),13.9f,snow,800,20f,Modifier.width(107.dp),spacing=(-.01f),align=androidx.compose.ui.text.style.TextAlign.End)
                     }
@@ -126,7 +126,7 @@ import kotlin.math.*
     H()
     NightCard(257) {
         NightTitle("❤️ 全組心率區間",shared.size.toString()+" 人分布".tr);H(12f)
-        Row(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.fillMaxWidth().height(26.dp).clip(Paper.round(10.dp)),horizontalArrangement=Arrangement.spacedBy(1.dp)) {
             zones.forEachIndexed {i,c->
                 val count=shared.count {zone(it.hr)==i}
                 if(count>0) Box(Modifier.weight(if(count==1)1.4f else count.toFloat()).fillMaxHeight().background(c),contentAlignment=Alignment.Center) {
@@ -139,12 +139,12 @@ import kotlin.math.*
         FlowRow(horizontalArrangement=Arrangement.spacedBy(13.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
             listOf("Z1 恢復","Z2 耐力","Z3 有氧","Z4 乳酸","Z5 極限").forEachIndexed {i,t->
                 Row(Modifier.heightIn(min=21.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Spacer(Modifier.size(10.dp).background(zones[i],RoundedCornerShape(3.dp)));W(5f);Ink(t,12f,slate)
+                    Spacer(Modifier.size(10.dp).background(zones[i],Paper.round(3.dp)));W(5f);Ink(t,12f,slate)
                 }
             }
         }
         H(13f)
-        val shape=RoundedCornerShape(14.dp)
+        val shape=Paper.round(14.dp)
         Row(Modifier.fillMaxWidth().heightIn(min=85.dp).background(Color(0xFF0D1628),shape).border(1.dp,track,shape)
             .touch("分享我的心率給全組"){share=!share;status=if(share)"✓ 你的心率已分享給全組，排行與區間分布即時更新。"
                 else "✓ 已關閉心率分享：全組只看得到你的速度與里程，心率只有你自己看得到。"}.padding(horizontal=15.dp,vertical=11.dp),

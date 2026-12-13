@@ -43,7 +43,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
         Modifier.padding(horizontal=2.dp))
 }
 @Composable private fun DinnerButton(label:String,sub:String="",gold:Boolean=true,mod:Modifier=Modifier,action:()->Unit){
-    val shape=RoundedCornerShape(15.dp)
+    val shape=Paper.round(15.dp)
     val color=if(gold)Color(0xFF291703) else sand
     Column(mod.fillMaxWidth().heightIn(min=if(sub.isBlank())48.dp else 66.dp)
         .then(if(gold)Modifier.background(ballGold,shape) else Modifier.background(coffee,shape).border(1.dp,chestnut,shape))
@@ -98,7 +98,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                 data.dishes.forEachIndexed{i,dish->
                     H(9f)
                     val selected=i in d.mine
-                    val shape=RoundedCornerShape(14.dp)
+                    val shape=Paper.round(14.dp)
                     val n=tally.getValue(i)
                     Box(Modifier.fillMaxWidth().heightIn(min=66.5.dp).clip(shape).background(coffee)
                         .border(if(selected)2.dp else 1.dp,if(selected)amber else toast,shape)
@@ -175,7 +175,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                         val end=listOf(0xFFC62F3B,0xFF7DAA63,0xFF17779E,0xFF7A3B2E,0xFF5B4A8A,0xFFB8860B)
                         val k=min(5,i)
                         Column(Modifier.size(98.dp,86.dp).background(Brush.linearGradient(listOf(Color(colors[k]),Color(end[k]))),
-                            RoundedCornerShape(14.dp)).padding(9.dp),verticalArrangement=Arrangement.Bottom){
+                            Paper.round(14.dp)).padding(9.dp),verticalArrangement=Arrangement.Bottom){
                             Ink(p.caption,14f,weight=900)
                             Ink(when(i){0->"你拍的 · 18:52";1->"你拍的 · 19:05";else->"你拍的 · 剛剛"},11.52f,line=16f)
                         }

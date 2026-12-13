@@ -49,7 +49,7 @@ private fun who(id: Int) = people.getOrNull(id)?.takeIf { it.isNotEmpty() } ?: "
             val mine = d.reports[actor]
             Ink(if (mine == null) "你還沒回報平安" else "你上次回報平安：{0}".trf(time(mine)),16f,Paper.navy,900,24f,Modifier.testTag("safetySelf"))
             H(10f)
-            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Paper.green,RoundedCornerShape(17.dp))
+            Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(Paper.green,Paper.round(17.dp))
                 .touch("safetyReport") { act(SafetyAction.Report) },contentAlignment = Alignment.Center) {
                 Ink("🕊 我平安回報",17f,weight = 900)
             }
@@ -136,16 +136,16 @@ private fun who(id: Int) = people.getOrNull(id)?.takeIf { it.isNotEmpty() } ?: "
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
         shareLabels.forEach { (k,label) ->
             val active = k in on
-            Box(Modifier.heightIn(min = 38.dp).background(if (active) Paper.navy else Paper.inset,CircleShape)
-                .border(1.dp,Paper.darkLine,CircleShape).touch(tag + k.name) { toggle(k) }.padding(horizontal = 14.dp),
+            Box(Modifier.heightIn(min = 38.dp).background(if (active) Paper.sel else Paper.inset,Paper.pill)
+                .border(1.dp,Paper.darkLine,Paper.pill).touch(tag + k.name) { toggle(k) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center) {
-                Ink((if (active) "✓ " else "") + label.trf(),14f,if (active) snow else Paper.second,900)
+                Ink((if (active) "✓ " else "") + label.trf(),14f,if (active) Paper.onSel else Paper.second,900)
             }
         }
     }
 }
 
 @Composable private fun Pill(label: String, color: Color, mod: Modifier, tag: String, click: () -> Unit) {
-    Box(mod.heightIn(min = 44.dp).background(color,RoundedCornerShape(14.dp)).touch(tag,click).padding(horizontal = 16.dp),
+    Box(mod.heightIn(min = 44.dp).background(color,Paper.round(14.dp)).touch(tag,click).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center) { Ink(label,15f,weight = 900) }
 }

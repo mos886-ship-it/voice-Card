@@ -67,7 +67,7 @@ import com.example.voiceai.talkcore.GolfSimulation.Companion.format
                         n==par+1->amber
                         else->Color(0xFFFF9B9B)
                     }
-                    val shape=RoundedCornerShape(8.dp)
+                    val shape=Paper.round(8.dp)
                     Column(Modifier.weight(1f).heightIn(min=56.dp).background(grass,shape)
                         .border(if(active)2.dp else 1.dp,if(active || color==mint)color else turf,shape),
                         horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
@@ -82,7 +82,7 @@ import com.example.voiceai.talkcore.GolfSimulation.Companion.format
         Row(verticalAlignment=Alignment.CenterVertically){
             listOf("博蒂以下","標準桿","柏忌","雙柏忌以上").forEachIndexed{i,label->
                 if(i>0)W(13f)
-                Spacer(Modifier.size(10.dp).background(listOf(mint,snow,amber,Color(0xFFFF9B9B))[i],RoundedCornerShape(3.dp)))
+                Spacer(Modifier.size(10.dp).background(listOf(mint,snow,amber,Color(0xFFFF9B9B))[i],Paper.round(3.dp)))
                 W(5f);Ink(label,11.52f,leaf,line=20f)
             }
         }
