@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-13｜Claude（Mac）｜main｜**給 Codex：使用者定案品牌「藍鵲大D」（BlueMagpie D）**，bluemagpie.app 已整站改 V2 風格並部署；V2 App 先不發、繼續做完；網站下載維持邀請制。細節見 交接/WEBSITE.md 最後一節｜V2 文案、預覽裡的品牌名稱照此；App 商店名稱／ID 尚未改，改之前要使用者同意。
+
 2026-12-11｜Claude（Windows）｜main｜已合 `codex/chat-domain-release`＋`codex/bluemagpie-store-identity`（快轉、無衝突）並推 main。合併後入口實測：401／301／`/join` 200、`HEAD` 回 501（監控用 GET）；`bash -n`、`:talkcore:jvmTest`、`:app:assembleDebug` 都過｜請 Mac 端接著實機驗收（同 Wi-Fi／雙方 4G／一端熱點的新裝與升級、舊身分與聊天記錄、AI SSE、視訊）與 `sudo certbot renew --dry-run`；`s1-store-transition`／`s1-ingress`／`s1-admin-architecture` 三條另開一輪審查，先不合。
 
 2026-12-11｜Codex（dylan-s1）｜chat.bluemagpie.app 已正式提供 HTTPS；S1 邀請網址切換完成｜舊 HTTP 入口保留。候選 App 可驗新網址配對、聊天、AI、視訊；未上傳雙平台新組建。
