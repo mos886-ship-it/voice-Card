@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
-import com.example.voiceai.talkcore.CareSimulation
+import com.example.voiceai.talkcore.*
 import kotlinx.coroutines.delay
 import kotlin.math.*
 import androidx.compose.ui.draw.clip
@@ -42,7 +42,13 @@ private val ochre=Color(0xFF7A5A06)
 }
 @Composable private fun CareLine()=Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.line.copy(.65f)))
 
-@Composable internal fun CareBody(group:Boolean,open:(String)->Unit){
+@Composable internal fun CareBody(group:Boolean,open:(String)->Unit,state:V2Workspace?=null,
+    eventId:Int?=null,actor:Int=0,save:V2Save={false},now:Long=0L){
+    if(eventId!=null || state!=null){
+        val event=state?.visible(actor)?.firstOrNull{it.id==eventId && it.module=="care" && actor in it.audience} ?: return
+        key(event.id,actor,group){SavedCare(state,event,actor,!group,save,now)}
+        return
+    }
     var raw by rememberSaveable{mutableStateOf(CareSimulation().state.encode())}
     val d=remember(raw){CareSimulation(V2Workspace.decode(raw))}
     fun update(next:CareSimulation){raw=next.state.encode()}
@@ -243,5 +249,74 @@ private val ochre=Color(0xFF7A5A06)
             status="看診還沒結束——醫囑整理好會先給你確認，你按確認才同步家庭群，健康資料不自動公開。"
         }
         CareStatus(status);H(16f)
+    }
+}
+
+@Composable private fun SavedCare(state:V2Workspace,e:V2Event,actor:Int,solo:Boolean,save:V2Save,now:Long){
+    val d=state.data(actor,e.id,solo,CareModule)
+    val active=e.phase!=V2Phase.CANCELLED && e.phase!=V2Phase.DONE
+    val editor=active && (solo || actor==e.host)
+    val helper=active && (editor || actor in d.companions)
+    val members=if(solo)setOf(actor) else e.audience.intersect(state.groups.single{it.id==e.group}.members)
+    fun send(action:CareAction)=save{act(actor,e.id,solo,action,now)}
+    @Composable fun entry(tag:String,label:String,max:Int,submit:(String)->Boolean){
+        var value by rememberSaveable{mutableStateOf("")}
+        androidx.compose.foundation.text.BasicTextField(value,{value=it.take(max)},
+            Modifier.fillMaxWidth().testTag(tag).padding(vertical=12.dp),
+            textStyle=androidx.compose.ui.text.TextStyle(color=Paper.navy),
+            decorationBox={inner->if(value.isEmpty())Ink(label,14f,Paper.muted);inner()})
+        if(value.isNotBlank())CareButton("儲存",label,Paper.blue,Modifier.testTag(tag+"Save")){
+            if(submit(value.trim()))value=""
+        }
+    }
+    WarmCard(0){
+        WarmTitle("🪑 候診進度",e.place)
+        d.queue?.let{q->CareStatus(q.current.toString()+" → "+q.number)}
+        if(helper){
+            var number by rememberSaveable{mutableStateOf(d.queue?.number?.toString().orEmpty())}
+            var current by rememberSaveable{mutableStateOf(d.queue?.current?.toString().orEmpty())}
+            listOf("你的號碼","目前叫號").forEachIndexed{i,label->
+                Ink(label,14f,Paper.navy)
+                androidx.compose.foundation.text.BasicTextField(if(i==0)number else current,{
+                    val v=it.filter(Char::isDigit).take(4)
+                    if(i==0)number=v else current=v
+                },Modifier.fillMaxWidth().testTag("queue$i").padding(vertical=10.dp))
+            }
+            if((number.toIntOrNull() ?: 0)>0 && current.toIntOrNull()!=null)
+                CareButton("🔄 更新叫號","人工輸入",Paper.blue){send(CareAction.Queue(number.toInt(),current.toInt()))}
+        }
+        H()
+    }
+    WarmCard(0){
+        WarmTitle("💊 用藥清單","人工輸入")
+        d.meds.forEachIndexed{i,m->
+            Ink(listOf(m.name,m.dose,m.note).joinToString(" "),14f,Paper.navy)
+            if(helper)CareButton("移除",m.name,snow){send(CareAction.RemoveMed(i))}
+        }
+        if(helper && d.meds.size<50)entry("med","💊 用藥清單",60){send(CareAction.AddMed(it))}
+        H()
+    }
+    WarmCard(0){
+        WarmTitle("📋 醫囑整理","")
+        // Only companions receive the unfiltered list with original confirmation indices.
+        d.ordersFor(actor,e.host).forEachIndexed{i,order->
+            Ink(order.text,14f,Paper.navy)
+            if(order.confirmed)CareStatus("✓")
+            else if(active && actor in d.companions)
+                CareButton("📋 醫囑同步家庭群","看診結束、你確認後才送出",Paper.blue,Modifier.testTag("confirm$i")){
+                    send(CareAction.ConfirmOrder(i))
+                }
+        }
+        if(helper && d.orders.size<100)entry("order","人工輸入",500){send(CareAction.AddOrder(it,OrderSource.MANUAL))}
+        H()
+    }
+    WarmCard(0){
+        WarmTitle("👨‍👩‍👧 陪診家人分工","")
+        members.sorted().forEach{person->
+            val name=people.getOrNull(person) ?: person.toString()
+            Ink(name+" · "+d.duties[person].orEmpty(),14f,Paper.navy)
+            if(editor)key(person){entry("duty$person",name,40){send(CareAction.Duty(person,it))}}
+        }
+        H()
     }
 }

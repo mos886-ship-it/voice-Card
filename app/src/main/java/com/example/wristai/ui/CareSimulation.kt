@@ -1,4 +1,6 @@
-package com.example.voiceai.talkcore
+package com.example.wristai.ui
+
+import com.example.voiceai.talkcore.*
 
 /** Scripted appointment fixture. No medical information is transmitted. */
 data class CareSimulation(val state:V2Workspace=sample()) {
