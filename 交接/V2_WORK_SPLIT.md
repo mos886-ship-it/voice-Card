@@ -149,6 +149,8 @@ Codex 停在第 2e 節第 3 步做完（`b299a534`）。這不是產品負責人
 3. 測試：登山、回診可發起；群組成員可發起、非成員打不開；舊活動與舊草稿的模組勾選不錯位（V2Migration 往返）。視覺：只有發起頁登山、回診兩張與群組頁會變，其他頁只比對。
 4. 聊天室版本**不做**（暫緩，見規格第 2b 節）。
 
+**W8（Windows Claude，2026-12-13 新增，排在 W7 之後）角色權限第 1 版**：照 `V2_ROLES.md` 第 6 節改 talkcore（`V2Group.admins`、`adminsInvite`，邀請、移除、取消活動、抽籤發起的檢查，新增轉移群主、轉移主辦、指派／撤銷管理者、佈告置頂與刪文、群主退出時自動轉移），每個表格格子至少一條允許或拒絕的測試；群組設定頁加「管理者」與「只有管理者能邀請」。新欄位都有預設值，舊存檔照讀，不升 schema。訪客不做。
+
 **模擬器**：用自己的 `emulator-5554`（關了就重開）；**不要用 Codex 的 5582**，那是 Codex 隔離環境，Codex 回來還要用。開不起來就照第 2b 節寫「未驗」，不可標完成。
 
 **Codex 回來時**：先讀本節與狀態表，不重做 Windows Claude 已接手的步驟；改做檢查（對照原稿看第 15–17 頁與家庭平安新畫面），發現寫進第 5 節。
@@ -188,6 +190,7 @@ Codex 停在第 2e 節第 3 步做完（`b299a534`）。這不是產品負責人
 | T1b＋A1＋A2 外殼 | **程式完成，模擬器流程與截圖未驗**（Windows Claude，標準：重構）。**T1b**：talkcore `todayCards` 加群組常駐模組卡（依 `ActivityModules.groupFeatures`，只列自己所在且有資料的真群組，排在活動之後，`event` 為 null）；`CardText` 加 `safety.card.self／report／missing`（英韓已補）；平安卡不是急件不發通知；今天頁不再對示範家庭寫特例。**A1**：`ActivityInfo.label` 為活動名稱唯一來源（第 6 張「自訂活動」），`ActivityScreens.label` 改讀它（`V2ActivityScreensTest.labelsComeFromRegistry`）。**A2 外殼**：`familyRoute` 拿掉；群組常駐頁路由 `groups/<群組 ID>/<代號>`：`ActivityScreens.groupPages`（代號 → 畫面）、`groupRoute`、**`safetyRoute(groupId)`（第 2e 節第 5 步用）**、`parseGroupRoute`、`canOpenGroup`（真群組要是成員；示範家庭只能開自己的）、`defaultGroup`（沒帶 ID 時：目前群組 → 第一個所在群組 → 示範家庭）；`V2Shell`、`V2Today` 只依登記表解析，沒有 safety 特例。`FamilyPage` 現在從 `ActivityScreens.groupPages["safety"]` 呼叫（不在 `V2Today`），第 2e 節第 4 步加 `group` 參數時改那一行。`V2GroupHome.kt` 第 173 行為了編譯改一行：「平安回報」開 `groups/:id/safety`，外殼補成目前群組；第 5 步改成 `safetyRoute(自己的 ID)`。已跑：talkcore 166、Android 單元 162 全過。**未驗**：模擬流程（`todayShowsFamilySafetyCard` 改成真群組、`V2DeepSimulationTest` 改點「自訂活動」）與截圖——Windows Claude 用的 emulator-5554 已關閉，沒有自行重開、也沒用 Codex 的 5582。**交還** `V2Today.kt`、`V2Shell.kt`、`V2ActivityScreens.kt`、`V2GroupHome.kt`、`ActivityModule*.kt`、`V2Cards.kt`、`strings.json` 給 Codex | 2026-12-13 |
 | W6＋第 2e 節第 4、5 步＋補驗證 | **Windows Claude 接手**（Codex 額度用完，第 2f 節）：W6 → 家庭平安畫面 → 群組頁 → 一次補跑模擬流程與截圖 | 2026-12-13 |
 | W7 | **待做**（Windows Claude，第 2f 節之後）：爬梯子・骰子加到登山、回診與群組頁；聊天室暫緩 | 2026-12-13 |
+| W8 | **待做**（Windows Claude，W7 之後）：角色權限第 1 版（`V2_ROLES.md`），加管理者與轉移；訪客第 2 階段 | 2026-12-13 |
 | A1–A5 | Windows Claude 負責 A1、A2 外殼。Codex 第 2e 節已至步驟 3。活動詳情沿用聚餐、回診元件，群組與個人分開存檔。V2ActTest 8 項全過，聚餐、回診從 V2EventPage 進入及既有深度流程共 3 項通過。既有驗收圖未改，未重拍整批 18 頁。接下來家庭群組，等 W6 才接分享動作。 正式環境、實機、發包、iOS、本人聲線暫停。 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
