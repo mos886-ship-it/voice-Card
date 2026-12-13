@@ -35,6 +35,7 @@ if (($log -join ' ') -notmatch 'OK \(1 test\)' -or ($log -join ' ') -match 'IGNO
 }
 $parts = switch ($Screen) {
     'today' { '','-end','-fan' }
+    'bulletin' { '','-380','-770','-1150','-end' }
     'suggest' { '','-358','-730','-1080','-1410','-1740','-2020','-end' }
     default { '','-end' }
 }

@@ -150,9 +150,10 @@ import com.example.voiceai.talkcore.V2Workspace
     Column(Modifier.fillMaxSize().background(Paper.ground)) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(if(page=="today") 0 else 1,state.remaining(actor),open)
+                LogoRow(when(page){"today"->0;"board","bulletin"->2;else->1},state.remaining(actor),open)
                 Box(Modifier.weight(1f)) {
                     if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
+                    else if(page=="board" || page=="bulletin") BulletinBody(state,actor,save,open)
                     else SuggestionsBody(state,actor,save,open)
                 }
             }

@@ -60,6 +60,18 @@ class V2ShellSimulationTest {
         tap("今天");tap("建議")
         compose.onNodeWithTag("suggest-0-2").assertDoesNotExist()
     }
+    @Test fun boardFilterAndLike() {
+        start()
+        tap("佈告")
+        tap("登山團")
+        compose.onNodeWithTag("post0").assertDoesNotExist()
+        tap("post-2-0")
+        Assert.assertEquals(setOf(2),state().likes[1])
+        tap("post-2-0")
+        Assert.assertTrue(state().likes[1].orEmpty().isEmpty())
+        tap("全部群組")
+        compose.onNodeWithTag("post0").assertExists()
+    }
     @Test fun todayActions() {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         val routes=mutableListOf<String>()

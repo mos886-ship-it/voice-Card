@@ -53,6 +53,7 @@ data class V2Workspace(
     val proposals: List<V2Proposal> = emptyList(), val personal: Map<String,V2Detail> = emptyMap(),
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
+    val likes: Map<Int,Set<Int>> = emptyMap(),
     val suggestions: Map<Int,Map<Int,Int>> = emptyMap(),
     val messages: List<V2Message> = emptyList(),
     val enabled: Map<Int,Set<String>> = emptyMap(),
@@ -67,6 +68,11 @@ data class V2Workspace(
         }
     }
     // Stable order of the seven bundled simulation cards. Snoozing a vote keeps it open.
+    fun like(actor:Int,index:Int):V2Workspace {
+        require(index in 0..3)
+        val current=likes[actor].orEmpty()
+        return copy(likes=likes+(actor to if(index in current) current-index else current+index))
+    }
     fun chooseSuggestion(actor:Int,index:Int,option:Int):V2Workspace {
         val choices=suggestions[actor].orEmpty()
         require(index in 0..6 && option in 0 until listOf(3,4,3,2,2,2,2)[index])

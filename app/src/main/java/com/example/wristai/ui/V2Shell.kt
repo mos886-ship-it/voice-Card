@@ -137,7 +137,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val meetings by MeetingStore.meetings.collectAsState()
-    if(page=="today" || (page=="suggestions" && pending.isEmpty())) {
+    if(page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save) { route ->
             when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
@@ -145,6 +145,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
                 "call" -> legacy(Tab.TALK.route,2)
                 "groups" -> go(contacts,true)
+                "group" -> if(group==null) go("groups",true) else go("group")
                 "vote" -> {
                     val item=visible.firstOrNull { it.phase==V2Phase.OPEN }
                     if(item==null) go("all") else {gid=item.group;eid=item.id;go("vote")}
