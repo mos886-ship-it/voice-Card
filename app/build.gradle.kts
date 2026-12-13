@@ -90,6 +90,7 @@ androidComponents {
 
 dependencies {
     implementation(project(":shared"))
+    implementation("com.caverock:androidsvg-aar:1.4")
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.anthropic.java)
     implementation(platform(libs.androidx.compose.bom))

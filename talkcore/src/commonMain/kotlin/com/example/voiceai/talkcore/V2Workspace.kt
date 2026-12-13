@@ -41,12 +41,20 @@ data class V2Event(
 data class V2Proposal(val event: Int, val version: Int, val actor: Int, val text: String, val expires: Long)
 
 @Serializable
+data class V2Sticker(val draft: String,val file: String,val label: String)
+@Serializable
+data class V2Message(val id:Int,val group:Int,val author:Int,val text:String,
+                     val sticker:V2Sticker?=null,val reply:Int?=null,val recalled:Boolean=false)
+
+@Serializable
 data class V2Workspace(
     val schema: Int = 1, val revision: Long = 0, val next: Int = 1,
     val groups: List<V2Group> = emptyList(), val events: List<V2Event> = emptyList(),
     val proposals: List<V2Proposal> = emptyList(), val personal: Map<String,V2Detail> = emptyMap(),
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
+    val messages: List<V2Message> = emptyList(),
+    val enabled: Map<Int,Set<String>> = emptyMap(),
     val permissions: Map<Int,Set<String>> = emptyMap()
 ) {
     fun encode() = Json.encodeToString(serializer(), this)
@@ -56,6 +64,29 @@ data class V2Workspace(
             require(a in 1..99 && b in 1..99 && a != b)
             return a * 100 + b
         }
+    }
+    fun activate(actor:Int,draft:String):V2Workspace {
+        val ids=enabled[actor].orEmpty()
+        return copy(enabled=enabled+(actor to if(draft in ids) ids-draft else ids+draft))
+    }
+    fun chat(actor:Int,id:Int):List<V2Message> {
+        group(actor,id)
+        return messages.filter { it.group==id }
+    }
+    fun send(actor:Int,id:Int,text:String,sticker:V2Sticker?=null,reply:Int?=null):V2Workspace {
+        val history=chat(actor,id)
+        require(reply==null || history.any {it.id==reply && !it.recalled})
+        if(sticker!=null) {
+            require(sticker.draft in enabled[actor].orEmpty() && sticker.label.length in 1..40)
+            require(sticker.file.matches(Regex("[0-9]{1,2}[.]png")))
+        } else require(text.isNotBlank() && text.length<=300)
+        val item=V2Message(next,id,actor,sticker?.let {"["+it.label+"]"} ?: text.trim(),sticker,reply)
+        return copy(next=next+1,messages=messages+item)
+    }
+    fun recall(actor:Int,id:Int,message:Int):V2Workspace {
+        val item=chat(actor,id).single {it.id==message}
+        require(item.author==actor)
+        return copy(messages=messages.map {if(it.id==message) it.copy(text="",sticker=null,recalled=true) else it})
     }
     fun linked(a: Int,b: Int) = pair(a,b) in friends || pair(b,a) in friends
     fun friend(a: Int,b: Int, accept: Boolean): V2Workspace {

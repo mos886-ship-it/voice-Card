@@ -15,6 +15,16 @@ data class LiveMapPoint(val id: String, val name: String, val latitude: Double, 
 data class MapPosition(val point: LiveMapPoint, val x: Double, val y: Double)
 data class LiveMapViewport(val zoom: Int, val centerX: Double, val centerY: Double, val points: List<MapPosition>)
 
+data class MapCamera(val zoom: Int,val x: Double,val y: Double) {
+    fun move(dx: Double,dy: Double,levels: Int): MapCamera {
+        val world = 256.0 * (1 shl zoom)
+        return MapCamera((zoom+levels).coerceIn(0,17),x-dx/world,(y-dy/world).coerceIn(0.0,1.0))
+    }
+    fun applyTo(auto: LiveMapViewport) = LiveMapViewport(zoom,x,y,auto.points.map {
+        it.copy(x=it.x+round(x-it.x))
+    })
+}
+
 object LiveLocationMap {
     fun x(lon: Double) = (lon + 180.0) / 360.0
     fun y(lat: Double): Double {

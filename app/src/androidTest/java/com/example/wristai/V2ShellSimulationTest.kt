@@ -45,6 +45,41 @@ class V2ShellSimulationTest {
         compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
     }
     private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
+    @Test fun todayActions() {
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        val routes=mutableListOf<String>()
+        compose.setContent {com.example.wristai.ui.V2Today { routes.add(it) }}
+        for(label in listOf("說話記錄","拍照打卡","錄音報告","即時翻譯")) {
+            tap("nav2")
+            compose.onNodeWithTag(label).performClick()
+            compose.waitForIdle()
+        }
+        Assert.assertEquals(listOf("say","photo","record","translate"),routes)
+    }
+    @Test fun chatReplyAndRecall() {
+        start(club)
+        tap("nav0");tap("對話");tap("Club")
+        input("訊息","First");tap("傳送");tap("回覆")
+        input("訊息","Second");tap("傳送")
+        Assert.assertEquals(state().messages.first().id,state().messages.last().reply)
+        compose.onAllNodesWithTag("收回")[1].performScrollTo().performClick()
+        compose.waitForIdle()
+        Assert.assertTrue(state().messages.first().recalled)
+    }
+    @Test fun mapPanZoomReset() {
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        val time=System.currentTimeMillis()
+        val points=listOf(LiveMapPoint("1","Kai",25.0,121.0,time,time+60000))
+        compose.setContent {
+            com.example.wristai.ui.GroupLiveMap(points,false,{})
+        }
+        compose.waitUntil(8000) { compose.onAllNodesWithTag("mapCanvas").fetchSemanticsNodes().isNotEmpty() }
+        tap("zoomOut")
+        compose.onNodeWithTag("fitMap").assertTextContains("16",substring=true)
+        compose.onNodeWithTag("mapCanvas").performTouchInput { swipeLeft() }
+        tap("fitMap")
+        compose.onNodeWithTag("fitMap").assertTextContains("17",substring=true)
+    }
     @Test fun joinDinnerVoteBoardRecord() {
         start()
         tap("nav0");tap("建立群組");input("群組名稱","Club");tap("下一步")
@@ -52,7 +87,7 @@ class V2ShellSimulationTest {
         tap("下一步");tap("完成建群")
         Assert.assertEquals(setOf(2),state().groups.single().invited)
         tap("nav4");tap("切換模擬身分");tap("Mina")
-        tap("加入群組");tap("接受邀請");tap("發起活動")
+        tap("nav0");tap("加入群組");tap("接受邀請");tap("發起活動")
         input("活動名稱","Lunch");input("集合點","Park");tap("建立活動")
         tap("報名");tap("群組投票");tap("贊成");tap("確認成團")
         input("佈告或清單內容","Noon");tap("發布佈告");tap("查看佈告")

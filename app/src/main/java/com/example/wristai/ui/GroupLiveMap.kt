@@ -1,5 +1,9 @@
 package com.example.wristai.ui
 
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import com.example.voiceai.talkcore.MapCamera
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -59,12 +63,20 @@ internal fun GroupLiveMap(points: List<LiveMapPoint>, sharing: Boolean, stop: ()
 private fun MapBody(points: List<LiveMapPoint>, now: Long, sharing: Boolean, stop: () -> Unit, full: Boolean) {
     val context = LocalContext.current
     // Redraw markers independently from fetching the visible base-map viewport.
-    val viewport = LiveLocationMap.viewport(points,600,if(full) 500 else 320)
+    val automatic = LiveLocationMap.viewport(points,600,if(full) 500 else 320)
+    var camera by remember { mutableStateOf<MapCamera?>(null) }
+    val viewport = automatic?.let { camera?.applyTo(it) ?: it }
+    val current by rememberUpdatedState(viewport)
+    fun move(dx:Double,dy:Double,levels:Int) {
+        val v=current ?: return
+        camera=(camera ?: MapCamera(v.zoom,v.centerX,v.centerY)).move(dx,dy,levels)
+    }
     val key = viewport?.let { "${it.zoom}:${(it.centerX*100000).toInt()}:${(it.centerY*100000).toInt()}:$full" }
-    var base by remember(key) { mutableStateOf<Bitmap?>(null) }
+    var base by remember(full) { mutableStateOf<Bitmap?>(null) }
     val simulated = BuildConfig.APPLICATION_ID.endsWith(".simulation")
     LaunchedEffect(key) {
-        val v = viewport ?: return@LaunchedEffect
+        val v = viewport ?: run { base=null; return@LaunchedEffect }
+        if(!simulated && camera!=null) delay(180)
         base = withContext(Dispatchers.IO) {
             val bitmap = Bitmap.createBitmap(600,if(full)500 else 320,Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
@@ -88,7 +100,7 @@ private fun MapBody(points: List<LiveMapPoint>, now: Long, sharing: Boolean, sto
             bitmap
         }
     }
-    val image = remember(base,points,now/1000) {
+    val image = remember(base,points,key,now/1000) {
         base?.copy(Bitmap.Config.ARGB_8888,true)?.apply {
             val canvas = Canvas(this)
             viewport?.let { v ->
@@ -108,7 +120,24 @@ private fun MapBody(points: List<LiveMapPoint>, now: Long, sharing: Boolean, sto
     val baseImage = base
     DisposableEffect(baseImage) { onDispose { baseImage?.recycle() } }
     Text("多人位置地圖".tr,style=MaterialTheme.typography.titleMedium,color=Brand.Text)
-    if(image != null) Image(image.asImageBitmap(),"多人位置地圖".tr,Modifier.fillMaxWidth().height(if(full)340.dp else 190.dp))
+    if(image != null && viewport != null) {
+        Image(image.asImageBitmap(),"多人位置地圖".tr,Modifier.fillMaxWidth().height(if(full)340.dp else 190.dp)
+            .testTag("mapCanvas").pointerInput(full) {
+                var scale=1f
+                detectTransformGestures { _,pan,factor,_ ->
+                    scale*=factor
+                    val levels=when { scale>=1.5f -> 1; scale<=0.67f -> -1; else -> 0 }
+                    if(levels!=0) scale=1f
+                    val fit=minOf(size.width/600.0,size.height/(if(full)500.0 else 320.0))
+                    if(fit>0) move(pan.x/fit,pan.y/fit,levels)
+                }
+            })
+        Row {
+            TextButton({move(0.0,0.0,-1)},Modifier.testTag("zoomOut")) {Text("−")}
+            TextButton({move(0.0,0.0,1)},Modifier.testTag("zoomIn")) {Text("+")}
+            TextButton({camera=null},Modifier.testTag("fitMap")) {Text("全部位置".tr+" · "+viewport.zoom)}
+        }
+    }
     else Text("等待位置更新".tr,color=Brand.TextMuted)
     Text(if(simulated) "模擬底圖，未連線地圖服務".tr else "© OpenStreetMap contributors",style=MaterialTheme.typography.labelSmall)
     points.forEach { point -> Text(point.name + " · " + (if(point.stale(now)) "位置已過時" else "即時位置").tr,color=Brand.TextMuted) }

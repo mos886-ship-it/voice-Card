@@ -73,7 +73,10 @@ import java.time.ZoneId
             Note("手動草稿，確認後才會發布".tr)
         }
         "watch","car" -> Panel {
-            Note("未連線".tr)
+            if(page=="watch") {
+                WatchRemoteCard()
+                Note("未連線".tr)
+            } else Act("車用") {go("carSettings")}
             Note(if(page=="watch") "可在手機投票與回報平安".tr else "僅支援現有媒體功能".tr)
             Act("設定") {legacy(Tab.SETTINGS.route,0)}
         }

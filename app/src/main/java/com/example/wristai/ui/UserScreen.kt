@@ -29,10 +29,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun UserScreen(onBack: () -> Unit) {
+internal fun UserScreen(activation: (@Composable (String)->Unit)? = null, onBack: () -> Unit) {
     var stickers by rememberSaveable { mutableStateOf(false) }
     BackHandler { if (stickers) stickers = false else onBack() }
-    if (stickers) { MyStickersScreen { stickers = false }; return }
+    if (stickers) { MyStickersScreen(activation) { stickers = false }; return }
     Column(Modifier.fillMaxSize()) {
         TopBar("使用者".tr, onBack)
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -44,7 +44,7 @@ internal fun UserScreen(onBack: () -> Unit) {
 }
 
 @Composable
-internal fun MyStickersScreen(onBack: () -> Unit) {
+internal fun MyStickersScreen(activation: (@Composable (String)->Unit)? = null, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var packs by remember { mutableStateOf(StickerDrafts.list(context)) }
@@ -95,7 +95,7 @@ internal fun MyStickersScreen(onBack: () -> Unit) {
         TopBar("我的貼圖".tr, onBack)
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
-                Text("草稿僅存此裝置，尚未上傳或啟用，聊天室不能傳送。".tr, color = Brand.TextMuted)
+                Text(if(activation!=null) "僅供本機模擬群組使用，未上傳".tr else "草稿僅存此裝置，尚未上傳或啟用，聊天室不能傳送。".tr, color = Brand.TextMuted)
                 Text("PNG／JPEG，每包 1～32 張；JPEG 不會自動去背。".tr, color = Brand.TextMuted)
                 OutlinedTextField(title, { title = it.take(40) }, label = { Text("貼圖包名稱".tr) }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
                 TextButton({ images.launch("image/*") }, enabled = !busy && title.isNotBlank()) { Text("選取貼圖圖片".tr) }
@@ -125,6 +125,7 @@ internal fun MyStickersScreen(onBack: () -> Unit) {
                     }
                     Text("淺色／深色預覽".tr, color = Brand.TextMuted)
                     TextButton({ editing = pack }, enabled = !busy) { Text("編輯草稿".tr) }
+                    activation?.invoke(pack.id)
                     TextButton({ exportDraft(pack) }, enabled = !busy) { Text("匯出草稿".tr) }
                     TextButton({ deleting = pack }, enabled = !busy) { Text("刪除草稿".tr) }
                 }

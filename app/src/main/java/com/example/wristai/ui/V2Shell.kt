@@ -98,7 +98,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     var day by rememberSaveable { mutableLongStateOf(today) }
     var error by remember { mutableStateOf(false) }
     var user by rememberSaveable { mutableStateOf(false) }
-    if (user) { UserScreen { user=false }; return }
+
+    if (page=="carSettings") { CarSettingsScreen { page="car"; stack=stack.dropLast(1) }; return }
     val groups = state.groups.filter { actor in it.members }
     val group = groups.find { it.id == gid }
     val visible = state.visible(actor)
@@ -120,6 +121,14 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         error=true
         false
     }
+    if(user) {
+        UserScreen(activation={ draft ->
+            Act(if(draft in state.enabled[actor].orEmpty()) "停用模擬貼圖" else "啟用模擬貼圖") {
+                save {activate(actor,draft)}
+            }
+        }) { user=false }
+        return
+    }
     BackHandler(page!="today" || stack.isNotEmpty()) { back() }
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
@@ -128,6 +137,23 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val meetings by MeetingStore.meetings.collectAsState()
+    if(page=="today") {
+        V2Today { route ->
+            when(route) {
+                "say","record" -> legacy(Tab.RECORDS.route,0)
+                "photo" -> legacy(Tab.FOOD.route,0)
+                "translate" -> legacy(Tab.TRANSLATE.route,0)
+                "call" -> legacy(Tab.TALK.route,2)
+                "groups" -> go(contacts,true)
+                "vote" -> {
+                    val item=visible.firstOrNull { it.phase==V2Phase.OPEN }
+                    if(item==null) go("all") else {gid=item.group;eid=item.id;go("vote")}
+                }
+                else -> go(route,true)
+            }
+        }
+        return
+    }
     MaterialTheme(colorScheme=lightColorScheme(primary=ocean,onSurface=ink)) {
         Column(Modifier.fillMaxSize().background(Color(0xFFF2F6FA))) {
             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -161,22 +187,6 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         Choices(listOf("群組","好友","對話"),tabs.indexOf(page)) { go(tabs[it],true) }
                     }
                     when(page) {
-                        "today" -> {
-                            Column(Modifier.fillMaxWidth().background(ink,RoundedCornerShape(22.dp)).padding(20.dp),
-                                verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                                Text(LocalDate.ofEpochDay(today).toString(),color=Color(0xFF9CE1D1))
-                                Text("今天的安排".tr,color=Color.White,fontSize=26.sp,fontWeight=FontWeight.Bold)
-                                Text("待處理".tr+"  "+(pending.size+state.groups.count {actor in it.invited && now<it.expires}+
-                                    visible.count { it.phase==V2Phase.OPEN && actor !in it.votes }),color=Color.White)
-                                Act("發起活動") { go("launch") }
-                            }
-                            if(state.groups.any { actor in it.invited && now<it.expires }) Act("加入群組",true) { go("join") }
-                            if(pending.isNotEmpty()) Act("建議") { go("suggestions") }
-                            Days(day) {day=it}
-                            Cards(visible.filter { it.day==day })
-                            Act("群組活動") { go("all") }
-                            Act("通話") { legacy(Tab.TALK.route,2) }
-                        }
                         "actions" -> {
                             Head("大D".tr)
                             Act("發起活動",true) { go("launch") }
@@ -231,6 +241,9 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         }
                         "chats" -> {
                             Head("對話".tr)
+                            groups.forEach { group ->
+                                Act(group.name) {gid=group.id;go("room")}
+                            }
                             Act("聊天室",true) {legacy(Tab.TALK.route,1)}
                             Act("通話") {legacy(Tab.TALK.route,2)}
                             Act("發起活動") {go("launch")}
@@ -260,9 +273,12 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                                 Note("成員".tr+" · "+g.members.joinToString { people[it] })
                                 if(g.owner==actor) Act("管理成員") {go("manage")}
                                 if(g.owner==actor || g.anyoneHosts) Act("發起活動",true) {go("launch")}
-                                Act("聊天室") {legacy(Tab.TALK.route,1)}
+                                Act("聊天室") {go("room")}
                             }
                             Cards(visible.filter {it.group==gid})
+                        }
+                        "room" -> group?.let {
+                            V2Chat(state,actor,it,::save) {go("launch")}
                         }
                         "manage" -> group?.let { g ->
                             Head(g.name)

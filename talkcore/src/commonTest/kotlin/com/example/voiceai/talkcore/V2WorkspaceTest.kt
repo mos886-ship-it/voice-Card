@@ -6,6 +6,31 @@ class V2WorkspaceTest {
     private val invited = V2Workspace().create(1,"Club",setOf(2,3),0,true,true)
     private val group = invited.respond(2,1,1,true).respond(3,1,1,true)
     private val base = group.launch(2,1,V2Kind.DINNER,"Lunch",42,"Park",1,1,setOf(1,2))
+    @Test fun chatAcl() {
+        val s=V2Sticker("draft","1.png","Smile")
+        assertFails { group.send(1,1,"",s) }
+        val sent=group.activate(1,"draft").send(1,1,"",s)
+        val msg=sent.chat(2,1).single()
+        assertEquals("[Smile]",msg.text)
+        assertFails {sent.recall(2,1,msg.id)}
+        assertFails {sent.remove(1,1,2).chat(2,1)}
+        assertFails {sent.send(4,1,"hello")}
+        assertFails {sent.recall(1,1,msg.id).send(2,1,"hello",reply=msg.id)}
+        assertNull(sent.recall(1,1,msg.id).messages.first().sticker)
+    }
+    @Test fun camera() {
+        val c=MapCamera(1,0.5,0.5).move(256.0,1024.0,-3)
+        assertEquals(0.0,c.x)
+        assertEquals(0.0,c.y)
+        assertEquals(0,c.zoom)
+        assertEquals(17,c.move(0.0,0.0,40).zoom)
+    }
+    @Test fun familyOnlySelf() {
+        val s=group.launch(1,1,V2Kind.FAMILY,"Home",1,"",1,4,setOf(1,2))
+        assertFails {s.report(3,2,0)}
+        assertFails {s.updateDetail(1,2,false,V2Detail(reports=mapOf(2 to 1L)))}
+        assertTrue(s.report(2,2,0).detail(1,2,false).fresh(2,10))
+    }
     @Test fun invitation() {
         assertEquals(group,group.respond(2,1,10,true))
         assertFails { invited.respond(2,1,86400000,true) }

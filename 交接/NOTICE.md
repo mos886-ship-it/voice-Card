@@ -1,3 +1,4 @@
+2026-12-13 10:41｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Align native Today and fan with C1 preview and preserve simulation chat and map work｜僅模擬，不部署、不移植。
 2026-12-12 21:47｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Connect simulation shell, invitations, events, seven activity views and personal tools｜僅模擬，不部署、不移植。
 2026-12-12 21:39｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add V2 group, activity and voting simulation rules in talkcore｜僅模擬，不部署、不移植。
 2026-12-12 21:33｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 帳號獨立資料層與 S1 003 隔離模擬通過｜Claude 僅參考，勿部署或移植。
