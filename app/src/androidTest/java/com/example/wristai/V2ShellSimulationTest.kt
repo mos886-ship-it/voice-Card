@@ -45,6 +45,22 @@ class V2ShellSimulationTest {
         compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
     }
     private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
+    @Test fun friendsHandleInvitationsIndependently() {
+        start()
+        tap("nav0");tap("好友")
+        compose.onAllNodesWithTag("接受")[0].performScrollTo().performClick()
+        compose.waitForIdle()
+        Assert.assertEquals(1,state().pendingFriends(1))
+        tap("婉拒")
+        Assert.assertEquals(0,state().pendingFriends(1))
+        Assert.assertEquals(2,state().pendingFriends(2))
+        tap("群組");tap("好友")
+        compose.onNodeWithText("✓ 已成為好友").assertExists()
+        compose.onNodeWithText("已婉拒").assertExists()
+        input("contactSearch","美玲")
+        compose.onNode(hasText("美玲") and hasSetTextAction().not()).assertExists()
+        compose.onNodeWithText("弟弟").assertDoesNotExist()
+    }
     @Test fun groupsSearchAndConfirm() {
         start()
         tap("nav0")

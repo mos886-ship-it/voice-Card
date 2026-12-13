@@ -88,6 +88,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     var state by remember { mutableStateOf(initial.getOrThrow()) }
     var actor by rememberSaveable { mutableIntStateOf(prefs.getInt("actor",1)) }
     var page by rememberSaveable { mutableStateOf("today") }
+    var showQr by rememberSaveable {mutableStateOf(false)}
+    if(showQr) androidx.compose.ui.window.Dialog(onDismissRequest={showQr=false}) {
+        FriendQrThumbnail("simulation-friend-$actor",Modifier.size(232.dp).clickable {showQr=false})
+    }
     var contacts by rememberSaveable { mutableStateOf("groups") }
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var gid by rememberSaveable { mutableIntStateOf(0) }
@@ -137,14 +141,16 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val meetings by MeetingStore.meetings.collectAsState()
-    if(page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save) { route ->
             if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") } else when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
                 "photo" -> legacy(Tab.FOOD.route,0)
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
                 "call" -> legacy(Tab.TALK.route,2)
-                "groups" -> go(contacts,true)
+                "contacts" -> go(contacts,true)
+                "myQr" -> showQr=true
+                "friendRequests","create","join" -> go(route)
                 "group" -> if(group==null) go("groups",true) else go("group")
                 "vote" -> {
                     val item=visible.firstOrNull { it.phase==V2Phase.OPEN }
@@ -219,7 +225,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                                 gid=0; eid=0; day=today; go("today",true)
                             } }
                         }
-                        "friends" -> {
+                        "friendRequests" -> {
                             targets.forEach { who -> Panel {
                                 Head(people[who])
                                 when {

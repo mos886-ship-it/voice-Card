@@ -111,7 +111,7 @@ import com.example.voiceai.talkcore.V2Workspace
 
 @Composable internal fun PaperTabs(fan:Boolean,active:Int,open:(String)->Unit) {
     val icons=listOf(R.raw.v2_contacts,R.raw.v2_records,R.raw.v2_center,R.raw.v2_food,R.raw.v2_mine)
-    val routes=listOf("groups","records","actions","food","me")
+    val routes=listOf("contacts","records","actions","food","me")
     Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.line))
     Row(Modifier.fillMaxWidth().background(Color.White).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
         listOf("聯絡人","記錄","大D","飲食","我的").forEachIndexed { i,label ->
@@ -154,6 +154,7 @@ import com.example.voiceai.talkcore.V2Workspace
                 LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),open)
                 Box(Modifier.weight(1f)) {
                     if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
+                    else if(page=="friends") FriendsBody(state,actor,save,open)
                     else if(page=="groups") GroupsBody(state,actor,save,open)
                     else if(page=="board" || page=="bulletin") BulletinBody(state,actor,save,open)
                     else SuggestionsBody(state,actor,save,open)
@@ -161,6 +162,6 @@ import com.example.voiceai.talkcore.V2Workspace
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,if(page=="groups") 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        PaperTabs(fan,if(page=="groups" || page=="friends") 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }

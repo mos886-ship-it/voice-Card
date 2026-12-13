@@ -736,7 +736,7 @@ private fun rememberFriendQr(uid: String): Bitmap {
 }
 
 @Composable
-private fun FriendQrThumbnail(uid: String, modifier: Modifier = Modifier) {
+internal fun FriendQrThumbnail(uid: String, modifier: Modifier = Modifier) {
     Image(rememberFriendQr(uid).asImageBitmap(), "我的 QR 碼".tr,
         modifier = modifier.size(32.dp), filterQuality = FilterQuality.None)
 }

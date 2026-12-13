@@ -1,3 +1,4 @@
+2026-12-13 11:06｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match native friends list and handle local sample invitations｜僅模擬，不部署、不移植。
 2026-12-13 11:01｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match native groups tab to preview and persist attendance｜僅模擬，不部署、不移植。
 2026-12-13 10:55｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Implement native cork board, group filters and local reactions｜僅模擬，不部署、不移植。
 2026-12-13 10:48｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match the native suggestions page and persist simulated decisions｜僅模擬，不部署、不移植。

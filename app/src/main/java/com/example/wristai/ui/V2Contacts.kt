@@ -126,7 +126,7 @@ import com.example.wristai.R
     val avatars=listOf("家","山","球","友")
     Column(Modifier.fillMaxSize().testTag("groupsBody").verticalScroll(rememberScrollState())
         .padding(horizontal=18.dp).padding(top=10.dp,bottom=18.dp)) {
-        EveryoneTabs(0,2,open)
+        EveryoneTabs(0,state.pendingFriends(actor),open)
         ContactSearch("🔍 搜尋群組",query) {query=it}
         ContactActions("＋ 建立群組","不選類型，三步完成","⛓ 加入群組","LINE／QR／邀請碼") {
             open(if(it==0)"create" else "join")

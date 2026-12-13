@@ -53,6 +53,7 @@ data class V2Workspace(
     val proposals: List<V2Proposal> = emptyList(), val personal: Map<String,V2Detail> = emptyMap(),
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
+    val sampleFriends:Map<Int,Map<Int,Boolean>> = emptyMap(),
     val hikingConfirmed:Set<Int> = emptySet(),
     val likes: Map<Int,Set<Int>> = emptyMap(),
     val suggestions: Map<Int,Map<Int,Int>> = emptyMap(),
@@ -106,6 +107,12 @@ data class V2Workspace(
         val item=chat(actor,id).single {it.id==message}
         require(item.author==actor)
         return copy(messages=messages.map {if(it.id==message) it.copy(text="",sticker=null,recalled=true) else it})
+    }
+    fun pendingFriends(actor:Int) = 2 - sampleFriends[actor].orEmpty().size
+    fun answerSample(actor:Int,id:Int,accept:Boolean):V2Workspace {
+        val answers=sampleFriends[actor].orEmpty()
+        if(id !in 0..1 || id in answers) return this
+        return copy(sampleFriends=sampleFriends+(actor to (answers+(id to accept))))
     }
     fun linked(a: Int,b: Int) = pair(a,b) in friends || pair(b,a) in friends
     fun friend(a: Int,b: Int, accept: Boolean): V2Workspace {
