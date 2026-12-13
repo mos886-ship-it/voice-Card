@@ -45,7 +45,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C1 | 進行中（Codex，第 15 頁家庭；2026-12-13 Mac 查：`codex/v2-development` 自 39fc679b 高爾夫頁後未見 Codex 新提交） | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
 | W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
-| W4 | 未開始（Windows Claude，**可立即開始**，先做高爾夫） | 2026-12-13 |
+| W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
 | W5 | 未開始（Windows Claude，W4 之後） | 2026-12-13 |
 | C2、C3、C4、W3、C5 | 未開始（C2、C3 Codex 可立即開始；W3 改等 W4） | — |
 
@@ -97,6 +97,22 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 抽籤卡片的鍵（C2 要補進 `strings.json`，含 en、ko）：`draw.card.idle`、`draw.card.waiting`（類型、已完成、總數、期限）、`draw.card.your_turn`（類型）、`draw.card.result`（類型、第幾次、結果）、`draw.record`（次數）；類型參數為 `ladder`／`dice`。另 `v2.record.activity`（標題、地點）給尚未搬家的活動。
 - 七種活動目前是 `LegacyActivity`：資料仍是 `V2Detail`，`apply` 一律拒絕（動作照舊走 `V2Workspace`），`cards` 空。**C4 搬家時**：在 `talkcore` 新增該活動的模組檔（例 `GolfModule.kt`），把 `ActivityModules.activities` 裡對應那一行換成新模組（**只改那一行，Codex 可直接改**），順序不可動；`problems()` 與 `ActivityModulesTest` 要保持通過（Legacy 的 `kind` 檢查屆時改由 W3 的對照表負責，我會配合調整測試）。
 - 能力宣告是依現有功能先填的保守值：騎乘 `LOCATION`＋`BLE_SENSOR`＋`HEALTH`；登山、聚餐、`custom` 為 `LOCATION`；其他空。健康資料同意範圍仍待產品負責人決定。
+
+### W4 介面（給 C4，Codex 接）
+
+四種活動已是正式模組（`ActivityModules.activities` 裡已換好，不用再改那幾行）。玩法完全照舊：測試逐一比對 `V2Detail.stroke`／`point`／`reading`／`arrived`／`ascent` 結果相同。
+
+| 代號 | 物件 | 資料 | 動作 |
+|---|---|---|---|
+| `golf` | `GolfModule` | `GolfDetail(holes)`；`total(p)`、`played(p)`、`leaders()` | `GolfAction.Stroke(player 0–15, hole 0–17, strokes 1–99)` |
+| `badminton` | `BadmintonModule` | `BadmintonDetail(left,right,games,leftWins,rightWins,serveLeft,doubles)`；`over`、`fresh` | `BadmintonAction.Point(a)`、`BadmintonAction.Doubles(on)`（只在開打前） |
+| `hike`／`ride` | `HikeModule`／`RideModule`（同一個 `TrackModule` 類別） | `TrackDetail(track)`；`reading(now)`、`arrived(radius, now)`、`ascent` | `TrackAction.Add(sample)` |
+
+- **編輯權限**（照 `V2Workspace.updateDetail`）：群組資料只有主辦能改；個人資料用 `ActionContext.of(ws, eventId, actor, now, solo = true)`，自己改；活動 `DONE` 或取消後都不能改。
+- **W3 之前怎麼存**：資料還在 `V2Event.detail`／`personal`（`V2Detail`）。每個模組都有 `fromLegacy(v2Detail)` 與 `toLegacy(d, base)`，畫面可以：`val d = GolfModule.fromLegacy(state.detail(actor,id,solo))` → `GolfModule.apply(d, action, ActionContext.of(...))` → `updateDetail(actor,id,solo, GolfModule.toLegacy(next, 原本的 V2Detail))`。`toLegacy` 不會動到別的活動欄位。W3 升級存檔後改存 `StoredModule`，介面會再寫在這裡。
+- 卡片鍵（C4 補 strings.json，含 en、ko）：`golf.card.leader`（位置 0–15、總桿、洞數）、`golf.record`（球員數、領先位置、總桿）；`badminton.card.score`（A 分、B 分、A 局、B 局、發球方）、`badminton.card.final`（A 局、B 局）、`badminton.record`（各局比分）；`track.card.arrived`（hike／ride）、`track.card.reading`（類型、公尺、時速、剩餘公尺）、`track.record`（類型、爬升、筆數）。登山、騎乘的卡片要現在時間判斷一分鐘內讀數，用 `TrackModule.cards(e, d, viewer, now)`。
+- 畫面上的月例賽、雙打、登山、騎乘儀表樣本（`GolfSimulation`、`BallSimulation`、`HikeSimulation`、`RideSimulation`）是展示用固定資料，不在模組裡，維持原樣。
+- 契約小改（向下相容）：`EventView` 多了 `limit`、`radius`；`ActionContext` 多了 `solo` 與 `requireEditor()`；`ActivityInfo` 第一個參數改為舊種類 `kind`（`ActivityInfo(kind, module, features)`）；`LegacyActivity` 不再帶 `kind`。
 
 ### W2b 介面（給 C1 第 15 頁家庭平安，Codex 接）
 

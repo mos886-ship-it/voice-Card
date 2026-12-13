@@ -1977,3 +1977,9 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 產品負責人：自訂活動與家庭平安兩種都要。照 `V2_MODULE_ARCHITECTURE.md` 4b：第 6 張＝自訂活動 `custom`（舊種類名 `V2Kind.FAMILY`，W3 改對照）；家庭平安是群組常駐頁 `safety`，不是活動。
 - `talkcore`：`GroupModule` 契約、`GroupContext.of`（群組目前成員）、`ActivityModules.groupFeatures`；`SafetyModule` 先做選家人、報平安、卡片三件事。測試在 `ActivityModulesTest`（8 項），talkcore 共 123 項通過。
 - 未決：家人由誰選、對方是否同意（架構第 9 節）；位置與抵達判斷尚未放進 `safety`。
+
+## V2 四種活動搬成模組（W4，2026-12-13 Windows Claude）
+- `talkcore`：`GolfModule`（golf）、`BadmintonModule`（badminton）、`TrackModule`→`HikeModule`／`RideModule`（hike／ride），各自的資料類別從 `V2Detail` 拆出，已換進 `ActivityModules.activities`；`dinner`、`custom`、`care` 仍是 `LegacyActivity`（W5、W3 處理）。
+- 玩法不變：測試把模組結果和 `V2Detail.stroke`／`point`（20 場隨機完整比賽）／`reading`／`arrived`／`ascent` 逐一比對。
+- 權限照 `updateDetail`：群組資料主辦改、個人資料（`solo`）自己改、結束或取消後不能改。
+- 過渡：`LegacyBridge.fromLegacy／toLegacy` 讓畫面在存檔升級（W3）前就能經模組讀寫。測試 `GolfModuleTest`、`BadmintonTrackModuleTest`（共 8 項），talkcore 共 131 項通過。
