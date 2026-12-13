@@ -1988,3 +1988,8 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - W5：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 移除；`ActivityInfo.parts` 記下發起頁各勾選項代號（與 V2Templates 順序一一對應）。回診醫囑：AI 整理與非陪診者手寫都要陪診者確認，其他家人才看得到；健康資料只限受邀家人。
 - W3：`V2Migration.kt`，JSON 層轉換 schema 1↔2；不合模組的資料保留在 `legacyDetail`／`personalLegacy`／`legacyModules`，v1→v2→v1 完全還原（測試含七種活動、個人資料、草稿、超出範圍索引）。schema 2 才有的新資料降級時會丟掉。
 - 測試：`DinnerCareModuleTest`（6）、`V2MigrationTest`（5），talkcore 共 142 項通過。V2Workspace 本身還是 schema 1，C5 由 Codex 切換。
+
+## V2 爬梯子・骰子畫面（C2，Android 模擬，2026-12-13 Windows Claude）
+- 規格：`交接/V2_LADDER_DICE.md`；交付與未做清單：`交接/V2_WORK_SPLIT.md`「C2 交付」。
+- 規則全在 talkcore（`Draw.kt`、`DrawModule`、`V2Workspace.draw`、`Draw.path`），Android 只畫（`app/.../ui/V2Draw.kt`）。iOS 恢復時照同樣的卡、頁、字串做，畫走線用 `Draw.path`。
+- 驗證：talkcore 145、Android 單元（含 `V2TemplatesTest` 檢查發起頁清單與登記表代號對齊）、模擬流程 `V2DrawSimulationTest` 4 項＋`V2ShellSimulationTest` 18 項，截圖 `交接/V2視覺驗收/C2/`。

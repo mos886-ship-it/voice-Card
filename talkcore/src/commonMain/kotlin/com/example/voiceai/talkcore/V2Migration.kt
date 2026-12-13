@@ -13,8 +13,8 @@ import kotlinx.serialization.json.*
  * - personal：`"人:活動"` → [StoredModule]（依該活動的模組拆）；找不到活動的放進 `personalLegacy` 原樣保留。
  * - launchDrafts：`sample`、`modules`（索引）→ `module`（代號）、`parts`（勾選項代號，見 ActivityInfo.options）；
  *   索引超出範圍時原清單放在 `legacyModules`。
- * - 預留（schema 2 才有，舊檔沒有）：events[].`features`（服務卡資料，例如 draw：代號 → StoredModule）、
- *   根層 `groupModules`（群組常駐模組資料：群組 ID → 代號 → StoredModule，例如 safety）。
+ * - events[].`features`（服務卡資料，例如 draw：代號 → StoredModule）：schema 1 起就有（C2），兩版原樣保留。
+ * - 預留（schema 2 才有）：根層 `groupModules`（群組常駐模組資料：群組 ID → 代號 → StoredModule，例如 safety）。
  */
 object V2Migration {
     const val CURRENT = 2
@@ -52,7 +52,7 @@ object V2Migration {
         return JsonObject(out).toString()
     }
 
-    /** schema 2 → 1（回復用）。schema 2 才有的欄位（聚餐訂位、投票、回診醫囑等新資料、服務卡、群組常駐模組）不會留在舊檔。 */
+    /** schema 2 → 1（回復用）。schema 2 才有的欄位（聚餐訂位、投票、回診醫囑等新資料、群組常駐模組）不會留在舊檔；服務卡資料保留。 */
     fun downgrade(raw: String): String {
         val root = json.parseToJsonElement(raw).jsonObject
         val from = root["schema"]?.jsonPrimitive?.int ?: 1
@@ -113,7 +113,7 @@ object V2Migration {
         require(stored.module == id) { "data module mismatch" }
         val base = e["legacyDetail"]?.let { detail(it) } ?: V2Detail()
         val out = e.toMutableMap()
-        listOf("module","data","legacyDetail","features").forEach { out.remove(it) }
+        listOf("module","data","legacyDetail").forEach { out.remove(it) }
         out["kind"] = JsonPrimitive(info.kind.name)
         val d = legacyJson(stored,base)
         if (d.jsonObject.isNotEmpty()) out["detail"] = d

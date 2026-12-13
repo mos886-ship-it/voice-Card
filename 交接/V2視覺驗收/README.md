@@ -12,6 +12,14 @@
 - 文案。繁中使用原稿的回診、餐次、群組與徽章範例。這些是本機展示用情境，尚未全面連動帳號資料。四個扇形動作有路由測試，尚未逐一驗收到舊功能完成。
 - 其他尺寸、英韓排版、動態字級與實際資料狀態另驗。先前功能試作的其他分頁未經本流程不能視為已驗收。
 
+## C2 爬梯子・骰子（新畫面，無原稿圖）
+
+[爬梯子揭曉前](C2/draw-ladder-before.png) · [走線中](C2/draw-ladder-during.png) · [揭曉後](C2/draw-ladder-after.png) · [骰子進行中](C2/draw-dice-rolling.png) · [骰子結果](C2/draw-dice-result.png)
+
+- 2026-12-13 Windows Claude，同一台 API 37 模擬器，繁中，由 `V2DrawSimulationTest` 在流程中截圖（`files/draw-*.png` 用 adb 取回）。規格照 `V2_LADDER_DICE.md` 第 5 節，元件用活動頁現有的 `Panel`／`Act`。
+- 已看過：揭曉前不畫橫槓、上下遮住；走線與 talkcore `Draw.path` 同一規則，走到的結果跟下方文字一致；骰子結果排名與加擲點數。
+- 未驗：英韓、其他尺寸、大字、深色。
+
 ## 重跑
 
 以 -PdylanSimulationBuild=true 建置 app:assembleDebug 和 app:assembleDebugAndroidTest，僅在指定 Android 模擬器安裝兩個測試成品。用 PowerShell 7 執行下列命令，核對預覽壓縮檔與 HTML 雜湊後才會擷取畫面。輸出同寬圖，需目視核對，測試完成本身不代表視覺一致。

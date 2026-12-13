@@ -303,7 +303,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                                 if(save(action)) {gid=state.events.first {it.id==id}.group;eid=id;go("event",true)}
                             }
                         }
-                        "event","vote","detail" -> event?.let { e ->
+                        "event","vote","detail","draw" -> event?.let { e ->
                             V2EventPage(page,state,actor,e,now,today,::save,{go(it)},{go(it,true)})
                         }
                         "records" -> {

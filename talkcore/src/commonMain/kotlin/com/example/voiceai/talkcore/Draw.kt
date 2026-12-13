@@ -188,13 +188,19 @@ object Draw {
     fun rows(n: Int) = 2*n+4
 
     /** 從上方第 lane 條走到底，回傳下方的位置。 */
-    fun walk(rungs: List<List<Boolean>>,lane: Int): Int {
+    fun walk(rungs: List<List<Boolean>>,lane: Int): Int = path(rungs,lane).last()
+    /** 畫走線用：起點加上每一列走完後所在的線（長度 rows+1），最後一個就是 walk 的結果。 */
+    fun path(rungs: List<List<Boolean>>,lane: Int): List<Int> {
         var x = lane
-        for (row in rungs) when {
-            x < row.size && row[x] -> x++
-            x > 0 && row[x-1] -> x--
+        val out = mutableListOf(x)
+        for (row in rungs) {
+            when {
+                x < row.size && row[x] -> x++
+                x > 0 && row[x-1] -> x--
+            }
+            out += x
         }
-        return x
+        return out
     }
 
     /** 骰子點數：某人第 round 輪（0＝第一次，之後是同點加擲）擲出的 dice 顆點數，各 1–6。 */

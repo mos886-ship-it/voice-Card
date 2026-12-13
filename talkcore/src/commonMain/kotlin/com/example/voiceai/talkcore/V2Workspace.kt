@@ -30,8 +30,13 @@ data class V2Event(
     val reminders: Map<Int,Long> = emptyMap(), val version: Int = 0,
     val checklist: List<String> = emptyList(), val checked: Set<Int> = emptySet(),
     val board: List<String> = emptyList(), val detail: V2Detail = V2Detail(),
-    val radius: Int = 100
+    val radius: Int = 100,
+    /** 掛在活動上的服務卡資料（代號 → StoredModule），例如 draw。 */
+    val features: Map<String,StoredModule> = emptyMap()
 ) {
+    /** 這種活動能不能掛爬梯子・骰子（依登記表 ActivityInfo.features）。 */
+    val drawEnabled get() = ActivityModules.activity(kind).features.any { it.module == DrawModule.id }
+    val draw: DrawDetail get() = features[DrawModule.id]?.let { DrawModule.decode(it.detail,it.version) } ?: DrawDetail()
     val going get() = queue.take(limit)
     val waiting get() = queue.drop(limit)
     val active get() = phase == V2Phase.OPEN || phase == V2Phase.CONFIRMED
@@ -253,6 +258,21 @@ data class V2Workspace(
         require(it.kind == V2Kind.DINNER && (it.active || it.phase == V2Phase.RUNNING))
         require(text.isNotBlank() && text.length <= 300)
         it.copy(detail = it.detail.copy(menu = it.detail.menu + (actor to text)))
+    }
+    /**
+     * 爬梯子・骰子：經權限閘門與 DrawModule 規則；這一步讓某一筆揭曉時，用 describe 產生的文字加一則活動佈告
+     * （任何參加者觸發的揭曉都會寫，不限主辦）。seed 請用 SecureRandom。
+     */
+    fun draw(actor: Int,id: Int,action: DrawAction,now: Long,describe: (DrawRound) -> String): V2Workspace {
+        val ctx = ActionContext.of(this,id,actor,now)
+        return change(actor,id) {
+            require(it.drawEnabled) { "draw not available" }
+            val before = it.draw
+            val after = DrawModule.apply(before,action,ctx)
+            val revealed = after.rounds.count { r -> r.revealed } > before.rounds.count { r -> r.revealed }
+            it.copy(features = it.features + (DrawModule.id to StoredModule.of(DrawModule,after)),
+                board = if (revealed) it.board + describe(after.rounds.last()) else it.board)
+        }
     }
     fun detail(actor: Int,id: Int,solo: Boolean): V2Detail {
         visible(actor).single { it.id == id }.let { return if (solo) personal["$actor:$id"] ?: V2Detail() else it.detail }

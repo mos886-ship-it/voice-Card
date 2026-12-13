@@ -161,4 +161,17 @@ class DrawTest {
         assertTrue(back.rounds.all { it.verified() })
         assertEquals(DrawDetail(),Json.decodeFromString<DrawDetail>("{}"))
     }
+
+    @Test fun pathEndsWhereWalkEnds() {
+        for (n in 2..Draw.LADDER_MAX) {
+            val rungs = Draw.ladder(7L*n,n)
+            for (lane in 0 until n) {
+                val p = Draw.path(rungs,lane)
+                assertEquals(rungs.size+1,p.size)
+                assertEquals(lane,p.first())
+                assertTrue(p.zipWithNext().all { (a,b) -> kotlin.math.abs(a-b) <= 1 })
+                assertEquals(Draw.walk(rungs,lane),p.last())
+            }
+        }
+    }
 }

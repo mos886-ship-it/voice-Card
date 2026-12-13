@@ -88,6 +88,11 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
         V2Deep(state,actor,e,now,save)
         return
     }
+    if(page=="draw") {
+        V2DrawPage(state,actor,e,now,save)
+        Act("查看活動") { root("event") }
+        return
+    }
     if(page=="vote") {
         Panel {
             Head("群組投票".tr)
@@ -125,6 +130,7 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
         if(host && e.phase==V2Phase.CONFIRMED && e.going.size>=e.minimum) Act("開始活動",true) {save {advance(actor,id)}}
         if(host && e.phase==V2Phase.RUNNING) Act("結束活動",true) {save {advance(actor,id)}}
     }
+    if(e.drawEnabled) V2DrawCard(e,actor) {go("draw")}
     Panel {
         Head("佈告".tr)
         e.board.forEach {Note(it)}

@@ -70,7 +70,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
 | W5 | **完成**（Windows Claude）：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 已移除；登記表記下發起頁各勾選項代號（`parts`）。介面見下方「W5 介面」 | 2026-12-13 |
 | W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
-| C2 | **Windows Claude 接手，進行中**（第 2b 節）：抽籤畫面、`V2Templates` 加「爬梯子・骰子」、`DrawDetail` 存進活動 | 2026-12-13 |
+| C2 | **完成（模擬）**（Windows Claude）：活動頁抽籤卡＋`draw` 頁、`V2Templates` 五個樣本最後加「爬梯子・骰子」（羽球預設開）、`V2Event.features["draw"]` 存抽籤、揭曉寫佈告；talkcore 145、Android 單元、模擬流程 4＋既有 18 通過；截圖在 `交接/V2視覺驗收/C2/`。未做見下方「C2 交付」 | 2026-12-13 |
 | C3、C4、C5 | **改由 Windows Claude 接手**（第 2b 節），C2 之後依序做，未開始 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
@@ -177,6 +177,15 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 存法：`StoredModule.of(SafetyModule, d)`，以群組 ID 為鍵存在群組上（存在 `V2Workspace` 哪個欄位由 Codex 決定；W3 會納入 schema 2）。開關由群組設定。
 - 被移出群組的人：他的回報不再顯示、他也看不到別人的回報（`cards`／`watching` 依 `GroupView.members` 過濾）。
 - 目前是空殼規則：還沒有位置、抵達判斷、提醒；「家人」由誰選、對方要不要同意仍待產品負責人決定（架構文件第 9 節）。
+
+### C2 交付（給 C3、C4、C5 與 Codex 檢查）
+
+- 存檔：`V2Event.features: Map<String,StoredModule>`（預設空、不寫進 JSON，舊檔照讀）；`event.draw` 讀出 `DrawDetail`，`event.drawEnabled` 依登記表 `ActivityInfo.features`（聚餐、騎乘、羽球、高爾夫、自訂活動有；登山、回診沒有）。schema 1 起就有，`V2Migration` 升降級都原樣保留（原先預留在 schema 2 的 `events[].features` 改為 schema 1 起就有）。
+- 動作：`V2Workspace.draw(actor,id,DrawAction,now,describe)`——經 `ActionContext.of` 閘門與 `DrawModule.apply`；某一筆揭曉時用 `describe` 產生的文字**同一次存檔**加一則活動佈告（任何參加者揭曉都寫，不限主辦；佈告原本的 `add` 只給主辦）。種子用 `SecureRandom`。
+- `Draw.path(rungs,lane)`：每列走完所在的線，畫走線用，最後一個等於 `walk`（iOS 也用這個畫，不要自己再寫一份）。
+- 畫面（`app/.../ui/V2Draw.kt`）：活動頁佈告上方「爬梯子・骰子」卡（無進行中→說明；進行中→已選／已擲 x／y 人＋期限、輪到你了；揭曉後→最新結果）→「打開爬梯子・骰子」到 `draw` 頁：發起（主辦或群組管理者；可勾參加的人、爬梯子填結果、骰子 1–3 顆、比大／比小、期限 5／10／30 分）、爬梯子選線（揭曉前不畫橫槓、上下都遮住）、揭曉（名單都選完任何參加者可按；期限到發起人可按，由大D 代選）、走線動畫可略過、骰子大顆＋排行（同點只列同點的人並給「同點加擲」）、期限到發起人可逐人代擲或排除、所有揭曉紀錄由新到舊。
+- 模擬流程 `V2DrawSimulationTest`：聚餐爬梯子 4 人選線→揭曉→佈告；羽球骰子 4 人同點加擲→結果→再抽顯示「第 2 次」；高爾夫同分決勝只勾 2 人；一般成員不能發起、登山沒有抽籤卡。
+- **未做／未驗**：模擬身分只有 4 人，「羽球 6 人」只在 talkcore 測（`DrawTest`）；手錶「輪到你擲」未做；輪到你、揭曉的通知未做（今天頁與通知改由模組卡顯示是 C3 的事，`draw.card.*` 鍵到時補）；期限到不會自動代選，要發起人按；英、韓文字串已補但未截圖；其他尺寸、深色、大字未驗；抽籤卡用活動頁現有元件（`Panel`／`Act`），非 `V2Paper` 原稿樣式（V2_LADDER_DICE 沒有原稿圖）。
 
 ## 5. 檢查發現（R）
 
