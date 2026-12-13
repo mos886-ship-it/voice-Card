@@ -70,7 +70,8 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
 | W5 | **完成**（Windows Claude）：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 已移除；登記表記下發起頁各勾選項代號（`parts`）。介面見下方「W5 介面」 | 2026-12-13 |
 | W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
-| C2、C3、C4、C5 | **改由 Windows Claude 接手**（第 2b 節），依序 C2 → C3 → C4 → C5，未開始 | 2026-12-13 |
+| C2 | **Windows Claude 接手，進行中**（第 2b 節）：抽籤畫面、`V2Templates` 加「爬梯子・骰子」、`DrawDetail` 存進活動 | 2026-12-13 |
+| C3、C4、C5 | **改由 Windows Claude 接手**（第 2b 節），C2 之後依序做，未開始 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
