@@ -4,7 +4,7 @@ import kotlin.test.*
 
 class ActivityModulesTest {
     private val group = V2Group(1,"G",owner = 1,members = setOf(1,2,3,4,5),expires = 0,anyoneHosts = false)
-    private val event = V2Event(10,1,host = 2,module = V2Kind.DINNER.module,title = "Lunch",day = 0,place = "Park",
+    private val event = V2Event(10,1,host = 2,module = "dinner",title = "Lunch",day = 0,place = "Park",
         minimum = 1,limit = 10,audience = setOf(1,2,3,4),queue = listOf(2,3,4))
     private val ws = V2Workspace(groups = listOf(group),events = listOf(event))
 
@@ -21,13 +21,15 @@ class ActivityModulesTest {
         assertEquals(emptyList(),ActivityModules.missingScreens(ActivityModules.ids.toSet()))
     }
 
-    /** 樣本順序必須跟 V2LaunchDraft.kind() 一樣，否則舊草稿會指錯活動。 */
+    /** 樣本順序必須跟舊草稿的 sample 序號一樣（舊版 V2LaunchDraft.kind() 的對照），否則舊草稿會指錯活動。 */
     @Test fun samplesMatchLegacyDraftOrder() {
+        val old = listOf("DINNER","HIKE","RIDE","BADMINTON","GOLF","FAMILY","CARE")
         for (i in 0..6) {
-            val legacy = V2LaunchDraft.of(i,emptyList(),0,0).kind()
-            assertEquals(legacy,ActivityModules.forSample(i).kind)
-            assertEquals(i,ActivityModules.sampleOf(ActivityModules.activity(legacy).module.id))
+            assertEquals(old[i],ActivityModules.forSample(i).legacyKind)
+            assertEquals(i,ActivityModules.sampleOf(ActivityModules.byLegacyKind(old[i])!!.module.id))
+            assertEquals(i,V2LaunchDraft.of(i,emptyList(),0,0).sample)
         }
+        assertNull(ActivityModules.byLegacyKind("CHESS"))
         assertEquals(16,ActivityModules.activity("golf")!!.module.maxParticipants)
         assertEquals("custom",ActivityModules.forSample(5).module.id)                // 第 6 張＝自訂活動（舊種類名稱 FAMILY）
     }

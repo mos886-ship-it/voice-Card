@@ -25,7 +25,6 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
 
-internal val kinds = listOf("騎乘","登山","羽球","高爾夫","家庭平安","聚餐","回診照顧")
 internal val phases = listOf("投票中","已成團","進行中","已完成","已取消")
 internal val people = listOf("","Kai","Mina","Jo","Lea")
 internal val ink = Color(0xFF123353)

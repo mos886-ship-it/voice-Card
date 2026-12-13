@@ -24,7 +24,7 @@ class V2DeepSimulationTest {
     @Test fun inviteeReportsAndSharesButCannotEditGroupData() {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         var s = V2Workspace(next = 2,groups = listOf(V2Group(1,"Club",owner = 1,members = setOf(1,2,3),expires = Long.MAX_VALUE)))
-        for ((kind,title) in listOf(V2Kind.FAMILY to "Home",V2Kind.DINNER to "Supper",V2Kind.GOLF to "Links"))
+        for ((kind,title) in listOf("custom" to "Home","dinner" to "Supper","golf" to "Links"))
             s = s.launch(1,1,kind,title,today,"Park",1,6,setOf(1,2,3))
         prefs.edit().putString("workspace",s.encode()).putInt("actor",2).commit()
         compose.setContent { Box(Modifier.safeDrawingPadding().fillMaxSize()) { V2Shell(storage) {_,_->error("legacy")} } }

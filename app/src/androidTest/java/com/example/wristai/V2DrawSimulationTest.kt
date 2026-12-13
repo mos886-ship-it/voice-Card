@@ -22,7 +22,7 @@ class V2DrawSimulationTest {
     private val today = LocalDate.now().toEpochDay()
     private fun state() = V2Workspace.decode(prefs.getString("workspace",null)!!)
 
-    private fun club(kind: V2Kind,title: String): V2Workspace {
+    private fun club(kind: String,title: String): V2Workspace {
         var s = V2Workspace(next = 2,groups = listOf(V2Group(1,"Club",owner = 1,members = setOf(1,2,3,4),expires = Long.MAX_VALUE)))
         s = s.launch(1,1,kind,title,today,"Park",1,6,setOf(1,2,3,4))
         for (p in 1..4) s = s.attend(p,s.events.single().id,true)
@@ -55,7 +55,7 @@ class V2DrawSimulationTest {
 
     /** 聚餐發起 → 爬梯子 4 人 → 各自選線 → 揭曉 → 佈告出現結果。 */
     @Test fun dinnerLadderFourPeopleRevealPostsBoard() {
-        start(club(V2Kind.DINNER,"Dinner"))
+        start(club("dinner","Dinner"))
         openDraw("Dinner")
         tap("爬梯子")
         input("結果 1","買單");input("結果 3","點菜")
@@ -88,7 +88,7 @@ class V2DrawSimulationTest {
 
     /** 羽球骰子：預先排好會同點的種子，只有同點的人加擲；結果與驗算一致；再抽一次顯示第 2 次。 */
     @Test fun badmintonDiceTieRerollThenRedraw() {
-        var s = club(V2Kind.BADMINTON,"Badminton")
+        var s = club("badminton","Badminton")
         val id = s.events.single().id
         val seed = (0L until 2000L).first { seed ->
             val sums = (1..4).map { Draw.roll(seed,it,0,1).sum() }
@@ -125,7 +125,7 @@ class V2DrawSimulationTest {
 
     /** 高爾夫特別獎同分決勝：主辦只勾同分的 Jo、Lea 擲骰；其他人看得到但不用擲。 */
     @Test fun golfTiebreakOnlyTiedPlayers() {
-        start(club(V2Kind.GOLF,"Golf"))
+        start(club("golf","Golf"))
         openDraw("Golf")
         tap("骰子比大小")
         compose.onNodeWithText("Kai").performScrollTo().performClick()
@@ -147,9 +147,9 @@ class V2DrawSimulationTest {
 
     /** 一般成員（群組沒開放任何人發起）看得到但不能發起；登山沒有抽籤卡。 */
     @Test fun onlyHostOrAdminStartsAndHikeHasNoDraw() {
-        var s = club(V2Kind.GOLF,"Golf")
+        var s = club("golf","Golf")
         s = s.copy(groups = s.groups.map { it.copy(anyoneHosts = false) })
-        s = s.launch(1,1,V2Kind.HIKE,"Hike",today,"Hill",1,6,setOf(1,2))
+        s = s.launch(1,1,"hike","Hike",today,"Hill",1,6,setOf(1,2))
         start(s)
         be("Jo"); openDraw("Golf")
         compose.onNodeWithText("主辦或群組管理者可以發起抽籤。").assertExists()

@@ -4,13 +4,13 @@ import kotlin.test.*
 
 class DinnerCareModuleTest {
     private val group = V2Group(1,"G",owner = 1,members = setOf(1,2,3,4,5),expires = 0)
-    private fun event(kind: V2Kind,phase: V2Phase = V2Phase.OPEN) = V2Event(7,1,host = 2,module = kind.module,title = "T",day = 0,place = "P",
+    private fun event(kind: String,phase: V2Phase = V2Phase.OPEN) = V2Event(7,1,host = 2,module = kind,title = "T",day = 0,place = "P",
         minimum = 1,limit = 10,audience = setOf(1,2,3,4),queue = listOf(2,3,4),phase = phase)
-    private fun ctx(kind: V2Kind,actor: Int,now: Long = 0,solo: Boolean = false,phase: V2Phase = V2Phase.OPEN) =
+    private fun ctx(kind: String,actor: Int,now: Long = 0,solo: Boolean = false,phase: V2Phase = V2Phase.OPEN) =
         ActionContext.of(V2Workspace(groups = listOf(group),events = listOf(event(kind,phase))),7,actor,now,solo)
 
     @Test fun dinnerVoteDietAndPermissions() {
-        val k = V2Kind.DINNER
+        val k = "dinner"
         var d = DinnerModule.empty()
         assertFailsWith<IllegalArgumentException> { DinnerModule.apply(d,DinnerAction.Vote(setOf(0)),ctx(k,3)) }   // 還沒有候選
         assertFailsWith<IllegalArgumentException> { DinnerModule.apply(d,DinnerAction.Menu(listOf("三杯雞")),ctx(k,3)) } // 只有主辦
@@ -33,7 +33,7 @@ class DinnerCareModuleTest {
     }
 
     @Test fun dinnerSplitBookingPhotosCards() {
-        val k = V2Kind.DINNER
+        val k = "dinner"
         val e = EventView.of(event(k))
         var d = DinnerModule.apply(DinnerModule.empty(),DinnerAction.Expense(4961),ctx(k,2))
         assertEquals(V2Detail(expense = 4961).split(3),d.split(3))                  // 分帳規則跟舊版一樣
@@ -60,7 +60,7 @@ class DinnerCareModuleTest {
     }
 
     @Test fun careOrdersNeedCompanionConfirmation() {
-        val k = V2Kind.CARE
+        val k = "care"
         var d = CareModule.empty()
         assertFailsWith<IllegalArgumentException> { CareModule.apply(d,CareAction.Escort(3,true),ctx(k,3)) }   // 只有主辦排陪診
         assertFailsWith<IllegalArgumentException> { CareModule.apply(d,CareAction.Escort(5,true),ctx(k,2)) }   // 不在受邀範圍
@@ -86,7 +86,7 @@ class DinnerCareModuleTest {
     }
 
     @Test fun careQueueMedsAndLegacy() {
-        val k = V2Kind.CARE
+        val k = "care"
         var d = CareModule.apply(CareModule.empty(),CareAction.Escort(3,true),ctx(k,2))
         d = CareModule.apply(d,CareAction.Queue(28,21),ctx(k,3,now = 7))
         assertEquals(7,d.ahead)
@@ -106,7 +106,7 @@ class DinnerCareModuleTest {
     }
 
     @Test fun customReportMatchesLegacy() {
-        val k = V2Kind.FAMILY
+        val k = "custom"
         var d = CustomModule.apply(CustomModule.empty(),CustomAction.Report,ctx(k,3,now = 1000))
         val legacy = V2Detail(reports = mapOf(3 to 1000L))
         assertEquals(CustomModule.fromLegacy(legacy),d)
@@ -125,8 +125,8 @@ class DinnerCareModuleTest {
         assertEquals(sizes,ActivityModules.activities.map { it.parts.size })
         assertEquals("draw",ActivityModules.activity("badminton")!!.options.last())
         assertEquals("safety_report",ActivityModules.activity("custom")!!.options[6])
-        assertSame(DinnerModule,ActivityModules.activity(V2Kind.DINNER).module)
-        assertSame(CareModule,ActivityModules.activity(V2Kind.CARE).module)
-        assertSame(CustomModule,ActivityModules.activity(V2Kind.FAMILY).module)
+        assertSame(DinnerModule,ActivityModules.activity("dinner")!!.module)
+        assertSame(CareModule,ActivityModules.activity("care")!!.module)
+        assertSame(CustomModule,ActivityModules.activity("custom")!!.module)
     }
 }

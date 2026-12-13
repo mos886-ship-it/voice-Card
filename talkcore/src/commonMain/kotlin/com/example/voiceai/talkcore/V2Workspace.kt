@@ -15,7 +15,6 @@ data class V2LaunchDraft(val module:String,val parts:List<String>,val time:Int,v
     private val info get() = requireNotNull(ActivityModules.activity(module)) { "unknown module $module" }
     val sample get() = ActivityModules.sampleOf(module)
     val modules get() = legacyModules ?: parts.map { info.options.indexOf(it) }.filter { it >= 0 }
-    fun kind() = info.kind
     companion object {
         /** 畫面用：樣本序號＋勾選索引 → 代號。 */
         fun of(sample:Int,modules:List<Int>,time:Int,scope:Int): V2LaunchDraft {
@@ -34,10 +33,6 @@ data class V2Group(
     val assistants: Boolean = false, val friendsOnly: Boolean = false, val pinnedTemplates:Set<Int> = emptySet()
 )
 
-/** 舊存檔（schema 1）的活動種類，只用於升級對照與發起樣本；活動本身存模組代號（[V2Event.module]）。 */
-enum class V2Kind { RIDE, HIKE, BADMINTON, GOLF, FAMILY, DINNER, CARE }
-/** 這個舊種類對應的模組代號。 */
-val V2Kind.module: String get() = ActivityModules.activity(this).module.id
 enum class V2Phase { OPEN, CONFIRMED, RUNNING, DONE, CANCELLED }
 enum class V2Vote { YES, NO, SKIP }
 
@@ -62,8 +57,6 @@ data class V2Event(
     val features: Map<String,StoredModule> = emptyMap()
 ) {
     val info: ActivityInfo get() = requireNotNull(ActivityModules.activity(module)) { "unknown module $module" }
-    /** 舊種類（畫面名稱與發起樣本用）。 */
-    val kind: V2Kind get() = info.kind
     /** 這種活動能不能掛爬梯子・骰子（依登記表 ActivityInfo.features）。 */
     val drawEnabled get() = info.features.any { it.module == DrawModule.id }
     val draw: DrawDetail get() = features[DrawModule.id]?.let { DrawModule.decode(it.detail,it.version) } ?: DrawDetail()
@@ -203,23 +196,25 @@ data class V2Workspace(
         }.map { e -> if (e.group == id && e.host == actor && actor !in e.audience)
             e.copy(phase = V2Phase.CANCELLED) else e })
     }
-    fun launch(actor: Int,group: Int,kind: V2Kind,title: String,day: Long,place: String,
+    /** 發起活動：module＝活動代號（ActivityModules.activities）。人數上限依模組（高爾夫 16，其他 100）。 */
+    fun launch(actor: Int,group: Int,module: String,title: String,day: Long,place: String,
                minimum: Int,limit: Int,audience: Set<Int>,weeks: Int = 1,radius: Int = 100): V2Workspace {
         val g = group(actor,group)
+        val info = requireNotNull(ActivityModules.activity(module)) { "unknown module $module" }
         require(actor == g.owner || g.anyoneHosts)
         require(actor in audience && g.members.containsAll(audience))
         require(title.isNotBlank() && title.length <= 100 && place.length <= 160)
-        require(minimum in 1..limit && minimum <= audience.size && limit in 1..(if (kind == V2Kind.GOLF) 16 else 100))
+        require(minimum in 1..limit && minimum <= audience.size && limit in 1..info.module.maxParticipants)
         require(weeks in 1..12 && radius in listOf(50,100,200))
         return copy(next = next+weeks, events = events + (0 until weeks).map { i ->
-            V2Event(next+i,group,actor,kind.module,title.trim(),day+7*i,place.trim(),minimum,limit,audience,
+            V2Event(next+i,group,actor,module,title.trim(),day+7*i,place.trim(),minimum,limit,audience,
                 series = next,radius = radius)
         })
     }
     fun repeat(actor: Int,id: Int,day: Long): V2Workspace {
         val e = visible(actor).single { it.id == id }
         require(e.host == actor)
-        return launch(actor,e.group,e.kind,e.title,day,e.place,e.minimum,e.limit,e.audience,radius=e.radius)
+        return launch(actor,e.group,e.module,e.title,day,e.place,e.minimum,e.limit,e.audience,radius=e.radius)
     }
     private fun change(actor: Int,id: Int,hostOnly: Boolean = false, edit: (V2Event)->V2Event): V2Workspace {
         val e = visible(actor).single { it.id == id }

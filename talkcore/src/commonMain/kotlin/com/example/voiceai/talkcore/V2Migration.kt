@@ -9,7 +9,7 @@ import kotlinx.serialization.json.*
  * schema 2 與 schema 1 的差別（其他欄位原樣保留）：
  * - events[]：拿掉 `kind`、`detail`；加 `module`（活動代號）與 `data`（[StoredModule]：module、version、detail 字串）。
  *   舊的 V2Detail 若有不屬於該活動的欄位（理論上畫面不會寫），整份原樣放在 `legacyDetail`，降級時還原。
- *   `V2Kind.FAMILY` 一律變成 `custom`。
+ *   舊種類 `FAMILY` 一律變成 `custom`（對照表在 `ActivityInfo.legacyKind`）。
  * - personal：`"人:活動"` → [StoredModule]（依該活動的模組拆）；找不到活動的放進 `personalLegacy` 原樣保留。
  * - launchDrafts：`sample`、`modules`（索引）→ `module`（代號）、`parts`（勾選項代號，見 ActivityInfo.options）；
  *   索引超出範圍時原清單放在 `legacyModules`。
@@ -90,14 +90,14 @@ object V2Migration {
 
     // ---- events ----
 
-    private fun kindOf(e: JsonObject) = V2Kind.valueOf(e.str("kind"))
+    private fun kindOf(e: JsonObject) = requireNotNull(ActivityModules.byLegacyKind(e.str("kind"))) { "unknown kind ${e.str("kind")}" }
 
     private fun upgradeEvent(e: JsonObject): JsonObject {
         val kind = kindOf(e)
         val raw = e["detail"] ?: JsonObject(emptyMap())
         val out = e.toMutableMap()
         out.remove("kind"); out.remove("detail")
-        val info = ActivityModules.activity(kind)
+        val info = kind
         out["module"] = JsonPrimitive(info.module.id)
         val stored = store(kind,detail(raw))
         if (stored == null) {
@@ -115,7 +115,7 @@ object V2Migration {
         val base = e["legacyDetail"]?.let { detail(it) } ?: V2Detail()
         val out = e.toMutableMap()
         listOf("module","data","legacyDetail").forEach { out.remove(it) }
-        out["kind"] = JsonPrimitive(info.kind.name)
+        out["kind"] = JsonPrimitive(info.legacyKind)
         val d = stored?.let { legacyJson(it,base) } ?: json.encodeToJsonElement(V2Detail.serializer(),base)
         if (d.jsonObject.isNotEmpty()) out["detail"] = d
         return JsonObject(out)
@@ -158,9 +158,9 @@ object V2Migration {
     private fun detail(e: JsonElement) = json.decodeFromJsonElement(V2Detail.serializer(),e)
 
     /** 拆成模組資料；strict 時若有不屬於該活動的欄位（無法無損還原）回傳 null。 */
-    private fun store(kind: V2Kind, v: V2Detail, strict: Boolean = true): StoredModule? {
+    private fun store(kind: ActivityInfo, v: V2Detail, strict: Boolean = true): StoredModule? {
         @Suppress("UNCHECKED_CAST")
-        val m = ActivityModules.activity(kind).module as ActivityModule<Any?>
+        val m = kind.module as ActivityModule<Any?>
         @Suppress("UNCHECKED_CAST")
         val bridge = m as LegacyBridge<Any?>
         val d = bridge.fromLegacy(v)

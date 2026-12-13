@@ -5,7 +5,7 @@ import kotlin.test.*
 class V2WorkspaceTest {
     private val invited = V2Workspace().create(1,"Club",setOf(2,3),0,true,true)
     private val group = invited.respond(2,1,1,true).respond(3,1,1,true)
-    private val base = group.launch(2,1,V2Kind.DINNER,"Lunch",42,"Park",1,1,setOf(1,2))
+    private val base = group.launch(2,1,"dinner","Lunch",42,"Park",1,1,setOf(1,2))
     @Test fun chatAcl() {
         val s=V2Sticker("draft","1.png","Smile")
         assertFails { group.send(1,1,"",s) }
@@ -26,7 +26,7 @@ class V2WorkspaceTest {
         assertEquals(17,c.move(0.0,0.0,40).zoom)
     }
     @Test fun familyOnlySelf() {
-        val s=group.launch(1,1,V2Kind.FAMILY,"Home",1,"",1,4,setOf(1,2))
+        val s=group.launch(1,1,"custom","Home",1,"",1,4,setOf(1,2))
         assertFails {s.act(3,2,false,CustomAction.Report,0)}
         assertEquals(setOf(1),s.act(1,2,false,CustomAction.Report,0).data(1,2,false,CustomModule).reports.keys)  // 只記自己，不能替別人報
         assertTrue(s.act(2,2,false,CustomAction.Report,0).data(1,2,false,CustomModule).fresh(2,10))
@@ -78,7 +78,7 @@ class V2WorkspaceTest {
         assertEquals(listOf(1),state.attend(2,2,false).events.first().going)
     }
     @Test fun series() {
-        val state = group.launch(1,1,V2Kind.RIDE,"R",3,"",1,2,setOf(1),3)
+        val state = group.launch(1,1,"ride","R",3,"",1,2,setOf(1),3)
         assertEquals(listOf(4L,10L,17L),state.reschedule(1,2,4,false).events.map { it.day })
         assertEquals(listOf(4L,11L,18L),state.reschedule(1,2,4,true).events.map { it.day })
     }

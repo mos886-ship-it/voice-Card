@@ -5,9 +5,9 @@ import kotlin.test.*
 class V2DrawWorkspaceTest {
     private val ws = V2Workspace(groups = listOf(V2Group(1,"G",owner = 1,members = setOf(1,2,3,4),expires = 0,anyoneHosts = false)),
         events = listOf(
-            V2Event(1,1,host = 2,module = V2Kind.DINNER.module,title = "Lunch",day = 0,place = "P",minimum = 1,limit = 10,
+            V2Event(1,1,host = 2,module = "dinner",title = "Lunch",day = 0,place = "P",minimum = 1,limit = 10,
                 audience = setOf(1,2,3,4),queue = listOf(2,3,4)),
-            V2Event(2,1,host = 2,module = V2Kind.HIKE.module,title = "Hike",day = 0,place = "P",minimum = 1,limit = 10,
+            V2Event(2,1,host = 2,module = "hike",title = "Hike",day = 0,place = "P",minimum = 1,limit = 10,
                 audience = setOf(1,2,3),queue = listOf(2,3))))
     private val describe: (DrawRound) -> String = { "#${it.no}:${it.result}" }
 

@@ -12,7 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.example.voiceai.shared.I18n
 import com.example.voiceai.talkcore.*
 import com.example.wristai.ui.V2Shell
-import com.example.wristai.ui.kinds
+import com.example.wristai.ui.ActivityScreens
 import org.junit.*
 import java.time.LocalDate
 
@@ -77,7 +77,7 @@ class V2ShellSimulationTest {
         tap("nav0");tap("群組首頁");tap("發起活動")
         tap("🥾 登山健行");tap("裝備清單");tap("指定成員");tap("先存草稿")
         val draft=state().launchDrafts.getValue("1/"+club.groups.single().id)
-        Assert.assertEquals(V2Kind.HIKE,draft.kind())
+        Assert.assertEquals("hike",draft.module)
         Assert.assertFalse(2 in draft.modules)
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
@@ -261,10 +261,11 @@ class V2ShellSimulationTest {
     }
     @Test fun allDepthPages() {
         var s=club
-        V2Kind.entries.forEach { s=s.launch(1,1,it,it.name,today,"",1,4,setOf(1)) }
+        val modules=ActivityScreens.launchChoices                                       // 騎乘、登山、羽球、高爾夫、家庭平安、聚餐、回診
+        modules.forEach { s=s.launch(1,1,it,it,today,"",1,4,setOf(1)) }
         start(s)
-        kinds.forEachIndexed { i,label ->
-            tap("nav1");input("搜尋活動、群組、人物或日期",V2Kind.entries[i].name)
+        modules.map(ActivityScreens::label).forEachIndexed { i,label ->
+            tap("nav1");input("搜尋活動、群組、人物或日期",modules[i])
             compose.waitForIdle()
             tap("查看活動");tap(label)
             when(i) {

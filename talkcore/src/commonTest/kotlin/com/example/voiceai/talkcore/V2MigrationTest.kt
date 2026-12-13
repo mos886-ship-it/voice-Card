@@ -27,7 +27,7 @@ class V2MigrationTest {
         val ws = V2Workspace.decode(V1)
         assertEquals(2,ws.schema)
         assertEquals(listOf("dinner","hike","ride","badminton","golf","custom","care","golf"),ws.events.map { it.module })
-        assertEquals(V2Kind.FAMILY,ws.events[5].kind)                                          // 名稱仍用舊種類
+        assertEquals("FAMILY",ws.events[5].info.legacyKind)                               // 舊種類 FAMILY → custom
         assertEquals(mapOf(2 to "素"),ws.data(1,1,false,DinnerModule).diet)
         assertEquals(900,ws.data(1,1,false,DinnerModule).expense)
         assertEquals(track,ws.data(1,2,false,HikeModule).track)

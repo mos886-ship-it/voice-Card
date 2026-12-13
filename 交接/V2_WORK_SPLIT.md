@@ -215,7 +215,8 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - `V2Migration.downgrade` 不再寫 `"schema":1`（還原與舊檔逐字相同）、允許沒有 `data` 的活動；`emptyOf(module)` 給「空資料」判斷。
 - 畫面：活動頁依模組物件分支（`when(module)`），活動名稱改由 `ActivityScreens.label(代號)`；`V2Shell`、`V2Today` 不含活動代號、路由字串或 `V2Kind`，`V2ActivityScreensTest.shellHasNoActivityStrings` 鎖住。
 - 新功能資料（聚餐訂位、點餐投票、照片、繳費、回診分工、候診、用藥、醫囑）現在存得住（`V2ActTest.dinnerNewFeaturesNowSaved`），等 C1 畫面接。
-- **未做**：舊發起表單 `V2Launch` 與 `V2Workspace.launch(kind…)` 仍用 `V2Kind` 選種類（發起頁 `InitiateBody` 已是代號）；之後把 `launch` 改收代號即可完全移除 `V2Kind`（只留升級對照）。今天頁與通知改用模組卡片未做。
+- **後續（同日）已做**：`V2Workspace.launch(actor, group, module: String, …)` 改收活動代號，人數上限取 `module.maxParticipants`（高爾夫 16，其他 100），未知代號丟錯。`V2Kind` 整個移除；舊存檔的種類名稱改由 `ActivityInfo.legacyKind`（"RIDE"…"CARE"）與 `ActivityModules.byLegacyKind` 對照，只給 `V2Migration` 用，登記表檢查七個舊名稱一對一。舊發起表單 `V2Launch` 改用 `ActivityScreens.launchChoices`（順序、預設聚餐與改版前相同），名稱一律 `ActivityScreens.label`；`V2Shell` 的 `kinds` 清單拿掉。`V2LaunchDraft.kind()` 拿掉，用 `draft.module`。
+- **未做**：今天頁與通知改用模組卡片。
 
 ## 5. 檢查發現（R）
 

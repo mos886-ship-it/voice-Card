@@ -14,20 +14,20 @@ object ActivityModules {
      * 服務卡（features，例如 draw）接在 parts 後面。
      */
     val activities: List<ActivityInfo> = listOf(
-        ActivityInfo(V2Kind.DINNER,DinnerModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("DINNER",DinnerModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","booking","menu_vote","diet","split","photo_wall","meet_gps")),
-        ActivityInfo(V2Kind.HIKE,HikeModule,emptyList(),
+        ActivityInfo("HIKE",HikeModule,emptyList(),
             listOf("attendance_carpool","meet_gps_straggler","gear","weather_vote","summit_checkin","safe_return","split")),
-        ActivityInfo(V2Kind.RIDE,RideModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("RIDE",RideModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","pace_groups","meet_supply","gear_check","gps_straggler","ride_dashboard","photo_wall","split")),
-        ActivityInfo(V2Kind.BADMINTON,BadmintonModule,listOf(FeatureSlot(DrawModule.id,true)),
+        ActivityInfo("BADMINTON",BadmintonModule,listOf(FeatureSlot(DrawModule.id,true)),
             listOf("attendance_waitlist","court","teams","scoreboard","split","gear_shuttles","photos")),
-        ActivityInfo(V2Kind.GOLF,GolfModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("GOLF",GolfModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance_waitlist","flights_tee","scorecard","net_ranking","special_awards","split","after_meal","photos")),
         // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱是 FAMILY，W3 存檔升級時改成 custom。
-        ActivityInfo(V2Kind.FAMILY,CustomModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("FAMILY",CustomModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","meet_gps","checklist","vote","split","photos","safety_report")),
-        ActivityInfo(V2Kind.CARE,CareModule,emptyList(),
+        ActivityInfo("CARE",CareModule,emptyList(),
             listOf("escort_duties","queue","meds","orders","leave_reminder","translate_call","split")),
     )
 
@@ -44,7 +44,8 @@ object ActivityModules {
     fun byId(id: String): ActivityModule<*>? = all.firstOrNull { it.id == id }
     fun groupById(id: String): GroupModule<*>? = groupFeatures.firstOrNull { it.id == id }
     fun activity(id: String): ActivityInfo? = activities.firstOrNull { it.module.id == id }
-    fun activity(kind: V2Kind): ActivityInfo = activities.single { it.kind == kind }
+    /** 舊存檔（schema 1）的種類名稱 → 活動；只給 V2Migration 用。 */
+    fun byLegacyKind(name: String): ActivityInfo? = activities.firstOrNull { it.legacyKind == name }
     fun forSample(sample: Int): ActivityInfo = activities[sample]
     fun sampleOf(id: String): Int = activities.indexOfFirst { it.module.id == id }
 
@@ -72,8 +73,8 @@ object ActivityModules {
             if (back != mm.empty()) out += "round trip ${m.id}"
             if (runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion+1) }.isSuccess) out += "accepts future ${m.id}"
         }
-        val kinds = activities.map { it.kind }
-        if (kinds.toSet() != V2Kind.entries.toSet() || kinds.size != V2Kind.entries.size) out += "kinds not one-to-one"
+        val kinds = activities.map { it.legacyKind }
+        if (kinds.toSet() != LEGACY_KINDS || kinds.size != LEGACY_KINDS.size) out += "kinds not one-to-one"
         activities.filter { it.module !is LegacyBridge<*> }.forEach { out += "no legacy bridge ${it.module.id}" }
         activities.forEach { a ->
             if (a.parts.isEmpty() || a.options.toSet().size != a.options.size) out += "bad parts ${a.module.id}"
@@ -87,11 +88,14 @@ object ActivityModules {
     }
 
     private val ID = Regex("[a-z][a-z0-9_]{1,23}")
+    /** schema 1 存檔裡出現過的全部種類名稱（舊 V2Kind），每個都要對到一種活動。 */
+    private val LEGACY_KINDS = setOf("RIDE","HIKE","BADMINTON","GOLF","FAMILY","DINNER","CARE")
 }
 
 /** 一種活動：規則模組，加上預設可掛的服務卡（defaultOn＝發起時預設勾選）。 */
 data class ActivityInfo(
-    val kind: V2Kind, val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList(),
+    /** schema 1 存檔的種類名稱（舊 V2Kind 的名字，只供升級對照）。 */
+    val legacyKind: String, val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList(),
     val parts: List<String> = emptyList()
 ) {
     /** 發起頁勾選項的完整代號清單（parts 後接服務卡）。 */

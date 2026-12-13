@@ -36,6 +36,9 @@ internal object ActivityScreens {
     /** 有畫面的全部代號（給 `ActivityModules.missingScreens`）。 */
     val registered: Set<String> get() = byModule.keys + features.keys
 
+    /** 舊發起表單（V2Launch）的活動選項順序；跟改版前畫面一樣。 */
+    val launchChoices: List<String> = listOf("ride","hike","badminton","golf","custom","dinner","care")
+
     /** 活動名稱（繁中原文）。 */
     fun label(module: String): String = byModule.getValue(module).label
 

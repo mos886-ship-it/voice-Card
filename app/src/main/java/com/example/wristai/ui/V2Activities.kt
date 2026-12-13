@@ -40,7 +40,8 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
                                   submit:(V2Workspace.()->V2Workspace)->Unit) {
     var selected by rememberSaveable {mutableIntStateOf(groups.indexOfFirst {it.id==gid}.coerceAtLeast(0))}
     val g=groups.getOrElse(selected) { groups.first() }
-    var kind by rememberSaveable {mutableIntStateOf(draft?.kind()?.ordinal ?: 5)}
+    val choices=ActivityScreens.launchChoices
+    var kind by rememberSaveable {mutableIntStateOf(choices.indexOf(draft?.module ?: "dinner"))}
     var title by rememberSaveable {mutableStateOf("")}
     var place by rememberSaveable {mutableStateOf("")}
     var day by rememberSaveable {mutableLongStateOf(today)}
@@ -52,7 +53,7 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
     Head("發起活動".tr)
     Panel {
         Choices(groups.map {it.name},selected) {selected=it}
-        Choices(kinds,kind) {kind=it}
+        Choices(choices.map(ActivityScreens::label),kind) {kind=it}
         Input("活動名稱",title) {title=it.take(100)}
         Days(day) {day=it}
         Input("集合點",place) {place=it.take(160)}
@@ -68,7 +69,7 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
         Input("人數上限",cap) {cap=it.filter(Char::isDigit).take(2)}
         Choices(listOf("單次","每週，共四次"),week) {week=it}
         Act("建立活動",true) {
-            submit { launch(actor,g.id,V2Kind.entries[kind],title.ifBlank {kinds[kind].tr},day,place,
+            submit { launch(actor,g.id,choices[kind],title.ifBlank {ActivityScreens.label(choices[kind]).tr},day,place,
                 min.toInt(),cap.toInt(),invited.toSet(),if(week==0) 1 else 4,listOf(50,100,200)[radius]) }
         }
     }
