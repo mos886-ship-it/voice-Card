@@ -1,0 +1,33 @@
+package com.example.voiceai.talkcore
+
+import kotlin.math.*
+
+/** Synthetic Miaopu trail readings from the preview. No coordinates or device data. */
+class HikeSimulation(val seconds:Int) {
+    companion object {
+        val profile=listOf(560,648,728,820,938,1038,1120)
+        fun elevation(km:Double):Double {
+            val p=km.coerceIn(0.0,2.4)/.4
+            val i=p.toInt().coerceAtMost(profile.size-2)
+            return profile[i]+(profile[i+1]-profile[i])*(p-i)
+        }
+        fun zone(hr:Int)=when {hr<115->0;hr<130->1;hr<145->2;hr<160->3;else->4}
+        fun clock(s:Int)=listOf(s/3600,s/60%60,s%60).mapIndexed {i,n->n.toString().padStart(if(i==0)1 else 2,'0')}.joinToString(":")
+    }
+    data class Hiker(val id:Int,val distance:Double,val heart:Int) {
+        val left=(2400-distance*1000).roundToInt()
+        val altitude=elevation(distance).roundToInt()
+    }
+    val team=listOf(1.85,1.74,1.70,1.62,1.55,1.48,1.40,1.18).mapIndexed {i,base->
+        val rate=listOf(1.04,1.0,.99,1.0,.97,.96,.95,.93)[i]
+        Hiker(i,min(2.4,base+seconds*.00055*rate),
+            listOf(132,141,136,138,145,139,148,128)[i]+(sin(seconds/(10.0+i))*4).roundToInt())
+    }
+    val me=team[3]
+    val pace=860+(sin(seconds/9.0)*18).roundToInt()
+    val percent=(me.distance/2.4*100).roundToInt()
+    val minutes=max(1,(me.left*pace/60000.0).roundToInt())
+    val canCheckIn=me.distance>=2.35
+    fun gap(h:Hiker)=(team.first().distance-h.distance)*1000
+    val behind=team.filter {gap(it)>300}
+}

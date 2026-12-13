@@ -1,3 +1,4 @@
+2026-12-13 08:08｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add hiking profile and eight-person group dashboard｜僅模擬，不部署、不移植。
 2026-12-13 08:01｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add native ride dashboards with shared synthetic readings and heart privacy｜僅模擬，不部署、不移植。
 2026-12-13 07:46｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Implement native activity preview and seven isolated sample states｜僅模擬，不部署、不移植。
 2026-12-13 11:27｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Match native activity templates and save per-group drafts｜僅模擬，不部署、不移植。

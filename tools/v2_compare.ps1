@@ -35,6 +35,8 @@ if (($log -join ' ') -notmatch 'OK \(1 test\)' -or ($log -join ' ') -match 'IGNO
 }
 $parts = switch ($Screen) {
     'today' { '','-end','-fan' }
+    'hiking' { '','-350','-700','-end' }
+    'hikinggroup' { '','-400','-800','-1200','-1600','-end' }
     'ride' { '','-400','-800','-1200','-1600','-end' }
     'ridegroup' { '','-400','-800','-1200','-1600','-end' }
     'activity' { '','-400','-800','-1200','-1600','-2000','-2400','-2800','-3200','-end' }

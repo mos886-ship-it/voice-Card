@@ -82,6 +82,19 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
     }
+    @Test fun hikeRestAndSummitGuard() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("🥾 登山");tap("🥾 開啟登山儀表");tap("⏸ 休息一下")
+        tap("🚩 攻頂打卡")
+        compose.onNodeWithText("還沒到主峰",substring=true).assertExists()
+        compose.onNodeWithTag("群組").performClick()
+        compose.onNodeWithText("8 人分布").assertExists()
+        compose.onNodeWithText("300m 私下提醒線").assertExists()
+        compose.onNodeWithTag("單人").performClick()
+        tap("▶ 繼續走")
+        compose.onNodeWithTag("⏸ 休息一下").assertExists()
+    }
     @Test fun rideSwitchAndHideHeart() {
         start()
         tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")

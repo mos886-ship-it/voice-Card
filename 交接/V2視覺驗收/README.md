@@ -85,3 +85,11 @@
 群組 [首屏](ridegroup.png) · [400](ridegroup-400.png) · [800](ridegroup-800.png) · [1200](ridegroup-1200.png) · [1600](ridegroup-1600.png) · [頁尾](ridegroup-end.png)
 
 固定初始一秒的 376×640 繁中原稿與 Compose。修正路線符號、速度高度、排行高亮、距離數值對齊、區間比例和排行列高。Emoji、字寬、陰影與小圖曲線有細微渲染差異。模擬器以合成值逐秒更新；可切換模式、趨勢、心率分享、暫停及二次確認結束。感測器、手錶、廣播、落隊提醒、熱量記錄與多人 GPS 皆未連線，感測器入口暫接「我的」。
+
+## 12 登山儀表
+
+單人 [首屏](hiking.png) · [350](hiking-350.png) · [700](hiking-700.png) · [頁尾](hiking-end.png)
+
+群組 [首屏](hikinggroup.png) · [400](hikinggroup-400.png) · [800](hikinggroup-800.png) · [1200](hikinggroup-1200.png) · [1600](hikinggroup-1600.png) · [頁尾](hikinggroup-end.png)
+
+初始合成步道資料依預覽頁載入後計算，943 m、68%、11 分鐘。修正海拔欄位、分段長條、攻頂按鈕、排行間距與提醒線。376×640 繁中仍有字形和小圖渲染微差，隊伍位置文字沿用原稿密集排列。語音回報、提醒、打卡、手錶與定位皆為模擬。

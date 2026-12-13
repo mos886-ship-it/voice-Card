@@ -167,17 +167,17 @@ internal val riderColors=listOf(Paper.blue,Paper.green,Paper.gold,Paper.red,Colo
         }
     }
 }
-@Composable internal fun NightActions(labels:List<String>,subs:List<String>,status:String,group:Boolean=false,action:(Int)->Unit) {
+@Composable internal fun NightActions(labels:List<String>,subs:List<String>,status:String,group:Boolean=false,warning:Boolean=!group,action:(Int)->Unit) {
     H(13f)
     Row(Modifier.height(IntrinsicSize.Max),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
         labels.forEachIndexed {i,text->
             val shape=RoundedCornerShape(14.dp)
             Column(Modifier.weight(if(i==0)1.25f else 1f).fillMaxHeight().heightIn(min=if(group)86.dp else 64.dp)
                 .background(if(i==0)Brush.verticalGradient(listOf(amber,Color(0xFFE5AB37))) else Brush.verticalGradient(listOf(night,night)),shape)
-                .border(1.dp,when{ i==0->amber;i==2 && !group->coral.copy(.55f);else->track},shape)
+                .border(1.dp,when{ i==0->amber;i==2 && warning->coral.copy(.55f);else->track},shape)
                 .touch(text){action(i)}.padding(horizontal=6.dp,vertical=10.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                Ink(text,16.32f,if(i==0)Paper.navy else if(i==2 && !group)Color(0xFFFF9B9B) else snow,900,22f,center=true)
+                Ink(text,16.32f,if(i==0)Paper.navy else if(i==2 && warning)Color(0xFFFF9B9B) else snow,900,22f,center=true)
                 Ink(subs[i],11.52f,if(i==0)Paper.navy else slate,700,17f,center=true)
             }
         }
