@@ -2,6 +2,13 @@ package com.example.wristai.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,6 +26,21 @@ import java.io.File
         BitmapFactory.decodeFile(File(it.parentFile,it.nameWithoutExtension+"-thumb.png").path)?.asImageBitmap()
     } }
     if(image!=null) Image(image,label,Modifier.size(96.dp)) else Note("[$label]")
+}
+
+/** 貼圖格：紙卡底、圖在上、名稱在下；testTag「貼圖:名稱」。 */
+@Composable private fun RowScope.StickerCell(file:File,label:String,send:()->Unit) {
+    val shape=Paper.round(14.dp)
+    val image=remember(file) {
+        BitmapFactory.decodeFile(File(file.parentFile,file.nameWithoutExtension+"-thumb.png").path)?.asImageBitmap()
+    }
+    Column(Modifier.weight(1f).testTag("貼圖:$label").clip(shape).background(Paper.cream,shape).border(1.dp,Paper.line,shape)
+        .clickable(role=Role.Button,onClickLabel=label,onClick=send).padding(6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f),contentAlignment=Alignment.Center) {
+            if(image!=null) Image(image,label,Modifier.fillMaxSize()) else Label("?",20f,Paper.muted,900)
+        }
+        Label(label,11.5f,Paper.second,700,maxLines=1)
+    }
 }
 
 @Composable internal fun V2Chat(state:V2Workspace,actor:Int,group:V2Group,save:V2Save,launch:()->Unit) {
@@ -45,13 +67,18 @@ import java.io.File
             val active=packs.filter {it.id in state.enabled[actor].orEmpty()}
             if(active.isEmpty()) Note("請到使用者頁啟用貼圖".tr)
             active.forEach { pack ->
-                Head(pack.title)
-                pack.images.forEachIndexed { i,file ->
-                    StickerImage(file,pack.labels[i])
-                    Act(pack.labels[i]) {
-                        if(save {send(actor,group.id,"",V2Sticker(pack.id,file.name,pack.labels[i]),reply)}) {
-                            reply=null;stickers=false
+                Label(pack.title,14.4f,Paper.second,900)
+                pack.images.indices.chunked(4).forEach { row ->                                   // 4 欄格狀，點一下就送出
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                        row.forEach { i ->
+                            val file=pack.images[i]; val label=pack.labels[i]
+                            StickerCell(file,label) {
+                                if(save {send(actor,group.id,"",V2Sticker(pack.id,file.name,label),reply)}) {
+                                    reply=null;stickers=false
+                                }
+                            }
                         }
+                        repeat(4-row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

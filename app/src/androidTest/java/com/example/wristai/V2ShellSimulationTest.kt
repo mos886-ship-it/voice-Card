@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -442,6 +443,48 @@ class V2ShellSimulationTest {
         compose.onAllNodesWithTag("收回")[1].performScrollTo().performClick()
         compose.waitForIdle()
         Assert.assertTrue(state().messages.first().recalled)
+    }
+    /** 貼圖格：5 張（兩列）→ 啟用 → 群組對話開貼圖 → 從格子送出 → 用另一張回覆 → 收回，畫面與資料都對；最後刪掉測試貼圖包。 */
+    @Test fun chatStickerGridSendReplyRecall() {
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        val dir=java.io.File(ctx.cacheDir,"v2-sticker-grid").apply {mkdirs()}
+        val colors=listOf(android.graphics.Color.RED,android.graphics.Color.GREEN,android.graphics.Color.BLUE,android.graphics.Color.YELLOW,android.graphics.Color.MAGENTA)
+        val uris=colors.mapIndexed { i,c ->
+            val f=java.io.File(dir,"s$i.png")
+            val b=android.graphics.Bitmap.createBitmap(64,64,android.graphics.Bitmap.Config.ARGB_8888).apply {eraseColor(c)}
+            f.outputStream().use {b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+            android.net.Uri.fromFile(f)
+        }
+        val labels=listOf("收到","謝謝","讚","好喔","晚安")
+        var draft=StickerDrafts.importImages(ctx,uris,"測試貼圖")
+        draft=StickerDrafts.edit(ctx,draft.id,"測試貼圖",draft.images.mapIndexed { i,f -> f.name to labels[i] })
+        try {
+            start(club.activate(1,draft.id))
+            tap("nav0");tap("對話");tap("Club")
+            Assert.assertTrue(compose.onAllNodesWithTag("貼圖:收到").fetchSemanticsNodes().isEmpty())     // 沒打開就沒有格子
+            tap("顯示貼圖")
+            labels.forEach { compose.onNodeWithTag("貼圖:$it").assertExists() }
+            val top={l:String -> compose.onNodeWithTag("貼圖:$l").fetchSemanticsNode().boundsInRoot.top}
+            Assert.assertEquals(top("收到"),top("好喔"),0.5f)                                           // 前 4 張同一列
+            Assert.assertTrue(top("晚安")>top("收到"))                                                  // 第 5 張換到下一列
+            compose.onNodeWithTag("貼圖:晚安").performScrollTo(); compose.waitForIdle()
+            val shot=compose.onRoot().captureToImage().asAndroidBitmap()                                // 樣張 files/sticker-grid.png
+            java.io.File(ctx.filesDir,"sticker-grid.png").outputStream().use {shot.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+            tap("貼圖:謝謝")
+            val sent=state().messages.last()
+            Assert.assertEquals(V2Sticker(draft.id,draft.images[1].name,"謝謝"),sent.sticker)
+            Assert.assertTrue(compose.onAllNodesWithTag("貼圖:收到").fetchSemanticsNodes().isEmpty())     // 送出後收起
+            compose.onNodeWithContentDescription("謝謝").assertExists()                                  // 對話裡看到貼圖
+            tap("回覆");tap("顯示貼圖");tap("貼圖:晚安")
+            Assert.assertEquals(sent.id,state().messages.last().reply)
+            Assert.assertEquals("晚安",state().messages.last().sticker?.label)
+            compose.onAllNodesWithTag("收回")[1].performScrollTo().performClick()                        // 收回第一張（較舊的在下面）
+            compose.waitForIdle()
+            val recalled=state().messages.first {it.id==sent.id}
+            Assert.assertTrue(recalled.recalled); Assert.assertNull(recalled.sticker)
+            compose.onNodeWithContentDescription("謝謝").assertDoesNotExist()
+            compose.onAllNodesWithText("已收回",substring=true).onFirst().assertExists()
+        } finally { StickerDrafts.remove(ctx,draft.id); dir.deleteRecursively() }
     }
     @Test fun mapPanZoomReset() {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))

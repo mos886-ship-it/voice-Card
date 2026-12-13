@@ -78,7 +78,7 @@ private val mist: Color get() = V2Look.t.shellSoft
 }
 /** 勾選：主題的多選勾選鈕（藍鵲紙本是設計稿綠）。 */
 @Composable internal fun Toggle(label: String,value: Boolean,click:()->Unit) {
-    Row(Modifier.fillMaxWidth().clip(Paper.round(12.dp)).clickable(role=Role.Checkbox,onClick=click).padding(vertical=6.dp),
+    Row(Modifier.fillMaxWidth().testTag(label).clip(Paper.round(12.dp)).clickable(role=Role.Checkbox,onClick=click).padding(vertical=6.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Label(label,15.2f,Paper.navy,700,modifier=Modifier.weight(1f))
         Box(Modifier.size(26.dp).background(if(value) Paper.check else Paper.card,Paper.round(7.dp))
