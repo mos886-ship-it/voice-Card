@@ -1,5 +1,7 @@
 [
   {
+    "module": "custom",
+    "groupFeature": "safety",
     "group": "我們這一家 發起",
     "tplTag": "🍲 聚會活動樣本",
     "recur": "🔁 每週日固定",
@@ -116,6 +118,7 @@
     ]
   },
   {
+    "module": "hike",
     "group": "週末出遊群 發起",
     "tplTag": "🥾 登山活動樣本",
     "recur": "🔁 再約一次複製",
@@ -244,6 +247,7 @@
     ]
   },
   {
+    "module": "ride",
     "group": "同事好友群 發起",
     "tplTag": "🚴 騎乘活動樣本",
     "recur": "🔁 再約一次複製",
@@ -364,6 +368,7 @@
     ]
   },
   {
+    "module": "badminton",
     "group": "社區鄰居群 發起",
     "tplTag": "🏸 羽球活動樣本",
     "recur": "🔁 每週三固定",
@@ -488,6 +493,7 @@
     ]
   },
   {
+    "module": "golf",
     "group": "同學高爾夫球隊 發起",
     "tplTag": "⛳ 高爾夫活動樣本",
     "recur": "🔁 每月第一個週六",
@@ -618,6 +624,7 @@
     ]
   },
   {
+    "module": "dinner",
     "group": "老朋友聚餐 發起",
     "tplTag": "🍲 聚餐活動樣本",
     "recur": "🔁 再約一次複製",
@@ -734,6 +741,7 @@
     ]
   },
   {
+    "module": "care",
     "group": "我們這一家 發起",
     "tplTag": "🏥 回診照顧樣本",
     "recur": "🔁 單次 · 辦完結束",

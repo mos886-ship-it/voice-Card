@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.voiceai.shared.I18n
 import com.example.voiceai.talkcore.*
+import com.example.wristai.ui.sampleReportTime
 import com.example.wristai.ui.V2Shell
 import com.example.wristai.ui.ActivityScreens
 import org.junit.*
@@ -107,6 +108,52 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
     }
+    @Test fun familyReportIsScopedAndSurvivesReopening(){
+        start()
+        tap("nav0");tap("我們這一家");tap("平安回報")
+        compose.onNodeWithTag("familySwitch5").performClick()
+        tap("🕊 我平安回報")
+        compose.onNodeWithText("✓ 全家平安").assertExists()
+        Assert.assertNotNull(state().sampleReportTime(1))
+        Assert.assertNull(state().sampleReportTime(2))
+        tap("‹ 活動詳情")
+        tap("查看活動詳情 ›");tap("🏠 開啟家人平安頁")
+        compose.onNodeWithText("✓ 全家平安").assertExists()
+    }
+
+    @Test fun careQueueChecklistAndPrivacy() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("🏥 回診");tap("🏥 開啟回診照顧頁")
+        repeat(2){tap("🔄 更新叫號")}
+        compose.onNodeWithText("快輪到了").assertExists()
+        tap("血壓紀錄本");tap("回診單")
+        compose.onNodeWithText("已勾 4／4 · 都帶齊了").assertExists()
+        tap("＋ 加一個問題");tap("🎙 語音記錄醫囑")
+        compose.onNodeWithTag("群組").performClick()
+        tap("🔄 更新叫號")
+        compose.onNodeWithText("準備領藥").assertExists()
+        tap("📋 醫囑同步家庭群")
+        compose.onNodeWithText("健康資料不自動公開",substring=true).assertExists()
+        compose.onNodeWithTag("單人").performClick()
+        compose.onNodeWithText("最近睡眠比較淺，跟藥有關嗎？").assertExists()
+    }
+
+    @Test fun dinnerVotesDietPaymentAndCheckIn() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("🍲 聚餐");tap("🍲 開啟聚餐深度頁")
+        tap("清蒸鱸魚");tap("蒜泥白肉")
+        compose.onNodeWithText("每人最多投 2 道",substring=true).assertExists()
+        tap("少鹽");tap("我已付給小芬");tap("記入我的飲食");tap("📸 拍照打卡")
+        compose.onNodeWithText("共 3 張",substring=true).assertExists()
+        compose.onNodeWithTag("群組").performClick()
+        compose.onNodeWithText("已付 6／8 人",substring=true).assertExists()
+        compose.onNodeWithText("不吃辣、少鹽").assertExists()
+        compose.onNodeWithTag("單人").performClick()
+        compose.onNodeWithTag("✓ 已記入飲食").assertExists()
+    }
+
     @Test fun golfRecordsAndSwitchesFlights() {
         start()
         tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")

@@ -1,4 +1,5 @@
 # V2／200 系列整合與完成計劃
+- 2026-12-13 13:38 Windows MSI Codex f94b/voiceAI，codex/v2-development。已恢復 C1，原樣備份 codex/v2-c1-wip@55b7d23 後合併 Windows Claude T1 018a13a。第 15 家庭平安、16 聚餐、17 回診原生 Compose 模擬已接上，281 組英韓翻譯與 T1 全數保留。原副本接續 10 項通過。合併後 talkcore 165、Android 單元 160、獨立模擬器 5582 整合 28 全過。沿用 27 張逐頁並排圖，另拍今天 3、佈告 5、家庭 4，12 張與既有並排 PNG 完全相同。T1 檢查未見新增偏移，原稿與 Compose 仍有字形、漸層、陰影差異。家庭固定資料與自動選全家已移到 App 示範層，健康欄位僅樣本，選人與健康同意待定。群組權限、safety／updateSafety 與存檔在 talkcore。聚餐、回診為隔離樣本，未串正式資料或跨端同步。第 18–27 頁尚未逐頁驗完。實機、發包、部署、iOS 與本人聲線暫停。
 - 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機模擬，等待 Claude 交還外殼與翻譯檔。
 
 ## 程式架構：模組化單一程式（2026-12-13 產品負責人決定）

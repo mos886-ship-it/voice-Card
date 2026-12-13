@@ -181,6 +181,10 @@ import com.example.voiceai.talkcore.todayCards
 @Composable internal fun V2Today(page:String="today",state:V2Workspace=V2Workspace(),actor:Int=1,
                                 save:V2Save={false},detail:@Composable (() -> Unit)?=null,still:Boolean=false,
                                 now:Long=0L,open:(String)->Unit) {
+    if(page==ActivityScreens.familyRoute(actor)) {
+        FamilyPage(state,actor,save,open=open)
+        return
+    }
     val samples=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val screen=ActivityScreens.forRoute(page)
     val dashboard=screen!=null

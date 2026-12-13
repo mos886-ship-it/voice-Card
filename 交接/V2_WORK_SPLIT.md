@@ -1,4 +1,5 @@
 # V2 分工：Windows Claude × Windows Codex
+- 2026-12-13 13:38 Windows MSI Codex f94b/voiceAI，codex/v2-development。已恢復 C1，原樣備份 codex/v2-c1-wip@55b7d23 後合併 Windows Claude T1 018a13a。第 15 家庭平安、16 聚餐、17 回診原生 Compose 模擬已接上，281 組英韓翻譯與 T1 全數保留。交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。
 - 2026-12-13 Mac Claude：**先讀第 2c 節**（解開今天頁與 C1 的檔案互鎖；已驗證過的步驟不重做）。
 - 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機模擬，等待 Claude 交還外殼與翻譯檔。
 
@@ -101,7 +102,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | 代號 | 狀態 | 更新 |
 |---|---|---|
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
-| C1 | **暫停**（產品負責人要求；不適用 4 小時接手規則）。成品在 Codex 的 Windows 本機 `f94b` 副本，未提交。恢復後依第 2c 節第 2 步：先推 `codex/v2-c1-wip` 保存，再合併；完成標準為「新頁面有原稿」 | 2026-12-13 |
+| C1 | **已整合，標準為新頁面有原稿**。原副本接續 10 項通過。合併後 talkcore 165、Android 單元 160、獨立模擬器 5582 整合 28 全過。沿用 27 張逐頁並排圖，另拍今天 3、佈告 5、家庭 4，12 張與既有並排 PNG 完全相同。T1 檢查未見新增偏移，原稿與 Compose 仍有字形、漸層、陰影差異。交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。 | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
 | W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |

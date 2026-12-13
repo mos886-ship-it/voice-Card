@@ -14,6 +14,8 @@ if ((Get-FileHash -LiteralPath $Archive).Hash -ne '6915041D427F3357259910ED92C74
 Add-Type -AssemblyName System.Drawing
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $package = 'com.example.wristai.simulation'
+& $adb -s $Serial shell run-as $package mkdir -p files
+if ($LASTEXITCODE) {throw 'Cannot prepare simulation preview directory'}
 $work = (New-Item -ItemType Directory -Force (Join-Path $env:TEMP 'f94b-v2-reference')).FullName
 $output = (New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot '../交接/V2視覺驗收')).FullName
 $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $Archive).Path)
@@ -35,6 +37,12 @@ if (($log -join ' ') -notmatch 'OK \(1 test\)' -or ($log -join ' ') -match 'IGNO
 }
 $parts = switch ($Screen) {
     'today' { '','-end','-fan' }
+    'care' { '','-400','-800','-end' }
+    'caregroup' { '','-400','-800','-end' }
+    'dinner' { '','-400','-800','-end' }
+    'dinnergroup' { '','-400','-800','-1200','-1600','-2000','-end' }
+    'family' { '','-400','-800','-end' }
+    'familyme' { '','-400','-800','-end' }
     'golf' { '','-400','-800','-end' }
     'golfgroup' { '','-400','-800','-1200','-1600','-2000','-2400','-2800','-3200','-end' }
     'ball' { '','-400','-800','-end' }
