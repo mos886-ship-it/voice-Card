@@ -29,25 +29,29 @@ internal object ActivityScreens {
         "care" to ActivityScreen("care","caregroup") { team, _, _, open -> CareBody(team,open) },
     )
 
-    /** 服務卡與群組常駐模組的畫面：代號 → 外殼路由。draw 在活動下，safety 在群組下（:id＝群組 ID）。 */
-    val features: Map<String, String> = mapOf("draw" to "draw","safety" to "groups/:id/safety")
+    /** 活動上的服務卡：代號 → 外殼路由（在活動頁下）。 */
+    val features: Map<String, String> = mapOf("draw" to "draw")
+
+    /** 群組常駐模組：代號 → 外殼路由（:id＝群組 ID）。draw 跟活動服務卡同代號，在群組下是群組頁抽籤。 */
+    val groupRoutes: Map<String, String> = mapOf("safety" to "groups/:id/safety","draw" to "groups/:id/draw")
 
     /**
      * 群組常駐頁：代號 → 畫面。外殼依路由 groups/<群組 ID>/<代號> 找這裡，不寫特例分支。
      * 家庭平安：示範家庭群（負的 ID）傳 null，走設計稿的示範畫面；真群組走邀請、同意、分享畫面。
      */
     val groupPages: Map<String, @Composable (state: V2Workspace, actor: Int, save: V2Save, group: Int, open: (String) -> Unit) -> Unit> =
-        mapOf("safety" to { state, actor, save, group, open -> FamilyPage(state,actor,save,group = group.takeIf { it != sampleGroup(actor) },open = open) })
+        mapOf("safety" to { state, actor, save, group, open -> FamilyPage(state,actor,save,group = group.takeIf { it != sampleGroup(actor) },open = open) },
+              "draw" to { state, actor, save, group, open -> GroupDrawPage(state,actor,save,group,open) })
 
     /** 群組常駐頁的路由。 */
-    fun groupRoute(module: String, group: Int): String = features.getValue(module).replace(":id",group.toString())
+    fun groupRoute(module: String, group: Int): String = groupRoutes.getValue(module).replace(":id",group.toString())
 
     /** 家庭平安頁的路由（第 2e 節第 5 步：群組頁「平安回報」傳自己的群組 ID）。 */
     fun safetyRoute(group: Int): String = groupRoute("safety",group)
 
     /** 路由 → (代號, 群組 ID)；不是群組常駐頁回 null。:id 還沒填（從選單進來）時群組 ID 為 null。 */
     fun parseGroupRoute(page: String): Pair<String,Int?>? {
-        for ((module,template) in features) {
+        for ((module,template) in groupRoutes) {
             if (module !in groupPages) continue
             val head = template.substringBefore(":id"); val tail = template.substringAfter(":id")
             if (!page.startsWith(head) || !page.endsWith(tail) || page.length < head.length+tail.length) continue
@@ -60,9 +64,9 @@ internal object ActivityScreens {
     /** 示範家庭群（沒有真群組時的退路）的群組 ID。 */
     fun sampleGroup(actor: Int) = -actor
 
-    /** 這個人能不能開這個群組的常駐頁：真群組要是成員；示範群只能開自己的。 */
-    fun canOpenGroup(state: V2Workspace, actor: Int, group: Int) =
-        group == sampleGroup(actor) || state.groups.any { it.id == group && actor in it.members }
+    /** 這個人能不能開這個群組的常駐頁：真群組要是成員；示範群只能開自己的（只有家庭平安有示範退路）。 */
+    fun canOpenGroup(state: V2Workspace, actor: Int, group: Int, module: String = "safety") =
+        (group == sampleGroup(actor) && module == "safety") || state.groups.any { it.id == group && actor in it.members }
 
     /** 從選單進來（沒帶群組 ID）：目前群組 → 第一個自己所在的真群組 → 示範家庭群。 */
     fun defaultGroup(state: V2Workspace, actor: Int, current: Int?) =
@@ -70,7 +74,7 @@ internal object ActivityScreens {
             ?: state.groups.firstOrNull { actor in it.members }?.id ?: sampleGroup(actor)
 
     /** 有畫面的全部代號（給 `ActivityModules.missingScreens`）。 */
-    val registered: Set<String> get() = byModule.keys + features.keys
+    val registered: Set<String> get() = byModule.keys + features.keys + groupRoutes.keys
 
     /** 舊發起表單（V2Launch）的活動選項順序；跟改版前畫面一樣。 */
     val launchChoices: List<String> = listOf("ride","hike","badminton","golf","custom","dinner","care")

@@ -53,7 +53,7 @@ object V2Migration {
         return JsonObject(out).toString()
     }
 
-    /** schema 2 → 1（回復用）。schema 2 才有的欄位（聚餐訂位、投票、回診醫囑等新資料、群組常駐模組）不會留在舊檔；服務卡資料保留。 */
+    /** schema 2 → 1（回復用）。schema 2 才有的欄位（聚餐訂位、投票、回診醫囑等新資料、群組常駐模組、群組佈告）不會留在舊檔；服務卡資料保留。 */
     fun downgrade(raw: String): String {
         val root = json.parseToJsonElement(raw).jsonObject
         val from = root["schema"]?.jsonPrimitive?.int ?: 1
@@ -64,6 +64,7 @@ object V2Migration {
         val out = root.toMutableMap()
         out.remove("schema")                                   // schema 1 的檔沒有這個欄位
         out.remove("groupModules")
+        out.remove("groupPosts")
         if (events.isNotEmpty()) out["events"] = JsonArray(events.map { downgradeEvent(it) })
         val personal = mutableMapOf<String,JsonElement>()
         root["personal"]?.jsonObject?.forEach { (key,value) ->

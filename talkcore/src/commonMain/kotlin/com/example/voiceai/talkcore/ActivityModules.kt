@@ -16,7 +16,7 @@ object ActivityModules {
     val activities: List<ActivityInfo> = listOf(
         ActivityInfo("DINNER","聚餐",DinnerModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","booking","menu_vote","diet","split","photo_wall","meet_gps")),
-        ActivityInfo("HIKE","登山",HikeModule,emptyList(),
+        ActivityInfo("HIKE","登山",HikeModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance_carpool","meet_gps_straggler","gear","weather_vote","summit_checkin","safe_return","split")),
         ActivityInfo("RIDE","騎乘",RideModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","pace_groups","meet_supply","gear_check","gps_straggler","ride_dashboard","photo_wall","split")),
@@ -27,19 +27,19 @@ object ActivityModules {
         // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱是 FAMILY，W3 存檔升級時改成 custom。
         ActivityInfo("FAMILY","自訂活動",CustomModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","meet_gps","checklist","vote","split","photos","safety_report")),
-        ActivityInfo("CARE","回診照顧",CareModule,emptyList(),
+        ActivityInfo("CARE","回診照顧",CareModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("escort_duties","queue","meds","orders","leave_reminder","translate_call","split")),
     )
 
     /** 可以掛在活動上的共用服務卡。 */
     val features: List<ActivityModule<*>> = listOf(DrawModule)
 
-    /** 群組常駐模組（掛在群組、由群組設定開關）。 */
-    val groupFeatures: List<GroupModule<*>> = listOf(SafetyModule)
+    /** 群組常駐模組（掛在群組、由群組設定開關）。draw 跟活動服務卡同一個代號、同一套規則（Draw.kt）。 */
+    val groupFeatures: List<GroupModule<*>> = listOf(SafetyModule,GroupDrawModule)
 
     val all: List<ActivityModule<*>> get() = activities.map { it.module } + features
     /** 三類模組的全部代號（活動、服務卡、群組常駐），互不重複。 */
-    val ids: List<String> get() = all.map { it.id } + groupFeatures.map { it.id }
+    val ids: List<String> get() = (all.map { it.id } + groupFeatures.map { it.id }).distinct()
 
     fun byId(id: String): ActivityModule<*>? = all.firstOrNull { it.id == id }
     fun groupById(id: String): GroupModule<*>? = groupFeatures.firstOrNull { it.id == id }
@@ -56,7 +56,9 @@ object ActivityModules {
     fun problems(): List<String> {
         val out = mutableListOf<String>()
         val ids = this.ids
-        ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach { out += "duplicate id $it" }
+        (all.map { it.id } + groupFeatures.map { it.id }).groupBy { it }.filter { it.value.size > 1 }.keys
+            .filter { id -> !(features.any { it.id == id } && groupFeatures.any { it.id == id }) }   // 服務卡可同時是群組常駐（draw）
+            .forEach { out += "duplicate id $it" }
         ids.filterNot { ID.matches(it) }.forEach { out += "bad id $it" }
         all.filter { it.detailVersion < 1 }.forEach { out += "bad version ${it.id}" }
         all.filter { it.maxParticipants !in 1..100 }.forEach { out += "bad max ${it.id}" }
@@ -142,7 +144,7 @@ object DrawModule : ActivityModule<DrawDetail> {
         require(action is DrawAction) { "not a draw action" }
         require(ctx.actor in ctx.scope)
         val e = ctx.event
-        fun starts() = require(Draw.canStart(ctx.actor,e.host,ctx.owner,ctx.anyoneHosts,e.going)) { "cannot start" }
+        fun starts() = require(Draw.canStart(ctx.actor,e.host,ctx.owner,ctx.anyoneHosts,e.going,ctx.admins)) { "cannot start" }
         return when (action) {
             is DrawAction.Ladder -> { starts(); d.ladder(ctx.actor,action.people,action.outcomes,ctx.scope,ctx.now,action.seed,action.minutes) }
             is DrawAction.Dice -> { starts(); d.dice(ctx.actor,action.people,action.dice,action.high,ctx.scope,ctx.now,action.seed,action.minutes) }
@@ -153,8 +155,11 @@ object DrawModule : ActivityModule<DrawDetail> {
         }
     }
 
-    override fun cards(e: EventView, d: DrawDetail, viewer: Int): List<ModuleCard> {
-        if (viewer !in e.audience) return emptyList()
+    override fun cards(e: EventView, d: DrawDetail, viewer: Int): List<ModuleCard> =
+        if (viewer !in e.audience) emptyList() else cardsFor(d,viewer)
+
+    /** 活動與群組共用的卡片（呼叫前已確認 viewer 在範圍內）。 */
+    internal fun cardsFor(d: DrawDetail, viewer: Int): List<ModuleCard> {
         val cur = d.current
         if (cur != null) {
             val type = typeKey(cur)
@@ -181,6 +186,35 @@ object DrawModule : ActivityModule<DrawDetail> {
         val order = if (r.type == DrawType.LADDER) r.people else r.result!!
         return ModuleCard(id,"draw.card.result",listOf(typeKey(r),"${r.no}",text),order)
     }
+}
+
+/**
+ * 群組頁的爬梯子・骰子（V2_LADDER_DICE.md 第 2b 節）：代號同活動服務卡 draw，存 groupModules[群組]["draw"]，
+ * 規則直接用 DrawDetail（Draw.kt）。群組任何成員都能發起；參加者必須是群組目前成員；被移出群組就看不到也不能動。
+ */
+object GroupDrawModule : GroupModule<DrawDetail> {
+    override val id = DrawModule.id
+    override val detailVersion = DrawModule.detailVersion
+    override val needs = emptySet<Capability>()
+    override fun empty() = DrawModule.empty()
+    override fun encode(d: DrawDetail) = DrawModule.encode(d)
+    override fun decode(raw: String, version: Int) = DrawModule.decode(raw,version)
+
+    override fun apply(d: DrawDetail, action: ModuleAction, ctx: GroupContext): DrawDetail {
+        require(action is DrawAction) { "not a draw action" }
+        require(ctx.actor in ctx.scope)
+        return when (action) {
+            is DrawAction.Ladder -> d.ladder(ctx.actor,action.people,action.outcomes,ctx.scope,ctx.now,action.seed,action.minutes)
+            is DrawAction.Dice -> d.dice(ctx.actor,action.people,action.dice,action.high,ctx.scope,ctx.now,action.seed,action.minutes)
+            is DrawAction.Pick -> d.pick(ctx.actor,action.lane,ctx.scope)
+            DrawAction.Reveal -> d.reveal(ctx.actor,ctx.scope,ctx.now)
+            DrawAction.Roll -> d.roll(ctx.actor,ctx.scope)
+            is DrawAction.Settle -> d.settle(ctx.actor,action.person,action.proxy,ctx.now)
+        }
+    }
+
+    override fun cards(g: GroupView, d: DrawDetail, viewer: Int): List<ModuleCard> =
+        if (viewer !in g.members) emptyList() else DrawModule.cardsFor(d,viewer).filter { it.key != "draw.card.idle" }
 }
 
 /** 家庭平安可以分享的項目（第 4c 節）。平安回報同意時預設勾，其他預設不勾。 */

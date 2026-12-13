@@ -80,11 +80,11 @@ import com.example.voiceai.talkcore.*
             SheetCard {
                 Label("管理員".tr+" · "+people[group.owner])
                 BodyNote(group.members.joinToString {people[it]})
-                if(group.owner==actor) PaperAction("管理成員"){open("manage")}
+                PaperAction(if(group.manages(actor))"管理成員" else "成員與角色"){open("manage")}
             }
             return@Column
         }
-        if(group==null || group.owner==actor || group.anyoneHosts) {
+        if(group==null || group.canHost(actor)) {
             GroupLink("＋ 發起活動","選活動樣本：聚會、登山、騎乘、羽球…同一個群都能辦",true){open("launch")}
             Spacer(Modifier.height(12.dp))
         }
@@ -105,6 +105,11 @@ import com.example.voiceai.talkcore.*
             SheetCard(modifier=Modifier.touch("平安回報"){open(ActivityScreens.safetyRoute(group.id))}) {      // 自己群組的家庭平安頁
                 Label("🏠 家庭平安頁")
                 BodyNote("邀請家人、平安回報、分享設定")
+            }
+            Spacer(Modifier.height(12.dp))
+            SheetCard(modifier=Modifier.touch("群組抽籤"){open(ActivityScreens.groupRoute("draw",group.id))}) {     // 群組頁抽籤（任何成員可發起）
+                Label("🪜 爬梯子・骰子")
+                BodyNote("誰買單、分隊、順序，群組任何人都能發起")
             }
             Spacer(Modifier.height(12.dp))
             return@Column

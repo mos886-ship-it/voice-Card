@@ -155,6 +155,46 @@ class V2ShellSimulationTest {
         compose.onAllNodesWithTag("safetyMember2").assertCountEquals(0)
         Assert.assertFalse(ActivityScreens.canOpenGroup(state(),1,6))
     }
+    /** W8：群主指派 Mina 管理者 → Mina 開「只有管理者能邀請」、移出 Jo → Lea 看不到移出與邀請 → 群主轉移給 Mina。 */
+    @Test fun rolesManagePage() {
+        start(V2Workspace(groups=listOf(V2Group(1,"Club",owner=1,members=setOf(1,2,3,4),expires=0,anyoneHosts=false))))
+        fun manage() { tap("nav0"); tap("群組首頁"); tap("成員")
+            tap(if(compose.onAllNodesWithTag("管理成員").fetchSemanticsNodes().isNotEmpty()) "管理成員" else "成員與角色") }
+        manage()
+        compose.onAllNodesWithTag("設為管理者")[0].performScrollTo().performClick(); compose.waitForIdle()   // Mina（第一個非群主）
+        Assert.assertEquals(setOf(2),state().groups.single().admins)
+        switchTo("Mina"); manage()
+        compose.onNodeWithText("只有管理者能邀請").performScrollTo().performClick(); compose.waitForIdle()
+        Assert.assertTrue(state().groups.single().adminsInvite)
+        compose.onAllNodesWithTag("移出群組").assertCountEquals(2)                                // Jo、Lea；不能移出群主
+        compose.onAllNodesWithTag("移出群組")[0].performScrollTo().performClick(); compose.waitForIdle()
+        Assert.assertEquals(setOf(1,2,4),state().groups.single().members)
+        switchTo("Lea"); manage()
+        compose.onAllNodesWithTag("移出群組").assertCountEquals(0)
+        compose.onAllNodesWithTag("邀請").assertCountEquals(0)                                     // 只有管理者能邀請
+        compose.onAllNodesWithTag("設為管理者").assertCountEquals(0)
+        switchTo("Kai"); manage()
+        compose.onAllNodesWithTag("轉移群主")[0].performScrollTo().performClick(); compose.waitForIdle()
+        Assert.assertEquals(2,state().groups.single().owner)
+        Assert.assertEquals(state(),V2Workspace.decode(state().encode()))
+    }
+    /** W8 佈告欄：成員發文、刪自己的；群主置頂、刪別人的；成員看不到置頂與刪別人的按鈕。 */
+    @Test fun groupBoardPostPinDelete() {
+        start(V2Workspace(groups=listOf(V2Group(1,"Club",owner=1,members=setOf(1,2,3),expires=0))))
+        fun board() { tap("nav0"); tap("群組首頁"); tap("📌 佈告欄") }
+        switchTo("Mina"); board()
+        input("佈告內容","週六改 8 點集合"); tap("發布佈告")
+        Assert.assertEquals("週六改 8 點集合",state().posts(1,2).single().text)
+        compose.onAllNodesWithTag("置頂").assertCountEquals(0)
+        compose.onAllNodesWithTag("刪除").assertCountEquals(1)                                      // 自己的可刪
+        switchTo("Jo"); board()
+        compose.onAllNodesWithTag("刪除").assertCountEquals(0)                                      // 別人的不能刪
+        switchTo("Kai"); board()
+        tap("置頂")
+        Assert.assertTrue(state().posts(1,1).single().pinned)
+        tap("刪除")
+        Assert.assertTrue(state().posts(1,1).isEmpty())
+    }
     @Test fun joinCodeOnlyFiltersPendingInvitations() {
         start(club)
         tap("nav4");tap("切換模擬身分");tap("Mina")
@@ -162,8 +202,9 @@ class V2ShellSimulationTest {
         input("inviteCode","999")
         compose.onNodeWithTag("確認加入").assertDoesNotExist()
         input("inviteCode",club.groups.single().id.toString())
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("拒絕").fetchSemanticsNodes().isNotEmpty() }   // 整批跑時重組較慢
         tap("拒絕")
-        Assert.assertTrue(state().groups.single().invited.isEmpty())
+        compose.waitUntil(5000) { state().groups.single().invited.isEmpty() }
         Assert.assertEquals(setOf(1),state().groups.single().members)
     }
     @Test fun launchDraftBelongsToGroupAndActor() {

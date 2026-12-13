@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -75,25 +76,54 @@ internal fun drawBoardText(r:DrawRound):String {
 }
 
 @Composable internal fun V2DrawPage(state:V2Workspace,actor:Int,e:V2Event,now:Long,save:V2Save) {
-    val d=e.draw
     val g=state.group(actor,e.group)
-    val scope=e.audience intersect g.members
     val open=e.phase!=V2Phase.DONE && e.phase!=V2Phase.CANCELLED
-    fun act(a:DrawAction)=save {draw(actor,e.id,a,System.currentTimeMillis(),::drawBoardText)}
+    DrawScreen(e.draw,e.audience intersect g.members,e.going,actor,now,
+        open && Draw.canStart(actor,e.host,g.owner,g.anyoneHosts,e.going,g.admins),open,"主辦或群組管理者可以發起抽籤。") {a->
+        save {draw(actor,e.id,a,System.currentTimeMillis(),::drawBoardText)}
+    }
+}
+
+/** 群組頁抽籤（V2_LADDER_DICE.md 第 2b 節）：群組任何成員都能發起，參加者預設是群組目前成員，揭曉寫進群組佈告。 */
+@Composable internal fun GroupDrawPage(state:V2Workspace,actor:Int,save:V2Save,group:Int,open:(String)->Unit) {
+    val g=state.groups.first { it.id==group && actor in it.members }
+    val scroll=androidx.compose.foundation.rememberScrollState()
+    var fan by remember {mutableStateOf(false)}
+    androidx.activity.compose.BackHandler(fan) {fan=false}
+    androidx.compose.material3.MaterialTheme(colorScheme=androidx.compose.material3.lightColorScheme(primary=ocean,onSurface=ink)) {
+        Column(Modifier.fillMaxSize().background(Color(0xFFF2F6FA))) {
+            Box(Modifier.weight(1f)) {
+                Column(Modifier.fillMaxSize().testTag("groupDrawPage").verticalScroll(scroll).padding(16.dp),
+                    verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Act("返回") {open("back")}
+                    Note(g.name)
+                    DrawScreen(state.groupDraw(group,actor),g.members,g.members.sorted(),actor,System.currentTimeMillis(),true,true,"") {a->
+                        save {groupDraw(group,actor,a,System.currentTimeMillis(),::drawBoardText)}
+                    }
+                }
+                if(fan) V2Fan({fan=false}) {fan=false;open(it)}
+            }
+            PaperTabs(fan,0) {if(it=="actions") fan=!fan else {fan=false;open(it)}}
+        }
+    }
+}
+
+/** 活動與群組共用的抽籤畫面。scope＝能參加的人；defaults＝參加者預設勾選。 */
+@Composable private fun DrawScreen(d:DrawDetail,scope:Set<Int>,defaults:List<Int>,actor:Int,now:Long,canStart:Boolean,open:Boolean,
+                                   cannot:String,act:(DrawAction)->Boolean) {
     Head("爬梯子・骰子".tr)
     Note("結果由開始時產生的隨機種子決定，揭曉前誰都看不到；揭曉後鎖定，重抽會留下紀錄。".tr)
     val cur=d.current
     when {
-        cur==null && open && Draw.canStart(actor,e.host,g.owner,g.anyoneHosts,e.going) ->
-            key(d.rounds.size) { DrawSetup(e,scope,d.rounds.size+1,::act) }
-        cur==null && open -> Note("主辦或群組管理者可以發起抽籤。".tr)
-        cur!=null && cur.type==DrawType.LADDER -> LadderLive(cur,actor,now,::act)
-        cur!=null -> DiceLive(cur,actor,now,::act)
+        cur==null && canStart -> key(d.rounds.size) { DrawSetup(defaults.filter {it in scope},scope,d.rounds.size+1,act) }
+        cur==null && open && cannot.isNotEmpty() -> Note(cannot.tr)
+        cur!=null && cur.type==DrawType.LADDER -> LadderLive(cur,actor,now,act)
+        cur!=null -> DiceLive(cur,actor,now,act)
     }
     d.rounds.filter {it.revealed}.reversed().forEachIndexed { i,r -> key(r.no) { RoundResult(r,latest=i==0) } }
 }
 
-@Composable private fun DrawSetup(e:V2Event,scope:Set<Int>,no:Int,act:(DrawAction)->Boolean) {
+@Composable private fun DrawSetup(defaults:List<Int>,scope:Set<Int>,no:Int,act:(DrawAction)->Boolean) {
     var type by rememberSaveable {mutableIntStateOf(-1)}
     Panel {
         if(no>1) Note("再抽一次會成為第 {0} 次，之前的結果都會保留。".trf(no))
@@ -103,7 +133,7 @@ internal fun drawBoardText(r:DrawRound):String {
             return@Panel
         }
         val candidates=scope.sorted()
-        var picked by rememberSaveable {mutableStateOf(e.going.filter {it in scope})}
+        var picked by rememberSaveable {mutableStateOf(defaults)}
         var minutes by rememberSaveable {mutableIntStateOf(1)}
         var outcomes by rememberSaveable {mutableStateOf(listOf("買單".tr))}
         var dice by rememberSaveable {mutableIntStateOf(0)}

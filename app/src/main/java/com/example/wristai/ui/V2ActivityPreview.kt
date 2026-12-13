@@ -147,7 +147,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         if(reminder) Label(remind,13f,Color.White)
     }
     Gap()
-    GroupLink(a.names("deep")[0],a.names("deep")[1],true){open(ActivityScreens.features[a.optString("groupFeature")] ?: ActivityScreens.deepLink(a.getString("module")))}
+    GroupLink(a.names("deep")[0],a.names("deep")[1],true){open(ActivityScreens.groupRoutes[a.optString("groupFeature")] ?: ActivityScreens.deepLink(a.getString("module")))}
     Gap()
     ActivityMap(a)
     Gap()

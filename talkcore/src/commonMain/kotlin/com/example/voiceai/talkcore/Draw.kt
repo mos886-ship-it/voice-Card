@@ -170,10 +170,10 @@ object Draw {
     const val DICE_MAX = 50
 
     /**
-     * 誰能發起：活動主辦、群組管理者；群組設定「任何人都能發起活動」時，已出席的成員也可以。
+     * 誰能發起：活動主辦、群主、管理者；群組設定「任何人都能發起活動」時，已出席的成員也可以。
      */
-    fun canStart(actor: Int,host: Int,owner: Int,anyoneHosts: Boolean,going: Collection<Int>) =
-        actor == host || actor == owner || (anyoneHosts && actor in going)
+    fun canStart(actor: Int,host: Int,owner: Int,anyoneHosts: Boolean,going: Collection<Int>,admins: Set<Int> = emptySet()) =
+        actor == host || actor == owner || actor in admins || (anyoneHosts && actor in going)
 
     /** 爬梯子橫槓：每一列是 n-1 個空隙，true＝有槓；同一列不會有相鄰兩槓，所以結果一定一對一。 */
     fun ladder(seed: Long,n: Int): List<List<Boolean>> {

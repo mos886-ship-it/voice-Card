@@ -30,8 +30,19 @@ data class V2LaunchDraft(val module:String,val parts:List<String>,val time:Int,v
 data class V2Group(
     val id: Int, val name: String, val owner: Int, val members: Set<Int> = setOf(owner),
     val invited: Set<Int> = emptySet(), val expires: Long, val anyoneHosts: Boolean = true,
-    val assistants: Boolean = false, val friendsOnly: Boolean = false, val pinnedTemplates:Set<Int> = emptySet()
-)
+    val assistants: Boolean = false, val friendsOnly: Boolean = false, val pinnedTemplates:Set<Int> = emptySet(),
+    /** 管理者（V2_ROLES.md，W8）；順序＝指派順序（群主退出時交給最早被指派的）。舊存檔讀進來為空。 */
+    val admins: Set<Int> = emptySet(),
+    /** 開啟時只有群主與管理者能邀請新成員。 */
+    val adminsInvite: Boolean = false
+) {
+    /** 群主或管理者。 */
+    fun manages(p: Int) = p == owner || p in admins
+    /** 能不能邀請新成員。 */
+    fun canInvite(p: Int) = p in members && (manages(p) || !adminsInvite)
+    /** 能不能發起活動。 */
+    fun canHost(p: Int) = p in members && (manages(p) || anyoneHosts)
+}
 
 enum class V2Phase { OPEN, CONFIRMED, RUNNING, DONE, CANCELLED }
 enum class V2Vote { YES, NO, SKIP }
@@ -75,6 +86,10 @@ data class V2Proposal(val event: Int, val version: Int, val actor: Int, val text
 
 @Serializable
 data class V2Sticker(val draft: String,val file: String,val label: String)
+/** 群組佈告欄的一則貼文。author＝0 表示大D（系統，例如抽籤揭曉）。 */
+@Serializable
+data class V2Post(val id: Int, val author: Int, val text: String, val at: Long, val pinned: Boolean = false)
+
 @Serializable
 data class V2Message(val id:Int,val group:Int,val author:Int,val text:String,
                      val sticker:V2Sticker?=null,val reply:Int?=null,val recalled:Boolean=false)
@@ -102,7 +117,9 @@ data class V2Workspace(
     val enabled: Map<Int,Set<String>> = emptyMap(),
     val permissions: Map<Int,Set<String>> = emptyMap(),
     /** 群組常駐模組資料：群組 ID → 代號 → 資料（例如 safety，C1 起用）。 */
-    val groupModules: Map<Int,Map<String,StoredModule>> = emptyMap()
+    val groupModules: Map<Int,Map<String,StoredModule>> = emptyMap(),
+    /** 群組佈告欄：群組 ID → 貼文（W7 抽籤揭曉、W8 置頂與刪文）。舊檔沒有這欄，讀進來為空。 */
+    val groupPosts: Map<Int,List<V2Post>> = emptyMap()
 ) {
     fun encode() = Json.encodeToString(serializer(), this)
     companion object {
@@ -181,27 +198,78 @@ data class V2Workspace(
         return replace(g.copy(invited = g.invited - actor, members = if (accept) g.members + actor else g.members))
     }
     private fun replace(g: V2Group) = copy(groups = groups.map { if (it.id == g.id) g else it })
+    /** 邀請：群主、管理者、成員都能邀（設定「只有管理者能邀請」時只有群主與管理者）。 */
     fun invite(actor: Int,id: Int,targets: Set<Int>,now: Long): V2Workspace {
         val g = group(actor,id)
-        require(actor == g.owner && targets.none { it in g.members })
+        require(g.canInvite(actor) && targets.none { it in g.members })
         return replace(g.copy(invited = targets, expires = now+86400000))
     }
+    /** 移除成員：群主可移除任何人；管理者只能移除一般成員（不能動群主與其他管理者）。 */
     fun remove(actor: Int,id: Int,target: Int): V2Workspace {
         val g = group(actor,id)
-        require(actor == g.owner && target != actor && target in g.members)
-        return replace(g.copy(members = g.members-target)).copy(events = events.map { e ->
-            if (e.group != id || target !in e.audience) e else e.copy(
-                host = if (e.host == target) actor else e.host, audience = e.audience-target,
-                queue = e.queue-target, votes = e.votes-target, version = e.version+1)
-        }.map { e -> if (e.group == id && e.host == actor && actor !in e.audience)
-            e.copy(phase = V2Phase.CANCELLED) else e })
+        require(target != actor && target in g.members && target != g.owner)
+        require(actor == g.owner || (actor in g.admins && target !in g.admins)) { "cannot remove" }
+        return drop(g,target,actor)
     }
+    /** 有人離開群組：他主辦的活動交給 heir（現有行為），heir 不在受邀名單的活動取消；他的管理者身分一併拿掉。 */
+    private fun drop(g: V2Group,target: Int,heir: Int): V2Workspace =
+        replace(g.copy(members = g.members-target,admins = g.admins-target)).copy(events = events.map { e ->
+            if (e.group != g.id || target !in e.audience) e else e.copy(
+                host = if (e.host == target) heir else e.host, audience = e.audience-target,
+                queue = e.queue-target, votes = e.votes-target, version = e.version+1)
+        }.map { e -> if (e.group == g.id && e.host == heir && heir !in e.audience && e.phase != V2Phase.CANCELLED)
+            e.copy(phase = V2Phase.CANCELLED) else e })
+
+    /**
+     * 退出群組。群主退出：交給最早被指派的管理者；沒有管理者交給最早加入的成員；群組沒有其他人時解散（V2_ROLES 第 5 節第 4 點）。
+     */
+    fun leave(actor: Int,id: Int): V2Workspace {
+        val g = group(actor,id)
+        if (actor != g.owner) return drop(g,actor,g.owner)
+        val heir = g.admins.firstOrNull { it in g.members && it != actor } ?: g.members.firstOrNull { it != actor }
+            ?: return dissolved(id)
+        val handed = replace(g.copy(owner = heir,admins = g.admins-heir))
+        return handed.drop(handed.groups.single { it.id == id },actor,heir)
+    }
+    /** 轉移群主（只有群主）。原群主變一般成員。 */
+    fun transferOwner(actor: Int,id: Int,to: Int): V2Workspace {
+        val g = group(actor,id)
+        require(actor == g.owner && to != actor && to in g.members)
+        return replace(g.copy(owner = to,admins = g.admins-to))
+    }
+    /** 指派或撤銷管理者（只有群主）。 */
+    fun setAdmin(actor: Int,id: Int,target: Int,admin: Boolean): V2Workspace {
+        val g = group(actor,id)
+        require(actor == g.owner && target != g.owner && target in g.members)
+        return replace(g.copy(admins = if (admin) g.admins+target else g.admins-target))
+    }
+    /** 改群組名稱（群主、管理者）。 */
+    fun rename(actor: Int,id: Int,name: String): V2Workspace {
+        val g = group(actor,id)
+        require(g.manages(actor) && name.isNotBlank() && name.length <= 80)
+        return replace(g.copy(name = name.trim()))
+    }
+    /** 群組設定：誰能發起活動、誰能邀請、AI 助理（群主、管理者）。 */
+    fun configure(actor: Int,id: Int,anyoneHosts: Boolean,adminsInvite: Boolean,assistants: Boolean): V2Workspace {
+        val g = group(actor,id)
+        require(g.manages(actor))
+        return replace(g.copy(anyoneHosts = anyoneHosts,adminsInvite = adminsInvite,assistants = assistants))
+    }
+    /** 解散群組（只有群主）：群組、群組常駐資料與佈告一起拿掉，活動跟著看不到。 */
+    fun dissolve(actor: Int,id: Int): V2Workspace {
+        val g = group(actor,id)
+        require(actor == g.owner)
+        return dissolved(id)
+    }
+    private fun dissolved(id: Int) = copy(groups = groups.filter { it.id != id },
+        groupModules = groupModules - id,groupPosts = groupPosts - id,
+        events = events.map { if (it.group == id && it.phase != V2Phase.DONE) it.copy(phase = V2Phase.CANCELLED) else it })
     /** 發起活動：module＝活動代號（ActivityModules.activities）。人數上限依模組（高爾夫 16，其他 100）。 */
     fun launch(actor: Int,group: Int,module: String,title: String,day: Long,place: String,
                minimum: Int,limit: Int,audience: Set<Int>,weeks: Int = 1,radius: Int = 100): V2Workspace {
         val g = group(actor,group)
         val info = requireNotNull(ActivityModules.activity(module)) { "unknown module $module" }
-        require(actor == g.owner || g.anyoneHosts)
+        require(g.canHost(actor))
         require(actor in audience && g.members.containsAll(audience))
         require(title.isNotBlank() && title.length <= 100 && place.length <= 160)
         require(minimum in 1..limit && minimum <= audience.size && limit in 1..info.module.maxParticipants)
@@ -252,9 +320,17 @@ data class V2Workspace(
                 phase = V2Phase.OPEN, queue = emptyList(), reminders = emptyMap()) }
         }
     }
-    fun cancel(actor: Int,id: Int,now: Long) = change(actor,id,true) {
+    /** 取消活動：主辦、群主、管理者。 */
+    fun cancel(actor: Int,id: Int,now: Long) = change(actor,id) {
+        require(actor == it.host || group(actor,it.group).manages(actor)) { "cannot cancel" }
         require(it.active || it.phase == V2Phase.RUNNING)
         it.copy(previous = it.phase, phase = V2Phase.CANCELLED, cancelledAt = now)
+    }
+    /** 轉移主辦（只有主辦）：交給同活動、仍在群組的受邀者。 */
+    fun transferHost(actor: Int,id: Int,to: Int) = change(actor,id,true) {
+        require(to != actor && to in it.audience && to in group(actor,it.group).members)
+        require(it.active || it.phase == V2Phase.RUNNING)
+        it.copy(host = to)
     }
     fun restore(actor: Int,id: Int,now: Long) = change(actor,id,true) {
         require(it.phase == V2Phase.CANCELLED && now - requireNotNull(it.cancelledAt) in 0L until 86400000L)

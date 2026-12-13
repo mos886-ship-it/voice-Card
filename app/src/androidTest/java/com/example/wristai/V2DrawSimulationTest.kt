@@ -53,6 +53,46 @@ class V2DrawSimulationTest {
         File(ctx.filesDir,"draw-$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG,100,it) }
     }
 
+    private fun openGroupDraw() {
+        tap("nav0"); tap("群組首頁"); tap("群組抽籤")
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("groupDrawPage").fetchSemanticsNodes().isNotEmpty() }
+    }
+    /** W7 群組頁抽籤：一般成員（非群主）發起、勾掉一人 → 各自選線 → 揭曉 → 群組佈告欄出現結果；重開還在。 */
+    @Test fun groupPageLadderByMemberPostsGroupBoard() {
+        start(V2Workspace(groups = listOf(V2Group(1,"Club",owner = 1,members = setOf(1,2,3,4),expires = Long.MAX_VALUE,anyoneHosts = false))))
+        be("Mina"); openGroupDraw()
+        tap("爬梯子")
+        compose.onNodeWithText("Lea").performScrollTo().performClick(); compose.waitForIdle()    // 參加者預設全體成員，可勾掉
+        input("結果 1","背公糧")
+        tap("開始爬梯子")
+        Assert.assertEquals(listOf(1,2,3),state().groupDraw(1,2).current!!.people)
+        tap("第 1 條")
+        be("Jo"); openGroupDraw(); tap("第 2 條")
+        be("Kai"); openGroupDraw(); tap("第 3 條")
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("揭曉").fetchSemanticsNodes().isNotEmpty() }
+        tap("揭曉")
+        compose.waitUntil(5000) { state().groupPosts[1].orEmpty().isNotEmpty() }
+        val r = state().groupDraw(1,1).rounds.single()
+        Assert.assertTrue(r.revealed && r.verified())
+        val post = state().posts(1,1).single()
+        Assert.assertTrue(post.text.startsWith("🪜 第 1 次"))
+        tap("nav0"); tap("群組首頁"); tap("📌 佈告欄")
+        compose.onNodeWithTag("groupPost1").assertTextEquals(post.text)
+        Assert.assertEquals(state(),V2Workspace.decode(state().encode()))
+    }
+
+    /** W7：登山、回診的發起頁清單最後有「爬梯子・骰子」、預設不勾；真活動頁也有抽籤卡。 */
+    @Test fun hikeAndCareOfferDraw() {
+        for (kind in listOf("hike","care")) {
+            val s = club(kind,kind)
+            Assert.assertTrue(s.events.single().drawEnabled)
+            Assert.assertEquals("draw",ActivityModules.activity(kind)!!.options.last())
+        }
+        start(club("hike","Hike"))
+        openDraw("Hike")
+        compose.onNodeWithTag("爬梯子").assertExists()
+    }
+
     /** 聚餐發起 → 爬梯子 4 人 → 各自選線 → 揭曉 → 佈告出現結果。 */
     @Test fun dinnerLadderFourPeopleRevealPostsBoard() {
         start(club("dinner","Dinner"))
@@ -66,6 +106,7 @@ class V2DrawSimulationTest {
         shot("ladder-before","ladder")
         for ((name,lane) in listOf("Mina" to 4,"Jo" to 2)) { be(name); openDraw("Dinner"); tap("第 $lane 條") }
         be("Lea"); openDraw("Dinner"); tap("第 3 條")
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("揭曉").fetchSemanticsNodes().isNotEmpty() }   // 整批跑時重組較慢
         compose.mainClock.autoAdvance = false
         tap("揭曉")
         compose.mainClock.advanceTimeBy(1200)
@@ -145,16 +186,18 @@ class V2DrawSimulationTest {
         Assert.assertEquals(setOf(3,4),r.result!!.toSet())
     }
 
-    /** 一般成員（群組沒開放任何人發起）看得到但不能發起；登山沒有抽籤卡。 */
-    @Test fun onlyHostOrAdminStartsAndHikeHasNoDraw() {
+    /** 一般成員（群組沒開放任何人發起）看得到但不能發起；管理者可以發起（W8）；登山也有抽籤卡（W7）。 */
+    @Test fun onlyHostOrAdminStartsAndHikeHasDraw() {
         var s = club("golf","Golf")
-        s = s.copy(groups = s.groups.map { it.copy(anyoneHosts = false) })
+        s = s.copy(groups = s.groups.map { it.copy(anyoneHosts = false,admins = setOf(4)) })
         s = s.launch(1,1,"hike","Hike",today,"Hill",1,6,setOf(1,2))
         start(s)
         be("Jo"); openDraw("Golf")
         compose.onNodeWithText("主辦或群組管理者可以發起抽籤。").assertExists()
         compose.onNodeWithTag("爬梯子").assertDoesNotExist()
+        be("Lea"); openDraw("Golf")
+        compose.onNodeWithTag("爬梯子").assertExists()                                           // 管理者可以發起
         be("Kai"); tap("nav1");input("搜尋活動、群組、人物或日期","Hike");tap("查看活動")
-        compose.onNodeWithTag("打開爬梯子・骰子").assertDoesNotExist()
+        compose.onNodeWithTag("打開爬梯子・骰子").assertExists()
     }
 }

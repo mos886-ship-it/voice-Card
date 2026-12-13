@@ -30,7 +30,7 @@ import java.io.File
     var stickers by rememberSaveable {mutableStateOf(false)}
     var legacy by rememberSaveable {mutableStateOf(false)}
     Head(group.name)
-    if(group.anyoneHosts || group.owner==actor) Act("發起活動",click=launch)
+    if(group.canHost(actor)) Act("發起活動",click=launch)
     Panel {
         reply?.let { id ->
             Note("↳ "+history.firstOrNull {it.id==id}?.text.orEmpty())

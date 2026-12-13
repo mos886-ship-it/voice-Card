@@ -11420,5 +11420,16 @@
  "還沒分享給任何人": {"en": "Not sharing with anyone yet", "ko": "아직 아무에게도 공유하지 않았어요"},
  "全部撤回": {"en": "Stop sharing all", "ko": "모두 철회"},
  "群組裡還沒有其他人": {"en": "No one else in this group yet", "ko": "그룹에 아직 다른 사람이 없어요"},
- "邀請家人、平安回報、分享設定": {"en": "Invite family, check in, sharing settings", "ko": "가족 초대, 안부 알리기, 공유 설정"}
+ "邀請家人、平安回報、分享設定": {"en": "Invite family, check in, sharing settings", "ko": "가족 초대, 안부 알리기, 공유 설정"},
+ "🪜 爬梯子・骰子": {"en": "🪜 Ladder & dice", "ko": "🪜 사다리・주사위"},
+ "誰買單、分隊、順序，群組任何人都能發起": {"en": "Who pays, teams, order — anyone in the group can start", "ko": "누가 낼지, 팀, 순서 — 그룹의 누구나 시작할 수 있어요"},
+ "轉移主辦": {"en": "Transfer host", "ko": "주최자 넘기기"},
+ "轉移主辦給 {0}": {"en": "Make {0} the host", "ko": "{0} 님에게 주최자 넘기기"},
+ "群組設定": {"en": "Group settings", "ko": "그룹 설정"},
+ "只有管理者能邀請": {"en": "Only admins can invite", "ko": "관리자만 초대 가능"},
+ "群主": {"en": "Owner", "ko": "그룹장"},
+ "撤銷管理者": {"en": "Remove admin", "ko": "관리자 해제"},
+ "轉移群主": {"en": "Make owner", "ko": "그룹장 넘기기"},
+ "成員與角色": {"en": "Members and roles", "ko": "멤버와 역할"},
+ "佈告內容": {"en": "Post text", "ko": "게시글 내용"}
 }

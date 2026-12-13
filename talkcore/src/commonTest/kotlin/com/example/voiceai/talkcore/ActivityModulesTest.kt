@@ -11,7 +11,7 @@ class ActivityModulesTest {
     @Test fun registryIsConsistent() {
         assertEquals(emptyList(),ActivityModules.problems())
         assertEquals(listOf("dinner","hike","ride","badminton","golf","custom","care","draw"),ActivityModules.all.map { it.id })
-        assertEquals(listOf("safety"),ActivityModules.groupFeatures.map { it.id })
+        assertEquals(listOf("safety","draw"),ActivityModules.groupFeatures.map { it.id })
         assertSame(SafetyModule,ActivityModules.groupById("safety"))
         assertNull(ActivityModules.byId("safety"))
         assertNull(ActivityModules.activity("family"))                               // family 不再是活動代號
@@ -37,7 +37,7 @@ class ActivityModulesTest {
     /** 規格 V2_LADDER_DICE 第 2 節：哪些活動掛抽籤、哪個預設開。 */
     @Test fun drawAttachedPerSpec() {
         val slots = ActivityModules.activities.associate { a -> a.module.id to a.features.singleOrNull { it.module == "draw" } }
-        assertEquals(setOf("dinner","ride","badminton","golf","custom"),slots.filterValues { it != null }.keys)
+        assertEquals(setOf("dinner","hike","ride","badminton","golf","custom","care"),slots.filterValues { it != null }.keys)   // W7：七種都有
         assertEquals(listOf("badminton"),slots.filterValues { it?.defaultOn == true }.keys.toList())
     }
 

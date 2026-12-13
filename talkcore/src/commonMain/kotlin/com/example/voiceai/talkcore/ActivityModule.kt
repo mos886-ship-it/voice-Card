@@ -33,7 +33,9 @@ data class ActionContext(
     /** 受邀範圍 ∩ 目前群組成員。被移出群組的人不在這裡。 */
     val scope: Set<Int>,
     /** true＝改自己的個人資料（V2Workspace.personal），不必是主辦。 */
-    val solo: Boolean = false
+    val solo: Boolean = false,
+    /** 群組管理者（W8）。 */
+    val admins: Set<Int> = emptySet()
 ) {
     /** 活動資料的編輯規則（照 V2Workspace.updateDetail）：群組資料只有主辦能改、個人資料自己改；已結束不能改。 */
     fun requireEditor() {
@@ -48,7 +50,7 @@ data class ActionContext(
             val g = requireNotNull(ws.groups.singleOrNull { it.id == e.group }) { "no group" }
             require(actor in g.members && actor in e.audience) { "not invited" }
             require(e.phase != V2Phase.CANCELLED) { "cancelled" }
-            return ActionContext(actor,now,EventView.of(e),g.owner,g.anyoneHosts,e.audience intersect g.members,solo)
+            return ActionContext(actor,now,EventView.of(e),g.owner,g.anyoneHosts,e.audience intersect g.members,solo,g.admins)
         }
     }
 }

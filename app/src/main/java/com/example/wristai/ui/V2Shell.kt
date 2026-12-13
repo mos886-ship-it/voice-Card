@@ -143,7 +143,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
-    val launchGroup=group?.takeIf {it.owner==actor || it.anyoneHosts}
+    val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
     if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
@@ -173,7 +173,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
             else if(ActivityScreens.parseGroupRoute(route)!=null) {                                // 群組常駐頁（例如家庭平安），依登記表
                 val (module,id)=ActivityScreens.parseGroupRoute(route)!!
                 val target=id ?: ActivityScreens.defaultGroup(state,actor,group?.id)
-                if(ActivityScreens.canOpenGroup(state,actor,target)) go(ActivityScreens.groupRoute(module,target))
+                if(ActivityScreens.canOpenGroup(state,actor,target,module)) go(ActivityScreens.groupRoute(module,target))
             }
             else when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
@@ -250,7 +250,20 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             }
                             Cards(visible.filter { it.phase==V2Phase.OPEN && actor !in it.votes })
                         }
-                        "groupBoard" -> Cards(visible.filter { it.group==gid && (it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED) }.sortedByDescending { it.id },true)
+                        "groupBoard" -> {
+                            if(group!=null) state.posts(group.id,actor).forEach { p -> Panel {                // 群組佈告（抽籤揭曉等）
+                                Note((if(p.author==0) "大D".tr else people.getOrElse(p.author) {"#${p.author}"})+(if(p.pinned) " · "+"置頂".tr else ""))
+                                Text(p.text,color=ink,modifier=Modifier.testTag("groupPost${p.id}"))
+                                if(group.manages(actor)) Act(if(p.pinned) "取消置頂" else "置頂") {save {pinPost(group.id,actor,p.id,!p.pinned)}}
+                                if(p.author==actor || group.manages(actor)) Act("刪除") {save {deletePost(group.id,actor,p.id)}}
+                            } }
+                            if(group!=null) {                                                                     // 佈告欄發文：群組任何成員
+                                var text by rememberSaveable(group.id) { mutableStateOf("") }
+                                Input("佈告內容",text) {text=it}
+                                if(text.isNotBlank()) Act("發布佈告",true) {if(save {postToGroup(group.id,actor,text,System.currentTimeMillis())}) text=""}
+                            }
+                            Cards(visible.filter { it.group==gid && (it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED) }.sortedByDescending { it.id },true)
+                        }
                         "board" -> Cards(visible.filter { it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED }.sortedByDescending { it.id },true)
                         "account" -> {
                             Head("切換模擬身分".tr)
@@ -288,20 +301,35 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         "room" -> group?.let {
                             V2Chat(state,actor,it,::save) {go("launch")}
                         }
-                        "manage" -> group?.let { g ->
+                        "manage" -> group?.let { g ->                                           // 成員與角色（V2_ROLES，W8）
                             Head(g.name)
-                            targets.forEach { who -> Panel {
-                                Head(people[who])
-                                when(who) {
-                                    in g.members -> Act("移出群組") {save {remove(actor,gid,who)}}
-                                    in g.invited -> Act("撤回邀請") {save {invite(actor,gid,g.invited-who,now)}}
+                            if(g.manages(actor)) Panel {
+                                Head("群組設定".tr)
+                                Toggle("所有成員可發起活動",g.anyoneHosts) {save {configure(actor,gid,!g.anyoneHosts,g.adminsInvite,g.assistants)}}
+                                Toggle("只有管理者能邀請",g.adminsInvite) {save {configure(actor,gid,g.anyoneHosts,!g.adminsInvite,g.assistants)}}
+                            }
+                            targets.plus(actor).sorted().forEach { who -> Panel {
+                                val role=when { who==g.owner -> "群主"; who in g.admins -> "管理者"; who in g.members -> "成員"; else -> "" }
+                                Head(people[who]+(if(role.isEmpty()) "" else " · "+role.tr))
+                                when {
+                                    who==actor -> if(who in g.members) Act("退出群組") {if(save {leave(actor,gid)}) go("groups",true)}
+                                    who in g.members -> {
+                                        if(actor==g.owner) {
+                                            Act(if(who in g.admins) "撤銷管理者" else "設為管理者") {save {setAdmin(actor,gid,who,who !in g.admins)}}
+                                            Act("轉移群主") {save {transferOwner(actor,gid,who)}}
+                                        }
+                                        if(who!=g.owner && (actor==g.owner || (actor in g.admins && who !in g.admins)))
+                                            Act("移出群組") {save {remove(actor,gid,who)}}
+                                    }
+                                    !g.canInvite(actor) -> Note("只有管理者能邀請".tr)
+                                    who in g.invited -> Act("撤回邀請") {save {invite(actor,gid,g.invited-who,now)}}
                                     else -> Act("邀請") {save {invite(actor,gid,g.invited+who,now)}}
                                 }
                             } }
                         }
                         "all" -> { Head("群組活動".tr); Cards(visible.sortedBy {it.day}) }
                         "launchDetails" -> {
-                            val allowed=groups.filter { it.anyoneHosts || it.owner==actor }
+                            val allowed=groups.filter { it.canHost(actor) }
                             if(allowed.isEmpty()) {
                                 Act("建立群組") {go("create")}
                                 Act("加入群組") {go("join")}

@@ -14,7 +14,7 @@ class V2DrawWorkspaceTest {
     @Test fun ladderRevealByParticipantPostsBoardOnce() {
         var s = ws.draw(2,1,DrawAction.Ladder(listOf(2,3,4),listOf("買單","","點菜"),11L),0,describe)
         assertTrue(s.events[0].board.isEmpty())
-        assertFailsWith<IllegalArgumentException> { s.draw(1,2,DrawAction.Roll,0,describe) }     // 登山不能抽籤
+        assertFailsWith<IllegalArgumentException> { s.draw(1,2,DrawAction.Roll,0,describe) }     // 登山這場沒有進行中的抽籤
         s = s.draw(2,1,DrawAction.Pick(0),0,describe).draw(3,1,DrawAction.Pick(2),0,describe).draw(4,1,DrawAction.Pick(1),0,describe)
         s = s.draw(4,1,DrawAction.Reveal,0,describe)                                            // 一般參加者揭曉，不限主辦
         val e = s.events[0]
@@ -38,7 +38,8 @@ class V2DrawWorkspaceTest {
         val cancelled = ws.copy(events = listOf(ws.events[0].copy(phase = V2Phase.CANCELLED)))
         assertFailsWith<IllegalArgumentException> { cancelled.draw(2,1,DrawAction.Dice(listOf(2,3),1,true,5L),0,describe) }
         assertTrue(ws.events[0].drawEnabled)
-        assertFalse(ws.events[1].drawEnabled)
+        assertTrue(ws.events[1].drawEnabled)                                                     // W7：登山、回診也能抽籤
+        assertTrue(ActivityModules.activities.all { a -> a.features.any { it.module == "draw" } })
         assertEquals(DrawDetail(),ws.events[0].draw)
     }
 }

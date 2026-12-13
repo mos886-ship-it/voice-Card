@@ -71,6 +71,24 @@ class V2ActivityScreensTest {
         assertEquals(3,ActivityScreens.defaultGroup(ws,1,null))
         assertEquals(3,ActivityScreens.defaultGroup(ws,1,4))                                   // 目前群組不是自己的就不用
         assertEquals(-5,ActivityScreens.defaultGroup(com.example.voiceai.talkcore.V2Workspace(),5,null))   // 沒有真群組才用示範家庭
-        assertTrue(ActivityScreens.groupPages.keys.all { it in ActivityScreens.features })
+        assertEquals(ActivityScreens.groupRoutes.keys,ActivityScreens.groupPages.keys)
+        assertEquals(ActivityModules.groupFeatures.map { it.id }.toSet(),ActivityScreens.groupPages.keys)
+    }
+
+    /** W7：群組頁抽籤路由 groups/<ID>/draw；示範家庭群只開家庭平安，不開抽籤；登山、回診清單最後是抽籤、預設不開。 */
+    @Test fun groupDrawRouteAndTemplates() {
+        assertEquals("groups/7/draw",ActivityScreens.groupRoute("draw",7))
+        assertEquals("draw" to 7,ActivityScreens.parseGroupRoute("groups/7/draw"))
+        assertEquals(null,ActivityScreens.parseGroupRoute("draw"))                              // 活動上的抽籤不是群組頁
+        val ws = com.example.voiceai.talkcore.V2Workspace()
+        assertTrue(ActivityScreens.canOpenGroup(ws,1,-1,"safety"))
+        assertFalse(ActivityScreens.canOpenGroup(ws,1,-1,"draw"))
+        for (i in com.example.wristai.ui.activitySamples.indices) {
+            val sample = com.example.wristai.ui.activitySamples[i]
+            val info = ActivityModules.forSample(i)
+            assertEquals(info.options.size,sample.modules.size)                                // 勾選項一一對應
+            assertEquals("爬梯子・骰子",sample.modules.last())
+            assertEquals(info.module.id=="badminton",sample.modules.lastIndex in sample.defaults)  // 只有羽球預設開
+        }
     }
 }

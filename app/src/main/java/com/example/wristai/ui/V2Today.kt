@@ -45,7 +45,7 @@ import com.example.voiceai.talkcore.todayCards
     val events=shown.groupBy { it.first.event to it.first.group }.values.toList()
     /** 點卡片去哪：活動卡進活動頁；群組常駐模組卡（家庭平安）進該模組在群組下的頁面。 */
     fun target(c:TodayCard)=c.event?.let { "event/$it" }
-        ?: ActivityScreens.features[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
+        ?: ActivityScreens.groupRoutes[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
     val shape=RoundedCornerShape(18.dp)
     val scroll=rememberScrollState()
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(scroll)
@@ -186,7 +186,7 @@ import com.example.voiceai.talkcore.todayCards
                                 now:Long=0L,open:(String)->Unit) {
     ActivityScreens.parseGroupRoute(page)?.let { (module,id) ->                       // 群組常駐頁，依登記表
         val group=id ?: ActivityScreens.defaultGroup(state,actor,null)
-        if(ActivityScreens.canOpenGroup(state,actor,group)) {
+        if(ActivityScreens.canOpenGroup(state,actor,group,module)) {
             ActivityScreens.groupPages.getValue(module)(state,actor,save,group,open)
             return
         }

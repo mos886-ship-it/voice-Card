@@ -3,6 +3,7 @@ package com.example.wristai.ui
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.*
 import java.time.LocalDate
 import java.time.LocalTime
@@ -164,6 +165,17 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
         }
         if(e.cancelledAt?.let {now-it in 0L until 86400000L}==true)
             Act("復原活動") {save {restore(actor,id,System.currentTimeMillis())}}
+        if(!closed) {                                                                     // 轉移主辦（只有主辦，W8）
+            val heirs=(e.audience intersect state.group(actor,e.group).members).filter { it!=actor }.sorted()
+            if(heirs.isNotEmpty()) {
+                Note("轉移主辦".tr)
+                heirs.forEach { p -> Act("轉移主辦給 {0}".trf(people.getOrElse(p) {"#$p"})) {save {transferHost(actor,id,p)}} }
+            }
+        }
+    }
+    if(!host && !closed && state.group(actor,e.group).manages(actor)) Panel {           // 群主、管理者也能取消活動（W8）
+        if(confirm) Act("確認取消活動") {save {cancel(actor,id,now)}}
+        else Act("取消活動") {confirm=true}
     }
 }
 
