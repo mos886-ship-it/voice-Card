@@ -15,10 +15,10 @@ import com.example.voiceai.talkcore.BallSimulation
 import kotlinx.coroutines.delay
 import kotlin.math.*
 
-internal val ballColors=listOf(0xFF2E7D5B,0xFF17779E,0xFFB8860B,0xFF525D6E,0xFFC62F3B,0xFFC62F3B,
-    0xFF5B4A8A,0xFF2A9BC4,0xFFE8A33D,0xFF7A5A06,0xFF33465F).map{Color(it)}
-internal val courtDark=Color(0xFF0C1628)
-internal val ballGold=Brush.verticalGradient(listOf(amber,Color(0xFFE8A33D)))
+internal val ballColors get()=listOf(0xFF2E7D5B,0xFF17779E,0xFFB8860B,0xFF525D6E,0xFFC62F3B,0xFFC62F3B,
+    0xFF5B4A8A,0xFF2A9BC4,0xFFE8A33D,0xFF7A5A06,0xFF33465F).map{tintNight(Color(it))}
+internal val courtDark get()=tintNight(Color(0xFF0C1628))
+internal val ballGold get()=Brush.verticalGradient(listOf(amber,tintNight(Color(0xFFE8A33D))))
 internal fun ballName(id:Int)=BallSimulation.names[id].tr
 internal fun gameName(n:Int)="第 %d 局".tr.format(n)
 
@@ -45,8 +45,8 @@ private fun BallSimulation.report():String {
     var team by remember {mutableStateOf("3、4 號場同時進行；休息中的 3 人下一輪上場，搭檔自動重配、不重複。")}
     LaunchedEffect(still,d.ended){while(!still && !d.ended){delay(1000);clock++}}
     val scroll=key(group){rememberScrollState()}
-    Column(Modifier.fillMaxSize().background(Color(0xFF100E06)).testTag(if(group)"ballgroupBody" else "ballBody")
-        .verticalScroll(scroll).background(Brush.verticalGradient(listOf(Color(0xFF161408),Color(0xFF100E06))))
+    Column(Modifier.fillMaxSize().background(tintNight(Color(0xFF100E06))).testTag(if(group)"ballgroupBody" else "ballBody")
+        .verticalScroll(scroll).background(Brush.verticalGradient(listOf(tintNight(Color(0xFF161408)),tintNight(Color(0xFF100E06)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)) {
         NightHead("🏸 羽球記分板",if(d.ended)"比賽結束" else gameName(d.game),true){open("back")}
         H(13f)
@@ -67,20 +67,20 @@ private fun BallSimulation.report():String {
                 listOf("＋1 我方得分","＋1 對方得分").forEachIndexed {i,label->
                     val shape=Paper.round(16.dp)
                     Column(Modifier.weight(1f).heightIn(min=65.dp).then(if(i==0)Modifier.background(ballGold,shape)
-                        else Modifier.background(Color(0xFF16233C),shape).border(1.dp,track,shape)).touch(label){
+                        else Modifier.background(tintNight(Color(0xFF16233C)),shape).border(1.dp,track,shape)).touch(label){
                             closed=d.ended
                             d=d.score(i==0)
                             if(d.ended && !closed)solo=if(d.ourWins==2)"🏆 贏了！今晚 %d 勝，個人得分 %d 分；下一輪搭檔大D 已排好。".tr.format(d.wins(2),d.points[2])
                                 else "這場輸了，今晚 %d 勝 %d 敗；休息一輪，下一輪換搭檔再打。".tr.format(d.wins(2),d.losses(2))
                         },horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                        Ink(label,16.32f,if(i==0)Color(0xFF261A02) else snow,900)
-                        Ink(if(i==0)"你 ＋ 小芬" else "阿凱 ＋ 美玲",11.52f,if(i==0)Color(0xFF493311) else ice)
+                        Ink(label,16.32f,if(i==0)tintNight(Color(0xFF261A02)) else snow,900)
+                        Ink(if(i==0)"你 ＋ 小芬" else "阿凱 ＋ 美玲",11.52f,if(i==0)tintNight(Color(0xFF493311)) else ice)
                     }
                 }
             }
             H(12f)
             Ink(if(closed)"這場已經結束——按「結束今晚」看戰績摘要，或在群組按下一輪輪替換搭檔再打。" else d.report(),
-                14.4f,Color(0xFF9FD8B4),800,23f,Modifier.padding(horizontal=2.dp))
+                14.4f,tintNight(Color(0xFF9FD8B4)),800,23f,Modifier.padding(horizontal=2.dp))
         }
         H(13f)
         if(group) {
@@ -129,7 +129,7 @@ private fun BallSimulation.report():String {
         Side(true)
         W(8f)
         Ink(d.us.toString(),73f,weight=900,line=92f,mod=Modifier.width(86.dp).offset(y=3.dp),center=true)
-        Ink(":",41f,Color(0xFF556D95),900,65f,Modifier.width(21.dp).offset(y=13.dp),true)
+        Ink(":",41f,tintNight(Color(0xFF556D95)),900,65f,Modifier.width(21.dp).offset(y=13.dp),true)
         Ink(d.them.toString(),73f,weight=900,line=92f,mod=Modifier.width(86.dp).offset(y=3.dp),center=true)
         W(8f)
         Side(false)
@@ -153,7 +153,7 @@ private fun BallSimulation.report():String {
 @Composable private fun Court(d:BallSimulation) {
     val shape=Paper.round(8.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().height(150.dp).background(
-        Brush.verticalGradient(listOf(Color(0xFF1D593B),Color(0xFF16432D))),shape).border(2.3.dp,snow.copy(.75f),shape)) {
+        Brush.verticalGradient(listOf(tintNight(Color(0xFF1D593B)),tintNight(Color(0xFF16432D)))),shape).border(2.3.dp,snow.copy(.75f),shape)) {
         Canvas(Modifier.fillMaxSize()){
             for(x in listOf(.18f,.50f,.82f))drawLine(snow.copy(.68f),Offset(size.width*x,0f),Offset(size.width*x,size.height),if(x==.5f)3.dp.toPx() else 1.5.dp.toPx())
             drawLine(snow.copy(.68f),Offset(0f,size.height/2),Offset(size.width,size.height/2),1.5.dp.toPx())

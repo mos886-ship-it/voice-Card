@@ -37,7 +37,7 @@ class V2ThemeShots {
                     }
                 }
             }
-            for(th in V2Theme.entries) for(s in listOf("today","grouphome","theme")) {
+            for(th in V2Theme.entries) for(s in (InstrumentationRegistry.getArguments().getString("screens") ?: "today,grouphome,theme").split(",")) {
                 V2Look.key=th.key; screen=s
                 rule.waitForIdle(); Thread.sleep(500)
                 val b=rule.onNodeWithTag("viewport").captureToImage().asAndroidBitmap()

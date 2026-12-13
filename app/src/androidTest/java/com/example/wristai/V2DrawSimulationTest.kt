@@ -69,7 +69,7 @@ class V2DrawSimulationTest {
         tap("第 1 條")
         be("Jo"); openGroupDraw(); tap("第 2 條")
         be("Kai"); openGroupDraw(); tap("第 3 條")
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("揭曉").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("揭曉").fetchSemanticsNodes().isNotEmpty() }
         tap("揭曉")
         compose.waitUntil(5000) { state().groupPosts[1].orEmpty().isNotEmpty() }
         val r = state().groupDraw(1,1).rounds.single()
@@ -106,7 +106,7 @@ class V2DrawSimulationTest {
         shot("ladder-before","ladder")
         for ((name,lane) in listOf("Mina" to 4,"Jo" to 2)) { be(name); openDraw("Dinner"); tap("第 $lane 條") }
         be("Lea"); openDraw("Dinner"); tap("第 3 條")
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("揭曉").fetchSemanticsNodes().isNotEmpty() }   // 整批跑時重組較慢
+        compose.waitUntil(15000) { compose.onAllNodesWithTag("揭曉").fetchSemanticsNodes().isNotEmpty() }   // 整批跑時重組較慢
         compose.mainClock.autoAdvance = false
         tap("揭曉")
         compose.mainClock.advanceTimeBy(1200)

@@ -18,10 +18,10 @@ import androidx.compose.ui.draw.clip
 import com.example.voiceai.talkcore.V2Workspace
 import androidx.compose.runtime.saveable.rememberSaveable
 
-private val sage=Color(0xFFE2F1E9)
-private val sky=Color(0xFFE1F0F5)
-private val wheat=Color(0xFFF4E3B9)
-private val ochre=Color(0xFF7A5A06)
+private val sage get()=tint(Color(0xFFE2F1E9))
+private val sky get()=tint(Color(0xFFE1F0F5))
+private val wheat get()=tint(Color(0xFFF4E3B9))
+private val ochre get()=tint(Color(0xFF7A5A06))
 
 @Composable private fun CareButton(label:String,sub:String,color:Color,mod:Modifier=Modifier,action:()->Unit){
     val shape=Paper.round(15.dp)
@@ -58,7 +58,7 @@ private val ochre=Color(0xFF7A5A06)
     var reminded by rememberSaveable{mutableStateOf(false)}
     val scroll=key(group){rememberScrollState()}
     Column(Modifier.fillMaxSize().testTag(if(group)"caregroupBody" else "careBody").verticalScroll(scroll)
-        .background(Brush.verticalGradient(listOf(Color(0xFFE3F3F5),Color(0xFFEAF3F0),Color(0xFFE2EFE9))))
+        .background(Brush.verticalGradient(listOf(tint(Color(0xFFE3F3F5)),tint(Color(0xFFEAF3F0)),tint(Color(0xFFE2EFE9)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.heightIn(min=40.dp).background(snow,CircleShape).border(1.dp,Paper.darkLine,CircleShape)
@@ -93,7 +93,7 @@ private val ochre=Color(0xFF7A5A06)
             }
             H(8f)
             Box(Modifier.fillMaxWidth().height(12.dp).background(Paper.inset,CircleShape)){
-                Spacer(Modifier.fillMaxHeight().fillMaxWidth((28-left)/28f).background(Brush.horizontalGradient(listOf(Color(0xFF2A9BC4),Paper.green)),CircleShape))
+                Spacer(Modifier.fillMaxHeight().fillMaxWidth((28-left)/28f).background(Brush.horizontalGradient(listOf(tint(Color(0xFF2A9BC4)),Paper.green)),CircleShape))
             }
             H(10f)
             val wait=if(done)"輪到媽媽了 · 請進 3 樓 12 診 · 健保卡與藥袋帶著" else

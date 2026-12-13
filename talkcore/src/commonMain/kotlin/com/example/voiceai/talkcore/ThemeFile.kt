@@ -27,8 +27,14 @@ data class ThemeSpec(
     val radiusMax: Float? = null,
     /** 選擇鈕圓角（dp），0–40；不寫＝照底，寫 -1＝膠囊。 */
     val pillRadius: Float? = null,
-    /** 背景畫：內建名稱之一，或 none。 */
+    /** 背景畫：內建名稱之一，或 none。套件裡的背景圖用 background。 */
     val art: String? = null,
+    /** 圖示色調：none、ink（墨色）、warm（和紙暖色）、bright（深色底提亮）、soft（降飽和）。 */
+    val iconTone: String? = null,
+    /** 套件裡的背景圖檔名（例 background.webp），優先於 art。 */
+    val background: String? = null,
+    /** 套件裡的圖示：圖示名稱 → 檔名（例 "contacts" to "icons/contacts.svg"）；沒寫的用內建藍鵲圖。 */
+    val icons: Map<String, String> = emptyMap(),
 )
 
 object ThemeFiles {
@@ -39,10 +45,16 @@ object ThemeFiles {
     val colorKeys = listOf(
         "ground", "inset", "navy", "second", "muted", "gold", "cream", "blue", "red", "green", "line", "darkLine",
         "goldFrame", "blueFrame", "redFrame", "greenFrame", "card", "sel", "onSel", "action", "onAction",
-        "shellInk", "shellAccent", "shellSoft", "shellBg", "shellNote", "tagGold", "tagGoldText", "tagBlue",
+        "shellInk", "shellAccent", "shellSoft", "shellBg", "shellNote", "tagGold", "tagGoldText", "tagBlue", "check", "onCheck",
     )
     val arts = listOf("none", "taiwan_island", "taiwan_wafer", "taiwan_city", "ukiyoe_geisha", "ukiyoe_crane",
         "ukiyoe_castle", "ink_boat", "ink_lotus", "ink_shrimp")
+
+    val iconTones = listOf("none", "ink", "warm", "bright", "soft")
+    /** 可以換的圖示（Android res/raw/v2_<名稱>.svg）。 */
+    val iconKeys = listOf("bolt", "bulletin_board", "cat", "center", "chat", "contacts", "everyone", "flame", "food",
+        "friends", "groups", "magpie", "meet_map", "mine", "photo", "recording_report", "records", "say", "star",
+        "translate", "wheel")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
     private val idPattern = Regex("[a-z0-9_-]{1,32}")
@@ -70,6 +82,12 @@ object ThemeFiles {
         spec.radiusMax?.let { require(it in 0f..40f) { "圓角上限要在 0–40" } }
         spec.pillRadius?.let { require(it == -1f || it in 0f..40f) { "選擇鈕圓角要在 0–40，或 -1" } }
         spec.art?.let { require(it in arts) { "不認得的背景畫：$it" } }
+        spec.iconTone?.let { require(it in iconTones) { "不認得的圖示色調：$it" } }
+        spec.background?.let { require(ThemePackage.isImage(it)) { "背景圖要是 png、webp 或 jpg：$it" } }
+        spec.icons.forEach { (k, v) ->
+            require(k in iconKeys) { "不認得的圖示：$k" }
+            require(ThemePackage.isIcon(v)) { "圖示要是 svg、png 或 webp：$k" }
+        }
         return spec
     }
 
@@ -98,5 +116,39 @@ object ThemeFiles {
         val a = (argb ushr 24) and 0xFF
         val rgb = (argb and 0xFFFFFF).toString(16).uppercase().padStart(6, '0')
         return if (a == 0xFFL) "#$rgb" else "#" + a.toString(16).uppercase().padStart(2, '0') + rgb
+    }
+}
+
+/**
+ * 主題套件（.dylantheme，zip）：最上層 theme.json（ThemeSpec），可附 background 圖與 icons/ 圖示。
+ * 平台負責解壓；這裡決定哪些檔可以收、多大、放哪（兩平台同一套規則）。
+ */
+object ThemePackage {
+    const val MANIFEST = "theme.json"
+    const val MAX_FILE = 2 * 1024 * 1024
+    const val MAX_TOTAL = 8 * 1024 * 1024
+    const val MAX_FILES = 40
+    private val safeName = Regex("(icons/)?[A-Za-z0-9_-]{1,40}\\.(svg|png|webp|jpg|jpeg|json)")
+
+    fun isImage(name: String) = safe(name) && !name.startsWith("icons/") && name.substringAfterLast('.').lowercase() in listOf("png", "webp", "jpg", "jpeg")
+    fun isIcon(name: String) = safe(name) && name.startsWith("icons/") && name.substringAfterLast('.').lowercase() in listOf("svg", "png", "webp")
+    /** 只收最上層或 icons/ 底下、名稱單純的檔（擋 ../、絕對路徑、隱藏檔）。 */
+    fun safe(name: String) = safeName.matches(name)
+
+    /**
+     * 解壓前檢查套件目錄：每個檔的名稱與（解壓後）大小。回傳要留下的檔名（主題檔用到的才留）。
+     * 不合規則丟 IllegalArgumentException（訊息給使用者看）。
+     */
+    fun plan(spec: ThemeSpec, entries: Map<String, Long>): Set<String> {
+        require(entries.size <= MAX_FILES) { "套件檔案太多" }
+        require(MANIFEST in entries) { "套件裡沒有 theme.json" }
+        entries.forEach { (n, size) ->
+            require(safe(n)) { "套件裡有不允許的檔名：$n" }
+            require(size in 0..MAX_FILE.toLong()) { "套件裡的檔案太大：$n" }
+        }
+        require(entries.values.sum() <= MAX_TOTAL) { "套件太大" }
+        val used = spec.icons.values.toSet() + listOfNotNull(spec.background)
+        used.forEach { require(it in entries) { "套件裡找不到 $it" } }
+        return used
     }
 }

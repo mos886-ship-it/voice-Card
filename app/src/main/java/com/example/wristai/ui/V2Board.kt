@@ -17,17 +17,17 @@ import com.example.wristai.R
 import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.V2Workspace
 
-private val wood=Color(0xFF7C4A21)
-private val trim=Color(0xFFA9713A)
-private val brown=Color(0xFF3E2712)
-private val note=Color(0xFFFFFDF4)
+private val wood get()=tint(Color(0xFF7C4A21))
+private val trim get()=tint(Color(0xFFA9713A))
+private val brown get()=tint(Color(0xFF3E2712))
+private val note get()=tint(Color(0xFFFFFDF4))
 
 private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehind {
     val u=1.dp.toPx()
     drawRoundRect(wood,cornerRadius=CornerRadius(20*u))
     val inset=Offset(7*u,7*u)
     val inner=Size(size.width-14*u,size.height-14*u)
-    drawRoundRect(Color(0xFFE3B878),inset,inner,CornerRadius(13*u))
+    drawRoundRect(tint(Color(0xFFE3B878)),inset,inner,CornerRadius(13*u))
     fun dots(firstX:Float,firstY:Float,step:Float,r:Float,color:Color) {
         val pts=mutableListOf<Offset>()
         var x=firstX*u
@@ -39,7 +39,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
         drawPoints(pts,PointMode.Points,color,r*u*2,StrokeCap.Round)
     }
     dots(18f,18f,22f,1.6f,wood.copy(.34f))
-    dots(23.5f,9.5f,17f,1.4f,Color(0xFFFFF4D6).copy(.55f))
+    dots(23.5f,9.5f,17f,1.4f,tint(Color(0xFFFFF4D6)).copy(.55f))
     for(v in 1..7) {
         val d=(9+v)*u
         drawRoundRect(wood.copy((8-v)*.012f),Offset(d,d),Size(size.width-2*d,size.height-2*d),
@@ -49,7 +49,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
         CornerRadius(11.5f*u),style=Stroke(3*u))
     for(x in listOf(6.5f*u,size.width-6.5f*u)) {
         drawCircle(brown.copy(.38f),6*u,Offset(x,8*u))
-        drawCircle(Brush.radialGradient(listOf(Color(0xFFFFF3D6),Paper.gold),Offset(x-1.6f*u,4.5f*u),6*u),
+        drawCircle(Brush.radialGradient(listOf(tint(Color(0xFFFFF3D6)),Paper.gold),Offset(x-1.6f*u,4.5f*u),6*u),
             5.5f*u,Offset(x,6.5f*u))
     }
 }
@@ -109,7 +109,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
     val shape=Paper.round(18.dp)
     Spacer(Modifier.height(if(i==0)13.dp else 16.dp))
     Box(Modifier.fillMaxWidth().rotate(when(i){0->0f;2->.35f;else->-.35f}).testTag("post$i")) {
-        Column(Modifier.fillMaxWidth().shadow(5.dp,shape).background(if(i==0)Color(0xFFFFF9E8) else Paper.card,shape)
+        Column(Modifier.fillMaxWidth().shadow(5.dp,shape).background(if(i==0)tint(Color(0xFFFFF9E8)) else Paper.card,shape)
             .border(if(i==0)2.3.dp else 1.9.dp,edge,shape).padding(if(i==0)17.3.dp else 16.7.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(44.dp).background(color,Paper.round(14.dp)),contentAlignment=Alignment.Center) {
@@ -120,19 +120,19 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
                     Label(listOf("我們這一家 · 10 分鐘前","我們這一家 · 1 小時前","週六登山團 · 昨天","老朋友聚餐 · 上個月")[i],
                         13.12f,Paper.muted,400,18.25f)
                 }
-                Tag(labels[i],listOf(Color(0xFFF1E2BC),Color(0xFFF9E4E2),Color(0xFFE2F0E8),Paper.navy)[i],
-                    listOf(Color(0xFF7A5A06),Paper.red,Paper.green,Paper.card)[i],limit=listOf(77,80,86,71)[i])
+                Tag(labels[i],listOf(tint(Color(0xFFF1E2BC)),tint(Color(0xFFF9E4E2)),tint(Color(0xFFE2F0E8)),Paper.navy)[i],
+                    listOf(tint(Color(0xFF7A5A06)),Paper.red,Paper.green,Paper.card)[i],limit=listOf(77,80,86,71)[i])
             }
             if(i==1) {
                 Spacer(Modifier.height(9.55.dp))
                 BoardPhoto("🍜 阿嬤的牛肉麵",Modifier.fillMaxWidth(),
-                    listOf(Color(0xFFE8A33D),Paper.red,Color(0xFF7A3B2E)),true)
+                    listOf(tint(Color(0xFFE8A33D)),Paper.red,tint(Color(0xFF7A3B2E))),true)
             }
             if(i==2) {
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                     BoardPhoto("擎天崗草原",Modifier.weight(1.4f),listOf(Paper.green,Paper.blue))
-                    BoardPhoto("全員合照",Modifier.weight(1f),listOf(Color(0xFF2A9BC4),Color(0xFF7FB069)))
+                    BoardPhoto("全員合照",Modifier.weight(1f),listOf(tint(Color(0xFF2A9BC4)),tint(Color(0xFF7FB069))))
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -142,7 +142,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 listOf(if(liked)"♥ "+(n+1) else "♡ $n","💬 留言 ".tr+listOf(3,5,4,2)[i],"進群組 ›").forEachIndexed { j,title ->
                     val on=j==0 && liked
-                    Box(Modifier.heightIn(min=40.dp).background(if(on) Color(0xFFF9E4E2) else Paper.ground,CircleShape)
+                    Box(Modifier.heightIn(min=40.dp).background(if(on) tint(Color(0xFFF9E4E2)) else Paper.ground,CircleShape)
                         .border(1.14.dp,if(on) Paper.red else Paper.line,CircleShape)
                         .touch("post-$i-$j") {
                             when(j) { 0 -> toggle();1 -> open("chats");else -> open(if(i<2)"group" else "groups") }
@@ -167,7 +167,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Bird(R.raw.v2_bulletin_board,46f)
                 Label("佈告欄",22.08f,brown,700,36.43f,Modifier.weight(1f),serif=true)
-                Tag("群組成員可見",Color(0xFFE1F0F5),Paper.blue,true)
+                Tag("群組成員可見",tint(Color(0xFFE1F0F5)),Paper.blue,true)
             }
             Spacer(Modifier.height(14.dp))
             Box(Modifier.padding(horizontal=2.dp).rotate(-.4f)) {
@@ -185,7 +185,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
                         .border(1.14.dp,if(on) Paper.navy else trim,CircleShape)
                         .touch(title) {if(i==4) open("groups") else filter=i}
                         .padding(horizontal=16.dp,vertical=9.dp),contentAlignment=Alignment.Center) {
-                        Label(title,14.4f,if(on)Paper.card else Color(0xFF4A2F14),700,20f)
+                        Label(title,14.4f,if(on)Paper.card else tint(Color(0xFF4A2F14)),700,20f)
                     }
                 }
             }
@@ -201,7 +201,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
                 Label("＋ 貼上佈告欄",16.32f,Paper.card,900)
             }
             Spacer(Modifier.height(12.dp))
-            Label("貼之前先選群組與公開範圍；想讓群外朋友看，再送 LINE。",14.08f,Color(0xFF4A2F14),700,23.23f,
+            Label("貼之前先選群組與公開範圍；想讓群外朋友看，再送 LINE。",14.08f,tint(Color(0xFF4A2F14)),700,23.23f,
                 Modifier.padding(horizontal=4.dp),align=TextAlign.Center)
         }
     }

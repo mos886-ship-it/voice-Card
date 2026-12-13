@@ -25,8 +25,8 @@ import kotlin.math.*
     val summit=d.me.left==0
     LaunchedEffect(paused,still) {while(!paused && !still && seconds<2400){delay(1000);seconds++}}
     val scroll=key(group){rememberScrollState()}
-    Column(Modifier.fillMaxSize().background(Color(0xFF081210)).testTag(if(group)"hikinggroupBody" else "hikingBody")
-        .verticalScroll(scroll).background(Brush.verticalGradient(listOf(Color(0xFF132E25),Color(0xFF081210),Color(0xFF0C1A16))))
+    Column(Modifier.fillMaxSize().background(tintNight(Color(0xFF081210))).testTag(if(group)"hikinggroupBody" else "hikingBody")
+        .verticalScroll(scroll).background(Brush.verticalGradient(listOf(tintNight(Color(0xFF132E25)),tintNight(Color(0xFF081210)),tintNight(Color(0xFF0C1A16)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)) {
         NightHead("🥾 登山儀表",when {paused->"休息中";summit->"已攻頂";else->"LIVE"}){open("back")}
         H(13f)
@@ -122,7 +122,7 @@ import kotlin.math.*
                 drawPath(path,mint,style=Stroke(2.8.dp.toPx()))
                 path.lineTo(size.width,size.height);path.lineTo(0f,size.height);path.close()
                 drawPath(path,mint.copy(.2f))
-                drawCircle(Color(0xFF0A1120),6.dp.toPx(),point(d.me.distance))
+                drawCircle(tintNight(Color(0xFF0A1120)),6.dp.toPx(),point(d.me.distance))
                 drawCircle(amber,4.dp.toPx(),point(d.me.distance))
             }
             Ink("🚩",14f,mod=Modifier.align(Alignment.TopEnd).offset(x=(-5).dp))

@@ -34,7 +34,7 @@ private fun who(id: Int) = people.getOrNull(id)?.takeIf { it.isNotEmpty() } ?: "
     fun act(a: SafetyAction) = save { updateSafety(group,actor,a,System.currentTimeMillis()) }
     val others = g.members.filter { it != actor }.sorted()
     Column(Modifier.fillMaxSize().testTag("familyGroupBody").verticalScroll(rememberScrollState())
-        .background(Brush.verticalGradient(listOf(Color(0xFFFBF0D4),Paper.ground,Color(0xFFF3E8CC))))
+        .background(Brush.verticalGradient(listOf(tint(Color(0xFFFBF0D4)),Paper.ground,tint(Color(0xFFF3E8CC)))))
         .padding(horizontal = 16.dp).padding(top = 16.dp,bottom = 22.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.heightIn(min = 40.dp).background(snow,CircleShape).border(1.dp,Paper.darkLine,CircleShape)

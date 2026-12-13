@@ -78,10 +78,10 @@ import com.example.voiceai.shared.tr
                 labels.forEachIndexed {i,title ->
                     val on=i in pins
                     val icon=listOf("🍲","🥾","🚴","🏸","🏥","✏️")[i]
-                    Box(Modifier.heightIn(min=42.dp).background(if(on) Paper.sel else Paper.card,Paper.pill)
-                        .border(1.14.dp,if(on)Paper.sel else Paper.darkLine,Paper.pill)
+                    Box(Modifier.heightIn(min=42.dp).background(if(on) Paper.check else Paper.card,Paper.pill)
+                        .border(1.14.dp,if(on)Paper.check else Paper.darkLine,Paper.pill)
                         .touch(title){pin(i)}.padding(horizontal=16.45.dp,vertical=9.dp),contentAlignment=Alignment.Center) {
-                        Label((if(on)"✓ " else "")+icon+" "+title.tr,14.4f,if(on)Paper.card else Paper.second,800,20f)
+                        Label((if(on)"✓ " else "")+icon+" "+title.tr,14.4f,if(on)Paper.onCheck else Paper.second,800,20f)
                     }
                 }
             }

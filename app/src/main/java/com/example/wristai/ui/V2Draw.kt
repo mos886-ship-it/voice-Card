@@ -30,7 +30,7 @@ import java.time.format.DateTimeFormatter
 
 /** 爬梯子・骰子（V2_LADDER_DICE.md 第 5 節）。規則全在 talkcore 的 Draw.kt／DrawModule；這裡只有畫面。 */
 
-private val laneColors = listOf(Paper.blue,Paper.red,Paper.green,Paper.gold,Paper.navy,Color(0xFF7A4FA0))
+private val laneColors get()=listOf(Paper.blue,Paper.red,Paper.green,Paper.gold,Paper.navy,tint(Color(0xFF7A4FA0)))
 private fun who(p:Int)=people.getOrElse(p) {"#$p"}
 private fun clock(t:Long)=Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
 private fun typeName(r:DrawRound)=if(r.type==DrawType.LADDER) "爬梯子".tr else "骰子比大小".tr
@@ -91,7 +91,7 @@ internal fun drawBoardText(r:DrawRound):String {
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
     androidx.compose.material3.MaterialTheme(colorScheme=V2Look.scheme()) {
-        Column(Modifier.fillMaxSize().background(V2Look.t.shellBg).themeArt()) {
+        Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
             Box(Modifier.weight(1f)) {
                 Column(Modifier.fillMaxSize().testTag("groupDrawPage").verticalScroll(scroll).padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(12.dp)) {

@@ -36,15 +36,15 @@ import kotlin.math.*
                 for(i in 0..50 step 5) {
                     val v=i.toDouble()
                     val major=i%10==0
-                    drawLine(if(i>=40)Color(0xFFFF9B9B) else Color(0xFF5B7199),point(v,if(major)100f else 106f),point(v,115f),
+                    drawLine(if(i>=40)tintNight(Color(0xFFFF9B9B)) else tintNight(Color(0xFF5B7199)),point(v,if(major)100f else 106f),point(v,115f),
                         (if(major)3.5f else 2f)*u,StrokeCap.Round)
                     if(major)point(v,84f).let {drawContext.canvas.nativeCanvas.drawText(i.toString(),it.x,it.y+5*u,paint)}
                 }
-                drawCircle(snow,7.5f*u,point(24.6,130f));drawCircle(Color(0xFF0A1120),4.5f*u,point(24.6,130f))
+                drawCircle(snow,7.5f*u,point(24.6,130f));drawCircle(tintNight(Color(0xFF0A1120)),4.5f*u,point(24.6,130f))
                 rotate((d.me.speed*3.6-90).toFloat(),center) {
                     drawPath(Path().apply {moveTo(160*u,50*u);lineTo(156.8f*u,168*u);lineTo(163.2f*u,168*u);close()},snow)
                 }
-                drawCircle(Color(0xFF0A1120),13*u,center);drawCircle(amber,9*u,center)
+                drawCircle(tintNight(Color(0xFF0A1120)),13*u,center);drawCircle(amber,9*u,center)
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom=6.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Ink(d.me.speed.f(),59.2f,snow,800,62f,Modifier.offset(y=12.dp))
@@ -55,7 +55,7 @@ import kotlin.math.*
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf("平均速度","最高速度","配速組目標").forEachIndexed {i,label->
                 val shape=Paper.round(13.dp)
-                Column(Modifier.weight(1f).heightIn(min=63.dp).background(Color(0xFF0D1628),shape).border(1.dp,track,shape),
+                Column(Modifier.weight(1f).heightIn(min=63.dp).background(tintNight(Color(0xFF0D1628)),shape).border(1.dp,track,shape),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     Ink(label,12f,slate)
                     Row(verticalAlignment=Alignment.Bottom) {
@@ -159,7 +159,7 @@ import kotlin.math.*
         val color=listOf(cyan,coral,amber)[kind]
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             listOf("速度","心率","功率").forEachIndexed {i,text->
-                Box(Modifier.weight(1f).heightIn(min=42.dp).background(if(i==kind)color else Color(0xFF0D1628),CircleShape)
+                Box(Modifier.weight(1f).heightIn(min=42.dp).background(if(i==kind)color else tintNight(Color(0xFF0D1628)),CircleShape)
                     .border(1.dp,if(i==kind)color else track,CircleShape).touch(text){kind=i},contentAlignment=Alignment.Center) {
                     Ink(text,14.4f,if(i==kind)Paper.navy else slate)
                 }
@@ -198,7 +198,7 @@ import kotlin.math.*
                 val color=if(i==3)amber else cyan
                 Column(Modifier.weight(1f).height(104.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Bottom) {
                     Ink(v.f(),17f);H(3f)
-                    Spacer(Modifier.width(52.dp).height((v*1.94).dp).background(Brush.verticalGradient(listOf(color,if(i==3)Color(0xFFE5AB37) else Paper.blue)),RoundedCornerShape(topStart=9.dp,topEnd=9.dp)))
+                    Spacer(Modifier.width(52.dp).height((v*1.94).dp).background(Brush.verticalGradient(listOf(color,if(i==3)tintNight(Color(0xFFE5AB37)) else Paper.blue)),RoundedCornerShape(topStart=9.dp,topEnd=9.dp)))
                     H(5f);Ink(listOf("0–5K","5–10K","10–15K","15K–現在")[i],11f,slate)
                 }
             }

@@ -11465,5 +11465,14 @@
  "圓角倍數要在 0–3": {"en": "Corner scale must be 0–3", "ko": "모서리 배율은 0–3이어야 합니다"},
  "圓角上限要在 0–40": {"en": "Corner limit must be 0–40", "ko": "모서리 상한은 0–40이어야 합니다"},
  "選擇鈕圓角要在 0–40，或 -1": {"en": "Choice button corner must be 0–40, or -1", "ko": "선택 버튼 모서리는 0–40 또는 -1이어야 합니다"},
- "自訂主題最多 20 個": {"en": "Up to 20 custom themes", "ko": "사용자 테마는 최대 20개"}
+ "自訂主題最多 20 個": {"en": "Up to 20 custom themes", "ko": "사용자 테마는 최대 20개"},
+ "套件壞了": {"en": "The package is damaged", "ko": "패키지가 손상되었습니다"},
+ "已匯出主題套件，可改 theme.json 與圖示後再匯入": {"en": "Theme package exported. Edit theme.json and icons, then import it.", "ko": "테마 패키지를 내보냈습니다. theme.json과 아이콘을 고친 뒤 가져오세요."},
+ "匯入主題套件": {"en": "Import theme package", "ko": "테마 패키지 가져오기"},
+ "套件是 zip：theme.json，可附背景圖與 icons/ 圖示；也可以只匯入 theme.json": {"en": "A package is a zip with theme.json, plus an optional background and icons/ folder. A theme.json alone also works.", "ko": "패키지는 theme.json이 든 zip이며 배경 그림과 icons/ 아이콘을 넣을 수 있습니다. theme.json만 가져와도 됩니다."},
+ "匯出目前主題套件": {"en": "Export current theme package", "ko": "현재 테마 패키지 내보내기"},
+ "套件檔案太多": {"en": "Too many files in the package", "ko": "패키지 파일이 너무 많습니다"},
+ "套件裡沒有 theme.json": {"en": "No theme.json in the package", "ko": "패키지에 theme.json이 없습니다"},
+ "套件太大": {"en": "Package is too large", "ko": "패키지가 너무 큽니다"},
+ "無法儲存主題套件": {"en": "Couldn't save the theme package", "ko": "테마 패키지를 저장할 수 없습니다"}
 }

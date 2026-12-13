@@ -25,14 +25,14 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
 @Composable private fun Gap(n:Float=12f)=Spacer(Modifier.height(n.dp))
 @Composable private fun SmallTag(text:String,color:Color=Paper.blue) {
     val bg=when(color) {
-        Paper.green->Color(0xFFE2F0E8)
-        Paper.red->Color(0xFFFFE6E6)
-        Paper.gold->Color(0xFFF1E2BC)
+        Paper.green->tint(Color(0xFFE2F0E8))
+        Paper.red->tint(Color(0xFFFFE6E6))
+        Paper.gold->tint(Color(0xFFF1E2BC))
         Paper.navy->Paper.navy
-        else->Color(0xFFE1F0F5)
+        else->tint(Color(0xFFE1F0F5))
     }
     Box(Modifier.background(bg,CircleShape).padding(horizontal=9.dp,vertical=2.dp)) {
-        Label(text,12f,when(color){Paper.gold->Color(0xFF7A5A06);Paper.navy->Paper.card;else->color},900,19.8f)
+        Label(text,12f,when(color){Paper.gold->tint(Color(0xFF7A5A06));Paper.navy->Paper.card;else->color},900,19.8f)
     }
 }
 @Composable private fun ActivityHeader(text:String,tag:String,color:Color=Paper.blue) {
@@ -49,11 +49,11 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
             val gold=i==0 && !neutral
             val red=neutral && i==2
             val bg=if(gold)Paper.gold else if(dark) Paper.navy else Paper.ground
-            val line=when {gold->Paper.gold;red->Paper.red;dark->Color(0xFF3A4A68);else->Paper.darkLine}
+            val line=when {gold->Paper.gold;red->Paper.red;dark->tint(Color(0xFF3A4A68));else->Paper.darkLine}
             Box(Modifier.weight(1f).heightIn(min=if(dark)44.dp else 46.dp)
                 .background(bg,shape).border(1.14.dp,line,shape).touch(text){click(i)}.padding(11.dp),
                 contentAlignment=Alignment.Center) {
-                Label(text,13.33f,when {gold->Paper.card;red->Paper.red;dark->Color(0xFFC9D2E4);else->Paper.second},
+                Label(text,13.33f,when {gold->Paper.card;red->Paper.red;dark->tint(Color(0xFFC9D2E4));else->Paper.second},
                     900,20f,align=androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -141,7 +141,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
     Column(Modifier.fillMaxWidth().background(Paper.navy,Paper.round(18.dp)).padding(15.dp)) {
         Label("🤖 大D 秘書摘要",15.68f,Paper.card,700,25.87f)
         Gap(5f)
-        Label(summary,14.4f,Color(0xFFC9D2E4),400,23.76f)
+        Label(summary,14.4f,tint(Color(0xFFC9D2E4)),400,23.76f)
         val remind=if(names[2].isEmpty())"全員已回覆，不用提醒".tr else "私下提醒未回的 ".tr+names[2].size+" 人".tr
         Actions(listOf(remind,"去群組對話"),dark=true){if(it==0)reminder=true else open("chats")}
         if(reminder) Label(remind,13f,Paper.card)
@@ -187,7 +187,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         ActivityHeader(a.str("checkTitle"),"已確認 ".tr+done.size+"／"+checks.size,Paper.gold)
         Gap(8f)
         Box(Modifier.fillMaxWidth().height(9.dp).background(Paper.inset,CircleShape)) {
-            Spacer(Modifier.fillMaxWidth(done.size.toFloat()/checks.size).height(9.dp).background(Color(0xFF2A9BC4),CircleShape))
+            Spacer(Modifier.fillMaxWidth(done.size.toFloat()/checks.size).height(9.dp).background(tint(Color(0xFF2A9BC4)),CircleShape))
         }
         Gap(6f)
         checks.forEachIndexed {i,c->
@@ -235,7 +235,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
             val shape=Paper.round(12.dp)
             Gap(10f)
             Box(Modifier.fillMaxWidth().height(50.dp).clip(shape).border(1.dp,Paper.darkLine,shape).touch(opt.getString(0)){vote=i}) {
-                Spacer(Modifier.fillMaxWidth(count.toFloat()/total.coerceAtLeast(1)).fillMaxHeight().background(Color(0xFFE1F0F5)))
+                Spacer(Modifier.fillMaxWidth(count.toFloat()/total.coerceAtLeast(1)).fillMaxHeight().background(tint(Color(0xFFE1F0F5))))
                 Row(Modifier.fillMaxSize().padding(horizontal=14.dp),verticalAlignment=Alignment.CenterVertically) {
                     Label(opt.getString(0),14.4f,modifier=Modifier.weight(1f))
                     Label(count.toString()+" 票".tr,14.4f,Paper.blue,900)
@@ -300,7 +300,7 @@ private fun Modifier.drawLineThrough()=drawBehind {
     SheetCard {
         ActivityHeader("📍 集合點與 GPS 共享",if(share)"共享中" else "未開啟",Paper.gold)
         Gap(10f)
-        Box(Modifier.fillMaxWidth().height(270.dp).border(1.dp,Color(0xFF3A4A68),Paper.round(18.dp)).clip(Paper.round(18.dp)).background(Color(0xFF17243D))) {
+        Box(Modifier.fillMaxWidth().height(270.dp).border(1.dp,tint(Color(0xFF3A4A68)),Paper.round(18.dp)).clip(Paper.round(18.dp)).background(tint(Color(0xFF17243D)))) {
             val context=LocalContext.current
             val svg=remember {context.resources.openRawResource(R.raw.v2_meet_map).use {
                 com.caverock.androidsvg.SVG.getFromInputStream(it)
@@ -327,13 +327,13 @@ private fun Modifier.drawLineThrough()=drawBehind {
                         else Label(p.first,14.4f,Paper.card,900,modifier=Modifier.graphicsLayer {rotationZ=if(i==1)0f else -45f})
                     }
                     Gap(4f)
-                    Column(Modifier.background(Color(0xCC141C2D),Paper.round(8.dp)).padding(horizontal=8.dp,vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Column(Modifier.background(tint(Color(0xCC141C2D)),Paper.round(8.dp)).padding(horizontal=8.dp,vertical=2.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                         Label(p.second,12f,Paper.card,900,16f);Label(p.third,11.7f,Paper.cream,900,16f)
                     }
                 }
             }
-            Box(Modifier.padding(12.dp).background(Color(0xCC090F1A),CircleShape).padding(horizontal=12.dp,vertical=8.dp)) {
-                Label(if(share)"共享中" else "○ 尚未共享你的位置",13.44f,Color(0xFFF0B4B8))
+            Box(Modifier.padding(12.dp).background(tint(Color(0xCC090F1A)),CircleShape).padding(horizontal=12.dp,vertical=8.dp)) {
+                Label(if(share)"共享中" else "○ 尚未共享你的位置",13.44f,tint(Color(0xFFF0B4B8)))
             }
         }
         BodyNote("集合點：".tr+a.str("meet")+" · "+a.str("meetNote")+"\n"+a.str("gpsNote"),10f,listOf("集合點："))

@@ -16,8 +16,8 @@ import kotlinx.coroutines.delay
 import kotlin.math.*
 import com.example.voiceai.talkcore.GolfSimulation.Companion.format
 
-private val flights=listOf(cyan,amber,mint,Color(0xFFFF9B9B))
-private val shades=listOf(1,7,3,6,0,2,1,4,4,6,8,9,3,7,1,4).map{ballColors[it]}
+private val flights get()=listOf(cyan,amber,mint,tintNight(Color(0xFFFF9B9B)))
+private val shades get()=listOf(1,7,3,6,0,2,1,4,4,6,8,9,3,7,1,4).map{ballColors[it]}
 private fun groupName(i:Int)="ABCD"[i]+" 組".tr
 private fun tee(i:Int)=GolfSimulation.tees[i]+" 開球".tr
 
@@ -71,11 +71,11 @@ private fun tee(i:Int)=GolfSimulation.tees[i]+" 開球".tr
             val color=when {n<0->flights[team];id==5->amber;else->turf}
             Row(Modifier.heightIn(min=37.dp).background(grass,CircleShape).border(1.dp,color,CircleShape).padding(horizontal=13.dp),
                 verticalAlignment=Alignment.CenterVertically){
-                if(n<0)Ink(groupName(team)+"成員".tr,13.5f,Color(0xFFDCEFE2))
+                if(n<0)Ink(groupName(team)+"成員".tr,13.5f,tintNight(Color(0xFFDCEFE2)))
                 else{
                     val p=d.players[id]
                     Spacer(Modifier.size(9.dp).background(shades[id],CircleShape));W(6f)
-                    Ink(p.name,13.5f,if(id==5)amber else Color(0xFFDCEFE2))
+                    Ink(p.name,13.5f,if(id==5)amber else tintNight(Color(0xFFDCEFE2)))
                     W(6f);Ink("%s · 差點 %d".tr.format(format(p.toPar),p.handicap),11.2f,leaf)
                 }
             }

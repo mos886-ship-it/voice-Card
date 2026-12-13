@@ -45,6 +45,8 @@ internal object Paper {
     val card get()=V2Look.t.card
     val sel get()=V2Look.t.sel
     val onSel get()=V2Look.t.onSel
+    val check get()=V2Look.t.check ?: V2Look.t.sel
+    val onCheck get()=V2Look.t.onCheck ?: V2Look.t.onSel
     val action get()=V2Look.t.action
     val onAction get()=V2Look.t.onAction
     val pill get()=V2Look.pill
@@ -54,16 +56,24 @@ internal object Paper {
 @Composable internal fun Bird(@RawRes id:Int,size:Float,dim:Boolean=false) {
     val context=LocalContext.current
     val pixels=with(LocalDensity.current) {size.dp.roundToPx()}
-    val bitmap=remember(id,pixels) {
-        val svg=context.resources.openRawResource(id).use { SVG.getFromInputStream(it) }
-        svg.documentWidth=pixels.toFloat()
-        svg.documentHeight=pixels.toFloat()
-        Bitmap.createBitmap(pixels,pixels,Bitmap.Config.ARGB_8888).also {
-            svg.renderToCanvas(android.graphics.Canvas(it))
-        }.asImageBitmap()
+    val key=remember(id) { context.resources.getResourceEntryName(id).removePrefix("v2_") }
+    val file=V2Look.t.iconFiles[key]                                                     // 主題套件換的圖示
+    val bitmap=remember(id,pixels,file?.path) {
+        val out=Bitmap.createBitmap(pixels,pixels,Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(out)
+        if(file!=null && file.extension.lowercase()!="svg") android.graphics.BitmapFactory.decodeFile(file.path)?.let { b ->
+            canvas.drawBitmap(b,null,android.graphics.Rect(0,0,pixels,pixels),android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        } else {
+            val svg=(if(file!=null) file.inputStream() else context.resources.openRawResource(id)).use { SVG.getFromInputStream(it) }
+            svg.documentWidth=pixels.toFloat()
+            svg.documentHeight=pixels.toFloat()
+            svg.renderToCanvas(canvas)
+        }
+        out.asImageBitmap()
     }
-    Image(bitmap,null,Modifier.size(size.dp),alpha=if(dim) .72f else 1f,
-        colorFilter=if(dim) ColorFilter.colorMatrix(ColorMatrix().apply {setToSaturation(.7f)}) else null)
+    val tone=iconToneMatrix(V2Look.t.iconTone)
+    val matrix=if(dim) ColorMatrix().apply {setToSaturation(.7f)}.also { m -> tone?.let { m.timesAssign(it) } } else tone
+    Image(bitmap,null,Modifier.size(size.dp),alpha=if(dim) .72f else 1f,colorFilter=matrix?.let { ColorFilter.colorMatrix(it) })
 }
 
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,

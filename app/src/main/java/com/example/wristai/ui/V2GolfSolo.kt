@@ -65,7 +65,7 @@ import com.example.voiceai.talkcore.GolfSimulation.Companion.format
                         n<par->mint
                         n==par->snow
                         n==par+1->amber
-                        else->Color(0xFFFF9B9B)
+                        else->tintNight(Color(0xFFFF9B9B))
                     }
                     val shape=Paper.round(8.dp)
                     Column(Modifier.weight(1f).heightIn(min=56.dp).background(grass,shape)
@@ -82,7 +82,7 @@ import com.example.voiceai.talkcore.GolfSimulation.Companion.format
         Row(verticalAlignment=Alignment.CenterVertically){
             listOf("博蒂以下","標準桿","柏忌","雙柏忌以上").forEachIndexed{i,label->
                 if(i>0)W(13f)
-                Spacer(Modifier.size(10.dp).background(listOf(mint,snow,amber,Color(0xFFFF9B9B))[i],Paper.round(3.dp)))
+                Spacer(Modifier.size(10.dp).background(listOf(mint,snow,amber,tintNight(Color(0xFFFF9B9B)))[i],Paper.round(3.dp)))
                 W(5f);Ink(label,11.52f,leaf,line=20f)
             }
         }
@@ -95,7 +95,7 @@ import com.example.voiceai.talkcore.GolfSimulation.Companion.format
                 Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){
                     Ink(n.toString(),16f,weight=900)
                     Spacer(Modifier.fillMaxWidth().height(((104-n)*5).dp).background(
-                        Brush.verticalGradient(listOf(mint,Color(0xFF2E7D5B))),RoundedCornerShape(9.dp,9.dp,3.dp,3.dp)))
+                        Brush.verticalGradient(listOf(mint,tintNight(Color(0xFF2E7D5B)))),RoundedCornerShape(9.dp,9.dp,3.dp,3.dp)))
                     H(6f);Ink("%d月".tr.format(7+i),12f,steel)
                 }
             }

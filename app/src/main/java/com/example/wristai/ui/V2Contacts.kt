@@ -38,12 +38,12 @@ import com.example.wristai.R
 @Composable internal fun ContactSearch(label:String,query:String,change:(String)->Unit) {
     var focused by remember {mutableStateOf(false)}
     BasicTextField(query,change,Modifier.fillMaxWidth().testTag("contactSearch").onFocusChanged{focused=it.isFocused}
-        .background(Paper.card,CircleShape).then(if(focused)Modifier.border(3.dp,Color(0xFFF1E2BC),CircleShape) else Modifier)
+        .background(Paper.card,CircleShape).then(if(focused)Modifier.border(3.dp,tint(Color(0xFFF1E2BC)),CircleShape) else Modifier)
         .border(1.14.dp,if(focused)Paper.gold else Paper.darkLine,CircleShape)
         .heightIn(min=48.dp).padding(horizontal=19.dp,vertical=13.dp),
-        singleLine=true,textStyle=TextStyle(color=Color(0xFF1D2739),fontSize=15.2.sp,lineHeight=25.08.sp),
+        singleLine=true,textStyle=TextStyle(color=tint(Color(0xFF1D2739)),fontSize=15.2.sp,lineHeight=25.08.sp),
         decorationBox={field -> Box(contentAlignment=Alignment.CenterStart) {
-            if(query.isEmpty()) Label(label,15.2f,Color(0xFF757575),400,25.08f)
+            if(query.isEmpty()) Label(label,15.2f,tint(Color(0xFF757575)),400,25.08f)
             field()
         }})
 }
@@ -65,7 +65,7 @@ import com.example.wristai.R
 
 @Composable internal fun ContactsCard(pending:Boolean=false,content:@Composable ColumnScope.()->Unit) {
     val shape=Paper.round(18.dp)
-    Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(if(pending)Color(0xFFFFFBF0) else Paper.card,shape)
+    Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(if(pending)tint(Color(0xFFFFFBF0)) else Paper.card,shape)
         .border(1.14.dp,if(pending)Paper.goldFrame else Paper.line,shape)
         .padding(horizontal=if(pending)16.dp else 15.dp,vertical=if(pending)9.dp else 3.dp),content=content)
 }

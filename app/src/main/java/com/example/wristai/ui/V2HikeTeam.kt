@@ -15,7 +15,7 @@ import com.example.voiceai.talkcore.HikeSimulation
 import kotlin.math.roundToInt
 
 internal val hikeNames=listOf("阿哲","小芬","建宏","你","美玲","小雯","阿凱","志明")
-private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gold,Paper.red,Color(0xFF2A9BC4),Color(0xFF5B4A8A),Paper.muted)
+private val hikeColors get()=listOf(Paper.blue,Paper.green,tintNight(Color(0xFF7A5A06)),Paper.gold,Paper.red,tintNight(Color(0xFF2A9BC4)),tintNight(Color(0xFF5B4A8A)),Paper.muted)
 @Composable private fun HikerAvatar(id:Int,n:Int) {
     Box(Modifier.size(n.dp).background(hikeColors[id],CircleShape),contentAlignment=Alignment.Center){
         Ink(hikeNames[id].takeLast(1),if(n==38)16f else 14f,weight=900)
@@ -44,7 +44,7 @@ private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gol
         H(8f)
         BoxWithConstraints(Modifier.fillMaxWidth().height(118.dp)) {
             Spacer(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=6.dp).height(6.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0xFF493615),track,Paper.green)),CircleShape))
+                .background(Brush.horizontalGradient(listOf(tintNight(Color(0xFF493615)),track,Paper.green)),CircleShape))
             val width=maxWidth
             d.team.forEach {r->
                 val x=width*(.96f-(d.gap(r)/800).toFloat()*.92f).coerceIn(.04f,.96f)
@@ -101,7 +101,7 @@ private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gol
                     val meters=d.gap(r).roundToInt()
                     Row(Modifier.fillMaxWidth().heightIn(min=23.3.dp),verticalAlignment=Alignment.CenterVertically) {
                         Ink(hikeNames[r.id],13.6f,if(r.id==3)amber else ice,900,mod=Modifier.width(74.dp))
-                        Box(Modifier.weight(1f).height(16.dp).background(Color(0xFF0D1628),Paper.round(5.dp)).border(.7.dp,track,Paper.round(5.dp))) {
+                        Box(Modifier.weight(1f).height(16.dp).background(tintNight(Color(0xFF0D1628)),Paper.round(5.dp)).border(.7.dp,track,Paper.round(5.dp))) {
                             Spacer(Modifier.fillMaxWidth((meters/600f).coerceIn(0f,1f)).fillMaxHeight()
                                 .background(if(meters>300)coral else if(meters>180)amber else mint,Paper.round(5.dp)))
                         }
@@ -112,7 +112,7 @@ private val hikeColors=listOf(Paper.blue,Paper.green,Color(0xFF7A5A06),Paper.gol
             Spacer(Modifier.align(Alignment.Center).offset(x=(-25).dp).height(256.dp).width(2.dp).zIndex(1f).drawBehind {
                 drawLine(coral,Offset.Zero,Offset(0f,size.height),2.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(8f,7f)))
             })
-            Ink("300m 私下提醒線",11f,Color(0xFFFF9B9B),mod=Modifier.align(Alignment.TopCenter).offset(24.dp,(-5).dp))
+            Ink("300m 私下提醒線",11f,tintNight(Color(0xFFFF9B9B)),mod=Modifier.align(Alignment.TopCenter).offset(24.dp,(-5).dp))
         }
         H(11f)
         Ink(if(d.behind.isEmpty())"全員都在 300 公尺內，隊形很整齊，不需要提醒任何人。"

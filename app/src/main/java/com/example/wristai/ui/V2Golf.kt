@@ -17,10 +17,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.*
 import com.example.voiceai.talkcore.GolfSimulation.Companion.format
 
-internal val grass=Color(0xFF0D1F14)
-internal val turf=Color(0xFF24513A)
-internal val leaf=Color(0xFF8FB79E)
-internal val deepGrass=Color(0xFF14301F)
+internal val grass get()=tintNight(Color(0xFF0D1F14))
+internal val turf get()=tintNight(Color(0xFF24513A))
+internal val leaf get()=tintNight(Color(0xFF8FB79E))
+internal val deepGrass get()=tintNight(Color(0xFF14301F))
 internal fun holeName(n:Int)="第 %d 洞".tr.format(n)
 
 private fun GolfSimulation.lastHole():String {
@@ -45,10 +45,10 @@ private fun GolfSimulation.lastHole():String {
         }
     }
     val scroll=key(group){rememberScrollState()}
-    Column(Modifier.fillMaxSize().background(Color(0xFF07130C)).testTag(if(group)"golfgroupBody" else "golfBody")
-        .verticalScroll(scroll).background(Brush.verticalGradient(listOf(Color(0xFF0B1D12),Color(0xFF07130C),Color(0xFF0A1A10))))
+    Column(Modifier.fillMaxSize().background(tintNight(Color(0xFF07130C))).testTag(if(group)"golfgroupBody" else "golfBody")
+        .verticalScroll(scroll).background(Brush.verticalGradient(listOf(tintNight(Color(0xFF0B1D12)),tintNight(Color(0xFF07130C)),tintNight(Color(0xFF0A1A10)))))
         .drawBehind {
-            drawRect(Brush.radialGradient(listOf(Color(0xFF1E4A2E),Color.Transparent),
+            drawRect(Brush.radialGradient(listOf(tintNight(Color(0xFF1E4A2E)),Color.Transparent),
                 center=Offset(size.width/2,-size.height*.1f),radius=size.height*.36f))
         }
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)){
@@ -89,7 +89,7 @@ private fun GolfSimulation.lastHole():String {
 @Composable private fun HoleCard(d:GolfSimulation,dist:Int,status:String,update:(GolfSimulation)->Unit,record:()->Unit){
     // Paint the card edge behind the wide controls so it never crosses the plus button.
     Column(Modifier.fillMaxWidth().heightIn(min=440.dp)
-        .background(Color(0xFF24365A),Paper.round(18.dp)).padding(1.14.dp)
+        .background(tintNight(Color(0xFF24365A)),Paper.round(18.dp)).padding(1.14.dp)
         .background(night,Paper.round(17.dp)).padding(horizontal=14.86.dp).padding(top=14.86.dp)){
         Row(Modifier.heightIn(min=36.dp),verticalAlignment=Alignment.Bottom){
             Ink(if(d.finished)"18 洞完成" else holeName(d.hole),32f,weight=900,line=36f,mod=Modifier.offset(y=(-6).dp))
@@ -111,7 +111,7 @@ private fun GolfSimulation.lastHole():String {
                         H(4f)
                         Row(Modifier.offset(y=2.dp),verticalAlignment=Alignment.CenterVertically){
                             @Composable fun Step(sign:String,n:Int){
-                                Box(Modifier.size(44.dp).background(deepGrass,CircleShape).border(1.dp,Color(0xFF2E6B4A),CircleShape)
+                                Box(Modifier.size(44.dp).background(deepGrass,CircleShape).border(1.dp,tintNight(Color(0xFF2E6B4A)),CircleShape)
                                     .touch(title+sign){update(d.change(i==0,n))},contentAlignment=Alignment.Center){Ink(sign,21.6f,weight=900)}
                             }
                             Step("−",-1)
@@ -127,8 +127,8 @@ private fun GolfSimulation.lastHole():String {
             listOf("開球上球道","標準桿上果嶺").forEachIndexed{i,label->
                 val on=if(i==0)d.fairway else d.gir
                 val shape=Paper.round(13.dp)
-                Column(Modifier.weight(1f).heightIn(min=59.dp).background(if(on)Color(0xFF1E5B3A) else grass,shape)
-                    .border(1.dp,if(on)mint else Color(0xFF2E6B4A),shape).touch(label){
+                Column(Modifier.weight(1f).heightIn(min=59.dp).background(if(on)tintNight(Color(0xFF1E5B3A)) else grass,shape)
+                    .border(1.dp,if(on)mint else tintNight(Color(0xFF2E6B4A)),shape).touch(label){
                         if(!d.finished)update(if(i==0)d.copy(fairway=!on) else d.copy(gir=!on))
                     },verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
                     Ink(label,15f,if(on)snow else leaf,900)
@@ -138,11 +138,11 @@ private fun GolfSimulation.lastHole():String {
         }
         H(11.5f)
         val label=if(d.finished)"✓ 本場已記錄完成" else "✓ 記錄這一洞"
-        Column(Modifier.fillMaxWidth().heightIn(min=68.dp).background(Brush.verticalGradient(listOf(mint,Color(0xFF2E9E6B))),Paper.round(16.dp))
+        Column(Modifier.fillMaxWidth().heightIn(min=68.dp).background(Brush.verticalGradient(listOf(mint,tintNight(Color(0xFF2E9E6B)))),Paper.round(16.dp))
             .touch(label,record),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-            Ink(label,17f,Color(0xFF06281A),900)
-            Ink(if(d.finished)"戰績貼上球隊佈告欄，餐敘頒獎" else "同組組長互核，成績即時進小組與總排行",11.52f,Color(0xFF06281A))
+            Ink(label,17f,tintNight(Color(0xFF06281A)),900)
+            Ink(if(d.finished)"戰績貼上球隊佈告欄，餐敘頒獎" else "同組組長互核，成績即時進小組與總排行",11.52f,tintNight(Color(0xFF06281A)))
         }
-        H(12f);Ink(status,14.4f,Color(0xFF9FD8B4),800,23f,Modifier.padding(horizontal=2.dp))
+        H(12f);Ink(status,14.4f,tintNight(Color(0xFF9FD8B4)),800,23f,Modifier.padding(horizontal=2.dp))
     }
 }

@@ -88,7 +88,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
     val m=d.current
     var message by remember(member,reported){mutableStateOf(m.message)}
     Column(Modifier.fillMaxSize().testTag(page+"Body").verticalScroll(rememberScrollState())
-        .background(Brush.verticalGradient(listOf(Color(0xFFFBF0D4),Paper.ground,Color(0xFFF3E8CC))))
+        .background(Brush.verticalGradient(listOf(tint(Color(0xFFFBF0D4)),Paper.ground,tint(Color(0xFFF3E8CC)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)){
         Row(Modifier.wrapContentWidth(Alignment.Start,unbounded=true),verticalAlignment=Alignment.CenterVertically){
             Box(Modifier.heightIn(min=40.dp).background(snow,CircleShape).border(1.dp,Paper.darkLine,CircleShape)
@@ -97,7 +97,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
             }
             W(9f);Label("🏠 家庭平安頁",20.8f,Paper.navy,700,spacing=.04f,serif=true);W(9f)
             Ink(if(reported)"✓ 全家平安" else "平安 5/6 · 差你",13.44f,Paper.green,900,23f,
-                Modifier.background(Color(0xFFE4F2E8),CircleShape).border(1.dp,Paper.greenFrame,CircleShape).padding(horizontal=13.dp,vertical=5.5.dp))
+                Modifier.background(tint(Color(0xFFE4F2E8)),CircleShape).border(1.dp,Paper.greenFrame,CircleShape).padding(horizontal=13.dp,vertical=5.5.dp))
         }
         Members(d,m,choose)
         FoodReport(m)
@@ -172,7 +172,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
             Ink("本週平安",13f,Paper.muted,900,22f)
             days.forEachIndexed{i,day->
                 W(7f)
-                val color=if(m.week[i]==0)Color(0xFFC9C2AE) else if(i==6)Paper.gold else Paper.green
+                val color=if(m.week[i]==0)tint(Color(0xFFC9C2AE)) else if(i==6)Paper.gold else Paper.green
                 Box(Modifier.size(26.dp).background(color,CircleShape),contentAlignment=Alignment.Center){
                     if(i==6)Spacer(Modifier.requiredSize(34.dp).border(2.dp,Paper.gold,CircleShape))
                     Ink(day,11.52f,weight=900)
@@ -228,7 +228,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
                             W(3f);Ink(m.nutrition[i].toString()+"%",14f,Paper.navy,800,23f)
                         }
                         H(4.5f)
-                        FamilyMeter(m.nutrition[i],Color(0xFF2A9BC4),Modifier.fillMaxWidth().height(9.dp))
+                        FamilyMeter(m.nutrition[i],tint(Color(0xFF2A9BC4)),Modifier.fillMaxWidth().height(9.dp))
                     }
                 }
             }
@@ -258,8 +258,8 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
                     Ink(event.detail,if(i==1)13.1f else 13.44f,Paper.muted,400,19.5f)
                 }
                 W(13f)
-                Ink(event.remaining,13.12f,if(event.soon)Paper.red else Color(0xFF7A5A06),900,21f,
-                    Modifier.background(if(event.soon)Color(0xFFFAE4E1) else Color(0xFFF4E3B9),CircleShape).padding(horizontal=11.5.dp,vertical=4.dp))
+                Ink(event.remaining,13.12f,if(event.soon)Paper.red else tint(Color(0xFF7A5A06)),900,21f,
+                    Modifier.background(if(event.soon)tint(Color(0xFFFAE4E1)) else tint(Color(0xFFF4E3B9)),CircleShape).padding(horizontal=11.5.dp,vertical=4.dp))
             }
         }
         H(16f)

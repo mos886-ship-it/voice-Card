@@ -55,4 +55,28 @@ class ThemeFileTest {
         assertEquals(list, ThemeFiles.decodeAll(ThemeFiles.encodeAll(list)))
         assertTrue(ThemeFiles.decodeAll("garbage").isEmpty())
     }
+
+    @Test fun packagePlanKeepsOnlyUsedSafeFiles() {
+        val spec = ThemeFiles.parse("""{"id":"p","name":"P","iconTone":"ink","background":"bg.webp",
+            "icons":{"contacts":"icons/contacts.svg","food":"icons/food.png"}}""")
+        val entries = mapOf("theme.json" to 300L, "bg.webp" to 1000L, "icons/contacts.svg" to 500L,
+            "icons/food.png" to 800L, "icons/extra.svg" to 10L)
+        assertEquals(setOf("bg.webp", "icons/contacts.svg", "icons/food.png"), ThemePackage.plan(spec, entries))
+    }
+
+    @Test fun packageRejectsUnsafeOrMissingOrHuge() {
+        val spec = ThemeFiles.parse("""{"id":"p","name":"P","icons":{"contacts":"icons/contacts.svg"}}""")
+        fun bad(entries: Map<String, Long>) = assertFailsWith<IllegalArgumentException> { ThemePackage.plan(spec, entries) }
+        bad(mapOf("icons/contacts.svg" to 1L))                                                    // 沒有 theme.json
+        bad(mapOf("theme.json" to 1L))                                                            // 用到的圖示不在套件
+        bad(mapOf("theme.json" to 1L, "icons/contacts.svg" to 1L, "../evil.svg" to 1L))           // 跳出資料夾
+        bad(mapOf("theme.json" to 1L, "icons/contacts.svg" to 1L, "/abs.png" to 1L))
+        bad(mapOf("theme.json" to 1L, "icons/contacts.svg" to 1L, "a/b/c.png" to 1L))
+        bad(mapOf("theme.json" to 1L, "icons/contacts.svg" to 3L * 1024 * 1024))                  // 單檔太大
+        bad((1..41).associate { "f$it.png" to 1L } + ("theme.json" to 1L))                       // 檔太多
+        assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"id":"p","name":"P","icons":{"nope":"icons/a.svg"}}""") }
+        assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"id":"p","name":"P","icons":{"food":"food.svg"}}""") }
+        assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"id":"p","name":"P","background":"icons/bg.png"}""") }
+        assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"id":"p","name":"P","iconTone":"neon"}""") }
+    }
 }

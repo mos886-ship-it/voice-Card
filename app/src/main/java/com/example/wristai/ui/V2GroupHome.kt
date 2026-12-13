@@ -40,12 +40,12 @@ import com.example.voiceai.talkcore.*
             }
             if(status=="1") CountDot(1,24) else {
                 val bg=when(status) {
-                    "進行中系列","完成" -> Color(0xFFE2F0E8)
-                    "報名中" -> Color(0xFFF1E2BC)
+                    "進行中系列","完成" -> tint(Color(0xFFE2F0E8))
+                    "報名中" -> tint(Color(0xFFF1E2BC))
                     else -> Color.Transparent
                 }
                 Box(Modifier.background(bg,CircleShape).padding(horizontal=9.dp,vertical=2.dp)) {
-                    Label(status,13.6f,when(status) { "完成","進行中系列" -> Paper.green; "報名中" -> Color(0xFF7A5A06); else -> Paper.muted },900,19.04f)
+                    Label(status,13.6f,when(status) { "完成","進行中系列" -> Paper.green; "報名中" -> tint(Color(0xFF7A5A06)); else -> Paper.muted },900,19.04f)
                 }
             }
         }
@@ -53,7 +53,7 @@ import com.example.voiceai.talkcore.*
             Spacer(Modifier.height(7.dp))
             Box(Modifier.align(Alignment.End).heightIn(min=42.dp).background(Paper.cream,CircleShape)
                 .border(1.14.dp,Paper.gold,CircleShape).touch("再發起一次",again).padding(horizontal=16.dp),
-                contentAlignment=Alignment.Center) { Label("🔁 再發起一次",14.4f,Color(0xFF7A5A06),900,20f) }
+                contentAlignment=Alignment.Center) { Label("🔁 再發起一次",14.4f,tint(Color(0xFF7A5A06)),900,20f) }
         }
     }
     if(!last) Hairline()
@@ -119,14 +119,14 @@ import com.example.voiceai.talkcore.*
             Column(Modifier.fillMaxWidth().background(Paper.navy,Paper.round(18.dp)).padding(15.dp)) {
                 Label("🤖 大D 整理好了",15.68f,Paper.card,700,25.87f)
                 Spacer(Modifier.height(5.dp))
-                Label("週日晚餐 6 人確認、1 人未回；媽媽回診改下午 3 點，已同步到大家的今天頁。",14.4f,Color(0xFFC9D2E4),400,23.76f,modifier=Modifier.padding(end=9.dp))
+                Label("週日晚餐 6 人確認、1 人未回；媽媽回診改下午 3 點，已同步到大家的今天頁。",14.4f,tint(Color(0xFFC9D2E4)),400,23.76f,modifier=Modifier.padding(end=9.dp))
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
                     listOf("提醒未回覆的人","先不用").forEachIndexed {i,label->
                         val shape=Paper.round(12.dp)
                         Box(Modifier.weight(1f).heightIn(min=44.dp).then(if(i==0)Modifier.background(Paper.gold,shape)
-                            else Modifier.border(1.14.dp,Color(0xFF3A4A68),shape)).touch(label){summary=false},
-                            contentAlignment=Alignment.Center) {Label(label,13.33f,if(i==0)Paper.card else Color(0xFFC9D2E4),900)}
+                            else Modifier.border(1.14.dp,tint(Color(0xFF3A4A68)),shape)).touch(label){summary=false},
+                            contentAlignment=Alignment.Center) {Label(label,13.33f,if(i==0)Paper.card else tint(Color(0xFFC9D2E4)),900)}
                     }
                 }
             }
@@ -140,7 +140,7 @@ import com.example.voiceai.talkcore.*
             BodyNote("週日 18:30 · 參加 6 · 請假 0 · 未回 1")
             Spacer(Modifier.height(8.dp))
             Box(Modifier.fillMaxWidth().height(9.dp).background(Paper.inset,CircleShape)) {
-                Spacer(Modifier.fillMaxWidth(.86f).fillMaxHeight().background(Color(0xFF2A9BC4),CircleShape))
+                Spacer(Modifier.fillMaxWidth(.86f).fillMaxHeight().background(tint(Color(0xFF2A9BC4)),CircleShape))
             }
             Spacer(Modifier.height(10.dp))
             GroupPills(listOf("✓ 我參加","請假","📍 地點"),attendance){if(it<2)attendance=it else open("activity")}

@@ -1,5 +1,15 @@
 package com.example.wristai.ui
 
+import androidx.compose.foundation.border
+
+import androidx.compose.ui.draw.clip
+
+import androidx.compose.ui.draw.shadow
+
+import androidx.compose.ui.text.style.TextAlign
+
+import androidx.compose.ui.semantics.Role
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -31,37 +41,50 @@ internal val ink: Color get() = V2Look.t.shellInk
 internal val ocean: Color get() = V2Look.t.shellAccent
 private val mist: Color get() = V2Look.t.shellSoft
 
+/* 一般清單頁的元件：跟設計稿同一套造型（紙卡、主要功能鈕、膠囊選項），全部跟主題走。 */
 @Composable internal fun Head(label: String) {
-    Text(label,color=ink,fontSize=21.sp,fontWeight=FontWeight.Bold)
+    Label(label,19.2f,Paper.navy,900,serif=true)
 }
 @Composable internal fun Note(label: String) {
-    Text(label,color=V2Look.t.shellNote,fontSize=15.sp)
+    Label(label,14.4f,Paper.muted,500,22f)
 }
 @Composable internal fun Panel(content: @Composable ColumnScope.()->Unit) {
-    Column(Modifier.fillMaxWidth().background(Paper.card,Paper.round(20.dp)).padding(16.dp),
-        verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
+    val shape=Paper.round(18.dp)
+    Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(Paper.card,shape).border(1.14.dp,Paper.line,shape)
+        .padding(horizontal=16.dp,vertical=15.6.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
 }
+/** 功能按鈕：主要（primary）＝主題的功能鈕色；其他＝紙卡底加外框。 */
 @Composable internal fun Act(label: String, primary: Boolean=false, click: ()->Unit) {
-    Button(click,Modifier.fillMaxWidth().testTag(label),shape=Paper.round(14.dp),
-        colors=ButtonDefaults.buttonColors(containerColor=if(primary) ocean else mist,
-            contentColor=if(primary) Paper.onSel else ocean)) { Text(label.tr,fontWeight=FontWeight.SemiBold) }
+    val shape=Paper.round(16.dp)
+    Box(Modifier.fillMaxWidth().heightIn(min=if(primary) 54.dp else 48.dp).testTag(label)
+        .then(if(primary) Modifier.shadow(3.dp,shape) else Modifier).clip(shape)
+        .background(if(primary) Paper.action else Paper.card,shape)
+        .then(if(primary) Modifier else Modifier.border(1.14.dp,Paper.darkLine,shape))
+        .clickable(role=Role.Button,onClick=click).padding(horizontal=16.dp,vertical=12.dp),contentAlignment=Alignment.Center) {
+        Label(label,if(primary) 16.32f else 15.2f,if(primary) Paper.onAction else Paper.navy,900,22f,align=TextAlign.Center)
+    }
 }
 @Composable internal fun Choices(items: List<String>,selected: Int,select:(Int)->Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        items.forEachIndexed { i,item ->
-            FilterChip(i==selected,{select(i)},{Text(item.tr)},Modifier.testTag(item),shape=Paper.pill,
-                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Paper.sel,selectedLabelColor=Paper.onSel,labelColor=ink))
-        }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        items.forEachIndexed { i,item -> PaperPill(item,i==selected,small=true) {select(i)} }
     }
 }
 @Composable internal fun Input(label: String,value: String,set:(String)->Unit) {
     OutlinedTextField(value,{set(it.take(300))},Modifier.fillMaxWidth().testTag(label),
-        label={Text(label.tr)},singleLine=true,shape=Paper.round(14.dp))
+        label={Text(label.tr)},singleLine=true,shape=Paper.round(14.dp),
+        colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=Paper.sel,unfocusedBorderColor=Paper.darkLine,
+            focusedLabelColor=Paper.sel,unfocusedLabelColor=Paper.muted,cursorColor=Paper.sel,
+            focusedTextColor=Paper.navy,unfocusedTextColor=Paper.navy,focusedContainerColor=Paper.card,unfocusedContainerColor=Paper.card))
 }
+/** 勾選：主題的多選勾選鈕（藍鵲紙本是設計稿綠）。 */
 @Composable internal fun Toggle(label: String,value: Boolean,click:()->Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick=click).padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(label.tr,Modifier.weight(1f),color=ink)
-        Checkbox(value,null,colors=CheckboxDefaults.colors(checkedColor=Paper.sel,checkmarkColor=Paper.onSel,uncheckedColor=V2Look.t.darkLine))
+    Row(Modifier.fillMaxWidth().clip(Paper.round(12.dp)).clickable(role=Role.Checkbox,onClick=click).padding(vertical=6.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        Label(label,15.2f,Paper.navy,700,modifier=Modifier.weight(1f))
+        Box(Modifier.size(26.dp).background(if(value) Paper.check else Paper.card,Paper.round(7.dp))
+            .border(1.5.dp,if(value) Paper.check else Paper.darkLine,Paper.round(7.dp)),contentAlignment=Alignment.Center) {
+            if(value) Label("✓",15f,Paper.onCheck,900)
+        }
     }
 }
 @Composable internal fun Days(day: Long,set:(Long)->Unit) {
@@ -197,14 +220,20 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         return
     }
     MaterialTheme(colorScheme=V2Look.scheme()) {
-        Column(Modifier.fillMaxSize().background(V2Look.t.shellBg).themeArt()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=ink) }
-                Text("大D".tr,color=ink,fontWeight=FontWeight.Black,fontSize=23.sp,
-                    modifier=Modifier.clickable { go("today",true) }.padding(6.dp))
+        Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
+            Row(Modifier.fillMaxWidth().padding(start=6.dp,end=11.dp,top=6.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {   // 跟設計稿 Logo 列同款
+                if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=Paper.navy) }
+                Row(Modifier.clip(Paper.round(10.dp)).clickable { go("today",true) }.padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.example.wristai.R.drawable.v2_c1),null,
+                        Modifier.size(25.dp).clip(Paper.round(8.dp)))
+                    Spacer(Modifier.width(6.dp))
+                    Label("藍鵲",13.76f,weight=900)
+                    Label("大D",13.76f,Paper.gold,900)
+                }
                 Spacer(Modifier.weight(1f))
-                TextButton({go("account")}) { Text("模擬".tr+" · "+people[actor]) }
+                PaperPill("模擬".tr+" · "+people[actor],small=true) {go("account")}
             }
+            Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
             if(page in top) Box(Modifier.padding(horizontal=16.dp)) {
                 Choices(listOf("今天","建議","佈告"),top.indexOf(page)) { go(top[it],true) }
             }
@@ -363,16 +392,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Paper.card).padding(vertical=6.dp)) {
-                nav.forEachIndexed { i,label ->
-                    val selected=routes[i]==page
-                    Column(Modifier.weight(1f).testTag("nav$i").clickable {go(routes[i],true)}.padding(vertical=6.dp),
-                        horizontalAlignment=Alignment.CenterHorizontally) {
-                        Icon(icons[i],null,Modifier.background(if(i==2) ocean else if(selected) mist else Color.Transparent,
-                            Paper.round(16.dp)).padding(horizontal=12.dp,vertical=4.dp),tint=if(i==2) Paper.card else ocean)
-                        Text(label.tr,color=if(selected) ocean else ink,fontSize=12.sp,fontWeight=FontWeight.Bold)
-                    }
-                }
+            PaperTabs(false,routes.indexOf(page).takeIf {it!=2} ?: -1) { r ->            // 跟設計稿同一條藍鵲分頁列
+                go(routes[listOf("contacts","records","actions","food","me").indexOf(r)],true)
             }
         }
     }

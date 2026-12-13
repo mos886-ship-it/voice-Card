@@ -18,13 +18,13 @@ import androidx.compose.ui.draw.clip
 import com.example.voiceai.talkcore.V2Workspace
 import androidx.compose.runtime.saveable.rememberSaveable
 
-private val cocoa=Color(0xFF2A1A10)
-private val coffee=Color(0xFF1E1209)
-private val toast=Color(0xFF4A2E1B)
-private val chestnut=Color(0xFF5A3A22)
-private val tan=Color(0xFFC4A58C)
-private val sand=Color(0xFFF0DCC4)
-private val biscuit=Color(0xFFA9825F)
+private val cocoa get()=tintNight(Color(0xFF2A1A10))
+private val coffee get()=tintNight(Color(0xFF1E1209))
+private val toast get()=tintNight(Color(0xFF4A2E1B))
+private val chestnut get()=tintNight(Color(0xFF5A3A22))
+private val tan get()=tintNight(Color(0xFFC4A58C))
+private val sand get()=tintNight(Color(0xFFF0DCC4))
+private val biscuit get()=tintNight(Color(0xFFA9825F))
 private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","蒜泥另外放","素食可吃 · 不加蝦醬")
 
 @Composable private fun DinnerCard(min:Int,mod:Modifier=Modifier,pad:Int=16,content:@Composable ColumnScope.()->Unit){
@@ -39,12 +39,12 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
     }
 }
 @Composable private fun DinnerNote(text:String,status:Boolean=false){
-    Ink(text,if(status)14.4f else 12.9f,if(status)Color(0xFF9FD8B4) else tan,if(status)800 else 400,if(status)23f else 21f,
+    Ink(text,if(status)14.4f else 12.9f,if(status)tintNight(Color(0xFF9FD8B4)) else tan,if(status)800 else 400,if(status)23f else 21f,
         Modifier.padding(horizontal=2.dp))
 }
 @Composable private fun DinnerButton(label:String,sub:String="",gold:Boolean=true,mod:Modifier=Modifier,action:()->Unit){
     val shape=Paper.round(15.dp)
-    val color=if(gold)Color(0xFF291703) else sand
+    val color=if(gold)tintNight(Color(0xFF291703)) else sand
     Column(mod.fillMaxWidth().heightIn(min=if(sub.isBlank())48.dp else 66.dp)
         .then(if(gold)Modifier.background(ballGold,shape) else Modifier.background(coffee,shape).border(1.dp,chestnut,shape))
         .touch(label,action).padding(horizontal=6.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
@@ -70,15 +70,15 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
     var team by rememberSaveable{mutableStateOf("訂位、忌口、菜單都齊了；週五 18:00 大D 會提醒還沒出門的人，訂位保留到 18:45。")}
     val scroll=key(group){rememberScrollState()}
     Column(Modifier.fillMaxSize().testTag(if(group)"dinnergroupBody" else "dinnerBody").verticalScroll(scroll)
-        .background(Brush.verticalGradient(listOf(Color(0xFF3A1D0F),Color(0xFF170D07),Color(0xFF1E110A))))
+        .background(Brush.verticalGradient(listOf(tintNight(Color(0xFF3A1D0F)),tintNight(Color(0xFF170D07)),tintNight(Color(0xFF1E110A)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
-            Box(Modifier.heightIn(min=40.dp).background(Color(0xFF16233C),CircleShape).border(1.dp,Color(0xFF2A3C5E),CircleShape)
+            Box(Modifier.heightIn(min=40.dp).background(tintNight(Color(0xFF16233C)),CircleShape).border(1.dp,tintNight(Color(0xFF2A3C5E)),CircleShape)
                 .touch("‹ 活動詳情"){open("back")}.padding(horizontal=14.dp),contentAlignment=Alignment.Center){
                 Ink("‹ 活動詳情",14.08f,ice,900)
             }
             W(9f);Label("🍲 聚餐深度頁",20.8f,snow,700,modifier=Modifier.weight(1f),spacing=.04f,serif=true)
-            Ink("訂位已確認",12.48f,Color(0xFF86E7C0),900,21f,Modifier.background(mint.copy(.14f),CircleShape)
+            Ink("訂位已確認",12.48f,tintNight(Color(0xFF86E7C0)),900,21f,Modifier.background(mint.copy(.14f),CircleShape)
                 .border(1.dp,mint.copy(.55f),CircleShape).padding(horizontal=12.dp,vertical=5.dp))
         }
         H(13f)
@@ -113,10 +113,10 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                             update(next)
                         },contentAlignment=Alignment.CenterStart){
                         Box(Modifier.matchParentSize()){Spacer(Modifier.fillMaxHeight().fillMaxWidth(n.toFloat()/d.tally.first().second)
-                            .background(Color(0xFFE8A33D).copy(.22f)))}
+                            .background(tintNight(Color(0xFFE8A33D)).copy(.22f)))}
                         Row(Modifier.padding(horizontal=15.dp),verticalAlignment=Alignment.CenterVertically){
                             Column(Modifier.weight(1f)){
-                                Ink((if(selected)"✓ " else "")+dish.tr,15.68f,Color(0xFFF6E8D8),900)
+                                Ink((if(selected)"✓ " else "")+dish.tr,15.68f,tintNight(Color(0xFFF6E8D8)),900)
                                 Ink(notes[i],12.16f,tan)
                             }
                             Ink("%d 票".tr.format(n),16.8f,amber,900)
@@ -133,7 +133,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                     DinnerSimulation.options.forEachIndexed{i,opt->
                         val on=opt in d.restrictions
                         Box(Modifier.heightIn(min=44.dp).background(if(on)Paper.red else coffee,CircleShape)
-                            .border(1.dp,if(on)Color(0xFFE86A73) else chestnut,CircleShape).touch(opt){
+                            .border(1.dp,if(on)tintNight(Color(0xFFE86A73)) else chestnut,CircleShape).touch(opt){
                                 val next=d.toggle(i)
                                 update(next)
                                 diet=if(next.restrictions.isEmpty())"你目前沒有標記忌口；有需要隨時點上面就好。"
@@ -240,7 +240,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                     else->mint
                 }
                 val avatar=if(k==0)if(onMenu)Paper.red else chestnut else Color(colors[i])
-                if(i>0)Spacer(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF3A2415)))
+                if(i>0)Spacer(Modifier.fillMaxWidth().height(1.dp).background(tintNight(Color(0xFF3A2415))))
                 Row(Modifier.heightIn(min=if(i==count-1)51.dp else 60.3.dp).padding(top=if(i==count-1)9.dp else 0.dp),
                     verticalAlignment=Alignment.CenterVertically){
                     Box(Modifier.size(36.dp).background(avatar,CircleShape),contentAlignment=Alignment.Center){
@@ -251,7 +251,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                         Ink(main,16f,weight=900,line=22f)
                         Ink(sub,12.32f,tan,700,18f)
                     }
-                    Ink(badge,13.12f,if(shade==mint)Color(0xFF86E7C0) else if(shade==coral)Color(0xFFFF9B9B) else amber,
+                    Ink(badge,13.12f,if(shade==mint)tintNight(Color(0xFF86E7C0)) else if(shade==coral)tintNight(Color(0xFFFF9B9B)) else amber,
                         900,21f,Modifier.background(shade.copy(.15f),CircleShape).padding(horizontal=11.dp,vertical=5.dp))
                 }
             }
@@ -272,7 +272,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                 "✓ 已私下提醒未繳費的 %s（每人 NT$620 給小芬）；不在群組公開點名。".tr.format(d.unpaid.joinToString("、"){it.tr}))
         }
     }
-    H(12f);Ink(status,14.5f,Color(0xFF9FD8B4),800,23f,Modifier.padding(horizontal=2.dp))
+    H(12f);Ink(status,14.5f,tintNight(Color(0xFF9FD8B4)),800,23f,Modifier.padding(horizontal=2.dp))
 }
 
 @Composable private fun SavedDinner(state:V2Workspace,e:V2Event,actor:Int,solo:Boolean,save:V2Save,now:Long){

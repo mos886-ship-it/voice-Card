@@ -73,9 +73,9 @@ private val types=listOf("all","confirm","life","group")
             val type=types.indexOf(c.getString("kind"))
             if(filter!=0 && filter!=type) continue
             val border=listOf(Paper.redFrame,Paper.blueFrame,Paper.greenFrame)[type-1]
-            val bg=listOf(Color(0xFFFFFBF7),Color(0xFFF8FCFE),Color(0xFFF8FCF9))[type-1]
-            val accent=if(index==6) Color(0xFF7A5A06) else listOf(Paper.red,Paper.blue,Paper.green)[type-1]
-            val pale=if(index==6) Color(0xFFF1E2BC) else listOf(Color(0xFFF9E4E2),Color(0xFFE1F0F5),Color(0xFFE2F0E8))[type-1]
+            val bg=listOf(tint(Color(0xFFFFFBF7)),tint(Color(0xFFF8FCFE)),tint(Color(0xFFF8FCF9)))[type-1]
+            val accent=if(index==6) tint(Color(0xFF7A5A06)) else listOf(Paper.red,Paper.blue,Paper.green)[type-1]
+            val pale=if(index==6) tint(Color(0xFFF1E2BC)) else listOf(tint(Color(0xFFF9E4E2)),tint(Color(0xFFE1F0F5)),tint(Color(0xFFE2F0E8)))[type-1]
             val done=state.resolved(actor,index)
             Spacer(Modifier.height(11.65.dp))
             SheetCard(border,bg,Modifier.alpha(if(done).72f else 1f).testTag("suggestCard$index")) {

@@ -18,7 +18,7 @@ import com.example.wristai.R
         contentAlignment=Alignment.BottomCenter) {
         val w=minOf(360f,maxWidth.value*.97f)
         val scale=w/360f
-        val gold=Color(0xFFE8B33C)
+        val gold=tint(Color(0xFFE8B33C))
         Box(Modifier.size(w.dp,(214*scale).dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val u=size.width/360f
@@ -52,7 +52,7 @@ import com.example.wristai.R
                 Column(Modifier.offset((x+dx-.105f*w).dp,(y+dy-.05f*w).dp).width((.21f*w).dp)
                     .touch("fanText$i",click),horizontalAlignment=Alignment.CenterHorizontally) {
                     Label(title,.043f*w,Paper.card,700,.0559f*w)
-                    Label(listOf("說給大D聽","拍美食","整理成重點","國台客互譯")[i],.033f*w,Color(0xFFE8D9AE),400,.0429f*w)
+                    Label(listOf("說給大D聽","拍美食","整理成重點","國台客互譯")[i],.033f*w,tint(Color(0xFFE8D9AE)),400,.0429f*w)
                 }
             }
         }

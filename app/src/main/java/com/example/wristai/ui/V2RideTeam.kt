@@ -45,7 +45,7 @@ import kotlin.math.*
         H(8f)
         BoxWithConstraints(Modifier.fillMaxWidth().height(118.dp)) {
             Spacer(Modifier.align(Alignment.Center).fillMaxWidth().padding(horizontal=6.dp).height(6.dp)
-                .background(Brush.horizontalGradient(listOf(Color(0xFF493615),track,Paper.green)),CircleShape))
+                .background(Brush.horizontalGradient(listOf(tintNight(Color(0xFF493615)),track,Paper.green)),CircleShape))
             val width=maxWidth
             riders.forEachIndexed {pos,r->
                 val self=r.id==2
@@ -106,7 +106,7 @@ import kotlin.math.*
                     Row(Modifier.fillMaxWidth().heightIn(min=23.3.dp),verticalAlignment=Alignment.CenterVertically) {
                         RideAvatar(r.id,21);W(6f)
                         Ink(if(r.id==2)"你" else names[r.id],13.6f,if(r.id==2)amber else ice,900,mod=Modifier.width(47.dp))
-                        Box(Modifier.weight(1f).height(16.dp).background(Color(0xFF0D1628),Paper.round(5.dp)).border(.7.dp,track,Paper.round(5.dp))) {
+                        Box(Modifier.weight(1f).height(16.dp).background(tintNight(Color(0xFF0D1628)),Paper.round(5.dp)).border(.7.dp,track,Paper.round(5.dp))) {
                             Spacer(Modifier.fillMaxWidth((meters/1000f).coerceIn(.012f,1f)).fillMaxHeight()
                                 .background(if(meters>500)coral else if(meters>250)amber else mint,Paper.round(5.dp)))
                         }
@@ -118,7 +118,7 @@ import kotlin.math.*
                 drawLine(coral,androidx.compose.ui.geometry.Offset.Zero,androidx.compose.ui.geometry.Offset(0f,size.height),2.dp.toPx(),
                     pathEffect=PathEffect.dashPathEffect(floatArrayOf(8f,7f)))
             })
-            Ink("500m 私下提醒線",11f,Color(0xFFFF9B9B),900,mod=Modifier.align(Alignment.TopCenter).offset(33.dp,(-5).dp))
+            Ink("500m 私下提醒線",11f,tintNight(Color(0xFFFF9B9B)),900,mod=Modifier.align(Alignment.TopCenter).offset(33.dp,(-5).dp))
         }
         H(11f)
         Ink("志明、美玲已超過 500 公尺，大D 已私下提醒壓隊美玲與領騎建宏放慢等候——不在群組公開點名。",12.8f,steel,500,21f,Modifier.padding(end=12.dp))
@@ -145,7 +145,7 @@ import kotlin.math.*
         }
         H(13f)
         val shape=Paper.round(14.dp)
-        Row(Modifier.fillMaxWidth().heightIn(min=85.dp).background(Color(0xFF0D1628),shape).border(1.dp,track,shape)
+        Row(Modifier.fillMaxWidth().heightIn(min=85.dp).background(tintNight(Color(0xFF0D1628)),shape).border(1.dp,track,shape)
             .touch("分享我的心率給全組"){share=!share;status=if(share)"✓ 你的心率已分享給全組，排行與區間分布即時更新。"
                 else "✓ 已關閉心率分享：全組只看得到你的速度與里程，心率只有你自己看得到。"}.padding(horizontal=15.dp,vertical=11.dp),
             verticalAlignment=Alignment.CenterVertically) {
