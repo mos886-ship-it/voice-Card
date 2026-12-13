@@ -1,4 +1,6 @@
-package com.example.voiceai.talkcore
+package com.example.wristai.ui
+
+import com.example.voiceai.talkcore.*
 
 /** Standalone eight-person preview. Never changes the participants or billing of a saved event. */
 data class DinnerSimulation(val state:V2Workspace=sample()) {

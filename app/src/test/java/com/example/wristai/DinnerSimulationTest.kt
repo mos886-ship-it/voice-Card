@@ -1,6 +1,10 @@
-package com.example.voiceai.talkcore
+package com.example.wristai
 
-import kotlin.test.*
+import com.example.voiceai.talkcore.*
+
+import com.example.wristai.ui.DinnerSimulation
+import org.junit.Test
+import org.junit.Assert.*
 
 class DinnerSimulationTest {
     @Test fun voteAndDiet(){
@@ -13,7 +17,7 @@ class DinnerSimulationTest {
     }
     @Test fun receiptAndMeal(){
         val d=DinnerSimulation()
-        assertFailsWith<IllegalArgumentException>{d.state.act(6,1,false,DinnerAction.Paid(6,true),0)}
+        assertThrows(IllegalArgumentException::class.java){d.state.act(6,1,false,DinnerAction.Paid(6,true),0)}
         val saved=d.pay().log().log().photo()
         val restored=DinnerSimulation(V2Workspace.decode(saved.state.encode()))
         assertEquals(1,restored.state.meals.size)

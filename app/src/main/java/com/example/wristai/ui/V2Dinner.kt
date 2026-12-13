@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
-import com.example.voiceai.talkcore.DinnerSimulation
+import com.example.voiceai.talkcore.*
 import kotlinx.coroutines.delay
 import kotlin.math.*
 import androidx.compose.ui.draw.clip
@@ -53,7 +53,13 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
     }
 }
 
-@Composable internal fun DinnerBody(group:Boolean,open:(String)->Unit){
+@Composable internal fun DinnerBody(group:Boolean,open:(String)->Unit,state:V2Workspace?=null,
+    eventId:Int?=null,actor:Int=0,save:V2Save={false},now:Long=0L){
+    if(eventId!=null || state!=null){
+        val event=state?.visible(actor)?.firstOrNull{it.id==eventId && it.module=="dinner" && actor in it.audience} ?: return
+        key(event.id,actor,group){SavedDinner(state,event,actor,!group,save,now)}
+        return
+    }
     var raw by rememberSaveable{mutableStateOf(DinnerSimulation().state.encode())}
     val d=remember(raw){DinnerSimulation(V2Workspace.decode(raw))}
     val data=d.detail
@@ -267,4 +273,81 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
         }
     }
     H(12f);Ink(status,14.5f,Color(0xFF9FD8B4),800,23f,Modifier.padding(horizontal=2.dp))
+}
+
+@Composable private fun SavedDinner(state:V2Workspace,e:V2Event,actor:Int,solo:Boolean,save:V2Save,now:Long){
+    val d=state.data(actor,e.id,solo,DinnerModule)
+    val active=e.phase!=V2Phase.CANCELLED && e.phase!=V2Phase.DONE
+    val editor=active && (solo || actor==e.host)
+    val members=state.groups.single{it.id==e.group}.members
+    val diners=if(solo) listOf(actor) else e.going.ifEmpty{e.audience.sorted()}.filter{it in members}
+    fun send(action:DinnerAction)=save{act(actor,e.id,solo,action,now)}
+    @Composable fun field(tag:String,placeholder:String,max:Int,submit:(String)->Boolean){
+        var value by rememberSaveable{mutableStateOf("")}
+        androidx.compose.foundation.text.BasicTextField(value,{value=it.take(max)},
+            Modifier.fillMaxWidth().testTag(tag).padding(vertical=12.dp),
+            textStyle=androidx.compose.ui.text.TextStyle(color=snow),cursorBrush=SolidColor(sand),
+            decorationBox={ inner -> if(value.isEmpty()) DinnerNote(placeholder);inner() })
+        if(value.isNotBlank())DinnerButton("儲存",mod=Modifier.testTag(tag+"Save")){if(submit(value.trim()))value=""}
+    }
+    Column(Modifier.fillMaxWidth().background(coffee).padding(12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+        DinnerCard(0){
+            DinnerTitle(e.title,if(d.booking!=null)"訂位已確認" else "")
+            DinnerNote(d.booking?.place ?: e.place)
+            if(editor && d.booking==null && e.place.isNotBlank() && e.place.length<=160 && diners.size in 1..100)
+                field("booking","HH:mm",5){value->
+                    val time=runCatching{java.time.LocalTime.parse(value)}.getOrNull()
+                    time!=null && send(DinnerAction.Book(e.place,diners.size,
+                        java.time.LocalDate.ofEpochDay(e.day).atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+                }
+            d.booking?.let{ DinnerNote(java.time.Instant.ofEpochMilli(it.holdUntil).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString()) }
+            H()
+        }
+        DinnerCard(0){
+            DinnerTitle("🗳 我的點餐投票",d.votes.size.toString()+"／"+diners.size)
+            if(editor && d.dishes.isEmpty())field("menu","菜單偏好",819){value->
+                val dishes=value.split('、',',','，').map{it.trim()}
+                dishes.size in 1..20 && dishes.distinct().size==dishes.size &&
+                    dishes.all{it.isNotEmpty() && it.length<=40} && send(DinnerAction.Menu(dishes))
+            }
+            val mine=d.votes[actor].orEmpty()
+            d.tally().forEach{(i,count)->
+                val label=(if(i in mine)"✓ " else "")+d.dishes[i]+" · "+count
+                if(active && d.voteOpen(now) && (i in mine || mine.size<d.picks))
+                    DinnerButton(label,gold=i in mine,mod=Modifier.testTag("dish$i")){
+                        send(DinnerAction.Vote(if(i in mine)mine-i else mine+i))
+                    }
+                else DinnerNote(label)
+            }
+            H()
+        }
+        DinnerCard(0){
+            DinnerTitle("🚫 我的忌口","")
+            d.diet[actor]?.let{DinnerNote(it)}
+            if(active)DinnerSimulation.options.forEachIndexed{i,opt->
+                val items=d.diet[actor]?.split("、").orEmpty()
+                DinnerButton(opt,gold=opt in items,mod=Modifier.testTag("diet$i")){
+                    val value=(if(opt in items)items-opt else items+opt).joinToString("、")
+                    if(value.length<=300)send(DinnerAction.Diet(value))
+                }
+            }
+            H()
+        }
+        DinnerCard(0){
+            DinnerTitle("分帳","NT$"+d.expense)
+            diners.forEach{person->
+                val label=(if(person in d.paid)"✓ " else "")+people.getOrNull(person).orEmpty().ifBlank{person.toString()}
+                if(editor)DinnerButton(label,gold=person in d.paid,mod=Modifier.testTag("paid$person")){
+                    send(DinnerAction.Paid(person,person !in d.paid))
+                }else DinnerNote(label)
+            }
+            H()
+        }
+        DinnerCard(0){
+            DinnerTitle("📸 我的美食打卡",d.photos.size.toString())
+            d.photos.forEach{DinnerNote(it.caption)}
+            if(active && d.photos.size<100)field("photo","📸 拍照打卡",60){send(DinnerAction.Photo(it))}
+            H()
+        }
+    }
 }

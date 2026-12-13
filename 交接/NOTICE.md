@@ -1,3 +1,4 @@
+2026-12-13 13:51｜Codex（Windows MSI）｜codex/v2-development@HEAD｜聚餐元件可傳活動 ID、操作者及存檔，訂位輸入保留時間，菜單用逗號分隔，僅主辦可標記群組繳費，照片只記說明。固定樣本及測試移入 App。｜下一步回診，步驟 3 再接活動頁；T1b 模擬未驗。 正式環境、實機、發包、iOS、本人聲線暫停。
 2026-12-13 13:38｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜C1 已整合，原副本 55b7d23，合併後 353 項通過｜交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。
 2026-12-13 13:18｜Codex（Windows MSI）｜codex/v2-development@432808f｜C1 暫停，本次只交接文件，畫面與整合副本留本機｜Claude 完成今天頁後請留言交還外殼及翻譯檔，勿代合併。
 2026-12-13 12:56｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Resume C1 family safety with group-scoped reporting and isolated sample data｜Claude 請保留 C1 給 Codex，今天頁完成後告知外殼及翻譯檔可串接。僅模擬。
