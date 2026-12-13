@@ -17,7 +17,7 @@ import com.example.voiceai.talkcore.V2Workspace
 import com.example.voiceai.shared.tr
 import com.example.wristai.R
 
-@Composable internal fun EveryoneTabs(active:Int,invitations:Int,open:(String)->Unit) {
+@Composable internal fun EveryoneTabs(active:Int,invitations:Int,open:(String)->Unit,unread:Int) {
     Row(Modifier.fillMaxWidth().background(Paper.inset,CircleShape).border(1.14.dp,Paper.darkLine,CircleShape)
         .padding(6.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
         listOf("群組","好友","對話").forEachIndexed { i,label ->
@@ -28,7 +28,7 @@ import com.example.wristai.R
                 Bird(listOf(R.raw.v2_groups,R.raw.v2_friends,R.raw.v2_chat)[i],24f)
                 Label(label,15.52f,if(i==active) Paper.card else Paper.second,900)
                 if(i==1 && invitations>0) CountDot(invitations,20)
-                if(i==2) CountDot(3,20)
+                if(i==2 && unread>0) CountDot(unread,20)
             }
         }
     }
@@ -48,16 +48,16 @@ import com.example.wristai.R
         }})
 }
 
-@Composable internal fun ContactActions(first:String,firstSmall:String,second:String,secondSmall:String,click:(Int)->Unit) {
+@Composable internal fun ContactActions(first:String,firstSmall:String,second:String,secondSmall:String,equalHeight:Boolean=false,click:(Int)->Unit) {
     Spacer(Modifier.height(12.dp))
-    Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+    Row(if(equalHeight)Modifier.height(IntrinsicSize.Min) else Modifier,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         listOf(first,second).forEachIndexed {i,text->
-            Column(Modifier.weight(1f).background(if(i==0)Paper.navy else Paper.gold,Paper.round(16.dp))
+            Column(Modifier.weight(1f).then(if(equalHeight)Modifier.fillMaxHeight() else Modifier).background(if(i==0)Paper.navy else Paper.gold,Paper.round(16.dp))
                 .touch(text.dropWhile {it!=' '}.trim().ifBlank {text}) {click(i)}.padding(12.dp),
-                horizontalAlignment=Alignment.CenterHorizontally) {
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Top) {
                 Label(text,16f,Paper.card,900,23f)
                 Spacer(Modifier.height(2.dp))
-                Label(if(i==0)firstSmall else secondSmall,12.48f,Paper.card.copy(.85f),500,18f)
+                Label(if(i==0)firstSmall else secondSmall,12.48f,Paper.card.copy(.85f),500,18f,align=if(equalHeight)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start)
             }
         }
     }
@@ -126,7 +126,7 @@ import com.example.wristai.R
     val avatars=listOf("家","山","球","友")
     Column(Modifier.fillMaxSize().testTag("groupsBody").verticalScroll(rememberScrollState())
         .padding(horizontal=18.dp).padding(top=10.dp,bottom=18.dp)) {
-        EveryoneTabs(0,state.pendingFriends(actor),open)
+        EveryoneTabs(0,state.pendingFriends(actor),open,state.unreadChats(actor))
         ContactSearch("🔍 搜尋群組",query) {query=it}
         ContactActions("＋ 建立群組","不選類型，三步完成","⛓ 加入群組","LINE／QR／邀請碼") {
             open(if(it==0)"create" else "join")
@@ -148,7 +148,7 @@ import com.example.wristai.R
                         i==1 && hiking -> Label("✓ 已確認出席",13.6f,Paper.green,900,modifier=Modifier.align(Alignment.End))
                         i==3 && voted -> Label("✓ 已投票",13.6f,Paper.green,900,modifier=Modifier.align(Alignment.End))
                         i==1 -> ContactButtons("確認出席","看對話") {
-                            if(it==0) save {copy(hikingConfirmed=hikingConfirmed+actor)} else open("chats")
+                            if(it==0) save {copy(hikingConfirmed=hikingConfirmed+actor)} else open("chat/"+com.example.voiceai.talkcore.previewRoom(actor,1))
                         }
                         else -> ContactButtons("去投票","看佈告") {open(if(it==0)"vote" else "board")}
                     }
@@ -177,7 +177,7 @@ import com.example.wristai.R
                             horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             ContactAvatar(avatars[i],colors[i],listOf(1,if(hiking)1 else 2,0,if(voted)0 else 1)[i])
                             Column(Modifier.weight(1f).padding(end=6.dp)) {ContactLine(names[i],lines[i])}
-                            ContactIcons("💬","📌") { open(if(it==0)"chats" else "board") }
+                            ContactIcons("💬","📌") { open(if(it==0)"chat/"+com.example.voiceai.talkcore.previewRoom(actor,i) else "board") }
                         }
                     }
                 }

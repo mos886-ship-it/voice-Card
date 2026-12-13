@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
-import com.example.voiceai.talkcore.V2Workspace
+import com.example.voiceai.talkcore.*
 
 @Composable internal fun FriendsBody(state:V2Workspace,actor:Int,save:V2Save,open:(String)->Unit) {
     var query by rememberSaveable(actor) {mutableStateOf("")}
@@ -22,7 +22,7 @@ import com.example.voiceai.talkcore.V2Workspace
         "共同群組 · 登山團","老朋友聚餐 · 未投票","羽球夜、老朋友聚餐","可邀請加入群組")
     Column(Modifier.fillMaxSize().testTag("friendsBody").verticalScroll(rememberScrollState())
         .padding(horizontal=18.dp).padding(top=10.dp,bottom=18.dp)) {
-        EveryoneTabs(1,count,open)
+        EveryoneTabs(1,count,open,state.unreadChats(actor))
         ContactSearch("🔍 搜尋好友",query) {query=it}
         ContactActions("＋ 加好友","LINE／QR／邀請連結","▦ 我的 QR","讓朋友掃我加入") {
             open(if(it==0)"friendRequests" else "myQr")
@@ -48,6 +48,20 @@ import com.example.voiceai.talkcore.V2Workspace
                 }
             }
         }
+        val friends=state.chatFriends(actor).filter{people[it].contains(query.trim(),true)}
+        if(friends.isNotEmpty()){
+            ContactTitle("好友","")
+            ContactsCard {
+                friends.forEach{peer->
+                    Row(Modifier.fillMaxWidth().touch("direct$peer"){open("chat/"+state.directRoom(actor,peer))}.padding(vertical=12.dp),
+                        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                        ContactAvatar(people[peer].take(1),Paper.blue)
+                        Label(people[peer],modifier=Modifier.weight(1f))
+                        ContactIcons("💬","📞"){open(if(it==0)"chat/"+state.directRoom(actor,peer) else "call")}
+                    }
+                }
+            }
+        }
         listOf(2..4,5..8).forEachIndexed {section,range ->
             val rows=range.filter {(names[it].tr+lines[it].tr).contains(query.trim(),true)}
             if(rows.isNotEmpty()) {
@@ -69,7 +83,7 @@ import com.example.voiceai.talkcore.V2Workspace
                                     Label(lines[i],13.6f,Paper.muted,400,19.72f,maxLines=1)
                                 }
                             }
-                            ContactIcons("💬","📞"){open(if(it==0)"chats" else "call")}
+                            ContactIcons("💬","📞"){open(if(it==0)"chat/"+previewRoom(actor,10+i) else "call")}
                         }
                     }
                 }

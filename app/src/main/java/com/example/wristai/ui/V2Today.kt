@@ -210,6 +210,7 @@ import com.example.voiceai.talkcore.todayCards
                     else if(page=="group" || page=="grouphome") {if(detail!=null) detail() else GroupHomeBody(null,actor,emptyList(),open)}
                     else if(page=="join") {if(detail!=null) detail() else JoinBody(emptyList(),false){_,_->}}
                     else if(page=="create") {if(detail!=null) detail() else CreateBody(true,{},listOf(0),{}){}}
+                    else if(page=="chats" || page=="chat") ChatsBody(state,actor,save,open)
                     else if(page=="friends") FriendsBody(state,actor,save,open)
                     else if(page=="groups") GroupsBody(state,actor,save,open)
                     else if(page=="board" || page=="bulletin") BulletinBody(state,actor,save,open)
@@ -218,6 +219,6 @@ import com.example.voiceai.talkcore.todayCards
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,if(dashboard || page in listOf("groups","friends","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        PaperTabs(fan,if(dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }

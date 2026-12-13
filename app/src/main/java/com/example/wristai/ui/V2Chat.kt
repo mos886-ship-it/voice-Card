@@ -43,16 +43,24 @@ import java.io.File
     }
 }
 
-@Composable internal fun V2Chat(state:V2Workspace,actor:Int,group:V2Group,save:V2Save,launch:()->Unit) {
+@Composable internal fun V2Chat(state:V2Workspace,actor:Int,room:Int,title:String,save:V2Save,launch:(()->Unit)?=null) {
     val context=LocalContext.current
     val packs=remember {StickerDrafts.list(context)}
-    val history=state.chat(actor,group.id)
+    val history=state.chat(actor,room)
+    LaunchedEffect(actor,room,history.lastOrNull()?.id) {
+        if(state.chatReads[actor]?.get(room)!=(history.lastOrNull()?.id ?: 0))save{readChat(actor,room)}
+    }
+
     var text by rememberSaveable {mutableStateOf("")}
     var reply by rememberSaveable {mutableStateOf<Int?>(null)}
     var stickers by rememberSaveable {mutableStateOf(false)}
     var legacy by rememberSaveable {mutableStateOf(false)}
-    Head(group.name)
-    if(group.canHost(actor)) Act("發起活動",click=launch)
+    LaunchedEffect(history,reply){
+        if(reply!=null && history.none{it.id==reply && !it.recalled})reply=null
+    }
+    Head(title)
+    if(room<=-10000)PreviewHistory(room)
+    if(launch!=null) Act("發起活動",click=launch)
     Panel {
         reply?.let { id ->
             Note("↳ "+history.firstOrNull {it.id==id}?.text.orEmpty())
@@ -60,7 +68,7 @@ import java.io.File
         }
         Input("訊息",text) {text=it}
         if(text.isNotBlank()) Act("傳送",true) {
-            if(save {send(actor,group.id,text,reply=reply)}) {text="";reply=null}
+            if(save {send(actor,room,text,reply=reply,sentAt=System.currentTimeMillis())}) {text="";reply=null}
         }
         Toggle("顯示貼圖",stickers) {stickers=!stickers}
         if(stickers) {
@@ -73,7 +81,7 @@ import java.io.File
                         row.forEach { i ->
                             val file=pack.images[i]; val label=pack.labels[i]
                             StickerCell(file,label) {
-                                if(save {send(actor,group.id,"",V2Sticker(pack.id,file.name,label),reply)}) {
+                                if(save {send(actor,room,"",V2Sticker(pack.id,file.name,label),reply,System.currentTimeMillis())}) {
                                     reply=null;stickers=false
                                 }
                             }
@@ -87,18 +95,18 @@ import java.io.File
     }
     history.asReversed().forEach { msg ->
         Panel {
-            Head(people[msg.author])
+            Head(people.getOrNull(msg.author) ?: msg.author.toString())
             if(msg.recalled) Note("已收回".tr) else {
                 msg.reply?.let { id ->
-                    val parent=history.first {it.id==id}
-                    Note("↳ "+if(parent.recalled) "已收回".tr else parent.text)
+                    val parent=history.firstOrNull {it.id==id}
+                    Note("↳ "+if(parent==null || parent.recalled) "已收回".tr else parent.text)
                 }
                 val sticker=msg.sticker
                 if(sticker==null || legacy) Note(msg.text)
                 else StickerImage(packs.find {it.id==sticker.draft}?.images?.find {it.name==sticker.file},sticker.label)
                 Act("回覆") {reply=msg.id}
                 if(msg.author==actor) Act("收回") {
-                    if(save {recall(actor,group.id,msg.id)} && reply==msg.id) reply=null
+                    if(save {recall(actor,room,msg.id)} && reply==msg.id) reply=null
                 }
             }
         }

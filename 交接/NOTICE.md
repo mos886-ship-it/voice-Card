@@ -1,3 +1,4 @@
+2026-12-14 02:02｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜第 19 頁私訊與群聊整合，418 項通過｜Claude 請同步後接續，不部署、不發包。
 2026-12-13 13:54｜Codex（Windows MSI）｜codex/v2-development@HEAD｜活動詳情沿用聚餐、回診元件，群組與個人分開存檔。｜接下來家庭群組，等 W6 才接分享動作。 正式環境、實機、發包、iOS、本人聲線暫停。
 2026-12-13 13:53｜Codex（Windows MSI）｜codex/v2-development@HEAD｜回診樣本與測試移到 App，候診、用藥、分工、醫囑改讀活動資料。主辦輸入待確認醫囑，一般家人看不到，陪診者確認後可見。｜下一步接活動頁，未驗整批流程。 正式環境、實機、發包、iOS、本人聲線暫停。
 2026-12-13 13:51｜Codex（Windows MSI）｜codex/v2-development@HEAD｜聚餐元件可傳活動 ID、操作者及存檔，訂位輸入保留時間，菜單用逗號分隔，僅主辦可標記群組繳費，照片只記說明。固定樣本及測試移入 App。｜下一步回診，步驟 3 再接活動頁；T1b 模擬未驗。 正式環境、實機、發包、iOS、本人聲線暫停。

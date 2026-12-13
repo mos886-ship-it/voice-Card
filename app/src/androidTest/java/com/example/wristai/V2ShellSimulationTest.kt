@@ -434,6 +434,47 @@ class V2ShellSimulationTest {
         }
         Assert.assertEquals(listOf("say","photo","record","translate"),routes)
     }
+    @Test fun openDirectRoomReceivesAndReadsNewMessages(){
+        start(V2Workspace().friend(1,2,false).friend(2,1,true))
+        tap("nav0");tap("對話");tap("Mina")
+        val remote=V2Store({prefs.getString("workspace",null)},{prefs.edit().putString("workspace",it).commit()})
+        val base=remote.load()
+        val room=base.directRoom(2,1)
+        remote.save(base,base.send(2,room,"Incoming"))
+        compose.waitUntil(6000){compose.onAllNodesWithText("Incoming").fetchSemanticsNodes().isNotEmpty()}
+        compose.waitUntil(6000){remote.load().conversations(1).single().unread==0}
+        tap("回覆")
+        val received=remote.load()
+        remote.save(received,received.recall(2,room,received.messages.single().id))
+        compose.waitUntil(6000){compose.onAllNodesWithTag("取消回覆").fetchSemanticsNodes().isEmpty()}
+        compose.onNodeWithText("Incoming").assertDoesNotExist()
+        input("訊息","ok");tap("傳送")
+        Assert.assertNull(remote.load().messages.last().reply)
+    }
+
+    @Test fun directChatAcrossActorsAndSearch(){
+        start(V2Workspace().friend(1,2,false).friend(2,1,true))
+        tap("nav0");tap("好友");tap("direct2")
+        input("訊息","Hello Mina");tap("傳送")
+        val id=state().directRoom(1,2)
+        Assert.assertEquals(1,state().conversations(2).single().unread)
+        switchTo("Mina");tap("nav0");tap("對話")
+        input("contactSearch","Hello");tap("Kai")
+        compose.onNodeWithText("Hello Mina").assertExists()
+        compose.onNodeWithTag("收回").assertDoesNotExist()
+        Assert.assertEquals(0,state().conversations(2).single().unread)
+        tap("回覆");input("訊息","Hello Kai");tap("傳送")
+        Assert.assertEquals(state().chat(1,id).first().id,state().chat(1,id).last().reply)
+        switchTo("Kai");tap("nav0");tap("對話");tap("Mina")
+        compose.onNodeWithText("Hello Kai").assertExists()
+        tap("收回")
+        Assert.assertTrue(state().chat(2,id).first().recalled)
+        Assert.assertTrue(state().groups.isEmpty())
+        switchTo("Jo");tap("nav0");tap("對話")
+        compose.onNodeWithText("Hello Kai").assertDoesNotExist()
+        Assert.assertFalse(state().canChat(3,id))
+    }
+
     @Test fun chatReplyAndRecall() {
         start(club)
         tap("nav0");tap("對話");tap("Club")

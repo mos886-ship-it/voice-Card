@@ -109,6 +109,16 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         return
     }
     var state by remember { mutableStateOf(initial.getOrThrow()) }
+    // A second simulation client can commit to the same isolated workspace while this room is open.
+    DisposableEffect(prefs,store) {
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,key ->
+            if(key=="workspace")runCatching{store.load()}.onSuccess{latest->
+                if(latest.revision>state.revision)state=latest
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
+    }
     var actor by rememberSaveable { mutableIntStateOf(prefs.getInt("actor",1)) }
     var page by rememberSaveable { mutableStateOf("today") }
     var showQr by rememberSaveable {mutableStateOf(false)}
@@ -169,7 +179,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
@@ -192,7 +202,14 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
         },now=now) { route ->
-            if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
+            if(route.startsWith("chat/")){
+                val room=route.substringAfter('/').toIntOrNull()
+                if(room!=null && state.canChat(actor,room)){
+                    if(room>0)gid=room
+                    go(route)
+                }
+            }
+            else if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
             else if(route.startsWith("event/")) visible.find { it.id==route.substringAfter('/').toInt() }?.let { open(it) }
             else if(ActivityScreens.parseGroupRoute(route)!=null) {                                // 群組常駐頁（例如家庭平安），依登記表
                 val (module,id)=ActivityScreens.parseGroupRoute(route)!!
@@ -253,11 +270,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             }
                         }
                     }
-                    if(page in listOf("groups","friends","chats")) {
-                        val tabs=listOf("groups","friends","chats")
-                        Choices(listOf("群組","好友","對話"),tabs.indexOf(page)) { go(tabs[it],true) }
-                    }
-                    when(page) {
+                    when(if(page.startsWith("chat/")) "room" else page) {
                         "actions" -> {
                             Head("大D".tr)
                             Act("發起活動",true) { go("launch") }
@@ -300,36 +313,33 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             Note("僅使用本機合成資料".tr)
                             people.drop(1).forEachIndexed { i,name -> Act(name,actor==i+1) {
                                 actor=i+1; prefs.edit().putInt("actor",actor).apply()
-                                gid=0; eid=0; day=today; go("today",true)
+                                gid=0; eid=0; contacts="groups"; day=today; go("today",true)
                             } }
                         }
                         "friendRequests" -> {
                             targets.forEach { who -> Panel {
                                 Head(people[who])
                                 when {
-                                    state.linked(actor,who) -> Note("已加入".tr)
+                                    state.linked(actor,who) -> Act("對話"){go("chat/"+state.directRoom(actor,who))}
                                     V2Workspace.pair(who,actor) in state.friendRequests -> Act("接受邀請") { save {friend(actor,who,true)} }
                                     V2Workspace.pair(actor,who) in state.friendRequests -> Note("已邀請".tr)
                                     else -> Act("邀請好友") { save {friend(actor,who,false)} }
                                 }
                             } }
                             Act("好友") { legacy(Tab.TALK.route,0) }
-                        }
-                        "chats" -> {
-                            Head("對話".tr)
-                            groups.forEach { group ->
-                                Act(group.name) {gid=group.id;go("room")}
-                            }
-                            Act("聊天室",true) {legacy(Tab.TALK.route,1)}
-                            Act("通話") {legacy(Tab.TALK.route,2)}
-                            Act("發起活動") {go("launch")}
+                            Act("聊天室") {legacy(Tab.TALK.route,1)}
                         }
                         "createDetails" -> V2Create(targets,anyoneHosts) { name,invited,anyone,ai ->
                             val id=state.next
                             if(save { create(actor,name,invited,now,anyone,ai,selectedPins.toSet()) }) {anyoneHosts=true;selectedPins=listOf(0);gid=id; go("group",true)}
                         }
-                        "room" -> group?.let {
-                            V2Chat(state,actor,it,::save) {go("launch")}
+                        "room" -> {
+                            val room=if(page=="room")gid else page.substringAfter('/').toInt()
+                            if(state.canChat(actor,room))key(room){
+                                val g=groups.find{it.id==room}
+                                V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
+                                    if(g?.canHost(actor)==true) ({go("launch")}) else null)
+                            }
                         }
                         "manage" -> group?.let { g ->                                           // 成員與角色（V2_ROLES，W8）
                             Head(g.name)

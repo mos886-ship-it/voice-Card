@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 02:02 Windows MSI Codex f94b/voiceAI，codex/v2-development，依使用者要求先整合第 19 頁對話。基線 1e4bf1f，先前未完成的 W6 前家庭稿留在本機 stash f89906b，未覆蓋 Claude。Android V2 模擬版「聯絡人 → 對話」合併好友私訊與群組，依最後訊息排序，搜尋名稱或末則訊息，按身分記錄未讀。好友頁可直接開啟已互加的好友，沿用文字、貼圖、回覆、收回。模擬建置、talkcore 208、Android 單元 167、指定模擬流程 43 通過，含兩人收發、第三人隔離、搜尋、即時來訊與收回、群組貼圖。原稿並排圖 4 張在 V2視覺驗收/chat*.png，微小字重與陰影差異見 README。未接正式帳號、舊記錄匯入、語音、照片與即時翻譯；原稿待確認卡為示範。未驗跨裝置網路與離線重送。實機、正式主機、發包、iOS、本人聲線暫停。
 - - 2026-12-14 Claude（Windows）：App 圖示與我的 QR 碼中間換成新的 D（BrandQrTest 2/2 通過 emulator-5554）；通知小圖示、手錶、iOS 未換。
 - - 2026-12-14 Claude（Windows）：V2 對話貼圖改 4 欄格狀＋模擬測試（送出、回覆、收回）通過 emulator-5554；模擬整套 65/65 通過。
 - - 2026-12-14 Claude（Windows）：匯出按鈕（系統存檔視窗→Downloads→再匯入）與集合點地圖替換（V2ThemeMeetMapTest）都在 emulator-5554 驗過。
