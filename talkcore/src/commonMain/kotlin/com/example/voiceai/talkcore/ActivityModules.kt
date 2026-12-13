@@ -250,15 +250,14 @@ data class SafetyDetail(
         val left = invites[inviter].orEmpty() - invitee
         return copy(invites = if (left.isEmpty()) invites - inviter else invites + (inviter to left))
     }
-    internal fun invite(actor: Int, family: Set<Int>): SafetyDetail {
-        var d = copy(invites = invites + (actor to (invites[actor].orEmpty() + family)))
-        for (f in family) d = d.withShare(actor,f,d.shared(actor,f) + ShareKind.SAFETY)   // 規則 3：邀請人分享自己的平安回報
-        return d
-    }
+    /** 規則 1：邀請不等於分享，邀請時誰都還沒分享。 */
+    internal fun invite(actor: Int, family: Set<Int>): SafetyDetail =
+        copy(invites = invites + (actor to (invites[actor].orEmpty() + family)))
+    /** 規則 3：對方接受後，邀請人才分享自己的平安回報；接受的人分享自己勾的項目。 */
     internal fun accept(actor: Int, inviter: Int, kinds: Set<ShareKind>): SafetyDetail =
-        withoutInvite(inviter,actor).withShare(actor,inviter,kinds)
-    internal fun decline(actor: Int, inviter: Int): SafetyDetail =
-        withoutInvite(inviter,actor).let { it.withShare(inviter,actor,it.shared(inviter,actor) - ShareKind.SAFETY) }
+        withoutInvite(inviter,actor).let { it.withShare(inviter,actor,it.shared(inviter,actor) + ShareKind.SAFETY) }
+            .withShare(actor,inviter,kinds)
+    internal fun decline(actor: Int, inviter: Int): SafetyDetail = withoutInvite(inviter,actor)
     internal fun setShare(actor: Int, viewer: Int, kinds: Set<ShareKind>) = withShare(actor,viewer,kinds)
 }
 

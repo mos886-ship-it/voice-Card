@@ -122,12 +122,13 @@ class V2ShellSimulationTest {
         switchTo("Mina")
         openSafety()
         compose.onNodeWithText("Kai 邀請你當家人").assertExists()
+        compose.onNodeWithTag("safetyStatus1").assertTextEquals("未分享")                          // 還沒接受：也看不到邀請人
         compose.onNodeWithTag("safetyKind1_SAFETY").assertTextContains("✓",substring=true)       // 平安預設勾
         compose.onNodeWithTag("safetyKind1_HEALTH_VITALS").assertTextEquals("血壓")               // 健康預設不勾
         tap("safetyAccept1")
         Assert.assertEquals(setOf(ShareKind.SAFETY),state().safety(1,2).shared(2,1))
         tap("safetyReport")
-        compose.onNodeWithTag("safetyStatus1").assertTextEquals("Kai 還沒回報平安")             // 邀請人的平安分享給受邀者
+        compose.onNodeWithTag("safetyStatus1").assertTextEquals("Kai 還沒回報平安")             // 接受後邀請人的平安才分享給受邀者
         switchTo("Kai")
         openSafety()
         compose.onNodeWithTag("safetyStatus2").assertTextContains("Mina 已回報平安",substring=true)

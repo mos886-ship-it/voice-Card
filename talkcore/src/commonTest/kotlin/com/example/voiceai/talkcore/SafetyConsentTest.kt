@@ -14,9 +14,20 @@ class SafetyConsentTest {
     @Test fun inviteIsNotSharing() {
         val s = ws.act(2,SafetyAction.Invite(setOf(3)))
         assertEquals(emptySet(),m.visible(g,s.d(),3,2))                                 // 邀請人看不到受邀者
-        assertEquals(ShareKind.DEFAULT,m.visible(g,s.d(),2,3))                          // 邀請人分享自己的平安給受邀者
+        assertEquals(emptySet(),m.visible(g,s.d(),2,3))                                 // 還沒接受：受邀者也看不到邀請人（Mac 檢查第 1 點）
         assertEquals(listOf(2),m.invitations(g,s.d(),3))
         assertEquals(emptyList(),m.invitations(g,s.d(),2))
+    }
+
+    /** Mac 檢查第 1 點：邀請人的平安在對方接受後才分享。 */
+    @Test fun invitersSafetySharedOnlyAfterAccept() {
+        val invited = ws.act(2,SafetyAction.Invite(setOf(3))).act(2,SafetyAction.Report,now = 5)
+        assertEquals(emptySet(),m.visible(g,invited.d(),2,3))
+        assertEquals(emptyList(),m.watching(g,invited.d(),3))
+        val accepted = invited.act(3,SafetyAction.Accept(2))
+        assertEquals(ShareKind.DEFAULT,m.visible(g,accepted.d(),2,3))
+        assertEquals(listOf(2),m.watching(g,accepted.d(),3))
+        assertEquals(ShareKind.DEFAULT,m.visible(g,accepted.d(),3,2))
     }
 
     @Test fun inviteeChoosesItemsAndOnlyThoseAreVisible() {

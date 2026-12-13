@@ -209,7 +209,7 @@ data class V2Workspace(
         val g = group(actor,id)
         require(target != actor && target in g.members && target != g.owner)
         require(actor == g.owner || (actor in g.admins && target !in g.admins)) { "cannot remove" }
-        return drop(g,target,actor)
+        return drop(g,target,g.owner)                                          // V2_ROLES 第 5 節第 5 點：主辦的活動交給群主
     }
     /** 有人離開群組：他主辦的活動交給 heir（現有行為），heir 不在受邀名單的活動取消；他的管理者身分一併拿掉。 */
     private fun drop(g: V2Group,target: Int,heir: Int): V2Workspace =
@@ -332,7 +332,9 @@ data class V2Workspace(
         require(it.active || it.phase == V2Phase.RUNNING)
         it.copy(host = to)
     }
-    fun restore(actor: Int,id: Int,now: Long) = change(actor,id,true) {
+    /** 能取消的人（主辦、群主、管理者）24 小時內都能復原。 */
+    fun restore(actor: Int,id: Int,now: Long) = change(actor,id) {
+        require(actor == it.host || group(actor,it.group).manages(actor)) { "cannot restore" }
         require(it.phase == V2Phase.CANCELLED && now - requireNotNull(it.cancelledAt) in 0L until 86400000L)
         it.copy(phase = it.previous, cancelledAt = null)
     }

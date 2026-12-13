@@ -68,8 +68,8 @@ class V2CardsTest {
 
     @Test fun safetyGroupCardsOnlyWithData() {
         assertEquals(emptyList(),ws.todayCards(2,now).filter { it.event == null })             // 沒有平安資料就不列
-        val inv = ws.updateSafety(1,2,SafetyAction.Invite(setOf(1)),now)                          // 2 邀請 1：2 的平安分享給 1
-        assertEquals(listOf("P2 邀請你當家人，要不要分享平安","P2 還沒回報平安","你還沒回報平安"),inv.todayCards(1,now).filter { it.event == null }.map(::text))
+        val inv = ws.updateSafety(1,2,SafetyAction.Invite(setOf(1)),now)                          // 2 邀請 1：還沒分享，1 只看到邀請
+        assertEquals(listOf("P2 邀請你當家人，要不要分享平安","你還沒回報平安"),inv.todayCards(1,now).filter { it.event == null }.map(::text))
         assertEquals(listOf("你還沒回報平安"),inv.todayCards(2,now).filter { it.event == null }.map(::text))   // 邀請不等於分享
         val s = inv.updateSafety(1,1,SafetyAction.Accept(2),now)                                  // 1 同意，預設只分享平安
         assertEquals(listOf("P2 還沒回報平安","你還沒回報平安"),s.todayCards(1,now).filter { it.event == null }.map(::text))

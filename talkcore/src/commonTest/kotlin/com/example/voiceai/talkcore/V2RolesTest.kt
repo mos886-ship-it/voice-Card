@@ -37,7 +37,7 @@ class V2RolesTest {
         fails { ws.remove(2,1,1) }                                                               // 管理者不能移除群主
         fails { ws.setAdmin(1,1,4,true).remove(2,1,4) }                                         // 管理者不能移除其他管理者
         fails { ws.remove(3,1,4) }                                                               // 成員不能移除
-        assertEquals(2,ws.remove(2,1,3).e10().host)                                              // 被移除的主辦：活動交給執行移除的人（現有行為）
+        assertEquals(1,ws.remove(2,1,3).e10().host)                                              // 被移除的主辦：活動交給群主（V2_ROLES 第 5 節第 5 點）
     }
     @Test fun assignAndRevokeAdmins() {
         assertEquals(setOf(2,3),ws.setAdmin(1,1,3,true).g1().admins)
@@ -126,6 +126,20 @@ class V2RolesTest {
     @Test fun editEventHostOnly() {
         assertEquals(5L,ws.reschedule(3,10,5,false).e10().day)                                   // 主辦
         for (p in listOf(1,2,4)) assertFails { ws.reschedule(p,10,5,false) }                     // 群主、管理者、成員不能改
+    }
+    /** Mac 檢查第 2 點：管理者移除主辦，活動交給群主（不是管理者本人）。 */
+    @Test fun adminRemovingHostHandsEventsToOwner() {
+        val s = ws.remove(2,1,3)
+        assertEquals(1,s.e10().host)
+        assertFalse(3 in s.g1().members)
+        assertEquals(1,ws.remove(1,1,3).e10().host)
+    }
+    /** Mac 檢查第 3 點：能取消的人（主辦、群主、管理者）24 小時內都能復原。 */
+    @Test fun restoreByHostOwnerOrAdminWithin24h() {
+        val cancelled = ws.cancel(2,10,0)
+        for (p in listOf(3,1,2)) assertEquals(ws.e10().phase,cancelled.restore(p,10,1000).e10().phase)
+        fails { cancelled.restore(4,10,1000) }                                                   // 受邀成員不能
+        fails { cancelled.restore(1,10,86_400_000) }                                             // 超過 24 小時
     }
     @Test fun cancelEvent() {
         for (p in listOf(3,1,2)) assertEquals(V2Phase.CANCELLED,ws.cancel(p,10,0).e10().phase)  // 主辦、群主、管理者

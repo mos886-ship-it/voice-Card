@@ -173,9 +173,13 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
             }
         }
     }
-    if(!host && !closed && state.group(actor,e.group).manages(actor)) Panel {           // 群主、管理者也能取消活動（W8）
-        if(confirm) Act("確認取消活動") {save {cancel(actor,id,now)}}
-        else Act("取消活動") {confirm=true}
+    val undo=e.cancelledAt?.let {now-it in 0L until 86400000L}==true
+    if(!host && (!closed || undo) && state.group(actor,e.group).manages(actor)) Panel {  // 群主、管理者也能取消、復原活動（W8）
+        if(!closed) {
+            if(confirm) Act("確認取消活動") {save {cancel(actor,id,now)}}
+            else Act("取消活動") {confirm=true}
+        }
+        if(undo) Act("復原活動") {save {restore(actor,id,System.currentTimeMillis())}}
     }
 }
 
