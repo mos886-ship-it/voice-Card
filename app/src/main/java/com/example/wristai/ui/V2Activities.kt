@@ -266,6 +266,11 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
                 }
             }
         }
+        when(module) {
+            DinnerModule -> DinnerBody(!solo,{},state,e.id,actor,save,now)
+            CareModule -> CareBody(!solo,{},state,e.id,actor,save,now)
+            else -> Unit
+        }
         if(module===DinnerModule || module===CareModule) Panel {
             Head(if(module===DinnerModule) "過敏與餐廳備註".tr else "藥單與醫囑來源".tr)
             (if(module===DinnerModule) data(DinnerModule).notes else data(CareModule).notes).forEach {Note(it)}

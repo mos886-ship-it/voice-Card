@@ -28,7 +28,7 @@ class SavedCareFlowTest {
         val save:V2Save={state=store.save(state,state.it());true}
         compose.setContent {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState())){
-                CareBody(true,{},state,42,actor,save,10)
+                V2EventPage("detail",state,actor,state.events.single(),10,1,save,{},{})
             }
         }
         fun fill(tag:String,value:String){

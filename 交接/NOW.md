@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-13 13:54 Windows MSI Codex f94b/voiceAI，codex/v2-development，第 2e 節步驟 3。上下文僅 Android 本地模擬。活動詳情沿用聚餐、回診元件，群組與個人分開存檔。V2ActTest 8 項全過，聚餐、回診從 V2EventPage 進入及既有深度流程共 3 項通過。既有驗收圖未改，未重拍整批 18 頁。接下來家庭群組，等 W6 才接分享動作。 正式環境、實機、發包、iOS、本人聲線暫停。
 - 2026-12-13 13:53 Windows MSI Codex f94b/voiceAI，codex/v2-development，第 2e 節步驟 2。上下文僅 Android 本地模擬。回診樣本與測試移到 App，候診、用藥、分工、醫囑改讀活動資料。主辦輸入待確認醫囑，一般家人看不到，陪診者確認後可見。talkcore 162、Android 166、回診流程通過，8 張樣本相同。下一步接活動頁，未驗整批流程。 正式環境、實機、發包、iOS、本人聲線暫停。
 - 2026-12-13 Mac Claude，codex/v2-development：產品負責人定案「**受邀家人選擇同意分享資料**」，寫進 `V2_MODULE_ARCHITECTURE.md` 第 4c 節：邀請不等於分享；受邀者逐項同意（平安回報預設勾，位置、健康預設不勾）；隨時可改可撤回，撤回後看不到過去紀錄；退群全部失效；群主不能代同意。**Windows Claude 新增 W6**：`SafetyDetail` v2（`invites`、`shares`）與 `Invite`／`Accept`／`Decline`／`SetShare`，舊 `family` 升級為平安分享。**Codex 第 2e 節第 4 步**加邀請與同意畫面，W6 推上去後接動作。未成年人的同意仍待決。只改文件。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 13:51 Windows MSI Codex f94b/voiceAI，codex/v2-development，第 2e 節步驟 1。上下文僅 Android 本地模擬。聚餐元件可傳活動 ID、操作者及存檔，訂位輸入保留時間，菜單用逗號分隔，僅主辦可標記群組繳費，照片只記說明。固定樣本及測試移入 App。聚餐重讀流程通過，11 張圖與既有檔相同；合入 aceb552 後建置與兩套單元通過。下一步回診，步驟 3 再接活動頁；T1b 模擬未驗。 正式環境、實機、發包、iOS、本人聲線暫停。
