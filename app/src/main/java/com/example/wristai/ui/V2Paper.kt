@@ -60,7 +60,7 @@ internal object Paper {
 }
 
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,
-                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE,strong:List<String> = emptyList()) {
+                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE,strong:List<String> = emptyList(),strongColor:Color=Paper.navy) {
     val value=text.tr
     val zh=com.example.voiceai.shared.I18n.lang=="zh"
     val display=buildAnnotatedString {
@@ -71,7 +71,7 @@ internal object Paper {
         }
         if(zh) for(word in strong) {
             val start=value.indexOf(word)
-            if(start>=0) addStyle(SpanStyle(fontWeight=FontWeight.Bold,color=Paper.navy),start,start+word.length)
+            if(start>=0) addStyle(SpanStyle(fontWeight=FontWeight.Bold,color=strongColor),start,start+word.length)
         }
     }
     BasicText(display,modifier,maxLines=maxLines,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,style=TextStyle(textAlign=align,color=color,fontSize=size.sp,fontWeight=FontWeight(weight),
@@ -90,7 +90,7 @@ internal object Paper {
 internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable(
     interactionSource=null,indication=null,onClick=action)
 
-@Composable internal fun LogoRow(selected:Int,remaining:Int,mode:Boolean?=null,switch:(Boolean)->Unit={},open:(String)->Unit) {
+@Composable internal fun LogoRow(selected:Int,remaining:Int,mode:Boolean?=null,switch:(Boolean)->Unit={},open:(String)->Unit,member:Int?=null,choose:(Int)->Unit={}) {
     Row(Modifier.fillMaxWidth().padding(start=11.dp,end=11.dp,top=6.dp,bottom=8.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Image(painterResource(R.drawable.v2_c1),null,Modifier.size(25.dp).clip(RoundedCornerShape(8.dp)))
@@ -98,7 +98,7 @@ internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable
         Label("藍鵲",13.76f,weight=900)
         Label("大D",13.76f,Paper.gold,900)
         Spacer(Modifier.weight(1f))
-        if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(Paper.inset,CircleShape).border(1.5.dp,Paper.darkLine,CircleShape).padding(4.dp),
+        if(member!=null) FamilyBar(member,choose) else if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(Paper.inset,CircleShape).border(1.5.dp,Paper.darkLine,CircleShape).padding(4.dp),
             horizontalArrangement=Arrangement.spacedBy(2.dp)) {
             listOf("今天","建議","佈告").forEachIndexed { i,label ->
                 val active=selected==i

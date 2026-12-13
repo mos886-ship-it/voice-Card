@@ -21,17 +21,18 @@ internal class ActivityScreen(
 
 internal object ActivityScreens {
     val byModule: Map<String, ActivityScreen> = mapOf(
-        "dinner" to ActivityScreen("聚餐"),
+        "dinner" to ActivityScreen("聚餐","dinner","dinnergroup") { team, _, _, open -> DinnerBody(team,open) },
         "hike" to ActivityScreen("登山","hiking", "hikinggroup") { team, _, still, open -> HikeBody(team, still, open) },
         "ride" to ActivityScreen("騎乘","ride", "ridegroup") { team, _, still, open -> RideBody(team, still, open) },
         "badminton" to ActivityScreen("羽球","ball", "ballgroup") { team, switch, still, open -> BallBody(team, switch, still, open) },
         "golf" to ActivityScreen("高爾夫","golf", "golfgroup") { team, switch, still, open -> GolfBody(team, switch, still, open) },
         "custom" to ActivityScreen("家庭平安"),
-        "care" to ActivityScreen("回診照顧"),
+        "care" to ActivityScreen("回診照顧","care","caregroup") { team, _, _, open -> CareBody(team,open) },
     )
 
-    /** 服務卡與群組常駐模組的畫面：代號 → 外殼路由。draw 是活動頁下的子頁（C2）；safety 等 C1 第 15 頁做好再加。 */
-    val features: Map<String, String> = mapOf("draw" to "draw")
+    /** 服務卡與群組常駐模組的畫面：代號 → 外殼路由。draw 在活動下，safety 在群組下。 */
+    val features: Map<String, String> = mapOf("draw" to "draw","safety" to "groups/:id/safety")
+    fun familyRoute(actor:Int)=features.getValue("safety").replace(":id",(-actor).toString())
 
     /** 有畫面的全部代號（給 `ActivityModules.missingScreens`）。 */
     val registered: Set<String> get() = byModule.keys + features.keys
@@ -56,6 +57,5 @@ internal object ActivityScreens {
         }?.takeIf { it.first.dashboard != null }
 
     /** 活動預覽第 i 個樣本的「深度頁」連結；沒有儀表頁的活動回 "all"。 */
-    fun deepLink(sample: Int): String =
-        ActivityModules.activities.getOrNull(sample)?.let { byModule[it.module.id]?.route } ?: "all"
+    fun deepLink(module: String): String = byModule[module]?.route ?: "all"
 }
