@@ -72,6 +72,16 @@ class V2ShellSimulationTest {
         Assert.assertTrue(state().groups.single().invited.isEmpty())
         Assert.assertEquals(setOf(1),state().groups.single().members)
     }
+    @Test fun groupHomeSeparatesSampleAndLocalMembers() {
+        start(club)
+        tap("nav0");tap("群組首頁")
+        compose.onNodeWithText("Club").assertExists()
+        compose.onNodeWithText("週日晚餐 · 阿嬤家").assertDoesNotExist()
+        tap("成員")
+        compose.onNodeWithTag("管理成員").assertExists()
+        tap("管理");tap("對話")
+        compose.onNodeWithTag("訊息").assertExists()
+    }
     @Test fun groupsSearchAndConfirm() {
         start()
         tap("nav0")

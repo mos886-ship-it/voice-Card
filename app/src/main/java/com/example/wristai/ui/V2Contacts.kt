@@ -173,7 +173,7 @@ import com.example.wristai.R
                 ContactsCard {
                     visible.forEachIndexed { pos,i ->
                         if(pos>0) Hairline()
-                        Row(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically,
+                        Row(Modifier.fillMaxWidth().then(if(i==0) Modifier.touch("我們這一家"){open("grouphome")} else Modifier).padding(horizontal=2.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             ContactAvatar(avatars[i],colors[i],listOf(1,if(hiking)1 else 2,0,if(voted)0 else 1)[i])
                             Column(Modifier.weight(1f).padding(end=6.dp)) {ContactLine(names[i],lines[i])}

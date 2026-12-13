@@ -143,9 +143,14 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
-    if(page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
-            if(page=="join") JoinBody(state.activeInvites(actor,now),actor in state.hikingJoined) {id,accept->
+            if(page=="grouphome" || page=="group") {
+                GroupHomeBody(if(page=="group")group else null,actor,visible) {target->
+                    if(target.startsWith("event/")) open(visible.single { it.id==target.substringAfter('/').toInt() })
+                    else go(target)
+                }
+            } else if(page=="join") JoinBody(state.activeInvites(actor,now),actor in state.hikingJoined) {id,accept->
                 if(id==null) {
                     if(save {copy(hikingJoined=hikingJoined+actor)}) go("groups",true)
                 } else if(save {respond(actor,id,System.currentTimeMillis(),accept)} && accept) {
@@ -162,7 +167,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                 "call" -> legacy(Tab.TALK.route,2)
                 "contacts" -> go(contacts,true)
                 "myQr" -> showQr=true
-                "friendRequests","create","join" -> go(route)
+                "friendRequests","create","join","grouphome" -> go(route)
                 "group" -> if(group==null) go("groups",true) else go("group")
                 "vote" -> {
                     val item=visible.firstOrNull { it.phase==V2Phase.OPEN }
@@ -228,6 +233,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             }
                             Cards(visible.filter { it.phase==V2Phase.OPEN && actor !in it.votes })
                         }
+                        "groupBoard" -> Cards(visible.filter { it.group==gid && (it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED) }.sortedByDescending { it.id },true)
                         "board" -> Cards(visible.filter { it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED }.sortedByDescending { it.id },true)
                         "account" -> {
                             Head("切換模擬身分".tr)
@@ -261,17 +267,6 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         "createDetails" -> V2Create(targets,anyoneHosts) { name,invited,anyone,ai ->
                             val id=state.next
                             if(save { create(actor,name,invited,now,anyone,ai,selectedPins.toSet()) }) {anyoneHosts=true;selectedPins=listOf(0);gid=id; go("group",true)}
-                        }
-                        "group" -> group?.let { g ->
-                            Head(g.name)
-                            Panel {
-                                Note("管理員".tr+" · "+people[g.owner])
-                                Note("成員".tr+" · "+g.members.joinToString { people[it] })
-                                if(g.owner==actor) Act("管理成員") {go("manage")}
-                                if(g.owner==actor || g.anyoneHosts) Act("發起活動",true) {go("launch")}
-                                Act("聊天室") {go("room")}
-                            }
-                            Cards(visible.filter {it.group==gid})
                         }
                         "room" -> group?.let {
                             V2Chat(state,actor,it,::save) {go("launch")}
