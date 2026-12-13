@@ -1,4 +1,5 @@
 # V2／200 系列整合與完成計劃
+- 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機模擬，等待 Claude 交還外殼與翻譯檔。
 
 ## 程式架構：模組化單一程式（2026-12-13 產品負責人決定）
 

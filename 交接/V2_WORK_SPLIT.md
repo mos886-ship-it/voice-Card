@@ -1,4 +1,5 @@
 # V2 分工：Windows Claude × Windows Codex
+- 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機模擬，等待 Claude 交還外殼與翻譯檔。
 
 2026-12-13（台灣），產品負責人在 Mac 對話中要求「請你分配工作」，隨後更正為「由 Windows Claude 跟 Codex 協作」。本文件由 Mac Claude 依此分配；Mac Claude 不寫 V2 程式，只維護規格文件。界線不變：僅 Android 與本機模擬；正式服務、iOS、本人聲線、發包及實機暫停。
 

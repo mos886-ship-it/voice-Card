@@ -1,4 +1,5 @@
 # WristAI 交接文件
+- 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機 build/f94b-c1 隔離副本含完整入口與 281 組英韓翻譯，勿清理 build。模擬建置、talkcore 160、Android 單元 158 通過。獨立 emulator-5582 整合流程已啟動，交接時未確認結果，續作先查 %TEMP%/f94b-c1-suite.log。等使用者恢復、Claude 交還 V2Today.kt、V2Shell.kt、strings.json 後才合併。保留 Claude 的今天頁、通知與 ActivityModule 修改，逐項比對副本的 V2ActivityScreens、V2GroupHome、V2ActivityPreview、v2_activities.json 與測試，再跑整合及截圖。未接正式服務、真實家庭設定與多端同步。實機、發包、iOS、本人聲線暫停。
 
 ## 2026-12-13 12:56 V2 Android 模擬
 
