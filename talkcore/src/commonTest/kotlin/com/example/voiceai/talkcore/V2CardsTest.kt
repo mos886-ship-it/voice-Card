@@ -69,16 +69,16 @@ class V2CardsTest {
     @Test fun safetyGroupCardsOnlyWithData() {
         assertEquals(emptyList(),ws.todayCards(2,now).filter { it.event == null })             // 沒有平安資料就不列
         val inv = ws.updateSafety(1,2,SafetyAction.Invite(setOf(1)),now)                          // 2 邀請 1：2 的平安分享給 1
-        assertEquals(listOf("P2 邀請你當家人，要不要分享平安","你還沒回報平安","P2 還沒回報平安"),inv.todayCards(1,now).filter { it.event == null }.map(::text))
+        assertEquals(listOf("P2 邀請你當家人，要不要分享平安","P2 還沒回報平安","你還沒回報平安"),inv.todayCards(1,now).filter { it.event == null }.map(::text))
         assertEquals(listOf("你還沒回報平安"),inv.todayCards(2,now).filter { it.event == null }.map(::text))   // 邀請不等於分享
         val s = inv.updateSafety(1,1,SafetyAction.Accept(2),now)                                  // 1 同意，預設只分享平安
-        assertEquals(listOf("你還沒回報平安","P2 還沒回報平安"),s.todayCards(1,now).filter { it.event == null }.map(::text))
-        assertEquals(listOf("你還沒回報平安","P1 還沒回報平安"),s.todayCards(2,now).filter { it.event == null }.map(::text))
+        assertEquals(listOf("P2 還沒回報平安","你還沒回報平安"),s.todayCards(1,now).filter { it.event == null }.map(::text))
+        assertEquals(listOf("P1 還沒回報平安","你還沒回報平安"),s.todayCards(2,now).filter { it.event == null }.map(::text))
         val r = s.updateSafety(1,2,SafetyAction.SetShare(1,emptySet()),now).updateSafety(1,1,SafetyAction.Report,now)
         val cards = r.todayCards(2,now).filter { it.event == null }
-        assertEquals(listOf("你還沒回報平安","P1 已回報平安：t$now"),cards.map(::text))
+        assertEquals(listOf("P1 已回報平安：t$now","你還沒回報平安"),cards.map(::text))
         assertEquals("G",cards[0].title)
-        assertEquals("g1:safety:safety.card.report",cards[1].alertId)
+        assertEquals("g1:safety:safety.card.report",cards[0].alertId)
         assertEquals(emptyList(),r.alerts(2,now,emptySet()).first)                                // 平安卡不是急件，不發通知
         assertEquals(emptyList(),r.todayCards(4,now).filter { it.event == null }.filter { it.card.key != "safety.card.self" })
         val left = r.copy(groups = r.groups.map { it.copy(members = it.members - 2) })

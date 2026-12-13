@@ -95,10 +95,65 @@ class V2ShellSimulationTest {
         start(s)
         compose.waitUntil(5000) { compose.onAllNodesWithText("Mina 還沒回報平安").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("下午 3 點陪媽媽回診").assertCountEquals(1)                    // 平安卡不是急件，「今日最重要」維持範例
+        Assert.assertTrue(compose.onAllNodesWithText("Mina 邀請你當家人，要不要分享平安").fetchSemanticsNodes().isNotEmpty())   // 上方「群組找你」與清單都會列
         tap("todayGroup1")
-        compose.waitUntil(5000) { compose.onAllNodesWithTag("familyMember3").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("familyGroupBody").fetchSemanticsNodes().isNotEmpty() }   // 真群組的平安頁
+        compose.onNodeWithTag("safetyStatus2").assertTextEquals("Mina 還沒回報平安")
+        compose.onAllNodesWithTag("familyMember3").assertCountEquals(0)                          // 不是示範家庭
         Assert.assertFalse(com.example.wristai.ui.ActivityScreens.canOpenGroup(state(),1,2))      // 不是成員的群組
         Assert.assertTrue(com.example.wristai.ui.ActivityScreens.canOpenGroup(state(),1,1))
+    }
+    private fun switchTo(name:String) { tap("nav4");tap("切換模擬身分");tap(name) }
+    private fun openSafety(index:Int=0) {
+        tap("nav0")
+        compose.onAllNodesWithTag("群組首頁")[index].performScrollTo().performClick(); compose.waitForIdle()
+        tap("平安回報")
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("familyGroupBody").fetchSemanticsNodes().isNotEmpty() }
+    }
+    /** 第 2e 節第 4 步（第 4c 節）：A 邀請 B → B 只勾平安 → A 看得到平安、看不到健康 → B 撤回 → A 看不到；重開還在。 */
+    @Test fun familyInviteConsentAndRevoke() {
+        start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
+        openSafety()
+        compose.onNodeWithTag("safetyStatus2").assertTextEquals("未分享")
+        tap("safetyInvite2")
+        compose.onNodeWithTag("safetyPending2").assertExists()
+        compose.onNodeWithTag("safetyStatus2").assertTextEquals("未分享")                          // 邀請不等於分享
+        Assert.assertEquals(setOf(2),state().safety(1,1).invites[1])
+        switchTo("Mina")
+        openSafety()
+        compose.onNodeWithText("Kai 邀請你當家人").assertExists()
+        compose.onNodeWithTag("safetyKind1_SAFETY").assertTextContains("✓",substring=true)       // 平安預設勾
+        compose.onNodeWithTag("safetyKind1_HEALTH_VITALS").assertTextEquals("血壓")               // 健康預設不勾
+        tap("safetyAccept1")
+        Assert.assertEquals(setOf(ShareKind.SAFETY),state().safety(1,2).shared(2,1))
+        tap("safetyReport")
+        compose.onNodeWithTag("safetyStatus1").assertTextEquals("Kai 還沒回報平安")             // 邀請人的平安分享給受邀者
+        switchTo("Kai")
+        openSafety()
+        compose.onNodeWithTag("safetyStatus2").assertTextContains("Mina 已回報平安",substring=true)
+        compose.onAllNodesWithTag("safetyShared2").assertCountEquals(0)                           // 沒勾的健康、位置看不到
+        compose.onNodeWithTag("safetyStatus3").assertTextEquals("未分享")
+        switchTo("Mina")
+        openSafety()
+        tap("safetyRevoke1")
+        switchTo("Kai")
+        openSafety()
+        compose.onNodeWithTag("safetyStatus2").assertTextEquals("未分享")                         // 撤回後立刻看不到，含過去回報
+        Assert.assertTrue(SafetyModule.watching(GroupView.of(state().groups.single()),state().safety(1,1),1).isEmpty())
+    }
+    /** 第 2e 節第 5 步：兩個群組的「平安回報」各開到自己的平安頁；不是成員打不開別的群組。 */
+    @Test fun groupHomeOpensOwnSafetyPage() {
+        start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2),expires=0),
+            V2Group(5,"Work",owner=1,members=setOf(1,3),expires=0),V2Group(6,"Other",owner=4,members=setOf(4),expires=0))))
+        openSafety(0)
+        compose.onNodeWithText("Family").assertExists()
+        compose.onAllNodesWithTag("safetyMember2").assertCountEquals(1)
+        compose.onAllNodesWithTag("safetyMember3").assertCountEquals(0)
+        openSafety(1)
+        compose.onNodeWithText("Work").assertExists()
+        compose.onAllNodesWithTag("safetyMember3").assertCountEquals(1)
+        compose.onAllNodesWithTag("safetyMember2").assertCountEquals(0)
+        Assert.assertFalse(ActivityScreens.canOpenGroup(state(),1,6))
     }
     @Test fun joinCodeOnlyFiltersPendingInvitations() {
         start(club)

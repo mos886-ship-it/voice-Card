@@ -48,7 +48,23 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
     }
 }
 
-@Composable internal fun FamilyPage(state:V2Workspace,actor:Int,save:V2Save,page:String="family",open:(String)->Unit){
+/** group＝null 是示範家庭退路（設計稿畫面）；有群組時顯示真群組的邀請、同意與分享（`FamilyGroupBody`）。 */
+@Composable internal fun FamilyPage(state:V2Workspace,actor:Int,save:V2Save,page:String="family",group:Int?=null,open:(String)->Unit){
+    if(group!=null){
+        var fan by remember{mutableStateOf(false)}
+        androidx.activity.compose.BackHandler(fan){fan=false}
+        Column(Modifier.fillMaxSize().background(Paper.ground)){
+            Box(Modifier.weight(1f)){
+                Column{
+                    LogoRow(-1,state.remaining(actor),open=open)
+                    FamilyGroupBody(state,actor,save,group,open)
+                }
+                if(fan)V2Fan({fan=false}){fan=false;open(it)}
+            }
+            PaperTabs(fan,0){if(it=="actions")fan=!fan else{fan=false;open(it)}}
+        }
+        return
+    }
     var member by rememberSaveable(actor){mutableIntStateOf(if(page=="familyme")FamilySimulation.SELF else 0)}
     var fan by remember{mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan){fan=false}

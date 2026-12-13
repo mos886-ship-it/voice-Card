@@ -124,9 +124,9 @@ class ActivityModulesTest {
         d = m.apply(d,SafetyAction.Accept(3),ctx(2))
         d = m.apply(d,SafetyAction.Accept(4),ctx(1))
         val g = GroupView.of(group)
-        assertEquals(listOf("safety.card.self","safety.card.missing"),m.cards(g,d,2).map { it.key })
+        assertEquals(listOf("safety.card.missing","safety.card.self"),m.cards(g,d,2).map { it.key })
         d = m.apply(d,SafetyAction.Report,ctx(3,500))
-        assertEquals(listOf("3","500"),m.cards(g,d,2)[1].args)
+        assertEquals(listOf("3","500"),m.cards(g,d,2)[0].args)
         assertEquals(listOf(3,4),m.watching(g,d,1))
         assertEquals(emptyList(),m.watching(g,d,5))                                    // 沒有分享給他的人看不到
         assertEquals(emptyList(),m.cards(g,d,9))

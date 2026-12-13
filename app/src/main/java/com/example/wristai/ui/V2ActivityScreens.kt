@@ -34,10 +34,10 @@ internal object ActivityScreens {
 
     /**
      * 群組常駐頁：代號 → 畫面。外殼依路由 groups/<群組 ID>/<代號> 找這裡，不寫特例分支。
-     * TODO(Codex，第 2e 節第 4 步)：FamilyPage 加 `group: Int? = null` 後，這裡傳 `group.takeIf { it != sampleGroup(actor) }`（示範家庭傳 null）。
+     * 家庭平安：示範家庭群（負的 ID）傳 null，走設計稿的示範畫面；真群組走邀請、同意、分享畫面。
      */
     val groupPages: Map<String, @Composable (state: V2Workspace, actor: Int, save: V2Save, group: Int, open: (String) -> Unit) -> Unit> =
-        mapOf("safety" to { state, actor, save, _, open -> FamilyPage(state,actor,save,open=open) })
+        mapOf("safety" to { state, actor, save, group, open -> FamilyPage(state,actor,save,group = group.takeIf { it != sampleGroup(actor) },open = open) })
 
     /** 群組常駐頁的路由。 */
     fun groupRoute(module: String, group: Int): String = features.getValue(module).replace(":id",group.toString())

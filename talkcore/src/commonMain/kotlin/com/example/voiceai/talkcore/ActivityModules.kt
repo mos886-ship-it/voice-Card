@@ -306,13 +306,14 @@ object SafetyModule : GroupModule<SafetyDetail> {
     fun invitations(g: GroupView, d: SafetyDetail, viewer: Int): List<Int> =
         if (viewer !in g.members) emptyList() else d.invitesFor(viewer).filter { it in g.members }
 
+    /** 順序：收到的邀請 → 家人的平安 → 自己（今天頁每個群組只列前兩張，先給家人的）。 */
     override fun cards(g: GroupView, d: SafetyDetail, viewer: Int): List<ModuleCard> {
         if (viewer !in g.members) return emptyList()
         val self = ModuleCard(id,"safety.card.self",listOf(d.reports[viewer]?.toString() ?: ""),listOf(viewer))
         return invitations(g,d,viewer).map { ModuleCard(id,"safety.card.invite",listOf("$it"),listOf(it)) } +
-            listOf(self) + watching(g,d,viewer).map { p ->
-            d.reports[p]?.let { ModuleCard(id,"safety.card.report",listOf("$p","$it"),listOf(p)) }
-                ?: ModuleCard(id,"safety.card.missing",listOf("$p"),listOf(p))
-        }
+            watching(g,d,viewer).map { p ->
+                d.reports[p]?.let { ModuleCard(id,"safety.card.report",listOf("$p","$it"),listOf(p)) }
+                    ?: ModuleCard(id,"safety.card.missing",listOf("$p"),listOf(p))
+            } + self
     }
 }
