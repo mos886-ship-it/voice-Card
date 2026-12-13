@@ -1,0 +1,107 @@
+# V2 模組化單一程式規則
+
+2026-12-13（台灣），Mac Claude 撰寫。產品負責人在本機對話中比較「拆成小程式」與「整合在單一程式」後，選定**單一程式、內部按模組切開**，並要求寫入 V2 計劃交給 Codex 實作。本文件只定架構規則，不改變 V2 現行界線：僅 Android 與本機模擬；正式服務、iOS、本人聲線、發包及實機仍暫停。
+
+基線：`codex/v2-development` 39fc679b（第 14 頁高爾夫完成，下一頁家庭）。
+
+## 1. 決定
+
+| 項目 | 做法 |
+|---|---|
+| 大D App | 一個 App、一個帳號、一個外殼。各種活動是 App 內的模組，不做小程式平台、不分開安裝或分開發版。 |
+| 主機 | 一個通訊服務，內部分帳號、群組、活動三區，對外一套有版本號的 API。 |
+| 刻意獨立的程式（維持現狀） | 主機管理程式（只在 S1 本機開，見 `DYLAN_ACCOUNT_REGISTRATION.md`「主機管理端」）；`voice-engine` 離線語音引擎；手錶 `wear/` 與日後車機各自的殼。這些仍共用 `talkcore` 規則。 |
+
+理由：登入與角色權限只需守一處；活動、聊天、投票、佈告、位置、記錄是同一份資料，不跨程式傳；只發一個版本，沒有「A 版配 B 版」相容問題；以目前 Windows Codex＋Mac 兩邊的人力，維護一個程式較省。
+
+## 2. 現況與要改的點（39fc679b）
+
+1. **路由寫死在外殼。** `app/.../ui/V2Shell.kt` 以字串比對頁名（約第 148 行一長串 `page=="golf" || page=="ball" ||…`，第 176 行 `"ride","hiking","ball","golf" -> go(route)`），`V2Today.kt` 第 150–153 行再判斷 `hiking/ball/golf/ride` 與 `*group`。每加一種活動都要改外殼。
+2. **各活動資料擠在同一個類別。** `talkcore/V2Detail.kt` 同時放羽球比分（`left/right/games/serveLeft`）、高爾夫桿數（`holes`）、聚餐菜單（`menu`）、費用、平安回報（`reports`）、軌跡（`track`）。任何活動都帶著別人的欄位，日後改一種活動會動到全部的存檔格式。
+3. **活動種類靠固定順序。** `V2Kind` enum 加上 `V2LaunchDraft.kind()` 用索引對照 `listOf(DINNER,HIKE,RIDE,BADMINTON,GOLF,FAMILY,CARE)[sample]`；順序一改，舊草稿就指錯活動。
+4. 已經做對、要保留的：活動規則放在 `talkcore`（`RideSimulation`、`HikeSimulation`、`BallSimulation`、`GolfSimulation`）；所有寫入經 `V2Workspace` 的方法並先檢查成員與角色；各活動畫面已分檔（`V2Ride*`、`V2Hike*`、`V2Ball*`、`V2Golf*`）。
+
+## 3. 分層與依賴方向
+
+```
+外殼（V2Shell）── 登入身分、底部導覽、返回堆疊、權限閘門、模組登記表
+   │ 只透過登記表找模組，不 import 個別模組
+活動模組（每種活動一組）── 規則（talkcore）＋畫面（app，日後 iOS、手錶各自做畫面）
+   │ 只依賴共用核心
+共用核心（talkcore）── 人、群組、活動共通欄位、角色權限、投票、佈告、提案、通知排程
+   │
+平台服務 ── 位置、BLE、通知、錄音、翻譯、通話（沿用舊程式，經 legacy 入口）
+```
+
+規則：模組不 import 其他模組；共用核心不認識任何模組的內部欄位；外殼不出現任何活動名稱的字串分支。
+
+## 4. 模組契約
+
+共用部分放 `talkcore`（Android、iOS、手錶共用），畫面部分由各平台實作。
+
+```kotlin
+// talkcore：規則端（示意，名稱可由 Codex 調整，契約內容不可少）
+interface ActivityModule<D> {
+    val id: String                 // 穩定代號，例 "golf"；寫入存檔與 API，永不改名、不用索引
+    val detailVersion: Int         // 本模組資料格式版本
+    val needs: Set<Capability>     // LOCATION、BLE_SENSOR、HEALTH、CAMERA…，外殼據此要權限與同意
+    val maxParticipants: Int       // 活動人數上限（與聊天／通話容量分開）
+    fun empty(): D                 // 新活動的初始資料
+    fun encode(d: D): String; fun decode(raw: String, version: Int): D   // 含舊版升級
+    fun apply(d: D, action: ModuleAction, ctx: ActionContext): D         // 只接受已通過權限閘門的動作；違規丟出錯誤
+    fun cards(e: EventView, d: D, viewer: Int): List<Card>   // 供「今天／建議／佈告」顯示
+    fun summary(e: EventView, d: D): RecordSummary           // 供「記錄」搜尋與彙整
+}
+
+// app：畫面端
+interface ActivityScreens {
+    val id: String
+    @Composable fun Solo(nav: ModuleNav)              // 單人
+    @Composable fun Team(event: Int, nav: ModuleNav)  // 群組
+}
+```
+
+- **登記表**：`talkcore` 一份 `ActivityModules.all`；Android 一份 `id → ActivityScreens`。啟動時比對兩份，缺畫面或缺規則就讓測試失敗。
+- **活動資料**：`V2Event` 只留共通欄位（群組、主辦、時間、地點、人數、受邀範圍、階段、投票、佈告、清單），模組資料改成 `module: String`、`detailVersion: Int`、`detail: String`（模組自己序列化）。
+- **路由**：用有型別的路由，例 `Route.Activity(eventId, moduleId, team=true)`、`Route.Solo(moduleId)`，取代 `"golf"`、`"golfgroup"` 等字串。
+- **權限閘門**：外殼／核心先檢查「是成員、在受邀範圍、角色可做這件事、活動未取消」，通過後才呼叫模組 `apply`。模組拿到的人員資料只限該活動受邀者，看不到其他成員聯絡方式或全群資料（對應計劃書「訪客只可看被邀活動授權欄位」）。
+- **能力與同意**：模組宣告 `needs`；外殼統一要系統權限並記同意。健康、未成年人資料範圍仍待產品負責人決定（計劃書「未決項」第 4 點），未定前模組不得自行收集。
+
+## 5. 主機端對應（P1 後端，現在不實作）
+
+- 單一服務，`/v2/` 一套 API；帳號、群組、活動三區分開但同一個資料庫交易。
+- 主機用 Python，無法直接共用 Kotlin 規則：每個模組的規則以 `talkcore` 為準，產生共用測例（輸入動作 → 預期結果或拒絕），主機與 App 跑同一批測例。
+- 模組資料在主機以 `module + detailVersion + JSON` 存放，主機驗證權限與格式後才寫入。
+
+## 6. 遷移順序（不打斷目前逐頁進度）
+
+1. **新頁直接照新規則做。** 家庭平安、聚餐、回診三個深度頁（第 15–17 頁）從一開始就寫成模組，順便驗證契約好不好用。
+2. **建契約與登記表**，外殼改由登記表找模組；畫面與行為不變，現有截圖與流程測試全過才算完成。
+3. **既有四種活動逐一搬家**：高爾夫 → 羽球 → 登山 → 騎乘。每搬一種，把 `V2Detail` 對應欄位移到該模組的資料類別。
+4. **存檔升級**：`V2Workspace.schema` 由 1 升 2，舊存檔的 `V2Detail` 依 `kind` 拆進各模組資料；`V2LaunchDraft.sample` 索引改存模組代號。保留升級與回復測試。
+5. **清掉舊路徑**：外殼與 `V2Today` 不再出現活動名稱字串；`V2Kind` 只作舊存檔升級用或移除。
+
+步驟 2–5 每步都是「行為不變」的重構，可以穿插在逐頁工作之間做，不必停下目前頁面。
+
+## 7. 新增一種活動要做的事（驗收用）
+
+1. `talkcore` 新增一個模組（規則＋資料類別＋單元測試），登記到 `ActivityModules.all`。
+2. Android 新增 `ActivityScreens` 並登記。
+3. 發起活動頁自動出現該樣本；今天、建議、佈告、記錄自動吃到 `cards`／`summary`。
+4. **不需要改 `V2Shell.kt`、`V2Today.kt`、`V2Workspace.kt`、其他模組。** 若需要改，代表契約不夠，先修契約。
+
+## 8. 測試與完成定義
+
+- 登記一致性：每個規則模組都有畫面、代號不重複、`detailVersion` 升級路徑完整。
+- 權限：非受邀者、已移出成員、取消的活動，對任何模組動作都被拒絕；模組無法讀到受邀範圍外的人。
+- 升級：schema 1 存檔（含四種活動資料與發起草稿）升到 2 後資料一致，回復路徑可重現。
+- 回歸：現有 talkcore、Android 單元、模擬流程與視覺截圖測試全數通過。
+- 架構檢查：在測試或建置中檢查外殼與 `V2Today.kt` 不含活動名稱字串分支，模組之間無互相 import。
+
+## 9. 仍未決、須產品負責人決定
+
+- 角色權限表（群主／管理者／主辦／一般成員／訪客）。
+- 群組人數上限（聊天目前 6 人，高爾夫活動 16 人；需協定與容量測試）。
+- 未成年人與健康資料的同意範圍。
+
+這三項不擋模組化重構，但會影響權限閘門與 `needs` 的內容。
