@@ -1959,3 +1959,10 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
   - 字幕放進各自的視訊框：`VideoTileCaption(captions, speaker, small, bottomInset)`（speaker＝nil 是我、其他是 remoteVideos 的 key），最新一句、7 秒消失、不加名字；右上小框 11pt；最下面一格底部留 190pt。視訊畫面的 `VideoCaptionPanel(showLines: false)` 只留按鈕、選單、最近字幕、無法使用提示；一起看照片畫面照舊顯示「名字：字幕」。
   - 照片編輯器在模擬器逐一試過（新增 Debug 啟動參數 `-photoEditorTest`，用 fullScreenCover 直接開編輯器）：濾鏡、裁切比例（原始/1:1/4:3/3:4/16:9）、↻90°、貼圖都正常；**文字壞了**：原本是疊在畫面上的對話框，點輸入框會穿透到後面的暗底而關掉 → 改成半高 sheet、自動聚焦。使用者說的「只能畫畫」很可能就是這個；濾鏡、裁切在模擬器無法重現，請使用者裝新版再試。「↻ 90°」被截斷 → 改「↻90°」可縮字。
   - 復原：`PhotoEditModel.Step`（mark／filter／crop），濾鏡、裁切、旋轉都能退。
+
+## V2 爬梯子・骰子共用規則（W1，2026-12-13 Windows Claude）
+- 規格 `交接/V2_LADDER_DICE.md`；程式 `talkcore/.../Draw.kt`；測試 `DrawTest.kt`（11 項，talkcore 共 115 項通過）。介面表在 `交接/V2_WORK_SPLIT.md` 第 4 節。
+- 隨機：種子由平台安全亂數產生後傳入；橫槓（每列 n-1 個空隙、同列不相鄰）與點數都用 SplitMix64 由種子推導，固定測例鎖住演算法（iOS、主機日後驗算要照同一演算法）。
+- 骰子名次：第一輪全員擲完才比；同點的人才加擲下一輪，一直到排出完整順序；被排除的人不列名次。揭曉＝順序完整時自動鎖定。
+- 爬梯子：選線不能改；全員選好參加者可揭曉；期限到發起人可揭曉，沒選的人依名單順序代選剩下的線（記為代選）。
+- 尚未做：Android 畫面與存進活動（C2，Codex）、模組登記（W2）、主機「先承諾後揭曉」（P1 後端，本輪不做）。

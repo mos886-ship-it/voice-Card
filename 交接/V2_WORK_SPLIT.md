@@ -39,11 +39,36 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 
 | 代號 | 狀態 | 更新 |
 |---|---|---|
-| W1 | 未開始（Windows Claude，可立即開始） | 2026-12-13 |
+| W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
 | C1 | 進行中（Codex，第 15 頁家庭） | 2026-12-13 |
 | C2、W2、C3、C4、W3、C5 | 未開始 | — |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
+
+### W1 介面（給 C2，Codex 接）
+
+檔案 `talkcore/.../Draw.kt`。資料類別照規格第 4 節：`DrawType`、`DrawRound`、`DrawDetail`（都可序列化，`DrawDetail()` 為空）。全部是不可變的值，每個動作回傳新的 `DrawDetail`；不合規則丟 `IllegalArgumentException`（同 `V2Workspace`）。
+
+| 呼叫 | 用途 |
+|---|---|
+| `Draw.canStart(actor, host, owner, anyoneHosts, going)` | 誰能發起（主辦、群組管理者；群組「任何人都能發起」時已出席成員也可） |
+| `d.ladder(actor, people, outcomes, scope, now, seed, minutes=10)` | 開始爬梯子（2–12 人，結果數＝人數，空字串＝空白／沒事） |
+| `d.dice(actor, people, dice, high, scope, now, seed, minutes=10)` | 開始骰子（2–50 人、1–3 顆、high＝比大） |
+| `d.pick(actor, lane, scope)` | 自己選起點（不能改、不能重複） |
+| `d.reveal(actor, scope, now)` | 爬梯子揭曉：都選好後參加者可按；期限到發起人可按，沒選的依序代選（`proxy`＝true） |
+| `d.roll(actor, scope)` | 骰子擲；點數由種子決定；只有 `waitingFor()` 裡的人能擲；順序完整時自動揭曉 |
+| `d.settle(actor, person, proxy, now)` | 期限到，發起人替沒擲的人代擲（true）或排除（false） |
+| `d.current` | 進行中那一筆（null＝沒有，可再抽；上一筆未揭曉不能開新的） |
+| `r.waitingFor()`、`r.standing()` | 還沒選／該擲的人；骰子即時排行（一層多人＝同點待加擲或還沒擲） |
+| `r.outcomeOf(person)` | 爬梯子分到的結果；揭曉前回 null |
+| `r.result`、`r.no`、`r.verified()` | 鎖定結果；第幾次；依種子重算驗證 |
+| `Draw.ladder(seed, n)`、`Draw.walk(rungs, lane)` | 畫梯子與走線動畫用 |
+| `d.visibleTo(viewer, scope)` | 看不看得到 |
+
+- `scope`＝活動受邀範圍裡、仍在群組內的人（例如 `event.audience ∩ group.members`）；被移出的人不在 scope，就不能擲也看不到。預設參加者帶 `event.going`。
+- `seed`：Android 用 `java.security.SecureRandom().nextLong()` 產生後傳入，**不可用時間**。
+- `minutes` 1–60，預設 10。揭曉後寫活動佈告、通知等屬於畫面串接（C2）。
+- 尚未接：`DrawDetail` 存進活動（C2 決定放哪；W3 存檔升級時再歸到模組資料）、模組登記（W2）。
 
 ## 5. 檢查發現（R）
 

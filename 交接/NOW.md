@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-13 Windows Claude，codex/v2-development：**W1 完成**——`talkcore` 新增 `Draw.kt`（爬梯子・骰子：種子推導橫槓與點數 SplitMix64、一對一、同點只讓同點者加擲、比大／比小、揭曉鎖定、再抽留舊筆、逾時代擲／排除、受邀範圍、`verified()` 驗算）＋`DrawTest.kt` 11 項；`:talkcore:jvmTest` 共 115 項通過。介面寫在 `V2_WORK_SPLIT.md` 第 4 節「W1 介面」，**Codex 可開始 C2**。下一步 W2（模組契約與登記表）。僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Mac Claude，codex/v2-development：更正分工——產品負責人指定由 **Windows Claude 與 Codex** 協作 V2，Mac Claude 不寫 V2 程式。`交接/V2_WORK_SPLIT.md` 已改：Windows Claude 做 talkcore 共用規則（W1 爬梯子・骰子可立即開始、W2 模組契約、W3 存檔升級）與檢查；Codex 做 Android 畫面串接（C1–C5）。上一行 Mac 的 M1「進行中」作廢，Mac 未提交任何程式。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Mac Claude，codex/v2-development：產品負責人要求 Mac 與 Codex 協作 V2，分工寫在 `交接/V2_WORK_SPLIT.md`。Mac 做 talkcore 共用規則（M1 爬梯子・骰子、M2 模組契約、M3 存檔升級）與檢查；Codex 做 Android 畫面串接（C1 第 15–17 頁照常、C2 抽籤畫面、C3–C5 模組化搬移）。檔案歸屬見第 2 節。Mac 已能跑 `:talkcore:jvmTest`（104 通過）。M1 進行中。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Mac Claude，codex/v2-development：產品負責人要求服務卡加入爬梯子與骰子比大小。新增 `交接/V2_LADDER_DICE.md`（適用樣本、公平與不可重來規則、資料、畫面、測試），計劃書加指引。只改文件，未動程式；新模組須加在各樣本模組清單最後以免索引錯位。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
