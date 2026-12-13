@@ -1,12 +1,30 @@
 package com.example.voiceai.talkcore
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-/** Synthetic identities only. Never accept this object or its actor as a network credential. */
+/**
+ * 發起頁草稿（schema 2）：活動代號＋勾選項代號（ActivityInfo.options），不再存樣本與勾選索引。
+ * legacyModules：舊檔索引超出範圍時原樣保留（升級時才會有）。畫面仍用樣本序號與索引操作，經 [of]／[sample]／[modules] 轉換。
+ * Synthetic identities only. Never accept this object or its actor as a network credential.
+ */
 @Serializable
-data class V2LaunchDraft(val sample:Int,val modules:List<Int>,val time:Int,val scope:Int) {
-    fun kind()=listOf(V2Kind.DINNER,V2Kind.HIKE,V2Kind.RIDE,V2Kind.BADMINTON,V2Kind.GOLF,V2Kind.FAMILY,V2Kind.CARE)[sample]
+data class V2LaunchDraft(val module:String,val parts:List<String>,val time:Int,val scope:Int,val legacyModules:List<Int>? = null) {
+    private val info get() = requireNotNull(ActivityModules.activity(module)) { "unknown module $module" }
+    val sample get() = ActivityModules.sampleOf(module)
+    val modules get() = legacyModules ?: parts.map { info.options.indexOf(it) }.filter { it >= 0 }
+    fun kind() = info.kind
+    companion object {
+        /** 畫面用：樣本序號＋勾選索引 → 代號。 */
+        fun of(sample:Int,modules:List<Int>,time:Int,scope:Int): V2LaunchDraft {
+            val info = ActivityModules.forSample(sample)
+            val ok = modules.all { it in info.options.indices }
+            return V2LaunchDraft(info.module.id,modules.filter { it in info.options.indices }.map { info.options[it] },time,scope,
+                if (ok) null else modules)
+        }
+    }
 }
 
 @Serializable
@@ -16,26 +34,38 @@ data class V2Group(
     val assistants: Boolean = false, val friendsOnly: Boolean = false, val pinnedTemplates:Set<Int> = emptySet()
 )
 
+/** 舊存檔（schema 1）的活動種類，只用於升級對照與發起樣本；活動本身存模組代號（[V2Event.module]）。 */
 enum class V2Kind { RIDE, HIKE, BADMINTON, GOLF, FAMILY, DINNER, CARE }
+/** 這個舊種類對應的模組代號。 */
+val V2Kind.module: String get() = ActivityModules.activity(this).module.id
 enum class V2Phase { OPEN, CONFIRMED, RUNNING, DONE, CANCELLED }
 enum class V2Vote { YES, NO, SKIP }
 
 @Serializable
 data class V2Event(
-    val id: Int, val group: Int, val host: Int, val kind: V2Kind,
+    val id: Int, val group: Int, val host: Int,
+    /** 活動模組代號（dinner、hike、ride、badminton、golf、custom、care）。 */
+    val module: String,
     val title: String, val day: Long, val place: String, val minimum: Int, val limit: Int,
     val audience: Set<Int>, val series: Int = id, val phase: V2Phase = V2Phase.OPEN,
     val previous: V2Phase = phase, val cancelledAt: Long? = null,
     val queue: List<Int> = emptyList(), val votes: Map<Int,V2Vote> = emptyMap(),
     val reminders: Map<Int,Long> = emptyMap(), val version: Int = 0,
     val checklist: List<String> = emptyList(), val checked: Set<Int> = emptySet(),
-    val board: List<String> = emptyList(), val detail: V2Detail = V2Detail(),
+    val board: List<String> = emptyList(),
+    /** 活動模組的群組資料；null＝還沒有資料（模組的 empty()）。 */
+    val data: StoredModule? = null,
+    /** 舊檔的 V2Detail 混到別的活動欄位時原樣保留（只在升級時出現，降級還原）。 */
+    val legacyDetail: V2Detail? = null,
     val radius: Int = 100,
     /** 掛在活動上的服務卡資料（代號 → StoredModule），例如 draw。 */
     val features: Map<String,StoredModule> = emptyMap()
 ) {
+    val info: ActivityInfo get() = requireNotNull(ActivityModules.activity(module)) { "unknown module $module" }
+    /** 舊種類（畫面名稱與發起樣本用）。 */
+    val kind: V2Kind get() = info.kind
     /** 這種活動能不能掛爬梯子・骰子（依登記表 ActivityInfo.features）。 */
-    val drawEnabled get() = ActivityModules.activity(kind).features.any { it.module == DrawModule.id }
+    val drawEnabled get() = info.features.any { it.module == DrawModule.id }
     val draw: DrawDetail get() = features[DrawModule.id]?.let { DrawModule.decode(it.detail,it.version) } ?: DrawDetail()
     val going get() = queue.take(limit)
     val waiting get() = queue.drop(limit)
@@ -56,11 +86,17 @@ data class V2Sticker(val draft: String,val file: String,val label: String)
 data class V2Message(val id:Int,val group:Int,val author:Int,val text:String,
                      val sticker:V2Sticker?=null,val reply:Int?=null,val recalled:Boolean=false)
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class V2Workspace(
-    val schema: Int = 1, val revision: Long = 0, val next: Int = 1,
+    /** 一律寫出：舊檔（schema 1）沒有這個欄位。 */
+    @EncodeDefault val schema: Int = V2Migration.CURRENT, val revision: Long = 0, val next: Int = 1,
     val groups: List<V2Group> = emptyList(), val events: List<V2Event> = emptyList(),
-    val proposals: List<V2Proposal> = emptyList(), val personal: Map<String,V2Detail> = emptyMap(),
+    val proposals: List<V2Proposal> = emptyList(),
+    /** 個人資料："人:活動" → 該活動模組的資料。 */
+    val personal: Map<String,StoredModule> = emptyMap(),
+    /** 舊檔裡找不到活動的個人資料，原樣保留（升級時才會有）。 */
+    val personalLegacy: Map<String,V2Detail> = emptyMap(),
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
     val sampleFriends:Map<Int,Map<Int,Boolean>> = emptyMap(),
@@ -71,11 +107,14 @@ data class V2Workspace(
     val suggestions: Map<Int,Map<Int,Int>> = emptyMap(),
     val messages: List<V2Message> = emptyList(),
     val enabled: Map<Int,Set<String>> = emptyMap(),
-    val permissions: Map<Int,Set<String>> = emptyMap()
+    val permissions: Map<Int,Set<String>> = emptyMap(),
+    /** 群組常駐模組資料：群組 ID → 代號 → 資料（例如 safety，C1 起用）。 */
+    val groupModules: Map<Int,Map<String,StoredModule>> = emptyMap()
 ) {
     fun encode() = Json.encodeToString(serializer(), this)
     companion object {
-        fun decode(raw: String) = Json.decodeFromString(serializer(), raw).also { require(it.schema == 1) }
+        /** 讀檔：舊檔（schema 1）先經 V2Migration 升級；格式不對丟 IllegalArgumentException。 */
+        fun decode(raw: String) = Json.decodeFromString(serializer(), V2Migration.upgrade(raw)).also { require(it.schema == V2Migration.CURRENT) }
         fun pair(a: Int, b: Int): Int {
             require(a in 1..99 && b in 1..99 && a != b)
             return a * 100 + b
@@ -173,7 +212,7 @@ data class V2Workspace(
         require(minimum in 1..limit && minimum <= audience.size && limit in 1..(if (kind == V2Kind.GOLF) 16 else 100))
         require(weeks in 1..12 && radius in listOf(50,100,200))
         return copy(next = next+weeks, events = events + (0 until weeks).map { i ->
-            V2Event(next+i,group,actor,kind,title.trim(),day+7*i,place.trim(),minimum,limit,audience,
+            V2Event(next+i,group,actor,kind.module,title.trim(),day+7*i,place.trim(),minimum,limit,audience,
                 series = next,radius = radius)
         })
     }
@@ -250,15 +289,6 @@ data class V2Workspace(
         require("board" in permissions[actor].orEmpty())
         return state.add(actor,e.id,p.text,false)
     }
-    fun report(actor: Int,id: Int,now: Long) = change(actor,id) {
-        require(it.kind == V2Kind.FAMILY && (it.active || it.phase == V2Phase.RUNNING))
-        it.copy(detail = it.detail.copy(reports = it.detail.reports + (actor to now)))
-    }
-    fun menu(actor: Int,id: Int,text: String) = change(actor,id) {
-        require(it.kind == V2Kind.DINNER && (it.active || it.phase == V2Phase.RUNNING))
-        require(text.isNotBlank() && text.length <= 300)
-        it.copy(detail = it.detail.copy(menu = it.detail.menu + (actor to text)))
-    }
     /**
      * 爬梯子・骰子：經權限閘門與 DrawModule 規則；這一步讓某一筆揭曉時，用 describe 產生的文字加一則活動佈告
      * （任何參加者觸發的揭曉都會寫，不限主辦）。seed 請用 SecureRandom。
@@ -275,35 +305,24 @@ data class V2Workspace(
         }
     }
     /**
-     * C4：活動資料一律經模組改——權限閘門 `ActionContext.of` → 該活動模組的 `apply` → 寫回。
-     * 誰能做由模組判斷（主辦、個人資料本人、受邀者如回報平安與忌口）。C5 前資料仍存在 `V2Detail`
-     * （經 `LegacyBridge` 轉換，只動到該活動的欄位）；C5 改存 `StoredModule`，呼叫端不用改。
+     * 活動資料一律經模組改——權限閘門 `ActionContext.of` → 該活動模組的 `apply` → 存成 [StoredModule]。
+     * 誰能做由模組判斷（主辦改群組資料、本人改個人資料、受邀者如回報平安與忌口）。沒變就不升版本。
      */
     fun act(actor: Int,id: Int,solo: Boolean,action: ModuleAction,now: Long): V2Workspace {
         val e = visible(actor).single { it.id == id }
         val ctx = ActionContext.of(this,id,actor,now,solo)
-        val base = detail(actor,id,solo)
-        val next = ActivityModules.activity(e.kind).module.applyLegacy(base,action,ctx)
-        if (next == base) return this
-        if (solo) return copy(personal = personal + ("$actor:$id" to next))
-        return change(actor,id) { it.copy(detail = next) }
+        val stored = (if (solo) personal["$actor:$id"] else e.data)
+        val next = e.info.module.applyStored(stored,action,ctx).takeIf { it != V2Migration.emptyOf(e.info.module) }
+        if (next == stored) return this
+        if (solo) return copy(personal = if (next == null) personal - "$actor:$id" else personal + ("$actor:$id" to next))
+        return change(actor,id) { it.copy(data = next) }
     }
-    /** C4：畫面讀活動資料用模組的資料型別（C5 改存 StoredModule 後，呼叫端不用改）。module 必須是這個活動的模組。 */
+    /** 畫面讀活動資料（模組的資料型別）。module 必須是這個活動的模組。 */
     fun <D> data(actor: Int,id: Int,solo: Boolean,module: ActivityModule<D>): D {
         val e = visible(actor).single { it.id == id }
-        require(ActivityModules.activity(e.kind).module === module) { "${module.id} is not this event's module" }
-        @Suppress("UNCHECKED_CAST")
-        return (module as LegacyBridge<D>).fromLegacy(detail(actor,id,solo))
-    }
-    fun detail(actor: Int,id: Int,solo: Boolean): V2Detail {
-        visible(actor).single { it.id == id }.let { return if (solo) personal["$actor:$id"] ?: V2Detail() else it.detail }
-    }
-    fun updateDetail(actor: Int,id: Int,solo: Boolean,value: V2Detail): V2Workspace {
-        val e = visible(actor).single { it.id == id }
-        require(e.phase != V2Phase.CANCELLED && e.phase != V2Phase.DONE)
-        if (solo) return copy(personal = personal + ("$actor:$id" to value))
-        require(actor == e.host && value.reports == e.detail.reports && value.menu == e.detail.menu)
-        return change(actor,id,true) { it.copy(detail = value) }
+        require(e.info.module === module) { "${module.id} is not this event's module" }
+        val stored = if (solo) personal["$actor:$id"] else e.data
+        return stored?.let { V2Migration.read(module,it) } ?: module.empty()
     }
 }
 
@@ -312,9 +331,7 @@ data class V2Meal(val owner: Int,val day: Long,val title: String,val kcal: Int) 
     init { require(title.isNotBlank() && kcal in 0..99999) }
 }
 
-/** 經舊格式（V2Detail）套用模組動作；七種活動模組都實作 LegacyBridge。 */
-@Suppress("UNCHECKED_CAST")
-internal fun <D> ActivityModule<D>.applyLegacy(base: V2Detail,action: ModuleAction,ctx: ActionContext): V2Detail {
-    val bridge = this as? LegacyBridge<D> ?: error("$id has no legacy bridge")
-    return bridge.toLegacy(apply(bridge.fromLegacy(base),action,ctx),base)
+private fun <D> ActivityModule<D>.applyStored(stored: StoredModule?,action: ModuleAction,ctx: ActionContext): StoredModule {
+    val d = stored?.let { V2Migration.read(this,it) } ?: empty()
+    return StoredModule.of(this,apply(d,action,ctx))
 }

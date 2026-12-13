@@ -31,17 +31,18 @@ class V2DeepSimulationTest {
         fun open(title: String,label: String) { tap("nav1");input("搜尋活動、群組、人物或日期",title);tap("查看活動");tap(label) }
         open("Home","家庭平安")
         tap("回報平安")
-        Assert.assertTrue(state().events.single { it.title=="Home" }.detail.reports.containsKey(2))
+        fun id(title: String) = state().events.single { it.title==title }.id
+        Assert.assertTrue(state().data(2,id("Home"),false,CustomModule).reports.containsKey(2))
         compose.onNodeWithText("一小時內已回報").assertExists()
         open("Supper","聚餐")
         input("菜單偏好","No nuts");tap("分享給受邀者")
-        Assert.assertEquals(mapOf(2 to "No nuts"),state().events.single { it.title=="Supper" }.detail.menu)
+        Assert.assertEquals(mapOf(2 to "No nuts"),state().data(2,id("Supper"),false,DinnerModule).diet)
         compose.onNodeWithText("Mina · No nuts").assertExists()
         compose.onNodeWithTag("更新分帳").assertDoesNotExist()                               // 分帳只有主辦
         open("Links","高爾夫")
         compose.onNodeWithText("群組資料由發起人管理").assertExists()
         compose.onNodeWithTag("桿數").assertDoesNotExist()
         tap("個人");input("桿數","5");tap("儲存")                                             // 個人記分照舊可以
-        Assert.assertEquals(5,state().personal["2:${state().events.single { it.title=="Links" }.id}"]!!.holes[0]!![0])
+        Assert.assertEquals(5,state().data(2,id("Links"),true,GolfModule).holes[0]!![0])
     }
 }

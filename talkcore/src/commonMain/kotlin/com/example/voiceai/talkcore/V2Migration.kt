@@ -3,8 +3,8 @@ package com.example.voiceai.talkcore
 import kotlinx.serialization.json.*
 
 /**
- * V2 存檔 schema 1 → 2（W3，依 V2_MODULE_ARCHITECTURE 第 4、4b、6 節）。在 JSON 層轉換，不依賴 V2Workspace 類別本身，
- * 讓 Codex 在 C5 把 V2Workspace 改成 schema 2 時直接讀這個格式。
+ * V2 存檔 schema 1 → 2（W3，依 V2_MODULE_ARCHITECTURE 第 4、4b、6 節）。在 JSON 層轉換，不依賴 V2Workspace 類別本身。
+ * C5 起 `V2Workspace.decode` 一律先經 [upgrade]，類別只讀寫 schema 2；[downgrade] 只在要回到舊版 App 時用。
  *
  * schema 2 與 schema 1 的差別（其他欄位原樣保留）：
  * - events[]：拿掉 `kind`、`detail`；加 `module`（活動代號）與 `data`（[StoredModule]：module、version、detail 字串）。
@@ -14,7 +14,8 @@ import kotlinx.serialization.json.*
  * - launchDrafts：`sample`、`modules`（索引）→ `module`（代號）、`parts`（勾選項代號，見 ActivityInfo.options）；
  *   索引超出範圍時原清單放在 `legacyModules`。
  * - events[].`features`（服務卡資料，例如 draw：代號 → StoredModule）：schema 1 起就有（C2），兩版原樣保留。
- * - 預留（schema 2 才有）：根層 `groupModules`（群組常駐模組資料：群組 ID → 代號 → StoredModule，例如 safety）。
+ * - events[].`data` 可省略（還沒有資料＝模組的 empty()）。
+ * - schema 2 才有：根層 `groupModules`（群組常駐模組資料：群組 ID → 代號 → StoredModule，例如 safety）。
  */
 object V2Migration {
     const val CURRENT = 2
@@ -61,7 +62,7 @@ object V2Migration {
         val events = root["events"]?.jsonArray.orEmpty().map { it.jsonObject }
         val modules = events.associate { it.int("id") to it.str("module") }
         val out = root.toMutableMap()
-        out["schema"] = JsonPrimitive(1)
+        out.remove("schema")                                   // schema 1 的檔沒有這個欄位
         out.remove("groupModules")
         if (events.isNotEmpty()) out["events"] = JsonArray(events.map { downgradeEvent(it) })
         val personal = mutableMapOf<String,JsonElement>()
@@ -102,23 +103,27 @@ object V2Migration {
         if (stored == null) {
             out["data"] = json.encodeToJsonElement(StoredModule.serializer(),store(kind,detail(raw),strict = false)!!)
             out["legacyDetail"] = raw
-        } else out["data"] = json.encodeToJsonElement(StoredModule.serializer(),stored)
+        } else if (stored != emptyOf(info.module)) out["data"] = json.encodeToJsonElement(StoredModule.serializer(),stored)
         return JsonObject(out)
     }
 
     private fun downgradeEvent(e: JsonObject): JsonObject {
         val id = e.str("module")
         val info = requireNotNull(ActivityModules.activity(id)) { "unknown module $id" }
-        val stored = json.decodeFromJsonElement(StoredModule.serializer(),requireNotNull(e["data"]) { "no data" })
-        require(stored.module == id) { "data module mismatch" }
+        val stored = e["data"]?.let { json.decodeFromJsonElement(StoredModule.serializer(),it) }   // 沒有＝還沒資料
+        require(stored == null || stored.module == id) { "data module mismatch" }
         val base = e["legacyDetail"]?.let { detail(it) } ?: V2Detail()
         val out = e.toMutableMap()
         listOf("module","data","legacyDetail").forEach { out.remove(it) }
         out["kind"] = JsonPrimitive(info.kind.name)
-        val d = legacyJson(stored,base)
+        val d = stored?.let { legacyJson(it,base) } ?: json.encodeToJsonElement(V2Detail.serializer(),base)
         if (d.jsonObject.isNotEmpty()) out["detail"] = d
         return JsonObject(out)
     }
+
+    /** 模組沒有資料時的樣子；活動的 `data` 等於它時一律省略（只有一種寫法，存檔往返才會相等）。 */
+    fun emptyOf(m: ActivityModule<*>): StoredModule = storedEmpty(m)
+    private fun <D> storedEmpty(m: ActivityModule<D>) = StoredModule.of(m,m.empty())
 
     // ---- drafts ----
 

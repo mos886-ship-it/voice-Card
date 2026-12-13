@@ -27,9 +27,9 @@ class V2WorkspaceTest {
     }
     @Test fun familyOnlySelf() {
         val s=group.launch(1,1,V2Kind.FAMILY,"Home",1,"",1,4,setOf(1,2))
-        assertFails {s.report(3,2,0)}
-        assertFails {s.updateDetail(1,2,false,V2Detail(reports=mapOf(2 to 1L)))}
-        assertTrue(s.report(2,2,0).detail(1,2,false).fresh(2,10))
+        assertFails {s.act(3,2,false,CustomAction.Report,0)}
+        assertEquals(setOf(1),s.act(1,2,false,CustomAction.Report,0).data(1,2,false,CustomModule).reports.keys)  // 只記自己，不能替別人報
+        assertTrue(s.act(2,2,false,CustomAction.Report,0).data(1,2,false,CustomModule).fresh(2,10))
     }
     @Test fun suggestionBadges() {
         val pending=base.chooseSuggestion(1,1,3)
@@ -88,16 +88,17 @@ class V2WorkspaceTest {
         assertEquals(V2Phase.OPEN,state.restore(2,2,86400009).events.first().phase)
     }
     @Test fun repeatClean() {
-        val state = base.attend(1,2,true).updateDetail(2,2,false,V2Detail(expense=99)).repeat(2,2,50)
-        assertEquals(99,state.events.first().detail.expense)
-        assertEquals(0,state.events.last().detail.expense)
+        val state = base.attend(1,2,true).act(2,2,false,DinnerAction.Expense(99),0).repeat(2,2,50)
+        assertEquals(99,state.data(2,state.events.first().id,false,DinnerModule).expense)
+        assertEquals(0,state.data(2,state.events.last().id,false,DinnerModule).expense)
         assertTrue(state.events.last().queue.isEmpty())
     }
     @Test fun isolation() {
-        val state = base.updateDetail(1,2,true,V2Detail(expense=33))
-        assertEquals(0,state.detail(2,2,true).expense)
-        assertEquals(0,state.detail(1,2,false).expense)
-        assertFails { state.updateDetail(1,2,false,V2Detail()) }
+        val state = base.act(1,2,true,DinnerAction.Expense(33),0)
+        assertEquals(33,state.data(1,2,true,DinnerModule).expense)
+        assertEquals(0,state.data(2,2,true,DinnerModule).expense)
+        assertEquals(0,state.data(1,2,false,DinnerModule).expense)
+        assertFails { state.act(1,2,false,DinnerAction.Expense(1),0) }
     }
     @Test fun reminders() {
         val s = base.remind(2,2,5,false,10)
@@ -122,7 +123,7 @@ class V2WorkspaceTest {
         val saved = store.save(old,base)
         assertEquals(saved,store.load())
         assertFails { store.save(old,group) }
-        assertFails { V2Workspace.decode("""{"schema":2}""") }
+        assertFails { V2Workspace.decode("""{"schema":3}""") }
         assertFails { V2Store({null},{false}).save(old,base) }
     }
     @Test fun deuce() {

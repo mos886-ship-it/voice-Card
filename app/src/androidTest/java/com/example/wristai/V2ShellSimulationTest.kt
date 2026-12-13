@@ -275,7 +275,7 @@ class V2ShellSimulationTest {
                 5->{input("總費用","100");tap("更新分帳")}
                 6->{input("備註","Test");tap("分享給受邀者")}
             }
-            Assert.assertNotEquals(V2Detail(),state().events[i].detail)
+            Assert.assertNotNull(state().events[i].data)                                // 存進模組資料（schema 2）
         }
     }
     @Test fun personalAndFoodAtLargeFont() {

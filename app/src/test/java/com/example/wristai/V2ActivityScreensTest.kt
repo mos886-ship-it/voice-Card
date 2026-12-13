@@ -30,4 +30,15 @@ class V2ActivityScreensTest {
         // 改版前：when(index){1->"hiking";2->"ride";3->"ball";4->"golf";else->"all"}
         assertEquals(listOf("all","hiking","ride","ball","golf","all","all","all"),(0..7).map { ActivityScreens.deepLink(it) })
     }
+
+    /** 架構檢查（V2_MODULE_ARCHITECTURE 第 8 節）：外殼與今天頁不得出現活動代號或儀表路由字串，要經登記表。 */
+    @Test fun shellHasNoActivityStrings() {
+        val names = ActivityScreens.byModule.flatMap { (id,s) -> listOfNotNull(id,s.route,s.teamRoute) }
+        for (f in listOf("V2Shell.kt","V2Today.kt")) {
+            val src = java.io.File("src/main/java/com/example/wristai/ui/$f").readText()
+            val hits = names.filter { "\"$it\"" in src }
+            assertEquals(f,emptyList<String>(),hits)
+            assertTrue(f,"V2Kind." !in src)
+        }
+    }
 }

@@ -118,7 +118,7 @@ import com.example.voiceai.talkcore.*
                 val shape=RoundedCornerShape(12.dp)
                 Box(Modifier.weight(1f).heightIn(min=46.dp).background(if(i==0)Paper.ground else Paper.gold,shape)
                     .border(1.14.dp,if(i==0)Paper.darkLine else Paper.gold,shape)
-                    .touch(label){saved=submit(V2LaunchDraft(sample,modules,time,scope),i==1)},contentAlignment=Alignment.Center) {
+                    .touch(label){saved=submit(V2LaunchDraft.of(sample,modules,time,scope),i==1)},contentAlignment=Alignment.Center) {
                     Label(label,13.33f,if(i==0)Paper.second else Color.White,900)
                 }
             }

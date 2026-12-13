@@ -73,7 +73,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C2 | **完成（模擬）**（Windows Claude）：活動頁抽籤卡＋`draw` 頁、`V2Templates` 五個樣本最後加「爬梯子・骰子」（羽球預設開）、`V2Event.features["draw"]` 存抽籤、揭曉寫佈告；talkcore 145、Android 單元、模擬流程 4＋既有 18 通過；截圖在 `交接/V2視覺驗收/C2/`。未做見下方「C2 交付」 | 2026-12-13 |
 | C3 | **完成**（Windows Claude）：新增 Android 畫面登記表 `ActivityScreens`；`V2Shell`、`V2Today`、活動預覽深度連結不再比對活動字串；視覺對照 10 頁 100 張與改版前逐位元相同（ballgroup 僅 HTML 原稿那半邊 4 像素雜訊）、模擬流程 22、Android 單元全過。見下方「C3 交付」 | 2026-12-13 |
 | C4 | **現有畫面完成**（Windows Claude）：七種活動深度頁的讀寫全部經模組（`V2Workspace.act`／`data`），畫面不再自己改 `V2Detail`；新舊寫法逐動作比對相同（`V2ActTest`）；視覺對照 18 頁全跑、與改版前相同（發起頁 4 張是 C2 刻意加的「爬梯子・骰子」）；模擬流程 23、Android 單元、talkcore 153 全過。第 15–17 頁接 `safety`／W5 模組等 C1 畫面。見下方「C4 交付」 | 2026-12-13 |
-| C5 | **Windows Claude 接手，進行中**：存檔改 schema 2、活動存模組資料、移除舊寫入方法與 `V2Kind` 分支 | 2026-12-13 |
+| C5 | **完成**（Windows Claude）：存檔一律 schema 2（讀舊檔自動升級）、活動與個人資料存 `StoredModule`、草稿存代號；`report`／`menu`／`updateDetail`／`detail` 已移除；活動頁改依模組分支。模擬器上 288 份 C5 前真存檔（229 場、七種活動、含 20 場抽籤）升級→存→降級逐份還原；talkcore 154、Android 單元、模擬流程 23、視覺 18 頁全過。見下方「C5 交付」 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
@@ -204,6 +204,18 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 與舊版的細微差異（照模組規則）：聚餐偏好與備註會去掉前後空白；聚餐、回診備註最多 50 則；個人資料也要在受邀範圍內（畫面本來只給受邀者看）。
 - 測試：`V2ActTest`（每個畫面動作新舊寫法存檔結果逐字相同、該擋的照擋）、`V2DeepSimulationTest`（一般受邀者回報平安、分享偏好、不能改高爾夫群組記分但能記個人分）。
 - **未做**：第 15–17 頁（家庭平安 `safety`、聚餐 W5 新功能如訂位與點餐投票、回診醫囑確認）要等 C1 的畫面；今天頁與通知改用模組卡片（`cards`、各模組的 `*.card.*` 鍵）未做，因為會改變現有畫面，建議等 C1 一起排。
+
+### C5 交付（存檔 schema 2）
+
+- `V2Workspace`：`schema` 預設 2 且一律寫出（schema 1 的檔沒有這個欄位）；`decode` 先 `V2Migration.upgrade`，舊檔自動升級，壞檔丟 `IllegalArgumentException`（`V2Store` 照舊保留原檔）。
+- `V2Event`：`kind`、`detail` 換成 `module`（代號）、`data: StoredModule?`（null＝還沒資料；空資料一律省略，只有一種寫法）、`legacyDetail`（舊檔混到別的活動欄位時保留）；`kind` 仍可讀（由代號推，只給名稱與發起樣本用）。`V2Kind.module` 取代號。
+- `personal: Map<String,StoredModule>`、`personalLegacy`（找不到活動的舊個人資料）、`groupModules`（群組常駐模組資料，C1 的 `safety` 存這裡）。
+- `V2LaunchDraft(module, parts, time, scope, legacyModules)`：畫面仍以樣本序號與索引操作，用 `V2LaunchDraft.of(...)` 建、`sample`／`modules` 讀。
+- 移除：`V2Workspace.report`、`menu`、`updateDetail`、`detail`、`applyLegacy`。活動資料只能經 `act`／`data`。
+- `V2Migration.downgrade` 不再寫 `"schema":1`（還原與舊檔逐字相同）、允許沒有 `data` 的活動；`emptyOf(module)` 給「空資料」判斷。
+- 畫面：活動頁依模組物件分支（`when(module)`），活動名稱改由 `ActivityScreens.label(代號)`；`V2Shell`、`V2Today` 不含活動代號、路由字串或 `V2Kind`，`V2ActivityScreensTest.shellHasNoActivityStrings` 鎖住。
+- 新功能資料（聚餐訂位、點餐投票、照片、繳費、回診分工、候診、用藥、醫囑）現在存得住（`V2ActTest.dinnerNewFeaturesNowSaved`），等 C1 畫面接。
+- **未做**：舊發起表單 `V2Launch` 與 `V2Workspace.launch(kind…)` 仍用 `V2Kind` 選種類（發起頁 `InitiateBody` 已是代號）；之後把 `launch` 改收代號即可完全移除 `V2Kind`（只留升級對照）。今天頁與通知改用模組卡片未做。
 
 ## 5. 檢查發現（R）
 

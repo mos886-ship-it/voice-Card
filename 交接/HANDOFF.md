@@ -2001,3 +2001,8 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 ## V2 活動畫面改接模組（C4，Android 模擬，2026-12-13 Windows Claude）
 - 活動資料的讀寫入口：`V2Workspace.act`（寫）、`V2Workspace.data`（讀），權限與規則在各模組；iOS 恢復時畫面一律呼叫這兩個，不要自己改 `V2Detail`。
 - 使用者看得到的行為不變（只有聚餐偏好／備註去前後空白、備註上限 50 則）；細節與驗證見 `V2_WORK_SPLIT.md`「C4 交付」。
+
+## V2 存檔 schema 2（C5，Android 模擬，2026-12-13 Windows Claude）
+- 存檔格式見 `V2_WORK_SPLIT.md`「W3 存檔格式」與「C5 交付」。舊版（schema 1）存檔讀入時自動升級，新存檔一律 schema 2；要退回舊版 App 時用 `V2Migration.downgrade`（schema 2 才有的新資料會丟掉）。
+- iOS 恢復時直接用 talkcore 的 `V2Workspace`（同一份 Kotlin），不要自己解析存檔。
+- 驗證：模擬器上 288 份 C5 前版本寫的存檔逐份升級→存回→降級，與原檔相同（暫時測試，未提交；做法：取出 shared_prefs 的 workspace 字串，逐份 `decode`→`encode`→`downgrade` 比對）。

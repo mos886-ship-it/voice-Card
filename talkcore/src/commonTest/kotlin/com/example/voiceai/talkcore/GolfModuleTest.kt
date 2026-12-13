@@ -4,7 +4,7 @@ import kotlin.test.*
 
 class GolfModuleTest {
     private val group = V2Group(1,"G",owner = 1,members = setOf(1,2,3),expires = 0)
-    private val event = V2Event(7,1,host = 2,kind = V2Kind.GOLF,title = "月例賽",day = 0,place = "青山",
+    private val event = V2Event(7,1,host = 2,module = V2Kind.GOLF.module,title = "月例賽",day = 0,place = "青山",
         minimum = 1,limit = 16,audience = setOf(1,2,3),queue = listOf(1,2,3))
     private val ws = V2Workspace(groups = listOf(group),events = listOf(event))
     private fun ctx(actor: Int,solo: Boolean = false,w: V2Workspace = ws) = ActionContext.of(w,7,actor,0,solo)

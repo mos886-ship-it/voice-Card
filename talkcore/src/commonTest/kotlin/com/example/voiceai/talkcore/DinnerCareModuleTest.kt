@@ -4,7 +4,7 @@ import kotlin.test.*
 
 class DinnerCareModuleTest {
     private val group = V2Group(1,"G",owner = 1,members = setOf(1,2,3,4,5),expires = 0)
-    private fun event(kind: V2Kind,phase: V2Phase = V2Phase.OPEN) = V2Event(7,1,host = 2,kind = kind,title = "T",day = 0,place = "P",
+    private fun event(kind: V2Kind,phase: V2Phase = V2Phase.OPEN) = V2Event(7,1,host = 2,module = kind.module,title = "T",day = 0,place = "P",
         minimum = 1,limit = 10,audience = setOf(1,2,3,4),queue = listOf(2,3,4),phase = phase)
     private fun ctx(kind: V2Kind,actor: Int,now: Long = 0,solo: Boolean = false,phase: V2Phase = V2Phase.OPEN) =
         ActionContext.of(V2Workspace(groups = listOf(group),events = listOf(event(kind,phase))),7,actor,now,solo)

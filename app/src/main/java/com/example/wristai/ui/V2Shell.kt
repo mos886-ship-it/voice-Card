@@ -208,7 +208,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         if(items.isEmpty()) Note("目前沒有活動".tr)
                         items.forEach { e ->
                             Panel {
-                                Note(kinds[e.kind.ordinal].tr+"  ·  "+LocalDate.ofEpochDay(e.day)+"  ·  "+phases[e.phase.ordinal].tr)
+                                Note(ActivityScreens.label(e.module).tr+"  ·  "+LocalDate.ofEpochDay(e.day)+"  ·  "+phases[e.phase.ordinal].tr)
                                 Head(e.title)
                                 Note(state.group(actor,e.group).name+"  ·  "+e.place)
                                 if(posts) e.board.forEach { Note(it) }

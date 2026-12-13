@@ -9,6 +9,8 @@ import com.example.voiceai.talkcore.ActivityModules
  * 新增活動：talkcore 登記表加一行，這裡也加一行（`V2ActivityScreensTest` 用 `ActivityModules.missingScreens` 檢查有沒有漏）。
  */
 internal class ActivityScreen(
+    /** 活動名稱（繁中原文，畫面再 .tr）。 */
+    val label: String,
     /** 深度儀表頁的路由（單人）；沒有儀表頁的活動為 null，活動預覽連到「全部活動」。 */
     val route: String? = null,
     /** 同一儀表的群組版路由（視覺驗收與今天頁用）。 */
@@ -19,13 +21,13 @@ internal class ActivityScreen(
 
 internal object ActivityScreens {
     val byModule: Map<String, ActivityScreen> = mapOf(
-        "dinner" to ActivityScreen(),
-        "hike" to ActivityScreen("hiking", "hikinggroup") { team, _, still, open -> HikeBody(team, still, open) },
-        "ride" to ActivityScreen("ride", "ridegroup") { team, _, still, open -> RideBody(team, still, open) },
-        "badminton" to ActivityScreen("ball", "ballgroup") { team, switch, still, open -> BallBody(team, switch, still, open) },
-        "golf" to ActivityScreen("golf", "golfgroup") { team, switch, still, open -> GolfBody(team, switch, still, open) },
-        "custom" to ActivityScreen(),
-        "care" to ActivityScreen(),
+        "dinner" to ActivityScreen("聚餐"),
+        "hike" to ActivityScreen("登山","hiking", "hikinggroup") { team, _, still, open -> HikeBody(team, still, open) },
+        "ride" to ActivityScreen("騎乘","ride", "ridegroup") { team, _, still, open -> RideBody(team, still, open) },
+        "badminton" to ActivityScreen("羽球","ball", "ballgroup") { team, switch, still, open -> BallBody(team, switch, still, open) },
+        "golf" to ActivityScreen("高爾夫","golf", "golfgroup") { team, switch, still, open -> GolfBody(team, switch, still, open) },
+        "custom" to ActivityScreen("家庭平安"),
+        "care" to ActivityScreen("回診照顧"),
     )
 
     /** 服務卡與群組常駐模組的畫面：代號 → 外殼路由。draw 是活動頁下的子頁（C2）；safety 等 C1 第 15 頁做好再加。 */
@@ -33,6 +35,9 @@ internal object ActivityScreens {
 
     /** 有畫面的全部代號（給 `ActivityModules.missingScreens`）。 */
     val registered: Set<String> get() = byModule.keys + features.keys
+
+    /** 活動名稱（繁中原文）。 */
+    fun label(module: String): String = byModule.getValue(module).label
 
     /** 外殼直接切換的儀表頁路由（單人版）。 */
     val routes: Set<String> = byModule.values.mapNotNull { it.route }.toSet()

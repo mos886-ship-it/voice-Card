@@ -5,7 +5,7 @@ import kotlin.test.*
 
 class BadmintonTrackModuleTest {
     private val group = V2Group(1,"G",owner = 1,members = setOf(1,2,3),expires = 0)
-    private fun event(kind: V2Kind) = V2Event(7,1,host = 2,kind = kind,title = "T",day = 0,place = "P",
+    private fun event(kind: V2Kind) = V2Event(7,1,host = 2,module = kind.module,title = "T",day = 0,place = "P",
         minimum = 1,limit = 10,audience = setOf(1,2,3),queue = listOf(1,2,3),radius = 100)
     private fun ws(kind: V2Kind) = V2Workspace(groups = listOf(group),events = listOf(event(kind)))
     private fun ctx(kind: V2Kind,actor: Int = 2,solo: Boolean = false) = ActionContext.of(ws(kind),7,actor,0,solo)
