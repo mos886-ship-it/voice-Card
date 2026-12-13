@@ -61,19 +61,19 @@ internal fun Double.f(n:Int=1)=String.format(Locale.US,"%."+n+"f",this)
         }
     }
 }
-@Composable internal fun NightHead(title:String,live:String,red:Boolean=live=="LIVE",back:()->Unit) {
+@Composable internal fun NightHead(title:String,live:String,red:Boolean=live=="LIVE",compact:Boolean=false,back:()->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.heightIn(min=40.dp).background(Color(0xFF16233C),CircleShape).border(1.14.dp,Color(0xFF2A3C5E),CircleShape)
-            .touch("‹ 活動詳情",back).padding(horizontal=14.dp),contentAlignment=Alignment.Center) {
-            Ink("‹ 活動詳情",14.08f,ice,900)
+            .touch("‹ 活動詳情",back).padding(horizontal=if(compact)11.dp else 14.dp),contentAlignment=Alignment.Center) {
+            Ink("‹ 活動詳情",if(compact)13.44f else 14.08f,ice,900)
         }
-        W(9f)
-        Label(title,20.8f,snow,700,modifier=Modifier.weight(1f),spacing=.04f,serif=true)
+        W(if(compact)7f else 9f)
+        Label(title,if(compact)17.92f else 20.8f,snow,700,modifier=Modifier.weight(1f),spacing=.04f,serif=true)
         val color=if(red)coral else amber
         Row(Modifier.background(color.copy(.16f),CircleShape).border(1.14.dp,color.copy(.55f),CircleShape)
-            .padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
+            .padding(horizontal=if(compact)9.dp else 12.dp,vertical=if(compact)4.dp else 5.dp),verticalAlignment=Alignment.CenterVertically) {
             Spacer(Modifier.size(8.dp).background(color,CircleShape));W(6f)
-            Label(live,12.48f,if(red)Color(0xFFFF9B9B) else amber,900,20.6f,spacing=.08f)
+            Label(live,if(compact)11.84f else 12.48f,if(red)Color(0xFFFF9B9B) else amber,900,20.6f,spacing=.08f)
         }
     }
 }

@@ -30,7 +30,7 @@ class V2VisualTest {
         val hash=MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") {"%02x".format(it)}
         Assert.assertEquals("38f60e744891cfcbacf3e18a03fb2752158585c9397512d4955fddc8e43b1ec4",hash)
         val screen=InstrumentationRegistry.getArguments().getString("screen")!!
-        require(screen in listOf("today","suggest","bulletin","groups","friends","create","join","grouphome","initiate","activity","ride","ridegroup","hiking","hikinggroup","ball","ballgroup"))
+        require(screen in listOf("today","suggest","bulletin","groups","friends","create","join","grouphome","initiate","activity","ride","ridegroup","hiking","hikinggroup","ball","ballgroup","golf","golfgroup"))
         val target=screen.removeSuffix("group")
         var ready by mutableStateOf(false)
         var web: WebView?=null
@@ -57,6 +57,7 @@ class V2VisualTest {
                                 view.evaluateJavascript("""
                                     document.querySelector('[data-screen-btn="$target"]').click();
                                     if("$target"==="ride") window.__rideLeave();
+                                    if("$target"==="golf") window.__golfLeave();
                                     if("$target"==="ball") window.__ballLeave();
                                     if("$target"==="hiking") window.__hikeLeave();
                                     if("$screen".endsWith("group")) document.querySelector('[data-ride-view="group"]').click();
@@ -89,6 +90,8 @@ class V2VisualTest {
             """.trimIndent()) { data->File(dir,"$screen-layout.json").writeText(data) }
         }
         val offsets=when(screen) {
+            "golf" -> listOf(400,800)
+            "golfgroup" -> (400..3200 step 400).toList()
             "ball" -> listOf(400,800)
             "ballgroup" -> listOf(400,800,1200,1600)
             "hiking" -> listOf(350,700)

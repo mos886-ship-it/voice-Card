@@ -1,3 +1,4 @@
+2026-12-13 08:30｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add native golf scorecard with four flights and live net rankings｜僅模擬，不部署、不移植。
 2026-12-13 08:20｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add native doubles scoreboard, service rotation and group standings｜僅模擬，不部署、不移植。
 2026-12-13 08:08｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add hiking profile and eight-person group dashboard｜僅模擬，不部署、不移植。
 2026-12-13 08:01｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Add native ride dashboards with shared synthetic readings and heart privacy｜僅模擬，不部署、不移植。

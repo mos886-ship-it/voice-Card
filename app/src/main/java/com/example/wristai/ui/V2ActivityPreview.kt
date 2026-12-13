@@ -147,7 +147,7 @@ private fun JSONObject.names(key:String)=getJSONArray(key).let {arr->List(arr.le
         if(reminder) Label(remind,13f,Color.White)
     }
     Gap()
-    GroupLink(a.names("deep")[0],a.names("deep")[1],true){open(when(index){1->"hiking";2->"ride";3->"ball";else->"all"})}
+    GroupLink(a.names("deep")[0],a.names("deep")[1],true){open(when(index){1->"hiking";2->"ride";3->"ball";4->"golf";else->"all"})}
     Gap()
     ActivityMap(a)
     Gap()

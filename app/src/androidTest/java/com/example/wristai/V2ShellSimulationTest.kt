@@ -82,6 +82,20 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,draft.scope)
         Assert.assertTrue(state().events.isEmpty())
     }
+    @Test fun golfRecordsAndSwitchesFlights() {
+        start()
+        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("⛳ 高爾夫");tap("⛳ 開啟高爾夫記分卡")
+        tap("這一洞桿數＋");tap("推桿數−");tap("開球上球道");tap("標準桿上果嶺")
+        tap("✓ 記錄這一洞")
+        compose.onNodeWithText("第 8 洞 5 桿（柏忌）",substring=true).assertExists()
+        tap("👥 看小組排行")
+        tap("golfFlight3")
+        compose.onNodeWithText("D 組成員").assertExists()
+        compose.onNodeWithTag("單人").performClick()
+        compose.onNodeWithText("Par 4 · 430 碼 · 差點指數 13").assertExists()
+    }
+
     @Test fun doublesServiceRotationAndReset() {
         start()
         tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
