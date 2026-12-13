@@ -1,5 +1,6 @@
 # V2 分工：Windows Claude × Windows Codex
 - 2026-12-13 13:38 Windows MSI Codex f94b/voiceAI，codex/v2-development。已恢復 C1，原樣備份 codex/v2-c1-wip@55b7d23 後合併 Windows Claude T1 018a13a。第 15 家庭平安、16 聚餐、17 回診原生 Compose 模擬已接上，281 組英韓翻譯與 T1 全數保留。交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。
+- 2026-12-13 Mac Claude：家人與健康資料同意已定案（`V2_MODULE_ARCHITECTURE.md` 第 4c 節）：受邀家人自己選擇同意、逐項分享。規則 **W6** 給 Windows Claude，畫面併入 Codex 第 2e 節第 4 步。
 - 2026-12-13 Mac Claude：**Codex 先讀第 2e 節派工單**，現在就能開工，不必等 Windows Claude。
 - 2026-12-13 Mac Claude：**先讀第 2d 節**（C1 三頁與家庭平安要照模組架構修正，已驗證的樣本畫面不重拍）；第 2c 節互鎖已解開。
 - 2026-12-13 Mac Claude：第 2c 節（解開今天頁與 C1 的檔案互鎖；已驗證過的步驟不重做）。
@@ -111,15 +112,18 @@ Windows Claude 正在做 T1b，鎖住 `V2Today.kt`、`V2Shell.kt`、`ActivityMod
 | 1 | **A4＋A5 聚餐**：`DinnerBody` 改收（`state`、活動 ID、操作者、`save`），經 `act`／`data` 讀寫真活動；沒有真活動才用樣本。`DinnerSimulation` 的固定樣本移到 App 示範層，`talkcore` 只留規則 | `V2Dinner.kt`、`DinnerSimulation.kt`（搬到 `app/.../ui/`）、對應測試 | 樣本畫面逐位元與現在相同；新增模擬流程：開真聚餐 → 投票、填忌口、繳費、貼照片 → 存檔 → 重開還在 |
 | 2 | **A4＋A5 回診**：同上，`CareBody` 與 `CareSimulation` | `V2Care.kt`、`CareSimulation.kt`、對應測試 | 同上；醫囑「陪診者確認才同步」照 `CareModule` 規則，流程裡要測到未確認時群組看不到 |
 | 3 | **A4 真活動頁**：`V2Activities.kt` 的聚餐、回診直接重用第 1、2 步的元件（傳真活動），讓 W5 功能在真活動用得到；不另畫一套 | `V2Activities.kt` | 既有 18 頁視覺比對不變（除了聚餐、回診活動頁多出的功能區）；`V2ActTest` 全過 |
-| 4 | **A3 家庭平安讀真群組**：`FamilyPage` 加參數 `group: Int? = null`（null＝示範家庭退路，所以 `V2Today` 現有呼叫照樣能編譯）。有群組時，成員、回報、誰在關注讀 `safety(group, actor)` 與群組成員，按鈕走 `updateSafety`；營養、血壓、行程等只在示範退路顯示 | `V2Family.kt`、`FamilySimulation.kt`（app 層） | 示範畫面 8 張不變；新增流程：真群組成員回報 → 重開還在；非成員打不開別的群組 |
+| 4 | **A3 家庭平安讀真群組＋邀請同意畫面**（第 4c 節）：`FamilyPage` 加參數 `group: Int? = null`（null＝示範家庭退路，所以 `V2Today` 現有呼叫照樣能編譯）。有群組時：邀請家人、收到邀請時的同意畫面（逐項勾選，平安回報預設勾、位置與健康預設不勾）、我的分享設定（隨時改、撤回）、只顯示對方同意分享的項目。**等 W6 推上去再接動作**；W6 之前可先做畫面與示範退路。營養、血壓、行程只在示範退路或對方勾了健康項目時顯示 | `V2Family.kt`、`FamilySimulation.kt`（app 層） | 示範畫面 8 張不變；新增流程：A 邀請 B → B 只勾平安 → A 看得到平安、看不到健康 → B 撤回 → A 看不到；非成員打不開別的群組 |
 | 5 | **A2 群組頁**：等 Windows Claude 在 `NOW.md` 公布 `ActivityScreens.safetyRoute(groupId)` 並交還後，`V2GroupHome` 的「平安回報」改傳自己群組的 ID | `V2GroupHome.kt` | 兩個不同群組各開到自己的平安頁 |
+
+
+**W6（Windows Claude，2026-12-13 新增）家庭平安邀請與同意規則**：照 `V2_MODULE_ARCHITECTURE.md` 第 4c 節改 `SafetyModule`（`ActivityModules.kt`，Windows Claude 正持有）——`SafetyDetail` v2（`invites`、`shares`）、動作 `Invite`／`Accept`／`Decline`／`SetShare`／`Report`、`watching`／`cards` 依同意範圍、v1→v2 升級（舊 `family` 轉 `SAFETY` 分享）＋測試（未同意看不到、撤回立即失效、群主不能代同意、退群全部失效、升級往返）。`updateSafety` 呼叫方式不變。做完在 `NOW.md` 公布介面，Codex 第 4 步才接動作。可以排在 T1b 之後、或併做（safety 卡片要照同意範圍顯示）。
 
 **規則**
 - 第 1–4 步不必等任何人；第 5 步等 Windows Claude 公布路由函式。
 - 需要新文案時不要改 `strings.json`（Windows Claude 鎖著）：在第 5 節列出「鍵、繁中、英、韓」，Windows Claude 做 T1b 時一起加；或先沿用既有字串。
 - 已驗證的不重做：規則模組與測試、27 張並排圖與 12 張截圖不重拍，只重跑既有比對確認相同。新驗證只加上表「完成條件」的流程。
 - 每做完一步就提交推送，在狀態表 A1–A5 列與 `NOW.md` 寫做到第幾步、跑了哪些測試、哪些沒跑。
-- 健康資料：家人由誰選、健康資料同意規則仍待產品負責人決定。真群組只做成員互相平安回報，不顯示營養、血壓等健康數字。
+- 健康資料：已定案（第 4c 節）。真群組只顯示對方同意分享的項目；未成年人的同意仍待決，模擬先不分年齡。
 - 僅模擬；正式服務、iOS、本人聲線、發包及實機暫停。
 
 ## 3. 工作項目與順序
@@ -156,6 +160,7 @@ Windows Claude 正在做 T1b，鎖住 `V2Today.kt`、`V2Shell.kt`、`ActivityMod
 | T1 | **完成**（Windows Claude，標準：重構；設計稿樣本畫面不變，有真活動才顯示卡片）。已提交 `codex/v2-development`。已跑：talkcore 160、Android 單元、模擬流程 24（含新增今天頁卡片與通知流程）、視覺 17 頁與改版前相同（只有原稿半邊 WebView 雜訊 4 點）；佈告頁（bulletin）截圖步驟在模擬器上一直逾時、這輪沒拍成，佈告頁程式沒動。**交還** `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json` 給 Codex。未做：`safety` 卡片（C1 合併後接回時做）、建議／佈告頁吃模組卡、手錶 | 2026-12-13 |
 | T1b＋A1＋A2 外殼 | **程式完成，模擬器流程與截圖未驗**（Windows Claude，標準：重構）。**T1b**：talkcore `todayCards` 加群組常駐模組卡（依 `ActivityModules.groupFeatures`，只列自己所在且有資料的真群組，排在活動之後，`event` 為 null）；`CardText` 加 `safety.card.self／report／missing`（英韓已補）；平安卡不是急件不發通知；今天頁不再對示範家庭寫特例。**A1**：`ActivityInfo.label` 為活動名稱唯一來源（第 6 張「自訂活動」），`ActivityScreens.label` 改讀它（`V2ActivityScreensTest.labelsComeFromRegistry`）。**A2 外殼**：`familyRoute` 拿掉；群組常駐頁路由 `groups/<群組 ID>/<代號>`：`ActivityScreens.groupPages`（代號 → 畫面）、`groupRoute`、**`safetyRoute(groupId)`（第 2e 節第 5 步用）**、`parseGroupRoute`、`canOpenGroup`（真群組要是成員；示範家庭只能開自己的）、`defaultGroup`（沒帶 ID 時：目前群組 → 第一個所在群組 → 示範家庭）；`V2Shell`、`V2Today` 只依登記表解析，沒有 safety 特例。`FamilyPage` 現在從 `ActivityScreens.groupPages["safety"]` 呼叫（不在 `V2Today`），第 2e 節第 4 步加 `group` 參數時改那一行。`V2GroupHome.kt` 第 173 行為了編譯改一行：「平安回報」開 `groups/:id/safety`，外殼補成目前群組；第 5 步改成 `safetyRoute(自己的 ID)`。已跑：talkcore 166、Android 單元 162 全過。**未驗**：模擬流程（`todayShowsFamilySafetyCard` 改成真群組、`V2DeepSimulationTest` 改點「自訂活動」）與截圖——Windows Claude 用的 emulator-5554 已關閉，沒有自行重開、也沒用 Codex 的 5582。**交還** `V2Today.kt`、`V2Shell.kt`、`V2ActivityScreens.kt`、`V2GroupHome.kt`、`ActivityModule*.kt`、`V2Cards.kt`、`strings.json` 給 Codex | 2026-12-13 |
 | A1–A5 | **進行中**（第 2d、2e 節）：A1、A2 外殼由 Windows Claude 併在 T1b 做；**Codex 依第 2e 節派工單第 1–5 步**（聚餐 → 回診 → 真活動頁 → 家庭平安 → 群組頁），第 1–4 步可立即開始 | 2026-12-13 |
+| W6 | **待做**（Windows Claude）：家庭平安邀請與同意規則，見第 2e 節 W6 與架構文件第 4c 節 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
