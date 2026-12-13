@@ -30,8 +30,10 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C2 | Codex | 爬梯子・骰子 Android 畫面；`V2Templates.kt` 各樣本模組清單**最後**加「爬梯子・骰子」；把 `DrawDetail` 存進活動；模擬流程與截圖 | W1 |
 | W2 | Windows Claude | 模組契約與登記表：`ActivityModule.kt`、`ActivityModules.kt`（代號、資料版本、能力宣告、人數上限、卡片／記錄摘要）＋登記一致性測試；把 W1 的抽籤登記為第一個共用模組 | W1 |
 | C3 | Codex | `V2Shell`／`V2Today` 改由登記表找模組，行為不變，既有截圖與流程全過 | W2 |
-| C4 | Codex | 高爾夫 → 羽球 → 登山 → 騎乘逐一搬成模組；第 15–17 頁改接契約 | W2、C3 |
-| W3 | Windows Claude | 存檔 schema 1 → 2：`V2Migration.kt`（`V2Detail` 依活動拆開、`V2LaunchDraft.sample`／`modules` 索引改存代號）＋往返與回復測試 | C4 各活動資料類別定案 |
+| W4 | Windows Claude | **（2026-12-13 新增，由 C4 拆出規則端）** 高爾夫 → 羽球 → 登山 → 騎乘逐一在 `talkcore` 新增模組檔（例 `GolfModule.kt`）：各自的資料類別（從 `V2Detail` 拆出對應欄位）、`encode/decode`、`apply` 動作（行為照 `V2Workspace`／`V2Detail` 現有規則，不改玩法）、`cards`／`summary`＋測試；在 `ActivityModules.activities` 換掉對應那一行。**不改** `V2Workspace.kt`、`V2Detail.kt`、`app/`。 | W2，**立即開始** |
+| W5 | Windows Claude | **（2026-12-13 新增）** 第 16 頁聚餐、第 17 頁回診的規則端：`dinner`、`care` 模組（聚餐：訂位、點餐投票、忌口彙整、分帳、美食打卡；回診：陪診分工、候診進度、用藥清單、醫囑整理且需陪診者確認才同步）＋測試，先於 Codex 畫面完成，介面寫在第 4 節 | W2，W4 之後 |
+| C4 | Codex | 畫面端：高爾夫、羽球、登山、騎乘頁改讀寫 W4 的模組（經 `ActionContext.of` → `apply`），行為不變；第 15–17 頁改接 `safety`、W5 模組；既有截圖與流程全過 | W4（各活動完成一個接一個）、C3 |
+| W3 | Windows Claude | 存檔 schema 1 → 2：`V2Migration.kt`（`V2Detail` 依活動拆開、`FAMILY → custom`、`V2LaunchDraft.sample`／`modules` 索引改存代號）＋往返與回復測試 | W4 |
 | C5 | Codex | 接上 W3，清掉 `V2Kind` 字串分支與舊路徑 | W3 |
 | R | Windows Claude | 每次 Codex 推送 V2 相關提交後，對照規格檢查並把發現寫進本文件第 5 節（不直接改 Codex 檔案） | 持續 |
 
@@ -40,10 +42,12 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | 代號 | 狀態 | 更新 |
 |---|---|---|
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
-| C1 | 進行中（Codex，第 15 頁家庭） | 2026-12-13 |
+| C1 | 進行中（Codex，第 15 頁家庭；2026-12-13 Mac 查：`codex/v2-development` 自 39fc679b 高爾夫頁後未見 Codex 新提交） | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
 | W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
-| C2、C3、C4、W3、C5 | 未開始 | — |
+| W4 | 未開始（Windows Claude，**可立即開始**，先做高爾夫） | 2026-12-13 |
+| W5 | 未開始（Windows Claude，W4 之後） | 2026-12-13 |
+| C2、C3、C4、W3、C5 | 未開始（C2、C3 Codex 可立即開始；W3 改等 W4） | — |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
