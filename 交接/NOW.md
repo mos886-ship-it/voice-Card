@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- - 2026-12-14 Claude（Windows）：主題製作指導文件 `交接/V2主題製作指導/README.md`（含顏色地圖截圖與圖例）；集合點地圖可被主題套件替換。V2ThemePackageTest 4/4（emulator-5554）。
 - - 2026-12-14 Claude（Windows，`codex/v2-development`）：櫻花主題套件試匯入：在模擬器用系統檔案選擇器實際匯入成功（檔案選擇器匯入流程首次驗證；匯出流程仍未在 UI 上測）。匯出補寫 format／base。talkcore 測試全過。
 - 2026-12-14 Claude（Windows，`claude/v2-draw` → `codex/v2-development`）：V2 主題第 2 段＋一般頁改造型。插畫顏色跟主題（夜景頁 tintNight）、圖示色調、多選勾選色、**主題套件匯入／匯出**（規範 `交接/V2_THEME_PACKAGE.md`）、一般清單頁功能鈕／卡片／勾選／頂端列／**底部藍鵲分頁列**改成設計稿同款。驗證（emulator-5554）：talkcore 與 Android 單元測試全過；模擬整套 63 項，62 過、1 項（dinnerLadderFourPeopleRevealPostsBoard，整批跑時等「揭曉」逾時）單獨與整個類別重跑都過，等待改 15 秒；V2ThemePackageTest 3/3；預設主題（藍鵲紙本）視覺比對全部 24 頁與上一版無差異（雜訊內；ride、ridegroup、suggest 三頁 12-14 補跑，20 張圖明顯差異每張 0–2 點）。未做：各主題手繪圖示（等原稿）、檔案選擇器匯入匯出 UI 自動測試、iOS 暫停、約 290 筆舊存檔要使用者同意才清。
 - 2026-12-13 Mac Claude，codex/v2-development：核對 611f267（修 Mac 檢查三點）：邀請只記邀請、接受後才雙向加平安；管理者移除主辦時活動交給群主；主辦、群主、管理者都能復原。Mac 重跑 talkcore 199、Android 單元 167 全過，第 5 節三點結案。模擬器整套等主題改完一起重跑。只改文件。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。

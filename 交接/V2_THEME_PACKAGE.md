@@ -1,5 +1,7 @@
 # 大D 主題套件規範（V2，格式 1）
 
+> 怎麼做主題（步驟、顏色地圖、畫圖與打包建議、錯誤訊息）：看 `交接/V2主題製作指導/README.md`。
+
 給想自己做主題的人：一個主題套件換掉大D V2 畫面的**顏色、圓角造型、選擇鈕、功能按鈕、字體、背景畫、圖示**。
 規則寫在 talkcore（`ThemeFile.kt` 的 `ThemeFiles`、`ThemePackage`），Android 與之後的 iOS 用同一套檢查。
 
@@ -91,6 +93,7 @@ icons/food.png
 - 大D鈕展開的動作：`say`、`photo`、`recording_report`、`translate` 等；佈告板：`bulletin_board`；單人／群組：`mine`、`everyone`。
 - 建議正方形；svg 最清楚，png／webp 建議 192×192 以上、透明背景。
 - 色調（`iconTone`）會套在所有圖示上，包括換掉的。
+- `meet_map` 是集合點地圖底圖，只收 svg。
 
 ## 5. 怎麼做一個主題
 

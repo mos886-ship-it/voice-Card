@@ -34,6 +34,7 @@ class V2ShellShots {
         s=s.postToGroup(1,2,"週六改 8 點集合",System.currentTimeMillis())
         ctx.getSharedPreferences(storage,0).edit().putString("workspace",s.encode()).commit()
         val dir=ctx.filesDir
+        V2Look.load(ctx)                                                                           // 讀進已匯入的主題
         val themes=(InstrumentationRegistry.getArguments().getString("themes") ?: "paper,clear,taiwan,ukiyoe,ink").split(",")
         try {
             compose.setContent { Box(Modifier.safeDrawingPadding().fillMaxSize()) { V2Shell(storage) {_,_->} } }

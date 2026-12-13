@@ -38,6 +38,10 @@ class V2ThemeShots {
                 }
             }
             V2Look.load(InstrumentationRegistry.getInstrumentation().targetContext)                     // 讀進已匯入的主題
+            InstrumentationRegistry.getArguments().getString("importFile")?.let {                     // 先匯入 files/<檔名>（主題檔或套件）
+                val c=InstrumentationRegistry.getInstrumentation().targetContext
+                V2Look.importAny(c,File(c.filesDir,it).readBytes())
+            }
             val keys=InstrumentationRegistry.getArguments().getString("themes")?.split(",") ?: V2Theme.entries.map {it.key}
             for(k in keys) for(s in (InstrumentationRegistry.getArguments().getString("screens") ?: "today,grouphome,theme").split(",")) {
                 V2Look.key=k; screen=s

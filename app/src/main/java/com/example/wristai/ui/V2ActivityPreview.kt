@@ -302,7 +302,8 @@ private fun Modifier.drawLineThrough()=drawBehind {
         Gap(10f)
         Box(Modifier.fillMaxWidth().height(270.dp).border(1.dp,tint(Color(0xFF3A4A68)),Paper.round(18.dp)).clip(Paper.round(18.dp)).background(tint(Color(0xFF17243D)))) {
             val context=LocalContext.current
-            val svg=remember {context.resources.openRawResource(R.raw.v2_meet_map).use {
+            val custom=V2Look.t.iconFiles["meet_map"]?.takeIf { it.name.endsWith(".svg") }          // 主題套件可換集合點地圖（只收 svg）
+            val svg=remember(custom) {(custom?.inputStream() ?: context.resources.openRawResource(R.raw.v2_meet_map)).use {
                 com.caverock.androidsvg.SVG.getFromInputStream(it)
             }}
             Canvas(Modifier.fillMaxSize()) {
