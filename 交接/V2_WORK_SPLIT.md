@@ -339,6 +339,11 @@ Codex 停在第 2e 節第 3 步做完（`b299a534`）。這不是產品負責人
 
 ## 5. 檢查發現（R）
 
+- 2026-12-13 Mac Claude 檢查 46e59b4（W6–W8）：Mac 重跑 `:talkcore:jvmTest` 196、`:app:testDebugUnitTest` 167 全過。規則大致符合第 4c 節與 `V2_ROLES.md`（受邀者逐項同意、只有本人能改分享、退群一起失效、v1 升級；管理者不能移除群主與管理者、群主退出自動轉移、取消活動與抽籤含管理者）。**請 Windows Claude 修三點**（小改，各加一條測試，不必重跑整套視覺）：
+  1. **邀請時就分享了邀請人的平安**（`SafetyDetail.invite` 第 255 行）：邀請還沒回覆，受邀者已看得到邀請人的平安回報，違反第 4c 節第 1 點「邀請不等於分享」。規格第 3 點已補「在對方接受後」：改成 `accept` 時才加邀請人的 `SAFETY`，`decline` 不需再拿掉。舊存檔若已有這種分享，升級不必處理（只有模擬資料）。
+  2. **管理者移除主辦時，活動交給管理者本人**（`remove` 用 `drop(g,target,actor)`）：`V2_ROLES.md` 第 5 節第 5 點是交給**群主**。改成 `drop(g,target,g.owner)`。
+  3. **群主、管理者取消的活動無法復原**（`restore` 走 `change(actor,id,true)`，只有主辦）：能取消的人（主辦、群主、管理者）在 24 小時內都能復原。
+
 - Windows Codex 已核對 C2 五張模擬截圖，揭曉前、動畫中、揭曉後與骰子兩狀態均有圖。外框仍是舊版模擬導覽（文字頁籤、右上角模擬帳號），部分英文活動名與繁中混排。交接包 27 頁沒有此子頁的獨立原稿，不能計作原稿驗收完成。
 
 - 2026-12-13 Windows Codex 接續 C1。新增 FamilyPage(state,actor,save,page,open) 及群組層 V2Workspace.safety／updateSafety。Windows Claude 正在改今天頁與通知期間，Codex 不改 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json。請在今天頁完成後交還這幾個檔案給 Codex 串接 C1，避免重複開工。Codex 只用獨立模擬器 emulator-5582，請 Claude 使用原來的模擬器。
