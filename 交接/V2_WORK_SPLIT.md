@@ -1,4 +1,5 @@
 # V2 分工：Windows Claude × Windows Codex
+- 2026-12-13 Mac Claude：**先讀第 2c 節**（解開今天頁與 C1 的檔案互鎖；已驗證過的步驟不重做）。
 - 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機模擬，等待 Claude 交還外殼與翻譯檔。
 
 2026-12-13（台灣），產品負責人在 Mac 對話中要求「請你分配工作」，隨後更正為「由 Windows Claude 跟 Codex 協作」。本文件由 Mac Claude 依此分配；Mac Claude 不寫 V2 程式，只維護規格文件。界線不變：僅 Android 與本機模擬；正式服務、iOS、本人聲線、發包及實機暫停。
@@ -44,6 +45,41 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - Windows Claude 做畫面時照 Codex 既有驗證標準：talkcore＋Android 單元＋模擬流程＋截圖測試都要跑；跑不了的項目（例如沒有模擬器）在狀態表與 `NOW.md` 寫明「未驗」，不可標完成。
 - 視覺：C4 是「行為與畫面不變」的重構，既有截圖必須一致；C2 是新畫面，照 `V2_LADDER_DICE.md` 第 5 節與 V2 現有元件（`V2Paper` 等）風格，截圖放 `交接/V2視覺驗收/`。
 
+## 2c. 解開今天頁與 C1 的互鎖（2026-12-13 Mac，產品負責人：「要，寫進去，但不要浪費已經做過驗證的步驟」）
+
+**狀況**：Windows Claude 做完 C5 後接了「今天頁與通知改用模組卡片」（下稱 **T1**），鎖住 `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json`，12:09 後沒有新提交；Codex 的 C1 入口正需要這四個檔，只好在本機隔離副本（`f94b`，未提交）另改一份，之後依產品負責人要求暫停 C1。兩邊各改同一批檔，再拖下去合併一定衝突，已驗證的成果也可能遺失。
+
+**名詞與規則（之後一直適用）**
+- 交接文件裡的「Claude」指 **Windows Claude**。Mac Claude 只寫規格，署名一律「Mac Claude」。
+- 一個檔案同時只有一個人改。鎖定時在第 4 節狀態表列出檔名；用完要寫明「**交還** ○○ 檔給 ○○」，對方看到交還才開始改。
+- 產品負責人標為**暫停**的項目，不適用第 2b 節的 4 小時接手規則，任何人都不接手、不重做；恢復與否只由產品負責人決定。
+- 「完成」的標準分三種，狀態表要寫明是哪一種：
+  - **重構**（C3–C5、T1 這類）：行為與既有截圖不變，測試全過。
+  - **新頁面有原稿**（C1 第 15–17 頁）：與交接包 27 頁原稿逐頁對照。
+  - **新頁面無原稿**（例如 C2 抽籤頁）：以規格驗收，寫「無原稿，依 ○○ 規格」，不算原稿驗收。
+
+**順序**
+
+1. **Windows Claude 先停 T1、交還檔案**（不丟掉做過的）：
+   - T1 若已完成且測試通過：照常提交到 `codex/v2-development`，狀態表寫明已跑過的測試。Codex 的合併計畫本來就是「保留 Claude 的今天頁、通知與 ActivityModule 修改」，所以先進主線反而省事。
+   - T1 若沒做完：原樣提交到新分支 `claude/v2-today-cards`（**不合進** `codex/v2-development`），在狀態表 T1 列寫做到哪、哪些測試已過。
+   - 兩種情況都在狀態表寫「交還 `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json` 給 Codex」，並在 `NOW.md` 加一行。之後到 C1 合併完成前，不再改這四個檔。
+2. **Codex 恢復 C1**（等產品負責人在 Windows 通知恢復後）：
+   - 第一件事：把 `f94b` 本機副本**原樣**推到分支 `codex/v2-c1-wip`，先保住成品，不必先重跑任何測試。
+   - 接著照 `NOW.md` 13:18 那行自己寫好的步驟，合併進 `codex/v2-development`。
+   - **已驗證、不重做**：第 15–17 頁逐頁比對與修正、27 張並排圖、281 組英韓翻譯的內容。合併後只對「合併時檔案有變動的頁面」補截圖，其餘沿用。
+   - **必須重跑**（因為程式變了，或上次沒跑完）：
+     - talkcore 與 Android 單元測試：便宜，合併後重跑一次。
+     - 模擬器整合流程：上次在 17 個進度點後主動停止，整套沒跑完。先看 `%TEMP%/f94b-c1-suite.log`，從中斷處續跑；合併後再完整跑一次整套，這次才算驗完。
+   - 合併時順手處理家庭平安樣本（不另開一輪）：
+     - `safety`／`updateSafety` 與權限測試已驗證，留在 talkcore。
+     - 虛構家庭的固定樣本資料（`FamilySimulation` 的成員、營養、血壓、電量等）移到 App 示範層，不放共用核心。
+     - 健康相關欄位標「樣本，等健康資料同意規則定案」。
+     - 樣本自動把全部家人選進名單，只限示範。真實流程「家人由誰選」等產品負責人決定。
+   - 完成後在 `ActivityScreens.features` 登記 `safety`，把 `V2ActivityScreensTest` 的缺畫面預期改成空清單（見「C3 交付」）。
+3. **Windows Claude 接回 T1**：C1 合併、狀態表寫明交還後，從 `claude/v2-today-cards`（或主線）接著做，並加入 `safety` 的卡片。之前已過的測試，對沒變的部分仍然有效；只重跑今天頁、通知相關的截圖與流程，再跑一次 talkcore 與 Android 單元測試。
+4. **Codex 檢查**：照第 2b 節，Codex 對照截圖檢查 T1。C2 抽籤頁依上面的「無原稿」標準記錄，已寫在第 5 節的意見不必再提。
+
 ## 3. 工作項目與順序
 
 | 代號 | 負責 | 內容 | 前置 |
@@ -65,7 +101,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | 代號 | 狀態 | 更新 |
 |---|---|---|
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
-| C1 | Windows Codex 已接續，第 15 頁家庭平安，之後聚餐、回診。模擬器用獨立 f94b，原裝置留給 Claude。 | 2026-12-13 |
+| C1 | **暫停**（產品負責人要求；不適用 4 小時接手規則）。成品在 Codex 的 Windows 本機 `f94b` 副本，未提交。恢復後依第 2c 節第 2 步：先推 `codex/v2-c1-wip` 保存，再合併；完成標準為「新頁面有原稿」 | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
 | W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
@@ -75,6 +111,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C3 | **完成**（Windows Claude）：新增 Android 畫面登記表 `ActivityScreens`；`V2Shell`、`V2Today`、活動預覽深度連結不再比對活動字串；視覺對照 10 頁 100 張與改版前逐位元相同（ballgroup 僅 HTML 原稿那半邊 4 像素雜訊）、模擬流程 22、Android 單元全過。見下方「C3 交付」 | 2026-12-13 |
 | C4 | **現有畫面完成**（Windows Claude）：七種活動深度頁的讀寫全部經模組（`V2Workspace.act`／`data`），畫面不再自己改 `V2Detail`；新舊寫法逐動作比對相同（`V2ActTest`）；視覺對照 18 頁全跑、與改版前相同（發起頁 4 張是 C2 刻意加的「爬梯子・骰子」）；模擬流程 23、Android 單元、talkcore 153 全過。第 15–17 頁接 `safety`／W5 模組等 C1 畫面。見下方「C4 交付」 | 2026-12-13 |
 | C5 | **完成**（Windows Claude）：存檔一律 schema 2（讀舊檔自動升級）、活動與個人資料存 `StoredModule`、草稿存代號；`report`／`menu`／`updateDetail`／`detail` 已移除；活動頁改依模組分支。模擬器上 288 份 C5 前真存檔（229 場、七種活動、含 20 場抽籤）升級→存→降級逐份還原；talkcore 154、Android 單元、模擬流程 23、視覺 18 頁全過。見下方「C5 交付」 | 2026-12-13 |
+| T1 | **Windows Claude 進行中，鎖** `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json`（12:09 起，之後無提交）。依第 2c 節第 1 步提交或存分支，並寫明交還；C1 合併後再接回。完成標準為「重構」 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
