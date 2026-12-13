@@ -93,7 +93,7 @@ icons/food.png
 - 大D鈕展開的動作：`say`、`photo`、`recording_report`、`translate` 等；佈告板：`bulletin_board`；單人／群組：`mine`、`everyone`。
 - 建議正方形；svg 最清楚，png／webp 建議 192×192 以上、透明背景。
 - 色調（`iconTone`）會套在所有圖示上，包括換掉的。
-- `meet_map` 是集合點地圖底圖，只收 svg。
+- `meet_map` 是集合點地圖底圖：只收 svg，橫式 `viewBox="0 0 640 360" preserveAspectRatio="none"`（拉伸填滿地圖框）；標記由 App 畫在固定位置。
 
 ## 5. 怎麼做一個主題
 
