@@ -72,6 +72,16 @@ class V2ShellSimulationTest {
         Assert.assertTrue(state().groups.single().invited.isEmpty())
         Assert.assertEquals(setOf(1),state().groups.single().members)
     }
+    @Test fun launchDraftBelongsToGroupAndActor() {
+        start(club)
+        tap("nav0");tap("群組首頁");tap("發起活動")
+        tap("🥾 登山健行");tap("裝備清單");tap("指定成員");tap("先存草稿")
+        val draft=state().launchDrafts.getValue("1/"+club.groups.single().id)
+        Assert.assertEquals(V2Kind.HIKE,draft.kind())
+        Assert.assertFalse(2 in draft.modules)
+        Assert.assertEquals(1,draft.scope)
+        Assert.assertTrue(state().events.isEmpty())
+    }
     @Test fun groupHomeSeparatesSampleAndLocalMembers() {
         start(club)
         tap("nav0");tap("群組首頁")
@@ -165,7 +175,7 @@ class V2ShellSimulationTest {
         Assert.assertEquals(setOf(0,1),state().groups.single().pinnedTemplates)
         Assert.assertEquals(setOf(2),state().groups.single().invited)
         tap("nav4");tap("切換模擬身分");tap("Mina")
-        tap("nav0");tap("加入群組");tap("確認加入");tap("發起活動")
+        tap("nav0");tap("加入群組");tap("確認加入");tap("發起活動");tap("發布活動")
         input("活動名稱","Lunch");input("集合點","Park");tap("建立活動")
         tap("報名");tap("群組投票");tap("贊成");tap("確認成團")
         input("佈告或清單內容","Noon");tap("發布佈告");tap("查看佈告")

@@ -36,11 +36,11 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
     }
 }
 
-@Composable internal fun V2Launch(groups:List<V2Group>,gid:Int,actor:Int,today:Long,
+@Composable internal fun V2Launch(groups:List<V2Group>,gid:Int,actor:Int,today:Long,draft:com.example.voiceai.talkcore.V2LaunchDraft?,
                                   submit:(V2Workspace.()->V2Workspace)->Unit) {
     var selected by rememberSaveable {mutableIntStateOf(groups.indexOfFirst {it.id==gid}.coerceAtLeast(0))}
     val g=groups.getOrElse(selected) { groups.first() }
-    var kind by rememberSaveable {mutableIntStateOf(5)}
+    var kind by rememberSaveable {mutableIntStateOf(draft?.kind()?.ordinal ?: 5)}
     var title by rememberSaveable {mutableStateOf("")}
     var place by rememberSaveable {mutableStateOf("")}
     var day by rememberSaveable {mutableLongStateOf(today)}
@@ -48,7 +48,7 @@ internal typealias V2Save = (V2Workspace.()->V2Workspace)->Boolean
     var cap by rememberSaveable {mutableStateOf("6")}
     var week by rememberSaveable {mutableIntStateOf(0)}
     var radius by rememberSaveable {mutableIntStateOf(1)}
-    var invited by rememberSaveable(g.id) {mutableStateOf(g.members.toList())}
+    var invited by rememberSaveable(g.id) {mutableStateOf(if(draft?.scope==1)listOf(actor) else g.members.toList())}
     Head("發起活動".tr)
     Panel {
         Choices(groups.map {it.name},selected) {selected=it}

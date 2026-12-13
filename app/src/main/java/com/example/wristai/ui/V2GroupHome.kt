@@ -14,7 +14,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.*
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun GroupPills(items:List<String>,active:Int,action:(Int)->Unit) {
+@Composable internal fun GroupPills(items:List<String>,active:Int,action:(Int)->Unit) {
     FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         items.forEachIndexed {i,title->PaperPill(title,i==active){action(i)}}
     }

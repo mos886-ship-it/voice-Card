@@ -5,6 +5,11 @@ import kotlinx.serialization.json.Json
 
 /** Synthetic identities only. Never accept this object or its actor as a network credential. */
 @Serializable
+data class V2LaunchDraft(val sample:Int,val modules:List<Int>,val time:Int,val scope:Int) {
+    fun kind()=listOf(V2Kind.DINNER,V2Kind.HIKE,V2Kind.RIDE,V2Kind.BADMINTON,V2Kind.GOLF,V2Kind.FAMILY,V2Kind.CARE)[sample]
+}
+
+@Serializable
 data class V2Group(
     val id: Int, val name: String, val owner: Int, val members: Set<Int> = setOf(owner),
     val invited: Set<Int> = emptySet(), val expires: Long, val anyoneHosts: Boolean = true,
@@ -54,6 +59,7 @@ data class V2Workspace(
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
     val sampleFriends:Map<Int,Map<Int,Boolean>> = emptyMap(),
+    val launchDrafts:Map<String,V2LaunchDraft> = emptyMap(),
     val hikingJoined:Set<Int> = emptySet(),
     val hikingConfirmed:Set<Int> = emptySet(),
     val likes: Map<Int,Set<Int>> = emptyMap(),

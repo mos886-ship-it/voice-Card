@@ -143,12 +143,20 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
-    if(page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    val launchGroup=group?.takeIf {it.owner==actor || it.anyoneHosts}
+    val draftKey="$actor/${launchGroup?.id ?: 0}"
+    if(page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
-            if(page=="grouphome" || page=="group") {
+            if(page=="launch") {
+                InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
+                    val ok=save {copy(launchDrafts=launchDrafts+(draftKey to draft))}
+                    if(ok && publish) go("launchDetails")
+                    ok && !publish
+                }
+            } else if(page=="grouphome" || page=="group") {
                 GroupHomeBody(if(page=="group")group else null,actor,visible) {target->
                     if(target.startsWith("event/")) open(visible.single { it.id==target.substringAfter('/').toInt() })
-                    else go(target)
+                    else { if(page=="grouphome" && target=="launch") gid=0;go(target) }
                 }
             } else if(page=="join") JoinBody(state.activeInvites(actor,now),actor in state.hikingJoined) {id,accept->
                 if(id==null) {
@@ -283,12 +291,12 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             } }
                         }
                         "all" -> { Head("群組活動".tr); Cards(visible.sortedBy {it.day}) }
-                        "launch" -> {
+                        "launchDetails" -> {
                             val allowed=groups.filter { it.anyoneHosts || it.owner==actor }
                             if(allowed.isEmpty()) {
                                 Act("建立群組") {go("create")}
                                 Act("加入群組") {go("join")}
-                            } else V2Launch(allowed,gid,actor,today) { action ->
+                            } else V2Launch(allowed,gid,actor,today,state.launchDrafts[draftKey]) { action ->
                                 val id=state.next
                                 if(save(action)) {gid=state.events.first {it.id==id}.group;eid=id;go("event",true)}
                             }
