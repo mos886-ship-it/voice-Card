@@ -21,6 +21,28 @@
 
 Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Workspace`），只寫明需要的介面與呼叫方式，由 Codex 接；反之亦然。
 
+## 2b. 接手規則與 2026-12-13 重新分配（產品負責人：「如果 Codex 進度太落後，多安排些給 Windows Claude」）
+
+**接手規則（之後一直適用）**
+- Codex 的某項工作前置都已完成，但 Codex 超過 **4 小時**沒有對 V2 的提交，也沒更新本文件狀態，Windows Claude 就可以接手。
+- 接手前先 `git pull --rebase`，在第 4 節狀態表把該項改成「Windows Claude 接手」並在 `NOW.md` 加一行，推上去後才開始改檔案。
+- 接手期間該項涉及的檔案歸 Windows Claude；Codex 回來先讀狀態表，不碰標為 Windows Claude 接手中的檔案，改做其他未被接手的項目。
+- 已接手的項目做完就歸還檔案歸屬；Codex 回來後負責檢查 Windows Claude 改過的 Android 畫面（截圖對照），發現寫進第 5 節。
+
+**現在套用（2026-12-13 Mac 查：Windows Claude 已做完 W1–W5、W2b、W3；Codex 自 39fc679b 後超過 4 小時沒有 V2 提交）**
+
+| 項目 | 原負責 | 改為 | 順序 |
+|---|---|---|---|
+| C2 爬梯子・骰子 Android 畫面 | Codex | **Windows Claude** | 1（產品負責人點名要的功能，先做） |
+| C3 外殼改由登記表找模組 | Codex | **Windows Claude** | 2 |
+| C4 各活動畫面改接模組 | Codex | **Windows Claude** | 3（高爾夫 → 羽球 → 登山 → 騎乘 → 聚餐 → 回診 → 自訂） |
+| C5 接存檔升級、清舊路徑 | Codex | **Windows Claude** | 4 |
+| C1 第 15–17 頁新畫面（家庭平安、聚餐深度頁、回診深度頁）與視覺對照 | Codex | **仍是 Codex** | Codex 回來先做；若 Windows Claude 做完 C5 時 Codex 仍未提交，依接手規則由 Windows Claude 接手 |
+
+- 檔案歸屬隨之調整：`V2Shell.kt`、`V2Today.kt`、`V2Templates.kt`、`V2Initiate.kt`、各活動畫面（`V2Golf*`、`V2Ball*`、`V2Hike*`、`V2Ride*`、`V2Activit*`）、`V2Workspace.kt`、`V2Detail.kt`、`strings.json` 中 V2 新鍵，在 C2–C5 期間歸 Windows Claude。Codex 做 C1 只新增自己的頁面檔；需要外殼路由或登記時，在第 5 節留言由 Windows Claude 加。
+- Windows Claude 做畫面時照 Codex 既有驗證標準：talkcore＋Android 單元＋模擬流程＋截圖測試都要跑；跑不了的項目（例如沒有模擬器）在狀態表與 `NOW.md` 寫明「未驗」，不可標完成。
+- 視覺：C4 是「行為與畫面不變」的重構，既有截圖必須一致；C2 是新畫面，照 `V2_LADDER_DICE.md` 第 5 節與 V2 現有元件（`V2Paper` 等）風格，截圖放 `交接/V2視覺驗收/`。
+
 ## 3. 工作項目與順序
 
 | 代號 | 負責 | 內容 | 前置 |
@@ -48,7 +70,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W4 | **完成**（Windows Claude）：`GolfModule`、`BadmintonModule`、`TrackModule`（`HikeModule`、`RideModule`）已換進登記表；talkcore 131 項通過。介面見下方「W4 介面」，**C4 可以一個一個接** | 2026-12-13 |
 | W5 | **完成**（Windows Claude）：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 已移除；登記表記下發起頁各勾選項代號（`parts`）。介面見下方「W5 介面」 | 2026-12-13 |
 | W3 | **完成**（Windows Claude）：`V2Migration.kt` 存檔 schema 1 → 2 與回復，v1→v2→v1 完全還原；talkcore 142 項通過。格式見下方「W3 存檔格式」，**C5 可以開始** | 2026-12-13 |
-| C2、C3、C4、C5 | 未開始（全部可以開始：C2、C3 隨時；C4 接 W4、W5 模組；C5 接 W3） | — |
+| C2、C3、C4、C5 | **改由 Windows Claude 接手**（第 2b 節），依序 C2 → C3 → C4 → C5，未開始 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
