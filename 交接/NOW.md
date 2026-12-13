@@ -1,6 +1,6 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
-- 2026-12-13 Mac Claude（main）：使用者要「用 v2 的內容更新網頁 bluemagpie.app」。首頁加「新版搶先看：藍鵲大D」區塊（C1 標誌、6 張 V2 原生模擬畫面：今天／中央大D／群組首頁／發起活動／建議／佈告欄，6 張功能卡），明寫新版開發中、還沒開放下載、畫面為設計稿範例；導覽加「新版」。原有功能、下載、隱私權頁未改（V2 功能未上線，隱私權政策不需改）。桌面 1280 與手機 375 已在瀏覽器看過。部署結果見下一行。未做：V2 其餘 21 頁畫面未放、品牌正式名稱（藍鵲大D vs 大D）仍待使用者決定、英文版網站沒有。
+- 2026-12-13 Mac Claude（main）：使用者要「用 v2 的內容更新網頁 bluemagpie.app」。首頁加「新版搶先看：藍鵲大D」區塊（C1 標誌、6 張 V2 原生模擬畫面：今天／中央大D／群組首頁／發起活動／建議／佈告欄，6 張功能卡），明寫新版開發中、還沒開放下載、畫面為設計稿範例；導覽加「新版」。原有功能、下載、隱私權頁未改（V2 功能未上線，隱私權政策不需改）。桌面 1280 與手機 375 已在瀏覽器看過。已部署 main 61220bf（VPS 備份 20261213T041543Z）：/、privacy、delete-account、style.css、v2 圖片 200，README.md 404，線上首頁含新區塊。未做：V2 其餘 21 頁畫面未放、品牌正式名稱（藍鵲大D vs 大D）仍待使用者決定、英文版網站沒有。
 - 2026-12-11 Windows Claude：依使用者指示把 `codex/chat-domain-release` 與 `codex/bluemagpie-store-identity` 快轉合進本分支（線性歷史、無衝突，`origin/main` 已是 HEAD 祖先），並推上 main。合併後實測入口：S1 80／443／48767 都在聽、憑證 Let's Encrypt 2027-03-10 到期、`GET https://chat.bluemagpie.app/v1/health` 401、`http://` 301、`/join` 200、`HEAD` 501（健康檢查要用 GET）。驗證：`bash -n` 三支腳本（install_s1_chat_tls.sh、set_s1_chat_public_url.sh、tools/store/release.sh）通過；`:talkcore:jvmTest`＋`:app:assembleDebug` BUILD SUCCESSFUL（54s，APK 已重生）；`local-ai/split_gateway_test.py` 本機缺 aiohttp 自動跳過。HANDOFF 那節已從「等 S1 執行」改成「已上線」事實與未驗清單。
   - 未合、另開一輪審查：`codex/s1-store-transition`（ahead 55）、`codex/s1-ingress`（ahead 69）、`codex/s1-admin-architecture`（ahead 55），三者互相不是祖先。
   - 下一步：Fold5／iPad 三種網路實機驗收（新裝邀請與升級、舊身分與聊天記錄）、`certbot renew --dry-run`＋timer 核對、商店帳戶持有人表單（Play 新 App、Apple 新 App ID、Firebase 新套件、APNs topic）。
