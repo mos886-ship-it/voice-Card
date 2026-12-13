@@ -73,7 +73,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C2 | **完成（模擬）**（Windows Claude）：活動頁抽籤卡＋`draw` 頁、`V2Templates` 五個樣本最後加「爬梯子・骰子」（羽球預設開）、`V2Event.features["draw"]` 存抽籤、揭曉寫佈告；talkcore 145、Android 單元、模擬流程 4＋既有 18 通過；截圖在 `交接/V2視覺驗收/C2/`。未做見下方「C2 交付」 | 2026-12-13 |
 | C3 | **完成**（Windows Claude）：新增 Android 畫面登記表 `ActivityScreens`；`V2Shell`、`V2Today`、活動預覽深度連結不再比對活動字串；視覺對照 10 頁 100 張與改版前逐位元相同（ballgroup 僅 HTML 原稿那半邊 4 像素雜訊）、模擬流程 22、Android 單元全過。見下方「C3 交付」 | 2026-12-13 |
 | C4 | **現有畫面完成**（Windows Claude）：七種活動深度頁的讀寫全部經模組（`V2Workspace.act`／`data`），畫面不再自己改 `V2Detail`；新舊寫法逐動作比對相同（`V2ActTest`）；視覺對照 18 頁全跑、與改版前相同（發起頁 4 張是 C2 刻意加的「爬梯子・骰子」）；模擬流程 23、Android 單元、talkcore 153 全過。第 15–17 頁接 `safety`／W5 模組等 C1 畫面。見下方「C4 交付」 | 2026-12-13 |
-| C5 | **改由 Windows Claude 接手**（第 2b 節），未開始 | 2026-12-13 |
+| C5 | **Windows Claude 接手，進行中**：存檔改 schema 2、活動存模組資料、移除舊寫入方法與 `V2Kind` 分支 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
