@@ -40,7 +40,7 @@ object CustomModule : ActivityModule<CustomDetail>, LegacyBridge<CustomDetail> {
         }
     }
 
-    fun cards(e: EventView, d: CustomDetail, viewer: Int, now: Long): List<ModuleCard> {
+    override fun cards(e: EventView, d: CustomDetail, viewer: Int, now: Long): List<ModuleCard> {
         if (viewer !in e.audience || d.reports.isEmpty()) return emptyList()
         val fresh = e.audience.count { d.fresh(it,now) }
         val out = mutableListOf<ModuleCard>()

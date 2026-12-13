@@ -111,7 +111,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | C3 | **完成**（Windows Claude）：新增 Android 畫面登記表 `ActivityScreens`；`V2Shell`、`V2Today`、活動預覽深度連結不再比對活動字串；視覺對照 10 頁 100 張與改版前逐位元相同（ballgroup 僅 HTML 原稿那半邊 4 像素雜訊）、模擬流程 22、Android 單元全過。見下方「C3 交付」 | 2026-12-13 |
 | C4 | **現有畫面完成**（Windows Claude）：七種活動深度頁的讀寫全部經模組（`V2Workspace.act`／`data`），畫面不再自己改 `V2Detail`；新舊寫法逐動作比對相同（`V2ActTest`）；視覺對照 18 頁全跑、與改版前相同（發起頁 4 張是 C2 刻意加的「爬梯子・骰子」）；模擬流程 23、Android 單元、talkcore 153 全過。第 15–17 頁接 `safety`／W5 模組等 C1 畫面。見下方「C4 交付」 | 2026-12-13 |
 | C5 | **完成**（Windows Claude）：存檔一律 schema 2（讀舊檔自動升級）、活動與個人資料存 `StoredModule`、草稿存代號；`report`／`menu`／`updateDetail`／`detail` 已移除；活動頁改依模組分支。模擬器上 288 份 C5 前真存檔（229 場、七種活動、含 20 場抽籤）升級→存→降級逐份還原；talkcore 154、Android 單元、模擬流程 23、視覺 18 頁全過。見下方「C5 交付」 | 2026-12-13 |
-| T1 | **Windows Claude 進行中，鎖** `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json`（12:09 起，之後無提交）。依第 2c 節第 1 步提交或存分支，並寫明交還；C1 合併後再接回。完成標準為「重構」 | 2026-12-13 |
+| T1 | **完成**（Windows Claude，標準：重構；設計稿樣本畫面不變，有真活動才顯示卡片）。已提交 `codex/v2-development`。已跑：talkcore 160、Android 單元、模擬流程 24（含新增今天頁卡片與通知流程）、視覺 17 頁與改版前相同（只有原稿半邊 WebView 雜訊 4 點）；佈告頁（bulletin）截圖步驟在模擬器上一直逾時、這輪沒拍成，佈告頁程式沒動。**交還** `V2Today.kt`、`V2Shell.kt`、`ActivityModule*.kt`、`strings.json` 給 Codex。未做：`safety` 卡片（C1 合併後接回時做）、建議／佈告頁吃模組卡、手錶 | 2026-12-13 |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
 
@@ -254,7 +254,8 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 - 畫面：活動頁依模組物件分支（`when(module)`），活動名稱改由 `ActivityScreens.label(代號)`；`V2Shell`、`V2Today` 不含活動代號、路由字串或 `V2Kind`，`V2ActivityScreensTest.shellHasNoActivityStrings` 鎖住。
 - 新功能資料（聚餐訂位、點餐投票、照片、繳費、回診分工、候診、用藥、醫囑）現在存得住（`V2ActTest.dinnerNewFeaturesNowSaved`），等 C1 畫面接。
 - **後續（同日）已做**：`V2Workspace.launch(actor, group, module: String, …)` 改收活動代號，人數上限取 `module.maxParticipants`（高爾夫 16，其他 100），未知代號丟錯。`V2Kind` 整個移除；舊存檔的種類名稱改由 `ActivityInfo.legacyKind`（"RIDE"…"CARE"）與 `ActivityModules.byLegacyKind` 對照，只給 `V2Migration` 用，登記表檢查七個舊名稱一對一。舊發起表單 `V2Launch` 改用 `ActivityScreens.launchChoices`（順序、預設聚餐與改版前相同），名稱一律 `ActivityScreens.label`；`V2Shell` 的 `kinds` 清單拿掉。`V2LaunchDraft.kind()` 拿掉，用 `draft.module`。
-- **未做**：今天頁與通知改用模組卡片。
+- **今天頁與通知改用模組卡片（同日已做）**：talkcore `V2Cards.kt`——`todayCards(actor, now)` 收集看得到、未結束未取消的活動卡（模組 `cards` 加爬梯子・骰子服務卡，抽籤 idle 不列），急件在前再依日期；`alerts(actor, now, sent)` 回傳要發通知的急件卡與要記下的代號（`活動:模組:鍵`，卡片消失就從記錄拿掉，所以下一輪輪到你、新醫囑會再通知）；`CardText.of` 給每個 `*.card.*` 鍵的繁中樣板與參數（25 句已補 strings.json 含 en、ko）。`ActivityModule.cards(e,d,viewer,now)` 預設呼叫三參數版，聚餐、自訂、軌跡覆寫。畫面：`V2Today` 有卡片時「今日最重要」放第一張急件、「群組找你」磚與清單換成真活動（點了進活動頁），沒有卡片時維持設計稿樣本（視覺驗收不變）；`V2Notify` 用 `alerts` 發系統通知（頻道「活動提醒」，沒權限不記為已發），已通知代號存在同一個 prefs 的 `alerts-<身分>`。
+- **未做**：群組常駐模組（`safety`）的卡片還沒接進今天頁（C1 畫面做時一起）；建議頁、佈告頁還沒吃模組卡；手錶。
 
 ## 5. 檢查發現（R）
 

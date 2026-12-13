@@ -42,7 +42,10 @@ class V2DeepSimulationTest {
         open("Links","高爾夫")
         compose.onNodeWithText("群組資料由發起人管理").assertExists()
         compose.onNodeWithTag("桿數").assertDoesNotExist()
-        tap("個人");input("桿數","5");tap("儲存")                                             // 個人記分照舊可以
+        tap("個人");input("桿數","5")
+        compose.waitUntil(3000) { compose.onAllNodesWithTag("儲存").fetchSemanticsNodes().isNotEmpty() }   // 輸入後按鈕才出現；偶發時序問題
+        tap("儲存")                                                                                // 個人記分照舊可以
+        compose.waitUntil(3000) { state().data(2,id("Links"),true,GolfModule).holes[0] != null }
         Assert.assertEquals(5,state().data(2,id("Links"),true,GolfModule).holes[0]!![0])
     }
 }

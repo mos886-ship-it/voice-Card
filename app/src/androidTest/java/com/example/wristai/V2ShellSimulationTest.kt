@@ -61,6 +61,31 @@ class V2ShellSimulationTest {
         compose.onNode(hasText("美玲") and hasSetTextAction().not()).assertExists()
         compose.onNodeWithText("弟弟").assertDoesNotExist()
     }
+    /** 今天頁吃模組卡片（talkcore todayCards），急件卡發一次系統通知；點卡片進活動頁。 */
+    @Test fun todayShowsModuleCardsAndNotifiesOnce() {
+        val nm=ctx.getSystemService(android.app.NotificationManager::class.java)
+        if(android.os.Build.VERSION.SDK_INT>=33) InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(ctx.packageName,android.Manifest.permission.POST_NOTIFICATIONS)
+        nm.cancelAll()
+        val s=V2Workspace(groups=listOf(V2Group(1,"Family",owner=2,members=setOf(1,2),expires=0)),
+            events=listOf(V2Event(1,1,host=2,module="dinner",title="Supper",day=today,place="P",minimum=1,limit=8,
+                audience=setOf(1,2),queue=listOf(2)))).act(2,1,false,DinnerAction.Menu(listOf("A","B")),System.currentTimeMillis())
+        start(s)
+        val vote="點餐投票還差你，可選 2 道"                                     // 只有兩道菜，最多選兩道
+        compose.waitUntil(5000) { compose.onAllNodesWithText(vote).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("下午 3 點陪媽媽回診").assertCountEquals(0)                 // 有真活動就不顯示設計稿樣本
+        compose.onAllNodesWithText("1 件活動要你處理").assertCountEquals(1)
+        fun posted()=nm.activeNotifications.filter { it.tag=="1:dinner:dinner.card.vote_me" }
+        compose.waitUntil(5000) { posted().isNotEmpty() }
+        Assert.assertEquals("Supper",posted().single().notification.extras.getString("android.title"))
+        Assert.assertEquals(vote,posted().single().notification.extras.getCharSequence("android.text").toString())
+        Assert.assertEquals(setOf("1:dinner:dinner.card.vote_me"),prefs.getStringSet("alerts-1",null))
+        nm.cancelAll()
+        tap("todayTop")
+        compose.onNodeWithText("Supper").assertExists()                                          // 進到活動頁
+        compose.onAllNodesWithText(vote).assertCountEquals(0)
+        Assert.assertTrue(nm.activeNotifications.none { it.tag=="1:dinner:dinner.card.vote_me" }) // 同一張卡不重發
+    }
     @Test fun joinCodeOnlyFiltersPendingInvitations() {
         start(club)
         tap("nav4");tap("切換模擬身分");tap("Mina")

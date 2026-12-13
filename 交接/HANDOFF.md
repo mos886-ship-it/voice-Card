@@ -2012,3 +2012,8 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 存檔格式見 `V2_WORK_SPLIT.md`「W3 存檔格式」與「C5 交付」。舊版（schema 1）存檔讀入時自動升級，新存檔一律 schema 2；要退回舊版 App 時用 `V2Migration.downgrade`（schema 2 才有的新資料會丟掉）。
 - iOS 恢復時直接用 talkcore 的 `V2Workspace`（同一份 Kotlin），不要自己解析存檔。
 - 驗證：模擬器上 288 份 C5 前版本寫的存檔逐份升級→存回→降級，與原檔相同（暫時測試，未提交；做法：取出 shared_prefs 的 workspace 字串，逐份 `decode`→`encode`→`downgrade` 比對）。
+
+## V2 今天頁與通知：模組卡片（Android 模擬，2026-12-13 Windows Claude）
+- 規格：今天頁「今日最重要」顯示第一張急件卡（活動名稱＋卡片文字），「👥 群組找你」磚顯示「N 件活動要你處理」或「N 則活動動態」與第一張卡，下方「群組找你」清單每場活動一列（群組首字、活動名稱、前兩張卡、急件數紅點）；點任一處進該活動頁。沒有任何活動卡片時，整頁維持設計稿範例（視覺驗收畫面）。
+- 系統通知：只發急件卡（輪到你爬梯子／擲骰子、點餐投票還差你、聚餐還沒繳、醫囑等你確認）；標題是活動名稱、內文是卡片文字、點了開 App。同一場活動的同一種急件只通知一次，處理掉（卡片消失）後再出現才會再通知。沒有通知權限時不記為已發。
+- 規則與文字都在 talkcore（`V2Cards.kt`），iOS 恢復時直接用 `todayCards`、`alerts`、`CardText`，只做畫面與通知發送。

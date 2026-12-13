@@ -120,7 +120,7 @@ object DinnerModule : ActivityModule<DinnerDetail>, LegacyBridge<DinnerDetail> {
     }
 
     /** 卡片用現在時間判斷投票是否截止；契約版以 0 代入（只看有沒有截止時間）。 */
-    fun cards(e: EventView, d: DinnerDetail, viewer: Int, now: Long): List<ModuleCard> {
+    override fun cards(e: EventView, d: DinnerDetail, viewer: Int, now: Long): List<ModuleCard> {
         if (viewer !in e.audience) return emptyList()
         val out = mutableListOf<ModuleCard>()
         if (d.voteOpen(now)) {

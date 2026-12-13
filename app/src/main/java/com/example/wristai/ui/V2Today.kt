@@ -12,7 +12,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.wristai.R
+import com.example.voiceai.shared.trf
+import com.example.voiceai.talkcore.TodayCard
 import com.example.voiceai.talkcore.V2Workspace
+import com.example.voiceai.talkcore.todayCards
 
 @Composable private fun Tile(label:String,title:String,summary:String,color:Color,frame:Color,
                              modifier:Modifier=Modifier,wide:Boolean=false,board:Boolean=false) {
@@ -31,7 +34,15 @@ import com.example.voiceai.talkcore.V2Workspace
     }
 }
 
-@Composable internal fun TodayBody(remaining:Int,confirm:Int,voted:Boolean,open:(String)->Unit) {
+/**
+ * 今天頁。cards＝各活動模組給的卡片（talkcore todayCards）；有卡片時「今日最重要」、「群組找你」改顯示真活動，
+ * 沒有任何活動卡片時維持設計稿樣本（視覺驗收比對的畫面）。
+ */
+@Composable internal fun TodayBody(remaining:Int,confirm:Int,voted:Boolean,cards:List<TodayCard> = emptyList(),
+                                   groupName:(Int)->String = {""},open:(String)->Unit) {
+    val shown=cards.mapNotNull { c -> cardText(c.card)?.let { c to it } }
+    val urgent=shown.filter { it.first.card.urgent }
+    val events=shown.groupBy { it.first.event }.values.toList()
     val shape=RoundedCornerShape(18.dp)
     val scroll=rememberScrollState()
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(scroll)
@@ -48,7 +59,10 @@ import com.example.voiceai.talkcore.V2Workspace
             }
         }
         Spacer(Modifier.height(9.7.dp))
-        Tile("今日最重要","下午 3 點陪媽媽回診","提早 40 分鐘出門 · 藥袋照片在記錄裡 · 家庭群已同步",
+        val top=urgent.firstOrNull()
+        if(top!=null) Tile("今日最重要",top.first.title,top.second,Paper.gold,Paper.goldFrame,
+            Modifier.fillMaxWidth().touch("todayTop") {open("event/"+top.first.event)},wide=true)
+        else Tile("今日最重要","下午 3 點陪媽媽回診","提早 40 分鐘出門 · 藥袋照片在記錄裡 · 家庭群已同步",
             Paper.gold,Paper.goldFrame,Modifier.fillMaxWidth(),wide=true)
         Spacer(Modifier.height(9.dp))
         Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
@@ -65,7 +79,11 @@ import com.example.voiceai.talkcore.V2Workspace
         Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
             Tile("🍱 飲食","已記 2 餐 · 約 1,200 大卡","目標 1,800，晚餐還沒記，拍一張就好",Paper.green,
                 Paper.greenFrame,Modifier.weight(1f).fillMaxHeight().touch("todayFood") {open("food")})
-            Tile("👥 群組找你","2 件待確認 · 1 個投票",if(voted) "你已回覆，結果週五公布後貼佈告欄" else "老朋友聚餐投票週五截止，還差你一票",Paper.blue,
+            if(shown.isNotEmpty()) Tile("👥 群組找你",
+                if(urgent.isNotEmpty()) "{0} 件活動要你處理".trf(urgent.size) else "{0} 則活動動態".trf(events.size),
+                shown.first().second,Paper.blue,Paper.blueFrame,
+                Modifier.weight(1f).fillMaxHeight().touch("todayGroups") {open("event/"+shown.first().first.event)})
+            else Tile("👥 群組找你","2 件待確認 · 1 個投票",if(voted) "你已回覆，結果週五公布後貼佈告欄" else "老朋友聚餐投票週五截止，還差你一票",Paper.blue,
                 Paper.blueFrame,Modifier.weight(1f).fillMaxHeight())
         }
         Spacer(Modifier.height(12.dp))
@@ -85,6 +103,21 @@ import com.example.voiceai.talkcore.V2Workspace
             .border(1.15.dp,Paper.line,shape).padding(16.dp)) {
             Label("群組找你",line=26.4f)
             Spacer(Modifier.height(6.dp))
+            if(events.isNotEmpty()) events.take(5).forEachIndexed { i,rows ->
+                val c=rows.first().first
+                if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
+                Row(Modifier.fillMaxWidth().touch("todayEvent${c.event}") {open("event/"+c.event)}
+                    .padding(horizontal=2.dp,vertical=11.8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i%3],RoundedCornerShape(14.dp)),
+                        contentAlignment=Alignment.Center) {Label(groupName(c.group).take(1),16f,Color.White,900)}
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(c.title,line=21.6f)
+                        rows.take(2).forEach { Label(it.second,13.6f,Paper.muted,400,19.04f) }
+                    }
+                    if(rows.any { it.first.card.urgent }) CountDot(rows.count { it.first.card.urgent },24)
+                }
+            } else {
             val lines=listOf("週日晚餐 6 人已確認，還差你","集合時間改 7:30，待你確認",if(voted) "週五 18:00 截止 · 還差 2 人未投" else "週五 18:00 截止 · 還差 3 人未投")
             listOf("我們這一家","週六登山團","老朋友聚餐 · 投票中").forEachIndexed { i,title ->
                 if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
@@ -99,6 +132,7 @@ import com.example.voiceai.talkcore.V2Workspace
                     }
                     CountDot(1,24)
                 }
+            }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -145,7 +179,8 @@ import com.example.voiceai.talkcore.V2Workspace
 }
 
 @Composable internal fun V2Today(page:String="today",state:V2Workspace=V2Workspace(),actor:Int=1,
-                                save:V2Save={false},detail:@Composable (() -> Unit)?=null,still:Boolean=false,open:(String)->Unit) {
+                                save:V2Save={false},detail:@Composable (() -> Unit)?=null,still:Boolean=false,
+                                now:Long=0L,open:(String)->Unit) {
     val samples=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val screen=ActivityScreens.forRoute(page)
     val dashboard=screen!=null
@@ -158,7 +193,8 @@ import com.example.voiceai.talkcore.V2Workspace
                 LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open)
                 Box(Modifier.weight(1f)) {
                     if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
-                    else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
+                    else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
+                        state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},open)
                     else if(page=="activity") samples.SaveableStateProvider("activity"){ ActivityBody({open("back")},open) }
                     else if(page=="launch" || page=="initiate") {if(detail!=null) detail() else InitiateBody(null,null,{}){_,_->false}}
                     else if(page=="group" || page=="grouphome") {if(detail!=null) detail() else GroupHomeBody(null,actor,emptyList(),open)}

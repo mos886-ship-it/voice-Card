@@ -97,6 +97,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     var eid by rememberSaveable { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
+    LaunchedEffect(state,actor,now/60_000) { V2Notify.post(context,prefs,state,actor,now) }      // 活動急件卡發系統通知（每張一次）
     val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
     var day by rememberSaveable { mutableLongStateOf(today) }
     var error by remember { mutableStateOf(false) }
@@ -166,8 +167,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
             } else CreateBody(anyoneHosts,{anyoneHosts=it},selectedPins,{ id ->
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
-        }) { route ->
-            if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") } else when(route) {
+        },now=now) { route ->
+            if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
+            else if(route.startsWith("event/")) visible.find { it.id==route.substringAfter('/').toInt() }?.let { open(it) }
+            else when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
                 "photo" -> legacy(Tab.FOOD.route,0)
                 "translate" -> legacy(Tab.TRANSLATE.route,0)

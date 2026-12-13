@@ -80,6 +80,8 @@ interface ActivityModule<D> {
     /** 只接受本模組的動作；違規丟 IllegalArgumentException，資料不變。 */
     fun apply(d: D, action: ModuleAction, ctx: ActionContext): D
     fun cards(e: EventView, d: D, viewer: Int): List<ModuleCard>
+    /** 今天頁與通知用：要看現在時間的模組（投票截止、一小時內回報、一分鐘內定位）覆寫這個。 */
+    fun cards(e: EventView, d: D, viewer: Int, now: Long): List<ModuleCard> = cards(e,d,viewer)
     fun summary(e: EventView, d: D): RecordSummary
 }
 

@@ -51,7 +51,7 @@ class TrackModule(override val id: String, override val needs: Set<Capability>) 
     }
 
     /** 卡片要用現在時間判斷「一分鐘內」，所以另給 now；契約版的 cards 以最後一筆時間當作現在。 */
-    fun cards(e: EventView, d: TrackDetail, viewer: Int, now: Long): List<ModuleCard> {
+    override fun cards(e: EventView, d: TrackDetail, viewer: Int, now: Long): List<ModuleCard> {
         if (viewer !in e.audience) return emptyList()
         if (d.arrived(e.radius,now)) return listOf(ModuleCard(id,"track.card.arrived",listOf(id)))
         val s = d.reading(now) ?: return emptyList()
