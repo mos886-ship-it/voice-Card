@@ -14,20 +14,20 @@ object ActivityModules {
      * 服務卡（features，例如 draw）接在 parts 後面。
      */
     val activities: List<ActivityInfo> = listOf(
-        ActivityInfo("DINNER",DinnerModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("DINNER","聚餐",DinnerModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","booking","menu_vote","diet","split","photo_wall","meet_gps")),
-        ActivityInfo("HIKE",HikeModule,emptyList(),
+        ActivityInfo("HIKE","登山",HikeModule,emptyList(),
             listOf("attendance_carpool","meet_gps_straggler","gear","weather_vote","summit_checkin","safe_return","split")),
-        ActivityInfo("RIDE",RideModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("RIDE","騎乘",RideModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","pace_groups","meet_supply","gear_check","gps_straggler","ride_dashboard","photo_wall","split")),
-        ActivityInfo("BADMINTON",BadmintonModule,listOf(FeatureSlot(DrawModule.id,true)),
+        ActivityInfo("BADMINTON","羽球",BadmintonModule,listOf(FeatureSlot(DrawModule.id,true)),
             listOf("attendance_waitlist","court","teams","scoreboard","split","gear_shuttles","photos")),
-        ActivityInfo("GOLF",GolfModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("GOLF","高爾夫",GolfModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance_waitlist","flights_tee","scorecard","net_ranking","special_awards","split","after_meal","photos")),
         // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱是 FAMILY，W3 存檔升級時改成 custom。
-        ActivityInfo("FAMILY",CustomModule,listOf(FeatureSlot(DrawModule.id,false)),
+        ActivityInfo("FAMILY","自訂活動",CustomModule,listOf(FeatureSlot(DrawModule.id,false)),
             listOf("attendance","meet_gps","checklist","vote","split","photos","safety_report")),
-        ActivityInfo("CARE",CareModule,emptyList(),
+        ActivityInfo("CARE","回診照顧",CareModule,emptyList(),
             listOf("escort_duties","queue","meds","orders","leave_reminder","translate_call","split")),
     )
 
@@ -95,7 +95,10 @@ object ActivityModules {
 /** 一種活動：規則模組，加上預設可掛的服務卡（defaultOn＝發起時預設勾選）。 */
 data class ActivityInfo(
     /** schema 1 存檔的種類名稱（舊 V2Kind 的名字，只供升級對照）。 */
-    val legacyKind: String, val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList(),
+    val legacyKind: String,
+    /** 活動名稱（繁中原文，畫面再翻譯）；畫面一律從這裡取，不另寫一份。 */
+    val label: String,
+    val module: ActivityModule<*>, val features: List<FeatureSlot> = emptyList(),
     val parts: List<String> = emptyList()
 ) {
     /** 發起頁勾選項的完整代號清單（parts 後接服務卡）。 */

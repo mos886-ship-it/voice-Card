@@ -145,7 +145,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.owner==actor || it.anyoneHosts}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(page==ActivityScreens.familyRoute(actor) || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
@@ -170,12 +170,16 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         },now=now) { route ->
             if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
             else if(route.startsWith("event/")) visible.find { it.id==route.substringAfter('/').toInt() }?.let { open(it) }
+            else if(ActivityScreens.parseGroupRoute(route)!=null) {                                // 群組常駐頁（例如家庭平安），依登記表
+                val (module,id)=ActivityScreens.parseGroupRoute(route)!!
+                val target=id ?: ActivityScreens.defaultGroup(state,actor,group?.id)
+                if(ActivityScreens.canOpenGroup(state,actor,target)) go(ActivityScreens.groupRoute(module,target))
+            }
             else when(route) {
                 "say","record" -> legacy(Tab.RECORDS.route,0)
                 "photo" -> legacy(Tab.FOOD.route,0)
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
                 "call" -> legacy(Tab.TALK.route,2)
-                ActivityScreens.features["safety"] -> go(ActivityScreens.familyRoute(actor))
                 in ActivityScreens.routes -> go(route)
                 "back" -> back()
                 "contacts" -> go(contacts,true)

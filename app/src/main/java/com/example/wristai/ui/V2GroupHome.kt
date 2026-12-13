@@ -170,7 +170,7 @@ import com.example.voiceai.talkcore.*
             Label("待處理",line=26.4f)
             Spacer(Modifier.height(6.dp))
             GroupHistory("確認週報分享範圍","飲食週報要送到 LINE 給誰？","1")
-            Box(Modifier.touch("平安回報"){open(ActivityScreens.familyRoute(actor))}){
+            Box(Modifier.touch("平安回報"){open(ActivityScreens.features.getValue("safety"))}){
                 GroupHistory("平安回報","今天全員已回報","完成",last=true)
             }
         }

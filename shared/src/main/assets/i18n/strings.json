@@ -11397,5 +11397,8 @@
  "聚餐費用 {0} 元，每人 {1} 元，已繳 {2}／{3} 人": {"en": "Dinner total {0}, {1} each, {2}/{3} paid", "ko": "식사비 {0}, 1인당 {1}, {2}/{3}명 납부"},
  "{0} 件活動要你處理": {"en": "{0} activity items need you", "ko": "처리할 활동 {0}건"},
  "{0} 則活動動態": {"en": "{0} activity updates", "ko": "활동 소식 {0}건"},
- "活動提醒": {"en": "Activity reminders", "ko": "활동 알림"}
+ "活動提醒": {"en": "Activity reminders", "ko": "활동 알림"},
+ "你上次回報平安：{0}": {"en": "You last checked in: {0}", "ko": "마지막 안부 확인: {0}"},
+ "{0} 已回報平安：{1}": {"en": "{0} checked in: {1}", "ko": "{0} 님 안부 확인: {1}"},
+ "{0} 還沒回報平安": {"en": "{0} hasn't checked in yet", "ko": "{0} 님은 아직 안부를 알리지 않았어요"}
 }

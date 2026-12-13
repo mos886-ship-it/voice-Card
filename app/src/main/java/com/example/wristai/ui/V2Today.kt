@@ -42,7 +42,10 @@ import com.example.voiceai.talkcore.todayCards
                                    groupName:(Int)->String = {""},open:(String)->Unit) {
     val shown=cards.mapNotNull { c -> cardText(c.card)?.let { c to it } }
     val urgent=shown.filter { it.first.card.urgent }
-    val events=shown.groupBy { it.first.event }.values.toList()
+    val events=shown.groupBy { it.first.event to it.first.group }.values.toList()
+    /** 點卡片去哪：活動卡進活動頁；群組常駐模組卡（家庭平安）進該模組在群組下的頁面。 */
+    fun target(c:TodayCard)=c.event?.let { "event/$it" }
+        ?: ActivityScreens.features[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
     val shape=RoundedCornerShape(18.dp)
     val scroll=rememberScrollState()
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(scroll)
@@ -61,7 +64,7 @@ import com.example.voiceai.talkcore.todayCards
         Spacer(Modifier.height(9.7.dp))
         val top=urgent.firstOrNull()
         if(top!=null) Tile("今日最重要",top.first.title,top.second,Paper.gold,Paper.goldFrame,
-            Modifier.fillMaxWidth().touch("todayTop") {open("event/"+top.first.event)},wide=true)
+            Modifier.fillMaxWidth().touch("todayTop") {open(target(top.first))},wide=true)
         else Tile("今日最重要","下午 3 點陪媽媽回診","提早 40 分鐘出門 · 藥袋照片在記錄裡 · 家庭群已同步",
             Paper.gold,Paper.goldFrame,Modifier.fillMaxWidth(),wide=true)
         Spacer(Modifier.height(9.dp))
@@ -82,7 +85,7 @@ import com.example.voiceai.talkcore.todayCards
             if(shown.isNotEmpty()) Tile("👥 群組找你",
                 if(urgent.isNotEmpty()) "{0} 件活動要你處理".trf(urgent.size) else "{0} 則活動動態".trf(events.size),
                 shown.first().second,Paper.blue,Paper.blueFrame,
-                Modifier.weight(1f).fillMaxHeight().touch("todayGroups") {open("event/"+shown.first().first.event)})
+                Modifier.weight(1f).fillMaxHeight().touch("todayGroups") {open(target(shown.first().first))})
             else Tile("👥 群組找你","2 件待確認 · 1 個投票",if(voted) "你已回覆，結果週五公布後貼佈告欄" else "老朋友聚餐投票週五截止，還差你一票",Paper.blue,
                 Paper.blueFrame,Modifier.weight(1f).fillMaxHeight())
         }
@@ -106,7 +109,7 @@ import com.example.voiceai.talkcore.todayCards
             if(events.isNotEmpty()) events.take(5).forEachIndexed { i,rows ->
                 val c=rows.first().first
                 if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
-                Row(Modifier.fillMaxWidth().touch("todayEvent${c.event}") {open("event/"+c.event)}
+                Row(Modifier.fillMaxWidth().touch(c.event?.let { "todayEvent$it" } ?: "todayGroup${c.group}") {open(target(c))}
                     .padding(horizontal=2.dp,vertical=11.8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i%3],RoundedCornerShape(14.dp)),
                         contentAlignment=Alignment.Center) {Label(groupName(c.group).take(1),16f,Color.White,900)}
@@ -181,9 +184,12 @@ import com.example.voiceai.talkcore.todayCards
 @Composable internal fun V2Today(page:String="today",state:V2Workspace=V2Workspace(),actor:Int=1,
                                 save:V2Save={false},detail:@Composable (() -> Unit)?=null,still:Boolean=false,
                                 now:Long=0L,open:(String)->Unit) {
-    if(page==ActivityScreens.familyRoute(actor)) {
-        FamilyPage(state,actor,save,open=open)
-        return
+    ActivityScreens.parseGroupRoute(page)?.let { (module,id) ->                       // 群組常駐頁，依登記表
+        val group=id ?: ActivityScreens.defaultGroup(state,actor,null)
+        if(ActivityScreens.canOpenGroup(state,actor,group)) {
+            ActivityScreens.groupPages.getValue(module)(state,actor,save,group,open)
+            return
+        }
     }
     val samples=androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val screen=ActivityScreens.forRoute(page)

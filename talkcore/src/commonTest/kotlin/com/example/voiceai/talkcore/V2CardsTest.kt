@@ -66,6 +66,22 @@ class V2CardsTest {
         assertEquals(listOf("輪到你擲骰子"),s.alerts(2,now,sent).first.map(::text))           // 下一輪再通知
     }
 
+    @Test fun safetyGroupCardsOnlyWithData() {
+        assertEquals(emptyList(),ws.todayCards(2,now).filter { it.event == null })             // 沒有平安資料就不列
+        val s = ws.updateSafety(1,1,SafetyAction.Choose(setOf(2)),now)                            // 1 選了 2 當家人
+        assertEquals(listOf("你還沒回報平安"),s.todayCards(1,now).filter { it.event == null }.map(::text))
+        assertEquals(listOf("你還沒回報平安","P1 還沒回報平安"),s.todayCards(2,now).filter { it.event == null }.map(::text))
+        val r = s.updateSafety(1,1,SafetyAction.Report,now)
+        val cards = r.todayCards(2,now).filter { it.event == null }
+        assertEquals(listOf("你還沒回報平安","P1 已回報平安：t$now"),cards.map(::text))
+        assertEquals("G",cards[0].title)
+        assertEquals("g1:safety:safety.card.report",cards[1].alertId)
+        assertEquals(emptyList(),r.alerts(2,now,emptySet()).first)                                // 平安卡不是急件，不發通知
+        assertEquals(emptyList(),r.todayCards(4,now).filter { it.event == null }.filter { it.card.key != "safety.card.self" })
+        val left = r.copy(groups = r.groups.map { it.copy(members = it.members - 2) })
+        assertEquals(emptyList(),left.todayCards(2,now).filter { it.event == null })              // 離開群組就不顯示
+    }
+
     @Test fun everyTemplateIsListedAndKnown() {
         val samples = listOf(
             ModuleCard("draw","draw.card.your_turn",listOf("dice")),
@@ -83,7 +99,11 @@ class V2CardsTest {
             ModuleCard("dinner","dinner.card.vote",listOf("1","3","9")),
             ModuleCard("dinner","dinner.card.booking",listOf("Inn","6","9")),
             ModuleCard("dinner","dinner.card.unpaid",listOf("300")),
-            ModuleCard("dinner","dinner.card.split",listOf("900","300","1","3")))
+            ModuleCard("dinner","dinner.card.split",listOf("900","300","1","3")),
+            ModuleCard("safety","safety.card.self",listOf("")),
+            ModuleCard("safety","safety.card.self",listOf("9")),
+            ModuleCard("safety","safety.card.report",listOf("2","9")),
+            ModuleCard("safety","safety.card.missing",listOf("2")))
         for (c in samples) {
             val (t,a) = assertNotNull(CardText.of(c,{ "P$it" },{ "t$it" }),c.key)
             assertTrue(t in CardText.templates,t)

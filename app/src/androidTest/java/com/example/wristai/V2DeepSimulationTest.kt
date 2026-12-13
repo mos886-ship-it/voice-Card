@@ -29,7 +29,7 @@ class V2DeepSimulationTest {
         prefs.edit().putString("workspace",s.encode()).putInt("actor",2).commit()
         compose.setContent { Box(Modifier.safeDrawingPadding().fillMaxSize()) { V2Shell(storage) {_,_->error("legacy")} } }
         fun open(title: String,label: String) { tap("nav1");input("搜尋活動、群組、人物或日期",title);tap("查看活動");tap(label) }
-        open("Home","家庭平安")
+        open("Home","自訂活動")
         tap("回報平安")
         fun id(title: String) = state().events.single { it.title==title }.id
         Assert.assertTrue(state().data(2,id("Home"),false,CustomModule).reports.containsKey(2))

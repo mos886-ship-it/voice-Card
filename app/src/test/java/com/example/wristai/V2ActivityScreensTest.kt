@@ -3,6 +3,7 @@ package com.example.wristai
 import com.example.voiceai.talkcore.ActivityModules
 import com.example.wristai.ui.ActivityScreens
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,5 +43,34 @@ class V2ActivityScreensTest {
             assertEquals(f,emptyList<String>(),hits)
             assertTrue(f,"V2Kind." !in src)
         }
+    }
+
+    /** 第 2d 節 A1：活動名稱取自 talkcore 登記表，第 6 張是「自訂活動」（家庭平安是群組常駐頁）。 */
+    @Test fun labelsComeFromRegistry() {
+        for (a in ActivityModules.activities) assertEquals(a.label,ActivityScreens.label(a.module.id))
+        assertEquals("自訂活動",ActivityScreens.label("custom"))
+        assertEquals(ActivityModules.activities.size,ActivityModules.activities.map { it.label }.toSet().size)
+    }
+
+    /** 第 2d 節 A2：群組常駐頁路由帶真群組 ID，外殼依登記表解析；非成員打不開別的群組。 */
+    @Test fun groupPagesRouteWithRealGroupIds() {
+        assertEquals("groups/7/safety",ActivityScreens.groupRoute("safety",7))
+        assertEquals("groups/7/safety",ActivityScreens.safetyRoute(7))
+        assertEquals("safety" to 7,ActivityScreens.parseGroupRoute("groups/7/safety"))
+        assertEquals("safety" to -1,ActivityScreens.parseGroupRoute("groups/-1/safety"))
+        assertEquals("safety" to null,ActivityScreens.parseGroupRoute("groups/:id/safety"))
+        assertEquals(null,ActivityScreens.parseGroupRoute("groups/x/safety"))
+        assertEquals(null,ActivityScreens.parseGroupRoute("draw"))
+        val ws = com.example.voiceai.talkcore.V2Workspace(groups = listOf(
+            com.example.voiceai.talkcore.V2Group(3,"A",owner = 1,members = setOf(1,2),expires = 0),
+            com.example.voiceai.talkcore.V2Group(4,"B",owner = 5,members = setOf(5),expires = 0)))
+        assertTrue(ActivityScreens.canOpenGroup(ws,1,3))
+        assertFalse(ActivityScreens.canOpenGroup(ws,1,4))
+        assertTrue(ActivityScreens.canOpenGroup(ws,1,-1))                                      // 自己的示範家庭
+        assertFalse(ActivityScreens.canOpenGroup(ws,1,-2))                                     // 別人的示範家庭
+        assertEquals(3,ActivityScreens.defaultGroup(ws,1,null))
+        assertEquals(3,ActivityScreens.defaultGroup(ws,1,4))                                   // 目前群組不是自己的就不用
+        assertEquals(-5,ActivityScreens.defaultGroup(com.example.voiceai.talkcore.V2Workspace(),5,null))   // 沒有真群組才用示範家庭
+        assertTrue(ActivityScreens.groupPages.keys.all { it in ActivityScreens.features })
     }
 }
