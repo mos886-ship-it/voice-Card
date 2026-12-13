@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- - 2026-12-14 Claude（Windows）：App 圖示與我的 QR 碼中間換成新的 D（BrandQrTest 2/2 通過 emulator-5554）；通知小圖示、手錶、iOS 未換。
 - - 2026-12-14 Claude（Windows）：V2 對話貼圖改 4 欄格狀＋模擬測試（送出、回覆、收回）通過 emulator-5554；模擬整套 65/65 通過。
 - - 2026-12-14 Claude（Windows）：匯出按鈕（系統存檔視窗→Downloads→再匯入）與集合點地圖替換（V2ThemeMeetMapTest）都在 emulator-5554 驗過。
 - - 2026-12-14 Claude（Windows）：主題製作指導文件 `交接/V2主題製作指導/README.md`（含顏色地圖截圖與圖例）；集合點地圖可被主題套件替換。V2ThemePackageTest 4/4（emulator-5554）。

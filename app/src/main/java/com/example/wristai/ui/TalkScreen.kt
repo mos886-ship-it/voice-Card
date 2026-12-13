@@ -721,14 +721,13 @@ private fun rememberFriendQr(uid: String): Bitmap {
         }
         val qr = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         qr.setPixels(pixels, 0, size, 0, 0, size, size)
-        ContextCompat.getDrawable(context, com.example.wristai.R.drawable.ic_logo)?.let { logo ->
-            // A five-module backing clears only the QR center.
+        ContextCompat.getDrawable(context, com.example.wristai.R.drawable.ic_qr_d)?.let { logo ->
+            // 中間放新的 D（米白圓角方塊）；白邊只清掉 QR 正中間（容錯等級 H）
             val canvas = Canvas(qr)
-            val center = size / 2f
-            canvas.drawCircle(center, center, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            canvas.drawRoundRect(android.graphics.RectF(94f, 94f, 138f, 138f), 11f, 11f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.WHITE
             })
-            logo.setBounds(98, 98, 134, 134)
+            logo.setBounds(96, 96, 136, 136)
             logo.draw(canvas)
         }
         qr
