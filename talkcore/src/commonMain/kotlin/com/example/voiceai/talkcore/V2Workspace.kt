@@ -54,6 +54,7 @@ data class V2Workspace(
     val friends: Set<Int> = emptySet(), val friendRequests: Set<Int> = emptySet(),
     val meals: List<V2Meal> = emptyList(), val symbols: Map<Int,String> = emptyMap(),
     val sampleFriends:Map<Int,Map<Int,Boolean>> = emptyMap(),
+    val hikingJoined:Set<Int> = emptySet(),
     val hikingConfirmed:Set<Int> = emptySet(),
     val likes: Map<Int,Set<Int>> = emptyMap(),
     val suggestions: Map<Int,Map<Int,Int>> = emptyMap(),
@@ -129,6 +130,7 @@ data class V2Workspace(
     }
     fun group(actor: Int,id: Int) = groups.single { it.id == id && actor in it.members }
     fun visible(actor: Int) = events.filter { e -> actor in e.audience && groups.any { it.id == e.group && actor in it.members } }
+    fun activeInvites(actor:Int,now:Long) = groups.filter { actor in it.invited && now<it.expires }
     fun respond(actor: Int,id: Int,now: Long,accept: Boolean): V2Workspace {
         val g = groups.single { it.id == id }
         if (actor in g.members && accept) return this

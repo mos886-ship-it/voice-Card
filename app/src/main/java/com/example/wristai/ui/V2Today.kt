@@ -145,7 +145,7 @@ import com.example.voiceai.talkcore.V2Workspace
 }
 
 @Composable internal fun V2Today(page:String="today",state:V2Workspace=V2Workspace(),actor:Int=1,
-                                save:V2Save={false},creation:@Composable (() -> Unit)?=null,open:(String)->Unit) {
+                                save:V2Save={false},detail:@Composable (() -> Unit)?=null,open:(String)->Unit) {
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
     Column(Modifier.fillMaxSize().background(Paper.ground)) {
@@ -154,7 +154,8 @@ import com.example.voiceai.talkcore.V2Workspace
                 LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),open)
                 Box(Modifier.weight(1f)) {
                     if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),open)
-                    else if(page=="create") {if(creation!=null) creation() else CreateBody(true,{},listOf(0),{}){}}
+                    else if(page=="join") {if(detail!=null) detail() else JoinBody(emptyList(),false){_,_->}}
+                    else if(page=="create") {if(detail!=null) detail() else CreateBody(true,{},listOf(0),{}){}}
                     else if(page=="friends") FriendsBody(state,actor,save,open)
                     else if(page=="groups") GroupsBody(state,actor,save,open)
                     else if(page=="board" || page=="bulletin") BulletinBody(state,actor,save,open)
@@ -163,6 +164,6 @@ import com.example.voiceai.talkcore.V2Workspace
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,if(page in listOf("groups","friends","create")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        PaperTabs(fan,if(page in listOf("groups","friends","create","join")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }

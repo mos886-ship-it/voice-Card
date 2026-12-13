@@ -61,6 +61,17 @@ class V2ShellSimulationTest {
         compose.onNode(hasText("美玲") and hasSetTextAction().not()).assertExists()
         compose.onNodeWithText("弟弟").assertDoesNotExist()
     }
+    @Test fun joinCodeOnlyFiltersPendingInvitations() {
+        start(club)
+        tap("nav4");tap("切換模擬身分");tap("Mina")
+        tap("nav0");tap("加入群組");tap("輸入邀請碼")
+        input("inviteCode","999")
+        compose.onNodeWithTag("確認加入").assertDoesNotExist()
+        input("inviteCode",club.groups.single().id.toString())
+        tap("拒絕")
+        Assert.assertTrue(state().groups.single().invited.isEmpty())
+        Assert.assertEquals(setOf(1),state().groups.single().members)
+    }
     @Test fun groupsSearchAndConfirm() {
         start()
         tap("nav0")
@@ -144,7 +155,7 @@ class V2ShellSimulationTest {
         Assert.assertEquals(setOf(0,1),state().groups.single().pinnedTemplates)
         Assert.assertEquals(setOf(2),state().groups.single().invited)
         tap("nav4");tap("切換模擬身分");tap("Mina")
-        tap("nav0");tap("加入群組");tap("接受邀請");tap("發起活動")
+        tap("nav0");tap("加入群組");tap("確認加入");tap("發起活動")
         input("活動名稱","Lunch");input("集合點","Park");tap("建立活動")
         tap("報名");tap("群組投票");tap("贊成");tap("確認成團")
         input("佈告或清單內容","Noon");tap("發布佈告");tap("查看佈告")

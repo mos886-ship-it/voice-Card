@@ -143,9 +143,15 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
-    if(page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
-        V2Today(page,state,actor,::save,creation={
-            CreateBody(anyoneHosts,{anyoneHosts=it},selectedPins,{ id ->
+    if(page=="join" || page=="create" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+        V2Today(page,state,actor,::save,detail={
+            if(page=="join") JoinBody(state.activeInvites(actor,now),actor in state.hikingJoined) {id,accept->
+                if(id==null) {
+                    if(save {copy(hikingJoined=hikingJoined+actor)}) go("groups",true)
+                } else if(save {respond(actor,id,System.currentTimeMillis(),accept)} && accept) {
+                    gid=id;go("group",true)
+                }
+            } else CreateBody(anyoneHosts,{anyoneHosts=it},selectedPins,{ id ->
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
         }) { route ->
@@ -255,20 +261,6 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         "createDetails" -> V2Create(targets,anyoneHosts) { name,invited,anyone,ai ->
                             val id=state.next
                             if(save { create(actor,name,invited,now,anyone,ai,selectedPins.toSet()) }) {anyoneHosts=true;selectedPins=listOf(0);gid=id; go("group",true)}
-                        }
-                        "join" -> {
-                            Head("加入群組".tr)
-                            val invites=state.groups.filter { actor in it.invited && now<it.expires }
-                            if(invites.isEmpty()) Note("沒有待接受的邀請".tr)
-                            invites.forEach { g -> Panel {
-                                Head(g.name)
-                                Note("邀請者".tr+" · "+people[g.owner])
-                                Note("成員".tr+" · "+g.members.size)
-                                Act("接受邀請",true) {
-                                    if(save { respond(actor,g.id,System.currentTimeMillis(),true) }) {gid=g.id;go("group",true)}
-                                }
-                                Act("拒絕") {save {respond(actor,g.id,System.currentTimeMillis(),false)}}
-                            } }
                         }
                         "group" -> group?.let { g ->
                             Head(g.name)
