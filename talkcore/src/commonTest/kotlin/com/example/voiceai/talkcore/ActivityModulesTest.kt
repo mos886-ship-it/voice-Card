@@ -10,11 +10,15 @@ class ActivityModulesTest {
 
     @Test fun registryIsConsistent() {
         assertEquals(emptyList(),ActivityModules.problems())
-        assertEquals(listOf("dinner","hike","ride","badminton","golf","family","care","draw"),ActivityModules.all.map { it.id })
+        assertEquals(listOf("dinner","hike","ride","badminton","golf","custom","care","draw"),ActivityModules.all.map { it.id })
+        assertEquals(listOf("safety"),ActivityModules.groupFeatures.map { it.id })
+        assertSame(SafetyModule,ActivityModules.groupById("safety"))
+        assertNull(ActivityModules.byId("safety"))
+        assertNull(ActivityModules.activity("family"))                               // family 不再是活動代號
         assertSame(DrawModule,ActivityModules.byId("draw"))
         assertNull(ActivityModules.byId("chess"))
-        assertEquals(listOf("draw"),ActivityModules.missingScreens(ActivityModules.activities.map { it.module.id }.toSet()))
-        assertEquals(emptyList(),ActivityModules.missingScreens(ActivityModules.all.map { it.id }.toSet()))
+        assertEquals(listOf("draw","safety"),ActivityModules.missingScreens(ActivityModules.activities.map { it.module.id }.toSet()))
+        assertEquals(emptyList(),ActivityModules.missingScreens(ActivityModules.ids.toSet()))
     }
 
     /** 樣本順序必須跟 V2LaunchDraft.kind() 一樣，否則舊草稿會指錯活動。 */
@@ -25,12 +29,13 @@ class ActivityModulesTest {
             assertEquals(i,ActivityModules.sampleOf(ActivityModules.activity(legacy).module.id))
         }
         assertEquals(16,ActivityModules.activity("golf")!!.module.maxParticipants)
+        assertEquals("custom",ActivityModules.forSample(5).module.id)                // 第 6 張＝自訂活動（舊種類名稱 FAMILY）
     }
 
     /** 規格 V2_LADDER_DICE 第 2 節：哪些活動掛抽籤、哪個預設開。 */
     @Test fun drawAttachedPerSpec() {
         val slots = ActivityModules.activities.associate { a -> a.module.id to a.features.singleOrNull { it.module == "draw" } }
-        assertEquals(setOf("dinner","ride","badminton","golf","family"),slots.filterValues { it != null }.keys)
+        assertEquals(setOf("dinner","ride","badminton","golf","custom"),slots.filterValues { it != null }.keys)
         assertEquals(listOf("badminton"),slots.filterValues { it?.defaultOn == true }.keys.toList())
     }
 
@@ -97,5 +102,38 @@ class ActivityModulesTest {
         d = DrawModule.apply(d,DrawAction.Settle(4,false),ctx(3,60_000))
         assertEquals(listOf(3),d.rounds.single().result)
         assertEquals(listOf("dice","1","3"),DrawModule.cards(EventView.of(event),d,1).single().args)
+    }
+
+    @Test fun groupGateAndSafety() {
+        assertEquals(setOf(1,2,3,4,5),GroupContext.of(ws,1,5,0).scope)                // 群組成員，不必受邀活動
+        assertFailsWith<IllegalArgumentException> { GroupContext.of(ws,1,9,0) }
+        assertFailsWith<IllegalArgumentException> { GroupContext.of(ws,2,1,0) }
+        val m = SafetyModule
+        fun ctx(actor: Int,now: Long = 0,w: V2Workspace = ws) = GroupContext.of(w,1,actor,now)
+        var d = m.empty()
+        assertFailsWith<IllegalArgumentException> { m.apply(d,SafetyAction.Choose(setOf(3)),ctx(3)) }   // 不能選自己
+        assertFailsWith<IllegalArgumentException> { m.apply(d,SafetyAction.Choose(setOf(9)),ctx(3)) }   // 不是成員
+        assertFailsWith<IllegalArgumentException> { m.apply(d,DrawAction.Roll,ctx(3)) }                  // 別的模組的動作
+        d = m.apply(d,SafetyAction.Choose(setOf(1,2)),ctx(3))
+        d = m.apply(d,SafetyAction.Choose(setOf(1)),ctx(4))
+        val g = GroupView.of(group)
+        assertEquals(listOf("safety.card.self","safety.card.missing"),m.cards(g,d,2).map { it.key })
+        d = m.apply(d,SafetyAction.Report,ctx(3,500))
+        assertEquals(listOf("3","500"),m.cards(g,d,2)[1].args)
+        assertEquals(listOf(3,4),m.watching(g,d,1))
+        assertEquals(emptyList(),m.watching(g,d,5))                                    // 沒被選的人看不到
+        assertEquals(emptyList(),m.cards(g,d,9))
+        // 被移出群組：他的回報不再顯示，他也看不到
+        val gone = GroupView.of(group.copy(members = group.members - 3))
+        assertEquals(listOf(4),m.watching(gone,d,1))
+        assertEquals(emptyList(),m.cards(gone,d,3))
+        // 取消分享、存檔往返
+        d = m.apply(d,SafetyAction.Choose(emptySet()),ctx(4))
+        assertEquals(listOf(3),m.watching(g,d,1))
+        val stored = StoredModule.of(m,d)
+        assertEquals("safety",stored.module)
+        assertEquals(d,m.decode(stored.detail,stored.version))
+        assertFailsWith<IllegalArgumentException> { m.decode(stored.detail,2) }
+        assertEquals(setOf(Capability.LOCATION),m.needs)
     }
 }

@@ -16,35 +16,48 @@ object ActivityModules {
             listOf(FeatureSlot(DrawModule.id,false))),
         ActivityInfo(LegacyActivity("badminton",V2Kind.BADMINTON),listOf(FeatureSlot(DrawModule.id,true))),
         ActivityInfo(LegacyActivity("golf",V2Kind.GOLF,max = 16),listOf(FeatureSlot(DrawModule.id,false))),
-        // 樣本第 6 張標題是「自訂活動」，舊存檔的種類是 FAMILY；代號定案前見 V2_WORK_SPLIT.md 第 5 節。
-        ActivityInfo(LegacyActivity("family",V2Kind.FAMILY,setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
+        // 第 6 張＝自訂活動（V2_MODULE_ARCHITECTURE 4b）。舊存檔種類名稱仍是 FAMILY，W3 存檔升級時改對照。
+        ActivityInfo(LegacyActivity("custom",V2Kind.FAMILY,setOf(Capability.LOCATION)),listOf(FeatureSlot(DrawModule.id,false))),
         ActivityInfo(LegacyActivity("care",V2Kind.CARE)),
     )
 
     /** 可以掛在活動上的共用服務卡。 */
     val features: List<ActivityModule<*>> = listOf(DrawModule)
 
+    /** 群組常駐模組（掛在群組、由群組設定開關）。 */
+    val groupFeatures: List<GroupModule<*>> = listOf(SafetyModule)
+
     val all: List<ActivityModule<*>> get() = activities.map { it.module } + features
+    /** 三類模組的全部代號（活動、服務卡、群組常駐），互不重複。 */
+    val ids: List<String> get() = all.map { it.id } + groupFeatures.map { it.id }
 
     fun byId(id: String): ActivityModule<*>? = all.firstOrNull { it.id == id }
+    fun groupById(id: String): GroupModule<*>? = groupFeatures.firstOrNull { it.id == id }
     fun activity(id: String): ActivityInfo? = activities.firstOrNull { it.module.id == id }
     fun activity(kind: V2Kind): ActivityInfo = activities.single { (it.module as LegacyActivity).kind == kind }
     fun forSample(sample: Int): ActivityInfo = activities[sample]
     fun sampleOf(id: String): Int = activities.indexOfFirst { it.module.id == id }
 
     /** 平台畫面登記表少了哪些代號（Android／iOS 測試用：回傳空才算齊）。 */
-    fun missingScreens(screens: Set<String>): List<String> = all.map { it.id }.filter { it !in screens }
+    fun missingScreens(screens: Set<String>): List<String> = ids.filter { it !in screens }
 
     /** 登記一致性：回傳所有問題，空清單表示正常。 */
     fun problems(): List<String> {
         val out = mutableListOf<String>()
-        val ids = all.map { it.id }
+        val ids = this.ids
         ids.groupBy { it }.filter { it.value.size > 1 }.keys.forEach { out += "duplicate id $it" }
         ids.filterNot { ID.matches(it) }.forEach { out += "bad id $it" }
         all.filter { it.detailVersion < 1 }.forEach { out += "bad version ${it.id}" }
         all.filter { it.maxParticipants !in 1..100 }.forEach { out += "bad max ${it.id}" }
         all.forEach { m ->
             @Suppress("UNCHECKED_CAST") val mm = m as ActivityModule<Any?>
+            val back = runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion) }.getOrNull()
+            if (back != mm.empty()) out += "round trip ${m.id}"
+            if (runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion+1) }.isSuccess) out += "accepts future ${m.id}"
+        }
+        groupFeatures.forEach { m ->
+            @Suppress("UNCHECKED_CAST") val mm = m as GroupModule<Any?>
+            if (mm.detailVersion < 1) out += "bad version ${m.id}"
             val back = runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion) }.getOrNull()
             if (back != mm.empty()) out += "round trip ${m.id}"
             if (runCatching { mm.decode(mm.encode(mm.empty()),mm.detailVersion+1) }.isSuccess) out += "accepts future ${m.id}"
@@ -159,5 +172,64 @@ object DrawModule : ActivityModule<DrawDetail> {
                    else r.result!!.joinToString(",")
         val order = if (r.type == DrawType.LADDER) r.people else r.result!!
         return ModuleCard(id,"draw.card.result",listOf(typeKey(r),"${r.no}",text),order)
+    }
+}
+
+/** 家庭平安的資料：每位成員自己選要回報給哪些家人，加上最後回報時間。 */
+@Serializable
+data class SafetyDetail(
+    val family: Map<Int,Set<Int>> = emptyMap(),   // 回報的人 → 看得到他回報的家人
+    val reports: Map<Int,Long> = emptyMap()       // 回報的人 → 最後回報時間
+)
+
+@Serializable
+sealed class SafetyAction : ModuleAction {
+    /** 選要回報給哪些家人（群組成員、不含自己）；空集合＝不分享。 */
+    @Serializable data class Choose(val family: Set<Int>) : SafetyAction()
+    /** 報平安（記下現在時間）。 */
+    @Serializable data object Report : SafetyAction()
+}
+
+/**
+ * 第一個群組常駐模組：家庭平安（代號 safety，路由 groups/:id/safety）。目前只有空殼規則：選家人、報平安、卡片。
+ * 卡片鍵（C1 要補 strings.json）：safety.card.self(最後回報時間或空)、safety.card.report(回報的人, 時間)、
+ * safety.card.missing(回報的人)＝選了你但還沒報過。被移出群組的人，他的回報與他被選的關係都不再顯示。
+ * 「家人」由誰選、對方要不要同意仍待產品負責人決定（架構文件第 9 節）。
+ */
+object SafetyModule : GroupModule<SafetyDetail> {
+    override val id = "safety"
+    override val detailVersion = 1
+    override val needs = setOf(Capability.LOCATION)
+    override fun empty() = SafetyDetail()
+    override fun encode(d: SafetyDetail) = moduleJson.encodeToString(SafetyDetail.serializer(),d)
+    override fun decode(raw: String, version: Int): SafetyDetail {
+        require(version in 1..detailVersion)
+        return moduleJson.decodeFromString(SafetyDetail.serializer(),raw)
+    }
+
+    override fun apply(d: SafetyDetail, action: ModuleAction, ctx: GroupContext): SafetyDetail {
+        require(action is SafetyAction) { "not a safety action" }
+        require(ctx.actor in ctx.scope)
+        return when (action) {
+            is SafetyAction.Choose -> {
+                require(ctx.actor !in action.family && ctx.scope.containsAll(action.family))
+                d.copy(family = if (action.family.isEmpty()) d.family - ctx.actor else d.family + (ctx.actor to action.family))
+            }
+            SafetyAction.Report -> d.copy(reports = d.reports + (ctx.actor to ctx.now))
+        }
+    }
+
+    /** 看得到某人回報的條件：兩人都還在群組，且回報的人選了 viewer。 */
+    fun watching(g: GroupView, d: SafetyDetail, viewer: Int): List<Int> =
+        if (viewer !in g.members) emptyList()
+        else d.family.filter { (p,f) -> p in g.members && viewer in f }.keys.sorted()
+
+    override fun cards(g: GroupView, d: SafetyDetail, viewer: Int): List<ModuleCard> {
+        if (viewer !in g.members) return emptyList()
+        val self = ModuleCard(id,"safety.card.self",listOf(d.reports[viewer]?.toString() ?: ""),listOf(viewer))
+        return listOf(self) + watching(g,d,viewer).map { p ->
+            d.reports[p]?.let { ModuleCard(id,"safety.card.report",listOf("$p","$it"),listOf(p)) }
+                ?: ModuleCard(id,"safety.card.missing",listOf("$p"),listOf(p))
+        }
     }
 }

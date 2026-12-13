@@ -79,5 +79,46 @@ interface ActivityModule<D> {
 data class StoredModule(val module: String, val version: Int, val detail: String) {
     companion object {
         fun <D> of(m: ActivityModule<D>, d: D) = StoredModule(m.id,m.detailVersion,m.encode(d))
+        fun <D> of(m: GroupModule<D>, d: D) = StoredModule(m.id,m.detailVersion,m.encode(d))
     }
+}
+
+/** 群組常駐模組看得到的群組欄位（V2_MODULE_ARCHITECTURE 4b）。 */
+data class GroupView(val id: Int, val owner: Int, val members: Set<Int>) {
+    companion object {
+        fun of(g: V2Group) = GroupView(g.id,g.owner,g.members)
+    }
+}
+
+/** 群組常駐模組的動作環境。只能用 [of] 建立正式的；測試可直接建。 */
+data class GroupContext(
+    val actor: Int, val now: Long, val group: GroupView,
+    /** 群組目前成員；模組再用自己的對象選擇縮小（例：家庭平安＝選定的家人）。 */
+    val scope: Set<Int>
+) {
+    companion object {
+        /** 權限閘門：必須是群組目前成員。不通過丟 IllegalArgumentException。 */
+        fun of(ws: V2Workspace, group: Int, actor: Int, now: Long): GroupContext {
+            val g = requireNotNull(ws.groups.singleOrNull { it.id == group }) { "no group" }
+            require(actor in g.members) { "not a member" }
+            return GroupContext(actor,now,GroupView.of(g),g.members)
+        }
+    }
+}
+
+/**
+ * 群組常駐模組契約：掛在群組上長期存在（不隨活動結束或取消消失），由群組設定開關。
+ * 規則與 [ActivityModule] 相同：穩定代號、資料版本、能力宣告、存檔往返、卡片。
+ * 資料以群組 ID 為鍵存成 [StoredModule]。
+ */
+interface GroupModule<D> {
+    val id: String
+    val detailVersion: Int
+    val needs: Set<Capability>
+    fun empty(): D
+    fun encode(d: D): String
+    fun decode(raw: String, version: Int): D
+    fun apply(d: D, action: ModuleAction, ctx: GroupContext): D
+    /** viewer 已確認是群組成員時才呼叫；不是成員回傳空。 */
+    fun cards(g: GroupView, d: D, viewer: Int): List<ModuleCard>
 }

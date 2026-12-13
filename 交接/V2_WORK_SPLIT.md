@@ -42,7 +42,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | W1 | **完成**（Windows Claude）：`Draw.kt`＋`DrawTest.kt`，talkcore 115 項通過；介面見下方「W1 介面」，C2 可以開始 | 2026-12-13 |
 | C1 | 進行中（Codex，第 15 頁家庭） | 2026-12-13 |
 | W2 | **完成**（Windows Claude）：`ActivityModule.kt`＋`ActivityModules.kt`＋`ActivityModulesTest.kt`，talkcore 122 項通過；介面見下方「W2 介面」，C3 可以開始 | 2026-12-13 |
-| W2b | 未開始（Windows Claude，可立即開始）：第 6 張代號定案的後續，見第 5 節 | 2026-12-13 |
+| W2b | **完成**（Windows Claude）：第 6 張改 `custom`；新增 `GroupModule` 契約、`GroupContext.of` 閘門、`ActivityModules.groupFeatures` 與 `SafetyModule`（`safety`）；talkcore 123 項通過。介面見下方「W2b 介面」，C1 第 15 頁可接 `safety` | 2026-12-13 |
 | C2、C3、C4、W3、C5 | 未開始 | — |
 
 狀態改變時更新本表，並在 `NOW.md` 加一行。
@@ -79,7 +79,7 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 | 名稱 | 用途 |
 |---|---|
 | `ActivityModule<D>` | 契約：`id`、`detailVersion`、`needs: Set<Capability>`、`maxParticipants`、`empty/encode/decode(raw, version)`、`apply(d, action, ctx)`、`cards(e, d, viewer)`、`summary(e, d)` |
-| `ActivityModules.activities` | 七種活動，**順序＝發起頁樣本順序**（跟 `V2LaunchDraft.kind()` 一致，有測試鎖住）；代號 `dinner`、`hike`、`ride`、`badminton`、`golf`、`family`、`care`。每種附 `features`（可掛的服務卡與是否預設勾選） |
+| `ActivityModules.activities` | 七種活動，**順序＝發起頁樣本順序**（跟 `V2LaunchDraft.kind()` 一致，有測試鎖住）；代號 `dinner`、`hike`、`ride`、`badminton`、`golf`、`custom`、`care`（W2b 起第 6 張為 `custom`）。每種附 `features`（可掛的服務卡與是否預設勾選） |
 | `ActivityModules.features` | 共用服務卡，目前只有 `DrawModule`（代號 `draw`） |
 | `ActivityModules.byId(id)`、`activity(id)`、`activity(kind)`、`forSample(i)`、`sampleOf(id)` | C3 外殼用這些找模組，取代 `"golf"`、`"golfgroup"` 等字串比對 |
 | `ActivityModules.missingScreens(screens)` | Android 畫面登記表（`id → ActivityScreens`）做好後，在 Android 單元測試呼叫，回傳空才算齊 |
@@ -92,7 +92,23 @@ Windows Claude 需要改 Codex 的檔案時（例如把新規則接進 `V2Worksp
 
 - 抽籤卡片的鍵（C2 要補進 `strings.json`，含 en、ko）：`draw.card.idle`、`draw.card.waiting`（類型、已完成、總數、期限）、`draw.card.your_turn`（類型）、`draw.card.result`（類型、第幾次、結果）、`draw.record`（次數）；類型參數為 `ladder`／`dice`。另 `v2.record.activity`（標題、地點）給尚未搬家的活動。
 - 七種活動目前是 `LegacyActivity`：資料仍是 `V2Detail`，`apply` 一律拒絕（動作照舊走 `V2Workspace`），`cards` 空。**C4 搬家時**：在 `talkcore` 新增該活動的模組檔（例 `GolfModule.kt`），把 `ActivityModules.activities` 裡對應那一行換成新模組（**只改那一行，Codex 可直接改**），順序不可動；`problems()` 與 `ActivityModulesTest` 要保持通過（Legacy 的 `kind` 檢查屆時改由 W3 的對照表負責，我會配合調整測試）。
-- 能力宣告是依現有功能先填的保守值：騎乘 `LOCATION`＋`BLE_SENSOR`＋`HEALTH`；登山、聚餐、`family` 為 `LOCATION`；其他空。健康資料同意範圍仍待產品負責人決定。
+- 能力宣告是依現有功能先填的保守值：騎乘 `LOCATION`＋`BLE_SENSOR`＋`HEALTH`；登山、聚餐、`custom` 為 `LOCATION`；其他空。健康資料同意範圍仍待產品負責人決定。
+
+### W2b 介面（給 C1 第 15 頁家庭平安，Codex 接）
+
+依 `V2_MODULE_ARCHITECTURE.md` 第 4b 節。檔案同上兩支。
+
+| 名稱 | 用途 |
+|---|---|
+| `GroupModule<D>` | 群組常駐模組契約：`id`、`detailVersion`、`needs`、`empty/encode/decode`、`apply(d, action, ctx: GroupContext)`、`cards(g: GroupView, d, viewer)` |
+| `GroupContext.of(ws, groupId, actor, now)` | 權限閘門：必須是群組目前成員；`scope`＝群組目前成員 |
+| `ActivityModules.groupFeatures`、`groupById(id)`、`ids` | 群組常駐模組清單；`ids` 是三類模組全部代號（`missingScreens` 用它，所以 Android 畫面登記表也要有 `draw`、`safety`） |
+| `SafetyModule`（`safety`，`needs`＝`LOCATION`） | 資料 `SafetyDetail(family: 回報者→家人, reports: 回報者→最後回報時間)`；動作 `SafetyAction.Choose(family)`（群組成員、不含自己；空集合＝不分享）、`SafetyAction.Report`（記現在時間）；`watching(g, d, viewer)`＝選了 viewer 且仍在群組的人 |
+| 卡片鍵（C1 補 strings.json，含 en、ko） | `safety.card.self`（最後回報時間，沒報過為空字串）、`safety.card.report`（回報者、時間）、`safety.card.missing`（回報者）＝選了你但還沒報過 |
+
+- 存法：`StoredModule.of(SafetyModule, d)`，以群組 ID 為鍵存在群組上（存在 `V2Workspace` 哪個欄位由 Codex 決定；W3 會納入 schema 2）。開關由群組設定。
+- 被移出群組的人：他的回報不再顯示、他也看不到別人的回報（`cards`／`watching` 依 `GroupView.members` 過濾）。
+- 目前是空殼規則：還沒有位置、抵達判斷、提醒；「家人」由誰選、對方要不要同意仍待產品負責人決定（架構文件第 9 節）。
 
 ## 5. 檢查發現（R）
 

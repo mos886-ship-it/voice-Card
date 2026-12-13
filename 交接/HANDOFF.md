@@ -1972,3 +1972,8 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 七種活動以穩定代號登記（`dinner`、`hike`、`ride`、`badminton`、`golf`、`family`、`care`），順序與 `V2LaunchDraft.kind()` 一致並有測試鎖住；資料暫時仍是 `V2Detail`（`LegacyActivity`），C4 逐一換成自己的模組。
 - 抽籤 `draw` 是第一個真正照契約寫的模組：動作經 `ActionContext.of` 權限閘門（成員、受邀、未取消，scope＝受邀 ∩ 目前成員）後才進 `apply`；卡片與記錄回傳 strings.json 鍵＋參數。
 - 未決：第 6 張樣本「自訂活動」與 `V2Kind.FAMILY`／第 15 頁「家庭平安」的代號（V2_WORK_SPLIT 第 5 節）；能力宣告中的健康資料同意範圍。
+
+## V2 第 6 張樣本與群組常駐模組（W2b，2026-12-13 Windows Claude）
+- 產品負責人：自訂活動與家庭平安兩種都要。照 `V2_MODULE_ARCHITECTURE.md` 4b：第 6 張＝自訂活動 `custom`（舊種類名 `V2Kind.FAMILY`，W3 改對照）；家庭平安是群組常駐頁 `safety`，不是活動。
+- `talkcore`：`GroupModule` 契約、`GroupContext.of`（群組目前成員）、`ActivityModules.groupFeatures`；`SafetyModule` 先做選家人、報平安、卡片三件事。測試在 `ActivityModulesTest`（8 項），talkcore 共 123 項通過。
+- 未決：家人由誰選、對方是否同意（架構第 9 節）；位置與抵達判斷尚未放進 `safety`。
