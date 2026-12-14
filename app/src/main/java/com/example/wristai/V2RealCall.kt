@@ -237,15 +237,17 @@ internal object V2RealCall {
         val l = _live.value ?: return true
         // 關擴音要有地方換（聽筒或耳機）；沒有就維持擴音（例如沒有聽筒的平板）
         if (!on && !hasNonSpeaker(c)) return false
+        // 系統通話連線在的話，聲音走哪裡由它決定（視訊時也是；實機上視訊自己選擴音會被它蓋回聽筒）→ 一定也請它換
+        val telecom = TalkTelecom.speaker(c.applicationContext, RemoteTalk.state.value.room, on)
         val video = ChatMediaSessions.peek(l.group.key)?.video
         if (video?.local?.value != null) {
             val outs = VideoAudioRoute.outs.value
             val pick = if (on) outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
                 else outs.firstOrNull { it.type != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
             pick?.let { VideoAudioRoute.select(c.applicationContext, it.key) }
-            return pick != null
+            return telecom || pick != null
         }
-        return TalkTelecom.speaker(c.applicationContext, RemoteTalk.state.value.room, on)
+        return telecom
     }
 
     private fun hasNonSpeaker(c: Context): Boolean {

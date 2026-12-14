@@ -29,10 +29,12 @@ class V2RealCallTest {
     private fun say(m:String){ Log.i("V2REAL",m) }
 
     @Test fun pair() { step("pair")
-        runCatching { (java.net.URL("http://10.0.2.2:8765/v1/health").openConnection() as java.net.HttpURLConnection).responseCode }
+        // 模擬器用 10.0.2.2；實機用 adb reverse 後的 127.0.0.1（-e host）
+        val host=args.getString("host") ?: "http://10.0.2.2:8765"
+        runCatching { (java.net.URL("$host/v1/health").openConnection() as java.net.HttpURLConnection).responseCode }
             .onSuccess{ say("health $it") }.onFailure{ say("health failed: $it") }
         V2RealCall.setName(ctx,args.getString("name")!!)
-        com.example.wristai.ai.LocalHost.pair(ctx,"http://10.0.2.2:8765",args.getString("pw"))
+        com.example.wristai.ai.LocalHost.pair(ctx,host,args.getString("pw"))
         val uid=runBlocking{ TalkFriends.register(ctx,args.getString("name")!!,"zh-TW") }
         File(ctx.filesDir,"v2real-uid.txt").writeText(uid)
         say("paired")
@@ -93,7 +95,13 @@ class V2RealCallTest {
         waitFor("remote video",60_000){ rule.onAllNodesWithTag("video2").fetchSemanticsNodes().isNotEmpty() }
         val video=ChatMediaSessions.peek(V2RealCall.live.value!!.group.key)!!.video
         val am=ctx.getSystemService(android.media.AudioManager::class.java)
-        fun out()=am.communicationDevice?.type
+        // 實際出聲的地方：有系統通話連線就看它的路由（它會蓋過視訊自己選的），沒有就看通話用的輸出
+        fun out():Int?{
+            val r=TalkTelecom.conns[RemoteTalk.state.value.room]?.callAudioState?.route
+            return when(r){ null->am.communicationDevice?.type
+                android.telecom.CallAudioState.ROUTE_SPEAKER->android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                else->android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE }
+        }
         rule.onNodeWithText("關閉鏡頭").performClick()
         waitFor("camera off",5_000){ !video.cameraOn.value && video.local.value?.enabled()==false }
         rule.onNodeWithText("開啟鏡頭").performClick()

@@ -105,8 +105,17 @@ object TalkTelecom {
     fun speaker(ctx: Context, room: String?, on: Boolean): Boolean {
         val conn = room?.let { conns[it] }
         if (conn != null) {
-            @Suppress("DEPRECATION")
-            conn.setAudioRoute(if (on) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE)
+            // 剛離開視訊時，系統會把聲音還原回聽筒、蓋掉這次的設定（Fold5 實測）→ 沒換成就再設，最多 3 次
+            val want = if (on) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE
+            fun ok() = conn.callAudioState?.route?.let { if (on) it == CallAudioState.ROUTE_SPEAKER else it != CallAudioState.ROUTE_SPEAKER } ?: false
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            fun attempt(n: Int) {
+                if (conns[room] !== conn || n > 3) return
+                if (n > 0 && ok()) return
+                @Suppress("DEPRECATION") conn.setAudioRoute(want)
+                main.postDelayed({ attempt(n + 1) }, 700)
+            }
+            main.post { attempt(0) }
             return true
         }
         val am = ctx.getSystemService(android.media.AudioManager::class.java) ?: return false

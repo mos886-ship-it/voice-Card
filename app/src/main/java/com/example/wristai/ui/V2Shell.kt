@@ -229,7 +229,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
         return
     }
     // 視訊接通後（對方開的）通話頁跟著換成視訊
-    LaunchedEffect(realLive?.video){ val c=call; val l=realLive; if(c!=null && l!=null && l.room==c.room && l.video!=c.video)call=c.copy(video=l.video,pinned=null) }
+    LaunchedEffect(realLive?.video){ val c=call; val l=realLive; if(c!=null && l!=null && l.room==c.room && l.video!=c.video)call=c.copy(video=l.video,pinned=null,speaker=l.video) }
     val real=realLive?.takeIf{active!=null && it.room==active.room}
     // 接通、語音視訊互切時，照通話頁的「擴音」設定（語音預設聽筒、視訊預設擴音）
     val talkConnected by remember{RemoteTalk.state.map{it.connected}}.collectAsState(false)
