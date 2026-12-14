@@ -1,4 +1,5 @@
 import Foundation
+import TalkCore
 import WatchConnectivity
 import WatchKit
 
@@ -161,6 +162,10 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
         guard let path = info[DylanProtocol.keyPath] as? String,
               let text = info[DylanProtocol.keyText] as? String else { return }
         switch path {
+        case V2Watch.shared.PATH_DIGEST:                       // 手錶版大D：手機推來的摘要
+            Task { @MainActor in WatchV2.shared.save(text) }
+        case V2Watch.shared.PATH_HELLO:                        // 手機剛偵測到手錶版裝好
+            Task { @MainActor in WatchV2.shared.hello() }
         case DylanProtocol.pathSegmentAck:
             acknowledge(text)
         case DylanProtocol.pathStatus:

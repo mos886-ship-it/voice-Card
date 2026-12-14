@@ -1,4 +1,5 @@
 import Foundation
+import TalkCore
 import WatchConnectivity
 
 /// 手機端 WatchConnectivity（對應 Android `AudioReceiverService` + `WatchNotifier`）。
@@ -83,10 +84,21 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     /// 手錶送來的小訊息（手錶電量）。
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if v2(userInfo) { return }
         if userInfo[DylanProtocol.keyPath] as? String == DylanProtocol.pathBattery, let t = userInfo[DylanProtocol.keyText] as? String {
             WatchBattery.save(t)
             DispatchQueue.main.async { self.objectWillChange.send() }
         }
+    }
+
+    /// 手錶版大D（V2）：動作、要摘要。
+    private func v2(_ info: [String: Any]) -> Bool {
+        guard let path = info[DylanProtocol.keyPath] as? String, let text = info[DylanProtocol.keyText] as? String else { return false }
+        return V2WatchLink.receive(path: path, text: text)
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        _ = v2(message)
     }
 
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
@@ -125,7 +137,7 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
     private var chunkDir: URL { FileManager.default.temporaryDirectory.appendingPathComponent("sim-chunks", isDirectory: true) }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        simChunk(message)
+        if !v2(message) { simChunk(message) }
         replyHandler(["ok": true])
     }
 

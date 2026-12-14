@@ -27,6 +27,13 @@ final class V2Model: ObservableObject {
         let saved = UserDefaults.standard.integer(forKey: storage + ".actor")
         actor = Int32(saved == 0 ? 1 : saved)
         do { state = try Self.load(store) } catch { state = V2Workspace.companion.decode(raw: "{}"); loadFailed = true }
+        // 手錶版大D 的動作（投票、報平安…）改了同一份工作區：重讀
+        NotificationCenter.default.addObserver(forName: V2WatchLink.changed, object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let self, n.object as? String == self.storage, let latest = try? Self.load(self.store) else { return }
+                self.state = latest
+            }
+        }
     }
 
     private static func load(_ store: V2Store) throws -> V2Workspace { try store.loadChecked() }
@@ -81,6 +88,10 @@ struct V2Shell: View {
         .v2ThemeArt()
         .id(look.theme)
         .onReceive(tick) { now = $0 }
+        // 手錶版大D：摘要有變才推（每分鐘重算一次，跟 Android 一樣）
+        .task(id: "\(model.state.hashValue)|\(actor)|\(Int(now.timeIntervalSince1970 / 60))") {
+            V2WatchLink.push(storage: model.storage, state: model.state, actor: actor, now: now)
+        }
         .alert("未儲存".tr, isPresented: $model.saveFailed) {
             Button("知道了".tr) {}
         } message: { Text("請檢查欄位、權限或最新狀態".tr) }
