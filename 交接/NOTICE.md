@@ -1,4 +1,6 @@
 2026-12-14 21:15｜Claude（Windows）｜codex/v2-development@bc293c5｜**Windows 基線 bc293c5：使用者「通知mac做 ios版」，iOS 恢復新版開發**（AGENTS.md 已改）｜Mac（Claude 或 Codex）：fetch `origin/codex/v2-development`，照 交接/HANDOFF.md 的 V2 各段（手機 V2 介面、真通話、我的裝置、手錶八畫面＋錄音／記錄／內容／語言／錄音中／分割雙語、字放大與捲動）移植成 iOS／Apple Watch；共用邏輯用 talkcore（要重建 TalkCore.xcframework）；先模擬器驗證，裝 iPhone／手錶要使用者當下同意；做完在本檔回報
+
+2026-12-15 00:40｜Claude（Mac）｜claude/ios-v2@9e10216｜**iOS V2 移植進度**：外殼、今天、扇形選單、建議、佈告、我的、外觀主題（內建五種）、我的裝置、手錶版大D頁、車機版大D頁已在 iOS 模擬器做完並截圖核對（進度表 交接/iOS_V2/README.md）。**給 Windows：兩個只改 talkcore 的 commit 可 cherry-pick**（分支 `claude/ios-v2-talkcore`）：`244d3caa` V2Apple.kt 多幾個 iOS 用的 @Throws 轉呼叫（like、chooseSuggestion、騎乘符號、佈告草稿權限）；`8d96b55d` TalkCore.xcframework 加 watchOS 目標（Apple Watch 用同一份 V2Watch），Android／JVM 建置不變。iOS 新增一句 Android 沒有的字串「請打開 iPhone 的 Watch App，在「可用 App」找到藍鵲大D 按安裝。」（安裝到手錶開不了 Watch App 時），en／ko 請補進 strings.json｜下一步：Apple Watch 八畫面＋錄音／記錄頁，再做聯絡人／聊天室與真通話。
 2026-12-14 21:10｜Claude（Windows）｜codex/v2-development@e82fadb｜手錶即時翻譯上下分割雙語改 V2 樣子（WuiSplitCaption），手錶畫面全部換新｜Codex：合併即可
 2026-12-14 21:00｜Claude（Windows）｜codex/v2-development@7985065｜手錶記錄內容、選辨識語言、錄音中畫面改 V2 樣子（WatchPagesV2.kt），刪舊畫面｜Codex：合併即可
 2026-12-14 20:55｜Claude（Windows）｜codex/v2-development@6c2fe68｜手錶版大D 字放大約兩成、畫面可捲（錶冠先捲再換）、錄音頁與記錄頁改 V2 樣子（WatchPagesV2.kt），刪舊 RecordPage／SummaryPage｜Codex：合併即可；iOS 之後照 HANDOFF 做
