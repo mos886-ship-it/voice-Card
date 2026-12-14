@@ -29,8 +29,9 @@ class V2Visual8Test {
     /** 原稿怎麼開到那一頁（原稿的 show() 在閉包裡，照使用者會按的入口按）。 */
     private val openJs = mapOf(
         "recdetail" to "document.querySelector('[data-rec-open=\"meeting\"]').click();",
+        "record" to "document.querySelector('#centerD').click();document.querySelector('[data-fan-action=\"record\"]').click();",
     )
-    private val offsets = mapOf("recdetail" to listOf(400, 800, 1200))
+    private val offsets = mapOf("recdetail" to listOf(400, 800, 1200), "record" to listOf(400))
 
     @Test fun compare() {
         val source = File(dir, "pack8-index.html")

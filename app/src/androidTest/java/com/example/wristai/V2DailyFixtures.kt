@@ -35,14 +35,30 @@ object V2DailyFixtures {
             wav(MeetingStore.audioFile(c, REC), 12)
             REC
         }
+        "record" -> {
+            c.getSharedPreferences("v2-record", 0).edit().clear().commit()
+            val day = java.time.LocalDate.now()
+            fun at(d: java.time.LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val monday = day.minusDays(5)
+            prepare(c, "recdetail")
+            MeetingStore.reportFile(c, REC).appendText("\n| 截圖比對 | 工程 | 週四 |\n| 新版預覽上線 | 設計 | 週五 |\n")
+            MeetingStore.save(c, Meeting("$REC-2", MeetingStatus.DONE, at(day.minusDays(1), 15, 30), 1200.0, null, "回診錄音報告", null, lang = "zh-TW"))
+            MeetingStore.reportFile(c, "$REC-2").writeText("## 重點\n- 血壓穩定\n## 待辦事項\n無\n")
+            MeetingStore.save(c, Meeting("$REC-3", MeetingStatus.DONE, at(monday, 10, 0), 900.0, null, "訪談錄音 · 阿嬤的牛肉麵故事", null, lang = "nan"))
+            MeetingStore.reportFile(c, "$REC-3").writeText("## 摘要\n阿嬤講牛肉麵的故事。\n")
+            REC
+        }
         else -> ""
     }
 
     @Composable fun Page(screen: String, id: String) {
-        when (screen) { "recdetail" -> com.example.wristai.ui.RecDetailPage(id) {} }
+        when (screen) {
+            "recdetail" -> com.example.wristai.ui.RecDetailPage(id) {}
+            "record" -> com.example.wristai.ui.RecordPage({}) {}
+        }
     }
 
-    fun clear(c: Context, id: String) { if (id.isNotEmpty()) MeetingStore.delete(c, id) }
+    fun clear(c: Context, id: String) { if (id.isNotEmpty()) listOf(id, "$id-2", "$id-3").forEach { MeetingStore.delete(c, it) } }
 
     /** 8 kHz 單聲道的測試錄音（音量起伏，波形才有高低）。 */
     private fun wav(f: File, sec: Int) {

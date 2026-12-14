@@ -272,7 +272,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
                 if(groups.find{it.id==room}?.canHost(actor)==true) ({go("launch")}) else null,chatDrafts){target->
                 when(target){
-                    "say","record"->legacy(Tab.RECORDS.route,0)
+                    "say"->legacy(Tab.RECORDS.route,0)
+                    "record"->go("record")
                     "photo"->legacy(Tab.FOOD.route,0)
                     "translate"->legacy(Tab.TRANSLATE.route,0)
                     "back"->back()
@@ -292,6 +293,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId,::back)
+            else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
                     val ok=save {copy(launchDrafts=launchDrafts+(draftKey to draft))}
@@ -330,7 +332,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 if(ActivityScreens.canOpenGroup(state,actor,target,module)) go(ActivityScreens.groupRoute(module,target))
             }
             else when(route) {
-                "say","record" -> legacy(Tab.RECORDS.route,0)
+                "say" -> legacy(Tab.RECORDS.route,0)
+                "record" -> go("record")
                 "photo" -> legacy(Tab.FOOD.route,0)
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
                 "call" -> legacy(Tab.TALK.route,2)
@@ -387,7 +390,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                         "actions" -> {
                             Head("大D".tr)
                             Act("發起活動",true) { go("launch") }
-                            Act("錄音") {legacy(Tab.RECORDS.route,0)}
+                            Act("錄音") {go("record")}
                             Act("翻譯") {legacy(Tab.TRANSLATE.route,0)}
                             Act("通話") {legacy(Tab.TALK.route,2)}
                         }
@@ -490,7 +493,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                             var q by rememberSaveable { mutableStateOf("") }
                             Head("記錄".tr)
                             Input("搜尋活動、群組、人物或日期",q) {q=it}
-                            Act("錄音") {legacy(Tab.RECORDS.route,0)}
+                            Act("錄音") {go("record")}
                             Cards(visible.filter { e ->
                                 listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
                                     e.going.joinToString {people[it]}).any {it.contains(q,true)}
