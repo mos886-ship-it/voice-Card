@@ -66,6 +66,8 @@ struct V2Shell: View {
     @State private var contacts = "groups"
     @State private var gid: Int32 = 0
     @State private var eid: Int32 = 0
+    /// 錄音明細看哪一筆（Android `recId`）；測試截圖：-v2rec <錄音編號>
+    @State private var recId = UserDefaults.standard.string(forKey: "v2rec") ?? ""
     /// 建群第一步的選擇（Android `anyoneHosts`、`selectedPins`）。
     @State private var anyoneHosts = true
     @State private var selectedPins = [0]
@@ -74,6 +76,8 @@ struct V2Shell: View {
     @State private var mini = false
     /// 扇形「說／拍／記錄／翻譯」跟 Android 一樣開舊版頁（記錄、飲食、翻譯），iOS 用整頁彈出。
     @State private var legacy: V2LegacyHub?
+    /// 舊版頁直接開哪一筆明細（飲食記錄：Android `legacy("detail:"+id)`）。
+    @State private var legacyDetail: String?
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     private var actor: Int32 { model.actor }
@@ -107,20 +111,20 @@ struct V2Shell: View {
                 }
                 .buttonStyle(.plain).accessibilityIdentifier("resumeCall")
             }
-            if Self.paperPages.contains(page) || (page == "group" && group != nil) || groupRoute != nil || V2ActivityScreens.routes.contains(page) || page == "activity" || chatRoom != nil || model.loadFailed {
+            if Self.paperPages.contains(page) || v2DailyTab[page] != nil || (page == "group" && group != nil) || groupRoute != nil || V2ActivityScreens.routes.contains(page) || page == "activity" || chatRoom != nil || model.loadFailed {
                 LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
-                        remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
+                        remaining: Int(model.state.remaining(actor: actor)), soft: v2DailyTab[page] != nil) { go($0, root: true) }
             }
             ZStack {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if fan { V2Fan(close: { fan = false }) { fan = false; go($0) } }
             }
-            PaperTabs(fan: fan, active: Self.contactRoutes.contains(page) || chatRoom != nil ? 0 : page == "food" ? 3 : Self.meRoutes.contains(page) ? 4 : -1) { route in
+            PaperTabs(fan: fan, active: v2DailyTab[page] ?? (Self.contactRoutes.contains(page) || chatRoom != nil ? 0 : page == "food" ? 3 : Self.meRoutes.contains(page) ? 4 : -1), soft: v2DailyTab[page] != nil) { route in
                 if route == "actions" { fan.toggle() } else { fan = false; go(route, root: true) }
             }
         }
         .background(Paper.ground.ignoresSafeArea())
-        .fullScreenCover(item: $legacy) { V2LegacyCover(hub: $0) { legacy = nil } }
+        .fullScreenCover(item: $legacy) { V2LegacyCover(hub: $0, start: legacyDetail) { legacy = nil; legacyDetail = nil } }
         .v2ThemeArt()
         .id(look.key)
         .modifier(WatchInstallAsk { go($0) })                                       // 第一次：要不要裝到手錶
@@ -180,6 +184,8 @@ struct V2Shell: View {
             FriendsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else if page == "chats" {
             ChatsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if page == "recdetail" {
+            V2RecDetail(id: recId, back: back).id(recId)
         } else if page == "launch" {
             let launchGroup = group.flatMap { $0.canHost(p: actor) ? $0 : nil }
             let key = "\(actor)/\(launchGroup?.id ?? 0)"
@@ -270,7 +276,9 @@ struct V2Shell: View {
             Head("群組活動")
             EventCards(state: model.state, actor: actor, items: visible.sorted { $0.day < $1.day }, open: open)
         case "records":
-            V2Records(state: model.state, actor: actor, visible: visible, open: open) { go($0) }
+            V2Records(state: model.state, actor: actor, visible: visible, open: open) { target in
+                if target.hasPrefix("rec/") { recId = String(target.dropFirst(4)); go("recdetail") } else { go(target) }
+            }
         case "friendRequests":
             V2FriendRequests(state: model.state, actor: actor, save: save) { go($0) }
         case "createDetails":
@@ -322,6 +330,7 @@ struct V2Shell: View {
     private func go(_ to: String, root: Bool = false) {
         if to == "back" { back(); return }
         if let hub = V2LegacyHub(route: to) { legacy = hub; return }
+        if to.hasPrefix("detail:") { legacyDetail = String(to.dropFirst(7)); legacy = .food; return }
         if to.hasPrefix("video/"), let room = Int32(to.dropFirst(6)) { startCall(room, video: true); return }
         if to.hasPrefix("voice/"), let room = Int32(to.dropFirst(6)) { startCall(room, video: false); return }
         if to == "contacts" { go(contacts, root: true); return }
@@ -375,6 +384,8 @@ struct V2NotPorted: View {
 struct LogoRow: View {
     let selected: Int
     let remaining: Int
+    /// 補齊 8 頁：淺底細框（日常低反差）。
+    var soft = false
     let open: (String) -> Void
 
     var body: some View {
@@ -388,12 +399,12 @@ struct LogoRow: View {
                 HStack(spacing: 2) {
                     ForEach(0..<3, id: \.self) { i in segment(i) }
                 }
-                .padding(4)
-                .background(Paper.pill.fill(Paper.inset))
-                .overlay(Capsule().stroke(Paper.darkLine, lineWidth: 1.5))
+                .padding(soft ? 3 : 4)
+                .background(Paper.pill.fill(soft ? Daily.softInset : Paper.inset))
+                .overlay(Capsule().stroke(soft ? Daily.line : Paper.darkLine, lineWidth: soft ? Daily.hair : 1.5))
             }
-            .padding(.leading, 11).padding(.trailing, 11).padding(.top, 6).padding(.bottom, 8)
-            HairLine()
+            .padding(.leading, 11).padding(.trailing, 11).padding(.top, 6).padding(.bottom, soft ? 9 : 8)
+            Rectangle().fill(soft ? Daily.line : Paper.line).frame(height: 0.76)
         }
     }
 
@@ -421,6 +432,8 @@ struct LogoRow: View {
 struct PaperTabs: View {
     let fan: Bool
     let active: Int
+    /// 補齊 8 頁的低反差。
+    var soft = false
     let open: (String) -> Void
     private let icons = ["contacts", "records", "center", "food", "mine"]
     private let routes = ["contacts", "records", "actions", "food", "me"]
@@ -428,14 +441,14 @@ struct PaperTabs: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(Paper.line).frame(height: 1)
+            Rectangle().fill(soft ? Daily.line : Paper.line).frame(height: soft ? Daily.hair : 1)
             HStack(alignment: .top, spacing: 0) {
                 ForEach(0..<5, id: \.self) { i in
                     if i == 2 { center } else { tab(i) }
                 }
             }
             .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
-            .background(Paper.card.ignoresSafeArea(edges: .bottom))
+            .background((soft ? Daily.card : Paper.card).ignoresSafeArea(edges: .bottom))
         }
     }
 
@@ -499,6 +512,7 @@ enum V2LegacyHub: String, Identifiable {
 /// 舊版頁整頁彈出：上面一列「關閉」，點一筆記錄推進明細。
 struct V2LegacyCover: View {
     let hub: V2LegacyHub
+    var start: String? = nil
     let close: () -> Void
     @State private var toast: String?
     @State private var detail: String?
@@ -516,6 +530,7 @@ struct V2LegacyCover: View {
                 }
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉".tr, action: close).accessibilityIdentifier("legacyClose") } }
+            .onAppear { if detail == nil { detail = start } }
         }
         .environmentObject(MeetingStore.shared)
         .environmentObject(PhoneLink.shared)

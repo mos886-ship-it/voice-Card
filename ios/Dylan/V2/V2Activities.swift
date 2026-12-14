@@ -577,16 +577,22 @@ struct V2Records: View {
     let open: (V2Event) -> Void
     let go: (String) -> Void
     @State private var q = ""
+    @ObservedObject private var store = MeetingStore.shared
     var body: some View {
         let query = q.trimmingCharacters(in: .whitespaces)
         Head("記錄")
         V2Input(label: "搜尋活動、群組、人物或日期", value: $q)
+        Act("錄音") { go("record") }
         EventCards(state: state, actor: actor, items: visible.filter { e in
             query.isEmpty || [e.title, e.place, (try? state.groupChecked(actor: actor, id: e.group))?.name ?? "", v2DayText(e.day),
                               v2Ints(e.going).map(v2Name).joined(separator: ", ")].contains { $0.localizedCaseInsensitiveContains(query) }
         }, open: open)
         ForEach(state.meals.filter { $0.owner == actor && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }, id: \.self) { meal in
             Act(meal.title + " · " + v2DayText(meal.day)) { go("food") }
+        }
+        // 錄音（Android：飲食記錄開舊頁，其他開新版錄音明細）
+        ForEach(store.meetings.filter { query.isEmpty || $0.title.localizedCaseInsensitiveContains(query) }) { m in
+            Act(m.title) { go((m.isFood ? "detail:" : "rec/") + m.id) }
         }
     }
 }
