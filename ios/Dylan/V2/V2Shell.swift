@@ -80,7 +80,7 @@ struct V2Shell: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if Self.paperPages.contains(page) || (page == "group" && group != nil) || groupRoute != nil || V2ActivityScreens.routes.contains(page) || chatRoom != nil || model.loadFailed {
+            if Self.paperPages.contains(page) || (page == "group" && group != nil) || groupRoute != nil || V2ActivityScreens.routes.contains(page) || page == "activity" || chatRoom != nil || model.loadFailed {
                 LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
                         remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
             }
@@ -169,6 +169,8 @@ struct V2Shell: View {
         } else if page == "create" {
             CreateBody(anyone: anyoneHosts, permission: { anyoneHosts = $0 }, pins: selectedPins,
                        pin: { i in selectedPins = selectedPins.contains(i) ? selectedPins.filter { $0 != i } : selectedPins + [i] }) { go("createDetails") }
+        } else if page == "activity" {
+            ActivityBody(back: { go("back") }, open: { go($0) })
         } else if V2ActivityScreens.routes.contains(page) {
             // 活動深度儀表頁（設計稿預覽），依登記表
             V2Dashboard(route: page) { go($0) }.id(page)
