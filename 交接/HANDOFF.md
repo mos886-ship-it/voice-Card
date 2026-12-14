@@ -2190,3 +2190,9 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 測試：`V2WatchLinkTest.deviceCardsAndWatchPage` 兩種都測（`watchStoreAvailable` 可換）。
 - **iOS 照做**：測試版（TestFlight 以外）不要帶去 Watch App 安裝頁，改說明。
 
+## 手錶模擬版（跟手機模擬版互通）（Android，2026-12-14 Windows Claude）
+- Wear Data Layer 只通同一個套件名稱（同簽章）的 App。V2 手錶功能的手機端（`V2WatchLink`）只在模擬版手機（`com.example.wristai.simulation`）有，原本手錶一律是 `com.example.wristai` → V2 手錶在實機永遠收不到摘要（手錶顯示「大D 待處理 0」）。
+- `wear/build.gradle.kts`：`-PdylanSimulationBuild=true` 時手錶套件＝`com.example.wristai.simulation`、版本名加 `-simulation`；不能同時是商店版。手錶上可以跟一般版並存。
+- 看畫面：手錶模擬器裝模擬版＋測試 APK，`am instrument -w -e step demo -e class com.example.wristai.wear.WatchDemo com.example.wristai.simulation.test/androidx.test.runner.AndroidJUnitRunner`，再開 App（範例摘要＝WatchTodoTest 那份：投票、登山出席、報平安、回診提醒、下一件事、照顧焦點）。第一次開機的手錶模擬器要先跳過設定（`settings put global device_provisioned 1`、`settings put secure user_setup_complete 1`）。
+- 實機驗證（還沒做）：手錶裝模擬版、手機模擬版開 V2，看摘要推到手錶、手錶按的動作回到手機。
+

@@ -9,6 +9,9 @@ val dylanReleaseVersion = providers.gradleProperty("dylanReleaseVersion").get()
 val dylanReleaseBuild = providers.gradleProperty("dylanReleaseBuild").get().toInt()
 val dylanStoreAppId = providers.gradleProperty("dylanStoreAppId").get()
 val dylanPlayBuild = providers.gradleProperty("dylanPlayBuild").map(String::toBooleanStrict).getOrElse(false)
+// 模擬版（V2）：手機模擬版是 com.example.wristai.simulation，手錶也要同一個套件名稱才互通（Data Layer 只通同名 App）
+val dylanSimulationBuild = providers.gradleProperty("dylanSimulationBuild").map(String::toBooleanStrict).getOrElse(false)
+require(!dylanSimulationBuild || !dylanPlayBuild) { "Simulation builds cannot be Play builds" }
 
 android {
     namespace = "com.example.wristai.wear"
@@ -18,11 +21,11 @@ android {
 
     defaultConfig {
         // 必须与手机 App 相同，Wear Data Layer 才会互通
-        applicationId = if (dylanPlayBuild) dylanStoreAppId else "com.example.wristai"
+        applicationId = if (dylanSimulationBuild) "com.example.wristai.simulation" else if (dylanPlayBuild) dylanStoreAppId else "com.example.wristai"
         minSdk = 26
         targetSdk = 37
         versionCode = dylanReleaseBuild
-        versionName = dylanReleaseVersion
+        versionName = if (dylanSimulationBuild) "$dylanReleaseVersion-simulation" else dylanReleaseVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
