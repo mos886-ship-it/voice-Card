@@ -39,3 +39,36 @@ fun V2Watch.decodeRequestChecked(raw: String): WatchRequest = decodeRequest(raw)
 
 @Throws(Exception::class)
 fun V2Watch.decodeDigestChecked(raw: String): WatchDigest = decodeDigest(raw)
+
+/* 聊天室（iOS）：V2ChatSession 的存檔是「在 Kotlin 裡算下一個工作區」，規則丟的例外要在 Kotlin 這邊接住
+ * （Swift 接不住 Kotlin 例外，會讓 App 結束）；Swift 只收算好的結果去存。 */
+fun iosChatSession(actor: Int, room: Int, spoken: String, current: () -> V2Workspace, commit: (V2Workspace) -> Boolean,
+                   clock: () -> Long, translate: (String, String, (String?) -> Unit) -> Unit): V2ChatSession =
+    V2ChatSession(actor, room, spoken, { block -> runCatching { current().block() }.getOrNull()?.let(commit) ?: false }, clock, translate)
+
+@Throws(Exception::class)
+suspend fun V2ChatSession.sendChecked(client: String, text: String, sticker: V2Sticker?, reply: Int?): Int =
+    sendMessage(client, text, sticker, reply)
+
+@Throws(Exception::class)
+suspend fun V2ChatSession.recallChecked(seq: Int) { recallMessage(seq) }
+
+@Throws(Exception::class)
+fun V2ChatSession.receiveChecked(workspace: V2Workspace) = receive(workspace)
+
+@Throws(Exception::class)
+fun V2Workspace.readChatChecked(actor: Int, room: Int): V2Workspace = readChat(actor, room)
+
+@Throws(Exception::class)
+fun V2Workspace.directRoomChecked(actor: Int, peer: Int): Int = directRoom(actor, peer)
+
+@Throws(Exception::class)
+fun V2Workspace.answerSampleChecked(actor: Int, id: Int, accept: Boolean): V2Workspace = answerSample(actor, id, accept)
+
+/* 聯絡人頁的範例狀態（Swift 沒有 data class 的 copy 預設參數）。 */
+fun V2Workspace.withHikingConfirmed(actor: Int): V2Workspace = copy(hikingConfirmed = hikingConfirmed + actor)
+
+fun V2Workspace.withChatSuggestion(actor: Int, accept: Boolean): V2Workspace = copy(chatSuggestions = chatSuggestions + (actor to accept))
+
+@Throws(Exception::class)
+fun V2Workspace.friendChecked(a: Int, b: Int, accept: Boolean): V2Workspace = friend(a, b, accept)
