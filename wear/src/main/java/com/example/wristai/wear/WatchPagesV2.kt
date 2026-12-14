@@ -31,6 +31,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.input.pointer.pointerInput
@@ -316,5 +317,36 @@ internal fun WuiRecordingPage(recorder: RecorderStatus, phoneRec: Long?, phoneSt
         val warn = (phoneRec == null && level.loud) || (r != null && r.waiting > 0 && !r.food)
         T(hint, .84f, if (warn) Wui.Cream else Wui.Sub, line = 1.5f, align = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 3).testTag("rec:hint"))
+    }
+}
+
+/**
+ * 手機即時翻譯時的上下分割雙語（使用者 2026-12-14：「也換」）：上半原文倒過來（手腕轉向對面，對方看到正的），
+ * 下半譯文給自己看；中間一條金線。點一下關掉，下一句翻好會再出現。
+ */
+@Composable
+internal fun WuiSplitCaption(original: String, translated: String, onClose: () -> Unit) {
+    val digest by WatchV2.digest.collectAsState()
+    val width = LocalConfiguration.current.screenWidthDp.dp
+    val size = remember(width, digest?.big) { WuiSize(width, digest?.big == true) }
+    CompositionLocalProvider(LocalWui provides size) {
+        val w = size
+        Column(Modifier.fillMaxSize().testTag("page:split").clip(CircleShape)
+            .drawBehind {
+                scale(1f, .9f / 1.25f, pivot = Offset(this.size.width / 2, 0f)) {
+                    drawRect(Brush.radialGradient(0f to Wui.Navy2, .72f to Wui.Navy, center = Offset(this.size.width / 2, 0f),
+                        radius = this.size.width * 1.25f), size = this.size.copy(height = this.size.height * 1.25f / .9f))
+                }
+            }
+            .clickableNoRipple(onClose)
+            .padding(horizontal = w.cqw * 13, vertical = w.cqw * 10)) {
+            Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { rotationZ = 180f }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+                T(original, 1.05f, Wui.Sub, 700, line = 1.4f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().testTag("split:original"))
+            }
+            Box(Modifier.fillMaxWidth().padding(vertical = w.cqw * 2).height(1.5.dp).background(Wui.GoldLine))
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                T(translated, 1.15f, weight = 900, line = 1.4f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().testTag("split:translated"))
+            }
+        }
     }
 }

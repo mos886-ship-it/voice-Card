@@ -94,4 +94,12 @@ class WatchPagesTest {
         tap("rec:stop")
         Assert.assertEquals(listOf("stop"), did)
     }
+
+    @Test fun splitCaption() {
+        compose.setContent { WuiSplitCaption("Where is the nearest station?", "最近的車站在哪裡？") { did += "close" } }
+        shot("wui-page-split.png")
+        compose.onNodeWithTag("split:translated", useUnmergedTree = true).assertTextContains("車站", substring = true)
+        compose.onNodeWithTag("page:split").performClick(); compose.waitForIdle()
+        Assert.assertEquals(listOf("close"), did)
+    }
 }
