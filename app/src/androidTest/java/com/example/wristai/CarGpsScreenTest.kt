@@ -61,16 +61,16 @@ class CarGpsScreenTest {
         TrackShare.publish("hike", "群組登山", HikeSimulation.summit, d.shareMembers(hikeNames))
         fun build() = gpsTemplate(CarShare.current(), { _, _, _ -> }, {}, {}, {})
         var t = build()
-        assertEquals("{0} · 位置共享中".tr.replace("{0}", "群組登山".tr), t.title.toString())
+        assertEquals("群組登山".tr + " → " + "七星山主峰".tr, t.title.toString())                     // 目的地寫在標題
         val rows = t.itemList!!.items.map { it as Row }
-        assertEquals("目的地：{0}".tr.replace("{0}", "七星山主峰".tr), rows[0].title.toString())
-        assertEquals("你".tr, rows[1].title.toString())
+        assertTrue(rows[0].title.toString().startsWith("你".tr + " · "))                              // 清單全部給人，你在最前面
+        assertTrue(rows[0].texts[0].toString().contains("點了導航".tr))
         assertTrue(CarShare.current().arrival && CarShare.current().real)
         assertTrue(CarShare.current().who().startsWith("阿哲".tr))
-        assertEquals(6, rows.count { it.metadata?.place != null })                                  // 主峰＋前五列的人（清單上限 6 列）
+        assertEquals(6, rows.count { it.metadata?.place != null })                                  // 六個人（清單上限 6 列）
         CarShare.current().toggle()
         t = build()
-        assertEquals("{0} · 已停止共享".tr.replace("{0}", "群組登山".tr), t.title.toString())
+        assertEquals("▶ 開始共享".tr, t.actionStrip!!.actions[0].title.toString())
         assertEquals(5, t.itemList!!.items.count { (it as Row).metadata?.place != null })            // 你的標記拿掉
         TrackShare.clear("hike")
         assertEquals("{0} · 位置共享中".tr.replace("{0}", "登山群".tr), build().title.toString())   // 活動結束：回到範例
@@ -81,10 +81,14 @@ class CarGpsScreenTest {
         val names = listOf("建宏", "阿凱", "你 · Dylan", "小雯", "志明", "美玲")
         TrackShare.publish("ride", "群組騎乘", RideSimulation.finish, RideSimulation(160).shareMembers(names))
         val rows = gpsTemplate(CarShare.current(), { _, _, _ -> }, {}, {}, {}).itemList!!.items.map { it as Row }
-        assertEquals(6, rows.size)
-        val zm = rows.first { it.title.toString() == "志明".tr }
-        assertTrue(zm.texts[0].toString().contains("休息中".tr))
+        assertEquals(6, rows.size)                                                                  // 六個人都放得下
+        val sample = run { TrackShare.clear("ride"); CarShare.current().key }
+        TrackShare.publish("ride", "群組騎乘", RideSimulation.finish, RideSimulation(170).shareMembers(names))
+        assertTrue(CarShare.current().key != sample)                                                // 換了一份共享：車機整頁換掉
+        assertEquals(CarShare.current().key, run { CarShare.current().toggle(); CarShare.current().key })   // 停止共享還是同一份
+        val zm = rows.first { it.title.toString() == "志明".tr + " · " + "休息中".tr }               // 名字和狀態同一行
         assertTrue(zm.texts[0].toString().contains("出發後約 {0} 分到".tr.substringBefore("{0}")))
+        assertTrue(rows.first { it.title.toString().startsWith("建宏".tr) }.title.toString().contains("約 {0} 分到".tr.substringBefore("{0}")))
         assertEquals("雯", CarShare.current().rows.first { it.member.name == "小雯" }.member.carMark())     // 中文：名字最後一個字
         I18n.setOverride(context, "en")
         assertEquals("X", CarShare.current().rows.first { it.member.name == "小雯" }.member.carMark())     // 英文：Xiaowen 的 X

@@ -69,7 +69,10 @@ object TrackShare {
  * arrival＝target 是活動的目的地（主峰、終點），不是約好的集合點。real＝不是車機範例。
  */
 class CarShare(val title: String, val target: SharePlace?, val rows: List<ShareRow>, val real: Boolean, val sharing: Boolean,
-               val arrival: Boolean = false, val toggleHint: String = "", private val onToggle: () -> String?) {
+               val arrival: Boolean = false, val toggleHint: String = "", val group: String = "", private val onToggle: () -> String?) {
+    /** 是哪一份共享（範例、對話、哪個群組活動）；換了一份，車機地圖要整頁換掉，標記才會跟著換。 */
+    val key: String get() = listOf(real, arrival, group, title.takeIf { !arrival }, target?.name).joinToString("|")
+
     /** 停止／開始共享；回 null＝車上不能開始（真對話要到手機設定對象與時限）。 */
     fun toggle(): String? = onToggle()
 
@@ -84,7 +87,7 @@ class CarShare(val title: String, val target: SharePlace?, val rows: List<ShareR
                 val sharing = TrackShare.sharing
                 return CarShare((if (sharing) "{0} · 位置共享中" else "{0} · 已停止共享").trf(a.group.tr), a.target,
                     LocationShare.rows(TrackShare.members(a), a.target), true, sharing, arrival = true,
-                    toggleHint = if (sharing) "按一下就停，隊友看不到你的位置".tr else "按一下重新共享你的位置".tr) { TrackShare.toggle() }
+                    toggleHint = if (sharing) "按一下就停，隊友看不到你的位置".tr else "按一下重新共享你的位置".tr, group = a.group.tr) { TrackShare.toggle() }
             }
             val live = runCatching { ChatMediaSessions.liveShares() }.getOrDefault(emptyList())
                 .sortedByDescending { it.mine }.firstOrNull()
@@ -154,9 +157,25 @@ class CarGpsScreen(context: CarContext) : Screen(context) {
         invalidate()
     }
 
-    override fun onGetTemplate(): Template = gpsTemplate(CarShare.current(),
+    /** 這台車機清單最多放幾列（各車不同，至少 6）。 */
+    private val maxRows by lazy {
+        runCatching { carContext.getCarService(androidx.car.app.constraints.ConstraintManager::class.java)
+            .getContentLimit(androidx.car.app.constraints.ConstraintManager.CONTENT_LIMIT_TYPE_PLACE_LIST) }.getOrDefault(6).coerceAtLeast(6)
+    }
+
+    private var shownKey: String? = null
+
+    override fun onGetTemplate(): Template {
+        val share = CarShare.current()
+        // 車機重新整理同一頁時只換清單文字、不換地圖標記：換了一份共享就換一頁新的
+        if (shownKey != null && share.key != shownKey) ticker.post { screenManager.push(CarGpsScreen(carContext)); finish() }
+        shownKey = share.key
+        return template(share)
+    }
+
+    private fun template(share: CarShare): Template = gpsTemplate(share,
         navigate = { lat, lng, label -> navigate(lat, lng, label) }, toggle = { toggle() },
-        say = { say(it) }, voice = { CarV2State.gps = CarV2State.gps.voice(); say(CarV2State.gps.status.text()) })
+        say = { say(it) }, voice = { CarV2State.gps = CarV2State.gps.voice(); say(CarV2State.gps.status.text()) }, max = maxRows)
 }
 
 private fun place(lat: Double, lng: Double, mark: String, color: CarColor) =
@@ -164,7 +183,7 @@ private fun place(lat: Double, lng: Double, mark: String, color: CarColor) =
 
 /** 範本規定每列要有系統的距離（車機照單位顯示）：開頭一個佔位字換成距離，後面接說明。 */
 private fun withDistance(km: Double, rest: String): androidx.car.app.model.CarText {
-    val text = android.text.SpannableString("\u00a0 · " + rest)
+    val text = android.text.SpannableString(if (rest.isEmpty()) "\u00a0" else "\u00a0 · " + rest)
     text.setSpan(androidx.car.app.model.DistanceSpan.create(androidx.car.app.model.Distance.create(km, androidx.car.app.model.Distance.UNIT_KILOMETERS_P1)),
         0, 1, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     return androidx.car.app.model.CarText.create(text)
@@ -179,6 +198,19 @@ internal fun ShareRow.mapLine(): String = when {
 
 /** 「約 12 分到」；休息中是「休息中 · 出發後約 24 分到」（休息多久不知道，不算進去）。 */
 internal fun ShareRow.etaText(): String = if (resting) "休息中".tr + " · " + "出發後約 {0} 分到".trf(eta ?: 0) else "約 {0} 分到".trf(eta ?: 0)
+
+/** 群組活動（大家同一種走法、同一個目的地）一列的標題：「建宏 · 約 56 分到」「志明 · 休息中」「阿凱 · 快到了」。 */
+internal fun ShareRow.groupTitle(): String = member.carTitle() + " · " + when {
+    eta == null -> if (member.me && !member.sharing) "已停止共享".tr else "沒在共享".tr
+    resting -> "休息中".tr
+    near -> "快到了".tr
+    else -> "約 {0} 分到".trf(eta ?: 0)
+}
+
+/** 群組活動一列的第二行（距離另外由系統放在最前面）：休息中補「出發後約 N 分到」、快到了補時間、你那列提示點了導航。 */
+internal fun ShareRow.groupLine(): String = listOfNotNull(
+    when { eta == null -> null; resting -> "出發後約 {0} 分到".trf(eta ?: 0); near -> "約 {0} 分到".trf(eta ?: 0); else -> null },
+    if (member.me) "點了導航".tr else null).joinToString(" · ")
 
 /** 車機放不下全部人時：你、休息中、快到了的人一定放，其餘照抵達先後補滿；順序照原本清單。 */
 internal fun carRows(rows: List<ShareRow>, max: Int): List<ShareRow> {
@@ -200,22 +232,32 @@ internal fun ShareMember.carTitle(): String = name.tr.let { n -> if (!me) n else
 
 private fun color(r: ShareRow) = when {
     r.member.me -> CarColor.YELLOW; r.near -> CarColor.GREEN
-    else -> listOf(CarColor.RED, CarColor.BLUE, CarColor.SECONDARY, CarColor.PRIMARY)[(r.member.id.hashCode() and 0x7fffffff) % 4]
+    // 深色、淺色車機都看得清楚的四色（系統的 PRIMARY／SECONDARY 在深色清單上幾乎看不到）
+    else -> listOf(CarColor.RED, CarColor.BLUE, CarColor.createCustom(0xFFE8710A.toInt(), 0xFFFFB74D.toInt()),
+        CarColor.createCustom(0xFF8E24AA.toInt(), 0xFFCE93D8.toInt()))[(r.member.id.hashCode() and 0x7fffffff) % 4]
 }
 
 /** 車機地圖範本（系統畫地圖）：集合點、每個人（標記＋距離＋預計抵達，點了唸誰快到了；沒有集合點時點人＝導航到他那裡）；上方停止／開始共享、語音回報（真對話：唸誰快到了）。 */
 internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> Unit, toggle: () -> Unit,
-                         say: (String) -> Unit, voice: () -> Unit): PlaceListMapTemplate {
+                         say: (String) -> Unit, voice: () -> Unit, max: Int = 6): PlaceListMapTemplate {
     val target = share.target
     val list = ItemList.Builder()
-    target?.let { t ->
+    // 群組登山、騎乘：目的地寫在標題、旗子在地圖上，清單全部給人；一列＝「名字 · 狀態」＋距離，不換行，放得下比較多人
+    val group = share.arrival && target != null
+    if (group) carRows(share.rows, max).forEach { r ->
+        val m = r.member
+        list.addItem(Row.Builder().setTitle(r.groupTitle()).addText(withDistance(r.km, r.groupLine()))
+            .apply { if (m.sharing) setMetadata(Metadata.Builder().setPlace(place(m.lat, m.lng, m.carMark(), color(r))).build()) }
+            .setOnClickListener { if (m.me) navigate(target!!.lat, target.lng, target.name.tr) else say(share.who()) }.build())
+    }
+    if (!group) target?.let { t ->
         list.addItem(Row.Builder().setTitle((if (share.arrival) "目的地：{0}" else "集合點：{0}").trf(t.name.tr))
             .addText(withDistance(share.rows.firstOrNull { it.member.me }?.km ?: 0.0,
                 if (share.arrival) "沿路線 · 點了導航".tr else "約定 {0} 集合 · 點了導航".trf(t.time ?: "")))
             .setMetadata(Metadata.Builder().setPlace(place(t.lat, t.lng, if (share.arrival) "🚩" else "🏁", CarColor.GREEN)).build())
             .setOnClickListener { navigate(t.lat, t.lng, t.name.tr) }.build())
     }
-    carRows(share.rows, 5).forEach { r ->                                                 // 車機清單最多 6 列：目的地＋5 人
+    if (!group) carRows(share.rows, max - (if (target != null) 1 else 0)).forEach { r ->     // 集合點佔一列，其餘給人
         val m = r.member
         list.addItem(Row.Builder().setTitle(m.carTitle())
             .addText(withDistance(r.km, r.mapLine()))
@@ -228,7 +270,7 @@ internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> 
     val anchor = target?.let { place(it.lat, it.lng, if (share.arrival) "🚩" else "🏁", CarColor.GREEN) }
         ?: share.rows.firstOrNull { it.member.me && it.member.sharing }?.let { place(it.member.lat, it.member.lng, "你".tr, CarColor.YELLOW) }
     return PlaceListMapTemplate.Builder()
-        .setTitle(share.title)
+        .setTitle(if (group) "{0} → {1}".trf(share.group, target!!.name.tr) else share.title)
         .setHeaderAction(Action.APP_ICON)
         .setItemList(list.build())
         .apply { anchor?.let { setAnchor(it) } }
