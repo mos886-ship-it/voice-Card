@@ -72,3 +72,43 @@ fun V2Workspace.withChatSuggestion(actor: Int, accept: Boolean): V2Workspace = c
 
 @Throws(Exception::class)
 fun V2Workspace.friendChecked(a: Int, b: Int, accept: Boolean): V2Workspace = friend(a, b, accept)
+
+/* 群組與活動（iOS）：工作區的每個動作都可能因規則丟例外（不是成員、已結束…），Swift 接不住，
+ * 所以每個動作一個 @Throws 轉呼叫；規則還是在原函式。 */
+@Throws(Exception::class) fun V2Workspace.groupChecked(actor: Int, id: Int): V2Group = group(actor, id)
+@Throws(Exception::class) fun V2Workspace.createChecked(actor: Int, name: String, invited: Set<Int>, now: Long, anyone: Boolean, ai: Boolean, pins: Set<Int>): V2Workspace = create(actor, name, invited, now, anyone, ai, pins)
+@Throws(Exception::class) fun V2Workspace.respondChecked(actor: Int, id: Int, now: Long, accept: Boolean): V2Workspace = respond(actor, id, now, accept)
+@Throws(Exception::class) fun V2Workspace.inviteChecked(actor: Int, id: Int, targets: Set<Int>, now: Long): V2Workspace = invite(actor, id, targets, now)
+@Throws(Exception::class) fun V2Workspace.removeChecked(actor: Int, id: Int, target: Int): V2Workspace = remove(actor, id, target)
+@Throws(Exception::class) fun V2Workspace.leaveChecked(actor: Int, id: Int): V2Workspace = leave(actor, id)
+@Throws(Exception::class) fun V2Workspace.transferOwnerChecked(actor: Int, id: Int, to: Int): V2Workspace = transferOwner(actor, id, to)
+@Throws(Exception::class) fun V2Workspace.setAdminChecked(actor: Int, id: Int, target: Int, admin: Boolean): V2Workspace = setAdmin(actor, id, target, admin)
+@Throws(Exception::class) fun V2Workspace.configureChecked(actor: Int, id: Int, anyoneHosts: Boolean, adminsInvite: Boolean, assistants: Boolean): V2Workspace = configure(actor, id, anyoneHosts, adminsInvite, assistants)
+@Throws(Exception::class) fun V2Workspace.launchChecked(actor: Int, group: Int, module: String, title: String, day: Long, place: String, minimum: Int, limit: Int, audience: Set<Int>, weeks: Int, radius: Int): V2Workspace = launch(actor, group, module, title, day, place, minimum, limit, audience, weeks, radius)
+@Throws(Exception::class) fun V2Workspace.attendChecked(actor: Int, id: Int, yes: Boolean): V2Workspace = attend(actor, id, yes)
+@Throws(Exception::class) fun V2Workspace.voteChecked(actor: Int, id: Int, vote: V2Vote): V2Workspace = vote(actor, id, vote)
+@Throws(Exception::class) fun V2Workspace.remindChecked(actor: Int, id: Int, now: Long, quiet: Boolean, cooldown: Long): V2Workspace = remind(actor, id, now, quiet, cooldown)
+@Throws(Exception::class) fun V2Workspace.advanceChecked(actor: Int, id: Int): V2Workspace = advance(actor, id)
+@Throws(Exception::class) fun V2Workspace.repeatChecked(actor: Int, id: Int, day: Long): V2Workspace = repeat(actor, id, day)
+@Throws(Exception::class) fun V2Workspace.rescheduleChecked(actor: Int, id: Int, day: Long, series: Boolean): V2Workspace = reschedule(actor, id, day, series)
+@Throws(Exception::class) fun V2Workspace.cancelChecked(actor: Int, id: Int, now: Long): V2Workspace = cancel(actor, id, now)
+@Throws(Exception::class) fun V2Workspace.restoreChecked(actor: Int, id: Int, now: Long): V2Workspace = restore(actor, id, now)
+@Throws(Exception::class) fun V2Workspace.transferHostChecked(actor: Int, id: Int, to: Int): V2Workspace = transferHost(actor, id, to)
+@Throws(Exception::class) fun V2Workspace.addChecked(actor: Int, id: Int, text: String, task: Boolean): V2Workspace = add(actor, id, text, task)
+@Throws(Exception::class) fun V2Workspace.checkChecked(actor: Int, id: Int, index: Int): V2Workspace = check(actor, id, index)
+@Throws(Exception::class) fun V2Workspace.proposeChecked(actor: Int, id: Int, text: String, now: Long): V2Workspace = propose(actor, id, text, now)
+@Throws(Exception::class) fun V2Workspace.decideChecked(actor: Int, p: V2Proposal, accept: Boolean, now: Long): V2Workspace = decide(actor, p, accept, now)
+@Throws(Exception::class) fun V2Workspace.drawChecked(actor: Int, id: Int, action: DrawAction, now: Long, describe: (DrawRound) -> String): V2Workspace = draw(actor, id, action, now, describe)
+@Throws(Exception::class) fun V2Workspace.actChecked(actor: Int, id: Int, solo: Boolean, action: ModuleAction, now: Long): V2Workspace = act(actor, id, solo, action, now)
+@Throws(Exception::class) fun V2Workspace.activateChecked(actor: Int, draft: String): V2Workspace = activate(actor, draft)
+@Throws(Exception::class) fun V2Workspace.updateSafetyChecked(group: Int, actor: Int, action: SafetyAction, now: Long): V2Workspace = updateSafety(group, actor, action, now)
+@Throws(Exception::class) fun V2Workspace.groupDrawChecked(group: Int, actor: Int, action: DrawAction, now: Long, describe: (DrawRound) -> String): V2Workspace = groupDraw(group, actor, action, now, describe)
+@Throws(Exception::class) fun V2Workspace.postToGroupChecked(group: Int, actor: Int, text: String, now: Long): V2Workspace = postToGroup(group, actor, text, now)
+@Throws(Exception::class) fun V2Workspace.pinPostChecked(group: Int, actor: Int, id: Int, pinned: Boolean): V2Workspace = pinPost(group, actor, id, pinned)
+@Throws(Exception::class) fun V2Workspace.deletePostChecked(group: Int, actor: Int, id: Int): V2Workspace = deletePost(group, actor, id)
+
+/** 加入群組頁「週六登山團」範例（Swift 沒有 copy 預設參數）。 */
+fun V2Workspace.withHikingJoined(actor: Int): V2Workspace = copy(hikingJoined = hikingJoined + actor)
+
+/** 發起活動頁存草稿：launchDrafts[key]＝draft。 */
+fun V2Workspace.withLaunchDraft(key: String, draft: V2LaunchDraft): V2Workspace = copy(launchDrafts = launchDrafts + (key to draft))
