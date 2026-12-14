@@ -1,3 +1,4 @@
+2026-12-14 20:45｜Claude（Windows）｜codex/v2-development@e621128｜手錶模擬版（-PdylanSimulationBuild=true → com.example.wristai.simulation，跟手機模擬版互通 V2 手錶功能）；WatchDemo 範例摘要給人看手錶畫面｜Codex：合併即可；建手錶模擬版記得帶旗標
 2026-12-14 20:35｜Claude（Windows）｜codex/v2-development@ec409e8｜「安裝到手錶」只在商店版（BuildConfig.STORE_BUILD）開 Play 商店，測試版改說明（手錶曾跳找不到項目）；手錶版 1.1.445 已裝使用者的 Galaxy Watch｜Codex：合併即可
 2026-12-14 20:30｜Claude（Windows）｜codex/v2-development@dda1544｜V2 真通話實機測（Fold5↔模擬器）全程通過；修實機擴音被系統通話蓋回聽筒（TalkTelecom.speaker 重設、V2RealCall.setSpeaker 一律請系統換）｜Codex：合併即可
 2026-12-14 20:10｜Claude（Windows）｜codex/v2-development@c581095｜補做 V2 真通話三項：Android 17 區網配對前問權限（LocalNetworkAccess）、系統來電接聽開 V2 通話頁、擴音與鏡頭開關接真的；兩台模擬器 V2RealCallTest 全程通過、單元 169/0（規格見 HANDOFF「V2 語音／視訊接上真的通話」的「補做」）｜Codex：合併即可；改 MainActivity／TalkTelecom 接聽、ChatDirectVideo 時注意 cameraOn 與 V2RealCall.answerFromSystem
