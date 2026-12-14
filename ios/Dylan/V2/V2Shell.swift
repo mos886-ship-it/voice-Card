@@ -120,6 +120,7 @@ struct V2Shell: View {
         .background(Paper.ground.ignoresSafeArea())
         .v2ThemeArt()
         .id(look.key)
+        .modifier(WatchInstallAsk { go($0) })                                       // 第一次：要不要裝到手錶
         .onAppear {
             // 測試截圖：-v2page video/<聊天室>、voice/<聊天室> 直接開通話
             if page.hasPrefix("video/") || page.hasPrefix("voice/") { let p = page; page = "chats"; go(p) }

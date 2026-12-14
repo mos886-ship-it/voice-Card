@@ -405,10 +405,15 @@ struct WatchInstallAsk: ViewModifier {
             .onAppear {
                 let w = WatchStatus.current
                 show = !UserDefaults.standard.bool(forKey: "v2-watch.asked") && w.paired && !w.installed
+                #if DEBUG
+                if UserDefaults.standard.bool(forKey: "v2watchAskTest") { show = true }   // 測試截圖：不管手錶狀態直接問
+                #endif
             }
             .sheet(isPresented: $show, onDismiss: done) {
                 FirstOpenBox(status: nil, yes: { done(); show = false; go("watch") }, no: { done(); show = false })
-                    .padding(16).presentationDetents([.medium])
+                    .padding(16).frame(maxHeight: .infinity, alignment: .top).padding(.top, 8)
+                    .background(Paper.ground.ignoresSafeArea())
+                    .presentationDetents([.height(250)]).presentationDragIndicator(.visible)
                     .accessibilityIdentifier("firstOpen")
             }
     }
