@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-15 Claude（Windows）：**補齊 8 頁第 7 頁翻譯設定（translatesettings）完成**：V2TranslateSettings.kt；翻譯頁兩顆、我的「翻譯語言包」的翻譯設定改開新頁；比對 V2Visual8Test -e screen translatesettings（版面一致；原稿示意詞彙「阿嬤／擎天崗」不畫，用真的翻譯更正），行為 V2TranslateSettingsTest 1/1。下一頁：說（say）。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 6 頁翻譯（translate）完成**：V2Translate.kt；扇形與大D選單「翻譯」改開新頁；比對 V2Visual8Test -e screen translate（版面一致；原稿的示意對話不畫），行為 V2TranslateTest 1/1。未驗證：模擬器沒有麥克風聲音，對方說／我說的實際辨識要實機測。下一頁：翻譯設定（translatesettings）。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 5 頁拍（photo）完成**：V2Photo.kt；扇形「拍」、飲食記錄「拍照記錄」改開新頁；比對 V2Visual8Test -e screen photo（版面一致；示意的框選標籤與假結果不畫），行為 V2PhotoTest 1/1。未驗證：模擬器沒有真相機，拍照→辨識要實機或主機在線測。下一頁：翻譯（translate）。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 4 頁分析（foodanalysis）完成**：V2FoodAnalysis.kt＋talkcore FoodWeek（jvmTest 過）；V2Food「分析」、飲食記錄「看營養分析」改開新頁；比對 V2Visual8Test -e screen foodanalysis 版面一致（數字依資料不同），行為 V2FoodAnalysisTest 1/1。下一頁：拍（photo）。

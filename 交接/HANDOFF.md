@@ -2276,3 +2276,11 @@ Mac 把 Android app 模組的聚餐／回診設計稿預覽、示範家庭平安
 - 打字也可以：TranslateScene.translate（裝置端，第一次下載語言包），結果加成「你」的泡泡；自動朗讀開著就念。自動朗讀＝Settings.autoSpeak（跟舊頁同一個）。通話時自動開啟翻譯待補。
 - 語言包狀態行照實說（台語要主機；ML Kit 模型都下載才說「沒網路也能譯」）。原稿的示意對話（媽媽 · 台語…）不畫。
 - 驗證：V2Visual8Test -e screen translate；V2TranslateTest 1/1。模擬器沒有麥克風聲音，實際辨識未在新頁驗證（引擎同舊頁）。
+
+
+## 補齊 8 頁：翻譯設定（2026-12-15，Windows 基線）
+- 入口：翻譯頁「⚙ 翻譯設定」「🌐 語言包」、我的 → 翻譯語言包 →「翻譯設定」→ page `translatesettings`（分頁亮「我的」，返回鍵寫「‹ 語言包」照原稿）。檔案 `app/.../ui/V2TranslateSettings.kt`。
+- 對應：我說的／預設對方語言 → prefs `v2-translate` me/them（翻譯頁同一份）；沒下載語言包先連網譯 → Settings.allowOnlineRecognition（說明改成「聲音會傳出」，照實）；自動朗讀 → autoSpeak；語速 慢一點/正常/快一點 → speakRate 0.75/1/1.25；字幕 標準/大字/特大 → captionSize 1/2/3；同時顯示原文 → showOriginal；保存翻譯記錄 → saveTranslations；清除全部翻譯記錄 → 行內確認後 TranslationStore.delete 全部；常用詞彙 → TranslateFixes（列出、✕ 刪除）。
+- 待補（灰）：客語（兩列）、自動偵測對方語言、離線優先（引擎本來就先用離線，顯示開著但不能關）、接聽自動開啟翻譯、雙向翻譯、視訊左右分屏字幕、＋新增常用詞彙（說明在「記錄」長按更正）。
+- 出口：「去管理語言包下載 ›」→ 我的 languages 頁；「設定好，開始即時翻譯」→ translate。
+- 驗證：V2Visual8Test -e screen translatesettings；V2TranslateSettingsTest 1/1（測完把語速、字幕、語言改回）。

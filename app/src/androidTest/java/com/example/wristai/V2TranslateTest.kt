@@ -20,7 +20,7 @@ class V2TranslateTest {
         ctx.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         rule.setContent { com.example.wristai.ui.V2Today("translate", still = true, detail = { com.example.wristai.ui.TranslatePage({}) { opened += it } }) {} }
     }
-    @After fun tearDown() { Settings.setAutoSpeak(ctx, speak); V2DailyFixtures.clear(ctx, base) }
+    @After fun tearDown() { Settings.setAutoSpeak(ctx, speak); ctx.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE).edit().clear().commit(); V2DailyFixtures.clear(ctx, base) }
     private fun node(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
 
     @Test fun pairsSwapPendingAndSettings() {

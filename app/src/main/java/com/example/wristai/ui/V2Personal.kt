@@ -61,7 +61,7 @@ import java.time.ZoneId
             val src=Settings.translateSource(ctx)
             DownloadedLangsCard(src)
             OfflineModelsCard(src,Settings.translateTarget(ctx).ifBlank {"en"})
-            Act("翻譯設定") {legacy(Tab.TRANSLATE.route,Hubs.SETTINGS)}
+            Act("翻譯設定") {go("translatesettings")}
         }
         "assistants" -> Panel {
             Note("僅使用本機合成資料".tr)

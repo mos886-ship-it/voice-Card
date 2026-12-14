@@ -299,7 +299,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音補記：新頁做好前先開舊飲食頁
                 r=="foodanalysis" -> go("foodanalysis")
             } }
-            else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") legacy(Tab.TRANSLATE.route,Hubs.SETTINGS) }
+            else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") go("translatesettings") }
+            else if(page=="translatesettings") TranslateSettingsPage(::back) { r -> go(r) }
             else if(page=="photo") PhotoPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
