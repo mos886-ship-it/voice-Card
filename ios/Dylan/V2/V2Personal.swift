@@ -2,7 +2,7 @@ import SwiftUI
 import TalkCore
 
 /// 「我的」與其子頁（照 Android `V2Personal.kt` 的 `V2Me`）。
-/// languages／設定 這兩項在 Android 開的是舊版頁面；iOS 的 V2 還沒接舊版，先用說明代替（見 交接/iOS_V2/README.md）。
+/// languages 跟 Android 一樣放語言包兩張卡＋開舊版翻譯設定（iOS 用彈出頁）。
 struct V2Me: View {
     let page: String
     let state: V2Workspace
@@ -20,7 +20,10 @@ struct V2Me: View {
             case "theme": V2ThemePage()
             case "symbol": symbol
             case "languages":
-                Panel { Note("翻譯語言包在舊版「翻譯 › 設定」；iOS 的 V2 頁面之後接上。") }
+                // 跟 Android 一樣：已下載的語言、離線翻譯模型，再一顆開舊版翻譯設定（iOS 用彈出頁）
+                DownloadedLangsCard()
+                OfflineModelsCard()
+                Act("翻譯設定") { translateSettings = true }
             case "assistants": assistants
             case "watch": V2WatchPage()
             case "car": V2CarPage(go: go)
@@ -38,7 +41,10 @@ struct V2Me: View {
                 }
             }
         }
+        .sheet(isPresented: $translateSettings) { NavigationStack { TranslateSettingsView() } }
     }
+
+    @State private var translateSettings = false
 
     private var name: String { Int(actor) < v2People.count ? v2People[Int(actor)] : "" }
 

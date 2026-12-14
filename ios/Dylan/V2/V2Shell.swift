@@ -233,6 +233,8 @@ struct V2Shell: View {
                     V2Account(actor: actor) { model.actor = $0; go("today", root: true) }
                 } else if Self.groupPages.contains(page) || ["event", "vote", "detail", "draw"].contains(page) {
                     groupPage
+                } else if page == "food" {
+                    V2Food(state: model.state, actor: actor, save: { model.save($0) })
                 } else if Self.meRoutes.contains(page) {
                     V2Me(page: page, state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
                 } else {
