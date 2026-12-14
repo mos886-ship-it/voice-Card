@@ -22,12 +22,12 @@ Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie
 ## 進度
 | 順序 | Android 檔 | iOS | 狀態 |
 |---|---|---|---|
-| 1 | V2Look、V2Paper、V2Shell 外殼（Logo 行、底欄）、V2Today | V2Look/V2Paper/V2Shell/V2Today.swift | ✅ 模擬器看過（[today.png](today.png)）；扇形選單、其他頁是占位 |
-| 2 | V2Fan、V2Suggestions、V2Board（＋V2Devices 的 WatchRemind／WatchSuggestCard） | V2Fan/V2Suggestions/V2Board/V2Devices.swift | ✅ 模擬器看過（[suggestions](suggestions.png)、[board](board.png)、[fan](fan.png)）；扇形四項點了先進占位頁 |
+| 1 | V2Look、V2Paper、V2Shell 外殼（Logo 行、底欄）、V2Today | V2Look/V2Paper/V2Shell/V2Today.swift | ✅ 模擬器看過（[today.png](today.png)） |
+| 2 | V2Fan、V2Suggestions、V2Board（＋V2Devices 的 WatchRemind／WatchSuggestCard） | V2Fan/V2Suggestions/V2Board/V2Devices.swift | ✅ 模擬器看過（[suggestions](suggestions.png)、[board](board.png)、[fan](fan.png)）；扇形四項跟 Android 一樣開舊版頁（說／記錄→記錄、拍→飲食、翻譯→翻譯），iOS 用整頁彈出，模擬器看過 |
 | 3 | 聯絡人：V2Contacts、V2Friends、V2Conversations、V2Chat（＋Drafts、Media） | V2Contacts/V2Friends/V2Conversations/V2Chat.swift | ✅ 模擬器看過（[groups](groups.png)、[friends](friends.png)、[chats](chats.png)、[chat](chat.png)，送一句驗過：存檔、已讀、顯示）。iOS 沒有貼圖草稿（Android StickerDrafts），貼圖區只顯示提示；翻譯用已裝好的 Apple 翻譯，模擬器不翻。測試：`-v2send <文字>` 進聊天室自動送一句 |
-| 4 | 群組：V2GroupHome、V2Join、V2CreatePage、V2Initiate、V2Templates | | 待做 |
-| 5 | 活動：V2Activities、V2ActivityPreview、V2ActivityScreens、V2Draw、各儀表（Golf/Ball/Hike/Ride/Dinner/Care）、V2Family | | 待做 |
-| 6 | 我的、主題、裝置：V2Personal（V2Me）、V2ThemePage、V2Devices（我的裝置、手錶版大D頁、車機版大D頁） | V2Personal/V2ThemePage/V2Devices.swift | ✅ 模擬器看過（[me](me.png)、[watch](watch.png)、[car](car.png)、[theme](theme.png)）。未做：飲食頁、V2ShareCard、V2Notify、主題匯入／匯出、翻譯語言包（Android 開舊版頁）、車機三個畫面（第 9 步） |
-| 7 | 通話：V2Call、V2RealCall、V2CallSpeech | | 待做 |
-| 8 | 手錶：WatchV2、WatchPagesV2、V2WatchLink → DylanWatch | DylanWatch/V2/*、Dylan/V2/V2WatchLink.swift | 🟡 建置通過，手錶模擬器還沒核對（等使用者給權限）；記錄明細、辨識語言頁未做 |
-| 9 | 車機：V2CarScreens | | 待做 |
+| 4 | 群組：V2GroupHome、V2Join、V2CreatePage、V2Initiate、V2Templates | V2GroupHome/V2Join/V2Create 等 | ✅ 已移植、建置通過（這份表之前沒更新；本輪沒有再逐頁截圖） |
+| 5 | 活動：V2Activities、V2ActivityPreview、V2ActivityScreens、V2Draw、各儀表（Golf/Ball/Hike/Ride/Dinner/Care）、V2Family、V2ShareCard | V2Activities/V2ActivityPreview/V2Dinner/V2Care/V2Hike/V2Ride/V2Ball/V2Golf/V2Night/V2Family.swift | ✅ 模擬器看過（各儀表單人／群組、活動預覽、存檔的聚餐頁）。位置共享卡（ShareNavCard、排位圖、點人看狀態）在 V2Night。未做：群組登山／騎乘把隊友位置發布給車機（Android TrackShare，iOS CarPlay 沒有這塊） |
+| 6 | 我的、主題、裝置、飲食、通知：V2Personal（V2Me、V2Food）、V2ThemePage、V2Devices、V2Notify | V2Personal/V2Food/V2ThemePage/V2ThemeImport/V2Devices/V2Notify.swift | ✅ 模擬器看過（[me](me.png)、[watch](watch.png)、[car](car.png)、[theme](theme.png)、飲食、翻譯語言包、第一次問裝手錶）。主題匯入（zip 套件／JSON／貼上）、匯出套件、複製範本：用測試套件與匯出再匯入驗過；套件裡的 SVG 圖示 iOS 畫不出來，改用內建藍鵲圖（PNG／WebP 可用）。V2Notify：活動急件→系統通知＋報平安／參加／不參加／出席按鈕，建置通過、沒在模擬器觸發過 |
+| 7 | 通話：V2Call、V2RealCall、V2CallSpeech | V2Call.swift | 🟡 模擬通話（語音名單、視訊格子、字幕、按鍵、縮小回到通話）模擬器看過。**未做**：V2RealCall 橋接（接上 RemoteTalk 真通話、真的擴音與鏡頭切換、系統來電接聽開 V2 通話頁）——要兩台裝置配對主機才能驗 |
+| 8 | 手錶：WatchV2、WatchPagesV2、V2WatchLink → DylanWatch | DylanWatch/V2/*（WatchRecords.swift 新增）、Dylan/V2/V2WatchLink.swift、Dylan/WatchRecords.swift | 🟡 建置通過。記錄清單（搜尋、月份、類別、更多）、記錄內容、辨識語言頁、手錶開／停手機錄音都做了；手機端回應用模擬器自測驗過（清單、月份、說話者改名、搜尋）。手錶畫面還沒在手錶模擬器核對（等使用者給權限） |
+| 9 | 車機：V2CarScreens | V2CarScreens.swift | ✅ 模擬器看過（首頁、GPS 共享、對話；App 只能直向，畫面轉 90° 畫） |
