@@ -603,6 +603,7 @@ struct V2Dashboard: View {
         case "care": CareBody(group: team, open: open)
         case "hike": HikeBody(group: team, open: open)
         case "ride": RideBody(group: team, open: open)
+        case "badminton": BallBody(group: team, open: open)
         default: ScrollView { V2NotPorted(page: route) { open("back") }.padding(16) }
         }
     }

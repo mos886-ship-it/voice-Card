@@ -346,12 +346,15 @@ private struct FamilySample: View {
 extension String {
     /// Android `String.format`：依序換掉 %s / %d。
     func v2Format(_ args: String...) -> String {
-        var out = self
-        for a in args {
-            guard let r = out.range(of: "%s") ?? out.range(of: "%d") else { break }
-            out.replaceSubrange(r, with: a)
+        // 依出現順序填 %s／%d；%% 是百分號
+        var out = "", rest = Substring(self), i = 0
+        while let r = rest.range(of: "%") {
+            out += rest[..<r.lowerBound]
+            let next = rest[r.upperBound...].first
+            if next == "%" { out += "%" } else if (next == "s" || next == "d"), i < args.count { out += args[i]; i += 1 } else { out += "%" + (next.map(String.init) ?? "") }
+            rest = rest[(next == nil ? r.upperBound : rest.index(after: r.upperBound))...]
         }
-        return out
+        return out + rest
     }
 }
 
