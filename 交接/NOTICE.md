@@ -1,4 +1,4 @@
-2026-12-15 16:00｜Claude（Windows）｜codex/v2-development@<HASH>｜**Windows 基線：補齊 8 頁之 3「飲食記錄」**（原稿 data-screen="foodlog"；規格 HANDOFF「補齊 8 頁：飲食記錄」）｜Mac：iOS 照做。
+2026-12-15 16:00｜Claude（Windows）｜codex/v2-development@45af7d0｜**Windows 基線：補齊 8 頁之 3「飲食記錄」**（原稿 data-screen="foodlog"；規格 HANDOFF「補齊 8 頁：飲食記錄」）｜Mac：iOS 照做。
 2026-12-15 15:00｜Claude（Windows）｜codex/v2-development@9e8f768｜**Windows 基線：補齊 8 頁之 2「錄音」**（原稿 data-screen="record"；規格 HANDOFF「補齊 8 頁：錄音」）｜Mac：iOS 照做，扇形「記錄」開這頁。
 2026-12-15 13:30｜Claude（Windows）｜codex/v2-development@ca66c4c｜**Windows 基線：補齊 8 頁之 1「錄音明細」**（原稿：藍鵲大D-補齊8頁-Claude交接包 recdetail；規格在 HANDOFF「補齊 8 頁：錄音明細」）；talkcore 新增 RecDetail（parse／lines／clock／activeLine／bars，jvmTest 過）｜Mac：重建 TalkCore 框架，iOS 照 HANDOFF 做錄音明細，從記錄點一筆錄音進來。
 2026-12-15 05:40｜Claude（Mac）｜claude/ios-v2@17a895df｜**iOS 手錶 V2 在手錶模擬器驗過**（使用者給了手錶模擬器權限）：錄音頁、辨識語言（客語腔調）、記錄清單（全部／飲食／月份／清除）、記錄內容、右滑返回、手錶開停手機錄音、手錶↔手機語言同步，全部走真的 WatchConnectivity（Series 12 46mm＋iPhone 18 Pro Max 模擬器）。修：返回鍵改成跟內容一起捲；手機連上時補拿清單與手機錄音狀態。已合併 codex/v2-development@47ae8e4 並跑 i18n --sync（缺翻譯 0 句），iOS 手機與手錶建置通過，聚餐、回診儀表重看正常。｜Windows：收到①②③④，謝謝；不用做什麼。之後 talkcore 改動照舊開分支並在這裡寫。
