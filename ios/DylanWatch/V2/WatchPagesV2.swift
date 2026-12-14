@@ -174,6 +174,7 @@ struct WuiDetailPage: View {
     @ObservedObject private var rec = WatchRecords.shared
     let id: String
     let entry: WatchRecords.Entry?
+    var onBack: () -> Void = {}
     @State private var waiting = true
     @State private var failed = false
     @State private var attempt = 0
@@ -181,7 +182,7 @@ struct WuiDetailPage: View {
     var body: some View {
         let d = rec.details[id]
         WuiPage(id: "page:detail") {
-            Top(left: now(), right: "📋 " + "記錄內容".tr)
+            Top(left: now(), right: "📋 " + "記錄內容".tr).overlay(alignment: .leading) { BackKey(action: onBack) }
             WTitle(text: d.flatMap { $0.title.isEmpty ? nil : $0.title } ?? entry?.title ?? "錄音明細".tr, center: true)
                 .accessibilityIdentifier("detail:title")
             let at = d?.createdAt ?? entry?.recordedAt
@@ -234,10 +235,11 @@ private func wFormatDay(_ d: Date) -> String { let f = DateFormatter(); f.dateFo
 struct WuiLangPage: View {
     @ObservedObject private var rec = WatchRecords.shared
     let onDone: () -> Void
+    var onBack: () -> Void = {}
     var body: some View {
         let hints = ["zh": "最快".tr, "nan": "有台語就選這個，比較慢".tr, "hak": "數位部 Taiwan Tongues".tr]
         WuiPage(id: "page:lang") {
-            Top(left: now(), right: "🌐 " + "辨識語言".tr)
+            Top(left: now(), right: "🌐 " + "辨識語言".tr).overlay(alignment: .leading) { BackKey(action: onBack) }
             WTitle(text: "用哪種語言錄？".tr, center: true)
             BtnCol {
                 ForEach(WatchRecords.langs, id: \.0) { code, name in
@@ -344,5 +346,14 @@ struct WuiSplitCaption: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: close)
         .accessibilityIdentifier("page:split")
+    }
+}
+
+/// 返回鍵：放在頁首那一列左邊，跟著內容捲（記錄內容、辨識語言頁）。
+struct BackKey: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { Text("‹").font(.system(size: 22, weight: .bold)).foregroundStyle(Wui.cream).frame(width: 30, height: 26) }
+            .buttonStyle(.plain).accessibilityLabel("返回".tr).accessibilityIdentifier("back")
     }
 }

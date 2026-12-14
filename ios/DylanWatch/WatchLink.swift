@@ -129,7 +129,10 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
 
     func sessionReachabilityDidChange(_ session: WCSession) {
         // 手機重新連上 → 自動補傳（照 Android onCapabilityChanged）
-        if session.isReachable { resendAll() }
+        if session.isReachable {
+            resendAll()
+            Task { @MainActor in await WatchRecords.shared.phoneReachable() }   // 記錄頁、手機錄音狀態補拿
+        }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {

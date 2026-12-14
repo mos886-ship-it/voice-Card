@@ -17,15 +17,6 @@ struct DylanWatchApp: App {
 /// 手錶主畫面（照 Android wear `MainActivity` 的 V2 版）：左右滑三頁——⓪ 手錶版大D 八畫面（主入口，錶冠／上下滑換畫面）
 /// ① 錄音（手錶錄音／飲食／手機錄音）② 記錄。錄音中是不能滑走的全螢幕錄音畫面；手機在即時翻譯時上下分割雙語。
 /// 錄音狀態放在 Recorder（StateObject 在這一層），重畫不會中斷錄音。
-/// 左上角返回鍵（蓋在記錄內容、辨識語言頁上）。
-private struct BackKey: View {
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) { Text("‹").font(.system(size: 22, weight: .bold)).foregroundStyle(Wui.cream).frame(width: 34, height: 30) }
-            .buttonStyle(.plain).accessibilityLabel("返回".tr).accessibilityIdentifier("back")
-    }
-}
-
 private struct WatchRoot: View {
     @ObservedObject private var link = WatchLink.shared
     @StateObject private var recorder = Recorder()
@@ -48,11 +39,9 @@ private struct WatchRoot: View {
             } else if let since = records.phoneRec {
                 WuiPhoneRecordingPage(since: since, status: link.phoneStatus) { Task { await records.phone("stop") } }
             } else if choosingLang {
-                WuiLangPage { choosingLang = false }
-                    .overlay(alignment: .topLeading) { BackKey { choosingLang = false } }
+                WuiLangPage(onDone: { choosingLang = false }, onBack: { choosingLang = false })
             } else if let id = detail {
-                WuiDetailPage(id: id, entry: records.result?.items.first { $0.id == id })
-                    .overlay(alignment: .topLeading) { BackKey { detail = nil } }
+                WuiDetailPage(id: id, entry: records.result?.items.first { $0.id == id }, onBack: { detail = nil })
                     .gesture(DragGesture(minimumDistance: 30).onEnded { if abs($0.translation.width) > 56 { detail = nil } })
             } else {
                 TabView(selection: $page) {

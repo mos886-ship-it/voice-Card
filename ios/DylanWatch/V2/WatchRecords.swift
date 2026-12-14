@@ -48,7 +48,7 @@ final class WatchRecords: ObservableObject {
         return await withCheckedContinuation { cont in
             s.sendMessage([DylanProtocol.keyPath: path, DylanProtocol.keyText: text], replyHandler: { reply in
                 cont.resume(returning: reply[DylanProtocol.keyText] as? String)
-            }, errorHandler: { _ in cont.resume(returning: nil) })
+            }, errorHandler: { e in NSLog("[WatchRecords] %@ failed: %@", path, e.localizedDescription); cont.resume(returning: nil) })
         }
     }
 
@@ -76,6 +76,12 @@ final class WatchRecords: ObservableObject {
         }
         result = ListResult(key: key, total: (json["total"] as? Int) ?? items.count, months: months,
                             items: (more ? (result?.items ?? []) : []) + items)
+    }
+
+    /// 手機連上了：清單還沒拿到就再要一次，順便問手機有沒有在錄。
+    func phoneReachable() async {
+        if result == nil && !loading { await load() }
+        if let t = await ask(DylanProtocol.pathPhoneRecCmd, "query") { received(phoneRec: t) }
     }
 
     // MARK: 明細
