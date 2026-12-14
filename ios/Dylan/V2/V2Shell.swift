@@ -72,6 +72,8 @@ struct V2Shell: View {
     /// 進行中的模擬通話（Android `call`、`mini`）：縮小時上方一條「返回通話」。
     @State private var call: V2SimCall?
     @State private var mini = false
+    /// 扇形「說／拍／記錄／翻譯」跟 Android 一樣開舊版頁（記錄、飲食、翻譯），iOS 用整頁彈出。
+    @State private var legacy: V2LegacyHub?
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     private var actor: Int32 { model.actor }
@@ -118,12 +120,13 @@ struct V2Shell: View {
             }
         }
         .background(Paper.ground.ignoresSafeArea())
+        .fullScreenCover(item: $legacy) { V2LegacyCover(hub: $0) { legacy = nil } }
         .v2ThemeArt()
         .id(look.key)
         .modifier(WatchInstallAsk { go($0) })                                       // 第一次：要不要裝到手錶
         .onAppear {
-            // 測試截圖：-v2page video/<聊天室>、voice/<聊天室> 直接開通話
-            if page.hasPrefix("video/") || page.hasPrefix("voice/") { let p = page; page = "chats"; go(p) }
+            // 測試截圖：-v2page video/<聊天室>、voice/<聊天室> 直接開通話；say／photo／record／translate 開舊版頁
+            if page.hasPrefix("video/") || page.hasPrefix("voice/") || V2LegacyHub(route: page) != nil { let p = page; page = "today"; go(p) }
         }
         .onReceive(tick) { now = $0 }
         // 手錶版大D：摘要有變才推（每分鐘重算一次，跟 Android 一樣）
@@ -318,6 +321,7 @@ struct V2Shell: View {
 
     private func go(_ to: String, root: Bool = false) {
         if to == "back" { back(); return }
+        if let hub = V2LegacyHub(route: to) { legacy = hub; return }
         if to.hasPrefix("video/"), let room = Int32(to.dropFirst(6)) { startCall(room, video: true); return }
         if to.hasPrefix("voice/"), let room = Int32(to.dropFirst(6)) { startCall(room, video: false); return }
         if to == "contacts" { go(contacts, root: true); return }
@@ -475,5 +479,45 @@ struct PaperTabs: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// 扇形四項（照 Android：說、記錄 → 記錄頁；拍 → 飲食；翻譯 → 翻譯）。
+enum V2LegacyHub: String, Identifiable {
+    case records, food, translate
+    var id: String { rawValue }
+    init?(route: String) {
+        switch route {
+        case "say", "record": self = .records
+        case "photo": self = .food
+        case "translate": self = .translate
+        default: return nil
+        }
+    }
+}
+
+/// 舊版頁整頁彈出：上面一列「關閉」，點一筆記錄推進明細。
+struct V2LegacyCover: View {
+    let hub: V2LegacyHub
+    let close: () -> Void
+    @State private var toast: String?
+    @State private var detail: String?
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let id = detail {
+                    DetailView(id: id) { detail = nil }
+                } else {
+                    switch hub {
+                    case .records: RecordsHub(open: { detail = $0 }, toast: $toast)
+                    case .food: FoodHub(open: { detail = $0 }, toast: $toast)
+                    case .translate: TranslateHub(open: { detail = $0 }, toast: $toast)
+                    }
+                }
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("關閉".tr, action: close).accessibilityIdentifier("legacyClose") } }
+        }
+        .environmentObject(MeetingStore.shared)
+        .environmentObject(PhoneLink.shared)
     }
 }
