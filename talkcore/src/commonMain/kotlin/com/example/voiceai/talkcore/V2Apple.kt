@@ -112,3 +112,45 @@ fun V2Workspace.withHikingJoined(actor: Int): V2Workspace = copy(hikingJoined = 
 
 /** 發起活動頁存草稿：launchDrafts[key]＝draft。 */
 fun V2Workspace.withLaunchDraft(key: String, draft: V2LaunchDraft): V2Workspace = copy(launchDrafts = launchDrafts + (key to draft))
+
+/* 示範家庭群（家庭平安頁設計稿）：Android 目前寫在 app 模組 FamilySimulation.kt，iOS 共用這份；
+ * 已在 NOTICE 請 Windows 把 Android 改用這裡、刪掉 app 那份。示範群不寫回工作區（回報後還原 groups）。 */
+private fun V2Workspace.withFamilySampleGroup(actor: Int): V2Workspace {
+    require(actor in 1..99)
+    val sample = V2Group(-actor, "我們這一家", actor, setOf(actor, 101, 102, 103, 104, 105), expires = Long.MAX_VALUE)
+    require(groups.none { it.id == sample.id })
+    return copy(groups = groups + sample)
+}
+
+@Throws(Exception::class)
+fun V2Workspace.reportFamilySampleChecked(actor: Int, now: Long): V2Workspace {
+    val ws = withFamilySampleGroup(actor)
+    val relatives = ws.groups.last().members - actor
+    return ws.updateSafety(-actor, actor, SafetyAction.Invite(relatives), now)
+        .updateSafety(-actor, actor, SafetyAction.Report, now).copy(groups = groups)
+}
+
+/** 示範家庭裡自己上次平安回報的時間（沒有回 null）。 */
+fun V2Workspace.familySampleReportTime(actor: Int): Long? =
+    runCatching { withFamilySampleGroup(actor).safety(-actor, actor).reports[actor] }.getOrNull()
+
+/** 家庭平安頁（真群組）：Swift 用的查詢（Kotlin 的 Set/Map 直接給 Swift 會遇到數字型別問題，這裡先排好）。 */
+fun V2Workspace.safetyInvitations(group: Int, actor: Int): List<Int> =
+    runCatching { SafetyModule.invitations(GroupView.of(groups.first { it.id == group }), safety(group, actor), actor) }.getOrDefault(emptyList())
+
+/** p 同意分享給 viewer 的項目（ShareKind 名稱）。 */
+fun V2Workspace.safetyVisible(group: Int, actor: Int, p: Int): List<String> =
+    runCatching { SafetyModule.visible(GroupView.of(groups.first { it.id == group }), safety(group, actor), p, actor).map { it.name } }.getOrDefault(emptyList())
+
+fun V2Workspace.safetyReportTime(group: Int, actor: Int, p: Int): Long? = runCatching { safety(group, actor).reports[p] }.getOrNull()
+fun V2Workspace.safetyInvited(group: Int, actor: Int): List<Int> = runCatching { safety(group, actor).invites[actor].orEmpty().sorted() }.getOrDefault(emptyList())
+/** 我分享給誰（viewer → ShareKind 名稱）。 */
+fun V2Workspace.safetyMyShares(group: Int, actor: Int): Map<Int, List<String>> = runCatching {
+    val g = groups.first { it.id == group }
+    safety(group, actor).shares[actor].orEmpty().filterKeys { it in g.members }.mapValues { (_, v) -> v.map { it.name } }
+}.getOrDefault(emptyMap())
+/** ShareKind 名稱 → 動作（Swift 不必碰 Kotlin enum set）。 */
+fun safetyAccept(inviter: Int, kinds: List<String>): SafetyAction = SafetyAction.Accept(inviter, kinds.map { ShareKind.valueOf(it) }.toSet())
+fun safetySetShare(viewer: Int, kinds: List<String>): SafetyAction = SafetyAction.SetShare(viewer, kinds.map { ShareKind.valueOf(it) }.toSet())
+fun safetyInvite(p: Int): SafetyAction = SafetyAction.Invite(setOf(p))
+fun safetyDefaultKinds(): List<String> = ShareKind.DEFAULT.map { it.name }
