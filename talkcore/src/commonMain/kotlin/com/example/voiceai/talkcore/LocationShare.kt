@@ -52,7 +52,7 @@ class ShareRoute(val points: List<Pair<Double, Double>>) {
 /** 清單的一列：距目的地（沒有目的地時是距你）幾公里、粗估幾分到（沒在共享＝null）。 */
 data class ShareRow(val member: ShareMember, val km: Double, val eta: Int?) {
     val kmText get() = LocationShare.kmText(km)
-    /** 在休息：停下超過一分鐘（等紅燈這種短暫停下不算）；eta 是「出發後」還要幾分。 */
+    /** 在休息：停下滿兩分鐘（等紅燈這種短暫停下不算）；eta 是「出發後」還要幾分。 */
     val resting get() = LocationShare.resting(member)
     /** 快到了：2 分鐘內或 300 公尺內；休息中只看距離。 */
     val near get() = eta != null && (km <= 0.3 || (!resting && eta <= 2))
@@ -78,8 +78,8 @@ object LocationShare {
 
     /** 低於這個速度算停下（公里／時）：走路、登山上坡本來就慢，門檻低；騎車、開車 3。 */
     fun movingKmh(how: String) = if ("走" in how || "步行" in how) 0.5 else 3.0
-    /** 停超過這麼久（秒）才算休息；更短的是等紅燈、讓車。 */
-    const val REST_SEC = 60
+    /** 停滿這麼久（秒）才算休息；更短的是等紅燈、讓車（使用者 2026-12-14 改成 2 分鐘）。 */
+    const val REST_SEC = 120
 
     fun resting(m: ShareMember) = m.speedKmh != null && m.speedKmh < movingKmh(m.how) && m.stoppedSec >= REST_SEC
 

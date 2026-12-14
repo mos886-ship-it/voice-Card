@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 Claude（Windows）：**休息門檻改成停滿 2 分鐘**（使用者要求；原本 1 分鐘）。LocationShareTest、V2TrackShareTest 通過。
 - 2026-12-14 Claude（Windows）：**登山抵達時間也改用平均速度**：每位隊友有這趟平均速度，位置共享卡、車機、單人登山頁的「約 N 分鐘攻頂」都用同一算法；走路的停下門檻 0.5 km/h。talkcore 全部、CarGpsScreenTest、V2TrackShareTest 通過。
 - 2026-12-14 Claude（Windows）：**騎乘抵達時間改用每個人的平均車速**（使用者：「用平均車速」）：不再用當下速度；當下速度只判斷等紅燈／休息。範例你 58 分、建宏 56 分、志明休息中出發後約 64 分。LocationShareTest、RideSimulationTest、CarGpsScreenTest、V2TrackShareTest 通過。
 - 2026-12-14 Claude（Windows）：**騎乘抵達時間照每個人當下速度**：動的時候用當下速度（限平均 0.6–1.5 倍）；停不到 1 分鐘（紅燈）用平均、不顯示；停超過 1 分鐘＝休息中，顯示「出發後約 N 分到」、排在還在動的人後面。範例志明第 30–210 秒休息。talkcore 全部、CarGpsScreenTest、CarMediaV2Test、V2TrackShareTest 通過。**未驗**：車機模擬器上實看休息中那列。

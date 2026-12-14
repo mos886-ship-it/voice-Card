@@ -95,8 +95,9 @@ class LocationShareTest {
         assertEquals(24, row(m(60.0, 25.0)).eta)                 // 下坡 60 也一樣
         assertEquals(24, row(m(5.0, 25.0)).eta)                  // 上坡 5 也一樣
         assertEquals(20, row(m(30.0, null)).eta)                 // 剛出發沒平均：用當下 30
-        val light = row(m(0.0, 25.0, 20))
+        val light = row(m(0.0, 25.0, 90))                        // 停 90 秒（長紅燈）
         assertEquals(24, light.eta); assertTrue(!light.resting)  // 等紅燈：用平均，不算休息
+        assertTrue(row(m(0.0, 25.0, 120)).resting)              // 滿 2 分鐘才算休息
         val rest = row(m(0.0, 25.0, 300))
         assertEquals(24, rest.eta); assertTrue(rest.resting)     // 休息：出發後還要 24 分
         assertEquals(33, row(m(null, null)).eta)                 // 沒有速度：照騎車平均 18 公里／時
@@ -106,7 +107,7 @@ class LocationShareTest {
         assertEquals(listOf("動", "阿"), LocationShare.byArrival(LocationShare.rows(listOf(m(0.0, 25.0, 300), moving), place)).map { it.member.name })
     }
 
-    /** 騎乘範例：志明 30–210 秒休息（不前進、速度 0），休息完繼續。 */
+    /** 騎乘範例：志明 30–210 秒停下（不前進、速度 0），停滿 2 分鐘才算休息，休息完繼續。 */
     @Test fun rideSampleRestsThenGoesOn() {
         val before = RideSimulation(29).riders[RideSimulation.REST_ID]
         val resting = RideSimulation(150).riders[RideSimulation.REST_ID]
@@ -114,6 +115,8 @@ class LocationShareTest {
         assertEquals(0.0, resting.speed); assertEquals(120, resting.stopped)
         assertEquals(RideSimulation(30).riders[RideSimulation.REST_ID].distance, resting.distance)
         assertTrue(after.distance > resting.distance && after.speed > 0 && before.speed > 0)
+        val early = LocationShare.rows(RideSimulation(100).shareMembers(listOf("建宏", "阿凱", "你", "小雯", "志明", "美玲")), RideSimulation.finish)
+        assertTrue(!early.first { it.member.name == "志明" }.resting)                             // 才停 70 秒：還不算休息
         val rows = LocationShare.rows(RideSimulation(150).shareMembers(listOf("建宏", "阿凱", "你", "小雯", "志明", "美玲")), RideSimulation.finish)
         assertTrue(rows.first { it.member.name == "志明" }.resting)
     }
