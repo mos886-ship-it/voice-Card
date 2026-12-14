@@ -23,7 +23,15 @@
   - 帳戶持有人待辦：Play Console 新 App 表單與開發者聲明、Apple 新 App ID 與簽章、Firebase 新套件註冊、APNs topic 驗證、新 TestFlight 群組
 - 回滾：還原 `public_url` 的 root 備份並重啟 S1 通訊；要停 HTTPS 只停站台與 `dylan-s1-chat-tls-gateway.service`；原 48765 入口與 STUN／TURN 不受影響。
 
-## 待做：邀請 QR 碼，朋友掃了就配好主機（2026-12-10，使用者要求）
+## 邀請 QR 碼：Android 基線完成（2026-12-14，Windows Claude）——iOS 照做
+
+- 共用邏輯在 talkcore `InviteLink.kt`（iOS 重建框架後直接用）：`InviteLink.parse(raw)` 認 `https://主機/join#c=<12 碼>`（也接受 `/join/`、# 後多參數）與 `dylan://pair?url=|lan=…&code=…`，回 `Invite(base, code)`，`invite.pairLink` 轉成 App 的配對連結；其他 QR（好友 ID、別的網址、帳號@主機的騙人網址）回 null。`InviteLink.lanOnly(link)`：私有 IP／localhost／.local／.lan／IPv6 link-local、ULA → true。測試 `InviteLinkTest`（4 項）。
+- 畫面（`TalkScreen.kt` `InviteQrDialog`）：標題「邀請 QR 碼」；260dp QR（內容＝主機回的 link，容錯 H，中間大D標誌，跟「我的 QR 碼」同一個產生器 `rememberBrandQr`）；「請朋友用手機相機掃描。24 小時內有效、只能用一次。」；lanOnly 時黃字「朋友要連到同一個 Wi‑Fi 才能用。」；按鈕「分享連結」（原本分享文字）、「完成」。開著時 `view.keepScreenOn = true`，關掉還原（iOS：`isIdleTimerDisabled`）。QR 只在記憶體，不存相簿、不寫 log。
+- 加好友「掃描 QR 碼」：好友 ID → 填入；邀請／配對連結 → 沒連主機：直接配對（設定頁的配對流程）；已連同一台：提示「你已經連上這台大D的主機了。邀請 QR 碼是給還沒用大D的朋友；請朋友打開「我的 QR 碼」讓你掃。」（同主機直接用邀請碼加好友要主機新增 API，未做）；別台：問「換到另一台大D的主機？」→「換過去」才配對。
+- 說明文字改成「朋友還沒用大D？請他用手機相機掃邀請 QR 碼，或把連結傳給他：照步驟裝好 App 就能用，你們也會自動成為好友。」新字串都有 en、ko。
+- 驗證：`:talkcore:jvmTest`、`:app:assembleDebug` 通過；模擬器（假主機）開出邀請 QR、黃字提醒有出現、視窗有 KEEP_SCREEN_ON。**還沒驗**：實機兩支手機掃碼→安裝→配對→互為好友；App 內掃邀請 QR 的三種情況。
+
+## 規格：邀請 QR 碼，朋友掃了就配好主機（2026-12-10，使用者要求）
 
 - 使用者要的：朋友在旁邊時，不用傳連結、不用打密碼，**朋友用手機相機掃我螢幕上的 QR 碼**，照著步驟裝好大D、開啟後就連上大D的主機，並自動跟我成為好友。
 - 現況（主機與 App 都已有，不用改主機）：「加好友」裡的「邀請新朋友加入大D」呼叫 `POST /v1/talk/invite`，主機回 `link`＝`https://<public_url>/join#c=<一次性碼>`（24 小時、用一次，每人同時最多 10 個）。目前只能用系統分享傳文字。朋友打開 `/join` 頁會看到 Android／iPhone 的安裝步驟，最後按「開啟大D」走 `dylan://pair?url=…&code=…`（Android `intent://pair…scheme=dylan-play`），配對後註冊身分時自動跟邀請人成為好友。

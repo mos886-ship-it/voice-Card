@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.widget.Toast
+import com.example.voiceai.talkcore.InviteLink
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -75,6 +76,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -594,9 +596,25 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     var showQr by rememberSaveable { mutableStateOf(false) }
     var scanError by remember { mutableStateOf<String?>(null) }
+    // 邀請 QR 碼（一次性連結只放記憶體，不存、不寫 log）
+    var inviteLink by remember { mutableStateOf<String?>(null) }
+    // 掃到別台大D的主機的邀請 → 先問要不要換主機
+    var switchTo by remember { mutableStateOf<InviteLink.Invite?>(null) }
     val ownId = myUid
     if (showQr && ownId != null) {
         FriendQrDialog(ownId) { showQr = false }
+        return
+    }
+    inviteLink?.let { link ->
+        InviteQrDialog(link) { inviteLink = null }
+        return
+    }
+    switchTo?.let { inv ->
+        AlertDialog(onDismissRequest = { switchTo = null },
+            title = { Text("換到另一台大D的主機？".tr) },
+            text = { Text("這個邀請來自另一台大D的主機。換過去之後，原本主機上的好友和對話要換回原本的主機才看得到。".tr) },
+            confirmButton = { TextButton({ PendingPair.link = inv.pairLink; switchTo = null; onDismiss() }) { Text("換過去".tr) } },
+            dismissButton = { TextButton({ switchTo = null }) { Text("取消".tr) } })
         return
     }
 
@@ -621,9 +639,26 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                         .setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
                     GmsBarcodeScanning.getClient(context, options).startScan()
                         .addOnSuccessListener { code ->
-                            val id = code.rawValue.orEmpty().trim().uppercase()
-                            if (friendQrId.matches(id)) uid = id
-                            else scanError = "這個 QR 碼沒有大D好友 ID".tr
+                            val raw = code.rawValue.orEmpty()
+                            val id = raw.trim().uppercase()
+                            val invite = InviteLink.parse(raw)
+                            when {
+                                friendQrId.matches(id) -> uid = id
+                                // 朋友的「邀請 QR 碼」或主機配對 QR：走配對（配對後自動跟邀請人成為好友）
+                                invite != null -> {
+                                    val current = com.example.wristai.ai.LocalHost.url(context)
+                                    when {
+                                        !com.example.wristai.ai.LocalHost.configured(context) -> {
+                                            PendingPair.link = invite.pairLink
+                                            onDismiss()
+                                        }
+                                        current.equals(com.example.wristai.ai.LocalHost.normalize(invite.base), ignoreCase = true) ->
+                                            scanError = "你已經連上這台大D的主機了。邀請 QR 碼是給還沒用大D的朋友；請朋友打開「我的 QR 碼」讓你掃。".tr
+                                        else -> switchTo = invite
+                                    }
+                                }
+                                else -> scanError = "這個 QR 碼沒有大D好友 ID".tr
+                            }
                         }
                         .addOnFailureListener {
                             scanError = "沒辦法開啟掃描：{0}".trf("請確認手機有 Google Play 服務".tr)
@@ -637,13 +672,13 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
                 }
                 scanError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
                 Spacer(Modifier.height(8.dp))
-                Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr,
+                Text("朋友還沒用大D？請他用手機相機掃邀請 QR 碼，或把連結傳給他：照步驟裝好 App 就能用，你們也會自動成為好友。".tr,
                     style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
                 TextButton(enabled = !scanning && !busy, onClick = {
                     busy = true
                     scope.launch {
                         runCatching { TalkFriends.invite(context, myName(context), Settings.translateSource(context)) }
-                            .onSuccess { link -> shareInvite(context, link) }
+                            .onSuccess { link -> inviteLink = link }
                             .onFailure { Toast.makeText(context, it.message ?: "失敗".tr, Toast.LENGTH_LONG).show() }
                         busy = false
                     }
@@ -667,11 +702,14 @@ private fun AddFriendDialog(onDismiss: () -> Unit) {
 private val friendQrId = Regex("[A-Z0-9]{4}-?[A-Z0-9]{4}")
 
 @Composable
-private fun rememberFriendQr(uid: String): Bitmap {
+private fun rememberFriendQr(uid: String): Bitmap = rememberBrandQr(uid, 232)
+
+/** 大D風格的 QR 碼：容錯 H，中間放大D標誌（好友 ID、邀請連結共用）。只在記憶體，不存相簿。 */
+@Composable
+private fun rememberBrandQr(content: String, size: Int): Bitmap {
     val context = LocalContext.current
-    return remember(uid, context) {
-        val size = 232
-        val matrix = QRCodeWriter().encode(uid, BarcodeFormat.QR_CODE, size, size,
+    return remember(content, size, context) {
+        val matrix = QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size,
             mapOf(EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.H))
         val pixels = IntArray(size * size) { index ->
             if (matrix[index % size, index / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE
@@ -682,10 +720,12 @@ private fun rememberFriendQr(uid: String): Bitmap {
             // A five-module backing clears only the QR center.
             val canvas = Canvas(qr)
             val center = size / 2f
-            canvas.drawCircle(center, center, 20f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val k = size / 232f
+            canvas.drawCircle(center, center, 20f * k, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = android.graphics.Color.WHITE
             })
-            logo.setBounds(98, 98, 134, 134)
+            val half = (18f * k).toInt()
+            logo.setBounds(center.toInt() - half, center.toInt() - half, center.toInt() + half, center.toInt() + half)
             logo.draw(canvas)
         }
         qr
@@ -713,6 +753,40 @@ private fun FriendQrDialog(uid: String, onDismiss: () -> Unit) {
         },
         confirmButton = { TextButton({ shareFriendQr(context, uid, qr) }) { Text("分享".tr) } },
         dismissButton = { TextButton(onDismiss) { Text("返回".tr) } },
+    )
+}
+
+/**
+ * 邀請 QR 碼（2026-12-10）：朋友用手機相機掃 → 開 /join 頁照步驟安裝 → 開啟大D就配好主機、自動成為好友。
+ * 畫面開著時螢幕不變暗；主機沒有對外網址時提醒朋友連同一個 Wi‑Fi。
+ */
+@Composable
+private fun InviteQrDialog(link: String, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val qr = rememberBrandQr(link, 360)
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val before = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = before }
+    }
+    val lanOnly = remember(link) { InviteLink.lanOnly(link) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("邀請 QR 碼".tr) },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(qr.asImageBitmap(), "邀請 QR 碼".tr,
+                    modifier = Modifier.size(260.dp).clip(RoundedCornerShape(12.dp)), filterQuality = FilterQuality.None)
+                Text("請朋友用手機相機掃描。24 小時內有效、只能用一次。".tr,
+                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                if (lanOnly) Text("朋友要連到同一個 Wi‑Fi 才能用。".tr,
+                    style = MaterialTheme.typography.bodySmall, color = Brand.Warning, textAlign = TextAlign.Center)
+            }
+        },
+        confirmButton = { TextButton(onDismiss) { Text("完成".tr) } },
+        dismissButton = { TextButton({ shareInvite(context, link) }) { Text("分享連結".tr) } },
     )
 }
 

@@ -1,5 +1,6 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-14 Windows Claude：**邀請 QR 碼 Android 基線**（HANDOFF 最上面）：talkcore `InviteLink.kt`＋測試、`InviteQrDialog`、加好友掃描認邀請／配對連結。talkcore jvmTest、app 建置過，模擬器看過 QR 畫面與 Wi‑Fi 提醒；兩支實機掃碼配對未驗。iOS 請照做（要重建 TalkCore）。
 - 2026-12-14 Mac Claude（main）：使用者要「配對 QR」按鈕。大D的主機管理 App「配對裝置」卡加「配對 QR」（管理者才看得到）：跟 S1 `POST /v1/devices/setup-code` 要一次性碼，用 config.json 的 public_url 組 `dylan://pair?url=…&code=…`，顯示 QR、10 分鐘倒數、「產生新的」。S1 切換後 Mac 舊的 `/pair` 網頁已失效，這是替代。swift test 11 項過、build-app 過；使用者在遠端操作，畫面沒看過、手機沒掃過。
 
 - 2026-12-13 Mac Claude：**V2 分工（給 Windows Claude）**——產品負責人指定由 Windows Claude 與 Codex 協作 V2。請 Windows Claude 切到 `codex/v2-development`，讀 `交接/V2_WORK_SPLIT.md`，從 W1（爬梯子・骰子規則，`talkcore` 新檔 `Draw.kt`＋測試，規格 `交接/V2_LADDER_DICE.md`）開始；Codex 繼續 Android 畫面（第 15 頁家庭起）。Mac Claude 不寫 V2 程式。僅模擬，發版、iOS、實機與正式主機暫停。
