@@ -81,7 +81,7 @@ struct V2RecDetail: View {
                     player.toggle()
                     status = player.playing ? "▶ 播放中…".tr : "⏸ 已暫停在 {0}。".trf(RecDetail.shared.clock(sec: Int32(player.time)))
                 } label: {
-                    V2Label(player.playing ? "⏸" : "▶", 20, Daily.navy, 400, 24, literal: true)
+                    V2Label(player.playing ? "⏸\u{FE0E}" : "▶\u{FE0E}", 20, Daily.navy, 400, 24, literal: true)
                         .frame(width: 58, height: 58)
                         .background(Circle().fill(Daily.azureSoft)).overlay(Circle().stroke(Daily.azureLine, lineWidth: Daily.hair))
                         .opacity(audio == nil ? 0.45 : 1)
@@ -170,7 +170,7 @@ struct V2RecDetail: View {
                     }
                     .padding(.horizontal, 2).padding(.vertical, 9).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).disabled(t.decision)
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("rd:todo:\(i)").accessibilityAddTraits(checked ? .isSelected : [])
                 DRule(show: i < c.todos.count - 1)
             }
@@ -193,7 +193,7 @@ struct V2RecDetail: View {
                     status = "已跳到 {0}，按播放從這裡聽。".trf(l.time ?? RecDetail.shared.clock(sec: Int32(s)))
                 } label: {
                     HStack(alignment: .top, spacing: 11) {
-                        V2Label(l.time ?? "", 13.12, Daily.goldText, 900, 20.99, literal: true).frame(width: 37, alignment: .leading).padding(.top, 2)
+                        V2Label(l.time ?? "", 13.12, Daily.goldText, 900, 20.99, maxLines: 1, literal: true).fixedSize().frame(width: 46, alignment: .leading).padding(.top, 2)
                         VStack(alignment: .leading, spacing: 0) {
                             if let sp = l.speaker { V2Label(m.speakerNames?[sp] ?? sp, 14.08, Daily.navy, 700, 22.53, literal: true) }
                             V2Label(l.text, 14.88, Daily.navy2, 400, 23.81, literal: true)
