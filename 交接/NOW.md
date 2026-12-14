@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 Claude（Windows）：**騎乘抵達時間改用每個人的平均車速**（使用者：「用平均車速」）：不再用當下速度；當下速度只判斷等紅燈／休息。範例你 58 分、建宏 56 分、志明休息中出發後約 64 分。LocationShareTest、RideSimulationTest、CarGpsScreenTest、V2TrackShareTest 通過。
 - 2026-12-14 Claude（Windows）：**騎乘抵達時間照每個人當下速度**：動的時候用當下速度（限平均 0.6–1.5 倍）；停不到 1 分鐘（紅燈）用平均、不顯示；停超過 1 分鐘＝休息中，顯示「出發後約 N 分到」、排在還在動的人後面。範例志明第 30–210 秒休息。talkcore 全部、CarGpsScreenTest、CarMediaV2Test、V2TrackShareTest 通過。**未驗**：車機模擬器上實看休息中那列。
 - 2026-12-14 Claude（Windows）：**登山、騎乘進行中上車機**：`TrackShare`（活動頁發布、離開清掉），車機優先顯示進行中的活動（目的地、隊友、停止共享只影響你）。CarGpsScreenTest（2）、CarMediaV2Test、V2TrackShareTest 通過；車機模擬器實看群組登山正常。**未驗**：群組騎乘在車機上實看（同一套程式）、媒體清單 GPS 子清單的活動版、手機投影 Android Auto 上的樣子。
 - 2026-12-14 Claude（Windows）：**登山、騎乘接上位置共享**：talkcore `ShareRoute`＋`leftKm`，登山／騎乘範例照示意路線給座標；群組登山、群組騎乘頁加「📍 位置共享」卡（距主峰／漁人碼頭、約幾分到、最快到誰、導航到）。`LocationShareTest`（6）、`V2TrackShareTest`（2）通過。**未接**：登山、騎乘活動進行中還不會出現在車機上。**注意**：預計抵達用平均時速粗估（騎車 18 km/h），比範例騎士實際速度慢。

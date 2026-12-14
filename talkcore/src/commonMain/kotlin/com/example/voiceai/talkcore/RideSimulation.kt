@@ -39,7 +39,7 @@ class RideSimulation(val seconds:Int) {
     val me=riders[2]
     /** 這位騎到的位置。 */
     fun position(r:Rider)=route.at(r.distance/LENGTH_KM)
-    /** 給位置共享模組：names 照 id 排，騎車，剩餘照路線算；抵達時間用每個人當下速度（停下時用移動平均）。 */
+    /** 給位置共享模組：names 照 id 排，騎車，剩餘照路線算；抵達時間用每個人這趟的平均車速。 */
     fun shareMembers(names:List<String>)=riders.map {r->
         val (lat,lng)=position(r)
         ShareMember("ride${r.id}",names[r.id],names[r.id].take(1),lat,lng,"騎車中",me=r.id==me.id,leftKm=(LENGTH_KM-r.distance).coerceAtLeast(0.0),

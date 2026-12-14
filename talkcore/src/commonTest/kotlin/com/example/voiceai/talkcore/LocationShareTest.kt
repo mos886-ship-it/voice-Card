@@ -79,19 +79,20 @@ class LocationShareTest {
         val d = RideSimulation(0)
         val rows = LocationShare.rows(d.shareMembers(names), RideSimulation.finish)
         assertTrue(rows[0].member.me)
-        assertEquals(LocationShare.etaAt(42.0 - d.me.distance, d.me.speed), rows[0].eta)       // 用你當下的速度
+        assertEquals(LocationShare.etaAt(42.0 - d.me.distance, d.me.avg), rows[0].eta)         // 用你這趟的平均車速
         assertEquals("建宏", LocationShare.whoIsClose(rows).first().first)
     }
 
-    /** 速度：動的時候用當下速度（限制在平均的 0.6–1.5 倍）；等紅燈（停不到一分鐘）用平均、不算休息；休息時用平均、排在後面、不算快到了。 */
+    /** 一律用平均車速：快、慢、等紅燈、休息時間都一樣；剛出發沒平均用當下速度；休息中排在後面、不算快到了。 */
     @Test fun etaFollowsSpeedAndHandlesStops() {
         fun m(now: Double?, avg: Double?, stopped: Int = 0) = ShareMember("a", "阿", "阿", 0.0, 0.0, "騎車中", leftKm = 10.0,
             speedKmh = now, avgKmh = avg, stoppedSec = stopped)
         val place = SharePlace("終點", 0.0, 0.0)
         fun row(x: ShareMember) = LocationShare.rows(listOf(x), place)[0]
-        assertEquals(20, row(m(30.0, 25.0)).eta)                 // 當下 30
-        assertEquals(16, row(m(60.0, 25.0)).eta)                 // 下坡 60 → 最多算 37.5
-        assertEquals(40, row(m(5.0, 25.0)).eta)                  // 上坡 5 → 最少算 15
+        assertEquals(24, row(m(30.0, 25.0)).eta)                 // 當下 30，照平均 25
+        assertEquals(24, row(m(60.0, 25.0)).eta)                 // 下坡 60 也一樣
+        assertEquals(24, row(m(5.0, 25.0)).eta)                  // 上坡 5 也一樣
+        assertEquals(20, row(m(30.0, null)).eta)                 // 剛出發沒平均：用當下 30
         val light = row(m(0.0, 25.0, 20))
         assertEquals(24, light.eta); assertTrue(!light.resting)  // 等紅燈：用平均，不算休息
         val rest = row(m(0.0, 25.0, 300))
@@ -99,7 +100,7 @@ class LocationShareTest {
         assertEquals(33, row(m(null, null)).eta)                 // 沒有速度：照騎車平均 18 公里／時
         val near = ShareMember("b", "近", "近", 0.0, 0.0, leftKm = 0.5, speedKmh = 0.0, avgKmh = 25.0, stoppedSec = 120)
         assertTrue(!LocationShare.rows(listOf(near), place)[0].near)    // 在 500 公尺外休息：不算快到了
-        val moving = m(30.0, 25.0).copy(id = "c", name = "動", leftKm = 15.0)
+        val moving = m(30.0, 25.0).copy(id = "c", name = "動", leftKm = 15.0)      // 比休息的人晚到，仍排前面
         assertEquals(listOf("動", "阿"), LocationShare.byArrival(LocationShare.rows(listOf(m(0.0, 25.0, 300), moving), place)).map { it.member.name })
     }
 

@@ -18,9 +18,9 @@ data class ShareMember(val id: String, val name: String, val mark: String, val l
                        val updatedAt: Long = 0L, val until: Long = Long.MAX_VALUE,
                        /** 沿路線到目的地還剩幾公里（登山步道、騎乘路線）；有就用它，不用直線距離。 */
                        val leftKm: Double? = null,
-                       /** 當下速度（公里／時）；有就用它估抵達，不用交通方式的平均時速。 */
+                       /** 當下速度（公里／時）：判斷停下／休息；還沒有平均速度時才拿來估抵達。 */
                        val speedKmh: Double? = null,
-                       /** 這趟到現在的移動平均速度（不含休息）：停下來、或當下速度忽快忽慢時用它。 */
+                       /** 這趟到現在的移動平均速度（不含休息）：估抵達用這個。 */
                        val avgKmh: Double? = null,
                        /** 已經停了幾秒（速度低於 [LocationShare.MOVING_KMH]）。 */
                        val stoppedSec: Int = 0)
@@ -84,20 +84,12 @@ object LocationShare {
     fun resting(m: ShareMember) = m.speedKmh != null && m.speedKmh < MOVING_KMH && m.stoppedSec >= REST_SEC
 
     /**
-     * 估抵達用的速度：
-     * - 正在動：用當下速度，但限制在平均速度的 0.6–1.5 倍（下坡衝刺、上坡爬行不會讓時間大跳）；
-     * - 停下（等紅燈或休息）：用這趟的移動平均速度——休息多久不知道，所以時間是「出發後還要幾分」；
-     * - 都沒有：照交通方式的平均時速。
+     * 估抵達用的速度（使用者 2026-12-14：「用平均車速」）：一律用這個人這趟的移動平均速度（不含休息），
+     * 上下坡、等紅燈、休息都不會讓時間跳來跳去；休息中時間是「出發後還要幾分」。
+     * 還沒有平均（剛出發）用當下速度；都沒有照交通方式的平均時速。
      */
-    fun paceKmh(m: ShareMember): Double {
-        val avg = m.avgKmh?.takeIf { it >= MOVING_KMH }
-        val now = m.speedKmh
-        return when {
-            now != null && now >= MOVING_KMH -> avg?.let { now.coerceIn(it * 0.6, it * 1.5) } ?: now
-            avg != null -> avg
-            else -> speedKmh(m.how)
-        }
-    }
+    fun paceKmh(m: ShareMember): Double =
+        m.avgKmh?.takeIf { it >= MOVING_KMH } ?: m.speedKmh?.takeIf { it >= MOVING_KMH } ?: speedKmh(m.how)
 
     /** 一位小數的公里數字（4.2、0.3）。 */
     fun kmText(km: Double) = ((km * 10).roundToInt() / 10.0).toString()
