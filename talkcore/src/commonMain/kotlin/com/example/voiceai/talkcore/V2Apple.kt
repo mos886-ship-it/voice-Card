@@ -29,3 +29,13 @@ fun V2Workspace.withBoardDrafts(actor: Int, allowed: Boolean): V2Workspace {
     val next = if (allowed) current + "board" else current - "board"
     return copy(permissions = permissions + (actor to next), proposals = proposals.filterNot { it.actor == actor && "board" !in next })
 }
+
+/* 手錶版大D（手機端套用錶上動作、手錶端讀摘要）。 */
+@Throws(Exception::class)
+fun V2Workspace.applyWatchChecked(current: Int, request: WatchRequest, now: Long): V2Workspace = applyWatch(current, request, now)
+
+@Throws(Exception::class)
+fun V2Watch.decodeRequestChecked(raw: String): WatchRequest = decodeRequest(raw)
+
+@Throws(Exception::class)
+fun V2Watch.decodeDigestChecked(raw: String): WatchDigest = decodeDigest(raw)
