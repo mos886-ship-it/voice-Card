@@ -128,6 +128,7 @@ struct V2Shell: View {
         // 手錶版大D：摘要有變才推（每分鐘重算一次，跟 Android 一樣）
         .task(id: "\(model.state.hashValue)|\(actor)|\(Int(now.timeIntervalSince1970 / 60))") {
             V2WatchLink.push(storage: model.storage, state: model.state, actor: actor, now: now)
+            V2Notify.post(state: model.state, actor: actor, now: now)        // 活動急件卡 → 系統通知（同一張只發一次）
         }
         #if DEBUG
         // 測試截圖：-v2seed YES 建一個群組＋一場活動，直接開活動頁（-v2page 可指定 event/vote/detail/manage…）
