@@ -50,6 +50,8 @@ import kotlin.math.*
         H(13f)
         if(group) {
             HikeTeam(d)
+            H()
+            ShareNavCard(HikeSimulation.summit,com.example.voiceai.talkcore.LocationShare.rows(d.shareMembers(hikeNames.map{it.tr}),HikeSimulation.summit))
             NightActions(listOf("🔔 私下提醒壓隊","📣 語音廣播","🛖 休息點集合"),listOf("不公開點名","全組耳機聽到","等齊再攻頂"),team,true){i->
                 team=when(i) {
                     0->if(d.behind.isEmpty())"✓ 全員都在 300 公尺內，不需要提醒任何人。" else

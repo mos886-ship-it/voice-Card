@@ -47,4 +47,39 @@ class LocationShareTest {
         assertTrue(rows[1].near)
         assertEquals("5.6", rows[2].kmText)
     }
+
+    /** 路線：頭、尾、中間照長度內插。 */
+    @Test fun routeTurnsProgressIntoCoordinates() {
+        val r = ShareRoute(listOf(25.0 to 121.0, 25.01 to 121.0, 25.01 to 121.01))
+        assertEquals(25.0 to 121.0, r.at(0.0))
+        assertEquals(r.end, r.at(1.0))
+        assertEquals(r.end, r.at(3.0))
+        val mid = r.at(0.25)
+        assertTrue(mid.first > 25.0 && mid.first < 25.01 && mid.second == 121.0)
+    }
+
+    /** 登山：座標在步道上、剩餘照步道算（不是直線）、你最前、最快攻頂的人最先到。 */
+    @Test fun hikeTeamSharesTrailPositions() {
+        val names = listOf("阿哲", "小芬", "建宏", "你", "美玲", "小雯", "阿凱", "志明")
+        val d = HikeSimulation(60)
+        val rows = LocationShare.rows(d.shareMembers(names), HikeSimulation.summit)
+        assertEquals(8, rows.size)
+        assertTrue(rows[0].member.me)
+        assertEquals(d.me.left / 1000.0, rows[0].km)
+        assertEquals("阿哲", LocationShare.whoIsClose(rows).first().first)
+        val start = HikeSimulation.route.points.first()
+        rows.forEach { assertTrue(it.member.lat in start.first..HikeSimulation.summit.lat + 0.001) }
+        val done = HikeSimulation(100000)
+        assertEquals(HikeSimulation.route.end, done.position(done.team[0]))
+    }
+
+    /** 騎乘：剩餘照 42 公里路線算，速度用騎車。 */
+    @Test fun rideTeamSharesRoutePositions() {
+        val names = listOf("建宏", "阿凱", "你", "小雯", "志明", "美玲")
+        val d = RideSimulation(0)
+        val rows = LocationShare.rows(d.shareMembers(names), RideSimulation.finish)
+        assertTrue(rows[0].member.me)
+        assertEquals(LocationShare.etaMinutes(42.0 - d.me.distance, "騎車中"), rows[0].eta)
+        assertEquals("建宏", LocationShare.whoIsClose(rows).first().first)
+    }
 }

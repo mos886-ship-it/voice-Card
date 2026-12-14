@@ -159,6 +159,8 @@ import kotlin.math.*
             }
         }
     }
+    H()
+    ShareNavCard(RideSimulation.finish,com.example.voiceai.talkcore.LocationShare.rows(d.shareMembers(names.map{it.tr}),RideSimulation.finish))
     NightActions(listOf("🔔 私下提醒壓隊","📣 語音廣播","🥤 補給點集合"),listOf("不公開點名","全組耳機聽到","21K 等齊再出發"),status,true) {
         status=listOf("✓ 已私下提醒壓隊美玲與領騎建宏放慢等候（志明、美玲 超過 500 公尺）；其他人完全不收到，群組裡不點名。",
             "📣 已語音廣播全組：「前方 2 公里到補給點，到了等齊再出發。」大家耳機直接聽到，不用看手機。",

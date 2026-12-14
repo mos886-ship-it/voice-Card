@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 Claude（Windows）：**登山、騎乘接上位置共享**：talkcore `ShareRoute`＋`leftKm`，登山／騎乘範例照示意路線給座標；群組登山、群組騎乘頁加「📍 位置共享」卡（距主峰／漁人碼頭、約幾分到、最快到誰、導航到）。`LocationShareTest`（6）、`V2TrackShareTest`（2）通過。**未接**：登山、騎乘活動進行中還不會出現在車機上。**注意**：預計抵達用平均時速粗估（騎車 18 km/h），比範例騎士實際速度慢。
 - 2026-12-14 Claude（Windows）：**修車機媒體清單圖示**：車機讀不了向量圖示，改由 `CarIconProvider` 給 PNG；清單與播放列都顯示我們的圖示（車機模擬器實看）。CarMediaV2Test、CarGpsScreenTest 通過。**未驗**：手機投影 Android Auto 上的樣子（同一套方式，應相同）。
 - 2026-12-14 Claude（Windows）：**Android Auto 實機實看**（Fold5＋DHU，使用者同意）：大D GPS 地圖、中文清單、點集合點交給 Google 地圖都正常。手機模擬器（Android 37、35，有 Play）Play 都說 Android Auto 不相容。**未驗**：模擬版的媒體清單在 Android Auto 上（DHU 上手機正式版大D 的播放鍵會開始錄音，這次誤觸一次已停止，留下的幾秒錄音沒刪，由使用者決定）。
 - 2026-12-14 Claude（Windows）：**車機地圖實看**：手機模擬器的系統映像沒有 Play 商店（裝不了 Android Auto），改用車上內建系統模擬器（port 5586）。加 `-PdylanAutomotive=true` 建車上內建系統版（兩個車用套件不能同一個 APK），CarAppActivity 只在車上系統開啟。實看：媒體清單、GPS 子清單、系統畫的地圖與標記、停止共享、點集合點交給 Google 地圖都正常（截圖在 HANDOFF 說明）。CarGpsScreenTest、CarMediaV2Test 通過。**未驗**：手機投影 Android Auto（Play 在 Android 37、35 手機模擬器都說 Android Auto 不相容；只能用實體手機＋DHU，要使用者同意）、真對話共享上車、Google 地圖實際開始導航（要使用者開車上位置與隱私設定）。**待修**：媒體清單圖示在車上顯示成音符。

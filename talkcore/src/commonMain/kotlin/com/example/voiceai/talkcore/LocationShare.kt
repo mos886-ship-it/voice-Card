@@ -8,14 +8,40 @@ import kotlin.math.*
  * 誰在哪、距目的地多遠、粗估幾分到、誰快到了、清單順序、交給導航 App 的網址。
  * 地圖不自己畫：車機用系統地圖（Android Auto 地點範本／CarPlay），導航交給 Google 地圖等導航 App。
  * 預計抵達用直線距離 ÷ 交通方式平均時速粗估（免費，不用付費的路線服務）。
- * 登山、騎乘目前只有沿路線的剩餘距離（沒有座標），之後有座標就直接接進 [ShareMember]。
+ * 登山、騎乘：沿路線（[ShareRoute]）走到哪就是哪個座標，剩餘距離照路線算（[ShareMember.leftKm]）。
  */
 data class SharePlace(val name: String, val lat: Double, val lng: Double, val time: String? = null)
 
 /** 一個正在（或曾經）共享位置的人。how＝交通方式（開車、搭公車中、騎車中、走路…，用來估時速）。 */
 data class ShareMember(val id: String, val name: String, val mark: String, val lat: Double, val lng: Double,
                        val how: String = "", val me: Boolean = false, val sharing: Boolean = true,
-                       val updatedAt: Long = 0L, val until: Long = Long.MAX_VALUE)
+                       val updatedAt: Long = 0L, val until: Long = Long.MAX_VALUE,
+                       /** 沿路線到目的地還剩幾公里（登山步道、騎乘路線）；有就用它，不用直線距離。 */
+                       val leftKm: Double? = null)
+
+/**
+ * 一條路線（登山步道、騎乘路線）：照走了幾成（0–1）換成座標。
+ * 範例路線的點是示意用的大概位置，不是實測軌跡。
+ */
+class ShareRoute(val points: List<Pair<Double, Double>>) {
+    private val legs = points.zipWithNext().map { (a, b) -> LocationShare.distanceKm(a.first, a.second, b.first, b.second) }
+    /** 路線圖上的長度（公里）。 */
+    val lengthKm = legs.sum()
+    /** 走了 fraction（0–1）時的位置。 */
+    fun at(fraction: Double): Pair<Double, Double> {
+        var left = fraction.coerceIn(0.0, 1.0) * lengthKm
+        legs.forEachIndexed { i, leg ->
+            if (left <= leg || i == legs.lastIndex) {
+                val t = if (leg == 0.0) 0.0 else (left / leg).coerceIn(0.0, 1.0)
+                val (a, b) = points[i] to points[i + 1]
+                return a.first + (b.first - a.first) * t to a.second + (b.second - a.second) * t
+            }
+            left -= leg
+        }
+        return points.last()
+    }
+    val end get() = points.last()
+}
 
 /** 清單的一列：距目的地（沒有目的地時是距你）幾公里、粗估幾分到（沒在共享＝null）。 */
 data class ShareRow(val member: ShareMember, val km: Double, val eta: Int?) {
@@ -52,7 +78,7 @@ object LocationShare {
         val me = members.firstOrNull { it.me && it.sharing }
         return members.map { m ->
             val km = when {
-                target != null -> distanceKm(m.lat, m.lng, target.lat, target.lng)
+                target != null -> m.leftKm ?: distanceKm(m.lat, m.lng, target.lat, target.lng)
                 me != null && !m.me -> distanceKm(m.lat, m.lng, me.lat, me.lng)
                 else -> 0.0
             }
