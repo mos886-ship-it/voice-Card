@@ -62,17 +62,22 @@ struct V2Shell: View {
     @State private var stack: [String] = []
     @State private var fan = UserDefaults.standard.bool(forKey: "v2fan")  // 測試截圖：-v2fan YES
     @State private var now = Date()
+    /// 底欄「聯絡人」回到上次看的分頁（群組／好友／對話）。
+    @State private var contacts = "groups"
+    @State private var gid: Int32 = 0
+    @State private var eid: Int32 = 0
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     private var actor: Int32 { model.actor }
 
     /// 有藍鵲 Logo 行的頁（Android `V2Today` 那一套）；其他頁用一般頁面的上方列（Android Material 外殼）。
-    private static let paperPages: Set<String> = ["today", "suggestions", "board"]
+    private static let paperPages: Set<String> = ["today", "suggestions", "board", "groups", "friends", "chats"]
+    private static let contactRoutes: Set<String> = ["groups", "friends", "chats"]
     private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account"]
 
     var body: some View {
         VStack(spacing: 0) {
-            if Self.paperPages.contains(page) || model.loadFailed {
+            if Self.paperPages.contains(page) || chatRoom != nil || model.loadFailed {
                 LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
                         remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
             }
@@ -80,7 +85,7 @@ struct V2Shell: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if fan { V2Fan(close: { fan = false }) { fan = false; go($0) } }
             }
-            PaperTabs(fan: fan, active: page == "contacts" ? 0 : page == "food" ? 3 : Self.meRoutes.contains(page) ? 4 : -1) { route in
+            PaperTabs(fan: fan, active: Self.contactRoutes.contains(page) || chatRoom != nil ? 0 : page == "food" ? 3 : Self.meRoutes.contains(page) ? 4 : -1) { route in
                 if route == "actions" { fan.toggle() } else { fan = false; go(route, root: true) }
             }
         }
@@ -106,6 +111,22 @@ struct V2Shell: View {
             SuggestionsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else if page == "board" {
             BulletinBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if page == "groups" {
+            GroupsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if page == "friends" {
+            FriendsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if page == "chats" {
+            ChatsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if let room = chatRoom {
+            let launch: (() -> Void)? = model.state.groups.first { $0.id == room }?.canHost(p: actor) == true ? { go("launch") } : nil
+            V2Chat(model: model, room: room, title: v2ChatTitle(model.state, actor, room), launch: launch) { target in
+                switch target {
+                case "call": go("video/\(room)")
+                case "contacts": go(contacts, root: true)
+                default: go(target)
+                }
+            }
+            .id("\(actor)/\(room)")
         } else {
             PlainPage(actor: actor, back: back, home: { go("today", root: true) }, account: { go("account") }) {
                 if page == "account" {
@@ -120,8 +141,22 @@ struct V2Shell: View {
         }
     }
 
+    /// 聊天室路由 chat/<id>（或 room＝目前群組）；不能聊的就不開。
+    private var chatRoom: Int32? {
+        let id: Int32? = page == "room" ? gid : page.hasPrefix("chat/") ? Int32(page.dropFirst(5)) : nil
+        guard let id, model.state.canChat(actor: actor, room: id) else { return nil }
+        return id
+    }
+
     private func go(_ to: String, root: Bool = false) {
         if to == "back" { back(); return }
+        if to == "contacts" { go(contacts, root: true); return }
+        if to.hasPrefix("chat/"), let room = Int32(to.dropFirst(5)) {
+            guard model.state.canChat(actor: actor, room: room) else { return }
+            if room > 0 { gid = room }
+        }
+        if to.hasPrefix("group/"), let id = Int32(to.dropFirst(6)) { gid = id; go("group"); return }
+        if Self.contactRoutes.contains(to) { contacts = to }
         stack = root ? [] : (to == page ? stack : stack + [page])
         page = to
     }
