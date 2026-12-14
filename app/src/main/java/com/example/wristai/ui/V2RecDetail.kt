@@ -1,0 +1,235 @@
+package com.example.wristai.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
+import com.example.voiceai.talkcore.RecDetail
+import com.example.wristai.ActionItems
+import com.example.wristai.Meeting
+import com.example.wristai.MeetingStatus
+import com.example.wristai.MeetingStore
+import com.example.wristai.R
+import java.io.File
+import java.io.RandomAccessFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * 錄音明細（補齊 8 頁 data-screen="recdetail"）：點一筆錄音進來，內容是那一筆的——
+ * 播放（進度、1×／1.5×／2×）、重點摘要、決議與待辦、逐字稿（點一句跳播）、分享與匯出（先確認）、刪除（先確認）。
+ * 「標記這裡」「分享給群組」還沒有功能：顯示待補（變灰）。內容從報告整理（talkcore [RecDetail]），沒有的顯示待補，不編。
+ */
+@Composable internal fun RecDetailPage(id: String, back: () -> Unit) {
+    val context = LocalContext.current
+    val meetings by MeetingStore.meetings.collectAsState()
+    val m = meetings.firstOrNull { it.id == id }
+    if (m == null) { LaunchedEffect(Unit) { back() }; return }
+    val report = remember(m) { MeetingStore.reportFile(context, id).takeIf { it.exists() }?.readText() }
+    val text = remember(m) { MeetingStore.transcriptFile(context, id).takeIf { it.exists() }?.readText()?.ifBlank { null } }
+    val content = remember(report, text) { RecDetail.parse(report, text) }
+    val audio = remember(m.status) { MeetingStore.audioFile(context, id).takeIf { it.exists() && it.length() > 1024 && m.status != MeetingStatus.RECORDING } }
+    val player = audio?.let { rememberPlayerState(it) }
+    var status by remember(id) { mutableStateOf<String?>(null) }
+    var askDelete by remember(id) { mutableStateOf(false) }
+    var exportNote by remember(id) { mutableStateOf<String?>(null) }   // 原稿 .export-status
+    var exporting by remember(id) { mutableStateOf(false) }
+    if (exporting) ExportDialog(meetingTitle(m), markdown = {   // 匯出：選格式、存檔或分享都在這一步由你確認
+        buildString {
+            report?.let { append(withRecordingTime(com.example.wristai.Speakers.apply(it, m.speakerNames), m, MeetingStore.geo(context, id))) }
+            if (text != null) append("\n\n## ").append("逐字稿".tr).append("\n").append(com.example.wristai.Speakers.apply(text, m.speakerNames))
+        }
+    }, onDismiss = { exporting = false }, footer = "大D", audio = m.takeIf { audio != null })
+    var done by remember(id) { mutableStateOf(ActionItems.done(context)) }
+    val durationSec = m.durationSec.toInt().takeIf { it > 0 } ?: ((player?.durationMs ?: 0) / 1000)   // 錄音本身的長度（記錄裡的），沒有才用檔案的
+    val posSec = (player?.positionMs ?: 0) / 1000
+    LaunchedEffect(player?.playing) {   // 播完自己停：狀態列說播完了
+        if (player != null && !player.playing && player.durationMs > 0 && player.positionMs >= player.durationMs - 600) status = "✓ 播完了。".tr
+    }
+    Column(Modifier.fillMaxSize().testTag("recdetailBody").verticalScroll(rememberScrollState())
+        .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column {
+            DailyTitle("‹ " + "記錄".tr, R.raw.v2_recording_report, "錄音明細".tr, "錄音報告".tr, onBack = back)
+            DCard(frame = Daily.azureFrame, tag = "rd:head") {
+                DH4(meetingTitle(m), Modifier.testTag("rd:title"))
+                DP(recMeta(m, content, text != null), Modifier.testTag("rd:meta"))
+                Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(13.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.padding(vertical = 2.dp).size(58.dp).testTag("rd:play").clip(CircleShape).background(Daily.azureSoft, CircleShape)
+                        .border(Daily.hair, Daily.azureLine, CircleShape).alpha(if (player == null) .45f else 1f)
+                        .clickable(role = Role.Button) {
+                            if (player == null) { status = "這筆沒有錄音檔，只能看文字。".tr; return@clickable }
+                            player.toggle()
+                            status = if (player.playing) "▶ 播放中…".tr else "⏸ 已暫停在 {0}。".trf(RecDetail.clock(player.positionMs / 1000))
+                        }, contentAlignment = Alignment.Center) {
+                        Label(if (player?.playing == true) "⏸" else "▶", 20f, Daily.navy, 400, 24f, literal = true)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Wave(audio, if (durationSec > 0) posSec.toFloat() / durationSec else 0f)
+                        Row(Modifier.fillMaxWidth()) {
+                            Label(RecDetail.clock(posSec), 12.8f, Daily.muted, 400, 21.12f, literal = true, modifier = Modifier.testTag("rd:cur"))
+                            Spacer(Modifier.weight(1f))
+                            Label(if (durationSec > 0) RecDetail.clock(durationSec) else "--", 12.8f, Daily.muted, 400, 21.12f, literal = true)
+                        }
+                    }
+                }
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1f, 1.5f, 2f).forEach { s ->
+                        // 原稿的 × 是全形寬（思源黑體），系統字的 × 窄：用原稿算出的鈕寬
+                        DPill(if (s == 1.5f) "1.5×" else "${s.toInt()}×", on = (player?.speed ?: 1f) == s, tag = "rd:speed:$s",
+                            minWidth = if (s == 1.5f) 67f else 53.5f) { player?.useSpeed(s) }
+                    }
+                    DPill("⭐ " + "標記這裡".tr, tag = "rd:mark", pending = true) { status = "⭐ 標記重點待補：之後錄音中、播放中都能標，標記的時間點會留在明細。".tr }
+                }
+                DStatus(status ?: if (player == null) recState(m) ?: "這筆沒有錄音檔，只能看文字。".tr else recState(m) ?: "點逐字稿任一句，從那裡開始播。".tr, "rd:status")
+            }
+        }
+        DCard(tag = "rd:summary") {
+            DH4("重點摘要".tr)
+            if (content.summary.isEmpty()) DP(if (busy(m)) "整理好就會出現在這裡。".tr else "待補：這筆還沒有重點摘要。".tr)
+            content.summary.forEachIndexed { i, s ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Label("•", 13.6f, Daily.muted, 400, 19.72f, literal = true, align = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(14.dp))
+                    Label(s, 16f, Daily.navy, 700, 22.4f, literal = true)
+                }
+                DRule(i < content.summary.lastIndex)
+            }
+        }
+        DCard(tag = "rd:todos") {
+            DH4("決議與待辦".tr)
+            if (content.todos.isEmpty()) DP(if (busy(m)) "整理好就會出現在這裡。".tr else "待補：這筆沒有整理出決議或待辦。".tr)
+            content.todos.forEachIndexed { i, t ->
+                val item = ActionItems.Item(id, t.text, null, null)
+                val checked = t.decision || item.key in done
+                Row(Modifier.fillMaxWidth().testTag("rd:todo:$i").then(if (t.decision) Modifier else Modifier.clickable(role = Role.Checkbox) {
+                    ActionItems.setDone(context, item, !checked); done = ActionItems.done(context)
+                }).padding(horizontal = 2.dp, vertical = 9.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.padding(top = 2.dp)) { DBox(checked) }
+                    Column(Modifier.weight(1f, fill = false)) {
+                        Label((if (t.decision) "決議：{0}" else "待辦：{0}").trf(t.text), 16f, Daily.navy, 700, 23.2f)
+                        t.sub?.let { Label(it, 13.6f, Daily.muted, 400, 19.72f, literal = true) }
+                    }
+                }
+                DRule(i < content.todos.lastIndex)
+            }
+            DP("待辦可一鍵進建議欄提醒負責人；傳到群組前先讓你確認。".tr, Modifier.padding(top = 8.dp))
+        }
+        DCard(top = 6f, bottom = 6f, tag = "rd:transcript") {
+            DH4("逐字稿".tr, Modifier.padding(top = 9.dp))
+            if (content.transcript.isEmpty()) DP(if (busy(m)) "整理好就會出現在這裡。".tr else "待補：這筆沒有逐字稿。".tr, Modifier.padding(bottom = 9.dp))
+            val active = RecDetail.activeLine(content.transcript, posSec).takeIf { player != null && (player.playing || player.positionMs > 0) } ?: -1
+            content.transcript.forEachIndexed { i, l ->
+                val shape = Paper.round(10.dp)
+                Row(Modifier.fillMaxWidth().testTag("rd:line:$i").clip(shape).then(if (i == active) Modifier.background(Daily.goldSoft, shape) else Modifier)
+                    .clickable(role = Role.Button) {
+                        val s = l.seconds ?: return@clickable
+                        if (player == null) { status = "這筆沒有錄音檔，只能看文字。".tr; return@clickable }
+                        player.seekTo(s * 1000)
+                        status = "已跳到 {0}，按播放從這裡聽。".trf(l.time ?: RecDetail.clock(s))
+                    }.padding(horizontal = 2.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
+                    Label(l.time ?: "", 13.12f, Daily.goldText, 900, 20.99f, literal = true, modifier = Modifier.width(37.dp).padding(top = 2.dp))
+                    Column(Modifier.weight(1f)) {
+                        l.speaker?.let { Label(m.speakerNames[it] ?: it, 14.08f, Daily.navy, 700, 22.53f, literal = true) }
+                        Label(l.text, 14.88f, Daily.navy2, 400, 23.81f, literal = true)
+                    }
+                }
+                DRule(i < content.transcript.lastIndex)
+            }
+        }
+        DCard(tag = "rd:share") {
+            DH4("分享與匯出".tr)
+            DP("預設只在你的記錄裡。分享摘要或逐字稿到群組、LINE，都要你逐次確認。".tr)
+            DExportRow(listOf(Triple("分享給群組".tr, "先確認再貼佈告欄".tr, true), Triple("匯出逐字稿".tr, "PDF＋錄音檔".tr, report == null && text == null)),
+                listOf("rd:shareGroup", "rd:export")) { i ->
+                askDelete = false
+                if (i == 0) exportNote = "分享給群組待補：之後先給你看確認卡，確認了才貼到群組佈告欄。".tr
+                else if (report == null && text == null) exportNote = "這筆還沒有報告或逐字稿可以匯出。".tr
+                else { exportNote = null; exporting = true }
+            }
+            DStatus(exportNote, "rd:exportStatus")
+            if (askDelete) {
+                DStatus("確定要刪除嗎？錄音、逐字稿與摘要一起刪，刪了不能復原。".tr, "rd:deleteAsk", Daily.dangerInk)
+                DExportRow(listOf(Triple("取消".tr, "留著這筆".tr, false), Triple("刪除".tr, "不能復原".tr, false)), listOf("rd:deleteNo", "rd:deleteYes")) { i ->
+                    if (i == 0) askDelete = false else { player?.release(); MeetingStore.delete(context, id); back() }
+                }
+            } else DWide("刪除這筆錄音".tr, "rd:delete", danger = true) { exportNote = null; askDelete = true }
+        }
+    }
+}
+
+private fun busy(m: Meeting) = m.status != MeetingStatus.DONE && m.status != MeetingStatus.FAILED && m.status != MeetingStatus.EXPORTED
+
+/** 還沒整理好、錄音中、失敗：放在狀態列（原稿沒有另外的處理中畫面）。 */
+private fun recState(m: Meeting): String? = when {
+    m.status == MeetingStatus.RECORDING -> "還在錄音，錄完大D 會自動整理。".tr
+    m.status == MeetingStatus.FAILED -> "整理失敗：{0}".trf(m.error ?: "未知錯誤".tr)
+    busy(m) -> (m.steps.getOrNull(m.step)?.let { "大D 正在整理：{0}".trf(it.tr) } ?: "大D 正在整理這段錄音…".tr)
+    else -> null
+}
+
+/** 原稿：「昨天 16:00 · 42 分鐘 · 說話者 4 人 · 國語逐字稿」。 */
+private fun recMeta(m: Meeting, c: RecDetail.Content, hasText: Boolean): String {
+    val day = java.time.Instant.ofEpochMilli(m.createdAt).atZone(java.time.ZoneId.systemDefault())
+    val today = java.time.LocalDate.now()
+    val d = day.toLocalDate()
+    val label = when {
+        d == today -> "今天".tr
+        d == today.minusDays(1) -> "昨天".tr
+        d.isAfter(today.minusDays(7)) -> listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")[d.dayOfWeek.value - 1].tr
+        else -> "{0}月{1}日".trf(d.monthValue, d.dayOfMonth)
+    }
+    val min = Math.round(m.durationSec / 60.0).toInt()
+    return listOfNotNull(
+        label + " " + "%02d:%02d".format(day.hour, day.minute),
+        if (m.durationSec > 0) (if (min < 1) "不到 1 分鐘".tr else "{0} 分鐘".trf(min)) else null,
+        c.speakers.takeIf { it > 0 }?.let { "說話者 {0} 人".trf(it) },
+        if (hasText) "{0}逐字稿".trf(com.example.wristai.SpeechLang.display(m.lang, m.dialect)) else null,
+    ).joinToString(" · ")
+}
+
+/** 原稿 .wave：36 根、寬 4 間距 3、高 38；播過的變淺藍。音量從錄音檔算，沒有錄音檔就不畫。 */
+@Composable private fun Wave(audio: File?, played: Float) {
+    var bars by remember(audio) { mutableStateOf<List<Float>>(emptyList()) }
+    LaunchedEffect(audio) { bars = audio?.let { f -> withContext(Dispatchers.IO) { RecDetail.bars(wavLevels(f, 144), 36) } }.orEmpty() }
+    Row(Modifier.fillMaxWidth().height(38.dp).testTag("rd:wave"), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+        val done = (played * bars.size).toInt()
+        bars.forEachIndexed { i, v ->
+            Box(Modifier.width(4.dp).height((8 + 22 * v).dp).background(if (i < done) tint(androidx.compose.ui.graphics.Color(0xFF7FAEC2)) else Daily.line2, CircleShape))
+        }
+        if (bars.isEmpty()) Box(Modifier.fillMaxWidth().height(2.dp).background(Daily.line2, CircleShape))
+    }
+}
+
+/** 16-bit PCM WAV 的音量包絡：平均取 n 個點，每點讀一小段算 RMS（長錄音也不用整檔讀進來）。 */
+internal fun wavLevels(f: File, n: Int): List<Float> = runCatching {
+    RandomAccessFile(f, "r").use { r ->
+        val head = ByteArray(minOf(4096L, r.length()).toInt()).also { r.readFully(it) }
+        var data = 44
+        for (i in 12 until head.size - 8) if (head[i] == 'd'.code.toByte() && head[i + 1] == 'a'.code.toByte() && head[i + 2] == 't'.code.toByte() && head[i + 3] == 'a'.code.toByte()) { data = i + 8; break }
+        val len = r.length() - data
+        if (len < 4096) return emptyList()
+        val win = ByteArray(2048)
+        List(n) { i ->
+            r.seek(data + (len - win.size) * i / n / 2 * 2)
+            val got = r.read(win)
+            var sum = 0.0; var k = 0
+            while (k + 1 < got) { val s = ((win[k + 1].toInt() shl 8) or (win[k].toInt() and 0xFF)).toShort().toDouble(); sum += s * s; k += 2 }
+            Math.sqrt(sum / maxOf(1, got / 2)).toFloat()
+        }
+    }
+}.getOrDefault(emptyList())

@@ -270,7 +270,7 @@ private fun deleteAudio(c: Context, id: String) {
 }
 
 /** 压成 m4a（48 kbps，一小时约 22 MB）用系统分享（存到云端、传给别人…）。 */
-private fun shareAudio(c: Context, m: Meeting) {
+internal fun shareAudio(c: Context, m: Meeting) {
     val dir = File(c.cacheDir, "share").apply { mkdirs(); listFiles()?.forEach { it.delete() } }
     val name = meetingTitle(m).replace(Regex("[\\\\/:*?\"<>|\\n\\r]"), " ").trim().take(40).ifEmpty { m.id }
     val out = File(dir, "${name}.m4a")

@@ -107,15 +107,16 @@ internal object Paper {
 internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable(
     interactionSource=null,indication=null,onClick=action)
 
-@Composable internal fun LogoRow(selected:Int,remaining:Int,mode:Boolean?=null,switch:(Boolean)->Unit={},open:(String)->Unit,member:Int?=null,choose:(Int)->Unit={}) {
-    Row(Modifier.fillMaxWidth().padding(start=11.dp,end=11.dp,top=6.dp,bottom=8.dp),
+@Composable internal fun LogoRow(selected:Int,remaining:Int,mode:Boolean?=null,switch:(Boolean)->Unit={},open:(String)->Unit,member:Int?=null,choose:(Int)->Unit={},soft:Boolean=false) {
+    Row(Modifier.fillMaxWidth().padding(start=11.dp,end=11.dp,top=6.dp,bottom=if(soft) 9.dp else 8.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Image(painterResource(R.drawable.v2_c1),null,Modifier.size(25.dp).clip(Paper.round(8.dp)))
         Spacer(Modifier.width(6.dp))
         Label("藍鵲",13.76f,weight=900)
         Label("大D",13.76f,Paper.gold,900)
         Spacer(Modifier.weight(1f))
-        if(member!=null) FamilyBar(member,choose) else if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(Paper.inset,Paper.pill).border(1.5.dp,Paper.darkLine,CircleShape).padding(4.dp),
+        if(member!=null) FamilyBar(member,choose) else if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(if(soft) tint(Color(0xFFF6EEDB)) else Paper.inset,Paper.pill)   // soft＝補齊 8 頁：淺底細框
+            .border(if(soft) Daily.hair else 1.5.dp,if(soft) Daily.line else Paper.darkLine,CircleShape).padding(if(soft) 3.dp else 4.dp),
             horizontalArrangement=Arrangement.spacedBy(2.dp)) {
             listOf("今天","建議","佈告").forEachIndexed { i,label ->
                 val active=selected==i
@@ -132,5 +133,5 @@ internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable
             }
         }
     }
-    Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
+    Spacer(Modifier.fillMaxWidth().height(.76.dp).background(if(soft) Daily.line else Paper.line))
 }

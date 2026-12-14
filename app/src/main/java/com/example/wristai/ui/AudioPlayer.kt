@@ -87,6 +87,11 @@ class PlayerState internal constructor(private val file: File) {
         player?.let { if (it.isPlaying) applySpeed(it) }
     }
 
+    fun useSpeed(v: Float) {
+        speed = v
+        player?.let { if (it.isPlaying) applySpeed(it) }
+    }
+
     private fun applySpeed(p: MediaPlayer) {
         runCatching { p.playbackParams = PlaybackParams().setSpeed(speed) }
     }
