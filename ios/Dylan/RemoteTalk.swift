@@ -1676,6 +1676,10 @@ private struct AddFriendSheet: View {
     @State private var uid = ""
     @State private var busy = false
     @State private var error: String?
+    /// 邀請 QR 碼的連結（一次性，只放記憶體）
+    @State private var inviteLink: String?
+    /// 掃到別台大D的主機的邀請 → 先問要不要換主機
+    @State private var switchTo: InviteLink.Invite?
 
     var body: some View {
         NavigationStack {
@@ -1694,14 +1698,13 @@ private struct AddFriendSheet: View {
                         busy = true; error = nil
                         Task {
                             do {
-                                let link = try await TalkFriends.shared.invite()
-                                ReportExport.share(["一起來用大D：點這個連結安裝並加入（24 小時內有效、只能用一次）\n{0}".trf(link)])
+                                inviteLink = try await TalkFriends.shared.invite()
                             } catch { self.error = error.localizedDescription }
                             busy = false
                         }
                     } label: { Label("邀請新朋友加入大D".tr, systemImage: "person.badge.plus") }
                     .disabled(busy)
-                } footer: { Text("朋友還沒用大D？傳邀請連結給他：裝好 App 點連結就能用，你們也會自動成為好友。".tr) }
+                } footer: { Text("朋友還沒用大D？請他用手機相機掃邀請 QR 碼，或把連結傳給他：照步驟裝好 App 就能用，你們也會自動成為好友。".tr) }
                 if let error { Text(error).foregroundStyle(.orange) }
             }
             .sheet(isPresented: $scanning) {
@@ -1716,8 +1719,17 @@ private struct AddFriendSheet: View {
                             if value.range(of: "^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$", options: .regularExpression) != nil {
                                 uid = TalkFriends.format(value)
                                 error = nil
+                            } else if let invite = InviteScan.parse(value) {
+                                // 朋友的「邀請 QR 碼」或主機配對 QR：走配對（配對後自動跟邀請人成為好友）
+                                if !LocalAI.configured {
+                                    pair(invite)
+                                } else if LocalAI.url.caseInsensitiveCompare(LocalAI.normalize(invite.base)) == .orderedSame {
+                                    error = "你已經連上這台大D的主機了。邀請 QR 碼是給還沒用大D的朋友；請朋友打開「我的 QR 碼」讓你掃。".tr
+                                } else {
+                                    switchTo = invite
+                                }
                             } else {
-                                error = "無效的好友 ID".tr
+                                error = "這個 QR 碼沒有大D好友 ID".tr
                             }
                         }
                         #endif
@@ -1726,6 +1738,13 @@ private struct AddFriendSheet: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { scanning = false } } }
                 }
             }
+            .sheet(isPresented: Binding(get: { inviteLink != nil }, set: { if !$0 { inviteLink = nil } })) {
+                if let inviteLink { InviteQRSheet(link: inviteLink) }
+            }
+            .alert("換到另一台大D的主機？".tr, isPresented: Binding(get: { switchTo != nil }, set: { if !$0 { switchTo = nil } })) {
+                Button("換過去".tr) { if let invite = switchTo { pair(invite) }; switchTo = nil }
+                Button("取消".tr, role: .cancel) { switchTo = nil }
+            } message: { Text("這個邀請來自另一台大D的主機。換過去之後，原本主機上的好友和對話要換回原本的主機才看得到。".tr) }
             .navigationTitle("加好友".tr).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消".tr) { dismiss() } }
@@ -1742,6 +1761,20 @@ private struct AddFriendSheet: View {
             }
         }
         .presentationDetents([.medium])
+    }
+
+    /// 用邀請／配對連結配對大D的主機（跟設定頁掃配對 QR 同一個流程）。
+    private func pair(_ invite: InviteLink.Invite) {
+        guard let link = URL(string: invite.pairLink) else { return }
+        busy = true; error = nil
+        Task {
+            do {
+                try await LocalAI.pair(link: link)
+                done("已和大D的主機配對".tr)
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+            busy = false
+        }
     }
 }
 

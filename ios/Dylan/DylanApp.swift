@@ -16,6 +16,10 @@ struct DylanApp: App {
             ThemedRoot()
                 #if DEBUG
                 .overlay { if ProcessInfo.processInfo.arguments.contains("-photoEditorTest") { PhotoEditorTest() } }
+                // 邀請 QR 碼畫面（假連結、區網位址，看 Wi‑Fi 提醒）
+                .sheet(isPresented: .constant(ProcessInfo.processInfo.arguments.contains("-inviteQRTest"))) {
+                    InviteQRSheet(link: "http://192.168.0.10:8765/join#c=SAMPLE123456")
+                }
                 #endif
                 .background(LiveTranslateHost())   // 即時翻譯的翻譯工作（不跟著換頁消失）
                 .background(GroupTranslateHost())   // 聊天（群組、一對一）的翻譯：只掛這一個
