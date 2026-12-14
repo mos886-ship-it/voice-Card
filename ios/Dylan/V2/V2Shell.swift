@@ -48,9 +48,9 @@ final class V2Model: ObservableObject {
 struct V2Shell: View {
     @StateObject private var model = V2Model()
     @ObservedObject private var look = V2Look.shared
-    @State private var page = "today"
+    @State private var page = UserDefaults.standard.string(forKey: "v2page") ?? "today"  // 測試截圖：啟動參數 -v2page <路由>
     @State private var stack: [String] = []
-    @State private var fan = false
+    @State private var fan = UserDefaults.standard.bool(forKey: "v2fan")  // 測試截圖：-v2fan YES
     @State private var now = Date()
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
@@ -62,7 +62,7 @@ struct V2Shell: View {
                     remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
             ZStack {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                if fan { V2FanPlaceholder { fan = false } }
+                if fan { V2Fan(close: { fan = false }) { fan = false; go($0) } }
             }
             PaperTabs(fan: fan, active: page == "contacts" ? 0 : -1) { route in
                 if route == "actions" { fan.toggle() } else { fan = false; go(route, root: true) }
@@ -82,6 +82,10 @@ struct V2Shell: View {
             VStack(spacing: 12) { Note("資料版本無法讀取，已保留原檔") }.padding(16)
         } else if page == "today" {
             TodayBody(state: model.state, actor: actor, now: now) { go($0) }
+        } else if page == "suggestions" {
+            SuggestionsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if page == "board" {
+            BulletinBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else {
             V2NotPorted(page: page) { back() }
         }
@@ -111,18 +115,6 @@ struct V2NotPorted: View {
         }
         .padding(16)
         .frame(maxHeight: .infinity, alignment: .top)
-    }
-}
-
-/// 中央「大D」扇形選單：下一輪移植，先放一個可關閉的占位。
-struct V2FanPlaceholder: View {
-    let close: () -> Void
-    var body: some View {
-        Color.black.opacity(0.25).ignoresSafeArea()
-            .overlay(alignment: .bottom) {
-                Panel { Head("大D"); Note("扇形選單 iOS 還沒移植"); Act("關閉", click: close) }.padding(16)
-            }
-            .onTapGesture(perform: close)
     }
 }
 

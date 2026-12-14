@@ -10,11 +10,15 @@ Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie
 - Kotlin 沒標 `@Throws` 的例外在 iOS 會讓 App 結束；iOS 呼叫會失敗的工作區動作時，經 `talkcore/.../V2Apple.kt` 的 `@Throws` 轉呼叫（新檔，不改別人的檔）。
 - 圖示：`ios/Shared/Assets.xcassets/V2/`（Android `res/raw/v2_*.svg` 原檔，保留向量）。
 
+- 資料檔：`ios/Dylan/V2/Data/` 是 Android `res/raw/v2_suggestions.json`、`v2_activities.json` 的複本，Android 改了要再複製一次。
+- 主題換色：`v2Tint(0xAARRGGBB)`＝Android `tint(Color(...))`（避開 SwiftUI 的 `.tint`）。
+- 截圖：啟動參數 `-v2page <路由>` 直接開某頁，`-v2fan YES` 打開扇形選單。
+
 ## 進度
 | 順序 | Android 檔 | iOS | 狀態 |
 |---|---|---|---|
 | 1 | V2Look、V2Paper、V2Shell 外殼（Logo 行、底欄）、V2Today | V2Look/V2Paper/V2Shell/V2Today.swift | ✅ 模擬器看過（[today.png](today.png)）；扇形選單、其他頁是占位 |
-| 2 | V2Fan、V2Suggestions、V2Board | | 待做 |
+| 2 | V2Fan、V2Suggestions、V2Board（＋V2Devices 的 WatchRemind／WatchSuggestCard） | V2Fan/V2Suggestions/V2Board/V2Devices.swift | ✅ 模擬器看過（[suggestions](suggestions.png)、[board](board.png)、[fan](fan.png)）；扇形四項點了先進占位頁 |
 | 3 | 聯絡人：V2Contacts、V2Friends、V2Conversations、V2Chat（＋Drafts、Media） | | 待做 |
 | 4 | 群組：V2GroupHome、V2Join、V2CreatePage、V2Initiate、V2Templates | | 待做 |
 | 5 | 活動：V2Activities、V2ActivityPreview、V2ActivityScreens、V2Draw、各儀表（Golf/Ball/Hike/Ride/Dinner/Care）、V2Family | | 待做 |

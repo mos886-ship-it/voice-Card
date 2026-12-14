@@ -21,6 +21,12 @@ struct V2Tokens {
     var art: String? = nil
     var check: Color? = nil
     var onCheck: Color? = nil
+    /// 插畫與寫死色的換算（照 Android `V2Scene`）；nil＝藍鵲紙本原色。
+    var scene: V2Scene? = nil
+}
+
+struct V2Scene {
+    var darkL: Double, lightL: Double, invert = false, satKeep: Double = 1, tintHue: Double = 0, tintSat: Double = 0, tintMix: Double = 0
 }
 
 extension Color {
@@ -76,7 +82,8 @@ enum V2Theme: String, CaseIterable, Identifiable {
                      card: .white, sel: c(0xFF1F5BD8), onSel: .white, action: c(0xFF1F5BD8), onAction: .white,
                      shellInk: c(0xFF101828), shellAccent: c(0xFF1F5BD8), shellSoft: c(0xFFE8EFFC), shellBg: c(0xFFF5F6F8),
                      shellNote: c(0xFF5D6675), tagGold: c(0xFFE8EFFC), tagGoldText: c(0xFF1F5BD8), tagBlue: c(0xFFE6F4EC),
-                     radiusScale: 0.6, pillRadius: 8)
+                     radiusScale: 0.6, pillRadius: 8,
+                     scene: V2Scene(darkL: 0.09, lightL: 1, satKeep: 0.85, tintHue: 220, tintSat: 0.35, tintMix: 0.12))
         case .taiwan:
             V2Tokens(ground: c(0xFF08121D), inset: c(0xFF12212F), navy: c(0xFFE6F1F5), second: c(0xFFB5C8D3),
                      muted: c(0xFF8FA8B6), gold: c(0xFFE9B949), cream: c(0xFF1A2D3E), blue: c(0xFF4F9BE0),
@@ -85,7 +92,8 @@ enum V2Theme: String, CaseIterable, Identifiable {
                      card: c(0xFF12212F), sel: c(0xFF2CC8D8), onSel: c(0xFF08121D), action: c(0xFF178C9C), onAction: .white,
                      shellInk: c(0xFFE6F1F5), shellAccent: c(0xFF2CC8D8), shellSoft: c(0xFF1A2D3E), shellBg: c(0xFF08121D),
                      shellNote: c(0xFF8FA8B6), tagGold: c(0xFF3A3218), tagGoldText: c(0xFFE9B949), tagBlue: c(0xFF12313D),
-                     dark: true, art: "taiwan_bg_island")
+                     dark: true, art: "taiwan_bg_island",
+                     scene: V2Scene(darkL: 0.06, lightL: 0.93, invert: true, satKeep: 0.9, tintHue: 195, tintSat: 0.45, tintMix: 0.22))
         case .ukiyoe:
             V2Tokens(ground: c(0xFFF0E4C8), inset: c(0xFFEADCBC), navy: c(0xFF2A2522), second: c(0xFF3D342C),
                      muted: c(0xFF5E5245), gold: c(0xFFC8402B), cream: c(0xFFF8F2E4), blue: c(0xFF1E3A6E),
@@ -94,7 +102,8 @@ enum V2Theme: String, CaseIterable, Identifiable {
                      card: c(0xFFF8F2E4), sel: c(0xFF1E3A6E), onSel: c(0xFFF8F2E4), action: c(0xFFC8402B), onAction: c(0xFFF8F2E4),
                      shellInk: c(0xFF2A2522), shellAccent: c(0xFF1E3A6E), shellSoft: c(0xFFE0D2B0), shellBg: c(0xFFF0E4C8),
                      shellNote: c(0xFF5E5245), tagGold: c(0xFFE6CFA0), tagGoldText: c(0xFF7A2A1C), tagBlue: c(0xFFD5DAE3),
-                     serif: true, radiusMax: 3, pillRadius: 2, art: "ukiyoe_bg_geisha")
+                     serif: true, radiusMax: 3, pillRadius: 2, art: "ukiyoe_bg_geisha",
+                     scene: V2Scene(darkL: 0.12, lightL: 0.95, satKeep: 0.7, tintHue: 40, tintSat: 0.45, tintMix: 0.3))
         case .ink:
             V2Tokens(ground: c(0xFFF2EADB), inset: c(0xFFEFE6D4), navy: c(0xFF1A1A1A), second: c(0xFF3A342C),
                      muted: c(0xFF5A5246), gold: c(0xFFA8322D), cream: c(0xFFFAF5EA), blue: c(0xFF3B4A6B),
@@ -103,7 +112,8 @@ enum V2Theme: String, CaseIterable, Identifiable {
                      card: c(0xFFFAF5EA), sel: c(0xFF1A1A1A), onSel: c(0xFFFAF5EA), action: c(0xFFA8322D), onAction: c(0xFFFAF5EA),
                      shellInk: c(0xFF1A1A1A), shellAccent: c(0xFFA8322D), shellSoft: c(0xFFE9DFCB), shellBg: c(0xFFF2EADB),
                      shellNote: c(0xFF5A5246), tagGold: c(0xFFEAD9C0), tagGoldText: c(0xFFA8322D), tagBlue: c(0xFFDCDDE0),
-                     serif: true, radiusScale: 1.3, art: "ink_bg_boat")
+                     serif: true, radiusScale: 1.3, art: "ink_bg_boat",
+                     scene: V2Scene(darkL: 0.08, lightL: 0.96, satKeep: 0.3, tintHue: 38, tintSat: 0.3, tintMix: 0.35))
         }
     }
 }
@@ -162,4 +172,45 @@ enum Paper {
         if let r = V2Look.t.pillRadius { return AnyShape(RoundedRectangle(cornerRadius: r, style: .continuous)) }
         return AnyShape(Capsule())
     }
+}
+
+/// 寫死的設計稿色跟著主題換（照 Android `tint`）：保留色相、亮度對映到主題範圍、再混一點主題色調。
+/// night＝夜景插畫，深色主題也不翻亮暗。
+func v2Tint(_ argb: UInt32, night: Bool = false) -> Color {
+    let a = Double((argb >> 24) & 0xFF) / 255
+    let r = Double((argb >> 16) & 0xFF) / 255, g = Double((argb >> 8) & 0xFF) / 255, b = Double(argb & 0xFF) / 255
+    guard let sc = V2Look.t.scene else { return Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
+    let (h, s, l0) = rgbToHsl(r, g, b)
+    let l = sc.darkL + (sc.invert && !night ? 1 - l0 : l0) * (sc.lightL - sc.darkL)
+    let keep = hslToRgb(h, s * sc.satKeep, l)
+    let toned = hslToRgb(sc.tintHue, sc.tintSat, l)
+    let m = sc.tintMix * (1 - s * 0.6)
+    return Color(.sRGB, red: keep.0 + (toned.0 - keep.0) * m, green: keep.1 + (toned.1 - keep.1) * m,
+                 blue: keep.2 + (toned.2 - keep.2) * m, opacity: a)
+}
+
+func v2TintNight(_ argb: UInt32) -> Color { v2Tint(argb, night: true) }
+
+private func rgbToHsl(_ r: Double, _ g: Double, _ b: Double) -> (Double, Double, Double) {
+    let mx = max(r, g, b), mn = min(r, g, b), l = (mx + mn) / 2, d = mx - mn
+    guard d > 0 else { return (0, 0, l) }
+    let s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn)
+    var h: Double
+    if mx == r { h = (g - b) / d + (g < b ? 6 : 0) } else if mx == g { h = (b - r) / d + 2 } else { h = (r - g) / d + 4 }
+    h *= 60
+    return (h, s, l)
+}
+
+private func hslToRgb(_ h: Double, _ s: Double, _ l: Double) -> (Double, Double, Double) {
+    let c = (1 - abs(2 * l - 1)) * s, x = c * (1 - abs((h / 60).truncatingRemainder(dividingBy: 2) - 1)), m = l - c / 2
+    let (r, g, b): (Double, Double, Double)
+    switch h {
+    case ..<60: (r, g, b) = (c, x, 0)
+    case ..<120: (r, g, b) = (x, c, 0)
+    case ..<180: (r, g, b) = (0, c, x)
+    case ..<240: (r, g, b) = (0, x, c)
+    case ..<300: (r, g, b) = (x, 0, c)
+    default: (r, g, b) = (c, 0, x)
+    }
+    return (r + m, g + m, b + m)
 }
