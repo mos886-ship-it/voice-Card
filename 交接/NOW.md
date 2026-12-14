@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-14 Mac Claude（main）：iOS 掃邀請改用 talkcore 2ef6b07（拿掉 Swift 的 dylan-chat 轉換，配對連結用 `pairLink(scheme: "dylan-chat")`）；iOS 的 invite 請求本來就帶 edition=chat。模擬器建置過。實測線上 `/join?edition=chat` 回 200 但跟 `/join` 一字不差、沒有 dylan-chat → S1 跑的主機程式還不認 edition（不是 503）。
+
 - 2026-12-14 Mac Claude（main）：iOS 邀請 QR 碼（照 Android 10a1f85）：大 QR、螢幕不變暗、Wi‑Fi 提醒、分享／完成；加好友掃描認邀請與配對 QR（換主機先問）。模擬器建置過、畫面看過；兩支實機掃碼→安裝→配對→互為好友沒驗。發現：線上 /join 給 iPhone 的是 dylan://pair，新 iOS App 只認 dylan-chat（已在 NOTICE 請 Windows 看）。
 
 - 2026-12-14 Windows Claude：**邀請 QR 碼 Android 基線**（HANDOFF 最上面）：talkcore `InviteLink.kt`＋測試、`InviteQrDialog`、加好友掃描認邀請／配對連結。talkcore jvmTest、app 建置過，模擬器看過 QR 畫面與 Wi‑Fi 提醒；兩支實機掃碼配對未驗。iOS 請照做（要重建 TalkCore）。

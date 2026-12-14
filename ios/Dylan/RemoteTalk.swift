@@ -1765,7 +1765,7 @@ private struct AddFriendSheet: View {
 
     /// 用邀請／配對連結配對大D的主機（跟設定頁掃配對 QR 同一個流程）。
     private func pair(_ invite: InviteLink.Invite) {
-        guard let link = URL(string: invite.pairLink) else { return }
+        guard let link = URL(string: InviteScan.pairLink(invite)) else { return }
         busy = true; error = nil
         Task {
             do {

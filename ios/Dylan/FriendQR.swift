@@ -108,12 +108,11 @@ struct InviteQRSheet: View {
     }
 }
 
-/// 掃到的邀請／配對 QR（`https://主機/join#c=…`、`dylan://pair?…`、`dylan-chat://pair?…`）。
+/// 掃到的邀請／配對 QR（`https://主機/join[?edition=chat]#c=…`、`dylan://pair?…`、`dylan-chat://pair?…`，talkcore 認）。
 enum InviteScan {
-    static func parse(_ raw: String) -> InviteLink.Invite? {
-        var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        // talkcore 只認 dylan://pair；iOS 新版 App 的配對連結是 dylan-chat://pair，換成同一格式再解析
-        if s.lowercased().hasPrefix("dylan-chat://pair?") { s = "dylan://" + s.dropFirst("dylan-chat://".count) }
-        return InviteLink.shared.parse(raw: s)
+    static func parse(_ raw: String) -> InviteLink.Invite? { InviteLink.shared.parse(raw: raw) }
+    /// 這支 App 的配對連結：新版（app.bluemagpie.chat）用 dylan-chat://。
+    static func pairLink(_ invite: InviteLink.Invite) -> String {
+        invite.pairLink(scheme: Bundle.main.bundleIdentifier == "app.bluemagpie.chat" ? "dylan-chat" : "dylan")
     }
 }
