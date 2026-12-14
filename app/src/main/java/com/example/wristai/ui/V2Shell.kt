@@ -274,7 +274,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 when(target){
                     "say"->legacy(Tab.RECORDS.route,0)
                     "record"->go("record")
-                    "photo"->legacy(Tab.FOOD.route,0)
+                    "photo"->go("photo")
                     "translate"->legacy(Tab.TRANSLATE.route,0)
                     "back"->back()
                     "contacts"->go(contacts,true)
@@ -295,9 +295,11 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             if(page=="recdetail") RecDetailPage(recId,::back)
             else if(page=="foodlog") FoodLogPage(::back) { r -> when {
                 r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
-                r=="photo" || r=="say" -> legacy(Tab.FOOD.route,0)                            // 拍照／語音補記：新頁做好前先開舊飲食頁
+                r=="photo" -> go("photo")
+                r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音補記：新頁做好前先開舊飲食頁
                 r=="foodanalysis" -> go("foodanalysis")
             } }
+            else if(page=="photo") PhotoPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {
@@ -340,7 +342,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             else when(route) {
                 "say" -> legacy(Tab.RECORDS.route,0)
                 "record" -> go("record")
-                "photo" -> legacy(Tab.FOOD.route,0)
+                "photo" -> go("photo")
                 "translate" -> legacy(Tab.TRANSLATE.route,0)
                 "call" -> legacy(Tab.TALK.route,2)
                 in ActivityScreens.routes -> go(route)

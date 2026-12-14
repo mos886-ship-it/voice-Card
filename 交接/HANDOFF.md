@@ -2259,3 +2259,11 @@ Mac 把 Android app 模組的聚餐／回診設計稿預覽、示範家庭平安
 - 大D 的觀察：照資料組（不是 AI）；「好，晚餐提醒我」待補（灰，點了顯示待補說明）；「不用」收起本次。
 - 就醫週報：沿用 FoodReport.markdown（近 7 天）＋ExportDialog（匯出前使用者自己選格式與分享對象）。
 - 驗證：talkcore FoodWeekTest 2/2；V2Visual8Test -e screen foodanalysis（版面與原稿一致，數字依測試資料）；V2FoodAnalysisTest 1/1（本月點長條、鈉待補、提醒待補、不用收起、匯出視窗、回飲食記錄）。
+
+
+## 補齊 8 頁：拍（2026-12-15，Windows 基線）
+- 入口：扇形選單「拍」、飲食記錄「拍照記錄」→ page `photo`（日常頁框，分頁亮「飲食」）。檔案 `app/.../ui/V2Photo.kt`。
+- 流程跟舊 FoodPhotoCapture 相同：進頁清暫存、定位權限只問一次；快門＝系統相機（相機權限 rememberCameraAccess）、相簿＝多選（最多 FoodPhotos.MAX=3）；取景框顯示第一張，下方「第 N 張 ✕」可刪；「存進飲食並打卡」＝FoodPhotos.createPhotoOnly（建飲食記錄＋ProcessMeetingWorker），辨識結果卡跟著那筆記錄更新（辨識中／失敗／菜名＋蛋白質碳水脂肪＋約 X 大卡（估算））。
+- 待補（灰，點了顯示待補說明）：鏡頭、份量三顆、餐別四顆（亮的是記錄的餐別或依時間）、貼家庭群佈告欄、公開熱量營養（預設關）、只打卡不記熱量。
+- 與原稿不同（不造假）：取景框的框選標籤與「阿嬤的牛肉麵」示意結果不畫；原稿狀態行「也可以拍藥袋、記分卡、活動照片」改成「對準食物拍照，存進飲食後大D 辨識熱量與營養」，「不只拍食物」卡註明待補。
+- 驗證：V2Visual8Test -e screen photo；V2PhotoTest 1/1。模擬器沒有真相機，拍照→辨識沒在新頁實測（路徑同舊頁）。
