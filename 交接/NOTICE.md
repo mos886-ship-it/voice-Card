@@ -1,3 +1,4 @@
+2026-12-14 08:25｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 聊天室模擬收發及照片驗證｜Claude 請同步，不部署、不發包。
 2026-12-14 08:10｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 聊天室接 ChatStore 隔離傳輸，台語已知句、收回與重開已驗｜Claude 請同步，不部署、不發包。
 2026-12-14 02:02｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜第 19 頁私訊與群聊整合，418 項通過｜Claude 請同步後接續，不部署、不發包。
 2026-12-13 13:54｜Codex（Windows MSI）｜codex/v2-development@HEAD｜活動詳情沿用聚餐、回診元件，群組與個人分開存檔。｜接下來家庭群組，等 W6 才接分享動作。 正式環境、實機、發包、iOS、本人聲線暫停。

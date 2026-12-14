@@ -58,6 +58,24 @@ class V2ChatSessionTest {
         } finally {b.close()}
     }
 
+    @Test fun photoIsRoomScopedAndRecallHidesReference()=runTest{
+        var ws=V2Workspace().friend(1,2,false).friend(2,1,true)
+        val room=ws.directRoom(1,2)
+        val chat=V2ChatSession(1,room,"zh-TW",{ws=it(ws);true},{1L})
+        val id="a".repeat(32)
+        try{
+            assertFails{chat.attachPhoto("../invalid",null)}
+            assertTrue(chat.attachPhoto(id,null))
+            assertTrue(chat.attachPhoto(id,null))
+            val msg=V2Workspace.decode(ws.encode()).chat(2,room).single()
+            assertEquals(id,msg.imageId)
+            assertFails{ws.chat(3,room)}
+            assertFails{ws.recall(2,room,msg.id)}
+            chat.recallMessage(msg.id)
+            assertNull(ws.chat(2,room).single().imageId)
+        }finally{chat.close()}
+    }
+
     @Test fun retryAndStickerPermission()=runTest {
         var ws=V2Workspace().create(1,"Club",setOf(2),0,true,true)
         var online=false

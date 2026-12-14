@@ -74,7 +74,7 @@ class V2ChatSession(
 
     fun receive(workspace:V2Workspace) {
         val rows=workspace.chat(actor,room).takeLast(ChatStore.KEEP).map { m ->
-            val kind=when{m.recalled->"recalled";m.sticker!=null->"sticker";else->"text"}
+            val kind=when{m.recalled->"recalled";m.imageId!=null->"photo";m.sticker!=null->"sticker";else->"text"}
             TalkMsg(m.id,m.author.toString(),"",m.language,kind,m.sentAt,
                 text=m.text.takeIf{kind=="text"},sticker=m.sticker?.label,client=m.client,re=m.reply)
         }
@@ -85,6 +85,10 @@ class V2ChatSession(
         val content=if(sticker==null)text.trim() else Json.encodeToString(V2Sticker.serializer(),sticker)
         return store.sendQueued(group,if(sticker==null)"text" else "sticker",content,client,reply,null)
     }
+
+    // Image bytes stay in the app-private simulation directory, never in the text transport.
+    fun attachPhoto(id:String,reply:Int?):Boolean =
+        save{send(actor,room,"",reply=reply,sentAt=clock(),client="photo:$id",imageId=id)}
 
     suspend fun recallMessage(seq:Int)=store.recall(group,seq,null)
     fun close()=store.disposeLocal()

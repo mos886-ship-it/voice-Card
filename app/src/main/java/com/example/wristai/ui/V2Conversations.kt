@@ -7,7 +7,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
@@ -41,19 +40,11 @@ private fun previewIndex(room:Int)=if(room<=-10000)-room%100 else -1
         else->listOfNotNull(demoLines[index]?.let{demoNames.getValue(index) to it})
     }
     rows.forEachIndexed{i,(name,line)->
-        H(14f)
-        Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
-            Box(Modifier.size(36.dp).background(if(i==0)Paper.blue else Paper.green,CircleShape),contentAlignment=Alignment.Center){
-                Label(name.tr.take(1),15f,Paper.card,900)
-            }
-            val shape=(Paper.round(16.dp) as? androidx.compose.foundation.shape.CornerBasedShape)?.copy(topStart=androidx.compose.foundation.shape.CornerSize(4.dp)) ?: Paper.round(16.dp)
-            Column(Modifier.widthIn(max=277.dp).shadow(2.dp,shape).background(Paper.card,shape).border(1.dp,Paper.line,shape).padding(horizontal=14.dp,vertical=11.dp)){
-                Label(name,13f,Paper.navy,900,21f)
-                Label(line,14.88f,weight=400,line=24.5f)
-                if(index==0 && i==0){
-                    H(6f);Hairline();H(5f)
-                    Label("台語 → 國語：星期天來吃飯，不要忘記喔！",12.8f,Paper.muted,400,21f)
-                }
+        ChatBubble(name.tr,false,if(i==0)Paper.blue else Paper.green){
+            Label(line,14.88f,weight=400,line=24.5f)
+            if(index==0 && i==0){
+                H(6f);Hairline();H(5f)
+                Label("台語 → 國語：星期天來吃飯，不要忘記喔！",12.8f,Paper.muted,400,21f)
             }
         }
     }

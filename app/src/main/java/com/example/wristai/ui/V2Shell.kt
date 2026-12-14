@@ -174,6 +174,28 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val routes = listOf(contacts,"records","actions","food","me")
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
+    if(page=="room" || page.startsWith("chat/")){
+        val room=if(page=="room")gid else page.substringAfter('/').toIntOrNull()
+        if(room==null || !state.canChat(actor,room)){
+            LaunchedEffect(page){go("chats",true)}
+            return
+        }
+        key(actor,room){
+            V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
+                if(groups.find{it.id==room}?.canHost(actor)==true) ({go("launch")}) else null){target->
+                when(target){
+                    "say","record"->legacy(Tab.RECORDS.route,0)
+                    "photo"->legacy(Tab.FOOD.route,0)
+                    "translate"->legacy(Tab.TRANSLATE.route,0)
+                    "back"->back()
+                    "contacts"->go(contacts,true)
+                    "call"->legacy(Tab.TALK.route,2)
+                    else->go(target,true)
+                }
+            }
+        }
+        return
+    }
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
@@ -270,7 +292,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                             }
                         }
                     }
-                    when(if(page.startsWith("chat/")) "room" else page) {
+                    when(page) {
                         "actions" -> {
                             Head("大D".tr)
                             Act("發起活動",true) { go("launch") }
@@ -332,14 +354,6 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                         "createDetails" -> V2Create(targets,anyoneHosts) { name,invited,anyone,ai ->
                             val id=state.next
                             if(save { create(actor,name,invited,now,anyone,ai,selectedPins.toSet()) }) {anyoneHosts=true;selectedPins=listOf(0);gid=id; go("group",true)}
-                        }
-                        "room" -> {
-                            val room=if(page=="room")gid else page.substringAfter('/').toInt()
-                            if(state.canChat(actor,room))key(room){
-                                val g=groups.find{it.id==room}
-                                V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
-                                    if(g?.canHost(actor)==true) ({go("launch")}) else null)
-                            }
                         }
                         "manage" -> group?.let { g ->                                           // 成員與角色（V2_ROLES，W8）
                             Head(g.name)

@@ -39,12 +39,14 @@ class V2ShellSimulationTest {
     }
     private fun tap(tag:String) {
         val n=compose.onNodeWithTag(tag)
-        if(!tag.startsWith("nav") && tag !in listOf("今天","建議","佈告")) n.performScrollTo()
+        if(!tag.startsWith("nav") && tag !in listOf("今天","建議","佈告","訊息","傳送","顯示貼圖","取消回覆")) n.performScrollTo()
         n.performClick()
         compose.waitForIdle()
     }
     private fun input(tag:String,text:String) {
-        compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
+        val field=compose.onNodeWithTag(tag)
+        if(tag!="訊息")field.performScrollTo()
+        field.performTextReplacement(text)
     }
     private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
     @Test fun friendsHandleInvitationsIndependently() {
@@ -434,6 +436,86 @@ class V2ShellSimulationTest {
         }
         Assert.assertEquals(listOf("say","photo","record","translate"),routes)
     }
+    private fun selectMessage(id:Int){
+        compose.onNodeWithTag("thread").performScrollToKey(id)
+        compose.onNodeWithTag("bubble$id").performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun roomBubblesAndFixedInput(){
+        val base=V2Workspace().friend(1,2,false).friend(2,1,true)
+        val room=base.directRoom(1,2)
+        val saved=base.send(2,room,"你甘有閒？").send(1,room,"有，下午三點見！",reply=1)
+            .send(2,room,"好，我會帶水果。")
+        start(saved)
+        tap("nav0");tap("對話");tap("Mina")
+        compose.waitUntil(6000){compose.onAllNodesWithTag("translation1",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+        val other=compose.onNodeWithTag("bubble1").fetchSemanticsNode().boundsInRoot
+        val me=compose.onNodeWithTag("bubble2").fetchSemanticsNode().boundsInRoot
+        Assert.assertTrue(other.left<me.left && me.right>other.right && me.top>other.top)
+        val y=compose.onNodeWithTag("訊息").fetchSemanticsNode().boundsInRoot.top
+        java.io.File(ctx.filesDir,"conversation-active.png").outputStream().use{
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+        }
+        val remote=V2Store({prefs.getString("workspace",null)},{prefs.edit().putString("workspace",it).commit()})
+        val before=remote.load()
+        remote.save(before,(1..32).fold(before){s,i->s.send(2,room,"Mina $i")})
+        compose.waitUntil(6000){compose.onAllNodesWithText("Mina 32").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("thread").performScrollToKey(1)
+        compose.onNodeWithTag("bubble1").assertIsDisplayed()
+        val latest=remote.load()
+        remote.save(latest,latest.send(2,room,"Mina 33"))
+        compose.waitForIdle()
+        Assert.assertEquals(1,remote.load().conversations(1).single().unread)
+        compose.onNodeWithTag("bubble1").assertIsDisplayed()
+        Assert.assertEquals(y,compose.onNodeWithTag("訊息").fetchSemanticsNode().boundsInRoot.top,1f)
+        input("訊息","newest");tap("傳送")
+        compose.waitUntil(6000){compose.onAllNodesWithText("newest").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithText("newest").assertIsDisplayed()
+        compose.waitUntil(6000){remote.load().conversations(1).single().unread==0}
+    }
+
+    @Test fun chatPhotoReopensAndRecalls(){
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        val image=java.io.File(ctx.cacheDir,"v2-photo-test.png")
+        val bitmap=android.graphics.Bitmap.createBitmap(96,64,android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.BLUE)
+        image.outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+        bitmap.recycle()
+        val registry=object:androidx.activity.result.ActivityResultRegistryOwner {
+            override val activityResultRegistry=object:androidx.activity.result.ActivityResultRegistry(){
+                override fun <I,O> onLaunch(requestCode:Int,contract:androidx.activity.result.contract.ActivityResultContract<I,O>,
+                    input:I,options:androidx.core.app.ActivityOptionsCompat?){
+                    Assert.assertEquals("image/*",input)
+                    dispatchResult(requestCode,android.app.Activity.RESULT_OK,android.content.Intent().setData(android.net.Uri.fromFile(image)))
+                }
+            }
+        }
+        val ws=V2Workspace().friend(1,2,false).friend(2,1,true)
+        prefs.edit().putString("workspace",ws.encode()).commit()
+        compose.setContent{
+            CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides registry){
+                Box(Modifier.safeDrawingPadding()){V2Shell(storage){_,_->error("Unexpected legacy route")}}
+            }
+        }
+        tap("nav0");tap("對話");tap("Mina")
+        compose.onNodeWithTag("傳照片").performClick()
+        compose.waitUntil(6000){compose.onAllNodesWithTag("傳送").fetchSemanticsNodes().isNotEmpty()}
+        Assert.assertTrue(state().messages.isEmpty())
+        tap("傳送")
+        val id=state().messages.single().id
+        Assert.assertNotNull(state().messages.single().imageId)
+        switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
+        compose.waitUntil(5000){compose.onAllNodesWithContentDescription("照片").fetchSemanticsNodes().isNotEmpty()}
+        switchTo("Kai");tap("nav0");tap("對話");tap("Mina")
+        compose.onNodeWithTag("photo$id").performClick()
+        compose.waitUntil(5000){compose.onAllNodesWithContentDescription("照片").fetchSemanticsNodes().size>=2}
+        compose.onNodeWithTag("closePhoto").performClick()
+        tap("收回")
+        Assert.assertNull(state().messages.single().imageId)
+        compose.onNodeWithTag("photo$id").assertDoesNotExist()
+    }
+
     @Test fun openDirectRoomReceivesAndReadsNewMessages(){
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
         tap("nav0");tap("對話");tap("Mina")
@@ -443,7 +525,7 @@ class V2ShellSimulationTest {
         remote.save(base,base.send(2,room,"Incoming"))
         compose.waitUntil(6000){compose.onAllNodesWithText("Incoming").fetchSemanticsNodes().isNotEmpty()}
         compose.waitUntil(6000){remote.load().conversations(1).single().unread==0}
-        tap("回覆")
+        selectMessage(state().messages.last().id);tap("回覆")
         val received=remote.load()
         remote.save(received,received.recall(2,room,received.messages.single().id))
         compose.waitUntil(6000){compose.onAllNodesWithTag("取消回覆").fetchSemanticsNodes().isEmpty()}
@@ -461,14 +543,14 @@ class V2ShellSimulationTest {
         Assert.assertFalse(sent.client.isNullOrEmpty())
         switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
         fun verify(){
-            compose.waitUntil(5000){compose.onAllNodesWithTag("translation"+sent.id).fetchSemanticsNodes().isNotEmpty()}
-            compose.onNodeWithTag("translation"+sent.id).assertTextEquals("你有空嗎？")
+            compose.waitUntil(5000){compose.onAllNodesWithTag("translation"+sent.id,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+            compose.onNodeWithTag("translation"+sent.id,useUnmergedTree=true).assertTextEquals("你有空嗎？")
             compose.onNodeWithText("你甘有閒？").assertExists()
         }
         verify()
         tap("nav0");tap("Kai")
         verify()
-        switchTo("Kai");tap("nav0");tap("對話");tap("Mina");tap("收回")
+        switchTo("Kai");tap("nav0");tap("對話");tap("Mina");selectMessage(state().messages.first().id);tap("收回")
         switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
         compose.onNodeWithText("你有空嗎？").assertDoesNotExist()
         compose.onNodeWithText("你甘有閒？").assertDoesNotExist()
@@ -484,13 +566,15 @@ class V2ShellSimulationTest {
         switchTo("Mina");tap("nav0");tap("對話")
         input("contactSearch","Hello");tap("Kai")
         compose.onNodeWithText("Hello Mina").assertExists()
+        selectMessage(state().messages.single().id)
         compose.onNodeWithTag("收回").assertDoesNotExist()
+        selectMessage(state().messages.single().id)
         Assert.assertEquals(0,state().conversations(2).single().unread)
-        tap("回覆");input("訊息","Hello Kai");tap("傳送")
+        selectMessage(state().messages.last().id);tap("回覆");input("訊息","Hello Kai");tap("傳送")
         Assert.assertEquals(state().chat(1,id).first().id,state().chat(1,id).last().reply)
         switchTo("Kai");tap("nav0");tap("對話");tap("Mina")
         compose.onNodeWithText("Hello Kai").assertExists()
-        tap("收回")
+        selectMessage(state().messages.first().id);tap("收回")
         Assert.assertTrue(state().chat(2,id).first().recalled)
         Assert.assertTrue(state().groups.isEmpty())
         switchTo("Jo");tap("nav0");tap("對話")
@@ -501,10 +585,10 @@ class V2ShellSimulationTest {
     @Test fun chatReplyAndRecall() {
         start(club)
         tap("nav0");tap("對話");tap("Club")
-        input("訊息","First");tap("傳送");tap("回覆")
+        input("訊息","First");tap("傳送");selectMessage(state().messages.last().id);tap("回覆")
         input("訊息","Second");tap("傳送")
         Assert.assertEquals(state().messages.first().id,state().messages.last().reply)
-        compose.onAllNodesWithTag("收回")[1].performScrollTo().performClick()
+        selectMessage(state().messages.first().id);tap("收回")
         compose.waitForIdle()
         Assert.assertTrue(state().messages.first().recalled)
     }
@@ -539,10 +623,10 @@ class V2ShellSimulationTest {
             Assert.assertEquals(V2Sticker(draft.id,draft.images[1].name,"謝謝"),sent.sticker)
             Assert.assertTrue(compose.onAllNodesWithTag("貼圖:收到").fetchSemanticsNodes().isEmpty())     // 送出後收起
             compose.onNodeWithContentDescription("謝謝").assertExists()                                  // 對話裡看到貼圖
-            tap("回覆");tap("顯示貼圖");tap("貼圖:晚安")
+            selectMessage(state().messages.last().id);tap("回覆");tap("顯示貼圖");tap("貼圖:晚安")
             Assert.assertEquals(sent.id,state().messages.last().reply)
             Assert.assertEquals("晚安",state().messages.last().sticker?.label)
-            compose.onAllNodesWithTag("收回")[1].performScrollTo().performClick()                        // 收回第一張（較舊的在下面）
+            selectMessage(state().messages.first().id);tap("收回")                        // 收回第一張
             compose.waitForIdle()
             val recalled=state().messages.first {it.id==sent.id}
             Assert.assertTrue(recalled.recalled); Assert.assertNull(recalled.sticker)

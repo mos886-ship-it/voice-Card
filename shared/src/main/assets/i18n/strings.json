@@ -1,4 +1,9 @@
 {
+ "語音輸入": {"en": "Voice input", "ko": "음성 입력"},
+ "視訊通話": {"en": "Video call", "ko": "영상 통화"},
+ "手機不支援離線語音輸入": {"en": "Offline voice input is unavailable on this device", "ko": "이 기기에서는 오프라인 음성 입력을 사용할 수 없습니다"},
+ "語音辨識失敗": {"en": "Speech recognition failed", "ko": "음성 인식 실패"},
+ "沒有可用的相片": {"en": "No photo available", "ko": "사용할 수 있는 사진 없음"},
  "媽媽：禮拜日來食飯，毋通袂記得喔！": {"en": "Mom: Come over for dinner on Sunday, don’t forget!", "ko": "엄마: 일요일에 저녁 먹으러 와, 잊지 마!"},
  "藥袋照片我傳給你了": {"en": "I sent the medicine bag photo", "ko": "약봉지 사진 보냈어"},
  "阿哲：集合改 7:30，記得確認": {"en": "Zhe: Meet at 7:30 instead. Please confirm.", "ko": "아저: 모임이 7시 30분으로 바뀌었어. 확인해 줘."},
