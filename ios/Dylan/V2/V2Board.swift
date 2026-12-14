@@ -193,7 +193,7 @@ private struct BoardPost: View {
 struct BulletinBody: View {
     let state: V2Workspace
     let actor: Int32
-    let save: ((V2Workspace) -> V2Workspace?) -> Void
+    let save: V2Save
     let open: (String) -> Void
     @State private var filter = 0
 
@@ -235,7 +235,7 @@ struct BulletinBody: View {
                     if i == 1 { Zone(title: "大家的貼文") }
                     if filter == 0 || filter == max(1, i) {
                         BoardPost(i: i, liked: likes.contains(KotlinInt(int: Int32(i))),
-                                  toggle: { save { $0.like(actor: actor, index: Int32(i)) } }, open: open)
+                                  toggle: { save { try $0.likeChecked(actor: actor, index: Int32(i)) } }, open: open)
                     }
                 }
                 Spacer().frame(height: 14)

@@ -27,17 +27,32 @@ struct V2Label: View {
     var align: TextAlignment = .leading
     var maxLines: Int? = nil
     var literal = false
+    /// 中文時加粗的字詞（照 Android `strong`），顏色 strongColor。
+    var strong: [String] = []
+    var strongColor: Color = Paper.navy
 
     init(_ text: String, _ size: CGFloat = 16, _ color: Color = Paper.navy, _ weight: Int = 700, _ line: CGFloat? = nil,
-         spacing: CGFloat = 0, serif: Bool = false, align: TextAlignment = .leading, maxLines: Int? = nil, literal: Bool = false) {
+         spacing: CGFloat = 0, serif: Bool = false, align: TextAlignment = .leading, maxLines: Int? = nil, literal: Bool = false,
+         strong: [String] = [], strongColor: Color = Paper.navy) {
         self.text = text; self.size = size; self.color = color; self.weight = weight; self.line = line
         self.spacing = spacing; self.serif = serif; self.align = align; self.maxLines = maxLines; self.literal = literal
+        self.strong = strong; self.strongColor = strongColor
+    }
+
+    private var content: Text {
+        let shown = literal ? text : text.tr
+        guard !strong.isEmpty, I18n.lang == "zh" else { return Text(shown) }   // 只有中文（沒翻譯）才加粗，跟 Android 一樣
+        var a = AttributedString(shown)
+        for word in strong {
+            if let r = a.range(of: word) { a[r].font = .system(size: size, weight: .bold); a[r].foregroundColor = strongColor }
+        }
+        return Text(a)
     }
 
     var body: some View {
         let lineHeight = line ?? size * 1.4
         let natural = size * 1.2
-        Text(literal ? text : text.tr)
+        content
             .font(.system(size: size, weight: Self.fontWeight(weight), design: serif || V2Look.t.serif ? .serif : .default))
             .tracking(spacing * size)
             .lineSpacing(max(0, lineHeight - natural))

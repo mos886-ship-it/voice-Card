@@ -14,6 +14,9 @@ Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie
 - 主題換色：`v2Tint(0xAARRGGBB)`＝Android `tint(Color(...))`（避開 SwiftUI 的 `.tint`）。
 - 截圖：啟動參數 `-v2page <路由>` 直接開某頁，`-v2fan YES` 打開扇形選單。
 
+- 一般頁面（我的、手錶、車機…）用 `PlainPage`：照 Android Material 外殼的返回鍵＋藍鵲大D＋「模擬 · 名字」膠囊；今天／建議／佈告用 Logo 行。
+- 跟 Android 的差異：底欄中間「大D」在一般頁也開扇形選單（Android 一般頁是開「大D」按鈕清單）；「安裝到手錶」iOS 開 Watch App（`itms-watchs://`）。
+
 ## 進度
 | 順序 | Android 檔 | iOS | 狀態 |
 |---|---|---|---|
@@ -22,7 +25,7 @@ Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie
 | 3 | 聯絡人：V2Contacts、V2Friends、V2Conversations、V2Chat（＋Drafts、Media） | | 待做 |
 | 4 | 群組：V2GroupHome、V2Join、V2CreatePage、V2Initiate、V2Templates | | 待做 |
 | 5 | 活動：V2Activities、V2ActivityPreview、V2ActivityScreens、V2Draw、各儀表（Golf/Ball/Hike/Ride/Dinner/Care）、V2Family | | 待做 |
-| 6 | 我的、飲食、主題、裝置：V2Personal、V2ThemePage、V2Devices、V2ShareCard、V2Notify | | 待做 |
+| 6 | 我的、主題、裝置：V2Personal（V2Me）、V2ThemePage、V2Devices（我的裝置、手錶版大D頁、車機版大D頁） | V2Personal/V2ThemePage/V2Devices.swift | ✅ 模擬器看過（[me](me.png)、[watch](watch.png)、[car](car.png)、[theme](theme.png)）。未做：飲食頁、V2ShareCard、V2Notify、主題匯入／匯出、翻譯語言包（Android 開舊版頁）、車機三個畫面（第 9 步） |
 | 7 | 通話：V2Call、V2RealCall、V2CallSpeech | | 待做 |
 | 8 | 手錶：WatchV2、WatchPagesV2、V2WatchLink → DylanWatch | | 待做 |
 | 9 | 車機：V2CarScreens | | 待做 |

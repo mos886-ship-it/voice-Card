@@ -1,6 +1,9 @@
 import SwiftUI
 import TalkCore
 
+/// 畫面存檔：算下一個工作區（可丟錯），存不進去回 false（照 Android `V2Save`）。
+typealias V2Save = ((V2Workspace) throws -> V2Workspace?) -> Void
+
 /// 模擬身分（跟 Android `people` 一樣：0 空著，1–4 是模擬的四個人）。
 let v2People = ["", "Kai", "Mina", "Jo", "Lea"]
 
@@ -30,8 +33,8 @@ final class V2Model: ObservableObject {
 
     /// 跟 Android `save { … }` 一樣：用最新狀態算下一個，存不進去就重讀並提示。
     @discardableResult
-    func save(_ block: (V2Workspace) -> V2Workspace?) -> Bool {
-        guard let next = block(state) else { saveFailed = true; return false }
+    func save(_ block: (V2Workspace) throws -> V2Workspace?) -> Bool {
+        guard let next = try? block(state) else { saveFailed = true; return false }
         do {
             state = try store.saveChecked(base: state, next: next)
             return true
@@ -56,15 +59,21 @@ struct V2Shell: View {
 
     private var actor: Int32 { model.actor }
 
+    /// 有藍鵲 Logo 行的頁（Android `V2Today` 那一套）；其他頁用一般頁面的上方列（Android Material 外殼）。
+    private static let paperPages: Set<String> = ["today", "suggestions", "board"]
+    private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account"]
+
     var body: some View {
         VStack(spacing: 0) {
-            LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
-                    remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
+            if Self.paperPages.contains(page) || model.loadFailed {
+                LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
+                        remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
+            }
             ZStack {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if fan { V2Fan(close: { fan = false }) { fan = false; go($0) } }
             }
-            PaperTabs(fan: fan, active: page == "contacts" ? 0 : -1) { route in
+            PaperTabs(fan: fan, active: page == "contacts" ? 0 : page == "food" ? 3 : Self.meRoutes.contains(page) ? 4 : -1) { route in
                 if route == "actions" { fan.toggle() } else { fan = false; go(route, root: true) }
             }
         }
@@ -87,7 +96,16 @@ struct V2Shell: View {
         } else if page == "board" {
             BulletinBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else {
-            V2NotPorted(page: page) { back() }
+            PlainPage(actor: actor, back: back, home: { go("today", root: true) }, account: { go("account") }) {
+                if page == "account" {
+                    V2Account(actor: actor) { model.actor = $0; go("today", root: true) }
+                } else if Self.meRoutes.contains(page) {
+                    V2Me(page: page, state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+                } else {
+                    V2NotPorted(page: page) { back() }
+                }
+            }
+            .id(page)
         }
     }
 

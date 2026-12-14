@@ -44,7 +44,7 @@ private struct Reason: View {
 struct SuggestionsBody: View {
     let state: V2Workspace
     let actor: Int32
-    let save: ((V2Workspace) -> V2Workspace?) -> Void
+    let save: V2Save
     let open: (String) -> Void
     @State private var filter = 0
     private let types = ["all", "confirm", "life", "group"]
@@ -140,7 +140,7 @@ struct SuggestionsBody: View {
         let label = later ? "✓ 好，截止前 3 小時再提醒你一次" : o.label
         return Button {
             if o.result == "watch" { open("watch") }
-            else if !later { save { $0.chooseSuggestion(actor: actor, index: Int32(index), option: Int32(i)) } }
+            else if !later { save { try $0.chooseSuggestionChecked(actor: actor, index: Int32(index), option: Int32(i)) } }
         } label: {
             V2Label(label, 13.33, i == 0 ? Paper.card : Paper.second, 900, 19, align: .center)
                 .padding(12).frame(maxWidth: .infinity, minHeight: 46)
