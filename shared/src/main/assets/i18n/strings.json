@@ -11996,7 +11996,6 @@
  "最前 {0} 公里 → 🚩": {"en": "Front {0} km → 🚩", "ko": "맨 앞 {0}km → 🚩"},
  "最後": {"en": "Last", "ko": "맨 뒤"},
  "點了導航": {"en": "Tap to navigate", "ko": "누르면 길안내"},
- "{0} → {1}": {"en": "{0} → {1}", "ko": "{0} → {1}"},
  "沿路線 · 點了導航": {"en": "Along the route · tap to navigate", "ko": "경로 기준 · 누르면 길안내"},
  "群組登山": {"en": "Group hike", "ko": "그룹 등산"},
  "群組騎乘": {"en": "Group ride", "ko": "그룹 라이딩"},
@@ -12006,5 +12005,7 @@
  "休息中：{0}": {"en": "Resting: {0}", "ko": "휴식 중: {0}"},
  "{0}（出發後約 {1} 分）": {"en": "{0} (about {1} min after setting off)", "ko": "{0}(출발 후 약 {1}분)"},
  "你：距{0} {1} 公里": {"en": "You: {1} km to {0}", "ko": "나: {0}까지 {1} km"},
- "照你這趟的平均速度，約 ": {"en": "At your average speed so far, about ", "ko": "지금까지의 평균 속도로 약 "}
+ "照你這趟的平均速度，約 ": {"en": "At your average speed so far, about ", "ko": "지금까지의 평균 속도로 약 "},
+ "{0} 來電": {"en": "Call from {0}", "ko": "{0}님의 전화"},
+ "主機上找不到同名的好友，改用模擬通話": {"en": "No friend with that name on Dylan Host; using a simulated call", "ko": "Dylan Host에 같은 이름의 친구가 없어 모의 통화로 진행합니다"}
 }

@@ -96,7 +96,7 @@ private val mist: Color get() = V2Look.t.shellSoft
 }
 
 @Composable
-internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wristai.V2SyntheticAudio?=null, legacy:(String,Int)->Unit) {
+internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wristai.V2SyntheticAudio?=null, startPage:String="today", legacy:(String,Int)->Unit) {
     check(BuildConfig.APPLICATION_ID.endsWith(".simulation"))
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(storage,0) }
@@ -120,7 +120,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
         onDispose{prefs.unregisterOnSharedPreferenceChangeListener(listener)}
     }
     var actor by rememberSaveable { mutableIntStateOf(prefs.getInt("actor",1)) }
-    var page by rememberSaveable { mutableStateOf("today") }
+    var page by rememberSaveable { mutableStateOf(startPage) }
     var showQr by rememberSaveable {mutableStateOf(false)}
     if(showQr) androidx.compose.ui.window.Dialog(onDismissRequest={showQr=false}) {
         FriendQrThumbnail("simulation-friend-$actor",Modifier.size(232.dp).clickable {showQr=false})
@@ -182,23 +182,58 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     val chatDrafts=remember(storage){SavedChatDrafts(prefs)}                     // 草稿存檔，重開 App 還在
     var call by remember(actor){mutableStateOf<V2SimCall?>(null)}
     var mini by remember(actor){mutableStateOf(false)}
+    // 真的通話（這台手機跟大D的主機配對過）：V2 的通話頁接上 RemoteTalk／ChatDirectVideo（V2RealCall）
+    val realLive by V2RealCall.live.collectAsState()
+    val realEnd by V2RealCall.end.collectAsState()
+    val incoming by RemoteTalk.calls.collectAsState()
+    val invites by TalkGroups.invites.collectAsState()
+    val realProblem by V2RealCall.problem.collectAsState()
+    LaunchedEffect(realProblem){ realProblem?.let{ android.widget.Toast.makeText(context,it,android.widget.Toast.LENGTH_LONG).show(); V2RealCall.problem.value=null } }
+    LaunchedEffect(actor){ V2RealCall.setName(context,people.getOrElse(actor){""}); V2RealCall.watch(context) }
+    LaunchedEffect(invites){ V2RealCall.acceptInvites(context) }
+    LaunchedEffect(realEnd){ if(realEnd>0 && V2RealCall.live.value==null)call=null }
     fun startCall(roomId:Int,video:Boolean=false){
-        if(call==null && state.canChat(actor,roomId))call=V2SimCall(roomId,android.os.SystemClock.elapsedRealtime(),video=video,speaker=video)
+        if(call==null && state.canChat(actor,roomId)){
+            call=V2SimCall(roomId,android.os.SystemClock.elapsedRealtime(),video=video,speaker=video)
+            if(V2RealCall.ready(context))
+                V2RealCall.start(context,roomId,state.callRoster(actor,roomId).filter{it!=actor}.map{callPersonName(it)},video)
+        }
         mini=false
     }
+    fun change(next:V2SimCall){
+        val before=call
+        call=next
+        if(realLive==null || before==null)return
+        if(next.muted!=before.muted)V2RealCall.setMuted(context,next.muted)
+        if(next.video!=before.video)V2RealCall.setVideo(context,next.video)
+        if(next.camera!=before.camera)V2RealCall.setCamera(next.camera)
+    }
+    fun endCall(){ V2RealCall.hangUp(); call=null }
     val active=call
     if(active!=null && !state.canChat(actor,active.room)){
-        LaunchedEffect(active){call=null}
+        LaunchedEffect(active){endCall()}
         return
     }
-    val caption=if(active!=null)rememberCallText(state,actor,active,audio) else null
+    // 視訊接通後（對方開的）通話頁跟著換成視訊
+    LaunchedEffect(realLive?.video){ val c=call; val l=realLive; if(c!=null && l!=null && l.room==c.room && l.video!=c.video)call=c.copy(video=l.video,pinned=null) }
+    val real=realLive?.takeIf{active!=null && it.room==active.room}
+    val caption=if(active==null)null else if(real!=null)rememberRealCaption(state,actor,active) else rememberCallText(state,actor,active,audio)
     if(active!=null && !mini){
         BackHandler{mini=true}
         CallFullscreen()
-        V2CallPage(state,actor,active,{call=it},{call=null},caption){mini=true}
+        V2CallPage(state,actor,active,::change,::endCall,caption){mini=true}
         return
     }
+    val ringing=if(active!=null)null else incoming.filter{it.live}.firstNotNullOfOrNull{c->
+        V2RealCall.roomFor(c,state.chatFriends(actor),{people.getOrElse(it){""}},{state.directRoom(actor,it)})
+            ?.takeIf{state.canChat(actor,it)}?.let{c to it}
+    }
     Column(Modifier.fillMaxSize()){
+    ringing?.let{(c,room)->
+        IncomingCallBar(state.chatTitle(actor,room),c.name,
+            answer={ call=V2SimCall(room,android.os.SystemClock.elapsedRealtime()); mini=false; V2RealCall.answer(context,c,room) },
+            decline={ V2RealCall.decline(context,c) })
+    }
     if(active!=null){
         Row(Modifier.fillMaxWidth().background(Paper.navy).touch("resumeCall"){mini=false}.padding(12.dp),
             horizontalArrangement=Arrangement.SpaceBetween){

@@ -368,7 +368,7 @@ internal fun VideoButton(label: String, background: Color = VideoButtonBg, compa
 }
 
 @Composable
-private fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, overlay: Boolean, fill: Boolean, modifier: Modifier, onTap: (() -> Unit)? = null) {
+internal fun DirectVideoSurface(track: VideoTrack, mirror: Boolean, overlay: Boolean, fill: Boolean, modifier: Modifier, onTap: (() -> Unit)? = null) {
     val context = LocalContext.current
     // 疊在上面（小框）要在建立時設定，所以 overlay 變了就重建
     val renderer = remember(context, track, overlay) {

@@ -44,6 +44,7 @@ class V2ShellSimulationTest {
     private fun start(initial:V2Workspace=V2Workspace(),small:Boolean=false,audio:V2SyntheticAudio?=null) {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         prefs.edit().putString("workspace",initial.encode()).commit()
+        V2RealCall.simulatedOnly=true                                                    // 這些是模擬通話的測試（真的通話見 V2RealCallTest）
         compose.setContent {
             hostView=androidx.compose.ui.platform.LocalView.current
             val density=LocalDensity.current

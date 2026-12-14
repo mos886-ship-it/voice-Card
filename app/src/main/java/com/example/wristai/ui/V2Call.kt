@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.I18n
+import com.example.voiceai.shared.trf
 import com.example.wristai.CallText
 import com.example.wristai.V2SyntheticAudio
 import com.example.wristai.runCallCaptions
@@ -79,10 +80,10 @@ import kotlinx.coroutines.delay
             PaperPill("縮小",small=true){open("mini")}
         }
         H(5f)
-        Label((if(call.video)"視訊通話" else "語音通話").tr+" · "+"模擬通話".tr+"  ·  "+"%d 人".tr.format(roster.size)+"  ·  "+call.elapsed(now),
+        Label((if(call.video)"視訊通話" else "語音通話").tr+" · "+realStatus(call)+"  ·  "+"%d 人".tr.format(roster.size)+"  ·  "+call.elapsed(now),
             14f,Paper.second,700,literal=true)
         H(12f)
-        if(call.video)VideoGrid(roster,actor,call,change)
+        if(call.video)VideoGrid(roster,actor,call,realTracks(call,roster,actor),change)
         else Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
             verticalArrangement=Arrangement.Center,horizontalAlignment=Alignment.CenterHorizontally){
             if(roster.size==2){
@@ -137,7 +138,8 @@ import kotlinx.coroutines.delay
     }
 }
 
-@Composable private fun ColumnScope.VideoGrid(roster:List<Int>,actor:Int,call:V2SimCall,change:(V2SimCall)->Unit){
+@Composable private fun ColumnScope.VideoGrid(roster:List<Int>,actor:Int,call:V2SimCall,
+    tracks:Map<Int,org.webrtc.VideoTrack>,change:(V2SimCall)->Unit){
     val pin=call.pinned?.takeIf{it in roster}
     val ids=if(pin!=null)listOf(pin) else if(roster.size==2)roster.reversed() else roster
     val columns=if(ids.size<=2)1 else 2
@@ -157,7 +159,10 @@ import kotlinx.coroutines.delay
                             .touch("tile$id"){change(call.focusOn(id))}){
                             Box(Modifier.fillMaxSize().padding(bottom=30.dp).background(color.copy(alpha=.10f)),
                                 contentAlignment=Alignment.Center){
+                                val track=tracks[id]
                                 if(off)Label("鏡頭已關閉",14f,Paper.second)
+                                else if(track!=null)DirectVideoSurface(track,mirror=id==actor,overlay=false,fill=true,
+                                    modifier=Modifier.fillMaxSize().testTag("video$id"))
                                 else Canvas(Modifier.fillMaxSize()){
                                     // Synthetic participant tile. No capture devices or network.
                                     val unit=minOf(size.width/1.25f,size.height)
@@ -224,6 +229,90 @@ import kotlinx.coroutines.delay
             if(call.captionMode!=V2CaptionMode.ORIGINAL)
                 Label(cue.translated ?: if(cue.partial)"…" else "暫無譯文".tr,size,if(call.video)Paper.cream else Paper.blue,900,
                     modifier=Modifier.testTag("translated"),literal=true)
+        }
+    }
+}
+
+/** V2 的人在大D主機上的名字（Kai、Mina…；示範聯絡人用示範名字，主機上通常沒有）。 */
+internal fun callPersonName(id:Int)=if(id<0)demoNames[-id].orEmpty() else people.getOrNull(id) ?: id.toString()
+
+/**
+ * 真的通話的字幕（兩邊同步）：語音時＝通話房裡別人最新的一句（原文＋主機那邊的翻譯）；
+ * 視訊時＝視訊直連收到的別人最新一句（原文＋這支手機翻成我的字幕語言）。
+ */
+@Composable internal fun rememberRealCaption(state:V2Workspace,actor:Int,call:V2SimCall):CallText?{
+    val context=LocalContext.current
+    val talk by com.example.wristai.RemoteTalk.state.collectAsState()
+    val live by com.example.wristai.V2RealCall.live.collectAsState()
+    val video=live?.takeIf{it.room==call.room && it.video}?.let{com.example.wristai.ChatMediaSessions.peek(it.group.key)?.video}
+    val none=remember{kotlinx.coroutines.flow.MutableStateFlow<List<VideoCaptionHistory.Line>>(emptyList())}
+    val videoLines by (video?.captions?.lines ?: none).collectAsState()
+    val target by (video?.captions?.language ?: remember{kotlinx.coroutines.flow.MutableStateFlow("zh")}).collectAsState()
+    val roster=state.callRoster(actor,call.room)
+    fun who(name:String?)=roster.firstOrNull{it!=actor && callPersonName(it)==name} ?: roster.getOrElse(1){actor}
+    if(video!=null){
+        val line=videoLines.lastOrNull{it.speaker!=null}
+        val source=line?.let{com.example.wristai.TranslateLangs.mlkitOf(it.caption.lang)}
+        val shown by produceState<String?>(null,line?.caption,target){
+            value=null
+            if(line!=null && source!=null && source!=target)
+                value=com.example.wristai.TranslateScene.translate(context,line.caption.text,source,target)
+        }
+        if(!call.captions || line==null)return null
+        val name=live?.group?.members?.firstOrNull{it.id==line.speaker}?.name
+        return CallText(who(name),line.caption.text,shown ?: line.caption.text.takeIf{source==target},false)
+    }
+    if(!call.captions)return null
+    val line=talk.lines.lastOrNull{!it.mine && it.system==null && it.original.isNotBlank()} ?: return null
+    return CallText(who(line.name),line.original,line.translated,!line.final)
+}
+
+/** 真的通話的狀態字：撥號中／連線中／通話中（直連）。模擬時是「模擬通話」。 */
+@Composable private fun realStatus(call:V2SimCall):String{
+    val live by com.example.wristai.V2RealCall.live.collectAsState()
+    val talk by com.example.wristai.RemoteTalk.state.collectAsState()
+    if(live?.room!=call.room)return "模擬通話".tr
+    return when{
+        talk.calling!=null -> "撥號中…".tr
+        talk.connected && talk.members.size>1 -> if(talk.direct)"通話中".tr+" · "+"直連".tr else "通話中".tr
+        talk.connected -> "撥號中…".tr
+        else -> "連線中…".tr
+    }
+}
+
+/** 真的視訊：每個人的畫面（自己＝本機鏡頭；別人＝對方的直連畫面，用名字對回 V2 的人）。 */
+@Composable private fun realTracks(call:V2SimCall,roster:List<Int>,actor:Int):Map<Int,org.webrtc.VideoTrack>{
+    val live by com.example.wristai.V2RealCall.live.collectAsState()
+    val l=live?.takeIf{it.room==call.room} ?: return emptyMap()
+    var tick by remember{mutableIntStateOf(0)}
+    LaunchedEffect(l){while(true){delay(500);tick++}}                     // 直連的聊天室可能晚一點才開
+    val media=remember(l,tick/4){com.example.wristai.ChatMediaSessions.peek(l.group.key)}
+    val none=remember{kotlinx.coroutines.flow.MutableStateFlow<org.webrtc.VideoTrack?>(null)}
+    val noRemote=remember{kotlinx.coroutines.flow.MutableStateFlow<Map<String,org.webrtc.VideoTrack>>(emptyMap())}
+    val local by (media?.video?.local ?: none).collectAsState()
+    val remote by (media?.video?.remote ?: noRemote).collectAsState()
+    val out=mutableMapOf<Int,org.webrtc.VideoTrack>()
+    local?.let{out[actor]=it}
+    remote.forEach{(peer,track)->
+        val name=l.group.members.firstOrNull{it.id==peer}?.name
+        roster.firstOrNull{it!=actor && callPersonName(it)==name}?.let{out[it]=track}
+    }
+    return out
+}
+
+/** 來電（V2 聊天室有人打來）：接聽／拒接。 */
+@Composable internal fun IncomingCallBar(title:String,from:String,answer:()->Unit,decline:()->Unit){
+    Row(Modifier.fillMaxWidth().testTag("incomingCall").background(Paper.navy).padding(horizontal=12.dp,vertical=10.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        Column(Modifier.weight(1f)){
+            Label("📞 "+title,16f,Paper.card,900,maxLines=1,literal=true)
+            Label("{0} 來電".trf(from),14f,Paper.cream,700,maxLines=1,literal=true)
+        }
+        Box(Modifier.background(Paper.red,Paper.pill).touch("declineCall",decline).padding(horizontal=14.dp,vertical=8.dp)){
+            Label("拒接",15f,Paper.card,900)
+        }
+        Box(Modifier.background(Paper.green,Paper.pill).touch("answerCall",answer).padding(horizontal=14.dp,vertical=8.dp)){
+            Label("接聽",15f,Paper.card,900)
         }
     }
 }

@@ -112,6 +112,14 @@ internal class CallVideoCaptions(
         }
     }
 
+    /** 測試用：當作我講完一句（模擬器沒有麥克風聲音；V2 雙模擬器通話測視訊字幕同步）。 */
+    @androidx.annotation.VisibleForTesting
+    internal fun sayForTest(text: String, lang: String) {
+        val caption = DirectChatPacket.Caption(videoEventId(), lang, text)
+        add(null, caption)
+        send(caption)
+    }
+
     fun receive(peer: String, packet: DirectChatPacket.Caption) {
         if (owner == null || owner !== local.value) return
         add(peer, packet)

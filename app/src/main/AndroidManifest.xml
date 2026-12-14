@@ -10,6 +10,8 @@
     <!-- 車機 GPS 共享用系統地圖範本（Android Auto 地點類） -->
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17（API 37）起連家裡網路上的大D的主機（區網位址）要這個權限（2026-12-14 模擬器實測沒有就連不到） -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- 系統語音辨識服務要求呼叫方持有麥克風權限（即使只是讀檔案） -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 遠距對話來電震動 -->

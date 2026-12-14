@@ -36,6 +36,9 @@ internal object ChatMediaSessions {
         return entry.media
     }
 
+    /** 已經開著的這個聊天室的直連（不增加參照）。 */
+    fun peek(key: String): ChatDirectMedia? = sessions[key]?.media
+
     fun release(key: String) {
         val entry = sessions[key] ?: return
         entry.refs--

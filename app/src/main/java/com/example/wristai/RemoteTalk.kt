@@ -704,6 +704,14 @@ object RemoteTalk {
         }
     }
 
+    /** 測試用：當作我講完一句（模擬器沒有麥克風聲音；V2 雙模擬器通話測字幕同步）。 */
+    @androidx.annotation.VisibleForTesting
+    internal fun sayForTest(text: String, lang: String) {
+        val id = System.currentTimeMillis()
+        showMine(id, text, lang, null, true)
+        post(id, text, lang, true, null)
+    }
+
     private fun post(id: Long, text: String, lang: String, final: Boolean, audio: String?) {
         // 直連打通了：直接送給對方，不經過主機
         if (audio == null && directLink()?.sendLine("m$id", text, lang, final) == true) return
