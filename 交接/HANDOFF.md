@@ -2208,3 +2208,10 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 手機即時翻譯時的上下分割雙語也換新（使用者：「好，也換」）：深藍底，上半原文倒過來（灰藍、字級 1.05），中間一條金線，下半譯文（白色粗體、字級 1.15）；點一下關掉。手錶所有畫面都是 V2 樣子了。
 - **iOS 照做**：手錶字級約大兩成、可捲動、錄音與記錄頁用同一套樣子。
 
+## 聚餐、回診預覽與示範家庭改用 talkcore（2026-12-15 Windows Claude）
+Mac 把 Android app 模組的聚餐／回診設計稿預覽、示範家庭平安回報搬進 `talkcore/V2Apple.kt`（iOS 共用）。Android 改用同一份：
+- `DinnerPreview`（原 DinnerSimulation；排行給 Swift 拆成 `tallyDishes`／`tallyCounts`，V2Dinner.kt 用一行 `tally` 組回）、`CarePreview`（原 CareSimulation）。
+- `reportFamilySampleChecked`／`familySampleReportTime`（原 reportFamilySample／sampleReportTime）。
+- FamilySimulation.kt 只剩畫面用的家人樣本資料（FamilyMember），規則都在 talkcore。
+- 之後改這些規則只改 talkcore，兩平台一起變。
+

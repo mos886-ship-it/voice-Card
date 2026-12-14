@@ -12023,5 +12023,15 @@
  "最近記錄": {"en": "Recent records", "ko": "최근 기록"},
  "記錄內容": {"en": "Record details", "ko": "기록 내용"},
  "用哪種語言錄？": {"en": "Which language?", "ko": "어떤 언어로 녹음할까요?"},
- "點「停止」結束手機錄音": {"en": "Tap \"Stop\" to end phone recording", "ko": "\"중지\"를 눌러 휴대폰 녹음을 끝내세요"}
+ "點「停止」結束手機錄音": {"en": "Tap \"Stop\" to end phone recording", "ko": "\"중지\"를 눌러 휴대폰 녹음을 끝내세요"},
+ "（內容較長，完整內容請在手機查看）": {"en": "(This is long. See the full text on your phone.)", "ko": "(내용이 길어요. 전체 내용은 휴대폰에서 확인하세요.)"},
+ "請打開 iPhone 的 Watch App，在「可用 App」找到藍鵲大D 按安裝。": {"en": "Open the Watch app on your iPhone, find Blue Magpie Dylan under \"Available Apps\" and tap Install.", "ko": "iPhone의 Watch 앱을 열고 \"사용 가능한 앱\"에서 Blue Magpie Dylan을 찾아 설치를 누르세요."},
+ "{0} 件": {"en": "{0} items", "ko": "{0}건"},
+ "連上手機後會列出記錄": {"en": "Records will appear once the phone is connected", "ko": "휴대폰에 연결되면 기록이 표시돼요"},
+ "收音中斷，恢復中…": {"en": "Audio interrupted, resuming…", "ko": "녹음이 끊겨 다시 연결하는 중…"},
+ "手機沒開始錄音，請在手機上確認": {"en": "The phone didn't start recording. Please check the phone.", "ko": "휴대폰에서 녹음이 시작되지 않았어요. 휴대폰을 확인해 주세요."},
+ "說一句話": {"en": "Say something", "ko": "한마디 해 보세요"},
+ "按一下說": {"en": "Tap to speak", "ko": "눌러서 말하기"},
+ "iOS 還沒移植這頁": {"en": "This page isn't on iOS yet", "ko": "이 페이지는 아직 iOS에 없어요"},
+ "週日晚餐": {"en": "Sunday dinner", "ko": "일요일 저녁"}
 }

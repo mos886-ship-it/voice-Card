@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.voiceai.shared.I18n
 import com.example.voiceai.talkcore.*
-import com.example.wristai.ui.sampleReportTime
+import com.example.voiceai.talkcore.familySampleReportTime
 import com.example.wristai.ui.V2Shell
 import com.example.wristai.ui.ActivityScreens
 import org.junit.*
@@ -297,8 +297,8 @@ class V2ShellSimulationTest {
         compose.onNodeWithTag("familySwitch5").performClick()
         tap("🕊 我平安回報")
         compose.onNodeWithText("✓ 全家平安").assertExists()
-        Assert.assertNotNull(state().sampleReportTime(1))
-        Assert.assertNull(state().sampleReportTime(2))
+        Assert.assertNotNull(state().familySampleReportTime(1))
+        Assert.assertNull(state().familySampleReportTime(2))
         tap("‹ 活動詳情")
         tap("查看活動詳情 ›");tap("🏠 開啟家人平安頁")
         compose.onNodeWithText("✓ 全家平安").assertExists()

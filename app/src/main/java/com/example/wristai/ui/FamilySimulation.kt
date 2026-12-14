@@ -59,22 +59,3 @@ data class FamilySimulation(val selected:Int=0,val reported:Boolean=false) {
         )
     }
 }
-
-// 只有示範群組自動選取所有家人。
-// Sample groups are per synthetic actor. Never insert their fictional relatives into local contacts.
-internal fun V2Workspace.withFamilySample(actor:Int):V2Workspace {
-    require(actor in 1..99)
-    val sample=V2Group(-actor,"我們這一家",actor,setOf(actor,101,102,103,104,105),expires=Long.MAX_VALUE)
-    require(groups.none {it.id==sample.id})
-    return copy(groups=groups+sample)
-}
-
-fun V2Workspace.reportFamilySample(actor:Int,now:Long):V2Workspace {
-    val ws=withFamilySample(actor)
-    val relatives=ws.groups.last().members-actor
-    return ws.updateSafety(-actor,actor,SafetyAction.Invite(relatives),now)
-        .updateSafety(-actor,actor,SafetyAction.Report,now).copy(groups=groups)
-}
-
-fun V2Workspace.sampleReportTime(actor:Int):Long? =
-    withFamilySample(actor).safety(-actor,actor).reports[actor]

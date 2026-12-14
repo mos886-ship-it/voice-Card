@@ -9,11 +9,11 @@ class FamilySampleTest {
     @Test fun sampleDoesNotChangeExistingGroups() {
         val ws=V2Workspace(groups=listOf(V2Group(1,"group",1,setOf(1,2),expires=9)))
         val saved=ws.updateSafety(1,1,SafetyAction.Report,2)
-        val restored=V2Workspace.decode(saved.reportFamilySample(1,3).encode())
+        val restored=V2Workspace.decode(saved.reportFamilySampleChecked(1,3).encode())
         assertEquals(ws.groups,restored.groups)
         assertEquals(2L,restored.safety(1,1).reports[1])
-        assertEquals(3L,restored.sampleReportTime(1))
-        assertNull(restored.sampleReportTime(2))
+        assertEquals(3L,restored.familySampleReportTime(1))
+        assertNull(restored.familySampleReportTime(2))
     }
 
     @Test fun reportOnlySelf() {

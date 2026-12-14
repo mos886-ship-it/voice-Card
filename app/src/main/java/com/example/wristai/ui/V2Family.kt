@@ -68,14 +68,14 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
     var member by rememberSaveable(actor){mutableIntStateOf(if(page=="familyme")FamilySimulation.SELF else 0)}
     var fan by remember{mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan){fan=false}
-    val time=remember(actor,state.groupModules){state.sampleReportTime(actor)}
+    val time=remember(actor,state.groupModules){state.familySampleReportTime(actor)}
     val zone=java.time.ZoneId.systemDefault()
     val reported=time!=null && java.time.Instant.ofEpochMilli(time).atZone(zone).toLocalDate()==java.time.LocalDate.now(zone)
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()){
         Box(Modifier.weight(1f)){
             Column{
                 LogoRow(-1,state.remaining(actor),open=open,member=member,choose={member=it})
-                FamilyBody(member,{member=it},page,reported,{save{reportFamilySample(actor,System.currentTimeMillis())}},open)
+                FamilyBody(member,{member=it},page,reported,{save{reportFamilySampleChecked(actor,System.currentTimeMillis())}},open)
             }
             if(fan)V2Fan({fan=false}){fan=false;open(it)}
         }

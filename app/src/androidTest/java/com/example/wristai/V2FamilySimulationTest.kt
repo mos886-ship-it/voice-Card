@@ -6,7 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.example.voiceai.talkcore.*
-import com.example.wristai.ui.sampleReportTime
+import com.example.voiceai.talkcore.familySampleReportTime
 import com.example.wristai.ui.FamilyPage
 import org.junit.*
 
@@ -39,8 +39,8 @@ class V2FamilySimulationTest {
         compose.onNodeWithText("✓ 全家平安").assertExists()
         tap("familySwitch0");tap("familySwitch5")
         compose.onNodeWithText("✓ 剛剛已平安回報").assertExists()
-        Assert.assertNotNull(state.sampleReportTime(1))
-        Assert.assertNull(state.sampleReportTime(2))
+        Assert.assertNotNull(state.familySampleReportTime(1))
+        Assert.assertNull(state.familySampleReportTime(2))
         Assert.assertTrue(state.events.isEmpty() && state.groups.isEmpty())
     }
 }
