@@ -12,3 +12,20 @@ fun V2Store.loadChecked(): V2Workspace = load()
 
 @Throws(Exception::class)
 fun V2Store.saveChecked(base: V2Workspace, next: V2Workspace): V2Workspace = save(base, next)
+
+/* 工作區動作（iOS 畫面用；原函式不變）。 */
+@Throws(Exception::class)
+fun V2Workspace.likeChecked(actor: Int, index: Int): V2Workspace = like(actor, index)
+
+@Throws(Exception::class)
+fun V2Workspace.chooseSuggestionChecked(actor: Int, index: Int, option: Int): V2Workspace = chooseSuggestion(actor, index, option)
+
+/** 我的騎乘符號（Android：copy(symbols=symbols+(actor to symbol))）。 */
+fun V2Workspace.withSymbol(actor: Int, symbol: String): V2Workspace = copy(symbols = symbols + (actor to symbol))
+
+/** AI 助理設定「允許佈告草稿」（Android V2Me "assistants" 同一段：關掉時一併撤回自己的草稿）。 */
+fun V2Workspace.withBoardDrafts(actor: Int, allowed: Boolean): V2Workspace {
+    val current = permissions[actor].orEmpty()
+    val next = if (allowed) current + "board" else current - "board"
+    return copy(permissions = permissions + (actor to next), proposals = proposals.filterNot { it.actor == actor && "board" !in next })
+}
