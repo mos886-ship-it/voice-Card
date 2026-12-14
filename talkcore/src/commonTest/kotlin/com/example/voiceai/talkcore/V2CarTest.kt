@@ -53,4 +53,11 @@ class V2CarTest {
         assertEquals(V2Car.Call.ENDED, V2Car.Chat().answer(false).hangUp().call)
         assertEquals(V2Car.Call.LATER, V2Car.Chat().later().call)
     }
+
+    /** 車機系統地圖：座標算出來的距離、粗估分鐘跟畫面上寫的一樣；導航交給導航 App 的 geo 網址。 */
+    @Test fun coordinatesGiveTheSameDistanceAndEta() {
+        V2Car.members("Dylan").forEach { m -> assertEquals(m.km to m.eta, V2Car.toMeet(m), m.id) }
+        assertEquals("geo:0,0?q=25.17,121.56(登山口停車場)", V2Car.navUri())
+        assertTrue(V2Car.Gps().handOff().status.args.contains("12"))
+    }
 }

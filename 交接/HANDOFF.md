@@ -2091,6 +2091,13 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - GPS 共享：「📍 登山群 · 位置共享中」＋共享章 →「開車安全：」→ 地圖（原稿 SVG：綠地、河、四條路、三條虛線路線；圖釘你／媽媽／阿哲／集合點旗）＋右欄集合點與三位成員（預計抵達）→ 停止／開始共享、導航到集合點、語音回報位置、唸誰快到了 → 狀態句＋說明。停止共享：章變紅「已停止共享」、地圖你的圖釘變灰、金色路線消失、你的抵達時間「—」、語音回報要先開始共享。
 - 對話：「💬 對話 · 媽媽（家庭群）」＋模式章 →「開車安全：」→ 行駛中／已停車 → 最近 3 則（點了切換）→ 大字重點一句 → 大D 唸訊息、語音回覆 → 快速回覆三顆（好、快到了、開車中晚點回）→ 語音回覆的「大D 聽到的回覆（還沒送出）」確認送出／重說一次／取消 → 媽媽來電（語音接聽、視訊接聽、稍後回覆；行駛中視訊只通話，停車才有畫面；掛斷）→ 已停車才有「完整對話」（送出的回覆接在後面）→ 狀態句＋說明。
 - 真的 Android Auto（`CarMediaService`，媒體類 App 只能用系統清單＋語音，**做不到原稿的地圖與大按鈕畫面**）：根目錄第一個分頁「大D」＝原稿七件事；說話記錄＝開始／停止錄音，其他點了大D 唸出原稿那句；「GPS 共享」子清單＝三位成員（距離、預計抵達，點了唸誰快到了）＋停止／開始共享、導航到集合點、語音回報位置；「對話訊息」子清單＝最近 3 則（點了唸）＋快速回覆三個。車上沒有語音回覆的「聽寫＋確認」與來電接聽示範（要訊息類 App 範本，跟媒體類不能並存）。內容是 V2 的模擬資料。
+- **車機 GPS 共享用系統地圖（2026-12-14，使用者：「我們不要自己畫地圖」「其他 GPS 共享也適用，做成共用模組」）**：
+  - 共用模組 talkcore `LocationShare.kt`：`SharePlace`（集合點）、`ShareMember`（誰、座標、交通方式、有沒有在共享）、`rows`（你在最前，其他人照預計抵達排；有集合點算距集合點，沒有就算距你）、`whoIsClose`、`navUri`（geo 網址交給導航 App）、`fromLive`（對話即時位置 `LiveMapPoint` → 共享成員，過期／過時不列）。預計抵達＝直線距離 ÷ 交通方式平均時速（騎車 18、公車 19、開車 21、走路 4 公里），免費、不用付費路線服務。
+  - 用到的地方：車機地圖範本、Android Auto 媒體清單「大D › GPS 共享」、車機範例 `V2Car`（集合點與三人座標、`shareMembers`、`toMeet`）。登山、騎乘目前只有沿路線剩餘距離、沒有座標，之後有座標直接接 `ShareMember`。
+  - 車機地圖 `app/.../car/CarGps.kt`：`DylanCarAppService`（Android Auto 地點類 `androidx.car.app.category.POI`，權限 `androidx.car.app.MAP_TEMPLATES`，Car App Library 1.7.0）→ `PlaceListMapTemplate`：地圖由車機畫，我們只給座標與標記（字＋顏色）。資料來源 `CarShare.current()`：有對話在即時共享（`ChatMediaSessions.liveShares()`）就用真資料（以你為中心、點人＝導航到他那裡、停止共享＝停手機對話的共享；開始共享要停車在手機設定），沒有就用範例（登山群、集合點、三人）。每列：系統距離＋交通方式＋約幾分到（快到了）；上方「停止／開始共享」「語音回報」（真對話是「唸誰快到了」）；點集合點＝交給導航 App；畫面開著每 15 秒更新。
+  - 範本限制：每列都要有系統距離（DistanceSpan），所以「語音回報位置」改成上方按鈕；行車中清單約 6 列。
+  - 商店規定（查 developer.android.com）：地點類 App 要「與開車相關的有意義功能」、不能有車用類型以外的功能；沒寫群組位置共享算不算、也沒寫同一 App 能不能同時是媒體類＋地點範本 → 送審前要再確認。
+  - 測試：talkcore `LocationShareTest`（3）、`CarGpsScreenTest`（範本內容、停止共享後你的標記拿掉、唸誰快到了）、`CarMediaV2Test`。**未驗**：DHU 實看（模擬器上的 Android Auto 是空殼，要登入 Play 裝完整版）、真對話即時共享上車。
 - 測試：talkcore `V2CarTest`（4）、`V2WatchLinkTest.carScreensFollowTheOriginal`（截圖 `files/car-home.png`、`car-gps.png`、`car-chat.png`，與原稿並排比對）、`CarMediaV2Test`（真的 MediaBrowser 連到 CarMediaService）。
 - 與原稿的差異：「你 · {名字}」用目前身分（原稿寫死 Dylan）；「·」前後間距比原稿寬一點（全 App 共用的中文間距規則）；「怎麼設的看下方 ↓」在 App 裡沒有下方說明區（原稿是同一頁的說明）。
 

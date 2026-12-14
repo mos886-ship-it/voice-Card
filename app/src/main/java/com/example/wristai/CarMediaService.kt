@@ -12,6 +12,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.MediaBrowserServiceCompat
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
+import com.example.wristai.car.line
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,7 +29,7 @@ import java.util.Locale
  * - 「大D」分頁（V2 車機版，照設計包原稿的七件事，邏輯在 talkcore [com.example.voiceai.talkcore.V2Car]）：
  *   說話記錄（＝開始／停止錄音）、唸建議、確認出席、平安回報、翻譯通話；「GPS 共享」「對話訊息」是子清單。
  *   Android Auto 只能用系統清單＋語音，沒辦法畫原稿的地圖和大按鈕畫面（手機「我的 › 車機版大D」有照原稿的示範畫面）：
- *   GPS 共享＝成員與預計抵達、停止／開始共享、導航、語音回報、唸誰快到了；對話＝最近 3 則（點了唸）＋快速回覆。點了大D 唸出結果。
+ *   GPS 共享＝跟車機地圖（car/CarGps.kt）同一份：有對話在即時共享就用真資料，沒有用範例；成員與預計抵達、停止／開始共享、語音回報（導航在車機地圖）；對話＝最近 3 則（點了唸）＋快速回覆。點了大D 唸出結果。
  * - 播放器上的按钮：录音 / 停止（自订动作）。
  * - 「Hey Google，播放大D」（[MediaSessionCompat.Callback.onPlayFromSearch]）：念今天待办＋最新报告。
  * 念的部分用手机内建 TTS（[Speaker]），经媒体声道从车上喇叭出来。
@@ -80,7 +81,9 @@ class CarMediaService : MediaBrowserServiceCompat() {
     private val rung = mutableSetOf<String>()
     private var ringingRoom: String? = null
     /** V2 車機版（原稿七件事）的 GPS 共享、對話狀態：共用邏輯在 talkcore。 */
-    private var gps = com.example.voiceai.talkcore.V2Car.Gps()
+    private var gps: com.example.voiceai.talkcore.V2Car.Gps
+        get() = com.example.wristai.car.CarV2State.gps                                       // 跟車機地圖畫面共用
+        set(v) { com.example.wristai.car.CarV2State.gps = v }
     private var chat = com.example.voiceai.talkcore.V2Car.Chat()
 
     override fun onCreate() {
@@ -178,17 +181,15 @@ class CarMediaService : MediaBrowserServiceCompat() {
             item(if (browse) "v2:" + a.to else V2_PREFIX + a.id, a.title.tr, a.sub.tr, !browse,
                 when (a.id) { "voice" -> R.drawable.ic_sc_record; "call" -> R.drawable.ic_sc_call; else -> R.drawable.ic_sc_speak })
         }
-        V2_GPS -> {
-            val car = com.example.voiceai.talkcore.V2Car
-            car.members(gps.me).map { m ->
-                val me = m.id == "me"
-                item(V2_PREFIX + "who", if (me) "你 · {0}（開車）".trf(m.name) else m.name.tr,
-                    (if (me) gps.meSub.say() else "{0} · 距集合點 {1} 公里".trf(m.how.tr, m.km)) + " · " +
-                        (if (me) gps.meEta?.let { "{0} 分".trf(it) } ?: "—" else "{0} 分".trf(m.eta)), true, R.drawable.ic_sc_speak)
-            } + listOf(
-                item(V2_PREFIX + "share", gps.shareTitle.say(), gps.shareSub.say(), true, R.drawable.ic_sc_stop),
-                item(V2_PREFIX + "nav", "🧭 " + "導航到集合點".tr, "{0} · 大D 只唸轉彎".trf(car.MEET_PLACE.tr), true, R.drawable.ic_sc_speak),
-                item(V2_PREFIX + "report", "🎙 " + "語音回報位置".tr, "說「我快到了」，大D 送進群組對話".tr, true, R.drawable.ic_sc_mic),
+        V2_GPS -> {                                                                       // 跟車機地圖同一份（共用模組 LocationShare）
+            val share = com.example.wristai.car.CarShare.current()
+            share.rows.map { r ->
+                item(V2_PREFIX + "who", if (r.member.me) "你 · {0}".trf(r.member.name.tr) else r.member.name.tr,
+                    r.line(share.target), true, R.drawable.ic_sc_speak)
+            } + listOfNotNull(
+                item(V2_PREFIX + "share", if (share.sharing) "■ 停止共享".tr else "▶ 開始共享".tr,
+                    if (share.sharing) "按一下就停，手機對話同步結束".tr else "照手機對話的對象與時限重新共享".tr, true, R.drawable.ic_sc_stop),
+                if (share.real) null else item(V2_PREFIX + "report", "🎙 " + "語音回報位置".tr, "說「我快到了」，大D 送進群組對話".tr, true, R.drawable.ic_sc_mic),
             )
         }
         V2_CHAT -> com.example.voiceai.talkcore.V2Car.convs.map { v ->
@@ -257,9 +258,9 @@ class CarMediaService : MediaBrowserServiceCompat() {
         val car = com.example.voiceai.talkcore.V2Car
         val said: com.example.voiceai.talkcore.V2Car.Say = when {
             id == "voice" -> { toggleRecording(); return }
-            id == "who" -> { gps = gps.who(); gps.status }
-            id == "share" -> { gps = gps.toggle(); notifyChildrenChanged(V2_GPS); gps.status }
-            id == "nav" -> { gps = gps.navigate(); gps.status }
+            id == "who" -> { say("大D".tr, com.example.wristai.car.CarShare.current().who()); return }
+            id == "share" -> { val said = com.example.wristai.car.CarShare.current().toggle() ?: "要開始共享，請停車後在手機對話裡設定對象與時限。".tr
+                notifyChildrenChanged(V2_GPS); say("大D".tr, said); return }
             id == "report" -> { gps = gps.voice(); gps.status }
             id.startsWith("conv:") -> { chat = chat.pick(id.removePrefix("conv:")).read(); notifyChildrenChanged(V2_CHAT); chat.status }
             id.startsWith("quick:") -> { chat = chat.quickReply(car.quick[id.removePrefix("quick:").toInt()]); chat.status }

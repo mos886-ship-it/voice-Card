@@ -11945,5 +11945,17 @@
  "視訊接聽": {"en": "Answer video", "ko": "영상으로 받기"},
  "稍後回覆": {"en": "Reply later", "ko": "나중에 답장"},
  "完整對話 · {0}": {"en": "Full chat · {0}", "ko": "전체 대화 · {0}"},
- "已停車才展開：長文、照片、連結都在這裡看；要打長回覆，用手機打字或繼續語音回覆。": {"en": "Opens only when parked: read long text, photos and links here. For long replies, type on the phone or keep replying by voice.", "ko": "주차했을 때만 펼쳐져요: 긴 글, 사진, 링크를 여기서 보세요. 긴 답장은 휴대폰으로 입력하거나 계속 음성으로 답하세요."}
+ "已停車才展開：長文、照片、連結都在這裡看；要打長回覆，用手機打字或繼續語音回覆。": {"en": "Opens only when parked: read long text, photos and links here. For long replies, type on the phone or keep replying by voice.", "ko": "주차했을 때만 펼쳐져요: 긴 글, 사진, 링크를 여기서 보세요. 긴 답장은 휴대폰으로 입력하거나 계속 음성으로 답하세요."},
+ "🧭 已交給導航 App 帶你到「{0}」，約 {1} 分。有人快到或走錯路，大D 才開口。": {"en": "🧭 Handed to your navigation app to take you to \"{0}\", about {1} min. Dylan speaks up only if someone is close or off route.", "ko": "🧭 길안내 앱에 넘겼어요. \"{0}\"까지 약 {1}분. 누가 곧 도착하거나 길을 잘못 들면 그때만 Dylan이 말해요."},
+ "■ 已停止共享：手機對話裡的共享同步結束。": {"en": "■ Sharing stopped. It ended in the phone chat too.", "ko": "■ 공유 중지: 휴대폰 대화의 공유도 함께 끝났어요."},
+ "{0} 沒在共享": {"en": "{0} isn't sharing", "ko": "{0} 공유 안 함"},
+ "{0}約 {1} 分到": {"en": "{0} in about {1} min", "ko": "{0} 약 {1}분 후 도착"},
+ "集合點{0}，{1} 集合。": {"en": "Meet at {0} at {1}.", "ko": "{0}에서 {1} 집합."},
+ "沒在共享": {"en": "Not sharing", "ko": "공유 안 함"},
+ "距集合點 {0} 公里": {"en": "{0} km to the meeting point", "ko": "집합 장소까지 {0} km"},
+ "距你 {0} 公里": {"en": "{0} km from you", "ko": "나에게서 {0} km"},
+ "找不到導航 App": {"en": "No navigation app found", "ko": "길안내 앱을 찾을 수 없어요"},
+ "要開始共享，請停車後在手機對話裡設定對象與時限。": {"en": "To start sharing, park and set who and how long in the phone chat.", "ko": "공유를 시작하려면 주차 후 휴대폰 대화에서 대상과 시간을 정하세요."},
+ "約定 {0} 集合 · 點了導航": {"en": "Meet at {0} · tap to navigate", "ko": "{0} 집합 · 눌러서 길안내"},
+ "語音回報": {"en": "Voice update", "ko": "음성 알림"}
 }

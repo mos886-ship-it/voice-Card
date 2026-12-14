@@ -36,25 +36,43 @@ object V2Car {
 
     // ── GPS 共享 ──────────────────────────────────────────────────────────
 
-    /** 地圖上與右側清單的一個人。x、y＝地圖上的位置（0–1，原稿百分比）。 */
+    /** 地圖上與右側清單的一個人。x、y＝手機示範地圖上的位置（0–1，原稿百分比）；lat、lng＝車機系統地圖用的座標。 */
     data class Member(val id: String, val mark: String, val name: String, val how: String, val km: String,
-                      val eta: Int, val etaNote: String, val x: Float, val y: Float)
+                      val eta: Int, val etaNote: String, val x: Float, val y: Float, val lat: Double = 0.0, val lng: Double = 0.0)
 
     const val GPS_GROUP = "登山群"
     const val MEET_PLACE = "登山口停車場"
     const val MEET_TIME = "10:00"
     const val MEET_X = .62f
     const val MEET_Y = .52f
+    /** 集合點座標（模擬資料；車機的地圖由系統畫，我們只給座標）。 */
+    const val MEET_LAT = 25.1700
+    const val MEET_LNG = 121.5600
     const val GPS_ALERT = "地圖只秀重點——你、家人／群組成員、集合點、誰快到了。不打字、不看長訊息，全部用大按鈕或說的；有人快到或走錯路，大D 才開口唸。"
     const val GPS_TIP = "你在手機對話開啟共享，車機就切到這張地圖。點大按鈕試試——停止共享、導航、語音回報、唸誰快到了。"
     const val GPS_NOTE = "與手機對話連動：共享對象與時限在手機對話設定（例如登山群、2 小時），車機只負責顯示與大按鈕操作；車機按停止，手機對話裡的共享同步結束、群組看到「Dylan 已停止共享」；時限到自動停止。開車時不能改共享對象或打字，要改等停車用手機。"
 
     /** 原稿的三個人：你（開車）、媽媽（公車）、阿哲（騎車）。 */
     fun members(me: String) = listOf(
-        Member("me", "你", me, "開車", "4.2", 12, "預計抵達", .23f, .88f),
-        Member("mom", "媽", "媽媽", "搭公車中", "5.6", 18, "預計抵達", .16f, .40f),
-        Member("azhe", "哲", "阿哲", "騎車中", "1.8", 6, "快到了", .81f, .84f),
+        Member("me", "你", me, "開車", "4.2", 12, "預計抵達", .23f, .88f, 25.13223, 121.5600),
+        Member("mom", "媽", "媽媽", "搭公車中", "5.6", 18, "預計抵達", .16f, .40f, 25.1700, 121.50442),
+        Member("azhe", "哲", "阿哲", "騎車中", "1.8", 6, "快到了", .81f, .84f, 25.18619, 121.5600),
     )
+
+    /** 範例集合點（共用位置共享模組 [LocationShare] 用的格式）。 */
+    val meet = SharePlace(MEET_PLACE, MEET_LAT, MEET_LNG, MEET_TIME)
+
+    /** 範例三個人 → 共用模組的共享成員；sharing＝你有沒有在共享。 */
+    fun shareMembers(me: String, sharing: Boolean = true) = members(me).map { m ->
+        ShareMember(m.id, m.name, m.mark, m.lat, m.lng, m.how, me = m.id == "me", sharing = m.id != "me" || sharing)
+    }
+
+    /** 一個人到集合點：距離（一位小數）與粗估分鐘（共用模組算）。 */
+    fun toMeet(m: Member): Pair<String, Int> = LocationShare.distanceKm(m.lat, m.lng, MEET_LAT, MEET_LNG).let { km ->
+        LocationShare.kmText(km) to LocationShare.etaMinutes(km, m.how) }
+
+    /** 交給車上的導航 App 帶路到集合點。 */
+    fun navUri() = LocationShare.navUri(meet)
 
     /** GPS 共享畫面的狀態：只有「我有沒有在共享」會變。 */
     data class Gps(val sharing: Boolean = true, val me: String = "Dylan", val status: Say = Say(GPS_TIP)) {
@@ -75,6 +93,8 @@ object V2Car {
             listOf(MEET_PLACE, meEta ?: "—")))
         fun voice() = copy(status = if (sharing) Say("🎙 大D 在聽——你說「我快到了，停車場見」，已送進登山群對話，並附上你現在的位置與約 12 分抵達。")
             else Say("🎙 你已停止共享：先按「開始共享」，語音回報才會附上位置送進登山群對話。"))
+        /** 車機：導航交給導航 App。 */
+        fun handOff() = copy(status = Say("🧭 已交給導航 App 帶你到「{0}」，約 {1} 分。有人快到或走錯路，大D 才開口。", listOf(MEET_PLACE, meEta ?: "—")))
         fun who() = copy(status = Say("🔊 大D 唸給你聽：「阿哲約 {0} 分到；你約 {1}；媽媽約 {2} 分到。集合點{3}，{4} 集合。」",
             listOf("6", if (sharing) "12 分" else "—", "18", MEET_PLACE, MEET_TIME)))
     }

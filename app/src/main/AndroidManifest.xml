@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- 車機 GPS 共享用系統地圖範本（Android Auto 地點類） -->
+    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 系統語音辨識服務要求呼叫方持有麥克風權限（即使只是讀檔案） -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -175,6 +177,16 @@
             </intent-filter>
         </service>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 車機 GPS 共享（Android Auto 地點類範本）：地圖由車機系統畫，導航交給 Google 地圖 -->
+        <service
+            android:name=".car.DylanCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
         <!-- 遠距對話通話中（麥克風前景服務：App 在背景、在車機上講也能收音） -->
         <service
             android:name=".TalkCallService"

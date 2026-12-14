@@ -14,6 +14,13 @@ internal object ChatMediaSessions {
     fun sharingCount() = sessions.values.count { it.media.sharing.value }
     fun sharingGroups() = sessions.values.filter { it.media.sharing.value }.map { it.media.group }
     fun stopAllLocations() { sessions.values.toList().forEach { it.media.stopLocation() } }
+    /** 正在即時共享位置的對話（自己或別人在共享）：給車機 GPS 共享用（共用模組 LocationShare）。 */
+    data class LiveShare(val group: TalkGroup, val points: List<com.example.voiceai.talkcore.LiveMapPoint>, val mine: Boolean, val stop: () -> Unit)
+    fun liveShares(): List<LiveShare> = sessions.values.mapNotNull { e ->
+        val g = e.media.group
+        val points = com.example.wristai.ui.liveMapPoints(e.media.locations.value, g.members.associate { it.id to it.name })
+        if (points.isEmpty()) null else LiveShare(g, points, e.media.sharing.value) { e.media.stopLocation() }
+    }
     private data class Entry(val media: ChatDirectMedia, var refs: Int)
     private val sessions = mutableMapOf<String, Entry>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
