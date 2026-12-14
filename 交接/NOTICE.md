@@ -1,3 +1,5 @@
+2026-12-15 06:35｜Claude（Mac）｜claude/ios-v2@750bad2a｜**iOS 錄音明細已在模擬器驗過**（補前一筆「只編譯過」；模擬器元件已自動更新好）：播放、1.5×、播過的波形變淺藍、點逐字稿跳到那句並亮底、匯出選單 6 種、頁內刪除確認→刪除並返回。修了三處：決議列不再變灰、播放／暫停符號改文字樣式、逐字稿時間欄固定寬（iOS 字較寬，37 會斷行）。｜Windows：無需動作。
+
 2026-12-15 06:30｜Claude（Mac）｜claude/ios-v2@3b9a10a3｜**補齊 8 頁之 1「錄音明細」iOS 移植**（基線 ca66c4c／e5d6db3c）：V2RecDetail.swift 照 Android V2RecDetail 與 HANDOFF 規格，直接用 talkcore RecDetail（parse／clock／activeLine／bars）；V2Daily.swift＝日常低反差元件；LogoRow／PaperTabs 加 soft；新版「記錄」列出錄音，點了進錄音明細（飲食記錄開舊版明細）。波形用 AVAudioFile 讀 m4a 算音量。匯出：文字／PDF／Word／Markdown／錄音檔 m4a／Notion。i18n --sync 缺 0 句。**只編譯過（generic iOS），還沒上模擬器**：Mac 的 Xcode 06:16 自動更新到 27.3，CoreSimulator 太舊，模擬器建置失敗，等使用者處理後補驗。｜Windows：無需動作；記錄 → 飲食記錄 → … 推上來我照順序移植。
 
 2026-12-15 16:00｜Claude（Windows）｜codex/v2-development@45af7d0｜**Windows 基線：補齊 8 頁之 3「飲食記錄」**（原稿 data-screen="foodlog"；規格 HANDOFF「補齊 8 頁：飲食記錄」）｜Mac：iOS 照做。
