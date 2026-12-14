@@ -272,7 +272,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
                 if(groups.find{it.id==room}?.canHost(actor)==true) ({go("launch")}) else null,chatDrafts){target->
                 when(target){
-                    "say"->legacy(Tab.RECORDS.route,0)
+                    "say"->go("say")
                     "record"->go("record")
                     "photo"->go("photo")
                     "translate"->go("translate")
@@ -296,9 +296,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             else if(page=="foodlog") FoodLogPage(::back) { r -> when {
                 r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
                 r=="photo" -> go("photo")
-                r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音補記：新頁做好前先開舊飲食頁
+                r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音記餐：「說」不會記飲食，仍開舊飲食頁的口述記餐
                 r=="foodanalysis" -> go("foodanalysis")
             } }
+            else if(page=="say") SayPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") go("translatesettings") }
             else if(page=="translatesettings") TranslateSettingsPage(::back) { r -> go(r) }
             else if(page=="photo") PhotoPage(::back) { r -> if(r=="foodlog") go("foodlog") }
@@ -342,7 +343,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 if(ActivityScreens.canOpenGroup(state,actor,target,module)) go(ActivityScreens.groupRoute(module,target))
             }
             else when(route) {
-                "say" -> legacy(Tab.RECORDS.route,0)
+                "say" -> go("say")
                 "record" -> go("record")
                 "photo" -> go("photo")
                 "translate" -> go("translate")

@@ -49,6 +49,7 @@ object V2DailyFixtures {
             REC
         }
         "foodanalysis", "photo" -> prepare(c, "foodlog")
+        "say" -> prepare(c, "recdetail").also { c.getSharedPreferences("v2-say", 0).edit().putString("last", it).commit() }
         "translate", "translatesettings" -> { c.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE).edit().clear().commit(); prepare(c, "foodlog") }
         "foodlog" -> {
             val day = java.time.LocalDate.now()
@@ -79,6 +80,7 @@ object V2DailyFixtures {
             "foodanalysis" -> com.example.wristai.ui.FoodAnalysisPage({}) {}
             "photo" -> com.example.wristai.ui.PhotoPage({}) {}
             "translate" -> com.example.wristai.ui.TranslatePage({}) {}
+            "say" -> com.example.wristai.ui.SayPage({}) {}
             "translatesettings" -> com.example.wristai.ui.TranslateSettingsPage({}) {}
         }
     }

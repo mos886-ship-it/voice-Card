@@ -129,7 +129,7 @@ import androidx.compose.animation.core.animateFloat
 }
 
 /** 「決議 2 項、待辦 4 項 · 昨天 16:00」（還在整理就寫整理中）。 */
-private fun recLine(context: android.content.Context, m: Meeting): String {
+internal fun recLine(context: android.content.Context, m: Meeting): String {
     val time = dayLabel(m.createdAt)
     if (m.status == MeetingStatus.FAILED) return "整理失敗".tr + " · " + time
     if (m.status != MeetingStatus.DONE && m.status != MeetingStatus.EXPORTED) return "整理中…".tr + " · " + time
@@ -147,14 +147,14 @@ private fun recSummary(context: android.content.Context, m: Meeting, done: Boole
 }
 
 /** 錄音中的波形：原稿 .wave.red（36 根、錄音中上下起伏）。只是「正在錄」的提示，不是音量。 */
-@Composable private fun LiveWave(live: Boolean) {
+@Composable internal fun LiveWave(live: Boolean, color: Color = tint(Color(0xFFE0B7BC)), tag: String = "rec:wave") {
     val base = remember { listOf(8, 30, 14, 28, 19, 26, 23, 22, 27, 17, 29, 11, 30, 10, 29, 16, 27, 21, 24, 25, 20, 28, 14, 30, 9, 30, 13, 29, 18, 26, 23, 22, 26, 18, 29, 12) }
     val t = if (live) androidx.compose.animation.core.rememberInfiniteTransition(label = "wave")
         .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing)), label = "t").value else 0f
-    Row(Modifier.padding(top = 10.dp, bottom = 2.dp).height(44.dp).testTag("rec:wave"), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 10.dp, bottom = 2.dp).height(44.dp).testTag(tag), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         base.forEachIndexed { i, h ->
             val k = if (live) (9 + 27 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (t - i * .045)))).toFloat() else h.toFloat()
-            Box(Modifier.width(4.dp).height(k.dp).background(tint(Color(0xFFE0B7BC)), CircleShape))
+            Box(Modifier.width(4.dp).height(k.dp).background(color, CircleShape))
         }
     }
 }
