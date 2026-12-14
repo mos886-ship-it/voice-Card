@@ -83,4 +83,14 @@ class ThemeFileTest {
         assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"id":"p","name":"P","background":"icons/bg.png"}""") }
         assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"id":"p","name":"P","iconTone":"neon"}""") }
     }
+
+    @Test fun sceneColorsReadAndChecked() {
+        val ok = ThemeFiles.parse("""{"format":1,"id":"dusk","name":"黃昏","scene":{"darkL":0.1,"lightL":0.9,"tintHue":20,"tintSat":0.5,"tintMix":0.3}}""")
+        assertEquals(SceneSpec(darkL = 0.1f, lightL = 0.9f, tintHue = 20f, tintSat = 0.5f, tintMix = 0.3f), ok.scene)
+        assertEquals(ok, ThemeFiles.parse(ThemeFiles.encode(ok)))
+        assertNull(ThemeFiles.parse("""{"format":1,"id":"plain","name":"x"}""").scene)
+        listOf("""{"darkL":0.8,"lightL":0.2}""", """{"tintMix":2}""", """{"tintHue":400}""", """{"satKeep":-1}""").forEach { bad ->
+            assertFailsWith<IllegalArgumentException> { ThemeFiles.parse("""{"format":1,"id":"bad","name":"x","scene":$bad}""") }
+        }
+    }
 }

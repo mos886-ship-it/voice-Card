@@ -64,7 +64,22 @@ class V2ThemePackageTest {
         Assert.assertEquals(21,V2Look.t.iconFiles.size)                                            // 全部圖示都在範本裡
         Assert.assertEquals("warm",V2Look.t.iconTone)
         Assert.assertEquals(com.example.wristai.ui.V2Theme.UKIYOE.tokens.sel,V2Look.t.sel)
+        Assert.assertEquals(com.example.wristai.ui.V2Theme.UKIYOE.tokens.scene,V2Look.t.scene)        // 插畫顏色也匯出
     }
+
+    /** 套件自訂插畫顏色：scene 一寫，插畫的紅變成主題的色調；不寫就跟底稿。 */
+    @Test fun importedSceneRetintsIllustrations() {
+        val red=androidx.compose.ui.graphics.Color(0xFFD32F2F)
+        V2Look.importAny(ctx,"""{"format":1,"id":"teal","name":"青","base":"paper",
+            "scene":{"darkL":0.2,"lightL":0.8,"satKeep":0,"tintHue":180,"tintSat":0.6,"tintMix":1}}""".encodeToByteArray())
+        val c=V2Look.tint(red)
+        val hsl=FloatArray(3); androidx.core.graphics.ColorUtils.colorToHSL(c.toArgbCompat(),hsl)
+        Assert.assertEquals(180f,hsl[0],2f)                                                        // 紅變青
+        Assert.assertNotEquals(red,c)
+        V2Look.importAny(ctx,"""{"format":1,"id":"plain","name":"原","base":"paper"}""".encodeToByteArray())
+        Assert.assertEquals(red,V2Look.tint(red))                                                  // 藍鵲紙本底稿：原色
+    }
+    private fun androidx.compose.ui.graphics.Color.toArgbCompat()=android.graphics.Color.argb((alpha*255).toInt(),(red*255).toInt(),(green*255).toInt(),(blue*255).toInt())
 
     /** 產生範本（只在帶 -e exportTemplate <主題> 時跑）：files/theme-template.zip。 */
     @Test fun exportTemplate() {

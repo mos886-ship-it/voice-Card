@@ -30,7 +30,7 @@ class LiveLocationService : Service() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "連續位置分享".tr, NotificationManager.IMPORTANCE_LOW))
         val stop = PendingIntent.getService(this, 0, Intent(this, LiveLocationService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).apply { action = ACTION_OPEN }, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_wang)
+        val notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_stat_d)
             .setContentTitle("分享位置中".tr).setContentText("連續位置分享進行中，可隨時停止。".tr)
             .setContentIntent(open).setOngoing(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .addAction(0,"停止所有位置分享".tr,stop).build()

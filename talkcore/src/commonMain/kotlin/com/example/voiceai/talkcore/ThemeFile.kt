@@ -38,6 +38,24 @@ data class ThemeSpec(
     val background: String? = null,
     /** 套件裡的圖示：圖示名稱 → 檔名（例 "contacts" to "icons/contacts.svg"）；沒寫的用內建藍鵲圖。 */
     val icons: Map<String, String> = emptyMap(),
+    /** 插畫顏色（活動頁、儀表板裡畫的圖）；不寫＝照底稿主題。 */
+    val scene: SceneSpec? = null,
+)
+
+/**
+ * 插畫顏色換算：保留色相，亮度對到 darkL–lightL（0–1），invert＝亮暗對調（深色主題用，夜景插畫不翻），
+ * 飽和度乘 satKeep（0–1），再往色調 tintHue（0–360 度）、tintSat（0–1）拉 tintMix（0–1）。
+ * 原色：darkL 0、lightL 1、satKeep 1、tintMix 0。
+ */
+@Serializable
+data class SceneSpec(
+    val darkL: Float = 0f,
+    val lightL: Float = 1f,
+    val invert: Boolean = false,
+    val satKeep: Float = 1f,
+    val tintHue: Float = 0f,
+    val tintSat: Float = 0f,
+    val tintMix: Float = 0f,
 )
 
 object ThemeFiles {
@@ -87,6 +105,11 @@ object ThemeFiles {
         spec.art?.let { require(it in arts) { "不認得的背景畫：$it" } }
         spec.iconTone?.let { require(it in iconTones) { "不認得的圖示色調：$it" } }
         spec.background?.let { require(ThemePackage.isImage(it)) { "背景圖要是 png、webp 或 jpg：$it" } }
+        spec.scene?.let { sc ->
+            require(sc.darkL in 0f..1f && sc.lightL in 0f..1f && sc.darkL < sc.lightL) { "插畫亮度範圍要在 0–1，暗的比亮的小" }
+            require(sc.satKeep in 0f..1f && sc.tintSat in 0f..1f && sc.tintMix in 0f..1f) { "插畫飽和度與混色要在 0–1" }
+            require(sc.tintHue in 0f..360f) { "插畫色調要在 0–360" }
+        }
         spec.icons.forEach { (k, v) ->
             require(k in iconKeys) { "不認得的圖示：$k" }
             require(ThemePackage.isIcon(v)) { "圖示要是 svg、png 或 webp：$k" }

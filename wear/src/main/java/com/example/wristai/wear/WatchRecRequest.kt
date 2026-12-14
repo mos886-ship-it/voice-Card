@@ -35,14 +35,14 @@ object WatchRecRequest {
         val start = PendingIntent.getForegroundService(c, ID, RecordingService.startIntent(c, food),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(c, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.example.wristai.wear.R.drawable.ic_stat_d)
             .setContentTitle(if (food) "手機請手錶記錄飲食".tr else "手機請手錶錄音".tr)
             .setContentText("點一下開始錄音".tr)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setAutoCancel(true)
             .setContentIntent(start)
-            .addAction(android.R.drawable.ic_btn_speak_now, "開始錄音".tr, start)
+            .addAction(com.example.wristai.wear.R.drawable.ic_stat_d, "開始錄音".tr, start)
             .setTimeoutAfter(60_000)
             .build()
         runCatching { nm.notify(ID, n) }

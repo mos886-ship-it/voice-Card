@@ -350,7 +350,7 @@ class RecordingService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("大D 錄音中".tr)
             .setContentText("每 5 分鐘自動同步到手機 · 點擊回到 App".tr)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(com.example.wristai.wear.R.drawable.ic_stat_d)
             .setOngoing(true)
             .setContentIntent(openApp)
             .build()

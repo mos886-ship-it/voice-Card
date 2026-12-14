@@ -143,6 +143,7 @@ internal fun ThemeSpec.tokens():V2Tokens {
         pillRadius=when(pillRadius) { null -> b.pillRadius; -1f -> null; else -> pillRadius!!.dp },
         art=when(art) { null -> b.art; "none" -> null; else -> v2Arts[art] },
         iconTone=iconTone ?: b.iconTone,
+        scene=scene?.let { V2Scene(it.darkL,it.lightL,it.invert,it.satKeep,it.tintHue,it.tintSat,it.tintMix) } ?: b.scene,
         check=colors["check"]?.let { Color(ThemeFiles.argb(it).toInt()) } ?: b.check,
         onCheck=colors["onCheck"]?.let { Color(ThemeFiles.argb(it).toInt()) } ?: b.onCheck,
         iconFiles=V2Look.dir(id)?.let { d -> icons.mapValues { java.io.File(d,it.value) }.filterValues { it.isFile } }.orEmpty(),
@@ -256,7 +257,8 @@ internal object V2Look {
         val base=custom.firstOrNull { it.id==key }?.base ?: key
         return ThemeFiles.encode(ThemeSpec(id="my-theme",name="我的主題".tr,base=base,colors=colors,dark=k.dark,serif=k.serif,
             radiusScale=k.radiusScale,radiusMax=k.radiusMax,pillRadius=k.pillRadius?.value ?: -1f,
-            art=v2Arts.entries.firstOrNull { it.value==k.art }?.key ?: "none"))
+            art=v2Arts.entries.firstOrNull { it.value==k.art }?.key ?: "none",
+            scene=k.scene?.let { com.example.voiceai.talkcore.SceneSpec(it.darkL,it.lightL,it.invert,it.satKeep,it.tintHue,it.tintSat,it.tintMix) }))
     }
     /** 插畫裡寫死的顏色換成目前主題的（藍鵲紙本原樣返回）。 */
     fun tint(c:Color,night:Boolean=false):Color {

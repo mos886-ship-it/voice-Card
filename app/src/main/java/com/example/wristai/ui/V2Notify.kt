@@ -56,7 +56,7 @@ internal object V2Notify {
         var count = 0
         for (c in fresh) {
             val text = cardText(c.card) ?: continue
-            val n = NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_stat_wang)
+            val n = NotificationCompat.Builder(context,CHANNEL).setSmallIcon(R.drawable.ic_stat_d)
                 .setContentTitle(c.title).setContentText(text).setAutoCancel(true)
                 .apply { if (tap != null) setContentIntent(tap) }.build()
             try { compat.notify(c.alertId,0,n); count++ } catch (_: SecurityException) {}

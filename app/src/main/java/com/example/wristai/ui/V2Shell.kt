@@ -174,7 +174,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     val routes = listOf(contacts,"records","actions","food","me")
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
-    val chatDrafts=remember(storage){mutableMapOf<Pair<Int,Int>,String>()}
+    val chatDrafts=remember(storage){SavedChatDrafts(prefs)}                     // 草稿存檔，重開 App 還在
     var call by remember(actor){mutableStateOf<V2SimCall?>(null)}
     var mini by remember(actor){mutableStateOf(false)}
     fun startCall(roomId:Int,video:Boolean=false){

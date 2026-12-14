@@ -664,6 +664,26 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,state().messages.count{it.text=="draft Mina"})
     }
 
+    /** 草稿關掉 App 再開也還在：輸入後用新的 SavedChatDrafts 從設定檔讀回（＝重開）；先放進設定檔的草稿，打開對話時帶出來；送出後設定檔清掉。 */
+    @Test fun roomDraftSurvivesRestart(){
+        val base=V2Workspace().friend(1,2,false).friend(2,1,true).friend(1,3,false).friend(3,1,true)
+        val r2=base.directRoom(1,2); val r3=base.directRoom(1,3)
+        prefs.edit().putString(com.example.wristai.ui.SavedChatDrafts.name(1 to r3),"saved before restart").commit()
+        start(base)
+        tap("nav0");tap("好友");tap("direct2")
+        input("訊息","typed then closed")
+        compose.waitForIdle()
+        val reopened=com.example.wristai.ui.SavedChatDrafts(ctx.getSharedPreferences(storage,0))
+        Assert.assertEquals("typed then closed",reopened[1 to r2])
+        Assert.assertEquals("saved before restart",reopened[1 to r3])
+        compose.onNodeWithTag("返回").performClick();compose.waitForIdle()
+        tap("direct3")
+        compose.onNodeWithText("saved before restart").assertIsDisplayed()
+        tap("傳送")
+        compose.waitForIdle()
+        Assert.assertNull(prefs.getString(com.example.wristai.ui.SavedChatDrafts.name(1 to r3),null))
+    }
+
     @Test fun chatPhotoReopensAndRecalls(){
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         val image=java.io.File(ctx.cacheDir,"v2-photo-test.png")

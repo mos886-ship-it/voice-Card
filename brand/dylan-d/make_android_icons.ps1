@@ -3,6 +3,9 @@
 # 產生：drawable-nodpi/ic_launcher_d_fg.png（432，米白底＋D；D 每一點都在自適應圖示的圓形安全區內）
 #       drawable-nodpi/ic_launcher_d_mono.png（432，主題單色：D 的深色部分＝白、其他透明）
 #       drawable-nodpi/ic_qr_d.png（144，QR 中間：米白圓角方塊＋D）
+#       drawable-nodpi/ic_badge_d.png（192，App 內品牌徽章：米白圓＋D）
+#       drawable-nodpi/ic_stat_d.png（96，通知小圖示：D 的整個剪影＝白，其他透明）
+#       wear 也產生同一組 ic_launcher_d_fg／ic_launcher_d_mono／ic_stat_d
 param([string]$Repo = (Resolve-Path "$PSScriptRoot\..\.."))
 Add-Type -AssemblyName System.Drawing
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
@@ -18,6 +21,8 @@ public static class DPix {
   // 不透明像素離外框中心最遠的距離（決定縮放，讓整個 D 落在圓裡）
   public static double Reach(Bitmap b,Rectangle r){ var a=Read(b); double cx=r.X+r.Width/2.0,cy=r.Y+r.Height/2.0,m=0; for(int y=r.Top;y<r.Bottom;y++)for(int x=r.Left;x<r.Right;x++) if(((a[y*b.Width+x]>>24)&255)>128){ double d=Math.Sqrt((x-cx)*(x-cx)+(y-cy)*(y-cy)); if(d>m)m=d; } return m; }
   // 單色：深色＝白（不透明度跟深淺），淺色（含白尾羽）＝透明
+  // 剪影：不透明的地方全白（通知小圖示要整塊形狀，白尾羽也算）
+  public static void Silhouette(Bitmap b){ var a=Read(b); for(int i=0;i<a.Length;i++){ int al=(a[i]>>24)&255; a[i]=(al<<24)|0xFFFFFF; } Write(b,a); }
   public static void Mono(Bitmap b){ var a=Read(b); for(int i=0;i<a.Length;i++){ int al=(a[i]>>24)&255; if(al==0) continue; int r=(a[i]>>16)&255,g=(a[i]>>8)&255,bl=a[i]&255; double l=(Math.Max(r,Math.Max(g,bl))+Math.Min(r,Math.Min(g,bl)))/510.0; int k=(int)(Math.Max(0,Math.Min(1,(0.75-l)/0.3))*al); a[i]=(k<<24)|0xFFFFFF; } Write(b,a); }
 }
 "@
@@ -59,5 +64,23 @@ $path.AddArc(0, 0, $r, $r, 180, 90); $path.AddArc(143 - $r, 0, $r, $r, 270, 90);
 $g.FillPath([System.Drawing.SolidBrush]::new($bg), $path)
 Draw-D $g 144 64; $g.Dispose()
 $qr.Save("$out\ic_qr_d.png", 'Png')
+
+# App 內徽章：米白圓＋D
+$badge, $g = New-Canvas 192
+$g.Clear([System.Drawing.Color]::Transparent)
+$g.FillEllipse([System.Drawing.SolidBrush]::new($bg), 0, 0, 191, 191)
+Draw-D $g 192 80; $g.Dispose()
+$badge.Save("$out\ic_badge_d.png", 'Png')
+
+# 通知小圖示：剪影
+$stat, $g = New-Canvas 96
+$g.Clear([System.Drawing.Color]::Transparent); Draw-D $g 96 46; $g.Dispose()
+[DPix]::Silhouette($stat)
+$stat.Save("$out\ic_stat_d.png", 'Png')
+
+# 手錶：同一組圖
+$wear = "$Repo\wear\src\main\res\drawable-nodpi"
+New-Item -ItemType Directory -Force $wear | Out-Null
+Copy-Item "$out\ic_launcher_d_fg.png", "$out\ic_launcher_d_mono.png", "$out\ic_stat_d.png" $wear
 
 "bg=#" + $bg.R.ToString("X2") + $bg.G.ToString("X2") + $bg.B.ToString("X2") + " box=$box reach=$([int]$reach)"
