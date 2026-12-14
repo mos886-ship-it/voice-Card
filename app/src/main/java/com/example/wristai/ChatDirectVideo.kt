@@ -255,6 +255,19 @@ internal class ChatDirectVideo(
         }.onFailure { DirectDiag.log("video join failed: ${it.message}"); leave() }.isSuccess
     }
 
+    private val mutableCameraOn = MutableStateFlow(true)
+    /** 自己的鏡頭開著（關了＝停止拍、對方看到黑畫面；連線和聲音照舊）。 */
+    val cameraOn: StateFlow<Boolean> = mutableCameraOn
+
+    fun setCameraOn(on: Boolean) {
+        if (mutableCameraOn.value == on) return
+        mutableCameraOn.value = on
+        local.value?.setEnabled(on)
+        val cam = camera ?: return
+        Thread { runCatching { if (on) cam.startCapture(640, 480, 15) else cam.stopCapture() }
+            .onFailure { DirectDiag.log("camera ${if (on) "start" else "stop"} failed: ${it.message}") } }.start()
+    }
+
     fun leave() {
         if (local.value != null) {
             DirectDiag.log("video leave (connected=$peerSeen)")
@@ -281,6 +294,7 @@ internal class ChatDirectVideo(
         runCatching { audio?.dispose() }
         runCatching { audioSource?.dispose() }
         camera = null
+        mutableCameraOn.value = true
         source = null
         texture = null
         audio = null

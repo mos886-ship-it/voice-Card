@@ -91,6 +91,20 @@ class V2RealCallTest {
         waitTag("fullscreenCall",10_000)
         waitFor("answered",90_000){ RemoteTalk.state.value.members.size>1 }
         waitFor("remote video",60_000){ rule.onAllNodesWithTag("video2").fetchSemanticsNodes().isNotEmpty() }
+        val video=ChatMediaSessions.peek(V2RealCall.live.value!!.group.key)!!.video
+        val am=ctx.getSystemService(android.media.AudioManager::class.java)
+        fun out()=am.communicationDevice?.type
+        rule.onNodeWithText("關閉鏡頭").performClick()
+        waitFor("camera off",5_000){ !video.cameraOn.value && video.local.value?.enabled()==false }
+        rule.onNodeWithText("開啟鏡頭").performClick()
+        waitFor("camera on",5_000){ video.cameraOn.value }
+        waitFor("video speaker on",5_000){ out()==android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        // 有聽筒或耳機：關擴音就換過去；沒有（模擬器沒有聽筒）：維持擴音、按鈕還是「關閉擴音」
+        val other=am.availableCommunicationDevices.any{it.type!=android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER}
+        rule.onNodeWithText("關閉擴音").performClick()
+        if(other) waitFor("video speaker off",5_000){ out()!=android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        else waitFor("video speaker kept (no earpiece)",5_000){ out()==android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER &&
+            rule.onAllNodesWithText("關閉擴音").fetchSemanticsNodes().isNotEmpty() }
         videoSay("下午三點見。","zh-TW")
         waitText("See you at three",40_000); say("video caption back")
         shotCall("v2real-video-kai.png")
@@ -98,6 +112,14 @@ class V2RealCallTest {
         waitFor("voice again",20_000){ V2RealCall.live.value?.video==false && rule.onAllNodesWithTag("video2").fetchSemanticsNodes().isEmpty() }
         waitFor("peer voice",40_000){ RemoteTalk.state.value.members.size>1 }
         Thread.sleep(3_000)
+        fun route()=TalkTelecom.conns[RemoteTalk.state.value.room]?.callAudioState?.route
+        say("voice route ${route()}")
+        if(rule.onAllNodesWithText("關閉擴音").fetchSemanticsNodes().isEmpty()) rule.onNodeWithText("擴音").performClick()
+        waitFor("voice speaker on",8_000){ route()==android.telecom.CallAudioState.ROUTE_SPEAKER }
+        rule.onNodeWithText("關閉擴音").performClick()
+        if(other) waitFor("voice speaker off",8_000){ route()!=android.telecom.CallAudioState.ROUTE_SPEAKER }
+        else waitFor("voice speaker kept (no earpiece)",8_000){ route()==android.telecom.CallAudioState.ROUTE_SPEAKER &&
+            rule.onAllNodesWithText("關閉擴音").fetchSemanticsNodes().isNotEmpty() }
         RemoteTalk.sayForTest("明天見。","zh-TW")
         waitText("OK, tomorrow",40_000); say("voice caption back")
         rule.onNodeWithTag("hangup").performClick()
@@ -108,7 +130,12 @@ class V2RealCallTest {
     @Test fun callee() { step("callee")
         open(2)
         waitTag("incomingCall",120_000); say("ringing")
-        rule.onNodeWithTag("answerCall").performClick()
+        if(args.getString("system")=="1"){
+            // 當作在系統來電通知（或藍牙）按接聽：要開 V2 的通話頁
+            val room=RemoteTalk.calls.value.first{it.live}.room
+            rule.runOnUiThread{ Assert.assertTrue(TalkTelecom.answer(ctx,room)) }
+            say("answered from system")
+        } else rule.onNodeWithTag("answerCall").performClick()
         waitTag("fullscreenCall",10_000)
         waitFor("in call",30_000){ RemoteTalk.state.value.members.size>1 && V2RealCall.live.value?.room==dm }
         waitFor("remote video",60_000){ rule.onAllNodesWithTag("video1").fetchSemanticsNodes().isNotEmpty() }

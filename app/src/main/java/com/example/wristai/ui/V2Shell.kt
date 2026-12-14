@@ -34,6 +34,7 @@ import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.map
 
 internal val phases = listOf("投票中","已成團","進行中","已完成","已取消")
 internal val people = listOf("","Kai","Mina","Jo","Lea")
@@ -192,6 +193,15 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     LaunchedEffect(actor){ V2RealCall.setName(context,people.getOrElse(actor){""}); V2RealCall.watch(context) }
     LaunchedEffect(invites){ V2RealCall.acceptInvites(context) }
     LaunchedEffect(realEnd){ if(realEnd>0 && V2RealCall.live.value==null)call=null }
+    // 從系統來電通知／藍牙接起來的：對回 V2 聊天室開通話頁；對不回（不是 V2 的對話）就開舊版通話頁
+    val sysAnswered by V2RealCall.answered.collectAsState()
+    LaunchedEffect(sysAnswered,actor){
+        val c=sysAnswered ?: return@LaunchedEffect
+        val room=V2RealCall.roomFor(c,state.chatFriends(actor),{people.getOrElse(it){""}},{state.directRoom(actor,it)})
+            ?.takeIf{state.canChat(actor,it)}
+        if(room!=null){ V2RealCall.bind(room); call=V2SimCall(room,android.os.SystemClock.elapsedRealtime()); mini=false }
+        else { V2RealCall.answered.value=null; com.example.wristai.ui.TalkPage.open=true; legacy(Tab.TALK.route,0) }
+    }
     fun startCall(roomId:Int,video:Boolean=false){
         if(call==null && state.canChat(actor,roomId)){
             call=V2SimCall(roomId,android.os.SystemClock.elapsedRealtime(),video=video,speaker=video)
@@ -207,6 +217,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
         if(next.muted!=before.muted)V2RealCall.setMuted(context,next.muted)
         if(next.video!=before.video)V2RealCall.setVideo(context,next.video)
         if(next.camera!=before.camera)V2RealCall.setCamera(next.camera)
+        if(next.speaker!=before.speaker && !V2RealCall.setSpeaker(context,next.speaker)){
+            call=next.copy(speaker=true)
+            android.widget.Toast.makeText(context,"這支手機沒有聽筒或耳機可以換，維持擴音".tr,android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     fun endCall(){ V2RealCall.hangUp(); call=null }
     val active=call
@@ -217,6 +231,12 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     // 視訊接通後（對方開的）通話頁跟著換成視訊
     LaunchedEffect(realLive?.video){ val c=call; val l=realLive; if(c!=null && l!=null && l.room==c.room && l.video!=c.video)call=c.copy(video=l.video,pinned=null) }
     val real=realLive?.takeIf{active!=null && it.room==active.room}
+    // 接通、語音視訊互切時，照通話頁的「擴音」設定（語音預設聽筒、視訊預設擴音）
+    val talkConnected by remember{RemoteTalk.state.map{it.connected}}.collectAsState(false)
+    LaunchedEffect(real!=null,talkConnected,realLive?.video){
+        val c=call
+        if(real!=null && talkConnected && c!=null){ delay(800); if(!V2RealCall.setSpeaker(context,c.speaker))call=call?.copy(speaker=true) }
+    }
     val caption=if(active==null)null else if(real!=null)rememberRealCaption(state,actor,active) else rememberCallText(state,actor,active,audio)
     if(active!=null && !mini){
         BackHandler{mini=true}

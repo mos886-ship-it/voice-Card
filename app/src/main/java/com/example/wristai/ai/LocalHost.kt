@@ -263,6 +263,7 @@ object LocalHost {
     fun pair(c: Context, url: String, password: String? = null, code: String? = null, followRedirects: Boolean = true) {
         val base = normalize(url)
         if (base.isEmpty() || runCatching { URL(base) }.isFailure) throw AiException("位址格式不對，例如 http://192.168.1.20:8765".tr)
+        if (!LocalNetworkAccess.request(c, base)) throw AiException("要允許「區域網路」權限，才能連到家裡網路上的大D的主機".tr)
         val json = JSONObject().put("name", deviceLabel(c))
         if (password != null) json.put("password", password)
         if (code != null) json.put("code", code)

@@ -12007,5 +12007,7 @@
  "你：距{0} {1} 公里": {"en": "You: {1} km to {0}", "ko": "나: {0}까지 {1} km"},
  "照你這趟的平均速度，約 ": {"en": "At your average speed so far, about ", "ko": "지금까지의 평균 속도로 약 "},
  "{0} 來電": {"en": "Call from {0}", "ko": "{0}님의 전화"},
- "主機上找不到同名的好友，改用模擬通話": {"en": "No friend with that name on Dylan Host; using a simulated call", "ko": "Dylan Host에 같은 이름의 친구가 없어 모의 통화로 진행합니다"}
+ "主機上找不到同名的好友，改用模擬通話": {"en": "No friend with that name on Dylan Host; using a simulated call", "ko": "Dylan Host에 같은 이름의 친구가 없어 모의 통화로 진행합니다"},
+ "要允許「區域網路」權限，才能連到家裡網路上的大D的主機": {"en": "Allow the Local network permission to reach Dylan Host on your home network", "ko": "집 네트워크의 Dylan Host에 연결하려면 '로컬 네트워크' 권한을 허용하세요"},
+ "這支手機沒有聽筒或耳機可以換，維持擴音": {"en": "No earpiece or headset to switch to; staying on speaker", "ko": "전환할 수화기나 이어폰이 없어 스피커를 유지합니다"}
 }

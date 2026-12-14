@@ -117,6 +117,28 @@ internal object V2RealCall {
         }
     }
 
+    /** 模擬版（首頁是 V2）有通話身分：系統來電通知、藍牙、系統的接聽都交給 V2。 */
+    fun claimsAnswers(c: Context) = c.packageName.endsWith(".simulation") && ready(c)
+
+    /** 系統接聽的那通：已經接起來了，等 V2 畫面對回是哪個聊天室（[bind]）再開通話頁。 */
+    val answered = MutableStateFlow<RemoteTalk.Call?>(null)
+    private const val UNBOUND = Int.MIN_VALUE
+    @Volatile private var boundRoom: Int? = null
+
+    /** 從系統來電通知、藍牙按接聽（App 可能還沒開到 V2 畫面）：先接起來，房間號等畫面對回。 */
+    fun answerFromSystem(c: Context, call: RemoteTalk.Call) {
+        boundRoom = null
+        answer(c, call, UNBOUND)
+        answered.value = call
+    }
+
+    /** V2 畫面對回系統接聽的那通是哪個聊天室。 */
+    fun bind(room: Int) {
+        boundRoom = room
+        _live.value?.let { if (it.room == UNBOUND) _live.value = it.copy(room = room) }
+        answered.value = null
+    }
+
     /** 接來電：進同一間房；對方在這個聊天室開了視訊，直連一通就自動加入。 */
     fun answer(c: Context, call: RemoteTalk.Call, room: Int) {
         val ctx = c.applicationContext
@@ -130,7 +152,7 @@ internal object V2RealCall {
             val g = find() ?: run { runCatching { TalkGroups.refresh(ctx) }; find() } ?: return@launch
             val media = ChatMediaSessions.acquire(ctx, g)
             media.setForeground(true)
-            _live.value = Live(room, g, false)
+            _live.value = Live(if (room == UNBOUND) boundRoom ?: UNBOUND else room, g, false)
             watchVideo(ctx, g, media)
         }
     }
@@ -204,10 +226,32 @@ internal object V2RealCall {
         ChatMediaSessions.release(g.key)
     }
 
-    /** 關／開自己的鏡頭（對方看到黑畫面；連線照舊）。 */
+    /** 關／開自己的鏡頭（停止拍、對方看到黑畫面；連線和聲音照舊）。 */
     fun setCamera(on: Boolean) {
         val l = _live.value ?: return
-        ChatMediaSessions.peek(l.group.key)?.video?.local?.value?.setEnabled(on)
+        ChatMediaSessions.peek(l.group.key)?.video?.setCameraOn(on)
+    }
+
+    /** 擴音：視訊時換視訊的聲音輸出（擴音／耳機或聽筒），語音時請系統通話換。 */
+    fun setSpeaker(c: Context, on: Boolean): Boolean {
+        val l = _live.value ?: return true
+        // 關擴音要有地方換（聽筒或耳機）；沒有就維持擴音（例如沒有聽筒的平板）
+        if (!on && !hasNonSpeaker(c)) return false
+        val video = ChatMediaSessions.peek(l.group.key)?.video
+        if (video?.local?.value != null) {
+            val outs = VideoAudioRoute.outs.value
+            val pick = if (on) outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                else outs.firstOrNull { it.type != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            pick?.let { VideoAudioRoute.select(c.applicationContext, it.key) }
+            return pick != null
+        }
+        return TalkTelecom.speaker(c.applicationContext, RemoteTalk.state.value.room, on)
+    }
+
+    private fun hasNonSpeaker(c: Context): Boolean {
+        val am = c.getSystemService(android.media.AudioManager::class.java) ?: return false
+        if (android.os.Build.VERSION.SDK_INT < 31) return true
+        return am.availableCommunicationDevices.any { it.type != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     }
 
     /** 被邀請進「V2#…」群組：自動接受（V2 那邊已經是同一個群組的成員）。 */

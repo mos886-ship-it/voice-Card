@@ -2164,11 +2164,18 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 2. 兩台自己的模擬器（不用 5582）：`step=pair -e pw … -e name Kai`（另一台 Mina）→ `step=friend -e uid <Mina 的 ID>`＋另一台 `step=accept` → 先 `step=callee`（Mina）再 `step=caller`（Kai）。
 3. 結果（2026-12-14）：兩邊全程通過：響鈴、接聽、通話中（直連）、雙方視訊、視訊字幕來回、切語音、語音字幕來回、掛斷。另 `V2ShellSimulationTest` 的三項模擬通話通過。
 
-**順便修**：Android 17（API 37）連區網位址（家裡的大D的主機、模擬器的 10.0.2.2）要 `ACCESS_LOCAL_NETWORK`，沒宣告就「連不到大D的主機」；已加到 manifest。**執行時詢問還沒做**（測試用 `-g` 給）：Android 17 手機用區網位址配對前要先問。
+**順便修**：Android 17（API 37）連區網位址（家裡的大D的主機、模擬器的 10.0.2.2）要 `ACCESS_LOCAL_NETWORK`，沒宣告就「連不到大D的主機」；已加到 manifest。
+
+**補做（2026-12-14 使用者：「做未實做的部分」）**
+- **區域網路權限詢問**（`ai/LocalNetworkAccess.kt`）：Android 17 起，配對（密碼、QR）用的是區網位址（10／172.16–31／192.168／169.254、IPv6 fe80／fc／fd、`.local`／`.lan`／`.home`／沒有點的名字）就先跳系統的「附近裝置」權限視窗；不允許就提示「要允許「區域網路」權限，才能連到家裡網路上的大D的主機」。已經配對區網主機的人（升級到 Android 17）開 App 時問一次。公開網址（chat.bluemagpie.app）不問。單元測試 `LocalNetworkAccessTest`；模擬器拿掉權限後開 App 會跳視窗（實看）。
+- **系統來電接聽進 V2**：模擬版（首頁是 V2）有通話身分時，系統來電通知、藍牙、系統的「接聽」（`TalkTelecom.answer`）改交給 `V2RealCall.answerFromSystem`：先接起來，V2 畫面用 `roomFor` 對回聊天室再開 V2 通話頁；對不回（不是 V2 的對話）就開舊版通話頁。
+- **擴音接真的**：通話頁「擴音／關閉擴音」視訊時換視訊聲音輸出（`VideoAudioRoute`），語音時請系統通話換（`Connection.setAudioRoute` 擴音／聽筒或耳機）；接通與語音視訊互切時照通話頁的設定套用。手機沒有聽筒也沒耳機（平板、模擬器）就維持擴音並提示「這支手機沒有聽筒或耳機可以換，維持擴音」。
+- **鏡頭開關**：關鏡頭改成真的停止拍攝（`ChatDirectVideo.setCameraOn`，對方黑畫面、燈熄），開回來重新拍；離開視訊重設成開。
+- 測試：`V2RealCallTest` callee 加 `-e system 1`（用系統接聽的路徑接）、caller 加鏡頭關開、視訊與語音的擴音切換。2026-12-14 兩台模擬器全程通過（模擬器沒有聽筒，擴音走「維持擴音」那條）。
 
 **未驗／未做**
 - 模擬器的 VP8 硬體解碼器（goldfish）一直丟錯，對方畫面常是黑的；畫面要實機看。
 - 模擬器沒有麥克風聲音：真的語音辨識、原聲播放、視訊字幕的辨識沒驗（測試用 `RemoteTalk.sayForTest`、`CallVideoCaptions.sayForTest` 注入句子）。ML Kit 翻譯模型模擬器沒下載，譯文顯示「暫無譯文」。
 - 推播來電（App 不在前景）：模擬器沒 Firebase 設定，沒驗。
-- 從系統來電通知按接聽會開舊版通話頁，不是 V2 畫面。
-- 三人以上群組真通話、擴音（還是模擬的開關）、鏡頭開關（只停送畫面）沒驗。
+- 三人以上群組真通話沒驗。擴音換到聽筒、耳機（模擬器沒有聽筒）要實機看。
+- 從系統來電通知按接聽：測試直接呼叫接聽路徑，沒有真的在通知上點（App 在前景時不顯示通知）。

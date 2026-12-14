@@ -95,8 +95,25 @@ class MainActivity : ComponentActivity() {
         if (isInPictureInPictureMode && videoOn()) { DirectDiag.log("video pip closed"); ChatDirectVideo.active.value?.leave() }
         _visible.value = false; TalkGroups.background(); com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
+    /** Android 17 的「區域網路」權限（[com.example.wristai.ai.LocalNetworkAccess]）。 */
+    private var lanDone: ((Boolean) -> Unit)? = null
+    private val lanPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        lanDone?.invoke(it); lanDone = null
+    }
+
+    override fun onDestroy() {
+        if (com.example.wristai.ai.LocalNetworkAccess.asker != null) com.example.wristai.ai.LocalNetworkAccess.asker = null
+        lanDone?.invoke(false); lanDone = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.wristai.ai.LocalNetworkAccess.asker = { done ->
+            lanDone?.invoke(false)
+            lanDone = done
+            lanPermission.launch(com.example.wristai.ai.LocalNetworkAccess.PERMISSION)
+        }
         if (WristAiApp.restartIfLanguageChanged(this)) return
         // 浅色主题 → 状态列 / 导航列用深色图示
         AppTheme.mode = ThemeMode.from(Settings.themeMode(this))
@@ -111,6 +128,11 @@ class MainActivity : ComponentActivity() {
         CallRecordingWatcher.schedule(this)
         WatchNotifier.broadcastTheme(this)
         handleShare(intent)
+        // 已經配對區網的大D的主機（升級到 Android 17 的人）：開 App 時問一次，不然通話、整理都連不到
+        lifecycleScope.launch(Dispatchers.IO) {
+            val url = com.example.wristai.ai.LocalHost.url(this@MainActivity)
+            if (com.example.wristai.ai.LocalHost.configured(this@MainActivity)) com.example.wristai.ai.LocalNetworkAccess.request(this@MainActivity, url)
+        }
         lifecycleScope.launch {
             ChatDirectVideo.active.collect { v -> runCatching { setPictureInPictureParams(pipParams(auto = v != null)) } }
         }
@@ -193,8 +215,8 @@ class MainActivity : ComponentActivity() {
         }
         // 來電通知的「接聽」（系統的通話架構）：接起來、打開對話頁
         if (intent?.action == TalkTelecom.ACTION_ANSWER) {
-            intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) }
-            com.example.wristai.ui.TalkPage.open = true
+            val v2 = intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) } == true
+            if (!v2) com.example.wristai.ui.TalkPage.open = true
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
