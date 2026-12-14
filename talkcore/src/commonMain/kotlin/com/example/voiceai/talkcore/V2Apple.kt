@@ -268,3 +268,7 @@ fun carePreview(): CarePreview = CarePreview()
 fun ballSimulation(): BallSimulation = BallSimulation()
 /** 局分：Swift 讀 Pair<Int,Int> 會拿到 NSNumber，給成兩個 Int 的清單。 */
 fun BallSimulation.gameScores(): List<List<Int>> = games.map { listOf(it.first, it.second) }
+fun golfSimulation(): GolfSimulation = GolfSimulation()
+fun GolfSimulation.withSelected(team: Int): GolfSimulation = copy(selected = team)
+fun GolfSimulation.withFairway(on: Boolean): GolfSimulation = copy(fairway = on)
+fun GolfSimulation.withGir(on: Boolean): GolfSimulation = copy(gir = on)
