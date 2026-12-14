@@ -61,6 +61,7 @@ private struct HostView: View {
     @State private var pendingChange: AdminChange?
     @State private var adminBusy = false
     @State private var adminMessage: String?
+    @State private var showingPairing = false
 
     private struct AdminChange {
         let action: HostClient.Change
@@ -144,6 +145,9 @@ private struct HostView: View {
             }
         }
         .preferredColorScheme(appearance.colorScheme)
+        .sheet(isPresented: $showingPairing) {
+            if let activeConnection { PairingQRView(connection: activeConnection) }
+        }
         .sheet(isPresented: $showingConnection) {
             connectionSheet
         }
@@ -698,6 +702,11 @@ private struct HostView: View {
                     Label(data.passwordSet ? "已設定配對密碼" : "尚未設定配對密碼",
                           systemImage: data.passwordSet ? "lock.fill" : "lock.open")
                         .foregroundStyle(.secondary)
+                    if canManage {
+                        Button { showingPairing = true } label: { Label("配對 QR", systemImage: "qrcode") }
+                            .buttonStyle(.borderless)
+                            .help("產生 10 分鐘內有效的一次性配對 QR 碼")
+                    }
                 }
                 .font(DashboardTypography.note)
                 if data.devices.isEmpty {

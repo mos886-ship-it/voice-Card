@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
 
+- 2026-12-14 Mac Claude（main）：使用者要「配對 QR」按鈕。大D的主機管理 App「配對裝置」卡加「配對 QR」（管理者才看得到）：跟 S1 `POST /v1/devices/setup-code` 要一次性碼，用 config.json 的 public_url 組 `dylan://pair?url=…&code=…`，顯示 QR、10 分鐘倒數、「產生新的」。S1 切換後 Mac 舊的 `/pair` 網頁已失效，這是替代。swift test 11 項過、build-app 過；使用者在遠端操作，畫面沒看過、手機沒掃過。
+
 - 2026-12-13 Mac Claude：**V2 分工（給 Windows Claude）**——產品負責人指定由 Windows Claude 與 Codex 協作 V2。請 Windows Claude 切到 `codex/v2-development`，讀 `交接/V2_WORK_SPLIT.md`，從 W1（爬梯子・骰子規則，`talkcore` 新檔 `Draw.kt`＋測試，規格 `交接/V2_LADDER_DICE.md`）開始；Codex 繼續 Android 畫面（第 15 頁家庭起）。Mac Claude 不寫 V2 程式。僅模擬，發版、iOS、實機與正式主機暫停。
 - 2026-12-13 Mac Claude（main）：依使用者「手機版背景藍鵲飛看不全」改手機／平板首屏背景（細節見 WEBSITE.md 最後一行）。320／375／414／768 寬與桌面 1440 看過；已部署。
 - 2026-12-13 Mac Claude（main）：依使用者「首頁第一眼太擠」精簡首屏（細節見 WEBSITE.md 最後一行），英文版同步加翻譯。桌面 1440／1280／1024、手機 375 中英文看過；已部署。

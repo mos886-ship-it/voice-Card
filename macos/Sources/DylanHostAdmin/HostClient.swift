@@ -143,6 +143,14 @@ struct HostClient: Sendable {
         }
     }
 
+    /// 一次性配對碼（主機給 10 分鐘、用一次）；S1 切換後由 S1 核發，Mac 舊的 /pair 網頁已停用。
+    func setupCode() async throws -> String {
+        let data = try await send("devices/setup-code", method: "POST", body: Data("{}".utf8))
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = json["code"] as? String, !code.isEmpty else { throw HostError.invalidResponse }
+        return code
+    }
+
     private func post(_ endpoint: String, body: [String: Any]) async throws {
         let data = try JSONSerialization.data(withJSONObject: body)
         _ = try await send(endpoint, method: "POST", body: data)

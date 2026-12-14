@@ -46,3 +46,28 @@ struct HostConnectionTests {
         try contents.write(to: home.appending(path: "dylan-local/config.json"), atomically: true, encoding: .utf8)
     }
 }
+
+struct PairingLinkTests {
+    @Test func buildsAppPairLink() throws {
+        let link = try #require(PairingLink.make(publicURL: "http://example.test:8765", code: "ab-12"))
+        let parts = try #require(URLComponents(string: link))
+        #expect(parts.scheme == "dylan" && parts.host == "pair")
+        #expect(parts.queryItems?.first { $0.name == "url" }?.value == "http://example.test:8765")
+        #expect(parts.queryItems?.first { $0.name == "code" }?.value == "ab-12")
+        #expect(PairingLink.image(link) != nil)
+    }
+
+    @Test func rejectsMissingParts() {
+        #expect(PairingLink.make(publicURL: "not a url", code: "x") == nil)
+        #expect(PairingLink.make(publicURL: "https://example.test", code: "") == nil)
+    }
+
+    @Test func readsPublicURLFromLocalSettings() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: home.appending(path: "dylan-local"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        try Data(#"{"token":"local-fixture-token","public_url":"https://example.test"}"#.utf8)
+            .write(to: home.appending(path: "dylan-local/config.json"))
+        #expect(try HostConnection.local(home: home).publicURL == "https://example.test")
+    }
+}
