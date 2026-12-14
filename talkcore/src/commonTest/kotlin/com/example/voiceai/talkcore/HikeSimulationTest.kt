@@ -6,7 +6,7 @@ class HikeSimulationTest {
         val h=HikeSimulation(0)
         assertEquals(943,h.me.altitude)
         assertEquals(68,h.percent)
-        assertEquals(11,h.minutes)
+        assertEquals(41,h.minutes)                                // 0.78 公里 ÷ 這趟平均約 1.2 公里／時
         assertEquals(780,h.me.left)
         assertEquals(listOf(4,5,6,7),h.behind.map {it.id})
         assertFalse(h.canCheckIn)

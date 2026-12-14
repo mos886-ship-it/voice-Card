@@ -66,6 +66,8 @@ class LocationShareTest {
         assertEquals(8, rows.size)
         assertTrue(rows[0].member.me)
         assertEquals(d.me.left / 1000.0, rows[0].km)
+        assertEquals(LocationShare.etaAt(d.me.left / 1000.0, d.me.avg), rows[0].eta)           // 用你這趟的平均速度（上坡約 1 公里／時）
+        assertTrue(rows.none { it.resting })                                                      // 上坡慢慢走不算停下
         assertEquals("阿哲", LocationShare.whoIsClose(rows).first().first)
         val start = HikeSimulation.route.points.first()
         rows.forEach { assertTrue(it.member.lat in start.first..HikeSimulation.summit.lat + 0.001) }

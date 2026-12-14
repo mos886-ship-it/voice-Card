@@ -136,7 +136,7 @@ import kotlin.math.*
         }
         H(10f);Meter(d.percent/100f,mint);H(10f)
         Ink(if(d.me.left==0)"🚩 已攻頂七星山主峰 1,120m！攻頂照已貼上登山團佈告欄，下山前先穿外套、補水再出發。"
-            else "照目前步速，約 ".tr+d.minutes+" 分鐘攻頂；主峰風大，大D 已提醒大家攻頂後穿外套再拍照。".tr,12.8f,steel,500,21f)
+            else "照你這趟的平均速度，約 ".tr+d.minutes+" 分鐘攻頂；主峰風大，大D 已提醒大家攻頂後穿外套再拍照。".tr,12.8f,steel,500,21f)
     }
 }
 
@@ -144,7 +144,7 @@ import kotlin.math.*
     val steps=8432+d.seconds*2
     val title=listOf("🥾 距離","⛰ 累計爬升","👣 步速","❤️ 心率","⏱ 登山時間","🔥 步數／熱量")[i]
     val value=listOf(d.me.distance.f(2),(d.me.altitude-560).toString(),HikeSimulation.clock(d.pace).drop(2),
-        d.me.heart.toString(),HikeSimulation.clock(5050+d.seconds),java.lang.String.format(java.util.Locale.US,"%,d",steps))[i]
+        d.me.heart.toString(),HikeSimulation.clock(HikeSimulation.START_SEC+d.seconds),java.lang.String.format(java.util.Locale.US,"%,d",steps))[i]
     val unit=listOf("km","m","/km","bpm","","步")[i]
     val note=listOf("攻頂全程 2.4 km · 還剩 ".tr+(d.me.left/1000.0).f(2)+" km",
         "全程爬升 560 m · 還剩 ".tr+(1120-d.me.altitude)+" m","綠色是建議區 12–16 分/km · 平均 15:05",

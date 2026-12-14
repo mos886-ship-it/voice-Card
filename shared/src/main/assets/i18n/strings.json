@@ -11982,5 +11982,6 @@
  "{0}在休息，出發後約 {1} 分到": {"en": "{0} is resting, about {1} min after setting off", "ko": "{0} 님은 휴식 중, 출발 후 약 {1}분"},
  "休息中：{0}": {"en": "Resting: {0}", "ko": "휴식 중: {0}"},
  "{0}（出發後約 {1} 分）": {"en": "{0} (about {1} min after setting off)", "ko": "{0}(출발 후 약 {1}분)"},
- "你：距{0} {1} 公里": {"en": "You: {1} km to {0}", "ko": "나: {0}까지 {1} km"}
+ "你：距{0} {1} 公里": {"en": "You: {1} km to {0}", "ko": "나: {0}까지 {1} km"},
+ "照你這趟的平均速度，約 ": {"en": "At your average speed so far, about ", "ko": "지금까지의 평균 속도로 약 "}
 }
