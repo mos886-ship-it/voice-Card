@@ -25,7 +25,7 @@
 
 ## 邀請 QR 碼：Android 基線完成（2026-12-14，Windows Claude）——iOS 照做
 
-- 共用邏輯在 talkcore `InviteLink.kt`（iOS 重建框架後直接用）：`InviteLink.parse(raw)` 認 `https://主機/join#c=<12 碼>`（也接受 `/join/`、# 後多參數）與 `dylan://pair?url=|lan=…&code=…`，回 `Invite(base, code)`，`invite.pairLink` 轉成 App 的配對連結；其他 QR（好友 ID、別的網址、帳號@主機的騙人網址）回 null。`InviteLink.lanOnly(link)`：私有 IP／localhost／.local／.lan／IPv6 link-local、ULA → true。測試 `InviteLinkTest`（4 項）。
+- 共用邏輯在 talkcore `InviteLink.kt`（iOS 重建框架後直接用）：`InviteLink.parse(raw)` 認 `https://主機/join#c=<12 碼>`（也接受 `/join/`、# 後多參數）與 `dylan://pair?url=|lan=…&code=…`，回 `Invite(base, code)`，`invite.pairLink` 轉成 App 的配對連結；其他 QR（好友 ID、別的網址、帳號@主機的騙人網址）回 null。`InviteLink.lanOnly(link)`：私有 IP／localhost／.local／.lan／IPv6 link-local、ULA → true。測試 `InviteLinkTest`（5 項）。2026-12-14 補：也認新版的 `dylan-chat://pair?…` 和 `/join?edition=chat#c=…`（原本 `?edition=chat` 會被當成不是邀請），`Invite.chat` 標出新版邀請，`invite.pairLink("dylan-chat")` 給新版 iOS 用。
 - 畫面（`TalkScreen.kt` `InviteQrDialog`）：標題「邀請 QR 碼」；260dp QR（內容＝主機回的 link，容錯 H，中間大D標誌，跟「我的 QR 碼」同一個產生器 `rememberBrandQr`）；「請朋友用手機相機掃描。24 小時內有效、只能用一次。」；lanOnly 時黃字「朋友要連到同一個 Wi‑Fi 才能用。」；按鈕「分享連結」（原本分享文字）、「完成」。開著時 `view.keepScreenOn = true`，關掉還原（iOS：`isIdleTimerDisabled`）。QR 只在記憶體，不存相簿、不寫 log。
 - 加好友「掃描 QR 碼」：好友 ID → 填入；邀請／配對連結 → 沒連主機：直接配對（設定頁的配對流程）；已連同一台：提示「你已經連上這台大D的主機了。邀請 QR 碼是給還沒用大D的朋友；請朋友打開「我的 QR 碼」讓你掃。」（同主機直接用邀請碼加好友要主機新增 API，未做）；別台：問「換到另一台大D的主機？」→「換過去」才配對。
 - 說明文字改成「朋友還沒用大D？請他用手機相機掃邀請 QR 碼，或把連結傳給他：照步驟裝好 App 就能用，你們也會自動成為好友。」新字串都有 en、ko。

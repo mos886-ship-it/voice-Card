@@ -22,6 +22,18 @@ class InviteLinkTest {
         assertEquals("http://10.0.0.5:8765", InviteLink.parse("dylan://pair?lan=http%3A%2F%2F10.0.0.5%3A8765&code=Ab3_-x9Kq2Zp")!!.base)
     }
 
+    @Test fun parsesChatEdition() {
+        val j = InviteLink.parse("https://chat.example.com/join?edition=chat#c=Ab3_-x9Kq2Zp")!!
+        assertEquals("https://chat.example.com", j.base)
+        assertTrue(j.chat)
+        assertEquals("dylan-chat://pair?url=https%3A%2F%2Fchat.example.com&code=Ab3_-x9Kq2Zp", j.pairLink("dylan-chat"))
+        val p = InviteLink.parse("dylan-chat://pair?url=https%3A%2F%2Fchat.example.com&code=Ab3_-x9Kq2Zp")!!
+        assertEquals("https://chat.example.com", p.base)
+        assertTrue(p.chat)
+        assertFalse(InviteLink.parse("https://host.example.com/join#c=Ab3_-x9Kq2Zp")!!.chat)
+        assertNull(InviteLink.parse("https://host.example.com/join?edition=chat"))
+    }
+
     @Test fun rejectsOtherQrCodes() {
         assertNull(InviteLink.parse("K7MX-29QP"))
         assertNull(InviteLink.parse("https://host.example.com/join"))

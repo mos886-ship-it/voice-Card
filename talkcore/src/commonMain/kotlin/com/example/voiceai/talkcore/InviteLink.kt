@@ -9,34 +9,43 @@ package com.example.voiceai.talkcore
  */
 object InviteLink {
     /** 認得的邀請：[base] = 主機位址（scheme://host[:port]），[code] = 一次性邀請碼。 */
-    data class Invite(val base: String, val code: String) {
+    /** [chat] = 新版藍鵲（app.bluemagpie.chat）的邀請：`/join?edition=chat` 或 `dylan-chat://pair`。 */
+    data class Invite(val base: String, val code: String, val chat: Boolean = false) {
         /** App 內的配對連結（跟 /join 頁「開啟大D」一樣）。 */
-        val pairLink: String get() = "dylan://pair?url=" + encode(base) + "&code=" + code
+        val pairLink: String get() = pairLink("dylan")
+
+        /** 指定 App 的配對 scheme（舊版 `dylan`、新版 iOS `dylan-chat`）。 */
+        fun pairLink(scheme: String): String = scheme + "://pair?url=" + encode(base) + "&code=" + code
     }
 
     private val code = Regex("[A-Za-z0-9_-]{12}")
     private val origin = Regex("(https?)://([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(:\\d{1,5})?", RegexOption.IGNORE_CASE)
+    /** App 的配對連結 scheme：舊版 dylan、新版 iOS dylan-chat。 */
+    private val pairScheme = Regex("^(dylan|dylan-chat)://pair\\?", RegexOption.IGNORE_CASE)
 
     /**
-     * 掃到的文字是不是邀請：`https://主機/join#c=碼`（也接受 `/join/`、多餘的 # 參數），
-     * 或 `dylan://pair?url=…&code=…`（主機配對頁、/join 頁的連結）。都不是 → null。
+     * 掃到的文字是不是邀請：`https://主機/join#c=碼`（也接受 `/join/`、`/join?edition=chat`、多餘的 # 參數），
+     * 或 `dylan://pair?url=…&code=…`、`dylan-chat://pair?…`（主機配對頁、/join 頁的連結）。都不是 → null。
      */
     fun parse(raw: String): Invite? {
         val s = raw.trim()
-        if (s.startsWith("dylan://pair?", ignoreCase = true)) {
-            val q = query(s.substringAfter('?').substringBefore('#'))
+        pairScheme.find(s)?.let { m ->
+            val q = query(s.substring(m.range.last + 1).substringBefore('#'))
             val c = q["code"]?.takeIf { code.matches(it) } ?: return null
             val u = q["url"] ?: q["lan"] ?: return null
-            return originOf(u)?.let { Invite(it, c) }
+            val chat = m.groupValues[1].equals("dylan-chat", ignoreCase = true)
+            return originOf(u)?.let { Invite(it, c, chat) }
         }
         val hash = s.indexOf('#')
         if (hash < 0) return null
         val before = s.substring(0, hash)
         val o = originOf(before) ?: return null
-        val path = before.substring(o.length).trimEnd('/')
+        val rest = before.substring(o.length)
+        val path = rest.substringBefore('?').trimEnd('/')
         if (!path.equals("/join", ignoreCase = true)) return null
+        val chat = query(rest.substringAfter('?', ""))["edition"] == "chat"
         val c = query(s.substring(hash + 1))["c"]?.takeIf { code.matches(it) } ?: return null
-        return Invite(o, c)
+        return Invite(o, c, chat)
     }
 
     /**

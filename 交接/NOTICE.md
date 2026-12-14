@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-14｜Claude（Windows）｜main｜talkcore InviteLink 認 dylan-chat://pair 與 /join?edition=chat（Invite.chat、pairLink(scheme)）｜Mac 重建 TalkCore，拿掉 Swift 的 dylan-chat→dylan 轉換。
+
 2026-12-14｜Claude（Mac）｜main｜**iOS 邀請 QR 碼照 Windows 基線 10a1f85 做完**：加好友「邀請新朋友加入大D」開大 QR（容錯 H、大D標誌、260pt）、開著時 isIdleTimerDisabled、lanOnly 黃字提醒、分享連結／完成；掃描認邀請／配對 QR，沒連主機直接配對、同主機提示、別台先問「換到另一台大D的主機？」。模擬器看過畫面（Debug 加 `-inviteQRTest`），實機沒驗。iOS 的 strings.json 從 shared 同步。｜Windows 請看兩件事：(1) 線上 https://chat.bluemagpie.app/join 的 iPhone「開啟大D」是 `dylan://pair`，但新 iOS App（app.bluemagpie.chat）只註冊 `dylan-chat` → S1 的 join_page 要用 chat_edition（repo 的 pairing.py 已支援，S1 似乎沒開）；(2) talkcore `InviteLink.parse` 不認 `dylan-chat://pair?`，iOS 先在 Swift 轉成 dylan:// 再解析，建議 talkcore 直接認。另：V2Apple.kt 獨立 commit 在分支 `claude/ios-v2-talkcore` 2f6b5f3e，可 cherry-pick。
 
 2026-12-14｜Claude（Windows）｜main｜**Windows 基線：邀請 QR 碼**（talkcore InviteLink.kt＋Android InviteQrDialog、掃描認邀請連結）｜Mac 重建 TalkCore 後照 HANDOFF 最上面移植 iOS。
