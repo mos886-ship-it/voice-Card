@@ -312,6 +312,12 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
             <!-- 「檔案」分页分享录音档（res/xml/file_paths.xml：只开放 cache/share/） -->
+        <!-- 車機媒體清單的圖示（向量圖示畫成 PNG；車機讀不了 xml 圖示）。只有 ic_sc_ 圖示，車機要能讀所以開放 -->
+        <provider
+            android:name="com.example.wristai.car.CarIconProvider"
+            android:authorities="${applicationId}.caricons"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

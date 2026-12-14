@@ -167,10 +167,18 @@ class CarMediaService : MediaBrowserServiceCompat() {
         result.sendResult(children(this, parentId).toMutableList())
     }
 
+    /** 播放列的圖：車機讀不了向量圖示，給畫好的 PNG（CarIconProvider），不然顯示預設音符 */
+    private fun meta(icon: Int) = com.example.wristai.car.CarIconProvider.uri(this, icon).toString().let { u ->
+        MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, u)
+            .putString(MediaMetadataCompat.METADATA_KEY_ART_URI, u)
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, u)
+    }
+
     private fun item(id: String, title: String, subtitle: String?, playable: Boolean, icon: Int? = null) =
         MediaBrowserCompat.MediaItem(
             MediaDescriptionCompat.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle)
-                .apply { icon?.let { setIconUri(android.net.Uri.parse("android.resource://$packageName/$it")) } }.build(),
+                .apply { icon?.let { setIconUri(com.example.wristai.car.CarIconProvider.uri(this@CarMediaService, it)) } }.build(),
             if (playable) MediaBrowserCompat.MediaItem.FLAG_PLAYABLE else MediaBrowserCompat.MediaItem.FLAG_BROWSABLE)
 
     private fun children(c: Context, parent: String): List<MediaBrowserCompat.MediaItem> = when (parent) {
@@ -283,7 +291,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
         Speaker.stop()
         Speaker.speak(this, text, ReportLang.current(this).code, CarMode.rate(this))
         playing = title
-        session.setMetadata(MediaMetadataCompat.Builder()
+        session.setMetadata(meta(R.drawable.ic_sc_speak)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "大D".tr)
             .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, text.take(80))
@@ -335,7 +343,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
         val ring = ringing()
         if (s.connected || ring != null) {
             val mic = LiveCaptions.state.value.running
-            session.setMetadata(MediaMetadataCompat.Builder()
+            session.setMetadata(meta(if (ring != null) R.drawable.ic_sc_call else R.drawable.ic_sc_hangup)
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, if (ring != null) "來電：{0}".trf(ring.name) else "通話中：{0}".trf(partner(s)))
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "大D".tr)
                 .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE,
@@ -360,10 +368,10 @@ class CarMediaService : MediaBrowserServiceCompat() {
             else -> PlaybackStateCompat.STATE_PAUSED
         }
         // 沒在念、沒在錄（例如剛掛斷）：播放器不要留著上一個標題
-        if (playing == null && rec == null) session.setMetadata(MediaMetadataCompat.Builder()
+        if (playing == null && rec == null) session.setMetadata(meta(R.drawable.ic_sc_speak)
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "大D".tr).build())
         if (playing == null && rec != null) {
-            session.setMetadata(MediaMetadataCompat.Builder()
+            session.setMetadata(meta(R.drawable.ic_sc_record)
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, "錄音中".tr)
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, "大D".tr).build())
         }
