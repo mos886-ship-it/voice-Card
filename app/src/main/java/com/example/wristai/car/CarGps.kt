@@ -73,8 +73,9 @@ class CarShare(val title: String, val target: SharePlace?, val rows: List<ShareR
     /** 停止／開始共享；回 null＝車上不能開始（真對話要到手機設定對象與時限）。 */
     fun toggle(): String? = onToggle()
 
-    fun who(): String = LocationShare.whoIsClose(rows, "你".tr).joinToString("；") { (n, eta) ->
-        if (eta == null) "{0} 沒在共享".trf(n.tr) else "{0}約 {1} 分到".trf(n.tr, eta) } + "。" +
+    fun who(): String = LocationShare.byArrival(rows).joinToString("；") { r ->
+        val n = if (r.member.me) "你".tr else r.member.name.tr
+        when { r.eta == null -> "{0} 沒在共享".trf(n); r.resting -> "{0}在休息，出發後約 {1} 分到".trf(n, r.eta); else -> "{0}約 {1} 分到".trf(n, r.eta) } } + "。" +
         (target?.let { if (arrival) "目的地{0}。".trf(it.name.tr) else "集合點{0}，{1} 集合。".trf(it.name.tr, it.time ?: "") } ?: "")
 
     companion object {
@@ -109,9 +110,9 @@ internal fun V2Car.Say.text(): String = if (args.isEmpty()) key.tr else key.trf(
 internal fun ShareRow.line(target: SharePlace?, arrival: Boolean = false): String = when {
     eta == null && member.me -> if (member.sharing) "共享中".tr else "已停止 · 群組看不到你的位置".tr
     eta == null -> "沒在共享".tr
-    else -> listOfNotNull(member.how.takeIf { it.isNotBlank() }?.tr,
+    else -> listOfNotNull(if (resting) null else member.how.takeIf { it.isNotBlank() }?.tr,
         (if (target != null && arrival) "距{0} {1} 公里".trf(target.name.tr, kmText)
-            else (if (target != null) "距集合點 {0} 公里" else "距你 {0} 公里").trf(kmText)), "約 {0} 分到".trf(eta)).joinToString(" · ") +
+            else (if (target != null) "距集合點 {0} 公里" else "距你 {0} 公里").trf(kmText)), etaText()).joinToString(" · ") +
         (if (near) " · " + "快到了".tr else "")
 }
 
@@ -170,8 +171,11 @@ private fun withDistance(km: Double, rest: String): androidx.car.app.model.CarTe
 internal fun ShareRow.mapLine(): String = when {
     eta == null && member.me -> if (member.sharing) "共享中".tr else "已停止 · 群組看不到你的位置".tr
     eta == null -> "沒在共享".tr
-    else -> listOfNotNull(member.how.takeIf { it.isNotBlank() }?.tr, "約 {0} 分到".trf(eta), if (near) "快到了".tr else null).joinToString(" · ")
+    else -> listOfNotNull(if (resting) null else member.how.takeIf { it.isNotBlank() }?.tr, etaText(), if (near) "快到了".tr else null).joinToString(" · ")
 }
+
+/** 「約 12 分到」；休息中是「休息中 · 出發後約 24 分到」（休息多久不知道，不算進去）。 */
+internal fun ShareRow.etaText(): String = if (resting) "休息中".tr + " · " + "出發後約 {0} 分到".trf(eta ?: 0) else "約 {0} 分到".trf(eta ?: 0)
 
 /** 清單上的名字：你那列「你 · 名字」（名字本身就是「你…」時不重複）。 */
 internal fun ShareMember.carTitle(): String = name.tr.let { n -> if (!me) n else if (n.startsWith("你".tr)) n else "你 · {0}".trf(n) }

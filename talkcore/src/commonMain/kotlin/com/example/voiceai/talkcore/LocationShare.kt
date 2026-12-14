@@ -17,7 +17,13 @@ data class ShareMember(val id: String, val name: String, val mark: String, val l
                        val how: String = "", val me: Boolean = false, val sharing: Boolean = true,
                        val updatedAt: Long = 0L, val until: Long = Long.MAX_VALUE,
                        /** 沿路線到目的地還剩幾公里（登山步道、騎乘路線）；有就用它，不用直線距離。 */
-                       val leftKm: Double? = null)
+                       val leftKm: Double? = null,
+                       /** 當下速度（公里／時）；有就用它估抵達，不用交通方式的平均時速。 */
+                       val speedKmh: Double? = null,
+                       /** 這趟到現在的移動平均速度（不含休息）：停下來、或當下速度忽快忽慢時用它。 */
+                       val avgKmh: Double? = null,
+                       /** 已經停了幾秒（速度低於 [LocationShare.MOVING_KMH]）。 */
+                       val stoppedSec: Int = 0)
 
 /**
  * 一條路線（登山步道、騎乘路線）：照走了幾成（0–1）換成座標。
@@ -46,8 +52,10 @@ class ShareRoute(val points: List<Pair<Double, Double>>) {
 /** 清單的一列：距目的地（沒有目的地時是距你）幾公里、粗估幾分到（沒在共享＝null）。 */
 data class ShareRow(val member: ShareMember, val km: Double, val eta: Int?) {
     val kmText get() = LocationShare.kmText(km)
-    /** 快到了：2 分鐘內或 300 公尺內。 */
-    val near get() = eta != null && (eta <= 2 || km <= 0.3)
+    /** 在休息：停下超過一分鐘（等紅燈這種短暫停下不算）；eta 是「出發後」還要幾分。 */
+    val resting get() = LocationShare.resting(member)
+    /** 快到了：2 分鐘內或 300 公尺內；休息中只看距離。 */
+    val near get() = eta != null && (km <= 0.3 || (!resting && eta <= 2))
 }
 
 object LocationShare {
@@ -65,7 +73,31 @@ object LocationShare {
     }
 
     /** 粗估幾分到（至少 1 分）。 */
-    fun etaMinutes(km: Double, how: String) = max(1, (km / speedKmh(how) * 60).roundToInt())
+    fun etaMinutes(km: Double, how: String) = etaAt(km, speedKmh(how))
+    fun etaAt(km: Double, kmh: Double) = max(1, (km / kmh * 60).roundToInt())
+
+    /** 低於這個速度算停下（公里／時）。 */
+    const val MOVING_KMH = 3.0
+    /** 停超過這麼久（秒）才算休息；更短的是等紅燈、讓車。 */
+    const val REST_SEC = 60
+
+    fun resting(m: ShareMember) = m.speedKmh != null && m.speedKmh < MOVING_KMH && m.stoppedSec >= REST_SEC
+
+    /**
+     * 估抵達用的速度：
+     * - 正在動：用當下速度，但限制在平均速度的 0.6–1.5 倍（下坡衝刺、上坡爬行不會讓時間大跳）；
+     * - 停下（等紅燈或休息）：用這趟的移動平均速度——休息多久不知道，所以時間是「出發後還要幾分」；
+     * - 都沒有：照交通方式的平均時速。
+     */
+    fun paceKmh(m: ShareMember): Double {
+        val avg = m.avgKmh?.takeIf { it >= MOVING_KMH }
+        val now = m.speedKmh
+        return when {
+            now != null && now >= MOVING_KMH -> avg?.let { now.coerceIn(it * 0.6, it * 1.5) } ?: now
+            avg != null -> avg
+            else -> speedKmh(m.how)
+        }
+    }
 
     /** 一位小數的公里數字（4.2、0.3）。 */
     fun kmText(km: Double) = ((km * 10).roundToInt() / 10.0).toString()
@@ -82,13 +114,15 @@ object LocationShare {
                 me != null && !m.me -> distanceKm(m.lat, m.lng, me.lat, me.lng)
                 else -> 0.0
             }
-            ShareRow(m, km, if (m.sharing && (target != null || !m.me)) etaMinutes(km, m.how) else null)
+            ShareRow(m, km, if (m.sharing && (target != null || !m.me)) etaAt(km, paceKmh(m)) else null)
         }.sortedWith(compareBy<ShareRow>({ !it.member.me }, { it.eta == null }, { it.eta ?: Int.MAX_VALUE }, { it.km }))
     }
 
     /** 唸誰快到了：照抵達先後。 */
     fun whoIsClose(rows: List<ShareRow>, you: String = "你"): List<Pair<String, Int?>> =
-        rows.sortedWith(compareBy({ it.eta == null }, { it.eta ?: Int.MAX_VALUE })).map { (if (it.member.me) you else it.member.name) to it.eta }
+        byArrival(rows).map { (if (it.member.me) you else it.member.name) to it.eta }
+    /** 照抵達先後排（休息中的人時間不準，排在還在移動的人後面）。 */
+    fun byArrival(rows: List<ShareRow>) = rows.sortedWith(compareBy({ it.eta == null }, { it.resting }, { it.eta ?: Int.MAX_VALUE }))
 
     /** 交給車上／手機的導航 App（Google 地圖、Waze…）帶路：geo 網址。 */
     fun navUri(lat: Double, lng: Double, label: String) = "geo:0,0?q=$lat,$lng($label)"

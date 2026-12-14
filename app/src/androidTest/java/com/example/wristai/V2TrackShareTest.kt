@@ -50,6 +50,21 @@ class V2TrackShareTest {
         shot("share-ride.png")
     }
 
+    /** 騎乘：志明停下休息（第 150 秒）——卡片列出休息中、出發後約幾分；最快到不會是休息中的人；車機清單也寫休息中。 */
+    @Test fun rideRestingRiderShows() {
+        val d=RideSimulation(150)
+        val names=listOf("建宏","阿凱","你 · Dylan","小雯","志明","美玲")
+        val rows=LocationShare.rows(d.shareMembers(names),RideSimulation.finish)
+        rule.setContent { Box(Modifier.width(380.dp).background(androidx.compose.ui.graphics.Color(0xFF0A1322)).padding(12.dp).testTag("box")) {
+            Column { ShareNavCard(RideSimulation.finish,rows) } } }
+        rule.onNodeWithText("休息中：志明（出發後約",substring=true).assertExists()
+        rule.onNodeWithText("最快到：志明",substring=true).assertDoesNotExist()
+        val zm=rows.first { it.member.name=="志明" }
+        Assert.assertTrue(zm.resting)
+        Assert.assertTrue(com.example.wristai.car.CarShare("t",RideSimulation.finish,rows,true,true,arrival=true) { null }.who().contains("志明在休息，出發後約"))
+        shot("share-ride-rest.png")
+    }
+
     /** 手動實看用（-e hold 秒數）：群組登山頁開著（會發布給車機），這段時間在車機上開大D GPS 看。平常略過。 */
     @Test fun holdHikeOpenForCar() {
         val hold=InstrumentationRegistry.getArguments().getString("hold")?.toLongOrNull()

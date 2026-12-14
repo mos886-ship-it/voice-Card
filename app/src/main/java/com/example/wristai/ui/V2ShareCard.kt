@@ -16,6 +16,7 @@ import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.LocationShare
 import com.example.voiceai.talkcore.SharePlace
 import com.example.voiceai.talkcore.ShareRow
+import com.example.wristai.car.etaText
 
 /**
  * 登山、騎乘的位置共享卡（共用位置共享模組 [LocationShare]，跟車機 GPS、對話即時位置同一份算法）：
@@ -28,8 +29,11 @@ import com.example.voiceai.talkcore.ShareRow
     NightCard(150, Modifier.testTag("share-nav-card")) {
         NightTitle("📍 位置共享", "交給導航 App 帶路")
         H(8f)
-        me?.let { Ink("你：距{0} {1} 公里 · 約 {2} 分到".trf(target.name.tr, it.kmText, it.eta ?: 0), 13.6f, ice, 800, 20f) }
+        me?.let { Ink("你：距{0} {1} 公里".trf(target.name.tr, it.kmText) + " · " + it.etaText(), 13.6f, ice, 800, 20f) }
         first?.let { Ink("最快到：{0} · 約 {1} 分".trf(it.first, it.second ?: 0), 12.5f, steel, 500, 19f) }
+        rows.filter { it.resting && !it.member.me }.takeIf { it.isNotEmpty() }?.let { rest ->       // 休息中的人：時間是出發後還要幾分
+            Ink("休息中：{0}".trf(rest.joinToString("、") { "{0}（出發後約 {1} 分）".trf(it.member.name, it.eta ?: 0) }), 12.5f, amber, 600, 19f)
+        }
         H(10f)
         Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).background(mint, Paper.round(12.dp)).testTag("share-nav")
             .clickable {

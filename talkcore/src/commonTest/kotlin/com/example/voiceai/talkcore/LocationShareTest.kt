@@ -79,7 +79,39 @@ class LocationShareTest {
         val d = RideSimulation(0)
         val rows = LocationShare.rows(d.shareMembers(names), RideSimulation.finish)
         assertTrue(rows[0].member.me)
-        assertEquals(LocationShare.etaMinutes(42.0 - d.me.distance, "騎車中"), rows[0].eta)
+        assertEquals(LocationShare.etaAt(42.0 - d.me.distance, d.me.speed), rows[0].eta)       // 用你當下的速度
         assertEquals("建宏", LocationShare.whoIsClose(rows).first().first)
+    }
+
+    /** 速度：動的時候用當下速度（限制在平均的 0.6–1.5 倍）；等紅燈（停不到一分鐘）用平均、不算休息；休息時用平均、排在後面、不算快到了。 */
+    @Test fun etaFollowsSpeedAndHandlesStops() {
+        fun m(now: Double?, avg: Double?, stopped: Int = 0) = ShareMember("a", "阿", "阿", 0.0, 0.0, "騎車中", leftKm = 10.0,
+            speedKmh = now, avgKmh = avg, stoppedSec = stopped)
+        val place = SharePlace("終點", 0.0, 0.0)
+        fun row(x: ShareMember) = LocationShare.rows(listOf(x), place)[0]
+        assertEquals(20, row(m(30.0, 25.0)).eta)                 // 當下 30
+        assertEquals(16, row(m(60.0, 25.0)).eta)                 // 下坡 60 → 最多算 37.5
+        assertEquals(40, row(m(5.0, 25.0)).eta)                  // 上坡 5 → 最少算 15
+        val light = row(m(0.0, 25.0, 20))
+        assertEquals(24, light.eta); assertTrue(!light.resting)  // 等紅燈：用平均，不算休息
+        val rest = row(m(0.0, 25.0, 300))
+        assertEquals(24, rest.eta); assertTrue(rest.resting)     // 休息：出發後還要 24 分
+        assertEquals(33, row(m(null, null)).eta)                 // 沒有速度：照騎車平均 18 公里／時
+        val near = ShareMember("b", "近", "近", 0.0, 0.0, leftKm = 0.5, speedKmh = 0.0, avgKmh = 25.0, stoppedSec = 120)
+        assertTrue(!LocationShare.rows(listOf(near), place)[0].near)    // 在 500 公尺外休息：不算快到了
+        val moving = m(30.0, 25.0).copy(id = "c", name = "動", leftKm = 15.0)
+        assertEquals(listOf("動", "阿"), LocationShare.byArrival(LocationShare.rows(listOf(m(0.0, 25.0, 300), moving), place)).map { it.member.name })
+    }
+
+    /** 騎乘範例：志明 30–210 秒休息（不前進、速度 0），休息完繼續。 */
+    @Test fun rideSampleRestsThenGoesOn() {
+        val before = RideSimulation(29).riders[RideSimulation.REST_ID]
+        val resting = RideSimulation(150).riders[RideSimulation.REST_ID]
+        val after = RideSimulation(250).riders[RideSimulation.REST_ID]
+        assertEquals(0.0, resting.speed); assertEquals(120, resting.stopped)
+        assertEquals(RideSimulation(30).riders[RideSimulation.REST_ID].distance, resting.distance)
+        assertTrue(after.distance > resting.distance && after.speed > 0 && before.speed > 0)
+        val rows = LocationShare.rows(RideSimulation(150).shareMembers(listOf("建宏", "阿凱", "你", "小雯", "志明", "美玲")), RideSimulation.finish)
+        assertTrue(rows.first { it.member.name == "志明" }.resting)
     }
 }
