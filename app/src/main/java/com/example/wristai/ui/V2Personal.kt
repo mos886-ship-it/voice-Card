@@ -45,11 +45,11 @@ import java.time.ZoneId
 }
 
 @Composable internal fun V2Me(page:String,state:V2Workspace,actor:Int,save:V2Save,
-                              go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit) {
+                              go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit,storage:String="v2-simulation-1") {
     val ctx=LocalContext.current
     val pages=listOf("theme","symbol","watch","car","languages","assistants")
     val names=listOf("外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定")
-    Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)
+    if(page!="watch" && page!="car") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機頁自帶原稿標題列
     when(page) {
         "theme" -> V2ThemePage()
         "symbol" -> Panel {
@@ -73,21 +73,16 @@ import java.time.ZoneId
             }
             Note("手動草稿，確認後才會發布".tr)
         }
-        "watch","car" -> Panel {
-            if(page=="watch") {
-                WatchRemoteCard()
-                Note("未連線".tr)
-            } else Act("車用") {go("carSettings")}
-            Note(if(page=="watch") "可在手機投票與回報平安".tr else "僅支援現有媒體功能".tr)
-            Act("設定") {legacy(Tab.SETTINGS.route,0)}
-        }
+        "watch" -> V2WatchPage()
+        "car" -> V2CarPage()
         else -> {
             Panel {
                 Head(people[actor])
                 Act("切換模擬身分") {go("account")}
                 Act("使用者",true,user)
             }
-            Panel { pages.forEachIndexed { i,p -> Act(names[i]) {go(p)} } }
+            MyDevices(go)                                                                      // 個人卡正下方：手錶、車機
+            Panel { pages.forEachIndexed { i,p -> if(p !in listOf("watch","car")) Act(names[i]) {go(p)} } }   // 手錶、車機在「我的裝置」卡
             Act("設定") {legacy(Tab.SETTINGS.route,0)}
         }
     }

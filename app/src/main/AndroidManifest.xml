@@ -217,6 +217,11 @@
             android:exported="false"
             android:foregroundServiceType="microphone|location" />
 
+        <!-- V2 通知上的「報平安」按鈕（手機與同步到手錶的通知都用這個） -->
+        <receiver
+            android:name=".ui.V2WatchActionReceiver"
+            android:exported="false" />
+
         <!-- 接收手表传来的录音（App 没开着也会被系统唤起） -->
         <service
             android:name=".AudioReceiverService"

@@ -5,7 +5,7 @@
 
 - 正式規格（欄位、限制）：`交接/V2_THEME_PACKAGE.md`。這份是做法與建議，兩份衝突時以規格為準。
 - 本資料夾的檔案：
-  - `範本_藍鵲紙本.dylantheme.zip`：從 App 匯出的範本（theme.json＋21 個圖示）
+  - `範本_藍鵲紙本.dylantheme.zip`：從 App 匯出的範本（theme.json＋21 個圖示；12-14 起 App 匯出的範本是 23 個，多 `watch`、`car`）
   - `colormap.json`：顏色地圖主題，用來看每個顏色用在哪裡（第 4 節）
   - `../V2主題套件範例/sakura.dylantheme.zip`：完整範例「櫻花」（顏色＋圖示＋背景圖）
 
@@ -24,7 +24,7 @@
 | 字體：黑體或明體 | `serif` |
 | 深色或淺色 | `dark` |
 | 背景圖 | 放一張圖，寫在 `background` |
-| 21 個藍鵲圖示 | 放進 `icons/`，寫在 `icons` |
+| 23 個藍鵲圖示 | 放進 `icons/`，寫在 `icons` |
 | 圖示色調（統一濾色） | `iconTone` |
 
 **不能換**（目前）：
@@ -181,7 +181,7 @@ theme.json：
 
 ## 7. 圖示
 
-### 21 個圖示用在哪裡
+### 23 個圖示用在哪裡
 
 | 名稱 | 位置 |
 |---|---|
@@ -196,6 +196,7 @@ theme.json：
 | `groups` `friends` `chat` | 聯絡人頁的群組、好友、對話 |
 | `wheel` `bolt` `magpie` `flame` `star` `cat` | 騎乘符號（我的騎乘符號） |
 | `magpie` | 也用在集合點地圖上的「你」 |
+| `watch` `car` | 我的 →「我的裝置」的手錶版、車機版大D 卡 |
 | `meet_map` | 集合點與 GPS 共享的地圖底圖（**只收 svg、橫式**，見下面「集合點地圖」） |
 
 ### 畫圖規格

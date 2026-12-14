@@ -86,11 +86,12 @@ icons/food.png
 
 活動儀表板插畫（騎乘、登山、高爾夫、球類、聚餐、回診）裡的顏色不能一個個指定，會依底稿主題自動換算色調。
 
-## 4. 圖示名稱（21 個）
+## 4. 圖示名稱（23 個）
 
-`bolt` `bulletin_board` `cat` `center` `chat` `contacts` `everyone` `flame` `food` `friends` `groups` `magpie` `meet_map` `mine` `photo` `recording_report` `records` `say` `star` `translate` `wheel`
+`bolt` `bulletin_board` `cat` `center` `chat` `contacts` `everyone` `flame` `food` `friends` `groups` `magpie` `meet_map` `mine` `photo` `recording_report` `records` `say` `star` `translate` `wheel` `watch` `car`
 
 - 底部分頁：`contacts`（聯絡人）、`records`（記錄）、`center`（中間大D鈕）、`food`（飲食）、`mine`（我的）。
+- 我的裝置：`watch`（手錶版大D）、`car`（車機版大D）。
 - 大D鈕展開的動作：`say`、`photo`、`recording_report`、`translate` 等；佈告板：`bulletin_board`；單人／群組：`mine`、`everyone`。
 - 建議正方形；svg 最清楚，png／webp 建議 192×192 以上、透明背景。
 - 色調（`iconTone`）會套在所有圖示上，包括換掉的。
@@ -98,7 +99,7 @@ icons/food.png
 
 ## 5. 怎麼做一個主題
 
-1. 大D → 我的 → 外觀主題，先選一個接近的內建主題，按「**匯出目前主題套件**」，得到一個含 theme.json 與全部 21 個圖示的 zip（範本）。
+1. 大D → 我的 → 外觀主題，先選一個接近的內建主題，按「**匯出目前主題套件**」，得到一個含 theme.json 與全部 23 個圖示的 zip（範本）。
 2. 解壓，改 theme.json 的 `id`、`name`、顏色；換掉想換的圖示（不換的可以刪掉，並把 `icons` 裡那一行拿掉）；要背景圖就放一張並寫 `background`。
 3. 重新壓成 zip（theme.json 要在最上層，不要多包一層資料夾）。
 4. 外觀主題 →「**匯入主題套件**」選這個 zip。成功就會換成它；不要了按「移除」，連檔案一起刪掉。
@@ -106,7 +107,7 @@ icons/food.png
 ## 5a. 範例：櫻花
 
 `交接/V2主題套件範例/sakura.dylantheme.zip`（2026-12-14 用 App 匯出的範本做成，已在模擬器用系統檔案選擇器實際匯入成功）：
-櫻花粉色系、圓角 1.3 倍、21 個圖示把藍鵲的藍換成櫻花粉、背景圖是一枝櫻花與落花（`make_sakura.py` 產生：`python make_sakura.py <解壓的範本資料夾> <輸出.zip>`）。
+櫻花粉色系、圓角 1.3 倍、21 個圖示（舊範本，沒有 watch、car）把藍鵲的藍換成櫻花粉、背景圖是一枝櫻花與落花（`make_sakura.py` 產生：`python make_sakura.py <解壓的範本資料夾> <輸出.zip>`）。
 注意：活動儀表板插畫（騎乘、聚餐、登山…）的色調跟**底稿主題**走；櫻花以藍鵲紙本為底，所以插畫維持紙本原色，按鈕與重點色才換成粉色。
 
 ## 6. 版本與相容

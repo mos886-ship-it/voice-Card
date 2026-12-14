@@ -75,7 +75,7 @@ object ThemeFiles {
     /** 可以換的圖示（Android res/raw/v2_<名稱>.svg）。 */
     val iconKeys = listOf("bolt", "bulletin_board", "cat", "center", "chat", "contacts", "everyone", "flame", "food",
         "friends", "groups", "magpie", "meet_map", "mine", "photo", "recording_report", "records", "say", "star",
-        "translate", "wheel")
+        "translate", "wheel", "watch", "car")
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false; explicitNulls = false }
     private val idPattern = Regex("[a-z0-9_-]{1,32}")

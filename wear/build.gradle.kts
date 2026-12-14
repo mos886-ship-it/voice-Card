@@ -46,6 +46,9 @@ android {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":talkcore"))   // 手錶版大D：摘要與動作的格式（V2Watch）
+    implementation(libs.androidx.wear.complications)   // 錶面小元件：大D 待處理數
+    implementation("com.caverock:androidsvg-aar:1.4")   // 手錶八畫面：原稿的藍鵲圖示（dd-mine）
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

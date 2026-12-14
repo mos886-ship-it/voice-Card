@@ -61,7 +61,7 @@ class V2ThemePackageTest {
         val spec=V2Look.importAny(ctx,out.toByteArray())
         Assert.assertEquals("my-theme",spec.id)
         Assert.assertEquals("ukiyoe",spec.base)
-        Assert.assertEquals(21,V2Look.t.iconFiles.size)                                            // 全部圖示都在範本裡
+        Assert.assertEquals(23,V2Look.t.iconFiles.size)                                            // 全部圖示都在範本裡
         Assert.assertEquals("warm",V2Look.t.iconTone)
         Assert.assertEquals(com.example.wristai.ui.V2Theme.UKIYOE.tokens.sel,V2Look.t.sel)
         Assert.assertEquals(com.example.wristai.ui.V2Theme.UKIYOE.tokens.scene,V2Look.t.scene)        // 插畫顏色也匯出
@@ -88,6 +88,6 @@ class V2ThemePackageTest {
         V2Look.choose(ctx,base!!)
         File(ctx.filesDir,"theme-template.zip").outputStream().use { V2Look.exportPackage(ctx,it) }
         V2Look.importAny(ctx,File(ctx.filesDir,"theme-template.zip").readBytes())                 // 範本本身要能匯入
-        Assert.assertEquals(21,V2Look.t.iconFiles.size)
+        Assert.assertEquals(23,V2Look.t.iconFiles.size)
     }
 }

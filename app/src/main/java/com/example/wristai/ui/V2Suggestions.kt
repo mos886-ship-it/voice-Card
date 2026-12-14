@@ -68,6 +68,8 @@ private val types=listOf("all","confirm","life","group")
                 PaperPill(label,filter==i) {filter=i}
             }
         }
+        Spacer(Modifier.height(12.dp))
+        WatchSuggestCard(open)                                                            // 手錶已配對、還沒裝大D：一張卡（7 天後再提醒、最多 2 次）
         for(index in 0 until cards.length()) {
             val c=cards.getJSONObject(index)
             val type=types.indexOf(c.getString("kind"))

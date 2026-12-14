@@ -2047,3 +2047,61 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - （2026-12-14 使用者：「好，改成格狀並加測試」）V2 群組對話的貼圖選擇從「圖＋長按鈕」一張張往下排，改成 **4 欄格狀**（`V2Chat.kt` `StickerCell`：紙卡底 cream、細框、圖在上 1:1、名稱在下；點格子就送出並收起；testTag「貼圖:名稱」；跟主題走）。`Toggle` 補 testTag（＝標籤），測試才找得到。新測試 `V2ShellSimulationTest.chatStickerGridSendReplyRecall`：5 張合成貼圖包（4＋1 兩列，檢查同列與換列）→ 啟用 → 對話開貼圖 → 點格子送出（資料的 V2Sticker 對、格子收起、對話出現圖）→ 用另一張回覆（reply 對）→ 收回第一張（recalled、sticker 清空、畫面「已收回」）；結束刪掉測試貼圖包。樣張 files/sticker-grid.png。
 - （2026-12-14 使用者：「把 app 的 icon 改為新的 D」「qrcode 中間也改」）Android App 圖示換成新的 D（藍鵲 D，來源 `drawable-nodpi/v2_c1.png`）：`mipmap-anydpi/ic_launcher(_round).xml` 改用 `ic_launcher_d_fg`（432，米白底 #FDF7E7＋D，D 每一點都在自適應圖示圓形安全區 66dp 內）、`ic_launcher_d_mono`（主題單色：深色部分＝白，白尾羽透明）、底色 `@color/d_icon_bg`。我的 QR 碼中間（`TalkScreen.rememberFriendQr`）從舊 dw 徽章改成 `ic_qr_d`（米白圓角方塊＋D，白邊只清中間，容錯 H）。產生程式 `brand/dylan-d/make_android_icons.ps1`（Windows PowerShell 5.1 要 UTF-8 BOM）。沒改：通知小圖示仍是王王 `ic_stat_wang`、手錶圖示、App 內 dw 徽章 `ic_logo`、iOS（暫停）。測試 `BrandQrTest`：QR 中間換 D 後 zxing 仍讀得出 uid、App 圖示前景是 ic_launcher_d_fg，emulator-5554 2/2 通過；樣張 files/qr-d.png。
 （2026-12-14 使用者：「做未實作部分」）① 新的 D 補齊：通知小圖示（`ic_stat_d`，D 整個剪影；LiveLocationService、TalkMessageNotice、V2Notify）、App 內品牌徽章 `BrandMark`（`ic_badge_d`，米白圓＋D）、手錶 App 圖示（wear mipmap-anydpi 改 d_fg／d_mono＋`d_icon_bg`）與手錶通知小圖示（原本是系統麥克風圖）。全部由 `brand/dylan-d/make_android_icons.ps1` 產生。手錶錶面的印章裝飾 `ic_logo_mark`／`ic_logo_seal` 不是圖示，沒動。② V2 對話草稿關掉 App 再開也還在：`SavedChatDrafts`（V2ChatDrafts.kt）把 Codex 的草稿 MutableMap 存進模擬工作區的 SharedPreferences（key `chatDraft:帳號:對話`），清空或送出就刪；測試 `V2ShellSimulationTest.roomDraftSurvivesRestart`。③ 匯入主題可自訂插畫顏色：talkcore `ThemeSpec.scene`（`SceneSpec`：darkL、lightL、invert、satKeep、tintHue、tintSat、tintMix，有範圍檢查），不寫照底稿；匯出也寫 scene。規範 V2_THEME_PACKAGE.md、指導第 5a 節已補。測試 talkcore `sceneColorsReadAndChecked`、`V2ThemePackageTest.importedSceneRetintsIllustrations`（5/5）。④ 家庭群組分享動作：已在 W6／第 2f 節做好（V2FamilyGroup.kt 邀請、同意、逐項分享、撤回），Codex 12-13 13:54 NOTICE「等 W6 才接分享動作」已過時，不用再做。
+
+## V2 手錶版大D（Android 模擬版，2026-12-14）
+
+（使用者：「好，先做手錶再做車機」，之後「好，照原稿重做」。**照設計包 `藍鵲大D-手錶與車機-Claude編程包.zip`（index.html）原稿實作**：版型、文案、顏色、圖示、畫面順序、互動不自行更改；平台做不到的在下面「與原稿的差異」明列。iOS／Apple Watch 暫停，之後照這份移植。）
+
+**規則在 talkcore `V2Watch.kt`（兩平台共用）**
+- 摘要 `WatchDigest(actor, name, revision, at, items)`：`V2Workspace.watchDigest(actor, name, now, cardText)` 產生。項目 `WatchItem` 四種：
+  - VOTE：開放中、受邀、還沒投的活動（一般＝安靜）。
+  - ATTEND：已成團、沒投不參加、還沒在出席名單（震動）。
+  - SAFETY：自己所在的每個家庭平安群組一項；一小時內（`SAFE_WINDOW_MS`）報過＝done（可再報），不算待處理（震動）。
+  - INFO：今天的急件卡與平安卡（不含「你還沒回報平安」，由 SAFETY 代表）。
+  - 排序：未完成在前 → 震動在前 → 日期。`pending`＝未完成的 VOTE／ATTEND／SAFETY 數。
+  - `next`（`WatchNext`）＝下一個你會去的活動：還沒結束、自己是主辦或投了參加或已在出席名單、日期不早於今天（手機傳本地日期），取最早的。
+- 錶上動作 `WatchRequest(actor, WatchAction.Vote|Attend|Safe)`：`V2Workspace.applyWatch(actor, request, now)` 用跟手機同一套規則；身分不符（手機換了模擬身分）拒絕。
+- 通知分級 `V2Watch.level(card)`：家庭平安、集合（track.card.arrived）、輪到你（draw.card.your_turn）、回報（custom.card.report_me）＝震動，其餘安靜。
+- 傳輸路徑：摘要 `/wristai/v2/digest`（手機→手錶）；動作 `/wristai/phone_rec/v2/action`、要摘要 `/wristai/phone_rec/v2/ask`（手錶→手機）。JSON，`type` 區分動作。
+- 2026-12-14 照原稿補：`WatchItem` 加 `groupName`、`yes`（已確認人數）、`place`、`at`（最近一次平安回報時間）；`WatchDigest` 加 `focus`（今天最早的活動）、`big`（長輩大字）、`family`（有平安模組的群組成員）；`WatchNext` 加 `place`、`groupName`、`members`、`module`、`people`（一起去的人，不含自己）。`pending` 改成「不是 SAFETY 且還沒處理」的卡數（平安有自己的畫面）。
+- 動作加 `Safe(group, status)`（出發／到了，`V2Watch.DEPART`／`ARRIVE`）與 `Note(text, kind, at)`（語音記錄；工作區不變，由手機記到飲食／待辦／記錄）。`V2Watch.noteKind(text)`：提醒字眼→待辦、食物字眼→飲食、其他→記錄；`meal(分鐘)`：10:30 前早餐、14:00 前午餐、17:00 前點心、其他晚餐。
+- 手機→手錶 `/wristai/v2/hello`（`PATH_HELLO`）：偵測到手錶版剛裝好送一次，手錶輕震打招呼。
+- `V2Watch.callSample()`：來電畫面的示範句（台語＋國語，經 `TaigiChat.mandarinPivot`）。
+
+**手機（app）**
+- `V2WatchLink`：工作區一變就推摘要，內容一樣不重推（prefs `v2-watch`）。收到動作 → 讀同一個模擬工作區、套用、存檔、再推。只在模擬版作用。
+- 通知兩個頻道：`v2-quiet`（不震動）、`v2-buzz`（震動）；通知上可直接按「報平安」「參加／不參加」「出席」（`V2WatchActionReceiver`）。
+- 我的 → 個人卡正下方「我的裝置」兩張卡（圖示 `watch`、`car`，主題可換）：手錶「✓ 已安裝」／「已配對 · 尚未安裝」／「尚未安裝」；車機「✓ 已啟用」／「尚未啟用」。
+- **手錶版大D 頁（`V2Devices.kt` `V2WatchPage`，照原稿 phone 「watch」畫面）**：標題列（46dp 圖示、狀態章「尚未安裝／安裝中／已安裝」）→ 安裝卡（小手錶三態：還沒有大D／大D 來了…＋進度條／早安，我是大D；「偵測到你的手錶」說明；平台切換 iPhone＋Apple Watch／Android＋Wear OS；「安裝到手錶」金色大鈕＋「稍後提醒」「不要再提醒」）→ 通知安裝四步走 → 手錶上能做什麼（四格）→ 原理 → 首次開啟，大D 先問一次（可按的示範框）→ 手錶版畫面長這樣（小元件＋四張可按的錶面：建議卡、投票、語音記錄、平安回報；處理一張小元件數字減一）→ 通知分級四列。按「安裝到手錶」：`RemoteActivityHelper` 開手錶上的 Play 商店頁，畫面進「安裝中」，偵測到已安裝才變「已安裝」並送 `PATH_HELLO`。
+- 稍後提醒／不要再提醒（`WatchRemind`，prefs `v2-watch`）：稍後＝7 天後在建議欄再出一次，超過 2 次就停；不要再提醒＝停，入口一直在「我的 › 我的裝置」。
+- 建議欄：手錶已配對、還沒裝大D、該提醒時，最上面一張「你的手錶還沒裝大D」卡（`WatchSuggestCard`）。
+- 第一次開 App（有配對、沒裝、沒問過）：跳原稿「首次開啟」框的對話（`WatchInstallAsk`）：「裝到手錶」→ 手錶版頁；「先不用」→ 退回建議欄那張卡。只問一次。
+- **車機版大D 頁（`V2CarPage`，照原稿 phone 「car」畫面）**：標題列＋狀態章 → 「上車就出現，不用另外裝」三步＋「啟用車機版大D」→ 車上能做什麼八格＋「與手機對話連動」「對話在車機上怎麼顯示」兩段 → 五個開關（只唸重要的、一般佈告等停車再看、對話 GPS 共享切車機地圖、車機對話只秀重點、語音回覆先確認再送出；prefs `v2-car`）。原稿的兩個「看車機…畫面 ↓」連結**沒做**（車機畫面本身在 Android Auto 限制下要使用者決定怎麼做）。
+
+**手錶（wear，`WatchScreens.kt`，照原稿 Wear OS 圓錶八個畫面）**
+- 順序（錶冠轉動切換，原稿無上下滑）：錶面 → 大D 首頁 → 建議卡 → 語音記錄 → 平安回報 → 活動進行中 → 集合提醒 → 家人來電。沒有下一個活動就略過集合；沒有家庭平安群組就略過來電。按返回＝回首頁；側鍵長按＝平安回報。
+- 錶面：時間、日期、「今天焦點」、小元件（待處理數）、下一件事「{日} {地點}集合」「{群組} {n} 人 · 集合前 30 分輕震」。
+- 首頁：說話記錄、平安回報、待處理三個大鈕。
+- 建議卡：一張一張來（我參加／請假、投票選項、重要提醒「知道了」），處理完「✓ 全部處理完 · 沒有等你的事了」。「知道了」記在手錶（`WatchV2.dismissed`），小元件數字同步減。
+- 語音記錄：按住說（`WatchVoice`，SpeechRecognizer zh-TW）→「這樣記對嗎？」→ 就這樣記／重說；送 `Note` 回手機，手機依種類記到飲食／待辦／記錄。
+- 平安回報：今天平安嗎？出發了／我到了／我平安，送回家庭群。
+- 活動進行中：高爾夫（洞、桿數、距果嶺、下一洞）、登山（海拔、攻頂 %、落隊距離、回報位置／暫停）、騎乘（速度、里程、心率、補給點等我／暫停），資料來自 talkcore 的模擬。
+- 集合提醒：倒數、你距集合點、誰快到了、已到。
+- 家人來電：接聽（台語⇄國語翻譯）／稍後回覆「開會中」；通話中顯示示範句的台語與翻譯、結束通話。
+- 長輩大字（`digest.big`）：字放大到 5.7cqw，副標隱藏。
+- 錶面小元件「大D 待處理」：數字＝還沒處理的卡（不含已「知道了」）；點了直接開建議卡畫面（`EXTRA_SCREEN`）。
+- 數字字體用系統字（原稿 Barlow Semi Condensed 沒打包，要下載需同意）。
+
+**與原稿的差異（平台或資料做不到，照規則 3 明列）**
+- 錶面沒有天氣（「晴 21°」）；活動沒有時刻，只有日期，所以「10:00」「15:30 門診 · 14:50 出門」改顯示日期、地點、群組。
+- 沒有「· 佈告欄置頂」（模型沒有佈告置頂）。
+- 集合的 ETA、人員狀態、活動數據來自模擬；來電是示範（真的來電還沒轉到手錶）。
+- 沒做「重看示範」重設鈕；Ultra 尺寸、夜間紅光是 Apple 專屬；emoji 字形依系統字型。
+- 手機頁平台切換預設選 Android＋Wear OS（原稿預設 iPhone，等使用者決定）。
+- 車機頁兩個連到車機畫面的連結沒做（見上）。
+
+**驗證（2026-12-14，照原稿重做後）**
+- talkcore `V2WatchTest` 8/8；talkcore＋app 單元測試共 391 個 0 失敗。
+- 手錶模擬器 Wear_OS_XL_Round（emulator-5560）：`WatchTodoTest` 5/5（八畫面截圖、建議卡逐張處理與小元件數、平安／語音／活動／集合、錶冠切換與長輩大字、小元件文字）。八畫面＋各狀態（登山、騎乘、平安已回報、通話中、建議卡處理完、語音確認、長輩大字）都跟原稿同尺寸並排與疊圖比對，版面對齊。
+- 手機 emulator-5554：`V2WatchLinkTest` 6/6（動作套回工作區、我的裝置狀態、手錶版頁三態與稍後提醒、車機頁啟用與開關、建議卡最多提醒 2 次、首次開啟只問一次）。手錶版頁、車機版頁跟原稿整頁並排比對；修了小手錶副標被切、投票兩鈕擠在一列。
+- **未驗**：真手機↔手錶 Data Layer 傳輸（模擬版套件名稱不同、兩台模擬器沒配對）；實際遠端安裝；真錶面掛小元件；通知按鈕實按；`PATH_HELLO` 實際震動；語音辨識在真錶（模擬器用測試注入）。

@@ -108,6 +108,7 @@ dependencies {
     // Google 云端硬碟备份：帐号授权（Identity AuthorizationClient）＋ Task.await
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.androidx.wear.remote)   // 手錶版大D：在手錶上開 Play 商店安裝
     // 饮食同步到健康：Health Connect（Google 健康资料中心；Samsung Health 也跟它同步）
     implementation("androidx.health.connect:connect-client:1.1.0")
     // 即时翻译：装置端翻译（免费、离线，每种语言第一次用时下载约 30 MB）

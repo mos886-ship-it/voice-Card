@@ -110,12 +110,22 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WatchState.load(this)
+        WatchV2.load(this)   // 手錶版大D：上一份摘要（手機沒連上也看得到）
         Brand.load(this)   // 主题跟着手机（水墨 / 深色）
         setContent { WatchTheme { WatchApp() } }
     }
 
     override fun onStart() { super.onStart(); WearMain.current = java.lang.ref.WeakReference(this) }
     override fun onStop() { if (WearMain.current?.get() == this) WearMain.current = null; super.onStop() }
+
+    companion object {
+        /** 從錶面小元件、通知打開時直接到哪一頁。 */
+        const val EXTRA_PAGE = "page"
+        const val EXTRA_SCREEN = "screen"
+        const val PAGE_TODO = 0
+        const val PAGE_RECORD = 1
+        const val PAGE_REPORTS = 2
+    }
 }
 
 /** 手表画面开着没（手机换介面语言时：开着就重开画面，没开就整个 App 重启）。 */
@@ -169,6 +179,7 @@ private fun WatchApp() {
     LaunchedEffect(Unit) {
         runCatching { PhoneLink.sendPhoneCommand(context, WristAiProtocol.CMD_QUERY) }
         runCatching { PhoneLink.sendBattery(context) }   // 手機「今天」顯示手錶電量
+        WatchV2.ask(context)                                 // 手錶版大D：要最新待辦
     }
 
     val permissions = buildList {
@@ -193,8 +204,16 @@ private fun WatchApp() {
         scope.launch { runCatching { PhoneLink.sendPhoneCommand(context, cmd) }.onFailure { WatchState.setPhoneStatus("找不到手機".tr) } }
     }
 
-    // 两个左右滑的分页：① 录音（手表 / 饮食 / 手机录音都在这页）② 摘要（重送、最近摘要）
-    val pagerState = rememberPagerState(pageCount = { 2 })
+    // 三個左右滑的分頁：⓪ 手錶版大D 八畫面（錶冠／上下滑換畫面）① 录音（手表 / 饮食 / 手机录音都在这页）② 摘要（重送、最近摘要）
+    // 一打開：從錶面小元件來的、或有待處理的 → 待辦頁；否則錄音頁（跟以前一樣）
+    val activity = context as? android.app.Activity
+    val firstPage = remember {
+        activity?.intent?.getIntExtra(MainActivity.EXTRA_PAGE, -1)?.takeIf { it >= 0 }
+            ?: MainActivity.PAGE_TODO                                                    // 手錶版大D 八畫面是主入口
+    }
+    // 從錶面小元件打開：直接到建議卡（原稿：點小元件進建議卡）
+    val wui = remember { WuiState(activity?.intent?.getStringExtra(MainActivity.EXTRA_SCREEN) ?: "face") }
+    val pagerState = rememberPagerState(initialPage = firstPage, pageCount = { 3 })
     // 正在看哪一笔摘要的明细（null = 没在看）
     var openId by remember { mutableStateOf<String?>(null) }
     // 报告书：查询条件、月份模式、各查询的结果（手机回传）
@@ -216,7 +235,7 @@ private fun WatchApp() {
         }
     }
     // 滑到报告书、或换了查询条件，就跟手机要最新清单；手机不在就用上次存的
-    LaunchedEffect(pagerState.currentPage, query) { if (pagerState.currentPage == 1) fetchList(0) }
+    LaunchedEffect(pagerState.currentPage, query) { if (pagerState.currentPage == MainActivity.PAGE_REPORTS) fetchList(0) }
     // 🔍 语音 / 键盘输入关键字（Wear OS 标准输入画面：说话、键盘、手写）
     val searchLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         val text = res.data?.let { android.app.RemoteInput.getResultsFromIntent(it)?.getCharSequence("q")?.toString() }?.trim()
@@ -264,7 +283,7 @@ private fun WatchApp() {
             DetailScreen(id, summaries.firstOrNull { it.recordingId == id }, WatchState.findEntry(id), onBack = { openId = null })
             return@AppScaffold
         }
-        BackHandler(enabled = pagerState.currentPage == 1 && (monthMode || query.filtered)) {
+        BackHandler(enabled = pagerState.currentPage == MainActivity.PAGE_REPORTS && (monthMode || query.filtered)) {
             if (monthMode) monthMode = false else query = ListQuery(kind = query.kind)
         }
         HorizontalPagerScaffold(
@@ -274,7 +293,8 @@ private fun WatchApp() {
             HorizontalPager(state = pagerState) { page ->
                 AnimatedPage(page, pagerState) {
                     when (page) {
-                        0 -> RecordPage(
+                        MainActivity.PAGE_TODO -> WatchScreens(wui, onRecordFood = { if (!sending) startWatch(food = true) })
+                        MainActivity.PAGE_RECORD -> RecordPage(
                             recorder, phoneStatus, sending, foodToday, lang,
                             onLang = { pickLang = true },
                             onRecord = { if (!sending) startWatch(food = false) },
@@ -1036,5 +1056,5 @@ private fun RecordCircle(recording: Boolean, sending: Boolean, onClick: () -> Un
     }
 }
 
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
+internal fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.clickable(onClick = onClick)
 

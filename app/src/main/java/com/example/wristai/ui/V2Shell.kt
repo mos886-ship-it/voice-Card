@@ -131,7 +131,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     var eid by rememberSaveable { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
-    LaunchedEffect(state,actor,now/60_000) { V2Notify.post(context,prefs,state,actor,now) }      // 活動急件卡發系統通知（每張一次）
+    LaunchedEffect(state,actor,now/60_000) {
+        V2Notify.post(context,prefs,state,actor,now)
+        V2WatchLink.push(context,storage,state,actor,now)                                    // 手錶版大D：摘要有變才推
+    }      // 活動急件卡發系統通知（每張一次）
     val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
     var day by rememberSaveable { mutableLongStateOf(today) }
     var error by remember { mutableStateOf(false) }
@@ -170,6 +173,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     BackHandler(page!="today" || stack.isNotEmpty()) { back() }
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
+    WatchInstallAsk { go("watch") }                                                       // 第一次：要不要裝到手錶
     val nav = listOf("聯絡人","記錄","大D","飲食","我的")
     val routes = listOf(contacts,"records","actions","food","me")
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
@@ -441,7 +445,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                             }
                         }
                         "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy)
-                        else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy)
+                        else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }
             }
