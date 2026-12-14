@@ -272,3 +272,5 @@ fun golfSimulation(): GolfSimulation = GolfSimulation()
 fun GolfSimulation.withSelected(team: Int): GolfSimulation = copy(selected = team)
 fun GolfSimulation.withFairway(on: Boolean): GolfSimulation = copy(fairway = on)
 fun GolfSimulation.withGir(on: Boolean): GolfSimulation = copy(gir = on)
+/** 飲食頁「補記餐點」。 */
+fun V2Workspace.withMeal(owner: Int, day: Long, title: String, kcal: Int): V2Workspace = copy(meals = meals + V2Meal(owner, day, title, kcal))
