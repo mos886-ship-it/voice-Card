@@ -12096,5 +12096,21 @@
   "已整理": {"en": "Processed", "ko": "정리됨"},
   "整理好會通知你。": {"en": "You will be notified when it is ready.", "ko": "정리되면 알려 드려요."},
   "決議 {0} 項、待辦 {1} 項已擷取，逐字稿都在明細裡；分享給群組前先讓你確認。": {"en": "{0} decisions and {1} to-dos found; the transcript is in the details. Sharing to a group needs your confirmation first.", "ko": "결정 {0}건, 할 일 {1}건을 찾았어요. 녹취록은 상세에 있어요. 그룹에 공유하기 전에 먼저 확인받아요."},
-  "明細 ›": {"en": "Details ›", "ko": "상세 ›"}
+  "明細 ›": {"en": "Details ›", "ko": "상세 ›"},
+  "逐餐明細": {"en": "Meal by meal", "ko": "끼니별 상세"},
+  "搜尋餐次：牛肉麵、便當、沙拉…": {"en": "Search meals: noodles, bento, salad…", "ko": "식사 검색: 우육면, 도시락, 샐러드…"},
+  "今日": {"en": "Today", "ko": "오늘"},
+  "昨日": {"en": "Yesterday", "ko": "어제"},
+  "約 {0} 大卡": {"en": "About {0} kcal", "ko": "약 {0}kcal"},
+  "{0} · 還沒記": {"en": "{0} · not logged", "ko": "{0} · 미기록"},
+  "拍一張或說一聲，大D 幫你算": {"en": "Snap a photo or say it; Dylan does the math", "ko": "사진 한 장이나 말 한마디면 Dylan이 계산해요"},
+  "待記錄": {"en": "To log", "ko": "기록 필요"},
+  "拍照補記": {"en": "Add by photo", "ko": "사진으로 추가"},
+  "漏記的餐拍一張補回來": {"en": "Missed a meal? Snap it", "ko": "놓친 끼니를 사진으로 추가"},
+  "語音補記": {"en": "Add by voice", "ko": "음성으로 추가"},
+  "說那天吃了什麼就好": {"en": "Just say what you ate", "ko": "그날 먹은 걸 말하면 돼요"},
+  "看營養分析 ›": {"en": "See nutrition analysis ›", "ko": "영양 분석 보기 ›"},
+  "點任一餐看明細、改份量或刪除；改了之後，飲食總覽、趨勢與「記錄」時間軸的摘要一列會一起更新。熱量為 AI 估算，預設不公開。": {"en": "Tap a meal to see details, change the portion or delete it; the food overview, trends and the Records timeline update too. Calories are AI estimates and private by default.", "ko": "끼니를 누르면 상세 보기, 양 수정, 삭제를 할 수 있어요. 수정하면 식단 요약, 추세, \"기록\" 타임라인도 함께 바뀌어요. 칼로리는 AI 추정치이며 기본적으로 비공개예요."},
+  "熱量 --": {"en": "Calories --", "ko": "칼로리 --"},
+  "蛋白質 {0} g": {"en": "Protein {0} g", "ko": "단백질 {0}g"}
 }

@@ -11,7 +11,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable internal fun V2Food(state:V2Workspace,actor:Int,day:Long,select:(Long)->Unit,meetings:List<Meeting>,
-                               save:V2Save,legacy:(String,Int)->Unit) {
+                               save:V2Save,legacy:(String,Int)->Unit,go:(String)->Unit={}) {
     var name by rememberSaveable(day) {mutableStateOf("")}
     var kcal by rememberSaveable(day) {mutableStateOf("")}
     var range by rememberSaveable {mutableIntStateOf(0)}
@@ -39,7 +39,7 @@ import java.time.ZoneId
         if(name.isNotBlank() && kcal.isNotBlank()) Act("補記餐點",true) {
             if(save {copy(meals=meals+V2Meal(actor,day,name,kcal.toInt()))}) {name="";kcal=""}
         }
-        Act("飲食記錄") {legacy(Tab.FOOD.route,0)}
+        Act("飲食記錄") {go("foodlog")}
         Act("分析") {legacy(Tab.FOOD.route,2)}
     }
 }

@@ -293,6 +293,11 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId,::back)
+            else if(page=="foodlog") FoodLogPage(::back) { r -> when {
+                r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
+                r=="photo" || r=="say" -> legacy(Tab.FOOD.route,0)                            // 拍照／語音補記：新頁做好前先開舊飲食頁
+                r=="foodanalysis" -> legacy(Tab.FOOD.route,2)
+            } }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
@@ -505,7 +510,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                                 Act(m.title ?: m.id) {if(com.example.wristai.FoodLog.isFood(m.id)) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}}
                             }
                         }
-                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy)
+                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy) {go(it)}
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }
