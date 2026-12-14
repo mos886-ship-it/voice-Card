@@ -1,4 +1,7 @@
 {
+ "縮小字幕": {"en": "Smaller captions", "ko": "자막 축소"},
+ "放大字幕": {"en": "Larger captions", "ko": "자막 확대"},
+ "雙語": {"en": "Both", "ko": "두 언어"},
  "切換視訊": {"en": "Video", "ko": "영상으로 전환"},
  "切換語音": {"en": "Voice only", "ko": "음성으로 전환"},
  "顯示全部": {"en": "Show all", "ko": "모두 보기"},

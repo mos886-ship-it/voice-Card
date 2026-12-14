@@ -525,6 +525,30 @@ class V2ShellSimulationTest {
         compose.onNodeWithText("draft").assertIsDisplayed()
     }
 
+    @Test fun bilingualCallCaptions(){
+        start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
+        tap("nav0");tap("對話");tap("Family");callTap("視訊通話")
+        compose.onNodeWithTag("captionSpeaker").assertTextEquals("Mina")
+        compose.onNodeWithTag("original").assertTextEquals("你甘有閒？")
+        compose.onNodeWithTag("translated").assertTextEquals("你有空嗎？")
+        val height=compose.onNodeWithTag("original").fetchSemanticsNode().boundsInRoot.height
+        callTap("captionSize")
+        Assert.assertTrue(compose.onNodeWithTag("original").fetchSemanticsNode().boundsInRoot.height>height)
+        callTap("captionMode")
+        compose.onNodeWithTag("translated").assertDoesNotExist()
+        callTap("captionMode");callTap("切換語音")
+        compose.onNodeWithTag("original").assertDoesNotExist()
+        compose.onNodeWithTag("translated").assertIsDisplayed()
+        callTap("captionOff")
+        compose.onNodeWithTag("captions").assertDoesNotExist()
+        callTap("縮小");callTap("resumeCall");callTap("開啟字幕")
+        compose.onNodeWithTag("original").assertDoesNotExist()
+        callTap("captionMode")
+        compose.waitUntil(8000){compose.onAllNodes(hasTestTag("captionSpeaker") and hasText("Jo")).fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("original").assertTextEquals("下午三點見。")
+        callTap("hangup")
+    }
+
     @Test fun sixPersonPreviewCall(){
         start()
         tap("nav0");tap("對話");tap("📹")

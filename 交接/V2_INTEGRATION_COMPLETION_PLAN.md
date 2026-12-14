@@ -1,4 +1,5 @@
 # V2／200 系列整合與完成計劃
+- 2026-12-14 08:53 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 全螢幕語音與視訊加入合成字幕，顯示發言者、雙語／原文／譯文、大小及開關。每五秒輪換遠端成員，台語例句用 TaigiChat，沿用 LiveCaptions 目標語言規則並為台客語提供國語對照，其餘使用預設例句。未接真實語音辨識、自由翻譯或跨端同步。未驗證橫向、完整回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:46 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬通話與視訊預設全螢幕，隱藏 App 導覽與系統列，縮小或掛斷復原，視訊點選成員填滿可用區域。未接真實影音，未驗證橫向和全套回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:42 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬版好友電話及對話視訊帶入指定對象，單人上下排列、多人雙欄，點選放大與還原，靜音、擴音、切換鏡頭、語音／視訊互切、縮小返回及掛斷。模擬直接進入接通狀態。未接真實影音、跨端響鈴、動態入退會、字幕翻譯與重連，未驗證完整回歸及旋轉。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:35 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 聊天室按帳號與對話分開暫存文字草稿、點引用定位並標亮、往回讀時顯示未讀數與回最新按鈕。未做跨重啟草稿保存，通話頁接續。 實機、部署、發包、本人聲線與 iOS 暫停。

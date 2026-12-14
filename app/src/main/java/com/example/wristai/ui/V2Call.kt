@@ -19,6 +19,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.I18n
+import com.example.wristai.LiveCaptions
+import androidx.compose.ui.semantics.*
 import com.example.voiceai.talkcore.*
 import kotlinx.coroutines.delay
 
@@ -89,6 +92,10 @@ import kotlinx.coroutines.delay
                 }
             }
         }
+        if(roster.size>1){
+            H(8f)
+            CallSubtitles(call,now,roster,change)
+        }
         H(10f)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
             CallKey("mute",if(call.muted)"解除靜音" else "靜音",call.muted){change(call.copy(muted=!call.muted))}
@@ -152,6 +159,52 @@ import kotlinx.coroutines.delay
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable private fun CallSubtitles(call:V2SimCall,now:Long,roster:List<Int>,change:(V2SimCall)->Unit){
+    val cue=call.captionAt(now,roster)
+    if(cue==null){
+        Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
+            PaperPill("開啟字幕",small=true){change(call.copy(captions=true))}
+        }
+        return
+    }
+    val lang=I18n.lang
+    val target=if(lang=="zh" && cue.source in listOf("nan-TW","hak-TW"))"zh"
+        else LiveCaptions.defaultTarget(cue.source,lang)
+    val shape=Paper.round(16.dp)
+    val fg=if(call.video)Paper.card else Paper.navy
+    val bg=if(call.video)Paper.navy else Paper.card
+    val size=if(call.largeText)21f else 16f
+    Column(Modifier.fillMaxWidth().testTag("captions").background(bg,shape).border(1.dp,Paper.line,shape)
+        .padding(horizontal=12.dp,vertical=6.dp)){
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            Box(Modifier.size(10.dp).background(callColor(roster.indexOf(cue.speaker)),CircleShape))
+            Label(callName(cue.speaker),14f,fg,900,modifier=Modifier.weight(1f).testTag("captionSpeaker"),
+                maxLines=1,literal=true)
+            @Composable fun Control(tag:String,text:String,label:String,action:()->Unit){
+                Box(Modifier.heightIn(min=36.dp).widthIn(min=40.dp).background(fg.copy(alpha=.1f),Paper.pill)
+                    .testTag(tag).clickable(role=Role.Button,onClickLabel=label, onClick=action)
+                    .padding(horizontal=9.dp),contentAlignment=Alignment.Center){
+                    Label(text,14f,fg,800,literal=true)
+                }
+            }
+            Control("captionMode",call.captionMode.label.tr,call.captionMode.next().label.tr){
+                change(call.copy(captionMode=call.captionMode.next()))
+            }
+            Control("captionSize",if(call.largeText)"A−" else "A+",(if(call.largeText)"縮小字幕" else "放大字幕").tr){
+                change(call.copy(largeText=!call.largeText))
+            }
+            Control("captionOff","字幕".tr+" ×","關閉字幕".tr){change(call.copy(captions=false))}
+        }
+        Column(Modifier.semantics{liveRegion=LiveRegionMode.Polite}){
+            if(call.captionMode!=V2CaptionMode.TRANSLATED)
+                Label(cue.original,size,fg,500,modifier=Modifier.testTag("original"),literal=true)
+            if(call.captionMode!=V2CaptionMode.ORIGINAL)
+                Label(cue.translation(target),size,if(call.video)Paper.cream else Paper.blue,900,
+                    modifier=Modifier.testTag("translated"),literal=true)
         }
     }
 }
