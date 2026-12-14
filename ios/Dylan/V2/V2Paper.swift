@@ -72,8 +72,13 @@ struct Bird: View {
     var size: CGFloat
     var dim = false
     init(_ name: String, _ size: CGFloat, dim: Bool = false) { self.name = name; self.size = size; self.dim = dim }
+    /// 匯入主題套件裡的圖示，沒有就用內建藍鵲圖。
+    private var icon: Image {
+        if let url = V2Look.t.iconFiles[name], let image = UIImage(contentsOfFile: url.path) { return Image(uiImage: image) }
+        return Image("V2/v2_" + name)
+    }
     var body: some View {
-        Image("V2/v2_" + name).resizable().interpolation(.high).scaledToFit()
+        icon.resizable().interpolation(.high).scaledToFit()
             .frame(width: size, height: size)
             .saturation(dim ? 0.7 : 1).opacity(dim ? 0.72 : 1)
             .accessibilityHidden(true)
@@ -218,7 +223,8 @@ struct HairLine: View {
 extension View {
     /// 主題的背景畫（淡淡鋪在頁底）。
     @ViewBuilder func v2ThemeArt() -> some View {
-        if let art = V2Look.t.art, let image = UIImage(named: art) ?? Self.bundledArt(art) {
+        if let image = V2Look.t.backgroundFile.flatMap({ UIImage(contentsOfFile: $0.path) })
+            ?? V2Look.t.art.flatMap({ UIImage(named: $0) ?? Self.bundledArt($0) }) {
             background(Image(uiImage: image).resizable().scaledToFill().opacity(V2Look.t.dark ? 0.45 : 0.3)
                 .ignoresSafeArea().allowsHitTesting(false))
         } else { self }

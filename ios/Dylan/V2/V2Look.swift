@@ -1,4 +1,5 @@
 import SwiftUI
+import TalkCore
 
 /// V2 畫面的主題（照 Android `V2Look.kt`）：顏色、圓角、選擇鈕、功能鈕、字體、背景畫。
 /// 預設「藍鵲紙本」＝設計交接包的 design-tokens，數值不能改（視覺比對靠它）。
@@ -23,6 +24,10 @@ struct V2Tokens {
     var onCheck: Color? = nil
     /// 插畫與寫死色的換算（照 Android `V2Scene`）；nil＝藍鵲紙本原色。
     var scene: V2Scene? = nil
+    /// 匯入套件的圖示（名稱 → 檔），沒有的用內建藍鵲圖。
+    var iconFiles: [String: URL] = [:]
+    /// 匯入套件的背景圖，優先於 art。
+    var backgroundFile: URL? = nil
 }
 
 struct V2Scene {
@@ -118,20 +123,58 @@ enum V2Theme: String, CaseIterable, Identifiable {
     }
 }
 
-/// 目前的 V2 主題；一換，所有 V2 畫面重畫。存在 UserDefaults「v2_theme」。
+/// 目前的 V2 主題；一換，所有 V2 畫面重畫（照 Android `V2Look`）。
+/// UserDefaults「v2_theme」＝選的代號（內建或匯入的），「v2_theme_custom」＝匯入的主題清單（talkcore 主題檔 JSON）。
 @MainActor
 final class V2Look: ObservableObject {
     static let shared = V2Look()
-    private static let key = "v2_theme"
-    @Published var theme: V2Theme {
-        didSet { UserDefaults.standard.set(theme.rawValue, forKey: Self.key); Self.t = theme.tokens }
+    private static let key = "v2_theme", customKey = "v2_theme_custom"
+    @Published private(set) var key: String
+    @Published private(set) var custom: [ThemeSpec]
+    /// 內建主題（匯入的主題回它的底稿）。
+    var theme: V2Theme {
+        get { V2Theme(rawValue: key) ?? custom.first { $0.id == key }.flatMap { V2Theme(rawValue: $0.base) } ?? .paper }
+        set { choose(newValue.rawValue) }
     }
-    /// 畫面直接讀這個（跟 Android `V2Look.t` 一樣）；改主題時 `theme` 會通知重畫。
-    nonisolated(unsafe) static var t: V2Tokens = (V2Theme(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .paper).tokens
+    /// 畫面直接讀這個（跟 Android `V2Look.t` 一樣）；改主題時 `key` 會通知重畫。
+    nonisolated(unsafe) static var t: V2Tokens = V2Theme.paper.tokens
 
     private init() {
-        theme = V2Theme(rawValue: UserDefaults.standard.string(forKey: Self.key) ?? "") ?? .paper
+        let u = UserDefaults.standard
+        let list = ThemeFiles.shared.decodeAll(text: u.string(forKey: Self.customKey))
+        let saved = u.string(forKey: Self.key) ?? ""
+        custom = list
+        key = ThemeFiles.shared.builtIn.contains(saved) || list.contains { $0.id == saved } ? saved : "paper"
+        refresh()
     }
+
+    private func refresh() {
+        Self.t = custom.first { $0.id == key }?.tokens ?? (V2Theme(rawValue: key) ?? .paper).tokens
+    }
+
+    func choose(_ next: String) {
+        key = next
+        UserDefaults.standard.set(next, forKey: Self.key)
+        refresh()
+    }
+
+    /// 存一個匯入的主題並換成它。
+    @discardableResult
+    func add(_ spec: ThemeSpec) -> ThemeSpec {
+        custom = ThemeFiles.shared.add(list: custom, spec: spec)
+        UserDefaults.standard.set(ThemeFiles.shared.encodeAll(specs: custom), forKey: Self.customKey)
+        choose(spec.id)
+        return spec
+    }
+
+    func remove(_ id: String) {
+        custom = custom.filter { $0.id != id }
+        try? FileManager.default.removeItem(at: V2ThemeImport.dir(id))                    // 這個主題套件自己的檔
+        UserDefaults.standard.set(ThemeFiles.shared.encodeAll(specs: custom), forKey: Self.customKey)
+        if key == id { choose("paper") } else { refresh() }
+    }
+
+    var name: String { custom.first { $0.id == key }?.name ?? (V2Theme(rawValue: key) ?? .paper).label.tr }
 
     /// 設計稿圓角 × radiusScale，最多 radiusMax。
     nonisolated static func round(_ r: CGFloat) -> CGFloat {
