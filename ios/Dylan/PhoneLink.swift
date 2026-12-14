@@ -1,6 +1,7 @@
 import Foundation
 import TalkCore
 import WatchConnectivity
+import Combine
 
 /// 手機端 WatchConnectivity（對應 Android `AudioReceiverService` + `WatchNotifier`）。
 final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
@@ -9,10 +10,65 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
     enum WatchState { case unsupported, notPaired, notInstalled, connected, reachable }
     @Published private(set) var watchState: WatchState = .unsupported
 
+    private var watchers: Set<AnyCancellable> = []
+
     func activate() {
         guard WCSession.isSupported() else { return }
         WCSession.default.delegate = self
         WCSession.default.activate()
+        // 辨識語言、手機錄音狀態一變就推給手錶（手錶的語言頁、手機錄音畫面跟著變）
+        #if DEBUG
+        // 測試：-watchRecordsTest YES 把回給手錶的清單／明細印到 console
+        if UserDefaults.standard.bool(forKey: "watchRecordsTest") {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(3))
+                let list = WatchRecords.list(#"{"kind":"all","limit":3,"key":"t"}"#)
+                NSLog("[WatchRecordsTest] list %@", String(list.prefix(900)))
+                NSLog("[WatchRecordsTest] search %@", String(WatchRecords.list(#"{"q":"zzzz-none","key":"s"}"#).prefix(200)))
+                if let id = MeetingStore.shared.meetings.first?.id {
+                    NSLog("[WatchRecordsTest] detail %@", String(WatchRecords.detail(id).prefix(500)))
+                }
+                NSLog("[WatchRecordsTest] lang %@", WatchRecords.langPayload)
+            }
+        }
+        #endif
+        Task { @MainActor in
+            LangSettings.shared.$lang.combineLatest(LangSettings.shared.$dialect).dropFirst()
+                .debounce(for: .milliseconds(300), scheduler: RunLoop.main)
+                .sink { [weak self] _ in self?.push(DylanProtocol.pathLang, WatchRecords.langPayload) }.store(in: &self.watchers)
+            PhoneRecorder.shared.$state.map { state -> String in
+                if case let .recording(_, since) = state { return String(Int64(since.timeIntervalSince1970 * 1000)) }
+                return "0"
+            }.removeDuplicates().dropFirst()
+                .sink { [weak self] t in self?.push(DylanProtocol.pathPhoneRecState, t) }.store(in: &self.watchers)
+        }
+    }
+
+    /// 小訊息推給手錶：連得到用 sendMessage，否則 transferUserInfo 排隊。
+    private func push(_ path: String, _ text: String) {
+        let s = WCSession.default
+        guard s.activationState == .activated, s.isWatchAppInstalled else { return }
+        let info: [String: Any] = [DylanProtocol.keyPath: path, DylanProtocol.keyText: text]
+        if s.isReachable { s.sendMessage(info, replyHandler: nil) { _ in s.transferUserInfo(info) } } else { s.transferUserInfo(info) }
+    }
+
+    /// 手錶要東西（記錄清單、明細、手機錄音、改語言）：在主執行緒算好回覆。處理了回 true。
+    private func request(_ message: [String: Any], reply: @escaping ([String: Any]) -> Void) -> Bool {
+        guard let path = message[DylanProtocol.keyPath] as? String else { return false }
+        let text = (message[DylanProtocol.keyText] as? String) ?? ""
+        let known = [DylanProtocol.pathListReq, DylanProtocol.pathDetailReq, DylanProtocol.pathPhoneRecCmd, DylanProtocol.pathLangSet]
+        guard known.contains(path) else { return false }
+        Task { @MainActor in
+            let out: String
+            switch path {
+            case DylanProtocol.pathListReq: out = WatchRecords.list(text)
+            case DylanProtocol.pathDetailReq: out = WatchRecords.detail(text)
+            case DylanProtocol.pathPhoneRecCmd: out = WatchRecords.phoneRec(text)
+            default: WatchRecords.setLang(text); out = WatchRecords.langPayload
+            }
+            reply([DylanProtocol.keyText: out])
+        }
+        return true
     }
 
     /// 進度文字推給手錶：連得到用 sendMessage（即時），否則 transferUserInfo（排隊）。
@@ -70,7 +126,10 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
         refreshState(session)
-        Task { @MainActor in self.broadcastTheme(ThemeStore.shared.watchTheme) }
+        Task { @MainActor in
+            self.broadcastTheme(ThemeStore.shared.watchTheme)
+            self.push(DylanProtocol.pathLang, WatchRecords.langPayload)                 // 手錶語言頁跟手機同一個設定
+        }
     }
 
     func sessionDidBecomeInactive(_ session: WCSession) { refreshState(session) }
@@ -85,6 +144,10 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
     /// 手錶送來的小訊息（手錶電量）。
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         if v2(userInfo) { return }
+        if userInfo[DylanProtocol.keyPath] as? String == DylanProtocol.pathLangSet, let t = userInfo[DylanProtocol.keyText] as? String {
+            Task { @MainActor in WatchRecords.setLang(t) }
+            return
+        }
         if userInfo[DylanProtocol.keyPath] as? String == DylanProtocol.pathBattery, let t = userInfo[DylanProtocol.keyText] as? String {
             WatchBattery.save(t)
             DispatchQueue.main.async { self.objectWillChange.send() }
@@ -98,7 +161,18 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
     }
 
     func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-        _ = v2(message)
+        if v2(message) { return }
+        _ = request(message) { _ in }
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        if request(message, reply: replyHandler) { return }
+        if !v2(message) {
+            #if targetEnvironment(simulator)
+            simChunk(message)
+            #endif
+        }
+        replyHandler(["ok": true])
     }
 
     func session(_ session: WCSession, didReceive file: WCSessionFile) {
@@ -135,11 +209,6 @@ final class PhoneLink: NSObject, ObservableObject, WCSessionDelegate {
 
     private let chunkLock = NSLock()
     private var chunkDir: URL { FileManager.default.temporaryDirectory.appendingPathComponent("sim-chunks", isDirectory: true) }
-
-    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        if !v2(message) { simChunk(message) }
-        replyHandler(["ok": true])
-    }
 
     private func simChunk(_ userInfo: [String: Any]) {
         guard userInfo[DylanProtocol.keyPath] as? String == SimChunk.path,

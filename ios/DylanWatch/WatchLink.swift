@@ -166,6 +166,10 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
             Task { @MainActor in WatchV2.shared.save(text) }
         case V2Watch.shared.PATH_HELLO:                        // 手機剛偵測到手錶版裝好
             Task { @MainActor in WatchV2.shared.hello() }
+        case DylanProtocol.pathLang:                           // 手機的辨識語言（語言頁跟著變）
+            Task { @MainActor in WatchRecords.shared.received(lang: text) }
+        case DylanProtocol.pathPhoneRecState:                  // 手機錄音開始／結束
+            Task { @MainActor in WatchRecords.shared.received(phoneRec: text) }
         case DylanProtocol.pathSegmentAck:
             acknowledge(text)
         case DylanProtocol.pathStatus:

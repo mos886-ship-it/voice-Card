@@ -17,6 +17,25 @@ enum DylanProtocol {
     static let pathCaption = "/wristai/caption"
     /// 手錶 → 手機：手錶電量（text = "百分比,1=充電中"），手錶 App 打開時送。
     static let pathBattery = "/wristai/battery"
+    /// 手錶 → 手機：要錄音清單（sendMessage＋回覆），text = 查詢 JSON {q, kind, month, offset, limit, key}；回覆 text = 清單 JSON（格式照 Android WatchNotifier.sendList）。
+    static let pathListReq = "/wristai/detail/list_req"
+    /// 手錶 → 手機：要一筆錄音的完整報告，text = 錄音 id；回覆 text = JSON {id, title, status, markdown, durationSec, createdAt, lang, ai, note}。
+    static let pathDetailReq = "/wristai/detail/req"
+    /// 手錶 → 手機：改辨識語言，text = "zh"、"nan" 或 "hak|hailu"（格式照 Android SpeechLangs.encode）（手機的設定一起改）。
+    static let pathLangSet = "/wristai/phone_rec/lang"
+    /// 手機 → 手錶：目前的辨識語言（同上格式）。
+    static let pathLang = "/wristai/lang"
+    /// 手錶 → 手機：手機錄音 start／stop／query；回覆 text = 開始時間（毫秒），"0" = 沒在錄。
+    static let pathPhoneRecCmd = "/wristai/phone_rec/cmd"
+    /// 手機 → 手錶：手機錄音狀態，text = 開始時間（毫秒）；"0" = 沒在錄。
+    static let pathPhoneRecState = "/wristai/phone_rec/state"
+
+    /// 辨識語言的傳輸格式：lang 或 hak|dialect。
+    static func encodeLang(_ lang: String, _ dialect: String?) -> String { lang == "hak" ? "hak|" + (dialect ?? "sixian") : lang }
+    static func decodeLang(_ text: String) -> (String, String?) {
+        let p = text.split(separator: "|", maxSplits: 1).map(String.init)
+        return (p.first ?? "zh", p.count > 1 ? p[1] : nil)
+    }
 
     static let keyPath = "path"
     static let keyId = "id"
