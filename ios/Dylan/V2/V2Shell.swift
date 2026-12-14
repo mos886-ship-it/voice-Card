@@ -66,18 +66,21 @@ struct V2Shell: View {
     @State private var contacts = "groups"
     @State private var gid: Int32 = 0
     @State private var eid: Int32 = 0
+    /// 建群第一步的選擇（Android `anyoneHosts`、`selectedPins`）。
+    @State private var anyoneHosts = true
+    @State private var selectedPins = [0]
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     private var actor: Int32 { model.actor }
 
     /// 有藍鵲 Logo 行的頁（Android `V2Today` 那一套）；其他頁用一般頁面的上方列（Android Material 外殼）。
-    private static let paperPages: Set<String> = ["today", "suggestions", "board", "groups", "friends", "chats"]
+    private static let paperPages: Set<String> = ["today", "suggestions", "board", "groups", "friends", "chats", "grouphome", "join", "create", "launch"]
     private static let contactRoutes: Set<String> = ["groups", "friends", "chats"]
     private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account"]
 
     var body: some View {
         VStack(spacing: 0) {
-            if Self.paperPages.contains(page) || chatRoom != nil || model.loadFailed {
+            if Self.paperPages.contains(page) || (page == "group" && group != nil) || chatRoom != nil || model.loadFailed {
                 LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
                         remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
             }
@@ -97,6 +100,23 @@ struct V2Shell: View {
         .task(id: "\(model.state.hashValue)|\(actor)|\(Int(now.timeIntervalSince1970 / 60))") {
             V2WatchLink.push(storage: model.storage, state: model.state, actor: actor, now: now)
         }
+        #if DEBUG
+        // 測試截圖：-v2seed YES 建一個群組＋一場活動，直接開活動頁（-v2page 可指定 event/vote/detail/manage…）
+        .onAppear {
+            guard UserDefaults.standard.bool(forKey: "v2seed") else { return }
+            if let g = groups.first {
+                gid = g.id; eid = visible.first { $0.group == g.id }?.id ?? 0
+                return
+            }
+            let gidNew = model.state.next, ms = nowMs, day = today, me = actor
+            guard model.save({ try $0.createChecked(actor: me, name: "測試群", invited: v2Set([2, 3]), now: ms, anyone: true, ai: true, pins: v2Set([0])) }) else { return }
+            let eidNew = model.state.next
+            guard model.save({ try $0.launchChecked(actor: me, group: gidNew, module: "dinner", title: "週日晚餐", day: day, place: "阿嬤家",
+                                                   minimum: 1, limit: 6, audience: v2Set([me]), weeks: 1, radius: 100) }) else { return }
+            gid = gidNew; eid = eidNew
+            if !["event", "vote", "detail", "manage", "groupBoard", "group", "all"].contains(page) { page = "event" }
+        }
+        #endif
         .alert("未儲存".tr, isPresented: $model.saveFailed) {
             Button("知道了".tr) {}
         } message: { Text("請檢查欄位、權限或最新狀態".tr) }
@@ -117,6 +137,29 @@ struct V2Shell: View {
             FriendsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else if page == "chats" {
             ChatsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+        } else if page == "launch" {
+            let launchGroup = group.flatMap { $0.canHost(p: actor) ? $0 : nil }
+            let key = "\(actor)/\(launchGroup?.id ?? 0)"
+            InitiateBody(group: launchGroup, draft: model.state.launchDrafts[key], back: back) { draft, publish in
+                let ok = model.save { $0.withLaunchDraft(key: key, draft: draft) }
+                if ok && publish { go("launchDetails") }
+                return ok && !publish
+            }
+        } else if page == "grouphome" || (page == "group" && group != nil) {
+            GroupHomeBody(group: page == "group" ? group : nil, actor: actor, events: visible) { target in
+                if target.hasPrefix("event/") { go(target) }
+                else { if page == "grouphome" && target == "launch" { gid = 0 }; go(target) }
+            }
+            .id("\(page)/\(gid)")
+        } else if page == "join" {
+            JoinBody(invites: model.state.activeInvites(actor: actor, now: nowMs), joined: model.state.hikingJoined.contains(KotlinInt(int: actor))) { id, accept in
+                if let id {
+                    if model.save({ try $0.respondChecked(actor: actor, id: id, now: nowMs, accept: accept) }) && accept { gid = id; go("group", root: true) }
+                } else if model.save({ $0.withHikingJoined(actor: actor) }) { go("groups", root: true) }
+            }
+        } else if page == "create" {
+            CreateBody(anyone: anyoneHosts, permission: { anyoneHosts = $0 }, pins: selectedPins,
+                       pin: { i in selectedPins = selectedPins.contains(i) ? selectedPins.filter { $0 != i } : selectedPins + [i] }) { go("createDetails") }
         } else if let room = chatRoom {
             let launch: (() -> Void)? = model.state.groups.first { $0.id == room }?.canHost(p: actor) == true ? { go("launch") } : nil
             V2Chat(model: model, room: room, title: v2ChatTitle(model.state, actor, room), launch: launch) { target in
@@ -131,6 +174,8 @@ struct V2Shell: View {
             PlainPage(actor: actor, back: back, home: { go("today", root: true) }, account: { go("account") }) {
                 if page == "account" {
                     V2Account(actor: actor) { model.actor = $0; go("today", root: true) }
+                } else if Self.groupPages.contains(page) || ["event", "vote", "detail", "draw"].contains(page) {
+                    groupPage
                 } else if Self.meRoutes.contains(page) {
                     V2Me(page: page, state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
                 } else {
@@ -138,6 +183,58 @@ struct V2Shell: View {
                 }
             }
             .id(page)
+        }
+    }
+
+    private static let groupPages: Set<String> = ["manage", "groupBoard", "all", "launchDetails", "createDetails", "records", "friendRequests"]
+
+    private var nowMs: Int64 { Int64(now.timeIntervalSince1970 * 1000) }
+    private var today: Int64 { v2EpochDay(now) }
+    private var groups: [V2Group] { model.state.groups.filter { $0.members.contains(KotlinInt(int: actor)) } }
+    private var group: V2Group? { groups.first { $0.id == gid } }
+    private var visible: [V2Event] { model.state.visible(actor: actor) }
+    private func open(_ e: V2Event) { gid = e.group; eid = e.id; go("event") }
+
+    /// 一般頁面框裡的群組、活動頁（Android 外殼 `when(page)`）。
+    @ViewBuilder private var groupPage: some View {
+        let save: V2SaveOk = { model.save($0) }
+        switch page {
+        case "manage":
+            if let g = group { V2Manage(state: model.state, actor: actor, g: g, now: nowMs, save: save) { go($0, root: $1) } }
+        case "groupBoard":
+            V2GroupBoard(state: model.state, actor: actor, group: group, visible: visible, save: save, open: open)
+        case "all":
+            Head("群組活動")
+            EventCards(state: model.state, actor: actor, items: visible.sorted { $0.day < $1.day }, open: open)
+        case "records":
+            V2Records(state: model.state, actor: actor, visible: visible, open: open) { go($0) }
+        case "friendRequests":
+            V2FriendRequests(state: model.state, actor: actor, save: save) { go($0) }
+        case "createDetails":
+            V2Create(targets: (1..<Int32(v2People.count)).filter { $0 != actor }, initialAnyone: anyoneHosts) { name, invited, anyone, ai in
+                let id = model.state.next
+                let pins = v2Set(selectedPins.map(Int32.init))
+                if model.save({ try $0.createChecked(actor: actor, name: name, invited: v2Set(Array(invited)), now: nowMs, anyone: anyone, ai: ai, pins: pins) }) {
+                    anyoneHosts = true; selectedPins = [0]; gid = id; go("group", root: true)
+                }
+            }
+        case "launchDetails":
+            let allowed = groups.filter { $0.canHost(p: actor) }
+            if allowed.isEmpty {
+                Act("建立群組") { go("create") }
+                Act("加入群組") { go("join") }
+            } else {
+                V2Launch(groups: allowed, gid: gid, actor: actor, today: today, draft: model.state.launchDrafts["\(actor)/\(group.flatMap { $0.canHost(p: actor) ? $0.id : nil } ?? 0)"]) { action in
+                    let id = model.state.next
+                    if model.save(action), let e = model.state.events.first(where: { $0.id == id }) { gid = e.group; eid = id; go("event", root: true) }
+                }
+            }
+        default:
+            if let e = visible.first(where: { $0.id == eid }) {
+                V2EventPage(page: page, state: model.state, actor: actor, e: e, now: nowMs, today: today, save: save,
+                            go: { go($0) }, root: { go($0, root: true) })
+                .id("\(e.id)")
+            }
         }
     }
 
@@ -156,6 +253,21 @@ struct V2Shell: View {
             if room > 0 { gid = room }
         }
         if to.hasPrefix("group/"), let id = Int32(to.dropFirst(6)) { gid = id; go("group"); return }
+        if to.hasPrefix("event/") {
+            if let id = Int32(to.dropFirst(6)), let e = visible.first(where: { $0.id == id }) { open(e) }
+            return
+        }
+        if let (module, id) = V2ActivityScreens.parseGroupRoute(to), id == nil {
+            let target = V2ActivityScreens.defaultGroup(model.state, actor, group?.id)
+            if V2ActivityScreens.canOpenGroup(model.state, actor, target, module) { go(V2ActivityScreens.groupRoute(module, target), root: root) }
+            return
+        }
+        if to == "group" && group == nil { go("groups", root: true); return }
+        if to == "vote" && page != "event" {
+            if let item = visible.first(where: { $0.phase == V2Phase.open }) { gid = item.group; eid = item.id; go("vote") }
+            else { go(page == "groups" ? "suggestions" : "all") }
+            return
+        }
         if Self.contactRoutes.contains(to) { contacts = to }
         stack = root ? [] : (to == page ? stack : stack + [page])
         page = to
