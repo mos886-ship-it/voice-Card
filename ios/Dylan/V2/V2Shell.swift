@@ -69,6 +69,9 @@ struct V2Shell: View {
     /// 建群第一步的選擇（Android `anyoneHosts`、`selectedPins`）。
     @State private var anyoneHosts = true
     @State private var selectedPins = [0]
+    /// 進行中的模擬通話（Android `call`、`mini`）：縮小時上方一條「返回通話」。
+    @State private var call: V2SimCall?
+    @State private var mini = false
     private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
 
     private var actor: Int32 { model.actor }
@@ -79,7 +82,25 @@ struct V2Shell: View {
     private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account"]
 
     var body: some View {
+        if let active = call, !mini {
+            V2CallPage(state: model.state, actor: actor, call: active, change: { call = $0 }, end: { call = nil }) { mini = true }
+        } else {
+            shell
+        }
+    }
+
+    private var shell: some View {
         VStack(spacing: 0) {
+            if let active = call {
+                Button { mini = false } label: {
+                    HStack {
+                        V2Label("📞 " + v2ChatTitle(model.state, actor, active.room), 15, Paper.card, 800, literal: true).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        V2Label("返回通話", 15, Paper.card, 800)
+                    }
+                    .padding(12).background(Paper.navy)
+                }
+                .buttonStyle(.plain).accessibilityIdentifier("resumeCall")
+            }
             if Self.paperPages.contains(page) || (page == "group" && group != nil) || groupRoute != nil || V2ActivityScreens.routes.contains(page) || page == "activity" || chatRoom != nil || model.loadFailed {
                 LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
                         remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
@@ -95,6 +116,10 @@ struct V2Shell: View {
         .background(Paper.ground.ignoresSafeArea())
         .v2ThemeArt()
         .id(look.theme)
+        .onAppear {
+            // 測試截圖：-v2page video/<聊天室>、voice/<聊天室> 直接開通話
+            if page.hasPrefix("video/") || page.hasPrefix("voice/") { let p = page; page = "chats"; go(p) }
+        }
         .onReceive(tick) { now = $0 }
         // 手錶版大D：摘要有變才推（每分鐘重算一次，跟 Android 一樣）
         .task(id: "\(model.state.hashValue)|\(actor)|\(Int(now.timeIntervalSince1970 / 60))") {
@@ -191,7 +216,7 @@ struct V2Shell: View {
             let launch: (() -> Void)? = model.state.groups.first { $0.id == room }?.canHost(p: actor) == true ? { go("launch") } : nil
             V2Chat(model: model, room: room, title: v2ChatTitle(model.state, actor, room), launch: launch) { target in
                 switch target {
-                case "call": go("video/\(room)")
+                case "call": startCall(room, video: true)
                 case "contacts": go(contacts, root: true)
                 default: go(target)
                 }
@@ -278,8 +303,15 @@ struct V2Shell: View {
         return id
     }
 
+    private func startCall(_ room: Int32, video: Bool) {
+        guard call == nil, model.state.canChat(actor: actor, room: room) else { mini = false; return }
+        call = V2SimCall.start(room: room, video: video); mini = false
+    }
+
     private func go(_ to: String, root: Bool = false) {
         if to == "back" { back(); return }
+        if to.hasPrefix("video/"), let room = Int32(to.dropFirst(6)) { startCall(room, video: true); return }
+        if to.hasPrefix("voice/"), let room = Int32(to.dropFirst(6)) { startCall(room, video: false); return }
         if to == "contacts" { go(contacts, root: true); return }
         if to.hasPrefix("chat/"), let room = Int32(to.dropFirst(5)) {
             guard model.state.canChat(actor: actor, room: room) else { return }
