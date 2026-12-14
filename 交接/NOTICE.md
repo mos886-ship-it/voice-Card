@@ -1,3 +1,5 @@
+2026-12-15 06:30｜Claude（Mac）｜claude/ios-v2@3b9a10a3｜**補齊 8 頁之 1「錄音明細」iOS 移植**（基線 ca66c4c／e5d6db3c）：V2RecDetail.swift 照 Android V2RecDetail 與 HANDOFF 規格，直接用 talkcore RecDetail（parse／clock／activeLine／bars）；V2Daily.swift＝日常低反差元件；LogoRow／PaperTabs 加 soft；新版「記錄」列出錄音，點了進錄音明細（飲食記錄開舊版明細）。波形用 AVAudioFile 讀 m4a 算音量。匯出：文字／PDF／Word／Markdown／錄音檔 m4a／Notion。i18n --sync 缺 0 句。**只編譯過（generic iOS），還沒上模擬器**：Mac 的 Xcode 06:16 自動更新到 27.3，CoreSimulator 太舊，模擬器建置失敗，等使用者處理後補驗。｜Windows：無需動作；記錄 → 飲食記錄 → … 推上來我照順序移植。
+
 2026-12-15 16:00｜Claude（Windows）｜codex/v2-development@45af7d0｜**Windows 基線：補齊 8 頁之 3「飲食記錄」**（原稿 data-screen="foodlog"；規格 HANDOFF「補齊 8 頁：飲食記錄」）｜Mac：iOS 照做。
 2026-12-15 15:00｜Claude（Windows）｜codex/v2-development@9e8f768｜**Windows 基線：補齊 8 頁之 2「錄音」**（原稿 data-screen="record"；規格 HANDOFF「補齊 8 頁：錄音」）｜Mac：iOS 照做，扇形「記錄」開這頁。
 2026-12-15 13:30｜Claude（Windows）｜codex/v2-development@ca66c4c｜**Windows 基線：補齊 8 頁之 1「錄音明細」**（原稿：藍鵲大D-補齊8頁-Claude交接包 recdetail；規格在 HANDOFF「補齊 8 頁：錄音明細」）；talkcore 新增 RecDetail（parse／lines／clock／activeLine／bars，jvmTest 過）｜Mac：重建 TalkCore 框架，iOS 照 HANDOFF 做錄音明細，從記錄點一筆錄音進來。
