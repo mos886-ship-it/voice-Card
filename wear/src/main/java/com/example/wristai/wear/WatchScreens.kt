@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.scrollBy
 import com.caverock.androidsvg.SVG
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
@@ -96,13 +98,14 @@ internal object Wui {
 /** 尺寸：cqw＝錶面寬的 1%，em＝字級基準。 */
 internal class WuiSize(val width: Dp, val big: Boolean) {
     val cqw = width / 100
-    val base: Float = width.value * (if (big) .057f else .047f)
+    // 使用者 2026-12-14：字太小 → 一般 .047→.056、長輩大字 .057→.066（約大兩成）
+    val base: Float = width.value * (if (big) .066f else .056f)
     fun em(x: Float): TextUnit = (base * x).sp
     fun emDp(x: Float): Dp = (base * x).dp
 }
 internal val LocalWui = staticCompositionLocalOf { WuiSize(240.dp, false) }
 
-@Composable private fun T(text: String, size: Float, color: Color = Color.White, weight: Int = 400, line: Float = 1.65f,   // 原稿 body line-height 1.65
+@Composable internal fun T(text: String, size: Float, color: Color = Color.White, weight: Int = 400, line: Float = 1.65f,   // 原稿 body line-height 1.65
                           spacing: Float = 0f, align: TextAlign = TextAlign.Start, num: Boolean = false, modifier: Modifier = Modifier) {
     val w = LocalWui.current
     BasicText(text, modifier, style = TextStyle(color = color, fontSize = w.em(size), fontWeight = FontWeight(weight),
@@ -111,23 +114,23 @@ internal val LocalWui = staticCompositionLocalOf { WuiSize(240.dp, false) }
 }
 
 /** 上方一列：圓錶置中，左（米金）右（灰藍）。 */
-@Composable private fun Top(left: String, right: String) {
+@Composable internal fun Top(left: String, right: String) {
     val w = LocalWui.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(w.cqw * 4, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically) {
         T(left, .8f, Wui.Cream, 900, spacing = .06f); T(right, .8f, Wui.Mute, 900)
     }
 }
-@Composable private fun Kicker(text: String, tag: String = "") {
+@Composable internal fun Kicker(text: String, tag: String = "") {
     val w = LocalWui.current
     T(text, .8f, Wui.Cream, 900, spacing = .1f, modifier = Modifier.padding(top = w.emDp(.8f * .9f)).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)))
 }
-@Composable private fun Title(text: String, center: Boolean = false, tag: String = "") {
+@Composable internal fun Title(text: String, center: Boolean = false, tag: String = "") {
     val w = LocalWui.current
     T(text, 1.32f, weight = 900, line = 1.35f, align = if (center) TextAlign.Center else TextAlign.Start,
         modifier = Modifier.fillMaxWidth().padding(top = w.emDp(1.32f * .15f)).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag)))
 }
-@Composable private fun Sub(text: String, center: Boolean = false, opt: Boolean = false, tag: String = "") {
+@Composable internal fun Sub(text: String, center: Boolean = false, opt: Boolean = false, tag: String = "") {
     val w = LocalWui.current
     if (opt && w.big) return                                                            // 長輩大字：藏次要資訊（.wui-opt）
     T(text, .84f, Wui.Sub, line = 1.5f, align = if (center) TextAlign.Center else TextAlign.Start,
@@ -137,7 +140,7 @@ internal val LocalWui = staticCompositionLocalOf { WuiSize(240.dp, false) }
 internal enum class BtnKind { PLAIN, PRIMARY, GREEN, RED }
 
 /** .wui-btn：膠囊、金框；primary 金底深藍字、green 平安綠、red 結束。 */
-@Composable private fun Btn(label: String, kind: BtnKind = BtnKind.PLAIN, tag: String = label, modifier: Modifier = Modifier,
+@Composable internal fun Btn(label: String, kind: BtnKind = BtnKind.PLAIN, tag: String = label, modifier: Modifier = Modifier,
                             enabled: Boolean = true, small: String? = null, icon: String? = null, badge: Int? = null,
                             start: Boolean = false, onClick: () -> Unit) {
     val w = LocalWui.current
@@ -162,21 +165,21 @@ internal enum class BtnKind { PLAIN, PRIMARY, GREEN, RED }
         badge?.takeIf { it > 0 }?.let { Count(it, w.cqw * 7.5f, .96f * .92f, "homeBadge") }
     }
 }
-@Composable private fun Count(n: Int, size: Dp, font: Float, tag: String) {
+@Composable internal fun Count(n: Int, size: Dp, font: Float, tag: String) {
     val w = LocalWui.current
     Box(Modifier.testTag(tag).semantics(mergeDescendants = true) {}.heightIn(min = size).widthIn(min = size).background(Wui.Red, CircleShape).padding(horizontal = w.cqw * 2),
         contentAlignment = Alignment.Center) { T("$n", font, weight = 900, line = 1f) }
 }
-@Composable private fun BtnRow(content: @Composable RowScope.() -> Unit) {
+@Composable internal fun BtnRow(content: @Composable RowScope.() -> Unit) {
     val w = LocalWui.current
     Row(Modifier.fillMaxWidth().padding(top = w.cqw * 3), horizontalArrangement = Arrangement.spacedBy(w.cqw * 2.6f), content = content)
 }
-@Composable private fun BtnCol(content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun BtnCol(content: @Composable ColumnScope.() -> Unit) {
     val w = LocalWui.current
     Column(Modifier.fillMaxWidth().padding(top = w.cqw * 3), verticalArrangement = Arrangement.spacedBy(w.cqw * 2.6f), content = content)
 }
 /** 卡片框（.wui-focus／.wui-transcript／.wui-translate）。 */
-@Composable private fun Panel(tag: String = "", content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun Panel(tag: String = "", content: @Composable ColumnScope.() -> Unit) {
     val w = LocalWui.current
     val shape = RoundedCornerShape(w.cqw * 5)
     Column(Modifier.fillMaxWidth().padding(top = w.cqw * 3.4f).then(if (tag.isEmpty()) Modifier else Modifier.testTag(tag).semantics(mergeDescendants = true) {})
@@ -233,6 +236,9 @@ internal fun WatchScreens(state: WuiState = remember { WuiState("face") }, onRec
     }
     val focus = remember { FocusRequester() }
     var spin by remember { mutableFloatStateOf(0f) }
+    // 字放大後內容會超出圓錶：手指上下拖捲動；錶冠先捲內容，捲到底（頂）再換畫面（使用者 2026-12-14：字太小）
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    LaunchedEffect(state.screen) { scroll.scrollTo(0) }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     androidx.activity.compose.BackHandler(enabled = state.screen != "home" && state.screen != "face") { state.go("home") }
     LaunchedEffect(state.statusAt) { if (state.status != null) { delay(3200); state.status = null } }
@@ -250,7 +256,12 @@ internal fun WatchScreens(state: WuiState = remember { WuiState("face") }, onRec
                         radius = this.size.width * 1.25f), size = this.size.copy(height = this.size.height * 1.25f / .9f))
                 }
             }
-            .onRotaryScrollEvent { e -> spin += e.verticalScrollPixels; if (abs(spin) > 60) { state.step(if (spin > 0) 1 else -1, order); spin = 0f }; true }
+            .onRotaryScrollEvent { e ->
+                val dy = e.verticalScrollPixels
+                if ((dy > 0 && scroll.canScrollForward) || (dy < 0 && scroll.canScrollBackward)) { scope.launch { scroll.scrollBy(dy) }; spin = 0f }
+                else { spin += dy; if (abs(spin) > 60) { state.step(if (spin > 0) 1 else -1, order); spin = 0f } }
+                true
+            }
             .onKeyEvent { e ->                                                                       // 側邊鍵（stem）長按：平安回報
                 val stem = e.nativeKeyEvent.keyCode in listOf(android.view.KeyEvent.KEYCODE_STEM_1, android.view.KeyEvent.KEYCODE_STEM_2, android.view.KeyEvent.KEYCODE_STEM_3)
                 if (stem && e.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN && e.nativeKeyEvent.isLongPress) { state.go("safety"); true } else false
@@ -260,7 +271,8 @@ internal fun WatchScreens(state: WuiState = remember { WuiState("face") }, onRec
             // 原稿 .wui-scr：內容超出就被圓形螢幕切掉（overflow:hidden 在錶面圓，不在內距），露出的部分照樣按得到
             BoxWithConstraints(Modifier.fillMaxSize()) {
             val full = maxHeight
-            Column(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).heightIn(min = full).testTag("scr:" + state.screen)) {
+            Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = full).testTag("scr:" + state.screen)) {
                 val d = digest
                 when (state.screen) {
                     "face" -> Face(d, sent, dismissed) { state.go("suggest") }
@@ -272,6 +284,8 @@ internal fun WatchScreens(state: WuiState = remember { WuiState("face") }, onRec
                     "meet" -> Meet(d, state)
                     "call" -> Call(d, state)
                 }
+            }
+            Spacer(Modifier.height(w.cqw * 14))                                                      // 捲到底時最後一顆按鈕能移到圓錶看得到的地方
             }
             }
         }

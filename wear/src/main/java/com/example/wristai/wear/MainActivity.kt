@@ -294,14 +294,15 @@ private fun WatchApp() {
                 AnimatedPage(page, pagerState) {
                     when (page) {
                         MainActivity.PAGE_TODO -> WatchScreens(wui, onRecordFood = { if (!sending) startWatch(food = true) })
-                        MainActivity.PAGE_RECORD -> RecordPage(
-                            recorder, phoneStatus, sending, foodToday, lang,
+                        MainActivity.PAGE_RECORD -> WuiRecordPage(
+                            pagerState.currentPage == page, recorder, phoneStatus, sending, foodToday, lang,
                             onLang = { pickLang = true },
                             onRecord = { if (!sending) startWatch(food = false) },
                             onFood = { if (!sending) startWatch(food = true) },
                             onPhone = { phoneCommand(WristAiProtocol.CMD_START, "正在啟動手機錄音…".tr) },
                         )
-                        else -> SummaryPage(
+                        else -> WuiReportsPage(
+                            active = pagerState.currentPage == page,
                             pending = pending,
                             query = query,
                             result = listResult,
@@ -330,76 +331,8 @@ private fun WatchApp() {
     }
 }
 
-/**
- * ① 录音分页（主页，整页固定不卷动）：所有「录音」都在这一页——
- * 中央大圆钮 = 手表录音；左边小钮 = 饮食记录（外圈是今天热量进度）；右边小钮 = 用手机录音。
- */
-@Composable
-private fun RecordPage(
-    recorder: RecorderStatus, phoneStatus: String?, sending: Boolean, food: WatchState.FoodToday?,
-    lang: WatchState.Lang, onLang: () -> Unit,
-    onRecord: () -> Unit, onFood: () -> Unit, onPhone: () -> Unit,
-) {
-    val today = food?.takeIf { it.day == WatchState.todayStart() }
-    val goal = (food?.goal ?: 2000).coerceAtLeast(1)
-    val kcal = today?.kcal ?: 0
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    BrandWatermark()
-    Column(
-        Modifier.fillMaxSize().padding(top = 26.dp, bottom = 18.dp, start = 8.dp, end = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        // 由上而下：辨识语言（大胶囊）→ 三颗按钮 → 按钮下方的说明 / 状态（品牌 logo 是淡淡的背景）
-        LangChip(lang, enabled = !sending, onClick = onLang)
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            SideAction(
-                label = if (kcal > 0) "{0} 大卡".trf(kcal) else "飲食".tr,
-                color = Brand.Success, enabled = !sending, onClick = onFood,
-                progress = if (today != null) (kcal.toFloat() / goal).coerceIn(0f, 1f) else null,
-                over = kcal > goal,
-            ) { c -> BowlIcon(c, 22.dp) }
-            Box(Modifier.width(96.dp)) { RecordCircle(recording = false, sending = sending, onClick = onRecord, compact = true) }
-            SideAction(label = "手機".tr, color = Brand.Blue, enabled = !sending, onClick = onPhone) { c ->
-                PhoneGlyph(c, 24.dp, dotColor = if (c == Color.White) Brand.Recording else Color.Unspecified)
-            }
-        }
-        Hero(recorder = recorder, phoneRec = null, phoneStatus = phoneStatus)
-    }
-    }
-}
-
-/** 大圆钮两旁的小圆钮（下方有小字）；[progress] 不是 null 就在外圈画进度环。 */
-@Composable
-private fun SideAction(
-    label: String, color: Color, enabled: Boolean, onClick: () -> Unit,
-    progress: Float? = null, over: Boolean = false,
-    icon: @Composable (Color) -> Unit,
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(52.dp)) {
-                val sw = 3.dp.toPx(); val inset = sw / 2
-                val arc = Size(size.width - sw, size.height - sw)
-                drawArc(Brand.Outline, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(if (progress != null) sw else 1.dp.toPx()))
-                if (progress != null && progress > 0f) drawArc(if (over) Brand.Warning else color, -90f, 360f * progress, false,
-                    Offset(inset, inset), arc, style = Stroke(sw, cap = StrokeCap.Round))
-            }
-            Box(
-                Modifier.size(42.dp).clip(CircleShape)
-                    .background(if (enabled) color else Brand.SurfaceHigh)
-                    .then(if (enabled) Modifier.clickableNoRipple(onClick) else Modifier),
-                contentAlignment = Alignment.Center,
-            ) { icon(if (enabled) Color.White else Brand.TextMuted) }
-        }
-        Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 10.sp, color = if (over) Brand.Warning else Brand.TextMuted, maxLines = 1)
-    }
-}
-
 /** 报告书的查询条件：关键字 / 类别（all、rec、food）/ 月份（"2026-11"）。 */
-private data class ListQuery(val q: String = "", val kind: String = "all", val month: String = "") {
+internal data class ListQuery(val q: String = "", val kind: String = "all", val month: String = "") {
     /** 预设查询的代号是空字串（手机主动推的清单也是这个代号）。 */
     val key: String get() = if (q.isEmpty() && kind == "all" && month.isEmpty()) "" else "${kind}|${month}|${q}"
     val filtered: Boolean get() = q.isNotEmpty() || month.isNotEmpty()
@@ -408,146 +341,14 @@ private data class ListQuery(val q: String = "", val kind: String = "all", val m
         .put("offset", offset).put("limit", 30).put("key", key).toString()
 }
 
-/** 报告书标题两旁的小圆钮（有在用的筛选会亮起来）。 */
-@Composable
-private fun HeaderIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(if (active) Brand.Cyan else Brand.SurfaceHigh).clickableNoRipple(onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, Modifier.size(22.dp), tint = if (active) Brand.Bg else Brand.Cyan) }
-}
-
 /** "2026-11" → "26年11月" */
-private fun monthLabel(ym: String): String {
+internal fun monthLabel(ym: String): String {
     val p = ym.split('-'); if (p.size != 2) return ym
     return "{0}年{1}月".trf(p[0].takeLast(2), p[1].trimStart('0'))
 }
 
-/**
- * ② 报告书：报告上百笔也找得到——
- * 🔍 搜寻（说出或输入关键字，手机比对标题、报告内容、逐字稿、说话者）、📅 依月份、类别（全部 / 錄音 / 飲食），
- * 清单一次载入 30 笔，底下「顯示更多」。每列只有来源图示＋标题＋时间 · 长度，点进去才显示内容。
- */
-@Composable
-private fun SummaryPage(
-    pending: Int, query: ListQuery, result: WatchState.ListResult?, loading: Boolean, monthMode: Boolean,
-    onSearch: () -> Unit, onToggleMonths: () -> Unit, onKind: (String) -> Unit, onPickMonth: (String) -> Unit,
-    onClear: () -> Unit, onMore: () -> Unit, onOpen: (String) -> Unit, onResend: () -> Unit,
-) {
-    val listState = rememberTransformingLazyColumnState()
-    val items = result?.items ?: emptyList()
-    val groups = remember(items) { items.groupBy { dayLabel(it.recordedAt) }.toList() }
-    // 换查询 / 切换月份模式时回到最上面
-    LaunchedEffect(query, monthMode) { runCatching { listState.scrollToItem(0) } }
-    ScreenScaffold(scrollState = listState) { contentPadding ->
-        TransformingLazyColumn(state = listState, contentPadding = contentPadding) {
-            // 标题列：🔍 搜寻　報告書　📅 月份（小圆钮，省一整列，结果能早点出现）
-            item {
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    HeaderIconButton(Icons.Filled.Search, "搜尋".tr, active = query.q.isNotEmpty(), onClick = onSearch)
-                    Text("報告書".tr, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Brand.Text,
-                        modifier = Modifier.padding(horizontal = 14.dp))
-                    HeaderIconButton(Icons.Filled.DateRange, "月份".tr, active = monthMode || query.month.isNotEmpty(), onClick = onToggleMonths)
-                }
-            }
-            // 类别
-            item {
-                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp, horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                    for ((k, label) in listOf("all" to "全部".tr, "rec" to "錄音".tr, "food" to "飲食".tr)) {
-                        val on = query.kind == k
-                        Box(
-                            Modifier.clip(CircleShape).background(if (on) Brand.Text else Brand.SurfaceHigh)
-                                .clickableNoRipple { onKind(k) }.padding(horizontal = 9.dp, vertical = 5.dp),
-                        ) { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) Brand.Bg else Brand.TextMuted) }
-                    }
-                }
-            }
-            // 目前的筛选（点一下清除）
-            if (query.filtered) item {
-                Button(
-                    onClick = onClear, modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Filled.Close, null, tint = Brand.Warning) },
-                    secondaryLabel = { Text(if (result != null) "共 {0} 筆 · 點此清除".trf(result.total) else "點此清除".tr) },
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                ) {
-                    Text(listOfNotNull(query.q.takeIf { it.isNotEmpty() }?.let { "「{0}」".trf(it) }, query.month.takeIf { it.isNotEmpty() }?.let(::monthLabel))
-                        .joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (pending > 0 && !query.filtered && !monthMode) item {
-                Button(
-                    onClick = onResend,
-                    modifier = Modifier.fillMaxWidth(),
-                    icon = { Icon(Icons.Filled.Refresh, null, tint = Brand.Warning) },
-                    secondaryLabel = { Text("手機連上後送出".tr) },
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                ) { Text("重送 {0} 段".trf(pending)) }
-            }
-            if (monthMode) {
-                // 📅 依月份：每个月几笔，点了只看那个月
-                val months = result?.months ?: emptyList()
-                if (months.isEmpty()) item {
-                    Text(if (loading) "正在從手機取得…".tr else "沒有資料".tr, fontSize = 12.sp, color = Brand.TextMuted,
-                        textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
-                for ((ym, count) in months) item(key = "m_${ym}") {
-                    Button(
-                        onClick = { onPickMonth(ym) }, modifier = Modifier.fillMaxWidth(),
-                        icon = { Icon(Icons.Filled.DateRange, null, tint = Brand.TextMuted) },
-                        secondaryLabel = { Text("{0} 筆".trf(count)) },
-                        colors = ButtonDefaults.filledTonalButtonColors(),
-                    ) { Text(monthLabel(ym)) }
-                }
-            } else {
-                if (items.isEmpty()) item {
-                    Text(
-                        when {
-                            loading -> "正在從手機取得…".tr
-                            query.filtered || query.kind != "all" -> "找不到符合的報告".tr
-                            else -> "還沒有錄音。\n錄完後，手機整理好的報告會列在這裡。".tr
-                        },
-                        fontSize = 12.sp, color = if (loading) Brand.Cyan else Brand.TextMuted, textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    )
-                }
-                for ((day, list) in groups) {
-                    item(key = "h_${day}") {
-                        Text(day, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Brand.TextMuted,
-                            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 8.dp, bottom = 2.dp))
-                    }
-                    for (e in list) item(key = e.id) {
-                        val ready = e.status == "DONE"
-                        Button(
-                            onClick = { onOpen(e.id) },
-                            modifier = Modifier.fillMaxWidth(),
-                            icon = { KindIcon(e.kind) },
-                            secondaryLabel = {
-                                Text(
-                                    java.text.SimpleDateFormat("HH:mm", java.util.Locale.TAIWAN).format(java.util.Date(e.recordedAt)) +
-                                        durationText(e.durationSec) + (if (e.lang.isNotEmpty()) " · ${e.lang}" else "") + if (ready) "" else " · ${e.status}",
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    color = when { ready || e.status == "已存錄音機" -> Brand.TextMuted; e.status == "失敗" -> Brand.Warning; else -> Brand.Cyan },
-                                )
-                            },
-                            colors = ButtonDefaults.filledTonalButtonColors(),
-                        ) { Text(e.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-                // 分页：一次 30 笔
-                if (result != null && items.size < result.total) item {
-                    Button(
-                        onClick = onMore, modifier = Modifier.fillMaxWidth(), enabled = !loading,
-                        colors = ButtonDefaults.filledTonalButtonColors(),
-                    ) { Text(if (loading) "載入中…".tr else "顯示更多（還有 {0} 筆）".trf(result.total - items.size), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
-                }
-            }
-        }
-    }
-}
-
 /** 清单分组标题：今天 26/11/19 / 昨天 26/11/18 / 26/11/17 週一。 */
-private fun dayLabel(ms: Long): String {
+internal fun dayLabel(ms: Long): String {
     val cal = java.util.Calendar.getInstance()
     val today = WatchState.todayStart()
     return when {
@@ -562,29 +363,6 @@ private fun dayLabel(ms: Long): String {
     }
 }
 
-/** 清单上的来源图示：手表 / 手机 / 饮食 / 通话 / 汇入。 */
-@Composable
-private fun KindIcon(kind: String) {
-    val c = Brand.TextMuted
-    when (kind) {
-        "food" -> BowlIcon(Brand.Success, 20.dp)
-        "phone" -> PhoneGlyph(c, 22.dp)
-        "call" -> Icon(Icons.Filled.Call, null, Modifier.size(18.dp), tint = c)
-        "import" -> Canvas(Modifier.size(20.dp)) {
-            // 汇入：向下箭头进到托盘
-            val w = size.width; val h = size.height; val sw = w * 0.1f
-            drawLine(c, Offset(w / 2, h * 0.08f), Offset(w / 2, h * 0.58f), sw, StrokeCap.Round)
-            drawLine(c, Offset(w * 0.3f, h * 0.4f), Offset(w / 2, h * 0.6f), sw, StrokeCap.Round)
-            drawLine(c, Offset(w * 0.7f, h * 0.4f), Offset(w / 2, h * 0.6f), sw, StrokeCap.Round)
-            drawLine(c, Offset(w * 0.12f, h * 0.62f), Offset(w * 0.12f, h * 0.9f), sw, StrokeCap.Round)
-            drawLine(c, Offset(w * 0.12f, h * 0.9f), Offset(w * 0.88f, h * 0.9f), sw, StrokeCap.Round)
-            drawLine(c, Offset(w * 0.88f, h * 0.62f), Offset(w * 0.88f, h * 0.9f), sw, StrokeCap.Round)
-        }
-        else -> WatchGlyph(c, 22.dp)
-    }
-}
-
-
 /** 时间戳记：两位数年份，例如 26/11/18 18:06（[seconds] = 加秒）。 */
 private fun stamp(ms: Long, seconds: Boolean = false): String {
     val sameYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) ==
@@ -594,7 +372,7 @@ private fun stamp(ms: Long, seconds: Boolean = false): String {
 }
 
 /** 「 · 12:34」录音长度；不知道就空字串。 */
-private fun durationText(sec: Double): String {
+internal fun durationText(sec: Double): String {
     val s = sec.toInt(); if (s <= 0) return ""
     return if (s >= 3600) " · %d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else " · %d:%02d".format(s / 60, s % 60)
 }

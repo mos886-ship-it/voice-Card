@@ -12010,5 +12010,15 @@
  "主機上找不到同名的好友，改用模擬通話": {"en": "No friend with that name on Dylan Host; using a simulated call", "ko": "Dylan Host에 같은 이름의 친구가 없어 모의 통화로 진행합니다"},
  "要允許「區域網路」權限，才能連到家裡網路上的大D的主機": {"en": "Allow the Local network permission to reach Dylan Host on your home network", "ko": "집 네트워크의 Dylan Host에 연결하려면 '로컬 네트워크' 권한을 허용하세요"},
  "這支手機沒有聽筒或耳機可以換，維持擴音": {"en": "No earpiece or headset to switch to; staying on speaker", "ko": "전환할 수화기나 이어폰이 없어 스피커를 유지합니다"},
- "這是測試版：手錶版大D不在 Play 商店，要從電腦安裝到手錶；手錶上已經裝的測試版，這支測試版手機也偵測不到。": {"en": "This is a test build: the Dylan watch app isn't on the Play Store, so install it to the watch from a computer. This test phone build also can't detect a test watch app that's already installed.", "ko": "테스트 버전입니다. Dylan 워치 앱은 Play 스토어에 없으므로 컴퓨터에서 워치에 설치하세요. 이 테스트용 휴대폰 앱은 워치에 이미 설치된 테스트 버전도 감지하지 못합니다."}
+ "這是測試版：手錶版大D不在 Play 商店，要從電腦安裝到手錶；手錶上已經裝的測試版，這支測試版手機也偵測不到。": {"en": "This is a test build: the Dylan watch app isn't on the Play Store, so install it to the watch from a computer. This test phone build also can't detect a test watch app that's already installed.", "ko": "테스트 버전입니다. Dylan 워치 앱은 Play 스토어에 없으므로 컴퓨터에서 워치에 설치하세요. 이 테스트용 휴대폰 앱은 워치에 이미 설치된 테스트 버전도 감지하지 못합니다."},
+ "錄音與飲食": {"en": "Record & food", "ko": "녹음과 식단"},
+ "手錶收音，錄完傳到手機整理": {"en": "Records on the watch, then the phone organizes it", "ko": "워치로 녹음하고 끝나면 휴대폰이 정리해요"},
+ "記飲食": {"en": "Log food", "ko": "식단 기록"},
+ "今天 {0}／{1} 大卡": {"en": "Today {0}/{1} kcal", "ko": "오늘 {0}/{1} kcal"},
+ "說吃了什麼就記": {"en": "Say what you ate", "ko": "먹은 걸 말하면 기록돼요"},
+ "開會、長時間用手機收音": {"en": "For meetings or long sessions, record on the phone", "ko": "회의나 긴 녹음은 휴대폰으로"},
+ "辨識語言：{0}": {"en": "Language: {0}", "ko": "인식 언어: {0}"},
+ "點一下換": {"en": "Tap to change", "ko": "눌러서 변경"},
+ "點「開始錄音」，說完再點一次": {"en": "Tap \"Start recording\", tap again when done", "ko": "\"녹음 시작\"을 누르고 끝나면 다시 누르세요"},
+ "最近記錄": {"en": "Recent records", "ko": "최근 기록"}
 }

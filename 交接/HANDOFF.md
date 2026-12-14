@@ -2196,3 +2196,14 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 看畫面：手錶模擬器裝模擬版＋測試 APK，`am instrument -w -e step demo -e class com.example.wristai.wear.WatchDemo com.example.wristai.simulation.test/androidx.test.runner.AndroidJUnitRunner`，再開 App（範例摘要＝WatchTodoTest 那份：投票、登山出席、報平安、回診提醒、下一件事、照顧焦點）。第一次開機的手錶模擬器要先跳過設定（`settings put global device_provisioned 1`、`settings put secure user_setup_complete 1`）。
 - 實機驗證（還沒做）：手錶裝模擬版、手機模擬版開 V2，看摘要推到手錶、手錶按的動作回到手機。
 
+## 手錶版大D：字放大、錄音頁與記錄頁換成新樣子（Android，2026-12-14 Windows Claude）
+使用者在手錶模擬器看：「手錶畫面字太小，放大一點，右邊兩頁是舊的」。
+- 字級：`WuiSize.base` 一般＝錶寬 × .056（原 .047）、長輩大字 × .066（原 .057）。八畫面都跟著變大。
+- 捲動：每個畫面內容超出圓錶時可上下捲（手指拖）；錶冠先捲內容，捲到底（頂）再換下一個（上一個）畫面。底部多留空白，最後一顆按鈕能捲到看得到的地方。
+- 左右滑的第 2、3 頁（`WatchPagesV2.kt`，跟八畫面同一套 T／Title／Btn）：
+  - 錄音頁「錄音與飲食」：開始錄音（金）、記飲食（綠，顯示今天 N／目標 大卡）、手機錄音、辨識語言：國語（點一下換）；下面一行狀態（傳送中、已傳送、失敗、手機狀態）。
+  - 記錄頁「最近記錄」：🔍 搜尋、📅 月份、類別（全部／錄音／飲食）、篩選中（點此清除）、重送 N 段、依日期分組的清單（來源圖示＋標題，小字＝時間 · 長度 · 語言 · 狀態）、顯示更多。
+- 測試：`WatchTodoTest`（按鈕先捲到再按）、`WatchPagesTest`（兩頁按鈕送對動作、樣張 files/wui-page-*.png）。
+- 還是舊樣子：記錄內容頁、選辨識語言頁、錄音中畫面。
+- **iOS 照做**：手錶字級約大兩成、可捲動、錄音與記錄頁用同一套樣子。
+

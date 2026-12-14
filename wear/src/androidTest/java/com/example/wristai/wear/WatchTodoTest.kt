@@ -7,8 +7,10 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performRotaryScrollInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
@@ -65,7 +67,8 @@ class WatchTodoTest {
         else compose.runOnIdle { state.go(screen) }
         compose.waitForIdle()
     }
-    private fun tap(tag: String) { compose.onNodeWithTag(tag).performClick(); compose.waitForIdle() }
+    // 字放大後有的按鈕在圓錶外：先捲到看得到再按（跟使用者一樣）
+    private fun tap(tag: String) { compose.onNodeWithTag(tag).performScrollTo().performClick(); compose.waitForIdle() }
     private fun go(screen: String) { compose.runOnIdle { state.go(screen) }; compose.waitForIdle() }
 
     private var lang: String? = null
@@ -134,15 +137,17 @@ class WatchTodoTest {
         val before = com.example.voiceai.talkcore.GolfSimulation()
         tap("golf:plus"); compose.onNodeWithTag("golfStrokes").assertTextContains("${before.strokes + 1}")
         val next = before.change(true, 1).record()
-        // 下一洞在圓錶下緣只露出上半（原稿也是），點露出的那一半
-        compose.onNodeWithTag("golf:next").performTouchInput { click(androidx.compose.ui.geometry.Offset(centerX, 6f)) }; compose.waitForIdle()
+        // 字放大後下一洞在圓錶下緣外：捲下去再按（使用者手指上下拖或轉錶冠）
+        compose.onNodeWithTag("golf:next").performScrollTo().performClick(); compose.waitForIdle()
         compose.onNodeWithTag("golfHole").assertTextContains("第 {0} 洞 · Par {1}".trf(next.hole, next.par))
         go("meet"); tap("meet:arrived"); compose.onNodeWithTag("meet:arrived").assertIsNotEnabled()
     }
 
     @Test fun crownAndSwipeCycleScreensElderHides() {
         show("face")
-        compose.onNodeWithTag("wui").performRotaryScrollInput { rotateToScrollVertically(200f) }     // 錶冠轉：下一畫面
+        // 錶冠轉：先捲完這個畫面的內容，再到下一畫面
+        repeat(12) { if (compose.onAllNodesWithTag("scr:home").fetchSemanticsNodes().isEmpty())
+            compose.onNodeWithTag("wui").performRotaryScrollInput { rotateToScrollVertically(200f) } }
         compose.onNodeWithTag("scr:home").assertExists()
         // 沒有下一件事、沒有家人：沒有集合提醒與家人來電
         show("call", digest.copy(next = null, family = emptyList()))
