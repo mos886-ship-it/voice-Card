@@ -16,7 +16,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private val demoNames=mapOf(0 to "我們這一家",1 to "週六登山團",2 to "週三羽球夜",3 to "老朋友聚餐",
+internal val demoNames=mapOf(0 to "我們這一家",1 to "週六登山團",2 to "週三羽球夜",3 to "老朋友聚餐",
     10 to "秀蘭阿姨",11 to "建宏",12 to "媽媽",13 to "弟弟",14 to "阿嬤",15 to "阿哲",16 to "小芬",17 to "阿凱",18 to "美玲")
 private val demoLines=mapOf(0 to "媽媽：禮拜日來食飯，毋通袂記得喔！",12 to "藥袋照片我傳給你了",1 to "阿哲：集合改 7:30，記得確認",15 to "裝備清單我整理好了",3 to "投票中：週五 18:00 截止")
 private val demoTimes=mapOf(0 to "09:32",12 to "09:05",1 to "昨天",15 to "昨天",3 to "週二")
@@ -129,7 +129,7 @@ private fun previewIndex(room:Int)=if(room<=-10000)-room%100 else -1
             H(16f)
             Row(Modifier.fillMaxWidth().heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically){
                 Label("正在看：".tr+name,17f,modifier=Modifier.weight(1f),maxLines=1)
-                Box(Modifier.size(40.dp).background(Paper.card,CircleShape).border(1.dp,Paper.line,CircleShape).touch("📹"){open("call")},contentAlignment=Alignment.Center){Label("📹")}
+                Box(Modifier.size(40.dp).background(Paper.card,CircleShape).border(1.dp,Paper.line,CircleShape).touch("📹"){open("video/"+c.room)},contentAlignment=Alignment.Center){Label("📹")}
             }
             if(c.room<=-10000)PreviewHistory(c.room)
             if(c.last!=null){H();Label(preview(c),maxLines=3,literal=true)}

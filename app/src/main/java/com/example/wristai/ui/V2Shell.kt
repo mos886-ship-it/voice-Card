@@ -175,6 +175,37 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val chatDrafts=remember(storage){mutableMapOf<Pair<Int,Int>,String>()}
+    var call by remember(actor){mutableStateOf<V2SimCall?>(null)}
+    var mini by remember(actor){mutableStateOf(false)}
+    fun startCall(roomId:Int,video:Boolean=false){
+        if(call==null && state.canChat(actor,roomId))call=V2SimCall(roomId,android.os.SystemClock.elapsedRealtime(),video=video,speaker=video)
+        mini=false
+    }
+    val active=call
+    if(active!=null && !state.canChat(actor,active.room)){
+        LaunchedEffect(active){call=null}
+        return
+    }
+    if(active!=null && !mini){
+        BackHandler{mini=true}
+        V2CallPage(state,actor,active,{call=it},{call=null}){route->
+            mini=true
+            when(route){
+                "mini"->Unit
+                "contacts"->go(contacts,true)
+                else->go(route,true)
+            }
+        }
+        return
+    }
+    Column(Modifier.fillMaxSize()){
+    if(active!=null){
+        Row(Modifier.fillMaxWidth().background(Paper.navy).touch("resumeCall"){mini=false}.padding(12.dp),
+            horizontalArrangement=Arrangement.SpaceBetween){
+            Label("📞 "+state.chatTitle(actor,active.room),15f,Paper.card,modifier=Modifier.weight(1f),maxLines=1,literal=true)
+            Label("返回通話",15f,Paper.card)
+        }
+    }
     if(page=="room" || page.startsWith("chat/")){
         val room=if(page=="room")gid else page.substringAfter('/').toIntOrNull()
         if(room==null || !state.canChat(actor,room)){
@@ -190,7 +221,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                     "translate"->legacy(Tab.TRANSLATE.route,0)
                     "back"->back()
                     "contacts"->go(contacts,true)
-                    "call"->legacy(Tab.TALK.route,2)
+                    "call"->startCall(room,true)
                     else->go(target,true)
                 }
             }
@@ -225,7 +256,9 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
         },now=now) { route ->
-            if(route.startsWith("chat/")){
+            if(route.startsWith("video/"))route.substringAfter('/').toIntOrNull()?.let{startCall(it,true)}
+            else if(route.startsWith("voice/"))route.substringAfter('/').toIntOrNull()?.let{startCall(it)}
+            else if(route.startsWith("chat/")){
                 val room=route.substringAfter('/').toIntOrNull()
                 if(room!=null && state.canChat(actor,room)){
                     if(room>0)gid=room
@@ -422,4 +455,5 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
             }
         }
     }
+}
 }

@@ -1,4 +1,5 @@
 # V2 分工：Windows Claude × Windows Codex
+- 2026-12-14 08:42 Windows MSI Codex f94b/voiceAI，codex/v2-development。talkcore 213、Android 167、f94b 指定 12 項通過，含一對一、三人及六人合成案例。原稿僅提供入口，使用者同意延伸，四張截圖在 V2視覺驗收。模擬直接進入接通狀態。未接真實影音、跨端響鈴、動態入退會、字幕翻譯與重連，未驗證完整回歸及旋轉。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:35 Windows MSI Codex f94b/voiceAI，codex/v2-development。talkcore 212、Android 167、指定模擬器 9 項通過。未做跨重啟草稿保存，通話頁接續。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:25 Windows MSI Codex f94b/voiceAI，codex/v2-development。talkcore 212、Android 單元 167、f94b 模擬器指定 8 項通過，含合成照片和長對話。對話清單四張原生截圖與上次相同。未實作跨裝置照片傳輸、指定對象視訊直撥。未驗證系統選圖器、麥克風及全套回歸。獨立聊天室無完整原稿，待確認。實機、部署、發包、本人聲線及 iOS 暫停。
 - 2026-12-14 08:10 Windows MSI Codex f94b/voiceAI，codex/v2-development。驗證 talkcore 211、Android 單元 167、指定聊天室模擬 5 全過（含台語重開、收回）。第 19 頁 4 張 Compose 圖對 ec1cfb7 像素差 0，WebView 頁尾差 23 像素。 聊天室整合，未改 Claude 的家庭分享。

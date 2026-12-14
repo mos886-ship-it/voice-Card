@@ -57,7 +57,7 @@ import com.example.voiceai.talkcore.*
                         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                         ContactAvatar(people[peer].take(1),Paper.blue)
                         Label(people[peer],modifier=Modifier.weight(1f))
-                        ContactIcons("💬","📞"){open(if(it==0)"chat/"+state.directRoom(actor,peer) else "call")}
+                        ContactIcons("💬","📞"){open(if(it==0)"chat/"+state.directRoom(actor,peer) else "voice/"+state.directRoom(actor,peer))}
                     }
                 }
             }
@@ -83,7 +83,7 @@ import com.example.voiceai.talkcore.*
                                     Label(lines[i],13.6f,Paper.muted,400,19.72f,maxLines=1)
                                 }
                             }
-                            ContactIcons("💬","📞"){open(if(it==0)"chat/"+previewRoom(actor,10+i) else "call")}
+                            ContactIcons("💬","📞"){open(if(it==0)"chat/"+previewRoom(actor,10+i) else "voice/"+previewRoom(actor,10+i))}
                         }
                     }
                 }

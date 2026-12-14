@@ -483,6 +483,61 @@ class V2ShellSimulationTest {
         compose.waitUntil(6000){remote.load().conversations(1).single().unread==0}
     }
 
+    private fun callTap(tag:String){
+        compose.onNodeWithTag(tag,useUnmergedTree=true).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun groupVideoControls(){
+        start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
+        tap("nav0");tap("對話");tap("Family")
+        input("訊息","draft")
+        callTap("視訊通話")
+        listOf(1,2,3).forEach{compose.onNodeWithTag("tile$it").assertIsDisplayed()}
+        compose.onNodeWithTag("tile4").assertDoesNotExist()
+        callTap("mute");callTap("camera")
+        compose.onNodeWithText("鏡頭已關閉").assertIsDisplayed()
+        callTap("tile2")
+        compose.onNodeWithTag("tile1").assertDoesNotExist()
+        callTap("tile2")
+        compose.onNodeWithTag("tile1").assertIsDisplayed()
+        callTap("切換語音")
+        compose.onNodeWithTag("participant3").assertIsDisplayed()
+        compose.onNodeWithText("已靜音").assertIsDisplayed()
+        callTap("切換視訊")
+        compose.onNodeWithText("鏡頭已關閉").assertIsDisplayed()
+        callTap("hangup")
+        compose.onNodeWithText("draft").assertIsDisplayed()
+    }
+
+    @Test fun sixPersonPreviewCall(){
+        start()
+        tap("nav0");tap("對話");tap("📹")
+        listOf(1,-12,-13,-14,-16,-10).forEach{compose.onNodeWithTag("tile$it").assertIsDisplayed()}
+        callTap("切換語音")
+        compose.onNodeWithTag("participant-10").assertIsDisplayed()
+        callTap("hangup")
+    }
+
+    @Test fun friendVoiceCall(){
+        start(V2Workspace().friend(1,2,false).friend(2,1,true))
+        tap("nav0");tap("好友")
+        compose.onNode(hasTestTag("📞") and hasAnyAncestor(hasTestTag("direct2")),useUnmergedTree=true).performClick()
+        compose.onNodeWithTag("participant2").assertIsDisplayed()
+        compose.onNodeWithTag("participant3").assertDoesNotExist()
+        callTap("mute");callTap("speaker");callTap("縮小")
+        compose.onNodeWithTag("direct2").assertExists()
+        callTap("resumeCall")
+        compose.onNodeWithText("已靜音").assertIsDisplayed()
+        compose.onNodeWithText("關閉擴音").assertIsDisplayed()
+        callTap("切換視訊")
+        compose.onNodeWithTag("tile2").assertIsDisplayed()
+        compose.onNodeWithTag("tile1").assertIsDisplayed()
+        callTap("hangup")
+        compose.onNodeWithTag("resumeCall").assertDoesNotExist()
+        compose.onNodeWithTag("direct2").assertExists()
+    }
+
     @Test fun roomDraftAndQuoteNavigation(){
         val base=V2Workspace().friend(1,2,false).friend(2,1,true).friend(1,3,false).friend(3,1,true)
         val room=base.directRoom(1,2)

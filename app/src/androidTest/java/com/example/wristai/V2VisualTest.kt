@@ -30,14 +30,18 @@ class V2VisualTest {
         val hash=MessageDigest.getInstance("SHA-256").digest(source.readBytes()).joinToString("") {"%02x".format(it)}
         Assert.assertEquals("38f60e744891cfcbacf3e18a03fb2752158585c9397512d4955fddc8e43b1ec4",hash)
         val screen=InstrumentationRegistry.getArguments().getString("screen")!!
-        require(screen in listOf("chatroom","chat","today","suggest","bulletin","groups","friends","create","join","grouphome","initiate","activity","ride","ridegroup","hiking","hikinggroup","ball","ballgroup","golf","golfgroup","dinner","dinnergroup","care","caregroup","family","familyme"))
-        val target=if(screen=="chatroom")"chat" else if(screen=="familyme")"family" else screen.removeSuffix("group")
+        require(screen in listOf("directvideo","directvoice","videocall","voicecall","chatroom","chat","today","suggest","bulletin","groups","friends","create","join","grouphome","initiate","activity","ride","ridegroup","hiking","hikinggroup","ball","ballgroup","golf","golfgroup","dinner","dinnergroup","care","caregroup","family","familyme"))
+        val target=if(screen in listOf("directvideo","directvoice","videocall","voicecall","chatroom"))"chat" else if(screen=="familyme")"family" else screen.removeSuffix("group")
         var ready by mutableStateOf(false)
         var web: WebView?=null
         var native by mutableStateOf(false)
         rule.setContent {
             Box(Modifier.width(376.dp).height(640.dp).testTag("viewport")) {
-                if(native && screen=="chatroom")com.example.wristai.ui.V2Chat(
+                if(native && screen in listOf("directvideo","directvoice","videocall","voicecall"))com.example.wristai.ui.V2CallPage(
+                    com.example.voiceai.talkcore.V2Workspace(),1,com.example.voiceai.talkcore.V2SimCall(
+                        com.example.voiceai.talkcore.previewRoom(1,if(screen.startsWith("direct"))12 else 0),
+                        android.os.SystemClock.elapsedRealtime(),video=screen.contains("video"),speaker=screen.contains("video")),{},{}){}
+                else if(native && screen=="chatroom")com.example.wristai.ui.V2Chat(
                     com.example.voiceai.talkcore.V2Workspace(),1,com.example.voiceai.talkcore.previewRoom(1,0),"我們這一家",{false}){}
                 else if(native && target=="family") com.example.wristai.ui.FamilyPage(com.example.voiceai.talkcore.V2Workspace(),1,{false},screen){}
                 else if(native) com.example.wristai.ui.V2Today(screen,still=true) {} else AndroidView(factory={ context ->
@@ -116,7 +120,7 @@ class V2VisualTest {
             "suggest" -> listOf(358,730,1080,1410,1740,2020)
             else -> emptyList()
         }
-        if(screen=="chatroom"){
+        if(screen in listOf("directvideo","directvoice","videocall","voicecall","chatroom")){
             rule.runOnUiThread{web!!.evaluateJavascript("document.getElementById('appBody').scrollTop=99999",null)}
             Thread.sleep(350)
         }
@@ -145,7 +149,7 @@ class V2VisualTest {
         rule.waitForIdle()
         Thread.sleep(750)
         shot("native")
-        if(screen=="chatroom"){rule.runOnUiThread{web!!.destroy()};return}
+        if(screen in listOf("directvideo","directvoice","videocall","voicecall","chatroom")){rule.runOnUiThread{web!!.destroy()};return}
         var previous=0
         val density=ctx.resources.displayMetrics.density
         for(offset in offsets) {

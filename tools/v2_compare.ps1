@@ -56,6 +56,10 @@ $parts = switch ($Screen) {
     'grouphome' { '','-400','-800','-1200','-1450','-end' }
     'join' { '','-120','-end' }
     'create' { '','-380','-end' }
+    'directvoice' { '' }
+    'directvideo' { '' }
+    'videocall' { '' }
+    'voicecall' { '' }
     'chatroom' { '' }
     'chat' { '','-380','-760','-end' }
     'friends' { '','-380','-760','-1140','-end' }
