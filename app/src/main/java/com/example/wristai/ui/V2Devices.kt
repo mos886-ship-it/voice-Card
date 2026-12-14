@@ -61,11 +61,17 @@ internal var watchStatusSource: suspend (Context) -> WatchStatus = { context ->
     return status
 }
 
-/** 在手錶上開 Play 商店的大D頁（Wear OS 遠端安裝）；手錶 App 跟手機版同一個套件名稱。 */
-private fun installOnWatch(context: Context, node: String?) {
-    val pkg = BuildConfig.APPLICATION_ID.removeSuffix(".simulation")
-    val intent = Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE).setData(Uri.parse("market://details?id=$pkg"))
+/**
+ * 在手錶上開 Play 商店的大D頁（Wear OS 遠端安裝）；手錶 App 跟手機版同一個套件名稱。
+ * 只有商店版：測試版的手錶 App 不在商店，開了只會在手錶上跳「找不到項目／無法聯繫」（2026-12-14 Galaxy Watch 實際遇到）→ 回 false。
+ */
+internal var watchStoreAvailable: () -> Boolean = { BuildConfig.STORE_BUILD }
+
+private fun installOnWatch(context: Context, node: String?): Boolean {
+    if (!watchStoreAvailable()) return false
+    val intent = Intent(Intent.ACTION_VIEW).addCategory(Intent.CATEGORY_BROWSABLE).setData(Uri.parse("market://details?id=${BuildConfig.APPLICATION_ID}"))
     runCatching { androidx.wear.remote.interactions.RemoteActivityHelper(context).startRemoteActivity(intent, node) }
+    return true
 }
 
 /* ---------- 手錶版大D／車機版大D 手機頁（藍鵲大D 手錶與車機編程包 index.html 的 data-screen="watch"／"car"） ---------- */
@@ -321,8 +327,8 @@ private data class Step(val whenText: String, val title: String, val text: Strin
         }
         Cta(when { installed -> "✓ 已安裝到手錶"; installing -> "已帶你去系統商店確認…"; else -> "安裝到手錶" }, "watchInstall",
             enabled = !installing && !installed && watch.paired) {
-            installing = true; progress = 0f; status = null
-            installOnWatch(context, watch.node)
+            if (installOnWatch(context, watch.node)) { installing = true; progress = 0f; status = null }
+            else status = "這是測試版：手錶版大D不在 Play 商店，要從電腦安裝到手錶；手錶上已經裝的測試版，這支測試版手機也偵測不到。".tr
         }
         if (!installed) SuggestActions(listOf(Triple("稍後提醒", "watchLater", false), Triple("不要再提醒", "watchNever", false))) {
             if (it == "watchLater") { WatchRemind.later(context, System.currentTimeMillis())

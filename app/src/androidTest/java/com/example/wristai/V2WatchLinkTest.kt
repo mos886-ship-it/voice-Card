@@ -66,6 +66,7 @@ class V2WatchLinkTest {
     }
     @After fun tearDown() {
         watchStatusSource = { WatchStatus() }
+        com.example.wristai.ui.watchStoreAvailable = { BuildConfig.STORE_BUILD }
         ctx.deleteSharedPreferences(storage)
         ctx.getSharedPreferences("v2-watch", 0).edit().clear().commit()
     }
@@ -130,6 +131,12 @@ class V2WatchLinkTest {
             Assert.assertEquals(1, ctx.getSharedPreferences("v2-watch", 0).getInt("later", 0))
             find("wface:1"); find("complicationCount").assertTextContains("3")
             shot("v2-watch-page-2.png")
+            // 測試版：手錶版不在 Play 商店 → 不開商店（不然手錶跳「找不到項目」），改說明
+            com.example.wristai.ui.watchStoreAvailable = { false }
+            find("watchInstall").performClick()
+            find("watchStatus").assertTextContains("這是測試版".tr, substring = true)
+            compose.onNodeWithTag("watchStateTag").assertTextContains("尚未安裝".tr)
+            com.example.wristai.ui.watchStoreAvailable = { true }                               // 商店版
             find("watchInstall").performClick()                                                   // 去商店確認 → 安裝中
             compose.onNodeWithTag("watchStateTag").assertTextContains("安裝中".tr)
             watchStatusSource = { WatchStatus(paired = true, installed = true, node = "n1", name = "Galaxy Watch") }

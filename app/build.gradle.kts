@@ -50,6 +50,8 @@ android {
         versionName = dylanReleaseVersion + if (dylanSimulationBuild) "-simulation" else ""
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // 商店版才有手錶版在 Play 商店；測試版（模擬、開發）的手錶 App 不在商店（套件名稱商店找不到）
+        buildConfigField("boolean", "STORE_BUILD", dylanPlayBuild.toString())
         buildConfigField("String", "HOST_SETUP_SCHEME", "\"$hostSetupScheme\"")
         buildConfigField("String", "DEFAULT_DYLAN_HOST", "\"${defaultHost}\"")
         buildConfigField("String", "FCM_APP_ID", fcmField("fcm.appId"))

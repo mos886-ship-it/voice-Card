@@ -2182,3 +2182,11 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
 - 推播來電（App 不在前景）：模擬器沒 Firebase 設定，沒驗。
 - 三人以上群組真通話沒驗。藍牙／有線耳機的切換沒驗（實機只驗了擴音↔聽筒）。兩支實機互打、實際說話的語音辨識與聽到對方聲音（測試用注入句子；模擬器沒有麥克風聲音）沒驗。
 - 從系統來電通知按接聽：測試直接呼叫接聽路徑，沒有真的在通知上點（App 在前景時不顯示通知）。
+
+## 「安裝到手錶」只在商店版開 Play 商店（Android，2026-12-14 Windows Claude）
+使用者在 Fold5 的模擬版按「我的 › 我的裝置 › 手錶版大D › 安裝到手錶」，Galaxy Watch 的 Play 商店跳「無法聯繫」（記錄：`market://details?id=com.example.wristai` 回 404「找不到項目」）。原因：測試版（模擬、開發）的手錶 App 套件名稱不在商店。
+- `BuildConfig.STORE_BUILD`（＝`dylanPlayBuild`）才在手錶開商店頁，套件名稱用 `APPLICATION_ID`（商店版＝`dylanStoreAppId`）。
+- 測試版：不開商店，狀態列說明「這是測試版：手錶版大D不在 Play 商店，要從電腦安裝到手錶；手錶上已經裝的測試版，這支測試版手機也偵測不到。」（模擬版手機 `com.example.wristai.simulation` 跟手錶 `com.example.wristai` 套件名稱不同，Data Layer 互相看不到，所以「已安裝」偵測不到。）
+- 測試：`V2WatchLinkTest.deviceCardsAndWatchPage` 兩種都測（`watchStoreAvailable` 可換）。
+- **iOS 照做**：測試版（TestFlight 以外）不要帶去 Watch App 安裝頁，改說明。
+
