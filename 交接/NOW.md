@@ -1,5 +1,6 @@
 # 現在做到哪（每次 commit 或停下前更新）
-- 2026-12-14 Mac Claude（claude/ios-v2）：iOS V2 第 1 步完成（主題、元件、外殼、今天頁；模擬器 -v2 看過）。talkcore jvmTest 238 過、TalkCore.xcframework 重建、iOS Debug 模擬器建置過。下一步：扇形選單、建議、佈告（進度表 `交接/iOS_V2/README.md`）。
+- 2026-12-15 Claude（Windows）：**合併 Mac 的 `claude/ios-v2-talkcore`、Android 改用共用 talkcore**（使用者交辦，照 Mac NOTICE ①②③）：V2Apple.kt（iOS 用的轉接、watchOS 框架）併入；Android 刪掉 app 模組的 DinnerSimulation／CareSimulation 與 withFamilySample／reportFamilySample／sampleReportTime，改用 talkcore 的 DinnerPreview／CarePreview／reportFamilySampleChecked／familySampleReportTime（FamilyMember 顯示用樣本留在 app）；strings.json 補 Mac 列的 10 句 en／ko。驗證：talkcore jvmTest 238/0、app 單元測試 6/0、模擬器 5554 家庭／聚餐／回診畫面測試 6/6。Mac ④ v2Format 參數順序：Android 用 String.format／{0}，沒有同類問題。
+- 2026-12-15 Mac Claude（claude/ios-v2）：iOS V2 做到「我的」與我的裝置（手錶版／車機版頁），TalkCore 加 watchOS；下一步 Apple Watch 八畫面。
 - 2026-12-14 Claude（Windows）：**使用者「通知mac做 ios版」**：AGENTS.md 改成 iOS 恢復新版開發（照 `codex/v2-development` 基線 bc293c5 移植，先模擬器驗證）；NOTICE 已寫、已傳訊息給 Mac 的 Claude。
 - 2026-12-14 Claude（Windows）：**實體手錶（Galaxy Watch Ultra）裝了手錶模擬版 1.1.445-simulation**（使用者：「手錶無線偵錯開了，裝上去」；`com.example.wristai.simulation`，跟正式的 `com.example.wristai` 並存）。錶面、錄音頁、記錄頁新樣子在實錶上正常。V2 連線有通：Fold5 上的模擬版（本機測試主機帳號 Mina）把真的摘要推到手錶（蓋掉範例資料，待處理 0）。還沒在實錶上試：按建議卡回傳手機、錄音、說飲食。
 - 2026-12-14 Claude（Windows）：**手錶即時翻譯的上下分割雙語也換新**（使用者：「好，也換」）：`WuiSplitCaption`（深藍底、上半原文倒過來灰藍、中間金線、下半譯文白色粗體、字跟著放大；點一下關掉），刪舊 SplitCaption。手錶畫面全部是 V2 樣子了。WatchPagesTest 6/6＋WatchTodoTest 5/5（手錶模擬器）。

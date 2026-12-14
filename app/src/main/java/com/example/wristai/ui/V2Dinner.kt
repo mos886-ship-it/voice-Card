@@ -18,6 +18,9 @@ import androidx.compose.ui.draw.clip
 import com.example.voiceai.talkcore.V2Workspace
 import androidx.compose.runtime.saveable.rememberSaveable
 
+/** talkcore 的 DinnerPreview 把排行拆成兩個清單給 Swift；這頁照舊用 (菜, 票數)。 */
+private val DinnerPreview.tally get()=tallyDishes.zip(tallyCounts)
+
 private val cocoa get()=tintNight(Color(0xFF2A1A10))
 private val coffee get()=tintNight(Color(0xFF1E1209))
 private val toast get()=tintNight(Color(0xFF4A2E1B))
@@ -60,10 +63,10 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
         key(event.id,actor,group){SavedDinner(state,event,actor,!group,save,now)}
         return
     }
-    var raw by rememberSaveable{mutableStateOf(DinnerSimulation().state.encode())}
-    val d=remember(raw){DinnerSimulation(V2Workspace.decode(raw))}
+    var raw by rememberSaveable{mutableStateOf(DinnerPreview().state.encode())}
+    val d=remember(raw){DinnerPreview(V2Workspace.decode(raw))}
     val data=d.detail
-    fun update(next:DinnerSimulation){raw=next.state.encode()}
+    fun update(next:DinnerPreview){raw=next.state.encode()}
     var vote by rememberSaveable{mutableStateOf("你投了三杯雞；還可以再投一道，結果週四傳給餐廳備料。")}
     var diet by rememberSaveable{mutableStateOf("你目前標記：不吃辣。忌口只給這場聚餐的主辦人與餐廳看，不公開到群組。")}
     var solo by rememberSaveable{mutableStateOf("打卡照片只貼這個群組的佈告欄；想讓群外朋友看，再一鍵送 LINE。")}
@@ -130,7 +133,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                 DinnerTitle("🚫 我的忌口","點了就同步給主辦人與餐廳")
                 H()
                 FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                    DinnerSimulation.options.forEachIndexed{i,opt->
+                    DinnerPreview.options.forEachIndexed{i,opt->
                         val on=opt in d.restrictions
                         Box(Modifier.heightIn(min=44.dp).background(if(on)Paper.red else coffee,CircleShape)
                             .border(1.dp,if(on)tintNight(Color(0xFFE86A73)) else chestnut,CircleShape).touch(opt){
@@ -194,7 +197,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
     }
 }
 
-@Composable private fun DinnerGroup(d:DinnerSimulation,status:String,change:(String)->Unit){
+@Composable private fun DinnerGroup(d:DinnerPreview,status:String,change:(String)->Unit){
     val data=d.detail
     val colors=listOf(0xFF2E7D5B,0xFF17779E,0xFFC62F3B,0xFF7A5A06,0xFF5B4A8A,0xFFB8860B,0xFF2A9BC4,0xFF8A5A2B)
     val arrivals=listOf("已到店 · 18:12","已到店 · 18:20","已到店 · 18:24","已到店 · 18:26","已到店 · 18:28",
@@ -216,15 +219,15 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
             val count=if(k==0)4 else 8
             repeat(count){i->
                 val id=i+1
-                val name=DinnerSimulation.names[i]
+                val name=DinnerPreview.names[i]
                 val dish=d.tally.getOrNull(i)
                 val onMenu=i<2
                 val paid=id in data.paid
                 val main=if(k==0)data.dishes[requireNotNull(dish).first].tr+(if(onMenu)" · 進菜單".tr else "")
-                    else if(id==DinnerSimulation.ME)"你（你）" else name
+                    else if(id==DinnerPreview.ME)"你（你）" else name
                 val sub=when(k){
                     0->notes[requireNotNull(dish).first]
-                    1->data.diet[id]?:if(id==DinnerSimulation.ME)"無忌口" else "還沒填忌口"
+                    1->data.diet[id]?:if(id==DinnerPreview.ME)"無忌口" else "還沒填忌口"
                     2->arrivals[i]
                     else->if(i==0)"NT$620 · 先墊訂金與餐費" else "NT$620"
                 }
@@ -324,7 +327,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
         DinnerCard(0){
             DinnerTitle("🚫 我的忌口","")
             d.diet[actor]?.let{DinnerNote(it)}
-            if(active)DinnerSimulation.options.forEachIndexed{i,opt->
+            if(active)DinnerPreview.options.forEachIndexed{i,opt->
                 val items=d.diet[actor]?.split("、").orEmpty()
                 DinnerButton(opt,gold=opt in items,mod=Modifier.testTag("diet$i")){
                     val value=(if(opt in items)items-opt else items+opt).joinToString("、")

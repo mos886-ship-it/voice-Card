@@ -49,9 +49,9 @@ private val ochre get()=tint(Color(0xFF7A5A06))
         key(event.id,actor,group){SavedCare(state,event,actor,!group,save,now)}
         return
     }
-    var raw by rememberSaveable{mutableStateOf(CareSimulation().state.encode())}
-    val d=remember(raw){CareSimulation(V2Workspace.decode(raw))}
-    fun update(next:CareSimulation){raw=next.state.encode()}
+    var raw by rememberSaveable{mutableStateOf(CarePreview().state.encode())}
+    val d=remember(raw){CarePreview(V2Workspace.decode(raw))}
+    fun update(next:CarePreview){raw=next.state.encode()}
     val left=d.ahead
     val done=left==0
     val near=left<=3
@@ -117,7 +117,7 @@ private val ochre get()=tint(Color(0xFF7A5A06))
     }
 }
 
-@Composable private fun CareSolo(d:CareSimulation,update:(CareSimulation)->Unit){
+@Composable private fun CareSolo(d:CarePreview,update:(CarePreview)->Unit){
     var status by rememberSaveable{mutableStateOf("醫囑整理先給你確認，確認後才同步家庭群；健康資料不自動公開。")}
     WarmCard(496){
         WarmTitle("💊 用藥清單","藥袋照片辨識 · 待醫師確認")
@@ -195,7 +195,7 @@ private val ochre get()=tint(Color(0xFF7A5A06))
     }
 }
 
-@Composable private fun CareTeam(d:CareSimulation,reminded:Boolean,remind:()->Unit){
+@Composable private fun CareTeam(d:CarePreview,reminded:Boolean,remind:()->Unit){
     var status by rememberSaveable{mutableStateOf("分工都排好了；回診結束大D 會把醫囑、下次日期與新藥袋整理成一張卡，先給你看。")}
     val notes=listOf("已在診間外陪媽媽候診","看完診到 1 樓藥局領藥，藥袋拍照回傳","16:30 到醫院門口，車機大D 會唸抵達時間","回診這段時間陪阿嬤，平安回報照常")
     WarmCard(463){
