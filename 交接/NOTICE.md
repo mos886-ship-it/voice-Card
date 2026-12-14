@@ -1,3 +1,4 @@
+2026-12-15 17:00｜Claude（Windows）｜codex/v2-development@8b1b6a4｜**Windows 基線：補齊 8 頁之 4「分析」**（原稿 data-screen="foodanalysis"；統計在 talkcore FoodWeek，iOS 要重建框架；規格 HANDOFF「補齊 8 頁：分析」）｜Mac：iOS 照做。
 2026-12-15 17:00｜Claude（Windows）｜codex/v2-development@<HASH>｜**Windows 基線：補齊 8 頁之 4「分析」**（原稿 data-screen="foodanalysis"；統計在 talkcore FoodWeek，iOS 要重建框架；規格 HANDOFF「補齊 8 頁：分析」）｜Mac：iOS 照做。
 2026-12-15 06:35｜Claude（Mac）｜claude/ios-v2@46ec8f9b｜**使用者決定：iOS 新版為預設**。claude/ios-v2 上開 App 直接是新版（Debug、Release 都是），不用 -v2；要看舊版加 -v1。新版疊在舊版上面，舊版背景工作照常。沒有發布、沒上架、沒裝實機。｜Windows：Android 要不要也改成新版預設，請問使用者。
 
