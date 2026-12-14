@@ -21,8 +21,23 @@ func v2DayText(_ day: Int64) -> String {
     return f.string(from: Date(timeIntervalSince1970: Double(day) * 86400))
 }
 
-func v2Ints(_ s: Set<KotlinInt>) -> [Int32] { s.map(\.int32Value).sorted() }
-func v2Ints(_ s: [KotlinInt]) -> [Int32] { s.map(\.int32Value) }
+/// talkcore 傳來的數字集合：元素可能是 KotlinInt，也可能是一般 NSNumber，所以一律經 NSNumber 讀（直接轉 KotlinInt 會當掉）。
+func v2Ints(_ s: Set<KotlinInt>) -> [Int32] { (s as NSSet).allObjects.map { ($0 as! NSNumber).int32Value }.sorted() }
+func v2Ints(_ s: [KotlinInt]) -> [Int32] { (s as NSArray).map { ($0 as! NSNumber).int32Value } }
+func v2Has(_ s: Set<KotlinInt>, _ x: Int32) -> Bool { (s as NSSet).contains(NSNumber(value: x)) }
+func v2Has(_ s: Set<KotlinInt>?, _ x: Int32) -> Bool { s.map { v2Has($0, x) } ?? false }
+func v2Nums(_ a: Any?) -> [Int] {
+    if let a = a as? NSArray { return a.map { ($0 as! NSNumber).intValue } }
+    if let s = a as? NSSet { return s.allObjects.map { ($0 as! NSNumber).intValue }.sorted() }
+    return []
+}
+/// talkcore 的 Map<Int, X>：鍵一律轉成 Int。
+func v2Dict(_ d: Any?) -> [Int: Any] {
+    guard let d = d as? NSDictionary else { return [:] }
+    var out: [Int: Any] = [:]
+    for (k, v) in d { out[(k as! NSNumber).intValue] = v }
+    return out
+}
 func v2Set(_ s: [Int32]) -> Set<KotlinInt> { Set(s.map { KotlinInt(int: $0) }) }
 
 /// iOS 活動畫面登記表（照 Android `ActivityScreens`）：路由規則一樣，畫面逐步補上。
@@ -57,11 +72,11 @@ enum V2ActivityScreens {
     }
 
     static func canOpenGroup(_ state: V2Workspace, _ actor: Int32, _ group: Int32, _ module: String = "safety") -> Bool {
-        (group == sampleGroup(actor) && module == "safety") || state.groups.contains { $0.id == group && $0.members.contains(KotlinInt(int: actor)) }
+        (group == sampleGroup(actor) && module == "safety") || state.groups.contains { $0.id == group && v2Has($0.members, actor) }
     }
 
     static func defaultGroup(_ state: V2Workspace, _ actor: Int32, _ current: Int32?) -> Int32 {
-        let mine = state.groups.filter { $0.members.contains(KotlinInt(int: actor)) }
+        let mine = state.groups.filter { v2Has($0.members, actor) }
         if let current, mine.contains(where: { $0.id == current }) { return current }
         return mine.first?.id ?? sampleGroup(actor)
     }
@@ -187,7 +202,8 @@ struct V2EventPage: View {
         switch page {
         case "detail": V2Deep(state: state, actor: actor, e: e, now: now, save: save)
         case "draw":
-            Note("iOS 還沒移植") ; Act("查看活動") { root("event") }
+            V2DrawPage(state: state, actor: actor, e: e, now: now, save: save)
+            Act("查看活動") { root("event") }
         case "vote": vote
         default: main
         }
@@ -238,12 +254,12 @@ struct V2EventPage: View {
             if host && e.phase == V2Phase.confirmed && going.count >= Int(e.minimum) { Act("開始活動", primary: true) { _ = save { try $0.advanceChecked(actor: actor, id: id) } } }
             if host && e.phase == V2Phase.running { Act("結束活動", primary: true) { _ = save { try $0.advanceChecked(actor: actor, id: id) } } }
         }
-        if e.drawEnabled { Panel { Head("🪜 爬梯子・骰子"); Act("查看") { go("draw") } } }
+        if e.drawEnabled { V2DrawCard(e: e, actor: actor) { go("draw") } }
         Panel {
             Head("佈告")
             ForEach(Array(e.board.enumerated()), id: \.offset) { Note($1, literal: true) }
             ForEach(Array(e.checklist.enumerated()), id: \.offset) { i, item in
-                let on = e.checked.contains(KotlinInt(int: Int32(i)))
+                let on = v2Has(e.checked, Int32(i))
                 if closed { Note((on ? "✓ " : "○ ") + item, literal: true) }
                 else { V2Toggle(label: item, value: on) { _ = save { try $0.checkChecked(actor: actor, id: id, index: Int32(i)) } } }
             }
@@ -288,7 +304,7 @@ struct V2EventPage: View {
             if !closed { cancelButtons }
             if undo { Act("復原活動") { _ = save { try $0.restoreChecked(actor: actor, id: id, now: Int64(Date().timeIntervalSince1970 * 1000)) } } }
             if !closed, let g = group {
-                let heirs = v2Ints(e.audience).filter { g.members.contains(KotlinInt(int: $0)) && $0 != actor }
+                let heirs = v2Ints(e.audience).filter { v2Has(g.members, $0) && $0 != actor }
                 if !heirs.isEmpty {
                     Note("轉移主辦")
                     ForEach(heirs, id: \.self) { p in
@@ -420,7 +436,7 @@ struct V2Deep: View {
                 Note("陪診".tr + " · " + v2Ints(d.companions).map(v2Name).joined(separator: ", "), literal: true)
                 if canEdit {
                     ForEach(members.filter { !solo || $0 == actor }, id: \.self) { p in
-                        let on = d.companions.contains(KotlinInt(int: p))
+                        let on = v2Has(d.companions, p)
                         V2Toggle(label: v2Name(p), value: on) { act(CareAction.Escort(person: p, on: !on)) }
                     }
                 }
@@ -480,7 +496,7 @@ struct V2Manage: View {
                         Act(admin ? "撤銷管理者" : "設為管理者") { _ = save { try $0.setAdminChecked(actor: actor, id: gid, target: who, admin: !admin) } }
                         Act("轉移群主") { _ = save { try $0.transferOwnerChecked(actor: actor, id: gid, to: who) } }
                     }
-                    if who != g.owner && (actor == g.owner || (g.admins.contains(KotlinInt(int: actor)) && !admin)) {
+                    if who != g.owner && (actor == g.owner || (v2Has(g.admins, actor) && !admin)) {
                         Act("移出群組") { _ = save { try $0.removeChecked(actor: actor, id: gid, target: who) } }
                     }
                 } else if !g.canInvite(p: actor) {
@@ -539,9 +555,9 @@ struct V2FriendRequests: View {
                 Head(v2Name(who))
                 if state.linked(a: actor, b: who) {
                     Act("對話") { if let room = try? state.directRoomChecked(actor: actor, peer: who) { go("chat/\(room)") } }
-                } else if state.friendRequests.contains(KotlinInt(int: V2Workspace.companion.pair(a: who, b: actor))) {
+                } else if v2Has(state.friendRequests, V2Workspace.companion.pair(a: who, b: actor)) {
                     Act("接受邀請") { _ = save { try $0.friendChecked(a: actor, b: who, accept: true) } }
-                } else if state.friendRequests.contains(KotlinInt(int: V2Workspace.companion.pair(a: actor, b: who))) {
+                } else if v2Has(state.friendRequests, V2Workspace.companion.pair(a: actor, b: who)) {
                     Note("已邀請")
                 } else {
                     Act("邀請好友") { _ = save { try $0.friendChecked(a: actor, b: who, accept: false) } }

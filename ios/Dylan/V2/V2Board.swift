@@ -234,7 +234,7 @@ struct BulletinBody: View {
                 ForEach(0..<4, id: \.self) { i in
                     if i == 1 { Zone(title: "大家的貼文") }
                     if filter == 0 || filter == max(1, i) {
-                        BoardPost(i: i, liked: likes.contains(KotlinInt(int: Int32(i))),
+                        BoardPost(i: i, liked: v2Has(likes, Int32(i)),
                                   toggle: { save { try $0.likeChecked(actor: actor, index: Int32(i)) } }, open: open)
                     }
                 }

@@ -110,6 +110,15 @@ struct V2Shell: View {
             }
             let gidNew = model.state.next, ms = nowMs, day = today, me = actor
             guard model.save({ try $0.createChecked(actor: me, name: "測試群", invited: v2Set([2, 3]), now: ms, anyone: true, ai: true, pins: v2Set([0])) }) else { return }
+            for p: Int32 in [2, 3] { model.save { try $0.respondChecked(actor: p, id: gidNew, now: ms, accept: true) } }
+            if UserDefaults.standard.bool(forKey: "v2draw") {   // 一輪爬梯子：三人選線後揭曉
+                let people = [me, 2, 3].map { KotlinInt(int: $0) }
+                model.save { try $0.groupDrawChecked(group: gidNew, actor: me, action: DrawAction.Ladder(people: people, outcomes: ["買單", "", "洗碗"], seed: 42, minutes: 5), now: ms, describe: drawBoardText) }
+                for (i, p) in [me, 2, 3].enumerated() { model.save { try $0.groupDrawChecked(group: gidNew, actor: p, action: DrawAction.Pick(lane: Int32(i)), now: ms, describe: drawBoardText) } }
+                model.save { try $0.groupDrawChecked(group: gidNew, actor: me, action: DrawAction.Reveal(), now: ms, describe: drawBoardText) }
+                gid = gidNew; page = V2ActivityScreens.groupRoute("draw", gidNew)
+                return
+            }
             let eidNew = model.state.next
             guard model.save({ try $0.launchChecked(actor: me, group: gidNew, module: "dinner", title: "週日晚餐", day: day, place: "阿嬤家",
                                                    minimum: 1, limit: 6, audience: v2Set([me]), weeks: 1, radius: 100) }) else { return }
@@ -152,7 +161,7 @@ struct V2Shell: View {
             }
             .id("\(page)/\(gid)")
         } else if page == "join" {
-            JoinBody(invites: model.state.activeInvites(actor: actor, now: nowMs), joined: model.state.hikingJoined.contains(KotlinInt(int: actor))) { id, accept in
+            JoinBody(invites: model.state.activeInvites(actor: actor, now: nowMs), joined: v2Has(model.state.hikingJoined, actor)) { id, accept in
                 if let id {
                     if model.save({ try $0.respondChecked(actor: actor, id: id, now: nowMs, accept: accept) }) && accept { gid = id; go("group", root: true) }
                 } else if model.save({ $0.withHikingJoined(actor: actor) }) { go("groups", root: true) }
@@ -174,6 +183,9 @@ struct V2Shell: View {
             PlainPage(actor: actor, back: back, home: { go("today", root: true) }, account: { go("account") }) {
                 if page == "account" {
                     V2Account(actor: actor) { model.actor = $0; go("today", root: true) }
+                } else if let (module, id) = V2ActivityScreens.parseGroupRoute(page), let id, V2ActivityScreens.canOpenGroup(model.state, actor, id, module) {
+                    if module == "draw" { GroupDrawPage(state: model.state, actor: actor, save: { model.save($0) }, group: id) { go($0) } }
+                    else { V2NotPorted(page: page) { back() } }
                 } else if Self.groupPages.contains(page) || ["event", "vote", "detail", "draw"].contains(page) {
                     groupPage
                 } else if Self.meRoutes.contains(page) {
@@ -190,7 +202,7 @@ struct V2Shell: View {
 
     private var nowMs: Int64 { Int64(now.timeIntervalSince1970 * 1000) }
     private var today: Int64 { v2EpochDay(now) }
-    private var groups: [V2Group] { model.state.groups.filter { $0.members.contains(KotlinInt(int: actor)) } }
+    private var groups: [V2Group] { model.state.groups.filter { v2Has($0.members, actor) } }
     private var group: V2Group? { groups.first { $0.id == gid } }
     private var visible: [V2Event] { model.state.visible(actor: actor) }
     private func open(_ e: V2Event) { gid = e.group; eid = e.id; go("event") }

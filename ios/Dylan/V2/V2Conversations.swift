@@ -10,7 +10,7 @@ private let demoLines: [Int: String] = [0: "媽媽：禮拜日來食飯，毋通
 private let demoTimes: [Int: String] = [0: "09:32", 12: "09:05", 1: "昨天", 15: "昨天", 3: "週二"]
 
 func v2Inbox(_ state: V2Workspace, _ actor: Int32) -> [V2Conversation] {
-    let noGroups = !state.groups.contains { $0.members.contains(KotlinInt(int: actor)) }
+    let noGroups = !state.groups.contains { v2Has($0.members, actor) }
     var samples: [KotlinInt: KotlinInt] = [:]
     if noGroups && state.chatFriends(actor: actor).isEmpty {
         for k in demoLines.keys {
@@ -26,7 +26,7 @@ func v2PreviewIndex(_ room: Int32) -> Int { room <= -10000 ? Int(-room % 100) : 
 
 /// 聊天室標題：群組名、範例對話名、一對一的好友名。
 func v2ChatTitle(_ state: V2Workspace, _ actor: Int32, _ id: Int32) -> String {
-    if id > 0 { return state.groups.first { $0.id == id && $0.members.contains(KotlinInt(int: actor)) }?.name ?? "" }
+    if id > 0 { return state.groups.first { $0.id == id && v2Has($0.members, actor) }?.name ?? "" }
     if id <= -10000 { return (v2DemoNames[v2PreviewIndex(id)] ?? "").tr }
     let peer = state.chatFriends(actor: actor).first { (try? state.directRoomChecked(actor: actor, peer: $0.int32Value)) == id }
     return peer.map { v2Name($0.int32Value) } ?? ""

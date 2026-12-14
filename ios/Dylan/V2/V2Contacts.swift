@@ -180,7 +180,7 @@ struct GroupsBody: View {
     private let avatars = ["家", "山", "球", "友"]
 
     var body: some View {
-        let hiking = state.hikingConfirmed.contains(KotlinInt(int: actor))
+        let hiking = v2Has(state.hikingConfirmed, actor)
         let voted = state.resolved(actor: actor, index: 1)
         let count = [hiking, voted].filter { !$0 }.count
         let lines = ["7 人 · 週日晚餐 6/7 已確認", "12 人 · 陽明山集合待確認", "10 人 · 週三 20:00 已確認",
@@ -222,7 +222,7 @@ struct GroupsBody: View {
                     }
                 }
                 .padding(.top, 12)
-                ForEach(state.groups.filter { $0.members.contains(KotlinInt(int: actor)) && (q.isEmpty || $0.name.localizedCaseInsensitiveContains(q)) }, id: \.id) { g in
+                ForEach(state.groups.filter { v2Has($0.members, actor) && (q.isEmpty || $0.name.localizedCaseInsensitiveContains(q)) }, id: \.id) { g in
                     ContactsCard {
                         Button { open("group/\(g.id)") } label: {
                             HStack(spacing: 12) {
