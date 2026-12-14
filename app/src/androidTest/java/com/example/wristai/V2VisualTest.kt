@@ -147,7 +147,11 @@ class V2VisualTest {
         }
         rule.runOnUiThread {native=true}
         rule.waitForIdle()
-        Thread.sleep(750)
+        if(screen in listOf("directvideo","directvoice","videocall","voicecall")){
+            rule.waitUntil(4500){
+                rule.onAllNodes(hasTestTag("translated") and hasText("你有空嗎？")).fetchSemanticsNodes().isNotEmpty()
+            }
+        }else Thread.sleep(750)
         shot("native")
         if(screen in listOf("directvideo","directvoice","videocall","voicecall","chatroom")){rule.runOnUiThread{web!!.destroy()};return}
         var previous=0

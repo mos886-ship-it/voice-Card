@@ -1,5 +1,9 @@
 package com.example.wristai
 
+import com.example.wristai.LiveCaptions.Input
+import com.example.wristai.LiveCaptions.State
+import com.example.wristai.LiveCaptions.Line
+import kotlinx.coroutines.cancel
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
@@ -41,10 +45,8 @@ import java.util.concurrent.locks.LockSupport
  * - 录音中（[feed]）：手机录音的声音同时送进辨识器（Android 13+，[RecognizerIntent.EXTRA_AUDIO_SOURCE]），录完照常产生报告。
  * 每句翻好推给手表（[WatchNotifier.sendCaption]），可以自动朗读（[Speaker]）。
  */
-object LiveCaptions {
+object LiveCaptions : CaptionEngine(false) {
     enum class Input { PHONE_RECORDING, REMOTE_TALK }
-    private const val TAG = "LiveCaptions"
-    private const val MAX_LINES = 300
 
     /** 一句：原文、译文（null = 翻译中）、是不是还在说（辨识中的暂时结果）。 */
     data class Line(val id: Long, val original: String, val translated: String?, val partial: Boolean = false)
@@ -80,6 +82,52 @@ object LiveCaptions {
 
     /** 录音的声音送进辨识器要 Android 13+；麦克风模式都可以。 */
     val canUseRecording get() = Build.VERSION.SDK_INT >= 33
+    /** 說完多久沒再說就換邊（毫秒）。 */
+    const val TURN_MS = 1600L
+}
+
+/** One set of recognition rounds per input. V2 never takes over the legacy singleton. */
+open class CaptionEngine internal constructor(private val isolated:Boolean) {
+    private companion object {
+        const val TAG="LiveCaptions"
+        const val MAX_LINES=300
+        const val ON_DEVICE="on-device"
+        const val PAUSE_MS=1_100L
+    }
+    private val canUseRecording get() = Build.VERSION.SDK_INT >= 33
+    private var scripted=false
+    internal var simulatedListener:RecognitionListener?=null
+        private set
+
+    /** Main thread only. PCM mode always uses an injected pipe, never the microphone. */
+    internal fun startSimulation(context:Context,source:String,target:String,pcm:Boolean=false):Boolean {
+        check(isolated && BuildConfig.APPLICATION_ID.endsWith(".simulation"))
+        check(!_state.value.running)
+        val c=context.applicationContext
+        if(pcm && (!canUseRecording || !SpeechRecognizer.isOnDeviceRecognitionAvailable(c) ||
+            c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED))return false
+        input=Input.REMOTE_TALK
+        scripted=!pcm
+        saveRecord=false
+        engine=0
+        errorsInRow=0
+        _state.value=State(running=true,source=source,target=target,fromRecording=pcm,sessionId=SystemClock.elapsedRealtime())
+        if(pcm){
+            val buffer=PcmReplayBuffer(12*AudioSpec.BYTES_PER_SECOND)
+            recordedVoiceAt=0L
+            resumePcmAt=0L
+            pcmBuffer=buffer
+            startWriter(buffer)
+        }
+        startRecognizer(c)
+        return true
+    }
+
+    internal fun disposeSimulation(){
+        check(isolated)
+        stop()
+        scope.cancel()
+    }
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -113,7 +161,7 @@ object LiveCaptions {
     /** 辨识服务候选（[engines]）里现在用第几个；这次开字幕有没有听到过字；连续出错几次。 */
     private var engine = 0
     private var errorsInRow = 0
-    private const val ON_DEVICE = "on-device"
+
     /** 这次开 App 已经知道离线没有的语言（不要每次都跳「下载离线语音」）。 */
     private val offlineMissing = mutableSetOf<String>()
 
@@ -166,6 +214,7 @@ object LiveCaptions {
         fromRecording: Boolean = PhoneRecorder.active.value != null,
         save: Boolean = true, input: Input = Input.PHONE_RECORDING,
     ) {
+        check(!isolated)
         if (_state.value.running) stop()
         saveRecord = save
         this.input = input
@@ -282,15 +331,13 @@ object LiveCaptions {
 
     // ---------- 對話模式：一句說完、譯文念完、安靜一下 → 自動換邊（不用按 ⇄） ----------
     private var turnJob: kotlinx.coroutines.Job? = null
-    /** 說完多久沒再說就換邊（毫秒）。 */
-    const val TURN_MS = 1600L
 
     private fun scheduleTurn() {
         val c = appContext ?: return
         if (!Settings.conversationMode(c)) return
         turnJob?.cancel()
         turnJob = scope.launch {
-            kotlinx.coroutines.delay(TURN_MS)
+            kotlinx.coroutines.delay(LiveCaptions.TURN_MS)
             // 等譯文念完（念的時候辨識器聽到的是自己的朗讀）
             var waited = 0
             while (Speaker.speaking && waited < 30_000) { kotlinx.coroutines.delay(200); waited += 200 }
@@ -325,9 +372,10 @@ object LiveCaptions {
         hostSeg?.flush(); hostSeg = null
         pauseJob?.cancel()
         update { it.copy(running = false, status = null) }
-        AudioRoutes.sceneChanged()
+        if (!isolated) AudioRoutes.sceneChanged()
         closeRound()
-        MicrophoneControl.app.release(micLease); micLease = null
+        if (!isolated) MicrophoneControl.app.release(micLease)
+        micLease = null
         pcmBuffer = null
         writer?.interrupt(); writer = null
         appContext?.let { QuietMode.off(it) }
@@ -457,6 +505,7 @@ object LiveCaptions {
 
     /** 开一段新的辨识（录音模式：pipe 的读端交给辨识器，写端给 [feed]；麦克风模式：辨识器自己听）。 */
     private fun closeRound() {
+        simulatedListener=null
         watchdogJob?.cancel(); watchdogJob = null
         pauseJob?.cancel()
         val output = pcmPipe?.output
@@ -497,7 +546,7 @@ object LiveCaptions {
     private fun startRecognizer(c: Context) {
         val s = _state.value
         if (!s.running) return
-        if (!s.pcm && Speaker.blocksRecognition) return
+        if (!isolated && !s.pcm && Speaker.blocksRecognition) return
         val playbackGeneration = Speaker.playback.value.generation
         recognizerPlaybackGeneration = playbackGeneration
         val round = rounds.open(SystemClock.elapsedRealtime())
@@ -513,7 +562,7 @@ object LiveCaptions {
             pcmPipe = PcmPipe(ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]), PcmReadCursor(resumePcmAt))
             LockSupport.unpark(writer)
         }
-        val list = engines(c)
+        val list = if(isolated)listOf(ON_DEVICE) else engines(c)
         if (list.isEmpty()) {
             update { it.copy(error = if (!Settings.allowOnlineRecognition(c)) "{0}沒有本地語音辨識，而且線上辨識已關閉（翻譯 → 設定）".trf(TranslateLangs.name(source))
                 else "這支手機沒有可用的語音辨識服務（請安裝 / 啟用 Google 語音服務）".tr) }
@@ -531,7 +580,7 @@ object LiveCaptions {
             private var quietLineId: Long? = null
 
             private fun acceptsCallback(): Boolean = rounds.owns(round) &&
-                (s.pcm || Speaker.playback.value.generation == playbackGeneration)
+                (isolated || s.pcm || Speaker.playback.value.generation == playbackGeneration)
 
             private fun noteResult() {
                 if (!gotResult && BuildConfig.DEBUG) Log.d(TAG, "round=$round first_text")
@@ -626,7 +675,7 @@ object LiveCaptions {
                         update { it.copy(error = "需要麥克風權限".tr) }; stop(); return
                     }
                     SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> {
-                        if (eng == ON_DEVICE) {
+                        if (!isolated && eng == ON_DEVICE) {
                             // 离线没有这个语言：这次改用线上辨识（不自动跳系统下载视窗；要离线就到「翻譯 → 設定 → 下載離線語音」）
                             offlineMissing += source
                             online = true
@@ -692,6 +741,12 @@ object LiveCaptions {
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         }
+        if(isolated && scripted){
+            simulatedListener=listener
+            listener.onReadyForSpeech(null)
+            return
+        }
+        if(isolated)check(s.pcm && pipeRead!=null && eng==ON_DEVICE && Build.VERSION.SDK_INT>=33)
         val r = try {
             if (eng == ON_DEVICE && Build.VERSION.SDK_INT >= 31) SpeechRecognizer.createOnDeviceSpeechRecognizer(c)
             else SpeechRecognizer.createSpeechRecognizer(c, android.content.ComponentName.unflattenFromString(eng))
@@ -703,6 +758,7 @@ object LiveCaptions {
         recognizer = r
         r.setRecognitionListener(listener)
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            if(isolated)putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, source)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -755,7 +811,7 @@ object LiveCaptions {
     /** 最近一次的暂时结果（整段原文）；停顿计时器比对用。 */
     private var lastPartial = ""
     private var pauseJob: kotlinx.coroutines.Job? = null
-    private const val PAUSE_MS = 1_100L
+
 
     /** 还在说就先切出去的一句：当成说完的一句翻译（推手表、朗读），后面接着的再开新的一行。 */
     private fun commitPiece(piece: String) {

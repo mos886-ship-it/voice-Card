@@ -3,6 +3,18 @@ package com.example.voiceai.talkcore
 import kotlin.test.*
 
 class V2SimCallTest{
+    @Test fun captionGate(){
+        val gate=TalkCaptionGate()
+        assertTrue(gate.accept(1,"我",true,1))
+        assertFalse(gate.accept(1,"我到",true,300))
+        assertTrue(gate.accept(1,"我到了",true,601))
+        assertTrue(gate.accept(1,"我到了",false,602))
+        assertFalse(gate.accept(1,"我到了",false,603))
+        assertFalse(gate.accept(2,"回音",false,604){true})
+        gate.clear()
+        assertTrue(gate.accept(1,"我到了",false,605))
+    }
+
     @Test fun captionTurns(){
         val call=V2SimCall(1,100,muted=true)
         val ids=listOf(1,2,3)

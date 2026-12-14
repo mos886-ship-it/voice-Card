@@ -1,4 +1,7 @@
 {
+ "暫無譯文": {"en": "Translation unavailable", "ko": "번역 없음"},
+ "離線語音辨識無法使用": {"en": "Offline speech recognition unavailable", "ko": "오프라인 음성 인식을 사용할 수 없습니다"},
+ "等待語音": {"en": "Waiting for speech", "ko": "음성 대기 중"},
  "縮小字幕": {"en": "Smaller captions", "ko": "자막 축소"},
  "放大字幕": {"en": "Larger captions", "ko": "자막 확대"},
  "雙語": {"en": "Both", "ko": "두 언어"},

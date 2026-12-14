@@ -35,7 +35,7 @@ class V2ShellSimulationTest {
             }
         }
     }
-    private fun start(initial:V2Workspace=V2Workspace(),small:Boolean=false) {
+    private fun start(initial:V2Workspace=V2Workspace(),small:Boolean=false,audio:V2SyntheticAudio?=null) {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         prefs.edit().putString("workspace",initial.encode()).commit()
         compose.setContent {
@@ -43,7 +43,7 @@ class V2ShellSimulationTest {
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if(small) Density(density.density,1.35f) else density) {
                 Box(Modifier.safeDrawingPadding().then(if(small) Modifier.width(320.dp) else Modifier.fillMaxSize())) {
-                    V2Shell(storage) {_,_->error("Unexpected legacy route")}
+                    V2Shell(storage,audio) {_,_->error("Unexpected legacy route")}
                 }
             }
         }
@@ -525,9 +525,69 @@ class V2ShellSimulationTest {
         compose.onNodeWithText("draft").assertIsDisplayed()
     }
 
+    @Test fun isolatedLegacyRecognitionRounds(){
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        val before=LiveCaptions.state.value
+        val engine=CaptionEngine(true)
+        try{
+            val first=compose.runOnIdle{
+                Assert.assertTrue(engine.startSimulation(ctx,"zh-TW","en"))
+                checkNotNull(engine.simulatedListener)
+            }
+            compose.runOnIdle{
+                first.onPartialResults(recognitionText("下午見"))
+                Assert.assertTrue(engine.state.value.lines.single().partial)
+            }
+            compose.waitUntil(4000){engine.state.value.lines.singleOrNull()?.partial==false}
+            compose.runOnIdle{
+                first.onResults(recognitionText("下午見"))
+                Assert.assertEquals(1,engine.state.value.lines.size)
+            }
+            compose.waitUntil(3000){compose.runOnIdle{engine.simulatedListener!=null && first!==engine.simulatedListener}}
+            val retry=compose.runOnIdle{
+                first.onResults(recognitionText("過期結果"))
+                Assert.assertEquals("下午見",engine.state.value.lines.single().original)
+                checkNotNull(engine.simulatedListener).also{it.onError(android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY)}
+            }
+            compose.waitUntil(3000){compose.runOnIdle{engine.simulatedListener!=null && retry!==engine.simulatedListener}}
+            compose.runOnIdle{
+                val next=checkNotNull(engine.simulatedListener)
+                next.onPartialResults(recognitionText("明天"))
+                next.onResults(recognitionText("明天見"))
+                Assert.assertEquals(listOf("下午見","明天見"),engine.state.value.lines.map{it.original})
+                engine.stopInput(LiveCaptions.Input.REMOTE_TALK)
+                next.onResults(recognitionText("已掛斷"))
+                Assert.assertFalse(engine.state.value.running)
+                Assert.assertEquals(2,engine.state.value.lines.size)
+                Assert.assertEquals(before,LiveCaptions.state.value)
+            }
+        }finally{compose.runOnIdle{engine.disposeSimulation()}}
+    }
+
+    @Test fun isolatedPcmDoesNotRequestMic(){
+        Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
+        Assume.assumeTrue(ctx.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+        compose.runOnIdle{
+            val engine=CaptionEngine(true)
+            try{
+                Assert.assertFalse(engine.startSimulation(ctx,"en-US","zh",pcm=true))
+                Assert.assertNull(engine.simulatedListener)
+                Assert.assertFalse(engine.state.value.running)
+            }finally{engine.disposeSimulation()}
+        }
+        val base=V2Workspace().friend(1,2,false).friend(2,1,true)
+        val peer=V2SyntheticAudio(base.directRoom(1,2),2,"en-US",kotlinx.coroutines.flow.flowOf(ByteArray(3200)))
+        start(base,audio=peer)
+        tap("nav0");tap("好友");tap("direct2");callTap("視訊通話")
+        compose.onNodeWithText("離線語音辨識無法使用").assertIsDisplayed()
+        compose.onNodeWithTag("captions").assertDoesNotExist()
+        callTap("hangup")
+    }
+
     @Test fun bilingualCallCaptions(){
         start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
         tap("nav0");tap("對話");tap("Family");callTap("視訊通話")
+        compose.waitUntil(4000){compose.onAllNodesWithText("你有空嗎？").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("captionSpeaker").assertTextEquals("Mina")
         compose.onNodeWithTag("original").assertTextEquals("你甘有閒？")
         compose.onNodeWithTag("translated").assertTextEquals("你有空嗎？")
@@ -544,7 +604,8 @@ class V2ShellSimulationTest {
         callTap("縮小");callTap("resumeCall");callTap("開啟字幕")
         compose.onNodeWithTag("original").assertDoesNotExist()
         callTap("captionMode")
-        compose.waitUntil(8000){compose.onAllNodes(hasTestTag("captionSpeaker") and hasText("Jo")).fetchSemanticsNodes().isNotEmpty()}
+        compose.waitUntil(8000){compose.onAllNodesWithText("下午三點見。").fetchSemanticsNodes().isNotEmpty()}
+        compose.onNodeWithTag("captionSpeaker").assertTextEquals("Jo")
         compose.onNodeWithTag("original").assertTextEquals("下午三點見。")
         callTap("hangup")
     }
@@ -615,7 +676,10 @@ class V2ShellSimulationTest {
                 override fun <I,O> onLaunch(requestCode:Int,contract:androidx.activity.result.contract.ActivityResultContract<I,O>,
                     input:I,options:androidx.core.app.ActivityOptionsCompat?){
                     Assert.assertEquals("image/*",input)
-                    dispatchResult(requestCode,android.app.Activity.RESULT_OK,android.content.Intent().setData(android.net.Uri.fromFile(image)))
+                    // The real picker returns after the initiating frame has finished.
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        dispatchResult(requestCode,android.app.Activity.RESULT_OK,android.content.Intent().setData(android.net.Uri.fromFile(image)))
+                    }
                 }
             }
         }
@@ -628,6 +692,7 @@ class V2ShellSimulationTest {
         }
         tap("nav0");tap("對話");tap("Mina")
         compose.onNodeWithTag("傳照片").performClick()
+        compose.waitForIdle()
         compose.waitUntil(6000){compose.onAllNodesWithTag("傳送").fetchSemanticsNodes().isNotEmpty()}
         Assert.assertTrue(state().messages.isEmpty())
         tap("傳送")

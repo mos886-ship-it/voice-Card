@@ -1,3 +1,4 @@
+2026-12-14 09:09｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 語音及視訊接入舊版 LiveCaptions 共用的獨立 CaptionEngine，使用舊版暫時結果、斷句、定稿與重試，與 RemoteTalk 共用去重、節流及本機翻譯處理。預設由合成文字回呼與例句譯文驅動，雙語預留譯文行。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:53｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 全螢幕語音與視訊加入合成字幕，顯示發言者、雙語／原文／譯文、大小及開關。每五秒輪換遠端成員，台語例句用 TaigiChat，沿用 LiveCaptions 目標語言規則並為台客語提供國語對照，其餘使用預設例句。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:46｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 模擬通話與視訊預設全螢幕，隱藏 App 導覽與系統列，縮小或掛斷復原，視訊點選成員填滿可用區域。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:42｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 模擬版好友電話及對話視訊帶入指定對象，單人上下排列、多人雙欄，點選放大與還原，靜音、擴音、切換鏡頭、語音／視訊互切、縮小返回及掛斷。｜Claude 請同步，不部署、不發包。

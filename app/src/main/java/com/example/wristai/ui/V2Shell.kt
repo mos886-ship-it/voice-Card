@@ -96,7 +96,7 @@ private val mist: Color get() = V2Look.t.shellSoft
 }
 
 @Composable
-internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->Unit) {
+internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wristai.V2SyntheticAudio?=null, legacy:(String,Int)->Unit) {
     check(BuildConfig.APPLICATION_ID.endsWith(".simulation"))
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(storage,0) }
@@ -186,10 +186,11 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         LaunchedEffect(active){call=null}
         return
     }
+    val caption=if(active!=null)rememberCallText(state,actor,active,audio) else null
     if(active!=null && !mini){
         BackHandler{mini=true}
         CallFullscreen()
-        V2CallPage(state,actor,active,{call=it},{call=null}){mini=true}
+        V2CallPage(state,actor,active,{call=it},{call=null},caption){mini=true}
         return
     }
     Column(Modifier.fillMaxSize()){

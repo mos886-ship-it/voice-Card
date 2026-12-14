@@ -20,7 +20,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.I18n
-import com.example.wristai.LiveCaptions
+import com.example.wristai.CallText
+import com.example.wristai.V2SyntheticAudio
+import com.example.wristai.runCallCaptions
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import com.example.voiceai.talkcore.*
 import kotlinx.coroutines.delay
@@ -47,8 +50,21 @@ import kotlinx.coroutines.delay
     }
 }
 
+@Composable internal fun rememberCallText(state:V2Workspace,actor:Int,call:V2SimCall,
+    audio:V2SyntheticAudio?=null):CallText?{
+    val context=LocalContext.current.applicationContext
+    val roster=state.callRoster(actor,call.room)
+    val lang=I18n.lang
+    return key(actor,call.room,call.started,call.captions,roster,lang,audio){
+        val line by produceState<CallText?>(null){
+            runCallCaptions(context,call,roster,lang,audio){value=it}
+        }
+        line
+    }
+}
+
 @Composable internal fun V2CallPage(state:V2Workspace,actor:Int,call:V2SimCall,
-    change:(V2SimCall)->Unit,end:()->Unit,open:(String)->Unit){
+    change:(V2SimCall)->Unit,end:()->Unit,caption:CallText?=rememberCallText(state,actor,call),open:(String)->Unit){
     val roster=state.callRoster(actor,call.room)
     val title=state.chatTitle(actor,call.room)
     var now by remember{mutableLongStateOf(SystemClock.elapsedRealtime())}
@@ -94,7 +110,7 @@ import kotlinx.coroutines.delay
         }
         if(roster.size>1){
             H(8f)
-            CallSubtitles(call,now,roster,change)
+            CallSubtitles(call,caption,roster,change)
         }
         H(10f)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)){
@@ -163,17 +179,20 @@ import kotlinx.coroutines.delay
     }
 }
 
-@Composable private fun CallSubtitles(call:V2SimCall,now:Long,roster:List<Int>,change:(V2SimCall)->Unit){
-    val cue=call.captionAt(now,roster)
-    if(cue==null){
+@Composable private fun CallSubtitles(call:V2SimCall,cue:CallText?,roster:List<Int>,change:(V2SimCall)->Unit){
+    if(!call.captions){
         Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.CenterEnd){
             PaperPill("開啟字幕",small=true){change(call.copy(captions=true))}
         }
         return
     }
-    val lang=I18n.lang
-    val target=if(lang=="zh" && cue.source in listOf("nan-TW","hak-TW"))"zh"
-        else LiveCaptions.defaultTarget(cue.source,lang)
+    if(cue==null || cue.unavailable){
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+            Label(if(cue==null)"等待語音" else "離線語音辨識無法使用",14f,modifier=Modifier.weight(1f))
+            PaperPill("關閉字幕",small=true){change(call.copy(captions=false))}
+        }
+        return
+    }
     val shape=Paper.round(16.dp)
     val fg=if(call.video)Paper.card else Paper.navy
     val bg=if(call.video)Paper.navy else Paper.card
@@ -203,7 +222,7 @@ import kotlinx.coroutines.delay
             if(call.captionMode!=V2CaptionMode.TRANSLATED)
                 Label(cue.original,size,fg,500,modifier=Modifier.testTag("original"),literal=true)
             if(call.captionMode!=V2CaptionMode.ORIGINAL)
-                Label(cue.translation(target),size,if(call.video)Paper.cream else Paper.blue,900,
+                Label(cue.translated ?: if(cue.partial)"…" else "暫無譯文".tr,size,if(call.video)Paper.cream else Paper.blue,900,
                     modifier=Modifier.testTag("translated"),literal=true)
         }
     }
