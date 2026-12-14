@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 Claude（Windows）：**實體手錶（Galaxy Watch Ultra）裝了手錶模擬版 1.1.445-simulation**（使用者：「手錶無線偵錯開了，裝上去」；`com.example.wristai.simulation`，跟正式的 `com.example.wristai` 並存）。錶面、錄音頁、記錄頁新樣子在實錶上正常。V2 連線有通：Fold5 上的模擬版（本機測試主機帳號 Mina）把真的摘要推到手錶（蓋掉範例資料，待處理 0）。還沒在實錶上試：按建議卡回傳手機、錄音、說飲食。
 - 2026-12-14 Claude（Windows）：**手錶即時翻譯的上下分割雙語也換新**（使用者：「好，也換」）：`WuiSplitCaption`（深藍底、上半原文倒過來灰藍、中間金線、下半譯文白色粗體、字跟著放大；點一下關掉），刪舊 SplitCaption。手錶畫面全部是 V2 樣子了。WatchPagesTest 6/6＋WatchTodoTest 5/5（手錶模擬器）。
 - 2026-12-14 Claude（Windows）：**手錶剩下三個舊畫面也換新**（使用者：「好，一起換」）：記錄內容頁、選辨識語言頁、錄音中畫面改成 V2 樣子（`WatchPagesV2.kt`：WuiDetailPage／WuiLangPage／WuiRecordingPage，功能照舊），刪掉舊的 DetailScreen、LangScreen、RecordingScreen 和只給它們用的圖示。WatchPagesTest 5/5＋WatchTodoTest 5/5（手錶模擬器）。手機翻譯時的上下分割雙語畫面（SplitCaption）還是舊的。
 - 2026-12-14 Claude（Windows）：**手錶版大D 字放大＋右邊兩頁換新**（使用者看手錶模擬器：「字太小，放大一點，右邊兩頁是舊的」）：字級基準一般 .047→.056、長輩大字 .057→.066（約大兩成）；內容超出圓錶就上下捲（手指拖；錶冠先捲內容、捲到底再換畫面）。左右滑的錄音頁、記錄頁改成跟八畫面同一套樣子（`WatchPagesV2.kt`：深藍底、金框膠囊鈕；功能照舊：手錶錄音、說飲食（今天幾大卡）、手機錄音、辨識語言；記錄的搜尋、月份、類別、重送、清單、顯示更多），刪掉舊的 RecordPage／SummaryPage。WatchTodoTest 5/5、新的 WatchPagesTest 2/2（手錶模擬器）。**還是舊樣子**：從記錄點進去的內容頁、選辨識語言頁、錄音中畫面。
