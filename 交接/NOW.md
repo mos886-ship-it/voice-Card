@@ -7,11 +7,12 @@
 - 2026-12-14 08:25 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬版從對話清單進入單人或群組聊天室，固定輸入列，點訊息可回覆、收回自己的訊息，支援貼圖、照片預覽與放大、裝置端聽寫後確認送出。talkcore 212、Android 單元 167、f94b 模擬器指定 8 項通過，含合成照片和長對話。對話清單四張原生截圖與上次相同。未實作跨裝置照片傳輸、指定對象視訊直撥。未驗證系統選圖器、麥克風及全套回歸。獨立聊天室無完整原稿，待確認。實機、部署、發包、本人聲線及 iOS 暫停。
 - 2026-12-14 08:10 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 聯絡人 → 對話的私訊及群聊已接 ChatStore，文字、貼圖、引用、收回經 V2ChatSession 本機替身處理，V2Store 保留權限與存檔。台語已知句保留原文並在收件端顯示國語譯文，收回後兩者都隱藏。驗證 talkcore 211、Android 單元 167、指定聊天室模擬 5 全過（含台語重開、收回）。第 19 頁 4 張 Compose 圖對 ec1cfb7 像素差 0，WebView 頁尾差 23 像素。未接跨裝置服務、離線自動重送、舊資料認領、語音及照片；一般多語模型與斷線重連未驗，這輪未重跑整套模擬。實機、部署、發包、iOS、本人聲線暫停。
 - 2026-12-14 02:02 Windows MSI Codex f94b/voiceAI，codex/v2-development，依使用者要求先整合第 19 頁對話。基線 1e4bf1f，先前未完成的 W6 前家庭稿留在本機 stash f89906b，未覆蓋 Claude。Android V2 模擬版「聯絡人 → 對話」合併好友私訊與群組，依最後訊息排序，搜尋名稱或末則訊息，按身分記錄未讀。好友頁可直接開啟已互加的好友，沿用文字、貼圖、回覆、收回。模擬建置、talkcore 208、Android 單元 167、指定模擬流程 43 通過，含兩人收發、第三人隔離、搜尋、即時來訊與收回、群組貼圖。原稿並排圖 4 張在 V2視覺驗收/chat*.png，微小字重與陰影差異見 README。未接正式帳號、舊記錄匯入、語音、照片與即時翻譯；原稿待確認卡為示範。未驗跨裝置網路與離線重送。實機、正式主機、發包、iOS、本人聲線暫停。
-- - 2026-12-14 Claude（Windows）：App 圖示與我的 QR 碼中間換成新的 D（BrandQrTest 2/2 通過 emulator-5554）；通知小圖示、手錶、iOS 未換。
-- - 2026-12-14 Claude（Windows）：V2 對話貼圖改 4 欄格狀＋模擬測試（送出、回覆、收回）通過 emulator-5554；模擬整套 65/65 通過。
-- - 2026-12-14 Claude（Windows）：匯出按鈕（系統存檔視窗→Downloads→再匯入）與集合點地圖替換（V2ThemeMeetMapTest）都在 emulator-5554 驗過。
-- - 2026-12-14 Claude（Windows）：主題製作指導文件 `交接/V2主題製作指導/README.md`（含顏色地圖截圖與圖例）；集合點地圖可被主題套件替換。V2ThemePackageTest 4/4（emulator-5554）。
-- - 2026-12-14 Claude（Windows，`codex/v2-development`）：櫻花主題套件試匯入：在模擬器用系統檔案選擇器實際匯入成功（檔案選擇器匯入流程首次驗證；匯出流程仍未在 UI 上測）。匯出補寫 format／base。talkcore 測試全過。
+- 2026-12-14 Claude（Windows）：在 Codex c8020dd（V2 對話室、模擬通話）上重跑貼圖格狀與 BrandQrTest 3/3 通過 emulator-5554；模擬版 1.1.445-simulation 已側載 Fold5（使用者要求，與正式版並排，未蓋正式版）。
+- 2026-12-14 Claude（Windows）：App 圖示與我的 QR 碼中間換成新的 D（BrandQrTest 2/2 通過 emulator-5554）；通知小圖示、手錶、iOS 未換。
+- 2026-12-14 Claude（Windows）：V2 對話貼圖改 4 欄格狀＋模擬測試（送出、回覆、收回）通過 emulator-5554；模擬整套 65/65 通過。
+- 2026-12-14 Claude（Windows）：匯出按鈕（系統存檔視窗→Downloads→再匯入）與集合點地圖替換（V2ThemeMeetMapTest）都在 emulator-5554 驗過。
+- 2026-12-14 Claude（Windows）：主題製作指導文件 `交接/V2主題製作指導/README.md`（含顏色地圖截圖與圖例）；集合點地圖可被主題套件替換。V2ThemePackageTest 4/4（emulator-5554）。
+- 2026-12-14 Claude（Windows，`codex/v2-development`）：櫻花主題套件試匯入：在模擬器用系統檔案選擇器實際匯入成功（檔案選擇器匯入流程首次驗證；匯出流程仍未在 UI 上測）。匯出補寫 format／base。talkcore 測試全過。
 - 2026-12-14 Claude（Windows，`claude/v2-draw` → `codex/v2-development`）：V2 主題第 2 段＋一般頁改造型。插畫顏色跟主題（夜景頁 tintNight）、圖示色調、多選勾選色、**主題套件匯入／匯出**（規範 `交接/V2_THEME_PACKAGE.md`）、一般清單頁功能鈕／卡片／勾選／頂端列／**底部藍鵲分頁列**改成設計稿同款。驗證（emulator-5554）：talkcore 與 Android 單元測試全過；模擬整套 63 項，62 過、1 項（dinnerLadderFourPeopleRevealPostsBoard，整批跑時等「揭曉」逾時）單獨與整個類別重跑都過，等待改 15 秒；V2ThemePackageTest 3/3；預設主題（藍鵲紙本）視覺比對全部 24 頁與上一版無差異（雜訊內；ride、ridegroup、suggest 三頁 12-14 補跑，20 張圖明顯差異每張 0–2 點）。未做：各主題手繪圖示（等原稿）、檔案選擇器匯入匯出 UI 自動測試、iOS 暫停、約 290 筆舊存檔要使用者同意才清。
 - 2026-12-13 Mac Claude，codex/v2-development：核對 611f267（修 Mac 檢查三點）：邀請只記邀請、接受後才雙向加平安；管理者移除主辦時活動交給群主；主辦、群主、管理者都能復原。Mac 重跑 talkcore 199、Android 單元 167 全過，第 5 節三點結案。模擬器整套等主題改完一起重跑。只改文件。 僅模擬，正式服務、iOS、本人聲線、發包及實機暫停。
 - 2026-12-13 Windows Claude，codex/v2-development：**V2 外觀主題**（使用者：用主題改畫面與造型、主題可選、選擇鈕與功能按鈕屬於主題、主題可匯入）。內建藍鵲紙本（預設，數值同設計稿）、清晰、台灣、浮世繪、水墨；我的 →「外觀主題」選擇、從檔案或貼上 JSON 匯入、複製範本、移除。格式在 talkcore `ThemeFile.kt`。跑過：talkcore 203、Android 單元 167 全過；emulator-5554 整套 59 項 58 過，唯一失敗 `todayShowsFamilySafetyCard` 是 611f267「接受後才分享」後的舊預期，已改成先邀請再接受，單跑通過（同時單跑 `familyInviteConsentAndRevoke`、`todayActions` 通過）；`themeSwitchImportAndRemove` 通過。預設主題 25 頁視覺比對：背景跑中，結果寫在下一筆。下一步：活動儀表板插畫顏色跟主題。
