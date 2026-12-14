@@ -65,4 +65,33 @@ class WatchPagesTest {
         tap("rep:search"); tap("rep:months"); tap("rep:kind:food"); tap("rep:resend"); tap("rep:item:c"); tap("rep:more")
         Assert.assertEquals(listOf("search", "months", "kind:food", "resend", "open:c", "more"), did)
     }
+
+    @Test fun detailPage() {
+        val now = System.currentTimeMillis()
+        val md = "# 摘要\n下季預算維持，行銷多 10%。\n## 待辦\n- 阿哲：週五前交報價\n- 小芬：訂會議室\n## 說話者\n| 名字 | 發言 |\n|---|---|\n| 阿哲 | 12 次 |"
+        WatchState.saveDetail(ctx, org.json.JSONObject().put("id", "t-detail").put("title", "週會：下季預算與分工").put("status", "DONE")
+            .put("markdown", md).put("durationSec", 1834.0).put("createdAt", now - 3_600_000).put("lang", "國語").put("ai", "大D的主機").toString())
+        compose.setContent { WuiDetailPage("t-detail", null, null) { did += "back" } }
+        compose.onNodeWithTag("detail:title").assertTextContains("週會", substring = true)
+        shot("wui-page-detail.png")
+    }
+
+    @Test fun langPage() {
+        var cur = WatchState.Lang()
+        val picks = mutableListOf<Pair<WatchState.Lang, Boolean>>()
+        compose.setContent { WuiLangPage(cur, onPick = { l, done -> picks += l to done }, onBack = {}) }
+        shot("wui-page-lang.png")
+        tap("lang:nan"); tap("lang:hak")
+        Assert.assertEquals(listOf(WatchState.Lang("nan") to true, WatchState.Lang("hak", "sixian") to false), picks)
+    }
+
+    @Test fun recordingPage() {
+        compose.setContent {
+            WuiRecordingPage(RecorderStatus.Recording(System.currentTimeMillis() - 83_000, synced = 1), null, null, WatchState.Lang()) { did += "stop" }
+        }
+        compose.onNodeWithTag("rec:timer").assertTextContains("01:2", substring = true)
+        shot("wui-page-recording.png")
+        tap("rec:stop")
+        Assert.assertEquals(listOf("stop"), did)
+    }
 }

@@ -3,12 +3,14 @@ package com.example.wristai.wear
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -19,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -30,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.rotary.onRotaryScrollEvent
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -167,5 +171,150 @@ internal fun WuiReportsPage(
             Btn(if (loading) "載入中…".tr else "顯示更多（還有 {0} 筆）".trf(result.total - items.size), tag = "rep:more",
                 modifier = Modifier.fillMaxWidth(), enabled = !loading, onClick = onMore)
         }
+    }
+}
+
+/* ---------- 記錄內容、選辨識語言、錄音中（使用者 2026-12-14：「一起換」） ---------- */
+
+/** 記錄內容：跟手機要完整報告，先顯示存檔；左右滑或返回鍵回到清單。 */
+@Composable
+internal fun WuiDetailPage(id: String, summary: com.example.voiceai.shared.MeetingSummary?, entry: WatchState.Entry?, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val details by WatchState.details.collectAsState()
+    val d = details[id]
+    var waiting by androidx.compose.runtime.remember(id) { androidx.compose.runtime.mutableStateOf(true) }
+    var error by androidx.compose.runtime.remember(id) { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var attempt by androidx.compose.runtime.remember(id) { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(id, attempt) {
+        WatchState.loadDetail(context, id)
+        waiting = true; error = null
+        val before = WatchState.details.value[id]
+        runCatching { PhoneLink.requestDetail(context, id) }.onFailure { error = "找不到手機，先顯示存下來的內容".tr }
+        for (i in 0 until 40) { if (error != null || WatchState.details.value[id] !== before) break; kotlinx.coroutines.delay(200) }   // 最多等 8 秒
+        waiting = false
+    }
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val blocks = remember(d?.markdown) { d?.markdown?.let(::reportBlocks) ?: emptyList() }
+    val swipe = with(androidx.compose.ui.platform.LocalDensity.current) { 56.dp.toPx() }
+    var dragX by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxSize().pointerInputHorizontalBack(swipe, { dragX = 0f }, { dragX += it }) { if (kotlin.math.abs(dragX) > swipe) onBack() }) {
+        WuiPage("page:detail", true) {
+            Top(now(), "📋 " + "記錄內容".tr)
+            Title(d?.title?.takeIf { it.isNotBlank() } ?: summary?.title ?: entry?.title ?: "錄音明細".tr, center = true, tag = "detail:title")
+            val recAt = d?.createdAt?.takeIf { it > 0 } ?: summary?.recordedAt?.takeIf { it > 0 } ?: entry?.recordedAt
+            val dur = d?.durationSec?.takeIf { it > 0 } ?: summary?.durationSec?.takeIf { it > 0 } ?: entry?.durationSec ?: 0.0
+            if (recAt != null) {
+                val end = recAt + (dur * 1000).toLong()
+                val sameDay = stamp(recAt).substringBefore(' ') == stamp(end).substringBefore(' ')
+                Sub("錄音 ".tr + stamp(recAt, seconds = true) + " –" + (if (sameDay) "" else " " + stamp(end).substringBefore(' ')) +
+                    " " + java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.TAIWAN).format(java.util.Date(end)), center = true)
+            }
+            listOfNotNull(durationText(dur).removePrefix(" · ").takeIf { it.isNotEmpty() }?.let { "長度 {0}".trf(it) },
+                summary?.createdAt?.let { "報告 ".tr + stamp(it) }).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { Sub(it, center = true, opt = true) }
+            d?.lang?.takeIf { it.isNotEmpty() }?.let { Sub("語言 {0}".trf(it), center = true) }
+            d?.geo?.let { g -> Sub("📍 " + (g.place ?: "%.4f, %.4f".format(g.lat, g.lon)), center = true) }
+            when {
+                d == null || d.status == "找不到" -> {
+                    val (msg, color) = when {
+                        d?.status == "找不到" -> "手機上已經沒有這筆錄音".tr to Wui.Cream
+                        waiting && error == null -> "正在從手機取得明細…".tr to Wui.Sub
+                        else -> (error ?: "手機沒有回應".tr) to Wui.Cream
+                    }
+                    T(msg, .84f, color, line = 1.5f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 3).testTag("detail:status"))
+                    summary?.let { s -> Panel { T(s.summary, .9f, line = 1.55f) } }
+                }
+                d.status != "DONE" -> T(if (d.status.contains("錄音機")) "已存到手機的三星錄音機，\n可在手機用 Galaxy AI 整理".tr else "手機還在整理：{0}".trf(d.status),
+                    .84f, Wui.Cream, line = 1.5f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 3).testTag("detail:status"))
+                else -> {
+                    if (d.ai.isNotEmpty()) Sub("AI：".tr + d.ai, center = true, opt = true)
+                    if (d.note.isNotEmpty()) T(d.note, .8f, Wui.Cream, line = 1.45f, align = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    for (b in blocks) when (b) {
+                        is Block.Header -> Kicker(b.text)
+                        is Block.Para -> T(b.text, .9f, line = 1.55f, modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 1.6f))
+                        is Block.Bullet -> T("• " + b.text, .9f, line = 1.55f, modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 1.2f))
+                        is Block.Row -> Panel {
+                            T(b.head, .9f, weight = 900, line = 1.4f)
+                            for (r in b.rest) T(r, .8f, Wui.Sub, line = 1.45f)
+                        }
+                    }
+                }
+            }
+            if (!waiting && (d == null || error != null)) BtnCol {
+                Btn("重新取得".tr, tag = "detail:retry", modifier = Modifier.fillMaxWidth(), icon = "🔄") { attempt++ }
+            }
+        }
+    }
+}
+
+/** 左右滑回上一頁（直向捲動不受影響：橫向位移超過門檻才算）。 */
+private fun Modifier.pointerInputHorizontalBack(threshold: Float, start: () -> Unit, drag: (Float) -> Unit, end: () -> Unit) =
+    pointerInput(Unit) {
+        detectHorizontalDragGestures(onDragStart = { start() }, onDragEnd = end) { change, amount -> drag(amount); change.consume() }
+    }
+
+/** 選辨識語言（跟手機同一個設定）：國語／台語選了就回去；客語留在這頁再選腔調。 */
+@Composable
+internal fun WuiLangPage(cur: WatchState.Lang, onPick: (WatchState.Lang, Boolean) -> Unit, onBack: () -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onBack)
+    val hints = mapOf("zh" to "最快".tr, "nan" to "有台語就選這個，比較慢".tr, "hak" to "數位部 Taiwan Tongues".tr)
+    WuiPage("page:lang", true) {
+        Top(now(), "🌐 " + "辨識語言".tr)
+        Title("用哪種語言錄？".tr, center = true)
+        BtnCol {
+            for ((code, name) in com.example.voiceai.shared.SpeechLangs.LANGS) {
+                val on = cur.lang == code
+                Btn((if (on) "✓ " else "") + name, if (on) BtnKind.PRIMARY else BtnKind.PLAIN, "lang:$code", Modifier.fillMaxWidth(),
+                    small = hints[code], start = true) { onPick(WatchState.Lang(code, if (code == "hak") cur.dialect ?: "sixian" else null), code != "hak") }
+            }
+        }
+        if (cur.lang == "hak") {
+            Kicker("客語腔調".tr)
+            BtnCol {
+                for ((code, name) in com.example.voiceai.shared.SpeechLangs.DIALECTS) {
+                    val on = (cur.dialect ?: "sixian") == code
+                    Btn((if (on) "✓ " else "") + name + "腔".tr, if (on) BtnKind.PRIMARY else BtnKind.PLAIN, "dialect:$code", Modifier.fillMaxWidth(), start = true) {
+                        onPick(WatchState.Lang("hak", code), true)
+                    }
+                }
+            }
+        }
+        Sub("手機的語言也會一起改".tr, center = true)
+    }
+}
+
+/** 錄音中：紅點＋在錄什麼、大計時、音量條、停止鈕、下面一行同步／即時翻譯。不能滑走。 */
+@Composable
+internal fun WuiRecordingPage(recorder: RecorderStatus, phoneRec: Long?, phoneStatus: String?, lang: WatchState.Lang, onStop: () -> Unit) {
+    val r = recorder as? RecorderStatus.Recording
+    val since = phoneRec ?: r?.startedAt ?: System.currentTimeMillis()
+    var nowMs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(since) { while (true) { nowMs = System.currentTimeMillis(); kotlinx.coroutines.delay(250) } }
+    val sec = ((nowMs - since) / 1000).coerceAtLeast(0)
+    val blink = (nowMs / 700) % 2 == 0L
+    WuiPage("page:recording", true) {
+        Top(now(), "● " + when { phoneRec != null -> "手機錄音中".tr; r?.food == true -> "飲食記錄中".tr; else -> "錄音中 · ".tr + lang.label })
+        T(if (sec >= 3600) "%d:%02d:%02d".format(sec / 3600, sec / 60 % 60, sec % 60) else "%02d:%02d".format(sec / 60, sec % 60),
+            if (sec >= 3600) 2.8f else 3.4f, weight = 800, line = 1.1f, align = TextAlign.Center, num = true,
+            modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 2).testTag("rec:timer"))
+        Box(Modifier.fillMaxWidth().padding(top = w().cqw * 1), contentAlignment = androidx.compose.ui.Alignment.Center) {
+            Box(Modifier.size(w().cqw * 3).background(Wui.Red.copy(alpha = if (blink) 1f else .35f), CircleShape))
+        }
+        val level by com.example.voiceai.shared.AudioLevel.state.collectAsState()
+        if (phoneRec == null) Box(Modifier.fillMaxWidth().padding(top = w().cqw * 2), contentAlignment = androidx.compose.ui.Alignment.Center) { WatchLevel(level) }
+        BtnCol { Btn("停止".tr, BtnKind.RED, "rec:stop", Modifier.fillMaxWidth(), icon = "■", onClick = onStop) }
+        val caption by WatchState.caption.collectAsState()
+        val hint = when {
+            phoneRec != null && caption != null -> caption!!
+            phoneRec != null -> phoneStatus ?: "點「停止」結束手機錄音".tr
+            level.loud -> "聲音太大，離遠一點".tr
+            level.quiet -> "幾乎沒聲音，靠近一點".tr
+            r?.food == true -> "說完按停止".tr
+            r != null && r.waiting > 0 -> "{0} 段待傳".trf(r.waiting)
+            r != null && r.synced > 0 -> "已同步 {0} 段".trf(r.synced)
+            else -> "每 5 分鐘同步到手機".tr
+        }
+        val warn = (phoneRec == null && level.loud) || (r != null && r.waiting > 0 && !r.food)
+        T(hint, .84f, if (warn) Wui.Cream else Wui.Sub, line = 1.5f, align = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = w().cqw * 3).testTag("rec:hint"))
     }
 }

@@ -12020,5 +12020,8 @@
  "辨識語言：{0}": {"en": "Language: {0}", "ko": "인식 언어: {0}"},
  "點一下換": {"en": "Tap to change", "ko": "눌러서 변경"},
  "點「開始錄音」，說完再點一次": {"en": "Tap \"Start recording\", tap again when done", "ko": "\"녹음 시작\"을 누르고 끝나면 다시 누르세요"},
- "最近記錄": {"en": "Recent records", "ko": "최근 기록"}
+ "最近記錄": {"en": "Recent records", "ko": "최근 기록"},
+ "記錄內容": {"en": "Record details", "ko": "기록 내용"},
+ "用哪種語言錄？": {"en": "Which language?", "ko": "어떤 언어로 녹음할까요?"},
+ "點「停止」結束手機錄音": {"en": "Tap \"Stop\" to end phone recording", "ko": "\"중지\"를 눌러 휴대폰 녹음을 끝내세요"}
 }
