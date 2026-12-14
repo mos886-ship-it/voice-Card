@@ -1,3 +1,4 @@
+2026-12-14 08:35｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 聊天室按帳號與對話分開暫存文字草稿、點引用定位並標亮、往回讀時顯示未讀數與回最新按鈕。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:25｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 聊天室模擬收發及照片驗證｜Claude 請同步，不部署、不發包。
 2026-12-14 08:10｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 聊天室接 ChatStore 隔離傳輸，台語已知句、收回與重開已驗｜Claude 請同步，不部署、不發包。
 2026-12-14 02:02｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜第 19 頁私訊與群聊整合，418 項通過｜Claude 請同步後接續，不部署、不發包。

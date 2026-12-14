@@ -75,7 +75,7 @@ import java.util.UUID
     }
 }
 
-@Composable internal fun V2Chat(state:V2Workspace,actor:Int,room:Int,title:String,save:V2Save,launch:(()->Unit)?=null,open:(String)->Unit) {
+@Composable internal fun V2Chat(state:V2Workspace,actor:Int,room:Int,title:String,save:V2Save,launch:(()->Unit)?=null,drafts:MutableMap<Pair<Int,Int>,String>?=null,open:(String)->Unit) {
     val context=LocalContext.current
     val packs=remember {StickerDrafts.list(context)}
     val history=remember(state.messages,state.groups,state.friends,actor,room){state.chat(actor,room)}
@@ -116,7 +116,11 @@ import java.util.UUID
         }
     }
 
-    var text by rememberSaveable {mutableStateOf("")}
+    val draftKey=actor to room
+    var text by rememberSaveable(actor,room){mutableStateOf(drafts?.get(draftKey).orEmpty())}
+    SideEffect {
+        if(text.isEmpty())drafts?.remove(draftKey) else drafts?.put(draftKey,text)
+    }
     var reply by rememberSaveable {mutableStateOf<Int?>(null)}
     var stickers by rememberSaveable {mutableStateOf(false)}
     var legacy by rememberSaveable {mutableStateOf(false)}
@@ -166,6 +170,14 @@ import java.util.UUID
         }
     }
     val byId=remember(history){history.associateBy{it.id}}
+    val away by remember(list){derivedStateOf{list.firstVisibleItemIndex>0}}
+    val unread=remember(state,actor,room,away){
+        if(away)state.conversations(actor).firstOrNull{it.room==room}?.unread ?: 0 else 0
+    }
+    var highlighted by remember{mutableStateOf<Int?>(null)}
+    LaunchedEffect(highlighted){
+        if(highlighted!=null){kotlinx.coroutines.delay(1500);highlighted=null}
+    }
     val newest=history.lastOrNull()
     // Decide before LazyColumn anchors the former first visible message by its key.
     val follow=remember(newest?.id){list.firstVisibleItemIndex==0 && list.firstVisibleItemScrollOffset==0}
@@ -204,12 +216,19 @@ import java.util.UUID
                                 val mine=msg.author==actor
                                 ChatBubble(people.getOrNull(msg.author) ?: msg.author.toString(),mine,
                                     if(mine)Paper.navy else if(msg.author%2==0)Paper.green else Paper.blue,
-                                    Modifier.touch("bubble"+msg.id){selected=if(selected==msg.id)null else msg.id}){
+                                    Modifier.then(if(highlighted==msg.id)Modifier.border(2.dp,Paper.blue,Paper.round(16.dp)) else Modifier).touch("bubble"+msg.id){selected=if(selected==msg.id)null else msg.id}){
                                     if(msg.recalled)Label("已收回",14f,Paper.muted,400) else {
                                         msg.reply?.let{id->
                                             val parent=byId[id]
                                             Label("↳ "+if(parent==null || parent.recalled)"已收回".tr else parent.text,
-                                                13f,Paper.muted,500,maxLines=2,literal=true)
+                                                13f,Paper.muted,500,maxLines=2,literal=true,
+                                                modifier=if(parent==null || parent.recalled)Modifier else Modifier.touch("quote"+msg.id){
+                                                    selected=null
+                                                    scope.launch{
+                                                        val index=history.asReversed().indexOfFirst{it.id==id}
+                                                        if(index>=0){list.scrollToItem(index);highlighted=id}
+                                                    }
+                                                })
                                             H(5f);Hairline();H(5f)
                                         }
                                         val sticker=msg.sticker
@@ -221,7 +240,7 @@ import java.util.UUID
                                             else -> Label(msg.text,14.88f,weight=400,line=24.5f,literal=true)
                                         }
                                         rows[msg.id]?.translated?.let{tr->
-                                            H(6f);Hairline();H(5f)
+                                            TranslationDivider()
                                             Label(tr,12.8f,Paper.muted,400,21f,Modifier.testTag("translation"+msg.id),literal=true)
                                         }
                                     }
@@ -251,6 +270,18 @@ import java.util.UUID
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         PaperPill("顯示貼圖",stickers,true){focus.clearFocus();stickers=!stickers}
                         if(launch!=null)PaperPill("發起活動",small=true,click=launch)
+                        if(away){
+                            Spacer(Modifier.weight(1f))
+                            Box(Modifier.height(40.dp).widthIn(min=40.dp).background(Paper.card,CircleShape)
+                                .border(1.dp,Paper.line,CircleShape).testTag("latest")
+                                .clickable(role=Role.Button,onClickLabel="回到最新訊息".tr){
+                                    selected=null
+                                    scope.launch{list.scrollToItem(0)}
+                                }.padding(horizontal=10.dp),contentAlignment=Alignment.Center){
+                                Label(if(unread>0)"↓ "+unread.coerceAtMost(99)+(if(unread>99)"+" else "") else "↓",
+                                    15f,if(unread>0)Paper.blue else Paper.navy,900,literal=true)
+                            }
+                        }
                     }
                     if(stickers)Column(Modifier.heightIn(max=190.dp).verticalScroll(rememberScrollState())){
                         Toggle("舊版文字預覽",legacy){legacy=!legacy}
@@ -313,6 +344,18 @@ import java.util.UUID
         }
         PaperTabs(fan,0){if(it=="actions")fan=!fan else{fan=false;open(it)}}
     }
+}
+
+@Composable internal fun TranslationDivider(){
+    H(6f)
+    val rule=Paper.line
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(1.dp)){
+        drawLine(rule,androidx.compose.ui.geometry.Offset.Zero,
+            androidx.compose.ui.geometry.Offset(size.width,0f),1.dp.toPx(),
+            pathEffect=androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                floatArrayOf(3.dp.toPx(),2.dp.toPx())))
+    }
+    H(5f)
 }
 
 @Composable private fun RoomIcon(icon:String,tag:String,click:()->Unit){

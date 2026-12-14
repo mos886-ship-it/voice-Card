@@ -43,7 +43,7 @@ private fun previewIndex(room:Int)=if(room<=-10000)-room%100 else -1
         ChatBubble(name.tr,false,if(i==0)Paper.blue else Paper.green){
             Label(line,14.88f,weight=400,line=24.5f)
             if(index==0 && i==0){
-                H(6f);Hairline();H(5f)
+                TranslationDivider()
                 Label("台語 → 國語：星期天來吃飯，不要忘記喔！",12.8f,Paper.muted,400,21f)
             }
         }

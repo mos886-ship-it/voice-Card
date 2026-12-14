@@ -174,6 +174,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     val routes = listOf(contacts,"records","actions","food","me")
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
+    val chatDrafts=remember(storage){mutableMapOf<Pair<Int,Int>,String>()}
     if(page=="room" || page.startsWith("chat/")){
         val room=if(page=="room")gid else page.substringAfter('/').toIntOrNull()
         if(room==null || !state.canChat(actor,room)){
@@ -182,7 +183,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
         }
         key(actor,room){
             V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
-                if(groups.find{it.id==room}?.canHost(actor)==true) ({go("launch")}) else null){target->
+                if(groups.find{it.id==room}?.canHost(actor)==true) ({go("launch")}) else null,chatDrafts){target->
                 when(target){
                     "say","record"->legacy(Tab.RECORDS.route,0)
                     "photo"->legacy(Tab.FOOD.route,0)

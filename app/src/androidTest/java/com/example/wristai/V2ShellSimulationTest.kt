@@ -469,10 +469,39 @@ class V2ShellSimulationTest {
         Assert.assertEquals(1,remote.load().conversations(1).single().unread)
         compose.onNodeWithTag("bubble1").assertIsDisplayed()
         Assert.assertEquals(y,compose.onNodeWithTag("訊息").fetchSemanticsNode().boundsInRoot.top,1f)
+        compose.waitUntil(6000){compose.onAllNodesWithText("↓ 1",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
+        java.io.File(ctx.filesDir,"conversation-unread.png").outputStream().use{
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)
+        }
+        compose.onNodeWithTag("latest").performClick()
+        compose.onNodeWithText("Mina 33").assertIsDisplayed()
+        compose.waitUntil(6000){remote.load().conversations(1).single().unread==0}
+        compose.onNodeWithTag("thread").performScrollToKey(1)
         input("訊息","newest");tap("傳送")
         compose.waitUntil(6000){compose.onAllNodesWithText("newest").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithText("newest").assertIsDisplayed()
         compose.waitUntil(6000){remote.load().conversations(1).single().unread==0}
+    }
+
+    @Test fun roomDraftAndQuoteNavigation(){
+        val base=V2Workspace().friend(1,2,false).friend(2,1,true).friend(1,3,false).friend(3,1,true)
+        val room=base.directRoom(1,2)
+        val history=(1..30).fold(base){s,i->s.send(2,room,"line $i")}
+        start(history.send(1,room,"response",reply=1))
+        tap("nav0");tap("好友");tap("direct2")
+        compose.onNodeWithTag("quote31",useUnmergedTree=true).performClick()
+        compose.onNodeWithTag("bubble1").assertIsDisplayed()
+        input("訊息","draft Mina")
+        fun leave(){compose.onNodeWithTag("返回").performClick();compose.waitForIdle()}
+        leave();tap("direct3")
+        compose.onNodeWithText("draft Mina").assertDoesNotExist()
+        input("訊息","another draft")
+        leave();tap("direct2")
+        compose.onNodeWithText("draft Mina").assertIsDisplayed()
+        tap("傳送");leave();tap("direct2")
+        compose.onNodeWithTag("訊息").assert(
+            SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.EditableText,androidx.compose.ui.text.AnnotatedString("")))
+        Assert.assertEquals(1,state().messages.count{it.text=="draft Mina"})
     }
 
     @Test fun chatPhotoReopensAndRecalls(){
