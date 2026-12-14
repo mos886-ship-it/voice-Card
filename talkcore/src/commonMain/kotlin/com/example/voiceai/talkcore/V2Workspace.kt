@@ -92,7 +92,8 @@ data class V2Post(val id: Int, val author: Int, val text: String, val at: Long, 
 
 @Serializable
 data class V2Message(val id:Int,val group:Int,val author:Int,val text:String,
-                     val sticker:V2Sticker?=null,val reply:Int?=null,val recalled:Boolean=false,val sentAt:Long=0)
+                     val sticker:V2Sticker?=null,val reply:Int?=null,val recalled:Boolean=false,val sentAt:Long=0,
+                     val language:String="",val client:String?=null)
 
 @OptIn(ExperimentalSerializationApi::class)
 @Serializable
@@ -156,14 +157,19 @@ data class V2Workspace(
         require(canChat(actor,id))
         return messages.filter { it.group==id }
     }
-    fun send(actor:Int,id:Int,text:String,sticker:V2Sticker?=null,reply:Int?=null,sentAt:Long=0):V2Workspace {
+    fun send(actor:Int,id:Int,text:String,sticker:V2Sticker?=null,reply:Int?=null,sentAt:Long=0,
+             language:String="",client:String?=null):V2Workspace {
         val history=chat(actor,id)
+        if(client!=null){
+            require(client.length in 1..128)
+            if(history.any{it.author==actor && it.client==client})return this
+        }
         require(reply==null || history.any {it.id==reply && !it.recalled})
         if(sticker!=null) {
             require(sticker.draft in enabled[actor].orEmpty() && sticker.label.length in 1..40)
             require(sticker.file.matches(Regex("[0-9]{1,2}[.]png")))
         } else require(text.isNotBlank() && text.length<=300)
-        val item=V2Message(next,id,actor,sticker?.let {"["+it.label+"]"} ?: text.trim(),sticker,reply,sentAt=sentAt)
+        val item=V2Message(next,id,actor,sticker?.let {"["+it.label+"]"} ?: text.trim(),sticker,reply,sentAt=sentAt,language=language,client=client)
         return copy(next=next+1,messages=messages+item)
     }
     fun recall(actor:Int,id:Int,message:Int):V2Workspace {

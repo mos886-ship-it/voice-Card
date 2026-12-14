@@ -452,6 +452,29 @@ class V2ShellSimulationTest {
         Assert.assertNull(remote.load().messages.last().reply)
     }
 
+    @Test fun chatEngineReopensAndTranslatesTaigi(){
+        start(V2Workspace().friend(1,2,false).friend(2,1,true))
+        tap("nav0");tap("好友");tap("direct2")
+        input("訊息","你甘有閒？");tap("傳送")
+        val sent=state().messages.single()
+        Assert.assertEquals("nan-TW",sent.language)
+        Assert.assertFalse(sent.client.isNullOrEmpty())
+        switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
+        fun verify(){
+            compose.waitUntil(5000){compose.onAllNodesWithTag("translation"+sent.id).fetchSemanticsNodes().isNotEmpty()}
+            compose.onNodeWithTag("translation"+sent.id).assertTextEquals("你有空嗎？")
+            compose.onNodeWithText("你甘有閒？").assertExists()
+        }
+        verify()
+        tap("nav0");tap("Kai")
+        verify()
+        switchTo("Kai");tap("nav0");tap("對話");tap("Mina");tap("收回")
+        switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
+        compose.onNodeWithText("你有空嗎？").assertDoesNotExist()
+        compose.onNodeWithText("你甘有閒？").assertDoesNotExist()
+        compose.onNodeWithText("已收回").assertExists()
+    }
+
     @Test fun directChatAcrossActorsAndSearch(){
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
         tap("nav0");tap("好友");tap("direct2")

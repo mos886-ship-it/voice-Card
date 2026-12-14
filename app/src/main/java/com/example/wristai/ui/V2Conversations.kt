@@ -119,7 +119,7 @@ private fun previewIndex(room:Int)=if(room<=-10000)-room%100 else -1
                             val tag=if(group)color else tint(Color(0xFF7A5A06))
                             Label(if(group)"群組" else "一對一",13.6f,tag,800,19f,Modifier.background(if(group)tag.copy(.12f) else tint(Color(0xFFF1E2BC)),CircleShape).padding(horizontal=9.dp,vertical=2.dp))
                         }
-                        H(2f);Label(preview(c),13.6f,Paper.muted,400,20f,maxLines=1)
+                        H(2f);Label(preview(c),13.6f,Paper.muted,400,20f,maxLines=1,literal=true)
                     }
                     Column(horizontalAlignment=Alignment.End){
                         Label(time,13.6f,Paper.muted,400,20f)
@@ -141,7 +141,7 @@ private fun previewIndex(room:Int)=if(room<=-10000)-room%100 else -1
                 Box(Modifier.size(40.dp).background(Paper.card,CircleShape).border(1.dp,Paper.line,CircleShape).touch("📹"){open("call")},contentAlignment=Alignment.Center){Label("📹")}
             }
             if(c.room<=-10000)PreviewHistory(c.room)
-            if(c.last!=null){H();Label(preview(c),maxLines=3)}
+            if(c.last!=null){H();Label(preview(c),maxLines=3,literal=true)}
             H(14f)
             Row(Modifier.fillMaxWidth().heightIn(min=72.dp).background(Paper.card,Paper.round(18.dp))
                 .border(1.dp,Paper.line,Paper.round(18.dp)).touch("訊息"){open("chat/"+c.room)}.padding(horizontal=15.dp),

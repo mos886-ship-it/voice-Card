@@ -77,8 +77,8 @@ internal object Paper {
 }
 
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,
-                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE,strong:List<String> = emptyList(),strongColor:Color=Paper.navy) {
-    val value=text.tr
+                               line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE,strong:List<String> = emptyList(),strongColor:Color=Paper.navy,literal:Boolean=false) {
+    val value=if(literal)text else text.tr
     val zh=com.example.voiceai.shared.I18n.lang=="zh"
     val display=buildAnnotatedString {
         value.forEach { c ->

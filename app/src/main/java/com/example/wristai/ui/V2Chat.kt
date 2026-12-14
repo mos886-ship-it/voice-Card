@@ -20,6 +20,18 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.*
 import com.example.wristai.StickerDrafts
 import java.io.File
+import com.example.wristai.Settings
+import com.example.wristai.TranslateLangs
+import com.example.wristai.TranslateFixes
+import com.example.wristai.TraditionalChinese
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import java.util.UUID
 
 @Composable private fun StickerImage(file:File?,label:String) {
     val image=remember(file) { file?.let {
@@ -46,7 +58,43 @@ import java.io.File
 @Composable internal fun V2Chat(state:V2Workspace,actor:Int,room:Int,title:String,save:V2Save,launch:(()->Unit)?=null) {
     val context=LocalContext.current
     val packs=remember {StickerDrafts.list(context)}
-    val history=state.chat(actor,room)
+    val history=remember(state.messages,state.groups,state.friends,actor,room){state.chat(actor,room)}
+    val scope=rememberCoroutineScope()
+    val commit by rememberUpdatedState(save)
+    val language=Settings.translateSource(context)
+    val slots=remember{Semaphore(2)}
+    val session=remember(actor,room,language){
+        V2ChatSession(actor,room,language,{commit(it)},System::currentTimeMillis){body,source,done->
+            // Use installed translation models only. No download or network fallback.
+            scope.launch(Dispatchers.IO){
+                val translated=slots.withPermit { runCatching{
+                    val target=TranslateLangs.mlkitOf(language) ?: return@runCatching null
+                    val translator=Translation.getClient(TranslatorOptions.Builder()
+                        .setSourceLanguage(source).setTargetLanguage(target).build())
+                    try{
+                        val result=translator.translate(body).await()
+                        TranslateFixes.apply(context,if(target=="zh")TraditionalChinese.convert(result) else result,target)
+                    }finally{translator.close()}
+                }.getOrNull() }
+                done(translated)
+            }
+        }
+    }
+    DisposableEffect(session){onDispose{session.close()}}
+    LaunchedEffect(session,history){session.receive(state)}
+    val chat by session.state.collectAsState()
+    val rows=remember(chat){chat.msgs[session.key].orEmpty().associateBy{it.seq}}
+    var busy by remember(session){mutableStateOf(false)}
+    var failed by remember(session){mutableStateOf(false)}
+    fun submit(operation:suspend ()->Unit){
+        if(busy)return
+        busy=true
+        scope.launch{
+            try{ operation();failed=false }
+            catch(_:ChatError){failed=true}
+            finally{busy=false}
+        }
+    }
     LaunchedEffect(actor,room,history.lastOrNull()?.id) {
         if(state.chatReads[actor]?.get(room)!=(history.lastOrNull()?.id ?: 0))save{readChat(actor,room)}
     }
@@ -55,20 +103,30 @@ import java.io.File
     var reply by rememberSaveable {mutableStateOf<Int?>(null)}
     var stickers by rememberSaveable {mutableStateOf(false)}
     var legacy by rememberSaveable {mutableStateOf(false)}
+    var client by rememberSaveable{mutableStateOf<String?>(null)}
     LaunchedEffect(history,reply){
-        if(reply!=null && history.none{it.id==reply && !it.recalled})reply=null
+        if(reply!=null && history.none{it.id==reply && !it.recalled}){reply=null;client=null}
     }
     Head(title)
+    if(failed)Note("未儲存".tr)
     if(room<=-10000)PreviewHistory(room)
     if(launch!=null) Act("發起活動",click=launch)
     Panel {
         reply?.let { id ->
             Note("↳ "+history.firstOrNull {it.id==id}?.text.orEmpty())
-            Act("取消回覆") {reply=null}
+            Act("取消回覆") {reply=null;client=null}
         }
-        Input("訊息",text) {text=it}
+        Input("訊息",text) {if(it!=text)client=null;text=it}
         if(text.isNotBlank()) Act("傳送",true) {
-            if(save {send(actor,room,text,reply=reply,sentAt=System.currentTimeMillis())}) {text="";reply=null}
+            val draft=text
+            val parent=reply
+            submit{
+                val request=client ?: UUID.randomUUID().toString().also{client=it}
+                session.sendMessage(request,draft,reply=parent)
+                client=null
+                if(text==draft)text=""
+                if(reply==parent)reply=null
+            }
         }
         Toggle("顯示貼圖",stickers) {stickers=!stickers}
         if(stickers) {
@@ -81,7 +139,9 @@ import java.io.File
                         row.forEach { i ->
                             val file=pack.images[i]; val label=pack.labels[i]
                             StickerCell(file,label) {
-                                if(save {send(actor,room,"",V2Sticker(pack.id,file.name,label),reply,System.currentTimeMillis())}) {
+                                val parent=reply
+                                submit{
+                                    session.sendMessage(UUID.randomUUID().toString(),"",V2Sticker(pack.id,file.name,label),parent)
                                     reply=null;stickers=false
                                 }
                             }
@@ -102,11 +162,18 @@ import java.io.File
                     Note("↳ "+if(parent==null || parent.recalled) "已收回".tr else parent.text)
                 }
                 val sticker=msg.sticker
-                if(sticker==null || legacy) Note(msg.text)
+                if(sticker==null || legacy) Label(msg.text,14.4f,Paper.muted,500,22f,literal=true)
                 else StickerImage(packs.find {it.id==sticker.draft}?.images?.find {it.name==sticker.file},sticker.label)
-                Act("回覆") {reply=msg.id}
+                rows[msg.id]?.translated?.let { translated ->
+                    Hairline()
+                    Label(translated,13f,Paper.second,400,21f,Modifier.testTag("translation"+msg.id),literal=true)
+                }
+                Act("回覆") {reply=msg.id;client=null}
                 if(msg.author==actor) Act("收回") {
-                    if(save {recall(actor,room,msg.id)} && reply==msg.id) reply=null
+                    submit{
+                        session.recallMessage(msg.id)
+                        if(reply==msg.id)reply=null
+                    }
                 }
             }
         }
