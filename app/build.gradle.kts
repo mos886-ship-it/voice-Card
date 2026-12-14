@@ -121,7 +121,10 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     // 車機 GPS 共享（Android Auto 地點類範本）：地圖由車機系統畫，我們只給座標、標記與清單；導航交給 Google 地圖
     implementation("androidx.car.app:app:1.7.0")
-    implementation("androidx.car.app:app-projected:1.7.0")
+    // 手機投影（Android Auto）與車上內建系統（Android Automotive）兩個套件不能放同一個 APK：
+    // 平常建 Android Auto 版；-PdylanAutomotive=true 建車上內建系統版（同一個地圖畫面，給車機模擬器看）
+    if (providers.gradleProperty("dylanAutomotive").orNull == "true") implementation("androidx.car.app:app-automotive:1.7.0")
+    else implementation("androidx.car.app:app-projected:1.7.0")
     // 遠距對話點對點直連（WebRTC 資料通道；主機只做 STUN 跟信令）
     implementation("io.github.webrtc-sdk:android:150.7871.04")
     // 來電推播（App 關掉也響）：FCM，免費；沒有 firebase.properties 就不啟用

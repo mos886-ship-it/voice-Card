@@ -126,7 +126,7 @@ private fun place(lat: Double, lng: Double, mark: String, color: CarColor) =
 
 /** 範本規定每列要有系統的距離（車機照單位顯示）：開頭一個佔位字換成距離，後面接說明。 */
 private fun withDistance(km: Double, rest: String): androidx.car.app.model.CarText {
-    val text = android.text.SpannableString(" · " + rest)
+    val text = android.text.SpannableString("\u00a0 · " + rest)
     text.setSpan(androidx.car.app.model.DistanceSpan.create(androidx.car.app.model.Distance.create(km, androidx.car.app.model.Distance.UNIT_KILOMETERS_P1)),
         0, 1, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     return androidx.car.app.model.CarText.create(text)
@@ -150,9 +150,9 @@ internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> 
     val target = share.target
     val list = ItemList.Builder()
     target?.let { t ->
-        list.addItem(Row.Builder().setTitle("🏁 " + "集合點：{0}".trf(t.name.tr))
+        list.addItem(Row.Builder().setTitle("集合點：{0}".trf(t.name.tr))
             .addText(withDistance(share.rows.firstOrNull { it.member.me }?.km ?: 0.0, "約定 {0} 集合 · 點了導航".trf(t.time ?: "")))
-            .setMetadata(Metadata.Builder().setPlace(place(t.lat, t.lng, "旗".tr, CarColor.GREEN)).build())
+            .setMetadata(Metadata.Builder().setPlace(place(t.lat, t.lng, "🏁", CarColor.GREEN)).build())
             .setOnClickListener { navigate(t.lat, t.lng, t.name.tr) }.build())
     }
     share.rows.take(if (target != null) 4 else 5).forEach { r ->
@@ -165,7 +165,7 @@ internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> 
                 else say(share.who())
             }.build())
     }
-    val anchor = target?.let { place(it.lat, it.lng, "旗".tr, CarColor.GREEN) }
+    val anchor = target?.let { place(it.lat, it.lng, "🏁", CarColor.GREEN) }
         ?: share.rows.firstOrNull { it.member.me && it.member.sharing }?.let { place(it.member.lat, it.member.lng, "你".tr, CarColor.YELLOW) }
     return PlaceListMapTemplate.Builder()
         .setTitle(share.title)

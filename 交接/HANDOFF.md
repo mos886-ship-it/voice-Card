@@ -2097,7 +2097,9 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
   - 車機地圖 `app/.../car/CarGps.kt`：`DylanCarAppService`（Android Auto 地點類 `androidx.car.app.category.POI`，權限 `androidx.car.app.MAP_TEMPLATES`，Car App Library 1.7.0）→ `PlaceListMapTemplate`：地圖由車機畫，我們只給座標與標記（字＋顏色）。資料來源 `CarShare.current()`：有對話在即時共享（`ChatMediaSessions.liveShares()`）就用真資料（以你為中心、點人＝導航到他那裡、停止共享＝停手機對話的共享；開始共享要停車在手機設定），沒有就用範例（登山群、集合點、三人）。每列：系統距離＋交通方式＋約幾分到（快到了）；上方「停止／開始共享」「語音回報」（真對話是「唸誰快到了」）；點集合點＝交給導航 App；畫面開著每 15 秒更新。
   - 範本限制：每列都要有系統距離（DistanceSpan），所以「語音回報位置」改成上方按鈕；行車中清單約 6 列。
   - 商店規定（查 developer.android.com）：地點類 App 要「與開車相關的有意義功能」、不能有車用類型以外的功能；沒寫群組位置共享算不算、也沒寫同一 App 能不能同時是媒體類＋地點範本 → 送審前要再確認。
-  - 測試：talkcore `LocationShareTest`（3）、`CarGpsScreenTest`（範本內容、停止共享後你的標記拿掉、唸誰快到了）、`CarMediaV2Test`。**未驗**：DHU 實看（模擬器上的 Android Auto 是空殼，要登入 Play 裝完整版）、真對話即時共享上車。
+  - **車上內建系統（Android Automotive）版**：Android Auto 用的 `app-projected` 跟車上內建系統用的 `app-automotive` 不能放同一個 APK（manifest 合併衝突），所以 `-PdylanAutomotive=true` 建車上內建系統版（同一個地圖畫面）。`CarAppActivity` 在 manifest 預設停用，`WristAiApp` 偵測到是車上系統、而且是這個版本才開（手機不會多一個圖示）；`app-automotive` 要 Android 10，手機最低版本維持 8（`tools:overrideLibrary`，只有車上系統用到）。媒體清單在車上系統要 `com.android.automotive` 宣告（`automotive_os_desc.xml`）。
+  - 實看（2026-12-14，車機模擬器 Automotive_1408p_landscape_with_Google_Play，port 5586）：媒體清單「Dylan」分頁七件事、GPS 共享子清單（你 12 分、阿哲 6 分、媽媽 18 分）正常；地圖畫面由車機畫 Google 地圖，你、媽媽（M）、阿哲（Z）、集合點 🏁 的標記，清單「4.2 km · Driving · About 12 min」，上方停止共享、語音回報；按停止共享 → 標題「已停止共享」、地圖上你的標記拿掉、按鈕變「開始共享」；點集合點 → 交給 Google 地圖（Google 地圖要先開車上的位置與隱私設定，沒有代按）。媒體清單的圖示在車上顯示成預設音符（我們的向量圖示沒顯示），待修。
+  - 測試：talkcore `LocationShareTest`（3）、`CarGpsScreenTest`（範本內容、停止共享後你的標記拿掉、唸誰快到了）、`CarMediaV2Test`。**未驗**：手機投影 Android Auto（手機模擬器的系統映像沒有 Play 商店，裝不了 Android Auto；改用車上內建系統模擬器實看，同一份畫面）、真對話即時共享上車、導航實際開始（Google 地圖要使用者開車上位置與隱私設定）。
 - 測試：talkcore `V2CarTest`（4）、`V2WatchLinkTest.carScreensFollowTheOriginal`（截圖 `files/car-home.png`、`car-gps.png`、`car-chat.png`，與原稿並排比對）、`CarMediaV2Test`（真的 MediaBrowser 連到 CarMediaService）。
 - 與原稿的差異：「你 · {名字}」用目前身分（原稿寫死 Dylan）；「·」前後間距比原稿寬一點（全 App 共用的中文間距規則）；「怎麼設的看下方 ↓」在 App 裡沒有下方說明區（原稿是同一頁的說明）。
 

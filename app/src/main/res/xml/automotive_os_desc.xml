@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android Automotive（車上內建系統）：媒體類（CarMediaService）。手機不讀這份。 -->
+<automotiveApp>
+    <uses name="media" />
+</automotiveApp>

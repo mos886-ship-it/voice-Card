@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- app-automotive 要 Android 10 以上，但只在車上內建系統（都 ≥10）用到；手機最低版本維持 8 -->
+    <uses-sdk tools:overrideLibrary="androidx.car.app.automotive" />
+    <!-- 車上內建系統才用到（手機不需要） -->
+    <uses-feature android:name="android.software.car.templates_host" android:required="false" />
+    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />
     <!-- 車機 GPS 共享用系統地圖範本（Android Auto 地點類） -->
     <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -177,6 +182,8 @@
             </intent-filter>
         </service>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 車上內建系統（Android Automotive）也能用大D 的媒體清單 -->
+        <meta-data android:name="com.android.automotive" android:resource="@xml/automotive_os_desc" />
         <!-- 車機 GPS 共享（Android Auto 地點類範本）：地圖由車機系統畫，導航交給 Google 地圖 -->
         <service
             android:name=".car.DylanCarAppService"
@@ -187,6 +194,21 @@
             </intent-filter>
         </service>
         <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+        <!-- 車上內建系統（Android Automotive）顯示車機地圖的入口：預設停用，WristAiApp 偵測到是車機系統、而且是 -PdylanAutomotive=true 建的版本才開（手機不多一個圖示） -->
+        <activity
+            android:name="androidx.car.app.activity.CarAppActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="大D GPS"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
         <!-- 遠距對話通話中（麥克風前景服務：App 在背景、在車機上講也能收音） -->
         <service
             android:name=".TalkCallService"

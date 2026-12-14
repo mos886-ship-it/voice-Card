@@ -11831,7 +11831,7 @@
  "地圖只秀重點——你、家人／群組成員、集合點、誰快到了。不打字、不看長訊息，全部用大按鈕或說的；有人快到或走錯路，大D 才開口唸。": {"en": "The map shows only what matters: you, family or group members, the meeting point, who's close. No typing or long messages; everything is a big button or voice. Dylan speaks up only when someone is close or off route.", "ko": "지도는 핵심만 보여요: 나, 가족/그룹 멤버, 집합 장소, 곧 도착할 사람. 입력도 긴 메시지도 없이 큰 버튼이나 말로만. 누가 곧 도착하거나 길을 잘못 들면 그때만 Dylan이 말해요."},
  "你在手機對話開啟共享，車機就切到這張地圖。點大按鈕試試——停止共享、導航、語音回報、唸誰快到了。": {"en": "Turn on sharing in a phone chat and the car switches to this map. Try the big buttons: stop sharing, navigate, voice update, who's close.", "ko": "휴대폰 대화에서 공유를 켜면 차량이 이 지도로 바뀌어요. 큰 버튼을 눌러 보세요: 공유 중지, 길안내, 음성 위치 알림, 누가 곧 도착하나."},
  "與手機對話連動：共享對象與時限在手機對話設定（例如登山群、2 小時），車機只負責顯示與大按鈕操作；車機按停止，手機對話裡的共享同步結束、群組看到「Dylan 已停止共享」；時限到自動停止。開車時不能改共享對象或打字，要改等停車用手機。": {"en": "Linked with phone chats: who to share with and for how long is set in the phone chat (e.g. hiking group, 2 hours); the car only shows it and offers big buttons. Stopping in the car ends sharing in the phone chat too, and the group sees \"Dylan stopped sharing\". It stops automatically when time is up. You can't change who you share with or type while driving; do that on the phone once parked.", "ko": "휴대폰 대화와 연동: 공유 대상과 시간은 휴대폰 대화에서 정해요(예: 등산 그룹, 2시간). 차량은 표시와 큰 버튼만 담당해요. 차량에서 중지하면 휴대폰 대화의 공유도 끝나고 그룹에 \"Dylan이 공유를 중지했어요\"가 보여요. 시간이 되면 자동으로 멈춰요. 운전 중에는 공유 대상을 바꾸거나 입력할 수 없어요. 주차 후 휴대폰에서 바꾸세요."},
- "開車": {"en": "driving", "ko": "운전 중"},
+ "開車": {"en": "Driving", "ko": "운전 중"},
  "預計抵達": {"en": "ETA", "ko": "도착 예정"},
  "搭公車中": {"en": "On the bus", "ko": "버스 타는 중"},
  "騎車中": {"en": "Cycling", "ko": "자전거 타는 중"},

@@ -36,7 +36,7 @@ class CarGpsScreenTest {
         var t = build()
         assertEquals("{0} · 位置共享中".tr.replace("{0}", "登山群".tr), t.title.toString())
         val rows = t.itemList!!.items.map { it as Row }
-        assertEquals("🏁 " + "集合點：{0}".tr.replace("{0}", "登山口停車場".tr), rows[0].title.toString())
+        assertEquals("集合點：{0}".tr.replace("{0}", "登山口停車場".tr), rows[0].title.toString())
         assertEquals(listOf("你 · Dylan", "阿哲".tr, "媽媽".tr), rows.subList(1, 4).map { it.title.toString() })
         assertTrue(rows[2].texts[0].toString().contains("約 {0} 分到".tr.replace("{0}", "6")))
         assertEquals(4, rows.size)                                                                  // 每列都有地點與系統距離
