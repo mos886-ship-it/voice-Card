@@ -84,6 +84,10 @@ struct V2Shell: View {
     var body: some View {
         if let active = call, !mini {
             V2CallPage(state: model.state, actor: actor, call: active, change: { call = $0 }, end: { call = nil }) { mini = true }
+        } else if page.hasPrefix("carscreen/") {
+            // 車機版三個畫面（照原稿，橫的；轉 90° 鋪滿直向螢幕）
+            V2CarScreen(which: String(page.dropFirst(10)), me: Int(actor) < v2People.count ? v2People[Int(actor)] : "Dylan", open: { go($0) }) { back() }
+                .id(page)
         } else {
             shell
         }
