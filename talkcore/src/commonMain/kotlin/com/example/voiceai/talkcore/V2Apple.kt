@@ -274,3 +274,18 @@ fun GolfSimulation.withFairway(on: Boolean): GolfSimulation = copy(fairway = on)
 fun GolfSimulation.withGir(on: Boolean): GolfSimulation = copy(gir = on)
 /** 飲食頁「補記餐點」。 */
 fun V2Workspace.withMeal(owner: Int, day: Long, title: String, kcal: Int): V2Workspace = copy(meals = meals + V2Meal(owner, day, title, kcal))
+
+/** iOS 匯入主題檔：格式不對把訊息丟給 Swift（沒有 @Throws 的 Kotlin 例外在 iOS 會直接當掉）。 */
+@Throws(IllegalArgumentException::class)
+fun themeParseChecked(text: String): ThemeSpec = ThemeFiles.parse(text)
+
+/** iOS 匯入主題套件：解壓前檢查檔名與大小，回傳要留下的檔。 */
+@Throws(IllegalArgumentException::class)
+fun themePlanChecked(spec: ThemeSpec, entries: Map<String, Long>): Set<String> = ThemePackage.plan(spec, entries)
+
+/** iOS 匯出：目前主題寫成主題檔（Swift 不必填 ThemeSpec 每個欄位）。pillRadius -1＝膠囊。 */
+fun themeExportSpec(name: String, base: String, colors: Map<String, String>, dark: Boolean, serif: Boolean, radiusScale: Float,
+                    radiusMax: Float?, pillRadius: Float, art: String, scene: SceneSpec?, icons: Map<String, String>,
+                    background: String?): ThemeSpec =
+    ThemeSpec(id = "my-theme", name = name, base = base, colors = colors, dark = dark, serif = serif, radiusScale = radiusScale,
+        radiusMax = radiusMax, pillRadius = pillRadius, art = art, scene = scene, icons = icons, background = background)
