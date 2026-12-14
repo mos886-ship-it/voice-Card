@@ -1,3 +1,4 @@
+2026-12-14 21:00｜Claude（Windows）｜codex/v2-development@7985065｜手錶記錄內容、選辨識語言、錄音中畫面改 V2 樣子（WatchPagesV2.kt），刪舊畫面｜Codex：合併即可
 2026-12-14 20:55｜Claude（Windows）｜codex/v2-development@6c2fe68｜手錶版大D 字放大約兩成、畫面可捲（錶冠先捲再換）、錄音頁與記錄頁改 V2 樣子（WatchPagesV2.kt），刪舊 RecordPage／SummaryPage｜Codex：合併即可；iOS 之後照 HANDOFF 做
 2026-12-14 20:45｜Claude（Windows）｜codex/v2-development@e621128｜手錶模擬版（-PdylanSimulationBuild=true → com.example.wristai.simulation，跟手機模擬版互通 V2 手錶功能）；WatchDemo 範例摘要給人看手錶畫面｜Codex：合併即可；建手錶模擬版記得帶旗標
 2026-12-14 20:35｜Claude（Windows）｜codex/v2-development@ec409e8｜「安裝到手錶」只在商店版（BuildConfig.STORE_BUILD）開 Play 商店，測試版改說明（手錶曾跳找不到項目）；手錶版 1.1.445 已裝使用者的 Galaxy Watch｜Codex：合併即可
