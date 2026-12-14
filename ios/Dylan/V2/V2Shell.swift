@@ -80,7 +80,7 @@ struct V2Shell: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if Self.paperPages.contains(page) || (page == "group" && group != nil) || chatRoom != nil || model.loadFailed {
+            if Self.paperPages.contains(page) || (page == "group" && group != nil) || groupRoute != nil || chatRoom != nil || model.loadFailed {
                 LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
                         remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
             }
@@ -169,6 +169,19 @@ struct V2Shell: View {
         } else if page == "create" {
             CreateBody(anyone: anyoneHosts, permission: { anyoneHosts = $0 }, pins: selectedPins,
                        pin: { i in selectedPins = selectedPins.contains(i) ? selectedPins.filter { $0 != i } : selectedPins + [i] }) { go("createDetails") }
+        } else if let (module, id) = groupRoute {
+            // 群組常駐頁（家庭平安、群組抽籤），依登記表；跟 Android 一樣是整頁，不在一般頁框裡
+            if module == "draw" {
+                ScrollView {
+                    VStack(spacing: 12) {
+                        Act("返回") { back() }
+                        GroupDrawPage(state: model.state, actor: actor, save: { model.save($0) }, group: id) { go($0) }
+                    }
+                    .padding(16)
+                }
+            } else {
+                FamilyPage(state: model.state, actor: actor, save: { model.save($0) }, group: id) { go($0) }
+            }
         } else if let room = chatRoom {
             let launch: (() -> Void)? = model.state.groups.first { $0.id == room }?.canHost(p: actor) == true ? { go("launch") } : nil
             V2Chat(model: model, room: room, title: v2ChatTitle(model.state, actor, room), launch: launch) { target in
@@ -183,9 +196,6 @@ struct V2Shell: View {
             PlainPage(actor: actor, back: back, home: { go("today", root: true) }, account: { go("account") }) {
                 if page == "account" {
                     V2Account(actor: actor) { model.actor = $0; go("today", root: true) }
-                } else if let (module, id) = V2ActivityScreens.parseGroupRoute(page), let id, V2ActivityScreens.canOpenGroup(model.state, actor, id, module) {
-                    if module == "draw" { GroupDrawPage(state: model.state, actor: actor, save: { model.save($0) }, group: id) { go($0) } }
-                    else { V2NotPorted(page: page) { back() } }
                 } else if Self.groupPages.contains(page) || ["event", "vote", "detail", "draw"].contains(page) {
                     groupPage
                 } else if Self.meRoutes.contains(page) {
@@ -248,6 +258,12 @@ struct V2Shell: View {
                 .id("\(e.id)")
             }
         }
+    }
+
+    /// 群組常駐頁路由 groups/<id>/<代號>（自己能開的才算）。
+    private var groupRoute: (String, Int32)? {
+        guard let (module, id) = V2ActivityScreens.parseGroupRoute(page), let id, V2ActivityScreens.canOpenGroup(model.state, actor, id, module) else { return nil }
+        return (module, id)
     }
 
     /// 聊天室路由 chat/<id>（或 room＝目前群組）；不能聊的就不開。
