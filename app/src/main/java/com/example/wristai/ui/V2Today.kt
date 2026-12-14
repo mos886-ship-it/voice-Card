@@ -109,11 +109,11 @@ import com.example.voiceai.talkcore.todayCards
     }
 }
 
-@Composable internal fun PaperTabs(fan:Boolean,active:Int,open:(String)->Unit) {
+@Composable internal fun PaperTabs(fan:Boolean,active:Int,soft:Boolean=false,open:(String)->Unit) {
     val icons=listOf(R.raw.v2_contacts,R.raw.v2_records,R.raw.v2_center,R.raw.v2_food,R.raw.v2_mine)
     val routes=listOf("contacts","records","actions","food","me")
-    Spacer(Modifier.fillMaxWidth().height(1.dp).background(Paper.line))
-    Row(Modifier.fillMaxWidth().background(Paper.card).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
+    Spacer(Modifier.fillMaxWidth().height(if(soft) Daily.hair else 1.dp).background(if(soft) Daily.line else Paper.line))   // soft＝補齊 8 頁的低反差
+    Row(Modifier.fillMaxWidth().background(if(soft) Daily.card else Paper.card).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
         listOf("聯絡人","記錄","大D","飲食","我的").forEachIndexed { i,label ->
             if(i==2) {
                 Column(Modifier.width(72.dp).height(71.dp).touch("nav2") {open("actions")},
@@ -163,7 +163,7 @@ import com.example.voiceai.talkcore.todayCards
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open)
+                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
                 Box(Modifier.weight(1f)) {
                     if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
@@ -177,11 +177,16 @@ import com.example.voiceai.talkcore.todayCards
                     else if(page=="friends") FriendsBody(state,actor,save,open)
                     else if(page=="groups") GroupsBody(state,actor,save,open)
                     else if(page=="board" || page=="bulletin") BulletinBody(state,actor,save,open)
+                    else if(page in DAILY_PAGES) {if(detail!=null) detail()}     // 補齊 8 頁（日常低反差），內容由 V2Shell 給
                     else SuggestionsBody(state,actor,save,open)
                 }
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,if(dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        PaperTabs(fan,soft=page in DAILY_PAGES,active=if(page in DAILY_PAGES) DAILY_TAB.getValue(page) else if(dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }
+
+/** 補齊 8 頁的路由，與各頁在分頁列亮哪一格（1＝記錄、3＝飲食、-1＝都不亮：扇形選單進來的）。 */
+internal val DAILY_TAB=mapOf("recdetail" to 1)
+internal val DAILY_PAGES get()=DAILY_TAB.keys

@@ -27,7 +27,9 @@ import kotlinx.coroutines.withContext
 
 /** 分享 / 匯出：文字、PDF、Word、Markdown。檔案在手機上產生。 */
 @Composable
-fun ExportDialog(title: String, markdown: () -> String, onDismiss: () -> Unit, footer: String = "", photos: List<java.io.File> = emptyList()) {
+fun ExportDialog(title: String, markdown: () -> String, onDismiss: () -> Unit, footer: String = "", photos: List<java.io.File> = emptyList(),
+                 /** 有錄音檔時：多一個「錄音檔（m4a）」，壓好後用系統分享（錄音明細頁的「PDF＋錄音檔」）。 */
+                 audio: com.example.wristai.Meeting? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -55,6 +57,15 @@ fun ExportDialog(title: String, markdown: () -> String, onDismiss: () -> Unit, f
                 }, Modifier.fillMaxWidth())
                 GhostButton("PDF", { if (!busy) file(ReportExport.Format.PDF) }, Modifier.fillMaxWidth(), tint = Brand.Cyan)
                 GhostButton("Word（.docx）", { if (!busy) file(ReportExport.Format.WORD) }, Modifier.fillMaxWidth(), tint = Brand.Cyan)
+                if (audio != null) GhostButton("錄音檔（m4a）".tr, {
+                    if (busy) return@GhostButton
+                    busy = true
+                    scope.launch {
+                        val r = runCatching { withContext(Dispatchers.IO) { shareAudio(context, audio) } }
+                        busy = false
+                        r.onSuccess { onDismiss() }.onFailure { Toast.makeText(context, "匯出失敗：".tr + (it.message ?: ""), Toast.LENGTH_LONG).show() }
+                    }
+                }, Modifier.fillMaxWidth(), tint = Brand.Cyan)
                 GhostButton("Markdown（Notion、Obsidian）".tr, { if (!busy) file(ReportExport.Format.MARKDOWN) }, Modifier.fillMaxWidth())
                 // 直接存到 Notion（要先在 錄音 → 設定 填 Notion 金鑰與頁面）
                 GhostButton("存到 Notion".tr, {

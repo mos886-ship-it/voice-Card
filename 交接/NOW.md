@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-15 Claude（Windows）：**補齊 8 頁（使用者「補入A」）第 1 頁錄音明細完成**：V2RecDetail.kt（日常低反差元件在 V2Daily.kt）、內容由 talkcore `RecDetail` 整理（iOS 共用）；原稿比對用 V2Visual8Test（-e screen recdetail，原稿 hash 0daa3123…），行為測 V2RecDetailTest 5/5、V2RecDetailRouteTest 1/1、talkcore jvmTest 過。下一頁：記錄 → 飲食記錄 → 分析 → 拍 → 翻譯 → 翻譯設定 → 說。未驗證：實機、長錄音的波形速度。
 - 2026-12-15 Claude（Windows）：**合併 Mac 的 `claude/ios-v2-talkcore`、Android 改用共用 talkcore**（使用者交辦，照 Mac NOTICE ①②③）：V2Apple.kt（iOS 用的轉接、watchOS 框架）併入；Android 刪掉 app 模組的 DinnerSimulation／CareSimulation 與 withFamilySample／reportFamilySample／sampleReportTime，改用 talkcore 的 DinnerPreview／CarePreview／reportFamilySampleChecked／familySampleReportTime（FamilyMember 顯示用樣本留在 app）；strings.json 補 Mac 列的 10 句 en／ko。驗證：talkcore jvmTest 238/0、app 單元測試 6/0、模擬器 5554 家庭／聚餐／回診畫面測試 6/6。Mac ④ v2Format 參數順序：Android 用 String.format／{0}，沒有同類問題。
 - 2026-12-15 Mac Claude（claude/ios-v2）：iOS V2 做到「我的」與我的裝置（手錶版／車機版頁），TalkCore 加 watchOS；下一步 Apple Watch 八畫面。
 - 2026-12-14 Claude（Windows）：**使用者「通知mac做 ios版」**：AGENTS.md 改成 iOS 恢復新版開發（照 `codex/v2-development` 基線 bc293c5 移植，先模擬器驗證）；NOTICE 已寫、已傳訊息給 Mac 的 Claude。

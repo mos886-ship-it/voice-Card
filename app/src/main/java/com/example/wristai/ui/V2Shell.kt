@@ -129,6 +129,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     var contacts by rememberSaveable { mutableStateOf("groups") }
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var gid by rememberSaveable { mutableIntStateOf(0) }
+    var recId by rememberSaveable { mutableStateOf("") }                                   // 錄音明細看哪一筆
     var eid by rememberSaveable { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
@@ -288,9 +289,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
-            if(page=="launch") {
+            if(page=="recdetail") RecDetailPage(recId,::back)
+            else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
                     val ok=save {copy(launchDrafts=launchDrafts+(draftKey to draft))}
                     if(ok && publish) go("launchDetails")
@@ -497,7 +499,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                                 Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
                             }
                             meetings.filter {it.title.orEmpty().contains(q,true)}.forEach { m ->
-                                Act(m.title ?: m.id) {legacy("detail:"+m.id,0)}
+                                Act(m.title ?: m.id) {if(com.example.wristai.FoodLog.isFood(m.id)) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}}
                             }
                         }
                         "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy)
