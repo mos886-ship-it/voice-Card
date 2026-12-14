@@ -1,0 +1,24 @@
+# iOS V2 移植（Mac Claude，分支 `claude/ios-v2`）
+
+2026-12-14 使用者：「接手做 ios V2版」。基線 `codex/v2-development` cd47ec51（Windows 基線 bc293c5）。只做模擬器；裝實機、發包要使用者當下同意。
+
+## 怎麼開
+Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie.chat -v2`），V2 外殼蓋在現行 App 上，不影響現行畫面。資料存在 UserDefaults `v2-simulation-1.*`。
+
+## 做法
+- 共用規則全用 talkcore（`V2Workspace`、`todayCards`、`CardText`…），iOS 只寫畫面，檔案在 `ios/Dylan/V2/`，一個 Android 檔對一個 Swift 檔、名字相同。
+- Kotlin 沒標 `@Throws` 的例外在 iOS 會讓 App 結束；iOS 呼叫會失敗的工作區動作時，經 `talkcore/.../V2Apple.kt` 的 `@Throws` 轉呼叫（新檔，不改別人的檔）。
+- 圖示：`ios/Shared/Assets.xcassets/V2/`（Android `res/raw/v2_*.svg` 原檔，保留向量）。
+
+## 進度
+| 順序 | Android 檔 | iOS | 狀態 |
+|---|---|---|---|
+| 1 | V2Look、V2Paper、V2Shell 外殼（Logo 行、底欄）、V2Today | V2Look/V2Paper/V2Shell/V2Today.swift | ✅ 模擬器看過（[today.png](today.png)）；扇形選單、其他頁是占位 |
+| 2 | V2Fan、V2Suggestions、V2Board | | 待做 |
+| 3 | 聯絡人：V2Contacts、V2Friends、V2Conversations、V2Chat（＋Drafts、Media） | | 待做 |
+| 4 | 群組：V2GroupHome、V2Join、V2CreatePage、V2Initiate、V2Templates | | 待做 |
+| 5 | 活動：V2Activities、V2ActivityPreview、V2ActivityScreens、V2Draw、各儀表（Golf/Ball/Hike/Ride/Dinner/Care）、V2Family | | 待做 |
+| 6 | 我的、飲食、主題、裝置：V2Personal、V2ThemePage、V2Devices、V2ShareCard、V2Notify | | 待做 |
+| 7 | 通話：V2Call、V2RealCall、V2CallSpeech | | 待做 |
+| 8 | 手錶：WatchV2、WatchPagesV2、V2WatchLink → DylanWatch | | 待做 |
+| 9 | 車機：V2CarScreens | | 待做 |

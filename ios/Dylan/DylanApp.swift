@@ -16,6 +16,8 @@ struct DylanApp: App {
             ThemedRoot()
                 #if DEBUG
                 .overlay { if ProcessInfo.processInfo.arguments.contains("-photoEditorTest") { PhotoEditorTest() } }
+                // V2 模擬版（iOS 移植中，只在 Debug、加 -v2 啟動參數時出現；不影響現行 App）
+                .overlay { if ProcessInfo.processInfo.arguments.contains("-v2") { V2Shell() } }
                 #endif
                 .background(LiveTranslateHost())   // 即時翻譯的翻譯工作（不跟著換頁消失）
                 .background(GroupTranslateHost())   // 聊天（群組、一對一）的翻譯：只掛這一個

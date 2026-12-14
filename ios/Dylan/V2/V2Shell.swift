@@ -1,0 +1,238 @@
+import SwiftUI
+import TalkCore
+
+/// 模擬身分（跟 Android `people` 一樣：0 空著，1–4 是模擬的四個人）。
+let v2People = ["", "Kai", "Mina", "Jo", "Lea"]
+
+/// V2 工作區（talkcore `V2Workspace`）的存取：存在 UserDefaults，一份模擬資料。
+@MainActor
+final class V2Model: ObservableObject {
+    let storage: String
+    private let store: V2Store
+    @Published private(set) var state: V2Workspace
+    @Published var actor: Int32 {
+        didSet { UserDefaults.standard.set(Int(actor), forKey: storage + ".actor") }
+    }
+    @Published var saveFailed = false
+    @Published var loadFailed = false
+
+    init(storage: String = "v2-simulation-1") {
+        self.storage = storage
+        let key = storage + ".workspace"
+        store = V2Store(read: { UserDefaults.standard.string(forKey: key) },
+                        write: { UserDefaults.standard.set($0, forKey: key); return KotlinBoolean(bool: true) })
+        let saved = UserDefaults.standard.integer(forKey: storage + ".actor")
+        actor = Int32(saved == 0 ? 1 : saved)
+        do { state = try Self.load(store) } catch { state = V2Workspace.companion.decode(raw: "{}"); loadFailed = true }
+    }
+
+    private static func load(_ store: V2Store) throws -> V2Workspace { try store.loadChecked() }
+
+    /// 跟 Android `save { … }` 一樣：用最新狀態算下一個，存不進去就重讀並提示。
+    @discardableResult
+    func save(_ block: (V2Workspace) -> V2Workspace?) -> Bool {
+        guard let next = block(state) else { saveFailed = true; return false }
+        do {
+            state = try store.saveChecked(base: state, next: next)
+            return true
+        } catch {
+            if let latest = try? Self.load(store) { state = latest }
+            saveFailed = true
+            return false
+        }
+    }
+}
+
+/// 外殼（照 Android `V2Shell.kt`）：今天／建議／佈告＋底下五個分頁。iOS 這一輪先移植外殼與今天頁，
+/// 其他頁面顯示「iOS 還沒移植」，之後逐頁補上。
+struct V2Shell: View {
+    @StateObject private var model = V2Model()
+    @ObservedObject private var look = V2Look.shared
+    @State private var page = "today"
+    @State private var stack: [String] = []
+    @State private var fan = false
+    @State private var now = Date()
+    private let tick = Timer.publish(every: 5, on: .main, in: .common).autoconnect()
+
+    private var actor: Int32 { model.actor }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            LogoRow(selected: ["today": 0, "suggestions": 1, "board": 2][page] ?? -1,
+                    remaining: Int(model.state.remaining(actor: actor))) { go($0, root: true) }
+            ZStack {
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                if fan { V2FanPlaceholder { fan = false } }
+            }
+            PaperTabs(fan: fan, active: page == "contacts" ? 0 : -1) { route in
+                if route == "actions" { fan.toggle() } else { fan = false; go(route, root: true) }
+            }
+        }
+        .background(Paper.ground.ignoresSafeArea())
+        .v2ThemeArt()
+        .id(look.theme)
+        .onReceive(tick) { now = $0 }
+        .alert("未儲存".tr, isPresented: $model.saveFailed) {
+            Button("知道了".tr) {}
+        } message: { Text("請檢查欄位、權限或最新狀態".tr) }
+    }
+
+    @ViewBuilder private var content: some View {
+        if model.loadFailed {
+            VStack(spacing: 12) { Note("資料版本無法讀取，已保留原檔") }.padding(16)
+        } else if page == "today" {
+            TodayBody(state: model.state, actor: actor, now: now) { go($0) }
+        } else {
+            V2NotPorted(page: page) { back() }
+        }
+    }
+
+    private func go(_ to: String, root: Bool = false) {
+        if to == "back" { back(); return }
+        stack = root ? [] : (to == page ? stack : stack + [page])
+        page = to
+    }
+
+    private func back() {
+        page = stack.last ?? "today"
+        if !stack.isEmpty { stack.removeLast() }
+    }
+}
+
+/// 還沒移植到 iOS 的頁面（模擬版專用的說明，不是給一般使用者的畫面）。
+struct V2NotPorted: View {
+    let page: String
+    let back: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Head("iOS 還沒移植這頁")
+            Note(page, literal: true)
+            Act("返回", click: back)
+        }
+        .padding(16)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+}
+
+/// 中央「大D」扇形選單：下一輪移植，先放一個可關閉的占位。
+struct V2FanPlaceholder: View {
+    let close: () -> Void
+    var body: some View {
+        Color.black.opacity(0.25).ignoresSafeArea()
+            .overlay(alignment: .bottom) {
+                Panel { Head("大D"); Note("扇形選單 iOS 還沒移植"); Act("關閉", click: close) }.padding(16)
+            }
+            .onTapGesture(perform: close)
+    }
+}
+
+/// Logo 行：C1 標誌＋「藍鵲大D」＋今天／建議／佈告三格（照 Android `LogoRow`）。
+struct LogoRow: View {
+    let selected: Int
+    let remaining: Int
+    let open: (String) -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Image("V2/v2_c1").resizable().frame(width: 25, height: 25).clipShape(Paper.round(8))
+                Spacer().frame(width: 6)
+                V2Label("藍鵲", 13.76, Paper.navy, 900)
+                V2Label("大D", 13.76, Paper.gold, 900)
+                Spacer(minLength: 6)
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { i in segment(i) }
+                }
+                .padding(4)
+                .background(Paper.pill.fill(Paper.inset))
+                .overlay(Capsule().stroke(Paper.darkLine, lineWidth: 1.5))
+            }
+            .padding(.leading, 11).padding(.trailing, 11).padding(.top, 6).padding(.bottom, 8)
+            HairLine()
+        }
+    }
+
+    private func segment(_ i: Int) -> some View {
+        let labels = ["今天", "建議", "佈告"]
+        let routes = ["today", "suggestions", "board"]
+        let active = selected == i
+        return Button { open(routes[i]) } label: {
+            HStack(spacing: 4) {
+                if i == 2 { Bird("bulletin_board", 17) }
+                V2Label((i == 0 ? "☀︎ " : i == 1 ? "💡 " : "") + labels[i].tr, 13.12, active ? Paper.onSel : Paper.second, 900, 18, literal: true)
+                if i == 2 || (i == 1 && remaining > 0) { CountDot(count: i == 1 ? remaining : 3) }
+            }
+            .padding(.horizontal, 7.1).padding(.vertical, 4)
+            .frame(minHeight: 36)
+            .background { if active { Paper.pill.fill(Paper.sel).shadow(color: .black.opacity(0.18), radius: 3, y: 2) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
+/// 底部分頁列（照 Android `PaperTabs`）：中間是凸起的「大D」圓鈕。
+struct PaperTabs: View {
+    let fan: Bool
+    let active: Int
+    let open: (String) -> Void
+    private let icons = ["contacts", "records", "center", "food", "mine"]
+    private let routes = ["contacts", "records", "actions", "food", "me"]
+    private let labels = ["聯絡人", "記錄", "大D", "飲食", "我的"]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Rectangle().fill(Paper.line).frame(height: 1)
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(0..<5, id: \.self) { i in
+                    if i == 2 { center } else { tab(i) }
+                }
+            }
+            .padding(.horizontal, 10).padding(.top, 8).padding(.bottom, 10)
+            .background(Paper.card.ignoresSafeArea(edges: .bottom))
+        }
+    }
+
+    private var center: some View {
+        Button { open("actions") } label: {
+            VStack(spacing: 0) {
+                ZStack {
+                    if fan { Circle().stroke(Paper.gold, lineWidth: 3).frame(width: 68, height: 68) }
+                    Circle().fill(Paper.sel).frame(width: 62, height: 62)
+                        .overlay(Circle().stroke(Paper.card, lineWidth: 4))
+                        .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
+                        .overlay(Bird("center", 56))
+                    if fan {
+                        Circle().fill(Paper.red).frame(width: 27, height: 27)
+                            .overlay(Circle().stroke(Paper.card, lineWidth: 2))
+                            .overlay(V2Label("✕", 11.52, Paper.card, 900, literal: true))
+                            .offset(x: 18, y: -18)
+                    }
+                }
+                .frame(width: 62, height: 62)
+                .offset(y: -15)
+                V2Label(labels[2], 12.48, Paper.navy, 900, 20.59).offset(y: -12)
+            }
+            .frame(width: 72, height: 71)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("大D".tr)
+    }
+
+    private func tab(_ i: Int) -> some View {
+        let on = i == active
+        return Button { open(routes[i]) } label: {
+            VStack(spacing: 1.5) {
+                Bird(icons[i], 38, dim: !on).scaleEffect(on ? 1.16 : 1).offset(y: on ? -3 : 0)
+                V2Label(labels[i], 15.2, on ? Paper.navy : Paper.second, 900, 22)
+            }
+            .padding(.top, 5)
+            .frame(maxWidth: .infinity, minHeight: 71, alignment: .top)
+            .overlay(alignment: .top) { if i == 0 { CountDot(count: 5, size: 20).offset(x: 16) } }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
