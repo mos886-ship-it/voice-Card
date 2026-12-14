@@ -48,7 +48,7 @@ object V2DailyFixtures {
             MeetingStore.reportFile(c, "$REC-3").writeText("## 摘要\n阿嬤講牛肉麵的故事。\n")
             REC
         }
-        "foodanalysis", "photo" -> prepare(c, "foodlog")
+        "foodanalysis", "photo", "translate" -> prepare(c, "foodlog")
         "foodlog" -> {
             val day = java.time.LocalDate.now()
             fun at(d: java.time.LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
@@ -77,6 +77,7 @@ object V2DailyFixtures {
             "foodlog" -> com.example.wristai.ui.FoodLogPage({}) {}
             "foodanalysis" -> com.example.wristai.ui.FoodAnalysisPage({}) {}
             "photo" -> com.example.wristai.ui.PhotoPage({}) {}
+            "translate" -> com.example.wristai.ui.TranslatePage({}) {}
         }
     }
 

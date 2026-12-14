@@ -275,7 +275,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                     "say"->legacy(Tab.RECORDS.route,0)
                     "record"->go("record")
                     "photo"->go("photo")
-                    "translate"->legacy(Tab.TRANSLATE.route,0)
+                    "translate"->go("translate")
                     "back"->back()
                     "contacts"->go(contacts,true)
                     "call"->startCall(room,true)
@@ -299,6 +299,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音補記：新頁做好前先開舊飲食頁
                 r=="foodanalysis" -> go("foodanalysis")
             } }
+            else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") legacy(Tab.TRANSLATE.route,Hubs.SETTINGS) }
             else if(page=="photo") PhotoPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
@@ -343,7 +344,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 "say" -> legacy(Tab.RECORDS.route,0)
                 "record" -> go("record")
                 "photo" -> go("photo")
-                "translate" -> legacy(Tab.TRANSLATE.route,0)
+                "translate" -> go("translate")
                 "call" -> legacy(Tab.TALK.route,2)
                 in ActivityScreens.routes -> go(route)
                 "back" -> back()
@@ -399,7 +400,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                             Head("大D".tr)
                             Act("發起活動",true) { go("launch") }
                             Act("錄音") {go("record")}
-                            Act("翻譯") {legacy(Tab.TRANSLATE.route,0)}
+                            Act("翻譯") {go("translate")}
                             Act("通話") {legacy(Tab.TALK.route,2)}
                         }
                         "suggestions" -> {
