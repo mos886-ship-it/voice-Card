@@ -24,6 +24,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.LocationShare
+import com.example.voiceai.talkcore.ShareMember
 import com.example.voiceai.talkcore.ShareRow
 import com.example.voiceai.talkcore.SharePlace
 import com.example.voiceai.talkcore.V2Car
@@ -36,36 +37,68 @@ import com.example.wristai.Speaker
  * 車機 GPS 共享（使用者 2026-12-14：「我們不要自己畫地圖」「其他 GPS 共享也適用，做成共用模組」）。
  * 地圖、縮放、日夜模式都由車機系統畫（Android Auto 地點範本）；我們只給座標、標記（字＋顏色）、清單與按鈕。
  * 導航交給車上的導航 App（geo 網址）。距離、預計抵達、誰快到了、排序都在 talkcore [LocationShare]。
- * 資料來源 [CarShare.current]：有對話正在即時共享位置就用那個對話（真資料）；沒有就用 V2 範例（登山群、集合點）。
+ * 資料來源 [CarShare.current]：群組登山／騎乘進行中（[TrackShare]）→ 對話正在即時共享位置（真資料）→ V2 範例（登山群、集合點）。
  * 媒體清單「大D › GPS 共享」也用同一份。
  */
 object CarV2State {
     var gps = V2Car.Gps()
 }
 
-/** 車機上要顯示的一份位置共享。target＝集合點（對話即時位置沒有，就以你為中心）。 */
+/**
+ * 群組登山、群組騎乘進行中：手機活動頁每次更新就發布隊友位置（共用模組格式），離開活動頁就清掉；
+ * 車機在進行中時優先顯示這份（目的地＝主峰／終點，剩餘照路線算）。在車上停止共享只影響你自己的標記。
+ */
+object TrackShare {
+    data class Active(val kind: String, val group: String, val target: SharePlace, val members: List<ShareMember>)
+    @Volatile var active: Active? = null; private set
+    @Volatile var sharing = true; private set
+
+    fun publish(kind: String, group: String, target: SharePlace, members: List<ShareMember>) {
+        if (active?.kind != kind) sharing = true
+        active = Active(kind, group, target, members)
+    }
+    fun clear(kind: String) { if (active?.kind == kind) active = null }
+    fun toggle(): String { sharing = !sharing
+        return if (sharing) "▶ 已重新共享：隊友看得到你的位置。".tr else "■ 已停止共享：隊友看不到你的位置，活動照常進行。".tr }
+    /** 車機要的成員：你停止共享就把你標成沒在共享。 */
+    fun members(a: Active) = a.members.map { if (it.me && !sharing) it.copy(sharing = false) else it }
+}
+
+/**
+ * 車機上要顯示的一份位置共享。target＝集合點（對話即時位置沒有，就以你為中心）；
+ * arrival＝target 是活動的目的地（主峰、終點），不是約好的集合點。real＝不是車機範例。
+ */
 class CarShare(val title: String, val target: SharePlace?, val rows: List<ShareRow>, val real: Boolean, val sharing: Boolean,
-               private val stopReal: (() -> Unit)?) {
-    /** 停止／開始共享。真對話只能在車上停止；要開始到手機對話設定（共享對象與時限）。 */
-    fun toggle(): String? = if (real) { if (sharing) { stopReal?.invoke(); "■ 已停止共享：手機對話裡的共享同步結束。".tr } else null }
-        else { CarV2State.gps = CarV2State.gps.toggle(); CarV2State.gps.status.text() }
+               val arrival: Boolean = false, val toggleHint: String = "", private val onToggle: () -> String?) {
+    /** 停止／開始共享；回 null＝車上不能開始（真對話要到手機設定對象與時限）。 */
+    fun toggle(): String? = onToggle()
 
     fun who(): String = LocationShare.whoIsClose(rows, "你".tr).joinToString("；") { (n, eta) ->
         if (eta == null) "{0} 沒在共享".trf(n.tr) else "{0}約 {1} 分到".trf(n.tr, eta) } + "。" +
-        (target?.let { "集合點{0}，{1} 集合。".trf(it.name.tr, it.time ?: "") } ?: "")
+        (target?.let { if (arrival) "目的地{0}。".trf(it.name.tr) else "集合點{0}，{1} 集合。".trf(it.name.tr, it.time ?: "") } ?: "")
 
     companion object {
         fun current(): CarShare {
+            TrackShare.active?.let { a ->
+                val sharing = TrackShare.sharing
+                return CarShare((if (sharing) "{0} · 位置共享中" else "{0} · 已停止共享").trf(a.group.tr), a.target,
+                    LocationShare.rows(TrackShare.members(a), a.target), true, sharing, arrival = true,
+                    toggleHint = if (sharing) "按一下就停，隊友看不到你的位置".tr else "按一下重新共享你的位置".tr) { TrackShare.toggle() }
+            }
             val live = runCatching { ChatMediaSessions.liveShares() }.getOrDefault(emptyList())
                 .sortedByDescending { it.mine }.firstOrNull()
             if (live != null) {
                 val members = LocationShare.fromLive(live.points, System.currentTimeMillis())
                 if (members.isNotEmpty()) return CarShare("{0} · 位置共享中".trf(live.group.name), null,
-                    LocationShare.rows(members, null), true, live.mine, live.stop)
+                    LocationShare.rows(members, null), true, live.mine,
+                    toggleHint = if (live.mine) "按一下就停，手機對話同步結束".tr else "照手機對話的對象與時限重新共享".tr) {
+                    if (live.mine) { live.stop(); "■ 已停止共享：手機對話裡的共享同步結束。".tr } else null }
             }
             val gps = CarV2State.gps
             return CarShare(if (gps.sharing) "{0} · 位置共享中".trf(V2Car.GPS_GROUP.tr) else V2Car.GPS_GROUP.tr + " · " + gps.tag.text(),
-                V2Car.meet, LocationShare.rows(V2Car.shareMembers(gps.me, gps.sharing), V2Car.meet), false, gps.sharing, null)
+                V2Car.meet, LocationShare.rows(V2Car.shareMembers(gps.me, gps.sharing), V2Car.meet), false, gps.sharing,
+                toggleHint = if (gps.sharing) "按一下就停，手機對話同步結束".tr else "照手機對話的對象與時限重新共享".tr) {
+                CarV2State.gps = CarV2State.gps.toggle(); CarV2State.gps.status.text() }
         }
     }
 }
@@ -73,11 +106,12 @@ class CarShare(val title: String, val target: SharePlace?, val rows: List<ShareR
 internal fun V2Car.Say.text(): String = if (args.isEmpty()) key.tr else key.trf(*args.map { it.tr }.toTypedArray())
 
 /** 一列的說明：「搭公車中 · 距集合點 5.6 公里 · 約 18 分到」。 */
-internal fun ShareRow.line(target: SharePlace?): String = when {
+internal fun ShareRow.line(target: SharePlace?, arrival: Boolean = false): String = when {
     eta == null && member.me -> if (member.sharing) "共享中".tr else "已停止 · 群組看不到你的位置".tr
     eta == null -> "沒在共享".tr
     else -> listOfNotNull(member.how.takeIf { it.isNotBlank() }?.tr,
-        (if (target != null) "距集合點 {0} 公里" else "距你 {0} 公里").trf(kmText), "約 {0} 分到".trf(eta)).joinToString(" · ") +
+        (if (target != null && arrival) "距{0} {1} 公里".trf(target.name.tr, kmText)
+            else (if (target != null) "距集合點 {0} 公里" else "距你 {0} 公里").trf(kmText)), "約 {0} 分到".trf(eta)).joinToString(" · ") +
         (if (near) " · " + "快到了".tr else "")
 }
 
@@ -139,6 +173,9 @@ internal fun ShareRow.mapLine(): String = when {
     else -> listOfNotNull(member.how.takeIf { it.isNotBlank() }?.tr, "約 {0} 分到".trf(eta), if (near) "快到了".tr else null).joinToString(" · ")
 }
 
+/** 清單上的名字：你那列「你 · 名字」（名字本身就是「你…」時不重複）。 */
+internal fun ShareMember.carTitle(): String = name.tr.let { n -> if (!me) n else if (n.startsWith("你".tr)) n else "你 · {0}".trf(n) }
+
 private fun color(r: ShareRow) = when {
     r.member.me -> CarColor.YELLOW; r.near -> CarColor.GREEN
     else -> listOf(CarColor.RED, CarColor.BLUE, CarColor.SECONDARY, CarColor.PRIMARY)[(r.member.id.hashCode() and 0x7fffffff) % 4]
@@ -150,14 +187,15 @@ internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> 
     val target = share.target
     val list = ItemList.Builder()
     target?.let { t ->
-        list.addItem(Row.Builder().setTitle("集合點：{0}".trf(t.name.tr))
-            .addText(withDistance(share.rows.firstOrNull { it.member.me }?.km ?: 0.0, "約定 {0} 集合 · 點了導航".trf(t.time ?: "")))
-            .setMetadata(Metadata.Builder().setPlace(place(t.lat, t.lng, "🏁", CarColor.GREEN)).build())
+        list.addItem(Row.Builder().setTitle((if (share.arrival) "目的地：{0}" else "集合點：{0}").trf(t.name.tr))
+            .addText(withDistance(share.rows.firstOrNull { it.member.me }?.km ?: 0.0,
+                if (share.arrival) "沿路線 · 點了導航".tr else "約定 {0} 集合 · 點了導航".trf(t.time ?: "")))
+            .setMetadata(Metadata.Builder().setPlace(place(t.lat, t.lng, if (share.arrival) "🚩" else "🏁", CarColor.GREEN)).build())
             .setOnClickListener { navigate(t.lat, t.lng, t.name.tr) }.build())
     }
     share.rows.take(if (target != null) 4 else 5).forEach { r ->
         val m = r.member
-        list.addItem(Row.Builder().setTitle(if (m.me) "你 · {0}".trf(m.name.tr) else m.name.tr)
+        list.addItem(Row.Builder().setTitle(m.carTitle())
             .addText(withDistance(r.km, r.mapLine()))
             .apply { if (m.sharing) setMetadata(Metadata.Builder().setPlace(place(m.lat, m.lng, m.mark.tr, color(r))).build()) }
             .setOnClickListener {
@@ -165,7 +203,7 @@ internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> 
                 else say(share.who())
             }.build())
     }
-    val anchor = target?.let { place(it.lat, it.lng, "🏁", CarColor.GREEN) }
+    val anchor = target?.let { place(it.lat, it.lng, if (share.arrival) "🚩" else "🏁", CarColor.GREEN) }
         ?: share.rows.firstOrNull { it.member.me && it.member.sharing }?.let { place(it.member.lat, it.member.lng, "你".tr, CarColor.YELLOW) }
     return PlaceListMapTemplate.Builder()
         .setTitle(share.title)

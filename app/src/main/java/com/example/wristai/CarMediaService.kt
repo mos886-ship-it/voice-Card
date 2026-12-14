@@ -13,6 +13,7 @@ import androidx.media.MediaBrowserServiceCompat
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.wristai.car.line
+import com.example.wristai.car.carTitle
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -192,11 +193,11 @@ class CarMediaService : MediaBrowserServiceCompat() {
         V2_GPS -> {                                                                       // 跟車機地圖同一份（共用模組 LocationShare）
             val share = com.example.wristai.car.CarShare.current()
             share.rows.map { r ->
-                item(V2_PREFIX + "who", if (r.member.me) "你 · {0}".trf(r.member.name.tr) else r.member.name.tr,
-                    r.line(share.target), true, R.drawable.ic_sc_speak)
+                item(V2_PREFIX + "who", r.member.carTitle(),
+                    r.line(share.target, share.arrival), true, R.drawable.ic_sc_speak)
             } + listOfNotNull(
                 item(V2_PREFIX + "share", if (share.sharing) "■ 停止共享".tr else "▶ 開始共享".tr,
-                    if (share.sharing) "按一下就停，手機對話同步結束".tr else "照手機對話的對象與時限重新共享".tr, true, R.drawable.ic_sc_stop),
+                    share.toggleHint, true, R.drawable.ic_sc_stop),
                 if (share.real) null else item(V2_PREFIX + "report", "🎙 " + "語音回報位置".tr, "說「我快到了」，大D 送進群組對話".tr, true, R.drawable.ic_sc_mic),
             )
         }

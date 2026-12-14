@@ -11965,5 +11965,17 @@
  "🧭 導航到{0}": {"en": "🧭 Navigate to {0}", "ko": "🧭 {0}(으)로 길안내"},
  "沒有可用的導航 App": {"en": "No navigation app available", "ko": "사용할 수 있는 내비 앱이 없어요"},
  "七星山主峰": {"en": "Qixing Peak", "ko": "치싱산 정상"},
- "漁人碼頭": {"en": "Fisherman's Wharf", "ko": "위런 부두"}
+ "漁人碼頭": {"en": "Fisherman's Wharf", "ko": "위런 부두"},
+ "▶ 已重新共享：隊友看得到你的位置。": {"en": "▶ Sharing again: your teammates can see where you are.", "ko": "▶ 다시 공유해요: 팀원이 내 위치를 볼 수 있어요."},
+ "■ 已停止共享：隊友看不到你的位置，活動照常進行。": {"en": "■ Sharing stopped: teammates can't see where you are. The activity continues.", "ko": "■ 공유를 멈췄어요: 팀원은 내 위치를 볼 수 없고, 활동은 계속돼요."},
+ "{0} · 已停止共享": {"en": "{0} · Sharing stopped", "ko": "{0} · 공유 중지됨"},
+ "按一下就停，隊友看不到你的位置": {"en": "Tap to stop; teammates won't see where you are", "ko": "누르면 멈추고, 팀원은 내 위치를 볼 수 없어요"},
+ "按一下重新共享你的位置": {"en": "Tap to share your location again", "ko": "누르면 내 위치를 다시 공유해요"},
+ "目的地{0}。": {"en": "Destination: {0}.", "ko": "목적지는 {0}이에요."},
+ "距{0} {1} 公里": {"en": "{1} km to {0}", "ko": "{0}까지 {1} km"},
+ "目的地：{0}": {"en": "Destination: {0}", "ko": "목적지: {0}"},
+ "沿路線 · 點了導航": {"en": "Along the route · tap to navigate", "ko": "경로 기준 · 누르면 길안내"},
+ "群組登山": {"en": "Group hike", "ko": "그룹 등산"},
+ "群組騎乘": {"en": "Group ride", "ko": "그룹 라이딩"},
+ "走路": {"en": "Walking", "ko": "걷는 중"}
 }

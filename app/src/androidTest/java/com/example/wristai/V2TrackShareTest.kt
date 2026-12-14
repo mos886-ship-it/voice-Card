@@ -49,4 +49,13 @@ class V2TrackShareTest {
         rule.onNodeWithText("🧭 導航到漁人碼頭").assertExists()
         shot("share-ride.png")
     }
+
+    /** 手動實看用（-e hold 秒數）：群組登山頁開著（會發布給車機），這段時間在車機上開大D GPS 看。平常略過。 */
+    @Test fun holdHikeOpenForCar() {
+        val hold=InstrumentationRegistry.getArguments().getString("hold")?.toLongOrNull()
+        Assume.assumeTrue(hold!=null)
+        rule.setContent { com.example.wristai.ui.V2Today("hikinggroup",still=false) {} }
+        rule.waitUntil(10_000) { com.example.wristai.car.TrackShare.active!=null }
+        Thread.sleep(hold!!*1000)
+    }
 }

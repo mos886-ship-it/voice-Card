@@ -10,6 +10,9 @@ import com.example.voiceai.talkcore.V2Car
 import com.example.wristai.car.CarShare
 import com.example.wristai.car.gpsTemplate
 import com.example.wristai.car.CarV2State
+import com.example.wristai.car.TrackShare
+import com.example.voiceai.talkcore.HikeSimulation
+import com.example.wristai.ui.hikeNames
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,7 +29,7 @@ class CarGpsScreenTest {
 
     @Before fun zh() { lang = i18n.getString("lang", null); I18n.setOverride(context, "zh"); CarV2State.gps = V2Car.Gps() }
     @After fun restore() {
-        CarV2State.gps = V2Car.Gps()
+        CarV2State.gps = V2Car.Gps(); TrackShare.clear("hike")
         i18n.edit().apply { if (lang == null) remove("lang") else putString("lang", lang) }.commit(); I18n.init(context)
     }
 
@@ -48,5 +51,26 @@ class CarGpsScreenTest {
         assertEquals(3, after.count { it.metadata?.place != null })                                  // 你停了：地圖上沒有你
         assertEquals("▶ 開始共享".tr, t.actionStrip!!.actions[0].title.toString())
         assertTrue(CarShare.current().who().startsWith("阿哲".tr))                                 // 唸誰快到了：先到的先唸
+    }
+
+    /** 群組登山進行中：車機優先顯示登山（目的地主峰、八個人、你那列叫「你」）；停止共享只拿掉你；活動結束回到範例。 */
+    @Test fun hikeInProgressShowsOnCar() {
+        val d = HikeSimulation(60)
+        TrackShare.publish("hike", "群組登山", HikeSimulation.summit, d.shareMembers(hikeNames))
+        fun build() = gpsTemplate(CarShare.current(), { _, _, _ -> }, {}, {}, {})
+        var t = build()
+        assertEquals("{0} · 位置共享中".tr.replace("{0}", "群組登山".tr), t.title.toString())
+        val rows = t.itemList!!.items.map { it as Row }
+        assertEquals("目的地：{0}".tr.replace("{0}", "七星山主峰".tr), rows[0].title.toString())
+        assertEquals("你".tr, rows[1].title.toString())
+        assertTrue(CarShare.current().arrival && CarShare.current().real)
+        assertTrue(CarShare.current().who().startsWith("阿哲".tr))
+        assertEquals(5, rows.count { it.metadata?.place != null })                                  // 主峰＋前四列的人
+        CarShare.current().toggle()
+        t = build()
+        assertEquals("{0} · 已停止共享".tr.replace("{0}", "群組登山".tr), t.title.toString())
+        assertEquals(4, t.itemList!!.items.count { (it as Row).metadata?.place != null })            // 你的標記拿掉
+        TrackShare.clear("hike")
+        assertEquals("{0} · 位置共享中".tr.replace("{0}", "登山群".tr), build().title.toString())   // 活動結束：回到範例
     }
 }

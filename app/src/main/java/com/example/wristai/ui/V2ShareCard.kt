@@ -40,3 +40,9 @@ import com.example.voiceai.talkcore.ShareRow
         }
     }
 }
+
+/** 群組登山／騎乘進行中：把隊友位置發布給車機（[com.example.wristai.car.TrackShare]），離開活動頁就清掉。 */
+@Composable internal fun PublishTrackShare(kind: String, group: String, target: SharePlace, members: List<com.example.voiceai.talkcore.ShareMember>) {
+    androidx.compose.runtime.SideEffect { com.example.wristai.car.TrackShare.publish(kind, group, target, members) }
+    androidx.compose.runtime.DisposableEffect(kind) { onDispose { com.example.wristai.car.TrackShare.clear(kind) } }
+}
