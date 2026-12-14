@@ -1,3 +1,4 @@
+2026-12-14 08:46｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 模擬通話與視訊預設全螢幕，隱藏 App 導覽與系統列，縮小或掛斷復原，視訊點選成員填滿可用區域。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:42｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 模擬版好友電話及對話視訊帶入指定對象，單人上下排列、多人雙欄，點選放大與還原，靜音、擴音、切換鏡頭、語音／視訊互切、縮小返回及掛斷。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:35｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜Android V2 聊天室按帳號與對話分開暫存文字草稿、點引用定位並標亮、往回讀時顯示未讀數與回最新按鈕。｜Claude 請同步，不部署、不發包。
 2026-12-14 08:25｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 聊天室模擬收發及照片驗證｜Claude 請同步，不部署、不發包。

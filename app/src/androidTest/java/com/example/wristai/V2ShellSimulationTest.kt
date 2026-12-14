@@ -25,10 +25,21 @@ class V2ShellSimulationTest {
     private val prefs get()=ctx.getSharedPreferences(storage,0)
     private val today=LocalDate.now().toEpochDay()
     private fun state()=V2Workspace.decode(prefs.getString("workspace",null)!!)
+    private lateinit var hostView:android.view.View
+    private fun checkBars(visible:Boolean){
+        compose.waitUntil(4000){
+            compose.runOnIdle{
+                val bars=androidx.core.view.ViewCompat.getRootWindowInsets(hostView)
+                bars?.isVisible(androidx.core.view.WindowInsetsCompat.Type.statusBars())==visible &&
+                    bars.isVisible(androidx.core.view.WindowInsetsCompat.Type.navigationBars())==visible
+            }
+        }
+    }
     private fun start(initial:V2Workspace=V2Workspace(),small:Boolean=false) {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation") && android.os.Build.MODEL.contains("sdk"))
         prefs.edit().putString("workspace",initial.encode()).commit()
         compose.setContent {
+            hostView=androidx.compose.ui.platform.LocalView.current
             val density=LocalDensity.current
             CompositionLocalProvider(LocalDensity provides if(small) Density(density.density,1.35f) else density) {
                 Box(Modifier.safeDrawingPadding().then(if(small) Modifier.width(320.dp) else Modifier.fillMaxSize())) {
@@ -497,7 +508,11 @@ class V2ShellSimulationTest {
         compose.onNodeWithTag("tile4").assertDoesNotExist()
         callTap("mute");callTap("camera")
         compose.onNodeWithText("鏡頭已關閉").assertIsDisplayed()
+        checkBars(false)
+        compose.onNodeWithTag("nav0").assertDoesNotExist()
+        val height=compose.onNodeWithTag("tile2").fetchSemanticsNode().boundsInRoot.height
         callTap("tile2")
+        Assert.assertTrue(compose.onNodeWithTag("tile2").fetchSemanticsNode().boundsInRoot.height>height)
         compose.onNodeWithTag("tile1").assertDoesNotExist()
         callTap("tile2")
         compose.onNodeWithTag("tile1").assertIsDisplayed()
@@ -523,17 +538,22 @@ class V2ShellSimulationTest {
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
         tap("nav0");tap("好友")
         compose.onNode(hasTestTag("📞") and hasAnyAncestor(hasTestTag("direct2")),useUnmergedTree=true).performClick()
+        checkBars(false)
+        compose.onNodeWithTag("nav0").assertDoesNotExist()
         compose.onNodeWithTag("participant2").assertIsDisplayed()
         compose.onNodeWithTag("participant3").assertDoesNotExist()
         callTap("mute");callTap("speaker");callTap("縮小")
         compose.onNodeWithTag("direct2").assertExists()
+        checkBars(true)
         callTap("resumeCall")
+        checkBars(false)
         compose.onNodeWithText("已靜音").assertIsDisplayed()
         compose.onNodeWithText("關閉擴音").assertIsDisplayed()
         callTap("切換視訊")
         compose.onNodeWithTag("tile2").assertIsDisplayed()
         compose.onNodeWithTag("tile1").assertIsDisplayed()
         callTap("hangup")
+        checkBars(true)
         compose.onNodeWithTag("resumeCall").assertDoesNotExist()
         compose.onNodeWithTag("direct2").assertExists()
     }

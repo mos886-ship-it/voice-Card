@@ -188,14 +188,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", legacy:(String,Int)->U
     }
     if(active!=null && !mini){
         BackHandler{mini=true}
-        V2CallPage(state,actor,active,{call=it},{call=null}){route->
-            mini=true
-            when(route){
-                "mini"->Unit
-                "contacts"->go(contacts,true)
-                else->go(route,true)
-            }
-        }
+        CallFullscreen()
+        V2CallPage(state,actor,active,{call=it},{call=null}){mini=true}
         return
     }
     Column(Modifier.fillMaxSize()){
