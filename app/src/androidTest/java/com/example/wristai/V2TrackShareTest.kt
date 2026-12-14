@@ -65,6 +65,26 @@ class V2TrackShareTest {
         shot("share-ride-rest.png")
     }
 
+    /** 全員排位圖：照抵達先後排名次，休息中的志明排最後；點志明跳出他的狀態（第 6 名、休息中、已停幾分、出發後約幾分）。樣張 share-rank.png、share-rank-status.png。 */
+    @Test fun rideRankChartAndStatus() {
+        val names=listOf("建宏","阿凱","你 · Dylan","小雯","志明","美玲")
+        val rows=LocationShare.rows(RideSimulation(160).shareMembers(names),RideSimulation.finish)
+        rule.setContent { Box(Modifier.width(380.dp).background(androidx.compose.ui.graphics.Color(0xFF0A1322)).padding(12.dp).testTag("box")) {
+            Column { ShareNavCard(RideSimulation.finish,rows,RideSimulation.LENGTH_KM) } } }
+        rule.onNodeWithText("🏁 排位").assertExists()
+        rule.onNodeWithTag("rank-dot-ride4").assertExists()                                       // 志明在線上
+        rule.onNodeWithTag("rank-row-ride4").assertExists()
+        shot("share-rank.png")
+        rule.onNodeWithTag("rank-row-ride4").performClick()
+        rule.onNodeWithText("志明 · 第 6 名").assertExists()
+        rule.onNodeWithText("休息中 · 已停",substring=true).assertExists()
+        rule.onNodeWithText("休息中 · 出發後約",substring=true).assertExists()
+        val b=rule.onNodeWithTag("rank-status").captureToImage().asAndroidBitmap()
+        File(ctx.filesDir,"share-rank-status.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG,100,it) }
+        rule.onNodeWithTag("rank-close").performClick()
+        rule.onNodeWithTag("rank-status").assertDoesNotExist()
+    }
+
     /** 手動實看用（-e hold 秒數；加 -e ride 秒數改看群組騎乘）：群組登山頁開著（會發布給車機），這段時間在車機上開大D GPS 看。平常略過。 */
     @Test fun holdHikeOpenForCar() {
         val hold=InstrumentationRegistry.getArguments().getString("hold")?.toLongOrNull()

@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 Claude（Windows）：**全員排位圖＋點人看狀態**：手機位置共享卡加「🏁 排位」（全程線、隊伍放大線、名次清單），點人跳出狀態；車機清單點隊友開狀態頁（狀態＋全員排位圖、唸給我聽、導航到他那裡）。talkcore、V2TrackShareTest、CarGpsScreenTest、CarMediaV2Test（10）通過，車機模擬器實看。未看：Android Auto 投影上的狀態頁。
 - 2026-12-14 Claude（Windows）：**車機群組名單重排**：目的地寫進標題、清單全給人、一列「名字 · 狀態」＋距離，Android Auto 一頁 2.5 人→4.5 人、車機模擬器 5 人；上限改問車機；標記改看得清楚的四色；換一份共享整頁換新。Fold5＋DHU 與車機模擬器實看；CarGpsScreenTest、CarMediaV2Test、V2TrackShareTest（8）通過。未解：Android Auto（DHU）上地圖標記不跟著換。
 - 2026-12-14 Claude（Windows）：**車機上看騎乘休息中**（車機模擬器實看）：地圖清單與媒體清單都顯示志明「休息中 · 出發後約 64 分到」。修：車機清單改放目的地＋5 人且休息中／快到了的人一定放、標記字統一（英文用名字首字母、中文用最後一字）、休息中說明放行首免得被截。CarGpsScreenTest（3）、CarMediaV2Test、V2TrackShareTest（手機模擬器，8 個）、talkcore 通過。
 - 2026-12-14 Claude（Windows）：**休息門檻改成停滿 2 分鐘**（使用者要求；原本 1 分鐘）。LocationShareTest、V2TrackShareTest 通過。

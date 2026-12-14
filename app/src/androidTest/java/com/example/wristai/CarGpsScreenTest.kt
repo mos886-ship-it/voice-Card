@@ -12,6 +12,8 @@ import com.example.wristai.car.gpsTemplate
 import com.example.wristai.car.CarV2State
 import com.example.wristai.car.TrackShare
 import com.example.wristai.car.carMark
+import com.example.wristai.car.memberTemplate
+import com.example.wristai.car.rankBitmap
 import com.example.voiceai.talkcore.HikeSimulation
 import com.example.voiceai.talkcore.RideSimulation
 import com.example.wristai.ui.hikeNames
@@ -93,5 +95,22 @@ class CarGpsScreenTest {
         I18n.setOverride(context, "en")
         assertEquals("X", CarShare.current().rows.first { it.member.name == "小雯" }.member.carMark())     // 英文：Xiaowen 的 X
         I18n.setOverride(context, "zh")
+    }
+
+    /** 車機點了隊友：狀態頁有名次、狀態、距離與預計、速度、全員排位圖，按鈕唸出來與導航到他那裡；不在名單裡就說一聲。 */
+    @Test fun memberStatusOnCar() {
+        val names = listOf("建宏", "阿凱", "你 · Dylan", "小雯", "志明", "美玲")
+        TrackShare.publish("ride", "群組騎乘", RideSimulation.finish, RideSimulation(160).shareMembers(names), RideSimulation.LENGTH_KM)
+        val said = mutableListOf<String>()
+        val t = memberTemplate(CarShare.current(), "ride4", { said += it }, { _, _, _ -> }) as androidx.car.app.model.PaneTemplate
+        assertEquals("志明".tr, t.title.toString())
+        val rows = t.pane.rows.map { it as Row }
+        assertTrue(rows[0].title.toString().contains("第 {0} 名 · 共 {1} 人".tr.replace("{0}", "6").replace("{1}", "6")))
+        assertTrue(rows[0].texts[0].toString().startsWith("休息中".tr))
+        assertTrue(rows[1].texts[0].toString().contains("出發後約 {0} 分到".tr.substringBefore("{0}")))
+        assertTrue(t.pane.image != null)                                                            // 全員排位圖
+        assertEquals(2, t.pane.actions.size)
+        assertTrue(rankBitmap(CarShare.current().ranks, "ride4").width > 0)
+        assertTrue(memberTemplate(CarShare.current(), "nobody", {}, { _, _, _ -> }) is androidx.car.app.model.MessageTemplate)
     }
 }

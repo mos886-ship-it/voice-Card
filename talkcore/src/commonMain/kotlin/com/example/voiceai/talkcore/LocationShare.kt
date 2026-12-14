@@ -50,6 +50,12 @@ class ShareRoute(val points: List<Pair<Double, Double>>) {
 }
 
 /** 清單的一列：距目的地（沒有目的地時是距你）幾公里、粗估幾分到（沒在共享＝null）。 */
+/**
+ * 排位圖的一格：名次（照預估抵達；休息中、沒在共享排後面）、progress＝走了全程的幾成（0～1，起點到目的地），
+ * lead＝在隊伍裡的前後（0＝最後面那位、1＝最前面那位；大家擠在全程一小段時，放大來看誰前誰後）。
+ */
+data class ShareRank(val place: Int, val row: ShareRow, val progress: Double, val lead: Double = 0.5)
+
 data class ShareRow(val member: ShareMember, val km: Double, val eta: Int?) {
     val kmText get() = LocationShare.kmText(km)
     /** 在休息：停下滿兩分鐘（等紅燈這種短暫停下不算）；eta 是「出發後」還要幾分。 */
@@ -115,6 +121,20 @@ object LocationShare {
         byArrival(rows).map { (if (it.member.me) you else it.member.name) to it.eta }
     /** 照抵達先後排（休息中的人時間不準，排在還在移動的人後面）。 */
     fun byArrival(rows: List<ShareRow>) = rows.sortedWith(compareBy({ it.eta == null }, { it.resting }, { it.eta ?: Int.MAX_VALUE }))
+
+    /**
+     * 全員排位：名次照 [byArrival]；progress＝(全程−剩下)／全程。totalKm＝路線全長（登山步道、騎乘路線），
+     * 不知道就拿最遠那位多一成當全程（大家都畫得進去）。
+     */
+    fun ranking(rows: List<ShareRow>, totalKm: Double? = null): List<ShareRank> {
+        val total = totalKm?.takeIf { it > 0.0 } ?: ((rows.filter { it.eta != null }.maxOfOrNull { it.km } ?: 0.0) * 1.1).takeIf { it > 0.0 } ?: 1.0
+        val on = rows.filter { it.eta != null }
+        val front = on.minOfOrNull { it.km } ?: 0.0; val back = on.maxOfOrNull { it.km } ?: 0.0
+        val span = back - front
+        return byArrival(rows).mapIndexed { i, r ->
+            ShareRank(i + 1, r, (1.0 - r.km / total).coerceIn(0.0, 1.0), if (span < 0.05) 0.5 else ((back - r.km) / span).coerceIn(0.0, 1.0))
+        }
+    }
 
     /** 交給車上／手機的導航 App（Google 地圖、Waze…）帶路：geo 網址。 */
     fun navUri(lat: Double, lng: Double, label: String) = "geo:0,0?q=$lat,$lng($label)"

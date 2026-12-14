@@ -120,4 +120,19 @@ class LocationShareTest {
         val rows = LocationShare.rows(RideSimulation(150).shareMembers(listOf("建宏", "阿凱", "你", "小雯", "志明", "美玲")), RideSimulation.finish)
         assertTrue(rows.first { it.member.name == "志明" }.resting)
     }
+
+    /** 全員排位：照抵達先後排名，休息中排在還在動的人後面；位置照路線全長畫。 */
+    @Test fun rankingOrdersByArrivalAndRoute() {
+        val names = listOf("建宏", "阿凱", "你", "小雯", "志明", "美玲")
+        val rows = LocationShare.rows(RideSimulation(160).shareMembers(names), RideSimulation.finish)
+        val ranks = LocationShare.ranking(rows, RideSimulation.LENGTH_KM)
+        assertEquals((1..6).toList(), ranks.map { it.place })
+        assertEquals("志明", ranks.last().row.member.name)                       // 休息中排最後
+        assertTrue(ranks.all { it.progress in 0.0..1.0 })
+        val jh = ranks.first { it.row.member.name == "建宏" }
+        assertEquals(1.0 - jh.row.km / RideSimulation.LENGTH_KM, jh.progress, 1e-9)
+        assertEquals(1, LocationShare.ranking(rows.take(1)).size)                  // 不知道全程也畫得出來
+        assertEquals(0.0, ranks.last().lead, 1e-9)                                // 隊伍放大：最後面的志明在 0
+        assertEquals(1.0, ranks.maxOf { it.lead }, 1e-9)                          // 最前面的人在 1
+    }
 }
