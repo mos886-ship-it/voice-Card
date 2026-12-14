@@ -601,6 +601,7 @@ struct V2Dashboard: View {
         switch entry?.key {
         case "dinner": DinnerBody(group: team, open: open)
         case "care": CareBody(group: team, open: open)
+        case "hike": HikeBody(group: team, open: open)
         default: ScrollView { V2NotPorted(page: route) { open("back") }.padding(16) }
         }
     }
