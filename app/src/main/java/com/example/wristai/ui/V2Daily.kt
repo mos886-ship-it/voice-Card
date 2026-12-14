@@ -68,15 +68,15 @@ internal object Daily {
 }
 
 /** 原稿 .card：卡片底、細框、圓角 18、內距 15、卡與卡間距 12。 */
-@Composable internal fun DCard(frame: Color = Daily.line, top: Float = 15f, bottom: Float = 15f, tag: String? = null,
+@Composable internal fun DCard(frame: Color = Daily.line, top: Float = 15f, bottom: Float = 15f, tag: String? = null, inner: Float = 15f,
                                content: @Composable ColumnScope.() -> Unit) {
     val shape = Paper.round(18.dp)
     Column(Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier).shadow(.5.dp, shape)
         .background(Daily.card, shape).border(Daily.hair, frame, shape)
-        .padding(Daily.hair).padding(start = 15.dp, end = 15.dp, top = top.dp, bottom = bottom.dp), content = content)
+        .padding(Daily.hair).padding(start = inner.dp, end = inner.dp, top = top.dp, bottom = bottom.dp), content = content)
 }
 @Composable internal fun DH4(text: String, modifier: Modifier = Modifier) = Label(text, 16f, Daily.navy, 700, 26.4f, modifier = modifier.padding(bottom = 6.dp))
-@Composable internal fun DP(text: String, modifier: Modifier = Modifier) = Label(text, 14.4f, Daily.muted, 400, 23.76f, modifier = modifier)
+@Composable internal fun DP(text: String, modifier: Modifier = Modifier, align: TextAlign? = null) = Label(text, 14.4f, Daily.muted, 400, 23.76f, modifier = modifier, align = align ?: TextAlign.Start)
 
 /** 原稿 .pill（選中＝淺藍底細框深字）；disabled＝待補（變灰、還是按得到，按了說明待補）。 */
 @Composable internal fun DPill(label: String, on: Boolean = false, tag: String? = null, pending: Boolean = false, minWidth: Float = 0f, click: () -> Unit) {
@@ -89,22 +89,23 @@ internal object Daily {
 }
 
 /** 原稿 .watch-status：綠色粗字的一行狀態（role=status）。 */
-@Composable internal fun DStatus(text: String?, tag: String, color: Color = Daily.green) {
+@Composable internal fun DStatus(text: String?, tag: String, color: Color = Daily.green, center: Boolean = false) {
     text ?: return
-    Label(text, 14.72f, color, 900, 23.55f, modifier = Modifier.padding(top = 12.dp).testTag(tag))
+    Label(text, 14.72f, color, 900, 23.55f, modifier = Modifier.padding(top = 12.dp).testTag(tag), align = if (center) TextAlign.Center else TextAlign.Start)
 }
 
 /** 原稿 .export-row：兩格大按鈕（粗字＋小字說明）。 */
-@Composable internal fun DExportRow(items: List<Triple<String, String, Boolean>>, tags: List<String>, click: (Int) -> Unit) {
+@Composable internal fun DExportRow(items: List<Triple<String, String, Boolean>>, tags: List<String>, dim: List<Boolean>? = null, click: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         items.forEachIndexed { i, (title, small, pending) ->
             val shape = Paper.round(14.dp)
-            Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp).testTag(tags[i]).alpha(if (pending) .45f else 1f).clip(shape)
+            // pending＝待補或現在按不了：原稿 disabled 的鈕外觀不變，所以只有 dim 的才變灰
+            Column(Modifier.weight(1f).fillMaxHeight().heightIn(min = 52.dp).testTag(tags[i]).alpha(if (dim?.getOrNull(i) ?: pending) .45f else 1f).clip(shape)
                 .background(Daily.card, shape).border(Daily.hair, Daily.line2, shape).clickable(role = Role.Button) { click(i) }
                 .padding(horizontal = 8.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center) {
                 Label(title, 15.2f, Daily.navy2, 900, 18f, align = TextAlign.Center)
-                Label(small, 12.48f, Daily.muted, 500, 15f, align = TextAlign.Center)
+                if (small.isNotEmpty()) Label(small, 12.48f, Daily.muted, 500, 15f, align = TextAlign.Center)
             }
         }
     }
@@ -127,4 +128,26 @@ internal object Daily {
 @Composable internal fun DBox(done: Boolean, shape: Shape = RoundedCornerShape(7.dp)) {
     Box(Modifier.size(22.dp).background(if (done) Daily.doneBg else Daily.card, shape).border(1.33.dp, if (done) Daily.doneLine else Daily.line2, shape),
         contentAlignment = Alignment.Center) { if (done) Label("✓", 12.8f, Daily.doneInk, 900, 18.56f, literal = true) }
+}
+
+/** 原稿 .cta-full（日常版）：整列淺藍底細框深字，圓角 16、內距 16、上距 14。 */
+@Composable internal fun DCta(label: String, tag: String, bg: Color = Daily.azureSoft, line: Color = Daily.azureLine, ink: Color = Daily.navy, click: () -> Unit) {
+    val shape = Paper.round(16.dp)
+    Box(Modifier.padding(top = 14.dp).fillMaxWidth().testTag(tag).clip(shape).background(bg, shape).border(Daily.hair, line, shape)
+        .clickable(role = Role.Button, onClick = click).padding(16.dp), contentAlignment = Alignment.Center) { Label(label, 16.32f, ink, 900, 24f) }
+}
+
+/** 原稿 .kv＋.switch：左邊粗字＋小字說明，右邊 50×30 開關（開＝綠）。pending＝待補（灰）。 */
+@Composable internal fun DSwitchRow(title: String, sub: String, on: Boolean, tag: String, pending: Boolean = false, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag(tag).clickable(role = Role.Switch, onClick = click).padding(horizontal = 2.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Label(title, 14.88f, Daily.navy, 700, 22f)
+            Label(sub, 12.8f, Daily.muted, 500, 18.56f)
+        }
+        Box(Modifier.alpha(if (pending) .45f else 1f).size(50.dp, 30.dp).background(if (on) tint(Color(0xFF6FA287)) else Daily.line2, CircleShape).padding(3.dp),
+            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
+            Box(Modifier.size(24.dp).shadow(1.dp, CircleShape).background(Color.White, CircleShape))
+        }
+    }
 }

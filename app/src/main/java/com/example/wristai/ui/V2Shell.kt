@@ -272,9 +272,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             V2Chat(state,actor,room,state.chatTitle(actor,room),::save,
                 if(groups.find{it.id==room}?.canHost(actor)==true) ({go("launch")}) else null,chatDrafts){target->
                 when(target){
-                    "say","record"->legacy(Tab.RECORDS.route,0)
-                    "photo"->legacy(Tab.FOOD.route,0)
-                    "translate"->legacy(Tab.TRANSLATE.route,0)
+                    "say"->go("say")
+                    "record"->go("record")
+                    "photo"->go("photo")
+                    "translate"->go("translate")
                     "back"->back()
                     "contacts"->go(contacts,true)
                     "call"->startCall(room,true)
@@ -292,6 +293,18 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId,::back)
+            else if(page=="foodlog") FoodLogPage(::back) { r -> when {
+                r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
+                r=="photo" -> go("photo")
+                r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音記餐：「說」不會記飲食，仍開舊飲食頁的口述記餐
+                r=="foodanalysis" -> go("foodanalysis")
+            } }
+            else if(page=="say") SayPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
+            else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") go("translatesettings") }
+            else if(page=="translatesettings") TranslateSettingsPage(::back) { r -> go(r) }
+            else if(page=="photo") PhotoPage(::back) { r -> if(r=="foodlog") go("foodlog") }
+            else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
+            else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
                     val ok=save {copy(launchDrafts=launchDrafts+(draftKey to draft))}
@@ -330,9 +343,10 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 if(ActivityScreens.canOpenGroup(state,actor,target,module)) go(ActivityScreens.groupRoute(module,target))
             }
             else when(route) {
-                "say","record" -> legacy(Tab.RECORDS.route,0)
-                "photo" -> legacy(Tab.FOOD.route,0)
-                "translate" -> legacy(Tab.TRANSLATE.route,0)
+                "say" -> go("say")
+                "record" -> go("record")
+                "photo" -> go("photo")
+                "translate" -> go("translate")
                 "call" -> legacy(Tab.TALK.route,2)
                 in ActivityScreens.routes -> go(route)
                 "back" -> back()
@@ -387,8 +401,8 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                         "actions" -> {
                             Head("大D".tr)
                             Act("發起活動",true) { go("launch") }
-                            Act("錄音") {legacy(Tab.RECORDS.route,0)}
-                            Act("翻譯") {legacy(Tab.TRANSLATE.route,0)}
+                            Act("錄音") {go("record")}
+                            Act("翻譯") {go("translate")}
                             Act("通話") {legacy(Tab.TALK.route,2)}
                         }
                         "suggestions" -> {
@@ -490,7 +504,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                             var q by rememberSaveable { mutableStateOf("") }
                             Head("記錄".tr)
                             Input("搜尋活動、群組、人物或日期",q) {q=it}
-                            Act("錄音") {legacy(Tab.RECORDS.route,0)}
+                            Act("錄音") {go("record")}
                             Cards(visible.filter { e ->
                                 listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
                                     e.going.joinToString {people[it]}).any {it.contains(q,true)}
@@ -502,7 +516,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                                 Act(m.title ?: m.id) {if(com.example.wristai.FoodLog.isFood(m.id)) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}}
                             }
                         }
-                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy)
+                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy) {go(it)}
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }

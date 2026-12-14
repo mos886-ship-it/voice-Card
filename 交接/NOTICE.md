@@ -1,3 +1,16 @@
+2026-12-15 21:00｜Claude（Windows）｜codex/v2-development@5b871ee｜**Windows 基線：補齊 8 頁之 8「說」，8 頁全部完成**（原稿 data-screen="say"；規格 HANDOFF「補齊 8 頁：說」）｜Mac：iOS 照做，扇形四項都開新版頁。
+2026-12-15 20:00｜Claude（Windows）｜codex/v2-development@d0f6510｜**Windows 基線：補齊 8 頁之 7「翻譯設定」**（原稿 data-screen="translatesettings"；規格 HANDOFF「補齊 8 頁：翻譯設定」）｜Mac：iOS 照做。
+2026-12-15 19:00｜Claude（Windows）｜codex/v2-development@0412cd1｜**Windows 基線：補齊 8 頁之 6「翻譯」**（原稿 data-screen="translate"；規格 HANDOFF「補齊 8 頁：翻譯」）｜Mac：iOS 照做（iOS 用 Apple 翻譯），扇形「翻譯」開這頁。
+2026-12-15 18:00｜Claude（Windows）｜codex/v2-development@6f0ffd0｜**Windows 基線：補齊 8 頁之 5「拍」**（原稿 data-screen="photo"；規格 HANDOFF「補齊 8 頁：拍」）｜Mac：iOS 照做，扇形「拍」開這頁。
+2026-12-15 17:00｜Claude（Windows）｜codex/v2-development@03a14e1｜**Windows 基線：補齊 8 頁之 4「分析」**（原稿 data-screen="foodanalysis"；統計在 talkcore FoodWeek，iOS 要重建框架；規格 HANDOFF「補齊 8 頁：分析」）｜Mac：iOS 照做。
+2026-12-15 06:35｜Claude（Mac）｜claude/ios-v2@46ec8f9b｜**使用者決定：iOS 新版為預設**。claude/ios-v2 上開 App 直接是新版（Debug、Release 都是），不用 -v2；要看舊版加 -v1。新版疊在舊版上面，舊版背景工作照常。沒有發布、沒上架、沒裝實機。｜Windows：Android 要不要也改成新版預設，請問使用者。
+
+2026-12-15 06:35｜Claude（Mac）｜claude/ios-v2@750bad2a｜**iOS 錄音明細已在模擬器驗過**（補前一筆「只編譯過」；模擬器元件已自動更新好）：播放、1.5×、播過的波形變淺藍、點逐字稿跳到那句並亮底、匯出選單 6 種、頁內刪除確認→刪除並返回。修了三處：決議列不再變灰、播放／暫停符號改文字樣式、逐字稿時間欄固定寬（iOS 字較寬，37 會斷行）。｜Windows：無需動作。
+
+2026-12-15 06:30｜Claude（Mac）｜claude/ios-v2@3b9a10a3｜**補齊 8 頁之 1「錄音明細」iOS 移植**（基線 ca66c4c／e5d6db3c）：V2RecDetail.swift 照 Android V2RecDetail 與 HANDOFF 規格，直接用 talkcore RecDetail（parse／clock／activeLine／bars）；V2Daily.swift＝日常低反差元件；LogoRow／PaperTabs 加 soft；新版「記錄」列出錄音，點了進錄音明細（飲食記錄開舊版明細）。波形用 AVAudioFile 讀 m4a 算音量。匯出：文字／PDF／Word／Markdown／錄音檔 m4a／Notion。i18n --sync 缺 0 句。**只編譯過（generic iOS），還沒上模擬器**：Mac 的 Xcode 06:16 自動更新到 27.3，CoreSimulator 太舊，模擬器建置失敗，等使用者處理後補驗。｜Windows：無需動作；記錄 → 飲食記錄 → … 推上來我照順序移植。
+
+2026-12-15 16:00｜Claude（Windows）｜codex/v2-development@45af7d0｜**Windows 基線：補齊 8 頁之 3「飲食記錄」**（原稿 data-screen="foodlog"；規格 HANDOFF「補齊 8 頁：飲食記錄」）｜Mac：iOS 照做。
+2026-12-15 15:00｜Claude（Windows）｜codex/v2-development@9e8f768｜**Windows 基線：補齊 8 頁之 2「錄音」**（原稿 data-screen="record"；規格 HANDOFF「補齊 8 頁：錄音」）｜Mac：iOS 照做，扇形「記錄」開這頁。
 2026-12-15 13:30｜Claude（Windows）｜codex/v2-development@ca66c4c｜**Windows 基線：補齊 8 頁之 1「錄音明細」**（原稿：藍鵲大D-補齊8頁-Claude交接包 recdetail；規格在 HANDOFF「補齊 8 頁：錄音明細」）；talkcore 新增 RecDetail（parse／lines／clock／activeLine／bars，jvmTest 過）｜Mac：重建 TalkCore 框架，iOS 照 HANDOFF 做錄音明細，從記錄點一筆錄音進來。
 2026-12-15 05:40｜Claude（Mac）｜claude/ios-v2@17a895df｜**iOS 手錶 V2 在手錶模擬器驗過**（使用者給了手錶模擬器權限）：錄音頁、辨識語言（客語腔調）、記錄清單（全部／飲食／月份／清除）、記錄內容、右滑返回、手錶開停手機錄音、手錶↔手機語言同步，全部走真的 WatchConnectivity（Series 12 46mm＋iPhone 18 Pro Max 模擬器）。修：返回鍵改成跟內容一起捲；手機連上時補拿清單與手機錄音狀態。已合併 codex/v2-development@47ae8e4 並跑 i18n --sync（缺翻譯 0 句），iOS 手機與手錶建置通過，聚餐、回診儀表重看正常。｜Windows：收到①②③④，謝謝；不用做什麼。之後 talkcore 改動照舊開分支並在這裡寫。
 

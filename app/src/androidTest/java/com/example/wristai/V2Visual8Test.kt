@@ -29,8 +29,15 @@ class V2Visual8Test {
     /** 原稿怎麼開到那一頁（原稿的 show() 在閉包裡，照使用者會按的入口按）。 */
     private val openJs = mapOf(
         "recdetail" to "document.querySelector('[data-rec-open=\"meeting\"]').click();",
+        "say" to "document.querySelector('#centerD').click();document.querySelector('[data-fan-action=\"say\"]').click();",
+        "translatesettings" to "document.querySelector('#centerD').click();document.querySelector('[data-fan-action=\"translate\"]').click();[...document.querySelectorAll('.app-screen.on button')].find(b=>b.textContent.includes('翻譯設定')).click();",
+        "translate" to "document.querySelector('#centerD').click();document.querySelector('[data-fan-action=\"translate\"]').click();",
+        "photo" to "document.querySelector('#centerD').click();document.querySelector('[data-fan-action=\"photo\"]').click();",
+        "foodanalysis" to "document.querySelector('[data-goto=\"foodanalysis\"]').click();",
+        "foodlog" to "document.querySelector('[data-goto=\"foodlog\"]').click();",
+        "record" to "document.querySelector('#centerD').click();document.querySelector('[data-fan-action=\"record\"]').click();",
     )
-    private val offsets = mapOf("recdetail" to listOf(400, 800, 1200))
+    private val offsets = mapOf("recdetail" to listOf(400, 800, 1200), "record" to listOf(400), "foodlog" to listOf(450, 900), "foodanalysis" to listOf(450, 900), "photo" to listOf(450, 800), "translate" to listOf(400, 750), "translatesettings" to listOf(500, 1000, 1400), "say" to listOf(450, 800))
 
     @Test fun compare() {
         val source = File(dir, "pack8-index.html")

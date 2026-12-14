@@ -35,14 +35,60 @@ object V2DailyFixtures {
             wav(MeetingStore.audioFile(c, REC), 12)
             REC
         }
+        "record" -> {
+            c.getSharedPreferences("v2-record", 0).edit().clear().commit()
+            val day = java.time.LocalDate.now()
+            fun at(d: java.time.LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val monday = day.minusDays(5)
+            prepare(c, "recdetail")
+            MeetingStore.reportFile(c, REC).appendText("\n| 截圖比對 | 工程 | 週四 |\n| 新版預覽上線 | 設計 | 週五 |\n")
+            MeetingStore.save(c, Meeting("$REC-2", MeetingStatus.DONE, at(day.minusDays(1), 15, 30), 1200.0, null, "回診錄音報告", null, lang = "zh-TW"))
+            MeetingStore.reportFile(c, "$REC-2").writeText("## 重點\n- 血壓穩定\n## 待辦事項\n無\n")
+            MeetingStore.save(c, Meeting("$REC-3", MeetingStatus.DONE, at(monday, 10, 0), 900.0, null, "訪談錄音 · 阿嬤的牛肉麵故事", null, lang = "nan"))
+            MeetingStore.reportFile(c, "$REC-3").writeText("## 摘要\n阿嬤講牛肉麵的故事。\n")
+            REC
+        }
+        "foodanalysis", "photo" -> prepare(c, "foodlog")
+        "say" -> prepare(c, "recdetail").also { c.getSharedPreferences("v2-say", 0).edit().putString("last", it).commit() }
+        "translate", "translatesettings" -> { c.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE).edit().clear().commit(); prepare(c, "foodlog") }
+        "foodlog" -> {
+            val day = java.time.LocalDate.now()
+            fun at(d: java.time.LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            listOf(
+                Triple(0, "07:30", Triple("早餐", "蛋餅＋無糖豆漿", intArrayOf(420, 18, 0))), Triple(0, "12:20", Triple("午餐", "雞腿便當", intArrayOf(780, 40, 1))),
+                Triple(1, "08:05", Triple("早餐", "燕麥粥＋水煮蛋", intArrayOf(380, 16, 0))), Triple(1, "12:40", Triple("午餐", "阿嬤的牛肉麵", intArrayOf(860, 38, 1))),
+                Triple(1, "18:50", Triple("晚餐", "家常三菜一湯", intArrayOf(640, 28, 1))),
+                Triple(2, "07:45", Triple("早餐", "全麥三明治＋拿鐵", intArrayOf(450, 17, 1))), Triple(2, "12:15", Triple("午餐", "鮭魚便當", intArrayOf(720, 36, 1))),
+                Triple(2, "19:10", Triple("晚餐", "雞胸沙拉＋地瓜", intArrayOf(580, 23, 0))),
+            ).forEachIndexed { i, (ago, time, meal) ->
+                val (slot, title, n) = meal
+                val id = FoodLog.ID_PREFIX + "v2test$i"
+                MeetingStore.save(c, Meeting(id, MeetingStatus.DONE, at(day.minusDays(ago.toLong()), time.take(2).toInt(), time.takeLast(2).toInt()), 30.0, null, title, null,
+                    nutrition = Nutrition(slot, n[0], n[1], 0, 0)))
+                if (n[2] == 1) java.io.File(MeetingStore.dir(c, id), "photo_1.jpg").apply { parentFile?.mkdirs(); writeBytes(byteArrayOf(1)) }
+            }
+            FoodLog.ID_PREFIX + "v2test"
+        }
         else -> ""
     }
 
     @Composable fun Page(screen: String, id: String) {
-        when (screen) { "recdetail" -> com.example.wristai.ui.RecDetailPage(id) {} }
+        when (screen) {
+            "recdetail" -> com.example.wristai.ui.RecDetailPage(id) {}
+            "record" -> com.example.wristai.ui.RecordPage({}) {}
+            "foodlog" -> com.example.wristai.ui.FoodLogPage({}) {}
+            "foodanalysis" -> com.example.wristai.ui.FoodAnalysisPage({}) {}
+            "photo" -> com.example.wristai.ui.PhotoPage({}) {}
+            "translate" -> com.example.wristai.ui.TranslatePage({}) {}
+            "say" -> com.example.wristai.ui.SayPage({}) {}
+            "translatesettings" -> com.example.wristai.ui.TranslateSettingsPage({}) {}
+        }
     }
 
-    fun clear(c: Context, id: String) { if (id.isNotEmpty()) MeetingStore.delete(c, id) }
+    fun clear(c: Context, id: String) {
+        if (id.startsWith(FoodLog.ID_PREFIX)) (0..7).forEach { MeetingStore.delete(c, id + it) }
+        else if (id.isNotEmpty()) listOf(id, "$id-2", "$id-3").forEach { MeetingStore.delete(c, it) }
+    }
 
     /** 8 kHz 單聲道的測試錄音（音量起伏，波形才有高低）。 */
     private fun wav(f: File, sec: Int) {

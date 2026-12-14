@@ -188,5 +188,5 @@ import com.example.voiceai.talkcore.todayCards
 }
 
 /** 補齊 8 頁的路由，與各頁在分頁列亮哪一格（1＝記錄、3＝飲食、-1＝都不亮：扇形選單進來的）。 */
-internal val DAILY_TAB=mapOf("recdetail" to 1)
+internal val DAILY_TAB=mapOf("recdetail" to 1,"record" to 1,"foodlog" to 3,"foodanalysis" to 3,"photo" to 3,"translate" to 0,"translatesettings" to 4,"say" to 1)
 internal val DAILY_PAGES get()=DAILY_TAB.keys
