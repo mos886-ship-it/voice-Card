@@ -173,6 +173,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     BackHandler(page!="today" || stack.isNotEmpty()) { back() }
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
+    if(page.startsWith("carscreen/")) { V2CarScreen(page.removePrefix("carscreen/"), people.getOrElse(actor){"Dylan"}) { go(it) }; return }   // 車機版三個畫面（照原稿）
     WatchInstallAsk { go("watch") }                                                       // 第一次：要不要裝到手錶
     val nav = listOf("聯絡人","記錄","大D","飲食","我的")
     val routes = listOf(contacts,"records","actions","food","me")

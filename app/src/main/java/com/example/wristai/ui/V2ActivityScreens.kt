@@ -97,4 +97,6 @@ internal object ActivityScreens {
 
     /** 活動預覽第 i 個樣本的「深度頁」連結；沒有儀表頁的活動回 "all"。 */
     fun deepLink(module: String): String = byModule[module]?.route ?: "all"
+    /** 今天頁沒有活動卡片時，大卡的設計稿樣本「陪媽媽回診」打開的頁面（回診儀表）。 */
+    val todaySample: String get() = deepLink("care")
 }

@@ -3,6 +3,8 @@ package com.example.wristai
 import android.app.NotificationManager
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.onNodeWithTag
@@ -152,6 +154,40 @@ class V2WatchLinkTest {
             Assert.assertFalse(ctx.getSharedPreferences("v2-car", 0).getBoolean("speak", true))
             shot("v2-car-page-2.png")
         } finally { ctx.getSharedPreferences("v2-car", 0).edit().clear().commit(); restoreLang() }
+    }
+
+    /** 車機版三個畫面（照原稿）：車機頁兩個連結 → GPS 共享（停止共享）→ 側欄回首頁（七件事）→ 對話（語音回覆確認才送、停車展開、來電）。 */
+    @Test fun carScreensFollowTheOriginal() {
+        chinese()
+        com.example.wristai.ui.carRotate = false
+        try {
+            openMe("device:car")
+            find("carscreen/gps").performClick(); compose.waitForIdle()
+            compose.onNodeWithTag("gpsShareTag").assertTextContains("共享中 · 剩 1 小時 42 分".tr)
+            shot("car-gps.png")
+            compose.onNodeWithTag("gps:share").performScrollTo().performClick()
+            compose.onNodeWithTag("gpsShareTag").assertTextContains("已停止共享".tr)
+            compose.onNodeWithTag("gps:who").performScrollTo().performClick()
+            compose.onNodeWithTag("gpsStatus").assertTextContains("—", substring = true)                 // 停了就沒有你的抵達時間
+            compose.onNodeWithTag("carDock").performClick(); compose.waitForIdle()
+            compose.onNodeWithTag("carHome").assertExists()
+            compose.onNodeWithTag("car:attend").performScrollTo().performClick()
+            compose.onNodeWithTag("carStatus").assertTextContains("✓ 已確認出席", substring = true)
+            compose.onNodeWithTag("carHome").performScrollTo()
+            shot("car-home.png")
+            compose.onNodeWithTag("car:chat").performScrollTo().performClick(); compose.waitForIdle()
+            compose.onNodeWithTag("chat:voice").performScrollTo().performClick()
+            compose.onNodeWithTag("carDraft").assertExists()                                            // 唸回確認，還沒送
+            compose.onNodeWithTag("draft:send").performScrollTo().performClick()
+            compose.onNodeWithTag("carChatStatus").assertTextContains("✓ 已送出到", substring = true)
+            compose.onAllNodesWithTag("carDraft").assertCountEquals(0)
+            compose.onNodeWithTag("carPark").performScrollTo().performClick()
+            compose.onNodeWithTag("carThread").assertExists()
+            compose.onNodeWithTag("call:video").performScrollTo().performClick()
+            compose.onNodeWithTag("carCallTitle").assertTextEquals("📹 與媽媽視訊中".tr)                 // 停車才有畫面
+            compose.onNodeWithTag("carChat").performScrollTo()
+            shot("car-chat.png")
+        } finally { com.example.wristai.ui.carRotate = true; restoreLang() }
     }
 
     @Test fun suggestionCardRemindsTwiceAtMost() {

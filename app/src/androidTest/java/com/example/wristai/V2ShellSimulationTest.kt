@@ -5,6 +5,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -88,8 +94,8 @@ class V2ShellSimulationTest {
         start(s)
         val vote="點餐投票還差你，可選 2 道"                                     // 只有兩道菜，最多選兩道
         compose.waitUntil(5000) { compose.onAllNodesWithText(vote).fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("下午 3 點陪媽媽回診").assertCountEquals(0)                 // 有真活動就不顯示設計稿樣本
-        compose.onAllNodesWithText("1 件活動要你處理").assertCountEquals(1)
+        compose.onAllNodesWithText("陪媽媽回診").assertCountEquals(0)                 // 有真活動就不顯示設計稿樣本
+        compose.onAllNodesWithText(vote).assertCountEquals(1)                                    // 大卡那張不在清單再列一次
         fun posted()=nm.activeNotifications.filter { it.tag=="1:dinner:dinner.card.vote_me" }
         compose.waitUntil(5000) { posted().isNotEmpty() }
         Assert.assertEquals("Supper",posted().single().notification.extras.getString("android.title"))
@@ -101,6 +107,25 @@ class V2ShellSimulationTest {
         compose.onAllNodesWithText(vote).assertCountEquals(0)
         Assert.assertTrue(nm.activeNotifications.none { it.tag=="1:dinner:dinner.card.vote_me" }) // 同一張卡不重發
     }
+    /** 今天頁一眼一件事：問候一句＋今天最重要大卡，建議／佈告／飲食／投票收成安靜清單；不重複、沒有紅徽章。 */
+    @Test fun todayIsOneThingAndQuietList() {
+        start()
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("todayGreeting").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("todayTop").assertTextContains("陪媽媽回診",substring=true)
+        compose.onAllNodesWithText("陪媽媽回診").assertCountEquals(1)                    // 不重複
+        compose.onNodeWithTag("todayQuiet").assertTextEquals("有空再看就好")
+        for(t in listOf("todaySuggest","todayBoard","todayFood","todayVote")) compose.onNodeWithTag(t).performScrollTo().assertExists()
+        compose.onAllNodes(hasTestTag("countDot") and hasAnyAncestor(hasTestTag("todayBody"))).assertCountEquals(0)   // 內容裡沒有紅徽章（Logo 行、底欄照稿保留）
+        compose.onNodeWithTag("todayOpen").assertTextEquals("看回診準備")
+        for(t in listOf("todayGroups","familyCall","🎙 說一聲","📷 拍一張")) compose.onAllNodesWithTag(t).assertCountEquals(0)
+        compose.onNodeWithTag("todayGreeting").performScrollTo()
+        fun shot(name:String) { compose.waitForIdle()
+            val b=compose.onRoot().captureToImage().asAndroidBitmap()
+            java.io.File(ctx.filesDir,name).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) } }
+        shot("today-quiet.png")
+        tap("todayOpen")
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("todayBody").fetchSemanticsNodes().isEmpty() }   // 看回診準備 → 回診頁
+    }
     /** 家庭平安（群組常駐模組）卡片接真群組：今天頁顯示「某某還沒回報平安」，點了進該群組的平安頁；不是成員打不開。 */
     @Test fun todayShowsFamilySafetyCard() {
         val now=System.currentTimeMillis()
@@ -109,7 +134,7 @@ class V2ShellSimulationTest {
             .updateSafety(1,2,SafetyAction.Accept(1),now)                                             // Mina 接受：你的平安分享給她、她的平安分享給你
         start(s)
         compose.waitUntil(5000) { compose.onAllNodesWithText("Mina 還沒回報平安").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithText("下午 3 點陪媽媽回診").assertCountEquals(1)                    // 平安卡不是急件，「今日最重要」維持範例
+        compose.onAllNodesWithText("陪媽媽回診").assertCountEquals(1)                    // 平安卡不是急件，「今日最重要」維持範例
         tap("todayGroup1")
         compose.waitUntil(5000) { compose.onAllNodesWithTag("familyGroupBody").fetchSemanticsNodes().isNotEmpty() }   // 真群組的平安頁
         compose.onNodeWithTag("safetyStatus2").assertTextEquals("Mina 還沒回報平安")

@@ -25,6 +25,10 @@ import java.util.Locale
  * - 「對話」分頁（遠距對話）：通話中＝掛斷、麥克風開關；來電＝接聽；好友（上線中在前）、未接來電，點了撥打。
  *   來電時響鈴、播放器顯示「來電：○○」，按播放接聽、按暫停拒接；通話中按暫停＝掛斷。
  *   撥打／接聽經過透明跳板 [TalkCarActivity]（Android 不讓背景開麥克風），接上後自動開麥克風。
+ * - 「大D」分頁（V2 車機版，照設計包原稿的七件事，邏輯在 talkcore [com.example.voiceai.talkcore.V2Car]）：
+ *   說話記錄（＝開始／停止錄音）、唸建議、確認出席、平安回報、翻譯通話；「GPS 共享」「對話訊息」是子清單。
+ *   Android Auto 只能用系統清單＋語音，沒辦法畫原稿的地圖和大按鈕畫面（手機「我的 › 車機版大D」有照原稿的示範畫面）：
+ *   GPS 共享＝成員與預計抵達、停止／開始共享、導航、語音回報、唸誰快到了；對話＝最近 3 則（點了唸）＋快速回覆。點了大D 唸出結果。
  * - 播放器上的按钮：录音 / 停止（自订动作）。
  * - 「Hey Google，播放大D」（[MediaSessionCompat.Callback.onPlayFromSearch]）：念今天待办＋最新报告。
  * 念的部分用手机内建 TTS（[Speaker]），经媒体声道从车上喇叭出来。
@@ -37,6 +41,10 @@ class CarMediaService : MediaBrowserServiceCompat() {
         private const val TAB_TODAY = "today"
         private const val TAB_REPORTS = "reports"
         private const val TAB_TALK = "talk"
+        private const val TAB_V2 = "v2"
+        private const val V2_GPS = "v2:gps"
+        private const val V2_CHAT = "v2:chat"
+        const val V2_PREFIX = "v2:act:"
         const val ID_HANGUP = "talk_hangup"
         const val ID_MIC = "talk_mic"
         const val CALL_PREFIX = "talk_call:"
@@ -71,6 +79,9 @@ class CarMediaService : MediaBrowserServiceCompat() {
     /** 已經響過的來電（同一通不重複響）。 */
     private val rung = mutableSetOf<String>()
     private var ringingRoom: String? = null
+    /** V2 車機版（原稿七件事）的 GPS 共享、對話狀態：共用邏輯在 talkcore。 */
+    private var gps = com.example.voiceai.talkcore.V2Car.Gps()
+    private var chat = com.example.voiceai.talkcore.V2Car.Chat()
 
     override fun onCreate() {
         super.onCreate()
@@ -160,8 +171,31 @@ class CarMediaService : MediaBrowserServiceCompat() {
             if (playable) MediaBrowserCompat.MediaItem.FLAG_PLAYABLE else MediaBrowserCompat.MediaItem.FLAG_BROWSABLE)
 
     private fun children(c: Context, parent: String): List<MediaBrowserCompat.MediaItem> = when (parent) {
-        ROOT -> listOf(item(TAB_TODAY, "今天".tr, null, false), item(TAB_TALK, "通話".tr, null, false), item(TAB_REPORTS, "報告".tr, null, false))
+        ROOT -> listOf(item(TAB_V2, "大D".tr, null, false), item(TAB_TODAY, "今天".tr, null, false), item(TAB_TALK, "通話".tr, null, false), item(TAB_REPORTS, "報告".tr, null, false))
         TAB_TALK -> talkItems(c)
+        TAB_V2 -> com.example.voiceai.talkcore.V2Car.home.map { a ->
+            val browse = a.to != null                                                     // GPS 共享、對話訊息是子清單
+            item(if (browse) "v2:" + a.to else V2_PREFIX + a.id, a.title.tr, a.sub.tr, !browse,
+                when (a.id) { "voice" -> R.drawable.ic_sc_record; "call" -> R.drawable.ic_sc_call; else -> R.drawable.ic_sc_speak })
+        }
+        V2_GPS -> {
+            val car = com.example.voiceai.talkcore.V2Car
+            car.members(gps.me).map { m ->
+                val me = m.id == "me"
+                item(V2_PREFIX + "who", if (me) "你 · {0}（開車）".trf(m.name) else m.name.tr,
+                    (if (me) gps.meSub.say() else "{0} · 距集合點 {1} 公里".trf(m.how.tr, m.km)) + " · " +
+                        (if (me) gps.meEta?.let { "{0} 分".trf(it) } ?: "—" else "{0} 分".trf(m.eta)), true, R.drawable.ic_sc_speak)
+            } + listOf(
+                item(V2_PREFIX + "share", gps.shareTitle.say(), gps.shareSub.say(), true, R.drawable.ic_sc_stop),
+                item(V2_PREFIX + "nav", "🧭 " + "導航到集合點".tr, "{0} · 大D 只唸轉彎".trf(car.MEET_PLACE.tr), true, R.drawable.ic_sc_speak),
+                item(V2_PREFIX + "report", "🎙 " + "語音回報位置".tr, "說「我快到了」，大D 送進群組對話".tr, true, R.drawable.ic_sc_mic),
+            )
+        }
+        V2_CHAT -> com.example.voiceai.talkcore.V2Car.convs.map { v ->
+            item(V2_PREFIX + "conv:" + v.key, v.name.tr + " · " + v.group.tr, v.text.tr + " · " + v.time, true, R.drawable.ic_sc_speak)
+        } + com.example.voiceai.talkcore.V2Car.quick.mapIndexed { i, q ->
+            item(V2_PREFIX + "quick:" + i, listOf("👍", "🚗", "🙏")[i] + " " + q.tr, "快速回覆（一按送出，不用說話）".tr + " · " + chat.conv.name.tr, true, R.drawable.ic_sc_call)
+        }
         TAB_TODAY -> {
             val rec = PhoneRecorder.active.value
             val todos = runCatching { CarMode.todayTodos(c).size }.getOrDefault(0)
@@ -213,6 +247,25 @@ class CarMediaService : MediaBrowserServiceCompat() {
             }
         if (out.isEmpty()) out += item("talk_none", "還沒有好友".tr, "在手機的「對話」加好友".tr, false)
         return out
+    }
+
+    private fun com.example.voiceai.talkcore.V2Car.Say.say(): String =
+        if (args.isEmpty()) key.tr else key.trf(*args.map { it.tr }.toTypedArray())
+
+    /** 「大D」分頁（原稿七件事）：點了大D 唸出結果；說話記錄＝開始／停止錄音。 */
+    private fun v2(id: String) {
+        val car = com.example.voiceai.talkcore.V2Car
+        val said: com.example.voiceai.talkcore.V2Car.Say = when {
+            id == "voice" -> { toggleRecording(); return }
+            id == "who" -> { gps = gps.who(); gps.status }
+            id == "share" -> { gps = gps.toggle(); notifyChildrenChanged(V2_GPS); gps.status }
+            id == "nav" -> { gps = gps.navigate(); gps.status }
+            id == "report" -> { gps = gps.voice(); gps.status }
+            id.startsWith("conv:") -> { chat = chat.pick(id.removePrefix("conv:")).read(); notifyChildrenChanged(V2_CHAT); chat.status }
+            id.startsWith("quick:") -> { chat = chat.quickReply(car.quick[id.removePrefix("quick:").toInt()]); chat.status }
+            else -> car.home.firstOrNull { it.id == id }?.say ?: return
+        }
+        say("大D".tr, said.say())
     }
 
     /** 念一份报告：标题＋摘要＋待办。 */
@@ -324,6 +377,7 @@ class CarMediaService : MediaBrowserServiceCompat() {
     private val callback = object : MediaSessionCompat.Callback() {
         override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
             when {
+                mediaId?.startsWith(V2_PREFIX) == true -> v2(mediaId.removePrefix(V2_PREFIX))
                 mediaId == ID_HANGUP -> hangUp()
                 mediaId == ID_MIC -> toggleTalkMic()
                 mediaId?.startsWith(ANSWER_PREFIX) == true ->

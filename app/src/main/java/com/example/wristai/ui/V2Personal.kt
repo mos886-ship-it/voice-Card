@@ -74,7 +74,7 @@ import java.time.ZoneId
             Note("手動草稿，確認後才會發布".tr)
         }
         "watch" -> V2WatchPage()
-        "car" -> V2CarPage()
+        "car" -> V2CarPage(go)
         else -> {
             Panel {
                 Head(people[actor])

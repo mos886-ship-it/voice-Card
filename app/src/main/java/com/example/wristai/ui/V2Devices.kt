@@ -456,9 +456,9 @@ private data class Step(val whenText: String, val title: String, val text: Strin
 
 /**
  * 車機版大D 頁（原稿 data-screen="car"）：啟用卡（三步＋啟用車機版大D）、車上能做什麼、五個開關。
- * 原稿的「看車機 GPS 共享畫面」「看車機對話畫面」連到車機畫面，車機畫面還沒做（Android Auto 限制待使用者決定），先不放。
+ * 原稿的「看車機 GPS 共享畫面」「看車機對話畫面」打開照原稿重畫的車機畫面（V2CarScreens.kt）。
  */
-@Composable internal fun V2CarPage() {
+@Composable internal fun V2CarPage(go: (String) -> Unit = {}) {
     val context = LocalContext.current
     var on by remember { mutableStateOf(CarSwitches.enabled(context)) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -488,6 +488,14 @@ private data class Step(val whenText: String, val title: String, val text: Strin
             11f, strong = listOf("與手機對話連動："))
         P("對話在車機上怎麼顯示：最近訊息大字只秀重點一句，行駛中不顯示長文、不打字；停車後才展開完整對話。CarPlay／Android Auto 訊息類 App 必須用系統範本與語音（唸訊息、聽寫回覆、清單受限），所以車機對話是「最近 3 則重點＋語音」，不是完整聊天室。",
             11f, strong = listOf("對話在車機上怎麼顯示："))
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {      // 原稿兩個 inline 連結
+            listOf("看車機 GPS 共享畫面 ↓" to "carscreen/gps", "看車機對話畫面 ↓" to "carscreen/chat").forEach { (text, to) ->
+                Box(Modifier.padding(top = 12.dp).heightIn(min = 46.dp).clip(CircleShape).border(2.dp, Paper.navy, CircleShape)
+                    .clickable(role = Role.Button) { go(to) }.testTag(to).padding(horizontal = 18.dp, vertical = 10.dp),
+                    contentAlignment = Alignment.Center) { Label(text, 14.08f, Paper.navy, 900, 20f) }
+            }
+        }
     }
     Card(top = 6f, bottom = 6f) {
         listOf("speak" to ("只唸重要的" to "平安、集合、回診才開口"), "board" to ("一般佈告等停車再看" to "行進中不顯示長文字、不跳一般通知"),

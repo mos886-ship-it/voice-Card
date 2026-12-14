@@ -98,7 +98,7 @@ internal object Paper {
 }
 
 @Composable internal fun CountDot(count:Int,size:Int=17,muted:Boolean=true) {
-    Box(Modifier.size(size.dp).background(Paper.red,CircleShape),contentAlignment=Alignment.Center) {
+    Box(Modifier.size(size.dp).testTag("countDot").background(Paper.red,CircleShape),contentAlignment=Alignment.Center) {
         Label(count.toString(),if(size==17) 10.56f else if(size==20) 11.52f else 13.6f,
             if(size==24 && muted) Paper.muted else Paper.card,900)
     }

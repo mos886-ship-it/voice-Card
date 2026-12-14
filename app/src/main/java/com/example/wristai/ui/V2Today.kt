@@ -9,139 +9,102 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.example.wristai.R
 import com.example.voiceai.shared.trf
+import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.TodayCard
 import com.example.voiceai.talkcore.V2Workspace
 import com.example.voiceai.talkcore.todayCards
 
-@Composable private fun Tile(label:String,title:String,summary:String,color:Color,frame:Color,
-                             modifier:Modifier=Modifier,wide:Boolean=false,board:Boolean=false) {
-    val shape=Paper.round(14.dp)
-    val edge=if(wide) 2.dp else 1.14.dp
-    Column(modifier.shadow(2.dp,shape,ambientColor=Paper.navy.copy(.25f),spotColor=Paper.navy.copy(.25f))
-        .background(if(wide) Paper.cream else Paper.card,shape).border(edge,frame,shape)
-        .padding(horizontal=13.dp+edge,vertical=10.35.dp+edge)) {
-        Row(verticalAlignment=Alignment.CenterVertically) {
-            if(board) {Bird(R.raw.v2_bulletin_board,20f);Spacer(Modifier.width(3.dp))}
-            Label(label,11.84f,color,900,19.54f,spacing=.06f)
+/** 安靜清單的一列：小標＋一句話＋淡淡的說明，沒有紅徽章。 */
+@Composable private fun QuietRow(kicker:String,title:String,summary:String,tag:String,board:Boolean=false,click:(()->Unit)?) {
+    Row(Modifier.fillMaxWidth().then(if(click!=null) Modifier.touch(tag,click) else Modifier.testTag(tag))
+        .padding(horizontal=4.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                if(board) {Bird(R.raw.v2_bulletin_board,17f);Spacer(Modifier.width(3.dp))}
+                Label(kicker,12.48f,Paper.muted,900,18f,spacing=.04f)
+                Spacer(Modifier.width(8.dp))
+                Label(title,15.04f,Paper.navy,700,21f)
+            }
+            Label(summary,13.12f,Paper.muted,400,19f)
         }
-        Spacer(Modifier.height(1.dp))
-        Label(title,15.68f,line=21.95f,spacing=.01f)
-        Label(summary,13.12f,Paper.muted,400,19.02f)
+        if(click!=null) Label("›",20f,Paper.muted,400,22f,literal=true)
     }
 }
 
 /**
- * 今天頁。cards＝各活動模組給的卡片（talkcore todayCards）；有卡片時「今日最重要」、「群組找你」改顯示真活動，
- * 沒有任何活動卡片時維持設計稿樣本（視覺驗收比對的畫面）。
+ * 今天頁：一眼一件事（使用者 2026-12-14 稿）。頭像＋問候一句話＋今天最重要的一件事（柔和淺藍大卡，跟背景只差半階，
+ * 帶一顆「看回診準備」），建議／佈告／飲食／投票收成一張安靜清單「有空再看就好」。不擠、不重複、內容裡沒有紅徽章
+ * （Logo 行與底欄的件數照稿保留）。
+ * cards＝各活動模組給的卡片（talkcore todayCards）：急件放大卡，其餘進清單（取代投票範例列）；
+ * 沒有任何活動卡片時維持設計稿樣本。
  */
 @Composable internal fun TodayBody(remaining:Int,confirm:Int,voted:Boolean,cards:List<TodayCard> = emptyList(),
-                                   groupName:(Int)->String = {""},open:(String)->Unit) {
+                                   groupName:(Int)->String = {""},name:String="",hour:Int=-1,open:(String)->Unit) {
     val shown=cards.mapNotNull { c -> cardText(c.card)?.let { c to it } }
-    val urgent=shown.filter { it.first.card.urgent }
-    val events=shown.groupBy { it.first.event to it.first.group }.values.toList()
+    val top=shown.firstOrNull { it.first.card.urgent }
     /** 點卡片去哪：活動卡進活動頁；群組常駐模組卡（家庭平安）進該模組在群組下的頁面。 */
     fun target(c:TodayCard)=c.event?.let { "event/$it" }
         ?: ActivityScreens.groupRoutes[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
-    val shape=Paper.round(18.dp)
-    val scroll=rememberScrollState()
-    Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(scroll)
-        .padding(start=18.dp,end=18.dp,top=10.dp,bottom=18.dp)) {
-        Row(Modifier.fillMaxWidth().shadow(3.dp,shape).background(Paper.card,shape)
-            .border(1.15.dp,Paper.goldFrame,shape).padding(horizontal=13.dp,vertical=11.25.dp),
-            verticalAlignment=Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.v2_c1),null,Modifier.size(40.dp).clip(Paper.round(12.dp))
-                .border(1.dp,Paper.line,Paper.round(12.dp)))
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Label("早安，今天重點在這裡",16.32f,line=26.93f)
-                Label("今天只秀重點 · 建議與佈告在 Logo 行右邊",14.08f,Paper.muted,400,26.4f,spacing=.018f)
+    val rest=shown.filter { it!==top }.groupBy { it.first.event to it.first.group }.values.toList()   // 大卡那張不再列一次
+    val h=if(hour>=0) hour else java.time.LocalTime.now().hour
+    Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(rememberScrollState())
+        .padding(start=20.dp,end=20.dp,top=22.dp,bottom=24.dp)) {
+        Row(verticalAlignment=Alignment.CenterVertically) {                                    // 使用者 2026-12-14 稿：頭像＋問候一句
+            Image(painterResource(R.drawable.v2_c1),null,Modifier.size(56.dp).clip(Paper.round(16.dp))
+                .border(1.dp,Paper.line,Paper.round(16.dp)))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Label((if(h<11) "早安，{0}" else if(h<18) "午安，{0}" else "晚安，{0}").trf(name.ifBlank { "Dylan" }),30f,Paper.navy,700,40f,
+                    serif=true,modifier=Modifier.testTag("todayGreeting"))
+                Label("今天只有一件事要留意，\n其他大D都幫你收好了。",17f,Paper.second,400,30f)   // 稿上在「留意，」換行
             }
         }
-        Spacer(Modifier.height(9.7.dp))
-        val top=urgent.firstOrNull()
-        if(top!=null) Tile("今日最重要",top.first.title,top.second,Paper.gold,Paper.goldFrame,
-            Modifier.fillMaxWidth().touch("todayTop") {open(target(top.first))},wide=true)
-        else Tile("今日最重要","下午 3 點陪媽媽回診","提早 40 分鐘出門 · 藥袋照片在記錄裡 · 家庭群已同步",
-            Paper.gold,Paper.goldFrame,Modifier.fillMaxWidth(),wide=true)
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            Tile("💡 建議","$remaining 個等你確認",when {
-                remaining==0 -> "都處理完了，今天很清爽"
+        Spacer(Modifier.height(18.dp))
+        val shape=Paper.round(22.dp)
+        val go={ if(top!=null) open(target(top.first)) else open(ActivityScreens.todaySample) }   // 範例：回診儀表頁
+        Column(Modifier.fillMaxWidth().clip(shape).background(V2Look.t.tagBlue,shape)
+            .border(1.dp,Paper.blueFrame.copy(alpha=.35f),shape).touch("todayTop",go)
+            .padding(horizontal=24.dp,vertical=26.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically) {
+                Label("今天最重要",16.5f,Paper.blue,900,24f,spacing=.04f)
+                if(top==null) Label("  ·  "+"下午 3:00".tr,16.5f,Paper.blue,900,24f,literal=true)
+            }
+            Spacer(Modifier.height(10.dp))
+            Label(top?.first?.title ?: "陪媽媽回診",30f,Paper.navy,700,40f,serif=true)
+            Spacer(Modifier.height(8.dp))
+            Label(top?.second ?: "2:20 出門就好。藥袋照片已備好，家庭群也同步了，不用再確認。",16.5f,Paper.second,400,31f)
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.heightIn(min=56.dp).clip(Paper.pill).background(Paper.card,Paper.pill)
+                .border(1.5.dp,Paper.blueFrame.copy(alpha=.45f),Paper.pill).touch("todayOpen",go)
+                .padding(horizontal=28.dp),contentAlignment=Alignment.Center) {
+                Label(if(top==null) "看回診準備" else "看詳情",18f,Paper.navy,900,24f)
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+        Label("有空再看就好",14.08f,Paper.muted,700,20f,modifier=Modifier.padding(start=4.dp).testTag("todayQuiet"))
+        Spacer(Modifier.height(4.dp))
+        Column(Modifier.fillMaxWidth()) {
+            var first=true
+            @Composable fun line() { if(!first) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line)); first=false }
+            line(); QuietRow("💡 建議",if(remaining==0) "都處理完了" else "{0} 個等你確認".trf(remaining),when {
+                remaining==0 -> "今天很清爽"
                 confirm==0 -> "生活與群組提醒，有空再看"
-                else -> "$confirm 個要你確認，其餘是生活與群組提醒"
-            },Paper.red,Paper.redFrame,
-                Modifier.weight(1f).fillMaxHeight().touch("todaySuggest") {open("suggestions")})
-            Tile("佈告","3 則新貼文","媽媽的牛肉麵、登山團活動照片",Paper.blue,Paper.blueFrame,
-                Modifier.weight(1f).fillMaxHeight().touch("todayBoard") {open("board")},board=true)
-        }
-        Spacer(Modifier.height(9.dp))
-        Row(Modifier.height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            Tile("🍱 飲食","已記 2 餐 · 約 1,200 大卡","目標 1,800，晚餐還沒記，拍一張就好",Paper.green,
-                Paper.greenFrame,Modifier.weight(1f).fillMaxHeight().touch("todayFood") {open("food")})
-            if(shown.isNotEmpty()) Tile("👥 群組找你",
-                if(urgent.isNotEmpty()) "{0} 件活動要你處理".trf(urgent.size) else "{0} 則活動動態".trf(events.size),
-                shown.first().second,Paper.blue,Paper.blueFrame,
-                Modifier.weight(1f).fillMaxHeight().touch("todayGroups") {open(target(shown.first().first))})
-            else Tile("👥 群組找你","2 件待確認 · 1 個投票",if(voted) "你已回覆，結果週五公布後貼佈告欄" else "老朋友聚餐投票週五截止，還差你一票",Paper.blue,
-                Paper.blueFrame,Modifier.weight(1f).fillMaxHeight())
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-            listOf("🎙 說一聲","📷 拍一張").forEachIndexed { i,label ->
-                Column(Modifier.weight(1f).background(if(i==0) Paper.navy else Paper.gold,Paper.round(16.dp))
-                    .touch(label) {open(if(i==0) "say" else "photo")}.padding(12.dp),
-                    horizontalAlignment=Alignment.CenterHorizontally) {
-                    Label(label,16f,Paper.card,900,23f)
-                    Spacer(Modifier.height(1.5.dp))
-                    Label(if(i==0) "語音記飲食／待辦" else "拍照辨識熱量營養",12.48f,Paper.card.copy(.85f),500,18f)
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().shadow(2.dp,shape).background(Paper.card,shape)
-            .border(1.15.dp,Paper.line,shape).padding(16.dp)) {
-            Label("群組找你",line=26.4f)
-            Spacer(Modifier.height(6.dp))
-            if(events.isNotEmpty()) events.take(5).forEachIndexed { i,rows ->
+                else -> "{0} 個要你確認，其餘是生活與群組提醒".trf(confirm)
+            },"todaySuggest") {open("suggestions")}
+            line(); QuietRow("佈告","3 則新貼文","媽媽的牛肉麵、登山團活動照片","todayBoard",board=true) {open("board")}
+            line(); QuietRow("🍱 飲食","已記 2 餐 · 約 1,200 大卡","晚餐還沒記，拍一張就好","todayFood") {open("food")}
+            if(rest.isNotEmpty()) rest.take(4).forEach { rows ->
                 val c=rows.first().first
-                if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
-                Row(Modifier.fillMaxWidth().touch(c.event?.let { "todayEvent$it" } ?: "todayGroup${c.group}") {open(target(c))}
-                    .padding(horizontal=2.dp,vertical=11.8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i%3],Paper.round(14.dp)),
-                        contentAlignment=Alignment.Center) {Label(groupName(c.group).take(1),16f,Paper.card,900)}
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Label(c.title,line=21.6f)
-                        rows.take(2).forEach { Label(it.second,13.6f,Paper.muted,400,19.04f) }
-                    }
-                    if(rows.any { it.first.card.urgent }) CountDot(rows.count { it.first.card.urgent },24)
-                }
-            } else {
-            val lines=listOf("週日晚餐 6 人已確認，還差你","集合時間改 7:30，待你確認",if(voted) "週五 18:00 截止 · 還差 2 人未投" else "週五 18:00 截止 · 還差 3 人未投")
-            listOf("我們這一家","週六登山團","老朋友聚餐 · 投票中").forEachIndexed { i,title ->
-                if(i>0) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
-                Row(Modifier.fillMaxWidth().then(if(i==2) Modifier.touch("todayVote") {open("vote")} else Modifier)
-                    .padding(horizontal=2.dp,vertical=11.8.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Box(Modifier.size(44.dp).background(listOf(Paper.blue,Paper.green,Paper.red)[i],Paper.round(14.dp)),
-                        contentAlignment=Alignment.Center) {Label(listOf("家","山","友")[i],16f,Paper.card,900)}
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Label(title,line=21.6f)
-                        Label(lines[i],13.6f,Paper.muted,400,19.04f)
-                    }
-                    CountDot(1,24)
-                }
+                line(); QuietRow(if(c.event!=null) "🗳 活動" else "👥 "+groupName(c.group),c.title,rows.first().second,
+                    c.event?.let { "todayEvent$it" } ?: "todayGroup${c.group}") {open(target(c))}
+            } else if(shown.isEmpty()) {
+                line(); QuietRow("🗳 投票","老朋友聚餐 · 投票中",if(voted) "你已回覆，結果週五公布後貼佈告欄" else "週五 18:00 截止，還差你一票","todayVote") {open("vote")}
             }
-            }
-        }
-        Spacer(Modifier.height(14.dp))
-        Box(Modifier.fillMaxWidth().heightIn(min=56.dp).background(Paper.navy,Paper.round(16.dp))
-            .touch("familyCall") {open("call")},contentAlignment=Alignment.Center) {
-            Label("📞 一鍵打給家人（即時翻譯）",16.32f,Paper.card,900)
         }
     }
 }
@@ -204,7 +167,7 @@ import com.example.voiceai.talkcore.todayCards
                 Box(Modifier.weight(1f)) {
                     if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
-                        state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},open)
+                        state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},people.getOrElse(actor){""},open=open)
                     else if(page=="activity") samples.SaveableStateProvider("activity"){ ActivityBody({open("back")},open) }
                     else if(page=="launch" || page=="initiate") {if(detail!=null) detail() else InitiateBody(null,null,{}){_,_->false}}
                     else if(page=="group" || page=="grouphome") {if(detail!=null) detail() else GroupHomeBody(null,actor,emptyList(),open)}
