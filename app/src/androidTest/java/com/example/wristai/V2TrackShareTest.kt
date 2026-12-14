@@ -65,11 +65,12 @@ class V2TrackShareTest {
         shot("share-ride-rest.png")
     }
 
-    /** 手動實看用（-e hold 秒數）：群組登山頁開著（會發布給車機），這段時間在車機上開大D GPS 看。平常略過。 */
+    /** 手動實看用（-e hold 秒數；加 -e ride 秒數改看群組騎乘）：群組登山頁開著（會發布給車機），這段時間在車機上開大D GPS 看。平常略過。 */
     @Test fun holdHikeOpenForCar() {
         val hold=InstrumentationRegistry.getArguments().getString("hold")?.toLongOrNull()
         Assume.assumeTrue(hold!=null)
-        rule.setContent { com.example.wristai.ui.V2Today("hikinggroup",still=false) {} }
+        val ride=InstrumentationRegistry.getArguments().getString("ride")?.toIntOrNull()             // -e ride 秒數：群組騎乘停在那一秒
+        rule.setContent { if(ride!=null) com.example.wristai.ui.RideTeam(RideSimulation(ride)) else com.example.wristai.ui.V2Today("hikinggroup",still=false) {} }
         rule.waitUntil(10_000) { com.example.wristai.car.TrackShare.active!=null }
         Thread.sleep(hold!!*1000)
     }

@@ -110,10 +110,13 @@ internal fun V2Car.Say.text(): String = if (args.isEmpty()) key.tr else key.trf(
 internal fun ShareRow.line(target: SharePlace?, arrival: Boolean = false): String = when {
     eta == null && member.me -> if (member.sharing) "共享中".tr else "已停止 · 群組看不到你的位置".tr
     eta == null -> "沒在共享".tr
-    else -> listOfNotNull(if (resting) null else member.how.takeIf { it.isNotBlank() }?.tr,
-        (if (target != null && arrival) "距{0} {1} 公里".trf(target.name.tr, kmText)
-            else (if (target != null) "距集合點 {0} 公里" else "距你 {0} 公里").trf(kmText)), etaText()).joinToString(" · ") +
-        (if (near) " · " + "快到了".tr else "")
+    else -> {
+        val far = if (target != null && arrival) "距{0} {1} 公里".trf(target.name.tr, kmText)
+            else (if (target != null) "距集合點 {0} 公里" else "距你 {0} 公里").trf(kmText)
+        // 休息中放最前面：車上一行太長會被截掉，最要緊的先講
+        (if (resting) listOf(etaText(), far) else listOfNotNull(member.how.takeIf { it.isNotBlank() }?.tr, far, etaText()))
+            .joinToString(" · ") + (if (near) " · " + "快到了".tr else "")
+    }
 }
 
 class DylanCarAppService : CarAppService() {
@@ -177,6 +180,21 @@ internal fun ShareRow.mapLine(): String = when {
 /** 「約 12 分到」；休息中是「休息中 · 出發後約 24 分到」（休息多久不知道，不算進去）。 */
 internal fun ShareRow.etaText(): String = if (resting) "休息中".tr + " · " + "出發後約 {0} 分到".trf(eta ?: 0) else "約 {0} 分到".trf(eta ?: 0)
 
+/** 車機放不下全部人時：你、休息中、快到了的人一定放，其餘照抵達先後補滿；順序照原本清單。 */
+internal fun carRows(rows: List<ShareRow>, max: Int): List<ShareRow> {
+    if (rows.size <= max) return rows
+    val must = rows.filter { it.member.me || it.resting || it.near }.take(max)
+    val keep = (must + rows.filter { it !in must }.take(max - must.size)).toSet()
+    return rows.filter { it in keep }
+}
+
+/** 地圖標記的字：你＝「你」；名字有翻譯（英文、韓文）用翻譯後的第一個字，沒有翻譯（中文）用原本的標記字。 */
+internal fun ShareMember.carMark(): String = when {
+    me -> "你".tr
+    name.tr != name -> name.tr.take(1).uppercase()
+    else -> mark
+}
+
 /** 清單上的名字：你那列「你 · 名字」（名字本身就是「你…」時不重複）。 */
 internal fun ShareMember.carTitle(): String = name.tr.let { n -> if (!me) n else if (n.startsWith("你".tr)) n else "你 · {0}".trf(n) }
 
@@ -197,11 +215,11 @@ internal fun gpsTemplate(share: CarShare, navigate: (Double, Double, String) -> 
             .setMetadata(Metadata.Builder().setPlace(place(t.lat, t.lng, if (share.arrival) "🚩" else "🏁", CarColor.GREEN)).build())
             .setOnClickListener { navigate(t.lat, t.lng, t.name.tr) }.build())
     }
-    share.rows.take(if (target != null) 4 else 5).forEach { r ->
+    carRows(share.rows, 5).forEach { r ->                                                 // 車機清單最多 6 列：目的地＋5 人
         val m = r.member
         list.addItem(Row.Builder().setTitle(m.carTitle())
             .addText(withDistance(r.km, r.mapLine()))
-            .apply { if (m.sharing) setMetadata(Metadata.Builder().setPlace(place(m.lat, m.lng, m.mark.tr, color(r))).build()) }
+            .apply { if (m.sharing) setMetadata(Metadata.Builder().setPlace(place(m.lat, m.lng, m.carMark(), color(r))).build()) }
             .setOnClickListener {
                 if (target == null && !m.me && m.sharing) navigate(m.lat, m.lng, m.name)          // 沒有集合點：點人＝導航到他那裡
                 else say(share.who())

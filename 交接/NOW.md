@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-14 Claude（Windows）：**車機上看騎乘休息中**（車機模擬器實看）：地圖清單與媒體清單都顯示志明「休息中 · 出發後約 64 分到」。修：車機清單改放目的地＋5 人且休息中／快到了的人一定放、標記字統一（英文用名字首字母、中文用最後一字）、休息中說明放行首免得被截。CarGpsScreenTest（3）、CarMediaV2Test、V2TrackShareTest（手機模擬器，8 個）、talkcore 通過。
 - 2026-12-14 Claude（Windows）：**休息門檻改成停滿 2 分鐘**（使用者要求；原本 1 分鐘）。LocationShareTest、V2TrackShareTest 通過。
 - 2026-12-14 Claude（Windows）：**登山抵達時間也改用平均速度**：每位隊友有這趟平均速度，位置共享卡、車機、單人登山頁的「約 N 分鐘攻頂」都用同一算法；走路的停下門檻 0.5 km/h。talkcore 全部、CarGpsScreenTest、V2TrackShareTest 通過。
 - 2026-12-14 Claude（Windows）：**騎乘抵達時間改用每個人的平均車速**（使用者：「用平均車速」）：不再用當下速度；當下速度只判斷等紅燈／休息。範例你 58 分、建宏 56 分、志明休息中出發後約 64 分。LocationShareTest、RideSimulationTest、CarGpsScreenTest、V2TrackShareTest 通過。
