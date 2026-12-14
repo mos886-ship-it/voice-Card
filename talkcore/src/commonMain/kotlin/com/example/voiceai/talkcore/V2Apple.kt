@@ -154,3 +154,114 @@ fun safetyAccept(inviter: Int, kinds: List<String>): SafetyAction = SafetyAction
 fun safetySetShare(viewer: Int, kinds: List<String>): SafetyAction = SafetyAction.SetShare(viewer, kinds.map { ShareKind.valueOf(it) }.toSet())
 fun safetyInvite(p: Int): SafetyAction = SafetyAction.Invite(setOf(p))
 fun safetyDefaultKinds(): List<String> = ShareKind.DEFAULT.map { it.name }
+
+/* 聚餐、回診深度頁的設計稿預覽（八人聚餐、媽媽回診）。Android 目前寫在 app 模組 DinnerSimulation.kt／CareSimulation.kt，
+ * iOS 共用這份；已在 NOTICE 請 Windows 把 Android 改用這裡。預覽不改任何已存的活動。 */
+data class DinnerPreview(val state: V2Workspace = sample()) {
+    val detail get() = state.data(ME, 1, false, DinnerModule)
+    val mine: List<Int> get() = detail.votes[ME].orEmpty().sorted()
+    val restrictions: List<String> get() = detail.diet[ME]?.split("、").orEmpty().filter { it.isNotEmpty() }
+    val paid get() = ME in detail.paid
+    val paidCount get() = detail.paid.size
+    val logged get() = state.meals.any { it.owner == ME }
+    val unpaid: List<String> get() = names.indices.filter { it + 1 != ME && it + 1 !in detail.paid }.map { names[it] }
+    // 預覽：其他人的票只給總數，不給個別選票。
+    private val tallyPairs get() = detail.tally().map { (i, n) -> i to n + initialVotes[i] }.sortedByDescending { it.second }
+    val tallyDishes: List<Int> get() = tallyPairs.map { it.first }
+    val tallyCounts: List<Int> get() = tallyPairs.map { it.second }
+    fun dietOf(person: Int): String? = detail.diet[person]
+    fun isPaid(person: Int) = person in detail.paid
+    fun vote(i: Int): DinnerPreview {
+        require(i in detail.dishes.indices)
+        if (i !in mine && mine.size >= detail.picks) return this
+        return applyAction(DinnerAction.Vote((if (i in mine) mine - i else mine + i).toSet()))
+    }
+    fun toggle(i: Int): DinnerPreview {
+        val key = options[i]
+        val selected = if (key in restrictions) restrictions - key else restrictions + key
+        return applyAction(DinnerAction.Diet(options.filter { it in selected }.joinToString("、")))
+    }
+    fun pay() = copy(state = state.act(1, 1, false, DinnerAction.Paid(ME, true), 0))
+    fun photo(): DinnerPreview {
+        if (detail.photos.size >= 100) return this
+        val caption = listOf("清蒸鱸魚", "蒜泥白肉", "包廂合照", "生日蛋糕")[minOf(3, detail.photos.size - 2)]
+        return applyAction(DinnerAction.Photo(caption))
+    }
+    fun log() = if (logged) this else copy(state = state.copy(meals = state.meals + V2Meal(ME, 0, "老朋友聚餐", 850)))
+    private fun applyAction(a: DinnerAction) = copy(state = state.act(ME, 1, false, a, 0))
+    companion object {
+        const val ME = 6
+        val names = listOf("小芬", "阿凱", "美玲", "建宏", "志明", "你", "佩珊", "俊傑")
+        val options = listOf("不吃辣", "花生過敏", "不吃香菜", "吃素", "少鹽", "不吃海鮮")
+        private val initialVotes = listOf(4, 4, 3, 2)
+        private fun sample(): V2Workspace {
+            val members = (1..8).toSet()
+            val d = DinnerDetail(
+                booking = MealBooking("老地方熱炒 包廂 A", 8, 1125, 1000),
+                dishes = listOf("三杯雞", "清蒸鱸魚", "蒜泥白肉", "炒水蓮（素）"), picks = 2, votes = mapOf(ME to setOf(0)),
+                diet = mapOf(1 to "主辦人 · 無忌口", 2 to "花生過敏（已傳餐廳）", 3 to "吃素（炒水蓮不加蝦醬）",
+                    4 to "不吃辣", 5 to "開車不喝酒", 6 to "不吃辣", 7 to "少鹽"),
+                expense = 4960, paid = (1..5).toSet(), photos = listOf(MealPhoto(ME, "三杯雞", 0), MealPhoto(ME, "炒水蓮", 0)))
+            val event = V2Event(1, 1, 1, "dinner", "老朋友聚餐", 0, requireNotNull(d.booking).place, 2, 8, members,
+                data = StoredModule.of(DinnerModule, d))
+            return V2Workspace(next = 2, groups = listOf(V2Group(1, "老朋友", 1, members, expires = Long.MAX_VALUE)), events = listOf(event))
+        }
+    }
+}
+
+/** 回診照顧預覽（腳本化的掛號資料，不傳任何醫療資訊）。 */
+data class CarePreview(val state: V2Workspace = sample()) {
+    val event get() = state.events.single()
+    val detail get() = state.data(1, 1, false, CareModule)
+    val ahead: Int get() = requireNotNull(detail.ahead)
+    val waitMinutes get() = ahead * 4
+    val checked: List<Int> get() = event.checked.sorted()
+    fun duty(person: Int): String = detail.duties[person].orEmpty()
+    fun advance(): CarePreview {
+        if (ahead == 0) return this
+        val q = requireNotNull(detail.queue)
+        return withAction(CareAction.Queue(q.number, minOf(q.current + 3, q.number)))
+    }
+    fun voice(): CarePreview =
+        if (detail.orders.isNotEmpty()) this else withAction(CareAction.AddOrder("醫囑整理先給你確認，確認後才同步家庭群；健康資料不自動公開。", OrderSource.AI))
+    fun ask(): CarePreview {
+        val n = detail.notes.size
+        return if (n >= questions.size) this else withAction(CareAction.Note(questions[n]))
+    }
+    private fun withAction(action: CareAction) = copy(state = state.act(1, 1, false, action, 0))
+    fun check(item: Int) = copy(state = state.check(1, 1, item))
+    companion object {
+        private val questions = listOf("晚上偶爾腳踝腫，是藥的副作用嗎？", "血壓藥可以改早上一次吃完嗎？",
+            "最近睡眠比較淺，跟藥有關嗎？", "下次回診可以順便抽血檢查嗎？")
+        private fun sample(): V2Workspace {
+            val users = (1..4).toSet()
+            val detail = CareDetail(companions = setOf(1), queue = CareQueue(28, 19, 0), notes = questions.take(2),
+                duties = mapOf(1 to "你 · 陪診＋記錄醫囑", 2 to "妹妹 · 領藥", 3 to "爸爸 · 開車接送", 4 to "小芬 · 在家顧阿嬤"),
+                meds = listOf(CareMed("Amlodipine 5mg", "降血壓 · 每天 1 顆", "早餐後"),
+                    CareMed("Aspirin 100mg", "抗血小板 · 每天 1 顆", "早餐後"),
+                    CareMed("Atorvastatin 10mg", "降膽固醇 · 每天 1 顆", "睡前")))
+            val event = V2Event(1, 1, 1, "care", "媽媽回診", 0, "3 樓 12 診", 1, 4, users,
+                checklist = listOf("健保卡", "藥袋（目前用藥）", "血壓紀錄本", "回診單"), checked = setOf(0, 1),
+                data = StoredModule.of(CareModule, detail))
+            return V2Workspace(next = 2, groups = listOf(V2Group(1, "我們這一家", 1, users, expires = Long.MAX_VALUE)), events = listOf(event))
+        }
+    }
+}
+
+/* 已存活動的聚餐、回診頁（Swift 用；集合先排成 List，避免數字型別問題）。 */
+fun DinnerDetail.tallyDishes(): List<Int> = tally().map { it.first }
+fun DinnerDetail.tallyCounts(): List<Int> = tally().map { it.second }
+fun DinnerDetail.votesOf(person: Int): List<Int> = votes[person].orEmpty().sorted()
+fun DinnerDetail.votersCount(): Int = votes.size
+fun DinnerDetail.dietOf(person: Int): String? = diet[person]
+fun DinnerDetail.isPaid(person: Int): Boolean = person in paid
+fun dinnerVote(dishes: List<Int>): DinnerAction = DinnerAction.Vote(dishes.toSet())
+fun dinnerMenu(dishes: List<String>): DinnerAction = DinnerAction.Menu(dishes)
+fun dinnerBook(place: String, seats: Int, holdUntil: Long): DinnerAction = DinnerAction.Book(place, seats, holdUntil)
+fun CareDetail.dutyOf(person: Int): String = duties[person].orEmpty()
+fun CareDetail.isCompanion(person: Int): Boolean = person in companions
+fun careAddMed(name: String): CareAction = CareAction.AddMed(name)
+fun careAddOrder(text: String): CareAction = CareAction.AddOrder(text, OrderSource.MANUAL)
+/** Swift 沒有預設參數：預覽的起始狀態。 */
+fun dinnerPreview(): DinnerPreview = DinnerPreview()
+fun carePreview(): CarePreview = CarePreview()
