@@ -2250,3 +2250,12 @@ Mac 把 Android app 模組的聚餐／回診設計稿預覽、示範家庭平安
 - 點一餐 → 舊的飲食明細（改份量、刪除，原稿沒有新版明細頁）。拍、說、分析在新頁做好前暫開舊飲食頁。
 - 原稿有「鈉偏高」：記錄沒有鈉的資料，不顯示（不編）。
 - 驗證：V2Visual8Test -e screen foodlog（頂、450、900、底）；V2FoodLogTest 2/2。
+
+
+## 補齊 8 頁：分析（2026-12-15，Windows 基線）
+- 入口：飲食頁「分析」、飲食記錄「看營養分析 ›」→ V2Shell page `foodanalysis`（日常頁框，分頁亮「飲食」）。檔案 `app/.../ui/V2FoodAnalysis.kt`。
+- 統計全部在 talkcore `FoodWeek.compute(meals, count, today, Goals(kcal, protein, carbCap))`：每日加總、長條狀態（NONE/OK/OVER/TODAY）、高度＝kcal/(目標×1.2)（目標虛線在 1/1.2）、平均只算「已過完且有記錄」的天（今天還在記不算；全都沒有才算今天）、營養素等級（≥85% 接近、>110% 超過、其他還可補一點；沒目標＝沒有目標，沒資料＝待補）、觀察句子（字串鍵＋參數，平台翻譯）。
+- 本週＝這週一到週日；本月＝1 號到月底。目標：Settings.dailyKcalGoal／proteinGoal、FoodGoals.carbCap（0＝碳水目標「--」）。脂肪沒有目標、鈉沒有資料（原稿的數字不照抄）。
+- 大D 的觀察：照資料組（不是 AI）；「好，晚餐提醒我」待補（灰，點了顯示待補說明）；「不用」收起本次。
+- 就醫週報：沿用 FoodReport.markdown（近 7 天）＋ExportDialog（匯出前使用者自己選格式與分享對象）。
+- 驗證：talkcore FoodWeekTest 2/2；V2Visual8Test -e screen foodanalysis（版面與原稿一致，數字依測試資料）；V2FoodAnalysisTest 1/1（本月點長條、鈉待補、提醒待補、不用收起、匯出視窗、回飲食記錄）。

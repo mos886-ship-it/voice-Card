@@ -296,8 +296,9 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
             else if(page=="foodlog") FoodLogPage(::back) { r -> when {
                 r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
                 r=="photo" || r=="say" -> legacy(Tab.FOOD.route,0)                            // 拍照／語音補記：新頁做好前先開舊飲食頁
-                r=="foodanalysis" -> legacy(Tab.FOOD.route,2)
+                r=="foodanalysis" -> go("foodanalysis")
             } }
+            else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->

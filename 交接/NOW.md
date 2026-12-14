@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-15 Claude（Windows）：**補齊 8 頁第 4 頁分析（foodanalysis）完成**：V2FoodAnalysis.kt＋talkcore FoodWeek（jvmTest 過）；V2Food「分析」、飲食記錄「看營養分析」改開新頁；比對 V2Visual8Test -e screen foodanalysis 版面一致（數字依資料不同），行為 V2FoodAnalysisTest 1/1。下一頁：拍（photo）。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 3 頁飲食記錄（foodlog）完成**：V2FoodLog.kt；V2Food 的「飲食記錄」改開新頁；比對 V2Visual8Test -e screen foodlog，行為 V2FoodLogTest 2/2。下一頁：分析（foodanalysis）。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 2 頁錄音（record）完成**：V2Record.kt；扇形「記錄」、大D選單「錄音」改開新頁；原稿比對 V2Visual8Test -e screen record，行為 V2RecordTest 2/2（模擬器真的錄音）。下一頁：飲食記錄。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁（使用者「補入A」）第 1 頁錄音明細完成**：V2RecDetail.kt（日常低反差元件在 V2Daily.kt）、內容由 talkcore `RecDetail` 整理（iOS 共用）；原稿比對用 V2Visual8Test（-e screen recdetail，原稿 hash 0daa3123…），行為測 V2RecDetailTest 5/5、V2RecDetailRouteTest 1/1、talkcore jvmTest 過。下一頁：記錄 → 飲食記錄 → 分析 → 拍 → 翻譯 → 翻譯設定 → 說。未驗證：實機、長錄音的波形速度。

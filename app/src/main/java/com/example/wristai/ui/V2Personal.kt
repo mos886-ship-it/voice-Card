@@ -40,7 +40,7 @@ import java.time.ZoneId
             if(save {copy(meals=meals+V2Meal(actor,day,name,kcal.toInt()))}) {name="";kcal=""}
         }
         Act("飲食記錄") {go("foodlog")}
-        Act("分析") {legacy(Tab.FOOD.route,2)}
+        Act("分析") {go("foodanalysis")}
     }
 }
 
