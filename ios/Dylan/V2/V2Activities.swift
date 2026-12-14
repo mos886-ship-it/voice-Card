@@ -348,6 +348,8 @@ struct V2Deep: View {
         else { Choices(items: ["群組", "個人"].map(\.tr), selected: solo ? 1 : 0) { solo = $0 == 1; text = ""; cost = nil } }
         if !canEdit && !family { Note("群組資料由發起人管理") }
         Panel { module(w) }
+        if e.module == "dinner" { SavedDinner(state: state, e: e, actor: actor, solo: solo, save: save, now: now).id("\(solo)") }
+        if e.module == "care" { SavedCare(state: state, e: e, actor: actor, solo: solo, save: save, now: now).id("\(solo)") }
         if e.module == "dinner" || e.module == "care" { notes }
     }
 
@@ -585,6 +587,21 @@ struct V2Records: View {
         }, open: open)
         ForEach(state.meals.filter { $0.owner == actor && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query)) }, id: \.self) { meal in
             Act(meal.title + " · " + v2DayText(meal.day)) { go("food") }
+        }
+    }
+}
+
+/// 活動深度儀表頁（Android `ActivityScreens.forRoute`）：路由 → 單人／群組版。
+struct V2Dashboard: View {
+    let route: String
+    let open: (String) -> Void
+    var body: some View {
+        let entry = V2ActivityScreens.byModule.first { $0.value?.0 == route || $0.value?.1 == route }
+        let team = entry?.value?.1 == route
+        switch entry?.key {
+        case "dinner": DinnerBody(group: team, open: open)
+        case "care": CareBody(group: team, open: open)
+        default: ScrollView { V2NotPorted(page: route) { open("back") }.padding(16) }
         }
     }
 }
