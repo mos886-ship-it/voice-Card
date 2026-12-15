@@ -186,6 +186,20 @@ struct V2Shell: View {
             ChatsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else if page == "recdetail" {
             V2RecDetail(id: recId, back: back).id(recId)
+        } else if page == "record" {
+            V2RecordPage(back: back) { openDaily($0) }
+        } else if page == "say" {
+            V2SayPage(back: back) { openDaily($0) }
+        } else if page == "foodlog" {
+            V2FoodLogPage(back: back) { r in r == "say" ? go("legacy/food") : go(r) }   // 語音記餐：「說」不記飲食，開舊飲食頁的口述記餐
+        } else if page == "foodanalysis" {
+            V2FoodAnalysisPage(back: back) { go($0) }
+        } else if page == "photo" {
+            V2PhotoPage(back: back) { go($0) }
+        } else if page == "translate" {
+            V2TranslatePage(back: back) { go($0) }
+        } else if page == "translatesettings" {
+            V2TranslateSettingsPage(back: back) { go($0) }
         } else if page == "launch" {
             let launchGroup = group.flatMap { $0.canHost(p: actor) ? $0 : nil }
             let key = "\(actor)/\(launchGroup?.id ?? 0)"
@@ -244,7 +258,7 @@ struct V2Shell: View {
                 } else if Self.groupPages.contains(page) || ["event", "vote", "detail", "draw"].contains(page) {
                     groupPage
                 } else if page == "food" {
-                    V2Food(state: model.state, actor: actor, save: { model.save($0) })
+                    V2Food(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
                 } else if Self.meRoutes.contains(page) {
                     V2Me(page: page, state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
                 } else {
@@ -320,6 +334,11 @@ struct V2Shell: View {
         let id: Int32? = page == "room" ? gid : page.hasPrefix("chat/") ? Int32(page.dropFirst(5)) : nil
         guard let id, model.state.canChat(actor: actor, room: id) else { return nil }
         return id
+    }
+
+    /// 補齊 8 頁的出口：recdetail/<錄音> 開新版明細，其他照路由走。
+    private func openDaily(_ r: String) {
+        if r.hasPrefix("recdetail/") { recId = String(r.dropFirst(10)); go("recdetail") } else { go(r) }
     }
 
     private func startCall(_ room: Int32, video: Bool) {
@@ -501,9 +520,9 @@ enum V2LegacyHub: String, Identifiable {
     var id: String { rawValue }
     init?(route: String) {
         switch route {
-        case "say", "record": self = .records
-        case "photo": self = .food
-        case "translate": self = .translate
+        case "legacy/records": self = .records
+        case "legacy/food": self = .food
+        case "legacy/translate": self = .translate
         default: return nil
         }
     }

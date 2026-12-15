@@ -7,6 +7,8 @@ struct V2Food: View {
     let state: V2Workspace
     let actor: Int32
     let save: V2SaveOk
+    /// 補齊 8 頁：「飲食記錄」「分析」開新版頁。
+    var go: (String) -> Void = { _ in }
     @EnvironmentObject private var store: MeetingStore
     @State private var day = v2EpochDay(Date())
     @State private var range = 0
@@ -59,8 +61,8 @@ struct V2Food: View {
                         if save({ $0.withMeal(owner: me, day: d, title: t, kcal: k) }) { name = ""; kcal = "" }
                     }
                 }
-                Act("飲食記錄") { legacy = .food }
-                Act("分析") { legacy = .food }
+                Act("飲食記錄") { go("foodlog") }
+                Act("分析") { go("foodanalysis") }
             }
         }
         .fullScreenCover(item: $legacy) { which in
