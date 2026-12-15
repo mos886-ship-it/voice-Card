@@ -3,7 +3,7 @@
 2026-12-14 使用者：「接手做 ios V2版」。基線 `codex/v2-development` cd47ec51（Windows 基線 bc293c5）。只做模擬器；裝實機、發包要使用者當下同意。
 
 ## 怎麼開
-Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie.chat -v2`），V2 外殼蓋在現行 App 上，不影響現行畫面。資料存在 UserDefaults `v2-simulation-1.*`。
+2026-12-15 起 V2 是預設（所有版本），啟動參數 `-v1` 才看舊版。V2 外殼蓋在現行 App 上。資料存在 UserDefaults `v2-simulation-1.*`。
 
 ## 做法
 - 共用規則全用 talkcore（`V2Workspace`、`todayCards`、`CardText`…），iOS 只寫畫面，檔案在 `ios/Dylan/V2/`，一個 Android 檔對一個 Swift 檔、名字相同。
@@ -23,7 +23,7 @@ Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie
 | 順序 | Android 檔 | iOS | 狀態 |
 |---|---|---|---|
 | 1 | V2Look、V2Paper、V2Shell 外殼（Logo 行、底欄）、V2Today | V2Look/V2Paper/V2Shell/V2Today.swift | ✅ 模擬器看過（[today.png](today.png)） |
-| 2 | V2Fan、V2Suggestions、V2Board（＋V2Devices 的 WatchRemind／WatchSuggestCard） | V2Fan/V2Suggestions/V2Board/V2Devices.swift | ✅ 模擬器看過（[suggestions](suggestions.png)、[board](board.png)、[fan](fan.png)）；扇形四項跟 Android 一樣開舊版頁（說／記錄→記錄、拍→飲食、翻譯→翻譯），iOS 用整頁彈出，模擬器看過 |
+| 2 | V2Fan、V2Suggestions、V2Board（＋V2Devices 的 WatchRemind／WatchSuggestCard） | V2Fan/V2Suggestions/V2Board/V2Devices.swift | ✅ 模擬器看過（[suggestions](suggestions.png)、[board](board.png)、[fan](fan.png)）；扇形四項（說話記錄／拍照打卡／錄音報告／即時翻譯）開第 10 列的新版頁，模擬器看過；舊頁還在 `legacy/records`、`legacy/food`、`legacy/translate` |
 | 3 | 聯絡人：V2Contacts、V2Friends、V2Conversations、V2Chat（＋Drafts、Media） | V2Contacts/V2Friends/V2Conversations/V2Chat.swift | ✅ 模擬器看過（[groups](groups.png)、[friends](friends.png)、[chats](chats.png)、[chat](chat.png)，送一句驗過：存檔、已讀、顯示）。iOS 沒有貼圖草稿（Android StickerDrafts），貼圖區只顯示提示；翻譯用已裝好的 Apple 翻譯，模擬器不翻。測試：`-v2send <文字>` 進聊天室自動送一句 |
 | 4 | 群組：V2GroupHome、V2Join、V2CreatePage、V2Initiate、V2Templates | V2GroupHome/V2Join/V2Create 等 | ✅ 已移植、建置通過（這份表之前沒更新；本輪沒有再逐頁截圖） |
 | 5 | 活動：V2Activities、V2ActivityPreview、V2ActivityScreens、V2Draw、各儀表（Golf/Ball/Hike/Ride/Dinner/Care）、V2Family、V2ShareCard | V2Activities/V2ActivityPreview/V2Dinner/V2Care/V2Hike/V2Ride/V2Ball/V2Golf/V2Night/V2Family.swift | ✅ 模擬器看過（各儀表單人／群組、活動預覽、存檔的聚餐頁）。位置共享卡（ShareNavCard、排位圖、點人看狀態）在 V2Night。未做：群組登山／騎乘把隊友位置發布給車機（Android TrackShare，iOS CarPlay 沒有這塊） |
@@ -31,3 +31,4 @@ Debug 版加啟動參數 `-v2`（`xcrun simctl launch <模擬器> app.bluemagpie
 | 7 | 通話：V2Call、V2RealCall、V2CallSpeech | V2Call.swift | 🟡 模擬通話（語音名單、視訊格子、字幕、按鍵、縮小回到通話）模擬器看過。**未做**：V2RealCall 橋接（接上 RemoteTalk 真通話、真的擴音與鏡頭切換、系統來電接聽開 V2 通話頁）——要兩台裝置配對主機才能驗 |
 | 8 | 手錶：WatchV2、WatchPagesV2、V2WatchLink → DylanWatch | DylanWatch/V2/*（WatchRecords.swift 新增）、Dylan/V2/V2WatchLink.swift、Dylan/WatchRecords.swift | ✅ 手錶模擬器（Series 12 46mm，配 iPhone 18 Pro Max 模擬器）看過：錄音頁、辨識語言（選客語留在頁上選腔調、選完回錄音頁；手錶改語言手機跟著改，手機的設定連上時推回手錶）、記錄清單（全部／飲食／月份／清除）、記錄內容（標題、時間、語言、AI、重點、說話者改名、待辦卡）、右滑返回、手錶開停手機錄音（手錶自動切到手機錄音中畫面）。搜尋開得到輸入框，模擬器打不了中文所以沒實際搜，手機端比對已自測。手機回覆在模擬器約 6 秒 |
 | 9 | 車機：V2CarScreens | V2CarScreens.swift | ✅ 模擬器看過（首頁、GPS 共享、對話；App 只能直向，畫面轉 90° 畫） |
+| 10 | 補齊 8 頁（Windows a5da814）：V2RecDetail、V2Record、V2FoodLog、V2FoodAnalysis（talkcore FoodWeek）、V2Photo、V2Translate、V2TranslateSettings、V2Say | V2Daily（共用元件）/V2RecDetail/V2Record/V2FoodLog/V2FoodAnalysis/V2Photo/V2Translate/V2TranslateSettings/V2Say.swift | ✅ 七頁＋錄音明細都在 iPhone 18 Pro 模擬器看過（假資料：一段錄音、兩餐）。點過：扇形→錄音報告→最近一筆→錄音明細；翻譯設定改對方語言→翻譯頁跟著變。錄音明細的播放、倍速、跳句、刪除驗過。**沒驗**：真的錄一段（說／錄音頁的麥克風）、拍照（模擬器沒鏡頭）、即時翻譯與打字翻譯（模擬器沒 Apple 翻譯語言包）、分析頁匯出報告。翻譯頁 iOS 用 Apple 翻譯（Android 用 ML Kit）；飲食記錄的「語音補記」開舊飲食頁（說話記錄不記飲食，跟 Android 一樣） |
