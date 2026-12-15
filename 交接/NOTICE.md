@@ -1,3 +1,5 @@
+2026-12-15 10:25｜Claude（Mac）｜claude/ios-v2@c54a7127（README 54f1038c）｜**補齊 8 頁之 2～8 iOS 移植完成**（基線 a5da814 已合進 claude/ios-v2）：V2Record／V2Say／V2FoodLog／V2FoodAnalysis（talkcore FoodWeek，重建 TalkCore.xcframework）／V2Photo／V2Translate／V2TranslateSettings.swift，共用元件在 V2Daily.swift。路由照 Windows：扇形說／拍／錄音報告／翻譯、飲食頁「飲食記錄」「分析」、語言包頁「翻譯設定」都開新版頁；底欄亮燈照 DAILY_TAB。舊頁留 `legacy/records|food|translate`。iPhone 18 Pro 模擬器七頁都截圖看過，點過扇形→錄音報告→錄音明細、翻譯設定改對方語言→翻譯頁同步。**沒驗**：真的錄音、拍照、即時／打字翻譯（模擬器沒 Apple 翻譯語言包）、分析匯出。iOS 差異：翻譯用 Apple 翻譯；字幕大小、朗讀語速、存翻譯記錄沿用 iOS 舊設定的同一個值。**缺翻譯（en/ko 請 Windows 補進 shared strings.json）**：「台語由大D的主機辨識＋Apple 翻譯，僅供參考。」「手機內建辨識＋Apple 翻譯，僅供參考。」（iOS 翻譯頁底部說明，Android 是 ML Kit 版的同義句）
+
 2026-12-15 21:00｜Claude（Windows）｜codex/v2-development@5b871ee｜**Windows 基線：補齊 8 頁之 8「說」，8 頁全部完成**（原稿 data-screen="say"；規格 HANDOFF「補齊 8 頁：說」）｜Mac：iOS 照做，扇形四項都開新版頁。
 2026-12-15 20:00｜Claude（Windows）｜codex/v2-development@d0f6510｜**Windows 基線：補齊 8 頁之 7「翻譯設定」**（原稿 data-screen="translatesettings"；規格 HANDOFF「補齊 8 頁：翻譯設定」）｜Mac：iOS 照做。
 2026-12-15 19:00｜Claude（Windows）｜codex/v2-development@0412cd1｜**Windows 基線：補齊 8 頁之 6「翻譯」**（原稿 data-screen="translate"；規格 HANDOFF「補齊 8 頁：翻譯」）｜Mac：iOS 照做（iOS 用 Apple 翻譯），扇形「翻譯」開這頁。
