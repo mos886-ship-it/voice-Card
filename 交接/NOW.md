@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-15 10:19 Claude（Windows）：**使用者當下同意（打「Fold5」），把 codex/v2-development@a5da814（補齊 8 頁全部完成）的一般 debug 版 1.1.445（build 445，含推播設定）側載到 Fold5**，裝機成功、讀回 1.1.445。開 App 後 TalkPush「register on host: 502」：大D的主機（或前面的轉送）回 502，來電推播登記沒成功，待 Mac 查主機。新頁的實機驗收（相機、麥克風辨識、說話整理）待使用者試用。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 8 頁說（say）完成，8 頁全部完成**：V2Say.kt；扇形「說」改開新頁；比對 V2Visual8Test -e screen say，行為 V2SayTest 1/1（模擬器真的錄 2 秒、測完刪掉）。扇形四項、飲食的飲食記錄／分析、翻譯語言包的翻譯設定、點錄音看明細都已開新版頁。未驗證：實機。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 7 頁翻譯設定（translatesettings）完成**：V2TranslateSettings.kt；翻譯頁兩顆、我的「翻譯語言包」的翻譯設定改開新頁；比對 V2Visual8Test -e screen translatesettings（版面一致；原稿示意詞彙「阿嬤／擎天崗」不畫，用真的翻譯更正），行為 V2TranslateSettingsTest 1/1。下一頁：說（say）。
 - 2026-12-15 Claude（Windows）：**補齊 8 頁第 6 頁翻譯（translate）完成**：V2Translate.kt；扇形與大D選單「翻譯」改開新頁；比對 V2Visual8Test -e screen translate（版面一致；原稿的示意對話不畫），行為 V2TranslateTest 1/1。未驗證：模擬器沒有麥克風聲音，對方說／我說的實際辨識要實機測。下一頁：翻譯設定（translatesettings）。
