@@ -12307,5 +12307,7 @@
   "建議、佈告欄、投票還沒接上大D的主機": {"en": "Suggestions, the bulletin board and votes aren't connected to Dylan Host yet", "ko": "제안, 공지 게시판, 투표가 Dylan Host에 아직 연결되지 않았어요"},
   "{0} 個群組邀請": {"en": "{0} group invitations", "ko": "그룹 초대 {0}개"},
   "還沒有訊息": {"en": "No messages yet", "ko": "아직 메시지가 없어요"},
-  "V2 內測版：騎乘符號、AI 助理（群組草稿）待補": {"en": "V2 beta: riding symbol and AI assistant (group drafts) coming soon", "ko": "V2 베타: 라이딩 심볼, AI 도우미(그룹 초안) 준비 중"}
+  "V2 內測版：騎乘符號、AI 助理（群組草稿）待補": {"en": "V2 beta: riding symbol and AI assistant (group drafts) coming soon", "ko": "V2 베타: 라이딩 심볼, AI 도우미(그룹 초안) 준비 중"},
+  "台語由大D的主機辨識＋Apple 翻譯，僅供參考。": {"en": "Recognised via Dylan Host and translated with Apple Translate; for reference only.", "ko": "대만어는 Dylan Host로 인식 후 Apple 번역을 사용해요. 참고용이에요."},
+  "手機內建辨識＋Apple 翻譯，僅供參考。": {"en": "Recognised on the phone and translated with Apple Translate; for reference only.", "ko": "휴대폰 내장 인식 + Apple 번역으로 참고용이에요."}
 }
