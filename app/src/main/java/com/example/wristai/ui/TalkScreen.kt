@@ -234,7 +234,10 @@ fun TalkScreen(
         }
         incomingCall && ringing != null -> IncomingCall(ringing)
         // 聊天室（群組或一對一）：整頁
-        chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) { TalkGroups.chat.value = null }
+        chatGroup != null -> GroupChat(chatGroup, Modifier.fillMaxSize()) {
+            TalkGroups.chat.value = null
+            if (V2Return.chat) { V2Return.chat = false; onBack() }                  // 從新版開的：關掉聊天室回新版
+        }
         else -> Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().then(if (navigationOpen) Modifier.clearAndSetSemantics { } else Modifier)) {
                 TalkHome(

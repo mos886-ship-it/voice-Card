@@ -97,8 +97,15 @@ private val mist: Color get() = V2Look.t.shellSoft
 }
 
 @Composable
-internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wristai.V2SyntheticAudio?=null, startPage:String="today", legacy:(String,Int)->Unit) {
-    check(BuildConfig.APPLICATION_ID.endsWith(".simulation"))
+internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wristai.V2SyntheticAudio?=null, startPage:String="today",
+                     live:Boolean=false, legacy:(String,Int)->Unit) {
+    // live＝正式版（V2 內測 200）：外框只放真資料，模擬工作區（合成身分、活動、聊天）不出現
+    check(live || BuildConfig.APPLICATION_ID.endsWith(".simulation"))
+    CompositionLocalProvider(LocalV2Live provides live) { V2ShellBody(storage,audio,startPage,live,legacy) }
+}
+
+@Composable
+private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAudio?, startPage:String, live:Boolean, legacy:(String,Int)->Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(storage,0) }
     remember { V2Look.load(context) }                                                    // V2 主題（含匯入的）
@@ -126,14 +133,14 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     if(showQr) androidx.compose.ui.window.Dialog(onDismissRequest={showQr=false}) {
         FriendQrThumbnail("simulation-friend-$actor",Modifier.size(232.dp).clickable {showQr=false})
     }
-    var contacts by rememberSaveable { mutableStateOf("groups") }
+    var contacts by rememberSaveable { mutableStateOf(if(live) "chats" else "groups") }
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var gid by rememberSaveable { mutableIntStateOf(0) }
     var recId by rememberSaveable { mutableStateOf("") }                                   // 錄音明細看哪一筆
     var eid by rememberSaveable { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
-    LaunchedEffect(state,actor,now/60_000) {
+    if(!live) LaunchedEffect(state,actor,now/60_000) {
         V2Notify.post(context,prefs,state,actor,now)
         V2WatchLink.push(context,storage,state,actor,now)                                    // 手錶版大D：摘要有變才推
     }      // 活動急件卡發系統通知（每張一次）
@@ -176,7 +183,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
     if(page.startsWith("carscreen/")) { V2CarScreen(page.removePrefix("carscreen/"), people.getOrElse(actor){"Dylan"}) { go(it) }; return }   // 車機版三個畫面（照原稿）
-    WatchInstallAsk { go("watch") }                                                       // 第一次：要不要裝到手錶
+    if(!live) WatchInstallAsk { go("watch") }                                                       // 第一次：要不要裝到手錶
     val nav = listOf("聯絡人","記錄","大D","飲食","我的")
     val routes = listOf(contacts,"records","actions","food","me")
     val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
@@ -191,13 +198,15 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
     val invites by TalkGroups.invites.collectAsState()
     val realProblem by V2RealCall.problem.collectAsState()
     LaunchedEffect(realProblem){ realProblem?.let{ android.widget.Toast.makeText(context,it,android.widget.Toast.LENGTH_LONG).show(); V2RealCall.problem.value=null } }
-    LaunchedEffect(actor){ V2RealCall.setName(context,people.getOrElse(actor){""}); V2RealCall.watch(context) }
-    LaunchedEffect(invites){ V2RealCall.acceptInvites(context) }
+    // 正式版不把合成身分的名字送上主機、不自動接受邀請；來電照舊版流程（MainActivity 響鈴就開聊天頁）
+    if(!live) LaunchedEffect(actor){ V2RealCall.setName(context,people.getOrElse(actor){""}); V2RealCall.watch(context) }
+    if(!live) LaunchedEffect(invites){ V2RealCall.acceptInvites(context) }
     LaunchedEffect(realEnd){ if(realEnd>0 && V2RealCall.live.value==null)call=null }
     // 從系統來電通知／藍牙接起來的：對回 V2 聊天室開通話頁；對不回（不是 V2 的對話）就開舊版通話頁
     val sysAnswered by V2RealCall.answered.collectAsState()
     LaunchedEffect(sysAnswered,actor){
         val c=sysAnswered ?: return@LaunchedEffect
+        if(live) return@LaunchedEffect
         val room=V2RealCall.roomFor(c,state.chatFriends(actor),{people.getOrElse(it){""}},{state.directRoom(actor,it)})
             ?.takeIf{state.canChat(actor,it)}
         if(room!=null){ V2RealCall.bind(room); call=V2SimCall(room,android.os.SystemClock.elapsedRealtime()); mini=false }
@@ -245,7 +254,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
         V2CallPage(state,actor,active,::change,::endCall,caption){mini=true}
         return
     }
-    val ringing=if(active!=null)null else incoming.filter{it.live}.firstNotNullOfOrNull{c->
+    val ringing=if(active!=null || live)null else incoming.filter{it.live}.firstNotNullOfOrNull{c->
         V2RealCall.roomFor(c,state.chatFriends(actor),{people.getOrElse(it){""}},{state.directRoom(actor,it)})
             ?.takeIf{state.canChat(actor,it)}?.let{c to it}
     }
@@ -326,7 +335,11 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
         },now=now) { route ->
-            if(route.startsWith("video/"))route.substringAfter('/').toIntOrNull()?.let{startCall(it,true)}
+            if(live && route.startsWith("chatreal/")) { TalkGroups.chat.value=route.substringAfter('/'); V2Return.chat=true; legacy(Tab.TALK.route,1) }
+            else if(live && route.startsWith("recdetail/")) { recId=route.substringAfter('/'); go("recdetail") }
+            else if(live && route=="legacyContacts") { TalkGroups.chat.value=null; legacy(Tab.TALK.route,0) }
+            else if(live && route=="legacyInvites") { TalkGroups.chat.value=null; legacy(Tab.TALK.route,1) }
+            else if(route.startsWith("video/"))route.substringAfter('/').toIntOrNull()?.let{startCall(it,true)}
             else if(route.startsWith("voice/"))route.substringAfter('/').toIntOrNull()?.let{startCall(it)}
             else if(route.startsWith("chat/")){
                 val room=route.substringAfter('/').toIntOrNull()
@@ -375,7 +388,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                     Label("大D",13.76f,Paper.gold,900)
                 }
                 Spacer(Modifier.weight(1f))
-                PaperPill("模擬".tr+" · "+people[actor],small=true) {go("account")}
+                if(!live) PaperPill("模擬".tr+" · "+people[actor],small=true) {go("account")}
             }
             Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
             if(page in top) Box(Modifier.padding(horizontal=16.dp)) {
@@ -400,7 +413,7 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                     when(page) {
                         "actions" -> {
                             Head("大D".tr)
-                            Act("發起活動",true) { go("launch") }
+                            if(!live) Act("發起活動",true) { go("launch") }
                             Act("錄音") {go("record")}
                             Act("翻譯") {go("translate")}
                             Act("通話") {legacy(Tab.TALK.route,2)}
@@ -503,13 +516,13 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
                         "records" -> {
                             var q by rememberSaveable { mutableStateOf("") }
                             Head("記錄".tr)
-                            Input("搜尋活動、群組、人物或日期",q) {q=it}
+                            Input(if(live) "搜尋錄音標題" else "搜尋活動、群組、人物或日期",q) {q=it}
                             Act("錄音") {go("record")}
-                            Cards(visible.filter { e ->
+                            if(!live) Cards(visible.filter { e ->
                                 listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
                                     e.going.joinToString {people[it]}).any {it.contains(q,true)}
                             })
-                            state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
+                            if(!live) state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
                                 Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
                             }
                             meetings.filter {it.title.orEmpty().contains(q,true)}.forEach { m ->

@@ -19,7 +19,8 @@ import java.time.ZoneId
     val first=when(range) {1 -> date.minusDays(date.dayOfWeek.value-1L);2 -> date.withDayOfMonth(1);else ->date}
     val count=when(range) {1->7;2->date.lengthOfMonth();else->1}
     val days=first.toEpochDay() until first.toEpochDay()+count
-    val entries=state.meals.filter {it.owner==actor && it.day in days}
+    val live=LocalV2Live.current
+    val entries=if(live) emptyList() else state.meals.filter {it.owner==actor && it.day in days}   // 正式版：只算手機上真的飲食記錄
     val records=meetings.filter { FoodLog.isFood(it.id) &&
         Instant.ofEpochMilli(it.createdAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay() in days }
     Head("飲食".tr)
@@ -33,7 +34,11 @@ import java.time.ZoneId
         entries.sortedBy {it.day}.forEach {Note(LocalDate.ofEpochDay(it.day).toString()+" · "+it.title+"  "+it.kcal+" kcal")}
         records.forEach {m -> Act((m.title ?: m.id)+" · "+(m.nutrition?.kcal ?: "—")+" kcal") {legacy("detail:"+m.id,0)} }
     }
-    Panel {
+    if(live) Panel {
+        Act("飲食記錄",true) {go("foodlog")}
+        Act("拍照記一餐") {go("photo")}
+        Act("分析") {go("foodanalysis")}
+    } else Panel {
         Input("餐點名稱",name) {name=it}
         Input("熱量",kcal) {kcal=it.filter(Char::isDigit).take(5)}
         if(name.isNotBlank() && kcal.isNotBlank()) Act("補記餐點",true) {
@@ -47,6 +52,7 @@ import java.time.ZoneId
 @Composable internal fun V2Me(page:String,state:V2Workspace,actor:Int,save:V2Save,
                               go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit,storage:String="v2-simulation-1") {
     val ctx=LocalContext.current
+    val live=LocalV2Live.current
     val pages=listOf("theme","symbol","watch","car","languages","assistants")
     val names=listOf("外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定")
     if(page!="watch" && page!="car") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機頁自帶原稿標題列
@@ -75,7 +81,16 @@ import java.time.ZoneId
         }
         "watch" -> V2WatchPage()
         "car" -> V2CarPage(go)
-        else -> {
+        else -> if(live) {                                                                   // 正式版：沒有合成身分
+            Panel {
+                Head(ctx.getSharedPreferences("wristai_settings",0).getString("talk_name",null) ?: "我的".tr)
+                Note("V2 內測版：騎乘符號、AI 助理（群組草稿）待補".tr)
+            }
+            MyDevices(go)
+            Panel { listOf(0,4).forEach { i -> Act(names[i]) {go(pages[i])} } }
+            Act("設定") {legacy(Tab.SETTINGS.route,0)}
+            Act("使用舊版首頁") { V2Home.set(ctx,false); V2Home.state=false }
+        } else {
             Panel {
                 Head(people[actor])
                 Act("切換模擬身分") {go("account")}

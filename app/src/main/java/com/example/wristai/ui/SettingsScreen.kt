@@ -118,6 +118,12 @@ fun SettingsScreen(
 
             // ---------- 介面：一张卡放三个各自独立的选择——排布（版面）、資訊量（商用 / 科技）、配色 ----------
             SettingsGroup("介面".tr, card = true) {
+                // V2 內測：首頁用新版（藍鵲大D）或舊版；新版的「我的」也能改回舊版
+                Text("新版首頁（V2 內測）".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Spacer(Modifier.height(8.dp))
+                var v2 by remember { mutableStateOf(V2Home.state ?: V2Home.on(context)) }
+                Segmented(listOf("新版".tr, "舊版".tr), if (v2) 0 else 1) { i -> v2 = i == 0; V2Home.set(context, v2); V2Home.state = v2 }
+                InterfaceDivider()
                 // 语言：介面（个别 App 语言）与报告（AI 写报告用的语言）分开选
                 Text("介面語言".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
                 Spacer(Modifier.height(8.dp))

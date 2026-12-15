@@ -128,7 +128,7 @@ internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable
                     if(i==2) Bird(R.raw.v2_bulletin_board,17f)
                     Label((when(i){0->"☀︎ ";1->"💡 ";else->""})+label.tr,13.12f,
                         if(active) Paper.onSel else Paper.second,900,18f)
-                    if(i==2 || (i==1 && remaining>0)) CountDot(if(i==1) remaining else 3)
+                    if(!LocalV2Live.current && (i==2 || (i==1 && remaining>0))) CountDot(if(i==1) remaining else 3)   // 正式版：群組活動待補，不畫假件數
                 }
             }
         }

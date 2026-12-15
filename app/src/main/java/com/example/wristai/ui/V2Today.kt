@@ -20,7 +20,7 @@ import com.example.voiceai.talkcore.V2Workspace
 import com.example.voiceai.talkcore.todayCards
 
 /** 安靜清單的一列：小標＋一句話＋淡淡的說明，沒有紅徽章。 */
-@Composable private fun QuietRow(kicker:String,title:String,summary:String,tag:String,board:Boolean=false,click:(()->Unit)?) {
+@Composable internal fun QuietRow(kicker:String,title:String,summary:String,tag:String,board:Boolean=false,click:(()->Unit)?) {
     Row(Modifier.fillMaxWidth().then(if(click!=null) Modifier.touch(tag,click) else Modifier.testTag(tag))
         .padding(horizontal=4.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -138,7 +138,8 @@ import com.example.voiceai.talkcore.todayCards
                     Spacer(Modifier.height(1.5.dp))
                     Label(label,15.2f,if(i==active) Paper.navy else Paper.second,900,22f)
                 }
-                if(i==0) Box(Modifier.offset(x=16.dp)) {CountDot(5,20)}
+                if(i==0) { val n=if(LocalV2Live.current) liveUnread() else 5                       // 正式版：真的未讀
+                    if(n>0) Box(Modifier.offset(x=16.dp)) {CountDot(n,20)} }
             }
         }
     }
@@ -165,7 +166,11 @@ import com.example.voiceai.talkcore.todayCards
             Column {
                 LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
                 Box(Modifier.weight(1f)) {
-                    if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
+                    val live=LocalV2Live.current
+                    if(live && page=="today") LiveTodayBody(open)
+                    else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(open)
+                    else if(live && page in listOf("board","bulletin","suggest","suggestions")) LivePendingBody(if(page.startsWith("sugg")) "建議".tr else "佈告".tr)
+                    else if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
                         state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},people.getOrElse(actor){""},open=open)
                     else if(page=="activity") samples.SaveableStateProvider("activity"){ ActivityBody({open("back")},open) }

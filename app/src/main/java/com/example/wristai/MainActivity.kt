@@ -432,9 +432,12 @@ private fun App() {
     if (route == "talk") route = Tab.TALK.route
     val simulation = BuildConfig.APPLICATION_ID.endsWith(".simulation")
     val savedShell = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    if (simulation && route == Tab.HOME.route) {
+    // 正式版（V2 內測 200 起）：首頁也開新版，但外框只放真資料（live）；我的 →「使用舊版首頁」可改回
+    val v2ctx = androidx.compose.ui.platform.LocalContext.current
+    val v2Home = simulation || (com.example.wristai.ui.V2Home.state ?: com.example.wristai.ui.V2Home.on(v2ctx))
+    if (v2Home && route == Tab.HOME.route) {
         savedShell.SaveableStateProvider("v2") {
-            com.example.wristai.ui.V2Shell { target, section ->
+            com.example.wristai.ui.V2Shell(storage = if (simulation) "v2-simulation-1" else "v2-live", live = !simulation) { target, section ->
                 Tab.entries.find { it.route == target }?.let { Hubs.select(it, section) }
                 go(target, section = true)
             }
@@ -444,7 +447,7 @@ private fun App() {
     val tab = Tab.entries.firstOrNull { it.route == route }
     fun goUp(current: Tab, keepMenuOpen: Boolean) {
         when {
-            simulation -> go(Tab.HOME.route)
+            simulation || v2Home -> go(Tab.HOME.route)                 // 新版：舊頁返回都回新版首頁
             current == Tab.HOME -> navigationOpen = false
             inSection -> {
                 inSection = false
