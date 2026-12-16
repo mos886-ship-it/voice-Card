@@ -1,4 +1,205 @@
 # WristAI 交接文件
+- 2026-12-16 08:43 Hermes（Windows），claude/v2-draw@20352ed6＋3d0941a0＋f1d18856。**正式版 V2 新版首頁（live）**：正式版（非模擬）首頁也開 V2 新版外框（V2Shell live=true、storage v2-live），只放手機上真的資料（不出現合成身分、假活動、假件數）：今天頁（LiveTodayBody）＝問候＋「今天最重要」大卡（優先序：新訊息＞今天的錄音＞空狀態，抽成純函數 liveTopCardKind、3 項單元測試鎖住）＋「有空再看就好」安靜清單（聊天未讀、錄音、飲食、建議・佈告待補）；聯絡人（LiveChatsBody）＝真實聊天室（新的在前、未讀紅點、群組邀請卡，點了開現有聊天室、關閉回新版首頁）；扇形「記錄、翻譯、通話」與記錄（搜錄音標題）、飲食（只算真實記錄）、我的（真實名字與裝置入口）都用真資料；加好友、建群組、邀請先用現有頁；建議、佈告欄、投票、發起活動還沒接上大D的主機，顯示「待補」不畫假資料。設定「介面」有「新版首頁（V2 內測）」可切回舊版（預設新版）、「我的」頁「使用舊版首頁」亦可。**測試語言修復（重要）**：模擬測試以繁中文字斷言，但 I18n 語言隨裝置 locale——en-US 模擬器上 UI 渲染成英文、53 項中 28 項大量失敗（看似程式壞掉、實為裝置語言）；修法＝對模擬 app 的 `shared_prefs/i18n.xml` 寫 `i18n` prefs override（`lang=zh`，run-as、debug 版可用；模擬器重灌或移除 app 後要再寫一次）。**驗證**：emulator-5554（Phone_Play_API_37）模擬套件 6 類別 53 項——首跑 52 過、1 項 `V2DrawSimulationTest.groupPageLadderByMemberPostsGroupBoard` flaky（NPE：模擬器首次點擊沒反應＋斷言未等 idle），重跑單類別 4/4 過；app 單元 172/0（含 V2LiveTest 3 項）；compileDebugKotlin、compileDebugAndroidTestKotlin 過。**尚未做**：群組活動（建議、佈告欄、投票、發起活動）接主機（下一個里程碑，見 交接/V2_INTEGRATION_COMPLETION_PLAN.md）、V2 聊天室畫面、騎乘符號與 AI 助理（群組草稿）依賴群組活動；**模擬器目視已做**：正式版 debug 版（com.example.wristai）裝 emulator-5554、完成引導後 live 首頁空狀態渲染正確——今天頁＝問候「早安，Dylan／今天很清爽，有事說給大D聽就好。」＋「今天最重要」卡＝**Quiet variant**「今天還沒有要留意的事／有想法、待辦，按『說』告訴大D就好。」＋按鈕「說給大D聽」（即 liveTopCardKind 無未讀無錄音的分支，端到端驗證）＋安靜清單四列（聊天「都看過了／0 個聊天室」、錄音「還沒有錄音」、飲食「今天還沒記」、建議・佈告「群組活動待補／建議、佈告欄、投票還沒接上大D的主機」）；聯絡人頁＝「聊天」標題＋「加好友・建群組」＋空狀態「還沒有聊天／先在『我的 → 設定』連上大D的主機…」＋「V2 聊天室畫面待補…」佔位；皆繁中、無崩潰。實機未做（本輪照專案規則只做模擬驗證）。未併 main、未動 codex/v2-development。
+- 2026-12-14 09:09 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 語音及視訊接入舊版 LiveCaptions 共用的獨立 CaptionEngine，使用舊版暫時結果、斷句、定稿與重試，與 RemoteTalk 共用去重、節流及本機翻譯處理。預設由合成文字回呼與例句譯文驅動，雙語預留譯文行。talkcore 215、Android 167。模擬器首輪照片測試排版衝突，假選圖器改非同步後 15 項通過。字幕行高修正後再跑 6 項通話通過，重驗六人語音與視訊。未實作跨端音訊及字幕傳輸。測試可注入單一成員 PCM，f94b 未授予錄音權限，僅驗證拒絕時的提示，未驗證實際音訊轉字、自由翻譯、完整回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
+- 2026-12-14 08:53 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 全螢幕語音與視訊加入合成字幕，顯示發言者、雙語／原文／譯文、大小及開關。每五秒輪換遠端成員，台語例句用 TaigiChat，沿用 LiveCaptions 目標語言規則並為台客語提供國語對照，其餘使用預設例句。talkcore 214、Android 167、指定模擬器 4 項通過，一對一及六人四張圖已比對。未接真實語音辨識、自由翻譯或跨端同步。未驗證橫向、完整回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
+- 2026-12-14 08:46 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬通話與視訊預設全螢幕，隱藏 App 導覽與系統列，縮小或掛斷復原，視訊點選成員填滿可用區域。talkcore 213、Android 167、指定通話模擬器 3 項通過，已核對單人及六人語音／視訊共四張截圖。未接真實影音，未驗證橫向和全套回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
+- 2026-12-14 08:42 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬版好友電話及對話視訊帶入指定對象，單人上下排列、多人雙欄，點選放大與還原，靜音、擴音、切換鏡頭、語音／視訊互切、縮小返回及掛斷。talkcore 213、Android 167、f94b 指定 12 項通過，含一對一、三人及六人合成案例。原稿僅提供入口，使用者同意延伸，四張截圖在 V2視覺驗收。模擬直接進入接通狀態。未接真實影音、跨端響鈴、動態入退會、字幕翻譯與重連，未驗證完整回歸及旋轉。 實機、部署、發包、本人聲線與 iOS 暫停。
+- 2026-12-14 08:35 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 聊天室按帳號與對話分開暫存文字草稿、點引用定位並標亮、往回讀時顯示未讀數與回最新按鈕。talkcore 212、Android 167、指定模擬器 9 項通過。未做跨重啟草稿保存，通話頁接續。 實機、部署、發包、本人聲線與 iOS 暫停。
+- 2026-12-14 08:25 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬版從對話清單進入單人或群組聊天室，固定輸入列，點訊息可回覆、收回自己的訊息，支援貼圖、照片預覽與放大、裝置端聽寫後確認送出。沿用 ChatStore 隔離傳輸。最新訊息可見才已讀，往回看時保留未讀。照片由本機私有 simulation-chat 及 imageId 參照，取消或收回仍保留檔案。talkcore 212、Android 單元 167、f94b 模擬器指定 8 項通過，含合成照片和長對話。對話清單四張原生截圖與上次相同。未實作跨裝置照片傳輸、指定對象視訊直撥。未驗證系統選圖器、麥克風及全套回歸。獨立聊天室無完整原稿，待確認。實機、部署、發包、本人聲線及 iOS 暫停。
+- 2026-12-14 08:10 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 聯絡人 → 對話的私訊及群聊已接 ChatStore，文字、貼圖、引用、收回經 V2ChatSession 本機替身處理，V2Store 保留權限與存檔。台語已知句保留原文並在收件端顯示國語譯文，收回後兩者都隱藏。舊 V2Message 新增 language、client，舊檔有預設值。按聊天室與作者比對 client 防重送。每個房間獨立接收快照，不呼叫正式 HTTP；舊版 TalkGroups 身分與存檔沒有自動匯入。初次載入最近 200 則進翻譯流程，ML Kit 只用現有模型、最多並行 2 筆。驗證 talkcore 211、Android 單元 167、指定聊天室模擬 5 全過（含台語重開、收回）。第 19 頁 4 張 Compose 圖對 ec1cfb7 像素差 0，WebView 頁尾差 23 像素。未接跨裝置服務、離線自動重送、舊資料認領、語音及照片；一般多語模型與斷線重連未驗，這輪未重跑整套模擬。實機、部署、發包、iOS、本人聲線暫停。
+- 2026-12-14 02:02 Windows MSI Codex f94b/voiceAI，codex/v2-development，依使用者要求先整合第 19 頁對話。基線 1e4bf1f，先前未完成的 W6 前家庭稿留在本機 stash f89906b，未覆蓋 Claude。Android V2 模擬版「聯絡人 → 對話」合併好友私訊與群組，依最後訊息排序，搜尋名稱或末則訊息，按身分記錄未讀。好友頁可直接開啟已互加的好友，沿用文字、貼圖、回覆、收回。talkcore V2Conversations：正 ID 沿用成員群組，負 ID 依已連結好友雙方產生，原稿示範另依身分隔離。舊檔 chatReads、sentAt 有預設值。兩個 V2Store 可透過同一模擬存檔觀察來訊和收回。原有聊天室入口保留在聯絡人 → 好友 → 加好友 → 聊天室，舊版 TalkGroups 和模擬身分並未合併。模擬建置、talkcore 208、Android 單元 167、指定模擬流程 43 通過，含兩人收發、第三人隔離、搜尋、即時來訊與收回、群組貼圖。原稿並排圖 4 張在 V2視覺驗收/chat*.png，微小字重與陰影差異見 README。未接正式帳號、舊記錄匯入、語音、照片與即時翻譯；原稿待確認卡為示範。未驗跨裝置網路與離線重送。實機、正式主機、發包、iOS、本人聲線暫停。
+- 2026-12-13 13:54 Windows MSI Codex f94b/voiceAI，codex/v2-development，第 2e 節步驟 3。上下文僅 Android 本地模擬。活動詳情沿用聚餐、回診元件，群組與個人分開存檔。V2ActTest 8 項全過，聚餐、回診從 V2EventPage 進入及既有深度流程共 3 項通過。既有驗收圖未改，未重拍整批 18 頁。接下來家庭群組，等 W6 才接分享動作。 正式環境、實機、發包、iOS、本人聲線暫停。
+- 2026-12-13 13:53 Windows MSI Codex f94b/voiceAI，codex/v2-development，第 2e 節步驟 2。上下文僅 Android 本地模擬。回診樣本與測試移到 App，候診、用藥、分工、醫囑改讀活動資料。主辦輸入待確認醫囑，一般家人看不到，陪診者確認後可見。talkcore 162、Android 166、回診流程通過，8 張樣本相同。下一步接活動頁，未驗整批流程。 正式環境、實機、發包、iOS、本人聲線暫停。
+- 2026-12-13 13:51 Windows MSI Codex f94b/voiceAI，codex/v2-development，第 2e 節步驟 1。上下文僅 Android 本地模擬。聚餐元件可傳活動 ID、操作者及存檔，訂位輸入保留時間，菜單用逗號分隔，僅主辦可標記群組繳費，照片只記說明。固定樣本及測試移入 App。聚餐重讀流程通過，11 張圖與既有檔相同；合入 aceb552 後建置與兩套單元通過。下一步回診，步驟 3 再接活動頁；T1b 模擬未驗。 正式環境、實機、發包、iOS、本人聲線暫停。
+- 2026-12-13 13:38 Windows MSI Codex f94b/voiceAI，codex/v2-development。已恢復 C1，原樣備份 codex/v2-c1-wip@55b7d23 後合併 Windows Claude T1 018a13a。第 15 家庭平安、16 聚餐、17 回診原生 Compose 模擬已接上，281 組英韓翻譯與 T1 全數保留。Android V2 模擬版從群組首頁「平安回報」或聚會預覽進家庭頁，自己回報後重開仍保留。聚餐及回診預覽可切換單人／群組，模擬點餐投票、付款、候診與分工。iOS 暫停。ActivityScreens.features 已登記 safety，測試確認缺畫面清單為空。原副本接續 10 項通過。合併後 talkcore 165、Android 單元 160、獨立模擬器 5582 整合 28 全過。沿用 27 張逐頁並排圖，另拍今天 3、佈告 5、家庭 4，12 張與既有並排 PNG 完全相同。T1 檢查未見新增偏移，原稿與 Compose 仍有字形、漸層、陰影差異。家庭固定資料與自動選全家已移到 App 示範層，健康欄位僅樣本，選人與健康同意待定。群組權限、safety／updateSafety 與存檔在 talkcore。聚餐、回診為隔離樣本，未串正式資料或跨端同步。第 18–27 頁尚未逐頁驗完。實機、發包、部署、iOS 與本人聲線暫停。交還 V2Today.kt、V2Shell.kt、ActivityModule*.kt、strings.json 給 Windows Claude，請接續 T1 的 safety 卡片與對應文案翻譯。
+- 2026-12-13 13:18 Windows MSI Codex，codex/v2-development 基線 432808f。依使用者要求暫停 C1，請勿重做或合併。第 15 家庭平安、16 聚餐、17 回診原生 Compose、共用模擬規則及 27 張並排圖留在 C:/Users/mos88/.codex/worktrees/f94b/voiceAI 未提交。三頁已逐頁比對修正，字形、漸層等差異見 V2視覺驗收/README.md。 僅本機 build/f94b-c1 隔離副本含完整入口與 281 組英韓翻譯，勿清理 build。模擬建置、talkcore 160、Android 單元 158 通過。獨立 emulator-5582 整合流程依暫停要求主動停止（17 個進度點後 force-stop，日誌 Process crashed，整套未驗完），續作先查 %TEMP%/f94b-c1-suite.log。等使用者恢復、Claude 交還 V2Today.kt、V2Shell.kt、strings.json 後才合併。保留 Claude 的今天頁、通知與 ActivityModule 修改，逐項比對副本的 V2ActivityScreens、V2GroupHome、V2ActivityPreview、v2_activities.json 與測試，再跑整合及截圖。未接正式服務、真實家庭設定與多端同步。實機、發包、iOS、本人聲線暫停。
+
+## 2026-12-13 12:56 V2 Android 模擬
+
+Codex 已接續 C1 第 15–17 頁，先交家庭平安共用資料與驗證。V2Workspace.safety／updateSafety 經 GroupContext.of、SafetyModule、groupModules，示範家庭以負 actor ID 隔離，不新增聯絡人或活動。talkcore 156、Android 單元 158 通過。獨立模擬器 5582 已跑通家庭頁原型與兩種截圖，畫面尚未隨此提交，Claude 進行中的今天頁、通知、外殼及 strings.json 不改。接著串接家庭頁，再聚餐、回診。
+
+
+## 2026-12-13 08:30 V2 Android 模擬
+
+第 14 頁高爾夫單人 4、群組 10 組並排圖。調整標題、推桿框線和排行換行。共用 104、Android 單元 153、模擬流程 18 通過，末次微調重跑共用、單元、兩模式截圖及高爾夫流程。語音、GPS、費用和佈告為模擬。多尺寸及多語未驗。下一頁家庭。
+
+
+## 2026-12-13 08:20 V2 Android 模擬
+
+第 13 頁羽球單人及群組共 10 組並排圖，修正比分、熱量與兩位數名次換行。talkcore 101、Android 單元 153、模擬流程 17、視覺 2 通過。原稿輪替說明寫 3 人，實際 JS 移動 2 人，照稿保留。語音、熱量、佈告及帳務只顯示模擬結果，未驗其他尺寸及語系。下一頁高爾夫。
+
+
+## 2026-12-13 08:08 V2 Android 模擬
+
+12 登山單人及群組 10 組截圖。共用 97、Android 153、模擬流程 16、截圖 2 通過。休息與未到峰頂檢查已測，GPS、廣播及照片僅模擬。下一頁羽球。
+
+
+## 2026-12-13 08:01 V2 Android 模擬
+
+11 騎乘單人及群組共 12 組截圖，修正圓表數值、路線標記和距離文字重疊。共用 95、Android 153、模擬流程 15、截圖 2 通過。未接實際感測器、廣播、記錄及通知，下一頁登山。
+
+
+## 2026-12-13 07:46 V2 Android 模擬
+
+10 活動詳情預設聚會 10 組並排，原圖 SVG 地圖與藍鵲圖釘，切換七樣本回歸。共用 93、Android 153、模擬流程 14、視覺 1 通過。合併網站基線 ca01ea6。其餘樣本圖面及多尺寸未驗，深度頁待接，下一頁騎乘。
+
+
+## 2026-12-13 11:27 V2 Android 模擬
+
+09 發起活動六組對照。七樣本、模組、時間及範圍保存。發布接既有表單，尚未接時間投票、訪客、模組執行及再發起來源。93 共用、153 Android、13 流程及截圖測試通過。下一頁活動詳情。
+
+
+## 2026-12-13 11:21 V2 Android 模擬
+
+08 群組首頁六組對照，家庭範例與本機群組分開，管理／聊天入口回歸。talkcore 93、Android 153、模擬流程 12、截圖 1 通過。範例提醒未送出，改期取消為說明，地點詳情暫接活動清單。下一頁發起活動。
+
+
+## 2026-12-13 11:16 V2 Android 模擬
+
+07 加入群組三組對照。有效邀請才可接受或拒絕，範例確認僅存本機旗標。talkcore 93、Android 153、流程 11、截圖 1 通過。QR 掃描及 LINE 未接，待驗其他尺寸。下一頁群組首頁。
+
+
+## 2026-12-13 11:12 V2 Android 模擬
+
+06 建群三組對照。底部先填既有表單再到群組首頁。10 項流程含釘選保存通過，修正初始說明後單元和截圖通過。未驗多尺寸、群組首頁快捷與管理者核准流程，下一頁加入群組。
+
+
+## 2026-12-13 11:06 V2 Android 模擬
+
+05 好友五組截圖比對。搜尋測試排除同名輸入框後重跑 10 項模擬流程全過，talkcore 93、Android 153、截圖測試 1 通過。QR 與邀請為模擬，未驗跨端及其他尺寸。下一頁建立群組。
+
+
+## 2026-12-13 11:01 V2 Android 模擬
+
+04 群組四組截圖比對，搜尋與出席狀態測試通過。talkcore 93、Android 153、模擬流程 9、截圖測試 1。待驗其他尺寸，下一頁好友。
+
+
+## 2026-12-13 10:55 V2 Android 模擬
+
+第 3 頁佈告欄完成五處並排對照，保留 交接/V2視覺驗收。共用 93、Android 153、模擬器 8 項通過。原稿情境按讚僅本機，活動實際貼文仍保留原流程待對照。下一頁 04 聯絡人群組。
+
+
+## 2026-12-13 10:48 V2 Android 模擬
+
+第 2 頁建議依原稿七張卡完成原生 Compose，八處並排圖及細微繪製差異見 交接/V2視覺驗收。投票、稍後及徽章依合成身分保存。共用 93、Android 單元 153、模擬器 7 項通過。合成建議不向外發送，未接真排程，手動草稿狀態未驗。下一頁 03 佈告。
+
+
+## 2026-12-13 10:41 V2 Android 模擬
+
+使用者指定原生 Compose 逐頁對照新 ZIP 預覽，禁止自行設計 GUI。第 1 頁今天及扇形、頁尾已反覆校正，附 交接/V2視覺驗收/README.md，字形及陰影仍有繪製差異。另收錄先前模擬群聊貼圖參照與回覆收回、地圖拖曳縮放。共用 92、Android 153、模擬器 6 與第 1 頁截圖測試通過。展示內容為原稿範例。下一步第 2 頁建議，尚未驗其他分頁視覺及網路發布。
+
+
+## 2026-12-12 21:47 V2 Android 模擬
+
+僅 .simulation 啟用 V2Shell，四個合成身分、本機版本化快照、五入口、三分頁、建群與入群、活動／投票／佈告／記錄、七活動頁、補記餐點與語言包。舊通話聊天、翻譯、使用者與設定透過入口保留，合成群組不自動映射舊聊天室。新增 125 組英韓字串。共用 89、Android 153、API 37 模擬器 V2ShellSimulationTest 3 項通過。下一步手勢、裝置、復原及多語驗證。AI 草稿為手動，裝置頁僅說明，未接真帳號與同步。
+
+
+## 2026-12-12 21:39 V2 Android 模擬
+
+V2Workspace / V2Detail 共用模擬契約，序列化版本、舊快照拒寫、邀請、活動、報名、候補、確認、改期、24 小時復原、佈告草稿及七類活動計算。新增 17 項 JVM 測試通過。下一步接 Android 模擬介面與本機持久化，尚未接真實身分、網路及通知。
+
+
+## 2026-12-12 V2 帳號資料層第一段（整合計畫 P1）
+
+[模擬與重跑方式](../local-ai/datastore/accounts/README.md)。S1 220fe3d 的 talk_outbox.py 要求聊天 schema 最大版本恰為 3，因此另建 dylan_accounts 001。預設停發，保留舊聯絡人 ID，不按名稱批次合併。人員、裝置、Passkey 公鑰、單次摘要、招募和稽核結構已建立。停發保留資料。PGlite 原始 002/003 遷移、拒絕缺 003、舊好友群組訊息保留、重複認領拒絕、雙裝置撤銷、停用、兌換失敗回復與防重放、停發再開通過。account_sandbox_test.py 6 項另通過。尚無身分所有權驗證、正式 Passkey、S1 或 Android 接線，尚未驗證多連線與備份恢復。未改使用者可見功能。
+
+## 新版預覽已載入（2026-12-12 21:29）
+
+再次讀取後取得完整27頁清單，入口逐一點選，視覺抽查騎乘與AI設定；原頁碼→建議route→階段映射及新增規則見V2_INTEGRATION_COMPLETION_PLAN最上方更正節。先前「預覽空白」非目前狀態。尚未逐頁全尺寸／全部內部操作驗收，預覽不代表Android實作通過；未改程式或解除暫停限制。
+
+## V2／200系列新版交接包分析（2026-12-12）
+
+完整整合順序、既有來源對照、需求驗收與未決項見 [V2_INTEGRATION_COMPLETION_PLAN.md](V2_INTEGRATION_COMPLETION_PLAN.md)。本輪只做分析與計劃；附件內的歷史定案敘述不構成當下部署／發版／恢復iOS的授權。預覽僅頁首可讀、內容空白，未宣稱核對27頁。程式仍為d22516b基線，365項是上輪結果，本輪未重跑。下一步先P0規格映射與P1帳號／活動／ACL契約，Android僅模擬；Mac只整理建議書，全部未完成項留在計劃與NOW。
+
+## 多方GPS共用地圖與四種連續時長（最新規格）
+
+使用者指定多方連續GPS同圖，以及15分鐘、60分鐘、8小時、持續。Android已加共用地圖、同聊天室多人標記／過時／停止更新與時長選擇；location前景服務在切背景／離開聊天室後續跑，通知可停止所有分享。這項新要求取代下方歷史「15分鐘／背景停止」規則。
+
+新基線與測試見 [LIVE_LOCATION_MAP.md](LIVE_LOCATION_MAP.md)：共用72＋Android單元153＋指定模擬器19＋本機回歸121，365項通過／0跳過。六位置是合成地圖、服務用loopback與null定位來源；不宣稱六台真機或8小時長測。主機名額改6人但未部署，舊正式主機仍可能限4。iOS仍不改新版，Mac只整理建議書；不發包、不操作實機。
+
+## 群組／位置接線與最終模擬結果
+
+最新可重跑結果、逐項範圍與未完成清單見 [REDESIGN_SIMULATION_RESULTS.md](REDESIGN_SIMULATION_RESULTS.md)。共用69＋Android單元153＋指定模擬器16＋本機契約／回歸121，合計359項通過，最終0跳過；沒有實機或對外發包。
+
+群組標題及更多選單加「群組屬性」，個人置頂／靜音只影響本機；共用 `GroupPermissions` 保留服務現有規則。主機新增 `group_invite` 推播給尚未成為成員的受邀者，避免普通聊天推播漏掉；重複加人不重發，payload不含聊天內容或憑證。Android依帳號／序號去重、提供通知與前景邀請提醒，點擊到邀請清單定位目標，不自動接受。真推播未送，正式主機未部署。
+
+位置選單接 `LocationShareDialog`，`sendSelectedLocation` 將明確確認的座標交給既有佇列／重試路徑；手動座標不需定位權限。既有連續分享15分鐘／背景停止不改。只有元件、座標規則與既有傳輸回歸結果，未宣稱兩台完整聊天傳輸或地圖點選已驗。
+
+帳號／貼圖權限以 `account_sandbox.py`／`sticker_sandbox.py` 做純記憶體契約；不由server.py載入，不是Passkey或正式附件API，App不使用合成session。runner `tools/redesign_simulation_checks.py` 明確列出本機套件，排除會跑模型或打真主機的CLI。依賴只裝在忽略的build venv。
+
+## 使用者頁本機貼圖草稿與位置預覽元件
+
+設定 → 使用者 → 我的貼圖是唯一建立／匯入／管理入口；聊天室沒有上傳入口。使用者頁明示新帳號服務尚未接入，不冒充登入成功。貼圖草稿支援多張 PNG／JPEG、AI ZIP、淺深背景縮圖、包名／說明／排序（第一張為封面）、確認刪包，以及匯出 `.dylanstickers` 後再匯入。AI指令依繁中／英／韓輸出，不呼叫外部AI。圖片正規化為512×512透明PNG，主體等比放入448×448，縮圖128×128，支援EXIF方向；JPEG不去背。
+
+共用 `StickerPackRules` 驗格式、版本、張數、ID、路徑及碰撞。單張來源10MiB／4096px、ZIP40MiB／展開80MiB、最多64項（含目錄）；不依ZIP路徑落地，只用生成檔名暫存。拒絕越界路徑、大小寫碰撞、未列檔案、APNG及不支援影像；逐張解碼，失敗不發布半包。這是本機草稿首版，沒有上傳／啟用或聊天室圖片貼圖功能，不能視為自創貼圖全部完成。尚無單張裁切／移位、分格圖、自動去背、草稿增刪單張介面。
+
+位置預覽元件 `LocationShareDialog` 與共用 `LocationDraft` 已備妥：輸入座標不要求定位權限，按「使用當下位置」才請求定位；先顯示座標／名稱，再明確確認。無權限／取不到位置可取消或手動輸入；拒絕非有限、超範圍與不完整座標。聊天接線與群組通知見下一批記錄。
+
+驗證：共用69項、Android單元153項通過；本機貼圖匯入、壞圖／越界／多檔／APNG／解壓預算拒絕、編輯及匯出再匯入、三語入口、位置確認前不送出等已在明確指定的模擬器驗證。合成32張4096px原圖逐張匯入成功，PSS起點279,138KiB、抽樣最高293,294KiB（約286.4MiB，增量約13.8MiB），存檔80,624bytes。來源為純色合成圖，不能外推照片壓縮容量、長期快取或實機效能。
+
+## 後續 Android 模擬修正：照片來源資料
+
+`FoodPhotos.stage` 在重新編碼前讀取 EXIF，將來源（相簿／相機）、原始拍攝時間、時區是否推定及 GPS 存成本機 `.meta.json`，不把 EXIF 加回縮圖。只有照片的餐點以第一張的拍攝時間／地點代表本餐，其餘照片仍保留各自 sidecar；多圖資料衝突不自行平均。
+
+相簿照片缺拍攝時間：依匯入時間排序並明示缺少；無時區明示依本機時區；缺地點明示缺少，絕不填入手機目前位置。相機缺 GPS 才沿既有定位備援；照片＋口述保留錄音時間／位置，附件 sidecar 另存。支援8種 EXIF 旋轉與鏡射，圖片本體仍去除 EXIF。沒有改使用者原始照片、沒有回填歷史記錄。
+
+合成 EXIF 模擬器案例已驗：原始時間含 +08:00、GPS、旋轉後尺寸、去 EXIF、attach 後 sidecar 延續、無／無效資料不捏造、8種方向左上角色位置。原本的餐點詳情與 PDF 測試保留。後續仍需以使用者確認的照片選取完整流程驗收，不操作實機。
+
+## 大改版第一批 Android 修正與模擬結果
+
+最新分工：使用者要求 iOS 先不做新版程式，Android 經使用者確認後才發包；Mac 目前只整理新版建議書。以下 Windows 基線供建議書參考，不是 iOS 移植或發包通知。聲線維持暫停。
+
+- 對話 → 加好友：新增「從相簿選 QR 圖片」，系統選取器回傳 URI 後在背景縮圖解碼（最長邊 2048），支援一般／反白 QR，多碼要求裁切，不猜接收者。失敗清空舊 ID，取消選圖保留原輸入。共用 `JoinInput` 嚴格區分好友 ID、產品首頁、新版邀請、舊主機碼與無效內容；邀請字串不寫 log。
+- 舊「邀請新朋友加入大D」改「分享大D下載資訊」：只產生公開產品首頁 QR／分享文字，URL 獨立換行，不呼叫 `TalkFriends.invite`、不做主機配對、不自動成為好友。新版邀請僅辨識並提示帳號入口準備中，尚未發行／接受；不能標成第4項整套完成。既有私有主機設定與歷史深層連結相容程式仍在，未在本批全面重構。
+- 餐點詳情更名；營養來源依照片／口述／兩者顯示，組字規則在 `RecordPresentation`；新增字串補 en／ko。
+- 餐點詳情匯出 PDF 附上照片，每張獨立頁、等比例完整放入，單張解碼上限約 1600 像素，逐張釋放。使用已轉正的 FoodPhotos 檔案，不宣稱任意原始 EXIF 圖皆已處理。無照片仍照既有文字匯出；Word／Markdown 仍只有文字，畫面明示。
+- 隔離模擬建置：`-PdylanSimulationBuild=true`，套件 `com.example.wristai.simulation`、版本加 `-simulation`、不讀 Firebase、不帶預設主機、獨立設定 scheme、禁 Play 與 release。debug-only `SimulationPreviewActivity` 不走 MainActivity 網路啟動。這是本機測試產物，未對外發包。
+
+驗證：`:talkcore:jvmTest` 63 項、`:app:testDebugUnitTest` 153 項通過；隔離 Debug APK 與 androidTest APK 建置通過。明確指定 `adb -s emulator-5554` 執行 `RedesignSimulationTest`，3 項通過：圖片 URI 讀碼／壞圖、下載入口設定不變＋實際帶 logo 畫面 QR 反解、PDF 橫直兩圖／文字舊行為／壞圖失敗後可重試。測試 guard 只容許 simulation 套件與模擬器。
+
+實際 Android 產生 `meal-photos.pdf`（74,765 bytes，文字1頁＋照片2頁）、`text-only.pdf`（24,592 bytes）；用 Poppler 每頁轉 PNG 並目視確認中文、表格、頁腳、照片比例與方向。證據在忽略的 `build/redesign-evidence/`，測試記錄 `build/redesign-instrumentation.log`。既有 Espresso 在 API37 的 InputManager 反射不相容，本批使用平台 instrumentation；冷啟動曾 ANR，重試後最終3項通過，不能因此宣稱整個 API37 相容完成。
+
+未驗／下一批：系統相簿選取器完整互動、相機掃碼、LINE 收件端點擊、新帳號登入與接受／過期／撤銷、多裝置、自創貼圖、照片原始時間／GPS、其他語言及小尺寸畫面、iOS 均未完成驗收。拍照按鈕原本已排第一，未冒充本輪新增。沒有操作實機、部署、上傳商店、產生 IPA 或刪使用者資料。
+
+## 加入與好友邀請解耦（大改版第4項最新修訂）
+
+使用者要求不要綁大D的主機。第4項只處理產品下載、帳號註冊／登入及好友確認接受，
+不帶私有主機位址／配對憑證、不要求主機配對、不改既有主機設定。私有AI主機另在設定管理。
+詳見 VERSION_REDESIGN_TODO.md 第4項及 DYLAN_ACCOUNT_REGISTRATION.md 最新修訂。
+以下舊「掃邀請後連上主機並自動成好友」是歷史規格，不作為新版加入流程實作依據。
+
+## 大改版驗證範圍（2026-12-12最新指示）
+
+使用者要求「只做模擬驗證，實機不做」。待辦與完成門檻見
+[VERSION_REDESIGN_TODO.md](VERSION_REDESIGN_TODO.md)，優先於舊規劃中的三機驗收安排。
+不裝機／實測硬體，不把模擬結果當真機通過；本次只有文件調整，聲線仍暫停。
+
+## 未完成項目整合規劃（2026-12-12，僅盤點）
+
+今天10項回報、新帳號／多裝置、貼圖、聲線暫停及發版待驗收合併在
+[ROADMAP_2026-12.md](ROADMAP_2026-12.md)。已指出部分「待做」其實有程式，先核對與驗收，不重寫。
+來源分支的BUG_REPORT與DYLAN_ACCOUNT_REGISTRATION納入文件快照；沒有合併其程式、部署或恢復暫停工作。
+
+## 自創貼圖規劃（2026-12-12，未實作）
+
+使用者指定：自創貼圖只從「使用者頁／我的」建立、匯入、上傳及管理；聊天室只能選取與傳送。
+UI、自己的AI製作指令、單圖／ZIP格式、主機發布與舊版相容，見
+[CUSTOM_STICKERS_PLAN.md](CUSTOM_STICKERS_PLAN.md)。這是規劃，不是現有圖片貼圖功能；既有emoji保留。
+
+## 聲線內測0.2.0暫停交接（2026-12-11）
+
+使用者要求先告一段落。Windows候選、Mac分支、三機狀態、已驗／未驗、成品與下一步集中在
+[VOICE_BETA_020_HANDOFF.md](VOICE_BETA_020_HANDOFF.md)。本輪是可重建WIP，不是已完成三機內測發版。
+
+## 本人聲線離線 TTS 原型（2026-12-11 Windows）
+
+使用者指定 MSI Codex 先試離線語音包。工作樹 `.worktrees/own-voice-offline`，分支
+`codex/own-voice-offline`。模型逐檔容量、原型架構、實測及待完成事項見
+[OWN_VOICE_OFFLINE.md](OWN_VOICE_OFFLINE.md)。這輪取代舊本人聲線的線上合成方向，
+Mac／S1 只做儲存授權下載，不做線上合成。先用合成參考聲音；Fold5 後續已在 Windows 本聊天獲安裝同意並完成隔離 APK 三語離線補驗，結果見報告。
+共有好友授權、撤回與收聽偏好規則在 `OfflineVoicePolicy.kt`，Mac 移植需重建 TalkCore。
+同日第二輪新增明確開啟的原生 PCM 串流與取消實驗：模擬器暖機首段約 5 秒，但段間 9–11 秒，
+整句更慢，因此保留整句預設，不更新正式通話。Fold5 未安裝第二輪。詳見上述報告第二輪章。
 
 ## App 入口網域 chat.bluemagpie.app（2026-12-10 起草，2026-12-11 已上線）
 
@@ -1785,3 +1986,319 @@ Windows Codex 在 `codex/claude-integration` 做，開工先 `git merge origin/m
   - 字幕放進各自的視訊框：`VideoTileCaption(captions, speaker, small, bottomInset)`（speaker＝nil 是我、其他是 remoteVideos 的 key），最新一句、7 秒消失、不加名字；右上小框 11pt；最下面一格底部留 190pt。視訊畫面的 `VideoCaptionPanel(showLines: false)` 只留按鈕、選單、最近字幕、無法使用提示；一起看照片畫面照舊顯示「名字：字幕」。
   - 照片編輯器在模擬器逐一試過（新增 Debug 啟動參數 `-photoEditorTest`，用 fullScreenCover 直接開編輯器）：濾鏡、裁切比例（原始/1:1/4:3/3:4/16:9）、↻90°、貼圖都正常；**文字壞了**：原本是疊在畫面上的對話框，點輸入框會穿透到後面的暗底而關掉 → 改成半高 sheet、自動聚焦。使用者說的「只能畫畫」很可能就是這個；濾鏡、裁切在模擬器無法重現，請使用者裝新版再試。「↻ 90°」被截斷 → 改「↻90°」可縮字。
   - 復原：`PhotoEditModel.Step`（mark／filter／crop），濾鏡、裁切、旋轉都能退。
+
+## V2 爬梯子・骰子共用規則（W1，2026-12-13 Windows Claude）
+- 規格 `交接/V2_LADDER_DICE.md`；程式 `talkcore/.../Draw.kt`；測試 `DrawTest.kt`（11 項，talkcore 共 115 項通過）。介面表在 `交接/V2_WORK_SPLIT.md` 第 4 節。
+- 隨機：種子由平台安全亂數產生後傳入；橫槓（每列 n-1 個空隙、同列不相鄰）與點數都用 SplitMix64 由種子推導，固定測例鎖住演算法（iOS、主機日後驗算要照同一演算法）。
+- 骰子名次：第一輪全員擲完才比；同點的人才加擲下一輪，一直到排出完整順序；被排除的人不列名次。揭曉＝順序完整時自動鎖定。
+- 爬梯子：選線不能改；全員選好參加者可揭曉；期限到發起人可揭曉，沒選的人依名單順序代選剩下的線（記為代選）。
+- 尚未做：Android 畫面與存進活動（C2，Codex）、模組登記（W2）、主機「先承諾後揭曉」（P1 後端，本輪不做）。
+
+## V2 模組契約與登記表（W2，2026-12-13 Windows Claude）
+- 架構 `交接/V2_MODULE_ARCHITECTURE.md` 第 4 節；程式 `talkcore/.../ActivityModule.kt`、`ActivityModules.kt`；測試 `ActivityModulesTest.kt`（7 項，talkcore 共 122 項通過）。介面表在 `交接/V2_WORK_SPLIT.md` 第 4 節。
+- 七種活動以穩定代號登記（`dinner`、`hike`、`ride`、`badminton`、`golf`、`family`、`care`），順序與 `V2LaunchDraft.kind()` 一致並有測試鎖住；資料暫時仍是 `V2Detail`（`LegacyActivity`），C4 逐一換成自己的模組。
+- 抽籤 `draw` 是第一個真正照契約寫的模組：動作經 `ActionContext.of` 權限閘門（成員、受邀、未取消，scope＝受邀 ∩ 目前成員）後才進 `apply`；卡片與記錄回傳 strings.json 鍵＋參數。
+- 未決：第 6 張樣本「自訂活動」與 `V2Kind.FAMILY`／第 15 頁「家庭平安」的代號（V2_WORK_SPLIT 第 5 節）；能力宣告中的健康資料同意範圍。
+
+## V2 第 6 張樣本與群組常駐模組（W2b，2026-12-13 Windows Claude）
+- 產品負責人：自訂活動與家庭平安兩種都要。照 `V2_MODULE_ARCHITECTURE.md` 4b：第 6 張＝自訂活動 `custom`（舊種類名 `V2Kind.FAMILY`，W3 改對照）；家庭平安是群組常駐頁 `safety`，不是活動。
+- `talkcore`：`GroupModule` 契約、`GroupContext.of`（群組目前成員）、`ActivityModules.groupFeatures`；`SafetyModule` 先做選家人、報平安、卡片三件事。測試在 `ActivityModulesTest`（8 項），talkcore 共 123 項通過。
+- 未決：家人由誰選、對方是否同意（架構第 9 節）；位置與抵達判斷尚未放進 `safety`。
+
+## V2 四種活動搬成模組（W4，2026-12-13 Windows Claude）
+- `talkcore`：`GolfModule`（golf）、`BadmintonModule`（badminton）、`TrackModule`→`HikeModule`／`RideModule`（hike／ride），各自的資料類別從 `V2Detail` 拆出，已換進 `ActivityModules.activities`；`dinner`、`custom`、`care` 仍是 `LegacyActivity`（W5、W3 處理）。
+- 玩法不變：測試把模組結果和 `V2Detail.stroke`／`point`（20 場隨機完整比賽）／`reading`／`arrived`／`ascent` 逐一比對。
+- 權限照 `updateDetail`：群組資料主辦改、個人資料（`solo`）自己改、結束或取消後不能改。
+- 過渡：`LegacyBridge.fromLegacy／toLegacy` 讓畫面在存檔升級（W3）前就能經模組讀寫。測試 `GolfModuleTest`、`BadmintonTrackModuleTest`（共 8 項），talkcore 共 131 項通過。
+
+## V2 聚餐、回診、自訂活動模組與存檔升級（W5、W3，2026-12-13 Windows Claude）
+- W5：`DinnerModule`、`CareModule`、`CustomModule`；七種活動全部是模組，`LegacyActivity` 移除；`ActivityInfo.parts` 記下發起頁各勾選項代號（與 V2Templates 順序一一對應）。回診醫囑：AI 整理與非陪診者手寫都要陪診者確認，其他家人才看得到；健康資料只限受邀家人。
+- W3：`V2Migration.kt`，JSON 層轉換 schema 1↔2；不合模組的資料保留在 `legacyDetail`／`personalLegacy`／`legacyModules`，v1→v2→v1 完全還原（測試含七種活動、個人資料、草稿、超出範圍索引）。schema 2 才有的新資料降級時會丟掉。
+- 測試：`DinnerCareModuleTest`（6）、`V2MigrationTest`（5），talkcore 共 142 項通過。V2Workspace 本身還是 schema 1，C5 由 Codex 切換。
+
+## V2 爬梯子・骰子畫面（C2，Android 模擬，2026-12-13 Windows Claude）
+- 規格：`交接/V2_LADDER_DICE.md`；交付與未做清單：`交接/V2_WORK_SPLIT.md`「C2 交付」。
+- 規則全在 talkcore（`Draw.kt`、`DrawModule`、`V2Workspace.draw`、`Draw.path`），Android 只畫（`app/.../ui/V2Draw.kt`）。iOS 恢復時照同樣的卡、頁、字串做，畫走線用 `Draw.path`。
+- 驗證：talkcore 145、Android 單元（含 `V2TemplatesTest` 檢查發起頁清單與登記表代號對齊）、模擬流程 `V2DrawSimulationTest` 4 項＋`V2ShellSimulationTest` 18 項，截圖 `交接/V2視覺驗收/C2/`。
+
+## V2 外殼改由登記表找畫面（C3，Android 模擬，2026-12-13 Windows Claude）
+- `ActivityScreens`（`app/.../ui/V2ActivityScreens.kt`）是 Android 的活動畫面登記表，對應 talkcore `ActivityModules`；iOS 恢復時照同一份代號做自己的畫面登記表，用 `ActivityModules.missingScreens` 檢查有沒有漏。
+- 使用者看得到的行為不變（未改 FEATURES）；驗證見 `V2_WORK_SPLIT.md`「C3 交付」。
+
+## V2 活動畫面改接模組（C4，Android 模擬，2026-12-13 Windows Claude）
+- 活動資料的讀寫入口：`V2Workspace.act`（寫）、`V2Workspace.data`（讀），權限與規則在各模組；iOS 恢復時畫面一律呼叫這兩個，不要自己改 `V2Detail`。
+- 使用者看得到的行為不變（只有聚餐偏好／備註去前後空白、備註上限 50 則）；細節與驗證見 `V2_WORK_SPLIT.md`「C4 交付」。
+
+## V2 存檔 schema 2（C5，Android 模擬，2026-12-13 Windows Claude）
+- 存檔格式見 `V2_WORK_SPLIT.md`「W3 存檔格式」與「C5 交付」。舊版（schema 1）存檔讀入時自動升級，新存檔一律 schema 2；要退回舊版 App 時用 `V2Migration.downgrade`（schema 2 才有的新資料會丟掉）。
+- iOS 恢復時直接用 talkcore 的 `V2Workspace`（同一份 Kotlin），不要自己解析存檔。
+- 驗證：模擬器上 288 份 C5 前版本寫的存檔逐份升級→存回→降級，與原檔相同（暫時測試，未提交；做法：取出 shared_prefs 的 workspace 字串，逐份 `decode`→`encode`→`downgrade` 比對）。
+
+## V2 今天頁與通知：模組卡片（Android 模擬，2026-12-13 Windows Claude）
+- （2026-12-14 改版，使用者：「首頁一眼一件事：問候一句話＋今天最重要的一件事（柔和淺藍大卡，卡片與背景只差半階），建議／佈告／飲食／投票收成安靜清單『有空再看就好』，不擠、不重複、沒有滿屏紅徽章」）**現行規格**：
+  - （照使用者 2026-12-14 給的稿圖）上：頭像（v2_c1，56dp、圓角 16、細框）＋襯線問候「早安／午安／晚安，{名字}」（30sp；11 點前早安、18 點前午安、其他晚安；名字＝目前身分）＋副標「今天只有一件事要留意，⏎其他大D都幫你收好了。」（17sp）。
+  - 「今天最重要」大卡：主題的 `tagBlue`（紙色背景上只差半階）＋淡藍細框，無陰影，圓角 22；第一張急件卡（活動名稱＋卡片文字）＋白色膠囊「看詳情」，點了進活動頁；沒有急件時是稿上範例：「今天最重要 · 下午 3:00」「陪媽媽回診」「2:20 出門就好。藥袋照片已備好，家庭群也同步了，不用再確認。」＋「看回診準備」，點了開回診儀表（`ActivityScreens.todaySample`，外殼不寫活動代號）。
+  - 「有空再看就好」安靜清單（細線分隔，沒有紅點）：💡 建議（N 個等你確認）、佈告（3 則新貼文）、🍱 飲食（已記 2 餐）、🗳 投票（老朋友聚餐 · 投票中）。有真活動卡片時，投票範例列換成活動列（每場活動或群組一列，最多 4 列，大卡那張不再列一次），點了進活動頁或群組模組頁。
+  - 拿掉：今日最重要以外的四格磚、「👥 群組找你」磚與清單、「🎙 說一聲」「📷 拍一張」（中央大D 扇形已有）、「📞 一鍵打給家人」（對話裡有視訊通話）。
+  - 內容裡沒有紅徽章；Logo 行「建議」「佈告」與底欄「聯絡人」的件數照稿圖保留。
+  - 測試 `V2ShellSimulationTest.todayIsOneThingAndQuietList`（截圖 `files/today-quiet.png`）。V2視覺驗收「01 今天」是舊版原稿的比對，已不適用。
+- （以下為 2026-12-13 舊版規格，已被上面取代）規格：今天頁「今日最重要」顯示第一張急件卡（活動名稱＋卡片文字），「👥 群組找你」磚顯示「N 件活動要你處理」或「N 則活動動態」與第一張卡，下方「群組找你」清單每場活動一列（群組首字、活動名稱、前兩張卡、急件數紅點）；點任一處進該活動頁。沒有任何活動卡片時，整頁維持設計稿範例（視覺驗收畫面）。
+- 系統通知：只發急件卡（輪到你爬梯子／擲骰子、點餐投票還差你、聚餐還沒繳、醫囑等你確認）；標題是活動名稱、內文是卡片文字、點了開 App。同一場活動的同一種急件只通知一次，處理掉（卡片消失）後再出現才會再通知。沒有通知權限時不記為已發。
+- 規則與文字都在 talkcore（`V2Cards.kt`），iOS 恢復時直接用 `todayCards`、`alerts`、`CardText`，只做畫面與通知發送。
+- （2026-12-13 補）家庭平安卡片：自己所在、而且有家庭平安資料的群組，在今天頁列「你上次回報平安：時間」「你還沒回報平安」「某某已回報平安：時間」「某某還沒回報平安」（某某＝選了你當家人的人），點了進該群組的家庭平安頁；平安卡不是急件，不發系統通知。規則在 talkcore `todayCards`（群組常駐模組依 `ActivityModules.groupFeatures`，不寫死 safety）。
+- （2026-12-13 補，第 2d 節 A1、A2）活動名稱只在 talkcore `ActivityInfo.label` 一處（第 6 張「自訂活動」）。群組常駐頁路由 `groups/<群組 ID>/<代號>`（`ActivityScreens.safetyRoute(id)`）：真群組要是成員才開得了，示範家庭群（ID＝負的身分號）只能開自己的；從選單進來沒帶 ID 時依序用目前群組、第一個所在群組，都沒有才用示範家庭。
+- （2026-12-13 W6）家庭平安邀請與同意（talkcore `SafetyModule` v2，架構文件第 4c 節）：群組成員可邀請同群組的人當家人（`Invite`），送出時邀請人的平安回報分享給受邀者，但看不到受邀者任何資料；受邀者 `Accept(inviter, kinds)` 逐項勾選（預設只有平安），或 `Decline`（同時收回邀請人那份平安分享，不通知理由）；`SetShare(viewer, kinds)` 隨時改，空集合＝撤回，對方立刻看不到含過去回報。只有分享者本人能改，群主、管理者、家長都不能代為同意；不分年齡。任一方離開群組，雙方的邀請與分享在下一個動作清掉，之後再加入也不會復活。畫面、卡片只用 `SafetyModule.visible`／`watching`／`invitations`。今天頁卡片 `safety.card.invite`「{0} 邀請你當家人，要不要分享平安」。
+- （2026-12-13 第 2e 節第 4 步）家庭平安真群組畫面（`V2FamilyGroup.kt` `FamilyGroupBody`，`FamilyPage` 帶 `group` 時顯示）：①「🕊 我平安回報」與你上次回報時間 ②每個邀請一張卡「某某邀請你當家人」，五個項目（平安回報、位置、飲食、血壓、用藥）可勾，平安預設勾，按「同意分享」或「拒絕」③「家人平安狀態」列群組其他成員：對方有分享平安就寫已回報時間或還沒回報；只分享其他項目就列「已分享：位置…」；沒分享寫「未分享」④「邀請家人」每位成員一顆「邀請」，送出後寫「已邀請，等對方回覆」，對方同意後寫「已是家人」⑤「我的分享設定」每位觀看者逐項改、「全部撤回」。健康數字目前沒有真資料，只列已分享項目，不顯示樣本數字。測試標籤：safetyReport、safetyInvite<id>、safetyAccept<邀請人>、safetyDecline<邀請人>、safetyKind<邀請人>_<項目>、safetyShare<觀看者>_<項目>、safetyRevoke<觀看者>、safetyStatus<id>、safetyShared<id>。
+- （2026-12-13 第 2e 節第 5 步）群組頁入口：真群組的群組頁多一張「🏠 家庭平安頁」卡（邀請家人、平安回報、分享設定），開該群組的 `groups/<ID>/safety`；示範群組頁「待處理」裡的「平安回報」開示範家庭。
+- （2026-12-13 第 2f 節第 4 步）補驗證：emulator-5554 整套模擬流程 54 項 52 過（2 項整批時序、單跑通過）；視覺 25 頁與已驗收圖逐像素比對相同。比對方法：`tools/v2_compare.ps1` 會重寫 `交接/V2視覺驗收/*.png`，檔案位元組一定會變；要拿 HEAD 版逐像素比（色差 >48 才算明顯），比完 `git checkout -- 交接/V2視覺驗收` 還原，不要把重拍的圖提交。視覺測試把畫面畫在 376×640dp 固定框裡跟設計稿比，跑的時候模擬器上畫面不是全屏是正常的。
+- （2026-12-13 W7，V2_LADDER_DICE 第 2、2b 節）爬梯子・骰子擴大：七種活動都有（登山、回診加在模組清單最後、預設不開，舊草稿的勾選索引不錯位）。群組頁抽籤：talkcore `GroupDrawModule`（代號 draw，跟活動服務卡共用 `DrawDetail` 規則），存 `groupModules[群組]['draw']`；群組任何成員都能發起，參加者預設全體成員可勾掉；揭曉時寫一則群組佈告（`V2Workspace.groupPosts`，作者 0＝大D）。路由 `groups/<ID>/draw`（`ActivityScreens.groupRoutes`、`groupPages`），真群組頁多一張「🪜 爬梯子・骰子」卡；群組「📌 佈告欄」上方列出群組佈告。示範家庭群只開家庭平安，不開抽籤。今天頁列群組抽籤卡，輪到你擲會通知。降級回 schema 1 時群組常駐資料與群組佈告不保留（照 V2Migration 規則）。聊天室版本暫緩。
+- （2026-12-13 W8，V2_ROLES 第 6 節）角色權限第 1 版：`V2Group.admins`（指派順序）、`adminsInvite`（預設關）。邀請：群主、管理者、成員（開「只有管理者能邀請」時只有群主與管理者）；移除：群主任何人、管理者只能移除一般成員；`setAdmin`、`transferOwner`（原群主變一般成員）、`rename`、`configure`（群主、管理者）、`dissolve`（群主）、`leave`（群主退出交給最早被指派的管理者 → 最早加入的成員 → 沒人就解散）。活動：發起＝群主、管理者或開「任何人都能發起」時的成員；取消＝主辦、群主、管理者；`transferHost`＝只有主辦；編輯仍只有主辦；共用資料依模組（群主、管理者不因角色取得權限）；`Draw.canStart` 加管理者。佈告欄：`postToGroup`（成員）、`pinPost`（群主、管理者）、`deletePost`（自己的本人可刪，別人的含大D 的只有群主、管理者）。畫面：群組頁「管理成員／成員與角色」：群組設定（所有成員可發起活動、只有管理者能邀請）、每人角色、設為／撤銷管理者、轉移群主、移出、邀請、退出群組；活動頁主辦可「轉移主辦給某某」，群主、管理者可取消活動。舊存檔照讀，不升 schema。`V2RolesTest` 每格至少一條。訪客不做；正式版聊天 `GroupPermissions.kt` 沒動。
+- （2026-12-13 Mac 檢查修正）家庭平安邀請：`SafetyDetail.invite` 只記邀請，`accept` 時邀請人分享 `SAFETY` 給接受者、接受者分享自己勾的項目；`decline` 只撤邀請。角色：管理者移除主辦，活動交給群主（`drop(g,target,g.owner)`）；`restore` 主辦、群主、管理者都能，24 小時內。
+- （2026-12-13 V2 主題，使用者：「用主題來改畫面與造型，主題可選」「選擇鈕也屬於主題」「功能按鈕」「讓主題可匯入」）V2 畫面改讀主題：`app/.../ui/V2Look.kt`（`V2Tokens`：設計稿 16 色＋卡片、選擇鈕選中色 sel/onSel、功能按鈕 action/onAction、外殼頁 shellInk/shellAccent/shellSoft/shellBg/shellNote、標籤色；深色、明體、圓角倍數與上限、選擇鈕圓角、背景畫）。內建五套：**藍鵲紙本（預設，數值＝設計交接包 design-tokens，已驗收視覺不變）**、清晰（方正、藍）、台灣（深色、晶片青、島嶼電路背景）、浮世繪（方角木刻、普魯士藍選中、朱紅功能鈕、明體、藝伎武士背景）、水墨（圓潤、墨黑選中、朱紅印章鈕、明體、孤舟背景）。`Paper.*` 改成讀目前主題；V2 畫面 94 處圓角改 `Paper.round`；外殼元件（Panel、Act、Choices、Toggle、Input）、選擇鈕（Logo 列今天／建議／佈告、單人／群組、家庭成員切換、PaperPill、建立群組的勾選、分享項目）、功能按鈕（PaperAction、發起活動、底部中間大D鈕、Act）都跟主題走。**匯入**：格式在 talkcore `ThemeFile.kt`（`ThemeSpec`、`ThemeFiles.parse/validate/add/argb/hex`，兩平台共用）：JSON `{format:1,id,name,base(內建代號),colors{名稱:#RRGGBB},dark,serif,radiusScale 0–3,radiusMax 0–40,pillRadius 0–40 或 -1 膠囊,art 內建背景名或 none}`，沒寫的照底稿；檔案最大 16KB、最多 20 個、同代號取代、不能覆蓋內建。畫面：我的 →「外觀主題」：內建主題（每列用該主題自己的選擇鈕、功能鈕畫預覽）、匯入的主題（移除）、從檔案匯入、貼上 JSON 匯入、複製目前主題當範本。存在 SharedPreferences `v2-look`（theme、custom）。還沒做：活動儀表板插畫裡寫死的顏色（騎乘夜色地圖、高爾夫、聚餐等約 180 處）不跟主題；匯入自訂背景圖片；iOS（暫停）。`V2ThemeShots`（-e themeShots 1）產生五主題樣張。
+- （2026-12-13 主題第 2 段，使用者：「活動儀表板插畫的顏色也改成跟主題」「功能按鈕 icon」「把主題做成套件，可以選擇匯入」）**插畫顏色**：V2 畫面 184 處寫死顏色改經 `tint()`／`tintNight()`（`V2Look.tint`：保留色相、亮度對到主題範圍、飽和度保留 satKeep、往主題色調拉 tintMix；藍鵲紙本 `scene=null` 原樣返回）。夜景頁（騎乘、登山、高爾夫、球類、聚餐）用 `tintNight`：深色主題（台灣）不翻亮暗；其他頁（回診、佈告、家庭、外殼）用 `tint`：台灣亮暗對調，跟字色一致。38 個色彩常數改成 getter，換主題即時重畫。**多選勾選色** `check/onCheck`（藍鵲紙本維持設計稿綠色；其他主題跟選中色；可匯入覆寫）。**圖示**：`Bird` 依主題 `iconTone` 濾色（藍鵲紙本 none、清晰 soft、台灣 bright、浮世繪 warm、水墨 ink），可換圖示 21 個（`ThemeFiles.iconKeys`，對應 res/raw/v2_<名稱>.svg）。**主題套件**：zip（建議副檔名 .dylantheme.zip），最上層 `theme.json`，可附 `background.*`（png/webp/jpg）與 `icons/<名稱>.svg|png|webp`；`ThemeSpec` 新增 `iconTone`、`background`、`icons`。規則在 talkcore `ThemePackage`：只收最上層或 icons/ 的單純檔名（擋 ../ 與絕對路徑）、單檔 2MB、總共 8MB、最多 40 檔、用到的檔必須在套件裡、只留用到的檔。Android `V2Look.importAny`：先讀進記憶體並邊讀邊限大小（防壓縮炸彈）→ `plan` 檢查 → 寫到暫存資料夾再改名成 `files/v2-themes/<代號>/`；壞 zip（含 Android 擋下的 ../）統一回「套件壞了」。移除主題連資料夾一起刪。`exportPackage` 匯出目前主題（theme.json＋全部 21 個圖示＋背景圖）當範本。外觀主題頁：「匯入主題套件」（zip 或單一 JSON）、「匯出目前主題套件」。測試：talkcore `ThemeFileTest` 加套件 2 條；`V2ThemePackageTest`（匯入圖示背景色調、擋壞套件、匯出再匯入）。
+- （2026-12-14 使用者：「有些頁面的功能鈕是陽春型的，需要改」「藍鵲功能 icon 怎不見了」）一般清單頁（活動頁、管理成員、我的、外觀主題、記錄、群組抽籤、切換身分、聊天）的共用元件 `V2Shell.kt` 改成設計稿同款並跟主題：`Act` 主要鈕＝主題功能鈕色＋陰影、其他＝紙卡底加外框；`Panel` 紙卡加細框與陰影；`Head` 明體粗標題；`Note` 說明字；`Choices` 改用 `PaperPill`；`Toggle` 改主題勾選鈕（check/onCheck）；`Input` 外框用主題色；頂端改成設計稿 Logo 列（藍鵲大D＋「模擬 · 身分」膠囊）；**底部分頁改用設計稿的藍鵲圖示分頁列 `PaperTabs`**（原本是系統圖示）。testTag 不變。樣張 `V2ShellShots`（-e shellShots 1）。主題套件規範：`交接/V2_THEME_PACKAGE.md`；範本由 App 匯出（`V2ThemePackageTest#exportTemplate`，-e exportTemplate paper）。
+- （2026-12-14 使用者：「用範本做一個櫻花主題套件試匯入」）用 App 匯出的範本做 `交接/V2主題套件範例/sakura.dylantheme.zip`（粉色系、21 個圖示換粉、櫻花枝背景圖），在 emulator-5554 經「我的 → 外觀主題 → 匯入主題套件 → 系統檔案選擇器（Downloads）」實際匯入成功，立刻套用。修：匯出的 theme.json 原本沒寫 `format`、`base`（序列化略過預設值），改成一定寫（`@EncodeDefault`，加 talkcore 測試）。`V2ThemeShots`／`V2ShellShots` 可帶 `-e themes paper,sakura` 拍匯入的主題。
+- （2026-12-14 使用者：「給我主題製作指導文件」）`交接/V2主題製作指導/README.md`：能換什麼、5 分鐘做法、選底稿、**顏色地圖**（`colormap.json` 每個顏色角色一個鮮豔色，附設計頁、清單頁截圖與圖例）、配色原則（對比 4.5:1、sel 與 action 要分開、深色主題）、造型、背景圖（裁切置中、30%／45% 透明、1080×2400、重點放角落）、21 個圖示位置與畫圖規格、iconTone、打包（Windows／Mac 壓 zip 的坑）、檢查清單、全部錯誤訊息對照。附新版範本（含 format／base）。修：集合點地圖原本直接讀內建 `v2_meet_map`，主題套件換不到，改成先用套件的 svg。`V2ThemeShots` 加 `-e importFile <檔名>`（先匯入 files/ 裡的主題）。
+- （2026-12-14 使用者：「把匯出按鈕和集合點地圖也測一下」）**匯出按鈕**：emulator-5554 實際操作「外觀主題 → 匯出目前主題套件」→ 系統存檔視窗（預設檔名「藍鵲紙本.dylantheme.zip」）→ 存到 Downloads；檔案 15 KB、含 theme.json（有 format／base）＋21 個圖示，再用「匯入主題套件」選它匯回來，出現「我的主題（以藍鵲紙本為底）」並套用。**集合點地圖**：新增 `V2ThemeMeetMapTest`：內建主題地圖上洋紅色 0 點；匯入 meet_map.svg 是洋紅色的套件後，活動頁「集合點與 GPS 共享」地圖變成洋紅色（通過）。指導文件與規範補：meet_map 是橫式 640×360、preserveAspectRatio="none"，標記由 App 畫在固定位置。
+- （2026-12-14 使用者：「好，改成格狀並加測試」）V2 群組對話的貼圖選擇從「圖＋長按鈕」一張張往下排，改成 **4 欄格狀**（`V2Chat.kt` `StickerCell`：紙卡底 cream、細框、圖在上 1:1、名稱在下；點格子就送出並收起；testTag「貼圖:名稱」；跟主題走）。`Toggle` 補 testTag（＝標籤），測試才找得到。新測試 `V2ShellSimulationTest.chatStickerGridSendReplyRecall`：5 張合成貼圖包（4＋1 兩列，檢查同列與換列）→ 啟用 → 對話開貼圖 → 點格子送出（資料的 V2Sticker 對、格子收起、對話出現圖）→ 用另一張回覆（reply 對）→ 收回第一張（recalled、sticker 清空、畫面「已收回」）；結束刪掉測試貼圖包。樣張 files/sticker-grid.png。
+- （2026-12-14 使用者：「把 app 的 icon 改為新的 D」「qrcode 中間也改」）Android App 圖示換成新的 D（藍鵲 D，來源 `drawable-nodpi/v2_c1.png`）：`mipmap-anydpi/ic_launcher(_round).xml` 改用 `ic_launcher_d_fg`（432，米白底 #FDF7E7＋D，D 每一點都在自適應圖示圓形安全區 66dp 內）、`ic_launcher_d_mono`（主題單色：深色部分＝白，白尾羽透明）、底色 `@color/d_icon_bg`。我的 QR 碼中間（`TalkScreen.rememberFriendQr`）從舊 dw 徽章改成 `ic_qr_d`（米白圓角方塊＋D，白邊只清中間，容錯 H）。產生程式 `brand/dylan-d/make_android_icons.ps1`（Windows PowerShell 5.1 要 UTF-8 BOM）。沒改：通知小圖示仍是王王 `ic_stat_wang`、手錶圖示、App 內 dw 徽章 `ic_logo`、iOS（暫停）。測試 `BrandQrTest`：QR 中間換 D 後 zxing 仍讀得出 uid、App 圖示前景是 ic_launcher_d_fg，emulator-5554 2/2 通過；樣張 files/qr-d.png。
+（2026-12-14 使用者：「做未實作部分」）① 新的 D 補齊：通知小圖示（`ic_stat_d`，D 整個剪影；LiveLocationService、TalkMessageNotice、V2Notify）、App 內品牌徽章 `BrandMark`（`ic_badge_d`，米白圓＋D）、手錶 App 圖示（wear mipmap-anydpi 改 d_fg／d_mono＋`d_icon_bg`）與手錶通知小圖示（原本是系統麥克風圖）。全部由 `brand/dylan-d/make_android_icons.ps1` 產生。手錶錶面的印章裝飾 `ic_logo_mark`／`ic_logo_seal` 不是圖示，沒動。② V2 對話草稿關掉 App 再開也還在：`SavedChatDrafts`（V2ChatDrafts.kt）把 Codex 的草稿 MutableMap 存進模擬工作區的 SharedPreferences（key `chatDraft:帳號:對話`），清空或送出就刪；測試 `V2ShellSimulationTest.roomDraftSurvivesRestart`。③ 匯入主題可自訂插畫顏色：talkcore `ThemeSpec.scene`（`SceneSpec`：darkL、lightL、invert、satKeep、tintHue、tintSat、tintMix，有範圍檢查），不寫照底稿；匯出也寫 scene。規範 V2_THEME_PACKAGE.md、指導第 5a 節已補。測試 talkcore `sceneColorsReadAndChecked`、`V2ThemePackageTest.importedSceneRetintsIllustrations`（5/5）。④ 家庭群組分享動作：已在 W6／第 2f 節做好（V2FamilyGroup.kt 邀請、同意、逐項分享、撤回），Codex 12-13 13:54 NOTICE「等 W6 才接分享動作」已過時，不用再做。
+
+## V2 手錶版大D（Android 模擬版，2026-12-14）
+
+（使用者：「好，先做手錶再做車機」，之後「好，照原稿重做」。**照設計包 `藍鵲大D-手錶與車機-Claude編程包.zip`（index.html）原稿實作**：版型、文案、顏色、圖示、畫面順序、互動不自行更改；平台做不到的在下面「與原稿的差異」明列。iOS／Apple Watch 暫停，之後照這份移植。）
+
+**規則在 talkcore `V2Watch.kt`（兩平台共用）**
+- 摘要 `WatchDigest(actor, name, revision, at, items)`：`V2Workspace.watchDigest(actor, name, now, cardText)` 產生。項目 `WatchItem` 四種：
+  - VOTE：開放中、受邀、還沒投的活動（一般＝安靜）。
+  - ATTEND：已成團、沒投不參加、還沒在出席名單（震動）。
+  - SAFETY：自己所在的每個家庭平安群組一項；一小時內（`SAFE_WINDOW_MS`）報過＝done（可再報），不算待處理（震動）。
+  - INFO：今天的急件卡與平安卡（不含「你還沒回報平安」，由 SAFETY 代表）。
+  - 排序：未完成在前 → 震動在前 → 日期。`pending`＝未完成的 VOTE／ATTEND／SAFETY 數。
+  - `next`（`WatchNext`）＝下一個你會去的活動：還沒結束、自己是主辦或投了參加或已在出席名單、日期不早於今天（手機傳本地日期），取最早的。
+- 錶上動作 `WatchRequest(actor, WatchAction.Vote|Attend|Safe)`：`V2Workspace.applyWatch(actor, request, now)` 用跟手機同一套規則；身分不符（手機換了模擬身分）拒絕。
+- 通知分級 `V2Watch.level(card)`：家庭平安、集合（track.card.arrived）、輪到你（draw.card.your_turn）、回報（custom.card.report_me）＝震動，其餘安靜。
+- 傳輸路徑：摘要 `/wristai/v2/digest`（手機→手錶）；動作 `/wristai/phone_rec/v2/action`、要摘要 `/wristai/phone_rec/v2/ask`（手錶→手機）。JSON，`type` 區分動作。
+- 2026-12-14 照原稿補：`WatchItem` 加 `groupName`、`yes`（已確認人數）、`place`、`at`（最近一次平安回報時間）；`WatchDigest` 加 `focus`（今天最早的活動）、`big`（長輩大字）、`family`（有平安模組的群組成員）；`WatchNext` 加 `place`、`groupName`、`members`、`module`、`people`（一起去的人，不含自己）。`pending` 改成「不是 SAFETY 且還沒處理」的卡數（平安有自己的畫面）。
+- 動作加 `Safe(group, status)`（出發／到了，`V2Watch.DEPART`／`ARRIVE`）與 `Note(text, kind, at)`（語音記錄；工作區不變，由手機記到飲食／待辦／記錄）。`V2Watch.noteKind(text)`：提醒字眼→待辦、食物字眼→飲食、其他→記錄；`meal(分鐘)`：10:30 前早餐、14:00 前午餐、17:00 前點心、其他晚餐。
+- 手機→手錶 `/wristai/v2/hello`（`PATH_HELLO`）：偵測到手錶版剛裝好送一次，手錶輕震打招呼。
+- `V2Watch.callSample()`：來電畫面的示範句（台語＋國語，經 `TaigiChat.mandarinPivot`）。
+
+**手機（app）**
+- `V2WatchLink`：工作區一變就推摘要，內容一樣不重推（prefs `v2-watch`）。收到動作 → 讀同一個模擬工作區、套用、存檔、再推。只在模擬版作用。
+- 通知兩個頻道：`v2-quiet`（不震動）、`v2-buzz`（震動）；通知上可直接按「報平安」「參加／不參加」「出席」（`V2WatchActionReceiver`）。
+- 我的 → 個人卡正下方「我的裝置」兩張卡（圖示 `watch`、`car`，主題可換）：手錶「✓ 已安裝」／「已配對 · 尚未安裝」／「尚未安裝」；車機「✓ 已啟用」／「尚未啟用」。
+- **手錶版大D 頁（`V2Devices.kt` `V2WatchPage`，照原稿 phone 「watch」畫面）**：標題列（46dp 圖示、狀態章「尚未安裝／安裝中／已安裝」）→ 安裝卡（小手錶三態：還沒有大D／大D 來了…＋進度條／早安，我是大D；「偵測到你的手錶」說明；平台切換 iPhone＋Apple Watch／Android＋Wear OS；「安裝到手錶」金色大鈕＋「稍後提醒」「不要再提醒」）→ 通知安裝四步走 → 手錶上能做什麼（四格）→ 原理 → 首次開啟，大D 先問一次（可按的示範框）→ 手錶版畫面長這樣（小元件＋四張可按的錶面：建議卡、投票、語音記錄、平安回報；處理一張小元件數字減一）→ 通知分級四列。按「安裝到手錶」：`RemoteActivityHelper` 開手錶上的 Play 商店頁，畫面進「安裝中」，偵測到已安裝才變「已安裝」並送 `PATH_HELLO`。
+- 稍後提醒／不要再提醒（`WatchRemind`，prefs `v2-watch`）：稍後＝7 天後在建議欄再出一次，超過 2 次就停；不要再提醒＝停，入口一直在「我的 › 我的裝置」。
+- 建議欄：手錶已配對、還沒裝大D、該提醒時，最上面一張「你的手錶還沒裝大D」卡（`WatchSuggestCard`）。
+- 第一次開 App（有配對、沒裝、沒問過）：跳原稿「首次開啟」框的對話（`WatchInstallAsk`）：「裝到手錶」→ 手錶版頁；「先不用」→ 退回建議欄那張卡。只問一次。
+- **車機版大D 頁（`V2CarPage`，照原稿 phone 「car」畫面）**：標題列＋狀態章 → 「上車就出現，不用另外裝」三步＋「啟用車機版大D」→ 車上能做什麼八格＋「與手機對話連動」「對話在車機上怎麼顯示」兩段 → 五個開關（只唸重要的、一般佈告等停車再看、對話 GPS 共享切車機地圖、車機對話只秀重點、語音回覆先確認再送出；prefs `v2-car`）。「與手機對話連動」「對話在車機上怎麼顯示」下面是原稿的兩個膠囊連結「看車機 GPS 共享畫面 ↓」「看車機對話畫面 ↓」，打開下面的車機三畫面。
+
+**車機版三畫面（`V2CarScreens.kt`，照原稿 `.car-mock`：首頁、GPS 共享、對話；邏輯與文字在 talkcore `V2Car.kt`）**
+- 路由 `carscreen/home|gps|chat`；畫面轉橫向，排版用原稿 px（1 dp＝螢幕寬／1120），可上下捲。左側深色欄：藍鵲、現在時間、「藍鵲大D」＋畫面名；GPS、對話點側欄回首頁。
+- 首頁：「大D 在車上，開車不用看手機」＋ CarPlay／Android Auto 章 →「只唸重要的：」提示 → 金色「說話記錄」→ 四格（唸建議給我聽、確認出席、平安回報、翻譯通話）→「📍 GPS 共享」「💬 對話訊息」（進下兩頁）→ 綠色狀態句（點哪顆就換成原稿那句）＋說明。
+- GPS 共享：「📍 登山群 · 位置共享中」＋共享章 →「開車安全：」→ 地圖（原稿 SVG：綠地、河、四條路、三條虛線路線；圖釘你／媽媽／阿哲／集合點旗）＋右欄集合點與三位成員（預計抵達）→ 停止／開始共享、導航到集合點、語音回報位置、唸誰快到了 → 狀態句＋說明。停止共享：章變紅「已停止共享」、地圖你的圖釘變灰、金色路線消失、你的抵達時間「—」、語音回報要先開始共享。
+- 對話：「💬 對話 · 媽媽（家庭群）」＋模式章 →「開車安全：」→ 行駛中／已停車 → 最近 3 則（點了切換）→ 大字重點一句 → 大D 唸訊息、語音回覆 → 快速回覆三顆（好、快到了、開車中晚點回）→ 語音回覆的「大D 聽到的回覆（還沒送出）」確認送出／重說一次／取消 → 媽媽來電（語音接聽、視訊接聽、稍後回覆；行駛中視訊只通話，停車才有畫面；掛斷）→ 已停車才有「完整對話」（送出的回覆接在後面）→ 狀態句＋說明。
+- 真的 Android Auto（`CarMediaService`，媒體類 App 只能用系統清單＋語音，**做不到原稿的地圖與大按鈕畫面**）：根目錄第一個分頁「大D」＝原稿七件事；說話記錄＝開始／停止錄音，其他點了大D 唸出原稿那句；「GPS 共享」子清單＝三位成員（距離、預計抵達，點了唸誰快到了）＋停止／開始共享、導航到集合點、語音回報位置；「對話訊息」子清單＝最近 3 則（點了唸）＋快速回覆三個。車上沒有語音回覆的「聽寫＋確認」與來電接聽示範（要訊息類 App 範本，跟媒體類不能並存）。內容是 V2 的模擬資料。
+- **車機 GPS 共享用系統地圖（2026-12-14，使用者：「我們不要自己畫地圖」「其他 GPS 共享也適用，做成共用模組」）**：
+  - 共用模組 talkcore `LocationShare.kt`：`SharePlace`（集合點）、`ShareMember`（誰、座標、交通方式、有沒有在共享）、`rows`（你在最前，其他人照預計抵達排；有集合點算距集合點，沒有就算距你）、`whoIsClose`、`navUri`（geo 網址交給導航 App）、`fromLive`（對話即時位置 `LiveMapPoint` → 共享成員，過期／過時不列）。預計抵達＝直線距離 ÷ 交通方式平均時速（騎車 18、公車 19、開車 21、走路 4 公里），免費、不用付費路線服務。
+  - 用到的地方：車機地圖範本、Android Auto 媒體清單「大D › GPS 共享」、車機範例 `V2Car`（集合點與三人座標、`shareMembers`、`toMeet`）。登山、騎乘目前只有沿路線剩餘距離、沒有座標，之後有座標直接接 `ShareMember`。
+  - 車機地圖 `app/.../car/CarGps.kt`：`DylanCarAppService`（Android Auto 地點類 `androidx.car.app.category.POI`，權限 `androidx.car.app.MAP_TEMPLATES`，Car App Library 1.7.0）→ `PlaceListMapTemplate`：地圖由車機畫，我們只給座標與標記（字＋顏色）。資料來源 `CarShare.current()`：有對話在即時共享（`ChatMediaSessions.liveShares()`）就用真資料（以你為中心、點人＝導航到他那裡、停止共享＝停手機對話的共享；開始共享要停車在手機設定），沒有就用範例（登山群、集合點、三人）。每列：系統距離＋交通方式＋約幾分到（快到了）；上方「停止／開始共享」「語音回報」（真對話是「唸誰快到了」）；點集合點＝交給導航 App；畫面開著每 15 秒更新。
+  - 範本限制：每列都要有系統距離（DistanceSpan），所以「語音回報位置」改成上方按鈕；行車中清單約 6 列。
+  - 商店規定（查 developer.android.com）：地點類 App 要「與開車相關的有意義功能」、不能有車用類型以外的功能；沒寫群組位置共享算不算、也沒寫同一 App 能不能同時是媒體類＋地點範本 → 送審前要再確認。
+  - **車上內建系統（Android Automotive）版**：Android Auto 用的 `app-projected` 跟車上內建系統用的 `app-automotive` 不能放同一個 APK（manifest 合併衝突），所以 `-PdylanAutomotive=true` 建車上內建系統版（同一個地圖畫面）。`CarAppActivity` 在 manifest 預設停用，`WristAiApp` 偵測到是車上系統、而且是這個版本才開（手機不會多一個圖示）；`app-automotive` 要 Android 10，手機最低版本維持 8（`tools:overrideLibrary`，只有車上系統用到）。媒體清單在車上系統要 `com.android.automotive` 宣告（`automotive_os_desc.xml`）。
+  - 實看（2026-12-14，車機模擬器 Automotive_1408p_landscape_with_Google_Play，port 5586）：媒體清單「Dylan」分頁七件事、GPS 共享子清單（你 12 分、阿哲 6 分、媽媽 18 分）正常；地圖畫面由車機畫 Google 地圖，你、媽媽（M）、阿哲（Z）、集合點 🏁 的標記，清單「4.2 km · Driving · About 12 min」，上方停止共享、語音回報；按停止共享 → 標題「已停止共享」、地圖上你的標記拿掉、按鈕變「開始共享」；點集合點 → 交給 Google 地圖（Google 地圖要先開車上的位置與隱私設定，沒有代按）。媒體清單的圖示原本在車上顯示成預設音符：車機讀不了向量圖示（xml）。已修（同日）：`car/CarIconProvider` 把 `ic_sc_*` 畫成 128px PNG（快取在 cacheDir），清單項目與播放列（`METADATA_KEY_DISPLAY_ICON_URI`／`ART_URI`）都改用 `content://<套件>.caricons/<名稱>.png`；provider 只給 ic_sc_ 開頭的圖示，因車機要讀所以 exported。車機模擬器上看過：錄音紅點、喇叭、電話圖示都出來，播放列也是我們的圖示。
+  - **登山、騎乘接上（2026-12-14）**：`ShareRoute`（路線點 → 走了幾成換成座標）、`ShareMember.leftKm`（有就用沿路線剩餘距離，不用直線）。`HikeSimulation.route`（苗圃登山口→七星山主峰示意步道，2.4 公里照比例）、`summit`、`shareMembers(names)`（走路）；`RideSimulation.route`（大稻埕→淡水→漁人碼頭示意河濱路線，42 公里照比例）、`finish`（漁人碼頭）、`shareMembers(names)`（騎車中）。手機：群組登山、群組騎乘頁加 `ShareNavCard`（你距目的地幾公里、約幾分到、最快到誰、🧭 導航到目的地 → geo 網址交給導航 App；沒有導航 App 跳提示）。座標是示意的大概位置，不是實測軌跡。測試：`LocationShareTest` 加路線、登山、騎乘 3 個；`V2TrackShareTest`（2，樣張 files/share-hike.png、share-ride.png）。**車機（同日接上）**：`car/TrackShare`：群組登山（`V2Hike`）、群組騎乘（`V2RideTeam`）頁用 `PublishTrackShare` 每次更新發布（kind、群組名、目的地、成員），離開活動頁（DisposableEffect）清掉。`CarShare.current()` 順序：登山／騎乘進行中 → 對話即時共享 → 車機範例。活動版 `arrival=true`：第一列「目的地：七星山主峰」🚩、說明「沿路線 · 點了導航」、清單「距{目的地} x 公里」；你那列叫「你」（名字已是「你…」不重複）；停止共享只拿掉你的標記（活動照常），標題變「· 已停止共享」；第二顆按鈕「🔊 唸誰快到了」。`CarShare` 改成帶 `onToggle`／`toggleHint`（媒體清單的停止共享說明照來源）。測試：`CarGpsScreenTest.hikeInProgressShowsOnCar`；`V2TrackShareTest.holdHikeOpenForCar`（手動實看用，`-e hold 秒數` 才跑）。車機模擬器實看：群組登山頁開著時車機地圖顯示 Group hike、Qixing Peak、你／哲／芬標記；停止共享後你的標記拿掉。
+  - **騎乘休息中實看（2026-12-14，車機模擬器，`-e hold 秒數 -e ride 160`）**：地圖清單「Zhiming · 23.6 km · Resting · About 64 min after setting off」；媒體清單 GPS 子清單同樣有志明休息中。實看時修了三件：(1) 車機清單原本只放目的地＋4 人，最慢的志明被截掉 → 改成目的地＋5 人（範本上限 6 列），而且 `carRows` 一定放你、休息中、快到了的人；(2) 標記字原本有的被翻成英文、有的沒有（J、K、雯、明，小雯是「小」被翻成 Small）→ `carMark()`：名字有翻譯用翻譯後第一個字母，中文用名字最後一個字，騎乘標記改用最後一個字；(3) 媒體清單一行太長被截掉 → 休息中的人「休息中 · 出發後約 N 分到」放最前面。測試：`CarGpsScreenTest.restingRiderStaysOnCarList`。
+  - **Android Auto 實機投影（2026-12-14，Fold5＋DHU 1280×720，`-e hold 300 -e ride 160`）**：中文介面正確：「群組騎乘 · 位置共享中」、「目的地：漁人碼頭 · 22.2 公里 · 沿路線 · 點了導航」、「你 · Dylan · 22.2 公里 · 騎車中 · 約 58 分到」、「建宏 · 21.8 公里 · 騎車中 · 約 56 分到」、標記「你／宏／凱」、「停止共享」「嗆誰快到了」。DHU 指令只能點、不能拖，清單下面的志明（休息中）沒捲到，要人用滑鼠在 DHU 視窗拖。DHU 用 1920×1080 時點擊對不上，1280×720（`dpi = 140`）可以點。
+  - **車機群組名單重排（2026-12-14，使用者：「名字與狀態重新組織排列，要能顯示多點人」）**：群組登山／騎乘（有目的地的活動）時，目的地不再佔一列，改寫在標題「群組騎乘 → 漁人碼頭」（旗子仍在地圖上）；清單全部給人，一列＝標題「名字 · 約 N 分到」（休息中「名字 · 休息中」、快到了「名字 · 快到了」、你停了「你 · Dylan · 已停止共享」）＋第二行系統距離（休息中補「出發後約 N 分到」，你那列補「點了導航」，點你那列導航到目的地）；同一活動大家走法一樣，不再寫「騎車中」。每列固定兩行不換行：Fold5＋DHU 1280×720 一頁從 2.5 人變 4.5 人，車機模擬器一頁 5 人。人數上限改問車機（ConstraintManager 的地點清單上限，至少 6）。集合點、對話即時位置照舊（集合點一列＋各人走法）。
+    - 標記顏色：系統 PRIMARY／SECONDARY 在深色清單上幾乎看不到（小雯「雯」是黑的）→ 改成紅、藍、橘、紫四色（深淺兩版）。
+    - 換了一份共享（例如範例 → 群組騎乘）時車機整頁換新（`CarShare.key`），不只重新整理。車機模擬器（AAOS）上地圖標記會跟著換；**Android Auto（Fold5＋DHU）上地圖標記停在第一次畫的樣子**，清單文字有更新，重開畫面也一樣，只有 DHU 剛連上時第一次畫是對的 → 看起來是 Android Auto 主機的問題，真車上要再確認。
+  - **全員排位圖＋點人看狀態（2026-12-14，使用者：「找合適地方加入全員與目的地的距離與時間的排位圖」「點擊人員時，可以顯示其狀態」）**
+    - 共用模組 `LocationShare.ranking(rows, totalKm)` → `ShareRank(place, row, progress, lead)`：名次照 `byArrival`（休息中、沒在共享排後面）；progress＝走了全程幾成（全長：登山 2.4、騎乘 42 公里，不知道就用最遠那位多一成）；lead＝隊伍裡前後（0 最後、1 最前）。大家常擠在全程一小段（騎乘 42 公里裡 1.8 公里），只畫全程會疊成一團，所以分兩條。
+    - 手機：位置共享卡（群組登山、群組騎乘頁）「🏁 排位 · 點人看狀態」：全程線（起點→🚩，隊伍那段亮黃）、隊伍線（最後 N 公里 … 最前 N 公里 → 🚩，圓點：你黃、休息中橘、快到了綠、其他藍；太近往上疊最多三層）、名次清單（名次圓、名字、N 公里 · 約 N 分到／休息中、›）。點圓點或名字 → 對話框「志明 · 第 6 名」：名次「第 6 名 · 共 6 人」、狀態「休息中 · 已停 2 分」、距漁人碼頭、預計、平均速度、目前速度，「知道了」。
+    - 車機：地圖清單點隊友（群組活動點你那列仍是導航到目的地；集合點範例點任何人）→ 狀態頁（Pane）：「第 6 名 · 共 6 人／休息中 · 已停 2 分」「距漁人碼頭 23.6 公里／休息中 · 出發後約 64 分到」「平均速度 22 · 目前速度 0.0」，右邊全員排位圖（點的人黃色；車機會把圖裁成正方形，圖畫成 440×440），按鈕「🔊 唸給我聽」「🧭 導航到他那裡」（點你自己是導航到目的地）。人不在名單裡顯示「這個人已經不在共享名單裡」。每 15 秒更新。
+    - 驗證：talkcore `rankingOrdersByArrivalAndRoute`；`V2TrackShareTest.rideRankChartAndStatus`（樣張 share-rank.png、share-rank-status.png）、`CarGpsScreenTest.memberStatusOnCar`；車機模擬器實看騎乘第 160 秒點志明。Android Auto 投影上的狀態頁還沒看。
+  - **注意**：`holdHikeOpenForCar` 在車機模擬器跑時，車機畫面蓋到前面後測試不會自己結束，看完要 `am force-stop com.example.wristai.simulation.test`；車機模擬器上也跑不了手機畫面的測試（測試畫面被車機擋住），畫面測試一律在手機模擬器跑。
+  - **抵達時間照速度（2026-12-14，使用者：「騎乘改用每個人當下的速度估時間，但如果停下休息時呢？」）**：`ShareMember` 加 `speedKmh`（當下）、`avgKmh`（這趟移動平均，不含休息）、`stoppedSec`。`LocationShare.paceKmh`：**一律用這趟的平均車速（不含休息）**（使用者同日改：「用平均車速」；原本用當下速度限平均 0.6–1.5 倍的做法已拿掉），剛出發還沒平均才用當下速度，都沒有照交通方式。當下速度只用來判斷停下：停下未滿 2 分鐘（等紅燈、讓車）不算休息、不顯示；停滿 2 分鐘＝休息中（使用者同日從 1 分鐘改成 2 分鐘，`REST_SEC` 120）：時間改說「出發後約 N 分到」（休息多久不知道，不算進去）、不算快到了（除非 300 公尺內）、「最快到」與唸誰快到了排在還在動的人後面。騎乘範例：志明第 30–210 秒休息（不前進、速度 0、心率降），`RideSimulation.shareMembers` 帶速度。顯示：手機卡片多一行「休息中：志明（出發後約 64 分）」、你那列照你的平均車速（58 分；舊版照交通方式 18 km/h 估 78 分）；車機清單「休息中 · 出發後約 N 分到」、唸「志明在休息，出發後約 N 分到」。**登山也改用平均速度**（使用者同日：「登山也改用平均速度」）：`HikeSimulation.Hiker` 加 `speed`、`avg`（走過的距離 ÷ 這趟時間，`START_SEC` 5050 秒起），`shareMembers` 帶速度；停下門檻依交通方式（`movingKmh`：走路 0.5、其他 3 km/h，上坡慢走不算停下）。單人登山頁「照你這趟的平均速度，約 N 分鐘攻頂」也改同一算法（`minutes` 從 11 變 41；舊的是照目前步速 14 分／公里）。群組卡片：你約 38 分、阿哲 23 分。測試：`LocationShareTest.etaFollowsSpeedAndHandlesStops`、`rideSampleRestsThenGoesOn`；`V2TrackShareTest.rideRestingRiderShows`。
+  - 測試：talkcore `LocationShareTest`（3）、`CarGpsScreenTest`（範本內容、停止共享後你的標記拿掉、唸誰快到了）、`CarMediaV2Test`。**手機投影 Android Auto 實看（2026-12-14，Z Fold5 實機＋電腦 DHU，使用者同意裝模擬版）**：大D GPS 地圖畫面中文正常（登山群·位置共享中、集合點 4.2 公里、你·開車·約 12 分到、你／哲標記、停止共享、語音回報）；點集合點 → Google 地圖算出到「登山口停車場」的路線（交接成功）。注意：手機上同時有正式版大D（tw.dylan.wristai），在 DHU 上點它的媒體播放鍵會直接開始錄音——之後測試只點模擬版。模擬版的媒體清單在 DHU 上還沒看到（這次沒再點，免得動到正式版）。
+  - 舊紀錄：Play 商店在手機模擬器（有 Play 的 Android 37、Android 35 映像都試過，使用者已登入）都顯示 Android Auto「與裝置不相容」，模擬器裝不了；要驗只能用實體手機＋電腦上的 DHU（要使用者同意）。已改用車上內建系統模擬器實看，同一份畫面、真對話即時共享上車、導航實際開始（Google 地圖要使用者開車上位置與隱私設定）。
+- 測試：talkcore `V2CarTest`（4）、`V2WatchLinkTest.carScreensFollowTheOriginal`（截圖 `files/car-home.png`、`car-gps.png`、`car-chat.png`，與原稿並排比對）、`CarMediaV2Test`（真的 MediaBrowser 連到 CarMediaService）。
+- 與原稿的差異：「你 · {名字}」用目前身分（原稿寫死 Dylan）；「·」前後間距比原稿寬一點（全 App 共用的中文間距規則）；「怎麼設的看下方 ↓」在 App 裡沒有下方說明區（原稿是同一頁的說明）。
+
+**手錶（wear，`WatchScreens.kt`，照原稿 Wear OS 圓錶八個畫面）**
+- 順序（錶冠轉動切換，原稿無上下滑）：錶面 → 大D 首頁 → 建議卡 → 語音記錄 → 平安回報 → 活動進行中 → 集合提醒 → 家人來電。沒有下一個活動就略過集合；沒有家庭平安群組就略過來電。按返回＝回首頁；側鍵長按＝平安回報。
+- 錶面：時間、日期、「今天焦點」、小元件（待處理數）、下一件事「{日} {地點}集合」「{群組} {n} 人 · 集合前 30 分輕震」。
+- 首頁：說話記錄、平安回報、待處理三個大鈕。
+- 建議卡：一張一張來（我參加／請假、投票選項、重要提醒「知道了」），處理完「✓ 全部處理完 · 沒有等你的事了」。「知道了」記在手錶（`WatchV2.dismissed`），小元件數字同步減。
+- 語音記錄：按住說（`WatchVoice`，SpeechRecognizer zh-TW）→「這樣記對嗎？」→ 就這樣記／重說；送 `Note` 回手機，手機依種類記到飲食／待辦／記錄。
+- 平安回報：今天平安嗎？出發了／我到了／我平安，送回家庭群。
+- 活動進行中：高爾夫（洞、桿數、距果嶺、下一洞）、登山（海拔、攻頂 %、落隊距離、回報位置／暫停）、騎乘（速度、里程、心率、補給點等我／暫停），資料來自 talkcore 的模擬。
+- 集合提醒：倒數、你距集合點、誰快到了、已到。
+- 家人來電：接聽（台語⇄國語翻譯）／稍後回覆「開會中」；通話中顯示示範句的台語與翻譯、結束通話。
+- 長輩大字（`digest.big`）：字放大到 5.7cqw，副標隱藏。
+- 錶面小元件「大D 待處理」：數字＝還沒處理的卡（不含已「知道了」）；點了直接開建議卡畫面（`EXTRA_SCREEN`）。
+- 數字字體用系統字（原稿 Barlow Semi Condensed 沒打包，要下載需同意）。
+
+**與原稿的差異（平台或資料做不到，照規則 3 明列）**
+- 錶面沒有天氣（「晴 21°」）；活動沒有時刻，只有日期，所以「10:00」「15:30 門診 · 14:50 出門」改顯示日期、地點、群組。
+- 沒有「· 佈告欄置頂」（模型沒有佈告置頂）。
+- 集合的 ETA、人員狀態、活動數據來自模擬；來電是示範（真的來電還沒轉到手錶）。
+- 沒做「重看示範」重設鈕；Ultra 尺寸、夜間紅光是 Apple 專屬；emoji 字形依系統字型。
+- 手機頁平台切換預設選 Android＋Wear OS（原稿預設 iPhone，等使用者決定）。
+- 車機頁兩個連到車機畫面的連結沒做（見上）。
+
+**驗證（2026-12-14，照原稿重做後）**
+- talkcore `V2WatchTest` 8/8；talkcore＋app 單元測試共 391 個 0 失敗。
+- 手錶模擬器 Wear_OS_XL_Round（emulator-5560）：`WatchTodoTest` 5/5（八畫面截圖、建議卡逐張處理與小元件數、平安／語音／活動／集合、錶冠切換與長輩大字、小元件文字）。八畫面＋各狀態（登山、騎乘、平安已回報、通話中、建議卡處理完、語音確認、長輩大字）都跟原稿同尺寸並排與疊圖比對，版面對齊。
+- 手機 emulator-5554：`V2WatchLinkTest` 6/6（動作套回工作區、我的裝置狀態、手錶版頁三態與稍後提醒、車機頁啟用與開關、建議卡最多提醒 2 次、首次開啟只問一次）。手錶版頁、車機版頁跟原稿整頁並排比對；修了小手錶副標被切、投票兩鈕擠在一列。
+- **未驗**：真手機↔手錶 Data Layer 傳輸（模擬版套件名稱不同、兩台模擬器沒配對）；實際遠端安裝；真錶面掛小元件；通知按鈕實按；`PATH_HELLO` 實際震動；語音辨識在真錶（模擬器用測試注入）。
+
+
+## V2 語音／視訊接上真的通話（Android，2026-12-14 Windows Claude）
+
+使用者：「把沒接上的接上」；選「本機測試主機＋兩台模擬器」（不碰正式主機、不裝實機）。
+
+**做法**（`app/.../V2RealCall.kt`，畫面在 `ui/V2Shell.kt`、`ui/V2Call.kt`）
+- 走真的條件：這支手機有通話身分（跟大D的主機配對、註冊過）。測試可設 `V2RealCall.simulatedOnly` 只走模擬（`V2ShellSimulationTest` 都設）。
+- 身分：V2 的「我」（Kai、Mina…）寫進通話名字 `talk_name`，上線回報時主機與好友清單跟著改名；V2 的人用名字對回主機好友。
+- 聊天室：V2 一對一 ↔ 跟那位好友的私訊；V2 群組 ↔ 主機群組「V2#<聊天室 id>」（第一次打時建、成員＝同名好友；被邀進 V2# 群組自動接受）。對方剛建的私訊本機清單還沒有時，先更新再對。
+- 撥出：`RemoteTalk.callGroup`（主機開房、其他成員響鈴：系統來電＋V2 畫面上方來電列「接聽／拒接」），收音用即時模式（停頓就送一句）。
+- **麥克風只有一個**：語音時給通話房（字幕＝通話房的句子，翻譯照舊）；視訊時給 WebRTC（聲音走直連，字幕＝視訊自己的辨識 `CallVideoCaptions`，經直連送，收到的人在手機翻成自己的字幕語言）。切視訊：通話房放麥克風→加入視訊→開視訊字幕；視訊關掉：麥克風還給通話房。
+- 視訊：聊天直連 `ChatMediaSessions`（要 `setForeground(true)` 才會連、收邀請）；接聽後對方的視訊邀請一到就自動加入（不受舊版 20 秒等待限制）。V2 視訊格子放真的畫面（自己＝本機鏡頭、別人＝直連畫面，用名字對回 V2 的人）。
+- 結束：掛斷離開通話房、關視訊、放直連；對方掛斷（通話房 ended／note）自動收起通話頁。狀態字：撥號中…／連線中…／通話中（· 直連）；模擬時照舊「模擬通話」。
+
+**測試**（`androidTest/V2RealCallTest`，要 `-e step` 才跑）
+1. Windows 上本機測試主機：把 `local-ai/*.py` 複製到暫存資料夾，用替身啟動器（語音模型換假的、只聽 127.0.0.1，不會跳防火牆）跑，`/v1/health` 回 401 即可；配對密碼用 `Pairing.set_password` 寫在那份暫存設定（不進 repo）。
+2. 兩台自己的模擬器（不用 5582）：`step=pair -e pw … -e name Kai`（另一台 Mina）→ `step=friend -e uid <Mina 的 ID>`＋另一台 `step=accept` → 先 `step=callee`（Mina）再 `step=caller`（Kai）。
+3. 結果（2026-12-14）：兩邊全程通過：響鈴、接聽、通話中（直連）、雙方視訊、視訊字幕來回、切語音、語音字幕來回、掛斷。另 `V2ShellSimulationTest` 的三項模擬通話通過。
+
+**順便修**：Android 17（API 37）連區網位址（家裡的大D的主機、模擬器的 10.0.2.2）要 `ACCESS_LOCAL_NETWORK`，沒宣告就「連不到大D的主機」；已加到 manifest。
+
+**補做（2026-12-14 使用者：「做未實做的部分」）**
+- **區域網路權限詢問**（`ai/LocalNetworkAccess.kt`）：Android 17 起，配對（密碼、QR）用的是區網位址（10／172.16–31／192.168／169.254、IPv6 fe80／fc／fd、`.local`／`.lan`／`.home`／沒有點的名字）就先跳系統的「附近裝置」權限視窗；不允許就提示「要允許「區域網路」權限，才能連到家裡網路上的大D的主機」。已經配對區網主機的人（升級到 Android 17）開 App 時問一次。公開網址（chat.bluemagpie.app）不問。單元測試 `LocalNetworkAccessTest`；模擬器拿掉權限後開 App 會跳視窗（實看）。
+- **系統來電接聽進 V2**：模擬版（首頁是 V2）有通話身分時，系統來電通知、藍牙、系統的「接聽」（`TalkTelecom.answer`）改交給 `V2RealCall.answerFromSystem`：先接起來，V2 畫面用 `roomFor` 對回聊天室再開 V2 通話頁；對不回（不是 V2 的對話）就開舊版通話頁。
+- **擴音接真的**：通話頁「擴音／關閉擴音」視訊時換視訊聲音輸出（`VideoAudioRoute`），語音時請系統通話換（`Connection.setAudioRoute` 擴音／聽筒或耳機）；接通與語音視訊互切時照通話頁的設定套用。手機沒有聽筒也沒耳機（平板、模擬器）就維持擴音並提示「這支手機沒有聽筒或耳機可以換，維持擴音」。
+- **鏡頭開關**：關鏡頭改成真的停止拍攝（`ChatDirectVideo.setCameraOn`，對方黑畫面、燈熄），開回來重新拍；離開視訊重設成開。
+- 測試：`V2RealCallTest` callee 加 `-e system 1`（用系統接聽的路徑接）、caller 加鏡頭關開、視訊與語音的擴音切換。2026-12-14 兩台模擬器全程通過（模擬器沒有聽筒，擴音走「維持擴音」那條）。
+
+**實機測（2026-12-14 使用者：「用實體手機測真通話」）**：Fold5（Android 17，模擬版 Kai）打給模擬器 5590（Mina），本機測試主機經 `adb reverse tcp:8765`（手機連 127.0.0.1，測試加 `-e host http://127.0.0.1:8765`）。全程連過 3 次（修完後連 2 次全過）：直連視訊兩邊連上、手機解出模擬器的畫面、手機前鏡頭真的在拍（實際螢幕截圖；測試自己的截圖拍不到 SurfaceView 那層所以是黑的）、鏡頭關開（相機停止再重新拍）、視訊與語音的擴音↔聽筒真的切換、系統接聽路徑、字幕來回、掛斷。
+- **實機才看到的錯、已修**：有系統通話連線時，聲音走哪裡由它決定；視訊自己選了擴音，系統隨即蓋回聽筒（`audio route 1`）→ 視訊在手機上會從聽筒出聲。改成擴音一律也請系統通話換（`TalkTelecom.speaker`）；剛離開視訊時系統會再把聲音還原回聽筒，所以設了沒換成就每 0.7 秒再設、最多 3 次。對方開視訊、自己跟著換成視訊時，擴音也跟著打開（語音回來就關）。
+
+**未驗／未做**
+- 模擬器的 VP8 硬體解碼器（goldfish）一直丟錯，對方畫面常是黑的；畫面要實機看。
+- 模擬器沒有麥克風聲音：真的語音辨識、原聲播放、視訊字幕的辨識沒驗（測試用 `RemoteTalk.sayForTest`、`CallVideoCaptions.sayForTest` 注入句子）。ML Kit 翻譯模型模擬器沒下載，譯文顯示「暫無譯文」。
+- 推播來電（App 不在前景）：模擬器沒 Firebase 設定，沒驗。
+- 三人以上群組真通話沒驗。藍牙／有線耳機的切換沒驗（實機只驗了擴音↔聽筒）。兩支實機互打、實際說話的語音辨識與聽到對方聲音（測試用注入句子；模擬器沒有麥克風聲音）沒驗。
+- 從系統來電通知按接聽：測試直接呼叫接聽路徑，沒有真的在通知上點（App 在前景時不顯示通知）。
+
+## 「安裝到手錶」只在商店版開 Play 商店（Android，2026-12-14 Windows Claude）
+使用者在 Fold5 的模擬版按「我的 › 我的裝置 › 手錶版大D › 安裝到手錶」，Galaxy Watch 的 Play 商店跳「無法聯繫」（記錄：`market://details?id=com.example.wristai` 回 404「找不到項目」）。原因：測試版（模擬、開發）的手錶 App 套件名稱不在商店。
+- `BuildConfig.STORE_BUILD`（＝`dylanPlayBuild`）才在手錶開商店頁，套件名稱用 `APPLICATION_ID`（商店版＝`dylanStoreAppId`）。
+- 測試版：不開商店，狀態列說明「這是測試版：手錶版大D不在 Play 商店，要從電腦安裝到手錶；手錶上已經裝的測試版，這支測試版手機也偵測不到。」（模擬版手機 `com.example.wristai.simulation` 跟手錶 `com.example.wristai` 套件名稱不同，Data Layer 互相看不到，所以「已安裝」偵測不到。）
+- 測試：`V2WatchLinkTest.deviceCardsAndWatchPage` 兩種都測（`watchStoreAvailable` 可換）。
+- **iOS 照做**：測試版（TestFlight 以外）不要帶去 Watch App 安裝頁，改說明。
+
+## 手錶模擬版（跟手機模擬版互通）（Android，2026-12-14 Windows Claude）
+- Wear Data Layer 只通同一個套件名稱（同簽章）的 App。V2 手錶功能的手機端（`V2WatchLink`）只在模擬版手機（`com.example.wristai.simulation`）有，原本手錶一律是 `com.example.wristai` → V2 手錶在實機永遠收不到摘要（手錶顯示「大D 待處理 0」）。
+- `wear/build.gradle.kts`：`-PdylanSimulationBuild=true` 時手錶套件＝`com.example.wristai.simulation`、版本名加 `-simulation`；不能同時是商店版。手錶上可以跟一般版並存。
+- 看畫面：手錶模擬器裝模擬版＋測試 APK，`am instrument -w -e step demo -e class com.example.wristai.wear.WatchDemo com.example.wristai.simulation.test/androidx.test.runner.AndroidJUnitRunner`，再開 App（範例摘要＝WatchTodoTest 那份：投票、登山出席、報平安、回診提醒、下一件事、照顧焦點）。第一次開機的手錶模擬器要先跳過設定（`settings put global device_provisioned 1`、`settings put secure user_setup_complete 1`）。
+- 實機驗證（還沒做）：手錶裝模擬版、手機模擬版開 V2，看摘要推到手錶、手錶按的動作回到手機。
+
+## 手錶版大D：字放大、錄音頁與記錄頁換成新樣子（Android，2026-12-14 Windows Claude）
+使用者在手錶模擬器看：「手錶畫面字太小，放大一點，右邊兩頁是舊的」。
+- 字級：`WuiSize.base` 一般＝錶寬 × .056（原 .047）、長輩大字 × .066（原 .057）。八畫面都跟著變大。
+- 捲動：每個畫面內容超出圓錶時可上下捲（手指拖）；錶冠先捲內容，捲到底（頂）再換下一個（上一個）畫面。底部多留空白，最後一顆按鈕能捲到看得到的地方。
+- 左右滑的第 2、3 頁（`WatchPagesV2.kt`，跟八畫面同一套 T／Title／Btn）：
+  - 錄音頁「錄音與飲食」：開始錄音（金）、記飲食（綠，顯示今天 N／目標 大卡）、手機錄音、辨識語言：國語（點一下換）；下面一行狀態（傳送中、已傳送、失敗、手機狀態）。
+  - 記錄頁「最近記錄」：🔍 搜尋、📅 月份、類別（全部／錄音／飲食）、篩選中（點此清除）、重送 N 段、依日期分組的清單（來源圖示＋標題，小字＝時間 · 長度 · 語言 · 狀態）、顯示更多。
+- 測試：`WatchTodoTest`（按鈕先捲到再按）、`WatchPagesTest`（兩頁按鈕送對動作、樣張 files/wui-page-*.png）。
+- 也換新（使用者：「好，一起換」）：記錄內容頁（標題、錄音起訖、長度、語言、📍、AI；報告的標題＝金色小標、段落、• 項目、表格列＝卡片；重新取得；左右滑或返回鍵回清單）、選辨識語言頁「用哪種語言錄？」（國語／國台語／客語，選中＝金底；客語再選腔調）、錄音中（上方「● 錄音中 · 國語」、大計時、閃的紅點、音量條、紅色「■ 停止」、下面一行同步／太大聲／即時翻譯）。
+- 手機即時翻譯時的上下分割雙語也換新（使用者：「好，也換」）：深藍底，上半原文倒過來（灰藍、字級 1.05），中間一條金線，下半譯文（白色粗體、字級 1.15）；點一下關掉。手錶所有畫面都是 V2 樣子了。
+- **iOS 照做**：手錶字級約大兩成、可捲動、錄音與記錄頁用同一套樣子。
+
+## 聚餐、回診預覽與示範家庭改用 talkcore（2026-12-15 Windows Claude）
+Mac 把 Android app 模組的聚餐／回診設計稿預覽、示範家庭平安回報搬進 `talkcore/V2Apple.kt`（iOS 共用）。Android 改用同一份：
+- `DinnerPreview`（原 DinnerSimulation；排行給 Swift 拆成 `tallyDishes`／`tallyCounts`，V2Dinner.kt 用一行 `tally` 組回）、`CarePreview`（原 CareSimulation）。
+- `reportFamilySampleChecked`／`familySampleReportTime`（原 reportFamilySample／sampleReportTime）。
+- FamilySimulation.kt 只剩畫面用的家人樣本資料（FamilyMember），規則都在 talkcore。
+- 之後改這些規則只改 talkcore，兩平台一起變。
+
+
+
+## 補齊 8 頁：錄音明細（2026-12-15，Windows 基線）
+來源：使用者給的 `藍鵲大D-補齊8頁-Claude交接包.zip`（index.html 的 `data-screen="recdetail"`），使用者選方案 A「補入A」：照原稿做、接真功能，沒有的功能顯示「待補」並變灰。
+- 入口：新版「記錄」點一筆錄音（飲食記錄除外，等飲食頁做完）。返回「‹ 記錄」。分頁列「記錄」亮。上方欄與分頁列用日常低反差（淺底、0.67 細框 #E7DCC2）。
+- 頁首：‹ 記錄、錄音報告圖示、明體標題「錄音明細」、淺藍標籤「錄音報告」。
+- 卡 1（淺藍框）：標題；「昨天 16:00 · 42 分鐘 · 說話者 N 人 · 國語逐字稿」（今天／昨天／週X／M月D日；說話者數由逐字稿算；沒有逐字稿就不寫逐字稿）。播放鈕 58 圓；36 根波形由錄音檔音量算（沒有錄音檔不畫假波形）、播過的變淺藍；目前／總長。1×／1.5×／2×（選中淺藍底細框）；「⭐ 標記這裡」待補。綠色狀態列：預設「點逐字稿任一句，從那裡開始播。」，處理中／錄音中／失敗也放這裡。原稿的「（示意）」拿掉。
+- 重點摘要：報告「重點」條列（沒有就用「摘要」拆句）；沒有顯示「待補：…」。
+- 決議與待辦：「決議：…」（結論／決定，已勾樣式）＋「待辦：…」（待辦事項表或條列，小字＝負責人 · 期限，點了勾選，跟舊頁共用 ActionItems 勾選狀態）；下方說明句照原稿。
+- 逐字稿：時間（金色）＋說話者（套用改過的名字）＋內容；點一句跳到那個時間（狀態列「已跳到 mm:ss，按播放從這裡聽。」），播放中目前那句淡金底。
+- 分享與匯出：說明句；「分享給群組／先確認再貼佈告欄」待補（灰，點了說明）；「匯出逐字稿／PDF＋錄音檔」開匯出視窗（文字、PDF、Word、錄音檔 m4a、Markdown、Notion，選了才分享）；「刪除這筆錄音」→ 頁內確認（取消／刪除，不能復原）→ 刪除並返回。
+- 共用邏輯在 talkcore `RecDetail`：parse(報告, 逐字稿) → summary／todos／transcript、lines、clock、activeLine、bars。iOS 直接用。
+- 舊頁有、原稿沒有的：改標題、換語言重新整理、改說話者名字、失敗重試、存到三星錄音機。新頁暫不放（處理中與失敗只在狀態列顯示），要用請到舊版「錄音」頁；之後要不要加進新頁等使用者決定。
+- 驗證：V2Visual8Test（原稿與原生同 376×640 並排，頂、捲 400／800／1200、底）差異已修；V2RecDetailTest 5/5、V2RecDetailRouteTest 1/1（模擬器 5554）。已知差異：系統字的「×」比思源黑體窄，速度鈕用原稿量到的寬度；376 寬時原稿「標記這裡」換到第二行，原生同一行放得下。
+
+## 補齊 8 頁：錄音（2026-12-15，Windows 基線）
+原稿 `data-screen="record"`（扇形選單「記錄」）。入口：扇形「記錄」、大D選單「錄音」（聊天室扇形也是）。分頁列「記錄」亮。
+- 頁首：‹ 返回、錄音報告圖示、「錄音報告」、紅色小標籤「會議・回診」。
+- 主卡（淡紅框、置中）：大圖示 64、「錄下來，大D 整理成重點」、說明句、計時（36.8 粗字＋小圓點：錄音中紅 #B94A52、沒錄灰）、36 根波形（錄音中上下起伏，只是提示不是音量）、綠色狀態列、三顆鈕：🔴 開始錄音（錄音中變「⏸ 暫停」待補灰）／⭐ 標記重點（待補；錄音中才不灰）／⏹ 結束整理（沒錄音時灰）。
+- 開始錄音＝舊錄音頁同一個 rememberRecordStarter（要麥克風權限、聲音裝置選手錶就請手錶錄）。結束＝PhoneRecordingService.stop；狀態「✓ 錄音結束，共 mm:ss，大D 正在整理。」。
+- 錄完那一筆出現整理卡：「整理中…／整理好了／整理失敗」＋「AI 整理」標籤＋「決議 N 項、待辦 M 項已擷取…」＋「看這筆錄音明細 ›」（淺藍整列鈕）→ 新版錄音明細。記在偏好 v2-record/last，離開再回來還在。
+- 「錄音前先說一聲」卡：說明句；開關「錄音時顯示提示」（真的：錄音中這頁螢幕常亮，存 v2-record/hint，預設開）；「自動分辨說話者」固定開，關掉待補（開關變灰，點了說明）。
+- 「最近的錄音報告」：最近 3 筆（不含飲食、翻譯記錄、錄音中），圖示 📞（通話）或 🎙，小字「決議 N 項、待辦 M 項 · 昨天 16:00」／「已整理」／「整理中…」，「明細 ›」→ 新版錄音明細。原稿的 🏥／🎤 依類型換圖示：目前記錄沒有類型欄位，先只分通話與一般。
+- 驗證：V2Visual8Test -e screen record（頂、400、底）差異已修；V2RecordTest 2/2（模擬器真的錄 2 秒、結束、開明細、開關存檔）。
+
+## 補齊 8 頁：飲食記錄（2026-12-15，Windows 基線）
+原稿 `data-screen="foodlog"`。入口：V2 飲食頁「飲食記錄」。返回「‹ 飲食」。分頁列「飲食」亮。
+- 頁首：飲食圖示、「飲食記錄」、淺金標籤「逐餐明細」。搜尋框「搜尋餐次：牛肉麵、便當、沙拉…」（比對「餐別 · 名稱」）。篩選 全部／早餐／午餐／晚餐（點心、宵夜、飲料只在全部）。
+- 依日期分組（最近 14 天有記錄的日子＋今天）：標題「今日 · 12月15日 · 約 1,200 大卡」（昨日、其他只寫日期；沒熱量不寫大卡），右邊虛線。每天一張卡，依時間排。
+- 一列：44 圓角方塊（早餐藍 🍳、午餐金 🍱、晚餐綠 🍲、點心 🍪、宵夜 🍜、飲料 🥤）、「午餐 · 雞腿便當」、「約 780 大卡 · 蛋白質 40 g · 12:20」（整理中…／整理失敗／熱量 --）、右邊標籤「拍照記錄」（有照片）或「語音記錄」，標籤顏色跟餐別同色系。餐別用 AI 判斷的，沒有就看時間（4–11 早、11–16 午、16 後晚、其他點心）。
+- 今天還沒記的早／午／晚餐：🍽 灰方塊、「晚餐 · 還沒記」「拍一張或說一聲，大D 幫你算」、紅標籤「待記錄」→ 拍。
+- 下方：📷 拍照補記（淺金）／🎙 語音補記（淺藍）兩格、「看營養分析 ›」（白底細框）、說明句。
+- 點一餐 → 舊的飲食明細（改份量、刪除，原稿沒有新版明細頁）。拍、說、分析在新頁做好前暫開舊飲食頁。
+- 原稿有「鈉偏高」：記錄沒有鈉的資料，不顯示（不編）。
+- 驗證：V2Visual8Test -e screen foodlog（頂、450、900、底）；V2FoodLogTest 2/2。
+
+
+## 補齊 8 頁：分析（2026-12-15，Windows 基線）
+- 入口：飲食頁「分析」、飲食記錄「看營養分析 ›」→ V2Shell page `foodanalysis`（日常頁框，分頁亮「飲食」）。檔案 `app/.../ui/V2FoodAnalysis.kt`。
+- 統計全部在 talkcore `FoodWeek.compute(meals, count, today, Goals(kcal, protein, carbCap))`：每日加總、長條狀態（NONE/OK/OVER/TODAY）、高度＝kcal/(目標×1.2)（目標虛線在 1/1.2）、平均只算「已過完且有記錄」的天（今天還在記不算；全都沒有才算今天）、營養素等級（≥85% 接近、>110% 超過、其他還可補一點；沒目標＝沒有目標，沒資料＝待補）、觀察句子（字串鍵＋參數，平台翻譯）。
+- 本週＝這週一到週日；本月＝1 號到月底。目標：Settings.dailyKcalGoal／proteinGoal、FoodGoals.carbCap（0＝碳水目標「--」）。脂肪沒有目標、鈉沒有資料（原稿的數字不照抄）。
+- 大D 的觀察：照資料組（不是 AI）；「好，晚餐提醒我」待補（灰，點了顯示待補說明）；「不用」收起本次。
+- 就醫週報：沿用 FoodReport.markdown（近 7 天）＋ExportDialog（匯出前使用者自己選格式與分享對象）。
+- 驗證：talkcore FoodWeekTest 2/2；V2Visual8Test -e screen foodanalysis（版面與原稿一致，數字依測試資料）；V2FoodAnalysisTest 1/1（本月點長條、鈉待補、提醒待補、不用收起、匯出視窗、回飲食記錄）。
+
+
+## 補齊 8 頁：拍（2026-12-15，Windows 基線）
+- 入口：扇形選單「拍」、飲食記錄「拍照記錄」→ page `photo`（日常頁框，分頁亮「飲食」）。檔案 `app/.../ui/V2Photo.kt`。
+- 流程跟舊 FoodPhotoCapture 相同：進頁清暫存、定位權限只問一次；快門＝系統相機（相機權限 rememberCameraAccess）、相簿＝多選（最多 FoodPhotos.MAX=3）；取景框顯示第一張，下方「第 N 張 ✕」可刪；「存進飲食並打卡」＝FoodPhotos.createPhotoOnly（建飲食記錄＋ProcessMeetingWorker），辨識結果卡跟著那筆記錄更新（辨識中／失敗／菜名＋蛋白質碳水脂肪＋約 X 大卡（估算））。
+- 待補（灰，點了顯示待補說明）：鏡頭、份量三顆、餐別四顆（亮的是記錄的餐別或依時間）、貼家庭群佈告欄、公開熱量營養（預設關）、只打卡不記熱量。
+- 與原稿不同（不造假）：取景框的框選標籤與「阿嬤的牛肉麵」示意結果不畫；原稿狀態行「也可以拍藥袋、記分卡、活動照片」改成「對準食物拍照，存進飲食後大D 辨識熱量與營養」，「不只拍食物」卡註明待補。
+- 驗證：V2Visual8Test -e screen photo；V2PhotoTest 1/1。模擬器沒有真相機，拍照→辨識沒在新頁實測（路徑同舊頁）。
+
+
+## 補齊 8 頁：翻譯（2026-12-15，Windows 基線）
+- 入口：扇形選單「翻譯」、大D選單「翻譯」→ page `translate`（日常頁框，分頁亮「聯絡人」，照原稿）。檔案 `app/.../ui/V2Translate.kt`。
+- 語言：我說的（預設 zh-TW＝國語）、對方說的（預設 nan-TW＝台語），存在 prefs `v2-translate`（me/them）；點語言開舊的 TranslateLangSheet（含主機語言）；⇄ 對調；★ 國語↔台語／英語直接套，國語↔客語待補。
+- 🎙 對方說：LiveCaptions.start(them → me)；🎙 我說：LiveCaptions.start(me → them)；再按同一顆＝停止。翻成台語沒有（ML Kit 沒台語），對方是台語時「我說」變灰，按了說明待補。換語言或對調時停止翻譯。每段結束把字幕存成泡泡（對方靠左卡片底、你靠右淺藍底；譯文綠字）。翻譯中螢幕常亮，離開頁面停止。
+- 打字也可以：TranslateScene.translate（裝置端，第一次下載語言包），結果加成「你」的泡泡；自動朗讀開著就念。自動朗讀＝Settings.autoSpeak（跟舊頁同一個）。通話時自動開啟翻譯待補。
+- 語言包狀態行照實說（台語要主機；ML Kit 模型都下載才說「沒網路也能譯」）。原稿的示意對話（媽媽 · 台語…）不畫。
+- 驗證：V2Visual8Test -e screen translate；V2TranslateTest 1/1。模擬器沒有麥克風聲音，實際辨識未在新頁驗證（引擎同舊頁）。
+
+
+## 補齊 8 頁：翻譯設定（2026-12-15，Windows 基線）
+- 入口：翻譯頁「⚙ 翻譯設定」「🌐 語言包」、我的 → 翻譯語言包 →「翻譯設定」→ page `translatesettings`（分頁亮「我的」，返回鍵寫「‹ 語言包」照原稿）。檔案 `app/.../ui/V2TranslateSettings.kt`。
+- 對應：我說的／預設對方語言 → prefs `v2-translate` me/them（翻譯頁同一份）；沒下載語言包先連網譯 → Settings.allowOnlineRecognition（說明改成「聲音會傳出」，照實）；自動朗讀 → autoSpeak；語速 慢一點/正常/快一點 → speakRate 0.75/1/1.25；字幕 標準/大字/特大 → captionSize 1/2/3；同時顯示原文 → showOriginal；保存翻譯記錄 → saveTranslations；清除全部翻譯記錄 → 行內確認後 TranslationStore.delete 全部；常用詞彙 → TranslateFixes（列出、✕ 刪除）。
+- 待補（灰）：客語（兩列）、自動偵測對方語言、離線優先（引擎本來就先用離線，顯示開著但不能關）、接聽自動開啟翻譯、雙向翻譯、視訊左右分屏字幕、＋新增常用詞彙（說明在「記錄」長按更正）。
+- 出口：「去管理語言包下載 ›」→ 我的 languages 頁；「設定好，開始即時翻譯」→ translate。
+- 驗證：V2Visual8Test -e screen translatesettings；V2TranslateSettingsTest 1/1（測完把語速、字幕、語言改回）。
+
+
+## 補齊 8 頁：說（2026-12-15，Windows 基線）
+- 入口：扇形選單「說」→ page `say`（分頁亮「記錄」）。檔案 `app/.../ui/V2Say.kt`。
+- 大麥克風：rememberRecordStarter(false)（一般錄音，不是飲食）；錄音中再按＝PhoneRecordingService.stop，記下 prefs `v2-say` last。正在記飲食時不開新的。錄音中麥克風變 ⏹、淡紅底，波形用錄音頁的 LiveWave（淺藍）。
+- 大D 聽懂了：last 那筆整理好後用 talkcore RecDetail.parse（報告＋逐字稿）：說的話（逐字稿前 80 字）、重點最多 2、決議／待辦最多 3；整理中／失敗照實寫。「✓ 就這樣存」（已自動存，開明細）、「🎙 重說一次」（再錄一段，舊的在明細刪）。
+- 語言四顆待補（亮的是設定裡的錄音語言）；自動分到飲食、健康待補，原稿的「晚餐牛肉麵 860 大卡／血壓 128/82」示意不畫，說明文字改成「想法、待辦、行程——說一句就好，大D 整理成重點與待辦」。
+- 最近說過的：一般錄音（不含飲食、翻譯、通話）最新 2 筆 → 新版明細。
+- 驗證：V2Visual8Test -e screen say；V2SayTest 1/1。

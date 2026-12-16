@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 新的 D 圖示底色（同手機，取自 v2_c1.png 的米白） -->
+    <color name="d_icon_bg">#FFFDF7E7</color>
+</resources>

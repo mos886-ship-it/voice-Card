@@ -1,0 +1,173 @@
+package com.example.wristai.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
+import com.example.wristai.HostTaigi
+import com.example.wristai.R
+import com.example.wristai.Settings
+import com.example.wristai.TranslateFixes
+import com.example.wristai.TranslateLangs
+import com.example.wristai.TranslationStore
+
+/**
+ * 翻譯設定（補齊 8 頁 data-screen="translatesettings"）：一次設好。語言＝新版翻譯頁的「我說的／對方說的」（prefs v2-translate）；
+ * 線上辨識、朗讀、語速、字幕大小、原文、存翻譯記錄都是舊翻譯設定的同一個值；常用詞彙＝舊的「翻譯更正」。
+ * 待補（灰）：客語、自動偵測對方語言、通話與視訊翻譯三項、新增常用詞彙（要在「記錄」長按一句更正）。
+ */
+@Composable internal fun TranslateSettingsPage(back: () -> Unit, open: (String) -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE) }
+    var me by remember { mutableStateOf(prefs.getString("me", null) ?: "zh-TW") }
+    var them by remember { mutableStateOf(prefs.getString("them", null) ?: HostTaigi.TAG_NAN) }
+    var online by remember { mutableStateOf(Settings.allowOnlineRecognition(context)) }
+    var speak by remember { mutableStateOf(Settings.autoSpeak(context)) }
+    var rate by remember { mutableFloatStateOf(Settings.speakRate(context)) }
+    var size by remember { mutableIntStateOf(Settings.captionSize(context).coerceIn(0, 3)) }
+    var original by remember { mutableStateOf(Settings.showOriginal(context)) }
+    var save by remember { mutableStateOf(Settings.saveTranslations(context)) }
+    var fixes by remember { mutableStateOf(TranslateFixes.all(context)) }
+    val sessions by TranslationStore.sessions.collectAsState()
+    var confirmClear by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    fun store() { prefs.edit().putString("me", me).putString("them", them).apply() }
+    fun name(t: String) = when { t == "zh-TW" -> "國語".tr; t == "hak" -> "客語".tr; else -> TranslateLangs.shortName(t) }
+
+    Column(Modifier.fillMaxSize().testTag("translatesettingsBody").verticalScroll(rememberScrollState())
+        .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp)) {
+        DailyTitle("‹ " + "語言包".tr, R.raw.v2_translate, "翻譯設定".tr, "一次設好".tr, Daily.doneBg, Daily.green, back)
+        DCard(frame = tint(Color(0xFFC6DCD0)), tag = "ts:langs") {
+            DH4("我的語言".tr)
+            DP("大D 先聽懂你說的，再譯給對方；對方說的，譯回你的語言顯示與朗讀。".tr)
+            Kv("我說的語言".tr, name(me), "ts:meValue", top = 6f)
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("zh-TW" to "國語", HostTaigi.TAG_NAN to "台語", "hak" to "客語").forEach { (t, n) ->
+                    DPill(n.tr, me == t, "ts:me:$n", pending = t == "hak", minWidth = 60f) {
+                        if (t == "hak") note = "客語翻譯待補。".tr else { me = t; store() }
+                    }
+                }
+            }
+            Kv("預設對方語言".tr, name(them), "ts:themValue", top = 6f)
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(HostTaigi.TAG_NAN to "台語", "hak" to "客語", "en-US" to "英語", "vi-VN" to "越南語").forEach { (t, n) ->
+                    DPill(n.tr, them == t, "ts:them:$n", pending = t == "hak", minWidth = 60f) {
+                        if (t == "hak") note = "客語翻譯待補。".tr else { them = t; store() }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            DSwitchRow("自動偵測對方語言".tr, "對方開口，大D 自己判斷是哪種語言".tr, false, "ts:detect", pending = true) { note = "自動偵測對方語言待補。".tr }
+            DRule(true)
+            DSwitchRow("沒下載語言包先連網譯".tr, "沒有離線語音就用線上辨識（聲音會傳出）".tr, online, "ts:online") {
+                online = !online; Settings.setAllowOnlineRecognition(context, online)
+            }
+            DRule(true)
+            DSwitchRow("離線優先".tr, "有下載的語言先用離線包，更快、不吃流量".tr, true, "ts:offline", pending = true) { note = "離線優先一直開著，不能關。".tr }
+        }
+        Spacer(Modifier.height(12.dp))
+        DCard(tag = "ts:speech") {
+            DH4("朗讀與字幕".tr)
+            DSwitchRow("自動朗讀譯文".tr, "面對面翻譯時唸給對方聽".tr, speak, "ts:speak") { speak = !speak; Settings.setAutoSpeak(context, speak) }
+            DRule(true)
+            val rates = listOf(0.75f to "慢一點", 1.0f to "正常", 1.25f to "快一點")
+            Kv("朗讀語速".tr, (rates.firstOrNull { it.first == rate }?.second ?: "正常").tr, "ts:rateValue")
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rates.forEach { (v, n) -> DPill(n.tr, rate == v, "ts:rate:$n", minWidth = 60f) { rate = v; Settings.setSpeakRate(context, v) } }
+            }
+            val sizes = listOf(1 to "標準", 2 to "大字", 3 to "特大")
+            Kv("字幕大小".tr, if (size == 0) "小".tr else sizes.first { it.first == size }.second.tr, "ts:sizeValue", top = 6f)
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                sizes.forEach { (v, n) -> DPill(n.tr, size == v, "ts:size:$n", minWidth = 60f) { size = v; Settings.setCaptionSize(context, v) } }
+            }
+            Spacer(Modifier.height(6.dp))
+            DSwitchRow("同時顯示原文".tr, "譯文旁附對方原話，方便對照".tr, original, "ts:original") { original = !original; Settings.setShowOriginal(context, original) }
+        }
+        Spacer(Modifier.height(12.dp))
+        DCard(tag = "ts:call") {
+            DH4("通話與視訊翻譯".tr)
+            DSwitchRow("接聽自動開啟翻譯".tr, "依聯絡人的語言自動切換，不用每次設定".tr, false, "ts:callAuto", pending = true) { note = "通話翻譯設定待補。".tr }
+            DRule(true)
+            DSwitchRow("雙向翻譯".tr, "你說的譯給對方、對方說的譯給你".tr, false, "ts:callBoth", pending = true) { note = "通話翻譯設定待補。".tr }
+            DRule(true)
+            DSwitchRow("視訊左右分屏字幕".tr, "兩邊各顯示自己的語言".tr, false, "ts:callSplit", pending = true) { note = "通話翻譯設定待補。".tr }
+        }
+        Spacer(Modifier.height(12.dp))
+        DCard(tag = "ts:words") {
+            DH4("常用詞彙與記錄".tr)
+            DP("家人名字、地名、藥名先教大D，翻譯才不會譯錯。".tr)
+            Column(Modifier.padding(top = 4.dp)) {
+                if (fixes.isEmpty()) DP("還沒有常用詞彙。".tr, Modifier.padding(vertical = 8.dp).testTag("ts:noWords"))
+                fixes.forEachIndexed { i, f ->
+                    Row(Modifier.fillMaxWidth().testTag("ts:word:$i").padding(horizontal = 2.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Label(f.right, 16f, Daily.navy, 700, 22.4f)
+                            Label("「{0}」改成「{1}」".trf(f.wrong, f.right), 13.6f, Daily.muted, 400, 19.72f)
+                        }
+                        Box(Modifier.background(Daily.doneBg, CircleShape).padding(horizontal = 9.dp, vertical = 2.dp)) { Label(TranslateLangs.shortName(f.lang, true), 13.6f, Daily.green, 900, 19.8f) }
+                        Label("  ✕", 16f, Daily.dangerInk, 900, 22f, modifier = Modifier.testTag("ts:wordDel:$i").clickable(role = Role.Button) {
+                            TranslateFixes.remove(context, f); fixes = TranslateFixes.all(context)
+                        })
+                    }
+                    DRule(i < fixes.lastIndex)
+                }
+            }
+            SmallWide("＋ " + "新增常用詞彙".tr, "ts:addWord", dim = true) { note = "新增常用詞彙待補：在「記錄」的翻譯記錄長按一句可以更正。".tr }
+            Spacer(Modifier.height(6.dp))
+            DSwitchRow("保存翻譯記錄".tr, "進「記錄」時間軸，隨時回看；關掉就不留".tr, save, "ts:save") { save = !save; Settings.setSaveTranslations(context, save) }
+            DRule(true)
+            if (!confirmClear) SmallWide("清除全部翻譯記錄".tr + if (sessions.isNotEmpty()) "（{0}）".trf(sessions.size) else "", "ts:clear", dim = sessions.isEmpty()) {
+                if (sessions.isEmpty()) note = "沒有翻譯記錄。".tr else confirmClear = true
+            } else Column(Modifier.padding(top = 12.dp).testTag("ts:clearConfirm")) {
+                Label("要刪掉 {0} 筆翻譯記錄嗎？刪了不能復原。".trf(sessions.size), 14.4f, Daily.dangerInk, 900, 22f)
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { SmallWide("取消".tr, "ts:clearNo") { confirmClear = false } }
+                    Box(Modifier.weight(1f)) { SmallWide("刪除".tr, "ts:clearYes", danger = true) {
+                        sessions.toList().forEach { TranslationStore.delete(context, it.id) }
+                        confirmClear = false; note = "已清除翻譯記錄。".tr
+                    } }
+                }
+            }
+            DStatus(note, "ts:note")
+        }
+        DCta("去管理語言包下載 ›".tr, "ts:packs", Daily.card, Daily.line2) { open("languages") }
+        DCta("設定好，開始即時翻譯".tr, "ts:start") { open("translate") }
+    }
+}
+
+/** 原稿 .kv：左灰字、右粗字、下細線。 */
+@Composable private fun Kv(label: String, value: String, tag: String, top: Float = 0f) {
+    Column(Modifier.padding(top = top.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 9.dp)) {
+            Label(label, 14.88f, Daily.muted, 400, 24.55f, modifier = Modifier.weight(1f))
+            Label(value, 14.88f, Daily.navy, 700, 24.55f, modifier = Modifier.testTag(tag))
+        }
+        DRule(true)
+    }
+}
+
+/** 原稿 .assist-more：整列、圓角 12、細框。 */
+@Composable private fun SmallWide(label: String, tag: String, dim: Boolean = false, danger: Boolean = false, click: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
+    Box(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 44.dp).testTag(tag).alpha(if (dim) .45f else 1f)
+        .clip(shape).background(Daily.card, shape).border(Daily.hair, if (danger) Daily.dangerLine else Daily.line2, shape)
+        .clickable(role = Role.Button, onClick = click).padding(10.dp), contentAlignment = Alignment.Center) {
+        Label(label, 13.33f, if (danger) Daily.dangerInk else Daily.navy2, 900, 18f)
+    }
+}

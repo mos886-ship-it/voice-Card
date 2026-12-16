@@ -1,0 +1,7 @@
+{"format":1,"id":"colormap","name":"顏色地圖","base":"paper","iconTone":"none","radiusScale":1,
+"colors":{"ground":"#FFE0B2","inset":"#B2EBF2","navy":"#1A237E","second":"#6A1B9A","muted":"#2E7D32","gold":"#FF6F00",
+"cream":"#FFF59D","blue":"#0091EA","red":"#D50000","green":"#00C853","line":"#F48FB1","darkLine":"#8D6E63",
+"goldFrame":"#FFAB00","blueFrame":"#2962FF","redFrame":"#FF1744","greenFrame":"#00E676","card":"#F1F8E9",
+"sel":"#C51162","onSel":"#FFFF00","check":"#00897B","onCheck":"#FFFFFF","action":"#304FFE","onAction":"#FFEB3B",
+"shellInk":"#BF360C","shellAccent":"#00B8D4","shellSoft":"#E1BEE7","shellBg":"#FFE0B2","shellNote":"#33691E",
+"tagGold":"#FFD180","tagGoldText":"#4E342E","tagBlue":"#80D8FF"}}

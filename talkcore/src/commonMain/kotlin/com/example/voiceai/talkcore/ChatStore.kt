@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -239,6 +240,18 @@ class ChatStore(private val p: ChatPlatform, private val text: TalkText) {
             if (tr.trim() != t.trim()) setMsg(k, m.seq) { it.copy(translated = tr, src = src) }
         }
     }
+
+    /** Push-based local transport: reuse the normal merge and language pipeline without a polling job. */
+    internal fun receiveLocal(g: TalkGroup, batch: List<TalkMsg>) {
+        val known = _state.value.msgs[g.key].orEmpty().associateBy { it.seq }
+        val changed = batch.takeLast(KEEP).filter { known[it.seq]?.kind != it.kind }
+        if (changed.isEmpty()) return
+        merge(g.key, changed)
+        // Match open(): restoring a long room must not launch one translation per archived row.
+        changed.takeLast(200).forEach { process(g, g.key, it) }
+    }
+
+    internal fun disposeLocal() { close(); scope.cancel() }
 
     // ---------- 打開一個聊天室（長輪詢） ----------
     fun open(g: TalkGroup) {

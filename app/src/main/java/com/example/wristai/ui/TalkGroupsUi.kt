@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -107,6 +108,17 @@ fun ChatsTab(modifier: Modifier) {
     val read by TalkGroups.read.collectAsState()
     val contacts by TalkStore.contacts.collectAsState()
     var creating by remember { mutableStateOf(false) }
+    val inviteListState = rememberLazyListState()
+    val focusInvite = TalkMessageNotice.focusGroupInvite.value
+    LaunchedEffect(invites, focusInvite) {
+        if (focusInvite != null) {
+            val index = invites.indexOfFirst { "${it.base}|${it.id}" == focusInvite }
+            if (index >= 0) {
+                inviteListState.scrollToItem(index)
+                TalkMessageNotice.focusGroupInvite.value = null
+            }
+        }
+    }
     // 進來先重拿清單、讀手機上的記錄；之後主機有新的就把沒打開的聊天室也拉下來（清單才看得到最後一則）
     LaunchedEffect(Unit) { TalkGroups.refresh(context); TalkGroups.sync(context) }
     LaunchedEffect(latest) { TalkGroups.sync(context) }
@@ -119,7 +131,7 @@ fun ChatsTab(modifier: Modifier) {
     }
 
     Box(modifier) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = inviteListState, contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 96.dp)) {
             // 給我的群組邀請：接受才加入
             items(invites, key = { "inv" + it.base + it.id }) { inv ->
                 var busy by remember { mutableStateOf(false) }
@@ -326,6 +338,8 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var showMembers by remember { mutableStateOf(false) }
+    var properties by remember { mutableStateOf(false) }
+    val permissions = com.example.voiceai.talkcore.GroupPermissions.of(g, me)
     // 加強功能（2026-12-07）：回覆、長按選單、搜尋、語音訊息、照片牆、AI 整理
     var replyTo by remember(g.key) { mutableStateOf<TalkMsg?>(null) }
     var menuFor by remember(g.key) { mutableStateOf<ChatTimelineRow.Message?>(null) }
@@ -394,6 +408,13 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
     val media = directMedia
     val photos = media?.photos?.collectAsState()?.value.orEmpty()
     val locations = media?.locations?.collectAsState()?.value.orEmpty()
+    val liveSharing = media?.sharing?.collectAsState()?.value == true
+    var showLiveMap by remember(g.key) { mutableStateOf(false) }
+    var openedMultiMap by remember(g.key) { mutableStateOf(false) }
+    val participantIds = locations.filter { it.live && it.activeUntil > System.currentTimeMillis() }.map { it.sender ?: "self" }.toSet()
+    LaunchedEffect(participantIds) {
+        if (participantIds.size >= 2 && !openedMultiMap) { openedMultiMap = true; showLiveMap = true }
+    }
     val sendingPhotos = media?.sending?.collectAsState()?.value.orEmpty()
     val sendingSpots = media?.sendingSpots?.collectAsState()?.value.orEmpty()
     // 對方正在邀請視訊的人（7 秒內收過 JoinVideo）：對話裡的邀請卡只在邀請還有效時給「加入視訊」
@@ -584,7 +605,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
             if (g.dm) Avatar(title, 40.dp, photo = { peer?.let { com.example.wristai.TalkAvatars.file(context, it.base, it.id) } })
             else GroupAvatar(g, 40)
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = !g.dm) { showMembers = true }) {
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable(enabled = !g.dm) { properties = true }) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = Brand.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!g.dm) Text("{0} 人".trf(g.members.size) + (if (g.invited.isNotEmpty()) " · " + "邀請中：".tr + g.invited.joinToString("、") { memberName(g, it) } else ""),
                     style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -602,15 +623,17 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
                     DropdownMenuItem({ Text("照片與位置".tr) }, { menu = false; wallOpen = true })
                     DropdownMenuItem({ Text("AI 整理重點".tr) }, { menu = false; summarize() })
                     if (!g.dm) {
+                        DropdownMenuItem({ Text("群組屬性".tr) }, { menu = false; properties = true })
                         DropdownMenuItem({ Text("成員".tr) }, { menu = false; showMembers = true })
-                        DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
-                        if (g.members.size + g.invited.size < 6) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
+                        if (permissions.editName) DropdownMenuItem({ Text("改群組名稱".tr) }, { menu = false; renaming = true })
+                        if (permissions.invite) DropdownMenuItem({ Text("加人".tr) }, { menu = false; adding = true })
                         DropdownMenuItem({ Text("退出群組".tr, color = Brand.Warning) }, { menu = false; leaving = true })
                     }
                 }
             }
         }
         // ---------- 搜尋 ----------
+        if (liveSharing || participantIds.isNotEmpty()) GhostButton("多人位置地圖".tr, { showLiveMap = true }, Modifier.fillMaxWidth().padding(horizontal=16.dp))
         val matches = remember(list, query) { ChatFormat.search(list, query) }
         if (searching) ChatSearchBar(query, { query = it; hit = 0 }, matches.size, hit.coerceAtMost((matches.size - 1).coerceAtLeast(0)),
             onPrev = { if (matches.isNotEmpty()) hit = (hit - 1 + matches.size) % matches.size },
@@ -850,6 +873,29 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
         onDismiss = { wallOpen = false })
     wallPhoto?.let { p -> ChatPhotoDialog(Uri.fromFile(p.file), onDismiss = { wallPhoto = null }) }
     if (summaryOpen) SummaryDialog(summary, summaryError) { summaryOpen = false }
+    if(showLiveMap && visible) androidx.compose.ui.window.Dialog({ showLiveMap = false }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)) {
+        androidx.compose.material3.Surface(Modifier.fillMaxSize().systemBarsPadding()) {
+            GroupLiveMap(liveMapPoints(locations,names),liveSharing,{ media?.stopLocation() },{ showLiveMap = false })
+        }
+    }
+    if (properties) {
+        val pinned by TalkGroups.pinned(context).collectAsState()
+        val muted by TalkGroups.muted(context).collectAsState()
+        AlertDialog(onDismissRequest = { properties = false }, title = { Text("群組屬性".tr) },
+            text = { Column {
+                Text(g.name, style = MaterialTheme.typography.titleMedium)
+                Text("成員可改名與邀請；只有建立者能移出成員或收回邀請。".tr)
+                Text("以下偏好只影響此裝置。".tr)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(g.key in pinned.orEmpty(), { TalkGroups.togglePin(context, g.key) }); Text("置頂".tr)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(g.key in muted.orEmpty(), { TalkGroups.toggleMute(context, g.key) }); Text("關閉通知".tr)
+                }
+                TextButton({ properties = false; showMembers = true }) { Text("成員".tr) }
+                if (permissions.editName) TextButton({ properties = false; renaming = true }) { Text("改群組名稱".tr) }
+            } }, confirmButton = { TextButton({ properties = false }) { Text("關閉".tr) } })
+    }
     if (renaming) {
         var n by remember { mutableStateOf(g.name) }
         AlertDialog(onDismissRequest = { renaming = false }, title = { Text("改群組名稱".tr) },
@@ -874,7 +920,7 @@ internal fun GroupChat(g: TalkGroup, modifier: Modifier, onBack: () -> Unit) {
 private fun MembersDialog(g: TalkGroup, me: String?, onAdd: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val owner = g.owner == me
+    val owner = com.example.voiceai.talkcore.GroupPermissions.of(g, me).removeOthers
     var confirm by remember { mutableStateOf<TalkMember?>(null) }
     var busy by remember { mutableStateOf(false) }
     @Composable
@@ -915,7 +961,7 @@ private fun MembersDialog(g: TalkGroup, me: String?, onAdd: () -> Unit, onDismis
                 }
             }
         },
-        confirmButton = { if (g.members.size + g.invited.size < 6) TextButton(onAdd) { Text("加人".tr) } },
+        confirmButton = { if (com.example.voiceai.talkcore.GroupPermissions.of(g, me).invite) TextButton(onAdd) { Text("加人".tr) } },
         dismissButton = { TextButton(onDismiss) { Text("關閉".tr) } })
     confirm?.let { m ->
         val invited = g.invited.any { it.id == m.id }

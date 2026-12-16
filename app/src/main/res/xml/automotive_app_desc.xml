@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android Auto：媒體類（CarMediaService）。 -->
+<!-- Android Auto：媒體類（CarMediaService）＋地點類範本（car/CarGps.kt：GPS 共享，系統地圖）。 -->
 <automotiveApp>
     <uses name="media" />
+    <uses name="template" />
 </automotiveApp>

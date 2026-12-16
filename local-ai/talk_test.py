@@ -410,16 +410,18 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual(self.r.group_direct_poll(bt, dm)["signals"], [])
 
     def test_live_location_leases_limit_concurrent_sharers_and_release(self):
-        contacts = self._friends("A", "B", "C", "D", "E")
+        contacts = self._friends("A", "B", "C", "D", "E", "F")
         owner = contacts[0][1]
         gid = self.r.create_group(owner, "Shared", [entry[0] for entry in contacts[1:]])["id"]
         for _, token, _ in contacts[1:]:
             self.r.group_answer(token, gid, True)
-        for _, token, _ in contacts[:4]:
+        for _, token, _ in contacts:
             self.assertTrue(self.r.group_location_slot(token, gid, True)["active"])
         fifth = contacts[4][1]
-        self.assertFalse(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
+        self.assertEqual(len(self.r.location_slots[gid]), 6)
         self.r.group_location_slot(owner, gid, False)
+        self.assertEqual(len(self.r.location_slots[gid]), 5)
         self.assertTrue(self.r.group_location_slot(fifth, gid, True)["active"])
         self.clock.t += 26
         self.assertTrue(self.r.group_location_slot(owner, gid, True)["active"])
@@ -540,6 +542,8 @@ class ContactsTest(unittest.TestCase):
         self.r.group_answer(bt, group["id"], True)
         self.r.group_answer(ct, group["id"], True)
         dm = self.r.open_dm(at, b)
+        self.assertTrue(all(payload["t"] == "group_invite" for _, payload in deliveries))
+        deliveries.clear()  # Invitation delivery is distinct from the chat-message cases below.
         for conversation in (group, dm):
             for message in ({"text": "private contents"}, {"kind": "sticker", "sticker": "e:hi"}):
                 sent = self.r.group_post(at, conversation["id"], message)
@@ -954,6 +958,26 @@ class ContactsTest(unittest.TestCase):
         with self.assertRaises(talk.TalkError):
             self.r.group_add(at, d1["id"], [c])                         # 一對一不能加人
         self.assertTrue(self.r.presence(at, [])["groups"][d1["id"]]["dm"])
+
+    def test_group_invite_push_targets_pending_invitees_and_no_duplicates(self):
+        (_, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        deliveries = []
+        self.r.on_chat = deliveries.extend
+        self.r.set_push(bt, "fcm", "synthetic-b", chat=True)
+        self.r.set_push(ct, "fcm", "synthetic-c", chat=True)
+        group = self.r.create_group(at, "simulation", [b])
+        self.assertEqual(len(deliveries), 1)
+        payload = deliveries[0][1]
+        self.assertEqual(payload["t"], "group_invite")
+        self.assertEqual(payload["me"], b)
+        self.assertEqual(payload["gid"], group["id"])
+        self.assertNotIn("name", payload)
+        self.r.group_add(at, group["id"], [b])
+        self.assertEqual(len(deliveries), 1)
+        self.r.group_add(at, group["id"], [c])
+        self.assertEqual(len(deliveries), 2)
+        self.assertEqual(deliveries[-1][1]["me"], c)
+        self.assertGreater(deliveries[-1][1]["seq"], payload["seq"])
 
 if __name__ == "__main__":
     unittest.main()

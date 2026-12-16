@@ -2,7 +2,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- app-automotive 要 Android 10 以上，但只在車上內建系統（都 ≥10）用到；手機最低版本維持 8 -->
+    <uses-sdk tools:overrideLibrary="androidx.car.app.automotive" />
+    <!-- 車上內建系統才用到（手機不需要） -->
+    <uses-feature android:name="android.software.car.templates_host" android:required="false" />
+    <uses-feature android:name="android.hardware.type.automotive" android:required="false" />
+    <!-- 車機 GPS 共享用系統地圖範本（Android Auto 地點類） -->
+    <uses-permission android:name="androidx.car.app.MAP_TEMPLATES" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 17（API 37）起連家裡網路上的大D的主機（區網位址）要這個權限（2026-12-14 模擬器實測沒有就連不到） -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <!-- 系統語音辨識服務要求呼叫方持有麥克風權限（即使只是讀檔案） -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- 遠距對話來電震動 -->
@@ -73,6 +82,7 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_home_info" />
         </receiver>
+        <service android:name=".LiveLocationService" android:exported="false" android:foregroundServiceType="location" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -174,6 +184,33 @@
             </intent-filter>
         </service>
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
+        <!-- 車上內建系統（Android Automotive）也能用大D 的媒體清單 -->
+        <meta-data android:name="com.android.automotive" android:resource="@xml/automotive_os_desc" />
+        <!-- 車機 GPS 共享（Android Auto 地點類範本）：地圖由車機系統畫，導航交給 Google 地圖 -->
+        <service
+            android:name=".car.DylanCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.POI" />
+            </intent-filter>
+        </service>
+        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
+        <!-- 車上內建系統（Android Automotive）顯示車機地圖的入口：預設停用，WristAiApp 偵測到是車機系統、而且是 -PdylanAutomotive=true 建的版本才開（手機不多一個圖示） -->
+        <activity
+            android:name="androidx.car.app.activity.CarAppActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="大D GPS"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data android:name="distractionOptimized" android:value="true" />
+        </activity>
         <!-- 遠距對話通話中（麥克風前景服務：App 在背景、在車機上講也能收音） -->
         <service
             android:name=".TalkCallService"
@@ -215,6 +252,11 @@
             android:name=".PhoneRecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone|location" />
+
+        <!-- V2 通知上的「報平安」按鈕（手機與同步到手錶的通知都用這個） -->
+        <receiver
+            android:name=".ui.V2WatchActionReceiver"
+            android:exported="false" />
 
         <!-- 接收手表传来的录音（App 没开着也会被系统唤起） -->
         <service
@@ -272,6 +314,12 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
             <!-- 「檔案」分页分享录音档（res/xml/file_paths.xml：只开放 cache/share/） -->
+        <!-- 車機媒體清單的圖示（向量圖示畫成 PNG；車機讀不了 xml 圖示）。只有 ic_sc_ 圖示，車機要能讀所以開放 -->
+        <provider
+            android:name="com.example.wristai.car.CarIconProvider"
+            android:authorities="${applicationId}.caricons"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

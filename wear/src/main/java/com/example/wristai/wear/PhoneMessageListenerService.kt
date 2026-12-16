@@ -32,6 +32,9 @@ class PhoneMessageListenerService : WearableListenerService() {
                 }
             }
 
+            com.example.voiceai.talkcore.V2Watch.PATH_DIGEST -> WatchV2.save(this, event.data.toString(Charsets.UTF_8))   // 手錶版大D 待辦
+            com.example.voiceai.talkcore.V2Watch.PATH_HELLO -> vibrate()                                              // 手錶版剛裝好：輕震打招呼
+
             WristAiProtocol.PATH_CAPTION -> WatchState.setCaption(event.data.toString(Charsets.UTF_8))
 
             WristAiProtocol.PATH_GEO_ACK -> WatchState.setGeoAck(event.data.toString(Charsets.UTF_8))

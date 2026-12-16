@@ -98,6 +98,38 @@ object TalkTelecom {
     fun active(room: String) { conns[room]?.let { if (it.state != Connection.STATE_ACTIVE) it.setActive() }; cancelNotice() }
 
     /** 保留後繼續（App 裡按的）。 */
+    /**
+     * 擴音開關（V2 通話頁）：系統通話連線在就請系統換（擴音／聽筒或耳機），不然直接設通話用的輸出。
+     * 回傳有沒有換成。
+     */
+    fun speaker(ctx: Context, room: String?, on: Boolean): Boolean {
+        val conn = room?.let { conns[it] }
+        if (conn != null) {
+            // 剛離開視訊時，系統會把聲音還原回聽筒、蓋掉這次的設定（Fold5 實測）→ 沒換成就再設，最多 3 次
+            val want = if (on) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_WIRED_OR_EARPIECE
+            fun ok() = conn.callAudioState?.route?.let { if (on) it == CallAudioState.ROUTE_SPEAKER else it != CallAudioState.ROUTE_SPEAKER } ?: false
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            fun attempt(n: Int) {
+                if (conns[room] !== conn || n > 3) return
+                if (n > 0 && ok()) return
+                @Suppress("DEPRECATION") conn.setAudioRoute(want)
+                main.postDelayed({ attempt(n + 1) }, 700)
+            }
+            main.post { attempt(0) }
+            return true
+        }
+        val am = ctx.getSystemService(android.media.AudioManager::class.java) ?: return false
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                val want = am.availableCommunicationDevices.firstOrNull {
+                    if (on) it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    else it.type != android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                } ?: return@runCatching false
+                am.setCommunicationDevice(want)
+            } else { @Suppress("DEPRECATION") run { am.isSpeakerphoneOn = on }; true }
+        }.getOrDefault(false)
+    }
+
     fun unhold(room: String) { conns[room]?.let { if (it.state == Connection.STATE_HOLDING) it.setActive() } }
 
     /** 響著的來電沒了（對方取消、響到時間）。 */
@@ -146,10 +178,13 @@ object TalkTelecom {
     fun cancelNotice() { app?.let { runCatching { it.getSystemService(NotificationManager::class.java).cancel(NOTIF_ID) } } }
 
     /** 接聽（來電通知、藍牙鍵、系統）：找到那通來電交給 RemoteTalk。 */
-    internal fun answer(ctx: Context, room: String) {
+    internal fun answer(ctx: Context, room: String): Boolean {
         cancelNotice()
-        val call = RemoteTalk.calls.value.firstOrNull { it.room == room } ?: conns[room]?.pendingCall ?: return
+        val call = RemoteTalk.calls.value.firstOrNull { it.room == room } ?: conns[room]?.pendingCall ?: return false
+        // V2（模擬版首頁就是 V2）：接起來後開 V2 的通話頁，不是舊版通話頁
+        if (V2RealCall.claimsAnswers(ctx)) { V2RealCall.answerFromSystem(ctx, call); return true }
         RemoteTalk.answer(ctx, call)
+        return false
     }
 
     /** 拒接（來電通知、藍牙、系統）。 */

@@ -62,6 +62,14 @@ class AudioReceiverService : WearableListenerService() {
             WatchBattery.save(this, event.data.toString(Charsets.UTF_8))
             return
         }
+        if (event.path == com.example.voiceai.talkcore.V2Watch.PATH_ACTION) {                  // 手錶版大D：投票、出席、報平安
+            com.example.wristai.ui.V2WatchLink.handle(this, event.data.toString(Charsets.UTF_8))
+            return
+        }
+        if (event.path == com.example.voiceai.talkcore.V2Watch.PATH_ASK) {
+            com.example.wristai.ui.V2WatchLink.ask(this)
+            return
+        }
         if (event.path == WristAiProtocol.PATH_LANG_SET) {
             WatchNotifier.applyLangFromWatch(this, event.data.toString(Charsets.UTF_8))
             return

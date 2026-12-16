@@ -131,6 +131,10 @@ fun NutritionHeader(m: Meeting) {
             StatTile(if (n.fiber > 0) "${n.fiber}g" else "—", "纖維".tr, Modifier.weight(1f))   // 旧记录没有纖維
         }
         Spacer(Modifier.height(8.dp))
-        Text("AI 依口述估算，僅供參考".tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
+        val context = androidx.compose.ui.platform.LocalContext.current
+        Text(com.example.voiceai.talkcore.RecordPresentation.nutritionSource(
+            m.source == com.example.wristai.FoodPhotos.SOURCE || com.example.wristai.FoodPhotos.files(context, m.id).isNotEmpty(),
+            m.source != com.example.wristai.FoodPhotos.SOURCE && m.durationSec > 0
+        ).tr, style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint)
     }
 }

@@ -18,6 +18,20 @@ internal object TalkMessageNotice {
     private const val PHOTO_NOTICE_ID = 65
     val pendingChat = mutableStateOf<String?>(null)
     val pendingPhotos = mutableStateOf<String?>(null)
+    val pendingGroupInvite = mutableStateOf<String?>(null)
+    val focusGroupInvite = mutableStateOf<String?>(null)
+
+    @Synchronized
+    fun onGroupInvite(context: Context, data: Map<String, String>) {
+        val me = data["me"]?.takeIf { it.isNotBlank() } ?: return
+        val gid = data["gid"]?.takeIf { it.isNotBlank() && it.length <= 128 && '|' !in it } ?: return
+        val seq = data["seq"]?.toIntOrNull()?.takeIf { it > 0 } ?: return
+        val base = TalkStore.bases(context).firstOrNull { TalkStore.identity(context, it)?.id == me } ?: return
+        val key = TalkGroups.key(base, gid)
+        val dedup = "group-invite:$key"
+        if (prefs(context).getInt(dedup, 0) >= seq) return
+        if (notify(context, key, photo = false, groupInvite = true)) prefs(context).edit().putInt(dedup, seq).apply()
+    }
 
     data class PhotoChoice(val key: String, val sender: String, val photo: String, val nonce: String)
     val photoChoicesVersion = mutableStateOf(0)
@@ -157,9 +171,9 @@ internal object TalkMessageNotice {
         NotificationManagerCompat.from(context).cancel(key, PHOTO_NOTICE_ID)
     }
 
-    private fun notify(context: Context, key: String, photo: Boolean, offer: Pair<String, String>? = null, preview: Bitmap? = null, nonce: String? = null, video: Boolean = false): Boolean {
+    private fun notify(context: Context, key: String, photo: Boolean, offer: Pair<String, String>? = null, preview: Bitmap? = null, nonce: String? = null, video: Boolean = false, groupInvite: Boolean = false): Boolean {
         // 聊天清單長按「關閉通知」的聊天室：照片邀請（要使用者決定）仍然通知，其他不響
-        if (offer == null && TalkGroups.isMuted(context, key)) return false
+        if (!groupInvite && offer == null && TalkGroups.isMuted(context, key)) return false
         val manager = NotificationManagerCompat.from(context)
         if (!manager.areNotificationsEnabled()) return false
         val channelId = TalkNotificationSounds.channel(context, TalkSound.CHAT)
@@ -168,15 +182,16 @@ internal object TalkMessageNotice {
 
         val route = android.net.Uri.Builder().scheme("dylan-notice").authority("chat").appendQueryParameter("key", key)
         if (photo) route.appendQueryParameter("open", "photos")
+        if (groupInvite) route.appendQueryParameter("open", "invite")
         offer?.let { (sender, id) -> route.appendQueryParameter("sender", sender).appendQueryParameter("photo", id).appendQueryParameter("approval", nonce) }
         val intent = Intent(context, MainActivity::class.java).setAction(ACTION_OPEN)
             .setData(route.build())
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val open = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val notice = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(R.drawable.ic_stat_wang)   // 王王（2026-12-08）
+            .setSmallIcon(R.drawable.ic_stat_d)   // 新的 D（2026-12-14）
             .setContentTitle("聊天訊息通知".tr)
-            .setContentText((if (offer != null) "有人傳了一張照片" else if (photo) "你有未讀照片" else if (video) "有人邀請你視訊" else "你有新的未讀訊息").tr)
+            .setContentText((if (groupInvite) "你有新的群組邀請" else if (offer != null) "有人傳了一張照片" else if (photo) "你有未讀照片" else if (video) "有人邀請你視訊" else "你有新的未讀訊息").tr)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)

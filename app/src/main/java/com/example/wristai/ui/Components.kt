@@ -59,9 +59,9 @@ import com.example.wristai.ui.theme.Brand
 /** 品牌标志：渐层圆角方块 + 声波条。 */
 @Composable
 fun BrandMark(size: Dp = 36.dp) {
-    // dw 圓形徽章（res/drawable/ic_logo.xml，與 App 圖示同一組圖形）
+    // 新的 D 圓形徽章（res/drawable-nodpi/ic_badge_d.png，與 App 圖示同一組圖形；產生程式 brand/dylan-d）
     androidx.compose.foundation.Image(
-        androidx.compose.ui.res.painterResource(com.example.wristai.R.drawable.ic_logo), "大D".tr,
+        androidx.compose.ui.res.painterResource(com.example.wristai.R.drawable.ic_badge_d), "大D".tr,
         Modifier.size(size),
     )
 }

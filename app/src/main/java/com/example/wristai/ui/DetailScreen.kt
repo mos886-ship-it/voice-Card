@@ -115,7 +115,7 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 kotlinx.coroutines.delay(3000)
             }
         }
-        TopBar("錄音詳情".tr, onBack) {
+        TopBar(com.example.voiceai.talkcore.RecordPresentation.detailTitle(com.example.wristai.FoodLog.isFood(id)).tr, onBack) {
             Box {
                 MoreActionsButton("更多".tr) { actionsOpen = true }
                 DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
@@ -139,7 +139,8 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 append(withRecordingTime(report, meeting, geo))
                 if (transcript != null) append("\n\n## 逐字稿\n".tr).append(Speakers.apply(transcript, names))
             }
-        }, onDismiss = { exporting = false }, footer = "大D")
+        }, onDismiss = { exporting = false }, footer = "大D",
+            photos = if (com.example.wristai.FoodLog.isFood(id)) com.example.wristai.FoodPhotos.files(context, id) else emptyList())
 
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -156,12 +157,17 @@ fun DetailScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit) {
                 Spacer(Modifier.height(6.dp))
                 // 录音时间与汇入时间分开显示（汇入的档案 createdAt 是推回来的原始录音时间）
                 // 录音起讫（含最后录到的时间）；汇入的另外显示汇入时间
-                Text(if (meeting.source == com.example.wristai.FoodPhotos.SOURCE) "拍照  {0}".trf(formatWhen(meeting.createdAt))
+                val photoMetadata = remember(id) { com.example.wristai.FoodPhotos.files(context, id).firstOrNull()?.let { com.example.wristai.FoodPhotoMetadata.load(it) } }
+                Text(if (meeting.source == com.example.wristai.FoodPhotos.SOURCE && photoMetadata?.fromGallery == true && photoMetadata.capturedAt == null)
+                    "拍攝時間未提供（依匯入時間排序）".tr
+                    else if (meeting.source == com.example.wristai.FoodPhotos.SOURCE) "拍照  {0}".trf(formatWhen(meeting.createdAt))
                     else "錄音  {0}".trf(recordingRange(meeting)),
                     style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
                 meeting.importedAt?.let {
                     Text("匯入  {0}".trf(formatWhen(it)), style = MaterialTheme.typography.bodySmall, color = Brand.TextFaint)
                 }
+                if (photoMetadata?.assumedTimeZone == true) Text("照片未提供時區，依本機時區解讀".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextFaint)
+                if (photoMetadata?.fromGallery == true && photoMetadata.geo == null) Text("照片未提供拍攝地點".tr, style = MaterialTheme.typography.bodySmall, color = Brand.TextFaint)
                 Spacer(Modifier.height(10.dp))
                 StatusChip(style)
             }

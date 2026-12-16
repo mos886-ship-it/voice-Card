@@ -159,6 +159,9 @@ object WatchNotifier {
         else -> "watch"
     }
 
+    /** V2 手錶摘要（[com.example.voiceai.talkcore.V2Watch.PATH_DIGEST]）推給所有連著的手錶。 */
+    fun broadcastV2(context: Context, path: String, text: String) = broadcast(context, path, text)
+
     /** 推给所有连着的手表（失败只记日志）。 */
     private fun broadcast(context: Context, path: String, text: String) {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {

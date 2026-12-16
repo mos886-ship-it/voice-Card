@@ -81,9 +81,6 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
     fun failed() = Toast.makeText(context, "失敗".tr, Toast.LENGTH_SHORT).show()
     fun send(uris: List<Uri>) = media.sendPhotos(uris, ::failed)
     val pickPhotos = rememberPickPhotos { send(it); onDismiss() }
-    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.any { it }) askLocation = true
-    }
     // 在這裡開了視訊（或回到視訊）→ 收起選單
     val local by media.video.local.collectAsState()
     val hadVideo = remember { media.video.local.value != null }
@@ -92,8 +89,7 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
     if (!askLocation && !selectDownloads) ChatPlusSheet(camera = true, onSendPhotos = { send(it) }, onSeeAll = pickPhotos, onDismiss = onDismiss) { seeAll ->
         PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
         PlusRow("📍", PlusTint.place, "位置".tr) {
-            if (GeoFix.hasPermission(context)) askLocation = true
-            else locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            askLocation = true
         }
         PlusDivider()
         ChatDirectVideoControls(media.video, names, onStart = media::sendVideoInvite) { label, start ->
@@ -108,24 +104,8 @@ internal fun ChatDirectMediaControls(media: ChatDirectMedia, names: Map<String, 
         savePhotos(files)
         onDismiss()
     }
-    if (askLocation) AlertDialog(
-        onDismissRequest = { askLocation = false; onDismiss() },
-        title = { Text("分享位置".tr) },
-        text = { Text("連續分享最多 15 分鐘，離開聊天室或切到背景時停止。".tr) },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton({
-                    askLocation = false; onDismiss()
-                    if (!media.sendCurrentLocation()) failed()
-                }) { Text("傳送當下位置".tr) }
-                TextButton({
-                    askLocation = false; onDismiss()
-                    media.startLocation(::failed)
-                }) { Text("連續分享".tr) }
-            }
-        },
-        dismissButton = { TextButton({ askLocation = false; onDismiss() }) { Text("取消".tr) } },
-    )
+    if (askLocation) LocationShareDialog(onDismiss = { askLocation = false; onDismiss() },
+        onSend = media::sendSelectedLocation, onLive = { duration -> media.startLocation(::failed, duration) })
 }
 
 @Composable

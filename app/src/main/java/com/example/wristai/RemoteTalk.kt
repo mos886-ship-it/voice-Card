@@ -1,6 +1,7 @@
 package com.example.wristai
 
 import com.example.voiceai.talkcore.TalkEcho
+import com.example.voiceai.talkcore.TalkCaptionGate
 import com.example.voiceai.talkcore.TalkGroup
 
 import android.content.Context
@@ -102,8 +103,7 @@ object RemoteTalk {
     private var presenceJob: Job? = null
     private val translators = mutableMapOf<Pair<String, String>, Translator>()
     /** 已經送過的自己那幾句：LiveCaptions 的行號 → 最後送出的文字與是否定稿。 */
-    private val sent = mutableMapOf<Long, Pair<String, Boolean>>()
-    private val sentAt = mutableMapOf<Long, Long>()
+    private val captionGate = TalkCaptionGate()
     /** 自己每一句開始的樣本位置（剪原聲用）。 */
     private val lineStart = mutableMapOf<Long, Long>()
     /** 每句第一次出字的時間（回音比對：對方那句比這句晚到＝同房，不算回音）。 */
@@ -313,7 +313,7 @@ object RemoteTalk {
         stopMic()
         TalkAudio.Player.stopAll()
         if (b != null && t != null && r != null) scope.launch(Dispatchers.IO) { runCatching { http("DELETE", "$b/v1/talk/$r", talkToken = t) } }
-        base = null; canon = null; token = null; sent.clear(); sentAt.clear(); lineStart.clear(); lineSeen.clear()
+        base = null; canon = null; token = null; captionGate.clear(); lineStart.clear(); lineSeen.clear()
         talk = null
         endCall(reason)
     }
@@ -663,15 +663,10 @@ object RemoteTalk {
                         // 辨識器出字比開口晚：往前抓 1.2 秒，但不早於上一句結束
                         lineStart[l.id] = maxOf(lastEnd, TalkAudio.Mic.samples - AudioSpec.SAMPLE_RATE * 12 / 10)
                     }
-                    val prev = sent[l.id]
-                    if (prev != null && prev.first == l.original && prev.second == !l.partial) continue
-                    // 回音：麥克風聽到的其實是剛播出來的對方原聲／翻譯（喇叭漏進來）→ 不送、不顯示
-                    val seen = lineSeen.getOrPut(l.id) { System.currentTimeMillis() }
-                    if (TalkEcho.isEcho(l.original, System.currentTimeMillis(), seen)) { sent[l.id] = l.original to !l.partial; Log.d(TAG, "echo dropped: ${l.original}"); continue }
                     val now = System.currentTimeMillis()
-                    if (l.partial && now - (sentAt[l.id] ?: 0L) < 600) continue
-                    sentAt[l.id] = now
-                    sent[l.id] = l.original to !l.partial
+                    if (!captionGate.accept(l.id,l.original,l.partial,now) {
+                        TalkEcho.isEcho(l.original, now, lineSeen.getOrPut(l.id) { now })
+                    }) continue
                     showMine(l.id, l.original, s.source, l.translated, !l.partial)
                     if (l.partial) post(l.id, l.original, s.source, false, null)
                     else finishMine(c, l.id, l.original, s.source, l.translated)
@@ -707,6 +702,14 @@ object RemoteTalk {
             post(id, text, lang, true, aid)
             record(c, TalkStore.TalkLine(true, myName(c), text, lang, translated, file?.name, System.currentTimeMillis()))
         }
+    }
+
+    /** 測試用：當作我講完一句（模擬器沒有麥克風聲音；V2 雙模擬器通話測字幕同步）。 */
+    @androidx.annotation.VisibleForTesting
+    internal fun sayForTest(text: String, lang: String) {
+        val id = System.currentTimeMillis()
+        showMine(id, text, lang, null, true)
+        post(id, text, lang, true, null)
     }
 
     private fun post(id: Long, text: String, lang: String, final: Boolean, audio: String?) {
@@ -888,8 +891,7 @@ object RemoteTalk {
         return runCatching {
             val cond = DownloadConditions.Builder().apply { if (Settings.translateModelsWifiOnly(c)) requireWifi() }.build()
             t.downloadModelIfNeeded(cond).await()
-            val out = t.translate(text).await()
-            TranslateFixes.apply(c, if (dst == "zh") TraditionalChinese.convert(out) else out, dst)
+            translateInstalledCaption(c,t,text,dst)
         }.getOrNull()
     }
 
@@ -909,4 +911,11 @@ object RemoteTalk {
     }
 
     fun stopReplay() = TalkAudio.Player.stopAll()
+}
+
+
+// No model download here. The legacy caller handles downloads before invoking this step.
+internal suspend fun translateInstalledCaption(c:Context,t:Translator,text:String,dst:String):String {
+    val out=t.translate(text).await()
+    return TranslateFixes.apply(c,if(dst=="zh")TraditionalChinese.convert(out) else out,dst)
 }

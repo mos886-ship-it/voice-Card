@@ -3,7 +3,7 @@ agp = "9.5.1"
 coreKtx = "1.13.1"
 junit = "4.13.2"
 junitVersion = "1.1.5"
-espressoCore = "3.5.1"
+espressoCore = "3.7.0"
 lifecycleRuntimeKtx = "2.6.1"
 lifecycleViewmodelKtx = "2.6.1"
 lifecycleViewmodelCompose = "2.6.1"
@@ -13,6 +13,8 @@ kotlinxCoroutinesAndroid = "1.10.2"
 composeBom = "2026.02.01"
 wearCompose = "1.6.2"
 wearInput = "1.2.0"
+wearRemote = "1.1.0"
+wearComplications = "1.2.1"
 playServicesWear = "20.0.1"
 workRuntime = "2.10.0"
 anthropicJava = "3.9.0"
@@ -53,6 +55,8 @@ androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-te
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-wear-compose-material3 = { group = "androidx.wear.compose", name = "compose-material3", version.ref = "wearCompose" }
 androidx-wear-input = { group = "androidx.wear", name = "wear-input", version.ref = "wearInput" }
+androidx-wear-complications = { group = "androidx.wear.watchface", name = "watchface-complications-data-source-ktx", version.ref = "wearComplications" }
+androidx-wear-remote = { group = "androidx.wear", name = "wear-remote-interactions", version.ref = "wearRemote" }
 androidx-wear-compose-foundation = { group = "androidx.wear.compose", name = "compose-foundation", version.ref = "wearCompose" }
 androidx-compose-material-icons = { group = "androidx.compose.material", name = "material-icons-core" }
 

@@ -109,6 +109,7 @@ class TalkPushService : FirebaseMessagingService() {
         when (message.data["t"]) {
             "ring" -> TalkPush.onRing(applicationContext, message.data)
             "chat" -> TalkMessageNotice.onPush(applicationContext, message.data)
+            "group_invite" -> TalkMessageNotice.onGroupInvite(applicationContext, message.data)
             "photo_wake" -> {
                 TalkMessageNotice.onPhotoOffer(applicationContext, message.data)
                 TalkMessageNotice.onPhotoWake(applicationContext, message.data)

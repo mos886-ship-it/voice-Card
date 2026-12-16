@@ -1,0 +1,210 @@
+package com.example.wristai.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
+import com.example.voiceai.talkcore.ChatState
+import com.example.voiceai.talkcore.TalkGroup
+import com.example.wristai.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+
+/**
+ * 正式版的新版（V2 內測 200）：外框不讀模擬工作區，只放手機上真的資料。
+ * 聯絡人＝真的聊天室（點了開現有聊天室）；今天＝真的未讀、錄音、飲食；群組活動（建議、佈告、投票）還沒接主機＝待補。
+ */
+internal val LocalV2Live = staticCompositionLocalOf { false }
+
+/** 從新版開的聊天室：關掉聊天室就回新版首頁（不停在舊版聊天清單）。 */
+internal object V2Return { var chat by mutableStateOf(false) }
+
+/** 正式版首頁「今天最重要」卡，依優先序：新訊息＞今天的錄音＞空狀態提示。 */
+internal enum class LiveTopCard { Messages, Recording, Quiet }
+
+/** 決定正式版首頁「今天最重要」大卡要顯示哪一種（純邏輯，單元測試鎖住）。 */
+internal fun liveTopCardKind(hasUnreadChat: Boolean, hasTodayRecording: Boolean): LiveTopCard =
+    when {
+        hasUnreadChat -> LiveTopCard.Messages
+        hasTodayRecording -> LiveTopCard.Recording
+        else -> LiveTopCard.Quiet
+    }
+
+/** 正式版首頁要不要開新版（我的 →「使用舊版首頁」可以改回去）。 */
+internal object V2Home {
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("wristai_settings", 0)
+    fun on(c: android.content.Context) = prefs(c).getBoolean("v2_home", true)
+    fun set(c: android.content.Context, on: Boolean) = prefs(c).edit().putBoolean("v2_home", on).apply()
+    var state by mutableStateOf<Boolean?>(null)
+}
+
+private fun Meeting.day() = Instant.ofEpochMilli(createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** 一般錄音（不含飲食、翻譯、通話、錄音中）。 */
+private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != TranslationReport.SOURCE && source != "call" && status != MeetingStatus.RECORDING
+
+@Composable private fun chatState(): ChatState {
+    val context = LocalContext.current
+    val st = TalkGroups.state.collectAsState().value
+    LaunchedEffect(Unit) { TalkGroups.load(context); runCatching { TalkGroups.sync(context) } }   // 讀本機存的訊息（最後一則、未讀）
+    return st
+}
+
+/** 真的未讀總數（分頁列「聯絡人」的紅點）。 */
+@Composable internal fun liveUnread(): Int = chatState().totalUnread()
+
+@Composable internal fun LiveTodayBody(open: (String) -> Unit) {
+    val context = LocalContext.current
+    val chats = chatState()
+    val meetings by MeetingStore.meetings.collectAsState()
+    val today = LocalDate.now()
+    val name = remember { context.getSharedPreferences("wristai_settings", 0).getString("talk_name", null).orEmpty() }
+    val me = { g: TalkGroup -> TalkGroups.myId(context, g.base) }
+    val unreadGroups = chats.groups.filter { chats.unread(it) > 0 }.sortedByDescending { chats.lastMsg(it)?.at ?: 0L }
+    val unread = unreadGroups.sumOf { chats.unread(it) }
+    val meals = meetings.filter { FoodLog.isFood(it.id) && it.day() == today }
+    val kcal = meals.sumOf { it.nutrition?.kcal ?: 0 }
+    val lastRec = meetings.filter { it.plainRecording() }.maxByOrNull { it.createdAt }
+    val todayRec = lastRec?.takeIf { it.day() == today }
+    val h = java.time.LocalTime.now().hour
+    Column(Modifier.fillMaxSize().testTag("liveToday").verticalScroll(rememberScrollState())
+        .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 24.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(com.example.wristai.R.drawable.v2_c1), null, Modifier.size(56.dp).clip(Paper.round(16.dp))
+                .border(1.dp, Paper.line, Paper.round(16.dp)))
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f)) {
+                Label((if (h < 11) "早安，{0}" else if (h < 18) "午安，{0}" else "晚安，{0}").trf(name.ifBlank { "Dylan" }), 30f, Paper.navy, 700, 40f,
+                    serif = true, modifier = Modifier.testTag("todayGreeting"))
+                Label(if (unread > 0) "有新訊息，其他的大D都幫你收好了。" else "今天很清爽，有事說給大D聽就好。", 17f, Paper.second, 400, 30f)
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        val shape = Paper.round(22.dp)
+        val top = unreadGroups.firstOrNull()
+        val (title, body, button, go) = when (liveTopCardKind(unreadGroups.isNotEmpty(), todayRec != null)) {
+            LiveTopCard.Messages -> {
+                val t = top!!
+                Quad("{0} 則新訊息".trf(unread),
+                    chatFormat.title(t, me(t)) + "：" + (chats.lastMsg(t)?.let { chatFormat.preview(t, it, me(t)) } ?: ""),
+                    "看訊息") { open("chatreal/" + TalkGroups.key(t)) }
+            }
+            LiveTopCard.Recording -> {
+                val rec = todayRec!!
+                Quad(rec.title ?: "今天的錄音".tr,
+                    if (rec.status == MeetingStatus.DONE) "大D 已經整理好重點與待辦。".tr
+                    else if (rec.status == MeetingStatus.FAILED) "整理失敗，可以在明細重新整理。".tr
+                    else "大D 正在整理：{0}".trf(rec.status.label),
+                    "看明細") { open("recdetail/" + rec.id) }
+            }
+            LiveTopCard.Quiet -> Quad("今天還沒有要留意的事".tr, "有想法、待辦，按「說」告訴大D就好。".tr, "說給大D聽") { open("say") }
+        }
+        Column(Modifier.fillMaxWidth().clip(shape).background(V2Look.t.tagBlue, shape)
+            .border(1.dp, Paper.blueFrame.copy(alpha = .35f), shape).touch("todayTop", go)
+            .padding(horizontal = 24.dp, vertical = 26.dp)) {
+            Label("今天最重要", 16.5f, Paper.blue, 900, 24f, spacing = .04f)
+            Spacer(Modifier.height(10.dp))
+            Label(title, 26f, Paper.navy, 700, 36f, serif = true, literal = true, maxLines = 2)
+            Spacer(Modifier.height(8.dp))
+            Label(body, 16.5f, Paper.second, 400, 31f, literal = true, maxLines = 3, modifier = Modifier.testTag("todayTopBody"))
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.heightIn(min = 56.dp).clip(Paper.pill).background(Paper.card, Paper.pill)
+                .border(1.5.dp, Paper.blueFrame.copy(alpha = .45f), Paper.pill).touch("todayOpen", go)
+                .padding(horizontal = 28.dp), contentAlignment = Alignment.Center) {
+                Label(button, 18f, Paper.navy, 900, 24f)
+            }
+        }
+        Spacer(Modifier.height(30.dp))
+        Label("有空再看就好", 14.08f, Paper.muted, 700, 20f, modifier = Modifier.padding(start = 4.dp).testTag("todayQuiet"))
+        Spacer(Modifier.height(4.dp))
+        val rule = @Composable { Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line)) }
+        rule()
+        QuietRow("💬 " + "聊天".tr, if (unread > 0) "{0} 則未讀".trf(unread) else "都看過了".tr,
+            "{0} 個聊天室".trf(chats.groups.size), "todayChats") { open("contacts") }
+        rule()
+        QuietRow("🎙 " + "錄音".tr, lastRec?.let { it.title ?: "未命名錄音".tr } ?: "還沒有錄音".tr,
+            lastRec?.let { if (it.day() == today) "今天".tr else it.day().toString() } ?: "按「說」或「錄音」開始".tr, "todayRec") {
+            if (lastRec != null) open("recdetail/" + lastRec.id) else open("record")
+        }
+        rule()
+        QuietRow("🍱 " + "飲食".tr, if (meals.isEmpty()) "今天還沒記".tr else "已記 {0} 餐 · 約 {1} 大卡".trf(meals.size, kcal),
+            if (meals.isEmpty()) "拍一張就好".tr else "熱量是 AI 估算".tr, "todayFood") { open("foodlog") }
+        rule()
+        QuietRow("💡 " + "建議".tr + "・" + "佈告".tr, "群組活動待補".tr, "建議、佈告欄、投票還沒接上大D的主機".tr, "todayPending", click = null)
+    }
+}
+
+private data class Quad(val title: String, val body: String, val button: String, val go: () -> Unit)
+
+/** 聯絡人分頁：真的聊天室，新的在前；點了開現有聊天室。加好友、建群組、邀請先用現有頁。 */
+@Composable internal fun LiveChatsBody(open: (String) -> Unit) {
+    val context = LocalContext.current
+    val chats = chatState()
+    LaunchedEffect(Unit) { runCatching { TalkGroups.refresh(context); TalkGroups.sync(context) } }
+    LaunchedEffect(chats.latest) { runCatching { TalkGroups.sync(context) } }
+    val pinned by TalkGroups.pinned(context).collectAsState()
+    val list = com.example.voiceai.talkcore.ChatFormat.sorted(chats.groups, pinned.orEmpty()) { chats.lastMsg(it)?.at }
+    val now = System.currentTimeMillis()
+    Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Label("聊天", 24f, Paper.navy, 700, 32f, serif = true, modifier = Modifier.weight(1f))
+            PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
+        }
+        if (chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+            .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveInvites") { open("legacyInvites") }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Label("✉️  " + "{0} 個群組邀請".trf(chats.invites.size), 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f), literal = true)
+            Label("›", 20f, Paper.muted, 400, 22f, literal = true)
+        }
+        if (list.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
+            .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
+            Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
+            Label(if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",
+                14f, Paper.muted, 400, 21f)
+        }
+        list.forEach { g ->
+            val me = TalkGroups.myId(context, g.base)
+            val last = chats.lastMsg(g)
+            val n = chats.unread(g)
+            val title = chatFormat.title(g, me)
+            Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }
+                .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                    Label(if (g.dm) title.trim().take(1).ifBlank { "#" } else "👥", 19f, Paper.navy, 900, 24f, literal = true)
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Label(title + if (g.dm) "" else " (${g.members.size})", 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                    Label(last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr, 13.5f, Paper.muted, 400, 20f, literal = true, maxLines = 1)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    if (last != null) Label(chatFormat.listTime(last.at, now), 12f, Paper.muted, 400, 18f, literal = true)
+                    if (n > 0) { Spacer(Modifier.height(4.dp)); CountDot(n, 20) }
+                }
+            }
+        }
+        Label("V2 聊天室畫面待補：點聊天先開現有的聊天室，訊息、通話、翻譯都照常。", 12.5f, Paper.muted, 400, 19f)
+    }
+}
+
+/** 建議、佈告：群組活動還沒接主機。 */
+@Composable internal fun LivePendingBody(which: String) {
+    Column(Modifier.fillMaxSize().testTag("livePending").padding(20.dp)) {
+        Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
+            .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Label(which + " · " + "待補".tr, 18f, Paper.navy, 900, 26f, literal = true)
+            Label("群組活動（建議、佈告欄、投票、發起活動）還沒接上大D的主機，這一版先不顯示，避免出現假的資料。", 15f, Paper.second, 400, 23f)
+        }
+    }
+}

@@ -10,6 +10,12 @@ class WristAiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         I18n.init(this)
+        // 車上內建系統（Android Automotive）：開啟車機地圖入口；手機上維持停用
+        if (packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_AUTOMOTIVE) &&
+            runCatching { Class.forName("androidx.car.app.activity.CarAppActivity") }.isSuccess) runCatching {
+            packageManager.setComponentEnabledSetting(android.content.ComponentName(this, "androidx.car.app.activity.CarAppActivity"),
+                android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED, android.content.pm.PackageManager.DONT_KILL_APP)
+        }
         // 來電推播：被推播叫醒時 Firebase 要先準備好（沒有設定就不做）
         TalkPush.init(this)
         runCatching { AudioRoutes.init(this) }   // 聲音裝置：插拔時自動切換、提示

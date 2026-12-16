@@ -95,8 +95,25 @@ class MainActivity : ComponentActivity() {
         if (isInPictureInPictureMode && videoOn()) { DirectDiag.log("video pip closed"); ChatDirectVideo.active.value?.leave() }
         _visible.value = false; TalkGroups.background(); com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
+    /** Android 17 的「區域網路」權限（[com.example.wristai.ai.LocalNetworkAccess]）。 */
+    private var lanDone: ((Boolean) -> Unit)? = null
+    private val lanPermission = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        lanDone?.invoke(it); lanDone = null
+    }
+
+    override fun onDestroy() {
+        if (com.example.wristai.ai.LocalNetworkAccess.asker != null) com.example.wristai.ai.LocalNetworkAccess.asker = null
+        lanDone?.invoke(false); lanDone = null
+        super.onDestroy()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.example.wristai.ai.LocalNetworkAccess.asker = { done ->
+            lanDone?.invoke(false)
+            lanDone = done
+            lanPermission.launch(com.example.wristai.ai.LocalNetworkAccess.PERMISSION)
+        }
         if (WristAiApp.restartIfLanguageChanged(this)) return
         // 浅色主题 → 状态列 / 导航列用深色图示
         AppTheme.mode = ThemeMode.from(Settings.themeMode(this))
@@ -111,6 +128,11 @@ class MainActivity : ComponentActivity() {
         CallRecordingWatcher.schedule(this)
         WatchNotifier.broadcastTheme(this)
         handleShare(intent)
+        // 已經配對區網的大D的主機（升級到 Android 17 的人）：開 App 時問一次，不然通話、整理都連不到
+        lifecycleScope.launch(Dispatchers.IO) {
+            val url = com.example.wristai.ai.LocalHost.url(this@MainActivity)
+            if (com.example.wristai.ai.LocalHost.configured(this@MainActivity)) com.example.wristai.ai.LocalNetworkAccess.request(this@MainActivity, url)
+        }
         lifecycleScope.launch {
             ChatDirectVideo.active.collect { v -> runCatching { setPictureInPictureParams(pipParams(auto = v != null)) } }
         }
@@ -152,10 +174,19 @@ class MainActivity : ComponentActivity() {
 
     /** 从录音机等 App「分享」音频到 WristAI。 */
     private fun handleShare(intent: Intent?) {
+        if (intent?.action == LiveLocationService.ACTION_OPEN) {
+            com.example.wristai.ui.TalkPage.open = true
+            Hubs.select(Tab.TALK,1)
+            TalkMessageNotice.pendingChat.value = ChatMediaSessions.sharingGroups().firstOrNull()?.key
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         if (intent?.action == TalkMessageNotice.ACTION_OPEN) {
             val route = intent.data?.takeIf { it.isHierarchical && it.scheme == "dylan-notice" && it.host == "chat" }
             val key = route?.getQueryParameter("key")
             TalkMessageNotice.pendingPhotos.value = key?.takeIf { route.getQueryParameter("open") == "photos" }
+            TalkMessageNotice.pendingGroupInvite.value = key?.takeIf { route.getQueryParameter("open") == "invite" }
+            TalkMessageNotice.focusGroupInvite.value = TalkMessageNotice.pendingGroupInvite.value
             if (key != null) {
                 // 視訊邀請的來電通知：按了（接聽或點通知）就收起來；接聽 → 進聊天室後自動加入視訊
                 VideoInviteRing.cancel(this, key)
@@ -184,8 +215,8 @@ class MainActivity : ComponentActivity() {
         }
         // 來電通知的「接聽」（系統的通話架構）：接起來、打開對話頁
         if (intent?.action == TalkTelecom.ACTION_ANSWER) {
-            intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) }
-            com.example.wristai.ui.TalkPage.open = true
+            val v2 = intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) } == true
+            if (!v2) com.example.wristai.ui.TalkPage.open = true
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
@@ -291,7 +322,7 @@ class MainActivity : ComponentActivity() {
 private fun App() {
     val context = androidx.compose.ui.platform.LocalContext.current
     // 路由：底部三个分页（tab:records / tab:food / tab:settings）、详情（detail:<id>）、第一次使用引导
-    var route by rememberSaveable { mutableStateOf(if (Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
+    var route by rememberSaveable { mutableStateOf(if (BuildConfig.APPLICATION_ID.endsWith(".simulation") || Settings.onboarded(context)) Tab.HOME.route else "onboarding") }
     // 从详情返回时回到原本的分页
     var lastTab by rememberSaveable { mutableStateOf(Tab.HOME.route) }
     var navigationOpen by rememberSaveable { mutableStateOf(false) }
@@ -349,13 +380,34 @@ private fun App() {
         if (com.example.wristai.ui.TalkPage.open) { com.example.wristai.ui.TalkPage.open = false; go(Tab.TALK.route) }
     }
     val pendingChat = TalkMessageNotice.pendingChat.value
+    val groupInvites by TalkGroups.invites.collectAsState()
+    val shownInvites = remember { mutableSetOf<String>() }
+    var invitePrompt by remember { mutableStateOf<com.example.voiceai.talkcore.TalkInvite?>(null) }
+    LaunchedEffect(groupInvites) {
+        val keys = groupInvites.map { "${it.base}|${it.id}" }.toSet()
+        shownInvites.retainAll(keys)
+        if (invitePrompt?.let { "${it.base}|${it.id}" !in keys } == true) invitePrompt = null
+        groupInvites.firstOrNull { "${it.base}|${it.id}" !in shownInvites }?.let {
+            shownInvites += "${it.base}|${it.id}"
+            invitePrompt = it
+        }
+    }
+    invitePrompt?.let { invitation -> androidx.compose.material3.AlertDialog(
+        onDismissRequest = { invitePrompt = null }, title = { androidx.compose.material3.Text("你有新的群組邀請".tr) },
+        text = { androidx.compose.material3.Text(invitation.name) },
+        confirmButton = { androidx.compose.material3.TextButton({
+            invitePrompt = null; TalkGroups.chat.value = null; Hubs.select(Tab.TALK, 1); go(Tab.TALK.route, section = true)
+        }) { androidx.compose.material3.Text("查看邀請".tr) } },
+        dismissButton = { androidx.compose.material3.TextButton({ invitePrompt = null }) { androidx.compose.material3.Text("稍後".tr) } }) }
     LaunchedEffect(pendingChat) {
         val key = pendingChat ?: return@LaunchedEffect
         Hubs.select(Tab.TALK, 1)
         go(Tab.TALK.route, section = true)
         TalkGroups.load(context)
+        if (TalkMessageNotice.pendingGroupInvite.value == key) TalkGroups.chat.value = null
         if (TalkGroups.state.value.groups.none { it.key == key }) TalkGroups.refresh(context)
-        if (TalkGroups.state.value.groups.any { it.key == key }) TalkGroups.chat.value = key
+        if (TalkMessageNotice.pendingGroupInvite.value != key && TalkGroups.state.value.groups.any { it.key == key }) TalkGroups.chat.value = key
+        TalkMessageNotice.pendingGroupInvite.value = null
         TalkMessageNotice.pendingChat.value = null
     }
     // App 開著就回報上線（有遠距對話身分才做），朋友打來就直接開來電畫面
@@ -378,9 +430,24 @@ private fun App() {
     if (route == "tab:files" || route == "files") { Hubs.records = 2; go(Tab.RECORDS.route, section = true) }
     if (route == "translate") route = Tab.TRANSLATE.route
     if (route == "talk") route = Tab.TALK.route
+    val simulation = BuildConfig.APPLICATION_ID.endsWith(".simulation")
+    val savedShell = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    // 正式版（V2 內測 200 起）：首頁也開新版，但外框只放真資料（live）；我的 →「使用舊版首頁」可改回
+    val v2ctx = androidx.compose.ui.platform.LocalContext.current
+    val v2Home = simulation || (com.example.wristai.ui.V2Home.state ?: com.example.wristai.ui.V2Home.on(v2ctx))
+    if (v2Home && route == Tab.HOME.route) {
+        savedShell.SaveableStateProvider("v2") {
+            com.example.wristai.ui.V2Shell(storage = if (simulation) "v2-simulation-1" else "v2-live", live = !simulation) { target, section ->
+                Tab.entries.find { it.route == target }?.let { Hubs.select(it, section) }
+                go(target, section = true)
+            }
+        }
+        return
+    }
     val tab = Tab.entries.firstOrNull { it.route == route }
     fun goUp(current: Tab, keepMenuOpen: Boolean) {
         when {
+            simulation || v2Home -> go(Tab.HOME.route)                 // 新版：舊頁返回都回新版首頁
             current == Tab.HOME -> navigationOpen = false
             inSection -> {
                 inSection = false
@@ -390,7 +457,7 @@ private fun App() {
         }
     }
     // 詳情回到原分頁，子分頁回到功能，功能回到首頁。
-    if (route.startsWith("detail:")) BackHandler { route = lastTab }
+    if (route.startsWith("detail:")) BackHandler { route = if (simulation) Tab.HOME.route else lastTab }
     else if (tab != null && tab != Tab.HOME) BackHandler { goUp(tab, keepMenuOpen = false) }
     /** 各主轴的「設定」小分页（从共用设定页的连结过去）。 */
     fun openPillarSettings(t: Tab) {
