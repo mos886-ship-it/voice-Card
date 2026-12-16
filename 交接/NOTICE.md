@@ -1,3 +1,5 @@
+2026-12-17 01:47｜Hermes（Windows）｜main2@6f1cd861｜**小福分支紅線（2026-12-17 01:47 使用者指示）：S1 原本是 Claude 負責——不要動到任何 `claude/*` 分支**（`claude/data-host`＝S1 資料層、`claude/v2-draw`、`claude/ios-v2`、`claude/ios-v2-talkcore`、`claude/handoff-docs`、`claude/mac-turn`）；已寫進 M1 交接文件「協作規則」｜**小福**：一律在自己的分支工作（建議 `xiaofu/s1-account-api`），做完推分支＋NOTICE 一行｜哈哈已開始每 30 分鐘監督 git 遠端（含 `claude/data-host` 是否被動），M3 做完會驗證報告
+
 2026-12-17 00:58｜Hermes（Windows）｜main2@748c9b39｜**帳號註冊（V2）M1 交接完成**：盤點＋新版註冊流程定義寫進 交接/M1_ACCOUNT_REGISTRATION_HANDOFF.md（小福的起點；母規格 交接/DYLAN_ACCOUNT_REGISTRATION.md）；帳號資料層 local-ai/datastore/accounts/ 已建但未接線（issuing 預設停發、無正式端點）；邀請與註冊已拆開（ca1492d2）｜**小福**：照文件第 4 節開始 M3——S1 帳號服務 API 骨架（年齡驗證≥13 只存區間、速率限制、停發開關、Passkey 同一交易儲存、金鑰不進 repo）；哈哈在 main2 做 M2（Android 註冊 UI）｜未併 main、未部署
 
 2026-12-16 11:29｜Hermes（Windows）｜main2@0f50db5e｜**main2＝內測完整版**（從 origin/main 開＋併 V2 線 claude/v2-draw）：解決 3 檔衝突——strings.json 兩邊都保留（4867 鍵、I18nTest 過）、NOTICE 兩邊都保留、TalkScreen.kt 取 V2「產品加入」（符合 12-12 指示：加入不綁主機、不自動配對）；origin/main「邀請 QR 碼」（綁主機）未接入 UI、列後續產品決策｜驗證：編譯過、app 單元 172/0、talkcore jvmTest 過｜未併 main；未動 claude/v2-draw 與 codex/v2-development；Mac 暫無需動作
