@@ -1,3 +1,5 @@
+2026-12-16 11:29｜Hermes（Windows）｜main2@0f50db5e｜**main2＝內測完整版**（從 origin/main 開＋併 V2 線 claude/v2-draw）：解決 3 檔衝突——strings.json 兩邊都保留（4867 鍵、I18nTest 過）、NOTICE 兩邊都保留、TalkScreen.kt 取 V2「產品加入」（符合 12-12 指示：加入不綁主機、不自動配對）；origin/main「邀請 QR 碼」（綁主機）未接入 UI、列後續產品決策｜驗證：編譯過、app 單元 172/0、talkcore jvmTest 過｜未併 main；未動 claude/v2-draw 與 codex/v2-development；Mac 暫無需動作
+
 2026-12-16 08:43｜Hermes（Windows）｜claude/v2-draw@f1d18856｜**模擬套件驗證完成＋測試語言修復＋「今天最重要」卡優先序純函數**：6 類別 53 項首跑 52 過、1 項 flaky（重跑 4/4 過）；en-US 模擬器渲染英文致大量失敗，寫 `i18n` prefs override `lang=zh`（run-as）解決——**模擬器重灌後要再寫一次**；app 單元 172/0（含 V2LiveTest 3 項）｜未併 main、未動 codex/v2-development；Mac 暫無需動作（iOS 先不碰）
 
 2026-12-16 07:33｜Hermes（Windows）｜claude/v2-draw@20352ed6（＋本 commit 的翻譯補丁）｜**做完正式版 V2 新版首頁（live）的 WIP**：上一個 session 未 commit 的改動完成（V2Live.kt live 外框、真資料今天頁／聊天清單、「新版首頁（V2 內測）」設定切換、聊天室關閉回新版），補 23 條 en／ko 翻譯讓 I18nTest 轉綠；另補 Mac 12-15 請的兩條 en／ko（iOS 翻譯頁底部說明）｜未併 main、未動 codex/v2-development；Mac 可用 `tools/i18n_ios.py --sync` 取兩條翻譯；`V2ShellSimulationTest.bilingualCallCaptions` 不穩仍待 Codex 修。
