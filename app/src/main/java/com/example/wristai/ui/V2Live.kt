@@ -28,6 +28,17 @@ internal val LocalV2Live = staticCompositionLocalOf { false }
 /** 從新版開的聊天室：關掉聊天室就回新版首頁（不停在舊版聊天清單）。 */
 internal object V2Return { var chat by mutableStateOf(false) }
 
+/** 正式版首頁「今天最重要」卡，依優先序：新訊息＞今天的錄音＞空狀態提示。 */
+internal enum class LiveTopCard { Messages, Recording, Quiet }
+
+/** 決定正式版首頁「今天最重要」大卡要顯示哪一種（純邏輯，單元測試鎖住）。 */
+internal fun liveTopCardKind(hasUnreadChat: Boolean, hasTodayRecording: Boolean): LiveTopCard =
+    when {
+        hasUnreadChat -> LiveTopCard.Messages
+        hasTodayRecording -> LiveTopCard.Recording
+        else -> LiveTopCard.Quiet
+    }
+
 /** 正式版首頁要不要開新版（我的 →「使用舊版首頁」可以改回去）。 */
 internal object V2Home {
     private fun prefs(c: android.content.Context) = c.getSharedPreferences("wristai_settings", 0)
@@ -80,16 +91,22 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
         Spacer(Modifier.height(18.dp))
         val shape = Paper.round(22.dp)
         val top = unreadGroups.firstOrNull()
-        val (title, body, button, go) = when {
-            top != null -> Quad("{0} 則新訊息".trf(unread),
-                chatFormat.title(top, me(top)) + "：" + (chats.lastMsg(top)?.let { chatFormat.preview(top, it, me(top)) } ?: ""),
-                "看訊息") { open("chatreal/" + TalkGroups.key(top)) }
-            todayRec != null -> Quad(todayRec.title ?: "今天的錄音".tr,
-                if (todayRec.status == MeetingStatus.DONE) "大D 已經整理好重點與待辦。".tr
-                else if (todayRec.status == MeetingStatus.FAILED) "整理失敗，可以在明細重新整理。".tr
-                else "大D 正在整理：{0}".trf(todayRec.status.label),
-                "看明細") { open("recdetail/" + todayRec.id) }
-            else -> Quad("今天還沒有要留意的事".tr, "有想法、待辦，按「說」告訴大D就好。".tr, "說給大D聽") { open("say") }
+        val (title, body, button, go) = when (liveTopCardKind(unreadGroups.isNotEmpty(), todayRec != null)) {
+            LiveTopCard.Messages -> {
+                val t = top!!
+                Quad("{0} 則新訊息".trf(unread),
+                    chatFormat.title(t, me(t)) + "：" + (chats.lastMsg(t)?.let { chatFormat.preview(t, it, me(t)) } ?: ""),
+                    "看訊息") { open("chatreal/" + TalkGroups.key(t)) }
+            }
+            LiveTopCard.Recording -> {
+                val rec = todayRec!!
+                Quad(rec.title ?: "今天的錄音".tr,
+                    if (rec.status == MeetingStatus.DONE) "大D 已經整理好重點與待辦。".tr
+                    else if (rec.status == MeetingStatus.FAILED) "整理失敗，可以在明細重新整理。".tr
+                    else "大D 正在整理：{0}".trf(rec.status.label),
+                    "看明細") { open("recdetail/" + rec.id) }
+            }
+            LiveTopCard.Quiet -> Quad("今天還沒有要留意的事".tr, "有想法、待辦，按「說」告訴大D就好。".tr, "說給大D聽") { open("say") }
         }
         Column(Modifier.fillMaxWidth().clip(shape).background(V2Look.t.tagBlue, shape)
             .border(1.dp, Paper.blueFrame.copy(alpha = .35f), shape).touch("todayTop", go)
