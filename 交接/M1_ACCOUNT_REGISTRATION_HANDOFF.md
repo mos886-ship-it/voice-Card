@@ -52,6 +52,7 @@
 **協作規則**：
 - 開工先讀 `AGENTS.md`、`交接/NOW.md`、`交接/DYLAN_ACCOUNT_REGISTRATION.md`、這份文件。
 - 小步 commit、推上自己的分支、在 `交接/NOTICE.md` 最上面加一行通知哈哈。
+- **分支紅線（2026-12-17 01:47 使用者指示）：S1 原本是 Claude 負責——不要動到任何 `claude/*` 分支**（`claude/data-host`＝S1 資料層、`claude/v2-draw`、`claude/ios-v2`、`claude/ios-v2-talkcore`、`claude/handoff-docs`、`claude/mac-turn`）。小福一律在自己的分支工作（建議：`xiaofu/s1-account-api`）；哈哈會透過 git 遠端追蹤你的進度（每 30 分鐘）。
 - 部署 S1 前：確認沒人同時在部署、備份、跑測試、確認服務起來（照 AGENTS.md 部署步驟）；部署後在 `交接/NOW.md` 記一筆。
 - 改 `local-ai/` 主機程式要跑主機測試；兩邊功能版本一致才能發版。
 
