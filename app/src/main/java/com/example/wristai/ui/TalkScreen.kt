@@ -671,12 +671,6 @@ internal fun AddFriendDialog(onDismiss: () -> Unit) {
                     }
                 }
                 scanError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-                Spacer(Modifier.height(8.dp))
-                Text("朋友還沒用大D？可以分享產品下載資訊；不會配對主機或自動加入好友。".tr,
-                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
-                TextButton(enabled = !scanning && !busy, onClick = {
-                    showProductJoin = true
-                }) { Text("分享大D下載資訊".tr) }
             }
         },
         confirmButton = {
