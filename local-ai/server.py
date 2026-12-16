@@ -69,6 +69,19 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
   POST /v1/password       → {"password": …} 設定 / 更換配對密碼（至少 8 個字；只有管理者）
   GET  /pair              → 配對用的 QR 碼網頁（只給區網 / 本機）
   設定密碼也可以在主機上：venv/bin/python server.py --set-password
+  帳號服務（account_api.py；M3 骨架——公開自助註冊，不經過主機配對、不用存取碼；
+            管理操作不在這些路由上，管理通道是本機 Unix socket 程式，還沒建）：
+  POST /v1/accounts/register  → {"birth_year", "birth_month", "passkey": {"credential_id", "public_key", "sign_count"}}
+                               （只收年、月；passkey 是 base64url）。年齡驗證（≥13，只存區間 13-17／18+、
+                               不存出生年月）、每來源速率限制、停發開關；同一交易建人員＋passkey＋
+                               這台裝置憑證＋復原碼 → {"contact", "device_id", "device_secret", "recovery_code",
+                               "recovery_days"}（明文代碼只回這一次；未滿 → 403「目前無法建立帳號」、什麼都不存）
+  POST /v1/accounts/redeem    → {"code", "purpose": device|recovery} 一次性代碼換裝置憑證
+                               （recovery＝全數遺失：撤銷全部裝置再發新憑證）；單一交易、redeem.sql
+                               只回傳一列才繼續；好友邀請兌換在 M4 接線
+  GET  /v1/accounts/devices   → X-Account-Token（裝置憑證）→ {"devices": [{id, bound}]}（只列這帳號的有效裝置）
+  POST /v1/accounts/devices/revoke → X-Account-Token；{"id": …} 撤銷這帳號的一台裝置（裝置只能撤銷自己的）
+              帳號服務未接線（沒有 PostgreSQL 連線設定）→ 503；App 顯示「帳號服務不可用」、不導向主機配對
   OpenAI 相容（給 VPS / 其他程式用目前載入的報告模型）：
   POST /v1/chat/completions → OpenAI Chat Completions 格式（messages、max_tokens、temperature、stream），
                               存取碼當 API key；跟 App 的工作共用一個佇列（一次一筆）
@@ -952,8 +965,10 @@ from urllib.parse import urlparse  # noqa: E402
 import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
+import account_api  # noqa: E402  帳號服務（M3 骨架：公開註冊／裝置／復原一次性代碼；dylan_accounts 資料層）
 
 TALK = talk.Rooms(contacts_path=os.path.join(HERE, "talk_contacts.json"))   # 通話對象（只有名字、語言、雜湊）
+ACCOUNT = account_api.AccountStore.from_env()   # 帳號服務（連線設定走環境變數／EnvironmentFile；沒設 → 端點回 503）
 PUSH = pushmod.Push(os.path.join(HERE, "push"), log=lambda m: print(m, flush=True))
 
 
@@ -1416,6 +1431,11 @@ class Handler(BaseHTTPRequestHandler):
             with JOBS.cond:
                 mine = [j for j in JOBS.jobs.values() if admin or j["dev"] == self._dev()]
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
+        if self.path.split("?")[0] == "/v1/accounts/devices":
+            try:
+                return self._json(200, {"devices": ACCOUNT.devices(self.headers.get("X-Account-Token", ""))})
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path not in ("/v1/health", "/v1/models"):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
@@ -1691,6 +1711,43 @@ class Handler(BaseHTTPRequestHandler):
             return self._config() if self._authorized() and self._admin_only() else None
         if self.path == "/v1/jobs":
             return self._jobs_post() if self._authorized() else None
+        if self.path == "/v1/accounts/register":
+            # 公開自助註冊：不經過主機配對、不用存取碼（母規格 2026-12-12）；速率限制是閘門。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
+                                                        body.get("passkey"), source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/redeem":
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.redeem(body.get("code"), body.get("purpose")))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/devices/revoke":
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.revoke_device(self.headers.get("X-Account-Token", ""), body.get("id"))
+                return self._json(200, {"ok": True})
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path != "/v1/process":
             return self._json(404, {"error": "not found"})
         if not self._authorized():
