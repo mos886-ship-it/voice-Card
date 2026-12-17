@@ -1,5 +1,9 @@
 # WristAI 交接文件
 
+## 2026-12-17 最新交接核對更正（優先於下節設定候選狀態）
+
+使用者質疑後重新fetch並跨分支核對，確認本輪錯用053bf310舊V2線；新版正本已是main2@63d07723（12/16轉入，12/17新增帳號與裝置及新版上線測試範圍）。d7172795只改.simulation分派，尚未處理main2正式V2設定入口，不能稱使用者目前版本已修好。其測試仍有效於該候選，沒有驗main2。後續應在main2的隔離分支重做接線，保留AccountScreen／帳號與裝置、最新V2Home／Live路由及新後端契約，不直接整包覆蓋。main2已解決舊邀請合併；前節所稱main合併阻擋屬舊線歷史。main2 AGENTS記載Mac於12/14恢復iOS模擬新版，因此上一候選的「iOS暫停」通知已過期；本輪沒有操作Mac。設定整合／正式入口驗證仍未完成。
+
 ## 2026-12-17 V2設定頁接線與新版分區
 
 使用者回報設定仍是舊介面。Windows MSI於獨立 `D:/AI_RUN/voiceAI/.worktrees/v2-settings`／`codex/v2-settings`，從f94b已提交053bf310接續；f94b未提交V2Call改動保留未碰。SettingsScreen在.simulation分派V2SettingsScreen；新版使用Paper／V2Look、四組紙卡及返回，主題接V2ThemePage，語言、備份、AI引擎、隱私重用原設定元件／儲存；移除新版不適用的舊排布、圓形選單位置與舊配色控制。MainActivity提供返回V2入口，設定路由不再畫舊圓形導覽。非模擬版維持原設定頁。無新增字串，沿用既有三語翻譯。

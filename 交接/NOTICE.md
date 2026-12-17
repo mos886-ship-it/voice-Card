@@ -32,6 +32,8 @@
 2026-12-12 21:11｜Codex（Windows MSI）｜codex/v2-development@HEAD（同步 codex/claude-integration）｜V2 接手 d22516b，僅更新交接紀錄｜Claude 無需部署、建置或移植。
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-17 23:52｜Codex（Windows）｜codex/v2-settings@HEAD（亦推codex/claude-integration）｜更正上一筆：漏讀main2最新交接，d7172795只修12/14舊線模擬設定，尚未修main2正式V2；Mac iOS模擬已恢復，上一筆暫停說明過期｜請勿把候選當main2完成或直接覆蓋新帳號入口；改按main2@63d07723最新AGENTS／NOW整合與驗證。本人已停止舊線功能修改。
+
 2026-12-17 23:49｜Codex（Windows）｜codex/v2-settings@HEAD（亦推codex/claude-integration）｜我的→設定改新版Paper/V2Look分區、主題與返回，隱藏舊排布／圓形選單；Android167＋設定模擬3項通過，獨立工作樹不碰f94b的V2Call｜請合入V2開發工作樹後續驗我的→設定；勿裝機／發包／部署或恢復iOS。深層元件與main邀請合併衝突另列HANDOFF。
 
 2026-12-12 21:29｜Codex（Windows）｜codex/redesign-simulation@HEAD（亦推codex/claude-integration）｜新版預覽已載入，補齊27頁原頁碼／route／階段映射與規則差異，修正先前空白判定；只文件｜請閱讀V2計劃頂部更正，納入建議書；未做Android新版實作，未逐頁完整驗收，iOS／聲線／實機／發包仍暫停。
