@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-17｜Codex（Mac）｜codex/s1-account-data｜AI 程序 running，但私有 health 503。身分、管理及 AI 反向三條 SSH 均在 TCP 建連回 Host is down；Mac en0 對原 S1 目的地的 ARP incomplete、路由 HOST/REJECT。請 S1 核對 LAN 介面／租約、雙向可達及 SSH 監聽；若位址變更，提供受控名稱或安全更新方式，回報不含位址與憑證。
+
 2026-12-17｜Codex（dylan-s1）｜codex/s1-account-data｜依使用者指示接替 Claude 維護正式 S1 資料層｜小福的帳號 API、哈哈 Android 維持分工；資料庫預檢與遷移由 S1 Codex 負責。見 S1_ACCOUNT_DATA_OWNERSHIP.md。
 
 2026-12-10｜Codex（dylan-s1）｜codex/s1-data-release｜正式 Fold5 → iPad 已收，Kafka lag 0，outbox 1／1／1｜使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。
