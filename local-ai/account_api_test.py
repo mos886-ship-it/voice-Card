@@ -475,6 +475,7 @@ class AccountStoreDbTest(unittest.TestCase):
             cur = conn.cursor()
             cur.execute("TRUNCATE dylan_accounts.people, dylan_accounts.passkeys, "
                         "dylan_accounts.devices, dylan_accounts.tickets, dylan_accounts.audit")
+            cur.execute("DELETE FROM talk_contact_relationships")   # 先清好友關係，再清 profiles（FK）
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13 WHERE version = 1")
             conn.commit()
@@ -676,6 +677,73 @@ class AccountStoreDbTest(unittest.TestCase):
             self.assertEqual(len(res["contact"]), api.CONTACT_ID_LEN)
         finally:
             api.REQUIRE_UV = old
+
+    def test_invite_create_and_accept(self):
+        # 邀請者 A 建立邀請、受邀請者 B 兌換 → 雙向 'peers'＋audit＋票據消耗。
+        a = self._register(source="10.0.2.1", cred=b"cred-a")
+        b = self._register(source="10.0.2.2", cred=b"cred-b")
+        inv = self.store.create_invite(a["device_secret"], "10.0.2.10")
+        self.assertGreater(len(inv["code"]), 20)
+        self.assertEqual(inv["expires_in"], api.TICKET_FRIEND_TTL_SEC)
+        res = self.store.accept_invite(b["device_secret"], inv["code"])
+        self.assertEqual(res["friend_contact"], a["contact"])          # B 拿到 A 的 contact
+        # 雙向 'peers'：A↔B（position 從 1 起）。
+        peers = {(r[0], r[3]) for r in self._rows(
+            "SELECT contact_id, kind, position, peer_id FROM talk_contact_relationships "
+            "WHERE kind = 'peers'")}
+        self.assertIn((a["contact"], b["contact"]), peers)
+        self.assertIn((b["contact"], a["contact"]), peers)
+        # audit：invite_created（A）＋friend_accepted（B）；票據已消耗。
+        events = {r[0] for r in self._rows("SELECT event FROM dylan_accounts.audit")}
+        self.assertIn("invite_created", events)
+        self.assertIn("friend_accepted", events)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.tickets "
+                                     "WHERE purpose = 'friend' AND consumed_at IS NOT NULL"), 1)
+
+    def test_invite_rejects_bad(self):
+        a = self._register(source="10.0.2.3", cred=b"cred-c")
+        b = self._register(source="10.0.2.4", cred=b"cred-d")
+        # 不存在的邀請代碼 → 404。
+        with self.assertRaises(api.AccountError) as e:
+            self.store.accept_invite(b["device_secret"], "no-such-code")
+        self.assertEqual(e.exception.code, 404)
+        # 自我邀請（A 邀、A 兌換）→ redeem.sql friend 分支 p.id <> $3 不過 → 409。
+        inv = self.store.create_invite(a["device_secret"], "10.0.2.11")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.accept_invite(a["device_secret"], inv["code"])
+        self.assertEqual(e.exception.code, 409)
+        # 正常兌換 → 成功；同一代碼再兌換 → 409（已消耗）。
+        res = self.store.accept_invite(b["device_secret"], inv["code"])
+        self.assertEqual(res["friend_contact"], a["contact"])
+        with self.assertRaises(api.AccountError) as e:
+            self.store.accept_invite(b["device_secret"], inv["code"])
+        self.assertEqual(e.exception.code, 409)
+        # 已經是好友：A 再建邀請、B 再兌換 → 409（交易回復、票據保留未消耗）。
+        inv2 = self.store.create_invite(a["device_secret"], "10.0.2.12")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.accept_invite(b["device_secret"], inv2["code"])
+        self.assertEqual(e.exception.code, 409)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.tickets "
+                                     "WHERE purpose = 'friend' AND digest = %s "
+                                     "AND consumed_at IS NULL", (api.digest32(inv2["code"]),)), 1)
+
+    def test_invite_rate_limit(self):
+        # 同一來源超過 INVITE_MAX_PER_WINDOW 次建立邀請 → 429。
+        a = self._register(source="10.0.2.5", cred=b"cred-e")
+        for _ in range(api.INVITE_MAX_PER_WINDOW):
+            self.store.create_invite(a["device_secret"], "10.0.2.20")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_invite(a["device_secret"], "10.0.2.20")
+        self.assertEqual(e.exception.code, 429)
+
+    def test_invite_pending_cap(self):
+        # 每人 pending 好友邀請上限：一個來源建 5 張（pending=5）、第 6 張從別來源 → 409。
+        a = self._register(source="10.0.2.6", cred=b"cred-f")
+        for _ in range(api.INVITE_PENDING_MAX):
+            self.store.create_invite(a["device_secret"], "10.0.2.21")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_invite(a["device_secret"], "10.0.2.22")
+        self.assertEqual(e.exception.code, 409)
 
     def test_device_ticket_redeem(self):
         res = self._register(source="10.0.0.9")

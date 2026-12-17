@@ -20,9 +20,10 @@
   驗證 challenge／origin／rpIdHash／userPresent＋UV 政策／公鑰 COSE EC2 P-256 on-curve）。
 - Passkey 登入驗證（login_begin／login_verify：challenge、assertion 驗章（標準 WebAuthn
   DER 或 raw r‖s）、sign_count 更新）。
+- 好友邀請（create_invite／accept_invite：friend 票據＋redeem.sql friend 分支＋同一交易
+  寫 talk_contact_relationships 'peers' 雙向）。
 
 還沒接線：
-- 好友邀請兌換＋talk 友誼寫入（redeem.sql 已支援 purpose='friend'）＝M4。
 - 舊帳號認領、招募連結（campaigns）、主機管理程式＝M4＋。
 - 每裝置（安裝 ID）速率限制：等 M2 用戶端給穩定安裝識別；現在照來源 IP 限流。
 """
@@ -77,6 +78,10 @@ DEFAULT_RP_ID = "chat.bluemagpie.app"     # 整合點：env DYLAN_ACCOUNT_RP_ID 
 DEFAULT_ORIGIN = "https://chat.bluemagpie.app"  # env DYLAN_ACCOUNT_ORIGINS（逗號分隔清單）可改
 LOGIN_WINDOW_SEC = 3600               # 登入速率限制視窗（1 小時）
 LOGIN_MAX_PER_WINDOW = 30             # 每來源每視窗最多幾次 login begin／verify（骨架版 in-process）
+TICKET_FRIEND_TTL_SEC = 7 * 86400     # 好友邀請代碼：7 天（暂定值；產品要改就改這裡——見 NOTICE）
+INVITE_WINDOW_SEC = 3600              # 建立邀請的速率限制視窗（1 小時）
+INVITE_MAX_PER_WINDOW = 5             # 每來源每視窗最多建立幾次邀請（骨架版 in-process）
+INVITE_PENDING_MAX = 5                # 每人 pending 好友邀請上限（防邀請洗頻）
 MAX_AUTH_DATA_LEN = 1024              # authenticatorData 解碼後上限（bytes）
 MAX_CLIENT_DATA_LEN = 8192            # clientDataJSON 解碼後上限（bytes）
 REQUIRE_UV: bool = False             # UV 政策（明訂）：目前要求 userPresent（UP, 0x01）、不強制
@@ -449,6 +454,7 @@ class AccountStore:
         self._challenges = ChallengeStore()
         self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
         self._login_verify_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
+        self._invite_rate = RateLimiter(INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC)
 
     @classmethod
     def from_env(cls):
@@ -619,7 +625,8 @@ class AccountStore:
         代碼就是憑證：伺服器從票據解析人，不信任用戶端給的人員 ID。
         單一交易；redeem.sql 只回傳一列才繼續（停發閘門、未過期、未消耗、未撤銷、
         人員一致）；business 寫入（撤銷舊裝置／建裝置憑證／audit）在同一交易。
-        好友邀請（purpose='friend'）在 M4 接線，這裡先不處理。
+        好友邀請走 accept_invite（另一方法、同一個 redeem.sql friend 契約）；
+        這裡只處理 device／recovery。
         """
         code = str(code or "")
         if not code or len(code) > MAX_TOKEN_LEN:
@@ -649,6 +656,97 @@ class AccountStore:
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, %s)",
                         (person, "redeemed_" + purpose))
             return {"contact": got[0][1], "device_id": str(dev_id), "device_secret": secret_text}
+
+        return self._tx(tx)
+
+    def create_invite(self, token, source):
+        """邀請者建立好友邀請（公開自助；裝置憑證認證）。
+
+        產生 friend 票據（purpose='friend'、有效 TICKET_FRIEND_TTL_SEC 秒）並回一次性
+        兌換碼；邀請者把代碼給好友（band 外、聊天 App 等），好友用 accept_invite 兌換。
+        每來源速率限制＋每人 pending 好友邀請上限；停發／未接線 → 503。
+        回傳：{code, expires_in}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        source = str(source or "")[:64] or "unknown"
+        if not self._invite_rate.allow(source):
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試")
+
+        def tx(conn, cur):
+            cur.execute("SELECT issuing FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(503, "帳號資料層尚未就緒")
+            if not row[0]:
+                raise AccountError(503, "帳號服務暫時停發中")
+            cur.execute("SELECT count(*) FROM dylan_accounts.tickets "
+                        "WHERE person_id = %s AND purpose = 'friend' AND consumed_at IS NULL "
+                        "AND revoked_at IS NULL AND expires_at > clock_timestamp()", (me[1],))
+            if cur.fetchone()[0] >= INVITE_PENDING_MAX:
+                raise AccountError(409, "你已有多個未接受的邀請")
+            code = secrets.token_urlsafe(24)
+            cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
+                        "VALUES (%s, 'friend', %s, clock_timestamp() + %s * interval '1 second')",
+                        (digest32(code), me[1], TICKET_FRIEND_TTL_SEC))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'invite_created')",
+                        (me[1],))
+            return {"code": code, "expires_in": TICKET_FRIEND_TTL_SEC}
+
+        return self._tx(tx)
+
+    def accept_invite(self, token, code):
+        """受邀請者兌換好友邀請代碼（裝置憑證認證）；建立雙向友誼。
+
+        redeem.sql friend 分支：票據的人（邀請者）≠ 受邀請者、受邀請者存在且未停用、
+        未過期／未消耗／未撤銷、issuing 開；回傳邀請者的 (person_id, contact_id)。同一
+        交易寫 talk_contact_relationships 'peers' 雙向（position＝各自目前 max＋1、1-based）。
+        已經是好友 → 409（交易回復、邀請者票據保留未消耗）。同時兌換撞 PK 得 409、
+        用戶端重試。回傳：{friend_contact}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        code = str(code or "")
+        if not code or len(code) > MAX_TOKEN_LEN:
+            raise AccountError(400, "邀請代碼格式不對")
+        dg = digest32(code)
+
+        def tx(conn, cur):
+            cur.execute("SELECT 1 FROM dylan_accounts.tickets WHERE digest = %s AND purpose = 'friend'",
+                        (dg,))
+            if cur.fetchone() is None:
+                raise AccountError(404, "沒有這個邀請")
+            cur.execute(REDEEM_SQL_PSYCOPG, {"digest": dg, "purpose": "friend", "person": me[1]})
+            got = cur.fetchall()
+            if len(got) != 1:
+                raise AccountError(409, "這個邀請無效、已失效或已被接受")
+            inviter_person, inviter_contact = got[0]
+            # 已經是好友（雙向任一方向）→ 拒絕（交易回復、邀請者票據保留未消耗）。
+            cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
+                        "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
+                        (inviter_contact, me[2], me[2], inviter_contact))
+            if cur.fetchone() is not None:
+                raise AccountError(409, "你們已經是好友了")
+            # 寫 'peers' 雙向：邀請者↔受邀請者（position＝各自目前 max＋1、1-based）。
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (inviter_contact,))
+            pos_inv = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (me[2],))
+            pos_rec = cur.fetchone()[0]
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (inviter_contact, pos_inv, me[2]))
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (me[2], pos_rec, inviter_contact))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'friend_accepted')",
+                        (me[1],))
+            return {"friend_contact": inviter_contact}
 
         return self._tx(tx)
 

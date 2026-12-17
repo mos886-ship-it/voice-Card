@@ -83,7 +83,11 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
                                ceremony 失敗一律 400；未滿 → 403「目前無法建立帳號」、什麼都不存）
   POST /v1/accounts/redeem    → {"code", "purpose": device|recovery} 一次性代碼換裝置憑證
                                （recovery＝全數遺失：撤銷全部裝置再發新憑證）；單一交易、redeem.sql
-                               只回傳一列才繼續；好友邀請兌換在 M4 接線
+                               只回傳一列才繼續
+  好友邀請（account_api.py 的 create_invite／accept_invite；裝置憑證認證、friend 票據 7 天有效）：
+  POST /v1/accounts/invites        → X-Account-Token；不用 body → {"code", "expires_in"}（邀請者把代碼 band 外給好友）
+  POST /v1/accounts/invites/accept → X-Account-Token；{"code": …} 受邀請者兌換 → 建立雙向
+                               'peers' 友誼；已好友／已兌換／過期／自我邀請 → 409、沒有該邀請 → 404
   GET  /v1/accounts/devices   → X-Account-Token（裝置憑證）→ {"devices": [{id, bound}]}（只列這帳號的有效裝置）
   POST /v1/accounts/devices/revoke → X-Account-Token；{"id": …} 撤銷這帳號的一台裝置（裝置只能撤銷自己的）
   Passkey 登入（account_api.py 的 login_begin／login_verify；challenge 單次使用、120 秒有效）：
@@ -1785,6 +1789,26 @@ class Handler(BaseHTTPRequestHandler):
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
                 return self._json(200, ACCOUNT.login_verify(body, source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/invites":
+            # 邀請者建立好友邀請（裝置憑證認證；不用 body）。速率限制＋pending 上限在模組內。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.create_invite(self.headers.get("X-Account-Token", ""), source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/invites/accept":
+            # 受邀請者兌換好友邀請代碼（裝置憑證認證）；建立雙向友誼。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.accept_invite(self.headers.get("X-Account-Token", ""),
+                                                             body.get("code")))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path != "/v1/process":
