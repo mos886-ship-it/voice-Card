@@ -81,6 +81,12 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
                                只回傳一列才繼續；好友邀請兌換在 M4 接線
   GET  /v1/accounts/devices   → X-Account-Token（裝置憑證）→ {"devices": [{id, bound}]}（只列這帳號的有效裝置）
   POST /v1/accounts/devices/revoke → X-Account-Token；{"id": …} 撤銷這帳號的一台裝置（裝置只能撤銷自己的）
+  Passkey 登入（account_api.py 的 login_begin／login_verify；challenge 單次使用、120 秒有效）：
+  POST /v1/accounts/login/begin   → 不用存取碼、不用 body → {"challenge", "rp_id", "expires_in"}
+  POST /v1/accounts/login/verify  → {"credential_id", "authenticator_data", "client_data_json", "signature"}
+                               （皆 base64url；ES256 驗章：authenticatorData||sha256(clientDataJSON)、
+                               公鑰從註冊存的 COSE 解析、sign_count 克隆偵測）→ 與 redeem 同格式
+                               {"contact", "device_id", "device_secret"}；失敗一律 401「Passkey 驗證失敗」
               帳號服務未接線（沒有 PostgreSQL 連線設定）→ 503；App 顯示「帳號服務不可用」、不導向主機配對
   OpenAI 相容（給 VPS / 其他程式用目前載入的報告模型）：
   POST /v1/chat/completions → OpenAI Chat Completions 格式（messages、max_tokens、temperature、stream），
@@ -1746,6 +1752,26 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 ACCOUNT.revoke_device(self.headers.get("X-Account-Token", ""), body.get("id"))
                 return self._json(200, {"ok": True})
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/login/begin":
+            # 公開登入第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.login_begin(source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/login/verify":
+            # 公開登入第二步：assertion 驗章（所有權驗證）；成功發這台裝置的憑證。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.login_verify(body, source))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path != "/v1/process":
