@@ -2,6 +2,9 @@ package com.example.wristai.ui
 
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.testTag
+import com.example.wristai.BuildConfig
 
 import androidx.compose.ui.draw.clip
 
@@ -82,6 +85,20 @@ fun SettingsScreen(
     onBack: (() -> Unit)? = null,
     onOpenPillar: (Tab) -> Unit = {},
 ) {
+    if (BuildConfig.APPLICATION_ID.endsWith(".simulation")) {
+        V2SettingsScreen(onBack ?: {}, onOpenPillar)
+    } else LegacySettingsScreen(navigationLeft, onNavigationSide, onBack, onOpenPillar)
+}
+
+/** Reuse the existing settings and storage, showing one V2 section at a time. */
+@Composable
+private fun LegacySettingsScreen(
+    navigationLeft: Boolean,
+    onNavigationSide: (Boolean) -> Unit,
+    onBack: (() -> Unit)? = null,
+    onOpenPillar: (Tab) -> Unit = {},
+    section: String? = null,
+) {
     val context = LocalContext.current
     var showUser by remember { mutableStateOf(false) }
     if (showUser) { UserScreen { showUser = false }; return }
@@ -95,18 +112,20 @@ fun SettingsScreen(
     if (showCar) { CarSettingsScreen { showCar = false }; return }
 
     Column(Modifier.fillMaxSize()) {
-        if (onBack != null) TopBar("設定".tr, onBack)
-        else Text("設定".tr, style = MaterialTheme.typography.headlineSmall, color = Brand.Text,
+        if (section == null && onBack != null) TopBar("設定".tr, onBack)
+        else if (section == null) Text("設定".tr, style = MaterialTheme.typography.headlineSmall, color = settingsText,
             modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp))
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SystemStatusCard()
-            GhostButton("使用者".tr, { showUser = true }, Modifier.fillMaxWidth())
+            if (section == null) {
+                SystemStatusCard()
+                GhostButton("使用者".tr, { showUser = true }, Modifier.fillMaxWidth())
+            }
 
             // ---------- 三大主轴各自的设定（在各分页的「設定」） ----------
-            SettingsGroup("功能設定".tr, initiallyOpen = true, card = true) {
+            if (section == null || section == "features") SettingsGroup("功能設定".tr, initiallyOpen = true, card = true) {
                 PillarLink("錄音報告".tr, "錄音語言、報告語言、通話、地點、手錶遙控、Galaxy AI".tr) { onOpenPillar(Tab.RECORDS) }
                 Divider(Modifier.padding(vertical = 10.dp))
                 PillarLink("飲食記錄".tr, "每日目標、健康同步".tr) { onOpenPillar(Tab.FOOD) }
@@ -117,9 +136,9 @@ fun SettingsScreen(
             }
 
             // ---------- 介面：一张卡放三个各自独立的选择——排布（版面）、資訊量（商用 / 科技）、配色 ----------
-            SettingsGroup("介面".tr, card = true) {
+            if (section == null || section == "language") SettingsGroup("介面".tr, card = true) {
                 // 语言：介面（个别 App 语言）与报告（AI 写报告用的语言）分开选
-                Text("介面語言".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("介面語言".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                 Spacer(Modifier.height(8.dp))
                 val uiLang = remember { com.example.wristai.AppLocale.setting(context) }
                 val uiOpts = com.example.wristai.AppLocale.OPTIONS
@@ -127,7 +146,7 @@ fun SettingsScreen(
                     (context as? android.app.Activity)?.let { com.example.wristai.AppLocale.set(it, uiOpts[i].first) }
                 }
                 InterfaceDivider()
-                Text("報告語言".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("報告語言".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                 Spacer(Modifier.height(8.dp))
                 var reportLang by remember { mutableStateOf(com.example.wristai.ReportLang.setting(context)) }
                 val rOpts = listOf(com.example.wristai.ReportLang.AUTO to "跟介面".tr) + com.example.wristai.ReportLang.entries.map { it.code to it.label }
@@ -138,11 +157,12 @@ fun SettingsScreen(
                 Spacer(Modifier.height(6.dp))
                 Text("AI 的標題、摘要與報告用這個語言寫；逐字稿照錄音原本的語言。現在：".tr +
                     com.example.wristai.ReportLang.current(context).label + "。已經做好的報告可以在詳情頁「重新產生」。".tr,
-                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                    style = MaterialTheme.typography.bodySmall, color = settingsMuted)
 
                 InterfaceDivider()
+                if (section == null) {
                 // 排布：快錄 / 總覽（分页与主页的样子；之后会再加）
-                Text("排布".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("排布".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                 Spacer(Modifier.height(8.dp))
                 Segmented(com.example.wristai.ui.theme.LayoutMode.entries.map { it.label },
                     com.example.wristai.ui.theme.LayoutMode.entries.indexOf(AppTheme.layout)) { i ->
@@ -151,10 +171,10 @@ fun SettingsScreen(
                     Settings.setLayoutMode(context, l.key)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(AppTheme.layout.note, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                Text(AppTheme.layout.note, style = MaterialTheme.typography.bodySmall, color = settingsMuted)
 
                 InterfaceDivider()
-                Text("圓形選單位置".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("圓形選單位置".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                 Spacer(Modifier.height(8.dp))
                 Segmented(listOf("左下".tr, "右下".tr), if (navigationLeft) 0 else 1) { i ->
                     onNavigationSide(i == 0)
@@ -162,19 +182,19 @@ fun SettingsScreen(
 
                 // 資訊量：商用（简洁）/ 科技（细节），哪个排布都适用
                 InterfaceDivider()
-                Text("資訊量".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("資訊量".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                 Spacer(Modifier.height(8.dp))
                 Segmented(listOf("商用".tr, "科技".tr), if (UiMode.tech) 1 else 0) { i -> UiMode.set(context, i == 1) }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (UiMode.tech) "顯示 AI 模型、耗時、編號、引擎切換原因與主機模型選單".tr
                     else "簡潔，只顯示結果與重點".tr,
-                    style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted,
+                    style = MaterialTheme.typography.bodySmall, color = settingsMuted,
                 )
 
                 // 配色：清晰 / 暖和 / 深色 / 水墨
                 InterfaceDivider()
-                Text("配色".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                Text("配色".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                 Spacer(Modifier.height(8.dp))
                 ThemePicker(AppTheme.mode) { m ->
                     AppTheme.mode = m
@@ -182,12 +202,12 @@ fun SettingsScreen(
                     com.example.wristai.WatchNotifier.broadcastTheme(context)
                 }
                 Spacer(Modifier.height(6.dp))
-                Text(AppTheme.mode.note, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                Text(AppTheme.mode.note, style = MaterialTheme.typography.bodySmall, color = settingsMuted)
 
                 // 台灣才有：背景画（島嶼電路 / 晶圓 / 夜城 / 無）
                 if (AppTheme.mode == com.example.wristai.ui.theme.ThemeMode.TAIWAN) {
                     InterfaceDivider()
-                    Text("背景畫".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                    Text("背景畫".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                     Spacer(Modifier.height(8.dp))
                     val tbs = com.example.wristai.ui.theme.TaiwanBackground.entries
                     Segmented(tbs.map { it.label }, tbs.indexOf(AppTheme.taiwanBg)) { i ->
@@ -200,13 +220,13 @@ fun SettingsScreen(
                         com.example.wristai.ui.theme.TaiwanBackground.WAFER -> "晶圓：一片晶圓與往上延伸的電路，點綴梅花。".tr
                         com.example.wristai.ui.theme.TaiwanBackground.CITY -> "夜城：夜晚的城市天際線、遠山與河面倒影。".tr
                         com.example.wristai.ui.theme.TaiwanBackground.NONE -> "不放背景畫，只有夜藍底。".tr
-                    }, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                    }, style = MaterialTheme.typography.bodySmall, color = settingsMuted)
                 }
 
                 // 浮世繪才有：背景画（藝伎武士 / 靈鶴 / 大阪城 / 無）
                 if (AppTheme.mode == com.example.wristai.ui.theme.ThemeMode.UKIYOE) {
                     InterfaceDivider()
-                    Text("背景畫".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                    Text("背景畫".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                     Spacer(Modifier.height(8.dp))
                     val ubs = com.example.wristai.ui.theme.UkiyoeBackground.entries
                     Segmented(ubs.map { it.label }, ubs.indexOf(AppTheme.ukiyoeBg)) { i ->
@@ -219,13 +239,13 @@ fun SettingsScreen(
                         com.example.wristai.ui.theme.UkiyoeBackground.CRANE -> "靈鶴：三隻丹頂鶴、朱紅的日與松枝。".tr
                         com.example.wristai.ui.theme.UkiyoeBackground.CASTLE -> "大阪城：白牆、銅綠屋頂的天守，石垣、護城河與櫻花。".tr
                         com.example.wristai.ui.theme.UkiyoeBackground.NONE -> "不放背景畫，只有和紙底。".tr
-                    }, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                    }, style = MaterialTheme.typography.bodySmall, color = settingsMuted)
                 }
 
                 // 水墨才有：背景画（孤舟 / 荷塘 / 魚蝦 / 無）
                 if (AppTheme.mode == com.example.wristai.ui.theme.ThemeMode.INK) {
                     InterfaceDivider()
-                    Text("背景畫".tr, style = MaterialTheme.typography.titleSmall, color = Brand.Text)
+                    Text("背景畫".tr, style = MaterialTheme.typography.titleSmall, color = settingsText)
                     Spacer(Modifier.height(8.dp))
                     val bgs = com.example.wristai.ui.theme.InkBackground.entries
                     Segmented(bgs.map { it.label }, bgs.indexOf(AppTheme.inkBg)) { i ->
@@ -238,16 +258,17 @@ fun SettingsScreen(
                         com.example.wristai.ui.theme.InkBackground.LOTUS -> "荷塘清趣：荷葉、淡荷花與三尾小魚。".tr
                         com.example.wristai.ui.theme.InkBackground.SHRIMP -> "魚蝦戲水：荷葉一角、水草，小蝦與小魚。".tr
                         com.example.wristai.ui.theme.InkBackground.NONE -> "不放背景畫，只有宣紙底。".tr
-                    }, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+                    }, style = MaterialTheme.typography.bodySmall, color = settingsMuted)
                 }
             }
 
             // ---------- Google 云端硬碟备份 / 取回（档案清单在「檔案」分页） ----------
-            SettingsGroup("Google 雲端硬碟備份".tr) { BackupSection() }
+            }
+            if (section == null || section == "backup") SettingsGroup("Google 雲端硬碟備份".tr) { BackupSection() }
 
 
             // ---------- AI 引擎：雲端（Gemini / 組合式）/ 離線（Galaxy AI）/ 私有主機（大D的主機，設定在裡面） ----------
-            SettingsGroup("AI 引擎".tr) {
+            if (section == null || section == "engine") SettingsGroup("AI 引擎".tr) {
                 AiEngineSection(
                     // 打字後即儲存金鑰。
                     gemini = gemini, onGemini = { gemini = it; Settings.setGeminiKey(context, it) },
@@ -256,15 +277,15 @@ fun SettingsScreen(
             }
 
             // ---------- 隐私 ----------
-            SettingsGroup("隱私與安全".tr, card = true) {
+            if (section == null || section == "privacy") SettingsGroup("隱私與安全".tr, card = true) {
                 Note(Icons.Filled.Lock, "金鑰只儲存在這支手機，只用來呼叫對應的 AI 服務。上傳給 Gemini 的錄音在產生報告後立即刪除；錄音與報告都保存在本機。".tr)
             }
-            GhostButton("關於與授權（開放原始碼、模型、條款）".tr, { showAbout = true }, Modifier.fillMaxWidth())
+            if (section == null) GhostButton("關於與授權（開放原始碼、模型、條款）".tr, { showAbout = true }, Modifier.fillMaxWidth())
             // 版本号读 App 本身（build.gradle 自动编号，例如 1.1.63），不要写死
             val version = remember {
                 runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: ""
             }
-            Text("大D · Dylan {0}".trf(version), style = MaterialTheme.typography.labelSmall, color = Brand.TextFaint,
+            Text("大D · Dylan {0}".trf(version), style = MaterialTheme.typography.labelSmall, color = settingsFaint,
                 modifier = Modifier.padding(vertical = 8.dp))
         }
     }
@@ -272,6 +293,13 @@ fun SettingsScreen(
 
 @Composable
 private fun SettingsGroup(title: String, initiallyOpen: Boolean = false, card: Boolean = false, content: @Composable () -> Unit) {
+    if (BuildConfig.APPLICATION_ID.endsWith(".simulation")) {
+        Panel {
+            Head(title)
+            content()
+        }
+        return
+    }
     var expanded by rememberSaveable { mutableStateOf(initiallyOpen) }
     Column {
         Row(
@@ -282,8 +310,8 @@ private fun SettingsGroup(title: String, initiallyOpen: Boolean = false, card: B
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Brand.Text, modifier = Modifier.weight(1f))
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.TextMuted,
+            Text(title, style = MaterialTheme.typography.titleSmall, color = settingsText, modifier = Modifier.weight(1f))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = settingsMuted,
                 modifier = Modifier.rotate(if (expanded) 90f else 0f))
         }
         // 收起時保留掛載，備份授權或背景工作仍能完成。
@@ -298,14 +326,73 @@ private fun SettingsGroup(title: String, initiallyOpen: Boolean = false, card: B
     }
 }
 
+/** V2 settings use the same paper cards and theme as My page, without legacy layout controls. */
+@Composable
+internal fun V2SettingsScreen(onBack: () -> Unit, onOpenPillar: (Tab) -> Unit = {}) {
+    var page by rememberSaveable { mutableStateOf("home") }
+    val labels = mapOf("home" to "設定", "theme" to "外觀主題", "language" to "介面語言",
+        "features" to "功能設定", "backup" to "Google 雲端硬碟備份", "engine" to "AI 引擎",
+        "privacy" to "隱私與安全", "user" to "使用者", "car" to "車用", "about" to "關於與授權（開放原始碼、模型、條款）")
+    fun back() { if (page == "home") onBack() else page = "home" }
+    BackHandler { back() }
+    MaterialTheme(colorScheme = V2Look.scheme()) {
+        Column(Modifier.fillMaxSize().background(Paper.ground).themeArt().testTag("v2-settings")) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.TextButton({ back() }, Modifier.testTag("v2-settings-back")) {
+                    Text("返回".tr, color = Paper.navy)
+                }
+                Box(Modifier.weight(1f)) { Head(labels.getValue(page).tr) }
+            }
+            when (page) {
+                "home" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Panel {
+                        Bird(com.example.wristai.R.raw.v2_mine, 48f)
+                        Head("我的".tr)
+                        Act("使用者") { page = "user" }
+                    }
+                    Panel {
+                        Head("介面".tr)
+                        Act("外觀主題") { page = "theme" }
+                        Act("介面語言") { page = "language" }
+                    }
+                    Panel {
+                        Head("功能設定".tr)
+                        Act("錄音報告") { onOpenPillar(Tab.RECORDS) }
+                        Act("飲食記錄") { onOpenPillar(Tab.FOOD) }
+                        Act("即時翻譯") { onOpenPillar(Tab.TRANSLATE) }
+                        Act("車用") { page = "car" }
+                    }
+                    Panel {
+                        Act("Google 雲端硬碟備份") { page = "backup" }
+                        Act("AI 引擎") { page = "engine" }
+                        Act("隱私與安全") { page = "privacy" }
+                        Act("關於與授權（開放原始碼、模型、條款）") { page = "about" }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
+                "theme" -> Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) { V2ThemePage() }
+                "user" -> Box(Modifier.weight(1f)) { UserScreen { page = "home" } }
+                "about" -> Box(Modifier.weight(1f)) { AboutScreen { page = "home" } }
+                "car" -> Box(Modifier.weight(1f)) { CarSettingsScreen { page = "home" } }
+                else -> Box(Modifier.weight(1f)) {
+                    LegacySettingsScreen(false, {}, section = page, onOpenPillar = onOpenPillar)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PillarLink(title: String, detail: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = Brand.Text)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = Brand.TextMuted)
+            Text(title, style = MaterialTheme.typography.titleMedium, color = settingsText)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = settingsMuted)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Brand.TextFaint)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = settingsFaint)
     }
 }
 
@@ -314,7 +401,7 @@ fun TopBar(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = 
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         IconCircle(Icons.AutoMirrored.Filled.ArrowBack, "返回".tr, onBack)
         Spacer(Modifier.width(14.dp))
-        Text(title, style = MaterialTheme.typography.titleLarge, color = Brand.Text, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.titleLarge, color = settingsText, modifier = Modifier.weight(1f))
         actions()
     }
 }
@@ -332,13 +419,13 @@ private fun KeyField(value: String, onChange: (String) -> Unit, label: String) {
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(
     focusedBorderColor = Brand.Cyan, unfocusedBorderColor = Brand.Outline,
-    focusedLabelColor = Brand.Cyan, unfocusedLabelColor = Brand.TextMuted,
+    focusedLabelColor = Brand.Cyan, unfocusedLabelColor = settingsMuted,
     focusedContainerColor = Brand.SurfaceHigh, unfocusedContainerColor = Brand.SurfaceHigh,
     cursorColor = Brand.Cyan,
 )
 
 @Composable
-private fun Note(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = Brand.TextMuted) {
+private fun Note(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color = settingsMuted) {
     Row {
         Icon(icon, null, tint = color, modifier = Modifier.size(16.dp).padding(top = 2.dp))
         Spacer(Modifier.width(8.dp))
@@ -373,9 +460,16 @@ private fun ThemePicker(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
                     Box(Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape).background(p.cyan))
                 }
                 Spacer(Modifier.width(10.dp))
-                Text(m.label, style = MaterialTheme.typography.labelLarge, color = if (on) Brand.Text else Brand.TextMuted)
+                Text(m.label, style = MaterialTheme.typography.labelLarge, color = if (on) settingsText else settingsMuted)
             }
         }
     } }
 }
 
+
+private val settingsText: androidx.compose.ui.graphics.Color
+    get() = if (BuildConfig.APPLICATION_ID.endsWith(".simulation")) Paper.navy else Brand.Text
+private val settingsMuted: androidx.compose.ui.graphics.Color
+    get() = if (BuildConfig.APPLICATION_ID.endsWith(".simulation")) Paper.muted else Brand.TextMuted
+private val settingsFaint: androidx.compose.ui.graphics.Color
+    get() = if (BuildConfig.APPLICATION_ID.endsWith(".simulation")) Paper.muted else Brand.TextFaint

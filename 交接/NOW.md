@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-17 Windows MSI Codex，獨立v2-settings／codex/v2-settings：修正「我的→設定」仍開舊介面；新版主題紙卡、分類與返回，接V2外觀主題，保留語言／備份／AI設定儲存，隱藏舊排布與圓形導覽。Android單元167全過、設定模擬3項通過、紙本／深色英文截圖目視。深層帳號／車用／關於與功能設定仍用現有元件，全尺寸／韓文／真備份與AI未驗；f94b未提交V2Call未碰。main舊好友邀請語義衝突的合併已abort，另輪處理。未裝機／部署／發包，iOS與聲線仍暫停；既有未完成項保留，詳見HANDOFF本節。
 - 2026-12-14 Claude（Windows）：未實作項目做完：通知小圖示、App 內徽章、手錶圖示換新的 D；對話草稿跨重啟保存；匯入主題 scene 自訂插畫顏色；家庭群組分享動作確認已完成。talkcore、Android 單元全過；指定模擬器測試通過，整套重跑中。
 - 2026-12-14 Claude（Windows）：整套模擬 81 項 79 過。`joinDinnerVoteBoardRecord` 單獨重跑 2/2 過（整套時偶發）。**給 Codex：`V2ShellSimulationTest.bilingualCallCaptions` 本身不穩**——在 c8020dd 原版（不含 Claude 改動）連跑 5 次只過 2 次，Claude 版本 5 次過 3 次；失敗點在第一句「你有空嗎？」4 秒內沒出現（第 590 行），拉長最後一句的等待也沒用，問題在字幕開始的時機。測試檔維持 Codex 原樣，請 Codex 修。
 - 2026-12-14 09:09 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 語音及視訊接入舊版 LiveCaptions 共用的獨立 CaptionEngine，使用舊版暫時結果、斷句、定稿與重試，與 RemoteTalk 共用去重、節流及本機翻譯處理。預設由合成文字回呼與例句譯文驅動，雙語預留譯文行。talkcore 215、Android 167。模擬器首輪照片測試排版衝突，假選圖器改非同步後 15 項通過。字幕行高修正後再跑 6 項通話通過，重驗六人語音與視訊。未實作跨端音訊及字幕傳輸。測試可注入單一成員 PCM，f94b 未授予錄音權限，僅驗證拒絕時的提示，未驗證實際音訊轉字、自由翻譯、完整回歸。 實機、部署、發包、本人聲線與 iOS 暫停。

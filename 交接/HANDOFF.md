@@ -1,4 +1,12 @@
 # WristAI 交接文件
+
+## 2026-12-17 V2設定頁接線與新版分區
+
+使用者回報設定仍是舊介面。Windows MSI於獨立 `D:/AI_RUN/voiceAI/.worktrees/v2-settings`／`codex/v2-settings`，從f94b已提交053bf310接續；f94b未提交V2Call改動保留未碰。SettingsScreen在.simulation分派V2SettingsScreen；新版使用Paper／V2Look、四組紙卡及返回，主題接V2ThemePage，語言、備份、AI引擎、隱私重用原設定元件／儲存；移除新版不適用的舊排布、圓形選單位置與舊配色控制。MainActivity提供返回V2入口，設定路由不再畫舊圓形導覽。非模擬版維持原設定頁。無新增字串，沿用既有三語翻譯。
+
+驗證：Android單元167／0失敗／0跳過；模擬APK與androidTest建置通過。獨立emulator-5586設定測試3項通過，含公開SettingsScreen入口分派、主題與語言、舊排布選項不出現、功能回呼、備份／AI／隱私入口、320dp與1.4倍字、返回、紙本／台灣深色主題。兩張英語主題截圖已目視，證據在本工作樹build/settings-evidence；沒有操作實機、正式服務、發包或iOS。未驗所有子頁／橫向／韓文逐頁，也未操作真Google授權、備份或AI金鑰；帳號／車用／關於與功能設定深層內容仍沿用原元件。
+
+同步注意：已嘗試merge origin/main，但其舊好友邀請會引入改主機的流程，並與新版純產品加入產生TalkScreen／strings／NOTICE衝突；本隔離工作樹已安全abort該次合併，無改動遺失。本次只修設定，未順帶合入互斥的邀請流程；後續需獨立解決main邀請語義。既有通話字幕不穩、跨端、真帳號、裝置相容、實機／發包／iOS與本人聲線限制全部保留。
 - 2026-12-14 09:09 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 語音及視訊接入舊版 LiveCaptions 共用的獨立 CaptionEngine，使用舊版暫時結果、斷句、定稿與重試，與 RemoteTalk 共用去重、節流及本機翻譯處理。預設由合成文字回呼與例句譯文驅動，雙語預留譯文行。talkcore 215、Android 167。模擬器首輪照片測試排版衝突，假選圖器改非同步後 15 項通過。字幕行高修正後再跑 6 項通話通過，重驗六人語音與視訊。未實作跨端音訊及字幕傳輸。測試可注入單一成員 PCM，f94b 未授予錄音權限，僅驗證拒絕時的提示，未驗證實際音訊轉字、自由翻譯、完整回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:53 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 全螢幕語音與視訊加入合成字幕，顯示發言者、雙語／原文／譯文、大小及開關。每五秒輪換遠端成員，台語例句用 TaigiChat，沿用 LiveCaptions 目標語言規則並為台客語提供國語對照，其餘使用預設例句。talkcore 214、Android 167、指定模擬器 4 項通過，一對一及六人四張圖已比對。未接真實語音辨識、自由翻譯或跨端同步。未驗證橫向、完整回歸。 實機、部署、發包、本人聲線與 iOS 暫停。
 - 2026-12-14 08:46 Windows MSI Codex f94b/voiceAI，codex/v2-development。Android V2 模擬通話與視訊預設全螢幕，隱藏 App 導覽與系統列，縮小或掛斷復原，視訊點選成員填滿可用區域。talkcore 213、Android 167、指定通話模擬器 3 項通過，已核對單人及六人語音／視訊共四張截圖。未接真實影音，未驗證橫向和全套回歸。 實機、部署、發包、本人聲線與 iOS 暫停。

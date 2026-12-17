@@ -485,6 +485,7 @@ private fun App() {
                     navigationLeft = navigationLeft,
                     onNavigationSide = ::setNavigationLeft,
                     onOpenPillar = ::openPillarSettings,
+                    onBack = if (simulation) ({ go(Tab.HOME.route) }) else null,
                 )
                 r == Tab.TRANSLATE.route -> com.example.wristai.ui.TranslateHub(
                     onOpen = { route = "detail:${it}" },
@@ -525,7 +526,7 @@ private fun App() {
                 )
             }
         }
-        if (tab != null && tab != Tab.TALK) {
+        if (tab != null && tab != Tab.TALK && !(simulation && tab == Tab.SETTINGS)) {
             showNavigation(tab)
         }
     }
