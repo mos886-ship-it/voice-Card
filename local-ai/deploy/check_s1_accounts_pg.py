@@ -1,0 +1,57 @@
+"""Read account migration readiness using the existing S1 service environment."""
+
+import os
+
+import psycopg
+
+
+def main():
+    dsn = os.environ.get("DYLAN_TALK_PG")
+    if not dsn or os.environ.get("DYLAN_TALK_PG_RELATIONAL") != "1":
+        raise SystemExit("Expected the existing relational PostgreSQL service environment.")
+    try:
+        with psycopg.connect(dsn, connect_timeout=3) as conn:
+            conn.execute("SET TRANSACTION READ ONLY")
+            schema, migrations, profiles, outbox, accounts, can_create = conn.execute("""
+                SELECT current_schema(),
+                       to_regclass('public.talk_schema_migrations') IS NOT NULL,
+                       to_regclass('public.talk_contact_profiles') IS NOT NULL,
+                       to_regclass('public.talk_push_outbox') IS NOT NULL,
+                       to_regnamespace('dylan_accounts') IS NOT NULL,
+                       has_database_privilege(current_database(), 'CREATE')
+            """).fetchone()
+            version = None
+            if migrations:
+                version = conn.execute("SELECT max(version) FROM public.talk_schema_migrations").fetchone()[0]
+            if schema != "public" or version != 3 or not profiles or not outbox:
+                raise SystemExit("S1 account migrations require the public relational chat schema at version 3.")
+            print("Verified: public chat schema 003, contact profiles and push outbox.")
+            if not accounts:
+                print("Account migrations pending. Application role can create schema:", "yes" if can_create else "no")
+                return
+            settings, people = conn.execute("""
+                SELECT to_regclass('dylan_accounts.settings') IS NOT NULL,
+                       to_regclass('dylan_accounts.people') IS NOT NULL
+            """).fetchone()
+            if not settings or not people:
+                raise SystemExit("Account schema is incomplete. Review before applying any migration.")
+            age_columns = {tuple(row) for row in conn.execute("""
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND
+                      column_name IN ('min_age', 'age_band', 'age_confirmed_at')
+            """)}
+            issuing = conn.execute("SELECT issuing FROM dylan_accounts.settings WHERE version = 1").fetchone()
+            if issuing is None:
+                raise SystemExit("Account settings row is missing.")
+            print("Account issuing:", "enabled" if issuing[0] else "paused")
+            required = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
+            if age_columns and not required <= age_columns:
+                raise SystemExit("Account age migration is partially present or not readable by this role.")
+            print("Account age migration:", "present" if required <= age_columns else "pending")
+    except psycopg.Error:
+        raise SystemExit("Could not read account migration readiness using the S1 service role.") from None
+
+
+if __name__ == "__main__":
+    main()
