@@ -78,7 +78,15 @@ fun AccountScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var registered by remember { mutableStateOf(AccountStore.registered(context)) }
-    var stage by rememberSaveable { mutableIntStateOf(if (AccountStore.registered(context)) STAGE_HOME else STAGE_ENTRY) }
+    var stage by rememberSaveable {
+        mutableIntStateOf(
+            when {
+                AccountStore.registered(context) -> STAGE_HOME
+                AccountStore.lockoutActive(context) -> STAGE_LOCKED   // 24 小時內不再讓填出生年月（本機）
+                else -> STAGE_ENTRY
+            },
+        )
+    }
     var year by rememberSaveable { mutableIntStateOf(-1) }
     var month by rememberSaveable { mutableIntStateOf(-1) }
     var recoveryCode by rememberSaveable { mutableStateOf<String?>(null) }
@@ -181,7 +189,10 @@ fun AccountScreen(onBack: () -> Unit) {
                     Text("一個帳號，不同裝置都用同一個帳號與好友。建立帳號是公開自助註冊，不用大D的主機存取碼。",
                         style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted)
                     Spacer(Modifier.height(16.dp))
-                    GradientButton("建立帳號".tr, { stage = STAGE_AGE })
+                    GradientButton("建立帳號".tr, {
+                        // 24 小時擋重填（本機）：還在擋就直達擋頁，不給填出生年月
+                        if (AccountStore.lockoutActive(context)) stage = STAGE_LOCKED else stage = STAGE_AGE
+                    })
                     Spacer(Modifier.height(8.dp))
                     GhostButton("登入".tr, {
                         Toast.makeText(context, "登入功能尚未開啟：Passkey 登入驗證還在開發中。".tr, Toast.LENGTH_LONG).show()
