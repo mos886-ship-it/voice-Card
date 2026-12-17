@@ -1,4 +1,4 @@
-"""帳號服務（M3 骨架）：公開自助註冊＋裝置／復原一次性代碼。
+"""帳號服務（M3）：公開自助註冊＋Passkey 登入驗證（challenge／assertion）＋裝置／復原一次性代碼。
 
 小福（S1 Hermes）依 交接/M1_ACCOUNT_REGISTRATION_HANDOFF.md 第 4 節寫；
 母規格 交接/DYLAN_ACCOUNT_REGISTRATION.md。資料層：local-ai/datastore/accounts/
@@ -15,14 +15,17 @@
 - 公開 HTTP 不路由到管理通道：停發、最低年齡、停用帳號等管理操作由本機
   Unix socket 管理程式做（母規格「主機管理端」），本模組不提供任何管理端點。
 
-還沒接線（後續里程碑，別在半成品上跑正式流量）：
-- Passkey 登入驗證（challenge／assertion、所有權驗證、sign_count 更新）＝M3 的「再」半段。
+已完成（後續里程碑，別在半成品上跑正式流量）：
+- Passkey 登入驗證（login_begin／login_verify：challenge、assertion 驗章、sign_count 更新）＝M3 的「再」半段。
+
+還沒接線：
 - 好友邀請兌換＋talk 友誼寫入（redeem.sql 已支援 purpose='friend'）＝M4。
 - 舊帳號認領、招募連結（campaigns）、主機管理程式＝M4＋。
 - 每裝置（安裝 ID）速率限制：等 M2 用戶端給穩定安裝識別；現在照來源 IP 限流。
 """
 import base64
 import hashlib
+import json
 import os
 import re
 import secrets
@@ -38,6 +41,19 @@ except ImportError:
     psycopg = None
     HAVE_PSG = False
 
+try:
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.exceptions import InvalidSignature
+    HAVE_CRYPTO = True
+except ImportError:
+    ec = None
+    encode_dss_signature = None
+    hashes = None
+    InvalidSignature = None
+    HAVE_CRYPTO = False
+
 # ---- 程式常數（管理端可調的是資料庫 settings 值；這些是程式的下限／預設） ----
 MIN_AGE_FLOOR = 13                    # 母規格：最低年齡可調高、不可調低到這以下
 DEFAULT_MIN_AGE = 13
@@ -51,6 +67,14 @@ ID_CHARS = string.ascii_letters + string.digits
 MAX_TOKEN_LEN = 200                   # 用戶端出示的裝置憑證／兌換碼上限
 MAX_PASSKEY_CRED_LEN = 1024           # passkey credential_id 上限（解碼後位元組數）
 MAX_PASSKEY_PUB_LEN = 4096            # passkey public_key 上限（解碼後位元組數）
+CHALLENGE_TTL_SEC = 120               # 登入 challenge 有效秒數（ceremony 很短；重試就重發）
+MAX_CHALLENGES = 4096                 # in-memory challenge 上限（超過時移除最舊的）
+DEFAULT_RP_ID = "chat.bluemagpie.app"     # 整合點：env DYLAN_ACCOUNT_RP_ID 可改（哈哈的 M2 要對齊）
+DEFAULT_ORIGIN = "https://chat.bluemagpie.app"  # env DYLAN_ACCOUNT_ORIGINS（逗號分隔清單）可改
+LOGIN_WINDOW_SEC = 3600               # 登入速率限制視窗（1 小時）
+LOGIN_MAX_PER_WINDOW = 30             # 每來源每視窗最多幾次 login begin／verify（骨架版 in-process）
+MAX_AUTH_DATA_LEN = 1024              # authenticatorData 解碼後上限（bytes）
+MAX_CLIENT_DATA_LEN = 8192            # clientDataJSON 解碼後上限（bytes）
 
 # redeem.sql 契約（local-ai/datastore/accounts/redeem.sql，哈哈寫）。嵌在這裡讓部署的
 # 模組不依賴 repo 的資料檔；account_api_test.py 驗證此常數與契約檔一致（換行正規化後）。
@@ -126,33 +150,178 @@ def age_band(birth_year, birth_month, min_age=DEFAULT_MIN_AGE, today=None):
     return "13-17" if age < 18 else "18+"
 
 
+def _b64url_decode(raw, maxlen):
+    """base64url（無填充）→ bytes；格式／長度錯誤 → 400。"""
+    if not isinstance(raw, str) or not raw or len(raw) > maxlen * 2 + 2:
+        raise AccountError(400, "Passkey 資料格式不對")
+    try:
+        data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    except ValueError:
+        raise AccountError(400, "Passkey 資料格式不對")
+    if not data or len(data) > maxlen:
+        raise AccountError(400, "Passkey 資料格式不對")
+    return data
+
+
 def _parse_passkey(passkey):
     """檢查並解碼 base64url → (credential_id, public_key, sign_count)。
 
     格式錯誤回 400；內容不印、不記（passkey 是登入憑據材料）。sign_count 可省略＝0。
-    所有權驗證（assertion 驗章）在後續里程碑；這裡先照 schema 收存。
+    所有權驗證（assertion 驗章）在 login_verify；這裡先照 schema 收存。
     """
     if not isinstance(passkey, dict):
         raise AccountError(400, "Passkey 資料缺漏")
-
-    def decode(name, maxlen):
-        raw = passkey.get(name)
-        if not isinstance(raw, str) or not raw or len(raw) > maxlen * 2 + 2:
-            raise AccountError(400, "Passkey 資料格式不對")
-        try:
-            data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
-        except ValueError:
-            raise AccountError(400, "Passkey 資料格式不對")
-        if not data or len(data) > maxlen:
-            raise AccountError(400, "Passkey 資料格式不對")
-        return data
-
-    cred = decode("credential_id", MAX_PASSKEY_CRED_LEN)
-    pub = decode("public_key", MAX_PASSKEY_PUB_LEN)
+    cred = _b64url_decode(passkey.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    pub = _b64url_decode(passkey.get("public_key"), MAX_PASSKEY_PUB_LEN)
     count = passkey.get("sign_count", 0)
     if isinstance(count, bool) or not isinstance(count, int) or count < 0 or count > 2**63 - 1:
         raise AccountError(400, "sign_count 無效")
     return cred, pub, count
+
+
+# ---- Passkey 登入驗證：CBOR／COSE 解析、assertion 解碼、rp 設定 ----
+
+def _cbor_decode(data, depth=0):
+    """最小 CBOR（RFC 8949）解碼器：只處理 COSE 公鑰需要的子集——
+     definite-length 的地圖、整數（含負數）、位元組串、文字串、陣列。
+    不定長度、過深巢狀、過大集合、其他 major type → ValueError。
+    回傳（物件，消費位元組數）；呼叫端負責檢查沒有殘留資料。"""
+    if depth > 6 or not data:
+        raise ValueError("CBOR 資料無效")
+    head = data[0]
+    major, info = head >> 5, head & 0x1F
+    if info == 31:
+        raise ValueError("不接受不定長度 CBOR")
+    pos = 1
+    if info < 24:
+        arg = info
+    elif info == 24:
+        if len(data) < 2:
+            raise ValueError("CBOR 資料不完整")
+        arg = data[1]; pos = 2
+    elif info == 25:
+        if len(data) < 3:
+            raise ValueError("CBOR 資料不完整")
+        arg = int.from_bytes(data[1:3], "big"); pos = 3
+    elif info == 26:
+        if len(data) < 5:
+            raise ValueError("CBOR 資料不完整")
+        arg = int.from_bytes(data[1:5], "big"); pos = 5
+    elif info == 27:
+        if len(data) < 9:
+            raise ValueError("CBOR 資料不完整")
+        arg = int.from_bytes(data[1:9], "big"); pos = 9
+    else:
+        raise ValueError("CBOR 資料無效")
+    if major == 0:
+        return arg, pos                            # 正整數
+    if major == 1:
+        return -1 - arg, pos                       # 負整數
+    if major == 2:
+        if len(data) < pos + arg:
+            raise ValueError("CBOR 資料不完整")
+        return bytes(data[pos:pos + arg]), pos + arg           # 位元組串
+    if major == 3:
+        if len(data) < pos + arg:
+            raise ValueError("CBOR 資料不完整")
+        return bytes(data[pos:pos + arg]).decode("utf-8", "replace"), pos + arg
+    if major == 4:
+        if arg > 64:
+            raise ValueError("CBOR 陣列過大")
+        items = []
+        for _ in range(arg):
+            item, n = _cbor_decode(data[pos:], depth + 1)
+            pos += n
+            items.append(item)
+        return items, pos
+    if major == 5:
+        if arg > 64:
+            raise ValueError("CBOR 地圖過大")
+        out = {}
+        for _ in range(arg):
+            k, n = _cbor_decode(data[pos:], depth + 1)
+            pos += n
+            v, n = _cbor_decode(data[pos:], depth + 1)
+            pos += n
+            if not isinstance(k, (int, str, bytes)):
+                raise ValueError("CBOR 地圖鍵無效")
+            out[k] = v
+        return out, pos
+    raise ValueError("CBOR 資料無效")
+
+
+def _cose_key(cose):
+    """COSE_KEY（RFC 8152／9053）必須是一個 definite-length 地圖、無殘留資料 → dict。"""
+    if not isinstance(cose, (bytes, bytearray)) or not cose or len(cose) > MAX_PASSKEY_PUB_LEN:
+        raise ValueError("COSE 公鑰無效")
+    obj, pos = _cbor_decode(bytes(cose))
+    if pos != len(cose):
+        raise ValueError("COSE 公鑰後面有殘留資料")
+    if not isinstance(obj, dict):
+        raise ValueError("COSE 公鑰不是地圖")
+    return obj
+
+
+def _cose_ec2_p256(cose):
+    """解析 COSE EC2 P-256 公鑰 → (x, y) -big-endian 整數；不合 → ValueError。
+
+    標籤照 IANA COSE 登錄庫（RFC 9053）：kty（標籤 1）＝2（EC2）、
+    crv（標籤 -1）＝1（P-256）、x（標籤 -2）、y（標籤 -3）各 32 位元組 bstr。
+    """
+    key = _cose_key(cose)
+    if key.get(1) != 2 or key.get(-1) != 1:
+        raise ValueError("COSE 公鑰不是 EC2 P-256")
+    x, y = key.get(-2), key.get(-3)
+    if not isinstance(x, bytes) or not isinstance(y, bytes) or len(x) != 32 or len(y) != 32:
+        raise ValueError("COSE 座標無效")
+    return int.from_bytes(x, "big"), int.from_bytes(y, "big")
+
+
+# P-256（secp256r1）曲線參數：y² = x³ - 3x + b（mod p）。
+# p 用定義式算（SEC2：2^256 − 2^224 + 2^192 + 2^96 − 1），不靠記憶的十六進位；
+# b 是曲線常數。兩者都用 cryptography 庫產生的點交叉驗證（account_api_test.py）。
+_P256_P = 2**256 - 2**224 + 2**192 + 2**96 - 1
+_P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+
+
+def _p256_on_curve(x, y):
+    """點是否在 P-256 曲線上（y² = x³ − 3x + b；含座標範圍檢查；擋 invalid-curve／退化點）。"""
+    return 1 <= x < _P256_P and 1 <= y < _P256_P and (y * y - x * x * x + 3 * x - _P256_B) % _P256_P == 0
+
+
+def _ec_public_key(x, y):
+    """(x, y) → cryptography 的 EC 公鑰（P-256）；不在曲線上／套件 unavailable → ValueError。"""
+    if not HAVE_CRYPTO:
+        raise ValueError("沒有 cryptography 套件")
+    if not _p256_on_curve(x, y):
+        raise ValueError("public key 點不在曲線上")
+    return ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
+
+
+def _parse_assertion(assertion):
+    """解碼登入 assertion：{credential_id, authenticator_data, client_data_json, signature}
+    （皆 base64url 文字）→ (credential_id, authenticatorData, clientDataJSON, signature) bytes。
+
+    signature 是 ES256 raw r‖s（恰 64 bytes）。格式／長度錯誤 → 400；內容不印、不記。
+    """
+    if not isinstance(assertion, dict):
+        raise AccountError(400, "登入 assertion 缺漏")
+    cred = _b64url_decode(assertion.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    auth = _b64url_decode(assertion.get("authenticator_data"), MAX_AUTH_DATA_LEN)
+    cjson = _b64url_decode(assertion.get("client_data_json"), MAX_CLIENT_DATA_LEN)
+    sig = _b64url_decode(assertion.get("signature"), 64)
+    if len(auth) < 37 or len(sig) != 64:
+        raise AccountError(400, "登入 assertion 格式不對")
+    return cred, auth, cjson, sig
+
+
+def _rp_settings():
+    """(rp_id, origins)。整合點：env DYLAN_ACCOUNT_RP_ID／DYLAN_ACCOUNT_ORIGINS
+    （逗號分隔清單）可改；預設是上面的常數（要和哈哈的 M2 對齊）。"""
+    rp = os.environ.get("DYLAN_ACCOUNT_RP_ID") or DEFAULT_RP_ID
+    raw = os.environ.get("DYLAN_ACCOUNT_ORIGINS") or DEFAULT_ORIGIN
+    origins = tuple(o.strip() for o in raw.split(",") if o.strip()) or (DEFAULT_ORIGIN,)
+    return rp, origins
 
 
 class RateLimiter:
@@ -179,6 +348,46 @@ class RateLimiter:
             return True
 
 
+class ChallengeStore:
+    """登入 challenge 的 in-memory 儲存（骨架版；資料層階段改 Redis TTL）。
+
+    單次使用：login_verify 消耗時立刻移除——即使之後驗章失敗，challenge 也已作廢，
+    用戶端要重跑 login_begin（ceremony 很短、重發成本低，也防重放）。
+    過期項在存取時清掉；超過上限移除最舊的。程式重啟清空（骨架階段可接受）。
+    """
+
+    def __init__(self, ttl=CHALLENGE_TTL_SEC, cap=MAX_CHALLENGES):
+        self.ttl = ttl
+        self.cap = cap
+        self._lock = threading.Lock()
+        self._items = {}                          # challenge 文字 → (issued_at, rp_id)
+
+    def issue(self, rp_id):
+        text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+        now = time.time()
+        with self._lock:
+            self._sweep(now)
+            self._items[text] = (now, rp_id)
+            while len(self._items) > self.cap:
+                self._items.pop(min(self._items, key=lambda k: self._items[k][0]))
+        return text
+
+    def consume(self, text):
+        if not isinstance(text, str) or not text or len(text) > 128:
+            return None
+        now = time.time()
+        with self._lock:
+            self._sweep(now)
+            item = self._items.pop(text, None)
+        if item is None or now - item[0] > self.ttl:
+            return None
+        return item
+
+    def _sweep(self, now):
+        for k in [k for k, v in self._items.items() if now - v[0] > self.ttl]:
+            del self._items[k]
+
+
 class AccountStore:
     """帳號服務 talks to PostgreSQL（schema dylan_accounts）。
 
@@ -191,6 +400,9 @@ class AccountStore:
     def __init__(self, dsn=None):
         self._dsn = dsn
         self._register_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._challenges = ChallengeStore()
+        self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
+        self._login_verify_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
 
     @classmethod
     def from_env(cls):
@@ -339,6 +551,114 @@ class AccountStore:
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, %s)",
                         (person, "redeemed_" + purpose))
             return {"contact": got[0][1], "device_id": str(dev_id), "device_secret": secret_text}
+
+        return self._tx(tx)
+
+    def login_begin(self, source):
+        """發出登入 challenge（Passkey ceremony 第一步）。
+
+        challenge 是 32 隨機位元組（base64url 文字）、單次使用、有效 CHALLENGE_TTL_SEC 秒；
+        用戶端拿它請 authenticator 簽章，再呼叫 login_verify。每來源速率限制（骨架版
+        in-process）。服務未接線（沒有 DSN／缺 crypto 依賴）或停發中 → 503，
+        不發無法完成的 challenge。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        if not HAVE_CRYPTO:
+            raise AccountError(503, "帳號服務缺少 Passkey 驗證依賴")
+        source = str(source or "")[:64] or "unknown"
+        if not self._login_begin_rate.allow(source):
+            raise AccountError(429, "登入嘗試太多次，請稍後再試")
+        if not self.settings()[0]:               # 停發中：登入也停（驗證要發裝置憑證，trigger 是後備閘門）
+            raise AccountError(503, "帳號服務暫時停發中")
+        rp_id, _ = _rp_settings()
+        return {"challenge": self._challenges.issue(rp_id), "rp_id": rp_id,
+                "expires_in": CHALLENGE_TTL_SEC}
+
+    def login_verify(self, assertion, source):
+        """Passkey 登入驗證（ceremony 第二步）：驗章證明所有權，並發這台裝置的憑證。
+
+        assertion：{credential_id, authenticator_data, client_data_json, signature}（皆 base64url）。
+        驗證順序（除了格式錯誤，所有失敗都是同一個 401「Passkey 驗證失敗」——
+        不洩漏細節、不洩漏 credential 是否存在）：
+        1. clientDataJSON 是合法 JSON：type='webauthn.get'、challenge 是本服務發的、
+           origin 在准許清單；challenge 消耗（單次使用——之後即使驗章失敗，
+           用戶端也要重跑 login_begin）；
+        2. authenticatorData：rpIdHash = sha256(rp_id)、userPresent flag 有設；
+        3. credential 存在且未撤銷、人不停用（公鑰以 COSE 存在 passkeys 表）；
+        4. ES256 驗章：簽章資料 = authenticatorData || sha256(clientDataJSON)，
+           簽章是 raw r‖s（64 bytes），公鑰從 COSE 解析（kty=2、crv=P-256）且要在曲線上；
+        5. sign_count 克隆偵測：0＝該 authenticator 不回報計數（不 penalize）；
+           其餘出示值未遞增（<= 且 stored > 0）→ 拒絕；成功時同一交易更新。
+        同一交易：sign_count 更新＋這台裝置憑證＋audit('login')。回傳與 redeem 同格式：
+        {contact, device_id, device_secret}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        if not HAVE_CRYPTO:
+            raise AccountError(503, "帳號服務缺少 Passkey 驗證依賴")
+        source = str(source or "")[:64] or "unknown"
+        if not self._login_verify_rate.allow(source):
+            raise AccountError(429, "登入嘗試太多次，請稍後再試")
+        if not self.settings()[0]:
+            raise AccountError(503, "帳號服務暫時停發中")
+        cred, auth_data, client_json, sig = _parse_assertion(assertion)
+        rp_id, origins = _rp_settings()
+
+        # 1) clientDataJSON 語意＋challenge 單次消耗
+        try:
+            cdata = json.loads(client_json.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise AccountError(400, "登入 assertion 格式不對")
+        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.get"
+                or not isinstance(cdata.get("challenge"), str)
+                or cdata.get("origin") not in origins):
+            raise AccountError(401, "Passkey 驗證失敗")
+        if self._challenges.consume(cdata["challenge"]) is None:
+            raise AccountError(401, "Passkey 驗證失敗")
+
+        # 2) authenticatorData：rpIdHash＋userPresent（flag 0x01）
+        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
+            raise AccountError(401, "Passkey 驗證失敗")
+        sign_count = int.from_bytes(auth_data[33:37], "big")
+
+        # 3) credential 與人狀態（唯讀；不存在／撤銷／停用都回同一 401）
+        rows = self._read("SELECT k.person_id, p.contact_id, k.public_key, k.sign_count "
+                          "FROM dylan_accounts.passkeys k JOIN dylan_accounts.people p ON p.id = k.person_id "
+                          "WHERE k.credential_id = %s AND k.revoked_at IS NULL AND p.disabled_at IS NULL",
+                          (cred,))
+        if not rows:
+            raise AccountError(401, "Passkey 驗證失敗")
+        person, contact, pub_cose, stored_count = rows[0]
+
+        # 4) ES256 驗章（COSE 公鑰 → 在曲線上 → verify）
+        try:
+            x, y = _cose_ec2_p256(pub_cose)
+            pub = _ec_public_key(x, y)
+        except ValueError:
+            raise AccountError(401, "Passkey 驗證失敗")
+        try:
+            pub.verify(encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")),
+                       auth_data + hashlib.sha256(client_json).digest(),
+                       ec.ECDSA(hashes.SHA256()))
+        except InvalidSignature:
+            raise AccountError(401, "Passkey 驗證失敗")
+
+        # 5) sign_count 克隆偵測（stored=0 或出示 0＝不計數，收並保持；其餘必須遞增）
+        if stored_count > 0 and sign_count > 0 and sign_count <= stored_count:
+            raise AccountError(401, "Passkey 驗證失敗")
+        new_count = sign_count if stored_count == 0 or sign_count > stored_count else stored_count
+
+        def tx(conn, cur):
+            if cur.execute("UPDATE dylan_accounts.passkeys SET sign_count = %s WHERE credential_id = %s",
+                           (new_count, cred)).rowcount == 0:
+                raise AccountError(401, "Passkey 驗證失敗")          # 驗證期間被撤銷
+            secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
+                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            dev_id = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'login')", (person,))
+            return {"contact": contact, "device_id": str(dev_id), "device_secret": secret_text}
 
         return self._tx(tx)
 
