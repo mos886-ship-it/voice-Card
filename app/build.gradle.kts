@@ -106,6 +106,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     // 扫大D的主機的配对 QR 码（Google 扫码画面，不用相机权限）
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
+    // 帳號註冊（V2）：系統 Passkey（FIDO2）建立，credential_id／public_key 送帳號服務
+    implementation(libs.androidx.credentials)
     implementation("com.google.zxing:core:3.5.4")
     // Google 云端硬碟备份：帐号授权（Identity AuthorizationClient）＋ Task.await
     implementation("com.google.android.gms:play-services-auth:21.3.0")
