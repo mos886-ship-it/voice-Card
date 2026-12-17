@@ -1,15 +1,19 @@
 """帳號服務（account_api.py）的測試：python3 account_api_test.py
 
 兩類測試：
-- 純邏輯（年齡區間、速率限制、摘要、參數檢查、redeem.sql 契約一致）：哪裡都跑。
+- 純邏輯（年齡區間、速率限制、摘要、參數檢查、redeem.sql 契約一致、
+  CBOR／COSE 解析、assertion 解碼、challenge store、rp 設定）：哪裡都跑。
 - 資料庫整合：需要 PostgreSQL。設了 DYLAN_ACCOUNT_PG（連線字串，指到專供測試的
   資料庫）就直接用它；否則這台有 initdb 就自動起一個一次性集群（暫存目錄、
   只聽 127.0.0.1 隨機埠、測完拆掉）——不碰任何正式資料。皆無 → 資料庫測試 skip。
+  Passkey 登入 ceremony（真 ECDSA 簽章＋驗章）也要 cryptography；沒有就 skip 那些項。
 
 基準遷移 002／003 從 git 物件 220fe3df 讀（與 datastore/accounts/test.mjs 同一來源）。
 """
 import base64
 import glob
+import hashlib
+import json
 import os
 import pwd
 import shutil
@@ -32,6 +36,17 @@ try:
 except ImportError:
     psycopg = None
     HAVE_PSG = False
+
+try:
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    from cryptography.hazmat.primitives import hashes
+    HAVE_CRYPTO = True
+except ImportError:
+    ec = None
+    decode_dss_signature = None
+    hashes = None
+    HAVE_CRYPTO = False
 
 
 def _pg_connect(dsn):
@@ -126,6 +141,52 @@ def _passkey(cred=b"credential-1", pub=b"public-key-material", count=0):
     return {"credential_id": _b64(cred), "public_key": _b64(pub), "sign_count": count}
 
 
+# ---- 測試用 CBOR／COSE／assertion 產生器（Passkey 登入 ceremony）----
+
+def _cbor_head(major, arg):
+    """CBOR 前額編碼（account_api._cbor_decode 的反向，只覆蓋用到的子集）。"""
+    if arg < 24:
+        return bytes([(major << 5) | arg])
+    if arg < 256:
+        return bytes([(major << 5) | 24, arg])
+    if arg < 65536:
+        return bytes([(major << 5) | 25]) + arg.to_bytes(2, "big")
+    return bytes([(major << 5) | 26]) + arg.to_bytes(4, "big")
+
+
+def _cose_p256(x, y, kty=2, crv=1, xlen=32, ylen=32):
+    """COSE EC2 P-256 公鑰編碼（標籤照 IANA：kty 鍵 1、crv 鍵 -1、x 鍵 -2、y 鍵 -3）。
+
+    kty／crv／座標長度都是參數——測試用來做「不合規」的負樣本。
+    """
+    out = _cbor_head(5, 4) + _cbor_head(0, 1) + _cbor_head(0, kty)
+    out += _cbor_head(1, 0) + _cbor_head(0, crv)
+    out += _cbor_head(1, 1) + _cbor_head(2, xlen) + x.to_bytes(xlen, "big")
+    out += _cbor_head(1, 2) + _cbor_head(2, ylen) + y.to_bytes(ylen, "big")
+    return out
+
+
+def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
+               ctype="webauthn.get", flags=0x01, tamper=False):
+    """模擬 authenticator 產生登入 assertion（ES256）。
+
+    簽章資料 = authenticatorData || sha256(clientDataJSON)（W3C WebAuthn L2 §7.2）；
+    簽章是 raw r‖s（64 bytes）。tamper=True 翻轉簽章第一位元組（做 negativa 樣本）。
+    """
+    rp_id = rp_id or api.DEFAULT_RP_ID
+    origin = origin or api.DEFAULT_ORIGIN
+    auth = hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([flags]) + count.to_bytes(4, "big")
+    cjson = json.dumps({"type": ctype, "challenge": challenge, "origin": origin,
+                        "crossOrigin": False}).encode("utf-8")
+    der = priv.sign(auth + hashlib.sha256(cjson).digest(), ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der)
+    sig = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    if tamper:
+        sig = bytes((sig[0] ^ 0xFF,)) + sig[1:]
+    return {"credential_id": _b64(cred), "authenticator_data": _b64(auth),
+            "client_data_json": _b64(cjson), "signature": _b64(sig)}
+
+
 NOW = time.localtime()
 ADULT = (NOW.tm_year - 30, NOW.tm_mon)      # 成年：18+
 TEEN = (NOW.tm_year - 15, NOW.tm_mon)       # 15 歲：13-17
@@ -211,6 +272,116 @@ class PureLogicTest(unittest.TestCase):
         self.assertEqual(api.CONTACT_ID_LEN, 10)
         self.assertEqual(len(api._rand_id()), 10)
         self.assertTrue(all(ch in api.ID_CHARS for ch in api._rand_id()))
+
+
+class PasskeyCryptoTest(unittest.TestCase):
+    """Passkey 登入驗證的純邏輯（無資料庫）：CBOR／COSE 解析、assertion 解碼、
+    challenge store、rp 設定、曲線常數交叉驗證、未接線時的 503。"""
+
+    def test_cbor_decode_subset(self):
+        # 整數（含負數）、位元組串、地圖的 round-trip；消費位元組數＝全長。
+        data = _cose_p256(0x0A0B, 0x0C0D)
+        obj, pos = api._cbor_decode(data)
+        self.assertEqual(pos, len(data))
+        self.assertEqual(obj[1], 2)                       # kty = EC2
+        self.assertEqual(obj[-1], 1)                      # crv = P-256
+        self.assertEqual(obj[-2], (0x0A0B).to_bytes(32, "big"))
+        self.assertEqual(obj[-3], (0x0C0D).to_bytes(32, "big"))
+        # 拒絕：不定長度、過深巢狀（>6 層）、空資料。
+        with self.assertRaises(ValueError):
+            api._cbor_decode(b"\x5f")
+        with self.assertRaises(ValueError):
+            api._cbor_decode(b"\x81" * 8)
+        with self.assertRaises(ValueError):
+            api._cbor_decode(b"")
+
+    def test_cose_ec2_p256_parse(self):
+        x = int.from_bytes(bytes(range(32)), "big")
+        y = int.from_bytes(bytes(range(32, 64)), "big")
+        self.assertEqual(api._cose_ec2_p256(_cose_p256(x, y)), (x, y))
+        # 拒絕：kty 非 2、crv 非 1、座標長度非 32、不是地圖、有殘留資料、空資料。
+        with self.assertRaises(ValueError):
+            api._cose_ec2_p256(_cose_p256(x, y, kty=1))
+        with self.assertRaises(ValueError):
+            api._cose_ec2_p256(_cose_p256(x, y, crv=2))
+        with self.assertRaises(ValueError):
+            api._cose_ec2_p256(_cose_p256(1, 2, xlen=31, ylen=31))
+        with self.assertRaises(ValueError):
+            api._cose_key(_cbor_head(4, 1) + _cbor_head(0, 1))       # 陣列不是地圖
+        with self.assertRaises(ValueError):
+            api._cose_key(_cose_p256(x, y) + b"\x00")                # 殘留資料
+        with self.assertRaises(ValueError):
+            api._cose_ec2_p256(b"")
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；曲線常數交叉驗證跳過")
+    def test_curve_constants_match_library(self):
+        # p 用定義式算、b 是常數——用函式庫產生的點交叉驗證（防記憶常數打錯字）。
+        priv = ec.generate_private_key(ec.SECP256R1())
+        nums = priv.public_key().public_numbers()
+        self.assertTrue(api._p256_on_curve(nums.x, nums.y))
+        self.assertEqual((nums.y * nums.y - nums.x * nums.x * nums.x + 3 * nums.x) % api._P256_P,
+                         api._P256_B)
+        # 不在曲線上的點：拒絕（invalid-curve 防護）。
+        self.assertFalse(api._p256_on_curve(nums.x, (nums.y + 1) % api._P256_P))
+        with self.assertRaises(ValueError):
+            api._ec_public_key(nums.x, (nums.y + 1) % api._P256_P)
+
+    def test_parse_assertion(self):
+        auth = hashlib.sha256(b"rp").digest() + b"\x01" + (9).to_bytes(4, "big")
+        cjson = json.dumps({"type": "webauthn.get"}).encode()
+        sig = bytes(range(64))
+        good = {"credential_id": _b64(b"cred"), "authenticator_data": _b64(auth),
+                "client_data_json": _b64(cjson), "signature": _b64(sig)}
+        self.assertEqual(api._parse_assertion(good), (b"cred", auth, cjson, sig))
+        # 拒絕：非 dict、壞 base64、簽章非 64 bytes、authenticatorData 短於 37。
+        for bad in [None, {}, dict(good, signature=_b64(bytes(63))),
+                    dict(good, authenticator_data=_b64(auth[:36])),
+                    dict(good, credential_id="not-base64!!")]:
+            with self.assertRaises(api.AccountError) as e:
+                api._parse_assertion(bad)
+            self.assertEqual(e.exception.code, 400)
+
+    def test_challenge_store(self):
+        cs = api.ChallengeStore(ttl=0.05, cap=3)
+        t1 = cs.issue("rp.example")
+        self.assertGreaterEqual(len(t1), 40)               # 32 位元組的 base64url 文字
+        self.assertIsNotNone(cs.consume(t1))
+        self.assertIsNone(cs.consume(t1))                  # 單次使用
+        t2 = cs.issue("rp.example")
+        time.sleep(0.1)
+        self.assertIsNone(cs.consume(t2))                  # 過期
+        self.assertIsNone(cs.consume(""))                  # 空字串
+        self.assertIsNone(cs.consume("x" * 200))           # 過長字串
+        # 超過上限移除最舊的。
+        cs2 = api.ChallengeStore(ttl=60, cap=3)
+        ts = [cs2.issue("r") for _ in range(4)]
+        self.assertIsNone(cs2.consume(ts[0]))
+        for t in ts[1:]:
+            self.assertIsNotNone(cs2.consume(t))
+
+    def test_rp_settings(self):
+        saved = {k: os.environ.get(k) for k in ("DYLAN_ACCOUNT_RP_ID", "DYLAN_ACCOUNT_ORIGINS")}
+        try:
+            for k in saved:
+                os.environ.pop(k, None)
+            self.assertEqual(api._rp_settings(), (api.DEFAULT_RP_ID, (api.DEFAULT_ORIGIN,)))
+            os.environ["DYLAN_ACCOUNT_RP_ID"] = "example.org"
+            os.environ["DYLAN_ACCOUNT_ORIGINS"] = "https://a.example,https://b.example"
+            self.assertEqual(api._rp_settings(), ("example.org", ("https://a.example", "https://b.example")))
+        finally:
+            for k, v in saved.items():
+                if v is not None:
+                    os.environ[k] = v
+
+    def test_login_endpoints_need_service(self):
+        # 未接線（沒有 DSN）→ 兩個登入端點都 503（不崩、不發 challenge）。
+        store = api.AccountStore(None)
+        with self.assertRaises(api.AccountError) as e:
+            store.login_begin("1.2.3.4")
+        self.assertEqual(e.exception.code, 503)
+        with self.assertRaises(api.AccountError) as e:
+            store.login_verify({"credential_id": _b64(b"x")}, "1.2.3.4")
+        self.assertEqual(e.exception.code, 503)
 
 
 class AccountStoreDbTest(unittest.TestCase):
@@ -514,6 +685,187 @@ class AccountStoreDbTest(unittest.TestCase):
         self.assertEqual(self.store.pending_tickets(person), 1)      # 註冊發的復原碼
         self.store.redeem(res["recovery_code"], "recovery")
         self.assertEqual(self.store.pending_tickets(person), 0)      # 消耗後不算
+
+    # ---- Passkey 登入（M3「再」半段）：真 ECDSA ceremony ----
+
+    def _register_cose(self, source="10.0.0.20", cred=b"cred-cose", count=0):
+        """用真 COSE 公鑰註冊（Passkey 登入測試用）；回傳（私鑰，註冊結果）。"""
+        priv = ec.generate_private_key(ec.SECP256R1())
+        nums = priv.public_key().public_numbers()
+        pk = {"credential_id": _b64(cred), "public_key": _b64(_cose_p256(nums.x, nums.y)),
+              "sign_count": count}
+        return priv, self.store.register(ADULT[0], ADULT[1], pk, source)
+
+    def _sign_count(self, cred):
+        return self._rows("SELECT sign_count FROM dylan_accounts.passkeys WHERE credential_id = %s",
+                          (cred,))[0][0]
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_full_ceremony(self):
+        priv, res = self._register_cose(source="10.0.0.20")
+        begin = self.store.login_begin("10.0.0.20")
+        self.assertEqual(begin["rp_id"], api.DEFAULT_RP_ID)
+        self.assertEqual(begin["expires_in"], api.CHALLENGE_TTL_SEC)
+        self.assertGreaterEqual(len(begin["challenge"]), 40)
+        out = self.store.login_verify(_assertion(priv, b"cred-cose", begin["challenge"], count=3),
+                                      "10.0.0.20")
+        # 與 redeem 同格式：同一個人、新裝置憑證可解析出人。
+        self.assertEqual(out["contact"], res["contact"])
+        self.assertNotEqual(out["device_id"], res["device_id"])
+        me = self.store.person_for_token(out["device_secret"])
+        self.assertIsNotNone(me)
+        self.assertEqual(me[2], res["contact"])
+        # 同一交易的副作用：sign_count 更新、audit 有 login、這帳號兩台裝置。
+        self.assertEqual(self._sign_count(b"cred-cose"), 3)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.audit WHERE event = 'login'"), 1)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.devices"), 2)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_rejects_bad_assertions(self):
+        priv, res = self._register_cose(source="10.0.0.21")
+        # 每種失敗都是同一個 401「Passkey 驗證失敗」（不洩漏細節）；
+        # challenge 單次使用——每次失敗後重發。
+        def expect_401(assertion):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.login_verify(assertion, "10.0.0.21")
+            self.assertEqual(e.exception.code, 401)
+            self.assertIn("驗證失敗", str(e.exception))
+        # 簽章被篡改。
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(priv, b"cred-cose", b["challenge"], count=1, tamper=True))
+        # 用別人的私鑰簽（公鑰比對不上）。
+        other = ec.generate_private_key(ec.SECP256R1())
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(other, b"cred-cose", b["challenge"], count=1))
+        # rp_id 不合（authenticatorData 的 rpIdHash）。
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(priv, b"cred-cose", b["challenge"], count=1, rp_id="evil.example"))
+        # origin 不在准許清單。
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(priv, b"cred-cose", b["challenge"], count=1, origin="https://evil.example"))
+        # type 不是 webauthn.get。
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(priv, b"cred-cose", b["challenge"], count=1, ctype="webauthn.create"))
+        # userPresent 未設。
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(priv, b"cred-cose", b["challenge"], count=1, flags=0x00))
+        # 不存在的 credential（與「撤銷／停用」回同一 401，不洩漏存在性）。
+        b = self.store.login_begin("10.0.0.21")
+        expect_401(_assertion(priv, b"no-such-cred", b["challenge"], count=1))
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_challenge_single_use_and_expiry(self):
+        priv, res = self._register_cose(source="10.0.0.22")
+        begin = self.store.login_begin("10.0.0.22")
+        assertion = _assertion(priv, b"cred-cose", begin["challenge"], count=1)
+        self.store.login_verify(assertion, "10.0.0.22")               # 成功一次
+        with self.assertRaises(api.AccountError) as e:                # 同一 assertion 再用 → challenge 已耗盡
+            self.store.login_verify(assertion, "10.0.0.22")
+        self.assertEqual(e.exception.code, 401)
+        # 過期的 challenge → 401（縮短 TTL 等它過期）。
+        self.store._challenges.ttl = 0.05
+        begin2 = self.store.login_begin("10.0.0.22")
+        time.sleep(0.1)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify(_assertion(priv, b"cred-cose", begin2["challenge"], count=2),
+                                    "10.0.0.22")
+        self.assertEqual(e.exception.code, 401)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_sign_count_clone_detection(self):
+        priv, res = self._register_cose(source="10.0.0.23", count=5)
+        # 出示值未大於儲存值（且儲存值 > 0）→ 克隆偵測 → 401。
+        for presented in (3, 5):
+            b = self.store.login_begin("10.0.0.23")
+            with self.assertRaises(api.AccountError) as e:
+                self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=presented),
+                                        "10.0.0.23")
+            self.assertEqual(e.exception.code, 401)
+        # 出示 0（不計數的 authenticator）→ 不 penalize、儲存值不動。
+        b = self.store.login_begin("10.0.0.23")
+        self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=0), "10.0.0.23")
+        self.assertEqual(self._sign_count(b"cred-cose"), 5)
+        # 大於儲存值 → 通過，更新。
+        b = self.store.login_begin("10.0.0.23")
+        self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=6), "10.0.0.23")
+        self.assertEqual(self._sign_count(b"cred-cose"), 6)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_revoked_or_disabled(self):
+        priv, res = self._register_cose(source="10.0.0.25")
+        # credential 撤銷 → 401。
+        conn = _pg_connect(self.dsn)
+        try:
+            conn.cursor().execute("UPDATE dylan_accounts.passkeys SET revoked_at = clock_timestamp() "
+                                  "WHERE credential_id = %s", (b"cred-cose",))
+            conn.commit()
+        finally:
+            conn.close()
+        b = self.store.login_begin("10.0.0.25")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=1), "10.0.0.25")
+        self.assertEqual(e.exception.code, 401)
+        # 人停用 → 也 401（恢復 credential、停用 person）。
+        conn = _pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.passkeys SET revoked_at = NULL WHERE credential_id = %s",
+                        (b"cred-cose",))
+            cur.execute("UPDATE dylan_accounts.people SET disabled_at = clock_timestamp()")
+            conn.commit()
+        finally:
+            conn.close()
+        b = self.store.login_begin("10.0.0.25")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=1), "10.0.0.25")
+        self.assertEqual(e.exception.code, 401)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_issuing_paused(self):
+        priv, res = self._register_cose(source="10.0.0.26")
+        conn = _pg_connect(self.dsn)
+        try:
+            conn.cursor().execute("UPDATE dylan_accounts.settings SET issuing = false WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        # 停發中：登入也停（驗證要發裝置憑證；001 的 trigger 是後備閘門）。
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_begin("10.0.0.26")
+        self.assertEqual(e.exception.code, 503)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify({"credential_id": _b64(b"cred-cose")}, "10.0.0.26")
+        self.assertEqual(e.exception.code, 503)
+        # 恢復後照常。
+        conn = _pg_connect(self.dsn)
+        try:
+            conn.cursor().execute("UPDATE dylan_accounts.settings SET issuing = true WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        b = self.store.login_begin("10.0.0.26")
+        out = self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=1), "10.0.0.26")
+        self.assertEqual(out["contact"], res["contact"])
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_verify_bad_format(self):
+        # 格式錯誤 → 400（在查 credential 之前；與 401「驗證失敗」區開）。
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify({"credential_id": "not-base64!!"}, "10.0.0.29")
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify(None, "10.0.0.29")
+        self.assertEqual(e.exception.code, 400)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_rate_limit(self):
+        # 同一來源 LOGIN_MAX_PER_WINDOW 次 begin 都過；下一次 → 429。別的來源不受影響。
+        for i in range(api.LOGIN_MAX_PER_WINDOW):
+            self.store.login_begin("10.0.0.27")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_begin("10.0.0.27")
+        self.assertEqual(e.exception.code, 429)
+        self.store.login_begin("10.0.0.28")
 
 
 if __name__ == "__main__":
