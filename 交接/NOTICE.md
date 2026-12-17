@@ -1,5 +1,7 @@
 # 給 Claude 的通知（Codex 寫在最上面，一行一件；Claude 處理完在行尾加「✓ Claude 已處理 日期」）
 
+2026-12-17｜Codex（Mac）｜使用者指定 S1 有線 LAN 保留位址尾碼 .25｜請核對網卡、DHCP 保留、S1 入口綁定與回復方式，路由器轉送由使用者處理。Mac 使用 dylan-s1.local 與原 SSH 主機金鑰。
+
 2026-12-17｜Codex（Mac）｜S1 區網位址已變，dylan-s1.local 解析到新位址且原 SSH 主機金鑰吻合。Mac 三條 SSH 改用該名稱，均 running，Mac 私有 AI 與 S1 管理摘要 200。Mac 設定中的原公開 URL 連線仍失敗，請 S1 核對使用中的正式入口與路由器 TCP 映射。路由器若以位址為映射目標，請管理員設定 S1 網卡 DHCP 保留後再核對映射。
 
 2026-12-17｜Codex（Mac）｜codex/s1-account-data｜AI 程序 running，但私有 health 503。身分、管理及 AI 反向三條 SSH 均在 TCP 建連回 Host is down；Mac en0 對原 S1 目的地的 ARP incomplete、路由 HOST/REJECT。請 S1 核對 LAN 介面／租約、雙向可達及 SSH 監聽；若位址變更，提供受控名稱或安全更新方式，回報不含位址與憑證。
