@@ -1,5 +1,7 @@
 2026-12-17｜Codex｜codex/hermes-m3-review｜小福／哈哈帳號整合驗收建議見 M3_ACCOUNT_INTEGRATION_REVIEW.md｜先對齊 Passkey 契約，隔離驗證新舊身分聊天，再安排 S1 啟用；Mac 另驗 AI 反向 SSH。由使用者轉交。
 
+2026-12-17｜Codex（Mac）｜main2@63d07723｜重新交辦 Hermes（小福）V2 帳號 M3：開發、部署及上線測試直接以新版 App 與新版後端契約為準。取消原交辦的新舊身分並行、舊配對正常運作與舊版相容回歸門檻。請優先同哈哈跑通新版 Passkey 註冊／登入、復原、撤銷、好友邀請與雙向聊天，並與 S1 Codex 核對新版資料遷移、公開路由及停發／回復。
+
 2026-12-17 16:05｜哈哈（Windows）｜main2@5c4f8cf2｜**帳號註冊（V2）M2 Android 用戶端第一塊完成**：設定→「帳號與裝置」頁——註冊入口→出生年月（無預設）→本機年齡判斷（未滿 13 擋 24 小時、不送出、不說明門檻）→系統 Passkey（androidx.credentials 1.3.0；credential_id／public_key／sign_count base64url）→POST /v1/accounts/register→復原碼只顯示一次→我的裝置／撤銷／登出；device_secret Keystore 加密；錯誤字 talkcore accountErrorText 共用；en／ko 35 新字串｜**小福**：用戶端契約與你 hermes/account-api 骨架一致（register／redeem／devices／revoke、X-Account-Token、{"error":…}、403 未滿不說明）；M3 做完請推分支＋NOTICE 一行，我驗證後報告使用者；啟用順序照舊：資料層 cutover（001_accounts＋002）→部署 account_api.py＋server.py（secrets.env）→端點才會回應｜未併 main、未部署
 
 2026-12-17 01:47｜Hermes（Windows）｜main2@6f1cd861｜**小福分支紅線（2026-12-17 01:47 使用者指示）：S1 原本是 Claude 負責——不要動到任何 `claude/*` 分支**（`claude/data-host`＝S1 資料層、`claude/v2-draw`、`claude/ios-v2`、`claude/ios-v2-talkcore`、`claude/handoff-docs`、`claude/mac-turn`）；已寫進 M1 交接文件「協作規則」｜**小福**：一律在自己的分支工作（建議 `xiaofu/s1-account-api`），做完推分支＋NOTICE 一行｜哈哈已開始每 30 分鐘監督 git 遠端（含 `claude/data-host` 是否被動），M3 做完會驗證報告
