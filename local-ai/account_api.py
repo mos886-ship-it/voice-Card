@@ -15,8 +15,11 @@
 - 公開 HTTP 不路由到管理通道：停發、最低年齡、停用帳號等管理操作由本機
   Unix socket 管理程式做（母規格「主機管理端」），本模組不提供任何管理端點。
 
-已完成（後續里程碑，別在半成品上跑正式流量）：
-- Passkey 登入驗證（login_begin／login_verify：challenge、assertion 驗章、sign_count 更新）＝M3 的「再」半段。
+已完成：
+- 帳號註冊（register_begin／register：註冊 ceremony——challenge 單次使用、attestation
+  驗證 challenge／origin／rpIdHash／userPresent＋UV 政策／公鑰 COSE EC2 P-256 on-curve）。
+- Passkey 登入驗證（login_begin／login_verify：challenge、assertion 驗章（標準 WebAuthn
+  DER 或 raw r‖s）、sign_count 更新）。
 
 還沒接線：
 - 好友邀請兌換＋talk 友誼寫入（redeem.sql 已支援 purpose='friend'）＝M4。
@@ -76,6 +79,9 @@ LOGIN_WINDOW_SEC = 3600               # 登入速率限制視窗（1 小時）
 LOGIN_MAX_PER_WINDOW = 30             # 每來源每視窗最多幾次 login begin／verify（骨架版 in-process）
 MAX_AUTH_DATA_LEN = 1024              # authenticatorData 解碼後上限（bytes）
 MAX_CLIENT_DATA_LEN = 8192            # clientDataJSON 解碼後上限（bytes）
+REQUIRE_UV: bool = False             # UV 政策（明訂）：目前要求 userPresent（UP, 0x01）、不強制
+                                      # userVerified（UV, 0x04）——與登入一致、方便優先。要更嚴格
+                                      # 的註冊／登入驗證就設 True（用戶端需相對在 create／get 要求 UV）。
 
 # redeem.sql 契約（local-ai/datastore/accounts/redeem.sql，哈哈寫）。嵌在這裡讓部署的
 # 模組不依賴 repo 的資料檔；account_api_test.py 驗證此常數與契約檔一致（換行正規化後）。
@@ -336,6 +342,24 @@ def _parse_assertion(assertion):
     return cred, auth, cjson, sig
 
 
+def _parse_attestation(attestation):
+    """解碼註冊 attestation：{credential_id, client_data_json, authenticator_data, public_key}
+    （皆 base64url 文字）→ (credential_id, authenticatorData, clientDataJSON, public_key-COSE) bytes。
+
+    public_key 是 COSE EC2 P-256（用戶端從 attestation 取出、這裡照收存）；sign_count 由呼叫端
+    從 authenticatorData[33:37] 讀。格式／長度錯誤 → 400；內容不印、不記。
+    """
+    if not isinstance(attestation, dict):
+        raise AccountError(400, "註冊 attestation 缺漏")
+    cred = _b64url_decode(attestation.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    auth = _b64url_decode(attestation.get("authenticator_data"), MAX_AUTH_DATA_LEN)
+    cjson = _b64url_decode(attestation.get("client_data_json"), MAX_CLIENT_DATA_LEN)
+    pub = _b64url_decode(attestation.get("public_key"), MAX_PASSKEY_PUB_LEN)
+    if len(auth) < 37:
+        raise AccountError(400, "註冊 attestation 格式不對")
+    return cred, auth, cjson, pub
+
+
 def _rp_settings():
     """(rp_id, origins)。整合點：env DYLAN_ACCOUNT_RP_ID／DYLAN_ACCOUNT_ORIGINS
     （逗號分隔清單）可改；預設是上面的常數（要和哈哈的 M2 對齊）。"""
@@ -421,6 +445,7 @@ class AccountStore:
     def __init__(self, dsn=None):
         self._dsn = dsn
         self._register_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._register_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
         self._challenges = ChallengeStore()
         self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
         self._login_verify_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
@@ -485,21 +510,73 @@ class AccountStore:
             raise AccountError(503, "帳號資料層尚未就緒")
         return rows[0]
 
-    def register(self, birth_year, birth_month, passkey, source):
-        """建立新帳號（公開自助；不經主機配對、不用存取碼）。
+    def register_begin(self, source):
+        """發出註冊 challenge（Passkey 註冊 ceremony 第一步）。
 
-        輸入：出生年、月（只收年與月）；passkey {credential_id, public_key, sign_count}
-        （base64url；伺服器只收存、不印、不記）。source：用戶端真實 IP（閘進的
-        X-Dylan-Client-IP；速率限制桶）。
-        同一交易：people（年齡區間＋確認時間）＋passkeys＋本機裝置憑證＋復原碼票據
-        ＋audit。未滿年齡／超限／停發 → 拒絕，伺服器什麼都不存。
-        回傳：contact（聊天身分 ID，沿用 talk 格式）、device_id、device_secret、
-        recovery_code（明文只回這一次）、recovery_days。
+        challenge 是 32 隨機位元組（base64url 文字）、單次使用、有效 CHALLENGE_TTL_SEC 秒；
+        用戶端拿它請 authenticator 建立新 Passkey（clientDataJSON 帶這個 challenge），再呼叫
+        register。每來源速率限制。服務未接線或停發中 → 503，不發無法完成的 challenge。
+        （註冊驗證用純 Python CBOR／曲線檢查，不需要 crypto 套件——與登入不同。）
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        source = str(source or "")[:64] or "unknown"
+        if not self._register_begin_rate.allow(source):
+            raise AccountError(429, "註冊嘗試太多次，請稍後再試")
+        if not self.settings()[0]:               # 停發中：註冊也停
+            raise AccountError(503, "帳號服務暫時停發中")
+        rp_id, _ = _rp_settings()
+        return {"challenge": self._challenges.issue(rp_id), "rp_id": rp_id,
+                "expires_in": CHALLENGE_TTL_SEC}
+
+    def register(self, birth_year, birth_month, attestation, source):
+        """建立新帳號（Passkey 註冊 ceremony；公開自助、不經主機配對、不用存取碼）。
+
+        第一步 register_begin 取單次 challenge；用戶端建立 Passkey 後送 attestation：
+        {credential_id, client_data_json, authenticator_data, public_key}（皆 base64url）。
+        驗證（ceremony 失敗一律同一 400，不洩漏哪一步——用戶端應重跑 ceremony）：
+        1. clientDataJSON：type='webauthn.create'、challenge 是本服務發的（單次消耗）、
+           origin 在准許清單；
+        2. authenticatorData：rpIdHash = sha256(rp_id)、userPresent 有設、UV 依 REQUIRE_UV；
+        3. public_key 是 COSE EC2 P-256 且在曲線上（純 Python，不需 crypto 套件）；
+        4. 年齡區間（既有）：未滿／停發／超限 → 拒絕，伺服器什麼都不存。
+        同一交易：people＋passkeys＋裝置憑證＋復原碼票據＋audit。
+        回傳：contact、device_id、device_secret、recovery_code（明文只回這一次）、recovery_days。
         """
         source = str(source or "")[:64] or "unknown"
         if not self._register_rate.allow(source):
             raise AccountError(429, "註冊嘗試太多次，請稍後再試")
-        cred_id, pub_key, sign_count = _parse_passkey(passkey)
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        cred_id, auth_data, client_json, pub_key = _parse_attestation(attestation)
+        rp_id, origins = _rp_settings()
+
+        # 1) clientDataJSON 語意＋challenge 單次消耗
+        try:
+            cdata = json.loads(client_json.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise AccountError(400, "註冊 attestation 格式不對")
+        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.create"
+                or not isinstance(cdata.get("challenge"), str)
+                or cdata.get("origin") not in origins):
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if self._challenges.consume(cdata["challenge"]) is None:
+            raise AccountError(400, "註冊 challenge 無效或已過期，請重新執行註冊流程")
+
+        # 2) authenticatorData：rpIdHash＋userPresent（＋UV 政策）
+        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if REQUIRE_UV and not auth_data[32] & 0x04:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        sign_count = int.from_bytes(auth_data[33:37], "big")
+
+        # 3) public_key：COSE EC2 P-256 且在曲線上（純 Python）
+        try:
+            x, y = _cose_ec2_p256(pub_key)
+        except ValueError:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if not _p256_on_curve(x, y):
+            raise AccountError(400, "註冊 attestation 驗證失敗")
 
         def tx(conn, cur):
             cur.execute("SELECT issuing, min_age FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
@@ -639,8 +716,10 @@ class AccountStore:
         if self._challenges.consume(cdata["challenge"]) is None:
             raise AccountError(401, "Passkey 驗證失敗")
 
-        # 2) authenticatorData：rpIdHash＋userPresent（flag 0x01）
+        # 2) authenticatorData：rpIdHash＋userPresent（flag 0x01）＋UV 政策（REQUIRE_UV）
         if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
+            raise AccountError(401, "Passkey 驗證失敗")
+        if REQUIRE_UV and not auth_data[32] & 0x04:
             raise AccountError(401, "Passkey 驗證失敗")
         sign_count = int.from_bytes(auth_data[33:37], "big")
 

@@ -167,6 +167,12 @@ def _cose_p256(x, y, kty=2, crv=1, xlen=32, ylen=32):
     return out
 
 
+# 註冊測試用固定 on-curve P-256 公鑰（COSE EC2）：計算＋庫驗證過、不憑記憶。
+# 註冊驗證用純 Python CBOR／曲線檢查，所以註冊測試不需 crypto 函式庫（與 production 路徑一致）。
+_TEST_PUB_COSE = base64.urlsafe_b64decode(
+    "pAECIAEhWCC4g9mBQkEZCszTu3HFifC35eeKBUzhTN9no9_nDhUu2iJYINI5PNdXqkBOinv0MNz9xmPsS7bGEeFikx18X3ap5Iul")
+
+
 def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
                ctype="webauthn.get", flags=0x01, tamper=False, der=False):
     """模擬 authenticator 產生登入 assertion（ES256）。
@@ -188,6 +194,22 @@ def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
     sig = encode_dss_signature(r, s) if der else r.to_bytes(32, "big") + s.to_bytes(32, "big")
     return {"credential_id": _b64(cred), "authenticator_data": _b64(auth),
             "client_data_json": _b64(cjson), "signature": _b64(sig)}
+
+
+def _attestation(cred, pub_cose, challenge, count=0, rp_id=None, origin=None,
+                 ctype="webauthn.create", flags=0x01):
+    """建立註冊 attestation（模擬用戶端）：{credential_id, client_data_json,
+    authenticator_data, public_key}（皆 base64url）。clientDataJSON 帶 type=webauthn.create、
+    challenge 是 register/begin 發的；authenticatorData = rpIdHash+flags+signCount。
+    參數（rp_id／origin／ctype／flags／count）用來做「不合規」負樣本或特定 sign_count。
+    """
+    rp_id = rp_id or api.DEFAULT_RP_ID
+    origin = origin or api.DEFAULT_ORIGIN
+    auth = hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([flags]) + count.to_bytes(4, "big")
+    cjson = json.dumps({"type": ctype, "challenge": challenge, "origin": origin,
+                        "crossOrigin": False}).encode("utf-8")
+    return {"credential_id": _b64(cred), "client_data_json": _b64(cjson),
+            "authenticator_data": _b64(auth), "public_key": _b64(pub_cose)}
 
 
 NOW = time.localtime()
@@ -255,6 +277,19 @@ class PureLogicTest(unittest.TestCase):
                     {"credential_id": _b64(b"x"), "public_key": _b64(b"y"), "sign_count": True}]:
             with self.assertRaises(api.AccountError) as e:
                 api._parse_passkey(bad)
+            self.assertEqual(e.exception.code, 400)
+
+    def test_parse_attestation(self):
+        auth = hashlib.sha256(b"rp").digest() + b"\x01" + (0).to_bytes(4, "big")
+        cjson = json.dumps({"type": "webauthn.create"}).encode()
+        good = {"credential_id": _b64(b"cred"), "client_data_json": _b64(cjson),
+                "authenticator_data": _b64(auth), "public_key": _b64(_TEST_PUB_COSE)}
+        self.assertEqual(api._parse_attestation(good), (b"cred", auth, cjson, _TEST_PUB_COSE))
+        # 拒絕：非 dict、壞 base64、authenticatorData 短於 37。
+        for bad in [None, {}, dict(good, authenticator_data=_b64(auth[:36])),
+                    dict(good, credential_id="not-base64!!")]:
+            with self.assertRaises(api.AccountError) as e:
+                api._parse_attestation(bad)
             self.assertEqual(e.exception.code, 400)
 
     def test_redeem_sql_matches_contract(self):
@@ -465,7 +500,11 @@ class AccountStoreDbTest(unittest.TestCase):
             conn.close()
 
     def _register(self, source="1.2.3.4", birth=ADULT, cred=b"credential-1"):
-        return self.store.register(birth[0], birth[1], _passkey(cred=cred), source)
+        # 完整註冊 ceremony：register_begin 取 challenge → 固定 on-curve 公鑰 attestation → register。
+        # 不需 crypto 函式庫（公鑰預先計算過）；與 production 註冊路徑一致。
+        begin = self.store.register_begin(source)
+        att = _attestation(cred, _TEST_PUB_COSE, begin["challenge"], count=0)
+        return self.store.register(birth[0], birth[1], att, source)
 
     def test_register_happy_path(self):
         res = self._register(source="10.0.0.1")
@@ -503,7 +542,7 @@ class AccountStoreDbTest(unittest.TestCase):
 
     def test_underage_stores_nothing(self):
         with self.assertRaises(api.AccountError) as e:
-            self.store.register(CHILD[0], CHILD[1], _passkey(), "10.0.0.2")
+            self._register(source="10.0.0.2", birth=CHILD)     # ceremony 過、未滿 → 403
         self.assertEqual(e.exception.code, 403)
         self.assertIn("無法建立帳號", str(e.exception))
         # 「不收集任何資料」：任何表都沒有這個人（Profile 也不建）。
@@ -561,21 +600,82 @@ class AccountStoreDbTest(unittest.TestCase):
         finally:
             conn.close()
         with self.assertRaises(api.AccountError):            # 15 歲 < 16 → 擋
-            self.store.register(TEEN[0], TEEN[1], _passkey(), "10.0.0.5")
-        self.store.register(NOW.tm_year - 16, NOW.tm_mon, _passkey(cred=b"cred-2"), "10.0.0.6")
+            self._register(source="10.0.0.5", birth=TEEN)
+        self._register(source="10.0.0.6", birth=(NOW.tm_year - 16, NOW.tm_mon), cred=b"cred-2")
         band = self._rows("SELECT age_band FROM dylan_accounts.people")[0][0]
         self.assertEqual(band, "13-17")
 
     def test_duplicate_passkey_rolls_back_everything(self):
         self._register(source="10.0.0.7", cred=b"same-credential")
         with self.assertRaises(api.AccountError) as e:      # 同一 credential_id 再註冊 → 409
-            self.store.register(ADULT[0] - 1, ADULT[1], _passkey(cred=b"same-credential"), "10.0.0.8")
+            self._register(source="10.0.0.8", birth=(ADULT[0] - 1, ADULT[1]), cred=b"same-credential")
         self.assertEqual(e.exception.code, 409)
         # 第二個註冊的人整筆回復：沒有 people／devices／tickets／Profile 殘留。
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 1)
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.devices"), 1)
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.tickets"), 1)
         self.assertEqual(self._count("SELECT count(*) FROM talk_contact_profiles"), 3)    # old＋peer＋第一個人
+
+    def test_register_begin(self):
+        # register_begin：發單次 challenge（rp_id／expires_in／長度正確）；拿到後可註冊。
+        begin = self.store.register_begin("10.0.0.30")
+        self.assertEqual(begin["rp_id"], api.DEFAULT_RP_ID)
+        self.assertEqual(begin["expires_in"], api.CHALLENGE_TTL_SEC)
+        self.assertGreaterEqual(len(begin["challenge"]), 40)
+        att = _attestation(b"cred-begin", _TEST_PUB_COSE, begin["challenge"], count=0)
+        res = self.store.register(ADULT[0], ADULT[1], att, "10.0.0.30")
+        self.assertEqual(len(res["contact"]), api.CONTACT_ID_LEN)
+        # 同一 challenge 重放 → 已消耗 → 400。
+        att2 = _attestation(b"cred-begin2", _TEST_PUB_COSE, begin["challenge"], count=0)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.register(ADULT[0], ADULT[1], att2, "10.0.0.31")
+        self.assertEqual(e.exception.code, 400)
+
+    def test_register_rejects_bad_attestation(self):
+        # 每種無效 attestation 都是同一 400（不洩漏哪一步失敗）；什麼都不存。
+        def expect_400(att, source):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.register(ADULT[0], ADULT[1], att, source)
+            self.assertEqual(e.exception.code, 400)
+        # 錯誤 challenge（不是本服務發的）。
+        expect_400(_attestation(b"c1", _TEST_PUB_COSE, "not-a-server-challenge"), "10.0.0.32")
+        # origin 不在准許清單。
+        b = self.store.register_begin("10.0.0.33")
+        expect_400(_attestation(b"c2", _TEST_PUB_COSE, b["challenge"], origin="https://evil.example"), "10.0.0.33")
+        # rp_id 不合（authenticatorData 的 rpIdHash）。
+        b = self.store.register_begin("10.0.0.34")
+        expect_400(_attestation(b"c3", _TEST_PUB_COSE, b["challenge"], rp_id="evil.example"), "10.0.0.34")
+        # type 不是 webauthn.create。
+        b = self.store.register_begin("10.0.0.35")
+        expect_400(_attestation(b"c4", _TEST_PUB_COSE, b["challenge"], ctype="webauthn.get"), "10.0.0.35")
+        # userPresent 未設。
+        b = self.store.register_begin("10.0.0.36")
+        expect_400(_attestation(b"c5", _TEST_PUB_COSE, b["challenge"], flags=0x00), "10.0.0.36")
+        # 公鑰不在曲線上（invalid-curve 防護；純 Python 構造離曲線點）。
+        b = self.store.register_begin("10.0.0.37")
+        x, y = api._cose_ec2_p256(_TEST_PUB_COSE)
+        expect_400(_attestation(b"c6", _cose_p256(x, (y + 1) % api._P256_P), b["challenge"]), "10.0.0.37")
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 0)
+
+    def test_register_uv_policy(self):
+        # 明訂 UV 政策：REQUIRE_UV=True → 註冊需 userVerified（0x04）；缺 → 400。
+        # 預設 False → 只要求 userPresent（與登入現行行為一致）。
+        old = api.REQUIRE_UV
+        try:
+            api.REQUIRE_UV = True
+            b = self.store.register_begin("10.0.0.40")
+            with self.assertRaises(api.AccountError) as e:      # flags=0x01 只 UP、無 UV → 400
+                self.store.register(ADULT[0], ADULT[1],
+                                    _attestation(b"c-uv", _TEST_PUB_COSE, b["challenge"], flags=0x01),
+                                    "10.0.0.40")
+            self.assertEqual(e.exception.code, 400)
+            b = self.store.register_begin("10.0.0.41")
+            res = self.store.register(ADULT[0], ADULT[1],       # flags=0x05 UP+UV → 成功
+                                      _attestation(b"c-uv2", _TEST_PUB_COSE, b["challenge"], flags=0x05),
+                                      "10.0.0.41")
+            self.assertEqual(len(res["contact"]), api.CONTACT_ID_LEN)
+        finally:
+            api.REQUIRE_UV = old
 
     def test_device_ticket_redeem(self):
         res = self._register(source="10.0.0.9")
@@ -711,9 +811,9 @@ class AccountStoreDbTest(unittest.TestCase):
         """用真 COSE 公鑰註冊（Passkey 登入測試用）；回傳（私鑰，註冊結果）。"""
         priv = ec.generate_private_key(ec.SECP256R1())
         nums = priv.public_key().public_numbers()
-        pk = {"credential_id": _b64(cred), "public_key": _b64(_cose_p256(nums.x, nums.y)),
-              "sign_count": count}
-        return priv, self.store.register(ADULT[0], ADULT[1], pk, source)
+        begin = self.store.register_begin(source)
+        att = _attestation(cred, _cose_p256(nums.x, nums.y), begin["challenge"], count=count)
+        return priv, self.store.register(ADULT[0], ADULT[1], att, source)
 
     def _sign_count(self, cred):
         return self._rows("SELECT sign_count FROM dylan_accounts.passkeys WHERE credential_id = %s",

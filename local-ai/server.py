@@ -71,11 +71,16 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
   設定密碼也可以在主機上：venv/bin/python server.py --set-password
   帳號服務（account_api.py；M3 骨架——公開自助註冊，不經過主機配對、不用存取碼；
             管理操作不在這些路由上，管理通道是本機 Unix socket 程式，還沒建）：
-  POST /v1/accounts/register  → {"birth_year", "birth_month", "passkey": {"credential_id", "public_key", "sign_count"}}
-                               （只收年、月；passkey 是 base64url）。年齡驗證（≥13，只存區間 13-17／18+、
-                               不存出生年月）、每來源速率限制、停發開關；同一交易建人員＋passkey＋
-                               這台裝置憑證＋復原碼 → {"contact", "device_id", "device_secret", "recovery_code",
-                               "recovery_days"}（明文代碼只回這一次；未滿 → 403「目前無法建立帳號」、什麼都不存）
+  Passkey 註冊（account_api.py 的 register_begin／register；challenge 單次使用、120 秒有效）：
+  POST /v1/accounts/register/begin → 不用存取碼、不用 body → {"challenge", "rp_id", "expires_in"}
+  POST /v1/accounts/register  → {"birth_year", "birth_month", "attestation": {"credential_id",
+                               "client_data_json", "authenticator_data", "public_key"}}（皆 base64url；
+                               只收年、月）。ceremony 驗證：challenge（單次消耗）／origin 在准許清單／
+                               rpIdHash／userPresent＋UV 政策／公鑰 COSE EC2 P-256 on-curve（純 Python、
+                               不需 crypto 套件）；年齡驗證（≥13，只存區間 13-17／18+、不存出生年月）；
+                               同一交易建人員＋passkey＋這台裝置憑證＋復原碼 → {"contact", "device_id",
+                               "device_secret", "recovery_code", "recovery_days"}（明文代碼只回這一次；
+                               ceremony 失敗一律 400；未滿 → 403「目前無法建立帳號」、什麼都不存）
   POST /v1/accounts/redeem    → {"code", "purpose": device|recovery} 一次性代碼換裝置憑證
                                （recovery＝全數遺失：撤銷全部裝置再發新憑證）；單一交易、redeem.sql
                                只回傳一列才繼續；好友邀請兌換在 M4 接線
@@ -1717,8 +1722,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._config() if self._authorized() and self._admin_only() else None
         if self.path == "/v1/jobs":
             return self._jobs_post() if self._authorized() else None
+        if self.path == "/v1/accounts/register/begin":
+            # 公開註冊第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.register_begin(source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/register":
-            # 公開自助註冊：不經過主機配對、不用存取碼（母規格 2026-12-12）；速率限制是閘門。
+            # 公開自助註冊（Passkey ceremony 第二步）：不經過主機配對、不用存取碼（母規格 2026-12-12）；
+            # 先 register/begin 取 challenge、用戶端建立 Passkey 後送 attestation；速率限制是閘門。
             try:
                 body = self._body()
                 if not isinstance(body, dict):
@@ -1728,7 +1741,7 @@ class Handler(BaseHTTPRequestHandler):
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
                 return self._json(200, ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
-                                                        body.get("passkey"), source))
+                                                        body.get("attestation"), source))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/redeem":
