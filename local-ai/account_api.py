@@ -43,13 +43,14 @@ except ImportError:
 
 try:
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature, decode_dss_signature
     from cryptography.hazmat.primitives import hashes
     from cryptography.exceptions import InvalidSignature
     HAVE_CRYPTO = True
 except ImportError:
     ec = None
     encode_dss_signature = None
+    decode_dss_signature = None
     hashes = None
     InvalidSignature = None
     HAVE_CRYPTO = False
@@ -298,19 +299,39 @@ def _ec_public_key(x, y):
     return ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
 
 
+def _es256_rs(sig):
+    """ES256 簽章 → (r, s) 整數。
+
+    標準 WebAuthn／Android Credential Manager 回 DER 編碼的 ECDSA-Sig-Value
+    （W3C WebAuthn §4.2；P-256 約 70–72 bytes）——這是用戶端實際上給的格式。
+    也收 raw r‖s（恰 64 bytes；某些用戶端／測試用）。其他長度或格式 → ValueError。
+    驗章由呼叫端用 encode_dss_signature(r, s) 送給 cryptography（成熟函式庫，不自訂格式）。
+    """
+    if len(sig) == 64:
+        return int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")
+    if not HAVE_CRYPTO:
+        raise ValueError("沒有 cryptography 套件")
+    try:
+        r, s = decode_dss_signature(sig)
+    except ValueError:
+        raise ValueError("ES256 簽章格式不對")
+    return r, s
+
+
 def _parse_assertion(assertion):
     """解碼登入 assertion：{credential_id, authenticator_data, client_data_json, signature}
     （皆 base64url 文字）→ (credential_id, authenticatorData, clientDataJSON, signature) bytes。
 
-    signature 是 ES256 raw r‖s（恰 64 bytes）。格式／長度錯誤 → 400；內容不印、不記。
+    signature 是 ES256：標準 WebAuthn DER（約 70–72 bytes）或 raw r‖s（恰 64 bytes）。
+    格式／長度錯誤 → 400；內容不印、不記。
     """
     if not isinstance(assertion, dict):
         raise AccountError(400, "登入 assertion 缺漏")
     cred = _b64url_decode(assertion.get("credential_id"), MAX_PASSKEY_CRED_LEN)
     auth = _b64url_decode(assertion.get("authenticator_data"), MAX_AUTH_DATA_LEN)
     cjson = _b64url_decode(assertion.get("client_data_json"), MAX_CLIENT_DATA_LEN)
-    sig = _b64url_decode(assertion.get("signature"), 64)
-    if len(auth) < 37 or len(sig) != 64:
+    sig = _b64url_decode(assertion.get("signature"), 80)
+    if len(auth) < 37 or len(sig) < 64:
         raise AccountError(400, "登入 assertion 格式不對")
     return cred, auth, cjson, sig
 
@@ -587,7 +608,8 @@ class AccountStore:
         2. authenticatorData：rpIdHash = sha256(rp_id)、userPresent flag 有設；
         3. credential 存在且未撤銷、人不停用（公鑰以 COSE 存在 passkeys 表）；
         4. ES256 驗章：簽章資料 = authenticatorData || sha256(clientDataJSON)，
-           簽章是 raw r‖s（64 bytes），公鑰從 COSE 解析（kty=2、crv=P-256）且要在曲線上；
+           簽章是標準 WebAuthn DER（也收 raw r‖s 64 bytes），公鑰從 COSE 解析
+           （kty=2、crv=P-256）且要在曲線上；
         5. sign_count 克隆偵測：0＝該 authenticator 不回報計數（不 penalize）；
            其餘出示值未遞增（<= 且 stored > 0）→ 拒絕；成功時同一交易更新。
         同一交易：sign_count 更新＋這台裝置憑證＋audit('login')。回傳與 redeem 同格式：
@@ -631,14 +653,18 @@ class AccountStore:
             raise AccountError(401, "Passkey 驗證失敗")
         person, contact, pub_cose, stored_count = rows[0]
 
-        # 4) ES256 驗章（COSE 公鑰 → 在曲線上 → verify）
+        # 4) ES256 驗章（COSE 公鑰 → 在曲線上 → verify）。簽章收標準 DER 或 raw r‖s。
         try:
             x, y = _cose_ec2_p256(pub_cose)
             pub = _ec_public_key(x, y)
         except ValueError:
             raise AccountError(401, "Passkey 驗證失敗")
         try:
-            pub.verify(encode_dss_signature(int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")),
+            r, s = _es256_rs(sig)
+        except ValueError:
+            raise AccountError(400, "登入 assertion 格式不對")     # 簽章非 DER 也非 64 bytes raw
+        try:
+            pub.verify(encode_dss_signature(r, s),
                        auth_data + hashlib.sha256(client_json).digest(),
                        ec.ECDSA(hashes.SHA256()))
         except InvalidSignature:

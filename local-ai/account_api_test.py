@@ -39,12 +39,13 @@ except ImportError:
 
 try:
     from cryptography.hazmat.primitives.asymmetric import ec
-    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
+    from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature, encode_dss_signature
     from cryptography.hazmat.primitives import hashes
     HAVE_CRYPTO = True
 except ImportError:
     ec = None
     decode_dss_signature = None
+    encode_dss_signature = None
     hashes = None
     HAVE_CRYPTO = False
 
@@ -167,22 +168,24 @@ def _cose_p256(x, y, kty=2, crv=1, xlen=32, ylen=32):
 
 
 def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
-               ctype="webauthn.get", flags=0x01, tamper=False):
+               ctype="webauthn.get", flags=0x01, tamper=False, der=False):
     """模擬 authenticator 產生登入 assertion（ES256）。
 
-    簽章資料 = authenticatorData || sha256(clientDataJSON)（W3C WebAuthn L2 §7.2）；
-    簽章是 raw r‖s（64 bytes）。tamper=True 翻轉簽章第一位元組（做 negativa 樣本）。
+    簽章資料 = authenticatorData || sha256(clientDataJSON)（W3C WebAuthn L2 §7.2）。
+    簽章格式：der=True → 標準 DER（Credential Manager 實際回的格式）；否則 raw r‖s
+    （64 bytes）。tamper=True 翻轉 r 的一個位元——DER／raw 都結構合法但簽章錯誤，
+    負樣本因此一律 401（驗證失敗），不會掉進 400（格式錯誤）。
     """
     rp_id = rp_id or api.DEFAULT_RP_ID
     origin = origin or api.DEFAULT_ORIGIN
     auth = hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([flags]) + count.to_bytes(4, "big")
     cjson = json.dumps({"type": ctype, "challenge": challenge, "origin": origin,
                         "crossOrigin": False}).encode("utf-8")
-    der = priv.sign(auth + hashlib.sha256(cjson).digest(), ec.ECDSA(hashes.SHA256()))
-    r, s = decode_dss_signature(der)
-    sig = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+    der_sig = priv.sign(auth + hashlib.sha256(cjson).digest(), ec.ECDSA(hashes.SHA256()))
+    r, s = decode_dss_signature(der_sig)
     if tamper:
-        sig = bytes((sig[0] ^ 0xFF,)) + sig[1:]
+        r ^= 0x1
+    sig = encode_dss_signature(r, s) if der else r.to_bytes(32, "big") + s.to_bytes(32, "big")
     return {"credential_id": _b64(cred), "authenticator_data": _b64(auth),
             "client_data_json": _b64(cjson), "signature": _b64(sig)}
 
@@ -340,6 +343,22 @@ class PasskeyCryptoTest(unittest.TestCase):
             with self.assertRaises(api.AccountError) as e:
                 api._parse_assertion(bad)
             self.assertEqual(e.exception.code, 400)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；ES256 簽章解析測試跳過")
+    def test_es256_rs_der_and_raw(self):
+        # ES256 簽章解析：標準 DER（Credential Manager 實際回的格式）與
+        # raw r‖s（恰 64 bytes）都收；其他（空、截斷 DER、垃圾）→ ValueError。
+        # 驗章由呼叫端用函式庫 encode_dss_signature——不自訂格式。
+        priv = ec.generate_private_key(ec.SECP256R1())
+        der = priv.sign(b"sign-this-payload", ec.ECDSA(hashes.SHA256()))
+        r, s = decode_dss_signature(der)
+        raw = r.to_bytes(32, "big") + s.to_bytes(32, "big")
+        self.assertEqual(api._es256_rs(der), (r, s))          # 標準 DER
+        self.assertEqual(api._es256_rs(raw), (r, s))          # raw r‖s 相容
+        self.assertNotEqual(len(der), 64)                     # P-256 DER ≠ 64 bytes（與 raw 區隔）
+        for bad in [b"", b"\x30\x00", bytes(range(70))]:      # 空／截斷 DER／70 bytes 垃圾
+            with self.assertRaises(ValueError):
+                api._es256_rs(bad)
 
     def test_challenge_store(self):
         cs = api.ChallengeStore(ttl=0.05, cap=3)
@@ -719,6 +738,23 @@ class AccountStoreDbTest(unittest.TestCase):
         self.assertEqual(self._sign_count(b"cred-cose"), 3)
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.audit WHERE event = 'login'"), 1)
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.devices"), 2)
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_login_der_signature(self):
+        # Credential Manager 實際回的簽章格式（標準 WebAuthn DER，約 70–72 bytes）
+        # 必須直接通過驗章；r 被篡改的 DER（結構合法、簽章錯）→ 401，不是 400。
+        priv, res = self._register_cose(source="10.0.9.1", cred=b"cred-der")
+        b = self.store.login_begin("10.0.9.1")
+        out = self.store.login_verify(_assertion(priv, b"cred-der", b["challenge"], count=1, der=True),
+                                      "10.0.9.1")
+        self.assertEqual(out["contact"], res["contact"])
+        self.assertEqual(self._sign_count(b"cred-der"), 1)
+        b = self.store.login_begin("10.0.9.1")
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_verify(_assertion(priv, b"cred-der", b["challenge"], count=1,
+                                               der=True, tamper=True),
+                                    "10.0.9.1")
+        self.assertEqual(e.exception.code, 401)
 
     @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
     def test_login_rejects_bad_assertions(self):
