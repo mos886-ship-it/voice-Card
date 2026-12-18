@@ -5077,5 +5077,16 @@
  "PNG／JPEG，每包 8／16／24／32 張（8 的倍數，一排 4 個）、單張 512×512、≤2MB；JPEG 不會自動去背。": {"en": "PNG/JPEG, 8/16/24/32 per pack (multiples of 8, 4 per row), 512×512 each, ≤2MB; JPEG backgrounds are not removed.", "ko": "PNG/JPEG, 팩당 8·16·24·32장(8의 배수, 한 줄 4개), 각 512×512, 2MB 이하; JPEG 배경은 자동 제거 안 됨."},
  "張數要 8 的倍數（8～{0}）": {"en": "Count must be a multiple of 8 (8–{0})", "ko": "장수는 8의 배수여야 해요(8~{0})"},
  "貼圖數量要 8 的倍數（8／16／24／32），一排 4 個": {"en": "Sticker count must be a multiple of 8 (8/16/24/32), 4 per row", "ko": "스티커 수는 8의 배수여야 해요(8/16/24/32), 한 줄 4개"},
- "PNG／JPEG，每包 8／16／24／32 張（8 的倍數，一排 4 個）；JPEG 不會自動去背。": {"en": "PNG/JPEG, 8/16/24/32 per pack (multiples of 8, 4 per row); JPEG backgrounds are not removed.", "ko": "PNG/JPEG, 팩당 8·16·24·32장(8의 배수, 한 줄 4개); JPEG 배경은 자동 제거 안 됨."}
+ "PNG／JPEG，每包 8／16／24／32 張（8 的倍數，一排 4 個）；JPEG 不會自動去背。": {"en": "PNG/JPEG, 8/16/24/32 per pack (multiples of 8, 4 per row); JPEG backgrounds are not removed.", "ko": "PNG/JPEG, 팩당 8·16·24·32장(8의 배수, 한 줄 4개); JPEG 배경은 자동 제거 안 됨."},
+ "照片上傳中…": {"en": "Uploading photo…", "ko": "사진 업로드 중…"},
+ "照片太大（上限 10MB）": {"en": "Photo is too large (max 10MB)", "ko": "사진이 너무 커요(최대 10MB)"},
+ "照片格式不支援": {"en": "Unsupported photo format", "ko": "지원하지 않는 사진 형식"},
+ "影片上傳中…": {"en": "Uploading video…", "ko": "동영상 업로드 중…"},
+ "讀不到影片": {"en": "Cannot read the video", "ko": "동영상을 읽을 수 없어요"},
+ "影片太大（上限 50MB）": {"en": "Video is too large (max 50MB)", "ko": "동영상이 너무 커요(최대 50MB)"},
+ "只支援 MP4 影片": {"en": "Only MP4 videos are supported", "ko": "MP4 동영상만 지원해요"},
+ "影片讀不到畫面": {"en": "Cannot read a frame from the video", "ko": "동영상에서 화면을 읽을 수 없어요"},
+ "表情": {"en": "Emoji", "ko": "이모지"},
+ "大D 角色": {"en": "Dylan character", "ko": "대D 캐릭터"},
+ "影片": {"en": "Video", "ko": "동영상"}
 }

@@ -64,12 +64,19 @@ data class TalkMsg(
      * 主機收到 videoend 時寫在原本那則上，手機也會從 videoend 事件補上（使用者 2026-12-08：結束或取消後邀請卡要改狀態）。
      */
     val state: String? = null,
+    /** A14（S1 2026-12-19）：帳號一對一照片／影片的媒體編號（kind=photo／video）。 */
+    val mediaId: String? = null,
+    /** A12：貼圖包貼圖的包代號（kind=sticker；舊純代號如 e:😀 沒有）。 */
+    val pack: String? = null,
+    /** 這則照片／影片有縮圖。 */
+    val thumb: Boolean = false,
 ) {
     /** 建立、邀請、加入…這種系統事件（不是有人傳的東西）。 */
     val system get() = kind !in setOf("text", "sticker", "location", "call", "video", "voice")
 
     /** 能回覆、按表情、搜尋的訊息（有內容的）。 */
-    val content get() = kind in setOf("text", "sticker", "location", "voice")
+    val content get() = kind in setOf("text", "sticker", "location", "voice") ||
+        (kind in setOf("photo", "video") && mediaId != null)
 
     val recalledPhoto: String?
         get() = who?.takeIf { kind == "recall" && it.startsWith("photo:") }
@@ -123,7 +130,8 @@ object TalkProtocol {
         o.s("text"), o.s("sticker"), o.dbl("lat"), o.dbl("lon"), o.dbl("acc")?.toInt(), o.s("place"),
         o.s("room"), o.s("code"), o.s("who"), o.s("who_name"), o.s("tr") ?: o.s("translated"), o.s("src"), o.s("client"),
         (o["re"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt(), (o["dur"] as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.toInt(),
-        o.s("state")?.takeIf { it in VIDEO_STATES })   // iOS 1.1.265 以前存的是 translated
+        o.s("state")?.takeIf { it in VIDEO_STATES },   // iOS 1.1.265 以前存的是 translated
+        o.s("media_id"), o.s("pack"), o.bool("thumb"))
 
     /** 長輪詢回應裡的 msgs。 */
     fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
@@ -150,6 +158,7 @@ object TalkProtocol {
         m.room?.let { put("room", it) }; m.code?.let { put("code", it) }; m.who?.let { put("who", it) }; m.whoName?.let { put("who_name", it) }
         m.translated?.let { put("tr", it) }; m.src?.let { put("src", it) }; m.client?.let { put("client", it) }
         m.re?.let { put("re", it) }; m.dur?.let { put("dur", it) }; m.state?.let { put("state", it) }
+        m.mediaId?.let { put("media_id", it) }; m.pack?.let { put("pack", it) }; if (m.thumb) put("thumb", true)
     }
 
     /** 視訊邀請的結果（videoend 的 state）。 */

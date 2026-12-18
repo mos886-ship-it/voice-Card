@@ -1,5 +1,20 @@
 package com.example.wristai.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.widget.VideoView
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import com.example.wristai.CharacterStickers
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -217,6 +232,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var error by remember { mutableStateOf<String?>(null) }
     var invalid by remember { mutableStateOf(false) }
     var peerRead by remember { mutableStateOf(0) }
+    var uploading by remember { mutableStateOf<String?>(null) }
+    var stickerTab by remember(peer) { mutableStateOf(0) }
     val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh-TW" }
 
     suspend fun exchange(text: String? = null, client: String? = null) {
@@ -255,6 +272,89 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         sending = true
         val client = UUID.randomUUID().toString().replace("-", "")
         scope.launch { try { exchange(emoji, client) } finally { sending = false } }
+    }
+
+    fun sendPhi(uri: Uri) {
+        if (uploading != null || sending) return
+        uploading = "照片上傳中…".tr
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                    val cr = context.contentResolver
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: error("讀不到照片".tr)
+                    if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
+                    val mime = cr.getType(uri)?.takeIf { it in setOf("image/jpeg", "image/png", "image/webp") } ?: "image/jpeg"
+                    val thumb = thumbJpeg(bytes) ?: error("照片格式不支援".tr)
+                    val mid = AccountClient.uploadDmMedia(secret, "photo", mime, "photo", bytes, thumb)
+                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
+                        .put("media_id", mid).put("client", newClientId()))
+                }
+                panel = 0
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) } finally { uploading = null }
+        }
+    }
+
+    fun sendVideo(uri: Uri) {
+        if (uploading != null || sending) return
+        uploading = "影片上傳中…".tr
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                    val cr = context.contentResolver
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: error("讀不到影片".tr)
+                    if (bytes.size > 50 * 1024 * 1024) error("影片太大（上限 50MB）".tr)
+                    val mime = cr.getType(uri) ?: "video/mp4"
+                    if (!mime.startsWith("video/")) error("只支援 MP4 影片".tr)
+                    val retr = MediaMetadataRetriever()
+                    val (dur, frame) = try {
+                        retr.setDataSource(context, uri)
+                        val d = (retr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toIntOrNull() ?: 0) / 1000
+                        d to retr.getFrameAtTime(0)
+                    } finally { runCatching { retr.release() } }
+                    val thumb = frame?.let { jpegThumb(it) } ?: error("影片讀不到畫面".tr)
+                    val mid = AccountClient.uploadDmMedia(secret, "video", "video/mp4", "video", bytes, thumb, dur)
+                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "video")
+                        .put("media_id", mid).put("dur", dur).put("client", newClientId()))
+                }
+                panel = 0
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) } finally { uploading = null }
+        }
+    }
+
+    fun sendPackSticker(pack: CharacterStickers.Pack, item: CharacterStickers.Item) {
+        if (sending || uploading != null) return
+        sending = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                    val packId = DmStickerPacks.packId(context, pack.pack) ?: run {
+                        val triples = pack.stickers.map { st ->
+                            Triple(st.id, st.label.ifBlank { st.id }, context.assets.open(st.file).use { it.readBytes() })
+                        }
+                        val created = AccountClient.stickerPackCreate(secret, pack.title.ifBlank { "大D 角色貼圖" }, triples)
+                        runCatching { AccountClient.stickerPackShare(secret, created, true) }
+                        DmStickerPacks.save(context, pack.pack, created)
+                        created
+                    }
+                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "sticker")
+                        .put("pack", packId).put("sticker", item.id).put("client", newClientId()))
+                }
+                panel = 0
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) } finally { sending = false }
+        }
+    }
+
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) sendPhi(uri)
+    }
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) sendVideo(uri)
     }
 
     LaunchedEffect(account, peer) {
@@ -327,7 +427,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         val who = if (mine) "我" else m.name.ifBlank { peerName } + (if (langTag.isNotBlank() && langTag != "國語") " · " + langTag else "")
                         // 貼圖：kind=sticker，或只有 emoji 的文字（舊聊天室同一規則：RemoteTalk.isSticker）→ 不畫氣泡、放大 emoji
                         val txt = m.text
-                        if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
+                        if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "photo", m.mediaId!!, 0)
+                        else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0)
+                        else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!)
+                        else if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
                         else if (!txt.isNullOrBlank() && RemoteTalk.isSticker(txt)) StickerBubble(mine, txt.trim())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -348,6 +451,9 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     is RoomLine.Queued -> {}
                 }
             }
+        }
+        uploading?.let {
+            Label(it, 13f, Paper.muted, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
         }
         error?.let {
             Label(it, 13f, RoomInk.danger, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp), literal = true)
@@ -397,16 +503,42 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     Label("貼圖".tr, 13.5f, Paper.navy, 900, 19f, modifier = Modifier.weight(1f))
                     PaperPill("關閉".tr, small = true) { panel = 0 }
                 }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaperPill("表情".tr, small = true) { stickerTab = 0 }
+                    PaperPill("大D 角色".tr, small = true) { stickerTab = 1 }
+                }
                 Spacer(Modifier.height(6.dp))
                 Column(Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
-                    ChatStore.STICKERS.chunked(6).forEach { row ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { emoji ->
-                                Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.inset)
-                                    .border(1.dp, Paper.line, CircleShape)
-                                    .touch("account:sticker:" + emoji) { sendSticker(emoji); panel = 0 },
-                                    contentAlignment = Alignment.Center) { Label(emoji, 22f, Paper.navy, 400, literal = true) }
+                    if (stickerTab == 0) {
+                        ChatStore.STICKERS.chunked(4).forEach { row ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { emoji ->
+                                    Box(Modifier.weight(1f).aspectRatio(1f).clip(Paper.round(14.dp)).background(Paper.inset)
+                                        .border(1.dp, Paper.line, Paper.round(14.dp))
+                                        .touch("account:sticker:" + emoji) { sendSticker(emoji); panel = 0 },
+                                        contentAlignment = Alignment.Center) { Label(emoji, 30f, Paper.navy, 400, literal = true) }
+                                }
+                                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                             }
+                        }
+                    } else {
+                        // 大D 角色貼圖（15 包→3 包×8）：一排 4 個、跟著 LINE 大小（1/4 寬）
+                        val packs = remember { CharacterStickers.packs(context) }
+                        packs.forEach { pk ->
+                            Label(pk.title, 12.5f, Paper.navy, 900, 18f)
+                            pk.stickers.chunked(4).forEach { row ->
+                                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { item ->
+                                        val img = remember(item.file) { CharacterStickers.bitmap(context, item.file)?.asImageBitmap() }
+                                        Box(Modifier.weight(1f).aspectRatio(1f).touch("account:pack:" + item.id) { sendPackSticker(pk, item) },
+                                            contentAlignment = Alignment.Center) {
+                                            if (img != null) Image(img, item.label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                                        }
+                                    }
+                                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
                         }
                     }
                 }
@@ -418,19 +550,25 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)
                     .clip(ps).background(Paper.card, ps).border(1.dp, Paper.line, ps).padding(vertical = 10.dp)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val items = listOf("🖼" to "相簿".tr, "📷" to "拍照".tr, "📍" to "位置".tr, "☺" to "貼圖".tr)
+                    val items = listOf("🖼" to "相簿".tr, "🎬" to "影片".tr, "📍" to "位置".tr, "☺" to "貼圖".tr)
                     items.forEachIndexed { i, (icon, label) ->
-                        Column(Modifier.weight(1f).touch("account:plus:" + i) { if (i == 3) panel = 1 },
-                            horizontalAlignment = Alignment.CenterHorizontally) {
+                        val enabled = i == 0 || i == 1 || i == 3
+                        Column(Modifier.weight(1f).touch("account:plus:" + i) {
+                            when (i) {
+                                0 -> pickPhoto.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                                1 -> pickVideo.launch(arrayOf("video/mp4"))
+                                3 -> panel = 1
+                            }
+                        }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.size(52.dp).clip(Paper.round(16.dp))
-                                    .background(if (i == 3) Paper.card else Paper.inset, Paper.round(16.dp))
+                                    .background(if (enabled) Paper.card else Paper.inset, Paper.round(16.dp))
                                     .border(1.dp, Paper.line, Paper.round(16.dp)),
                                 contentAlignment = Alignment.Center) {
-                                Label(icon, 24f, if (i == 3) Paper.navy else Paper.navy.copy(alpha = .45f), 400, literal = true)
+                                Label(icon, 24f, if (enabled) Paper.navy else Paper.navy.copy(alpha = .45f), 400, literal = true)
                             }
                             Spacer(Modifier.height(4.dp))
-                            Label(label, 12.5f, if (i == 3) Paper.navy else Paper.muted, 700, 18f)
-                            if (i != 3) Label("尚未支援".tr, 10.5f, Paper.muted, 400, 15f)
+                            Label(label, 12.5f, if (enabled) Paper.navy else Paper.muted, 700, 18f)
+                            if (!enabled) Label("尚未支援".tr, 10.5f, Paper.muted, 400, 15f)
                         }
                     }
                 }
@@ -438,5 +576,138 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         }
         // 面板開著時多留一點底，避開底欄中央凸起的「大D」鈕
         Spacer(Modifier.height(if (panel != 0) 22.dp else 12.dp))
+    }
+}
+
+
+private fun newClientId() = UUID.randomUUID().toString().replace("-", "")
+
+private fun durText(sec: Int) = "%d:%02d".format(sec / 60, sec % 60)
+
+private fun jpegThumb(bmp: Bitmap, max: Int = 320): ByteArray {
+    val s = minOf(max.toFloat() / bmp.width, max.toFloat() / bmp.height, 1f)
+    val out = if (s < 1f) Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt().coerceAtLeast(1),
+        (bmp.height * s).toInt().coerceAtLeast(1), true) else bmp
+    val bos = java.io.ByteArrayOutputStream()
+    out.compress(Bitmap.CompressFormat.JPEG, 82, bos)
+    if (out !== bmp) out.recycle()
+    return bos.toByteArray()
+}
+
+private fun thumbJpeg(bytes: ByteArray): ByteArray? = runCatching {
+    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    try { jpegThumb(bmp) } finally { bmp.recycle() }
+}.getOrNull()
+
+/** 貼圖包上傳到主機後記住 pack_id（同一個內建包只上傳一次）。 */
+object DmStickerPacks {
+    fun packId(c: Context, key: String): String? =
+        c.getSharedPreferences("dm_sticker_packs", 0).getString(key, null)?.takeIf { it.isNotBlank() }
+    fun save(c: Context, key: String, id: String) {
+        c.getSharedPreferences("dm_sticker_packs", 0).edit().putString(key, id).apply()
+    }
+}
+
+/** A14／A12 的媒體與貼圖快取（記憶體＋cacheDir/dm_media）。 */
+object DmMediaCache {
+    private val mem = HashMap<String, Bitmap>()
+    private fun file(c: Context, key: String) = java.io.File(c.cacheDir, "dm_media/" + key.replace('/', '_'))
+    fun get(c: Context, key: String): Bitmap? = mem[key] ?: runCatching {
+        val f = file(c, key)
+        if (!f.isFile) return@runCatching null
+        BitmapFactory.decodeFile(f.path)?.also { mem[key] = it }
+    }.getOrNull()
+    fun put(c: Context, key: String, bytes: ByteArray): Bitmap? = runCatching {
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+        file(c, key).apply { parentFile?.mkdirs(); writeBytes(bytes) }
+        mem[key] = bmp
+        bmp
+    }.getOrNull()
+}
+
+/** A14：聊天室照片／影片（縮圖；影片點開播放）。 */
+@Composable private fun DmMediaBubble(mine: Boolean, kind: String, mediaId: String, dur: Int) {
+    val context = LocalContext.current
+    var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(mediaId) {
+        val key = "dm_" + mediaId + "_thumb"
+        val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = true))
+            }.getOrNull()
+        }
+        bitmap = bmp?.asImageBitmap()
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(0.dp, if (mine) Alignment.End else Alignment.Start)) {
+        Box(Modifier.width(196.dp).heightIn(min = 140.dp).clip(Paper.round(16.dp))
+                .background(Paper.inset, Paper.round(16.dp)).border(1.dp, Paper.line, Paper.round(16.dp))
+                .then(if (kind == "video") Modifier.touch("dm:video:" + mediaId) { open = true } else Modifier),
+            contentAlignment = Alignment.Center) {
+            bitmap?.let { Image(it, kind, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop) }
+            if (bitmap == null) Label("載入中…".tr, 12f, Paper.muted, 500, 18f)
+            if (kind == "video") {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
+                    Label("▶", 20f, Paper.card, 400, literal = true)
+                }
+                if (dur > 0) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Paper.round(8.dp)).background(Paper.navy.copy(alpha = .6f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)) {
+                    Label(durText(dur), 11.5f, Paper.card, 700, 16f, literal = true)
+                }
+            }
+        }
+    }
+    if (open && kind == "video") {
+        var file by remember { mutableStateOf<java.io.File?>(null) }
+        LaunchedEffect(Unit) {
+            file = withContext(Dispatchers.IO) {
+                runCatching {
+                    val f = java.io.File(context.cacheDir, "dm_media/play_" + mediaId + ".mp4")
+                    if (!f.isFile) {
+                        val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                        f.parentFile?.mkdirs()
+                        f.writeBytes(AccountClient.dmMediaBytes(secret, mediaId))
+                    }
+                    f
+                }.getOrNull()
+            }
+        }
+        Dialog(onDismissRequest = { open = false }) {
+            Box(Modifier.fillMaxWidth().height(260.dp).clip(Paper.round(18.dp))
+                    .background(androidx.compose.ui.graphics.Color.Black).touch("dm:videoDialog") { open = false }) {
+                file?.let { f ->
+                    AndroidView(factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setVideoPath(f.path)
+                            setOnPreparedListener { mp -> mp.isLooping = false }
+                            start()
+                        }
+                    }, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
+/** A12：主機貼圖包的貼圖（kind=sticker 帶 pack/sticker）；下載後快取顯示，大小跟 LINE（132dp）。 */
+@Composable private fun PackStickerBubble(mine: Boolean, pack: String, sticker: String) {
+    val context = LocalContext.current
+    var bitmap by remember(pack, sticker) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+    LaunchedEffect(pack, sticker) {
+        val key = "pack_" + pack + "_" + sticker
+        val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                DmMediaCache.put(context, key, AccountClient.stickerFileBytes(secret, pack, sticker))
+            }.getOrNull()
+        }
+        bitmap = bmp?.asImageBitmap()
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(0.dp, if (mine) Alignment.End else Alignment.Start)) {
+        if (bitmap != null) Image(bitmap!!, "貼圖", Modifier.size(132.dp), contentScale = ContentScale.Fit)
+        else Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) { Label("載入中…".tr, 12f, Paper.muted, 500, 18f) }
     }
 }

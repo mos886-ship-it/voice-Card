@@ -22,11 +22,12 @@ object AccountClient {
         return "$base$path"
     }
 
-    private fun call(path: String, method: String, headers: Map<String, String>, jsonBody: String?): String {
+    private fun call(path: String, method: String, headers: Map<String, String>, jsonBody: String?,
+                     readTimeoutMs: Int = 20_000): String {
         val r = Http.request(
             url(path), method, headers,
             jsonBody?.toByteArray(Charsets.UTF_8),
-            if (jsonBody != null) "application/json" else null, readTimeoutMs = 20_000,
+            if (jsonBody != null) "application/json" else null, readTimeoutMs = readTimeoutMs,
         )
         if (r.code !in 200..299) throw AccountServiceError(r.code, runCatching { accountServerMessage(r.body) }.getOrNull())
         return r.body
@@ -53,6 +54,65 @@ object AccountClient {
         if (text != null) body.put("text", text).put("client", requireNotNull(client))
         if (lang != null) body.put("lang", lang)
         return TalkProtocol.msgs(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
+
+    /** A14：送照片／影片（kind=photo|video）或帶 pack/sticker 的貼圖；body 由呼叫端組好（peer、kind、media_id、sticker…）。 */
+    fun dmRaw(secret: String, body: JSONObject): List<TalkMsg> =
+        TalkProtocol.msgs(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 90_000))
+
+    /** A14：上傳照片／影片（JSON base64；照片 ≤10MB、影片 ≤50MB 必附 JPEG 縮圖）。回 media_id。 */
+    fun uploadDmMedia(secret: String, kind: String, mime: String, name: String, bytes: ByteArray,
+                      thumb: ByteArray? = null, dur: Int? = null): String {
+        val b = JSONObject().put("kind", kind).put("mime", mime).put("name", name.take(120))
+            .put("bytes_base64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+        if (thumb != null) b.put("thumb_base64", android.util.Base64.encodeToString(thumb, android.util.Base64.NO_WRAP))
+        if (dur != null) b.put("dur", dur)
+        val out = JSONObject(call("/v1/accounts/dm/media", "POST", mapOf("X-Account-Token" to secret), b.toString(), readTimeoutMs = 120_000))
+        return out.getString("media_id")
+    }
+
+    /** A14：取媒體原檔或縮圖（thumb=true）位元組；只有上傳者與其好友可讀。 */
+    fun dmMediaBytes(secret: String, id: String, thumb: Boolean = false): ByteArray {
+        val enc = java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20")
+        val url = baseUrl() + "/v1/accounts/dm/media/" + enc + (if (thumb) "/thumb" else "")
+        return getBytes(url, secret)
+    }
+
+    /** A12：上傳貼圖包（每張 PNG 512×512 ≤2MB、張數 8 的倍數）。回 pack_id。 */
+    fun stickerPackCreate(secret: String, title: String, stickers: List<Triple<String, String, ByteArray>>): String {
+        val arr = org.json.JSONArray()
+        stickers.forEach { (id, label, png) ->
+            arr.put(JSONObject().put("id", id).put("label", label)
+                .put("png_base64", android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)))
+        }
+        val out = JSONObject(call("/v1/accounts/stickers/packs", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("title", title.take(40)).put("stickers", arr).toString(), readTimeoutMs = 120_000))
+        return out.getString("pack_id")
+    }
+
+    /** A12：發布／收回貼圖包（shared=true 好友可讀）。 */
+    fun stickerPackShare(secret: String, packId: String, shared: Boolean) {
+        val enc = java.net.URLEncoder.encode(packId, "UTF-8").replace("+", "%20")
+        call("/v1/accounts/stickers/packs/" + enc + "/share", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("shared", shared).toString())
+    }
+
+    /** A12：取貼圖包的一張 PNG bytes。 */
+    fun stickerFileBytes(secret: String, packId: String, stickerId: String): ByteArray {
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
+        return getBytes(baseUrl() + "/v1/accounts/stickers/file/" + enc(packId) + "/" + enc(stickerId), secret)
+    }
+
+    /** 帶 X-Account-Token 抓二進位（媒體／貼圖）。 */
+    private fun getBytes(url: String, secret: String, timeoutMs: Int = 30_000): ByteArray {
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 10_000; readTimeout = timeoutMs
+            setRequestProperty("X-Account-Token", secret)
+        }
+        try {
+            if (conn.responseCode != 200) throw AccountServiceError(conn.responseCode, null)
+            return conn.inputStream.use { it.readBytes() }
+        } finally { conn.disconnect() }
     }
 
     /** A2：自己的帳號個人檔案。 */

@@ -131,3 +131,12 @@ App 端要做帳號一對一聊天室的「＋」選單：照片（相簿／拍�
 - `POST /v1/accounts/dm`：新增 `kind:"photo"` 帶 `media_id`（必要）；`kind:"video"` 帶 `media_id`＋`dur`（秒）；回包訊息物件帶 `media_id`、`kind`、`width/height`（可有）、`dur`、`thumb`（bool 是否有縮圖）——同 A11 既有規則（`re` 回覆可用；不收回或可比照 sticker 收回、由你決定並寫在回覆）。
 - 舊 App 不送 kind=photo/video 不受影響；訊息清單繼續用 after/seq 輪詢。
 App 端我會先做介面（選照片／選影片、上傳中、失敗可重試、聊天室顯示照片縮圖與影片首格＋播放）並把呼叫端備好，等你的端點上了再實機兩支手機驗。
+
+
+---
+
+## BUG-1（A14，2026-12-19 哈哈・App 實測）：`POST /v1/accounts/dm/media` 回 503
+- 重現：有效 test1 token；`kind=photo, mime=image/jpeg, name=test.jpg`，26KB JPEG＋10KB thumb base64。
+- 回應：`HTTP 503 {"error":"媒體儲存空間無法使用"}`（兩次）。
+- 請檢查：/mnt/hdd 是否掛載、`/mnt/hdd/dylan-s1/media` 是否存在且屬 dylan-s1-service（0700）、`DYLAN_MEDIA_DIR` 是否帶進主服務環境、是否需先建 `<owner_person_id>` 子目錄。
+- App 端照片／影片 UI 已做好，後端修好即可實機驗證兩支手機。
