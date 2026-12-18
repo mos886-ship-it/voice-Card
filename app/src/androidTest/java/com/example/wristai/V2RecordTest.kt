@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.*
 
-/** 錄音頁（補齊 8 頁）：真的用手機錄音機錄、計時、結束後出現整理卡並能開新版明細；暫停、標記重點是待補。 */
+/** 錄音頁（補齊 8 頁）：真的用手機錄音機錄、計時、結束後出現整理卡並能開新版明細；檢查暫停、繼續及標記重點。 */
 class V2RecordTest {
     @get:Rule val rule = createComposeRule()
     private val inst get() = InstrumentationRegistry.getInstrumentation()
@@ -38,9 +38,18 @@ class V2RecordTest {
         val id = PhoneRecorder.active.value!!.meetingId
         rule.waitUntil(6000) { rule.onAllNodesWithText("00:02", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         node("rec:mark").performClick()
-        node("rec:status").assertTextContains("待補", substring = true)
+        rule.waitForIdle()
+        check(java.io.File(MeetingStore.dir(ctx,id),"marks.txt").readText().trim().toInt() >= 1)
+        node("rec:status").assertTextContains("⭐", substring = true)
         node("rec:start").performClick()
-        node("rec:status").assertTextContains("暫停待補", substring = true)
+        node("rec:status").assertTextContains("已暫停", substring = true)
+        val paused = PhoneRecorder.active.value!!
+        Assert.assertTrue(paused.paused)
+        val seconds = paused.audioSeconds
+        Thread.sleep(1300)
+        Assert.assertEquals(seconds, paused.audioSeconds)
+        node("rec:start").performClick()
+        rule.waitUntil(6000) { (PhoneRecorder.active.value?.audioSeconds ?: 0) > seconds }
         node("rec:stop").performClick()
         rule.waitUntil(10000) { PhoneRecorder.active.value == null }
         node("rec:status").assertTextContains("錄音結束", substring = true)

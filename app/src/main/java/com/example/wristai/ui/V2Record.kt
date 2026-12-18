@@ -34,7 +34,7 @@ import androidx.compose.animation.core.animateFloat
 
 /**
  * 錄音（補齊 8 頁 data-screen="record"，扇形選單「記錄」）：用手機錄音，錄完大D 整理成報告。
- * 開始錄音、計時、結束整理是真的（PhoneRecordingService，跟舊錄音頁同一條）；暫停、⭐ 標記重點錄音機還不支援：待補（灰）。
+ * 開始錄音、計時、結束整理是真的（PhoneRecordingService，跟舊錄音頁同一條）；暫停時保留麥克風，停止寫入音訊及傳入字幕。
  * 錄完出現「整理中／整理好了」卡，點進新版錄音明細。最近的錄音報告列真實的錄音。
  */
 @Composable internal fun RecordPage(back: () -> Unit, open: (String) -> Unit) {
@@ -48,8 +48,14 @@ import androidx.compose.animation.core.animateFloat
     var status by remember { mutableStateOf<String?>(null) }
     var lastId by remember { mutableStateOf(prefs.getString("last", "").orEmpty()) }    // 最近在這頁錄的那一筆（整理卡）
     LaunchedEffect(lastId) { prefs.edit().putString("last", lastId).apply() }
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(active) { while (active != null) { now = System.currentTimeMillis(); delay(500) } }
+    var sec by remember(active?.meetingId) { mutableIntStateOf(0) }
+    LaunchedEffect(active) {
+        val recording = active ?: return@LaunchedEffect
+        do {
+            sec = recording.audioSeconds
+            delay(250)
+        } while (!recording.paused)
+    }
     var wasActive by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(active?.meetingId) {          // 錄音停了（這頁按的或通知列按的）：記下這一筆，出現整理卡
         val id = active?.meetingId
@@ -58,7 +64,7 @@ import androidx.compose.animation.core.animateFloat
     }
     val view = LocalView.current
     DisposableEffect(active != null && hint) { view.keepScreenOn = active != null && hint; onDispose { view.keepScreenOn = false } }
-    val sec = active?.let { ((now - it.startedAt) / 1000).toInt().coerceAtLeast(0) } ?: 0
+    val paused = active?.paused == true
     val recent = meetings.filter { !FoodLog.isFood(it.id) && it.source != TranslationReport.SOURCE && it.status != MeetingStatus.RECORDING }
         .sortedByDescending { it.createdAt }.take(3)
     val last = meetings.firstOrNull { it.id == lastId }
@@ -75,18 +81,22 @@ import androidx.compose.animation.core.animateFloat
                         Box(Modifier.padding(end = 7.dp, top = 3.dp).size(11.dp).background(if (active != null) tint(Color(0xFFB94A52)) else Daily.line2, CircleShape))
                         Label(RecDetail.clock(sec), 36.8f, Daily.navy, 900, 42.32f, literal = true, modifier = Modifier.testTag("rec:timer"))
                     }
-                    LiveWave(active != null)
+                    LiveWave(active != null && !paused)
                     DStatus(error?.takeIf { active == null && status == null } ?: status ?: when {
+                        paused -> "已暫停，麥克風仍使用中，不會儲存這段聲音。".tr
                         active != null -> "🔴 錄音中：說完按「結束整理」，大D 會自動整理成報告。".tr
                         else -> "還沒開始。手錶、手機都能錄，不用另外買錄音卡。".tr
                     }, "rec:status", if (error != null && active == null && status == null) Daily.dangerInk else Daily.green, center = true)
                     DExportRow(listOf(
-                        Triple(if (active != null) "⏸ 暫停".tr else "🔴 開始錄音".tr, "", active != null),
-                        Triple("⭐ 標記重點".tr, "", true),
-                        Triple("⏹ 結束整理".tr, "", active == null)), listOf("rec:start", "rec:mark", "rec:stop"), dim = listOf(active != null, active != null, false)) { i ->
+                        Triple(if (paused) "▶ 繼續錄音".tr else if (active != null) "⏸ 暫停".tr else "🔴 開始錄音".tr, "", active != null),
+                        Triple("⭐ 標記重點".tr, "", active == null),
+                        Triple("⏹ 結束整理".tr, "", active == null)), listOf("rec:start", "rec:mark", "rec:stop"), dim = listOf(false, false, false)) { i ->
                         when (i) {
-                            0 -> if (active == null) { status = null; starter(false) } else status = "⏸ 暫停待補：現在的錄音機還不能暫停，要停就按「結束整理」。".tr
-                            1 -> if (active != null) status = "⭐ 標記重點待補：之後錄音中、播放中都能標，標記的時間點會留在明細。".tr
+                            0 -> if (active == null) { status = null; starter(false) } else active?.let { if (PhoneRecorder.togglePause(it)) status = null }
+                            1 -> active?.let { rec ->
+                                val stamp = rec.audioSeconds
+                                status=saveRecordingMark(context,rec.meetingId,stamp)
+                            }
                             else -> active?.let { a -> PhoneRecordingService.stop(context); lastId = a.meetingId; wasActive = null
                                 status = "✓ 錄音結束，共 {0}，大D 正在整理。".trf(RecDetail.clock(sec)) }
                         }
@@ -151,10 +161,10 @@ private fun recSummary(context: android.content.Context, m: Meeting, done: Boole
     val base = remember { listOf(8, 30, 14, 28, 19, 26, 23, 22, 27, 17, 29, 11, 30, 10, 29, 16, 27, 21, 24, 25, 20, 28, 14, 30, 9, 30, 13, 29, 18, 26, 23, 22, 26, 18, 29, 12) }
     val t = if (live) androidx.compose.animation.core.rememberInfiniteTransition(label = "wave")
         .animateFloat(0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1000, easing = androidx.compose.animation.core.LinearEasing)), label = "t").value else 0f
-    Row(Modifier.padding(top = 10.dp, bottom = 2.dp).height(44.dp).testTag(tag), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.padding(top = 8.dp).width(249.dp).height(44.dp).testTag(tag), contentAlignment = Alignment.CenterStart) {
         base.forEachIndexed { i, h ->
             val k = if (live) (9 + 27 * (0.5 - 0.5 * Math.cos(2 * Math.PI * (t - i * .045)))).toFloat() else h.toFloat()
-            Box(Modifier.width(4.dp).height(k.dp).background(color, CircleShape))
+            Box(Modifier.offset(x = (7 * i).dp).width(4.dp).height(k.dp).background(color, CircleShape))
         }
     }
 }

@@ -47,6 +47,11 @@ data class Meeting(
     val importedAt: Long? = null,
     /** 整理这份报告的 AI 模型（例如 "gemini-3.8-flash"）；null = 旧报告没记录。 */
     val aiModel: String? = null,
+    val spokenNotes:String?=null,
+    val portionPercent:Int=100,
+    val originalNutrition: Nutrition? = null,
+    val originalPercent: Int = 100,
+    val selectedMeal:String?=null,
     /** 这次处理的步骤（例如 接收錄音、存入錄音機、上傳音檔、AI 聆聽整理），给画面显示进度。 */
     val steps: List<String> = emptyList(),
     /** 目前在第几步（steps 的索引）；= steps.size 表示全部完成。 */
@@ -78,8 +83,10 @@ data class Meeting(
         .put("segmentsAppended", segmentsAppended).put("segmentsTotal", segmentsTotal)
         .put("source", source)
         .put("nutrition", nutrition?.toJson())
+        .put("originalNutrition", originalNutrition?.toJson()).put("originalPercent", originalPercent)
         .put("importedAt", importedAt)
         .put("aiModel", aiModel)
+        .put("spokenNotes",spokenNotes).put("portionPercent",portionPercent).put("selectedMeal",selectedMeal)
         .put("steps", org.json.JSONArray(steps)).put("step", step).put("stepDetail", stepDetail)
         .put("stepStartedAt", stepStartedAt).put("processStartedAt", processStartedAt).put("processEndedAt", processEndedAt)
         .put("engineNote", engineNote)
@@ -112,8 +119,13 @@ data class Meeting(
                 segmentsTotal = j.optInt("segmentsTotal", -1),
                 source = j.optStringOrNull("source"),
                 nutrition = Nutrition.fromJson(j.optJSONObject("nutrition")),
+                originalNutrition = Nutrition.fromJson(j.optJSONObject("originalNutrition")),
+                originalPercent = j.optInt("originalPercent", 100).takeIf { it in listOf(70,100,130) } ?: 100,
                 importedAt = if (j.has("importedAt") && !j.isNull("importedAt")) j.optLong("importedAt") else null,
                 aiModel = j.optStringOrNull("aiModel")?.takeIf { it.isNotBlank() },
+                spokenNotes=j.optStringOrNull("spokenNotes"),
+                portionPercent=j.optInt("portionPercent",100).takeIf{it in listOf(70,100,130)} ?: 100,
+                selectedMeal=j.optStringOrNull("selectedMeal"),
                 steps = j.optJSONArray("steps")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
                 step = j.optInt("step", -1),
                 stepDetail = j.optStringOrNull("stepDetail")?.takeIf { it.isNotBlank() },

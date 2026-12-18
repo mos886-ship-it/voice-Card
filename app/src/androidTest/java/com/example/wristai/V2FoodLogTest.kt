@@ -9,13 +9,14 @@ import org.junit.*
 class V2FoodLogTest {
     @get:Rule val rule = createComposeRule()
     private val ctx get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val posts = mutableListOf<String>()
     private val opened = mutableListOf<String>()
     private lateinit var base: String
 
     @Before fun setUp() {
         Assume.assumeTrue(BuildConfig.APPLICATION_ID.endsWith(".simulation"))
         base = V2DailyFixtures.prepare(ctx, "foodlog")
-        rule.setContent { com.example.wristai.ui.V2Today("foodlog", still = true, detail = { com.example.wristai.ui.FoodLogPage({}) { opened += it } }) {} }
+        rule.setContent { com.example.wristai.ui.V2Today("foodlog", still = true, detail = { com.example.wristai.ui.FoodLogPage({}, listOf(7 to "家庭"), { id, text -> posts.add("$id:$text") }) { opened += it } }) {} }
     }
     @After fun tearDown() { V2DailyFixtures.clear(ctx, base) }
     private fun node(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
@@ -29,6 +30,22 @@ class V2FoodLogTest {
         node("fl:missing:3").assertExists()
         rule.onNodeWithTag("fl:missing:1", useUnmergedTree = true).assertDoesNotExist()
         node("fl:row:${base}1").performClick()
+        val before = MeetingStore.get(ctx, "${base}1")!!.nutrition!!
+        node("fl:portion:130").performClick()
+        Assert.assertEquals(Math.round(before.kcal * 1.3f), MeetingStore.get(ctx, "${base}1")!!.nutrition!!.kcal)
+        node("fl:portion:100").performClick()
+        Assert.assertEquals(before, MeetingStore.get(ctx, "${base}1")!!.nutrition)
+        node("fl:share").performClick()
+        node("fl:group:7").performClick()
+        node("fl:kcal").performClick()
+        node("fl:cancel").performClick()
+        Assert.assertTrue(posts.isEmpty())
+        node("fl:share").performClick()
+        node("fl:group:7").performClick()
+        node("fl:confirm").performClick()
+        Assert.assertTrue(posts.single().startsWith("7:"))
+        Assert.assertFalse(posts.single().contains("大卡"))
+        node("fl:detail").performClick()
         Assert.assertEquals("detail:${base}1", opened.last())
         node("fl:missing:3").performClick(); Assert.assertEquals("photo", opened.last())
         node("fl:say").performClick(); Assert.assertEquals("say", opened.last())

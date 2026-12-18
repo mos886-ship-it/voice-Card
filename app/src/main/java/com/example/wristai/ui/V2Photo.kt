@@ -34,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.talkcore.MealPortion
 import com.example.voiceai.shared.trf
 import com.example.wristai.FoodPhotos
 import com.example.wristai.FoodRepeat
@@ -49,15 +50,23 @@ import java.io.File
  * 拍（補齊 8 頁 data-screen="photo"，扇形選單「拍」）：拍照或從相簿選（最多 3 張）→「存進飲食並打卡」建一筆飲食記錄交給大D 辨識
  * （跟舊的拍照記錄同一條路：FoodPhotos.createPhotoOnly），辨識完在「辨識結果」卡顯示真的估算。
  * 原稿取景框裡的「牛肉麵 · 約 860 大卡」等框選標籤是示意，不畫（沒有即時辨識）。
- * 待補（灰）：切換鏡頭、份量、改餐別、貼家庭群佈告欄、公開熱量、只打卡不記熱量、拍藥袋／記分卡／活動照片。
+ * 待補（灰）：切換鏡頭、拍藥袋／記分卡／活動照片。
  */
-@Composable internal fun PhotoPage(back: () -> Unit, open: (String) -> Unit) {
+@Composable internal fun PhotoPage(
+    back: () -> Unit,
+    targets: List<Pair<Int, String>> = emptyList(),
+    post: (Int, String) -> Boolean = { _, _ -> false },
+    open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val meetings by MeetingStore.meetings.collectAsState()
     val staged = remember { mutableStateListOf<File>() }
     var busy by remember { mutableStateOf(false) }
     var capture by remember { mutableStateOf<File?>(null) }
+    var sharing by remember { mutableStateOf(false) }
+    var target by remember { mutableStateOf<Int?>(null) }
+    var disclose by remember { mutableStateOf(false) }
+    var checkinOnly by remember { mutableStateOf(false) }
     var savedId by rememberSaveable { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
 
@@ -68,7 +77,7 @@ import java.io.File
             val files = withContext(Dispatchers.IO) { uris.mapNotNull { FoodPhotos.stage(context, it, fromGallery = cleanup == null) } }
             cleanup?.delete()
             staged.addAll(files.take(FoodPhotos.MAX - staged.size))
-            savedId = null; note = null; busy = false
+            savedId = null; note = null; sharing = false; disclose = false; target = null; checkinOnly = false; busy = false
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
@@ -90,6 +99,8 @@ import java.io.File
         } else FoodPhotos.startGeo(context)
     }
     DisposableEffect(Unit) { onDispose { if (savedId == null) FoodPhotos.cancelGeo() } }
+    var portion by rememberSaveable { mutableStateOf(100) }
+    var selectedMeal by rememberSaveable { mutableStateOf<String?>(null) }
     val room = staged.size < FoodPhotos.MAX && !busy
     val saved = savedId?.let { id -> meetings.firstOrNull { it.id == id } }
 
@@ -145,29 +156,76 @@ import java.io.File
             }
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("小份", "正常份量", "大份").forEach { p ->
-                    DPill(p.tr, p == "正常份量", "ph:portion:$p", pending = true, minWidth = 60f) { note = "改份量待補：存好後在飲食記錄裡改。".tr }
+                    val percent=when(p){"小份"->70;"大份"->130;else->100}
+                    DPill(p.tr, portion == percent, "ph:portion:$p", pending = saved!=null, minWidth = 60f) {
+                        if(saved==null){portion=percent;note=p.tr+" · "+percent+"%"}
+                        else note="到飲食記錄看 ›".tr
+                    }
                 }
             }
-            val meal = saved?.nutrition?.meal?.trim()?.takeIf { it.isNotBlank() } ?: FoodRepeat.mealNow()
+            val meal = selectedMeal ?: saved?.nutrition?.meal?.trim()?.takeIf { it.isNotBlank() } ?: FoodRepeat.mealNow()
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("早餐", "午餐", "晚餐", "點心").forEach { m ->
-                    DPill(m.tr, m == meal, "ph:meal:$m", pending = true, minWidth = 60f) { note = "改餐別待補：大D 依拍照時間判斷。".tr }
+                    DPill(m.tr, m == meal, "ph:meal:$m", pending = saved!=null, minWidth = 60f) {
+                        if(saved==null){selectedMeal=m;note=m.tr}else note="到飲食記錄看 ›".tr
+                    }
                 }
             }
             Spacer(Modifier.height(6.dp))
-            DSwitchRow("貼上家庭群佈告欄".tr, "分享好吃，熱量預設不公開".tr, false, "ph:board", pending = true) { note = "貼佈告欄待補。".tr }
+            DSwitchRow("貼上家庭群佈告欄".tr, "分享好吃，熱量預設不公開".tr, sharing, "ph:board") {
+                if (targets.isEmpty()) note = "目前沒有可分享的群組。".tr
+                else {
+                    sharing = !sharing
+                    target = null
+                    disclose = false
+                    checkinOnly = false
+                }
+            }
+            if (sharing) targets.forEach { (id, name) ->
+                DPill(name, target == id, "ph:group:$id") { target = id }
+            }
             DRule(true)
-            DSwitchRow("公開熱量營養".tr, "勾選才公開，預設只留給自己".tr, false, "ph:public", pending = true) { note = "公開熱量待補：目前只留給自己。".tr }
+            DSwitchRow("公開熱量營養".tr, "勾選才公開，預設只留給自己".tr, disclose, "ph:public", pending = !sharing || checkinOnly) {
+                if (sharing && !checkinOnly) disclose = !disclose
+                else note = "勾選才公開，預設只留給自己".tr
+            }
             DRule(true)
             Box(Modifier.alpha(if (staged.isNotEmpty() && !busy) 1f else .45f)) {
                 DCta("存進飲食並打卡".tr, "ph:save", Daily.goldSoft, tint(Color(0xFFDEC98F)), tint(Color(0xFF6B4E08))) {
                     if (staged.isEmpty() || busy) { note = "先拍照或從相簿選照片。".tr; return@DCta }
-                    savedId = FoodPhotos.createPhotoOnly(context, staged.toList())
+                    checkinOnly = false
+                    savedId = FoodPhotos.createPhotoOnly(context, staged.toList(),portion,selectedMeal)
                     staged.clear()
                     note = "已存進飲食記錄，大D 辨識中。".tr
                 }
             }
-            Box(Modifier.alpha(.45f)) { DCta("只打卡，不記熱量".tr, "ph:checkin", Daily.card, Daily.line2) { note = "只打卡待補。".tr } }
+            if (saved == null) DCta("只打卡，不記熱量".tr, "ph:checkin", Daily.card, Daily.line2) {
+                when {
+                    staged.isEmpty() || busy -> note = "先拍照或從相簿選照片。".tr
+                    targets.isEmpty() -> note = "目前沒有可分享的群組。".tr
+                    else -> {
+                        sharing = true
+                        disclose = false
+                        checkinOnly = true
+                    }
+                }
+            }
+            val destination = targets.firstOrNull { it.first == target }
+            if (sharing && destination != null && !busy && (checkinOnly || saved != null) && (!disclose || n != null)) {
+                val text = "分享打卡".tr + " · " + MealPortion.publicLabel(meal).tr +
+                    if (disclose && n != null) " · " + "約 {0} 大卡".trf(n.kcal) + " · " +
+                        "蛋白質 {0} g · 碳水 {1} g · 脂肪 {2} g".trf(n.protein, n.carbs, n.fat) else ""
+                DP(destination.second + " · " + text)
+                DPill("確認分享".tr, tag = "ph:confirm") {
+                    if (post(destination.first, text)) {
+                        sharing = false
+                        disclose = false
+                        target = null
+                        checkinOnly = false
+                        note = "已貼到佈告欄".tr
+                    }
+                }
+            }
             DStatus(note, "ph:note")
             if (saved != null) Label("到飲食記錄看 ›".tr, 14.4f, Daily.azure, 900, 23.76f, modifier = Modifier.padding(top = 8.dp).testTag("ph:log")
                 .clickable(role = Role.Button) { open("foodlog") })

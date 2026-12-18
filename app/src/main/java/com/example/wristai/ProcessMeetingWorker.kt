@@ -385,7 +385,7 @@ class ProcessMeetingWorker(context: Context, params: WorkerParameters) :
             val report = ReportGenerator.parseReport(raw.substringBefore(GeminiReportGenerator.TRANSCRIPT_MARKER).trim())
             val model = "${stt.modelId}|${llm.modelId}"
             if (food) {
-                val done = FoodLog.finish(raw, report.markdown, report.shortSummary)
+                val done = FoodLog.finish(raw, report.markdown, report.shortSummary,meeting.portionPercent,meeting.selectedMeal)
                 MeetingStore.reportFile(ctx, id).writeText(done.markdown)
                 MeetingStore.update(ctx, id) {
                     it.copy(status = MeetingStatus.DONE, title = report.title, nutrition = done.nutrition, aiModel = model)
@@ -538,7 +538,7 @@ class ProcessMeetingWorker(context: Context, params: WorkerParameters) :
                     compact.delete()
                 }
             }
-            val done = FoodLog.finish(result.raw, result.report.markdown, result.report.shortSummary)
+            val done = FoodLog.finish(result.raw, result.report.markdown, result.report.shortSummary,meeting.portionPercent,meeting.selectedMeal)
             val nutrition = done.nutrition
             MeetingStore.transcriptFile(ctx, id).writeText(result.transcript)
             MeetingStore.reportFile(ctx, id).writeText(done.markdown)
@@ -630,7 +630,7 @@ class ProcessMeetingWorker(context: Context, params: WorkerParameters) :
             val (report, transcript) = GeminiReportGenerator("").parse(res.text)
             MeetingStore.transcriptFile(ctx, id).writeText(transcript)
             if (food) {
-                val done = FoodLog.finish(res.text, report.markdown, report.shortSummary)
+                val done = FoodLog.finish(res.text, report.markdown, report.shortSummary,meeting.portionPercent,meeting.selectedMeal)
                 MeetingStore.reportFile(ctx, id).writeText(done.markdown)
                 MeetingStore.update(ctx, id) {
                     it.copy(status = MeetingStatus.DONE, title = report.title, nutrition = done.nutrition, aiModel = res.model)

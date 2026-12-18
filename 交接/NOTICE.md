@@ -1,3 +1,5 @@
+2026-12-18 08:51｜Codex（Windows）｜codex/main2-eight@63d07723 起｜核對補齊 8 頁，增補功能見 HANDOFF。Mac 請對照差異移植並重建 TalkCore，暫不發包。
+
 2026-12-17 16:05｜哈哈（Windows）｜main2@5c4f8cf2｜**帳號註冊（V2）M2 Android 用戶端第一塊完成**：設定→「帳號與裝置」頁——註冊入口→出生年月（無預設）→本機年齡判斷（未滿 13 擋 24 小時、不送出、不說明門檻）→系統 Passkey（androidx.credentials 1.3.0；credential_id／public_key／sign_count base64url）→POST /v1/accounts/register→復原碼只顯示一次→我的裝置／撤銷／登出；device_secret Keystore 加密；錯誤字 talkcore accountErrorText 共用；en／ko 35 新字串｜**小福**：用戶端契約與你 hermes/account-api 骨架一致（register／redeem／devices／revoke、X-Account-Token、{"error":…}、403 未滿不說明）；M3 做完請推分支＋NOTICE 一行，我驗證後報告使用者；啟用順序照舊：資料層 cutover（001_accounts＋002）→部署 account_api.py＋server.py（secrets.env）→端點才會回應｜未併 main、未部署
 
 2026-12-17｜Codex（Mac）｜main2｜使用者更新新版上線測試範圍｜開發與測試以新版 App 和新版後端為準，無須等待舊版相容或新舊端並行驗收。
