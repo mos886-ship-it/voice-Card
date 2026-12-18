@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="中央大D">
+  <title>中央大D</title>
+<circle cx="24" cy="24" r="22.5" fill="#F6EFDC"/>
+      <g transform="translate(2.5 2.5) scale(.88)"><g><path d="M27 29c7 1 12 6 13 15l-7.5 2c-.8-6-3.8-10-8.5-12z" fill="#141C2D"/>
+      <path d="M33.5 35.5l5.5 1.8M32.8 40.5l6.2 1.8" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+      <path d="M17 43v3M13 46h8M27 43v3M23 46h8" stroke="#C62F3B" stroke-width="2.4" stroke-linecap="round"/>
+      <ellipse cx="22" cy="31" rx="13" ry="13.5" fill="#1B87B5"/>
+      <ellipse cx="11.5" cy="32" rx="4.5" ry="9" fill="#146C94" transform="rotate(14 11.5 32)"/>
+      <ellipse cx="32.5" cy="32" rx="4.5" ry="9" fill="#146C94" transform="rotate(-14 32.5 32)"/>
+      <path d="M8.6 38.5l4.6 2.6-5.4 1.2zM35.4 38.5l-4.6 2.6 5.4 1.2z" fill="#FFFFFF"/>
+      <ellipse cx="22" cy="35" rx="8" ry="8.5" fill="#5E94AC"/>
+      <ellipse cx="22" cy="22" rx="9.5" ry="7.5" fill="#141C2D"/>
+      <circle cx="22" cy="14" r="10" fill="#141C2D"/>
+      <circle cx="17.6" cy="13.5" r="3.6" fill="#E8B33C"/>
+      <circle cx="26.4" cy="13.5" r="3.6" fill="#E8B33C"/>
+      <circle cx="17.6" cy="13.9" r="1.6" fill="#141C2D"/>
+      <circle cx="26.4" cy="13.9" r="1.6" fill="#141C2D"/>
+      <circle cx="16.8" cy="12.5" r=".7" fill="#FFFFFF"/>
+      <circle cx="25.6" cy="12.5" r=".7" fill="#FFFFFF"/>
+      <path d="M18.6 17h6.8L22 21.6z" fill="#D63A3A"/></g>
+      <path d="M12.5 21.5Q22 26 31.5 21.5L30 26Q22 29.5 14 26z" fill="#C62F3B"/>
+      <path d="M27 25l4.2 8.2-5.2 1.2-2-7.4z" fill="#A92531"/>
+      <text x="22" y="40.5" text-anchor="middle" font-family="Georgia,'Noto Serif TC',serif" font-size="10.5" font-weight="900" fill="#FFFFFF">D</text></g>
+      <ellipse cx="38.5" cy="19" rx="4.4" ry="10" fill="#146C94" transform="rotate(-38 38.5 19)"/>
+      <path d="M42.5 10.5l2.8 4.6-5 .4z" fill="#FFFFFF"/>
+      <path d="M41 3.5l1.1 2.6 2.6 1.1-2.6 1.1L41 11l-1.1-2.7-2.6-1.1 2.6-1.1z" fill="#E8B33C"/>
+</svg>

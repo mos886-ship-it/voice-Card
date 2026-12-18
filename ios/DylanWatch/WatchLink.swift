@@ -1,4 +1,5 @@
 import Foundation
+import TalkCore
 import WatchConnectivity
 import WatchKit
 
@@ -128,7 +129,10 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
 
     func sessionReachabilityDidChange(_ session: WCSession) {
         // 手機重新連上 → 自動補傳（照 Android onCapabilityChanged）
-        if session.isReachable { resendAll() }
+        if session.isReachable {
+            resendAll()
+            Task { @MainActor in await WatchRecords.shared.phoneReachable() }   // 記錄頁、手機錄音狀態補拿
+        }
     }
 
     func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
@@ -161,6 +165,14 @@ final class WatchLink: NSObject, ObservableObject, WCSessionDelegate {
         guard let path = info[DylanProtocol.keyPath] as? String,
               let text = info[DylanProtocol.keyText] as? String else { return }
         switch path {
+        case V2Watch.shared.PATH_DIGEST:                       // 手錶版大D：手機推來的摘要
+            Task { @MainActor in WatchV2.shared.save(text) }
+        case V2Watch.shared.PATH_HELLO:                        // 手機剛偵測到手錶版裝好
+            Task { @MainActor in WatchV2.shared.hello() }
+        case DylanProtocol.pathLang:                           // 手機的辨識語言（語言頁跟著變）
+            Task { @MainActor in WatchRecords.shared.received(lang: text) }
+        case DylanProtocol.pathPhoneRecState:                  // 手機錄音開始／結束
+            Task { @MainActor in WatchRecords.shared.received(phoneRec: text) }
         case DylanProtocol.pathSegmentAck:
             acknowledge(text)
         case DylanProtocol.pathStatus:

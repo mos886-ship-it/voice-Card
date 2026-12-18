@@ -393,6 +393,12 @@ final class PlayerState: ObservableObject {
         player?.rate = rate
     }
 
+    /// 錄音明細的 1×／1.5×／2×：直接選一個速度。
+    func useRate(_ v: Float) {
+        rate = v
+        player?.rate = v
+    }
+
     func stop() {
         player?.stop()
         timer?.invalidate()

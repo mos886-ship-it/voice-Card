@@ -25,6 +25,7 @@
 		AA0000000000000000000054 /* DylanBroadcast.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000022 /* DylanBroadcast.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA0000000000000000000057 /* DylanWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000023 /* DylanWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA00000000000000000000A2 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = AA00000000000000000000A1 /* WebRTC */; };
+		AA00000000000000000000C7 /* TalkCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B0 /* TalkCore.xcframework */; };
 		AA00000000000000000000B1 /* TalkCore.xcframework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA00000000000000000000B0 /* TalkCore.xcframework */; };
 		AA0000000000000000000100 /* DylanPhotoNotification.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000101 /* DylanPhotoNotification.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -150,6 +151,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA00000000000000000000C7 /* TalkCore.xcframework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -659,7 +661,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Config/Dylan.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(DYLAN_ACCOUNT_ENTITLEMENTS)";
+				DYLAN_ACCOUNT_ENTITLEMENTS = Config/Dylan.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = PBG6YY45S2;
@@ -697,7 +700,8 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = Config/Dylan.entitlements;
+				CODE_SIGN_ENTITLEMENTS = "$(DYLAN_ACCOUNT_ENTITLEMENTS)";
+				DYLAN_ACCOUNT_ENTITLEMENTS = Config/Dylan.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = PBG6YY45S2;

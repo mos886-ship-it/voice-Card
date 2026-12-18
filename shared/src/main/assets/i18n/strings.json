@@ -1,4 +1,8 @@
 {
+ "裝置": {"en": "Devices", "ko": "기기"},
+ "確定": {"en": "Confirm", "ko": "확인"},
+ "邀請碼": {"en": "Invite code", "ko": "초대 코드"},
+ "搜尋好友": {"en": "Search friends", "ko": "친구 검색"},
  "大D的主機尚未提供客語辨識。": {"en": "Hakka recognition is not available on Dylan Host yet.", "ko": "Dylan Host에서 아직 객가어 인식을 사용할 수 없습니다."},
  "逐字稿將隱藏說話者標籤，辨識引擎仍可能分辨聲音。": {"en": "The transcript will hide speaker labels. The recognizer may still distinguish voices.", "ko": "녹취록에서 화자 표시를 숨깁니다. 인식기는 여전히 목소리를 구분할 수 있습니다."},
  "台語和客語由大D的主機處理，譯文僅供參考。": {"en": "Dylan Host processes Taiwanese and Hakka. Translations are for reference only.", "ko": "대만어와 객가어는 Dylan Host에서 처리합니다. 번역은 참고용입니다."},

@@ -16,11 +16,10 @@ struct DylanApp: App {
             ThemedRoot()
                 #if DEBUG
                 .overlay { if ProcessInfo.processInfo.arguments.contains("-photoEditorTest") { PhotoEditorTest() } }
-                // 邀請 QR 碼畫面（假連結、區網位址，看 Wi‑Fi 提醒）
-                .sheet(isPresented: .constant(ProcessInfo.processInfo.arguments.contains("-inviteQRTest"))) {
-                    InviteQRSheet(link: "http://192.168.0.10:8765/join#c=SAMPLE123456")
-                }
                 #endif
+                // 新版（V2）為預設（使用者 2026-12-15 決定）：疊在舊版上面，舊版的背景工作（錄音接收、通話、翻譯）照常跑。
+                // 要看舊版：啟動參數 -v1
+                .overlay { if !ProcessInfo.processInfo.arguments.contains("-v1") { V2Shell() } }
                 .background(LiveTranslateHost())   // 即時翻譯的翻譯工作（不跟著換頁消失）
                 .background(GroupTranslateHost())   // 聊天（群組、一對一）的翻譯：只掛這一個
                 .environmentObject(MeetingStore.shared)

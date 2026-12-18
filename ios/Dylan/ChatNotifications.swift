@@ -160,6 +160,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        if notification.request.content.userInfo["v2tag"] != nil { return [.banner, .list, .sound] }   // V2 活動急件：App 開著也跳
         if let offer = remotePhotoOffer(notification.request.content.userInfo) {
             let choice = PhotoChoice(key: offer.key, sender: offer.sender, photo: offer.photo,
                                      preview: notification.request.content.userInfo["preview"] as? String)
@@ -184,6 +185,7 @@ final class ChatNotifications: NSObject, ObservableObject, UNUserNotificationCen
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if V2Notify.handle(response) { return }                                  // V2 活動急件（報平安、參加、出席）
         let body = response.notification.request.content.userInfo
         let localOffer: (key: String, sender: String, photo: String)?
         if body["t"] as? String == "photo_offer_local",

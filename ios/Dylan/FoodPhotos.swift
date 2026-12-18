@@ -178,7 +178,7 @@ struct FoodPhotoSheet: View {
 }
 
 /// 系統相機（需要 NSCameraUsageDescription）。
-private struct CameraPicker: UIViewControllerRepresentable {
+struct CameraPicker: UIViewControllerRepresentable {
     let done: (UIImage?) -> Void
     func makeUIViewController(context: Context) -> UIImagePickerController {
         let p = UIImagePickerController()

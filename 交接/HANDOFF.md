@@ -1,4 +1,12 @@
 # WristAI 交接文件
+## Mac Codex 2026-12-18｜main2 iOS V2 1.1.445（445）
+- 基於 main2@23af2723，選取 claude/ios-v2@54f1038c 的 V2 畫面及相依改動，保留 main2 通訊程式。修正新版 V2SimCall 與手錶高爾夫初始化。未合併其他分支的主機或 Android 程式。
+- 連線候選用 ios/build-account.sh 加上一般 xcodebuild 的 configuration、destination 和獨立 derivedDataPath。預設讀 gradle.properties 的 dylanStoreHost，隔離測試可用 DYLAN_ACCOUNT_ORIGIN 覆蓋，腳本產生同網域 webcredentials entitlement。一般未傳帳號入口的 Xcode 建置維持 V2 模擬模式，不能用來驗收。未調整 Apple 後台或主機。
+- V2AccountService 使用 AuthenticationServices、獨立 Keychain、禁止重導、共用錯誤及年齡規則。iosMain AppleAccount 用 @Throws 封裝 talkcore 解析錯誤。登入後使用邀請碼與 ID，私訊依 seq 合併，前景每 2 秒輪詢，同文字失敗可重用 client 重送。帳號私訊無端對端加密、背景通知或完整未讀。原群組與遠距通話仍走原身分。建議、佈告、活動仍有模擬內容，未驗跨端照片。
+- 通過 talkcore JVM 279/279、Release XCFramework（--max-workers=1 -Dorg.gradle.jvmargs=-Xmx5g）、iPhone 模擬器及 generic iOS CODE_SIGNING_ALLOWED=NO 建置。模擬器跑 ios/Tests/AccountContract.swift 合成資料驗證解析及錯誤邊界，啟動檢查今天、我的、好友和帳號頁（Debug 模擬器 -v2page me -v2AccountTest）。兩份 Info.plist 皆 1.1.445/445、最低 16.0。
+- 阻塞：新識別碼現有描述檔缺 Associated Domains、App Groups、HealthKit、Push Notifications，擴充亦缺 App Groups。公開入口根目錄、.well-known 與 Apple CDN 的 apple-app-site-association 皆 404。請主機端提供 webcredentials.apps 與實際簽章相符的 AASA，並核對 iOS HTTPS origin。Apple 端需具備上述權限的描述檔。若實機仍用舊識別碼，不得當作原地更新。未安裝、未發布、未撤銷。取得當次安裝同意後再驗不同帳號邀請及雙向文字、同帳號多裝置。撤銷需另外確認。
+
+
 ## 2026-12-18 Windows MSI f94b｜main2 帳號及雙向文字私訊
 
 [完整盤點、產品建議、開發順序與驗收案例](MAIN2_FEATURE_AUDIT.md)｜[可篩選的 41 項基線](MAIN2_FEATURE_AUDIT.html)。保留基線不改歷史，接手先讀本輪差異。只在 f94b 工作樹接續 main2。未修改 Claude 或 Hermes 工作樹。
