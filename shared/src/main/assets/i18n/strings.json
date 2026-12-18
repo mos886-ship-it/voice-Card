@@ -5089,5 +5089,6 @@
  "表情": {"en": "Emoji", "ko": "이모지"},
  "大D 角色": {"en": "Dylan character", "ko": "대D 캐릭터"},
  "影片": {"en": "Video", "ko": "동영상"},
- "位置（尚未支援）": {"en": "Location (not supported yet)", "ko": "위치(아직 미지원)"}
+ "位置（尚未支援）": {"en": "Location (not supported yet)", "ko": "위치(아직 미지원)"},
+ "未讀": {"en": "Unread", "ko": "읽지 않음"}
 }

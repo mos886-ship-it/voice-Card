@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -305,6 +306,29 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         }
     }
 
+    /** 點圖全螢幕「編輯」後發送（PhotoEditor 輸出 JPEG 檔＋說明文字）：上傳改好的照片，再送說明文字。 */
+    fun sendEditedPhoto(file: java.io.File, caption: String) {
+        if (uploading != null || sending) return
+        uploading = "照片上傳中…".tr
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                    val (bytes, thumb) = normalizePhotoBytes(file.readBytes())
+                    if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
+                    val mid = AccountClient.uploadDmMedia(secret, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
+                        .put("media_id", mid).put("client", newClientId()))
+                    if (caption.isNotBlank()) {
+                        AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("text", caption)
+                            .put("lang", myLang).put("client", newClientId()))
+                    }
+                }
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) } finally { uploading = null }
+        }
+    }
+
     fun sendVideo(uri: Uri) {
         if (uploading != null || sending) return
         uploading = "影片上傳中…".tr
@@ -466,20 +490,31 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         // 貼圖：kind=sticker，或只有 emoji 的文字（舊聊天室同一規則：RemoteTalk.isSticker）→ 不畫氣泡、放大 emoji
                         val txt = m.text
                         val album = albumMap[m.seq]
+                        val senderName = if (mine) "我".tr else m.name.ifBlank { peerName }
                         if (m.seq in albumSkip) { Box(Modifier.height(0.dp)) }
-                        else if (album != null) PhotoAlbumBubble(mine, album, if (mine) "我".tr else peerName,
+                        else if (album != null) PhotoAlbumBubble(mine, album, senderName, avatarTint = tintOf(m.from),
+                            showAvatar = line.first, showName = line.first,
                             time = chatFormat.clock(album.last().at).takeIf { line.showTime },
-                            state = if (mine && peerRead >= album.last().seq) "已讀".tr else null)
-                        else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, if (mine) "我".tr else peerName,
+                            state = if (mine) (if (peerRead >= album.last().seq) "已讀".tr else "未讀".tr) else null,
+                            onEditSend = { f, cap -> sendEditedPhoto(f, cap) })
+                        else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, senderName, avatarTint = tintOf(m.from),
+                            showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine && peerRead >= m.seq) "已讀".tr else null)
-                        else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0)
-                        else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!)
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            onEditSend = { f, cap -> sendEditedPhoto(f, cap) })
+                        else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0,
+                            who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
+                            time = if (line.showTime) chatFormat.clock(m.at) else null,
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null)
+                        else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
+                            who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
+                            time = if (line.showTime) chatFormat.clock(m.at) else null,
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null)
                         else if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
                         else if (!txt.isNullOrBlank() && RemoteTalk.isSticker(txt)) StickerBubble(mine, txt.trim())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine && peerRead >= m.seq) "已讀".tr else null, content = {
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null, content = {
                                 val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
                                 Column {
                                     Label(m.text.orEmpty(), 16f, ink, 400, 23f, literal = true)
@@ -664,6 +699,20 @@ private fun normalizePhoto(cr: android.content.ContentResolver, uri: Uri): Pair<
     return bos.toByteArray() to th
 }
 
+/** 編輯後的照片檔（已轉正 JPEG）：最長邊縮 2560、壓 JPEG 88，回（原圖 bytes, 320px 縮圖）。 */
+private fun normalizePhotoBytes(raw: ByteArray): Pair<ByteArray, ByteArray> {
+    val turned = decodeWithExif(raw) ?: error("讀不到照片".tr)
+    val big = maxOf(turned.width, turned.height)
+    val out = if (big > 2560) Bitmap.createScaledBitmap(turned, (turned.width * 2560f / big).toInt().coerceAtLeast(1),
+        (turned.height * 2560f / big).toInt().coerceAtLeast(1), true) else turned
+    if (out !== turned) turned.recycle()
+    val bos = java.io.ByteArrayOutputStream()
+    out.compress(Bitmap.CompressFormat.JPEG, 88, bos)
+    val th = jpegThumb(out)
+    out.recycle()
+    return bos.toByteArray() to th
+}
+
 /** 解照片 bytes：依 EXIF 轉正（別支手機傳來的照片也可能帶轉向）。 */
 private fun decodeWithExif(bytes: ByteArray): Bitmap? {
     val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
@@ -733,8 +782,34 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }.getOrNull()
 }
 
+/** 訊息列外框：頭像＋（名字）＋內容（照片／影片／貼圖）＋時間／已讀；一對一與多人對話共用。 */
+@Composable private fun SenderRow(
+    mine: Boolean, who: String, avatarTint: Color, showAvatar: Boolean, showName: Boolean,
+    time: String? = null, state: String? = null, content: @Composable () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, if (mine) Alignment.End else Alignment.Start),
+        verticalAlignment = Alignment.Bottom) {
+        if (!mine && showAvatar) RoomAvatar(who, avatarTint, 32)
+        Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
+            if (!mine && showName) Label(who, 12f, Paper.muted, 700, 18f, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp), literal = true)
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
+                    if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
+                    if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
+                }
+                content()
+                if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, modifier = Modifier.padding(bottom = 2.dp), literal = true)
+            }
+        }
+        if (mine && showAvatar) RoomAvatar(who, avatarTint, 32)
+    }
+}
+
 /** 單張照片：縮圖泡泡（寬度 MediaMax、照原本比例、太細長裁一點）＋點開全螢幕（存到相簿／分享）。 */
-@Composable private fun PhotoBubble(mine: Boolean, mediaId: String, who: String, time: String? = null, state: String? = null) {
+@Composable private fun PhotoBubble(mine: Boolean, mediaId: String, who: String, avatarTint: Color = Paper.blue,
+                                    showAvatar: Boolean = false, showName: Boolean = false, time: String? = null, state: String? = null,
+                                    onEditSend: ((java.io.File, String) -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
@@ -749,13 +824,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }.getOrNull()
         }
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.Bottom) {
-        if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
-            if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
-            if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
-        }
+    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
         val b = bmp
         if (b != null) {
             Image(b.asImageBitmap(), "照片".tr,
@@ -773,13 +842,14 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             Box(Modifier.width(ChatTokens.MediaMax).height(180.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
                 .background(Paper.inset), contentAlignment = Alignment.Center) { Label("載入中…".tr, 12f, Paper.muted, 500, 18f) }
         }
-        if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
     }
-    if (open) files?.let { ChatPhotoViewer(it, 0, who, onDismiss = { open = false }) }
+    if (open) files?.let { ChatPhotoViewer(it, 0, who, onDismiss = { open = false }, onEditSend = onEditSend) }
 }
 
 /** 多張照片：一格方格泡泡（PhotoAlbum.rows 排法、每格正方形）＋點開全螢幕可左右滑、有存到相簿／分享。 */
-@Composable private fun PhotoAlbumBubble(mine: Boolean, msgs: List<TalkMsg>, who: String, time: String? = null, state: String? = null) {
+@Composable private fun PhotoAlbumBubble(mine: Boolean, msgs: List<TalkMsg>, who: String, avatarTint: Color = Paper.blue,
+                                         showAvatar: Boolean = false, showName: Boolean = false, time: String? = null, state: String? = null,
+                                         onEditSend: ((java.io.File, String) -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ids = remember(msgs) { msgs.mapNotNull { it.mediaId } }
@@ -798,13 +868,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             if (bmp != null) thumbs[id] = bmp
         }
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.Bottom) {
-        if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
-            if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
-            if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
-        }
+    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
         BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
             val width = maxWidth
             val gap = 2.dp
@@ -833,13 +897,14 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 }
             }
         }
-        if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
     }
-    open?.let { (fs, start) -> ChatPhotoViewer(fs, start, who, onDismiss = { open = null }) }
+    open?.let { (fs, start) -> ChatPhotoViewer(fs, start, who, onDismiss = { open = null }, onEditSend = onEditSend) }
 }
 
 /** A14：聊天室照片／影片（縮圖；影片點開播放）。 */
-@Composable private fun DmMediaBubble(mine: Boolean, kind: String, mediaId: String, dur: Int) {
+@Composable private fun DmMediaBubble(mine: Boolean, kind: String, mediaId: String, dur: Int,
+                                      who: String = "", avatarTint: Color = Paper.blue, showAvatar: Boolean = false, showName: Boolean = false,
+                                      time: String? = null, state: String? = null) {
     val context = LocalContext.current
     var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var open by remember { mutableStateOf(false) }
@@ -853,8 +918,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         }
         bitmap = bmp?.asImageBitmap()
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(0.dp, if (mine) Alignment.End else Alignment.Start)) {
+    SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state) {
         Box(Modifier.width(196.dp).heightIn(min = 140.dp).clip(Paper.round(16.dp))
                 .background(Paper.inset, Paper.round(16.dp)).border(1.dp, Paper.line, Paper.round(16.dp))
                 .touch(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId) { open = true },
@@ -926,7 +990,9 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 }
 
 /** A12：主機貼圖包的貼圖（kind=sticker 帶 pack/sticker）；下載後快取顯示，大小跟 LINE（132dp）。 */
-@Composable private fun PackStickerBubble(mine: Boolean, pack: String, sticker: String) {
+@Composable private fun PackStickerBubble(mine: Boolean, pack: String, sticker: String,
+                                               who: String = "", avatarTint: Color = Paper.blue, showAvatar: Boolean = false, showName: Boolean = false,
+                                               time: String? = null, state: String? = null) {
     val context = LocalContext.current
     var bitmap by remember(pack, sticker) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     LaunchedEffect(pack, sticker) {
@@ -939,8 +1005,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         }
         bitmap = bmp?.asImageBitmap()
     }
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(0.dp, if (mine) Alignment.End else Alignment.Start)) {
+    SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state) {
         if (bitmap != null) Image(bitmap!!, "貼圖", Modifier.size(132.dp), contentScale = ContentScale.Fit)
         else Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) { Label("載入中…".tr, 12f, Paper.muted, 500, 18f) }
     }
