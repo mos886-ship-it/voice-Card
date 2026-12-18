@@ -350,6 +350,17 @@ try:
                       {"X-Account-Token": tokenA})
         assert code == 404, f"A12 已刪除包送訊應 404: {code}"
 
+        # ---- 4l) A13：伺服器貼圖生成未開放 → 501（無 token 401；App 自動跳自備金鑰）----
+        code, g0 = hit("/v1/accounts/stickers/generate", {"prompt": "貓咪", "count": 1}, {})
+        assert code == 401, f"A13 無 token 應 401: {code} {g0}"
+        code, g1 = hit("/v1/accounts/stickers/generate", {"prompt": "貓咪", "count": 2},
+                       {"X-Account-Token": tokenA})
+        assert code == 501 and isinstance(g1.get("error"), str), f"A13 POST 應 501: {code} {g1}"
+        code, g2 = hit("/v1/accounts/stickers/generate/bogus", None, {"X-Account-Token": tokenA})
+        assert code == 501, f"A13 GET 狀態應 501: {code} {g2}"
+        code, g3 = hit("/v1/accounts/stickers/generate/bogus/file/f1", None, {"X-Account-Token": tokenA})
+        assert code == 501, f"A13 GET 檔案應 501: {code} {g3}"
+
         # ---- 4f) A6/A7：群組分類、下一個活動、待你處理 ----
         at_ms = int(time.time() * 1000) + 2 * 86400 * 1000
         code, grp = hit("/v1/talk/groups", {"name": "家庭群", "members": [contactB], "kind": "family"},

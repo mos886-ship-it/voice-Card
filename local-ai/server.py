@@ -1154,6 +1154,15 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("too big")
         return json.loads(self.rfile.read(n).decode("utf-8"))
 
+    def _sticker_generate_unavailable(self):
+        """A13：伺服器貼圖生成未開放 → 501（App 自動跳自備金鑰）；token 無效仍 401。"""
+        try:
+            ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+        except account_api.AccountError as e:
+            return self._account_error(e)
+        return self._json(501, {"error": "伺服器貼圖生成尚未開放，請使用自備金鑰", "remaining": 0},
+                          no_store=True)
+
     def _account_error(self, e, *, no_store=False):
         """帳號服務錯誤 → JSON；429 若有限流等待秒數一併回 retry_after（A10）。"""
         body = {"error": str(e)}
@@ -1678,6 +1687,9 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號邀請佇列失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e)
+        if self.path.split("?")[0].startswith("/v1/accounts/stickers/generate"):
+            # A13：伺服器貼圖生成未開放（501；GET 狀態／檔案同）
+            return self._sticker_generate_unavailable()
         if self.path.split("?")[0] == "/v1/accounts/stickers/packs":
             # A12：我的貼圖包清單
             try:
@@ -2165,6 +2177,13 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號登入失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/stickers/generate":
+            # A13：伺服器貼圖生成未開放 → 501（先讀掉小 body 保持連線正常；App 接著走自備金鑰）
+            try:
+                self._body()
+            except (ValueError, AttributeError):
+                pass
+            return self._sticker_generate_unavailable()
         if self.path == "/v1/accounts/stickers/packs":
             # A12：建立貼圖包（body 可到 60MB＋base64；nginx 上限 64m）
             try:

@@ -103,3 +103,9 @@
 - `POST /v1/accounts/stickers/packs/<pack_id>/share` `{shared:true|false}` → `{ok:true, shared}`（只有建立者；非 bool 400）
 - 訊息端：`POST /v1/accounts/dm` `kind=sticker` 可帶 `pack`＋`sticker`，或 `sticker` 字串 `"<pack_id>/<sticker_id>"`（伺服器拆開儲存）；送訊前驗證我能讀此包且貼圖存在（否則 404「找不到這個貼圖」）；訊息物件帶 `pack`、`sticker`；舊純代號（如 `e:😀`）照舊。收回時 pack 欄位也會移除。
 - 公開分享／分享連結：先不做。
+
+## A13（追加，2026-12-19 哈哈）：大D 伺服器限量貼圖生成（本輪：先回 501 fallback）
+使用者決定第一段先用 fallback（S1 沒有伺服器端圖像生成引擎）：
+- `POST /v1/accounts/stickers/generate`（有效 X-Account-Token；無效／缺 → 401）→ **501** `{"error":"伺服器貼圖生成尚未開放，請使用自備金鑰","remaining":0}`
+- `GET /v1/accounts/stickers/generate/<id>`、`GET /v1/accounts/stickers/generate/<id>/file/<file_id>` → 同樣 401（無效 token）／501（有效 token）
+- App 收到 501 即自動走第二段（自備 Gemini 金鑰）；未來若要真的用大D 伺服器生成（引擎／API key／額度規則）再另開規格。
