@@ -977,6 +977,15 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
     }
 }
 
+/** 放大影片頁上方白色圖示＋文字按鈕。 */
+@Composable private fun VidTopBtn(glyph: String, label: String, tag: String, onClick: () -> Unit) {
+    Column(Modifier.clip(RoundedCornerShape(10.dp)).touch(tag) { onClick() }.padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+        Label(glyph, 20f, Color.White, 500, 24f, literal = true)
+        Label(label, 11f, Color.White.copy(alpha = .92f), 500, 15f)
+    }
+}
+
 /** 毫秒 → m:ss（播放進度條用）。 */
 private fun mmss(ms: Long): String {
     val t = (ms / 1000).coerceAtLeast(0)
@@ -1430,9 +1439,31 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                         modifier = Modifier.weight(1f))
                     Label(mmss(durMs), 12f, Color.White, 500, 16f, literal = true)
                 }
-                Box(Modifier.align(Alignment.TopEnd).padding(16.dp).size(38.dp).clip(CircleShape)
-                        .background(Paper.navy.copy(alpha = .55f)).touch("dm:videoClose") { open = false },
-                    contentAlignment = Alignment.Center) { Label("✕", 17f, Paper.card, 500, literal = true) }
+                // 放大頁工具列（Dylan 2026-12-19「放大頁：加入返回,下載,分享,刪除」）
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.clip(Paper.pill).background(Paper.navy.copy(alpha = .45f)).touch("dm:videoBack") { open = false }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Label("←", 20f, Color.White, 500, 22f, literal = true)
+                        Label("返回", 13f, Color.White, 500, 18f)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    VidTopBtn("⤓", "下載", "dm:videoDownload") {
+                        scope.launch {
+                            val f = videoFile ?: ensureVideoFile(context, mediaId)
+                            val ok = if (f != null) withContext(Dispatchers.IO) { saveVideoToDevice(context, f) } else false
+                            android.widget.Toast.makeText(context, if (ok) "已下載".tr else "失敗".tr, android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    VidTopBtn("⇪", "分享", "dm:videoShare") {
+                        scope.launch { (videoFile ?: ensureVideoFile(context, mediaId))?.let { shareVideoFile(context, it) }; Unit }
+                    }
+                    VidTopBtn("🗑", "刪除", "dm:videoDelete") {
+                        open = false
+                        onDelete?.invoke()
+                    }
+                }
             }
         }
     }
