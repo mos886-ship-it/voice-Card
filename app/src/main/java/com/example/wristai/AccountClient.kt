@@ -85,4 +85,14 @@ object AccountClient {
         val body = JSONObject().put("id", deviceId).toString()
         call("/v1/accounts/devices/revoke", "POST", mapOf("X-Account-Token" to deviceSecret), body)
     }
+
+    /** 登出：撤銷這台裝置（X-Account-Token）；呼叫後本機再清狀態。 */
+    fun logout(deviceSecret: String) {
+        call("/v1/accounts/logout", "POST", mapOf("X-Account-Token" to deviceSecret), null)
+    }
+
+    /** 補發／重置復原碼（已登入的裝置）；舊碼立即失效，新碼只回這一次。 */
+    fun reissueRecoveryCode(deviceSecret: String): AccountRecoveryCode = parseAccountRecoveryCode(
+        call("/v1/accounts/recovery-code", "POST", mapOf("X-Account-Token" to deviceSecret), null)
+    )
 }

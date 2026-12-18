@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.AccountDevice
+import com.example.voiceai.talkcore.AccountRecoveryCode
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.ageBracket
 import com.example.voiceai.talkcore.AgeBracket
@@ -102,6 +103,10 @@ fun AccountScreen(onBack: () -> Unit) {
     var recovering by remember { mutableStateOf(false) }
     var confirmRescue by remember { mutableStateOf(false) }
     var logoutAsked by remember { mutableStateOf(false) }
+    var confirmReissue by remember { mutableStateOf(false) }
+    var reissueBusy by remember { mutableStateOf(false) }
+    var reissued by remember { mutableStateOf<AccountRecoveryCode?>(null) }
+    var reissuedCopied by remember { mutableStateOf(false) }
 
     val cal = Calendar.getInstance()
     val nowYear = cal.get(Calendar.YEAR)
@@ -325,6 +330,8 @@ fun AccountScreen(onBack: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    GhostButton("補發／重置復原碼".tr, { confirmReissue = true })
+                    Spacer(Modifier.height(8.dp))
                     AccountFriends()
                     SectionLabel("我的裝置".tr)
                     if (devicesFailed) {
@@ -378,15 +385,87 @@ fun AccountScreen(onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { logoutAsked = false },
             title = { Text("登出".tr) },
-            text = { Text("確定登出？這台裝置的帳號資料會清除；伺服器上的裝置紀錄要另外撤銷。".tr) },
+            text = { Text("確定登出？這台裝置會從帳號移除，本機的帳號資料也會清除。".tr) },
             confirmButton = {
                 TextButton(onClick = {
-                    AccountStore.logout(context)
-                    stage = STAGE_ENTRY
                     logoutAsked = false
+                    val secret = AccountStore.deviceSecret(context)
+                    scope.launch {
+                        // 先撤銷伺服器上這台裝置；成功與否都清本機，失敗再提示裝置未撤銷。
+                        val ok = if (secret == null) false else try {
+                            withContext(Dispatchers.IO) { AccountClient.logout(secret) }
+                            true
+                        } catch (e: Exception) { false }
+                        AccountStore.logout(context)
+                        stage = STAGE_ENTRY
+                        if (!ok) Toast.makeText(context, "本機已登出，但這台裝置可能還沒從帳號移除".tr,
+                            Toast.LENGTH_SHORT).show()
+                    }
                 }) { Text("登出".tr) }
             },
             dismissButton = { TextButton(onClick = { logoutAsked = false }) { Text("取消".tr) } },
+        )
+    }
+
+    // 補發／重置復原碼：確認 → 呼叫 API → 新碼只顯示一次（舊碼已立即失效）。
+    if (confirmReissue) AlertDialog(
+        onDismissRequest = { if (!reissueBusy) confirmReissue = false },
+        title = { Text("補發／重置復原碼".tr) },
+        text = { Text("舊的復原碼會立即失效，並產生新的復原碼（只顯示一次）。確定繼續？".tr) },
+        dismissButton = { TextButton(onClick = { if (!reissueBusy) confirmReissue = false }) { Text("取消".tr) } },
+        confirmButton = {
+            TextButton(onClick = {
+                if (!reissueBusy) {
+                    val secret = AccountStore.deviceSecret(context)
+                    confirmReissue = false
+                    if (secret == null) {
+                        errorMsg = accountErrorText(401, null)
+                    } else {
+                        reissueBusy = true
+                        scope.launch {
+                            try {
+                                val r = withContext(Dispatchers.IO) { AccountClient.reissueRecoveryCode(secret) }
+                                reissued = r
+                                reissuedCopied = false
+                            } catch (e: AccountServiceError) {
+                                errorMsg = accountErrorText(e.code, e.serverMessage)
+                            } catch (e: Exception) {
+                                errorMsg = "帳號服務處理失敗，請稍後再試"
+                            } finally { reissueBusy = false }
+                        }
+                    }
+                }
+            }) { Text("補發／重置復原碼".tr) }
+        },
+    )
+
+    if (reissued != null) {
+        val rc = reissued!!
+        AlertDialog(
+            onDismissRequest = { reissued = null },
+            title = { Text("新的復原碼".tr) },
+            text = {
+                Column {
+                    Text("這組復原碼只會顯示這一次。請立刻記下或複製；遺失所有裝置時，用它找回帳號。".tr,
+                        style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
+                    Spacer(Modifier.height(8.dp))
+                    SelectionContainer {
+                        Text(rc.recoveryCode, style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold, color = Brand.Cyan)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("舊的復原碼已立即失效。".tr, style = MaterialTheme.typography.bodyMedium,
+                        color = Brand.TextMuted)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val clip = context.getSystemService(ClipboardManager::class.java)
+                    clip?.setPrimaryClip(ClipData.newPlainText("recovery", rc.recoveryCode))
+                    reissuedCopied = true
+                }) { Text(if (reissuedCopied) "已複製".tr else "複製".tr) }
+            },
+            dismissButton = { TextButton(onClick = { reissued = null }) { Text("完成".tr) } },
         )
     }
 

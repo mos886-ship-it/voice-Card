@@ -71,4 +71,16 @@ class AccountModelsTest {
     @Test fun badJsonThrows() {
         assertFailsWith<Exception> { parseAccountRegisterResult("not json") }
     }
+
+    @Test fun recoveryCodeParses() {
+        val json = """{"recovery_code": "NEWrecovery123", "recovery_days": 30}"""
+        val r = parseAccountRecoveryCode(json)
+        assertEquals("NEWrecovery123", r.recoveryCode)
+        assertEquals(30, r.recoveryDays)
+    }
+
+    @Test fun errorText429UsesServerMessage() {
+        assertEquals("登入嘗試太多次，請稍後再試", accountErrorText(429, "登入嘗試太多次，請稍後再試"))
+        assertEquals("註冊嘗試太多次，請稍後再試", accountErrorText(429, null))      // 沒有伺服器字→本地字
+    }
 }

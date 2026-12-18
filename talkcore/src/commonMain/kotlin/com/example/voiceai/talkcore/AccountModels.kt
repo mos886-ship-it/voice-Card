@@ -79,6 +79,13 @@ data class AccountRedeemResult(
     @SerialName("device_secret") val deviceSecret: String,
 )
 
+/** 補發／重置復原碼（POST /v1/accounts/recovery-code 的回傳；舊碼已立即失效）。 */
+@Serializable
+data class AccountRecoveryCode(
+    @SerialName("recovery_code") val recoveryCode: String,
+    @SerialName("recovery_days") val recoveryDays: Int,
+)
+
 /** 有效裝置的一列（GET /v1/accounts/devices 的 devices 陣列元素）。 */
 @Serializable
 data class AccountDevice(val id: String, val bound: String)
@@ -97,6 +104,9 @@ fun parseAccountRegisterResult(json: String): AccountRegisterResult = accountJso
 
 /** 解析兌換回傳。 */
 fun parseAccountRedeemResult(json: String): AccountRedeemResult = accountJson.decodeFromString<AccountRedeemResult>(json)
+
+/** 解析補發／重置復原碼的回傳。 */
+fun parseAccountRecoveryCode(json: String): AccountRecoveryCode = accountJson.decodeFromString<AccountRecoveryCode>(json)
 
 /** 解析 {"devices": [...]}（有效裝置清單）。 */
 fun parseAccountDevices(json: String): List<AccountDevice> {
@@ -117,7 +127,7 @@ fun accountServerMessage(json: String): String? =
  */
 fun accountErrorText(code: Int, serverMessage: String?): String = when (code) {
     403 -> "目前無法建立帳號"
-    429 -> "註冊嘗試太多次，請稍後再試"
+    429 -> serverMessage?.takeIf { it.isNotBlank() } ?: "註冊嘗試太多次，請稍後再試"
     503 -> "帳號服務目前無法使用"
     401 -> "帳號裝置憑證已失效，請重新登入"
     404 -> "這個代碼無效或已失效"
