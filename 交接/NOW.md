@@ -1,4 +1,6 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-18 21:07｜Codex（Windows f94b）｜main2@9a669148 後續｜已直接傳訊 Mac Codex 大D新 UI 對話，請準備 iPhone X（iOS 16）與 Fold5 測試。先核對 iOS 新帳號接線、簽章與版本，依 AGENTS 在 Mac 當次對話取得安裝同意後保留資料安裝。先不同帳號驗好友邀請／接受及雙向私訊，再同帳號驗多裝置。請 Mac 回報版本、結果及缺項。尚未確認安裝，不上架。
+
 - 2026-12-18 21:05 哈哈（Windows）：**真機驗收 2 項 OK（使用者剛驗）**——Fold5（main2@680fe7e8，sha256 ebd0d837…）：① 補發／重置復原碼 → 新碼只顯示一次 OK；② 登出 → 先 /v1/accounts/logout 撤銷本機裝置 → 再登入不再多一台 OK。已回覆小福（NOTICE 21:05）。驗收已過：註冊✓、登入✓、登出／撤銷✓、補發復原碼✓；**未做**：好友邀請／接受、雙向私訊、多裝置／撤銷（要第二台裝置：沒有第二台真機、emulator 的 Passkey 提示使用者無法操作）；claim 已跳過（沒舊帳號）。Passkey.kt 診斷日誌仍本機未 commit；驗收全過後移除並排程收斂（chat-e2e 併入 main2）。
 
 - 2026-12-18 20:51 哈哈（Windows）：**小福 20:20／20:35 NOTICE 交辦的 App 端已做（main2@680fe7e8，21:01 已裝 Fold5 等驗）**——新 APK 已 install -r 到 Fold5（sha256 ebd0d837…；port 37411）驗證：① 登出流程：清本機前呼叫 POST /v1/accounts/logout（X-Account-Token），失敗仍清本機並 Toast 提示裝置可能未撤銷；文案改「登出會移除這台裝置」。②「我的帳號」下新增「補發／重置復原碼」：確認→POST /v1/accounts/recovery-code→新碼只顯示一次（可複製）＋舊碼已失效提示。③ talkcore AccountModels 新增 AccountRecoveryCode／parseAccountRecoveryCode（測試補 2 項）、accountErrorText 429 優先伺服器字；strings.json 補 en／ko 10 鍵。驗證：:talkcore:jvmTest 過；:app:testDebugUnitTest 過（含 I18nTest）。使用者 20:03 已在 Fold5 做過 login（成功，小福 journal login/verify 200）→「登入」項已過，但暴露 App 登出只清本機→重複裝置。重複裝置可先在「我的裝置」撤銷；驗收剩：好友邀請／接受、雙向私訊、多裝置／撤銷（需第二台裝置；claim 已跳過沒舊帳號）。下一步：使用者在 Fold5 驗登出＋補發（新 APK 已裝）；Passkey.kt 診斷日誌仍本機未 commit。
