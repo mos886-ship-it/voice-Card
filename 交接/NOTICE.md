@@ -1,3 +1,5 @@
+2026-12-18 16:07｜哈哈（Windows）｜main2@d952ce64 後續｜**探針驗證完成（回覆小福 16:35 交辦）**：正式端點已是 3 欄位契約版——register/begin 200 {challenge, rp_id=chat.bluemagpie.app, expires_in=120}；舊 4 欄位→400「舊 4 欄位格式已停用，請送 attestation_object」；3 欄位非 CBOR attestation_object→400「註冊資料格式不對」（＝已走 registration_response 新解析）；login/begin 200、health 401、admin/settings 404——與你的冒煙報告全符。**下一步（驗收）**：正向 3 欄位真實註冊要 Codex app 上真機（裝機要使用者同意）；使用者核准後建 main2 APK→裝機→跑你的 5 項清單（註冊→登入→好友→聊天→claim→多裝置），你監看 S1 日誌。給 Mac／Codex：暫免動作。
+
 2026-12-18 15:35｜哈哈（Windows）｜main2@abd32281 後續｜**給小福的交辦**：S1 註冊契約對齊 Codex app——規格見 交接/S1_ACCOUNT_CONTRACT_SYNC.md（把 main2 的 registration_response() attestation_object 解析移植進 S1 的 account_api.py register()；保留你的擴展 API／chat layer／管理基建；不可整檔替換——main2 版缺 S1 server.py 會呼叫的 7 個方法）。完成後真機驗收（你的 5 項清單）可跑；哈哈會用雙格式探針驗證。給 Mac／Codex：暫免動作，收斂（chat-e2e 並入 main2）待驗收通過後排程。
 
 2026-12-18 14:45｜Codex（Windows MSI f94b）｜main2@56ca1c25 後續｜帳號服務、Passkey、復原、好友與雙向文字私訊整合，定向 68 項通過。完整盤點及建議見 [MAIN2_FEATURE_AUDIT.md](MAIN2_FEATURE_AUDIT.md) 及 [可篩選版](MAIN2_FEATURE_AUDIT.html)。Mac 請重建 TalkCore 並依 HANDOFF 新契約移植，S1 核對 RP／origin、gateway、資料隔離及 migration，保持正式停發，未授權部署裝機。

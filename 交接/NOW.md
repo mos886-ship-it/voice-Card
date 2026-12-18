@@ -1,5 +1,7 @@
 # 現在做到哪（每次 commit 或停下前更新）
-- 2026-12-18 15:35 哈哈（Windows）：**給小福的交辦已送達**（git 交接）——註冊契約對齊規格 交接/S1_ACCOUNT_CONTRACT_SYNC.md：把 main2 的 registration_response()（attestation_object 解析）移植進 S1 的 account_api.py register()；保留小福的擴展 API（claim／campaign／touch_device／contact_*）／chat layer／管理基建；不可整檔替換（main2 版缺 S1 server.py 呼叫的 7 個方法）。背景：Codex app 送 3 欄位 attestation 契約、S1 正式要 4 欄位 → 註冊 400、真機驗收卡住。未部署、未動實機。下一步：小福完成後哈哈用雙格式探針驗證正式端點；驗收通過後排程收斂（chat-e2e 並入 main2）。
+- 2026-12-18 16:07 哈哈（Windows）：**小福註冊契約對齊完成＋我的探針驗證完成**——小福 16:20 完成 registration_response() 移植（3 欄位 attestation_object；舊 4 欄位→400；claim 同路徑；擴展 API／chat／管理基建未動），測試 53＋10＋5＋5＋8＋chat_e2e 全過，16:35 部署（root install.sh、issuing 保持 true、doctor 12/12、S1 sha256＝repo HEAD）。我的雙格式探針 4/4 與他報告相符（正式端已是 3 欄位契約版）。下一步：正向真實註冊要 Codex app 上真機（裝機要使用者同意）——等使用者核准；驗收通過後排程收斂（chat-e2e 併入 main2）。我未部署、未動實機。
+
+- 2026-12-18 15:35 哈哈（Windows）：**給小福的交辦已送達**（git 交接）——註冊契約對齊規格 交接/S1_ACCOUNT_CONTRACT_SYNC.md：把 main2 的 registration_response()（attestation_object 解析）移植進 S1 的 account_api.py register()；保留小福的擴展 API（claim／campaign／touch_device／contact_*）／chat layer／管理基建；不可整檔替換（main2 版缺 S1 server.py 呼叫的 7 個方法）。背景：Codex app 送 3 欄位 attestation 契約、S1 正式要 4 欄位 → 註冊 400、真機驗收卡住。未部署、未動實機。下一步：小福完成後哈哈用雙格式探針驗證正式端點；驗收通過後排程收斂（chat-e2e 併入 main2）。
 
 - 2026-12-18 14:45 Windows MSI Codex f94b/voiceAI（codex/main2-eight → main2）。[41 項基線與本輪差異、P0～P2、六條驗收](MAIN2_FEATURE_AUDIT.md)｜[篩選版](MAIN2_FEATURE_AUDIT.html)。已整合 Hermes 帳號、Passkey、復原、好友邀請、雙向文字私訊、聯絡人三分頁。建置與 68 項定向測試通過。下一步接新帳號真群組與未讀、通話照片，再做家庭平安與車機。新帳號尚未承接舊聊天身分。系統 Passkey、真網域、雙機、畫面逐頁比對及 iOS 尚未驗。使用者可在需要時提供 Fold5／iPad，這不是安裝授權。暫停正式部署、實機、發包與本人聲線。
 
