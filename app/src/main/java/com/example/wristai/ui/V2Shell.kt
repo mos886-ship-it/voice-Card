@@ -592,7 +592,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             }
             if (fan) V2Fan({ fan = false }) { fan = false; go(it) }
             }
-            val mePages=setOf("me","profile","theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+            val mePages=setOf("me","profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
                 "notifications","privacy","accountdata","elder","uilang","support","tips")
             val activeTab=when {                                                              // 左1 首頁0／左2 聊天1／大D2／記錄3／我的4
                 page in listOf("today","suggest","suggestions","board") -> 0

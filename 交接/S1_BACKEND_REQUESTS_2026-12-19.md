@@ -94,3 +94,18 @@ App 端登入用 device secret（`X-Account-Token`）；帳號好友 id 例：`x
 - 收回：請加 `POST /v1/accounts/dm/recall` `{peer, seq}`（X-Account-Token；只能收自己的訊息，行為同 talk 群的收回：該則變 `kind:"recalled"`）——因為帳號端拿不到 dm 的 gid，沒法打 `/v1/talk/groups/<gid>/recall`；或直接在 `/v1/accounts/dm` 回包多一個 `gid` 欄位讓我們用 group token 路徑打（二選一）。
 - 相簿／照片（聊天照片訊息）：可先回覆「這輪不做」；有做再另開規格（上傳／下載端點）。
 - 相容：舊 App 只送 `text`；新欄位沒有就照現況省略。App 端貼圖先用「純 emoji 文字」暫代（`RemoteTalk.isSticker` 會畫大貼圖），你支援 `kind=sticker` 後我再改成正式 kind。
+
+
+---
+
+## 追加（A12，2026-12-19 哈哈）：帳號制貼圖包跨端發布／下載（Dylan 貼圖整合）
+現況：App 的「我的貼圖」只有本機草稿（StickerDrafts，512×512 PNG、每包 1～32 張、單張 ≤2MB、ZIP 匯入上限 40MB）；聊天室端只有內建 emoji 與舊模擬室的圖片貼圖。**缺跨端貼圖服務**：A 手機做的貼圖，B 手機看不到也存不下來。
+請做（都吃 X-Account-Token，帳號制；預設私有）：
+- `POST /v1/accounts/stickers/packs` body `{title≤40, stickers:[{id(1..40 字 A-Za-z0-9_-), label≤40, png_base64}]}`（1～32 張、每張 PNG 512×512 ≤2MB、整包 ≤40MB）→ `{pack_id, count}`；owner＝帳號 contact；**預設只有自己可見**（供同帳號多裝置同步）。
+- `GET /v1/accounts/stickers/packs` → 我的貼圖包清單 `{packs:[{id,title,count,shared(boolean),updated_at,stickers:[{id,label}]}]}`（同帳號多裝置同步）。
+- `GET /v1/accounts/stickers/packs/<pack_id>` → 包詳情（自己或「已發布給聊天」的好友可讀；否則 403／404）。
+- `GET /v1/accounts/stickers/file/<pack_id>/<sticker_id>` → 該張 PNG bytes（要同一認證；離線快取由 App 做）。
+- `DELETE /v1/accounts/stickers/packs/<pack_id>`（自己才能刪；刪了聊天裡的舊貼圖 ID 顯示「已刪除」）。
+- 「發布給聊天」開關：`POST /v1/accounts/stickers/packs/<pack_id>/share {shared:true|false}`（true＝好友可讀可用於送貼圖；false＝收回）。公開分享成貼圖包（給非好友／分享連結）**先不做**：Dylan 規定要逐次同意。
+- 訊息端（與 A11 的 `kind=sticker` 一起）：`/v1/accounts/dm` 收 `kind=sticker`＋`sticker` 欄位時，帶 `{"pack":"<pack_id>","sticker":"<sticker_id>"}`（或字串 `pack/sticker`）；收端拿不到包就顯示佔位，下載後補上。
+- 相容：舊 App 不送不收；新欄位沒有就省略。

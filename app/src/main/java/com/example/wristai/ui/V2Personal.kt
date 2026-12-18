@@ -71,13 +71,14 @@ import java.time.ZoneId
                               go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit,storage:String="v2-simulation-1") {
     val ctx=LocalContext.current
     val live=LocalV2Live.current
-    val pages=listOf("profile","theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+    val pages=listOf("profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
         "notifications","privacy","accountdata","elder","uilang","support","tips")
-    val names=listOf("個人資料","外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定","模型選擇","AI 狀態",
+    val names=listOf("個人資料","外觀主題","我的貼圖","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定","模型選擇","AI 狀態",
         "騎乘感測器","家庭方案","通知","隱私與分享範圍","備份／匯出／刪除帳號","長輩大字模式","介面語言","客服真人協助","重新顯示新手說明")
-    if(page!="watch" && page!="car") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機頁自帶原稿標題列
+    if(page!="watch" && page!="car" && page!="stickers") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機、我的貼圖頁自帶標題列
     when(page) {
         "profile" -> V2ProfileEdit { go("me") }
+        "stickers" -> V2StickerStudio { go("me") }
         "theme" -> V2ThemePage()
         "symbol" -> {
             // 原稿：十圖八色、本人預覽、同隊辨識、跨端保存（先存本機；帳號同步待伺服器）
@@ -273,6 +274,7 @@ import java.time.ZoneId
             }
             GroupLabel("外觀與個人")
             Panel {
+                MyRow("🧸", "我的貼圖", null, "自己做貼圖、匯入與管理") { go("stickers") }
                 MyRow("🎨", "外觀主題", null, "藍鵲紙本・可匯入主題套件") { go("theme") }
                 MyRow("🏁", "騎乘代表符號", null, "位置條與排行上顯示的圖案") { go("symbol") }
                 MyRow("👨‍👩‍👧", "家人與好友", null, "管理聯絡人與邀請") { legacy(Tab.TALK.route, 0) }
