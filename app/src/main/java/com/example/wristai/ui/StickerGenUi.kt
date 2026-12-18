@@ -216,47 +216,50 @@ internal fun V2StickerStudio(back: () -> Unit) {
 
     }
 
-    // ---------- 大D 角色貼圖（內建；C1 資產不重畫，tools/make_character_stickers.py 產生）----------
+    // ---------- 大D 角色貼圖（內建；Dylan 2026-12-19 範例圖拆圖，tools/build_character_stickers.py）----------
+    val charPacks = remember { CharacterStickers.packs(context) }
+    fun importPack(pack: CharacterStickers.Pack) {
+        if (pack.stickers.isEmpty() || busy) return
+        busy = true; error = null
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val dir = java.io.File(context.cacheDir, "char-stickers/" + pack.pack).apply { mkdirs() }
+                    val uris = pack.stickers.map { item ->
+                        val f = java.io.File(dir, item.id + ".png")
+                        context.assets.open(item.file).use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                        Uri.fromFile(f)
+                    }
+                    val draft = StickerDrafts.importImages(context, uris, pack.title.ifBlank { "大D 角色貼圖".tr })
+                    val ordered: List<Pair<String, String>> = draft.images.mapIndexed { i, f ->
+                        val lab = pack.stickers.getOrNull(i)?.label?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension
+                        f.name to lab
+                    }
+                    StickerDrafts.edit(context, draft.id, draft.title, ordered)
+                }
+                refreshPacks()
+            }.onFailure { error = "匯入失敗，請檢查圖片格式、大小或貼圖包內容。".tr }
+            busy = false
+        }
+    }
     Panel {
-        val chars = remember { CharacterStickers.items(context) }
         Head("大D 角色貼圖".tr)
-        Note("C1 資產不重畫：黑頭黑胸、金眼、紅嘴紅腳、藍灰腹、黑白相長尾。內建 {0} 張。".trf(chars.size))
-        chars.chunked(6).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { item ->
+        Note("C1 資產不重畫：黑頭黑胸、金眼、紅嘴紅腳、藍灰腹、黑白相長尾。內建 {0} 包・{1} 張。".trf(charPacks.size, charPacks.sumOf { it.stickers.size }))
+        charPacks.forEach { pack ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label("{0}（{1}）".trf(pack.title, pack.stickers.size), 13.5f, Paper.navy, 900, 20f)
+                PaperPill("匯入我的貼圖".tr, small = true) { importPack(pack) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                pack.stickers.forEach { item ->
                     val img = remember(item.file) { CharacterStickers.bitmap(context, item.file)?.asImageBitmap() }
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (img != null) Image(img, item.label, Modifier.size(60.dp))
+                        if (img != null) Image(img, item.label, Modifier.size(if (pack.stickers.size == 1) 110.dp else 60.dp))
                         Label(item.label, 11f, Paper.muted, 500, 15f)
                     }
                 }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PaperPill("匯入我的貼圖（{0} 張）".trf(chars.size), small = true) {
-                if (chars.isEmpty() || busy) return@PaperPill
-                busy = true
-                scope.launch {
-                    runCatching {
-                        withContext(Dispatchers.IO) {
-                            val dir = java.io.File(context.cacheDir, "char-stickers").apply { mkdirs() }
-                            val uris = chars.map { item ->
-                                val f = java.io.File(dir, item.id + ".png")
-                                context.assets.open(item.file).use { i -> f.outputStream().use { o -> i.copyTo(o) } }
-                                Uri.fromFile(f)
-                            }
-                            val draft = StickerDrafts.importImages(context, uris, "大D 角色貼圖".tr)
-                            val ordered: List<Pair<String, String>> = draft.images.mapIndexed { i, f ->
-                                val lab = chars.getOrNull(i)?.label?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension
-                                f.name to lab
-                            }
-                            StickerDrafts.edit(context, draft.id, draft.title, ordered)
-                        }
-                        refreshPacks()
-                    }.onFailure { error = "匯入失敗，請檢查圖片格式、大小或貼圖包內容。".tr }
-                    busy = false
-                }
-            }
+            Spacer(Modifier.height(6.dp))
         }
     }
 

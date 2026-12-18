@@ -240,18 +240,24 @@ object StickerGenQueue {
     }
 }
 
-/** 內建「大D 角色貼圖」：assets/stickers/dylan_character（C1 資產不重畫，tools/make_character_stickers.py 產生）。 */
+/** 內建「大D 角色貼圖」：assets/stickers/dylan_character（Dylan 2026-12-19 範例圖拆圖，tools/build_character_stickers.py 產生）。 */
 object CharacterStickers {
     const val PACK = "dylan_character"
     const val DIR = "stickers/dylan_character"
     data class Item(val id: String, val file: String, val label: String)
+    data class Pack(val pack: String, val title: String, val stickers: List<Item>)
 
-    fun items(c: Context): List<Item> = runCatching {
+    fun packs(c: Context): List<Pack> = runCatching {
         val text = c.assets.open("$DIR/manifest.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val arr = JSONObject(text).getJSONArray("stickers")
+        val arr = JSONObject(text).getJSONArray("packs")
         (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
-            Item(o.getString("id"), o.getString("file"), o.optString("label"))
+            val sa = o.getJSONArray("stickers")
+            val items = (0 until sa.length()).map { k ->
+                val s = sa.getJSONObject(k)
+                Item(s.getString("id"), s.getString("file"), s.optString("label"))
+            }
+            Pack(o.getString("pack"), o.optString("title"), items)
         }
     }.getOrDefault(emptyList())
 

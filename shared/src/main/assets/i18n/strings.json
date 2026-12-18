@@ -5071,5 +5071,7 @@
  "大D 角色貼圖": {"en": "Dylan character stickers", "ko": "대D 캐릭터 스티커"},
  "C1 資產不重畫：黑頭黑胸、金眼、紅嘴紅腳、藍灰腹、黑白相長尾。內建 {0} 張。": {"en": "Built from C1 asset, not redrawn: black head/breast, golden eyes, red beak and feet, blue-grey belly, black-white long tail. {0} built in.", "ko": "C1 자산 그대로: 검은 머리·가슴, 금색 눈, 빨간 부리·발, 청회색 배, 검정·흰색 긴 꼬리. 내장 {0}장."},
  "生成路線：大D 伺服器生圖先不提供，目前用自備金鑰（到我的 → 模型選擇設定）。": {"en": "Generation route: Dylan server image generation is paused for now; your own key is used (set it in Me → Model choice).", "ko": "생성 방식: 대D 서버 이미지 생성은 당분간 제공하지 않아요. 자체 키를 사용합니다(나 → 모델 선택에서 설정)."},
- "重跑（正式路線）": {"en": "Re-run", "ko": "다시 실행"}
+ "重跑（正式路線）": {"en": "Re-run", "ko": "다시 실행"},
+ "C1 資產不重畫：黑頭黑胸、金眼、紅嘴紅腳、藍灰腹、黑白相長尾。內建 {0} 包・{1} 張。": {"en": "Built from the C1 asset, not redrawn: black head and breast, golden eyes, red beak and feet, blue-grey belly, black-and-white long tail. {0} packs · {1} stickers built in.", "ko": "C1 자산 그대로: 검은 머리·가슴, 금색 눈, 빨간 부리·발, 청회색 배, 검정·흰색 긴 꼬리. 내장 {0}팩 · {1}장."},
+ "匯入我的貼圖": {"en": "Import into My Stickers", "ko": "내 스티커로 가져오기"}
 }
