@@ -514,7 +514,9 @@ class ChallengeStore:
         self._items = {}                          # challenge 文字 → (issued_at, rp_id)
 
     def issue(self, rp_id):
-        text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+        # base64url 無尾端填充（WebAuthn 標準；Android clientDataJSON.challenge 也是無填充，
+        # 有 "=" 會對不上）
+        text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii").rstrip("=")
         now = time.time()
         with self._lock:
             self._sweep(now)
@@ -526,6 +528,7 @@ class ChallengeStore:
     def consume(self, text):
         if not isinstance(text, str) or not text or len(text) > 128:
             return None
+        text = text.rstrip("=")          # 容忍用戶端回帶填充的等價字串
         now = time.time()
         with self._lock:
             self._sweep(now)

@@ -739,6 +739,21 @@ class AccountStoreDbTest(unittest.TestCase):
         expect_400(old_request, "10.0.12.6")
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 0)
 
+    def test_challenge_is_unpadded_base64url(self):
+        # WebAuthn 的 challenge 是 base64url 無填充；Android clientDataJSON 會用無填充，
+        # 伺服器若發帶 "=" 的字串，真機會在 challenge 比對失敗（challenge 無效或已過期）。
+        b = self.store.register_begin("10.0.15.1")
+        self.assertEqual(len(b["challenge"]), 43)
+        self.assertNotIn("=", b["challenge"])
+        # 用戶端若回帶填充的等價字串也接受（consume 正規化）
+        att = _attestation(b"pad-cred", _TEST_PUB_COSE, b["challenge"] + "=")
+        res = self.store.register(ADULT[0], ADULT[1], att, "10.0.15.1")
+        self.assertEqual(len(res["contact"]), api.CONTACT_ID_LEN)
+        # login_begin／claim_begin 也是無填充
+        lb = self.store.login_begin("10.0.15.2")
+        self.assertNotIn("=", lb["challenge"])
+        self.assertEqual(len(lb["challenge"]), 43)
+
     def test_register_accepts_configured_android_origin(self):
         # Android 原生 App（Credential Manager）的 clientDataJSON.origin 是
         # android:apk-key-hash:<簽章憑證 SHA-256 base64url>；由 DYLAN_ACCOUNT_ORIGINS 設定放行
