@@ -63,6 +63,20 @@ systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p Environm
 systemctl restart dylan-s1-non-ai-system.service
 ```
 
+## 3b. 公開閘道路由（split gateway：/v1/accounts/ → S1）
+
+公開 HTTPS 由 nginx → `dylan-s1-chat-tls-gateway.service`（`/opt/dylan-s1/ingress/split_gateway_https.py`）
+與 LAN `dylan-s1-ingress.service`（`split_gateway.py`）分流；舊白名單沒有 `/v1/accounts/` → 公開
+`/v1/accounts/*` 會 404。更新 `split_gateway.py`（S1_PREFIXES 加 `/v1/accounts/`）到兩個檔案並重啟兩個閘道：
+
+```bash
+# 部署包：/mnt/ssd/VoiceCall/stage/s1-gateway-accounts/install.sh（會備份舊檔、重啟、冒煙）
+sudo bash /mnt/ssd/VoiceCall/stage/s1-gateway-accounts/install.sh
+```
+
+驗收：公開 `POST /v1/accounts/register/begin` → 503（停發中）；`GET /v1/admin/settings` → 404（管理端不經公開閘道）；
+`/v1/talk/groups` 401、`/join` 200 不變。
+
 ## 4. 管理程式（Unix socket，獨立 unit）
 
 ```bash

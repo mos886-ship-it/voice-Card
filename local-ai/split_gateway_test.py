@@ -72,6 +72,13 @@ class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
         for path in ("/internal/v1/identity", "/internal/v1/admin/local-summary", "/v1/talkback", "/pair"):
             async with self.gateway.get(path) as response:
                 self.assertEqual(response.status, 404)
+        # 帳號服務（公開）走 S1；管理端（/v1/admin/*）不經公開閘道。
+        for path in ("/v1/accounts/register/begin", "/v1/accounts/campaign/abc"):
+            async with self.gateway.get(path) as response:
+                self.assertEqual((await response.json())["backend"], "s1", path)
+        for path in ("/v1/admin/settings", "/v1/admin/people", "/v1/accounts"):
+            async with self.gateway.get(path) as response:
+                self.assertEqual(response.status, 404, path)
 
     async def test_only_nginx_listener_uses_overwritten_client_address(self):
         headers = {"X-Real-IP": "198.51.100.4", "X-Dylan-Client-IP": "203.0.113.4"}
