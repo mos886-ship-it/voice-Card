@@ -477,9 +477,9 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             RoomAvatar(peerName, tintOf(peer), 40)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 18.dp),
+        LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 8.dp),
             state = list, verticalArrangement = Arrangement.Top,
-            contentPadding = PaddingValues(bottom = 40.dp)) {
+            contentPadding = PaddingValues(bottom = 64.dp)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {
                     is RoomLine.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -809,26 +809,27 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }.getOrNull()
 }
 
-/** 訊息列外框：頭像＋（名字）＋內容（照片／影片／貼圖）＋時間／已讀；一對一與多人對話共用。 */
+/** 訊息列外框：頭像（靠邊）＋（名字）＋內容＋右側按鈕（分享／排列，垂直置中對齊圖片）＋時間／已讀；一對一與多人對話共用。 */
 @Composable private fun SenderRow(
     mine: Boolean, who: String, avatarTint: Color, showAvatar: Boolean, showName: Boolean,
-    time: String? = null, state: String? = null, onShare: (() -> Unit)? = null, content: @Composable () -> Unit,
+    time: String? = null, state: String? = null, onShare: (() -> Unit)? = null, onOpen: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, if (mine) Alignment.End else Alignment.Start),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
         verticalAlignment = Alignment.Bottom) {
         if (!mine && showAvatar) RoomAvatar(who, avatarTint, 32)
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             if (!mine && showName) Label(who, 12f, Paper.muted, 700, 18f, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp), literal = true)
-            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
                     if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
                     if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
                 }
                 content()
-                if (!mine && (onShare != null || time != null)) {
-                    // 分享捷徑（Dylan 2026-12-19 照 LINE 紅圈）＋時間：垂直排在氣泡右側，時間不折行
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // 照片／相簿右側的兩顆半透明圓鈕（Dylan 2026-12-19 照 LINE）：分享、排列（開全螢幕看全部），垂直對齊圖片中間
+                if (!mine && (onShare != null || onOpen != null)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (onShare != null) {
                             Box(Modifier.size(30.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f))
                                     .touch("dm:share") { onShare() },
@@ -836,10 +837,20 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                 Icon(Icons.Filled.Share, contentDescription = "分享".tr, tint = Color.White, modifier = Modifier.size(15.dp))
                             }
                         }
-                        if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true, maxLines = 1)
+                        if (onOpen != null) {
+                            Box(Modifier.size(30.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f))
+                                    .touch("dm:layout") { onOpen() },
+                                contentAlignment = Alignment.Center) {
+                                // 排列圖示：長方框＋右側分隔（照 LINE 那顆）
+                                Box(Modifier.size(15.dp).border(1.4.dp, Color.White, RoundedCornerShape(2.dp))) {
+                                    Box(Modifier.align(Alignment.CenterEnd).width(4.dp).fillMaxHeight().background(Color.White))
+                                }
+                            }
+                        }
                     }
                 }
             }
+            if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, modifier = Modifier.padding(top = 2.dp), literal = true, maxLines = 1)
         }
         if (mine && showAvatar) RoomAvatar(who, avatarTint, 32)
     }
@@ -863,20 +874,17 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }.getOrNull()
         }
     }
+    val openViewer: () -> Unit = { scope.launch { ensureFullFile(context, mediaId)?.let { files = listOf(it); open = true } }; Unit }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
-        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) } } }) else null) {
+        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) } } }) else null,
+        onOpen = if (!mine) openViewer else null) {
         val b = bmp
         if (b != null) {
             Image(b.asImageBitmap(), "照片".tr,
                 Modifier.width(ChatTokens.MediaMax)
                     .aspectRatio((b.width.toFloat() / b.height.coerceAtLeast(1)).coerceIn(0.66f, 1.8f))
                     .clip(RoundedCornerShape(ChatTokens.MediaCorner))
-                    .touch("dm:photo:" + mediaId) {
-                        scope.launch {
-                            val f = ensureFullFile(context, mediaId)
-                            if (f != null) { files = listOf(f); open = true }
-                        }
-                    },
+                    .touch("dm:photo:" + mediaId) { openViewer() },
                 contentScale = ContentScale.Crop)
         } else {
             Box(Modifier.width(ChatTokens.MediaMax).height(180.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
@@ -909,7 +917,11 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         }
     }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
-        onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null) {
+        onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null,
+        onOpen = if (!mine) ({ scope.launch {
+            val fs = ids.mapNotNull { ensureFullFile(context, it) }
+            if (fs.isNotEmpty()) open = fs to 0
+        }; Unit }.let { lambda -> { lambda() } }) else null) {
         BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
             val width = maxWidth
             val gap = 2.dp
