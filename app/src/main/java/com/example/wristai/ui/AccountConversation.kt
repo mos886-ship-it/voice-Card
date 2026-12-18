@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateMapOf
 import com.example.voiceai.talkcore.PhotoAlbum
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -976,6 +977,12 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
     }
 }
 
+/** 毫秒 → m:ss（播放進度條用）。 */
+private fun mmss(ms: Long): String {
+    val t = (ms / 1000).coerceAtLeast(0)
+    return (t / 60).toString() + ":" + (t % 60).toString().padStart(2, '0')
+}
+
 /** 照片表情回應（本機保存，SharedPreferences `dm_reacts_<peer>`）。 */
 private fun loadReactMap(c: Context, peer: String): Map<Int, String> = runCatching {
     c.getSharedPreferences("dm_reacts_" + peer, Context.MODE_PRIVATE).all.mapNotNull { (k, v) ->
@@ -1364,6 +1371,21 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     if (open && kind == "video") {
         var vvBig by remember { mutableStateOf<VideoView?>(null) }
         var playingBig by remember { mutableStateOf(true) }
+        // 播放進度條（Dylan 2026-12-19）：每 200ms 更新，可拖曳跳段
+        var posMs by remember { mutableStateOf(0L) }
+        var durMs by remember { mutableStateOf(0L) }
+        var dragging by remember { mutableStateOf(false) }
+        var dragMs by remember { mutableStateOf(0L) }
+        LaunchedEffect(open) {
+            while (open) {
+                kotlinx.coroutines.delay(200)
+                vvBig?.let { v ->
+                    val d = v.duration
+                    if (d > 0) durMs = d.toLong()
+                    if (!dragging) posMs = v.currentPosition.toLong().coerceAtLeast(0)
+                }
+            }
+        }
         // 全螢幕放大播放（Dylan 2026-12-19「放大時到全螢幕」）
         Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
             Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
@@ -1389,6 +1411,25 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                         Label(if (playingBig) "❚❚" else "▶", 22f, Paper.card, 500, 26f, literal = true)
                     }
                 } else Label("載入中…".tr, 13f, Paper.card, 500, 19f)
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val shown = if (dragging) dragMs else posMs
+                    Label(mmss(shown), 12f, Color.White, 500, 16f, literal = true)
+                    Slider(
+                        value = if (durMs > 0) (shown.toFloat() / durMs).coerceIn(0f, 1f) else 0f,
+                        onValueChange = { v ->
+                            if (durMs > 0) { dragging = true; dragMs = (v * durMs).toLong() }
+                        },
+                        onValueChangeFinished = {
+                            if (durMs > 0) {
+                                vvBig?.seekTo(dragMs.toInt())
+                                posMs = dragMs
+                            }
+                            dragging = false
+                        },
+                        modifier = Modifier.weight(1f))
+                    Label(mmss(durMs), 12f, Color.White, 500, 16f, literal = true)
+                }
                 Box(Modifier.align(Alignment.TopEnd).padding(16.dp).size(38.dp).clip(CircleShape)
                         .background(Paper.navy.copy(alpha = .55f)).touch("dm:videoClose") { open = false },
                     contentAlignment = Alignment.Center) { Label("✕", 17f, Paper.card, 500, literal = true) }
