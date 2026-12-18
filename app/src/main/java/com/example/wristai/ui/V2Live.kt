@@ -323,23 +323,27 @@ private data class Quad(val title: String, val body: String, val button: String,
                         }
                     }
                 }
-                val myGroups = AccountGroupsStore.accepted(account).filter { query.isBlank() || it.name.contains(query, true) }
-                if (myGroups.isNotEmpty()) {
-                    ContactTitle("群組".tr, "{0} 個".trf(myGroups.size))
-                    myGroups.forEach { g ->
-                        Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
-                            .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
-                                Label("👥", 19f, Paper.navy, 900, 24f, literal = true)
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f).touch("liveAccGroup:" + g.id) { open("accgroup/" + g.id) }) {
-                                Label(g.name.ifBlank { "群組".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                                Label("({0} 人)".trf(g.members.size + g.invited.size), 13.5f, Paper.muted, 400, 20f)
-                            }
-                            Box(Modifier.size(44.dp).touch("liveAccGroupChat:" + g.id) { open("accgroupchat/" + g.id) }, contentAlignment = Alignment.Center) {
-                                Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
+                val allGroups = AccountGroupsStore.accepted(account).filter { query.isBlank() || it.name.contains(query, true) }
+                // 好友群（friend）與活動團（activity）分開列、不混（Dylan 2026-12-19）
+                listOf("friend" to "好友群".tr, "activity" to "活動團".tr).forEach { (gk, gtitle) ->
+                    val myGroups = allGroups.filter { g -> (if (g.kind == "activity") "activity" else "friend") == gk }
+                    if (myGroups.isNotEmpty()) {
+                        ContactTitle(gtitle, "{0} 個".trf(myGroups.size))
+                        myGroups.forEach { g ->
+                            Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                                .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                                    Label(if (gk == "activity") "🎯" else "👥", 19f, Paper.navy, 900, 24f, literal = true)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f).touch("liveAccGroup:" + g.id) { open((if (gk == "activity") "accteam/" else "accgroup/") + g.id) }) {
+                                    Label(g.name.ifBlank { gtitle }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                                    Label("({0} 人)".trf(g.members.size + g.invited.size) + if (gk == "activity") " · 活動團" else "", 13.5f, Paper.muted, 400, 20f)
+                                }
+                                Box(Modifier.size(44.dp).touch("liveAccGroupChat:" + g.id) { open("accgroupchat/" + g.id) }, contentAlignment = Alignment.Center) {
+                                    Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
+                                }
                             }
                         }
                     }

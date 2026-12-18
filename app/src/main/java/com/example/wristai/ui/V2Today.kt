@@ -170,6 +170,7 @@ import com.example.voiceai.talkcore.todayCards
                     val live=LocalV2Live.current
                     if(live && page=="groupcreate") LiveGroupCreate(open)
                     else if(live && page.startsWith("accgroup/")) LiveGroupHome(page.substringAfter('/'), open)
+                    else if(live && page.startsWith("accteam/")) LiveTeamHome(page.substringAfter('/'), open)
                     else if(live && page.startsWith("accgroupchat/")) {
                         val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
                         if (acc != null) AccountConversation(acc, "", { open("back") }, gid = page.substringAfter('/'))
@@ -199,7 +200,7 @@ import com.example.voiceai.talkcore.todayCards
         val activeTab=when {
             page in DAILY_PAGES -> DAILY_TAB.getValue(page)
             page in listOf("today","suggest","suggestions","board","bulletin") -> 0        // 左1 首頁（今天／建議／佈告）
-            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity","groupcreate") || page.startsWith("accgroup/") || page.startsWith("accgroupchat/") -> 1   // 左2 聊天
+            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity","groupcreate") || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") -> 1   // 左2 聊天
             else -> -1
         }
         PaperTabs(fan,activeTab,soft=page in DAILY_PAGES,center=page in FOOD_PAGES) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
