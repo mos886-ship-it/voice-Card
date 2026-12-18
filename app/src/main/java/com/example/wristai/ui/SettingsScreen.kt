@@ -93,6 +93,9 @@ fun SettingsScreen(
     // 「車用」页（设定里的子页面）
     var showCar by remember { mutableStateOf(false) }
     if (showCar) { CarSettingsScreen { showCar = false }; return }
+    // 「帳號與裝置」页（設定里的子页面；V2 帳號註冊 M2）
+    var showAccount by remember { mutableStateOf(false) }
+    if (showAccount) { AccountScreen { showAccount = false }; return }
 
     Column(Modifier.fillMaxSize()) {
         if (onBack != null) TopBar("設定".tr, onBack)
@@ -104,6 +107,7 @@ fun SettingsScreen(
         ) {
             SystemStatusCard()
             GhostButton("使用者".tr, { showUser = true }, Modifier.fillMaxWidth())
+            GhostButton("帳號與裝置".tr, { showAccount = true }, Modifier.fillMaxWidth())
 
             // ---------- 三大主轴各自的设定（在各分页的「設定」） ----------
             SettingsGroup("功能設定".tr, initiallyOpen = true, card = true) {

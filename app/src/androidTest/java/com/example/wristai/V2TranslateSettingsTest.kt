@@ -27,6 +27,23 @@ class V2TranslateSettingsTest {
     }
     private fun node(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
 
+    @Test fun customCorrectionIsSavedAndApplied() {
+        val wrong = "f94bWord"
+        val right = "Dylan"
+        try {
+            node("ts:addWord").performClick()
+            node("ts:wrong").performTextInput(wrong)
+            node("ts:right").performTextInput(right)
+            node("ts:commit").performClick()
+            rule.runOnIdle {
+                val fix = TranslateFixes.all(ctx).single { it.wrong == wrong }
+                Assert.assertEquals(right, TranslateFixes.apply(ctx, wrong, fix.lang))
+            }
+        } finally {
+            TranslateFixes.all(ctx).filter { it.wrong == wrong }.forEach { TranslateFixes.remove(ctx, it) }
+        }
+    }
+
     @Test fun settingsAreRealOrPending() {
         node("ts:them:英語").performClick()
         node("ts:themValue").assertTextEquals("英文")

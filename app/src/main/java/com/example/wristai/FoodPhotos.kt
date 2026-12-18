@@ -113,13 +113,14 @@ object FoodPhotos {
     }
 
     /** 只有照片（没有口述）：建一笔饮食记录并开始处理，回传记录 id。 */
-    fun createPhotoOnly(context: Context, staged: List<File>): String {
+    fun createPhotoOnly(context: Context, staged: List<File>,portionPercent:Int=100,selectedMeal:String?=null): String {
         val id = com.example.voiceai.shared.RecordingIds.newId(context, FoodLog.ID_PREFIX)
         val now = System.currentTimeMillis()
         val metadata = staged.firstOrNull()?.let { FoodPhotoMetadata.load(it) }
         MeetingStore.save(context, Meeting(
             id = id, status = MeetingStatus.RECEIVED, createdAt = metadata?.capturedAt ?: now, durationSec = 0.0,
             watchNodeId = null, title = null, error = null, source = SOURCE,
+            portionPercent=portionPercent,selectedMeal=selectedMeal,
             importedAt = if (metadata?.fromGallery == true) now else null,
             lang = SpeechLang.currentCode(context), dialect = SpeechLang.currentDialect(context),
         ))

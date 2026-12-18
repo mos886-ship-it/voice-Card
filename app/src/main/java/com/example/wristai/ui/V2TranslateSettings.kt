@@ -30,7 +30,7 @@ import com.example.wristai.TranslationStore
 /**
  * 翻譯設定（補齊 8 頁 data-screen="translatesettings"）：一次設好。語言＝新版翻譯頁的「我說的／對方說的」（prefs v2-translate）；
  * 線上辨識、朗讀、語速、字幕大小、原文、存翻譯記錄都是舊翻譯設定的同一個值；常用詞彙＝舊的「翻譯更正」。
- * 待補（灰）：客語、自動偵測對方語言、通話與視訊翻譯三項、新增常用詞彙（要在「記錄」長按一句更正）。
+ * 待補（灰）：客語、自動偵測對方語言、通話與視訊翻譯三項。
  */
 @Composable internal fun TranslateSettingsPage(back: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
@@ -43,6 +43,9 @@ import com.example.wristai.TranslationStore
     var size by remember { mutableIntStateOf(Settings.captionSize(context).coerceIn(0, 3)) }
     var original by remember { mutableStateOf(Settings.showOriginal(context)) }
     var save by remember { mutableStateOf(Settings.saveTranslations(context)) }
+    var adding by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf("") }
+    var right by remember { mutableStateOf("") }
     var fixes by remember { mutableStateOf(TranslateFixes.all(context)) }
     val sessions by TranslationStore.sessions.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
@@ -128,7 +131,21 @@ import com.example.wristai.TranslationStore
                     DRule(i < fixes.lastIndex)
                 }
             }
-            SmallWide("＋ " + "新增常用詞彙".tr, "ts:addWord", dim = true) { note = "新增常用詞彙待補：在「記錄」的翻譯記錄長按一句可以更正。".tr }
+            SmallWide("＋ " + "新增常用詞彙".tr, "ts:addWord", dim = false) { adding = !adding }
+            if(adding){
+                DSearch(wrong,"原文".tr,"ts:wrong"){wrong=it}
+                DSearch(right,"更正".tr,"ts:right"){right=it}
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    DPill("取消".tr,tag="ts:cancel"){wrong="";right="";adding=false}
+                    DPill("儲存".tr+" · "+name(me),tag="ts:commit"){
+                        if(wrong.isNotBlank() && right.isNotBlank() && wrong.trim()!=right.trim()){
+                            TranslateFixes.add(context,TranslateLangs.mlkitOf(me) ?: me,wrong,right)
+                            fixes=TranslateFixes.all(context)
+                            wrong="";right="";adding=false
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             DSwitchRow("保存翻譯記錄".tr, "進「記錄」時間軸，隨時回看；關掉就不留".tr, save, "ts:save") { save = !save; Settings.setSaveTranslations(context, save) }
             DRule(true)

@@ -90,13 +90,27 @@ object FoodLog {
      * 模型输出 → 存档用的结果。有 ITEM 行：对到食藥署的用资料库重算，App 自己产生「飲食內容」表格与「合計」，
      * 摘要也用重算后的数字；没有 ITEM 行（旧格式、大D的主機）就照 AI 给的。
      */
-    fun finish(raw: String, markdown: String, aiSummary: String): Finished {
-        val ai = parseNutrition(raw)
-        val items = parseItems(raw)
+    fun finish(raw: String, markdown: String, aiSummary: String,percent:Int=100,meal:String?=null): Finished {
+        fun scaled(v:Int)=com.example.voiceai.talkcore.MealPortion.scale(v,percent)
+        val parsed=parseNutrition(raw)
+        val ai=parsed?.copy(meal=meal ?: parsed.meal)
+        val items = parseItems(raw).map { item ->
+            if(percent==100)item else item.copy(portion=item.portion+" × "+(percent/100.0),
+                grams=scaled(item.grams),kcal=scaled(item.kcal),protein=scaled(item.protein),
+                carbs=scaled(item.carbs),fat=scaled(item.fat),fiber=scaled(item.fiber))
+        }
         // 没有 ITEM 行（大D的主機、旧格式）：用 AI 的 NUTRITION 行；那一行缺的数字用 AI 自己的表格加总补上
         if (items.isEmpty() || ai == null) {
             val clean = stripNutrition(markdown)
             val (md, fixed) = fixTable(clean, ai?.meal.orEmpty())
+            if(percent!=100 || meal!=null){
+                val base=fixed ?: ai?.let{fillFromTable(it,markdown)}
+                if(base!=null){
+                    val n=Nutrition(meal ?: base.meal,scaled(base.kcal),scaled(base.protein),scaled(base.carbs),scaled(base.fat),scaled(base.fiber))
+                    val summary=FoodWords.of(ReportLang.active).summary(n)
+                    return Finished(n,summary+"\n\n× "+(percent/100.0)+"\n\n"+md,summary)
+                }
+            }
             if (fixed != null) return Finished(fixed, md, FoodWords.of(ReportLang.active).summary(fixed))
             return Finished(ai?.let { fillFromTable(it, markdown) }, clean, aiSummary)
         }
@@ -278,6 +292,7 @@ object FoodLog {
         if (prefs.getBoolean("nutrition_repair_v2", false)) return
         MeetingStore.reload(context)
         for (m in MeetingStore.meetings.value) {
+            if (m.originalNutrition != null || m.portionPercent != 100 || m.selectedMeal != null) continue
             val n = m.nutrition ?: continue
             if (!isFood(m.id) || m.status != MeetingStatus.DONE) continue
             val md = MeetingStore.reportFile(context, m.id).takeIf { it.exists() }?.readText() ?: continue

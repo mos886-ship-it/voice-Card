@@ -33,9 +33,13 @@ import kotlinx.coroutines.withContext
 /**
  * 錄音明細（補齊 8 頁 data-screen="recdetail"）：點一筆錄音進來，內容是那一筆的——
  * 播放（進度、1×／1.5×／2×）、重點摘要、決議與待辦、逐字稿（點一句跳播）、分享與匯出（先確認）、刪除（先確認）。
- * 「標記這裡」「分享給群組」還沒有功能：顯示待補（變灰）。內容從報告整理（talkcore [RecDetail]），沒有的顯示待補，不編。
+ * 分享給群組先預覽摘要及選擇目的地。內容從報告整理（talkcore [RecDetail]），沒有的顯示待補，不編。
  */
-@Composable internal fun RecDetailPage(id: String, back: () -> Unit) {
+@Composable internal fun RecDetailPage(
+    id: String,
+    targets: List<Pair<Int, String>> = emptyList(),
+    post: (Int, String) -> Boolean = { _, _ -> false },
+    back: () -> Unit) {
     val context = LocalContext.current
     val meetings by MeetingStore.meetings.collectAsState()
     val m = meetings.firstOrNull { it.id == id }
@@ -45,8 +49,11 @@ import kotlinx.coroutines.withContext
     val content = remember(report, text) { RecDetail.parse(report, text) }
     val audio = remember(m.status) { MeetingStore.audioFile(context, id).takeIf { it.exists() && it.length() > 1024 && m.status != MeetingStatus.RECORDING } }
     val player = audio?.let { rememberPlayerState(it) }
+    var marks by remember(id) { mutableStateOf(recordingMarks(context,id)) }
     var status by remember(id) { mutableStateOf<String?>(null) }
     var askDelete by remember(id) { mutableStateOf(false) }
+    var sharing by remember(id) { mutableStateOf(false) }
+    var destination by remember(id) { mutableStateOf<Int?>(null) }
     var exportNote by remember(id) { mutableStateOf<String?>(null) }   // 原稿 .export-status
     var exporting by remember(id) { mutableStateOf(false) }
     if (exporting) ExportDialog(meetingTitle(m), markdown = {   // 匯出：選格式、存檔或分享都在這一步由你確認
@@ -88,15 +95,38 @@ import kotlinx.coroutines.withContext
                     }
                 }
                 @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.padding(top = 10.dp), maxItemsInEachRow = 3, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(1f, 1.5f, 2f).forEach { s ->
                         // 原稿的 × 是全形寬（思源黑體），系統字的 × 窄：用原稿算出的鈕寬
                         DPill(if (s == 1.5f) "1.5×" else "${s.toInt()}×", on = (player?.speed ?: 1f) == s, tag = "rd:speed:$s",
                             minWidth = if (s == 1.5f) 67f else 53.5f) { player?.useSpeed(s) }
                     }
-                    DPill("⭐ " + "標記這裡".tr, tag = "rd:mark", pending = true) { status = "⭐ 標記重點待補：之後錄音中、播放中都能標，標記的時間點會留在明細。".tr }
+                    DPill("⭐ " + "標記這裡".tr, tag = "rd:mark", pending = player == null) {
+                        if(player!=null){
+                            status=saveRecordingMark(context,id,posSec)
+                            marks=recordingMarks(context,id)
+                        }else status="這筆沒有錄音檔，只能看文字。".tr
+                    }
                 }
-                DStatus(status ?: if (player == null) recState(m) ?: "這筆沒有錄音檔，只能看文字。".tr else recState(m) ?: "點逐字稿任一句，從那裡開始播。".tr, "rd:status")
+                marks.chunked(3).forEach { row ->
+                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                        row.forEach { seconds ->
+                            DPill("⭐ "+RecDetail.clock(seconds),tag="rd:jump:$seconds"){
+                                player?.seekTo(seconds*1000)
+                            }
+                        }
+                    }
+                }
+                DStatus(status ?: if (player == null) recState(m) ?: "這筆沒有錄音檔，只能看文字。".tr else recState(m) ?: "點逐字稿任一句，從那裡開始播（示意）。".tr, "rd:status")
+            }
+        }
+        m.spokenNotes?.let{raw->
+            val notes=remember(raw){runCatching{org.json.JSONArray(raw)}.getOrNull()}
+            if(notes!=null)DCard(tag="rd:notes"){
+                for(i in 0 until notes.length()){
+                    val item=notes.optJSONArray(i) ?: continue
+                    Label(item.optString(0).tr+" · "+item.optString(1),15f,Daily.navy,700,literal=true)
+                }
             }
         }
         DCard(tag = "rd:summary") {
@@ -154,12 +184,37 @@ import kotlinx.coroutines.withContext
         DCard(tag = "rd:share") {
             DH4("分享與匯出".tr)
             DP("預設只在你的記錄裡。分享摘要或逐字稿到群組、LINE，都要你逐次確認。".tr)
-            DExportRow(listOf(Triple("分享給群組".tr, "先確認再貼佈告欄".tr, true), Triple("匯出逐字稿".tr, "PDF＋錄音檔".tr, report == null && text == null)),
+            DExportRow(listOf(Triple("分享給群組".tr, "先確認再貼佈告欄".tr, targets.isEmpty()), Triple("匯出逐字稿".tr, "PDF＋錄音檔".tr, report == null && text == null)),
                 listOf("rd:shareGroup", "rd:export")) { i ->
                 askDelete = false
-                if (i == 0) exportNote = "分享給群組待補：之後先給你看確認卡，確認了才貼到群組佈告欄。".tr
+                sharing = false
+                destination = null
+                if (i == 0) {
+                    exportNote = when {
+                        targets.isEmpty() -> "目前沒有可分享的群組。".tr
+                        content.summary.isEmpty() -> "待補：這筆還沒有重點摘要。".tr
+                        else -> null
+                    }
+                    sharing = exportNote == null
+                }
                 else if (report == null && text == null) exportNote = "這筆還沒有報告或逐字稿可以匯出。".tr
                 else { exportNote = null; exporting = true }
+            }
+            if (sharing) {
+                val preview = content.summary.joinToString("\n").take(2000)
+                DP(preview, Modifier.testTag("rd:preview"))
+                targets.forEach { (groupId, name) ->
+                    DPill(name, destination == groupId, "rd:group:$groupId") { destination = groupId }
+                }
+                targets.firstOrNull { it.first == destination }?.let { group ->
+                    DPill("確認分享".tr, tag = "rd:confirm") {
+                        if (post(group.first, preview)) {
+                            sharing = false
+                            exportNote = "已貼到佈告欄".tr
+                        }
+                    }
+                }
+                DPill("取消".tr, tag = "rd:cancelShare") { sharing = false }
             }
             DStatus(exportNote, "rd:exportStatus")
             if (askDelete) {
@@ -167,7 +222,7 @@ import kotlinx.coroutines.withContext
                 DExportRow(listOf(Triple("取消".tr, "留著這筆".tr, false), Triple("刪除".tr, "不能復原".tr, false)), listOf("rd:deleteNo", "rd:deleteYes")) { i ->
                     if (i == 0) askDelete = false else { player?.release(); MeetingStore.delete(context, id); back() }
                 }
-            } else DWide("刪除這筆錄音".tr, "rd:delete", danger = true) { exportNote = null; askDelete = true }
+            } else DWide("刪除這筆錄音".tr, "rd:delete", danger = true) { sharing = false; exportNote = null; askDelete = true }
         }
     }
 }
@@ -233,3 +288,18 @@ internal fun wavLevels(f: File, n: Int): List<Float> = runCatching {
         }
     }
 }.getOrDefault(emptyList())
+
+private fun markFile(context:android.content.Context,id:String)=java.io.File(MeetingStore.dir(context,id),"marks.txt")
+
+private fun recordingMarks(context:android.content.Context,id:String):List<Int> {
+    val file=markFile(context,id)
+    return if(!file.isFile)emptyList() else file.readLines().mapNotNull{it.toIntOrNull()}
+        .filter{it>=0}.distinct().sorted()
+}
+
+internal fun saveRecordingMark(context:android.content.Context,id:String,seconds:Int):String {
+    return try {
+        if(seconds !in recordingMarks(context,id))markFile(context,id).appendText(seconds.toString()+"\n")
+        "⭐ "+RecDetail.clock(seconds)
+    }catch(_:java.io.IOException){"未儲存".tr}
+}

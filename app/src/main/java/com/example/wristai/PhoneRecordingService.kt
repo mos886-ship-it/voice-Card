@@ -54,7 +54,18 @@ import java.util.Locale
 /** 手机录音状态（Service 写、UI 读）。 */
 object PhoneRecorder {
     /** 录音中 = 开始时间与会议 id；null = 没在录。 */
-    data class Active(val meetingId: String, val startedAt: Long)
+    data class Active(
+        val meetingId: String,
+        val startedAt: Long,
+        val paused: Boolean = false,
+        private val acceptedBytes: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong()
+    ) {
+        internal fun accepted(count: Int) { acceptedBytes.addAndGet(count.toLong()) }
+        val audioSeconds: Int get() = (acceptedBytes.get() / AudioSpec.BYTES_PER_SECOND).toInt()
+    }
+
+    internal fun togglePause(current: Active) =
+        _active.compareAndSet(current, current.copy(paused = !current.paused))
 
     private val _active = MutableStateFlow<Active?>(null)
     val active: StateFlow<Active?> = _active.asStateFlow()
@@ -242,16 +253,21 @@ class PhoneRecordingService : Service() {
                     micLog = Triple(id, startedAt, code)
                     AudioRoutes.listeners += routeChanged
                     while (isActive && record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        val beforeRead = PhoneRecorder.active.value
                         val n = record.read(buffer, 0, buffer.size)
                         if (n < 0) {
                             stopReason = "錄音中斷：{0}".trf(n)
                             break
                         }
-                        if (n == 0) continue
+                        // Keep the input route, but discard buffers spanning either pause boundary.
+                        // No paused audio enters the level meter, captions, WAV or AAC.
+                        if (n == 0 || beforeRead == null || beforeRead.meetingId != id ||
+                            beforeRead.paused || beforeRead !== PhoneRecorder.active.value) continue
                         AudioLevel.feed(buffer, n, AudioSpec.SAMPLE_RATE)   // 录音卡的音量条
                         LiveCaptions.feed(buffer, n, LiveCaptions.Input.PHONE_RECORDING)
                         out.write(buffer, 0, n)
                         writer.write(buffer, n)
+                        beforeRead.accepted(n)
                         if (writer.samples >= segmentSamples) {
                             out.flush()
                             finishSegment(writer, part, seq, id, wav)

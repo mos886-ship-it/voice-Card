@@ -1,0 +1,100 @@
+package com.example.voiceai.talkcore
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * 帳號服務（V2 帳號註冊，M2 用戶端／M3 骨架）的共用資料與錯誤字。
+ * 規格：交接/DYLAN_ACCOUNT_REGISTRATION.md（母）、交接/M1_ACCOUNT_REGISTRATION_HANDOFF.md。
+ * 伺服器端：S1 local-ai/account_api.py（小福，分支 hermes/account-api）。
+ *
+ * 鐵律：出生年月不送、不存（只送年、月，伺服器只存年齡區間）；
+ * device_secret 存平台安全儲存；復原碼明文只回這一次。
+ * Android 與 iOS（經 TalkCore.xcframework）共用這一份，不兩邊各寫。
+ */
+
+/** 註冊請求的 Passkey 材料（base64url 文字；伺服器只收存、不印、不記）。 */
+@Serializable
+data class AccountPasskey(
+    @SerialName("credential_id") val credentialId: String,
+    @SerialName("public_key") val publicKey: String,
+    val signCount: Long = 0,
+)
+
+/** POST /v1/accounts/register 的請求（只收出生年、月；不送日、不送身分）。 */
+@Serializable
+data class AccountRegisterRequest(
+    @SerialName("birth_year") val birthYear: Int,
+    @SerialName("birth_month") val birthMonth: Int,
+    val passkey: AccountPasskey,
+)
+
+/** 註冊成功（POST /v1/accounts/register 的回傳）。 */
+@Serializable
+data class AccountRegisterResult(
+    val contact: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_secret") val deviceSecret: String,
+    @SerialName("recovery_code") val recoveryCode: String,
+    @SerialName("recovery_days") val recoveryDays: Int,
+)
+
+/** 一次性代碼兌換（POST /v1/accounts/redeem，purpose＝device／recovery）的回傳。 */
+@Serializable
+data class AccountRedeemResult(
+    val contact: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("device_secret") val deviceSecret: String,
+)
+
+/** 有效裝置的一列（GET /v1/accounts/devices 的 devices 陣列元素）。 */
+@Serializable
+data class AccountDevice(val id: String, val bound: String)
+
+/** 帳號服務的錯誤（HTTP 狀態碼＋伺服器 {"error": …} 的字；可能沒有）。 */
+class AccountServiceError(val code: Int, val serverMessage: String?) : Exception(serverMessage ?: "帳號服務錯誤")
+
+private val accountJson = Json { ignoreUnknownKeys = true }
+
+/** 編碼註冊請求（encodeDefaults：sign_count 明說，不靠伺服器補預設）。 */
+fun encodeAccountRegisterRequest(req: AccountRegisterRequest): String =
+    Json { encodeDefaults = true }.encodeToString(AccountRegisterRequest.serializer(), req)
+
+/** 解析註冊回傳；格式不對就丟出例外（用戶端再包成給使用者看的字）。 */
+fun parseAccountRegisterResult(json: String): AccountRegisterResult = accountJson.decodeFromString<AccountRegisterResult>(json)
+
+/** 解析兌換回傳。 */
+fun parseAccountRedeemResult(json: String): AccountRedeemResult = accountJson.decodeFromString<AccountRedeemResult>(json)
+
+/** 解析 {"devices": [...]}（有效裝置清單）。 */
+fun parseAccountDevices(json: String): List<AccountDevice> {
+    val root = accountJson.parseToJsonElement(json)
+    val arr = (root as? JsonObject)?.get("devices") as? JsonArray ?: return emptyList()
+    return arr.map { accountJson.decodeFromJsonElement(AccountDevice.serializer(), it) }
+}
+
+/** 從 {"error": …} 挑出伺服器給的字（沒有回 null）。 */
+fun accountServerMessage(json: String): String? =
+    (accountJson.parseToJsonElement(json) as? JsonObject)?.get("error")
+        ?.let { (it as? JsonPrimitive)?.contentOrNull?.takeIf { s -> s.isNotBlank() } }
+
+/**
+ * 錯誤碼 → 給使用者看的字（繁中原文；App 用 .tr 翻成英／韓）。
+ * 已知碼用固定的本地字（伺服器字只有中文，翻不了）；400／500 這類細節碼用伺服器字；
+ * 都沒有就泛稱。403「目前無法建立帳號」不說明門檻、不解釋年齡（母規格）。
+ */
+fun accountErrorText(code: Int, serverMessage: String?): String = when (code) {
+    403 -> "目前無法建立帳號"
+    429 -> "註冊嘗試太多次，請稍後再試"
+    503 -> "帳號服務目前無法使用"
+    401 -> "帳號裝置憑證已失效，請重新登入"
+    404 -> "這個代碼無效或已失效"
+    409 -> "已經存在或已使用，請再試一次"
+    400, 500 -> serverMessage?.takeIf { it.isNotBlank() } ?: "帳號服務處理失敗，請稍後再試"
+    else -> serverMessage?.takeIf { it.isNotBlank() } ?: "帳號服務處理失敗，請稍後再試"
+}

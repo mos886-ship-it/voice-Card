@@ -171,6 +171,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         error=true
         false
     }
+    val boardTargets = if (live) emptyList() else groups.filter { it.expires > System.currentTimeMillis() }.map { it.id to it.name }
+    fun postDaily(id: Int, text: String) = !live && save { postToGroup(id, actor, text, System.currentTimeMillis()) }
     if(user) {
         UserScreen(activation={ draft ->
             Act(if(draft in state.enabled[actor].orEmpty()) "停用模擬貼圖" else "啟用模擬貼圖") {
@@ -301,8 +303,10 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     val draftKey="$actor/${launchGroup?.id ?: 0}"
     if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
-            if(page=="recdetail") RecDetailPage(recId,::back)
-            else if(page=="foodlog") FoodLogPage(::back) { r -> when {
+            if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
+            else if(page=="foodlog") FoodLogPage(::back,
+                targets = boardTargets, post = ::postDaily
+            ) { r -> when {
                 r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
                 r=="photo" -> go("photo")
                 r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音記餐：「說」不會記飲食，仍開舊飲食頁的口述記餐
@@ -311,7 +315,9 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             else if(page=="say") SayPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") go("translatesettings") }
             else if(page=="translatesettings") TranslateSettingsPage(::back) { r -> go(r) }
-            else if(page=="photo") PhotoPage(::back) { r -> if(r=="foodlog") go("foodlog") }
+            else if(page=="photo") PhotoPage(::back,
+                targets = boardTargets, post = ::postDaily
+            ) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.talkcore.MealPortion
 import com.example.voiceai.shared.trf
 import com.example.wristai.FoodLog
 import com.example.wristai.FoodPhotos
@@ -35,11 +36,16 @@ import java.time.ZoneId
 /**
  * 飲食記錄（補齊 8 頁 data-screen="foodlog"）：逐餐明細，依日期分組（今日、昨日、日期），每天加總大卡。
  * 資料是真的飲食記錄（FoodLog）：餐別、AI 估算熱量與蛋白質、時間、拍照或語音記錄。今天還沒記的早／午／晚餐顯示「還沒記」。
- * 點一餐開舊的飲食明細（改份量、刪除）；拍照／語音補記、營養分析在新頁做好前先開舊飲食頁。
+ * 點一餐展開份量、分享與刪除，保留原始分析明細入口。
  */
-@Composable internal fun FoodLogPage(back: () -> Unit, open: (String) -> Unit) {
+@Composable internal fun FoodLogPage(
+    back: () -> Unit,
+    targets: List<Pair<Int, String>> = emptyList(),
+    post: (Int, String) -> Boolean = { _, _ -> false },
+    open: (String) -> Unit) {
     val context = LocalContext.current
     val meetings by MeetingStore.meetings.collectAsState()
+    var expanded by remember { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }       // 0 全部、1 早餐、2 午餐、3 晚餐
     val zone = ZoneId.systemDefault()
@@ -77,7 +83,12 @@ import java.time.ZoneId
                 val rows = list.map { it as Meeting? } + missing.map { null }
                 list.forEachIndexed { i, m ->
                     val s = slot(m)
-                    MealRow(emoji(m), s, rowTitle(m), mealLine(m), if (photos[m.id] == true) "拍照記錄".tr else "語音記錄".tr, "fl:row:${m.id}") { open("detail:" + m.id) }
+                    MealRow(emoji(m), s, rowTitle(m), mealLine(m), if (photos[m.id] == true) "拍照記錄".tr else "語音記錄".tr, "fl:row:${m.id}") {
+                        expanded = if (expanded == m.id) null else m.id
+                    }
+                    if (expanded == m.id) key(m.id) {
+                        MealEditor(m, targets, post) { open("detail:" + m.id) }
+                    }
                     DRule(i < rows.lastIndex)
                 }
                 missing.forEachIndexed { i, s ->
@@ -97,6 +108,65 @@ import java.time.ZoneId
 }
 
 /** 1 早餐、2 午餐、3 晚餐、0 其他（點心、宵夜、飲料）。AI 沒判斷餐別就看時間。 */
+@Composable private fun MealEditor(
+    m: Meeting, targets: List<Pair<Int, String>>, post: (Int, String) -> Boolean, detail: () -> Unit
+) {
+    val context = LocalContext.current
+    var action by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf<Int?>(null) }
+    var calories by remember { mutableStateOf(false) }
+    val ready = m.status == MeetingStatus.DONE || m.status == MeetingStatus.EXPORTED
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        DPill("原始分析".tr, tag = "fl:detail", click = detail)
+        if (ready && m.nutrition != null) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(70 to "小份", 100 to "正常份量", 130 to "大份").forEach { (pct, label) ->
+                DPill(label.tr, pct == m.portionPercent, "fl:portion:$pct") {
+                    MeetingStore.update(context, m.id) { current ->
+                        val base = current.originalNutrition ?: current.nutrition ?: return@update current
+                        val from = if (current.originalNutrition == null) current.portionPercent else current.originalPercent
+                        fun scale(v: Int) = MealPortion.scale(v, pct, from)
+                        current.copy(originalNutrition = base, originalPercent = from, portionPercent = pct,
+                            nutrition = base.copy(kcal = scale(base.kcal), protein = scale(base.protein),
+                                carbs = scale(base.carbs), fat = scale(base.fat), fiber = scale(base.fiber)))
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DPill("分享打卡".tr, tag = "fl:share") {
+                target = null
+                calories = false
+                action = "share"
+            }
+            if (ready || m.status == MeetingStatus.FAILED) DPill("刪除這一餐".tr, tag = "fl:delete") { action = "delete" }
+        }
+        when (action) {
+            "share" -> {
+                if (targets.isEmpty()) DP("目前沒有可分享的群組。".tr, Modifier)
+                targets.forEach { (id, name) ->
+                    DPill(name, target == id, "fl:group:$id") { target = id }
+                }
+                target?.let { id ->
+                    if (targets.any { it.first == id }) {
+                        val kcal = m.nutrition?.kcal
+                        if (kcal != null) DPill("公開熱量".tr, calories, "fl:kcal") { calories = !calories }
+                        // Titles and notes are free text and may themselves contain calories.
+                        val preview = "分享打卡".tr + " · " + MealPortion.publicLabel(m.nutrition?.meal.orEmpty()).tr +
+                            if (calories && kcal != null) " · " + "約 {0} 大卡".trf(kcal) else ""
+                        DP(preview, Modifier.testTag("fl:preview"))
+                        DPill("確認分享".tr, tag = "fl:confirm") {
+                            if (post(id, preview)) action = "posted"
+                        }
+                    }
+                }
+            }
+            "delete" -> DPill("確認刪除".tr, tag = "fl:confirmDelete") { MeetingStore.delete(context, m.id) }
+            "posted" -> DP("已貼到佈告欄".tr, Modifier)
+        }
+        if (action == "share" || action == "delete") DPill("取消".tr, tag = "fl:cancel") { action = "" }
+    }
+}
+
 internal fun slot(m: Meeting): Int = when (m.nutrition?.meal?.trim()) {
     "早餐" -> 1; "午餐" -> 2; "晚餐" -> 3; "點心", "宵夜", "飲料" -> 0
     else -> Instant.ofEpochMilli(m.createdAt).atZone(ZoneId.systemDefault()).hour.let { h -> if (h < 4) 0 else if (h < 11) 1 else if (h < 16) 2 else 3 }

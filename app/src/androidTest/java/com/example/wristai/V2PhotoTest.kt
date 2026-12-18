@@ -27,11 +27,13 @@ class V2PhotoTest {
         node("ph:lens").performClick()
         node("ph:note").assertTextContains("待補", substring = true)
         node("ph:portion:大份").performClick()
-        node("ph:note").assertTextContains("改份量待補", substring = true)
+        node("ph:note").assertTextContains("130%", substring = true)
+        node("ph:meal:早餐").performClick()
+        node("ph:note").assertTextContains("早餐", substring = true)
         node("ph:public").performClick()
-        node("ph:note").assertTextContains("公開熱量待補", substring = true)
+        node("ph:note").assertTextContains("勾選才公開", substring = true)
         node("ph:checkin").performClick()
-        node("ph:note").assertTextContains("只打卡待補", substring = true)
+        node("ph:note").assertTextContains("先拍照", substring = true)
         node("ph:resultNote").assertTextContains("存進飲食並打卡", substring = true)
     }
 }

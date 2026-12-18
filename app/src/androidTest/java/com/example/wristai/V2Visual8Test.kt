@@ -8,7 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,7 +21,7 @@ import org.junit.*
  * 原稿只在本機 WebView 顯示：不連網、不讀檔、沒有 JS 介面。原生頁用跟原稿範例一樣的測試資料（只在模擬版）。
  */
 class V2Visual8Test {
-    @get:Rule val rule = createComposeRule()
+    @get:Rule val rule = createAndroidComposeRule<androidx.activity.ComponentActivity>()
     private val inst get() = InstrumentationRegistry.getInstrumentation()
     private val ctx get() = inst.targetContext
     private val dir get() = ctx.filesDir
@@ -51,6 +51,11 @@ class V2Visual8Test {
         var ready by mutableStateOf(false)
         var web: WebView? = null
         var native by mutableStateOf(false)
+        rule.runOnUiThread {
+            val window = rule.activity.window
+            androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+                .hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+        }
         rule.setContent {
             Box(Modifier.width(376.dp).height(640.dp).testTag("viewport")) {
                 if (native) com.example.wristai.ui.V2Today(screen, still = true, detail = { V2DailyFixtures.Page(screen, fixture) }) {}
@@ -85,7 +90,18 @@ class V2Visual8Test {
         rule.waitUntil(15000) { ready }
         Thread.sleep(1200)
         fun shot(mode: String) {
-            val b = rule.onNodeWithTag("viewport").captureToImage().asAndroidBitmap()
+            fun capture() = rule.onNodeWithTag("viewport").captureToImage().asAndroidBitmap()
+            val b = try {
+                capture()
+            } catch (timeout: androidx.compose.ui.test.ComposeTimeoutException) {
+                rule.waitForIdle()
+                val bounds = rule.onNodeWithTag("viewport").fetchSemanticsNode().boundsInWindow
+                val location = IntArray(2)
+                rule.runOnUiThread { rule.activity.window.decorView.getLocationOnScreen(location) }
+                val screenShot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: throw timeout
+                Bitmap.createBitmap(screenShot, location[0] + bounds.left.toInt(), location[1] + bounds.top.toInt(),
+                    bounds.width.toInt(), bounds.height.toInt())
+            }
             File(dir, "$screen-$mode.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         val steps = offsets[screen].orEmpty()
