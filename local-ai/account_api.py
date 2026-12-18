@@ -1207,6 +1207,42 @@ class AccountStore:
         except AccountError:
             pass
 
+    def friends(self, token):
+        """這個帳號的好友清單（App「帳號與裝置」→好友；聊天 authorization 用）。
+
+        裝置憑證認人（無效／撤銷／停用 → 401）；只回 'peers' 且雙向都有紀錄、對方的帳號未停用。
+        回 {"contact": 我的聯絡人ID, "friends": [好友聯絡人ID…]}。
+        """
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read(
+            "SELECT r.peer_id FROM talk_contact_relationships r "
+            "JOIN dylan_accounts.people p ON p.contact_id = r.peer_id AND p.disabled_at IS NULL "
+            "JOIN talk_contact_relationships reverse ON reverse.contact_id = r.peer_id "
+            "AND reverse.peer_id = r.contact_id AND reverse.kind = 'peers' "
+            "WHERE r.contact_id = %s AND r.kind = 'peers' ORDER BY r.position", (me[2],))
+        return {"contact": me[2], "friends": [row[0] for row in rows]}
+
+    def logout(self, token):
+        """登出本機：撤銷呼叫端這台裝置的憑證（X-Account-Token）。
+
+        App 的「登出」若只清本機，舊裝置紀錄會留在伺服器（下次登入又發新的 → 清單變成兩台）。
+        登出前呼叫這支即可把這台撤銷；同一交易寫 audit('logout')。憑證無效 → 401。
+        """
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+
+        def tx(conn, cur):
+            cur.execute("UPDATE dylan_accounts.devices SET revoked_at = clock_timestamp() "
+                        "WHERE id = %s AND revoked_at IS NULL", (me[0],))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'logout')",
+                        (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
+
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""
         me = self.person_for_token(token)

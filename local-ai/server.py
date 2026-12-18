@@ -1618,6 +1618,12 @@ class Handler(BaseHTTPRequestHandler):
             with JOBS.cond:
                 mine = [j for j in JOBS.jobs.values() if admin or j["dev"] == self._dev()]
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
+        if self.path == "/v1/accounts/friends":
+            try:
+                return self._json(200, ACCOUNT.friends(self.headers.get("X-Account-Token", "")))
+            except account_api.AccountError as e:
+                log(f"  帳號好友查詢失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._json(e.code, {"error": str(e)})
         if self.path.split("?")[0] == "/v1/accounts/devices":
             try:
                 ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
@@ -1913,6 +1919,29 @@ class Handler(BaseHTTPRequestHandler):
             return self._config() if self._authorized() and self._admin_only() else None
         if self.path == "/v1/jobs":
             return self._jobs_post() if self._authorized() else None
+        if self.path == "/v1/accounts/logout":
+            try:
+                return self._json(200, ACCOUNT.logout(self.headers.get("X-Account-Token", "")))
+            except account_api.AccountError as e:
+                log(f"  帳號登出失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/dm":
+            token = self.headers.get("X-Account-Token", "")
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                identity = ACCOUNT.friends(token)
+            except account_api.AccountError as e:
+                log(f"  帳號私訊失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._json(e.code, {"error": str(e)})
+            try:
+                return self._talk(lambda: TALK.account_dm(identity, body), no_store=True)
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/register/begin":
             # 公開註冊第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]

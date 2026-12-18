@@ -799,6 +799,30 @@ class AccountStoreDbTest(unittest.TestCase):
         finally:
             api.REQUIRE_UV = old
 
+    def test_friends_and_logout(self):
+        # GET /v1/accounts/friends：好友清單（只回雙向 peers、自己的 contact）。
+        a = self._register(source="10.0.16.1", cred=b"cred-fa")
+        b = self._register(source="10.0.16.2", cred=b"cred-fb")
+        inv = self.store.create_invite(a["device_secret"], "10.0.16.10")
+        self.store.accept_invite(b["device_secret"], inv["code"])
+        fa = self.store.friends(a["device_secret"])
+        self.assertEqual(fa, {"contact": a["contact"], "friends": [b["contact"]]})
+        fb = self.store.friends(b["device_secret"])
+        self.assertEqual(fb, {"contact": b["contact"], "friends": [a["contact"]]})
+        with self.assertRaises(api.AccountError) as e:
+            self.store.friends("bad-token")
+        self.assertEqual(e.exception.code, 401)
+        # 登出本機：撤銷呼叫端這台裝置＋audit('logout')；之後舊 token 401、其他裝置不受影響。
+        out = self.store.logout(a["device_secret"])
+        self.assertEqual(out, {"ok": True})
+        self.assertIsNone(self.store.person_for_token(a["device_secret"]))
+        self.assertIsNotNone(self.store.person_for_token(b["device_secret"]))
+        events = [r[0] for r in self._rows("SELECT event FROM dylan_accounts.audit WHERE event = 'logout'")]
+        self.assertEqual(len(events), 1)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.logout(a["device_secret"])
+        self.assertEqual(e.exception.code, 401)
+
     def test_invite_create_and_accept(self):
         # 邀請者 A 建立邀請、受邀請者 B 兌換 → 雙向 'peers'＋audit＋票據消耗。
         a = self._register(source="10.0.2.1", cred=b"cred-a")

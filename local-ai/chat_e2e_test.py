@@ -124,6 +124,41 @@ try:
         print("4 accept friend  ->", code, "| friend==A?", acc.get("friend_contact") == contactA)
         assert code == 200 and acc["friend_contact"] == contactA, f"B 接受應拿到 A: {acc}"
 
+        # ---- 4b) 帳號 API 好友清單＋帳號私訊（App 的 /v1/accounts/friends、/v1/accounts/dm）----
+        code, fa = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenA})
+        print("4b friends A     ->", code, fa)
+        assert code == 200 and fa.get("contact") == contactA and fa.get("friends") == [contactB], f"好友清單 A: {fa}"
+        code, fb = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenB})
+        assert code == 200 and fb.get("friends") == [contactA], f"好友清單 B: {fb}"
+        code, bad = hit("/v1/accounts/friends", None, {"X-Account-Token": "nope"})
+        assert code == 401, f"壞憑證好友清單應 401: {code} {bad}"
+        code, adm = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "text": "帳號私訊 A→B", "client": "0123456789abcdef0123456789abcdef"},
+                        {"X-Account-Token": tokenA})
+        print("  accounts/dm A→B ->", code, "| msgs:", [m.get("text") for m in adm.get("msgs", []) if m.get("kind") == "text"])
+        assert code == 200 and any(m.get("text") == "帳號私訊 A→B" and m.get("from") == contactA
+                                    for m in adm.get("msgs", [])), f"accounts/dm 送訊: {adm}"
+        code, adb = hit("/v1/accounts/dm", {"peer": contactA, "after": 0}, {"X-Account-Token": tokenB})
+        assert code == 200 and any(m.get("text") == "帳號私訊 A→B" and m.get("from") == contactA
+                                    for m in adb.get("msgs", [])), f"accounts/dm B 收訊: {adb}"
+        code, adbad = hit("/v1/accounts/dm", {"peer": contactA, "after": 0}, {"X-Account-Token": tokenA})
+        print("  accounts/dm self ->", code, "(應 403)")
+        assert code == 403, f"自己傳自己應 403: {code} {adbad}"
+
+        # ---- 4c) 登出本機端點：撤銷呼叫端裝置（解「登出再登入變兩台」）----
+        _, regC = register_via_ceremony(b"chat-e2e-LOGOUT", source_ip="3.4.5.6")
+        tokenC = regC["device_secret"]
+        code, devicesC = hit("/v1/accounts/devices", None, {"X-Account-Token": tokenC})
+        assert code == 200 and len(devicesC.get("devices", [])) == 1, f"C 初始一台: {devicesC}"
+        code, outC = hit("/v1/accounts/logout", {}, {"X-Account-Token": tokenC})
+        print("4c logout C      ->", code, outC)
+        assert code == 200 and outC == {"ok": True}, f"登出: {code} {outC}"
+        code, _ = hit("/v1/accounts/devices", None, {"X-Account-Token": tokenC})
+        assert code == 401, f"登出後舊 token 應 401: {code}"
+        code, _ = hit("/v1/accounts/logout", {}, {"X-Account-Token": tokenC})
+        assert code == 401, f"重複登出應 401: {code}"
+        code, devicesA = hit("/v1/accounts/devices", None, {"X-Account-Token": tokenA})
+        assert code == 200 and len(devicesA.get("devices", [])) == 1, f"別人的裝置不受影響: {devicesA}"
+
         # ---- 5) A 開一對一聊天室、送訊息；B 長輪詢收到 ----
         code, dm = hit("/v1/talk/groups/dm", {"to": contactB}, {"X-Account-Token": tokenA})
         print("5 dm open        ->", code, "| dm?", dm.get("dm"), "| gid", dm.get("id"))
