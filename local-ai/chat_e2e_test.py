@@ -361,6 +361,79 @@ try:
         code, g3 = hit("/v1/accounts/stickers/generate/bogus/file/f1", None, {"X-Account-Token": tokenA})
         assert code == 501, f"A13 GET 檔案應 501: {code} {g3}"
 
+        # ---- 4m) A14：DM 照片／影片媒體（上傳／讀取權限／送訊 kind=photo|video／收回）----
+        mjpg = b"\xff\xd8\xff\xe0" + b"e2e-jpeg" * 8
+        mthumb = b"\xff\xd8\xff\xe0" + b"e2e-thumb" * 5
+        mmp4 = b"\x00\x00\x00\x18ftypmp42" + b"e2e-video" * 20
+        code, up = hit("/v1/accounts/dm/media", {"kind": "photo", "mime": "image/jpeg", "name": "p.jpg",
+                                                 "bytes_base64": t._b64(mjpg)},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and up.get("media_id") and up.get("kind") == "photo" \
+            and up.get("bytes") == len(mjpg), f"A14 上傳照片: {code} {up}"
+        pic_id = up["media_id"]
+        code, raw, ctype = hit_raw(f"/v1/accounts/dm/media/{pic_id}", {"X-Account-Token": tokenA})
+        assert code == 200 and raw == mjpg and "image/jpeg" in ctype, f"A14 自己讀照片: {code} {ctype}"
+        code, raw, ctype = hit_raw(f"/v1/accounts/dm/media/{pic_id}", {"X-Account-Token": tokenB})
+        assert code == 200 and raw == mjpg, f"A14 好友讀照片: {code}"
+        code, _, _ = hit_raw(f"/v1/accounts/dm/media/{pic_id}", {"X-Account-Token": tokenE2})
+        assert code == 404, f"A14 非好友讀照片應 404: {code}"
+        code, upv = hit("/v1/accounts/dm/media", {"kind": "video", "mime": "video/mp4", "name": "v.mp4",
+                                                  "bytes_base64": t._b64(mmp4),
+                                                  "thumb_base64": t._b64(mthumb)},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and upv.get("kind") == "video" and upv.get("bytes") == len(mmp4), f"A14 上傳影片: {code} {upv}"
+        vid_id = upv["media_id"]
+        code, th, tctype = hit_raw(f"/v1/accounts/dm/media/{vid_id}/thumb", {"X-Account-Token": tokenB})
+        assert code == 200 and th == mthumb and "image/jpeg" in tctype, f"A14 好友讀影片縮圖: {code} {tctype}"
+        code, upbad = hit("/v1/accounts/dm/media", {"kind": "video", "mime": "video/mp4",
+                                                     "bytes_base64": t._b64(mmp4)}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A14 影片缺縮圖應 400: {code} {upbad}"
+        # 送 photo 訊息（帶 media_id）→ B 收到 kind photo / media_id / thumb false
+        time.sleep(1.1)
+        code, sp1 = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "photo", "media_id": pic_id,
+                                             "client": "33333333333333333333333333333333"},
+                        {"X-Account-Token": tokenA})
+        pmsg = next((m for m in sp1.get("msgs", []) if m.get("kind") == "photo"
+                     and m.get("media_id") == pic_id), None) if code == 200 else None
+        assert code == 200 and pmsg and pmsg.get("thumb") is False, f"A14 photo 訊息: {code} {sp1}"
+        pic_seq = pmsg["seq"]
+        # 送 video 訊息（帶 dur、re 回覆 photo）
+        time.sleep(1.1)
+        code, sv1 = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "video", "media_id": vid_id,
+                                             "dur": 3.5, "re": pic_seq,
+                                             "client": "44444444444444444444444444444444"},
+                        {"X-Account-Token": tokenA})
+        vmsg = next((m for m in sv1.get("msgs", []) if m.get("kind") == "video"
+                     and m.get("media_id") == vid_id), None) if code == 200 else None
+        assert code == 200 and vmsg and vmsg.get("dur") == 3.5 and vmsg.get("thumb") is True \
+            and vmsg.get("re") == pic_seq, f"A14 video 訊息: {code} {sv1}"
+        # B 輪詢確認收到
+        code, pb14 = hit("/v1/accounts/dm", {"peer": contactA, "after": 0}, {"X-Account-Token": tokenB})
+        assert code == 200 and any(m.get("kind") == "photo" and m.get("media_id") == pic_id
+                                    for m in pb14.get("msgs", [])) \
+            and any(m.get("kind") == "video" and m.get("media_id") == vid_id and m.get("dur") == 3.5
+                    for m in pb14.get("msgs", [])), f"A14 B 收到媒體: {pb14}"
+        # 別人的媒體不能送（403）；類型不符 400；video 缺 dur 400
+        code, _ = hit("/v1/accounts/dm", {"peer": contactA, "after": 0, "kind": "photo", "media_id": pic_id,
+                                           "client": "55555555555555555555555555555555"},
+                      {"X-Account-Token": tokenB})
+        assert code == 403, f"A14 送別人的媒體應 403: {code}"
+        code, _ = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "video", "media_id": pic_id,
+                                           "dur": 1, "client": "66666666666666666666666666666666"},
+                      {"X-Account-Token": tokenA})
+        assert code == 400, f"A14 媒體類型不符應 400: {code}"
+        code, _ = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "video", "media_id": vid_id,
+                                           "client": "77777777777777777777777777777777"},
+                      {"X-Account-Token": tokenA})
+        assert code == 400, f"A14 video 缺 dur 應 400: {code}"
+        # 照片訊息可收回（同 sticker 規則 → recalled，media_id 欄位移除）
+        time.sleep(1.1)
+        code, recm = hit("/v1/accounts/dm/recall", {"peer": contactB, "seq": pic_seq}, {"X-Account-Token": tokenA})
+        assert code == 200 and recm == {"ok": True}, f"A14 收回照片訊息: {code} {recm}"
+        code, pb14b = hit("/v1/accounts/dm", {"peer": contactA, "after": 0}, {"X-Account-Token": tokenB})
+        recmsg = next((m for m in pb14b.get("msgs", []) if m.get("seq") == pic_seq), None)
+        assert recmsg and recmsg.get("kind") == "recalled" and "media_id" not in recmsg, f"A14 收回後: {pb14b}"
+
         # ---- 4f) A6/A7：群組分類、下一個活動、待你處理 ----
         at_ms = int(time.time() * 1000) + 2 * 86400 * 1000
         code, grp = hit("/v1/talk/groups", {"name": "家庭群", "members": [contactB], "kind": "family"},

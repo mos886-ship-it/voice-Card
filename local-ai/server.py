@@ -1687,6 +1687,18 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號邀請佇列失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e)
+        if self.path.split("?")[0].startswith("/v1/accounts/dm/media/"):
+            # A14：取 DM 媒體原檔或縮圖（上傳者或其好友）
+            parts = self.path.split("?")[0].strip("/").split("/")   # v1 accounts dm media id [thumb]
+            if len(parts) in (5, 6) and (len(parts) == 5 or parts[5] == "thumb"):
+                try:
+                    data, mime = ACCOUNT.get_dm_media(
+                        self.headers.get("X-Account-Token", ""), parts[4], thumb=(len(parts) == 6))
+                    return self._bytes(200, data, mime, {"Cache-Control": "private, max-age=3600"})
+                except account_api.AccountError as e:
+                    log(f"  帳號媒體讀取失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
         if self.path.split("?")[0].startswith("/v1/accounts/stickers/generate"):
             # A13：伺服器貼圖生成未開放（501；GET 狀態／檔案同）
             return self._sticker_generate_unavailable()
@@ -2033,6 +2045,20 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號登出失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/dm/media":
+            # A14：上傳 DM 照片／影片（JSON base64；body 上限 72MB；nginx 100m）
+            try:
+                body = self._body_large(account_api.DM_MEDIA_MAX_BODY)
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.create_dm_media(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  帳號媒體上傳失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e, no_store=True)
         if self.path == "/v1/accounts/dm/recall":
             # A11：帳號一對一收回自己的訊息 {peer, seq}
             try:
@@ -2063,6 +2089,21 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號私訊失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+            if body.get("kind") in ("photo", "video"):
+                try:
+                    info = ACCOUNT.dm_media_check(token, body.get("media_id"), body.get("kind"))
+                except account_api.AccountError as e:
+                    log(f"  帳號媒體訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+                dur = body.get("dur")
+                if body.get("kind") == "video":
+                    if isinstance(dur, bool) or not isinstance(dur, (int, float)) or dur < 0 or dur > 3600:
+                        return self._json(400, {"error": "影片長度不對"})
+                else:
+                    dur = None
+                body = {**body, "media_id": info["media_id"],
+                        "width": info.get("width"), "height": info.get("height"),
+                        "dur": dur, "thumb": info["has_thumb"]}
             if body.get("kind") == "sticker":
                 pack, sticker = body.get("pack"), body.get("sticker")
                 if not pack and isinstance(sticker, str) and "/" in sticker:

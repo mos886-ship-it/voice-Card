@@ -102,7 +102,7 @@ GROUP_PER_SEC = 5           # 每人每秒最多 5 則
 STICKER_RE = 40             # 貼圖代號最長（App 內建的一套，只傳代號）
 # 表情回應（長按訊息；使用者 2026-12-07 要比 LINE、Kakao 好用）：固定幾個，不算新訊息、不增加未讀
 REACTIONS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
-CONTENT_KINDS = ("text", "sticker", "location", "voice")
+CONTENT_KINDS = ("text", "sticker", "location", "voice", "photo", "video")
 MAX_VOICE_SECONDS = 300
 
 
@@ -1292,6 +1292,13 @@ class Rooms:
                     elif kind == "location":
                         msg = {"kind": "location", "lat": body.get("lat"), "lon": body.get("lon"),
                                "acc": body.get("acc"), "place": body.get("place")}
+                    elif kind in ("photo", "video"):
+                        msg = {"kind": kind, "media_id": body.get("media_id"),
+                               "client": body.get("client"), "re": body.get("re"),
+                               "thumb": bool(body.get("thumb"))}
+                        for key in ("width", "height", "dur"):
+                            if key in body and body.get(key) is not None:
+                                msg[key] = body.get(key)
                     else:
                         raise TalkError(400, "不支援這種訊息")
                     self.group_post(handle, gid, msg)
@@ -1323,7 +1330,7 @@ class Rooms:
             self._gtrim(g)
             original = next((m for m in g["msgs"] if m["seq"] == seq), None)
             if original is None or original.get("from") != cid \
-                    or original.get("kind") not in ("text", "sticker", "recalled"):
+                    or original.get("kind") not in ("text", "sticker", "photo", "video", "recalled"):
                 raise TalkError(404, "找不到可收回的訊息")
             if original.get("kind") == "recalled":
                 return {"ok": True}
@@ -1332,9 +1339,8 @@ class Rooms:
             if len(sent) >= GROUP_PER_SEC:
                 raise TalkError(429, "送太快了")
             self.group_sent[cid] = sent + [now]
-            original.pop("text", None)
-            original.pop("sticker", None)
-            original.pop("pack", None)
+            for key in ("text", "sticker", "pack", "media_id", "width", "height", "dur", "thumb"):
+                original.pop(key, None)
             original["kind"] = "recalled"
             self._gpost(g, cid, "recall", who=f"msg:{seq}")
             self._save_groups()
@@ -1474,6 +1480,20 @@ class Rooms:
                 m = self._gpost(g, cid, "location", lat=round(lat, 6), lon=round(lon, 6),
                                 acc=int(acc) if isinstance(acc, (int, float)) else None,
                                 place=str(body.get("place") or "")[:80] or None)
+            elif kind in ("photo", "video") and body.get("media_id"):
+                # A14：帳號一對一媒體訊息（photo／video）；media_id 由帳號服務驗證所有權/存在
+                media_id = str(body.get("media_id") or "").strip()
+                if not re.fullmatch(r"[0-9a-fA-F-]{36}", media_id):
+                    raise TalkError(400, "媒體格式不對")
+                fields = {"media_id": media_id, "thumb": bool(body.get("thumb"))}
+                for key in ("width", "height"):
+                    val = body.get(key)
+                    if type(val) is int and val > 0:
+                        fields[key] = val
+                dur = body.get("dur")
+                if type(dur) in (int, float) and not isinstance(dur, bool) and 0 <= dur <= 3600:
+                    fields["dur"] = dur
+                m = self._gpost(g, cid, kind, client=client, re=self._reply_to(g, body), **fields)
             elif kind == "video":
                 # 視訊邀請（聊天直連的視訊）：放進對話、推播「邀請你視訊」（使用者 2026-12-07）
                 m = self._gpost(g, cid, "video", client=client)
@@ -1588,7 +1608,8 @@ class Rooms:
             original = None
             if type(seq) is int and photo is None:
                 original = next((m for m in group["msgs"] if m["seq"] == seq), None)
-                if original is None or original["from"] != cid or original["kind"] not in ("text", "sticker", "recalled"):
+                if original is None or original["from"] != cid \
+                        or original["kind"] not in ("text", "sticker", "photo", "video", "recalled"):
                     raise TalkError(404, "找不到可收回的訊息")
                 if original["kind"] == "recalled":
                     return {"ok": True}
@@ -1605,9 +1626,8 @@ class Rooms:
                 raise TalkError(429, "送太快了")
             self.group_sent[cid] = sent + [now]
             if original is not None:
-                original.pop("text", None)
-                original.pop("sticker", None)
-                original.pop("pack", None)
+                for key in ("text", "sticker", "pack", "media_id", "width", "height", "dur", "thumb"):
+                    original.pop(key, None)
                 original["kind"] = "recalled"
             self._gpost(group, cid, "recall", who=target)
             self._save_groups()

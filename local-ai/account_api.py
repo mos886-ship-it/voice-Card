@@ -75,6 +75,12 @@ STICKER_PNG_MAX_BYTES = 2 * 1024 * 1024
 STICKER_PACK_MAX_BYTES = 40 * 1024 * 1024
 STICKER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
+DM_MEDIA_QUOTA_BYTES = 500 * 1024 * 1024    # A14：每位帳號媒體總用量上限 500MB
+DM_MEDIA_PHOTO_MAX = 10 * 1024 * 1024       # 照片 ≤10MB（JPEG/PNG/WebP）
+DM_MEDIA_VIDEO_MAX = 50 * 1024 * 1024       # 影片 ≤50MB（MP4 H.264/AAC）
+DM_MEDIA_THUMB_MAX = 512 * 1024             # 縮圖 JPEG ≤512KB（App 端 320px）
+DM_PHOTO_MIMES = ("image/jpeg", "image/png", "image/webp")
+DM_MEDIA_MAX_BODY = 72 * 1024 * 1024        # JSON base64 body 上限（50MB 原檔→約 67MB）
 TICKET_MAX_PER_PERSON = 5             # 每人未消耗票據上限（與 account_sandbox 契約同）
 CONTACT_ID_LEN = 10                   # 與 talk.py _rand(10) 同格式
 ID_CHARS = string.ascii_letters + string.digits
@@ -1729,6 +1735,174 @@ class AccountStore:
         finally:
             conn.close()
         return str(pid), sid
+
+    # ---------- A14：帳號一對一 DM 照片／影片媒體 ----------
+    @staticmethod
+    def _decode_b64_limited(raw, max_bytes, too_big="檔案太大了", bad="檔案格式不對"):
+        if not isinstance(raw, str) or not raw.strip():
+            raise AccountError(400, bad)
+        text = "".join(raw.split())
+        if len(text) > (max_bytes * 4) // 3 + 1024:
+            raise AccountError(413, too_big)
+        data = None
+        for candidate in (text, text.replace("-", "+").replace("_", "/")):
+            try:
+                data = base64.b64decode(candidate, validate=True)
+                break
+            except Exception:
+                continue
+        if not data:
+            raise AccountError(400, bad)
+        if len(data) > max_bytes:
+            raise AccountError(413, too_big)
+        return data
+
+    def create_dm_media(self, token, body):
+        """上傳 DM 照片／影片（A14）：JSON {kind, mime, name, bytes_base64, thumb_base64?, dur?, width?, height?}。
+
+        照片 JPEG/PNG/WebP ≤10MB（驗 magic）；影片 MP4 ≤50MB（驗 ftyp）；縮圖 JPEG ≤512KB（影片必要、照片可省）。
+        每位帳號總用量上限 500MB（超過 413）；只能上傳自己的媒體。
+        回 {media_id, kind, bytes, width?, height?, dur?}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        kind = str(body.get("kind") or "").strip()
+        if kind not in ("photo", "video"):
+            raise AccountError(400, "媒體類型不對")
+        mime = str(body.get("mime") or "").strip().lower()
+        if kind == "photo":
+            if mime not in DM_PHOTO_MIMES:
+                raise AccountError(400, "照片格式不對（只收 JPEG／PNG／WebP）")
+            data = self._decode_b64_limited(body.get("bytes_base64"), DM_MEDIA_PHOTO_MAX,
+                                            "照片太大了（上限 10MB）", "照片格式不對")
+            magic_ok = ((mime == "image/jpeg" and data[:3] == b"\xff\xd8\xff")
+                        or (mime == "image/png" and data[:8] == PNG_SIG)
+                        or (mime == "image/webp" and len(data) >= 12
+                            and data[:4] == b"RIFF" and data[8:12] == b"WEBP"))
+            if not magic_ok:
+                raise AccountError(400, "照片格式不對")
+        else:
+            if mime != "video/mp4":
+                raise AccountError(400, "影片格式不對（只收 MP4）")
+            data = self._decode_b64_limited(body.get("bytes_base64"), DM_MEDIA_VIDEO_MAX,
+                                            "影片太大了（上限 50MB）", "影片格式不對")
+            if len(data) < 12 or data[4:8] != b"ftyp":
+                raise AccountError(400, "影片格式不對")
+        thumb = None
+        raw_thumb = body.get("thumb_base64")
+        if raw_thumb not in (None, ""):
+            thumb = self._decode_b64_limited(raw_thumb, DM_MEDIA_THUMB_MAX,
+                                             "縮圖太大了（上限 512KB）", "縮圖格式不對")
+            if thumb[:3] != b"\xff\xd8\xff":
+                raise AccountError(400, "縮圖要是 JPEG")
+        elif kind == "video":
+            raise AccountError(400, "影片要附縮圖")
+        dur = body.get("dur")
+        if dur is not None:
+            if isinstance(dur, bool) or not isinstance(dur, (int, float)) or dur < 0 or dur > 3600:
+                raise AccountError(400, "影片長度不對")
+            dur = float(dur)
+        width = body.get("width")
+        height = body.get("height")
+        width = int(width) if isinstance(width, int) and not isinstance(width, bool) and 0 < width <= 20000 else None
+        height = int(height) if isinstance(height, int) and not isinstance(height, bool) and 0 < height <= 20000 else None
+        name = str(body.get("name") or "").strip()[:120]
+        size = len(data) + (len(thumb) if thumb else 0)
+
+        def tx(conn, cur):
+            cur.execute("SELECT COALESCE(SUM(octet_length(data) + COALESCE(octet_length(thumb), 0)), 0) "
+                        "FROM dylan_accounts.dm_media WHERE owner_person_id = %s", (me[1],))
+            used = int(cur.fetchone()[0] or 0)
+            if used + size > DM_MEDIA_QUOTA_BYTES:
+                raise AccountError(413, "媒體空間已滿（每人上限 500MB）")
+            cur.execute("INSERT INTO dylan_accounts.dm_media "
+                        "(owner_person_id, kind, mime, name, bytes, width, height, dur, data, thumb) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                        (me[1], kind, mime, name, len(data), width, height, dur, data, thumb))
+            media_id = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
+                        "VALUES (%s, 'dm_media_uploaded')", (me[1],))
+            out = {"media_id": str(media_id), "kind": kind, "bytes": len(data)}
+            if width is not None:
+                out["width"] = width
+            if height is not None:
+                out["height"] = height
+            if dur is not None:
+                out["dur"] = dur
+            return out
+
+        return self._tx(tx)
+
+    def _dm_media_row(self, cur, media_id):
+        try:
+            mid = uuid.UUID(str(media_id or ""))
+        except (ValueError, AttributeError):
+            raise AccountError(404, "找不到這個媒體")
+        cur.execute("SELECT m.owner_person_id, o.contact_id, m.kind, m.mime, m.width, m.height, m.dur, "
+                    "m.bytes, m.data, m.thumb FROM dylan_accounts.dm_media m "
+                    "JOIN dylan_accounts.people o ON o.id = m.owner_person_id WHERE m.id = %s", (mid,))
+        row = cur.fetchone()
+        if row is None:
+            raise AccountError(404, "找不到這個媒體")
+        return row
+
+    def _dm_media_visible(self, cur, me, owner_person, owner_contact):
+        if owner_person == me[1]:
+            return True
+        cur.execute("SELECT 1 FROM talk_contact_relationships a "
+                    "JOIN talk_contact_relationships b ON b.contact_id = a.peer_id "
+                    "AND b.peer_id = a.contact_id AND b.kind = 'peers' "
+                    "WHERE a.contact_id = %s AND a.peer_id = %s AND a.kind = 'peers'",
+                    (me[2], owner_contact))
+        return cur.fetchone() is not None
+
+    def get_dm_media(self, token, media_id, thumb=False):
+        """取媒體原檔或縮圖 bytes（A14）：上傳者或其好友可讀，否則 404。回 (bytes, mime)。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._dm_media_row(cur, media_id)
+                if not self._dm_media_visible(cur, me, row[0], row[1]):
+                    raise AccountError(404, "找不到這個媒體")
+        finally:
+            conn.close()
+        if thumb:
+            if row[9] is None:
+                raise AccountError(404, "沒有縮圖")
+            return bytes(row[9]), "image/jpeg"
+        return bytes(row[8]), row[3]
+
+    def dm_media_check(self, token, media_id, kind=None):
+        """送 DM 照片／影片前檢查（A14）：必須是自己的上傳、類型相符 → 回媒體資訊。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._dm_media_row(cur, media_id)
+        finally:
+            conn.close()
+        if row[0] != me[1]:
+            raise AccountError(403, "不能傳送別人的媒體")
+        if kind is not None and row[2] != kind:
+            raise AccountError(400, "媒體類型不符")
+        return {"media_id": str(media_id), "kind": row[2], "mime": row[3],
+                "width": row[4], "height": row[5],
+                "dur": (float(row[6]) if row[6] is not None else None),
+                "bytes": row[7], "has_thumb": row[9] is not None}
 
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""

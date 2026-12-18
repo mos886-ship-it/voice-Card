@@ -143,6 +143,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "008_accounts_stickers.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "009_accounts_dm_media.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 
@@ -534,7 +536,7 @@ class AccountStoreDbTest(unittest.TestCase):
             cur.execute("TRUNCATE dylan_accounts.people, dylan_accounts.passkeys, "
                         "dylan_accounts.devices, dylan_accounts.tickets, dylan_accounts.audit, "
                         "dylan_accounts.incoming_invites, dylan_accounts.sticker_files, "
-                        "dylan_accounts.sticker_packs")
+                        "dylan_accounts.sticker_packs, dylan_accounts.dm_media")
             cur.execute("DELETE FROM talk_contact_relationships")   # 先清好友關係，再清 profiles（FK）
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13 WHERE version = 1")
@@ -918,6 +920,99 @@ class AccountStoreDbTest(unittest.TestCase):
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.tickets "
                                      "WHERE purpose = 'friend' AND digest = %s "
                                      "AND consumed_at IS NULL", (api.digest32(inv2["code"]),)), 1)
+
+    def test_dm_media_lifecycle(self):
+        # A14：DM 照片／影片上傳、權限讀取、縮圖、送訊前檢查、格式與配額。
+        a = self._register(source="10.0.20.1", cred=b"cred-md-a")
+        b = self._register(source="10.0.20.2", cred=b"cred-md-b")
+        c = self._register(source="10.0.20.3", cred=b"cred-md-c")
+        inv = self.store.create_invite(a["device_secret"], "10.0.20.10")
+        self.store.accept_invite(b["device_secret"], inv["code"])
+        jpg = b"\xff\xd8\xff\xe0" + b"jpegdata" * 10
+        png = _fake_png(512, 512, b"p")
+        webp = b"RIFF" + (20).to_bytes(4, "little") + b"WEBPVP8 " + b"x" * 16
+        mp4 = b"\x00\x00\x00\x18ftypmp42" + b"video" * 50
+        thumb = b"\xff\xd8\xff\xe0" + b"thumb" * 20
+        # 照片（JPEG）上傳；沒附縮圖 ok
+        res = self.store.create_dm_media(a["device_secret"], {
+            "kind": "photo", "mime": "image/jpeg", "name": "a.jpg", "bytes_base64": _b64(jpg)})
+        self.assertEqual(res["kind"], "photo")
+        self.assertEqual(res["bytes"], len(jpg))
+        mid = res["media_id"]
+        # 自己與好友可讀原檔；非好友 404；照片無縮圖 → 404
+        self.assertEqual(self.store.get_dm_media(a["device_secret"], mid), (jpg, "image/jpeg"))
+        self.assertEqual(self.store.get_dm_media(b["device_secret"], mid), (jpg, "image/jpeg"))
+        for tok, fn in ((c["device_secret"], lambda: self.store.get_dm_media(c["device_secret"], mid)),
+                        (a["device_secret"], lambda: self.store.get_dm_media(a["device_secret"], mid, thumb=True))):
+            with self.assertRaises(api.AccountError) as e:
+                fn()
+            self.assertEqual(e.exception.code, 404)
+        # PNG／WebP 也收
+        for mime, data in (("image/png", png), ("image/webp", webp)):
+            r = self.store.create_dm_media(a["device_secret"], {
+                "kind": "photo", "mime": mime, "bytes_base64": _b64(data)})
+            self.assertEqual(r["kind"], "photo")
+        # 影片要縮圖；有縮圖才成功；thumb 可讀
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_dm_media(a["device_secret"], {
+                "kind": "video", "mime": "video/mp4", "bytes_base64": _b64(mp4)})
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_dm_media(a["device_secret"], {
+                "kind": "video", "mime": "video/mp4", "bytes_base64": _b64(mp4),
+                "thumb_base64": _b64(png)})
+        self.assertEqual(e.exception.code, 400)
+        rv = self.store.create_dm_media(a["device_secret"], {
+            "kind": "video", "mime": "video/mp4", "name": "v.mp4", "bytes_base64": _b64(mp4),
+            "thumb_base64": _b64(thumb), "dur": 3.5})
+        self.assertEqual(rv["kind"], "video")
+        self.assertEqual(rv["dur"], 3.5)
+        vid = rv["media_id"]
+        self.assertEqual(self.store.get_dm_media(b["device_secret"], vid), (mp4, "video/mp4"))
+        self.assertEqual(self.store.get_dm_media(b["device_secret"], vid, thumb=True), (thumb, "image/jpeg"))
+        # 送訊前檢查：自己的才行、類型要對
+        info = self.store.dm_media_check(a["device_secret"], vid, "video")
+        self.assertEqual(info["kind"], "video")
+        self.assertTrue(info["has_thumb"])
+        self.assertEqual(info["dur"], 3.5)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.dm_media_check(a["device_secret"], vid, "photo")
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.dm_media_check(b["device_secret"], vid, "video")
+        self.assertEqual(e.exception.code, 403)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.dm_media_check(a["device_secret"], "00000000-0000-0000-0000-000000000000", "photo")
+        self.assertEqual(e.exception.code, 404)
+        # 格式／大小／配額
+        for bad in (
+            {"kind": "photo", "mime": "image/gif", "bytes_base64": _b64(jpg)},
+            {"kind": "photo", "mime": "image/jpeg", "bytes_base64": _b64(png)},
+            {"kind": "video", "mime": "video/mp4", "bytes_base64": _b64(jpg),
+             "thumb_base64": _b64(thumb)},
+            {"kind": "video", "mime": "video/mp4", "bytes_base64": _b64(mp4),
+             "thumb_base64": _b64(thumb), "dur": -1},
+        ):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.create_dm_media(a["device_secret"], bad)
+            self.assertEqual(e.exception.code, 400)
+        huge = b"\xff\xd8\xff\xe0" + b"x" * (10 * 1024 * 1024)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_dm_media(a["device_secret"], {
+                "kind": "photo", "mime": "image/jpeg", "bytes_base64": _b64(huge)})
+        self.assertEqual(e.exception.code, 413)
+        old_quota = api.DM_MEDIA_QUOTA_BYTES
+        try:
+            api.DM_MEDIA_QUOTA_BYTES = 1
+            with self.assertRaises(api.AccountError) as e:
+                self.store.create_dm_media(a["device_secret"], {
+                    "kind": "photo", "mime": "image/jpeg", "bytes_base64": _b64(jpg)})
+            self.assertEqual(e.exception.code, 413)
+        finally:
+            api.DM_MEDIA_QUOTA_BYTES = old_quota
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_dm_media("bad-token", {"kind": "photo"})
+        self.assertEqual(e.exception.code, 401)
 
     def test_sticker_packs_lifecycle(self):
         # A12：建立／列表／詳情／PNG／發布給好友／刪除＋權限與格式驗證。

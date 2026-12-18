@@ -109,3 +109,21 @@
 - `POST /v1/accounts/stickers/generate`（有效 X-Account-Token；無效／缺 → 401）→ **501** `{"error":"伺服器貼圖生成尚未開放，請使用自備金鑰","remaining":0}`
 - `GET /v1/accounts/stickers/generate/<id>`、`GET /v1/accounts/stickers/generate/<id>/file/<file_id>` → 同樣 401（無效 token）／501（有效 token）
 - App 收到 501 即自動走第二段（自備 Gemini 金鑰）；未來若要真的用大D 伺服器生成（引擎／API key／額度規則）再另開規格。
+
+## A14（追加，2026-12-19 哈哈）：帳號一對一 DM 照片／影片（已做）
+全部吃 `X-Account-Token`：
+- `POST /v1/accounts/dm/media` JSON `{kind:"photo"|"video", mime, name, bytes_base64, thumb_base64?, dur?, width?, height?}`
+  → `{media_id, kind, bytes, width?, height?, dur?}`
+  - 照片：`image/jpeg`／`image/png`／`image/webp`，驗 magic，**≤10MB**
+  - 影片：`video/mp4`（驗 ftyp），**≤50MB**；`thumb_base64` 必要（JPEG，≤512KB；照片可省）
+  - 每位帳號總用量上限 **500MB**（含縮圖；超過 413「媒體空間已滿（每人上限 500MB）」）；`dur` 可選 0–3600 秒
+  - body 上限 72MB（JSON base64）；nginx `client_max_body_size` 由 64m 調到 **100m**（部署包會改）
+- `GET /v1/accounts/dm/media/<media_id>` → 原檔 bytes（Content-Type 依 mime；`Cache-Control: private, max-age=3600`）
+- `GET /v1/accounts/dm/media/<media_id>/thumb` → 縮圖 JPEG（沒有 → 404「沒有縮圖」）
+  - 讀取權限：上傳者本人或上傳者的雙向好友（`peers`）；否則 404「找不到這個媒體」
+- `POST /v1/accounts/dm`：
+  - `kind:"photo"`＋`media_id`（必要）；`kind:"video"`＋`media_id`＋`dur`（秒，數字 0–3600，缺／格式錯 400「影片長度不對」）
+  - 只能送自己上傳的媒體（非自己的 → 403「不能傳送別人的媒體」；不存在 404；kind 不符 400「媒體類型不符」）
+  - 訊息物件帶 `media_id`、`kind`、`width/height`（上傳時有給才帶）、`dur`（video）、`thumb`（bool 是否有縮圖）、可帶 `client`、`re`
+  - **收回**：比照 sticker，可收回自己的 photo／video 訊息（變 `kind:"recalled"`，media 欄位移除）；原檔仍留在媒體庫（目前不刪、不扣回 quota）
+- 舊 App 不送 `kind=photo/video` 不受影響；訊息清單照 `after/seq` 輪詢。
