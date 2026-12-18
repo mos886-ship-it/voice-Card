@@ -5098,5 +5098,9 @@
  "此功能尚未支援": {"en": "Not supported yet", "ko": "아직 지원되지 않음"},
  "回覆 {0}": {"en": "Reply to {0}", "ko": "{0}에게 답장"},
  "存相簿": {"en": "Save to album", "ko": "앨범에 저장"},
- "回收": {"en": "Recall", "ko": "회수"}
+ "回收": {"en": "Recall", "ko": "회수"},
+ "選擇": {"en": "Select", "ko": "선택"},
+ "照片・影片": {"en": "Photos & Videos", "ko": "사진・동영상"},
+ "連結": {"en": "Links", "ko": "링크"},
+ "已選取 {0}": {"en": "Selected {0}", "ko": "{0}개 선택됨"}
 }

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.example.voiceai.talkcore.PhotoAlbum
 import androidx.compose.material3.Icon
@@ -41,6 +42,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -61,6 +65,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
@@ -263,6 +276,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var peerRead by remember { mutableStateOf(0) }
     var uploading by remember { mutableStateOf<String?>(null) }
     var stickerTab by remember(peer) { mutableStateOf(0) }
+    // 影片放大頁右上：子母畫面（縮小懸浮播放）＋九宮格（列出對話所有照片）；Dylan 2026-12-19
+    var mediaGrid by remember { mutableStateOf(false) }
+    var miniVideoId by remember(peer) { mutableStateOf<String?>(null) }
+    var reopenVideoId by remember { mutableStateOf<String?>(null) }
     val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh-TW" }
 
     suspend fun exchange(text: String? = null, client: String? = null) {
@@ -508,7 +525,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             showCall = false, showVideo = false, showMore = false) {
             RoomAvatar(peerName, tintOf(peer), 40)
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 1.dp),
             state = list, verticalArrangement = Arrangement.Top,
             contentPadding = PaddingValues(bottom = 64.dp)) {
@@ -554,7 +571,9 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onReply = { replyTo = m }, onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
                             react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) },
-                            atMs = m.at.toLong())   // m.at 已是毫秒（chatFormat.clock 同一單位）
+                            atMs = m.at.toLong(),   // m.at 已是毫秒（chatFormat.clock 同一單位）
+                            onPip = { miniVideoId = m.mediaId }, onGrid = { mediaGrid = true },
+                            reopenId = reopenVideoId, onReopened = { reopenVideoId = null })
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -642,6 +661,12 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                       contentAlignment = Alignment.Center) { Label("☺", 24f, Paper.navy, 400, literal = true) }
               }
           }
+            }
+            // 子母畫面懸浮播放器（Dylan 2026-12-19「子母畫面＝畫面縮小懸浮」）：浮在對話右下、可關／可放大回全螢幕
+            miniVideoId?.let { id ->
+                MiniVideoPlayer(context, id, maxWidth, maxHeight,
+                    onExpand = { miniVideoId = null; reopenVideoId = id },
+                    onClose = { miniVideoId = null })
             }
         }
         // 文字訊息長按：表情／點讚列＋刪除、回覆、回收（自己的）
@@ -742,6 +767,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 PlusRow("☺", PlusTint.photo, "貼圖".tr) { panel = 1 }
             }
         }
+        // 九宮格：列出這段對話所有照片（Dylan 2026-12-19），點一張開全螢幕檢視（可左右滑）
+        if (mediaGrid) MediaGridOverlay(
+            media = messages.filter { (it.kind == "photo" || it.kind == "video") && !it.mediaId.isNullOrBlank() },
+            title = peerName, onClose = { mediaGrid = false })
         // 面板開著時多留一點底，避開底欄中央凸起的「大D」鈕
         Spacer(Modifier.height(if (panel != 0) 22.dp else 12.dp))
     }
@@ -975,6 +1004,277 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
                 }
             }
         }
+    }
+}
+
+/** 子母畫面：懸浮在對話上的小播放器（Dylan 2026-12-19「畫面縮小懸浮」；「懸浮畫面要倒角且能隨意移動」）：
+ *  16dp 圓角、可拖曳到對話區域任意位置（限制不超出）、點畫面播放/暫停、✕ 關、⤢ 放大回全螢幕。 */
+@Composable private fun MiniVideoPlayer(context: Context, mediaId: String, containerW: Dp, containerH: Dp,
+                                       onExpand: () -> Unit, onClose: () -> Unit) {
+    var file by remember(mediaId) { mutableStateOf<java.io.File?>(null) }
+    val mpRef = remember { mutableStateOf<android.media.MediaPlayer?>(null) }
+    val density = LocalDensity.current
+    val wDp = 140.dp
+    val hDp = 140.dp * 16f / 9f
+    val shape = RoundedCornerShape(16.dp)
+    val maxX = (with(density) { containerW.toPx() } - with(density) { wDp.toPx() }).coerceAtLeast(0f)
+    val maxY = (with(density) { containerH.toPx() } - with(density) { hDp.toPx() }).coerceAtLeast(0f)
+    var pos by remember(mediaId) {
+        mutableStateOf(Offset(maxX, (maxY - with(density) { 70.dp.toPx() }).coerceAtLeast(0f)))
+    }
+    LaunchedEffect(mediaId) {
+        val cached = java.io.File(context.cacheDir, "dm_media/video_" + mediaId + ".mp4")
+        file = if (cached.isFile && cached.length() > 0) cached else ensureVideoFile(context, mediaId)
+    }
+    DisposableEffect(Unit) { onDispose { runCatching { mpRef.value?.release() }; mpRef.value = null } }
+    Box(Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+        .size(wDp, hDp)
+        .clip(shape)
+        .background(Color.Black)
+        .pointerInput(mediaId, maxX, maxY) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = true)
+                var last = down.position
+                var moved = false
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!ch.pressed) break
+                    val d = ch.position - last
+                    last = ch.position
+                    if (!moved && (ch.position - down.position).getDistance() > viewConfiguration.touchSlop) moved = true
+                    if (moved) {
+                        ch.consume()
+                        pos = Offset((pos.x + d.x).coerceIn(0f, maxX), (pos.y + d.y).coerceIn(0f, maxY))
+                    }
+                }
+                if (!moved) {
+                    val mp = mpRef.value ?: return@awaitEachGesture
+                    runCatching { if (mp.isPlaying) mp.pause() else mp.start() }
+                }
+            }
+        }, contentAlignment = Alignment.Center) {
+        val f = file
+        if (f != null) {
+            // 用 TextureView＋MediaPlayer（不用 VideoView/SurfaceView）：SurfaceView 圓角裁不出來，TextureView 可以
+            key(f.path) {
+                AndroidView(factory = { ctx ->
+                    android.view.TextureView(ctx).apply {
+                        clipToOutline = true
+                        outlineProvider = object : android.view.ViewOutlineProvider() {
+                            override fun getOutline(view: android.view.View, outline: android.graphics.Outline) {
+                                outline.setRoundRect(0, 0, view.width, view.height, 16f * ctx.resources.displayMetrics.density)
+                            }
+                        }
+                        surfaceTextureListener = object : android.view.TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(st: android.graphics.SurfaceTexture, w: Int, h: Int) {
+                                runCatching {
+                                    val mp = android.media.MediaPlayer()
+                                    mp.setDataSource(f.path)
+                                    mp.setSurface(android.view.Surface(st))
+                                    mp.isLooping = true
+                                    mp.setVideoScalingMode(android.media.MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+                                    mp.setOnPreparedListener { it.start() }
+                                    mp.prepareAsync()
+                                    mpRef.value = mp
+                                }
+                            }
+                            override fun onSurfaceTextureSizeChanged(st: android.graphics.SurfaceTexture, w: Int, h: Int) {}
+                            override fun onSurfaceTextureDestroyed(st: android.graphics.SurfaceTexture): Boolean {
+                                runCatching { mpRef.value?.release() }; mpRef.value = null; return true
+                            }
+                            override fun onSurfaceTextureUpdated(st: android.graphics.SurfaceTexture) {}
+                        }
+                    }
+                }, modifier = Modifier.fillMaxSize().clip(shape))
+            }
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Label("載入中…".tr, 11f, Paper.card, 500, 15f) }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(34.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = .55f)).touch("dm:miniClose") { onClose() },
+            contentAlignment = Alignment.Center) { Label("✕", 15f, Color.White, 600, 18f, literal = true) }
+        // 回復（放大回全螢幕）鈕加大，改用 Canvas 畫雙向斜箭頭（字型 ⤢ 太小，Dylan 2026-12-19「懸浮回復鈕 icon 太小」）
+        Box(Modifier.align(Alignment.BottomEnd).padding(4.dp).size(46.dp).clip(CircleShape)
+                .background(Color.Black.copy(alpha = .60f)).touch("dm:miniExpand") { onExpand() },
+            contentAlignment = Alignment.Center) { ExpandGlyph(26.dp) }
+    }
+}
+
+/** 九宮格（Dylan 2026-12-19 貼的參考截圖）：白底；頂部 ←＋聊天名稱＋「選擇」；分頁「照片・影片／連結／檔案」；
+ *  照片與影片依「yyyy年MM月」分組、3 欄正方形縮圖（1px 間距）、影片左下 ▶＋右下 mm:ss；點照片開全螢幕檢視、點影片播放；
+ *  「選擇」可多選後分享。 */
+@Composable private fun MediaGridOverlay(media: List<TalkMsg>, title: String, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val sorted = remember(media) { media.sortedByDescending { it.at } }
+    val thumbs = remember(sorted) { mutableStateMapOf<String, Bitmap>() }
+    var viewer by remember { mutableStateOf<Pair<List<java.io.File>, Int>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var selecting by remember { mutableStateOf(false) }
+    // 剛打開的 400ms 內不吃點擊（影片頁 ▦ 與這裡「選擇」座標重疊，同一個點擊會誤觸選取模式）
+    val gridOpenedAt = remember { android.os.SystemClock.uptimeMillis() }
+    val selected = remember { mutableStateListOf<String>() }
+    var videoOpen by remember { mutableStateOf<String?>(null) }
+    var videoFile by remember { mutableStateOf<java.io.File?>(null) }
+    val monthFmt = remember { java.text.SimpleDateFormat("yyyy年MM月", java.util.Locale.getDefault()) }
+    val groups = remember(sorted) { sorted.groupBy { monthFmt.format(java.util.Date(it.at.toLong())) } }
+    val photoIds = remember(sorted) { sorted.filter { it.kind == "photo" }.mapNotNull { it.mediaId } }
+    LaunchedEffect(sorted) {
+        sorted.forEach { m ->
+            val id = m.mediaId ?: return@forEach
+            if (thumbs.containsKey(id)) return@forEach
+            val key = "dm_" + id + "_thumb"
+            val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
+                runCatching {
+                    val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                    DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, id, thumb = true))
+                }.getOrNull()
+            }
+            if (bmp != null) thumbs[id] = bmp
+        }
+    }
+    LaunchedEffect(videoOpen) {
+        videoFile = null
+        videoOpen?.let { videoFile = ensureVideoFile(context, it) }
+    }
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Box(Modifier.fillMaxSize().background(Color.White)) {
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Row(Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(52.dp).touch("dm:gridClose") {
+                        if (selecting) { selecting = false; selected.clear() } else onClose()
+                    }, contentAlignment = Alignment.Center) { Label("←", 28f, Color(0xFF111111), 500, 32f, literal = true) }
+                    Label(title, 17f, Color(0xFF111111), 700, 22f, modifier = Modifier.weight(1f), maxLines = 1)
+                    Box(Modifier.touch("dm:gridSelect") {
+                        if (android.os.SystemClock.uptimeMillis() - gridOpenedAt < 400) return@touch
+                        if (selecting) { selecting = false; selected.clear() } else selecting = true
+                    }.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Label(if (selecting) "取消".tr else "選擇".tr, 15f, Color(0xFF111111), 500, 20f)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    Column {
+                        Label("照片・影片".tr, 14f, Color(0xFF111111), 700, 20f)
+                        Spacer(Modifier.height(4.dp))
+                        Box(Modifier.width(64.dp).height(2.dp).background(Color(0xFF111111)))
+                    }
+                    Label("連結".tr, 14f, Color(0xFF9AA0A6), 400, 20f)
+                    Label("檔案".tr, 14f, Color(0xFF9AA0A6), 400, 20f)
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFEAEAEA)))
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (sorted.isEmpty()) {
+                        Label("還沒有照片".tr, 14f, Color(0xFF888888), 500, 20f, modifier = Modifier.align(Alignment.Center))
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            groups.forEach { (month, items) ->
+                                item(key = "h" + month) {
+                                    Box(Modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 6.dp)) {
+                                        Label(month, 13f, Color(0xFF555555), 500, 18f, literal = true)
+                                    }
+                                }
+                                items(items.chunked(3)) { row ->
+                                    Row(Modifier.fillMaxWidth()) {
+                                        row.forEach { m ->
+                                            val id = m.mediaId.orEmpty()
+                                            Box(Modifier.weight(1f).aspectRatio(1f).padding(0.5.dp).background(Color(0xFFF2F2F2)).touch("dm:grid:" + id) {
+                                                if (selecting) {
+                                                    if (selected.contains(id)) selected.remove(id) else selected.add(id)
+                                                    return@touch
+                                                }
+                                                if (m.kind == "video") { videoOpen = id; return@touch }
+                                                if (loading) return@touch
+                                                loading = true
+                                                scope.launch {
+                                                    val fs = photoIds.mapNotNull { ensureFullFile(context, it) }
+                                                    loading = false
+                                                    if (fs.isNotEmpty()) {
+                                                        val start = photoIds.indexOf(id).coerceAtLeast(0).coerceAtMost(fs.size - 1)
+                                                        viewer = fs to start
+                                                    }
+                                                }
+                                            }) {
+                                                val bmp = thumbs[id]
+                                                if (bmp != null) Image(bmp.asImageBitmap(), "照片".tr, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                                if (m.kind == "video") {
+                                                    val sec = m.dur ?: 0
+                                                    Box(Modifier.align(Alignment.BottomStart).padding(start = 4.dp, bottom = 4.dp).clip(CircleShape)
+                                                        .background(Color.Black.copy(alpha = .35f)).padding(horizontal = 4.dp, vertical = 1.dp)) {
+                                                        Label("▶", 11f, Color.White, 700, 14f, literal = true)
+                                                    }
+                                                    Label("%02d:%02d".format(sec / 60, sec % 60), 12f, Color.White, 600, 15f, literal = true,
+                                                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 5.dp, bottom = 5.dp))
+                                                }
+                                                if (selecting) {
+                                                    val on = selected.contains(id)
+                                                    Box(Modifier.align(Alignment.TopStart).padding(5.dp).size(22.dp).clip(CircleShape)
+                                                        .background(if (on) Color(0xFF1A73E8) else Color.Black.copy(alpha = .25f))
+                                                        .border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                                                        if (on) Label("✓", 13f, Color.White, 700, 16f, literal = true)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f).aspectRatio(1f)) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (loading) Box(Modifier.align(Alignment.Center).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = .6f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)) { Label("載入中…".tr, 13f, Color.White, 500, 18f) }
+                }
+                if (selecting) {
+                    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Label("已選取 {0}".trf(selected.size.toString()), 14f, Color(0xFF333333), 500, 20f, modifier = Modifier.weight(1f))
+                        Box(Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected.isEmpty()) Color(0xFFDDDDDD) else Color(0xFF1A73E8)).touch("dm:gridShare") {
+                            if (selected.isEmpty()) return@touch
+                            val ids = selected.toList()
+                            scope.launch {
+                                val fs = ids.mapNotNull { id ->
+                                    val m = sorted.firstOrNull { it.mediaId == id }
+                                    if (m?.kind == "video") ensureVideoFile(context, id) else ensureFullFile(context, id)
+                                }
+                                if (fs.isNotEmpty()) shareFiles(context, fs)
+                            }
+                        }.padding(horizontal = 18.dp, vertical = 8.dp)) { Label("分享".tr, 14f, Color.White, 700, 19f) }
+                    }
+                } else if (sorted.isNotEmpty()) { Spacer(Modifier.navigationBarsPadding()) }
+            }
+            // 點九宮格裡的影片 → 全螢幕播放（← 返回）
+            videoOpen?.let { id ->
+                Dialog(onDismissRequest = { videoOpen = null }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+                    Box(Modifier.fillMaxSize().background(Color.Black)) {
+                        val vf = videoFile
+                        if (vf != null) AndroidView(factory = { ctx -> VideoView(ctx).apply { setVideoPath(vf.path); setOnPreparedListener { it.start() } } }, modifier = Modifier.fillMaxSize())
+                        else Label("載入中…".tr, 13f, Paper.card, 500, 19f, modifier = Modifier.align(Alignment.Center))
+                        Row(Modifier.align(Alignment.TopStart).statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(56.dp).touch("dm:gridVideoBack") { videoOpen = null }, contentAlignment = Alignment.Center) {
+                                Label("←", 30f, Color.White, 500, 34f, literal = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    viewer?.let { (fs, start) -> ChatPhotoViewer(fs, start, title, onDismiss = { viewer = null }) }
+}
+
+/** 雙向斜箭頭（放大回全螢幕）圖示：Canvas 自畫，粗線比字型 ⤢ 清楚。 */
+@Composable private fun ExpandGlyph(size: Dp, color: Color = Color.White) {
+    Canvas(Modifier.size(size)) {
+        val s = this.size.minDimension
+        val sw = s * 0.14f
+        // 右上箭頭
+        drawLine(color, Offset(s * 0.26f, s * 0.74f), Offset(s * 0.74f, s * 0.26f), sw, StrokeCap.Round)
+        drawLine(color, Offset(s * 0.74f, s * 0.26f), Offset(s * 0.42f, s * 0.26f), sw, StrokeCap.Round)
+        drawLine(color, Offset(s * 0.74f, s * 0.26f), Offset(s * 0.74f, s * 0.58f), sw, StrokeCap.Round)
+        // 左下箭頭
+        drawLine(color, Offset(s * 0.26f, s * 0.74f), Offset(s * 0.58f, s * 0.74f), sw, StrokeCap.Round)
+        drawLine(color, Offset(s * 0.26f, s * 0.74f), Offset(s * 0.26f, s * 0.42f), sw, StrokeCap.Round)
     }
 }
 
@@ -1313,10 +1613,13 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                       who: String = "", avatarTint: Color = Paper.blue, showAvatar: Boolean = false, showName: Boolean = false,
                                       time: String? = null, state: String? = null,
                                       onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
-                                      react: String? = null, onReact: ((String) -> Unit)? = null, atMs: Long = 0L) {
+                                      react: String? = null, onReact: ((String) -> Unit)? = null, atMs: Long = 0L,
+                                      onPip: (() -> Unit)? = null, onGrid: (() -> Unit)? = null,
+                                      reopenId: String? = null, onReopened: (() -> Unit)? = null) {
     val context = LocalContext.current
     var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var open by remember { mutableStateOf(false) }
+    LaunchedEffect(reopenId, mediaId) { if (reopenId != null && reopenId == mediaId) { open = true; onReopened?.invoke() } }
     var menu by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // 縮圖內預覽播放（Dylan 2026-12-19「縮圖的預覽撥放」「撥放與暫停」）：下載影片檔後直接放在泡泡裡，點一下播放／暫停
@@ -1433,6 +1736,17 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                     Column(Modifier.weight(1f)) {
                         Label(who.ifBlank { "影片".tr }, 16f, Color.White, 700, 20f, literal = true)
                         if (dateStr.isNotBlank()) Label(dateStr, 12f, Color.White.copy(alpha = .72f), 400, 16f, literal = true)
+                    }
+                    // 照參考截圖右上兩顆：左＝子母畫面（縮小懸浮）、右＝九宮格（列出所有照片）
+                    onPip?.let {
+                        Box(Modifier.size(44.dp).touch("dm:videoPip") { open = false; it() }, contentAlignment = Alignment.Center) {
+                            Label("◱", 24f, Color.White, 500, 28f, literal = true)
+                        }
+                    }
+                    onGrid?.let {
+                        Box(Modifier.size(44.dp).touch("dm:videoGrid") { open = false; it() }, contentAlignment = Alignment.Center) {
+                            Label("▦", 24f, Color.White, 500, 28f, literal = true)
+                        }
                     }
                 }
 
