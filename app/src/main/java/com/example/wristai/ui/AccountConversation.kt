@@ -283,6 +283,11 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var mediaGrid by remember { mutableStateOf(false) }
     var miniVideoId by remember(peer) { mutableStateOf<String?>(null) }
     var reopenVideoId by remember { mutableStateOf<String?>(null) }
+    // GPS 位置對話框（舊 LocationShareDialog：當下位置預覽／手動座標＋連續分享 15分/60分/8小時/持續）＋連續分享狀態
+    var locDialog by remember { mutableStateOf(false) }
+    var liveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var liveActive by remember { mutableStateOf(false) }
+    var liveUntilMs by remember { mutableStateOf(0L) }
     val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh-TW" }
 
     suspend fun exchange(text: String? = null, client: String? = null) {
@@ -446,31 +451,54 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         if (uri != null) sendVideo(uri)
     }
 
-    // GPS 位置（移植舊聊天室）：權限（地點）→ GeoFix.current 取目前位置 → 反查地名 → kind=location 送 S1（A11）
-    lateinit var sendLocation: () -> Unit
-    sendLocation = {
+    // GPS 位置（移植舊聊天室）：當下位置送 kind=location；連續分享用同樣 kind=location、acc 存負值當「即時更新」標記
+    // （S1 目前只認 kind=location，不支援 location_live；先由 App 每 20 秒送一次，離開聊天室即停）
+    fun postLocation(fix: GeoFix, live: Boolean) {
+        scope.launch {
+            try {
+                val place = fix.place?.takeIf { it.isNotBlank() }
+                    ?: withContext(Dispatchers.IO) { reversePlace(context, fix.lat, fix.lon) }.orEmpty()
+                val acc = if (live) -(fix.accuracy.toInt() + 1) else fix.accuracy.toInt()
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "location")
+                        .put("lat", fix.lat).put("lon", fix.lon).put("acc", acc)
+                        .put("place", place).put("client", newClientId()))
+                }
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) }
+        }
+    }
+    fun sendLocationFix(fix: GeoFix) {
         if (uploading == null && !sending) {
             uploading = "傳送位置中…".tr
             scope.launch {
-                try {
-                    val fix = GeoFix.current(context, 8_000) ?: error("拿不到目前位置".tr)
-                    val place = withContext(Dispatchers.IO) { reversePlace(context, fix.lat, fix.lon) }.orEmpty()
-                    withContext(Dispatchers.IO) {
-                        val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
-                        AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "location")
-                            .put("lat", fix.lat).put("lon", fix.lon).put("acc", fix.accuracy.toInt())
-                            .put("place", place).put("client", newClientId()))
-                    }
-                    panel = 0
-                    exchange()
-                } catch (e: Exception) { error = accountFailure(e) } finally { uploading = null }
+                try { postLocation(fix, live = false) } finally { uploading = null }
             }
         }
     }
-    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.any { it }) sendLocation()
+    fun stopLiveShare() {
+        liveJob?.cancel(); liveJob = null; liveActive = false; liveUntilMs = 0L
     }
-
+    fun startLiveShare(duration: com.example.voiceai.talkcore.LocationDuration) {
+        if (liveJob != null) return
+        val startElapsed = android.os.SystemClock.elapsedRealtime()
+        val deadlineElapsed = duration.durationMs?.let { startElapsed + it } ?: Long.MAX_VALUE
+        liveActive = true
+        liveUntilMs = duration.durationMs?.let { System.currentTimeMillis() + it } ?: 0L
+        liveJob = scope.launch {
+            try {
+                while (isActive && android.os.SystemClock.elapsedRealtime() < deadlineElapsed) {
+                    val fix = GeoFix.current(context, 8_000)
+                    if (fix != null) postLocation(fix, live = true)
+                    delay(20_000)
+                }
+            } finally { liveActive = false; liveJob = null; liveUntilMs = 0L }
+        }
+    }
+    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) locDialog = true
+    }
     LaunchedEffect(account, peer) {
         while (isActive && !invalid) {
             if (!sending) exchange()
@@ -535,6 +563,38 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     }
     val albumMap = albumData.first
     val albumSkip = albumData.second
+    // 連續分享位置：同一個人連續送出、acc<0（即時更新標記）的位置訊息，間隔 60 秒內合成一張「連續分享位置」卡（最新位置）
+    val liveData = remember(visible) {
+        val groups = HashMap<Int, List<TalkMsg>>()
+        val skip = HashSet<Int>()
+        var i = 0
+        while (i < visible.size) {
+            val m = visible[i]
+            if (m.kind == "location" && (m.acc ?: 0) < 0) {
+                var j = i + 1
+                while (j < visible.size) {
+                    val n = visible[j]; val p = visible[j - 1]
+                    if (n.kind == "location" && (n.acc ?: 0) < 0 && n.from == m.from && n.at - p.at in 0..60_000L) j++ else break
+                }
+                groups[m.seq] = visible.subList(i, j).toList()
+                for (k in i + 1 until j) skip += visible[k].seq
+                i = j
+            } else i++
+        }
+        groups to skip
+    }
+    val liveMap = liveData.first
+    val liveSkip = liveData.second
+    // 目前同時在連續分享的人（我＋對方；一人以上時 1:1 也支援兩人一起分享 → 顯示共用地圖）
+    val activeSharers = run {
+        val now = System.currentTimeMillis()
+        val out = mutableListOf<Pair<TalkMsg, String>>()
+        val myLast = visible.lastOrNull { it.from == account && it.kind == "location" && (it.acc ?: 0) < 0 }
+        if (liveActive && myLast != null && now - myLast.at < 60_000L) out += myLast to "我".tr
+        val peerLast = visible.lastOrNull { it.from != account && it.kind == "location" && (it.acc ?: 0) < 0 }
+        if (peerLast != null && now - peerLast.at < 60_000L) out += peerLast to peerLast.name.ifBlank { peerName }
+        out
+    }
     val tintOf = { id: String -> listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(id.hashCode()) % 3] }
     val wk = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
     val nowMs = System.currentTimeMillis()
@@ -571,8 +631,17 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         // 貼圖：kind=sticker，或只有 emoji 的文字（舊聊天室同一規則：RemoteTalk.isSticker）→ 不畫氣泡、放大 emoji
                         val txt = m.text
                         val album = albumMap[m.seq]
+                        val liveGrp = liveMap[m.seq]
                         val senderName = if (mine) "我".tr else m.name.ifBlank { peerName }
-                        if (m.seq in albumSkip) { Box(Modifier.height(0.dp)) }
+                        if (m.seq in albumSkip || m.seq in liveSkip) { Box(Modifier.height(0.dp)) }
+                        else if (liveGrp != null) AccountLiveLocationCard(mine, liveGrp, senderName,
+                            avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
+                            state = if (mine) (if (peerRead >= liveGrp.last().seq) "已讀".tr else "未讀".tr) else null,
+                            onLongClick = { textMenu = liveGrp.last() })
+                        else if (m.kind == "location" && (m.acc ?: 0) < 0) AccountLiveLocationCard(mine, listOf(m), senderName,
+                            avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            onLongClick = { textMenu = m })
                         else if (album != null) PhotoAlbumBubble(mine, album, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
                             time = chatFormat.clock(album.last().at).takeIf { line.showTime },
@@ -640,6 +709,17 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent,
                         Paper.ground.copy(alpha = 0.32f), Paper.ground.copy(alpha = 0.66f))))) {
+          if (liveActive) {
+              Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(RoundedCornerShape(10.dp))
+                      .background(Paper.card.copy(alpha = .88f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically) {
+                  Label("📍 " + "連續分享位置".tr + (if (liveUntilMs > 0) " " + chatFormat.clock(liveUntilMs) else ""),
+                      11.5f, Paper.muted, 700, 16f, maxLines = 1, modifier = Modifier.weight(1f))
+                  Box(Modifier.touch("dm:liveStop") { stopLiveShare() }.padding(4.dp)) {
+                      Label("停止分享".tr, 11.5f, RoomInk.danger, 700, 16f)
+                  }
+              }
+          }
           uploading?.let {
               Label(it, 13f, Paper.navy, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
           }
@@ -696,6 +776,9 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                       contentAlignment = Alignment.Center) { Label("☺", 24f, Paper.navy, 400, literal = true) }
               }
           }
+            }
+            if (activeSharers.size >= 2) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = 8.dp)) { LiveSharingMapCard(activeSharers) }
             }
             // 子母畫面懸浮播放器（Dylan 2026-12-19「子母畫面＝畫面縮小懸浮」）：浮在對話右下、可關／可放大回全螢幕
             miniVideoId?.let { id ->
@@ -797,16 +880,15 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     panel = 0
                     pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }
-                PlusRow("📍", PlusTint.place, "目前位置".tr) {
-                    panel = 0
-                    if (GeoFix.hasPermission(context)) sendLocation()
-                    else locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
+                PlusRow("📍", PlusTint.place, "目前位置".tr) { panel = 0; locDialog = true }
                 PlusDivider()
                 PlusRow("☺", PlusTint.photo, "貼圖".tr) { panel = 1 }
             }
         }
         // 九宮格：列出這段對話所有照片（Dylan 2026-12-19），點一張開全螢幕檢視（可左右滑）
+        if (locDialog) LocationShareDialog(onDismiss = { locDialog = false },
+            onSend = { fix -> sendLocationFix(fix); true },
+            onLive = { dur -> startLiveShare(dur); locDialog = false })
         if (mediaGrid) MediaGridOverlay(
             media = messages.filter { (it.kind == "photo" || it.kind == "video") && !it.mediaId.isNullOrBlank() },
             title = peerName, onClose = { mediaGrid = false })
@@ -1382,31 +1464,155 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
     }
 }
 
-/** 位置訊息卡片（移植舊聊天室 LocationCard）：地名＋座標 ±誤差＋「點了開地圖」；點開 Google 地圖、長按開選單。 */
+/** 連續分享位置卡片（照 LINE 截圖）：標題「連續分享位置」＋地圖（最新座標）＋「時間 分享中／已停止分享」。
+ *  收到的是 kind=location、acc<0 的連續更新（每 20 秒一則），60 秒沒更新視為已停止。 */
+@Composable private fun AccountLiveLocationCard(mine: Boolean, msgs: List<TalkMsg>, who: String, avatarTint: Color,
+                                                showAvatar: Boolean, showName: Boolean, state: String? = null,
+                                                onLongClick: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    val latest = msgs.last()
+    val lat = latest.lat ?: 0.0
+    val lon = latest.lon ?: 0.0
+    var now by remember(latest.seq) { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(latest.seq) { while (true) { delay(5_000); now = System.currentTimeMillis() } }
+    val active = now - latest.at < 60_000L
+    val timeStr = chatFormat.clock(latest.at)
+    SenderRow(mine, who, avatarTint, showAvatar, showName, timeStr, state) {
+        Column(Modifier.width(238.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
+            .background(Paper.card.copy(alpha = .94f))
+            .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
+            .hold("dm:loclive:" + latest.seq, { openMap(context, lat, lon) }, { onLongClick?.invoke() })
+            .padding(10.dp)) {
+            Label("連續分享位置".tr, 15f, Paper.navy, 800, 20f)
+            Spacer(Modifier.height(6.dp))
+            OsmMapPreview(lat, lon, Modifier.fillMaxWidth(), 150.dp)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label(timeStr, 11.5f, Paper.muted, 500, 16f, literal = true)
+                Label(if (active) "分享中".tr else "已停止分享".tr, 11.5f, if (active) Paper.blue else Paper.navy, 500, 16f)
+            }
+        }
+    }
+}
+
+/** 位置卡片（照 Dylan 2026-12-19 貼的 LINE 截圖）：標題「當下位置」＋ OpenStreetMap 地圖縮圖（紅點在座標上）＋「時間 已送出：發送者」；點開 Google 地圖、長按選單。 */
 @Composable private fun AccountLocationCard(mine: Boolean, m: TalkMsg, who: String, avatarTint: Color,
                                             showAvatar: Boolean, showName: Boolean, time: String? = null, state: String? = null,
                                             onLongClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val lat = m.lat ?: 0.0
     val lon = m.lon ?: 0.0
+    val live = m.kind == "location_live"
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
-        Column(Modifier.width(220.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
-            .background(Paper.card.copy(alpha = .9f))
+        Column(Modifier.width(238.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
+            .background(Paper.card.copy(alpha = .94f))
             .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
             .hold("dm:loc:" + m.seq, { openMap(context, lat, lon) }, { onLongClick?.invoke() })
-            .padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("📍", 18f, Paper.navy, 400, 22f, literal = true)
-                Spacer(Modifier.width(6.dp))
-                Label(m.place?.takeIf { it.isNotBlank() } ?: "位置".tr, 15f, Paper.navy, 700, 20f, maxLines = 1)
+            .padding(10.dp)) {
+            Label(if (live) "連續分享位置".tr else "當下位置".tr, 15f, Paper.navy, 800, 20f)
+            Spacer(Modifier.height(6.dp))
+            OsmMapPreview(lat, lon, Modifier.fillMaxWidth(), 150.dp)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Label(chatFormat.clock(m.at), 11.5f, Paper.muted, 500, 16f, literal = true)
+                Label("已送出：{0}".trf(who), 11.5f, Paper.navy, 500, 16f, maxLines = 1)
             }
-            Spacer(Modifier.height(4.dp))
-            Label("%.5f, %.5f".format(java.util.Locale.US, lat, lon) + (m.acc?.let { " · ±${it} m" } ?: ""),
-                11.5f, Paper.muted, 500, 16f, literal = true)
-            Spacer(Modifier.height(2.dp))
-            Label("點了開地圖".tr, 11.5f, Paper.blue, 700, 16f)
         }
     }
+}
+
+/** OpenStreetMap 地圖縮圖：抓 z16 的 OSM 圖磚拼成一張，第一點固定在正中央；可畫多個紅點（多人一同分享時的地圖）。 */
+@Composable private fun OsmMapPreview(lat: Double, lon: Double, modifier: Modifier = Modifier, height: Dp = 150.dp) =
+    OsmMapPreview(listOf(lat to lon), modifier, height)
+
+@Composable private fun OsmMapPreview(points: List<Pair<Double, Double>>, modifier: Modifier = Modifier, height: Dp = 150.dp) {
+    val context = LocalContext.current
+    val center = points.firstOrNull() ?: (0.0 to 0.0)
+    var bmp by remember(center) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(center) {
+        bmp = withContext(Dispatchers.IO) { runCatching { osmMapBitmap(context, center.first, center.second) }.getOrNull() }
+    }
+    val density = LocalDensity.current
+    val dotPx = with(density) { 14.dp.toPx() }
+    BoxWithConstraints(modifier.height(height).clip(RoundedCornerShape(8.dp)).background(Color(0xFFE9EEF1))) {
+        val b = bmp
+        if (b != null) Image(b.asImageBitmap(), "地圖".tr, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        val wPx = constraints.maxWidth.toFloat()
+        val hPx = constraints.maxHeight.toFloat()
+        val z = 16; val n = (1 shl z).toDouble()
+        val cx0 = (center.second + 180.0) / 360.0 * n
+        val rad0 = Math.toRadians(center.first)
+        val cy0 = (1.0 - kotlin.math.ln(kotlin.math.tan(rad0) + 1.0 / kotlin.math.cos(rad0)) / Math.PI) / 2.0 * n
+        points.forEach { (la, lo) ->
+            val cx = (lo + 180.0) / 360.0 * n
+            val rad = Math.toRadians(la)
+            val cy = (1.0 - kotlin.math.ln(kotlin.math.tan(rad) + 1.0 / kotlin.math.cos(rad)) / Math.PI) / 2.0 * n
+            val x = (wPx / 2 + ((cx - cx0) * 256.0)).toFloat().coerceIn(dotPx / 2 + 2f, wPx - dotPx / 2 - 2f)
+            val y = (hPx / 2 + ((cy - cy0) * 256.0)).toFloat().coerceIn(dotPx / 2 + 2f, hPx - dotPx / 2 - 2f)
+            Box(Modifier.offset { IntOffset((x - dotPx / 2).toInt(), (y - dotPx / 2).toInt()) }.size(14.dp).clip(CircleShape)
+                .background(Color(0xFFE53935)).border(2.dp, Color.White, CircleShape))
+        }
+        Label("© OpenStreetMap", 9.5f, Color(0xFF333333), 500, 12f, literal = true,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(3.dp))
+    }
+}
+
+/** 多人位置地圖（連續分享有兩人以上同時分享時顯示同一張地圖，舊規格：同一聊天室至少兩個分享者就開共用地圖）。 */
+@Composable private fun LiveSharingMapCard(sharers: List<Pair<TalkMsg, String>>) {
+    Column(Modifier.width(300.dp).clip(RoundedCornerShape(14.dp)).background(Paper.card.copy(alpha = .96f))
+        .border(1.dp, Paper.line, RoundedCornerShape(14.dp)).padding(10.dp)) {
+        Label("多人位置地圖".tr, 13.5f, Paper.navy, 800, 18f)
+        Spacer(Modifier.height(6.dp))
+        OsmMapPreview(sharers.map { (m, _) -> (m.lat ?: 0.0) to (m.lon ?: 0.0) }, Modifier.fillMaxWidth(), 150.dp)
+        Spacer(Modifier.height(4.dp))
+        Label(sharers.joinToString("、") { it.second }, 11.5f, Paper.muted, 500, 16f, maxLines = 1)
+    }
+}
+
+private val osmTileMem = HashMap<String, Bitmap?>()
+
+/** 取一張 OSM 圖磚（先記憶體、再磁碟快取、最後抓 https://tile.openstreetmap.org/{z}/{x}/{y}.png）。 */
+private fun osmTile(context: Context, z: Int, x: Int, y: Int): Bitmap? {
+    val key = "osm_${z}_${x}_${y}"
+    if (osmTileMem.containsKey(key)) return osmTileMem[key]
+    val f = java.io.File(context.cacheDir, "$key.png")
+    val bytes: ByteArray? = if (f.isFile && f.length() > 0) runCatching { f.readBytes() }.getOrNull() else runCatching {
+        val c = (java.net.URL("https://tile.openstreetmap.org/$z/$x/$y.png").openConnection() as java.net.HttpURLConnection)
+        c.connectTimeout = 8000; c.readTimeout = 8000
+        c.setRequestProperty("User-Agent", "DylanApp/1.0 (Android; chat location preview)")
+        c.inputStream.use { it.readBytes() }.also { b -> if (b.isNotEmpty()) runCatching { f.writeBytes(b) } }
+    }.getOrNull()
+    val bmp = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    osmTileMem[key] = bmp
+    return bmp
+}
+
+/** 拼地圖：z16、768×512 畫布（3×2 圖磚），(lat,lon) 對準畫布正中央 (384,256)。 */
+private fun osmMapBitmap(context: Context, lat: Double, lon: Double): Bitmap {
+    val z = 16
+    val n = 1 shl z
+    val xf = (lon + 180.0) / 360.0 * n
+    val latRad = Math.toRadians(lat)
+    val yf = (1.0 - kotlin.math.ln(kotlin.math.tan(latRad) + 1.0 / kotlin.math.cos(latRad)) / Math.PI) / 2.0 * n
+    val px = xf * 256.0
+    val py = yf * 256.0
+    val w = 768; val h = 512
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val canvas = android.graphics.Canvas(out)
+    canvas.drawColor(android.graphics.Color.rgb(233, 238, 241))
+    val tx0 = kotlin.math.floor(px / 256.0).toInt() - 1
+    val ty0 = kotlin.math.floor(py / 256.0).toInt() - 1
+    // 讓座標點落在畫布正中央：整體平移
+    val dx = (px - tx0 * 256.0 - w / 2.0).toFloat()
+    val dy = (py - ty0 * 256.0 - h / 2.0).toFloat()
+    for (i in -1..3) for (j in -1..2) {
+        val tx = ((tx0 + i) % n + n) % n
+        val ty = ty0 + j
+        if (ty < 0 || ty >= n) continue
+        val t = osmTile(context, z, tx, ty) ?: continue
+        canvas.drawBitmap(t, i * 256f - dx, j * 256f - dy, null)
+    }
+    return out
 }
 
 private fun openMap(context: Context, lat: Double, lon: Double) {

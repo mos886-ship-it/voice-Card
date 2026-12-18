@@ -150,3 +150,9 @@ App 已在聊天室做好 LINE 式長按選單（表情列＋Keep筆記／刪除
 - Keep筆記／記事本：可有雲端清單 API（`GET/POST /v1/accounts/notes`）就给，沒有就 App 先只做本機。
 - 檢舉：`POST /v1/accounts/report {peer, seq, reason}`。
 - 截圖：前端功能，不需要後端。
+
+## A16（App 先自解，建議之後支援）：連續分享位置
+- 現況：S1 `/v1/accounts/dm` 只接受 `kind=location`（測試 `location_live` 回 400「不支援這種訊息」），未知欄位（live/until/session）不會回傳。
+- App 目前做法：連續分享每 20 秒送一則 `kind=location`，`acc` 存成負數當作「即時更新」標記（單次位置 acc>0）；收端把同一人 60 秒內的即時更新合成一張「連續分享位置」卡，停 60 秒顯示「已停止分享」；多人同時分享時 App 顯示「多人位置地圖」把大家畫在同一張 OSM 地圖。只在前景（聊天室開著）有效，離開聊天室即停。
+- 建議小福：之後加專用端點／欄位（例：`POST /v1/accounts/dm/live-location {peer, session, lat, lon, until, stop}` 或 `kind=location` 原樣回傳 `live/until/session`），App 就可改正式連續分享＋背景續傳，不用 acc 負值約定。
+
