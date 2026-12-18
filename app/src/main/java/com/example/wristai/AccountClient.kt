@@ -226,6 +226,23 @@ object AccountClient {
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + (if (action.isBlank()) "" else "/" + action),
             method, mapOf("X-Account-Token" to secret), body.toString()))
 
+    /** A22：整團封存／解除封存（POST /v1/talk/groups/<gid>/archive|unarchive；限 owner）→ 群組 JSON。 */
+    fun archiveTalkGroup(secret: String, gid: String): com.example.voiceai.talkcore.TalkGroup =
+        com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(),
+            call("/v1/talk/groups/" + enc(gid) + "/archive", "POST", mapOf("X-Account-Token" to secret), "{}"))
+
+    fun unarchiveTalkGroup(secret: String, gid: String): com.example.voiceai.talkcore.TalkGroup =
+        com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(),
+            call("/v1/talk/groups/" + enc(gid) + "/unarchive", "POST", mapOf("X-Account-Token" to secret), "{}"))
+
+    /** A22：封存活動團「再發起一次」＝新 activity 團（duplicate {new_team:true}；原團成員自動加入、原團保持封存）→ {event, group}。 */
+    fun duplicateNewTeam(secret: String, gid: String, eid: String, at: Long? = null, name: String = ""): JSONObject {
+        val body = JSONObject().put("new_team", true)
+        if (at != null && at > 0) body.put("at", at)
+        if (name.isNotBlank()) body.put("name", name)
+        return groupEventAction(secret, gid, eid, "duplicate", body)
+    }
+
     /** A19：上傳群組媒體（同 A14 格式；JSON base64）。 */
     fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))

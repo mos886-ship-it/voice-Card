@@ -342,7 +342,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 ) { r -> if(r=="foodlog") go("foodlog") else if(r=="food") go("food") }
             }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
-            else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
+            else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} else go(r) }
             else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
                     val ok=save {copy(launchDrafts=launchDrafts+(draftKey to draft))}

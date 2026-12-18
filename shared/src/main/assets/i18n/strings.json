@@ -5235,5 +5235,19 @@
  "佈告欄：照片與文字只給這個團的成員看。": {"en": "Board: photos and text are visible only to this team.", "ko": "게시판: 사진과 글은 이 팀원만 볼 수 있습니다."},
  "活動團不是好友群：團員只看這一團，不會自動變成你的好友。": {"en": "An activity team is not a friend group: members only see this team and are not added as friends.", "ko": "활동 팀은 친구 그룹이 아닙니다: 팀원은 이 팀만 보고 친구가 되지 않습니다."},
  "{0} 邀請你加入{1}": {"en": "{0} invites you{1}", "ko": "{0}님이 초대했습니다{1}"},
- " · {0} 人": {"en": " · {0} members", "ko": " · {0}명"}
+ " · {0} 人": {"en": " · {0} members", "ko": " · {0}명"},
+ "家人／好友名單": {"en": "Family / Friends", "ko": "가족 / 친구 목록"},
+ "好友群區": {"en": "Friend groups", "ko": "친구 그룹"},
+ "活動團區": {"en": "Activity teams", "ko": "활동 팀"},
+ "好友群／活動團對話": {"en": "Friend groups / Activity teams", "ko": "친구 그룹 / 활동 팀 대화"},
+ "已封存 · 只能查看；出席、費用、照片紀錄都保留。": {"en": "Archived · view only; attendance, costs and photos are kept.", "ko": "보관됨 · 보기 전용; 참석, 비용, 사진 기록은 유지됩니다."},
+ "辦完整團封存進記錄；想再辦按「再發起一次」，會開一個新的活動團，原團紀錄保留。": {"en": "The whole team is archived to Records when done; tap Start again to open a new activity team and keep the old records.", "ko": "끝나면 팀 전체가 기록으로 보관됩니다. 다시 시작을 누르면 새 활동 팀이 열리고 기존 기록은 유지됩니다."},
+ "已封存的活動團": {"en": "Archived activity teams", "ko": "보관된 활동 팀"},
+ "連上大D 主機後，封存的活動團會出現在這裡。": {"en": "Archived activity teams will appear here once connected to Dylan Host.", "ko": "Dylan Host에 연결하면 보관된 활동 팀이 여기에 표시됩니다."},
+ "還沒有封存的活動團。": {"en": "No archived activity teams yet.", "ko": "아직 보관된 활동 팀이 없습니다."},
+ "已封存 · {0} 人 · 出席／費用／照片都保留": {"en": "Archived · {0} members · attendance, costs and photos kept", "ko": "보관됨 · {0}명 · 참석, 비용, 사진 유지"},
+ "搜尋好友／好友群／活動團": {"en": "Search friends, friend groups, activity teams", "ko": "친구, 친구 그룹, 활동 팀 검색"},
+ "先選好友群或活動團": {"en": "Pick friend group or activity team first", "ko": "친구 그룹 또는 활동 팀 먼저 선택"},
+ "先看清楚是哪一種": {"en": "See which kind it is first", "ko": "어떤 종류인지 먼저 확인"},
+ "進活動團 ›": {"en": "Open activity team ›", "ko": "활동 팀 열기 ›"}
 }

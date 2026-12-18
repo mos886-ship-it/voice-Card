@@ -27,6 +27,20 @@ data class TalkEvent(val id: String = "", val title: String = "", val at: Long =
 /** 群組「對觀看者本人」的待處理（A7）：kind＝confirm（還沒回是否參加）；eventId 是哪個活動。 */
 data class TalkPending(val kind: String = "", val text: String = "", val eventId: String = "")
 
+/** 群組活動摘要（A20／A22，S1 2026-12-19）：at＝毫秒（沒有或時間待定＝0）；status＝open／confirmed／draft／done／cancelled／archived。 */
+data class GroupEvent(
+    val id: String = "", val title: String = "", val sample: String = "", val status: String = "open",
+    val at: Long = 0L, val poll: Boolean = false, val placeName: String = "",
+    val lat: Double = 0.0, val lon: Double = 0.0,
+    val going: Int = 0, val maybe: Int = 0, val declined: Int = 0, val notReplied: Int = 0,
+    val host: String = "", val seriesId: String = "", val weekly: Boolean = false,
+    val archivedAt: Long = 0L, val capacity: Int = 0, val fee: Double = 0.0,
+) {
+    val archived get() = status == "archived"
+    /** 還開著、可以回覆出席的活動。 */
+    val open get() = status == "open" || status == "confirmed"
+}
+
 data class TalkGroup(
     val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<TalkMember>,
     val dm: Boolean = false, val invited: List<TalkMember> = emptyList(),
@@ -51,6 +65,10 @@ data class TalkGroup(
     val archivedAt: Long = 0L,
 ) {
     val key get() = "$base|$id"
+    /** 活動團（Dylan 2026-12-19：兩種資料種類之一；好友群＝false）。舊 family 已正規化成 friend。 */
+    val isTeam get() = kind == "activity"
+    /** 好友群（長期關係、常駐）。 */
+    val isFriendGroup get() = !isTeam
 }
 
 /** 一則訊息（文字、貼圖、位置、通話，或系統事件）。[at] = 毫秒。 */
@@ -107,6 +125,8 @@ object TalkProtocol {
     private fun JsonObject.dbl(k: String): Double? = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull
     private fun JsonObject.bool(k: String) = (this[k] as? JsonPrimitive)?.booleanOrNull ?: false
     private fun JsonObject.arr(k: String): JsonArray = (this[k] as? JsonArray) ?: JsonArray(emptyList())
+    /** A22：新建立只收 friend／activity；舊資料 family 一律正規化成 friend（好友群）。 */
+    internal fun normKind(kind: String): String = if (kind == "family") "friend" else kind.ifBlank { "friend" }
 
     fun obj(text: String): JsonObject = json.parseToJsonElement(text).jsonObject
 
@@ -120,7 +140,7 @@ object TalkProtocol {
             val seq = k.toIntOrNull() ?: return@mapNotNull null
             seq to ((v as? JsonObject)?.mapValues { (_, e) -> (e as? JsonPrimitive)?.contentOrNull.orEmpty() }?.filterValues { it.isNotEmpty() }.orEmpty())
         }?.filter { it.second.isNotEmpty() }?.toMap().orEmpty(),
-        o.str("kind").ifBlank { "friend" },
+        normKind(o.str("kind")),
         (o["next_event"] as? JsonObject)?.let { e ->
             TalkEvent(e.str("id"), e.str("title"), e.long("at"), e.int("confirmed"), e.int("total"))
         },
@@ -148,6 +168,22 @@ object TalkProtocol {
         o.s("state")?.takeIf { it in VIDEO_STATES },   // iOS 1.1.265 以前存的是 translated
         o.s("media_id"), o.s("pack"), o.bool("thumb"))
 
+    /** A20／A22：單一活動摘要（events 的一項、duplicate 回包的 event）。at 主機回毫秒。 */
+    fun eventSummary(o: JsonObject): GroupEvent {
+        val pl = o["place"] as? JsonObject
+        val rec = (o["recurrence"] as? JsonObject)?.let { it.str("freq") == "weekly" } ?: false
+        val at = o.long("at")
+        return GroupEvent(
+            o.str("id"), o.str("title"), o.str("sample"), o.str("status").ifBlank { "open" },
+            if (at > 0) at else 0L, o.bool("poll"),
+            pl?.str("name").orEmpty(), pl?.dbl("lat") ?: 0.0, pl?.dbl("lon") ?: 0.0,
+            o.int("going"), o.int("maybe"), o.int("declined"), o.int("not_replied"),
+            o.str("host"), o.str("series_id"), rec, o.long("archived_at"), o.int("capacity"), o.dbl("fee") ?: 0.0)
+    }
+
+    /** A20：GET /v1/talk/groups/<gid>/events → 清單（依主機順序）。 */
+    fun eventList(text: String) = obj(text).arr("events").map { eventSummary(it.jsonObject) }
+
     /** 長輪詢回應裡的 msgs。 */
     fun msgs(text: String) = obj(text).arr("msgs").map { msg(it.jsonObject) }
 
@@ -157,7 +193,7 @@ object TalkProtocol {
     fun invites(base: String, presence: JsonObject): List<TalkInvite>? = (presence["group_invites"] as? JsonArray)?.map {
         val o = it.jsonObject
         TalkInvite(base, o.str("id"), o.str("name"), o.str("from"), o.str("from_name"), o.long("av"),
-            o.arr("members").mapNotNull { m -> (m as? JsonPrimitive)?.contentOrNull }, o.str("kind").ifBlank { "friend" }, o.int("members_count"))
+            o.arr("members").mapNotNull { m -> (m as? JsonPrimitive)?.contentOrNull }, normKind(o.str("kind")), o.int("members_count"))
     }
 
     /** 上線回報的 groups：{gid: {seq}} → {gid: seq}（沒有這欄 → null）。 */

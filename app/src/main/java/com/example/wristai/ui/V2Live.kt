@@ -217,11 +217,11 @@ private data class Quad(val title: String, val body: String, val button: String,
                 open(if (it == 0) "friends" else "call")
             }
         } else {
-            ContactSearch("🔍 搜尋好友或群組", query) { query = it }
+            ContactSearch("🔍 " + "搜尋好友／好友群／活動團".tr, query) { query = it }
             ContactActions("＋ 加好友", "LINE／QR／邀請連結", "▦ 我的 QR", "讓朋友掃我加入", true, true) {
                 open(if (it == 0) "legacyContacts" else "myQr")
             }
-            ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼", true, true) {
+            ContactActions("＋ 建立群組", "先選好友群或活動團", "⛓ 加入群組", "先看清楚是哪一種", true, true) {
                 open(if (it == 0) { if (account != null) "groupcreate" else "legacyContacts" } else { if (account != null) "joinGroup" else "legacyInvites" })
             }
         }
@@ -232,7 +232,7 @@ private data class Quad(val title: String, val body: String, val button: String,
                 Label("✉️  " + "{0} 個群組邀請".trf(chats.invites.size), 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f), literal = true)
                 Label("›", 20f, Paper.muted, 400, 22f, literal = true)
             }
-        } else if (chats.invites.isNotEmpty()) {
+        } else if (account == null && chats.invites.isNotEmpty()) {
             // 好友分頁：群組邀請逐列 接受／婉拒（預覽「好友邀請」卡）
             ContactTitle("群組邀請".tr, "{0} 個".trf(chats.invites.size))
             chats.invites.forEach { inv ->
@@ -262,7 +262,7 @@ private data class Quad(val title: String, val body: String, val button: String,
                     val me = TalkGroups.myId(context, g.base)
                     val last = chats.lastMsg(g)
                     ConvRow(last?.at ?: 0L,
-                        chatFormat.title(g, me) + if (g.dm) "" else " (${g.members.size})",
+                        chatFormat.title(g, me) + if (g.dm) "" else " (${g.members.size})" + " · " + when (g.kind) { "activity" -> "活動團".tr; "family" -> "家人".tr; else -> "好友群".tr },
                         last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr,
                         chats.unread(g), g, null)
                 } + (if (srvChats.isNotEmpty()) srvChats.map { c ->
@@ -295,7 +295,10 @@ private data class Quad(val title: String, val body: String, val button: String,
                 }
             }
         } else {
-            if (account != null) AccountContacts(account, query, true, { peer = it }, { profilePeer = it })
+            if (account != null) {
+                ContactTitle("家人／好友名單".tr, "")
+                AccountContacts(account, query, true, { peer = it }, { profilePeer = it })
+            }
             else PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
             if (account != null) {
                 val myInvites = AccountGroupsStore.invites.filter { query.isBlank() || it.name.contains(query, true) }
@@ -323,9 +326,11 @@ private data class Quad(val title: String, val body: String, val button: String,
                         }
                     }
                 }
-                val allGroups = AccountGroupsStore.accepted(account).filter { query.isBlank() || it.name.contains(query, true) }
+                // A22：封存的活動團不占好友頁版面（移到「記錄」頁），好友頁只列未封存。
+                val allGroups = AccountGroupsStore.active(account).filter { query.isBlank() || it.name.contains(query, true) }
                 // 好友群（friend）與活動團（activity）分開列、不混（Dylan 2026-12-19）
-                listOf("friend" to "好友群".tr, "activity" to "活動團".tr).forEach { (gk, gtitle) ->
+                // 分區：家人／好友名單（上面）、好友群區、活動團區（Dylan 2026-12-19 差異說明）。
+                listOf("friend" to "好友群區".tr, "activity" to "活動團區".tr).forEach { (gk, gtitle) ->
                     val myGroups = allGroups.filter { g -> (if (g.kind == "activity") "activity" else "friend") == gk }
                     if (myGroups.isNotEmpty()) {
                         ContactTitle(gtitle, "{0} 個".trf(myGroups.size))
@@ -349,8 +354,8 @@ private data class Quad(val title: String, val body: String, val button: String,
                     }
                 }
             }
-            if (groupList.isNotEmpty()) {
-                // 群組分區（預覽：家庭／興趣活動／好友群）。S1 群組目前沒有分類欄位 → 先用群組名關鍵字判斷，之後改讀伺服器欄位。
+            if (account == null && groupList.isNotEmpty()) {
+                // 舊本機主機群組（沒有 S1 kind 欄位時的相容顯示；A22 後帳號路徑不用關鍵字猜種類）。
                 ContactTitle("群組".tr, "{0} 個".trf(groupList.size))
                 listOf("家庭", "興趣活動", "好友群").forEachIndexed { ci, cat ->
                     val items = groupList.filter { g -> groupCategory(chatFormat.title(g, TalkGroups.myId(context, g.base)), g.kind) == ci }
@@ -409,9 +414,9 @@ private data class Quad(val title: String, val body: String, val button: String,
             }
         }
         if (tab == 0 && account != null) {
-            val accG = AccountGroupsStore.accepted(account).filter { query.isBlank() || it.name.contains(query, true) }
+            val accG = AccountGroupsStore.active(account).filter { query.isBlank() || it.name.contains(query, true) }
             if (accG.isNotEmpty()) {
-                ContactTitle("群組對話".tr, "{0} 個".trf(accG.size))
+                ContactTitle("好友群／活動團對話".tr, "{0} 個".trf(accG.size))
                 accG.forEach { g ->
                     Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
                         .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveAccGroupRow:" + g.id) { open("accgroupchat/" + g.id) }
@@ -421,8 +426,8 @@ private data class Quad(val title: String, val body: String, val button: String,
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Label(g.name.ifBlank { "群組".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                            Label("({0} 人) · 群組".trf(g.members.size), 13.5f, Paper.muted, 400, 20f)
+                            Label((if (g.kind == "activity") "🎯 " else "👥 ") + g.name.ifBlank { if (g.kind == "activity") "活動團".tr else "好友群".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                            Label("{0} 人".trf(g.members.size) + " · " + (if (g.kind == "activity") "活動團".tr else "好友群".tr), 13.5f, Paper.muted, 400, 20f)
                         }
                         Label("›", 20f, Paper.muted, 400, 22f, literal = true)
                     }

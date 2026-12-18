@@ -46,6 +46,10 @@ internal object AccountGroupsStore {
     var loaded by mutableStateOf(false)
 
     fun accepted(me: String) = items.filter { g -> !g.dm && g.invited.none { it.id == me } }
+    /** A22：好友頁只列未封存的群（封存的活動團挪到「記錄」頁）。 */
+    fun active(me: String) = accepted(me).filter { !it.archived }
+    /** A22：已封存的活動團（記錄頁用；資料不刪）。 */
+    fun archived(me: String) = accepted(me).filter { it.archived }
     fun find(id: String) = items.firstOrNull { it.id == id }
 
     suspend fun refresh(context: Context): List<TalkGroup> {
@@ -199,6 +203,15 @@ internal object AccountGroupsStore {
                             val g = withContext(Dispatchers.IO) {
                                 AccountClient.createTalkGroup(secret, name.trim(), picked, kind,
                                     canHost = if (anyone) "all" else "admin", pinned = pinKeys, eventDate = eventDate)
+                            }
+                            // 活動團本身就是一場活動（A22）：建團時一併建立第一場活動（標題＝團名、日期＝團日期、時間待定可投票）
+                            if (kind == "activity") {
+                                runCatching {
+                                    val body = JSONObject().put("title", name.trim()).put("sample", "custom")
+                                        .put("invite_scope", "all").put("publish", true)
+                                    parseDateTime(dateText)?.let { body.put("at", it) }
+                                    withContext(Dispatchers.IO) { AccountClient.createGroupEvent(secret, g.id, body) }
+                                }
                             }
                             AccountGroupsStore.refresh(context)
                             open((if (kind == "friend") "accgroup/" else "accteam/") + g.id)
@@ -363,6 +376,7 @@ internal object AccountGroupsStore {
                 Label("活動團".tr + " · " + "{0} 人".trf(g.members.size + g.invited.size), 12.5f, Paper.gold, 800, 18f)
             }
         }
+        if (g.archived) Note("已封存 · 只能查看；出席、費用、照片紀錄都保留。".tr)
         if (ev == null) {
             Note("這個活動團還沒有活動資料。".tr)
         } else {
@@ -432,13 +446,37 @@ internal object AccountGroupsStore {
                     else Label("每人 {0} · 已繳 {1}".trf(ev.opt("fee").toString(), ev.optInt("fee_paid")), 14.5f, Paper.navy, 600, 21f, literal = true)
                 }
             }
-            if (status == "archived" || status == "done" || status == "cancelled") {
-                Act("🔁 " + "再發起一次".tr, true) { act("duplicate") }
-                Note("辦完整團封存進記錄；想再辦按「再發起一次」。".tr)
+            // A22（S1 2026-12-19）：整團封存後唯讀；「再發起一次」＝新活動團（duplicate {new_team:true}），原團保持封存。
+            fun startNewTeam() {
+                scope.launch {
+                    runCatching {
+                        val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                        val r = withContext(Dispatchers.IO) { AccountClient.duplicateNewTeam(sec, gid, eid) }
+                        val ng = r.optJSONObject("group")
+                        AccountGroupsStore.refresh(context)
+                        ng?.optString("id")?.takeIf { it.isNotBlank() }?.let { open("accteam/" + it) }
+                    }
+                    tick++
+                }
+            }
+            fun archiveTeam() {
+                scope.launch {
+                    runCatching {
+                        val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                        withContext(Dispatchers.IO) { AccountClient.archiveTalkGroup(sec, gid) }
+                        AccountGroupsStore.refresh(context)
+                    }
+                    tick++
+                }
+            }
+            val teamArchived = g.archived || status == "archived" || status == "done" || status == "cancelled"
+            if (teamArchived) {
+                Act("🔁 " + "再發起一次".tr, true) { startNewTeam() }
+                Note("辦完整團封存進記錄；想再辦按「再發起一次」，會開一個新的活動團，原團紀錄保留。".tr)
             } else if (manager) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaperPill("🔁 " + "再發起一次".tr, small = true) { act("duplicate") }
-                    PaperPill("封存".tr, small = true) { act("archive") }
+                    PaperPill("🔁 " + "再發起一次".tr, small = true) { startNewTeam() }
+                    PaperPill("封存".tr, small = true) { archiveTeam() }
                 }
             }
         }

@@ -68,20 +68,22 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
 
 /** 活動卡（好友群首頁／活動團首頁／清單共用）：標題、時間／地點、出席統計、我參加／請假、查看活動詳情 ›。 */
 @Composable internal fun EventCard(gid: String, ev: JSONObject, onRsvp: (String) -> Unit, onOpen: () -> Unit, onDuplicate: (() -> Unit)? = null) {
-    val status = ev.optString("status", "open")
-    val going = ev.optInt("going"); val declined = ev.optInt("declined"); val notReplied = ev.optInt("not_replied")
-    val at = ev.optLong("at").takeIf { it > 0 }
-    val place = evPlaceName(ev)
+    // A22：卡片摘要走 talkcore 的 GroupEvent（兩平台共用；狀態／封存／地點／統計同一份判斷）
+    val e = com.example.voiceai.talkcore.TalkProtocol.eventSummary(com.example.voiceai.talkcore.TalkProtocol.obj(ev.toString()))
+    val status = e.status
+    val going = e.going; val declined = e.declined; val notReplied = e.notReplied
+    val at = e.at.takeIf { it > 0 }
+    val place = e.placeName
     val mine = ev.optString("my_rsvp", "")   // S1 沒有 my_rsvp 欄位時空字串（不假造）
     Panel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Label(eventSampleEmoji(ev.optString("sample")) + " " + ev.optString("title").ifBlank { "活動".tr }, 17f, Paper.navy, 900, 24f, literal = true, modifier = Modifier.weight(1f), maxLines = 1)
+            Label(eventSampleEmoji(e.sample) + " " + e.title.ifBlank { "活動".tr }, 17f, Paper.navy, 900, 24f, literal = true, modifier = Modifier.weight(1f), maxLines = 1)
             Box(Modifier.clip(Paper.pill).background(Paper.sel.copy(alpha = .5f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                Label(if (status == "done") "已完成".tr else if (status == "cancelled") "已取消".tr else if (status == "archived") "已封存".tr else if (status == "draft") "草稿".tr else if (ev.optBoolean("poll")) "時間投票中".tr else "報名中".tr, 11.5f, Paper.navy, 800, 16f)
+                Label(if (status == "done") "已完成".tr else if (status == "cancelled") "已取消".tr else if (e.archived) "已封存".tr else if (status == "draft") "草稿".tr else if (e.poll) "時間投票中".tr else "報名中".tr, 11.5f, Paper.navy, 800, 16f)
             }
         }
         note(ev, at, place, going, declined, notReplied)
-        if (status == "open") Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (e.open) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaperPill((if (mine == "yes") "✓ " else "") + "我參加".tr, on = mine == "yes", small = true) { onRsvp("yes") }
             PaperPill((if (mine == "no") "✓ " else "") + "請假".tr, on = mine == "no", small = true) { onRsvp("no") }
         }
