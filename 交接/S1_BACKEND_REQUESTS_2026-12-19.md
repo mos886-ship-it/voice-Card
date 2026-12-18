@@ -1,0 +1,83 @@
+# 給小福（S1 帳號服務 chat.bluemagpie.app）的交辦 — 2026-12-19
+
+來源：哈哈（Windows）在 `haha/v2-chat-live` 照 2026-12-18 導航調整／`chatroom-spec.md` 做完 V2 聊天介面後，
+App 端遇到的資料缺口。**全部請新增欄位／新端點，不要改動既有欄位形狀**（現有 App 版本還在用）。
+每項都附「App 端現在怎麼辦」與「要你給什麼」；不能做或要改方向的，直接回一行即可。
+
+App 端登入用 device secret（`X-Account-Token`）；帳號好友 id 例：`xFDaKSxo1H`、`H9CC5C6q1u`（測試用戶 test1／test2）。
+
+---
+
+## P0（沒有它，好友頁／聊天室是空的或只有 id）
+
+### A1 好友清單要有名字（現在只有 contact id）
+- 現況：`GET /v1/accounts/friends`（`local-ai/account_api.py:918-928`）回 `{"contact": ..., "friends": ["xFDaKSxo1H", ...]}`，只有 id。
+- App 現在：好友列／聊天室標題只能顯示 `xFDaKSxo1H`，或使用者自己在手機改顯示名稱（只存本機）。
+- 要你給：好友的顯示名稱（可空）。建議**不動 `friends` 陣列**，另加欄位：
+  `{"contact": "...", "friends": ["..."], "profiles": {"xFDaKSxo1H": {"name": "秀蘭阿姨"}}}`（或回物件陣列，但請保留 `friends` 舊欄位）。
+- 名稱來源：`talk_contact_profiles`／`people` 或新加的顯示名稱欄位，由你決定存在哪；改名後好友清單要跟著變。
+
+### A2 帳號制個人檔案（頭像、封面、狀態消息／自我描述、所在地、工作、也會說的語言）
+- 現況：S1 沒有帳號用的 profile 端點；`/v1/talk/profile`、`/v1/talk/profile/<id>`（`local-ai/talk.py:298、316`）要 `X-Contact-Token`，帳號登入的人沒有 contact token → 讀不到。
+- App 現在：好友個人檔案頁（`ui/FriendProfile.kt`）只有本機資料（暱稱、最近訊息、共同群組），狀態消息顯示「還沒有狀態消息」、沒有照片／封面。
+- 要你給（新端點，好友關係才可讀，比照 talk profile 的可見性規則）：
+  - `GET /v1/accounts/profile`（自己）／`POST /v1/accounts/profile`（改自己的）
+  - `GET /v1/accounts/profile/<contact_id>`（好友）→ 200 `{"name","bio","place","work","langs":["zh-TW","nan"],"tz","avatar_url":null,"cover_url":null}`（頭像／封面先可 null，欄位先留好）
+  - 沒有填的人回空字串／空陣列即可（不要 404）。
+
+### A3 帳號一對一「對話清單」（現在 App 靠本機記）
+- 現況：`/v1/accounts/messages` 是「指定 peer 取訊息」（`app/.../AccountClient.kt:50`），沒有「跟誰聊過、最後一則」的清單 API；`server.py:1742` 的 `/v1/accounts/dm` 是傳訊，不是清單。
+- App 現在：`AccountChats`（本機 prefs）記最後一則 → 換手機、重裝、清資料就消失；對話分頁列不出舊對話。
+- 要你給：`GET /v1/accounts/chats`（或 `/v1/accounts/conversations`）→ 照最後訊息時間新到舊：
+  `{"chats":[{"peer":"xFDaKSxo1H","name":"秀蘭阿姨","last":{"seq":12,"from":"xFDaKSxo1H","text":"…","at":1766000000000},"unread":0}]}`
+  （`unread` 可先固定 0，等 A5 做了再填。）
+
+### A4 一對一訊息要帶語言與譯文欄位（聊天室的語言列／字幕帶用）
+- 現況：`/v1/accounts/messages` 回的 `TalkMsg` 沒有 `lang`／`src`／`translated`（`talkcore/.../TalkModels.kt:36-54` 有這些欄位，但帳號訊息目前沒填）。
+- App 現在：一對一聊天室不出現語言列（「國語 ⇄ 台語」）、對方訊息沒有字幕帶、也不能標「連網翻譯（大D）」。
+- 要你給：帳號訊息回包補
+  - `lang`：送訊者設定的語言（`zh-TW`、`nan`、`hak`、`yue`、`en`、`ko`…）
+  - `src`：譯文偵測到的原文語言（沒有就省略）
+  - `translated`：主機翻好給收件者語言的譯文（沒有就先省略；App 會顯示「翻譯稍後補上」）
+  - 若翻譯由 App 端做，至少給 `lang` 就好，請回覆你走哪一種。
+
+### A5 一對一已讀（read receipt）
+- 現況：帳號訊息沒有已讀回報；聊天室只能顯示「已送出／已讀」其中一種（目前不顯示）。
+- 要你給：`POST /v1/accounts/messages/read {"peer":"…","seq":N}` ＋ 回包帶 `peer_read`（對方已讀到第幾則），或 `GET /v1/accounts/chats` 的每個 peer 帶 `peer_read`。
+
+---
+
+## P1（好友頁／群組分區／聊天室有缺塊）
+
+### A6 群組要回「分類」（App 目前用名稱關鍵字猜）
+- 現況：`GET /v1/talk/groups` 沒有分類欄位；好友頁的「家庭／興趣活動／好友群」三分區是 App 用群組名稱關鍵字猜的。
+- 要你給：群組物件加 `kind`（`family`／`activity`／`friend`，預設 `friend`），建立群組時可指定（不指定就 `friend`）。
+
+### A7 群組「下一個活動」與「待你處理」（集合確認／投票）
+- 現況：群組沒有活動資料；好友頁群組列只有「(N 人)」，預覽上的「7 人 · 週日晚餐 6/7 已確認」與「待你處理」卡都做不出來。
+- 要你給（可先最小）：群組回 `next_event: {"title","at","confirmed":N,"total":M}`（沒有就 null）＋ `pending: [{"kind":"confirm"|"vote","text","event_id"}]`（沒有就空陣列）。格式你定，先回草約我對接。
+
+### A8 好友邀請「待處理」佇列（逐列接受／婉拒）
+- 現況：好友邀請是一次性代碼（`POST /v1/accounts/invites` 產生、對方輸入）；沒有「誰邀請我、還等著我回」的清單。App 好友分頁只有「好友邀請」按鈕能輸入代碼。
+- 要你給：`GET /v1/accounts/invites/incoming` → `[{"id":"…","from":{"contact":"xFDaKSxo1H","name":"…"},"via_group":null,"at":…}]`；`POST /v1/accounts/invites/incoming/{id}/accept|decline`。若不做也請回覆，App 就維持一次性代碼。
+
+### A9 一對一通話／視訊（語音、多人視訊、即時字幕）
+- 現況：帳號一對一沒有通話端點（P0-3 未做）；App 的「📞 直接打／🎥 視訊通話」先導到舊版通話頁（需要 talk 主機身分，帳號登入者仍不通）。
+- 請你回覆方向：S1 要不要提供 WebRTC 訊號端點（offer/answer/ICE），或沿用 talk 站的通話端點並允許 `X-Account-Token`？決定後我再貼規格。
+
+### A10 邀請速率限制的測試設定
+- 現況：`account_api.py:84-86` `INVITE_WINDOW_SEC=3600`、`INVITE_MAX_PER_WINDOW=5`、`INVITE_PENDING_MAX=5`；超限回 429「邀請嘗試太多次，請稍後再試」（in-process `RateLimiter`，:480）。12-18 測試被鎖 1 小時。
+- 要你給：上限／視窗可用環境變數調（至少測試主機），429 回 `retry_after` 秒數；另請確認重啟服務是否重置計數。
+
+---
+
+## 驗收方式（你做完一項，App 端怎麼確認）
+- A1／A3：Fold5 測試帳號（`HZ0el9UUu3`）＋ test1／test2 兩個好友；對話分頁、好友列要看得到名字與列。
+- A2：好友個人檔案頁（點頭像）要出現狀態消息／所在地／工作／語言；想驗照片可先給測試圖 URL。
+- A4／A5：一對一聊天室要有語言列、字幕帶、「已讀」。
+- A6／A7：好友分頁群組三分區與「N 人 · 下一個活動」、待你處理卡。
+- 我這邊每項都會附 curl／App 截圖回報在 `交接/NOTICE.md`。
+
+## 不動的東西（提醒）
+- 不要改 `friends` 舊欄位形狀、`/v1/accounts/messages` 舊欄位、已有的 401／403／404 錯誤字。
+- 新欄位一律「沒有就省略或 null」，不要讓舊 App 版本解析失敗。

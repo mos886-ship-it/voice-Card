@@ -5027,5 +5027,7 @@
  "自我描述": {"en": "About", "ko": "자기소개"},
   "還沒有自我描述": {"en": "No description yet", "ko": "아직 자기소개가 없습니다"},
   "共同群組": {"en": "Shared groups", "ko": "공통 그룹"},
-  "最近聊天": {"en": "Recent chat", "ko": "최근 대화"}
+  "最近聊天": {"en": "Recent chat", "ko": "최근 대화"},
+ "狀態消息": {"en": "Status message", "ko": "상태 메시지"},
+  "還沒有狀態消息": {"en": "No status message yet", "ko": "아직 상태 메시지가 없습니다"}
 }
