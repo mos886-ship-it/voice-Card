@@ -59,7 +59,8 @@ class AdminError(Exception):
 
 
 def _dsn_from_env():
-    dsn = os.environ.get("DYLAN_ACCOUNT_PG_URL") or None
+    # 與 account_api 相同：沒設 DYLAN_ACCOUNT_PG_URL 就沿用 S1 服務環境的 DYLAN_TALK_PG。
+    dsn = os.environ.get("DYLAN_ACCOUNT_PG_URL") or os.environ.get("DYLAN_TALK_PG") or None
     if not dsn:
         user, db, pw = (os.environ.get(k) for k in ("PG_USER", "PG_DB", "PG_PASSWORD"))
         if user and db and pw:

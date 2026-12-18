@@ -49,6 +49,22 @@ def main():
             if age_columns and not required <= age_columns:
                 raise SystemExit("Account age migration is partially present or not readable by this role.")
             print("Account age migration:", "present" if required <= age_columns else "pending")
+            admin_columns = {tuple(row) for row in conn.execute("""
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND
+                      column_name IN ('invite_ttl_sec', 'device_limit', 'actor', 'target', 'result')
+            """)}
+            required_admin = {("settings", "invite_ttl_sec"), ("settings", "device_limit"), ("audit", "actor")}
+            if admin_columns and not required_admin <= admin_columns:
+                raise SystemExit("Account admin migration is partially present or not readable by this role.")
+            print("Account admin migration:", "present" if required_admin <= admin_columns else "pending")
+            has_versions = conn.execute(
+                "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
+            if has_versions:
+                latest = conn.execute(
+                    "SELECT max(version) FROM dylan_accounts.schema_migrations").fetchone()[0]
+                print("Account migration record:", latest if latest is not None else "empty")
     except psycopg.Error:
         raise SystemExit("Could not read account migration readiness using the S1 service role.") from None
 

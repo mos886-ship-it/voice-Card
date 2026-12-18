@@ -1,0 +1,184 @@
+"""S1 帳號資料層遷移工具（dylan_accounts）：只做檢查與套用，不刪欄位、不碰聊天資料。
+
+順序（固定）：
+  talk 基準 002_talk_relational → 003_talk_push_outbox（S1 資料層既有，本工具只檢查版本 3）
+  → dylan_accounts 001_accounts → 002_accounts_age → 003_accounts_admin
+版本記在 dylan_accounts.schema_migrations（沒有這張表時依既有欄位推斷，不會重跑 001）。
+
+連線字串（不從命令列帶、不印出）：DYLAN_ACCOUNT_PG_URL → DYLAN_TALK_PG（S1 服務環境）
+→ PG_USER／PG_DB／PG_PASSWORD。
+
+用法：
+  python3 migrate_accounts.py --check      # 唯讀；印出目前版本與待套用清單
+  python3 migrate_accounts.py --check --strict   # 有缺就 exit 1（預檢用）
+  python3 migrate_accounts.py --apply      # 套用缺少的版本（每步單一交易）
+"""
+import argparse
+import os
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ACCOUNTS = HERE
+FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admin.sql"}
+NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin"}
+AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
+ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
+              ("audit", "actor"), ("audit", "target"), ("audit", "result")}
+
+
+class MigrateError(Exception):
+    pass
+
+
+def dsn_from_env():
+    dsn = os.environ.get("DYLAN_ACCOUNT_PG_URL") or os.environ.get("DYLAN_TALK_PG") or None
+    if not dsn:
+        user, db, pw = (os.environ.get(k) for k in ("PG_USER", "PG_DB", "PG_PASSWORD"))
+        if user and db and pw:
+            dsn = f"host=127.0.0.1 dbname={db} user={user} password={pw}"
+    return dsn
+
+
+def connect(dsn=None):
+    dsn = dsn or dsn_from_env()
+    if not dsn:
+        raise MigrateError("沒有連線設定（DYLAN_ACCOUNT_PG_URL／DYLAN_TALK_PG／PG_*）")
+    try:
+        import psycopg
+    except ImportError:
+        raise MigrateError("缺少 psycopg")
+    try:
+        return psycopg.connect(dsn, connect_timeout=5)
+    except psycopg.Error:
+        raise MigrateError("資料庫連不上（連線設定不印出）")
+
+
+def _cols(conn, schema):
+    rows = conn.execute(
+        "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = %s",
+        (schema,)).fetchall()
+    return {(r[0], r[1]) for r in rows}
+
+
+def inspect(conn):
+    """回 (talk_version, has_outbox, present_versions, pending, warnings)。純唯讀後 rollback。"""
+    cur = conn.cursor()
+    try:
+        cur.execute("SET TRANSACTION READ ONLY")
+        has_talk = cur.execute("SELECT to_regclass('public.talk_schema_migrations') IS NOT NULL").fetchone()[0]
+        talk_version = None
+        if has_talk:
+            talk_version = cur.execute("SELECT max(version) FROM public.talk_schema_migrations").fetchone()[0]
+        has_outbox = cur.execute("SELECT to_regclass('public.talk_push_outbox') IS NOT NULL").fetchone()[0]
+        has_accounts = cur.execute("SELECT to_regnamespace('dylan_accounts') IS NOT NULL").fetchone()[0]
+        present, warnings = set(), []
+        if has_accounts:
+            cols = _cols(conn, "dylan_accounts")
+            has_v1 = {("settings", "issuing"), ("people", "contact_id"), ("devices", "credential_digest")} <= cols
+            if has_v1:
+                present.add(1)
+            if AGE_COLS <= cols:
+                present.add(2)
+            if ADMIN_COLS <= cols:
+                present.add(3)
+            if ("schema_migrations", "version") in cols:
+                recorded = {r[0] for r in cur.execute(
+                    "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
+                if recorded != present:
+                    warnings.append(f"紀錄 {sorted(recorded)} 與實際欄位 {sorted(present)} 不一致")
+            elif present:
+                warnings.append("schema_migrations 尚未建立（--apply 會補記錄推斷結果）")
+        pending = sorted(set(FILES) - present)
+        if talk_version != 3 or not has_outbox:
+            warnings.append("public 聊天 schema 不是 v3 或缺 talk_push_outbox（001_accounts 前置不成立）")
+        return talk_version, has_outbox, present, pending, warnings
+    finally:
+        conn.rollback()
+
+
+def print_status(result):
+    talk_version, has_outbox, present, pending, warnings = result
+    print("talk_schema:", f"v{talk_version}" if talk_version else "missing", "| push_outbox:", "yes" if has_outbox else "no")
+    if present:
+        print("dylan_accounts:", " ".join(f"v{v}={NAME[v]}" for v in sorted(present)))
+    else:
+        print("dylan_accounts: absent")
+    print("pending:", ", ".join(NAME[v] for v in pending) if pending else "none")
+    for w in warnings:
+        print("warning:", w)
+
+
+def _ensure_migrations_table(cur):
+    cur.execute("CREATE TABLE IF NOT EXISTS dylan_accounts.schema_migrations ("
+                "version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())")
+
+
+def apply(conn):
+    """套用缺少的版本；每步一個交易。回傳已套用的版本清單。"""
+    talk_version, has_outbox, present, pending, _ = inspect(conn)
+    if talk_version != 3 or not has_outbox:
+        raise MigrateError("public 聊天 schema 必須先是 v3（002_talk_relational→003_talk_push_outbox）")
+    applied = []
+    with conn.transaction():
+        cur = conn.cursor()
+        if 1 not in present:
+            cur.execute((ACCOUNTS / FILES[1]).read_text(encoding="utf-8"))
+            _ensure_migrations_table(cur)
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (1) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(1)
+        else:
+            _ensure_migrations_table(cur)
+            for v in sorted(present):
+                cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (%s) "
+                            "ON CONFLICT (version) DO NOTHING", (v,))
+        cols = _cols(conn, "dylan_accounts")
+        if 2 not in present:
+            if AGE_COLS & cols and not AGE_COLS <= cols:
+                raise MigrateError("年齡欄位部分存在（002_accounts_age 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[2]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (2) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(2)
+        if 3 not in present:
+            if ADMIN_COLS & cols and not ADMIN_COLS <= cols:
+                raise MigrateError("管理欄位部分存在（003_accounts_admin 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[3]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (3) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(3)
+    return applied
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="S1 帳號資料層遷移（dylan_accounts）")
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--check", action="store_true", help="唯讀檢查")
+    g.add_argument("--apply", action="store_true", help="套用缺少的遷移")
+    ap.add_argument("--strict", action="store_true", help="--check 時有缺就 exit 1")
+    args = ap.parse_args(argv)
+    try:
+        conn = connect()
+        try:
+            if args.check:
+                result = inspect(conn)
+                print_status(result)
+                _, _, _, pending, warnings = result
+                if args.strict and (pending or any("不是 v3" in w for w in warnings)):
+                    return 1
+                return 0
+            applied = apply(conn)
+            result = inspect(conn)
+            print("applied:", ", ".join(NAME[v] for v in applied) if applied else "none")
+            print_status(result)
+            return 0
+        finally:
+            conn.close()
+    except MigrateError as e:
+        print("error:", e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

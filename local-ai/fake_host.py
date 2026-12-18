@@ -84,7 +84,7 @@ if args.password:
     S.PAIR.set_password(args.password)
 print("work dir:", work, flush=True)
 print("main token:", S.CFG["token"], flush=True)
-S.JOBS.start()
+S.JOBS.start() if S.JOBS is not None else None   # NON_AI 模式沒有工作佇列
 if not args.no_stun:
     S.start_stun()
 srv = S.ThreadingHTTPServer((args.bind, args.port), S.Handler)

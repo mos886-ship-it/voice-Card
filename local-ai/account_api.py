@@ -460,7 +460,9 @@ class AccountStore:
 
     @classmethod
     def from_env(cls):
-        dsn = os.environ.get("DYLAN_ACCOUNT_PG_URL") or None
+        # S1 正式服務環境（non-ai.env）只有 DYLAN_TALK_PG（關聯式聊天同一本 DB）；
+        # 帳號服務沒另外設 DYLAN_ACCOUNT_PG_URL 時沿用它。
+        dsn = os.environ.get("DYLAN_ACCOUNT_PG_URL") or os.environ.get("DYLAN_TALK_PG") or None
         if not dsn:
             user = os.environ.get("PG_USER")
             db = os.environ.get("PG_DB")

@@ -36,9 +36,15 @@ def hit(path, data=None, headers=None, method=None):
 def start_fake(env_extra=None):
     tmp = tempfile.mkdtemp(prefix="dylan-chat-e2e-")
     env = dict(os.environ)
+    cmd = [sys.executable, "fake_host.py", "--port", str(PORT), "--dir", tmp]
+    if os.environ.get("DYLAN_E2E_NON_AI") == "1":
+        # 正式 S1 服務模式（DYLAN_SERVICE_MODE=non-ai）：資料目錄要存在、預設不開 STUN。
+        env["DYLAN_SERVICE_MODE"] = "non-ai"
+        env["DYLAN_DATA_DIR"] = tmp
+        cmd.append("--no-stun")
     if env_extra:
         env.update(env_extra)
-    p = subprocess.Popen([sys.executable, "fake_host.py", "--port", str(PORT), "--dir", tmp],
+    p = subprocess.Popen(cmd,
                          cwd=HERE,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     for _ in range(60):
