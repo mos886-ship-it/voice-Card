@@ -1937,6 +1937,7 @@ class Handler(BaseHTTPRequestHandler):
                 TALK.reload_contacts()   # 新聯絡人 profile 寫進資料層了，聊天端要重新讀
                 return self._json(200, res)
             except account_api.AccountError as e:
+                log(f"  帳號註冊失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/claim/begin":
             # 舊帳號認領第一步：舊聊天身分（X-Contact-Token）換 Passkey challenge；
@@ -1987,6 +1988,7 @@ class Handler(BaseHTTPRequestHandler):
                 ACCOUNT.revoke_device(self.headers.get("X-Account-Token", ""), body.get("id"))
                 return self._json(200, {"ok": True})
             except account_api.AccountError as e:
+                log(f"  帳號認領失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/login/begin":
             # 公開登入第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
@@ -2008,6 +2010,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, ACCOUNT.login_verify(body, source, install=self._install_id(),
                                                               device=body.get("device")))
             except account_api.AccountError as e:
+                log(f"  帳號登入失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/invites":
             # 邀請者建立好友邀請（裝置憑證認證；不用 body）。速率限制＋pending 上限在模組內。

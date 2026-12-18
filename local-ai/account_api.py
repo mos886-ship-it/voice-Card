@@ -116,11 +116,15 @@ REDEEM_SQL_PSYCOPG = re.sub(r"\$(\d+)",
 
 
 class AccountError(Exception):
-    """服務錯誤：code 是 HTTP 狀態碼，msg 給用戶端看（不含內部細節）。"""
+    """服務錯誤：code 是 HTTP 狀態碼，msg 給用戶端看（不含內部細節）。
 
-    def __init__(self, code, msg):
+    log 是給伺服器日誌用的安全診斷字（只放原因分類／origin／flags；絕不放憑證、公鑰、簽章、代碼）。
+    """
+
+    def __init__(self, code, msg, log=None):
         super().__init__(msg)
         self.code = code
+        self.log = log or ""
 
 
 def digest32(data):
@@ -383,32 +387,55 @@ def registration_response(data):
     格式錯 → 400「註冊資料格式不對」；內容不印、不記。
     """
     if not isinstance(data, dict):
-        raise AccountError(400, "註冊資料不完整")
-    cred = _b64url_decode(data.get("credential_id"), MAX_PASSKEY_CRED_LEN)
-    raw = _b64url_decode(data.get("attestation_object"), 8192)
+        raise AccountError(400, "註冊資料不完整", "data 不是物件")
+    try:
+        cred = _b64url_decode(data.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+        raw = _b64url_decode(data.get("attestation_object"), 8192)
+    except AccountError as e:
+        raise AccountError(e.code, str(e), "base64url 解碼失敗（credential_id／attestation_object）") from None
+    reason = ""
     try:
         obj, length = _cbor_decode(raw)
-        if (length != len(raw) or not isinstance(obj, dict) or obj.get("fmt") != "none"
-                or obj.get("attStmt") != {}):
+        if length != len(raw) or not isinstance(obj, dict):
+            reason = "attestation_object 不是完整的 CBOR map"
+            raise ValueError()
+        if obj.get("fmt") != "none":
+            reason = f"fmt={obj.get('fmt')!r}（只收 none）"
+            raise ValueError()
+        if obj.get("attStmt") != {}:
+            reason = "attStmt 非空（只收 none attestation）"
             raise ValueError()
         auth = obj.get("authData")
-        if not isinstance(auth, bytes) or len(auth) < 56 or auth[32] & 0x45 != 0x45:
+        if not isinstance(auth, bytes) or len(auth) < 56:
+            reason = f"authData 長度不對（{len(auth) if isinstance(auth, bytes) else type(auth).__name__}）"
+            raise ValueError()
+        if auth[32] & 0x45 != 0x45:
+            reason = f"flags=0x{auth[32]:02x}（要 UP+UV+AT=0x45）"
             raise ValueError()
         size = int.from_bytes(auth[53:55], "big")
         if size != len(cred) or auth[55:55 + size] != cred:
+            reason = f"credential_id 與 authData 不符（外 {len(cred)}B／內 {size}B）"
             raise ValueError()
         tail = auth[55 + size:]
         key, used = _cbor_decode(tail)
-        if not isinstance(key, dict) or key.get(3) != -7:
+        if not isinstance(key, dict):
+            reason = "COSE 公鑰不是 map"
+            raise ValueError()
+        if key.get(3) != -7:
+            reason = f"COSE alg={key.get(3)!r}（只收 -7 ES256）"
             raise ValueError()
         if auth[32] & 0x80:
             ext, n = _cbor_decode(tail[used:])
             if not isinstance(ext, dict) or used + n != len(tail):
+                reason = "ED extension 格式不對"
                 raise ValueError()
         elif used != len(tail):
+            reason = "authData 尾端有多餘位元組"
             raise ValueError()
-    except ValueError:
-        raise AccountError(400, "註冊資料格式不對") from None
+    except (ValueError, IndexError) as e:
+        if not reason:
+            reason = f"CBOR／欄位解析失敗（{type(e).__name__}）"
+        raise AccountError(400, "註冊資料格式不對", reason) from None
     return {"credential_id": data["credential_id"], "client_data_json": data.get("client_data_json"),
             "authenticator_data": base64.urlsafe_b64encode(auth).decode("ascii"),
             "public_key": base64.urlsafe_b64encode(tail[:used]).decode("ascii")}
@@ -737,24 +764,31 @@ class AccountStore:
         try:
             cdata = json.loads(client_json.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
-            raise AccountError(400, "註冊 attestation 格式不對")
-        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.create"
-                or not isinstance(cdata.get("challenge"), str)
-                or cdata.get("origin") not in origins):
-            raise AccountError(400, "註冊 attestation 驗證失敗")
+            raise AccountError(400, "註冊 attestation 格式不對", "clientDataJSON 不是 JSON")
+        if not isinstance(cdata, dict):
+            raise AccountError(400, "註冊 attestation 驗證失敗", "clientDataJSON 不是物件")
+        if cdata.get("type") != "webauthn.create":
+            raise AccountError(400, "註冊 attestation 驗證失敗", f"type={cdata.get('type')!r}")
+        if not isinstance(cdata.get("challenge"), str):
+            raise AccountError(400, "註冊 attestation 驗證失敗", "challenge 不是字串")
+        if cdata.get("origin") not in origins:
+            raise AccountError(400, "註冊 attestation 驗證失敗",
+                               f"origin={cdata.get('origin')!r} 不在允許清單")
         if self._challenges.consume(cdata["challenge"]) is None:
-            raise AccountError(400, "註冊 challenge 無效或已過期，請重新執行註冊流程")
-        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
-            raise AccountError(400, "註冊 attestation 驗證失敗")
+            raise AccountError(400, "註冊 challenge 無效或已過期，請重新執行註冊流程", "challenge 無效或已過期")
+        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest():
+            raise AccountError(400, "註冊 attestation 驗證失敗", "rpIdHash 不符")
+        if not auth_data[32] & 0x01:
+            raise AccountError(400, "註冊 attestation 驗證失敗", f"UP 未設 flags=0x{auth_data[32]:02x}")
         if REQUIRE_UV and not auth_data[32] & 0x04:
-            raise AccountError(400, "註冊 attestation 驗證失敗")
+            raise AccountError(400, "註冊 attestation 驗證失敗", f"UV 未設 flags=0x{auth_data[32]:02x}")
         sign_count = int.from_bytes(auth_data[33:37], "big")
         try:
             x, y = _cose_ec2_p256(pub_key)
         except ValueError:
-            raise AccountError(400, "註冊 attestation 驗證失敗")
+            raise AccountError(400, "註冊 attestation 驗證失敗", "COSE EC2 P-256 解析失敗")
         if not _p256_on_curve(x, y):
-            raise AccountError(400, "註冊 attestation 驗證失敗")
+            raise AccountError(400, "註冊 attestation 驗證失敗", "公鑰不在 P-256 曲線上")
         return cred_id, pub_key, sign_count
 
     def _legacy_contact(self, contact_token):
