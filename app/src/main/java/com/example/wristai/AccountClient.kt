@@ -143,6 +143,55 @@ object AccountClient {
         call("/v1/accounts/messages/read", "POST", mapOf("X-Account-Token" to secret),
             JSONObject().put("peer", peer).put("seq", seq).toString()))
 
+    /** 帳號端群組（S1 /v1/talk/groups 吃 X-Account-Token）：清單（含 invited）。 */
+    fun talkGroups(secret: String): List<com.example.voiceai.talkcore.TalkGroup> =
+        com.example.voiceai.talkcore.TalkProtocol.groups(baseUrl(),
+            call("/v1/talk/groups", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** 帳號端的群組邀請：/v1/talk/groups 只回已加入的群組，未接受的邀請在 POST /v1/talk/presence 的 group_invites（S1 吃 X-Account-Token）。 */
+    fun talkInvites(secret: String): List<com.example.voiceai.talkcore.TalkInvite> =
+        com.example.voiceai.talkcore.TalkProtocol.invites(baseUrl(),
+            com.example.voiceai.talkcore.TalkProtocol.obj(
+                call("/v1/talk/presence", "POST", mapOf("X-Account-Token" to secret),
+                    JSONObject().put("watch", org.json.JSONArray()).put("hidden", false).toString())))
+            ?: emptyList()
+
+    /** 建群：{name, members:[好友 contact id], kind?}（S1 一律邀請制：members 進 invited，接受才加入）。 */
+    fun createTalkGroup(secret: String, name: String, members: List<String>, kind: String = "friend"):
+        com.example.voiceai.talkcore.TalkGroup {
+        val body = JSONObject().put("name", name).put("members", org.json.JSONArray(members)).put("kind", kind)
+        return com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(),
+            call("/v1/talk/groups", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
+
+    /** 接受／婉拒群組邀請（/v1/talk/groups/<gid>/accept|decline）。 */
+    fun answerTalkGroup(secret: String, gid: String, accept: Boolean) {
+        call("/v1/talk/groups/" + enc(gid) + (if (accept) "/accept" else "/decline"), "POST",
+            mapOf("X-Account-Token" to secret), "{}")
+    }
+
+    /** 群組訊息：{kind:"text",text} 或 {kind:"location",lat,lon,acc,place}。 */
+    fun groupPost(secret: String, gid: String, body: JSONObject): String =
+        call("/v1/talk/groups/" + enc(gid) + "/msg", "POST", mapOf("X-Account-Token" to secret), body.toString())
+
+    /** 群組長輪詢：回 (群組, 新訊息)。wait=0 只取不等待。 */
+    fun talkGroupPoll(secret: String, gid: String, after: Int, wait: Int = 0):
+        Pair<com.example.voiceai.talkcore.TalkGroup, List<com.example.voiceai.talkcore.TalkMsg>> {
+        val raw = call("/v1/talk/groups/" + enc(gid) + "?after=$after&wait=$wait", "GET",
+            mapOf("X-Account-Token" to secret), null, readTimeoutMs = if (wait > 0) 40_000 else 20_000)
+        val o = com.example.voiceai.talkcore.TalkProtocol.obj(raw)
+        return com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(), o) to
+            com.example.voiceai.talkcore.TalkProtocol.msgs(o)
+    }
+
+    /** 群組已讀：POST /v1/talk/groups/<gid>/read {seq}。 */
+    fun groupRead(secret: String, gid: String, seq: Int) {
+        call("/v1/talk/groups/" + enc(gid) + "/read", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("seq", seq).toString())
+    }
+
+    private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
     /** A7：群組活動回覆（S1 2026-12-19：/v1/talk/groups/<gid>/rsvp 也吃 X-Account-Token）。 */
     fun groupRsvp(secret: String, base: String, gid: String, eventId: String, answer: Boolean) {
         val url = base.trimEnd('/') + "/v1/talk/groups/" + java.net.URLEncoder.encode(gid, "UTF-8").replace("+", "%20") + "/rsvp"

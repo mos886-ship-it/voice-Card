@@ -317,7 +317,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accgroupchat/")) {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
             else if(page=="foodlog") FoodLogPage(::back,

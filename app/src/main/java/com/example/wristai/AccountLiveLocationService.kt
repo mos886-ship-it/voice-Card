@@ -37,17 +37,21 @@ class AccountLiveLocationService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
     @Volatile private var lastPeer: String = ""
+    @Volatile private var lastGid: String = ""
     @Volatile private var lastFix: GeoFix? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { finish(); return START_NOT_STICKY }
         val peer = intent?.getStringExtra(EXTRA_PEER).orEmpty()
+        val gid = intent?.getStringExtra(EXTRA_GID).orEmpty()
         lastPeer = peer
+        lastGid = gid
         val account = intent?.getStringExtra(EXTRA_ACCOUNT).orEmpty()
         val durationMs = intent?.getLongExtra(EXTRA_DURATION_MS, -1L) ?: -1L
-        if (peer.isBlank() || !GeoFix.hasPermission(this)) { finish(); return START_NOT_STICKY }
+        if (peer.isBlank() && gid.isBlank()) { finish(); return START_NOT_STICKY }
+        if (!GeoFix.hasPermission(this)) { finish(); return START_NOT_STICKY }
         if (!startForegroundOk()) { finish(); return START_NOT_STICKY }
-        startLoop(peer, account, durationMs)
+        startLoop(peer, gid, durationMs)
         return START_NOT_STICKY
     }
 
@@ -71,7 +75,7 @@ class AccountLiveLocationService : Service() {
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "連續位置分享".tr, NotificationManager.IMPORTANCE_LOW))
     }
 
-    private fun startLoop(peer: String, account: String, durationMs: Long) {
+    private fun startLoop(peer: String, gid: String, durationMs: Long) {
         job?.cancel()
         val startElapsed = android.os.SystemClock.elapsedRealtime()
         val deadline = if (durationMs > 0) startElapsed + durationMs else Long.MAX_VALUE
@@ -88,9 +92,11 @@ class AccountLiveLocationService : Service() {
                         val place = reversePlace(applicationContext, fix.lat, fix.lon).orEmpty()
                         runCatching {
                             val secret = AccountStore.deviceSecret(applicationContext) ?: return@runCatching
-                            AccountClient.dmRaw(secret, JSONObject().put("peer", peer).put("kind", "location")
+                            val body = JSONObject().put("kind", "location")
                                 .put("lat", fix.lat).put("lon", fix.lon).put("acc", -(fix.accuracy.toInt() + 1))
-                                .put("place", place).put("client", java.util.UUID.randomUUID().toString().replace("-", "")))
+                                .put("place", place).put("client", java.util.UUID.randomUUID().toString().replace("-", ""))
+                            if (gid.isNotBlank()) AccountClient.groupPost(secret, gid, body)
+                            else AccountClient.dmRaw(secret, body.put("peer", peer))
                         }
                         // 更新通知（顯示剩餘／停止時間）
                         runCatching { startForegroundOk() }
@@ -109,14 +115,17 @@ class AccountLiveLocationService : Service() {
         job?.cancel(); job = null
         // 停止時送一則 acc=-1 的停止標記（同一人 60 秒內會併入連續分享卡），對方卡片立刻變「已停止分享」
         val peer = lastPeer
+        val gid = lastGid
         val last = lastFix
-        if (peer.isNotBlank()) {
+        if (peer.isNotBlank() || gid.isNotBlank()) {
             CoroutineScope(Dispatchers.IO).launch {
                 runCatching {
                     val secret = AccountStore.deviceSecret(applicationContext) ?: return@runCatching
-                    AccountClient.dmRaw(secret, JSONObject().put("peer", peer).put("kind", "location")
+                    val body = JSONObject().put("kind", "location")
                         .put("lat", last?.lat ?: 0.0).put("lon", last?.lon ?: 0.0).put("acc", -1)
-                        .put("place", "").put("client", java.util.UUID.randomUUID().toString().replace("-", "")))
+                        .put("place", "").put("client", java.util.UUID.randomUUID().toString().replace("-", ""))
+                    if (gid.isNotBlank()) AccountClient.groupPost(secret, gid, body)
+                    else AccountClient.dmRaw(secret, body.put("peer", peer))
                 }
             }
         }
@@ -137,15 +146,17 @@ class AccountLiveLocationService : Service() {
         private const val CHANNEL = "live_location"
         private const val ID = 69
         private const val EXTRA_PEER = "peer"
+        private const val EXTRA_GID = "gid"
         private const val EXTRA_ACCOUNT = "account"
         private const val EXTRA_DURATION_MS = "duration_ms"
         val running = MutableStateFlow(false)
         val untilMs = MutableStateFlow(0L)
 
-        /** durationMs <= 0 表示「持續分享」。 */
-        fun start(context: Context, peer: String, account: String, durationMs: Long) {
+        /** durationMs <= 0 表示「持續分享」。[gid] 非空＝群組連續分享（／msg），否則一對一（accounts/dm）。 */
+        fun start(context: Context, peer: String, account: String, durationMs: Long, gid: String = "") {
             val i = Intent(context, AccountLiveLocationService::class.java)
                 .putExtra(EXTRA_PEER, peer).putExtra(EXTRA_ACCOUNT, account).putExtra(EXTRA_DURATION_MS, durationMs)
+                .putExtra(EXTRA_GID, gid)
             runCatching { ContextCompat.startForegroundService(context, i) }
                 .onFailure { running.value = false; untilMs.value = 0L }
         }

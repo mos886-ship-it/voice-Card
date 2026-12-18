@@ -1521,10 +1521,10 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
 }
 
 /** OpenStreetMap 地圖縮圖：抓 z16 的 OSM 圖磚拼成一張，第一點固定在正中央；可畫多個紅點（多人一同分享時的地圖）。 */
-@Composable private fun OsmMapPreview(lat: Double, lon: Double, modifier: Modifier = Modifier, height: Dp = 150.dp) =
+@Composable internal fun OsmMapPreview(lat: Double, lon: Double, modifier: Modifier = Modifier, height: Dp = 150.dp) =
     OsmMapPreview(listOf(lat to lon), modifier, height)
 
-@Composable private fun OsmMapPreview(points: List<Pair<Double, Double>>, modifier: Modifier = Modifier, height: Dp = 150.dp) {
+@Composable internal fun OsmMapPreview(points: List<Pair<Double, Double>>, modifier: Modifier = Modifier, height: Dp = 150.dp) {
     val context = LocalContext.current
     val center = points.firstOrNull() ?: (0.0 to 0.0)
     var bmp by remember(center) { mutableStateOf<Bitmap?>(null) }
@@ -1614,7 +1614,7 @@ private fun osmMapBitmap(context: Context, lat: Double, lon: Double): Bitmap {
     return out
 }
 
-private fun openMap(context: Context, lat: Double, lon: Double) {
+internal fun openMap(context: Context, lat: Double, lon: Double) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
         .onFailure { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$lat,$lon"))) } }
 }

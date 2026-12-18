@@ -184,7 +184,7 @@ private data class Quad(val title: String, val body: String, val button: String,
     var srvTick by remember(account) { mutableIntStateOf(0) }
     LaunchedEffect(account, tab) {
         // 帳號一對一對話清單每 5 秒更新（新訊息／未讀）
-        if (account != null && tab == 0) while (true) { delay(5_000); srvTick++ }
+        if (account != null) while (true) { delay(5_000); srvTick++ }
     }
     var remarks by remember(account) { mutableStateOf(if (account != null) FriendRemark.load(context) else emptyMap()) }
     var acctNames by remember(account) { mutableStateOf(mapOf<String, String>()) }
@@ -204,6 +204,8 @@ private data class Quad(val title: String, val body: String, val button: String,
                 val secret = AccountStore.deviceSecret(context) ?: error("no secret")
                 srvChats = withContext(Dispatchers.IO) { AccountClient.chats(secret).chats }
             }
+            // 帳號群組（S1 /v1/talk/groups 吃 X-Account-Token）：清單＋邀請
+            runCatching { AccountGroupsStore.refresh(context) }
         }
     }
     Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -220,7 +222,7 @@ private data class Quad(val title: String, val body: String, val button: String,
                 open(if (it == 0) "legacyContacts" else "myQr")
             }
             ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼", true, true) {
-                open(if (it == 0) "legacyContacts" else "legacyInvites")
+                open(if (it == 0) { if (account != null) "groupcreate" else "legacyContacts" } else { if (account != null) "joinGroup" else "legacyInvites" })
             }
         }
         if (tab == 0) {
@@ -295,6 +297,54 @@ private data class Quad(val title: String, val body: String, val button: String,
         } else {
             if (account != null) AccountContacts(account, query, true, { peer = it }, { profilePeer = it })
             else PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
+            if (account != null) {
+                val myInvites = AccountGroupsStore.invites.filter { query.isBlank() || it.name.contains(query, true) }
+                if (myInvites.isNotEmpty()) {
+                    ContactTitle("群組邀請".tr, "{0} 個".trf(myInvites.size))
+                    myInvites.forEach { inv ->
+                        Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                            .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Label(inv.name.ifBlank { "群組".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                                Label("{0} 邀請你加入".trf(inv.fromName.ifBlank { inv.from }), 13.5f, Paper.muted, 400, 20f)
+                            }
+                            PaperPill("接受".tr, small = true) { scope.launch {
+                                runCatching { val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                                    withContext(Dispatchers.IO) { AccountClient.answerTalkGroup(sec, inv.id, true) } }
+                                runCatching { AccountGroupsStore.refresh(context) }
+                            } }
+                            Spacer(Modifier.width(6.dp))
+                            PaperPill("婉拒".tr, small = true) { scope.launch {
+                                runCatching { val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                                    withContext(Dispatchers.IO) { AccountClient.answerTalkGroup(sec, inv.id, false) } }
+                                runCatching { AccountGroupsStore.refresh(context) }
+                            } }
+                        }
+                    }
+                }
+                val myGroups = AccountGroupsStore.accepted(account).filter { query.isBlank() || it.name.contains(query, true) }
+                if (myGroups.isNotEmpty()) {
+                    ContactTitle("群組".tr, "{0} 個".trf(myGroups.size))
+                    myGroups.forEach { g ->
+                        Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                            .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                                Label("👥", 19f, Paper.navy, 900, 24f, literal = true)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f).touch("liveAccGroup:" + g.id) { open("accgroup/" + g.id) }) {
+                                Label(g.name.ifBlank { "群組".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                                Label("({0} 人)".trf(g.members.size + g.invited.size), 13.5f, Paper.muted, 400, 20f)
+                            }
+                            Box(Modifier.size(44.dp).touch("liveAccGroupChat:" + g.id) { open("accgroupchat/" + g.id) }, contentAlignment = Alignment.Center) {
+                                Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
+                            }
+                        }
+                    }
+                }
+            }
             if (groupList.isNotEmpty()) {
                 // 群組分區（預覽：家庭／興趣活動／好友群）。S1 群組目前沒有分類欄位 → 先用群組名關鍵字判斷，之後改讀伺服器欄位。
                 ContactTitle("群組".tr, "{0} 個".trf(groupList.size))
@@ -350,6 +400,27 @@ private data class Quad(val title: String, val body: String, val button: String,
                                 Label("📌", 18f, Paper.navy, 900, 22f, literal = true)
                             }
                         }
+                    }
+                }
+            }
+        }
+        if (tab == 0 && account != null) {
+            val accG = AccountGroupsStore.accepted(account).filter { query.isBlank() || it.name.contains(query, true) }
+            if (accG.isNotEmpty()) {
+                ContactTitle("群組對話".tr, "{0} 個".trf(accG.size))
+                accG.forEach { g ->
+                    Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                        .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveAccGroupRow:" + g.id) { open("accgroupchat/" + g.id) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                            Label("👥", 19f, Paper.navy, 900, 24f, literal = true)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Label(g.name.ifBlank { "群組".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                            Label("({0} 人) · 群組".trf(g.members.size), 13.5f, Paper.muted, 400, 20f)
+                        }
+                        Label("›", 20f, Paper.muted, 400, 22f, literal = true)
                     }
                 }
             }

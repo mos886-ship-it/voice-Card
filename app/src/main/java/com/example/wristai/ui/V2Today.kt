@@ -168,7 +168,10 @@ import com.example.voiceai.talkcore.todayCards
                 LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
                 Box(Modifier.weight(1f)) {
                     val live=LocalV2Live.current
-                    if(live && page=="today") LiveTodayBody(open)
+                    if(live && page=="groupcreate") LiveGroupCreate(open)
+                    else if(live && page.startsWith("accgroup/")) LiveGroupHome(page.substringAfter('/'), open)
+                    else if(live && page.startsWith("accgroupchat/")) LiveGroupChat(page.substringAfter('/'), open)
+                    else if(live && page=="today") LiveTodayBody(open)
                     else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(page, open)
                     else if(live && page in listOf("suggest","suggestions")) PersonalPage(open)
                     else if(live && page in listOf("board","bulletin")) LivePhotoBoard()
@@ -193,7 +196,7 @@ import com.example.voiceai.talkcore.todayCards
         val activeTab=when {
             page in DAILY_PAGES -> DAILY_TAB.getValue(page)
             page in listOf("today","suggest","suggestions","board","bulletin") -> 0        // 左1 首頁（今天／建議／佈告）
-            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity") -> 1   // 左2 聊天
+            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity","groupcreate") || page.startsWith("accgroup/") || page.startsWith("accgroupchat/") -> 1   // 左2 聊天
             else -> -1
         }
         PaperTabs(fan,activeTab,soft=page in DAILY_PAGES,center=page in FOOD_PAGES) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
