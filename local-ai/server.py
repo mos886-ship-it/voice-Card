@@ -1137,6 +1137,13 @@ FAILS_LOCK = threading.Lock()
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
+    def _account_error(self, e, *, no_store=False):
+        """帳號服務錯誤 → JSON；429 若有限流等待秒數一併回 retry_after（A10）。"""
+        body = {"error": str(e)}
+        if getattr(e, "retry_after", None):
+            body["retry_after"] = int(e.retry_after)
+        return self._json(e.code, body, no_store=no_store)
+
     def _json(self, code, obj, *, no_store=False):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -1430,7 +1437,8 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 4 and parts[3] == "dm":   # POST /v1/talk/groups/dm {to}：一對一聊天室
             return self._talk(lambda: TALK.open_dm(ct, b.get("to")))
         if len(parts) == 3:
-            return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or []))
+            return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or [],
+                                                        kind=b.get("kind")))
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "recall": lambda: TALK.group_recall(ct, gid, b),
@@ -1448,7 +1456,9 @@ class Handler(BaseHTTPRequestHandler):
               "remove": lambda: TALK.group_remove(ct, gid, b.get("member")),
               "accept": lambda: TALK.group_answer(ct, gid, True),
               "decline": lambda: TALK.group_answer(ct, gid, False),
-              "call": lambda: TALK.group_call(ct, gid, b.get("name"), b.get("lang"))}.get(act)
+              "call": lambda: TALK.group_call(ct, gid, b.get("name"), b.get("lang")),
+              "event": lambda: TALK.group_event_create(ct, gid, b),
+              "rsvp": lambda: TALK.group_event_rsvp(ct, gid, b)}.get(act)
         if not fn:
             return self._json(404, {"error": "not found"})
         return self._talk(fn)
@@ -1624,6 +1634,33 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號好友查詢失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+        if self.path.split("?")[0] == "/v1/accounts/chats":
+            # A3：帳號一對一對話清單（照最後訊息時間新到舊；unread／peer_read 為 A5）
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+            except account_api.AccountError as e:
+                log(f"  帳號對話清單失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            return self._talk(lambda: TALK.account_chats(identity), no_store=True)
+        if self.path.split("?")[0].startswith("/v1/accounts/profile"):
+            # A2：帳號制個人檔案（自己 GET /v1/accounts/profile；好友 GET /v1/accounts/profile/<contact_id>）
+            parts = self.path.split("?")[0].strip("/").split("/")
+            target = parts[3] if len(parts) >= 4 else None
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+            except account_api.AccountError as e:
+                log(f"  帳號個人檔案失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            return self._talk(lambda: TALK.account_get_profile(identity, target), no_store=True)
+        if self.path.split("?")[0] == "/v1/accounts/invites/incoming":
+            # A8：待我處理的好友邀請佇列
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.incoming_invites(self.headers.get("X-Account-Token", "")),
+                                  no_store=True)
+            except account_api.AccountError as e:
+                log(f"  帳號邀請佇列失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
         if self.path.split("?")[0] == "/v1/accounts/devices":
             try:
                 ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
@@ -2051,6 +2088,72 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號登入失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/profile":
+            # A2：改自己的帳號個人檔案（部分更新：只改有送的欄位）
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+            except account_api.AccountError as e:
+                log(f"  帳號個人檔案更新失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            try:
+                return self._json(200, TALK.account_set_profile(identity, body))
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/messages/read":
+            # A5：一對一已讀回報 {peer, seq} → {ok, seq, my_read, peer_read}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+            except account_api.AccountError as e:
+                log(f"  帳號已讀回報失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            try:
+                return self._json(200, TALK.account_read(identity, body), no_store=True)
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/invites/incoming":
+            # A8：建立指定對象的好友邀請 {to: contact_id} → {id, to}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.create_targeted_invite(
+                    self.headers.get("X-Account-Token", ""), body.get("to"), source,
+                    install=self._install_id()))
+            except account_api.AccountError as e:
+                log(f"  帳號指定邀請失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path.startswith("/v1/accounts/invites/incoming/"):
+            # A8：接受／婉拒指定對象邀請：/v1/accounts/invites/incoming/<id>/accept|decline
+            parts = self.path.split("?")[0].strip("/").split("/")   # v1 accounts invites incoming id action
+            if len(parts) == 6 and parts[5] in ("accept", "decline"):
+                try:
+                    ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                    res = ACCOUNT.respond_incoming_invite(self.headers.get("X-Account-Token", ""),
+                                                          parts[4], parts[5] == "accept")
+                    if parts[5] == "accept":
+                        TALK.reload_contacts()   # 好友 peers 寫進資料層了，聊天端重新讀
+                    return self._json(200, res)
+                except account_api.AccountError as e:
+                    log(f"  帳號回覆邀請失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
         if self.path == "/v1/accounts/invites":
             # 邀請者建立好友邀請（裝置憑證認證；不用 body）。速率限制＋pending 上限在模組內。
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
@@ -2059,7 +2162,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, ACCOUNT.create_invite(self.headers.get("X-Account-Token", ""), source,
                                                              install=self._install_id()))
             except account_api.AccountError as e:
-                return self._json(e.code, {"error": str(e)})
+                return self._account_error(e)
         if self.path == "/v1/accounts/invites/accept":
             # 受邀請者兌換好友邀請代碼（裝置憑證認證）；建立雙向友誼。
             try:

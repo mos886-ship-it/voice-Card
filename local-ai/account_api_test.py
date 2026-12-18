@@ -139,6 +139,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "006_accounts_legacy_revoke.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "007_accounts_incoming_invites.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 
@@ -521,7 +523,8 @@ class AccountStoreDbTest(unittest.TestCase):
         try:
             cur = conn.cursor()
             cur.execute("TRUNCATE dylan_accounts.people, dylan_accounts.passkeys, "
-                        "dylan_accounts.devices, dylan_accounts.tickets, dylan_accounts.audit")
+                        "dylan_accounts.devices, dylan_accounts.tickets, dylan_accounts.audit, "
+                        "dylan_accounts.incoming_invites")
             cur.execute("DELETE FROM talk_contact_relationships")   # 先清好友關係，再清 profiles（FK）
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13 WHERE version = 1")
@@ -838,9 +841,11 @@ class AccountStoreDbTest(unittest.TestCase):
         inv = self.store.create_invite(a["device_secret"], "10.0.16.10")
         self.store.accept_invite(b["device_secret"], inv["code"])
         fa = self.store.friends(a["device_secret"])
-        self.assertEqual(fa, {"contact": a["contact"], "friends": [b["contact"]]})
+        self.assertEqual(fa, {"contact": a["contact"], "friends": [b["contact"]],
+                              "profiles": {b["contact"]: {"name": ""}}})
         fb = self.store.friends(b["device_secret"])
-        self.assertEqual(fb, {"contact": b["contact"], "friends": [a["contact"]]})
+        self.assertEqual(fb, {"contact": b["contact"], "friends": [a["contact"]],
+                              "profiles": {a["contact"]: {"name": ""}}})
         with self.assertRaises(api.AccountError) as e:
             self.store.friends("bad-token")
         self.assertEqual(e.exception.code, 401)
@@ -904,6 +909,80 @@ class AccountStoreDbTest(unittest.TestCase):
                                      "WHERE purpose = 'friend' AND digest = %s "
                                      "AND consumed_at IS NULL", (api.digest32(inv2["code"]),)), 1)
 
+    def test_incoming_invites_queue(self):
+        # A8：指定對象邀請佇列——create → incoming 列表 → accept/decline；重送同對象 idempotent。
+        a = self._register(source="10.0.18.1", cred=b"cred-ti-a")
+        b = self._register(source="10.0.18.2", cred=b"cred-ti-b")
+        c = self._register(source="10.0.18.3", cred=b"cred-ti-c")
+        inv = self.store.create_targeted_invite(a["device_secret"], b["contact"], "10.0.18.10")
+        self.assertTrue(inv["id"])
+        again = self.store.create_targeted_invite(a["device_secret"], b["contact"], "10.0.18.11")
+        self.assertEqual(again["id"], inv["id"])            # 同對象 pending idempotent
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_targeted_invite(a["device_secret"], a["contact"], "10.0.18.12")
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_targeted_invite(a["device_secret"], "no-such-contact", "10.0.18.13")
+        self.assertEqual(e.exception.code, 404)
+        incoming = self.store.incoming_invites(b["device_secret"])
+        self.assertEqual(len(incoming), 1)
+        self.assertEqual(incoming[0]["id"], inv["id"])
+        self.assertEqual(incoming[0]["from"]["contact"], a["contact"])
+        self.assertEqual(incoming[0]["from"]["name"], "")
+        self.assertIsNone(incoming[0]["via_group"])
+        self.assertIsInstance(incoming[0]["at"], int)
+        self.assertEqual(self.store.incoming_invites(c["device_secret"]), [])
+        with self.assertRaises(api.AccountError) as e:
+            self.store.incoming_invites("bad")
+        self.assertEqual(e.exception.code, 401)
+        # 不是邀請對象的人不能回覆 → 404；婉拒不建立好友
+        with self.assertRaises(api.AccountError) as e:
+            self.store.respond_incoming_invite(c["device_secret"], inv["id"], True)
+        self.assertEqual(e.exception.code, 404)
+        self.assertEqual(self.store.respond_incoming_invite(b["device_secret"], inv["id"], False), {"ok": True})
+        self.assertEqual(self.store.incoming_invites(b["device_secret"]), [])
+        self.assertEqual(self.store.friends(b["device_secret"])["friends"], [])
+        with self.assertRaises(api.AccountError) as e:
+            self.store.respond_incoming_invite(b["device_secret"], inv["id"], True)
+        self.assertEqual(e.exception.code, 404)            # 已處理不能再回覆
+        # 新邀請 → 接受 → 雙向好友＋audit
+        inv2 = self.store.create_targeted_invite(a["device_secret"], b["contact"], "10.0.18.14")
+        res = self.store.respond_incoming_invite(b["device_secret"], inv2["id"], True)
+        self.assertEqual(res, {"friend_contact": a["contact"]})
+        self.assertEqual(self.store.friends(a["device_secret"])["friends"], [b["contact"]])
+        self.assertEqual(self.store.friends(b["device_secret"])["friends"], [a["contact"]])
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_targeted_invite(a["device_secret"], b["contact"], "10.0.18.15")
+        self.assertEqual(e.exception.code, 409)            # 已是好友
+        events = [r[0] for r in self._rows("SELECT event FROM dylan_accounts.audit")]
+        self.assertIn("invite_declined", events)
+        self.assertIn("friend_accepted", events)
+
+    def test_invite_limits_env_and_retry_after(self):
+        # A10：環境變數調邀請限流；429 帶 retry_after。
+        a = self._register(source="10.0.18.20", cred=b"cred-env")
+        saved = {k: os.environ.get(k) for k in
+                 ("DYLAN_INVITE_MAX_PER_WINDOW", "DYLAN_INVITE_WINDOW_SEC", "DYLAN_INVITE_PENDING_MAX")}
+        try:
+            os.environ["DYLAN_INVITE_MAX_PER_WINDOW"] = "2"
+            os.environ["DYLAN_INVITE_WINDOW_SEC"] = "120"
+            os.environ["DYLAN_INVITE_PENDING_MAX"] = "2"
+            store = api.AccountStore(self.dsn)
+            self.assertEqual((store.invite_max, store.invite_window, store.invite_pending_max), (2, 120, 2))
+            for _ in range(2):
+                store.create_invite(a["device_secret"], "10.0.18.21")
+            with self.assertRaises(api.AccountError) as e:
+                store.create_invite(a["device_secret"], "10.0.18.21")
+            self.assertEqual(e.exception.code, 429)
+            self.assertGreater(e.exception.retry_after, 0)
+            self.assertLessEqual(e.exception.retry_after, 120)
+        finally:
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
     def test_invite_rate_limit(self):
         # 同一來源超過 INVITE_MAX_PER_WINDOW 次建立邀請 → 429。
         a = self._register(source="10.0.2.5", cred=b"cred-e")
@@ -912,6 +991,9 @@ class AccountStoreDbTest(unittest.TestCase):
         with self.assertRaises(api.AccountError) as e:
             self.store.create_invite(a["device_secret"], "10.0.2.20")
         self.assertEqual(e.exception.code, 429)
+        self.assertIsInstance(e.exception.retry_after, int)
+        self.assertGreater(e.exception.retry_after, 0)
+        self.assertLessEqual(e.exception.retry_after, api.INVITE_WINDOW_SEC)
 
     def test_invite_pending_cap(self):
         # 每人 pending 好友邀請上限：一個來源建 5 張（pending=5）、第 6 張從別來源 → 409。

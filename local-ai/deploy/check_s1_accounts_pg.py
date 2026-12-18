@@ -84,6 +84,17 @@ def main():
             if ops_columns and not required_ops <= ops_columns:
                 raise SystemExit("Account device/audit migration is partially present or not readable by this role.")
             print("Account device/audit migration:", "present" if required_ops <= ops_columns else "pending")
+            incoming_cols = {tuple(row) for row in conn.execute("""
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND table_name = 'incoming_invites' AND
+                      column_name IN ('from_person_id', 'to_person_id', 'status', 'created_at')
+            """)}
+            required_incoming = {("incoming_invites", c) for c in
+                                 ("from_person_id", "to_person_id", "status", "created_at")}
+            if incoming_cols and not required_incoming <= incoming_cols:
+                raise SystemExit("Account incoming invite migration is partially present or not readable by this role.")
+            print("Account incoming invite migration:", "present" if required_incoming <= incoming_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

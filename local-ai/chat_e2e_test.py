@@ -176,6 +176,135 @@ try:
         code, _ = hit("/v1/accounts/devices", None, {"X-Account-Token": tokenE})
         assert code == 401, f"復原後舊裝置應失效 401: {code}"
 
+        # ---- 4e) A1/A2/A3/A4/A5：名稱、個人檔案、對話清單、訊息語言欄、已讀 ----
+        code, profA = hit("/v1/accounts/profile", None, {"X-Account-Token": tokenA})
+        assert code == 200 and profA.get("name") == "" and profA.get("langs") == [] \
+            and profA.get("avatar_url") is None and profA.get("cover_url") is None, f"預設 profile: {profA}"
+        code, upd = hit("/v1/accounts/profile", {"name": "秀蘭阿姨", "bio": "愛煮飯", "place": "台南",
+                                                 "work": "退休", "langs": ["zh-TW", "nan"], "tz": "Asia/Taipei"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and upd.get("name") == "秀蘭阿姨" and upd.get("langs") == ["zh-TW", "nan"], f"A2 POST: {upd}"
+        code, profB = hit(f"/v1/accounts/profile/{contactA}", None, {"X-Account-Token": tokenB})
+        assert code == 200 and profB.get("bio") == "愛煮飯" and profB.get("place") == "台南" \
+            and profB.get("work") == "退休" and profB.get("tz") == "Asia/Taipei", f"A2 好友讀: {profB}"
+        code, fa2 = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenB})
+        assert code == 200 and fa2.get("profiles", {}).get(contactA, {}).get("name") == "秀蘭阿姨", f"A1 名稱: {fa2}"
+        code, prof_bad = hit("/v1/accounts/profile", None, {"X-Account-Token": "bad"})
+        assert code == 401, f"A2 壞 token 應 401: {code} {prof_bad}"
+        # 非好友讀 profile → 404（用已復原帳號 E 的新裝置憑證）
+        tokenE2 = new_use["device_secret"]
+        code, prof_nonfriend = hit(f"/v1/accounts/profile/{contactA}", None, {"X-Account-Token": tokenE2})
+        assert code == 404, f"A2 非好友應 404: {code} {prof_nonfriend}"
+
+        # A4：/v1/accounts/dm 帶 lang/src/translated（以及未帶 lang 時預設用個人檔案語言）
+        code, adm4 = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "text": "A4 翻譯測試", "client": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                                             "lang": "zh-TW", "src": "zh-TW", "translated": "A4 translated"},
+                         {"X-Account-Token": tokenA})
+        assert code == 200 and any(m.get("text") == "A4 翻譯測試" and m.get("translated") == "A4 translated"
+                                    and m.get("lang") == "zh-TW" and m.get("src") == "zh-TW"
+                                    for m in adm4.get("msgs", [])), f"A4 訊息欄位: {adm4}"
+        assert "peer_read" in adm4 and "my_read" in adm4, f"A4/A5 dm 回包應帶已讀: {adm4}"
+        code, admB4 = hit("/v1/accounts/dm", {"peer": contactA, "after": 0}, {"X-Account-Token": tokenB})
+        assert code == 200 and any(m.get("text") == "A4 翻譯測試" for m in admB4.get("msgs", [])), f"A4 B 收: {admB4}"
+        last_seq_B = max(m.get("seq", 0) for m in admB4.get("msgs", []))
+
+        # A3：對話清單（B 尚未已讀 → unread >=1；名字、最後一則、毫秒 at）
+        code, chatsB = hit("/v1/accounts/chats", None, {"X-Account-Token": tokenB})
+        chatB = next((c for c in chatsB.get("chats", []) if c.get("peer") == contactA), None) if code == 200 else None
+        assert code == 200 and chatB and chatB.get("name") == "秀蘭阿姨" \
+            and chatB.get("last", {}).get("text") == "A4 翻譯測試" and chatB.get("unread", 0) >= 1 \
+            and isinstance(chatB.get("last", {}).get("at"), int), f"A3 chats: {code} {chatsB}"
+
+        # A5：已讀回報 → B 讀到 last_seq_B，再看 chats unread 變 0；A 回報時拿到 peer_read
+        code, rd = hit("/v1/accounts/messages/read", {"peer": contactA, "seq": last_seq_B}, {"X-Account-Token": tokenB})
+        assert code == 200 and rd.get("my_read") == last_seq_B and "peer_read" in rd, f"A5 read: {code} {rd}"
+        code, chatsB2 = hit("/v1/accounts/chats", None, {"X-Account-Token": tokenB})
+        chatB2 = next((c for c in chatsB2.get("chats", []) if c.get("peer") == contactA), None)
+        assert chatB2 and chatB2.get("unread") == 0 and chatB2.get("peer_read", -1) >= 0, f"A5 unread 歸零: {chatB2}"
+        code, rdA = hit("/v1/accounts/messages/read", {"peer": contactB, "seq": 1}, {"X-Account-Token": tokenA})
+        assert code == 200 and rdA.get("peer_read") == last_seq_B, f"A5 A 看到對方已讀: {rdA}"
+        code, rdbad = hit("/v1/accounts/messages/read", {"peer": contactA, "seq": 0}, {"X-Account-Token": tokenA})
+        assert code == 403, f"A5 非好友/自己 403: {code} {rdbad}"
+
+        # ---- 4f) A6/A7：群組分類、下一個活動、待你處理 ----
+        at_ms = int(time.time() * 1000) + 2 * 86400 * 1000
+        code, grp = hit("/v1/talk/groups", {"name": "家庭群", "members": [contactB], "kind": "family"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and grp.get("kind") == "family" and grp.get("next_event") is None \
+            and grp.get("pending") == [], f"A6 建立群組 kind: {code} {grp}"
+        gid_fam = grp["id"]
+        code, _ = hit(f"/v1/talk/groups/{gid_fam}/accept", {}, {"X-Account-Token": tokenB})
+        assert code == 200, f"B 接受群組邀請: {code}"
+        code, ev = hit(f"/v1/talk/groups/{gid_fam}/event", {"title": "週日晚餐", "at": at_ms},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and ev.get("event", {}).get("title") == "週日晚餐" \
+            and ev["event"].get("confirmed") == 1 and ev["event"].get("total") == 2, f"A7 建活動: {code} {ev}"
+        ev_id = ev["event"]["id"]
+        code, gb = hit("/v1/talk/groups", None, {"X-Account-Token": tokenB})
+        gb_fam = next((g for g in gb.get("groups", []) if g.get("id") == gid_fam), None)
+        assert gb_fam and gb_fam.get("next_event", {}).get("title") == "週日晚餐" \
+            and gb_fam["next_event"].get("confirmed") == 1 and gb_fam["next_event"].get("total") == 2 \
+            and any(p.get("event_id") == ev_id and p.get("kind") == "confirm" for p in gb_fam.get("pending", [])), \
+            f"A7 B 待你處理: {gb_fam}"
+        ga_fam = next((g for g in hit("/v1/talk/groups", None, {"X-Account-Token": tokenA})[1].get("groups", [])
+                       if g.get("id") == gid_fam), None)
+        assert ga_fam and ga_fam.get("pending") == [], f"A7 建立者不 pending: {ga_fam}"
+        code, rsvp = hit(f"/v1/talk/groups/{gid_fam}/rsvp", {"event_id": ev_id, "answer": "yes"},
+                         {"X-Account-Token": tokenB})
+        assert code == 200 and rsvp["event"].get("confirmed") == 2 and rsvp["event"].get("total") == 2, f"A7 rsvp: {rsvp}"
+        gb2 = next((g for g in hit("/v1/talk/groups", None, {"X-Account-Token": tokenB})[1].get("groups", [])
+                    if g.get("id") == gid_fam), None)
+        assert gb2 and gb2.get("pending") == [] and gb2["next_event"]["confirmed"] == 2, f"A7 確認後: {gb2}"
+        code, evbad = hit(f"/v1/talk/groups/{gid_fam}/rsvp", {"event_id": "nope", "answer": True},
+                          {"X-Account-Token": tokenB})
+        assert code == 404, f"A7 找不到活動 404: {code} {evbad}"
+
+        # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
+        _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
+        _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")
+        _, regH = register_via_ceremony(b"chat-e2e-H", source_ip="5.6.7.10")
+        cF, tF = regF["contact"], regF["device_secret"]
+        cG, tG = regG["contact"], regG["device_secret"]
+        cH, tH = regH["contact"], regH["device_secret"]
+        code, tinv = hit("/v1/accounts/invites/incoming", {"to": cG}, {"X-Account-Token": tF})
+        assert code == 200 and tinv.get("id"), f"A8 建指定邀請: {code} {tinv}"
+        code, inc = hit("/v1/accounts/invites/incoming", None, {"X-Account-Token": tG})
+        assert code == 200 and isinstance(inc, list) and len(inc) == 1 \
+            and inc[0].get("id") == tinv["id"] and inc[0].get("from", {}).get("contact") == cF \
+            and inc[0].get("via_group") is None and isinstance(inc[0].get("at"), int), f"A8 佇列: {code} {inc}"
+        code, acc8 = hit(f"/v1/accounts/invites/incoming/{tinv['id']}/accept", {}, {"X-Account-Token": tG})
+        assert code == 200 and acc8.get("friend_contact") == cF, f"A8 接受: {code} {acc8}"
+        code, ff = hit("/v1/accounts/friends", None, {"X-Account-Token": tF})
+        assert code == 200 and ff.get("friends") == [cG], f"A8 好友: {ff}"
+        code, ff2 = hit(f"/v1/accounts/friends", None, {"X-Account-Token": tG})
+        assert code == 200 and ff2.get("friends") == [cF], f"A8 雙向: {ff2}"
+        code, _ = hit("/v1/accounts/invites/incoming", {"to": cG}, {"X-Account-Token": tF})
+        assert code == 409, f"A8 已好友再邀 409: {code}"
+        # 婉拒
+        code, tinv2 = hit("/v1/accounts/invites/incoming", {"to": cH}, {"X-Account-Token": tG})
+        assert code == 200 and tinv2.get("id"), f"A8 建第二邀請: {code} {tinv2}"
+        code, dec = hit(f"/v1/accounts/invites/incoming/{tinv2['id']}/decline", {}, {"X-Account-Token": tH})
+        assert code == 200 and dec == {"ok": True}, f"A8 婉拒: {code} {dec}"
+        code, incH = hit("/v1/accounts/invites/incoming", None, {"X-Account-Token": tH})
+        assert code == 200 and incH == [], f"A8 婉拒後清單空的: {incH}"
+
+        # ---- 4h) A9：一對一通話沿用 talk 端點並接受 X-Account-Token ----
+        code, call9 = hit("/v1/talk/call", {"to": contactB, "name": "秀蘭阿姨", "lang": "zh-TW"},
+                          {"X-Account-Token": tokenA})
+        print("4h talk/call A→B ->", code, "| room:", call9.get("room") if isinstance(call9, dict) else call9)
+        assert code == 200 and call9.get("room") and call9.get("code"), f"A9 帳號 token 通話: {code} {call9}"
+
+        # ---- 4i) A10：邀請 429 回 retry_after ----
+        # （主機預設每來源每小時 5 次；用專屬來源 IP 連送 6 次）
+        codes10 = []
+        for _ in range(6):
+            c10, b10 = hit("/v1/accounts/invites", {}, {"X-Account-Token": tokenA,
+                                                         "X-Dylan-Client-IP": "10.99.88.1"})
+            codes10.append((c10, b10))
+        assert codes10[0][0] == 200 and codes10[-1][0] == 429 \
+            and isinstance(codes10[-1][1].get("retry_after"), int) and codes10[-1][1]["retry_after"] > 0, \
+            f"A10 429 retry_after: {codes10}"
+
         # ---- 5) A 開一對一聊天室、送訊息；B 長輪詢收到 ----
         code, dm = hit("/v1/talk/groups/dm", {"to": contactB}, {"X-Account-Token": tokenA})
         print("5 dm open        ->", code, "| dm?", dm.get("dm"), "| gid", dm.get("id"))

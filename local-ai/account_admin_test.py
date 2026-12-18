@@ -64,7 +64,8 @@ class AdminUnixTest(unittest.TestCase):
         try:
             cur = conn.cursor()
             cur.execute("TRUNCATE dylan_accounts.people, dylan_accounts.passkeys, dylan_accounts.devices, "
-                        "dylan_accounts.tickets, dylan_accounts.audit, dylan_accounts.campaigns")
+                        "dylan_accounts.tickets, dylan_accounts.audit, dylan_accounts.campaigns, "
+                        "dylan_accounts.incoming_invites")
             cur.execute("DELETE FROM talk_contact_relationships")
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13, "

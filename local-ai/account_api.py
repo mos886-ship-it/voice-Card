@@ -30,6 +30,7 @@
 import base64
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -84,6 +85,19 @@ TICKET_FRIEND_TTL_SEC = 7 * 86400     # 好友邀請代碼：7 天（暂定值�
 INVITE_WINDOW_SEC = 3600              # 建立邀請的速率限制視窗（1 小時）
 INVITE_MAX_PER_WINDOW = 5             # 每來源每視窗最多建立幾次邀請（骨架版 in-process）
 INVITE_PENDING_MAX = 5                # 每人 pending 好友邀請上限（防邀請洗頻）
+TARGETED_PENDING_MAX = 20             # 指定對象邀請（incoming_invites）每人 pending 上限
+INVITE_ENV_MAX = "DYLAN_INVITE_MAX_PER_WINDOW"
+INVITE_ENV_WINDOW = "DYLAN_INVITE_WINDOW_SEC"
+INVITE_ENV_PENDING = "DYLAN_INVITE_PENDING_MAX"
+
+
+def _env_positive_int(name, default):
+    """環境變數覆寫（正整數）；沒設／格式不對 → default（A10 邀請限流可調）。"""
+    try:
+        value = int(str(os.environ.get(name, "")).strip())
+    except ValueError:
+        return default
+    return value if value > 0 else default
 MAX_AUTH_DATA_LEN = 1024              # authenticatorData 解碼後上限（bytes）
 MAX_CLIENT_DATA_LEN = 8192            # clientDataJSON 解碼後上限（bytes）
 REQUIRE_UV: bool = False             # UV 政策（明訂）：目前要求 userPresent（UP, 0x01）、不強制
@@ -123,10 +137,11 @@ class AccountError(Exception):
     log 是給伺服器日誌用的安全診斷字（只放原因分類／origin／flags；絕不放憑證、公鑰、簽章、代碼）。
     """
 
-    def __init__(self, code, msg, log=None):
+    def __init__(self, code, msg, log=None, retry_after=None):
         super().__init__(msg)
         self.code = code
         self.log = log or ""
+        self.retry_after = retry_after
 
 
 def digest32(data):
@@ -500,6 +515,15 @@ class RateLimiter:
             self._hits[key] = hits
             return True
 
+    def retry_after(self, key):
+        """還要等幾秒才能再試（給 429 的 retry_after）；沒有卡住 → 1。"""
+        now = time.time()
+        with self._lock:
+            hits = [t for t in self._hits.get(key, ()) if t > now - self.window]
+            if not hits:
+                return 1
+            return max(1, int(math.ceil(hits[0] + self.window - now)))
+
 
 class ChallengeStore:
     """登入 challenge 的 in-memory 儲存（骨架版；資料層階段改 Redis TTL）。
@@ -561,7 +585,10 @@ class AccountStore:
         self._challenges = ChallengeStore()
         self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
         self._login_verify_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
-        self._invite_rate = RateLimiter(INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC)
+        self.invite_max = _env_positive_int(INVITE_ENV_MAX, INVITE_MAX_PER_WINDOW)
+        self.invite_window = _env_positive_int(INVITE_ENV_WINDOW, INVITE_WINDOW_SEC)
+        self.invite_pending_max = _env_positive_int(INVITE_ENV_PENDING, INVITE_PENDING_MAX)
+        self._invite_rate = RateLimiter(self.invite_max, self.invite_window)
         self._claim_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
         self._claim_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
         self._install_limiters = {}    # (bucket, max, window) → RateLimiter（X-Dylan-Install-ID 分桶；無 install id 略過）
@@ -1006,9 +1033,9 @@ class AccountStore:
             raise AccountError(401, "裝置憑證無效")
         source = str(source or "")[:64] or "unknown"
         if not self._invite_rate.allow(source):
-            raise AccountError(429, "邀請嘗試太多次，請稍後再試")
-        if not self._install_ok("invite", install, INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC):
-            raise AccountError(429, "邀請嘗試太多次，請稍後再試")
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試", retry_after=self._invite_rate.retry_after(source))
+        if not self._install_ok("invite", install, self.invite_max, self.invite_window):
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試", retry_after=self._invite_rate.retry_after(source))
 
         def tx(conn, cur):
             cur.execute("SELECT issuing, invite_ttl_sec FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
@@ -1021,7 +1048,7 @@ class AccountStore:
             cur.execute("SELECT count(*) FROM dylan_accounts.tickets "
                         "WHERE person_id = %s AND purpose = 'friend' AND consumed_at IS NULL "
                         "AND revoked_at IS NULL AND expires_at > clock_timestamp()", (me[1],))
-            if cur.fetchone()[0] >= INVITE_PENDING_MAX:
+            if cur.fetchone()[0] >= self.invite_pending_max:
                 raise AccountError(409, "你已有多個未接受的邀請")
             code = secrets.token_urlsafe(24)
             cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
@@ -1030,6 +1057,140 @@ class AccountStore:
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'invite_created')",
                         (me[1],))
             return {"code": code, "expires_in": invite_ttl}
+
+        return self._tx(tx)
+
+    def create_targeted_invite(self, token, to_contact, source, install=None):
+        """建立「指定對象」的好友邀請（A8：App 好友邀請待處理佇列）。
+
+        和傳統一次性代碼（create_invite）並存、不改它。{to: 對方 contact_id}：
+        對方存在且未停用、不是自己、還不是好友；重複送同一對象的 pending 邀請 → 回既有那一筆（idempotent）。
+        每人 pending（我送出未處理）上限 TARGETED_PENDING_MAX；audit('invite_created')。
+        回 {"id": uuid, "to": contact_id}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        src = str(source or "")[:64] or "unknown"
+        if not self._invite_rate.allow(src):
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試", retry_after=self._invite_rate.retry_after(src))
+        if not self._install_ok("invite", install, self.invite_max, self.invite_window):
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試", retry_after=self._invite_rate.retry_after(src))
+        target = str(to_contact or "").strip()
+        if not target or target == me[2]:
+            raise AccountError(400, "邀請對象不對")
+
+        def tx(conn, cur):
+            cur.execute("SELECT issuing FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(503, "帳號資料層尚未就緒")
+            if not row[0]:
+                raise AccountError(503, "帳號服務暫時停發中")
+            cur.execute("SELECT id, disabled_at FROM dylan_accounts.people WHERE contact_id = %s", (target,))
+            trow = cur.fetchone()
+            if trow is None or trow[1] is not None:
+                raise AccountError(404, "找不到這個人")
+            target_person = trow[0]
+            cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
+                        "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
+                        (me[2], target, target, me[2]))
+            if cur.fetchone() is not None:
+                raise AccountError(409, "你們已經是好友了")
+            cur.execute("SELECT id FROM dylan_accounts.incoming_invites "
+                        "WHERE from_person_id = %s AND to_person_id = %s AND status = 'pending'",
+                        (me[1], target_person))
+            existing = cur.fetchone()
+            if existing is not None:
+                return {"id": str(existing[0]), "to": target}
+            cur.execute("SELECT count(*) FROM dylan_accounts.incoming_invites "
+                        "WHERE from_person_id = %s AND status = 'pending'", (me[1],))
+            if cur.fetchone()[0] >= TARGETED_PENDING_MAX:
+                raise AccountError(429, "你已有多個未接受的邀請")
+            cur.execute("INSERT INTO dylan_accounts.incoming_invites (from_person_id, to_person_id) "
+                        "VALUES (%s, %s) RETURNING id", (me[1], target_person))
+            inv_id = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'invite_created')",
+                        (me[1],))
+            return {"id": str(inv_id), "to": target}
+
+        return self._tx(tx)
+
+    def incoming_invites(self, token):
+        """待我處理的好友邀請（A8）：[{"id","from":{"contact","name"},"via_group":null,"at"}...]。
+
+        只列 status='pending'、邀請者未停用；依建立時間新到舊；at＝毫秒 timestamp。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read(
+            "SELECT i.id, i.created_at, fp.contact_id, "
+            "COALESCE(tp.profile -> 'profile' ->> 'name', tp.profile ->> 'name', '') "
+            "FROM dylan_accounts.incoming_invites i "
+            "JOIN dylan_accounts.people fp ON fp.id = i.from_person_id "
+            "LEFT JOIN talk_contact_profiles tp ON tp.id = fp.contact_id "
+            "WHERE i.to_person_id = %s AND i.status = 'pending' AND fp.disabled_at IS NULL "
+            "ORDER BY i.created_at DESC", (me[1],))
+        return [{"id": str(r[0]), "from": {"contact": r[2], "name": r[3] or ""},
+                 "via_group": None, "at": int(r[1].timestamp() * 1000)} for r in rows]
+
+    def respond_incoming_invite(self, token, invite_id, accept):
+        """接受／婉拒指定對象的好友邀請（A8）。接受 → 同一交易寫雙向 peers＋audit。
+
+        id 格式錯／不是我的／不是 pending → 404「沒有這個邀請」（不洩漏）。
+        已是好友 → 409「你們已經是好友了」。回傳接受：{"friend_contact": …}；婉拒：{"ok": True}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        try:
+            inv_uuid = uuid.UUID(str(invite_id or ""))
+        except (ValueError, AttributeError):
+            raise AccountError(404, "沒有這個邀請")
+
+        def tx(conn, cur):
+            cur.execute("SELECT i.from_person_id, i.status, fp.contact_id, fp.disabled_at "
+                        "FROM dylan_accounts.incoming_invites i "
+                        "JOIN dylan_accounts.people fp ON fp.id = i.from_person_id "
+                        "WHERE i.id = %s AND i.to_person_id = %s FOR UPDATE OF i",
+                        (inv_uuid, me[1]))
+            row = cur.fetchone()
+            if row is None or row[1] != "pending" or row[3] is not None:
+                raise AccountError(404, "沒有這個邀請")
+            from_person, from_contact = row[0], row[2]
+            if not accept:
+                cur.execute("UPDATE dylan_accounts.incoming_invites SET status = 'declined', "
+                            "resolved_at = clock_timestamp() WHERE id = %s", (inv_uuid,))
+                cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
+                            "VALUES (%s, 'invite_declined')", (me[1],))
+                return {"ok": True}
+            cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
+                        "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
+                        (from_contact, me[2], me[2], from_contact))
+            if cur.fetchone() is not None:
+                raise AccountError(409, "你們已經是好友了")
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (from_contact,))
+            pos_from = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (me[2],))
+            pos_me = cur.fetchone()[0]
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (from_contact, pos_from, me[2]))
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (me[2], pos_me, from_contact))
+            cur.execute("UPDATE dylan_accounts.incoming_invites SET status = 'accepted', "
+                        "resolved_at = clock_timestamp() WHERE id = %s", (inv_uuid,))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'friend_accepted')",
+                        (me[1],))
+            return {"friend_contact": from_contact}
 
         return self._tx(tx)
 
@@ -1263,12 +1424,17 @@ class AccountStore:
         if me is None:
             raise AccountError(401, "裝置憑證無效")
         rows = self._read(
-            "SELECT r.peer_id FROM talk_contact_relationships r "
+            "SELECT r.peer_id, COALESCE(tp.profile -> 'profile' ->> 'name', "
+            "tp.profile ->> 'name', '') "
+            "FROM talk_contact_relationships r "
             "JOIN dylan_accounts.people p ON p.contact_id = r.peer_id AND p.disabled_at IS NULL "
             "JOIN talk_contact_relationships reverse ON reverse.contact_id = r.peer_id "
             "AND reverse.peer_id = r.contact_id AND reverse.kind = 'peers' "
+            "LEFT JOIN talk_contact_profiles tp ON tp.id = r.peer_id "
             "WHERE r.contact_id = %s AND r.kind = 'peers' ORDER BY r.position", (me[2],))
-        return {"contact": me[2], "friends": [row[0] for row in rows]}
+        friends = [row[0] for row in rows]
+        profiles = {row[0]: {"name": row[1] or ""} for row in rows}
+        return {"contact": me[2], "friends": friends, "profiles": profiles}
 
     def logout(self, token):
         """登出本機：撤銷呼叫端這台裝置的憑證（X-Account-Token）。

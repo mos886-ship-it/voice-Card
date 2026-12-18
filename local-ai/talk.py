@@ -88,6 +88,9 @@ MAX_SIG = 8_000         # 一則信令（SDP 大約 1～3 KB）
 SIG_PER_SEC = 30        # ICE 候選會一次來好幾個
 PROFILE_FIELDS = {"bio": 120, "place": 60, "work": 80, "tz": 40}
 MAX_PROFILE_LANGS = 8
+MAX_PROFILE_NAME = 40
+MAX_GROUP_EVENTS = 20
+GROUP_KINDS = ("family", "activity", "friend")
 MAX_AVATAR = 64_000     # 頭貼一張最多 64 KB（App 縮成 256×256 JPEG，大約 15 KB）
 # 群組（好友組成，最多 6 人；文字、貼圖、位置放在主機 7 天，給沒開 App 的人上線再看；不收照片）
 MAX_GROUP_MEMBERS = 6
@@ -328,6 +331,77 @@ class Rooms:
     def _may_see(self, me, cid):
         c = self.contacts.get(me, {})
         return cid == me or cid in c.get("peers", []) or cid in c.get("req_in", []) or cid in c.get("req_out", [])
+
+    def _account_profile_view(self, cid, c):
+        c = c or {}
+        p = c.get("profile") if isinstance(c.get("profile"), dict) else {}
+        return {"id": cid,
+                "name": str(p.get("name") or c.get("name") or ""),
+                "bio": str(p.get("bio") or ""),
+                "place": str(p.get("place") or ""),
+                "work": str(p.get("work") or ""),
+                "langs": [str(x) for x in (p.get("langs") or []) if x][:MAX_PROFILE_LANGS],
+                "tz": str(p.get("tz") or ""),
+                "avatar_url": None, "cover_url": None}
+
+    def account_get_profile(self, identity, contact_id=None):
+        """帳號制個人檔案（A2）：自己或好友可讀；沒填的欄位回空字串／空陣列（不回 404）。"""
+        with self.cond:
+            me = identity["contact"]
+            cid = str(contact_id) if contact_id else me
+            if cid != me:
+                mine = self.contacts.get(me, {})
+                if cid not in self.contacts or cid not in mine.get("peers", []):
+                    raise TalkError(404, "找不到這個人")
+            c = self.contacts.get(cid)
+            if c is None:
+                if cid != me:
+                    raise TalkError(404, "找不到這個人")
+                c = self.contacts.setdefault(me, {"name": "", "lang": "",
+                                                  "peers": list(identity.get("friends") or []),
+                                                  "hash": _hash(_rand(48))})
+            return self._account_profile_view(cid, c)
+
+    def account_set_profile(self, identity, body):
+        """改自己的帳號個人檔案（A2）：只更新有送的欄位，其餘保留。
+
+        可改：name（顯示名稱≤40）、bio／place／work／tz（同 talk 上限）、langs（語言代碼清單≤8）。
+        avatar_url／cover_url 先固定 null（欄位留好，不支援上傳）。寫進 contact['profile']，
+        並同步 contact['name']／['lang']（好友清單、聊天室顯示名稱會跟著變）；pv 更新。
+        """
+        with self.cond:
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            me = identity["contact"]
+            c = self.contacts.get(me)
+            if c is None:
+                c = self.contacts.setdefault(me, {"name": "", "lang": "",
+                                                  "peers": list(identity.get("friends") or []),
+                                                  "hash": _hash(_rand(48))})
+            prof = dict(c.get("profile") or {}) if isinstance(c.get("profile"), dict) else {}
+            if "name" in body:
+                name = str(body.get("name") or "").strip()[:MAX_PROFILE_NAME]
+                prof["name"] = name
+                c["name"] = name
+            for k, n in PROFILE_FIELDS.items():
+                if k in body:
+                    prof[k] = str(body.get(k) or "").strip()[:n]
+            if "langs" in body:
+                langs = []
+                if isinstance(body.get("langs"), list):
+                    for x in body["langs"]:
+                        code = str(x or "").strip()
+                        if code and LANG_RE.fullmatch(code) and code not in langs:
+                            langs.append(code)
+                        if len(langs) >= MAX_PROFILE_LANGS:
+                            break
+                prof["langs"] = langs
+                if langs:
+                    c["lang"] = langs[0]
+            c["profile"] = prof
+            c["pv"] = int(self.clock() * 1000)
+            self._save()
+            return self._account_profile_view(me, c)
 
     def set_profile(self, contact_token, body):
         """換自己的個人資料（只留認得的欄位，每欄截到上限）。回新的版本。"""
@@ -887,7 +961,9 @@ class Rooms:
             if now - self.last_call.get(cid, 0) < CALL_GAP:
                 raise TalkError(429, "打太快了，等幾秒再試")
             self.last_call[cid] = now
-            c = self.contacts[cid]
+            c = self.contacts.setdefault(cid, {"peers": [], "hash": _hash(_rand(48))})
+            c.setdefault("name", ((c.get("profile") or {}).get("name") or "") if isinstance(c.get("profile"), dict) else "")
+            c.setdefault("lang", "")
             if name:
                 c["name"] = str(name)[:30]
             if lang:
@@ -965,13 +1041,33 @@ class Rooms:
         self.cond.notify_all()
         return m
 
-    def _gbrief(self, g):
+    def _event_view(self, g, ev):
+        conf = set(ev.get("confirmed") or [])
+        return {"id": ev.get("id"), "title": ev.get("title", ""), "at": ev.get("at"),
+                "confirmed": sum(1 for m in g.get("members", []) if m in conf),
+                "total": len(g.get("members", []))}
+
+    def _gbrief(self, g, viewer=None):
+        now_ms = int(self.clock() * 1000)
+        events = [e for e in (g.get("events") or [])
+                  if isinstance(e.get("at"), int) and e.get("at") >= now_ms]
+        next_event = None
+        if events:
+            next_event = self._event_view(g, min(events, key=lambda e: e["at"]))
+        pending = []
+        if viewer and viewer in g.get("members", []):
+            for ev in events:
+                if viewer not in (ev.get("confirmed") or []) and viewer not in (ev.get("declined") or []):
+                    pending.append({"kind": "confirm", "text": ev.get("title", ""),
+                                    "event_id": ev.get("id")})
         return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"], "dm": bool(g.get("dm")),
+                "kind": g.get("kind") or "friend",
                 "members": [self._brief(m) for m in g["members"] if m in self.contacts],
                 "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts],
                 # 每個成員看到第幾則（已讀）、每則的表情回應 {seq: {成員: 表情}}
                 "reads": {m: n for m, n in g.get("reads", {}).items() if m in g["members"]},
-                "reacts": g.get("reacts", {})}
+                "reacts": g.get("reacts", {}),
+                "next_event": next_event, "pending": pending}
 
     def _check_friends(self, cid, ids):
         peers = set(self.contacts[cid].get("peers", []))
@@ -985,9 +1081,12 @@ class Rooms:
             out.append(i)
         return out
 
-    def create_group(self, contact_token, name, members):
+    def create_group(self, contact_token, name, members, kind=None):
         with self.cond:
             cid = self._me(contact_token)
+            kind = "friend" if kind in (None, "") else kind
+            if kind not in GROUP_KINDS:
+                raise TalkError(400, "群組分類不對")
             mine = [g for g in self.groups.values() if cid in g["members"] and not g.get("dm")]
             if len(mine) >= MAX_GROUPS:
                 raise TalkError(429, "群組太多了")
@@ -999,19 +1098,20 @@ class Rooms:
             gid = _rand(10)
             # 其他人先是「邀請中」，對方接受才加入（看得到訊息、會響）
             g = {"id": gid, "name": (str(name or "").strip()[:40] or "群組"), "owner": cid,
-                 "members": [cid], "invited": others, "created": self.clock(), "seq": 0, "msgs": []}
+                 "members": [cid], "invited": others, "created": self.clock(), "seq": 0, "msgs": [],
+                 "kind": kind}
             self.groups[gid] = g
             self._gpost(g, cid, "created")
             for m in others:
                 self._gpost(g, cid, "invite", who=m, who_name=self.contacts[m].get("name", ""))
             self._save_groups()
             self._push_group_invites(g, others)
-            return self._gbrief(g)
+            return self._gbrief(g, cid)
 
     def list_groups(self, contact_token):
         with self.cond:
             cid = self._me(contact_token)
-            return {"groups": [self._gbrief(g) for g in self.groups.values() if cid in g["members"]]}
+            return {"groups": [self._gbrief(g, cid) for g in self.groups.values() if cid in g["members"]]}
 
     def group_add(self, contact_token, gid, members):
         with self.cond:
@@ -1028,7 +1128,7 @@ class Rooms:
                 self._gpost(g, cid, "invite", who=m, who_name=self.contacts[m].get("name", ""))
             self._save_groups()
             self._push_group_invites(g, new)
-            return self._gbrief(g)
+            return self._gbrief(g, cid)
 
     def _push_group_invites(self, group, recipients):
         """Invitation recipients are not members yet, so ordinary chat pushes exclude them."""
@@ -1058,7 +1158,7 @@ class Rooms:
             else:
                 self._gpost(g, cid, "decline")
             self._save_groups()
-            return self._gbrief(g) if accept else {"ok": True}
+            return self._gbrief(g, cid) if accept else {"ok": True}
 
     def group_invites(self, cid):
         out = []
@@ -1068,6 +1168,68 @@ class Rooms:
                 out.append({"id": g["id"], "name": g["name"], "from": g["owner"], "from_name": o.get("name", ""),
                             "av": o.get("av", 0), "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts]})
         return out
+
+    def account_chats(self, identity):
+        """帳號一對一對話清單（A3）：照最後訊息時間新到舊；帶 unread（A5）與 peer_read。
+
+        last.at 是毫秒 timestamp；text 取該則 text（沒有就空字串）；沒有訊息的聊天室不列。
+        """
+        with self.cond:
+            cid = identity["contact"]
+            chats = []
+            for g in self.groups.values():
+                if not g.get("dm") or cid not in g.get("members", []):
+                    continue
+                peer = next((m for m in g["members"] if m != cid), None)
+                if not peer:
+                    continue
+                msgs = g.get("msgs") or []
+                if not msgs:
+                    continue
+                last = msgs[-1]
+                pc = self.contacts.get(peer, {})
+                pprof = pc.get("profile") if isinstance(pc.get("profile"), dict) else {}
+                name = str(pprof.get("name") or pc.get("name") or "")
+                reads = g.get("reads", {})
+                my_read = int(reads.get(cid, 0) or 0)
+                peer_read = int(reads.get(peer, 0) or 0)
+                unread = sum(1 for m in msgs if m.get("from") == peer
+                             and int(m.get("seq", 0)) > my_read)
+                chats.append({"peer": peer, "name": name,
+                              "last": {"seq": last.get("seq"), "from": last.get("from"),
+                                       "kind": last.get("kind"), "text": last.get("text") or "",
+                                       "at": int(float(last.get("at", 0)) * 1000)},
+                              "unread": unread, "peer_read": peer_read})
+            chats.sort(key=lambda x: x["last"]["at"], reverse=True)
+            return {"chats": chats}
+
+    def account_read(self, identity, body):
+        """帳號一對一已讀回報（A5）：POST /v1/accounts/messages/read {peer, seq}。
+
+        seq 只往前（同 group_read）；peer 要是好友。回 my_read（我已讀到）與 peer_read（對方已讀到）。
+        還沒有聊天室 → 不建立，回 0／0。已讀更新會 bump 群組版本讓長輪詢看到。
+        """
+        cid, peer = identity["contact"], body.get("peer")
+        if not isinstance(peer, str) or peer == cid or peer not in identity["friends"]:
+            raise TalkError(403, "只能傳給自己的好友")
+        seq = body.get("seq")
+        if type(seq) is not int or seq < 0:
+            raise TalkError(400, "不正確的訊息識別碼")
+        with self.cond:
+            g = next((x for x in self.groups.values()
+                      if x.get("dm") and set(x.get("members", [])) == {cid, peer}), None)
+            if g is None:
+                return {"ok": True, "seq": 0, "my_read": 0, "peer_read": 0}
+            self._gtrim(g)
+            seq = min(seq, int(g.get("seq", 0)))
+            reads = g.setdefault("reads", {})
+            if seq > int(reads.get(cid, 0) or 0):
+                reads[cid] = seq
+                self._bump(g)
+                self._save_groups()
+            return {"ok": True, "seq": int(reads.get(cid, 0) or 0),
+                    "my_read": int(reads.get(cid, 0) or 0),
+                    "peer_read": int(reads.get(peer, 0) or 0)}
 
     def account_dm(self, identity, body):
         """帳號專用的好友私訊端點（POST /v1/accounts/dm 用）。
@@ -1096,9 +1258,20 @@ class Rooms:
                 if "text" in body:
                     if not isinstance(body["text"], str) or not body.get("client"):
                         raise TalkError(400, "訊息格式不對")
-                    self.group_post(handle, gid, {"kind": "text", "text": body["text"],
-                                                  "client": body["client"]})
-                return self.group_poll(handle, gid, after, 0)
+                    msg = {"kind": "text", "text": body["text"], "client": body["client"]}
+                    for key in ("lang", "src", "translated"):   # A4：語言與譯文欄位（可選）
+                        if key in body:
+                            msg[key] = body[key]
+                    if "lang" not in msg:
+                        prof = self.contacts.get(cid, {}).get("profile") or {}
+                        langs = prof.get("langs") if isinstance(prof, dict) else None
+                        if isinstance(langs, list) and langs:
+                            msg["lang"] = langs[0]
+                    self.group_post(handle, gid, msg)
+                res = self.group_poll(handle, gid, after, 0)
+                res["my_read"] = int((res.get("reads") or {}).get(cid, 0) or 0)
+                res["peer_read"] = int((res.get("reads") or {}).get(peer, 0) or 0)
+                return res
             finally:
                 self.by_hash.pop(digest, None)
 
@@ -1110,7 +1283,7 @@ class Rooms:
             self._check_friends(cid, [to])
             for g in self.groups.values():
                 if g.get("dm") and set(g["members"]) == {cid, to}:
-                    return self._gbrief(g)
+                    return self._gbrief(g, cid)
             mine = [g for g in self.groups.values() if cid in g["members"]]
             if len(mine) >= MAX_GROUPS + 200:
                 raise TalkError(429, "聊天室太多了")
@@ -1119,7 +1292,7 @@ class Rooms:
                  "created": self.clock(), "seq": 0, "msgs": []}
             self.groups[gid] = g
             self._save_groups()
-            return self._gbrief(g)
+            return self._gbrief(g, cid)
 
     def group_leave(self, contact_token, gid):
         with self.cond:
@@ -1155,7 +1328,7 @@ class Rooms:
                 raise TalkError(404, "這個人不在群組裡")
             self._gpost(g, cid, "remove", who=m, who_name=self.contacts.get(m, {}).get("name", ""))
             self._save_groups()
-            return self._gbrief(g)
+            return self._gbrief(g, cid)
 
     def group_rename(self, contact_token, gid, name):
         with self.cond:
@@ -1169,7 +1342,7 @@ class Rooms:
             g["name"] = n
             self._gpost(g, cid, "rename", text=n)
             self._save_groups()
-            return self._gbrief(g)
+            return self._gbrief(g, cid)
 
     def group_post(self, contact_token, gid, body):
         """送一則：kind = text（text）/ voice（text＝聽寫、dur）/ sticker（sticker 代號）/ location（lat、lon、acc、place）/
@@ -1192,6 +1365,11 @@ class Rooms:
                 raise TalkError(429, "送太快了")
             self.group_sent[cid] = sent + [now]
             kind = str(body.get("kind") or "text")
+            src = str(body.get("src") or "").strip()
+            src = src if LANG_RE.fullmatch(src) else None
+            translated = body.get("translated")
+            translated = (translated.strip()[:MAX_GROUP_TEXT]
+                          if isinstance(translated, str) and translated.strip() else None)
             if kind == "text":
                 text = str(body.get("text") or "").strip()
                 if not text:
@@ -1199,7 +1377,8 @@ class Rooms:
                 # 這則的語言（傳送端偵測打的字）：只收像 en、zh-TW、nan-TW 的代碼；沒給就用對方設定的說話語言
                 lang = str(body.get("lang") or "").strip()
                 lang = lang if LANG_RE.fullmatch(lang) else None
-                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang, client=client, re=self._reply_to(g, body))
+                m = self._gpost(g, cid, "text", text=text[:MAX_GROUP_TEXT], lang=lang, client=client,
+                                src=src, translated=translated, re=self._reply_to(g, body))
             elif kind == "voice":
                 # 語音訊息：手機先轉成文字（text＝聽寫結果、dur＝秒數），收件人看到文字＋翻譯，可以唸出來
                 text = str(body.get("text") or "").strip()
@@ -1210,7 +1389,7 @@ class Rooms:
                 dur = body.get("dur")
                 dur = max(1, min(MAX_VOICE_SECONDS, int(dur))) if isinstance(dur, (int, float)) and not isinstance(dur, bool) else None
                 m = self._gpost(g, cid, "voice", text=text[:MAX_GROUP_TEXT], lang=lang, dur=dur, client=client,
-                                re=self._reply_to(g, body))
+                                src=src, translated=translated, re=self._reply_to(g, body))
             elif kind == "sticker":
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:
@@ -1715,8 +1894,77 @@ class Rooms:
                 self._gtrim(g)
                 msgs = [m for m in g["msgs"] if m["seq"] > after]
                 if msgs or self.clock() >= deadline or self.group_ver.get(g["id"], 0) != ver:
-                    return {**self._gbrief(g), "msgs": msgs}
+                    return {**self._gbrief(g, cid), "msgs": msgs}
                 self.cond.wait(timeout=max(0.05, deadline - self.clock()))
+
+    def group_event_create(self, contact_token, gid, body):
+        """建立群組活動／集合確認（A7）：{title, at}（at＝毫秒 timestamp）。
+
+        回 {"event": {...}, "group": brief}；建立者自動算已確認。群組最多留 MAX_GROUP_EVENTS 個（最舊淘汰）。
+        """
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天不能建立活動")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            title = str(body.get("title") or "").strip()[:60]
+            if not title:
+                raise TalkError(400, "活動名稱不能空白")
+            at = body.get("at")
+            if type(at) is not int or at <= 0:
+                raise TalkError(400, "活動時間不對")
+            events = g.setdefault("events", [])
+            while len(events) >= MAX_GROUP_EVENTS:
+                events.pop(0)
+            ev = {"id": _rand(10), "title": title, "at": at,
+                  "created": int(self.clock() * 1000), "created_by": cid,
+                  "confirmed": [cid], "declined": []}
+            events.append(ev)
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_view(g, ev), "group": self._gbrief(g, cid)}
+
+    def group_event_rsvp(self, contact_token, gid, body):
+        """回覆群組活動（A7）：{event_id, answer: true|false（或 "yes"／"no"）}。
+
+        回 {"event": {...}, "group": brief}；找不到活動 → 404。
+        """
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天不能回覆活動")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            answer = body.get("answer")
+            if answer is True or answer == "yes":
+                yes = True
+            elif answer is False or answer == "no":
+                yes = False
+            else:
+                raise TalkError(400, "回覆格式不對")
+            ev_id = str(body.get("event_id") or "")
+            ev = next((e for e in (g.get("events") or []) if e.get("id") == ev_id), None)
+            if ev is None:
+                raise TalkError(404, "找不到這個活動")
+            conf = list(ev.get("confirmed") or [])
+            dec = list(ev.get("declined") or [])
+            if yes:
+                if cid not in conf:
+                    conf.append(cid)
+                if cid in dec:
+                    dec.remove(cid)
+            else:
+                if cid not in dec:
+                    dec.append(cid)
+                if cid in conf:
+                    conf.remove(cid)
+            ev["confirmed"], ev["declined"] = conf, dec
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_view(g, ev), "group": self._gbrief(g, cid)}
 
     def group_call(self, contact_token, gid, name=None, lang=None, p2p=False):
         """群組通話：開一間房（我是 owner），群組裡其他人都響；聊天室留一則「通話」。"""
@@ -1728,7 +1976,9 @@ class Rooms:
             if now - self.last_call.get(cid, 0) < CALL_GAP:
                 raise TalkError(429, "打太快了，等幾秒再試")
             self.last_call[cid] = now
-            c = self.contacts[cid]
+            c = self.contacts.setdefault(cid, {"peers": [], "hash": _hash(_rand(48))})
+            c.setdefault("name", ((c.get("profile") or {}).get("name") or "") if isinstance(c.get("profile"), dict) else "")
+            c.setdefault("lang", "")
             if name:
                 c["name"] = str(name)[:30]
             if lang:

@@ -1,0 +1,83 @@
+# 小福回覆：S1 後端交辦 A1–A10（2026-12-19）
+
+回覆 `交接/S1_BACKEND_REQUESTS_2026-12-19.md`（哈哈 `haha/v2-chat-live@674b4369`）。
+全部可做、已實作＋測試；**舊欄位形狀不變**（friends 的 `friends` 陣列、`/v1/accounts/dm` 舊欄位、既有 401／403／404 錯誤字都保留；新欄位沒有就 `null`／空陣列／空字串，舊 App 可照解析）。
+分支：`origin/hermes/chat-e2e`（commit 見 NOTICE 該則）。
+
+## P0
+
+### A1 好友清單名字（已做）
+`GET /v1/accounts/friends` 保留 `contact`／`friends`，新增 `profiles`：
+```json
+{"contact":"xFDaKSxo1H","friends":["H9CC5C6q1u"],"profiles":{"H9CC5C6q1u":{"name":"秀蘭阿姨"}}}
+```
+名稱來源＝`talk_contact_profiles.profile`（A2 寫入的 profile.name；沒填回 `""`）。好友用 A2 `POST /v1/accounts/profile` 改名後立即反映。
+
+### A2 帳號制個人檔案（已做）
+- `GET /v1/accounts/profile`（自己）
+- `POST /v1/accounts/profile`（部分更新：只改有送的欄位；可改 `name`≤40、`bio`≤120、`place`≤60、`work`≤80、`tz`≤40、`langs`≤8 個語言代碼）
+- `GET /v1/accounts/profile/<contact_id>`（好友才可讀；非好友／不存在 → 404「找不到這個人」）
+- 三支都回同一形狀：`{"id","name","bio","place","work","langs":[...],"tz","avatar_url":null,"cover_url":null}`；沒填回 `""`／`[]`（不回 404）。`avatar_url`/`cover_url` 先固定 `null`（不支援上傳）。
+- 寫入後同步 talk 顯示名稱與預設語言（聊天室／群組名單會顯示名字）。
+
+### A3 帳號一對一對話清單（已做）
+`GET /v1/accounts/chats`（`X-Account-Token`）→
+```json
+{"chats":[{"peer":"H9CC5C6q1u","name":"秀蘭阿姨",
+           "last":{"seq":12,"from":"H9CC5C6q1u","kind":"text","text":"…","at":1766000000000},
+           "unread":2,"peer_read":5}]}
+```
+照最後訊息時間新到舊；`at` 是毫秒 timestamp；沒有訊息的聊天室不列（`last` 一定有）；`unread`＝對方訊息 seq > 我的已讀；`peer_read`＝對方已讀到哪（A5）。
+
+### A4 一對一訊息語言與譯文（已做）
+`POST /v1/accounts/dm` 送訊可帶（可選）`lang`、`src`、`translated`；訊息物件（dm 回包 `msgs`、`/v1/accounts/chats` 的 last、舊 talk 群組訊息）多這三個欄位（沒有就省略）。
+- `lang`：送訊語言（`zh-TW`/`nan`/`hak`/`yue`/`en`/`ko`…）；**沒帶時預設用送訊者 profile.langs[0]**。
+- `src`：譯文偵測到的原文語言（可選）。
+- `translated`：主機或 App 翻好的譯文（可選；最長 2000 字）。
+→ 翻譯決定：**S1 先不做伺服器端翻譯**（App 現有翻譯流程照舊）；欄位由 App 帶入即可（若之後要主機翻再另開）。
+
+### A5 一對一已讀（已做）
+- `POST /v1/accounts/messages/read` `{peer, seq}`（X-Account-Token）→
+  `{"ok":true,"seq":真正記到的seq,"my_read":N,"peer_read":M}`；`seq` 只往前、`peer` 要好友（非好友 403、seq 非整數 400）；還沒有聊天室回 0／0 不建立。
+- `/v1/accounts/dm` 回包多 `my_read`、`peer_read`。
+- `GET /v1/accounts/chats` 的 `unread` 已依已讀計算，每個 peer 也帶 `peer_read`。
+
+## P1
+
+### A6 群組分類（已做）
+- `POST /v1/talk/groups` 可加 `kind`：`family`｜`activity`｜`friend`；不指定或空＝`friend`；其他值 → 400「群組分類不對」。
+- 群組物件（`/v1/talk/groups`、`/v1/talk/groups/<gid>` 輪詢、open_dm brief）都帶 `kind`（舊群組預設 `friend`）。
+
+### A7 群組下一個活動／待你處理（已做，最小版）
+群組物件多：
+```json
+"next_event": {"id":"…","title":"週日晚餐","at":1766100000000,"confirmed":2,"total":3},
+"pending": [{"kind":"confirm","text":"週日晚餐","event_id":"…"}]
+```
+沒有活動 `next_event: null`；沒事待辦 `pending: []`。`pending` 是「對觀看者本人」：尚未 yes/no 的未來活動。
+新端點（X-Account-Token 或舊 contact token 皆可，群組成員；dm 不可用）：
+- `POST /v1/talk/groups/<gid>/event` `{title≤60, at: 毫秒 timestamp}` → `{"event":{id,title,at,confirmed,total},"group":brief}`；建立者自動 confirmed。最多留 20 個（最舊淘汰）。
+- `POST /v1/talk/groups/<gid>/rsvp` `{event_id, answer: true|false（或 "yes"／"no"）}` → 同上；找不到活動 404「找不到這個活動」。
+（`vote` 類型與活動取消尚未做，先留 `kind`/`event_id` 對接。）
+
+### A8 好友邀請待處理佇列（已做）
+新表 `dylan_accounts.incoming_invites`（migration 007）。和舊一次性代碼並存、不改它。
+- 建立（指定對象）：`POST /v1/accounts/invites/incoming` `{to: 對方 contact_id}` → `{"id":"<uuid>","to":"<contact>"}`；對方不存在／停用 404、自己 400、已是好友 409、同對象 pending 重送回同一筆 id（idempotent）；我送出 pending 上限 20（429）；受限流（同 A10）。
+- 待我處理：`GET /v1/accounts/invites/incoming` → 直接回 JSON **陣列**：
+  `[{"id":"<uuid>","from":{"contact":"…","name":"…"},"via_group":null,"at":1766000000000}]`
+- 接受：`POST /v1/accounts/invites/incoming/<id>/accept`（無 body）→ `{"friend_contact":"<對方>"}`（同 accept_invite 形狀；已是好友 409；不是我的／非 pending／不存在 404「沒有這個邀請」）
+- 婉拒：`POST /v1/accounts/invites/incoming/<id>/decline` → `{"ok":true}`
+- 接受後伺服器會 reload 聊天端好友清單（雙向 peers 立即可聊）。
+（邀請者取消／`via_group` 群組邀請佇列未做，`via_group` 先固定 null。）
+
+### A9 一對一通話／視訊（已回覆方向，已可用）
+**沿用既有 talk 通話端點，並用 `X-Account-Token` 認身分**——`POST /v1/talk/call {to, name, lang}`（好友才可打；回 `room/code/member/token`，之後 `/v1/talk/<room>/sig`、`/v1/talk/<room>` 同舊流程）；群組通話 `POST /v1/talk/groups/<gid>/call` 同樣可用帳號 token。已修帳號聯絡人缺少 name/lang 權限時會 500 的問題。目前不另開新 WebRTC 端點。
+
+### A10 邀請限流可調＋retry_after（已做）
+- 環境變數（主服務 `non-ai.env`；測試主機可設）：`DYLAN_INVITE_MAX_PER_WINDOW`（預設 5）、`DYLAN_INVITE_WINDOW_SEC`（預設 3600）、`DYLAN_INVITE_PENDING_MAX`（預設 5）。另指定對象邀請 pending 上限固定 20。
+- 429 回應多 `retry_after`（秒，整數），例：`{"error":"邀請嘗試太多次，請稍後再試","retry_after":2431}`（`POST /v1/accounts/invites` 與 `POST /v1/accounts/invites/incoming`；本輪只邀請端點加，其他 429 之後可補）。
+- 計數是 in-process：**重啟主服務會重置**（目前沒有持久化到 DB）。
+
+## 部署與測試
+- 部署包：`/mnt/ssd/VoiceCall/stage/s1-accounts-a1-a10/install.sh`（root；套 migration 007→裝 account_api.py／server.py／talk.py→重啟主服務 ~1–2 秒；issuing 保持 true）。
+- 測試：account_api 59、chat_e2e full＋non-ai（4e–4i 新段：profile/名稱/chats/dm 欄位/已讀/群組 kind+event+rsvp/指定邀請 accept+decline/talk call/429 retry_after）、account_admin 10、account_migrate 5、talk 50、dylan_admin 5、s1_admin 8、admin_http 6 全過。
