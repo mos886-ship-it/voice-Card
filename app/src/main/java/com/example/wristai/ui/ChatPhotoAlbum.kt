@@ -141,7 +141,7 @@ internal fun ChatPhotoAlbum(photos: List<ChatDirectMedia.Photo>, names: Map<Stri
  */
 @Composable
 internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismiss: () -> Unit, onDelete: ((Int) -> Unit)? = null,
-                             onEditSend: ((File, String) -> Unit)? = null) {
+                             onEditSend: ((File, String) -> Unit)? = null, onGrid: (() -> Unit)? = null) {
     if (files.isEmpty()) { onDismiss(); return }
     val context = androidx.compose.ui.platform.LocalContext.current
     val pager = rememberPagerState(initialPage = start.coerceIn(0, files.size - 1)) { files.size }
@@ -161,6 +161,13 @@ internal fun ChatPhotoViewer(files: List<File>, start: Int, who: String, onDismi
                     Text(who, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(SimpleDateFormat("yyyy/MM/dd HH:mm", com.example.voiceai.shared.I18n.locale).format(Date(time)),
                         color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+                }
+                // 圖片放大頁也放九宮格（Dylan 2026-12-19「圖片跟影片一樣,要放九宮格」）：照影片放大頁右上 ▦
+                if (onGrid != null) {
+                    Box(Modifier.clip(RoundedCornerShape(20.dp)).clickable(onClick = onGrid).padding(12.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text("▦", color = Color.White, fontSize = 22.sp)
+                    }
                 }
             }
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, key = { files[it].path }) { p ->

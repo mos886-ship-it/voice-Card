@@ -554,7 +554,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onDelete = { hiddenSeqs = hiddenSeqs + album.map { it.seq } },
                             onRecall = if (mine) ({ recall(album.map { it.seq }) }) else null,
                             layoutMode = albumLayout, onToggleLayout = { albumLayout = (albumLayout + 1) % 3 },
-                            react = reacts[album.first().seq], onReact = { e -> reacts = putReact(context, peer, album.first().seq, e) })
+                            react = reacts[album.first().seq], onReact = { e -> reacts = putReact(context, peer, album.first().seq, e) },
+                            onGrid = { mediaGrid = true })
                         else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -563,7 +564,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onReply = { replyTo = m },
                             onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
-                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) })
+                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) },
+                            onGrid = { mediaGrid = true })
                         else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -1260,7 +1262,7 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
             }
         }
     }
-    viewer?.let { (fs, start) -> ChatPhotoViewer(fs, start, title, onDismiss = { viewer = null }) }
+    viewer?.let { (fs, start) -> ChatPhotoViewer(fs, start, title, onDismiss = { viewer = null }, onGrid = { viewer = null }) }
 }
 
 /** 雙向斜箭頭（放大回全螢幕）圖示：Canvas 自畫，粗線比字型 ⤢ 清楚。 */
@@ -1457,7 +1459,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                     showAvatar: Boolean = false, showName: Boolean = false, time: String? = null, state: String? = null,
                                     onEditSend: ((java.io.File, String) -> Unit)? = null,
                                     onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
-                                    react: String? = null, onReact: ((String) -> Unit)? = null) {
+                                    react: String? = null, onReact: ((String) -> Unit)? = null,
+                                    onGrid: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
@@ -1493,7 +1496,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 .background(Paper.inset), contentAlignment = Alignment.Center) { Label("載入中…".tr, 12f, Paper.muted, 500, 18f) }
         }
     }
-    if (open) files?.let { ChatPhotoViewer(it, 0, who, onDismiss = { open = false }, onEditSend = onEditSend) }
+    if (open) files?.let { ChatPhotoViewer(it, 0, who, onDismiss = { open = false }, onEditSend = onEditSend,
+        onGrid = onGrid?.let { g -> { open = false; g() } }) }
     if (menu) DmMessageMenu(
         showRecall = onRecall != null, currentEmoji = react,
         onEmoji = { e -> menu = false; onReact?.invoke(if (react == e) "" else e) },
@@ -1517,7 +1521,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                          onEditSend: ((java.io.File, String) -> Unit)? = null,
                                          onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
                                          layoutMode: Int = 0, onToggleLayout: (() -> Unit)? = null,
-                                         react: String? = null, onReact: ((String) -> Unit)? = null) {
+                                         react: String? = null, onReact: ((String) -> Unit)? = null,
+                                         onGrid: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ids = remember(msgs) { msgs.mapNotNull { it.mediaId } }
@@ -1590,7 +1595,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }
         }
     }
-    open?.let { (fs, start) -> ChatPhotoViewer(fs, start, who, onDismiss = { open = null }, onEditSend = onEditSend) }
+    open?.let { (fs, start) -> ChatPhotoViewer(fs, start, who, onDismiss = { open = null }, onEditSend = onEditSend,
+        onGrid = onGrid?.let { g -> { open = null; g() } }) }
     if (menu) DmMessageMenu(
         showRecall = onRecall != null, currentEmoji = react,
         onEmoji = { e -> menu = false; onReact?.invoke(if (react == e) "" else e) },
