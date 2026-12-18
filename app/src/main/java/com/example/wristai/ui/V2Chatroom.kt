@@ -1,5 +1,8 @@
 package com.example.wristai.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -220,6 +223,7 @@ internal fun roomOnline(tag: String?): Boolean =
     mine: Boolean, name: String = "", showName: Boolean = false, showAvatar: Boolean = false, avatarTint: Color = Paper.blue,
     time: String? = null, state: String? = null, danger: Boolean = false,
     maxFrac: Float = .76f, onStateClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null, reaction: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = featherShape(mine, with(LocalDensity.current) { 16.dp.toPx() }, with(LocalDensity.current) { 10.dp.toPx() })
@@ -241,11 +245,18 @@ internal fun roomOnline(tag: String?): Boolean =
                 }
                 Box(Modifier.clip(shape).background(if (mine) RoomInk.mine else RoomInk.other, shape)
                     .border(1.dp, if (mine) RoomInk.mineLine else RoomInk.otherLine, shape)
+                    .then(if (onLongClick != null) Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { onLongClick() }) } else Modifier)
                     .padding(horizontal = 12.dp, vertical = 10.dp)) {
                     Column(content = content)
                 }
                 if (!mine && time != null) {
                     Label(time, 11f, Paper.muted, 400, 16f, modifier = Modifier.padding(bottom = 2.dp), literal = true)
+                }
+            }
+            if (!reaction.isNullOrBlank()) {
+                Box(Modifier.padding(top = 2.dp).clip(Paper.pill).background(Paper.card).border(1.dp, Paper.line, Paper.pill)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)) {
+                    Label(reaction, 14f, Paper.navy, 400, 18f, literal = true)
                 }
             }
         }

@@ -258,6 +258,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var albumLayout by remember(peer) { mutableStateOf(0) }
     // 照片表情回應（本機保存；等 S1 有 reacts 端點再同步）
     var reacts by remember(peer) { mutableStateOf(loadReactMap(context, peer)) }
+    var textMenu by remember { mutableStateOf<TalkMsg?>(null) }
     var peerRead by remember { mutableStateOf(0) }
     var uploading by remember { mutableStateOf<String?>(null) }
     var stickerTab by remember(peer) { mutableStateOf(0) }
@@ -557,6 +558,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         else if (!txt.isNullOrBlank() && RemoteTalk.isSticker(txt)) StickerBubble(mine, txt.trim())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first && !mine,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
+                            onLongClick = { textMenu = m }, reaction = reacts[m.seq],
                             state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null, content = {
                                 val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
                                 Column {
@@ -636,6 +638,36 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
               }
           }
             }
+        }
+        // 文字訊息長按：表情／點讚列＋刪除、回覆、回收（自己的）
+        textMenu?.let { tm ->
+            val own = tm.from == account
+            DmMessageMenu(
+                showRecall = false, currentEmoji = reacts[tm.seq],
+                onEmoji = { e ->
+                    reacts = putReact(context, peer, tm.seq, if (reacts[tm.seq] == e) "" else e)
+                    textMenu = null
+                },
+                onDismiss = { textMenu = null },
+                items = buildList {
+                    add("複製" to "⧉"); add("刪除" to "🗑"); add("回覆" to "↩")
+                    if (own) add("回收" to "⟲")
+                },
+                onAction = { k ->
+                    textMenu = null
+                    when (k) {
+                        "複製" -> {
+                            runCatching {
+                                val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("text", tm.text.orEmpty()))
+                                android.widget.Toast.makeText(context, "已複製".tr, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        "刪除" -> hiddenSeqs = hiddenSeqs + tm.seq
+                        "回覆" -> replyTo = tm
+                        "回收" -> recall(listOf(tm.seq))
+                    }
+                })
         }
         // 貼圖面板（LINE 式：在輸入列下面；ChatStore.STICKERS 跟舊聊天室同一套）
         if (!invalid && panel == 1) {
@@ -850,7 +882,8 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
  * 深色圓角一格，白色圖示＋字。
  */
 @Composable private fun DmMessageMenu(showRecall: Boolean, currentEmoji: String?, onEmoji: (String) -> Unit,
-                                      onDismiss: () -> Unit, onAction: (String) -> Unit) {
+                                      onDismiss: () -> Unit, items: List<Pair<String, String>>? = null,
+                                      onAction: (String) -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().touch("dm:menuDim") { onDismiss() }, contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -867,13 +900,13 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                val items = buildList {
-                    add("刪除" to "🗑"); add("回覆" to "↩"); add("分享" to "⇪"); add("存相簿" to "⤓")
+                val rows = items ?: buildList {
+                    add("複製" to "⧉"); add("刪除" to "🗑"); add("回覆" to "↩"); add("分享" to "⇪"); add("存相簿" to "⤓")
                     if (showRecall) add("回收" to "⟲")
                 }
                 Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF2B2B2B)).padding(vertical = 10.dp, horizontal = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    items.forEach { (k, g) ->
+                    rows.forEach { (k, g) ->
                         Column(Modifier.width(66.dp).clip(RoundedCornerShape(10.dp)).touch("dm:menu:" + k) { onAction(k) }
                                 .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -900,6 +933,24 @@ private fun putReact(c: Context, peer: String, seq: Int, emoji: String): Map<Int
     val p = c.getSharedPreferences("dm_reacts_" + peer, Context.MODE_PRIVATE)
     p.edit().apply { if (emoji.isBlank()) remove(seq.toString()) else putString(seq.toString(), emoji) }.apply()
     return loadReactMap(c, peer)
+}
+
+/** 複製照片到剪貼簿（ClipData 帶 content URI，其他 App 可直接貼上）。 */
+private fun copyFilesToClipboard(context: android.content.Context, files: List<java.io.File>) {
+    if (files.isEmpty()) return
+    runCatching {
+        val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+        val uris = files.mapIndexed { i, f ->
+            val out = java.io.File(dir, "dylan-clip-" + i + "-" + f.nameWithoutExtension.takeLast(10) + ".jpg")
+            f.copyTo(out, overwrite = true)
+            androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", out)
+        }
+        val clip = android.content.ClipData.newUri(context.contentResolver, "photo", uris[0])
+        for (i in 1 until uris.size) clip.addItem(android.content.ClipData.Item(uris[i]))
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(clip)
+        android.widget.Toast.makeText(context, "已複製".tr, android.widget.Toast.LENGTH_SHORT).show()
+    }.onFailure { android.widget.Toast.makeText(context, "失敗".tr, android.widget.Toast.LENGTH_SHORT).show() }
 }
 
 /** 聊天室顯示用的清晰縮圖：優先用主機下載的原檔（快取），縮到最長邊 1080 再存一份（Dylan 2026-12-19：原本顯示 320px 伺服器縮圖會糊）。 */
@@ -1079,6 +1130,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         onAction = { k ->
             menu = false
             when (k) {
+                "複製" -> scope.launch { ensureFullFile(context, mediaId)?.let { copyFilesToClipboard(context, listOf(it)) }; Unit }
                 "分享" -> scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) }; Unit }
                 "存相簿" -> scope.launch { val f = ensureFullFile(context, mediaId); if (f != null) savePhotos(listOf(f)); Unit }
                 "回覆" -> onReply?.invoke()
@@ -1175,6 +1227,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         onAction = { k ->
             menu = false
             when (k) {
+                "複製" -> scope.launch { copyFilesToClipboard(context, ids.mapNotNull { ensureFullFile(context, it) }); Unit }
                 "分享" -> scope.launch { shareFiles(context, ids.mapNotNull { ensureFullFile(context, it) }); Unit }
                 "存相簿" -> scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; if (fs.isNotEmpty()) savePhotos(fs); Unit }
                 "回覆" -> onReply?.invoke()
