@@ -468,7 +468,7 @@ private data class Step(val whenText: String, val title: String, val text: Strin
     val context = LocalContext.current
     var on by remember { mutableStateOf(CarSwitches.enabled(context)) }
     var status by remember { mutableStateOf<String?>(null) }
-    PageTitle(R.raw.v2_car, "車機版大D", if (on) "已啟用" else "尚未啟用", V2Look.t.tagGold, V2Look.t.tagGoldText, "carStateTag")
+    PageTitle(R.raw.v2_car, "車機版大D", "連上車機後自動出現", V2Look.t.tagGold, V2Look.t.tagGoldText, "carStateTag")
     Card(Paper.goldFrame) {
         H4("上車就出現，不用另外裝")
         P("車機版（CarPlay／Android Auto）跟手錶版一樣包在手機版裡：手機連上車機，大D 圖示就出現在車機桌面。第一次連上，手機會跳一張確認卡，你按啟用就好，之後上車自動在。")

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.*
 import com.example.wristai.*
+import com.example.wristai.ai.LocalHost
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -106,39 +107,70 @@ import java.time.ZoneId
             }
         }
         "languages" -> {
-            val src=Settings.translateSource(ctx)
-            DownloadedLangsCard(src)
-            OfflineModelsCard(src,Settings.translateTarget(ctx).ifBlank {"en"})
+            Note("台語、客語、廣東話連網時回大D 主機翻譯；不在手機上列離線包、也不顯示大小。")
             Act("翻譯設定") {go("translatesettings")}
         }
         "assistants" -> {
-            // 五助理（27）：各自開關、主動程度、授權與撤回；存在本機（v2-assistants）
+            // 原稿 aiassist（2026-12-18 文案）：五位助理各自開關與五組設定；本機 v2-assistants
             val prefs = ctx.getSharedPreferences("v2-assistants", 0)
             val anames = listOf("個人大D", "群組秘書", "佈告編輯", "飲食助理", "翻譯助理")
-            val adesc = listOf("語音轉待辦、行程、健康記錄、每日摘要", "出席統計、未回覆整理、活動提醒",
-                "照片與文字整理、公告草稿", "營養趨勢、晚餐建議、就醫週報", "辨語、常用詞彙、通話字幕與翻譯")
+            val adesc = listOf("只看你的記錄：行程、待辦、每日摘要、生活建議",
+                "每個群組一位：整理活動、出席、投票，私下提醒未回覆者",
+                "幫大家貼公告：整理貼文、置頂重要、投票結果與週報上佈告欄",
+                "拍照／語音記餐、熱量營養、目標提醒、就醫週報",
+                "即時翻譯聊天與通話，依常用語言對與已下載語言包工作")
+            val ascope = listOf(listOf("僅我的記錄", "我的記錄＋家人授權"), listOf("僅該群組", "我加入的群組"),
+                listOf("僅該群組佈告", "我加入的群組"), listOf("僅我的飲食", "飲食＋健康記錄"), listOf("僅本次對話", "對話＋常用詞彙"))
             var version by remember { mutableIntStateOf(0) }
             val v = version
             anames.forEachIndexed { i, name ->
                 val on = prefs.getBoolean("on:$i", false)
                 val level = prefs.getInt("level:$i", 1).coerceIn(0, 2)
-                val scope = prefs.getBoolean("scope:$i", false)
+                val remind = prefs.getInt("remind:$i", 0).coerceIn(0, 2)
+                val confirm = prefs.getInt("confirm:$i", 0).coerceIn(0, 1)
+                val voice = prefs.getInt("voice:$i", 0).coerceIn(0, 2)
+                val scope = prefs.getInt("scope:$i", 0).coerceIn(0, 1)
                 Panel {
-                    Toggle(name, on) {
-                        prefs.edit().putBoolean("on:$i", !on).apply()
-                        if (on) prefs.edit().putBoolean("scope:$i", false).apply()
-                        version++
-                    }
-                    Note(adesc[i].tr)
+                    Toggle(name, on) { prefs.edit().putBoolean("on:$i", !on).apply(); version++ }
+                    Note(adesc[i])
                     if (on) {
-                        Note("主動程度".tr)
-                        Choices(listOf("保守", "平衡", "主動"), level) { prefs.edit().putInt("level:$i", it).apply(); version++ }
-                        Toggle("授權讀取我的相關記錄", scope) { prefs.edit().putBoolean("scope:$i", !scope).apply(); version++ }
-                        if (scope) Act("撤回授權") { prefs.edit().putBoolean("scope:$i", false).apply(); version++ }
+                        Note("主動程度")
+                        Choices(listOf("安靜", "適中", "主動"), level) { prefs.edit().putInt("level:$i", it).apply(); version++ }
+                        Note("提醒方式")
+                        Choices(listOf("只進建議欄", "重要即時", "每日摘要"), remind) { prefs.edit().putInt("remind:$i", it).apply(); version++ }
+                        Note("確認規則")
+                        Choices(listOf("每次都問我", "重要才問我"), confirm) { prefs.edit().putInt("confirm:$i", it).apply(); version++ }
+                        Note("聲音／語氣")
+                        Choices(listOf("溫暖親切", "簡潔俐落", "活潑俏皮"), voice) { prefs.edit().putInt("voice:$i", it).apply(); version++ }
+                        Note("資料範圍")
+                        Choices(ascope[i], scope) { prefs.edit().putInt("scope:$i", it).apply(); version++ }
                     }
                 }
             }
-            Note("每個助理獨立開關；健康、藥袋、家庭位置與照片逐次確認。".tr)
+            Panel {
+                Note("不管怎麼調，這三件事永遠先問你")
+                Note("對外發送：送 LINE、傳給群外的人——對外送出前一定讓你看過。")
+                Note("提醒全群：@所有人、投票結果通知——全群通知要管理者確認。")
+                Note("公開健康：熱量、血壓、就醫週報——飲食助理的資料預設私人，公開到哪個群組逐項授權。")
+            }
+            Panel {
+                val quiet = prefs.getBoolean("quietNight", true)
+                Toggle("夜間靜音 22:00–08:00", quiet) { prefs.edit().putBoolean("quietNight", !quiet).apply(); version++ }
+                Note("非緊急建議延到早上合併摘要，五位助理一起遵守")
+            }
+            Panel {
+                // 2026-12-18 文案：AI 模型順序
+                Note("AI 模型順序")
+                Note("大D 內建 → Gemini → Groq → OpenRouter／Qwen；前一個失敗自動切下一個，不跳通知。")
+                Note("1 · 大D 內建（你的主機）：" + (if (LocalHost.active(ctx)) "已連線" else "未連線"))
+                Note("2 · Gemini：" + (if (Settings.geminiKey(ctx).isNotBlank()) "已設定金鑰" else "尚未設定金鑰"))
+                Note("3 · Groq：尚未接上")
+                Note("4 · OpenRouter／Qwen：尚未接上")
+                Note("⚠️ 免費層警告：免費模型有次數與速率上限，會比較慢或中途失敗；失敗時自動切下一個。")
+                val consent = prefs.getBoolean("ownApiConsent", false)
+                Toggle("我同意使用自備 API 金鑰", consent) { prefs.edit().putBoolean("ownApiConsent", !consent).apply(); version++ }
+                Note("只有國語／台語選項回大D 內建；每筆記錄都會標出它用了哪個模型。")
+            }
         }
         "watch" -> V2WatchPage()
         "car" -> V2CarPage(go)
@@ -149,6 +181,7 @@ import java.time.ZoneId
             MyDevices(go)
             Panel { listOf(0,1,4,5).forEach { i -> Act(names[i]) {go(pages[i])} } }          // 外觀主題、騎乘符號、翻譯語言包、AI 助理設定
             Act("設定") {legacy(Tab.SETTINGS.route,0)}
+            Act("使用舊版首頁") { V2Home.set(ctx,false); V2Home.state=false }                 // 規則4：既有入口不自行刪除，等 Dylan 決定
         } else {
             Panel {
                 Head(people[actor])
