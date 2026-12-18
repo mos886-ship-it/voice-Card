@@ -212,8 +212,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var messages by remember { mutableStateOf(emptyList<TalkMsg>()) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
-    // 貼圖（跟舊聊天室同一套內建 emoji）：S1 的 /v1/accounts/dm 目前只收 text，先用「emoji 當文字」送，收端看只有 emoji 就畫大貼圖
-    var stickers by remember(peer) { mutableStateOf(false) }
+    // 底下輸入列與面板（照 LINE）：panel 0＝無、1＝貼圖、2＝「＋」選單。面板在輸入列下面展開（同 LINE）。
+    var panel by remember(peer) { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var invalid by remember { mutableStateOf(false) }
     var peerRead by remember { mutableStateOf(0) }
@@ -352,37 +352,91 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         error?.let {
             Label(it, 13f, RoomInk.danger, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp), literal = true)
         }
-        // 貼圖面板（跟舊聊天室同一套 ChatStore.STICKERS）
-        if (stickers) Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
-            ChatStore.STICKERS.chunked(6).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { emoji ->
-                        Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.inset)
-                            .border(1.dp, Paper.line, CircleShape)
-                            .clickable { stickers = false; sendSticker(emoji) },
-                            contentAlignment = Alignment.Center) {
-                            Label(emoji, 22f, Paper.navy, 400, literal = true)
+        // 輸入列（照 LINE）：左「＋」選單｜中間圓角輸入框｜右「☺」貼圖（打字時變「傳送」）
+        if (!invalid) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 64.dp),
+            verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(42.dp).clip(CircleShape)
+                    .background(if (panel == 2) Paper.sel else Paper.card, CircleShape)
+                    .border(1.dp, if (panel == 2) Paper.gold else Paper.line, CircleShape)
+                    .touch("account:plus") { panel = if (panel == 2) 0 else 2 },
+                contentAlignment = Alignment.Center) { Label("＋", 22f, Paper.navy, 500, literal = true) }
+            Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(Paper.round(22.dp))
+                    .background(Paper.card, Paper.round(22.dp))
+                    .border(1.dp, if (panel != 0) Paper.gold else Paper.line, Paper.round(22.dp))
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(draft, { draft = it.take(2000); if (it.isNotEmpty() && panel != 0) panel = 0 },
+                    Modifier.fillMaxWidth().testTag("account:message"), maxLines = 4,
+                    textStyle = TextStyle(color = Paper.navy, fontSize = 16.sp, lineHeight = 23.sp),
+                    cursorBrush = SolidColor(Paper.navy),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { send() }),
+                    decorationBox = { field ->
+                        if (draft.isEmpty()) Label("輸入訊息".tr, 16f, Paper.muted, 400, 23f)
+                        field()
+                    })
+            }
+            if (draft.isNotBlank()) {
+                Box(Modifier.heightIn(min = 48.dp).clip(Paper.round(22.dp)).background(Paper.navy, Paper.round(22.dp))
+                        .touch("account:send") { send() }.padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center) { Label("傳送".tr, 15f, Paper.card, 900, 21f) }
+            } else {
+                Box(Modifier.size(42.dp).clip(CircleShape)
+                        .background(if (panel == 1) Paper.sel else Paper.card, CircleShape)
+                        .border(1.dp, if (panel == 1) Paper.gold else Paper.line, CircleShape)
+                        .touch("account:stickers") { panel = if (panel == 1) 0 else 1 },
+                    contentAlignment = Alignment.Center) { Label("☺", 24f, Paper.navy, 400, literal = true) }
+            }
+        }
+        // 貼圖面板（LINE 式：在輸入列下面；ChatStore.STICKERS 跟舊聊天室同一套）
+        if (!invalid && panel == 1) {
+            val ps = Paper.round(18.dp)
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                    .clip(ps).background(Paper.card, ps).border(1.dp, Paper.line, ps).padding(vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Label("貼圖".tr, 13.5f, Paper.navy, 900, 19f, modifier = Modifier.weight(1f))
+                    PaperPill("關閉".tr, small = true) { panel = 0 }
+                }
+                Spacer(Modifier.height(6.dp))
+                Column(Modifier.heightIn(max = 208.dp).verticalScroll(rememberScrollState()).padding(horizontal = 10.dp)) {
+                    ChatStore.STICKERS.chunked(6).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { emoji ->
+                                Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.inset)
+                                    .border(1.dp, Paper.line, CircleShape)
+                                    .touch("account:sticker:" + emoji) { sendSticker(emoji); panel = 0 },
+                                    contentAlignment = Alignment.Center) { Label(emoji, 22f, Paper.navy, 400, literal = true) }
+                            }
                         }
                     }
                 }
             }
         }
-        if (!invalid) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(min = 72.dp)
-            .shadow(2.dp, Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
-            .border(1.dp, Paper.line, Paper.round(18.dp)).padding(horizontal = 15.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            BasicTextField(draft, { draft = it.take(2000) }, Modifier.weight(1f).testTag("account:message"), maxLines = 3,
-                textStyle = TextStyle(color = Paper.navy, fontSize = 16.sp, lineHeight = 23.sp),
-                cursorBrush = SolidColor(Paper.navy),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { send() }),
-                decorationBox = { field ->
-                    if (draft.isEmpty()) Label("輸入訊息".tr, 16f, Paper.muted, 400, 23f)
-                    field()
-                })
-            if (draft.isNotBlank()) PaperPill("傳送".tr, true) { send() }
-            else PaperPill("顯示貼圖".tr, stickers, true) { stickers = !stickers }
+        // 「＋」選單（LINE 式：一排圖示＋字；還不能送的顯示「尚未支援」）
+        if (!invalid && panel == 2) {
+            val ps = Paper.round(18.dp)
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)
+                    .clip(ps).background(Paper.card, ps).border(1.dp, Paper.line, ps).padding(vertical = 10.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    val items = listOf("🖼" to "相簿".tr, "📷" to "拍照".tr, "📍" to "位置".tr, "☺" to "貼圖".tr)
+                    items.forEachIndexed { i, (icon, label) ->
+                        Column(Modifier.weight(1f).touch("account:plus:" + i) { if (i == 3) panel = 1 },
+                            horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.size(52.dp).clip(Paper.round(16.dp))
+                                    .background(if (i == 3) Paper.card else Paper.inset, Paper.round(16.dp))
+                                    .border(1.dp, Paper.line, Paper.round(16.dp)),
+                                contentAlignment = Alignment.Center) {
+                                Label(icon, 24f, if (i == 3) Paper.navy else Paper.navy.copy(alpha = .45f), 400, literal = true)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Label(label, 12.5f, if (i == 3) Paper.navy else Paper.muted, 700, 18f)
+                            if (i != 3) Label("尚未支援".tr, 10.5f, Paper.muted, 400, 15f)
+                        }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(12.dp))
+        // 面板開著時多留一點底，避開底欄中央凸起的「大D」鈕
+        Spacer(Modifier.height(if (panel != 0) 22.dp else 12.dp))
     }
 }

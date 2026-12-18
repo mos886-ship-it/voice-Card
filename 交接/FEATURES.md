@@ -398,3 +398,9 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - 輸入列右側「顯示貼圖」→ ChatStore.STICKERS emoji 面板（與舊聊天室同一套）。
 - 送出以「純 emoji 文字」暫代（S1 /v1/accounts/dm 目前只收 text）；雙方看到只有 emoji 的訊息（或 kind=sticker）就以大貼圖、無氣泡顯示。
 - 尚未移植（卡 S1 A11）：kind=sticker/location/voice、re 回覆、收回（POST /v1/accounts/dm/recall）、照片相簿。
+
+## 帳號一對一聊天室：底部輸入列與選單照 LINE｜2026-12-19｜`haha/v2-chat-live`
+- 輸入列：左「＋」圓鈕、中間圓角輸入框、右「☺」（打字中換成「傳送」深藍鈕）。
+- 面板在輸入列下方展開：☺ → 貼圖面板（「貼圖」標題＋「關閉」＋ 6×4 emoji）；＋ → 選單（相簿／拍照／位置／貼圖，前三個標「尚未支援」）。
+- 面板開啟時底部多留 22dp，避開底欄中央凸起的「大D」鈕。
+- 尚未套用：群組聊天室 V2LiveChat 的輸入列仍是舊樣式；相簿／拍照／位置要等 S1 A11。

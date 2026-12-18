@@ -5039,5 +5039,6 @@
  "儲存中…": {"en": "Saving…", "ko": "저장 중…"},
  "帳號 ID": {"en": "Account ID", "ko": "계정 ID"},
  "好友看到的名字、狀態消息、所在地、工作、語言都從這裡更新；對方的手機會在下次打開時看到。": {"en": "Your name, status message, place, work and languages shown to friends are updated here; their phones pick it up next time they open it.", "ko": "친구에게 보이는 이름·상태 메시지·지역·직업·언어가 여기서 업데이트되고, 상대 휴대폰은 다음에 열 때 반영돼요."},
- "名字、狀態消息、所在地、工作、也會說的語言": {"en": "Name, status message, place, work, languages", "ko": "이름·상태 메시지·지역·직업·언어"}
+ "名字、狀態消息、所在地、工作、也會說的語言": {"en": "Name, status message, place, work, languages", "ko": "이름·상태 메시지·지역·직업·언어"},
+ "尚未支援": {"en": "Not supported yet", "ko": "아직 지원 안 됨"}
 }
