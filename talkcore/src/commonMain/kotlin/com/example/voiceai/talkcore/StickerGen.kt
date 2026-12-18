@@ -42,13 +42,13 @@ object StickerGenRoutes {
 
 object StickerGenRules {
     const val MAX_PROMPT = 200
-    const val MIN_COUNT = 1
-    /** 每包最多張數同匯入上限（StickerPackRules.MAX_COUNT＝32）。 */
+    /** Dylan 2026-12-19：張數同貼圖包規則＝8 的倍數（8／16／24／32，一排 4 個）。 */
+    const val MIN_COUNT = StickerPackRules.MIN_COUNT
     const val MAX_COUNT = StickerPackRules.MAX_COUNT
     val STATUSES = setOf("queued", "running", "done", "failed")
 
     fun validPrompt(text: String): Boolean = text.trim().length in 1..MAX_PROMPT
-    fun validCount(count: Int): Boolean = count in MIN_COUNT..MAX_COUNT
+    fun validCount(count: Int): Boolean = StickerPackRules.validCount(count)
     fun validStatus(status: String): Boolean = status in STATUSES
 
     private fun jobJson(j: StickerGenJob): JsonObject = buildJsonObject {

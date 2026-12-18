@@ -13,16 +13,21 @@ class StickerGenRulesTest {
     }
 
     @Test fun countBounds() {
-        assertTrue(StickerGenRules.validCount(1))
+        // Dylan 2026-12-19：張數要 8 的倍數（8／16／24／32；一排 4 個）
+        assertTrue(StickerGenRules.validCount(8))
+        assertTrue(StickerGenRules.validCount(16))
+        assertTrue(StickerGenRules.validCount(24))
         assertTrue(StickerGenRules.validCount(StickerGenRules.MAX_COUNT))
         assertFalse(StickerGenRules.validCount(0))
+        assertFalse(StickerGenRules.validCount(1))
+        assertFalse(StickerGenRules.validCount(12))
         assertFalse(StickerGenRules.validCount(StickerGenRules.MAX_COUNT + 1))
     }
 
     @Test fun encodeDecodeRoundTrip() {
         val jobs = listOf(
-            StickerGenJob("a1", "早安", 4, "done", "測試引擎", "test-model", 1700000000000L, "", 4),
-            StickerGenJob("b2", "謝謝", 2, "failed", "測試引擎", "test-model", 1700000001000L, "圖產生失敗", 0),
+            StickerGenJob("a1", "早安", 8, "done", "測試引擎", "test-model", 1700000000000L, "", 8),
+            StickerGenJob("b2", "謝謝", 16, "failed", "測試引擎", "test-model", 1700000001000L, "圖產生失敗", 0),
         )
         assertEquals(jobs, StickerGenRules.decode(StickerGenRules.encode(jobs)))
         assertEquals(emptyList(), StickerGenRules.decode("壞資料"))

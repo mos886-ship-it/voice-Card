@@ -205,7 +205,7 @@ def square(img: Image.Image, box: int = SIZE) -> Image.Image:
 
 def main() -> int:
     os.makedirs(OUT, exist_ok=True)
-    packs = []
+    allst: dict[str, dict] = {}   # pack -> {id,file,label}
     for name, (title, labels, _bg) in SHEETS.items():
         src_path = os.path.join(SRC, f"sticker-{name}.webp")
         im = Image.open(src_path).convert("RGB")
@@ -218,7 +218,8 @@ def main() -> int:
             fn = f"{name}_{i + 1}.png"
             canvas.save(os.path.join(d, fn), optimize=True)
             stickers.append({"id": f"{name}_{i + 1}", "file": f"stickers/dylan_character/{name}/{fn}", "label": label})
-        packs.append({"pack": name, "title": title, "stickers": stickers})
+        for st in stickers:
+            allst[st["id"]] = st
         print(f"{name}: {len(stickers)} stickers")
     for fname, pack, title, label, mode in SINGLES:
         im = Image.open(os.path.join(SRC, f"sticker-{fname}.webp")).convert("RGB")
@@ -230,9 +231,23 @@ def main() -> int:
         os.makedirs(d, exist_ok=True)
         fn = f"{pack}_1.png"
         canvas.save(os.path.join(d, fn), optimize=True)
-        packs.append({"pack": pack, "title": title,
-                      "stickers": [{"id": f"{pack}_1", "file": f"stickers/dylan_character/{pack}/{fn}", "label": label}]})
+        sid = f"{pack}_1"
+        allst[sid] = {"id": sid, "file": f"stickers/dylan_character/{pack}/{fn}", "label": label}
         print(f"{pack}: 1 sticker ({title})")
+    # Dylan 2026-12-19：「貼圖數量統一規定 8 的倍數（一排 4 個）」→ 每包 8 張。
+    # 27 張範例圖重組成 3 包 × 8＝24 張；其餘 3 張（頭上問號、閉眼睡覺、湖光）暫不入包（圖檔留著，第 4 包湊滿 8 張再放）。
+    PACK_GROUPS = [
+        ("daily", "大D 日常・台灣", ["daily_1", "daily_2", "daily_3", "daily_4", "daily_5",
+                                   "nightmarket_1", "wealth_1", "mazu_1"]),
+        ("mood", "大D 心情・音樂", ["emotions_1", "emotions_2", "emotions_3", "emotions_4", "emotions_5",
+                                  "music_1", "music_2", "music_3"]),
+        ("travel", "大D 四季旅行", ["spring_1", "summer_1", "autumn_1", "winter_1",
+                                  "japan_1", "korea_1", "usa_1", "vietnam_1"]),
+    ]
+    packs = []
+    for pid, ptitle, ids in PACK_GROUPS:
+        assert len(ids) % 8 == 0 and len(ids) == 8, (pid, len(ids))
+        packs.append({"pack": pid, "title": ptitle, "stickers": [allst[i] for i in ids]})
     manifest = {"format": "dylan.sticker-pack", "schemaVersion": 1,
                 "title": "大D 角色貼圖", "packs": packs}
     with open(os.path.join(OUT, "manifest.json"), "w", encoding="utf-8") as f:

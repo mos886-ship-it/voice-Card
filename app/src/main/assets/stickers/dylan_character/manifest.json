@@ -5,7 +5,7 @@
   "packs": [
     {
       "pack": "daily",
-      "title": "大D 日常",
+      "title": "大D 日常・台灣",
       "stickers": [
         {
           "id": "daily_1",
@@ -31,12 +31,27 @@
           "id": "daily_5",
           "file": "stickers/dylan_character/daily/daily_5.png",
           "label": "坐著看書"
+        },
+        {
+          "id": "nightmarket_1",
+          "file": "stickers/dylan_character/nightmarket/nightmarket_1.png",
+          "label": "逛夜市"
+        },
+        {
+          "id": "wealth_1",
+          "file": "stickers/dylan_character/wealth/wealth_1.png",
+          "label": "財運"
+        },
+        {
+          "id": "mazu_1",
+          "file": "stickers/dylan_character/mazu/mazu_1.png",
+          "label": "媽祖保庇"
         }
       ]
     },
     {
-      "pack": "emotions",
-      "title": "大D 情緒",
+      "pack": "mood",
+      "title": "大D 心情・音樂",
       "stickers": [
         {
           "id": "emotions_1",
@@ -62,13 +77,7 @@
           "id": "emotions_5",
           "file": "stickers/dylan_character/emotions/emotions_5.png",
           "label": "晚安蓋被子"
-        }
-      ]
-    },
-    {
-      "pack": "music",
-      "title": "大D 音樂",
-      "stickers": [
+        },
         {
           "id": "music_1",
           "file": "stickers/dylan_character/music/music_1.png",
@@ -83,148 +92,52 @@
           "id": "music_3",
           "file": "stickers/dylan_character/music/music_3.png",
           "label": "戴耳聽歌"
-        },
-        {
-          "id": "music_4",
-          "file": "stickers/dylan_character/music/music_4.png",
-          "label": "頭上問號"
-        },
-        {
-          "id": "music_5",
-          "file": "stickers/dylan_character/music/music_5.png",
-          "label": "閉眼睡覺"
         }
       ]
     },
     {
-      "pack": "spring",
-      "title": "大D 春櫻",
+      "pack": "travel",
+      "title": "大D 四季旅行",
       "stickers": [
         {
           "id": "spring_1",
           "file": "stickers/dylan_character/spring/spring_1.png",
           "label": "春櫻"
-        }
-      ]
-    },
-    {
-      "pack": "summer",
-      "title": "大D 夏天",
-      "stickers": [
+        },
         {
           "id": "summer_1",
           "file": "stickers/dylan_character/summer/summer_1.png",
           "label": "夏天海邊"
-        }
-      ]
-    },
-    {
-      "pack": "autumn",
-      "title": "大D 秋天",
-      "stickers": [
+        },
         {
           "id": "autumn_1",
           "file": "stickers/dylan_character/autumn/autumn_1.png",
           "label": "秋天"
-        }
-      ]
-    },
-    {
-      "pack": "winter",
-      "title": "大D 冬天",
-      "stickers": [
+        },
         {
           "id": "winter_1",
           "file": "stickers/dylan_character/winter/winter_1.png",
           "label": "冬天"
-        }
-      ]
-    },
-    {
-      "pack": "japan",
-      "title": "大D 日本",
-      "stickers": [
+        },
         {
           "id": "japan_1",
           "file": "stickers/dylan_character/japan/japan_1.png",
           "label": "日本"
-        }
-      ]
-    },
-    {
-      "pack": "korea",
-      "title": "大D 韓國",
-      "stickers": [
+        },
         {
           "id": "korea_1",
           "file": "stickers/dylan_character/korea/korea_1.png",
           "label": "韓國"
-        }
-      ]
-    },
-    {
-      "pack": "usa",
-      "title": "大D 美國",
-      "stickers": [
+        },
         {
           "id": "usa_1",
           "file": "stickers/dylan_character/usa/usa_1.png",
           "label": "美國"
-        }
-      ]
-    },
-    {
-      "pack": "vietnam",
-      "title": "大D 越南",
-      "stickers": [
+        },
         {
           "id": "vietnam_1",
           "file": "stickers/dylan_character/vietnam/vietnam_1.png",
           "label": "越南"
-        }
-      ]
-    },
-    {
-      "pack": "lake",
-      "title": "大D 湖光",
-      "stickers": [
-        {
-          "id": "lake_1",
-          "file": "stickers/dylan_character/lake/lake_1.png",
-          "label": "湖光"
-        }
-      ]
-    },
-    {
-      "pack": "mazu",
-      "title": "大D 媽祖",
-      "stickers": [
-        {
-          "id": "mazu_1",
-          "file": "stickers/dylan_character/mazu/mazu_1.png",
-          "label": "媽祖保庇"
-        }
-      ]
-    },
-    {
-      "pack": "wealth",
-      "title": "大D 財運",
-      "stickers": [
-        {
-          "id": "wealth_1",
-          "file": "stickers/dylan_character/wealth/wealth_1.png",
-          "label": "財運"
-        }
-      ]
-    },
-    {
-      "pack": "nightmarket",
-      "title": "大D 夜市",
-      "stickers": [
-        {
-          "id": "nightmarket_1",
-          "file": "stickers/dylan_character/nightmarket/nightmarket_1.png",
-          "label": "逛夜市"
         }
       ]
     }

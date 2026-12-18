@@ -96,7 +96,7 @@ internal fun MyStickersScreen(activation: (@Composable (String)->Unit)? = null, 
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
                 Text(if(activation!=null) "僅供本機模擬群組使用，未上傳".tr else "草稿僅存此裝置，尚未上傳或啟用，聊天室不能傳送。".tr, color = Brand.TextMuted)
-                Text("PNG／JPEG，每包 1～32 張；JPEG 不會自動去背。".tr, color = Brand.TextMuted)
+                Text("PNG／JPEG，每包 8／16／24／32 張（8 的倍數，一排 4 個）；JPEG 不會自動去背。".tr, color = Brand.TextMuted)
                 OutlinedTextField(title, { title = it.take(40) }, label = { Text("貼圖包名稱".tr) }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
                 TextButton({ images.launch("image/*") }, enabled = !busy && title.isNotBlank()) { Text("選取貼圖圖片".tr) }
                 TextButton({ zip.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !busy) { Text("匯入貼圖包 ZIP".tr) }

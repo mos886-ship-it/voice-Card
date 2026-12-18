@@ -11,11 +11,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
@@ -73,8 +77,12 @@ internal fun V2StickerStudio(back: () -> Unit) {
     }
     val images = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
-            val t = title.trim().ifBlank { "我的貼圖".tr }
-            runImport { StickerDrafts.importImages(context, uris, t) }
+            if (!StickerPackRules.validCount(uris.size)) {
+                error = "貼圖數量要 8 的倍數（8／16／24／32），一排 4 個".tr
+            } else {
+                val t = title.trim().ifBlank { "我的貼圖".tr }
+                runImport { StickerDrafts.importImages(context, uris, t) }
+            }
         }
     }
     val zip = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -89,7 +97,7 @@ internal fun V2StickerStudio(back: () -> Unit) {
     Head("我的貼圖".tr)
     Panel {
         Note("貼圖不翻譯、不辨識（Dylan 2026-12-16 定案）；聊天室裡不加泡泡底。".tr)
-        Note("PNG／JPEG，每包 1～{0} 張、單張 512×512、≤2MB；JPEG 不會自動去背。".trf(StickerPackRules.MAX_COUNT))
+        Note("PNG／JPEG，每包 8／16／24／32 張（8 的倍數，一排 4 個）、單張 512×512、≤2MB；JPEG 不會自動去背。".tr)
         Input("貼圖包名稱".tr, title) { title = it.take(40) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PaperPill("選取貼圖圖片".tr, small = true) { images.launch("image/*") }
@@ -142,7 +150,7 @@ internal fun V2StickerStudio(back: () -> Unit) {
                 val n = countText.toIntOrNull() ?: 0
                 if (genBusy) return@PaperPill
                 if (!StickerGenRules.validPrompt(prompt)) { genError = "請先說一句話".tr; return@PaperPill }
-                if (!StickerGenRules.validCount(n)) { genError = "張數 1～{0}".trf(StickerGenRules.MAX_COUNT); return@PaperPill }
+                if (!StickerGenRules.validCount(n)) { genError = "張數要 8 的倍數（8～{0}）".trf(StickerGenRules.MAX_COUNT); return@PaperPill }
                 genError = null
                 genBusy = true
                 scope.launch {
@@ -183,7 +191,8 @@ internal fun V2StickerStudio(back: () -> Unit) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PaperPill("匯入我的貼圖（{0} 張）".trf(picked.size), small = true) {
-                        if (picked.isEmpty() || busy) return@PaperPill
+                        if (busy) return@PaperPill
+                        if (!StickerPackRules.validCount(picked.size)) { error = "貼圖數量要 8 的倍數（8／16／24／32），一排 4 個".tr; return@PaperPill }
                         busy = true; error = null
                         scope.launch {
                             runCatching {
@@ -220,6 +229,7 @@ internal fun V2StickerStudio(back: () -> Unit) {
     val charPacks = remember { CharacterStickers.packs(context) }
     fun importPack(pack: CharacterStickers.Pack) {
         if (pack.stickers.isEmpty() || busy) return
+        if (!StickerPackRules.validCount(pack.stickers.size)) { error = "貼圖數量要 8 的倍數（8／16／24／32），一排 4 個".tr; return }
         busy = true; error = null
         scope.launch {
             runCatching {
@@ -250,13 +260,19 @@ internal fun V2StickerStudio(back: () -> Unit) {
                 Label("{0}（{1}）".trf(pack.title, pack.stickers.size), 13.5f, Paper.navy, 900, 20f)
                 PaperPill("匯入我的貼圖".tr, small = true) { importPack(pack) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                pack.stickers.forEach { item ->
-                    val img = remember(item.file) { CharacterStickers.bitmap(context, item.file)?.asImageBitmap() }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (img != null) Image(img, item.label, Modifier.size(if (pack.stickers.size == 1) 110.dp else 60.dp))
-                        Label(item.label, 11f, Paper.muted, 500, 15f)
+            // 一排 4 個、四欄等寬（Dylan 2026-12-19：貼圖 8 的倍數、一排 4 個；大小跟 LINE：貼圖格約 1/4 寬）
+            pack.stickers.chunked(4).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { item ->
+                        val img = remember(item.file) { CharacterStickers.bitmap(context, item.file)?.asImageBitmap() }
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                                if (img != null) Image(img, item.label, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            }
+                            Label(item.label, 11f, Paper.muted, 500, 15f, maxLines = 1, align = TextAlign.Center)
+                        }
                     }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Spacer(Modifier.height(6.dp))

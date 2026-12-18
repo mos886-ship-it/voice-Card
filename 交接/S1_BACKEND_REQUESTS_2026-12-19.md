@@ -120,3 +120,14 @@ App 端已照兩段式做好：第一段呼叫下列端點，失敗／額度用�
 - `GET /v1/accounts/stickers/generate/<id>/file/<file_id>` → 該張 PNG（512×512，透明或奶油底皆可；要同一認證）。
 - 不決定生成引擎也可以是「先回 404／501」：App 會當成第一段不可用自動跳第二段（自備金鑰）。
 - 模型名（model）請回在回應裡（每筆生成記錄要寫模型）；額度規則（每人每天幾張）由你訂，先回 `remaining` 讓 App 顯示。
+
+
+---
+
+## 追加（A14，2026-12-19 哈哈・Dylan 指示「加入照片與影片傳送」）：帳號一對一 DM 傳照片／影片（S1 A11 這輪沒做，請補）
+App 端要做帳號一對一聊天室的「＋」選單：照片（相簿／拍照）、影片（錄影／選檔）。需要的端點（都吃 X-Account-Token）：
+- `POST /v1/accounts/dm/media`（multipart 或 JSON `{kind:"photo"|"video", mime, name, bytes_base64, thumb_base64?}`）→ `{media_id, kind, width?, height?, dur?, bytes}`；限制：照片 JPEG/PNG/WebP ≤10MB、影片 MP4（H.264/AAC）≤50MB、`thumb`（JPEG 320px，影片必要、照片可省）；每位帳號總用量上限（先 500MB，超過 413）。
+- `GET /v1/accounts/dm/media/<media_id>` → 原檔 bytes（只給上傳者與其聊天對象／好友；否則 404）；`GET .../thumb` → 縮圖。
+- `POST /v1/accounts/dm`：新增 `kind:"photo"` 帶 `media_id`（必要）；`kind:"video"` 帶 `media_id`＋`dur`（秒）；回包訊息物件帶 `media_id`、`kind`、`width/height`（可有）、`dur`、`thumb`（bool 是否有縮圖）——同 A11 既有規則（`re` 回覆可用；不收回或可比照 sticker 收回、由你決定並寫在回覆）。
+- 舊 App 不送 kind=photo/video 不受影響；訊息清單繼續用 after/seq 輪詢。
+App 端我會先做介面（選照片／選影片、上傳中、失敗可重試、聊天室顯示照片縮圖與影片首格＋播放）並把呼叫端備好，等你的端點上了再實機兩支手機驗。
