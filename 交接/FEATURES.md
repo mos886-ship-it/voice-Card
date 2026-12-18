@@ -384,3 +384,12 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - 頭像 104dp（收起）／52dp（展開）；展開仍一頁不捲動。
 - 底部動作鈕：語音通話 38dp 圓框＋22dp 圖、聊天 46dp 圓框＋28dp 藍鵲、視訊通話 38dp 圓框＋22dp 圖，深藍描邊（明顯可見）。
 - Fold5 摺疊時截圖要指定 `adb exec-out screencap -p -d 4630946481096930692`（蓋螢幕），預設會抓到關閉中的內螢幕舊畫面。
+
+## S1 A4／A6／A7／A8 接入＋我的→個人資料頁｜2026-12-19｜`haha/v2-chat-live`
+- 對話分頁（A3）：修主執行緒連網（改 Dispatchers.IO）＋每 5 秒更新；好友名字用 friends profiles 補。
+- 一對一聊天室（A4）：別人訊息標語言（如「阿明 · 台語」）；訊息帶 translated 時在原文下顯示「譯文」。
+- 群組分類（A6）：talkcore TalkGroup 解析 kind／next_event／pending；groupCategory 讀 g.kind（family=家庭、activity=興趣活動、friend=好友群）。
+- 群組活動（A7）：好友分頁群組列顯示「活動 · 已確認／總數」，pending 顯示「要確認：活動」＋參加／無法參加（POST /v1/talk/groups/<gid>/rsvp）。外掛 UI 尚未有含活動的群組可實測。
+- 好友邀請佇列（A8）：好友分頁「好友邀請」逐列接受／婉拒（/v1/accounts/invites/incoming、accept、decline）。實機驗過 接受。
+- 我的 → 個人資料（V2ProfileEdit）：顯示名稱／狀態消息／所在地／工作／也會說的語言（zh-TW、nan、hak、yue、en、ko 多選）→ POST /v1/accounts/profile；有「已儲存」回饋；實機驗過寫入且好友可讀。
+- 坑：我的頁外層是 verticalScroll，子頁不可再 verticalScroll；Fold5 蓋螢幕截圖用 `adb exec-out screencap -p` 要去掉開頭警告文字、或用 `-d 4630946481096930692`。

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
+import com.example.voiceai.talkcore.AccountIncomingInvite
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.TalkMsg
 import com.example.voiceai.talkcore.accountErrorText
@@ -55,6 +56,8 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
     var editText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var invite by remember { mutableStateOf(false) }
+    var invites by remember(account) { mutableStateOf(emptyList<AccountIncomingInvite>()) }
+    val scope = rememberCoroutineScope()
     val chats = chatState()
     LaunchedEffect(account, refresh) {
         try {
@@ -66,6 +69,10 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
             names = list.profiles.mapValues { it.value.name }.filterValues { it.isNotBlank() }
             saved = AccountChats.load(context)
             remark = FriendRemark.load(context)
+            // A8（S1 2026-12-19）：待我處理的好友邀請佇列（指定對象）
+            invites = runCatching {
+                withContext(Dispatchers.IO) { AccountClient.incomingInvites(AccountStore.deviceSecret(context) ?: "") }
+            }.getOrDefault(emptyList())
             error = null
         } catch (e: Exception) {
             friends = emptyList()
@@ -84,6 +91,35 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
         PaperPill("重新整理".tr, small = true) { refresh++ }
     }
     if (invite && showInvite) AccountFriends { refresh++ }
+    if (invites.isNotEmpty()) {
+        ContactTitle("好友邀請".tr, "{0} 個".trf(invites.size))
+        invites.forEach { inv ->
+            val nm = inv.from.name.ifBlank { inv.from.contact }
+            ContactsCard {
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ContactAvatar(nm.trim().take(1).ifBlank { "?" }, Paper.gold)
+                    Column(Modifier.weight(1f)) { ContactLine(nm, "想加你為好友".tr) }
+                    PaperPill("接受".tr, small = true) {
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) { AccountClient.acceptIncoming(AccountStore.deviceSecret(context) ?: "", inv.id) }
+                            }
+                            invites = invites.filter { it.id != inv.id }; refresh++
+                        }
+                    }
+                    PaperPill("婉拒".tr, small = true) {
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) { AccountClient.declineIncoming(AccountStore.deviceSecret(context) ?: "", inv.id) }
+                            }
+                            invites = invites.filter { it.id != inv.id }
+                        }
+                    }
+                }
+            }
+        }
+    }
     error?.let { DP(it.tr) }
     val shown = friends.filter { id -> id.contains(query, true) || nameOf(id).contains(query, true) }
     if (shown.isNotEmpty()) {
@@ -271,13 +307,24 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     is RoomLine.Msg -> {
                         val m = line.m
                         val mine = m.from == account
-                        val who = if (mine) "我" else m.name.ifBlank { peerName }
+                        // A4（S1 2026-12-19）：別人的訊息帶語言（m.lang）；跟我語言不同時標在名字後面
+                        val langTag = if (!mine && m.lang.isNotBlank()) roomLangName(m.lang) else ""
+                        val who = if (mine) "我" else m.name.ifBlank { peerName } + (if (langTag.isNotBlank() && langTag != "國語") " · " + langTag else "")
                         if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
                             state = if (mine && peerRead >= m.seq) "已讀".tr else null, content = {
                                 val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
-                                Label(m.text.orEmpty(), 16f, ink, 400, 23f, literal = true)
+                                Column {
+                                    Label(m.text.orEmpty(), 16f, ink, 400, 23f, literal = true)
+                                    // A4：對方訊息附的譯文（translated）顯示在原文下面
+                                    val tr = m.translated
+                                    if (!mine && !tr.isNullOrBlank() && tr != m.text) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Label("譯文".tr, 11.5f, RoomInk.otherInk.copy(alpha = .65f), 700, 16f)
+                                        Label(tr, 14f, RoomInk.otherInk.copy(alpha = .85f), 400, 20f, literal = true)
+                                    }
+                                }
                             })
                     }
                     is RoomLine.Queued -> {}

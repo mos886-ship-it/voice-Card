@@ -4,6 +4,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -178,14 +181,29 @@ private data class Quad(val title: String, val body: String, val button: String,
     val now = System.currentTimeMillis()
     var acctChats by remember { mutableStateOf(if (account != null) AccountChats.load(context) else emptyList()) }
     var srvChats by remember(account) { mutableStateOf<List<com.example.voiceai.talkcore.AccountChat>>(emptyList()) }
+    var srvTick by remember(account) { mutableIntStateOf(0) }
+    LaunchedEffect(account, tab) {
+        // 帳號一對一對話清單每 5 秒更新（新訊息／未讀）
+        if (account != null && tab == 0) while (true) { delay(5_000); srvTick++ }
+    }
     var remarks by remember(account) { mutableStateOf(if (account != null) FriendRemark.load(context) else emptyMap()) }
-    LaunchedEffect(tab, chats.latest, account) {
+    var acctNames by remember(account) { mutableStateOf(mapOf<String, String>()) }
+    LaunchedEffect(tab, chats.latest, account, srvTick) {
         acctChats = if (account != null) AccountChats.load(context) else emptyList()
         remarks = if (account != null) FriendRemark.load(context) else emptyMap()
-        // A3（S1 2026-12-19）：帳號一對一對話清單（主機的為準；連不到才用本機 AccountChats）
-        if (account != null) runCatching {
-            val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-            srvChats = AccountClient.chats(secret).chats
+        // A3（S1 2026-12-19）：帳號一對一對話清單（主機的為準；連不到才用本機 AccountChats）。
+        // 注意：要切到 Dispatchers.IO 才不會在主執行緒連網（Android 會丟 NetworkOnMainThreadException，整個 runCatching 靜默失敗）
+        if (account != null) {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                acctNames = withContext(Dispatchers.IO) {
+                    AccountClient.friends(secret).profiles.mapValues { it.value.name }.filterValues { it.isNotBlank() }
+                }
+            }
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                srvChats = withContext(Dispatchers.IO) { AccountClient.chats(secret).chats }
+            }
         }
     }
     Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
@@ -246,10 +264,10 @@ private data class Quad(val title: String, val body: String, val button: String,
                         last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr,
                         chats.unread(g), g, null)
                 } + (if (srvChats.isNotEmpty()) srvChats.map { c ->
-                        val nm = remarks[c.peer]?.takeIf { it.isNotBlank() } ?: c.name.ifBlank { c.peer }
+                        val nm = remarks[c.peer]?.takeIf { it.isNotBlank() } ?: c.name.ifBlank { acctNames[c.peer] ?: c.peer }
                         ConvRow(c.last.at, nm, (if (c.last.from == account) "我：" else "") + (c.last.text.orEmpty()), c.unread, null, c.peer)
                     } else acctChats.map { a ->
-                        ConvRow(a.at, remarks[a.peer]?.takeIf { it.isNotBlank() } ?: a.name.ifBlank { a.peer },
+                        ConvRow(a.at, remarks[a.peer]?.takeIf { it.isNotBlank() } ?: a.name.ifBlank { acctNames[a.peer] ?: a.peer },
                             (if (a.mine) "我：" else "") + a.text, 0, null, a.peer)
                     }).filter { c -> query.isBlank() || c.title.contains(query, true) || c.preview.contains(query, true) || (c.peer?.contains(query, true) == true) }
                 ).sortedByDescending { it.at }
@@ -281,7 +299,7 @@ private data class Quad(val title: String, val body: String, val button: String,
                 // 群組分區（預覽：家庭／興趣活動／好友群）。S1 群組目前沒有分類欄位 → 先用群組名關鍵字判斷，之後改讀伺服器欄位。
                 ContactTitle("群組".tr, "{0} 個".trf(groupList.size))
                 listOf("家庭", "興趣活動", "好友群").forEachIndexed { ci, cat ->
-                    val items = groupList.filter { g -> groupCategory(chatFormat.title(g, TalkGroups.myId(context, g.base))) == ci }
+                    val items = groupList.filter { g -> groupCategory(chatFormat.title(g, TalkGroups.myId(context, g.base)), g.kind) == ci }
                     if (items.isEmpty()) return@forEachIndexed
                     ContactTitle(cat.tr, "{0} 個 · {1}".trf(items.size, listOf("平安與聚餐優先", "出席與集合在這確認", "聚餐投票與美食打卡")[ci].tr))
                     items.forEach { g ->
@@ -297,6 +315,33 @@ private data class Quad(val title: String, val body: String, val button: String,
                             Column(Modifier.weight(1f).touch("liveGroupHome:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }) {
                                 Label(title, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
                                 Label("(" + "{0} 人".trf(g.members.size) + ")", 13.5f, Paper.muted, 400, 20f)
+                                // A7（S1 2026-12-19）：下一個活動／對我還在待確認的活動（可回覆 參加／無法參加）
+                                g.nextEvent?.let { ev ->
+                                    Label("{0} · {1}／{2} 人已確認".trf(ev.title, ev.confirmed, ev.total), 13f, Paper.muted, 400, 19f, literal = true, maxLines = 1)
+                                }
+                                g.pending.firstOrNull()?.let { pend ->
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Label("要確認：{0}".trf(pend.text.ifBlank { pend.kind }), 13f, Paper.navy, 700, 19f, literal = true, modifier = Modifier.weight(1f), maxLines = 1)
+                                        PaperPill("參加".tr, small = true) {
+                                            scope.launch {
+                                                runCatching {
+                                                    val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                                                    AccountClient.groupRsvp(sec, g.base, g.id, pend.eventId, true)
+                                                }
+                                                runCatching { TalkGroups.refresh(context) }
+                                            }
+                                        }
+                                        PaperPill("無法參加".tr, small = true) {
+                                            scope.launch {
+                                                runCatching {
+                                                    val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                                                    AccountClient.groupRsvp(sec, g.base, g.id, pend.eventId, false)
+                                                }
+                                                runCatching { TalkGroups.refresh(context) }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             Box(Modifier.size(44.dp).touch("liveGroupChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }, contentAlignment = Alignment.Center) {
                                 Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
@@ -314,7 +359,11 @@ private data class Quad(val title: String, val body: String, val button: String,
 }
 
 /** 群組三分區（暫用規則）：S1 群組目前沒有分類欄位，先用名稱關鍵字（家庭／興趣活動／好友群）。之後改讀伺服器欄位。 */
-internal fun groupCategory(name: String): Int {
+internal fun groupCategory(name: String, kind: String = ""): Int {
+    // A6（S1 2026-12-19）：主機給的分類欄位 family／activity／friend 優先；沒有才用名稱關鍵字
+    if (kind == "family") return 0
+    if (kind == "activity") return 1
+    if (kind == "friend") return 2
     if (listOf("家", "爸", "媽", "阿嬤", "阿公", "家族").any { name.contains(it) }) return 0
     if (listOf("登山", "山", "羽球", "球", "騎", "車", "高爾夫", "跑", "健", "游泳", "運動").any { name.contains(it) }) return 1
     return 2

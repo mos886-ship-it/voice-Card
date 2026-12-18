@@ -71,12 +71,13 @@ import java.time.ZoneId
                               go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit,storage:String="v2-simulation-1") {
     val ctx=LocalContext.current
     val live=LocalV2Live.current
-    val pages=listOf("theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+    val pages=listOf("profile","theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
         "notifications","privacy","accountdata","elder","uilang","support","tips")
-    val names=listOf("外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定","模型選擇","AI 狀態",
+    val names=listOf("個人資料","外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定","模型選擇","AI 狀態",
         "騎乘感測器","家庭方案","通知","隱私與分享範圍","備份／匯出／刪除帳號","長輩大字模式","介面語言","客服真人協助","重新顯示新手說明")
     if(page!="watch" && page!="car") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機頁自帶原稿標題列
     when(page) {
+        "profile" -> V2ProfileEdit { go("me") }
         "theme" -> V2ThemePage()
         "symbol" -> {
             // 原稿：十圖八色、本人預覽、同隊辨識、跨端保存（先存本機；帳號同步待伺服器）
@@ -246,6 +247,8 @@ import java.time.ZoneId
                     Label("家庭方案", 14.4f, Paper.navy, 800, modifier = Modifier.weight(1f))
                     PaperPill("管理", small = true) { go("plan") }
                 }
+                // 個人資料（S1 A2）：改自己的名字／狀態消息／所在地／工作／語言——好友看得到
+                MyRow("🙂", "個人資料", null, "名字、狀態消息、所在地、工作、也會說的語言") { go("profile") }
             }
             if (!live) Panel {
                 Act("切換模擬身分") {go("account")}

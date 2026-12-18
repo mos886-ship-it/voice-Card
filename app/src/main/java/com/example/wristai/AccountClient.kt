@@ -77,6 +77,15 @@ object AccountClient {
         call("/v1/accounts/messages/read", "POST", mapOf("X-Account-Token" to secret),
             JSONObject().put("peer", peer).put("seq", seq).toString()))
 
+    /** A7：群組活動回覆（S1 2026-12-19：/v1/talk/groups/<gid>/rsvp 也吃 X-Account-Token）。 */
+    fun groupRsvp(secret: String, base: String, gid: String, eventId: String, answer: Boolean) {
+        val url = base.trimEnd('/') + "/v1/talk/groups/" + java.net.URLEncoder.encode(gid, "UTF-8").replace("+", "%20") + "/rsvp"
+        val r = Http.request(url, "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("event_id", eventId).put("answer", answer).toString().toByteArray(Charsets.UTF_8),
+            "application/json", readTimeoutMs = 15_000)
+        if (r.code !in 200..299) throw AccountServiceError(r.code, runCatching { accountServerMessage(r.body) }.getOrNull())
+    }
+
     /** A8：待我處理的好友邀請（指定對象佇列）。 */
     fun incomingInvites(secret: String): List<AccountIncomingInvite> = parseAccountIncomingInvites(
         call("/v1/accounts/invites/incoming", "GET", mapOf("X-Account-Token" to secret), null))

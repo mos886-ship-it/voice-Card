@@ -21,6 +21,12 @@ import kotlinx.serialization.json.put
 data class TalkMember(val id: String, val name: String, val lang: String, val uid: String, val av: Long)
 
 /** 聊天室（群組或一對一；[base] = 哪台主機）。 */
+/** 群組活動（A7，S1 2026-12-19）：at＝毫秒。 */
+data class TalkEvent(val id: String = "", val title: String = "", val at: Long = 0L, val confirmed: Int = 0, val total: Int = 0)
+
+/** 群組「對觀看者本人」的待處理（A7）：kind＝confirm（還沒回是否參加）；eventId 是哪個活動。 */
+data class TalkPending(val kind: String = "", val text: String = "", val eventId: String = "")
+
 data class TalkGroup(
     val base: String, val id: String, val name: String, val owner: String, val seq: Int, val members: List<TalkMember>,
     val dm: Boolean = false, val invited: List<TalkMember> = emptyList(),
@@ -28,6 +34,12 @@ data class TalkGroup(
     val reads: Map<String, Int> = emptyMap(),
     /** 表情回應：訊息 seq → (成員 id → 表情)。 */
     val reacts: Map<Int, Map<String, String>> = emptyMap(),
+    /** A6（S1 2026-12-19）：family／activity／friend（沒指定或舊群組＝friend）。 */
+    val kind: String = "friend",
+    /** A7：下一個活動（沒有＝null）。 */
+    val nextEvent: TalkEvent? = null,
+    /** A7：對觀看者本人待處理（尚未 yes/no 的未來活動）。 */
+    val pending: List<TalkPending> = emptyList(),
 ) {
     val key get() = "$base|$id"
 }
@@ -90,7 +102,15 @@ object TalkProtocol {
         (o["reacts"] as? JsonObject)?.entries?.mapNotNull { (k, v) ->
             val seq = k.toIntOrNull() ?: return@mapNotNull null
             seq to ((v as? JsonObject)?.mapValues { (_, e) -> (e as? JsonPrimitive)?.contentOrNull.orEmpty() }?.filterValues { it.isNotEmpty() }.orEmpty())
-        }?.filter { it.second.isNotEmpty() }?.toMap().orEmpty())
+        }?.filter { it.second.isNotEmpty() }?.toMap().orEmpty(),
+        o.str("kind").ifBlank { "friend" },
+        (o["next_event"] as? JsonObject)?.let { e ->
+            TalkEvent(e.str("id"), e.str("title"), e.long("at"), e.int("confirmed"), e.int("total"))
+        },
+        o.arr("pending").mapNotNull { p ->
+            val jo = p as? JsonObject ?: return@mapNotNull null
+            TalkPending(jo.str("kind"), jo.str("text"), jo.str("event_id"))
+        })
 
     fun group(base: String, text: String) = group(base, obj(text))
 
@@ -160,6 +180,9 @@ object TalkProtocol {
                 put("invited", buildJsonArray { g.invited.forEach { add(memberJson(it)) } })
                 put("reads", buildJsonObject { g.reads.forEach { (k, v) -> put(k, v) } })
                 put("reacts", buildJsonObject { g.reacts.forEach { (seq, who) -> put(seq.toString(), buildJsonObject { who.forEach { (k, v) -> put(k, v) } }) } })
+                put("kind", g.kind)
+                g.nextEvent?.let { e -> put("next_event", buildJsonObject { put("id", e.id); put("title", e.title); put("at", e.at); put("confirmed", e.confirmed); put("total", e.total) }) }
+                put("pending", buildJsonArray { g.pending.forEach { p -> add(buildJsonObject { put("kind", p.kind); put("text", p.text); put("event_id", p.eventId) }) } })
             })
         }
     }.toString()
