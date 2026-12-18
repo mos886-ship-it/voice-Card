@@ -109,18 +109,19 @@ import com.example.voiceai.talkcore.todayCards
     }
 }
 
-@Composable internal fun PaperTabs(fan:Boolean,active:Int,soft:Boolean=false,open:(String)->Unit) {
-    val icons=listOf(R.raw.v2_contacts,R.raw.v2_records,R.raw.v2_center,R.raw.v2_food,R.raw.v2_mine)
-    val routes=listOf("contacts","records","actions","food","me")
+@Composable internal fun PaperTabs(fan:Boolean,active:Int,soft:Boolean=false,center:Boolean=false,open:(String)->Unit) {
+    // 2026-12-18 導航調整：左1 首頁／左2 聊天／中央大D／右2 記錄／右1 我的；飲食移到扇形，不在底欄。
+    val icons=listOf(R.raw.v2_magpie,R.raw.v2_contacts,R.raw.v2_center,R.raw.v2_records,R.raw.v2_mine)
+    val routes=listOf("today","contacts","actions","records","me")
     Spacer(Modifier.fillMaxWidth().height(if(soft) Daily.hair else 1.dp).background(if(soft) Daily.line else Paper.line))   // soft＝補齊 8 頁的低反差
     Row(Modifier.fillMaxWidth().background(if(soft) Daily.card else Paper.card).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
-        listOf("聯絡人","記錄","大D","飲食","我的").forEachIndexed { i,label ->
+        listOf("首頁","聊天","大D","記錄","我的").forEachIndexed { i,label ->
             if(i==2) {
                 Column(Modifier.width(72.dp).height(71.dp).touch("nav2") {open("actions")},
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(Modifier.offset(y=(-15).dp).size(62.dp),
                         contentAlignment=Alignment.Center) {
-                            if(fan) Box(Modifier.requiredSize(68.dp).border(3.dp,Paper.gold,CircleShape))
+                            if(fan || center) Box(Modifier.requiredSize(68.dp).border(3.dp,Paper.gold,CircleShape))   // 扇形打開，或人在飲食相關頁（亮金圈表示所在位置）
                             Box(Modifier.size(62.dp).shadow(12.dp,CircleShape).background(Paper.sel,CircleShape)
                                 .border(4.dp,Paper.card,CircleShape),contentAlignment=Alignment.Center) {
                                 Bird(icons[i],56f)
@@ -138,7 +139,7 @@ import com.example.voiceai.talkcore.todayCards
                     Spacer(Modifier.height(1.5.dp))
                     Label(label,15.2f,if(i==active) Paper.navy else Paper.second,900,22f)
                 }
-                if(i==0) { val n=if(LocalV2Live.current) liveUnread() else 5                       // 正式版：真的未讀
+                if(i==1) { val n=if(LocalV2Live.current) liveUnread() else 5                       // 未讀徽章跟著「聊天」（正式版：真的未讀）
                     if(n>0) Box(Modifier.offset(x=16.dp)) {CountDot(n,20)} }
             }
         }
@@ -189,10 +190,19 @@ import com.example.voiceai.talkcore.todayCards
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,soft=page in DAILY_PAGES,active=if(page in DAILY_PAGES) DAILY_TAB.getValue(page) else if(dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        val activeTab=when {
+            page in DAILY_PAGES -> DAILY_TAB.getValue(page)
+            page in listOf("today","suggest","suggestions","board","bulletin") -> 0        // 左1 首頁（今天／建議／佈告）
+            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity") -> 1   // 左2 聊天
+            else -> -1
+        }
+        PaperTabs(fan,activeTab,soft=page in DAILY_PAGES,center=page in FOOD_PAGES) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }
 
-/** 補齊 8 頁的路由，與各頁在分頁列亮哪一格（1＝記錄、3＝飲食、-1＝都不亮：扇形選單進來的）。 */
-internal val DAILY_TAB=mapOf("recdetail" to 1,"record" to 1,"foodlog" to 3,"foodanalysis" to 3,"photo" to 3,"translate" to 0,"translatesettings" to 4,"say" to 1)
+/** 補齊 8 頁的路由，與各頁在分頁列亮哪一格（3＝記錄、1＝聊天、4＝我的、-1＝不亮：飲食相關頁改亮中央大D金圈／扇形選單進來的）。 */
+internal val DAILY_TAB=mapOf("recdetail" to 3,"record" to 3,"say" to 3,"translate" to 1,"translatesettings" to 4,
+    "foodlog" to -1,"foodanalysis" to -1,"photo" to -1)
+/** 飲食相關頁：底欄中央大D亮金圈表示所在位置。 */
+internal val FOOD_PAGES get()=setOf("food","foodlog","foodanalysis","photo")
 internal val DAILY_PAGES get()=DAILY_TAB.keys

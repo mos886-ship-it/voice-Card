@@ -4998,5 +4998,9 @@
  "Passkey 回傳格式看不懂。": {"en": "Unexpected passkey response format.", "ko": "패스키 응답 형식을 인식할 수 없습니다."},
  "Passkey 缺少 credential id。": {"en": "Passkey is missing its credential id.", "ko": "패스키에 credential id가 없습니다."},
  "Passkey 缺少 public key。": {"en": "Passkey is missing its public key.", "ko": "패스키에 public key가 없습니다."},
- "一個帳號，不同裝置都用同一個帳號與好友。建立帳號是公開自助註冊，不用大D的主機存取碼。": {"en": "One account across devices: the same account and friends on every device. Creating an account is open self-service registration — no Dylan host access code needed.", "ko": "하나의 계정을 여러 기기에서 사용합니다. 계정 만들기는 공개 셀프 등록으로, Dylan 호스트 접속 코드가 필요하지 않습니다."}
+ "一個帳號，不同裝置都用同一個帳號與好友。建立帳號是公開自助註冊，不用大D的主機存取碼。": {"en": "One account across devices: the same account and friends on every device. Creating an account is open self-service registration — no Dylan host access code needed.", "ko": "하나의 계정을 여러 기기에서 사용합니다. 계정 만들기는 공개 셀프 등록으로, Dylan 호스트 접속 코드가 필요하지 않습니다."},
+ "首頁": {"en": "Home", "ko": "홈"},
+  "拍照美食": {"en": "Photo a meal", "ko": "음식 사진 찍기"},
+  "飲食／拍照美食": {"en": "Food / Photo meal", "ko": "식사/음식 사진"},
+  "回飲食頁 ›": {"en": "Back to Food ›", "ko": "식사 기록으로 ›"}
 }

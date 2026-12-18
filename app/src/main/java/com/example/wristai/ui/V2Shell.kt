@@ -191,9 +191,9 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
     if(page.startsWith("carscreen/")) { V2CarScreen(page.removePrefix("carscreen/"), people.getOrElse(actor){"Dylan"}) { go(it) }; return }   // 車機版三個畫面（照原稿）
     if(!live) WatchInstallAsk { go("watch") }                                                       // 第一次：要不要裝到手錶
-    val nav = listOf("聯絡人","記錄","大D","飲食","我的")
-    val routes = listOf(contacts,"records","actions","food","me")
-    val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
+    val nav = listOf("首頁","聊天","大D","記錄","我的")                                     // 2026-12-18 導航調整：飲食移到扇形、不在底欄
+    val routes = listOf("today",contacts,"actions","records","me")
+    val icons = listOf(Icons.Default.Home,Icons.Default.Person,Icons.Default.Add,Icons.Default.List,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
     val chatDrafts=remember(storage){SavedChatDrafts(prefs)}                     // 草稿存檔，重開 App 還在
     var call by remember(actor){mutableStateOf<V2SimCall?>(null)}
@@ -339,7 +339,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         if (live) destinations[groupId]?.let { publishBoard(context, it, text, photos) } ?: false
                         else save { postToGroup(groupId, actor, text, System.currentTimeMillis(), photos) }
                     }
-                ) { r -> if(r=="foodlog") go("foodlog") }
+                ) { r -> if(r=="foodlog") go("foodlog") else if(r=="food") go("food") }
             }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
@@ -594,11 +594,16 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             }
             val mePages=setOf("me","theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
                 "notifications","privacy","accountdata","elder","uilang","support","tips")
-            val activeTab=when { page=="records"->1; page=="food"->3; page in mePages->4
-                else->routes.indexOf(page).takeIf { it!=2 } ?: -1 }
-            PaperTabs(fan, activeTab) { r ->                                             // 跟設計稿同一條藍鵲分頁列
+            val activeTab=when {                                                              // 左1 首頁0／左2 聊天1／大D2／記錄3／我的4
+                page in listOf("today","suggest","suggestions","board") -> 0
+                page in listOf("chats","friends","groups") -> 1
+                page=="records" -> 3
+                page in mePages -> 4
+                else -> -1
+            }
+            PaperTabs(fan, activeTab, center=page in FOOD_PAGES) { r ->                   // 跟設計稿同一條藍鵲分頁列（飲食相關頁亮中央大D金圈）
                 if (r == "actions") fan = !fan
-                else { fan = false; go(routes[listOf("contacts","records","actions","food","me").indexOf(r)], true) }
+                else { fan = false; go(if (r == "contacts") contacts else r, true) }
             }
         }
     }

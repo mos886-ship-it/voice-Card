@@ -69,7 +69,7 @@ class V2ShellSimulationTest {
     private val club get()=V2Workspace().create(1,"Club",setOf(2),System.currentTimeMillis(),true,true)
     @Test fun friendsHandleInvitationsIndependently() {
         start()
-        tap("nav0");tap("好友")
+        tap("nav1");tap("好友")
         compose.onAllNodesWithTag("接受")[0].performScrollTo().performClick()
         compose.waitForIdle()
         Assert.assertEquals(1,state().pendingFriends(1))
@@ -145,7 +145,7 @@ class V2ShellSimulationTest {
     }
     private fun switchTo(name:String) { tap("nav4");tap("切換模擬身分");tap(name) }
     private fun openSafety(index:Int=0) {
-        tap("nav0")
+        tap("nav1")
         compose.onAllNodesWithTag("群組首頁")[index].performScrollTo().performClick(); compose.waitForIdle()
         tap("平安回報")
         compose.waitUntil(5000) { compose.onAllNodesWithTag("familyGroupBody").fetchSemanticsNodes().isNotEmpty() }
@@ -199,7 +199,7 @@ class V2ShellSimulationTest {
     /** W8：群主指派 Mina 管理者 → Mina 開「只有管理者能邀請」、移出 Jo → Lea 看不到移出與邀請 → 群主轉移給 Mina。 */
     @Test fun rolesManagePage() {
         start(V2Workspace(groups=listOf(V2Group(1,"Club",owner=1,members=setOf(1,2,3,4),expires=0,anyoneHosts=false))))
-        fun manage() { tap("nav0"); tap("群組首頁"); tap("成員")
+        fun manage() { tap("nav1"); tap("群組首頁"); tap("成員")
             tap(if(compose.onAllNodesWithTag("管理成員").fetchSemanticsNodes().isNotEmpty()) "管理成員" else "成員與角色") }
         manage()
         compose.onAllNodesWithTag("設為管理者")[0].performScrollTo().performClick(); compose.waitForIdle()   // Mina（第一個非群主）
@@ -222,7 +222,7 @@ class V2ShellSimulationTest {
     /** W8 佈告欄：成員發文、刪自己的；群主置頂、刪別人的；成員看不到置頂與刪別人的按鈕。 */
     @Test fun groupBoardPostPinDelete() {
         start(V2Workspace(groups=listOf(V2Group(1,"Club",owner=1,members=setOf(1,2,3),expires=0))))
-        fun board() { tap("nav0"); tap("群組首頁"); tap("📌 佈告欄") }
+        fun board() { tap("nav1"); tap("群組首頁"); tap("📌 佈告欄") }
         switchTo("Mina"); board()
         input("佈告內容","週六改 8 點集合"); tap("發布佈告")
         Assert.assertEquals("週六改 8 點集合",state().posts(1,2).single().text)
@@ -272,7 +272,7 @@ class V2ShellSimulationTest {
     @Test fun joinCodeOnlyFiltersPendingInvitations() {
         start(club)
         tap("nav4");tap("切換模擬身分");tap("Mina")
-        tap("nav0");tap("加入群組");tap("輸入邀請碼")
+        tap("nav1");tap("加入群組");tap("輸入邀請碼")
         input("inviteCode","999")
         compose.onNodeWithTag("確認加入").assertDoesNotExist()
         input("inviteCode",club.groups.single().id.toString())
@@ -283,7 +283,7 @@ class V2ShellSimulationTest {
     }
     @Test fun launchDraftBelongsToGroupAndActor() {
         start(club)
-        tap("nav0");tap("群組首頁");tap("發起活動")
+        tap("nav1");tap("群組首頁");tap("發起活動")
         tap("🥾 登山健行");tap("裝備清單");tap("指定成員");tap("先存草稿")
         val draft=state().launchDrafts.getValue("1/"+club.groups.single().id)
         Assert.assertEquals("hike",draft.module)
@@ -293,7 +293,7 @@ class V2ShellSimulationTest {
     }
     @Test fun familyReportIsScopedAndSurvivesReopening(){
         start()
-        tap("nav0");tap("我們這一家");tap("平安回報")
+        tap("nav1");tap("我們這一家");tap("平安回報")
         compose.onNodeWithTag("familySwitch5").performClick()
         tap("🕊 我平安回報")
         compose.onNodeWithText("✓ 全家平安").assertExists()
@@ -306,7 +306,7 @@ class V2ShellSimulationTest {
 
     @Test fun careQueueChecklistAndPrivacy() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("🏥 回診");tap("🏥 開啟回診照顧頁")
         repeat(2){tap("🔄 更新叫號")}
         compose.onNodeWithText("快輪到了").assertExists()
@@ -324,7 +324,7 @@ class V2ShellSimulationTest {
 
     @Test fun dinnerVotesDietPaymentAndCheckIn() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("🍲 聚餐");tap("🍲 開啟聚餐深度頁")
         tap("清蒸鱸魚");tap("蒜泥白肉")
         compose.onNodeWithText("每人最多投 2 道",substring=true).assertExists()
@@ -339,7 +339,7 @@ class V2ShellSimulationTest {
 
     @Test fun golfRecordsAndSwitchesFlights() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("⛳ 高爾夫");tap("⛳ 開啟高爾夫記分卡")
         tap("這一洞桿數＋");tap("推桿數−");tap("開球上球道");tap("標準桿上果嶺")
         tap("✓ 記錄這一洞")
@@ -353,7 +353,7 @@ class V2ShellSimulationTest {
 
     @Test fun doublesServiceRotationAndReset() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("🏸 羽球");tap("🏸 開啟羽球記分板")
         tap("＋1 我方得分")
         compose.onNodeWithText("18 : 15").assertExists()
@@ -370,7 +370,7 @@ class V2ShellSimulationTest {
 
     @Test fun hikeRestAndSummitGuard() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("🥾 登山");tap("🥾 開啟登山儀表");tap("⏸ 休息一下")
         tap("🚩 攻頂打卡")
         compose.onNodeWithText("還沒到主峰",substring=true).assertExists()
@@ -383,7 +383,7 @@ class V2ShellSimulationTest {
     }
     @Test fun rideSwitchAndHideHeart() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("🚴 騎乘");tap("🚴 開啟騎乘儀表")
         tap("⏸ 暫停")
         compose.onNodeWithTag("群組").performClick()
@@ -403,7 +403,7 @@ class V2ShellSimulationTest {
     }
     @Test fun activitySamplesKeepIndependentChoices() {
         start()
-        tap("nav0");tap("我們這一家");tap("查看活動詳情 ›")
+        tap("nav1");tap("我們這一家");tap("查看活動詳情 ›")
         tap("請假");tap("水果一盒");tap("火鍋")
         tap("🥾 登山")
         compose.onNodeWithTag("水果一盒").assertDoesNotExist()
@@ -414,7 +414,7 @@ class V2ShellSimulationTest {
     }
     @Test fun groupHomeSeparatesSampleAndLocalMembers() {
         start(club)
-        tap("nav0");tap("群組首頁")
+        tap("nav1");tap("群組首頁")
         compose.onNodeWithText("Club").assertExists()
         compose.onNodeWithText("週日晚餐 · 阿嬤家").assertDoesNotExist()
         tap("成員")
@@ -424,7 +424,7 @@ class V2ShellSimulationTest {
     }
     @Test fun groupsSearchAndConfirm() {
         start()
-        tap("nav0")
+        tap("nav1")
         input("contactSearch","羽球")
         compose.onNodeWithText("週三羽球夜").assertExists()
         compose.onNodeWithText("我們這一家").assertDoesNotExist()
@@ -432,7 +432,7 @@ class V2ShellSimulationTest {
         tap("確認出席")
         Assert.assertEquals(setOf(1),state().hikingConfirmed)
         tap("今天")
-        tap("nav0")
+        tap("nav1")
         compose.onNodeWithText("✓ 已確認出席").assertExists()
     }
     @Test fun suggestionsPersistAndSnooze() {
@@ -485,7 +485,7 @@ class V2ShellSimulationTest {
         val saved=base.send(2,room,"你甘有閒？").send(1,room,"有，下午三點見！",reply=1)
             .send(2,room,"好，我會帶水果。")
         start(saved)
-        tap("nav0");tap("對話");tap("Mina")
+        tap("nav1");tap("對話");tap("Mina")
         compose.waitUntil(6000){compose.onAllNodesWithTag("translation1",useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
         val other=compose.onNodeWithTag("bubble1").fetchSemanticsNode().boundsInRoot
         val me=compose.onNodeWithTag("bubble2").fetchSemanticsNode().boundsInRoot
@@ -527,7 +527,7 @@ class V2ShellSimulationTest {
 
     @Test fun groupVideoControls(){
         start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
-        tap("nav0");tap("對話");tap("Family")
+        tap("nav1");tap("對話");tap("Family")
         input("訊息","draft")
         callTap("視訊通話")
         listOf(1,2,3).forEach{compose.onNodeWithTag("tile$it").assertIsDisplayed()}
@@ -535,7 +535,7 @@ class V2ShellSimulationTest {
         callTap("mute");callTap("camera")
         compose.onNodeWithText("鏡頭已關閉").assertIsDisplayed()
         checkBars(false)
-        compose.onNodeWithTag("nav0").assertDoesNotExist()
+        compose.onNodeWithTag("nav1").assertDoesNotExist()
         val height=compose.onNodeWithTag("tile2").fetchSemanticsNode().boundsInRoot.height
         callTap("tile2")
         Assert.assertTrue(compose.onNodeWithTag("tile2").fetchSemanticsNode().boundsInRoot.height>height)
@@ -604,7 +604,7 @@ class V2ShellSimulationTest {
         val base=V2Workspace().friend(1,2,false).friend(2,1,true)
         val peer=V2SyntheticAudio(base.directRoom(1,2),2,"en-US",kotlinx.coroutines.flow.flowOf(ByteArray(3200)))
         start(base,audio=peer)
-        tap("nav0");tap("好友");tap("direct2");callTap("視訊通話")
+        tap("nav1");tap("好友");tap("direct2");callTap("視訊通話")
         compose.onNodeWithText("離線語音辨識無法使用").assertIsDisplayed()
         compose.onNodeWithTag("captions").assertDoesNotExist()
         callTap("hangup")
@@ -615,7 +615,7 @@ class V2ShellSimulationTest {
         settings.edit().putBoolean("callSplit", true).putBoolean("callBoth", true).putBoolean("callAuto", true).commit()
         try {
             start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2),expires=0))))
-            tap("nav0");tap("對話");tap("Family");callTap("視訊通話")
+            tap("nav1");tap("對話");tap("Family");callTap("視訊通話")
             compose.waitUntil(10000) { compose.onAllNodesWithTag("captionSplit").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("original").assertIsDisplayed()
             compose.onNodeWithTag("translated").assertIsDisplayed()
@@ -628,7 +628,7 @@ class V2ShellSimulationTest {
 
     @Test fun bilingualCallCaptions(){
         start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
-        tap("nav0");tap("對話");tap("Family");callTap("視訊通話")
+        tap("nav1");tap("對話");tap("Family");callTap("視訊通話")
         compose.waitUntil(4000){compose.onAllNodesWithText("你有空嗎？").fetchSemanticsNodes().isNotEmpty()}
         compose.onNodeWithTag("captionSpeaker").assertTextEquals("Mina")
         compose.onNodeWithTag("original").assertTextEquals("你甘有閒？")
@@ -654,7 +654,7 @@ class V2ShellSimulationTest {
 
     @Test fun sixPersonPreviewCall(){
         start()
-        tap("nav0");tap("對話");tap("📹")
+        tap("nav1");tap("對話");tap("📹")
         listOf(1,-12,-13,-14,-16,-10).forEach{compose.onNodeWithTag("tile$it").assertIsDisplayed()}
         callTap("切換語音")
         compose.onNodeWithTag("participant-10").assertIsDisplayed()
@@ -663,10 +663,10 @@ class V2ShellSimulationTest {
 
     @Test fun friendVoiceCall(){
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
-        tap("nav0");tap("好友")
+        tap("nav1");tap("好友")
         compose.onNode(hasTestTag("📞") and hasAnyAncestor(hasTestTag("direct2")),useUnmergedTree=true).performClick()
         checkBars(false)
-        compose.onNodeWithTag("nav0").assertDoesNotExist()
+        compose.onNodeWithTag("nav1").assertDoesNotExist()
         compose.onNodeWithTag("participant2").assertIsDisplayed()
         compose.onNodeWithTag("participant3").assertDoesNotExist()
         callTap("mute");callTap("speaker");callTap("縮小")
@@ -690,7 +690,7 @@ class V2ShellSimulationTest {
         val room=base.directRoom(1,2)
         val history=(1..30).fold(base){s,i->s.send(2,room,"line $i")}
         start(history.send(1,room,"response",reply=1))
-        tap("nav0");tap("好友");tap("direct2")
+        tap("nav1");tap("好友");tap("direct2")
         compose.onNodeWithTag("quote31",useUnmergedTree=true).performClick()
         compose.onNodeWithTag("bubble1").assertIsDisplayed()
         input("訊息","draft Mina")
@@ -712,7 +712,7 @@ class V2ShellSimulationTest {
         val r2=base.directRoom(1,2); val r3=base.directRoom(1,3)
         prefs.edit().putString(com.example.wristai.ui.SavedChatDrafts.name(1 to r3),"saved before restart").commit()
         start(base)
-        tap("nav0");tap("好友");tap("direct2")
+        tap("nav1");tap("好友");tap("direct2")
         input("訊息","typed then closed")
         compose.waitForIdle()
         val reopened=com.example.wristai.ui.SavedChatDrafts(ctx.getSharedPreferences(storage,0))
@@ -752,7 +752,7 @@ class V2ShellSimulationTest {
                 Box(Modifier.safeDrawingPadding()){V2Shell(storage){_,_->error("Unexpected legacy route")}}
             }
         }
-        tap("nav0");tap("對話");tap("Mina")
+        tap("nav1");tap("對話");tap("Mina")
         compose.onNodeWithTag("傳照片").performClick()
         compose.waitForIdle()
         compose.waitUntil(6000){compose.onAllNodesWithTag("傳送").fetchSemanticsNodes().isNotEmpty()}
@@ -760,9 +760,9 @@ class V2ShellSimulationTest {
         tap("傳送")
         val id=state().messages.single().id
         Assert.assertNotNull(state().messages.single().imageId)
-        switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
+        switchTo("Mina");tap("nav1");tap("對話");tap("Kai")
         compose.waitUntil(5000){compose.onAllNodesWithContentDescription("照片").fetchSemanticsNodes().isNotEmpty()}
-        switchTo("Kai");tap("nav0");tap("對話");tap("Mina")
+        switchTo("Kai");tap("nav1");tap("對話");tap("Mina")
         compose.onNodeWithTag("photo$id").performClick()
         compose.waitUntil(5000){compose.onAllNodesWithContentDescription("照片").fetchSemanticsNodes().size>=2}
         compose.onNodeWithTag("closePhoto").performClick()
@@ -773,7 +773,7 @@ class V2ShellSimulationTest {
 
     @Test fun openDirectRoomReceivesAndReadsNewMessages(){
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
-        tap("nav0");tap("對話");tap("Mina")
+        tap("nav1");tap("對話");tap("Mina")
         val remote=V2Store({prefs.getString("workspace",null)},{prefs.edit().putString("workspace",it).commit()})
         val base=remote.load()
         val room=base.directRoom(2,1)
@@ -791,22 +791,22 @@ class V2ShellSimulationTest {
 
     @Test fun chatEngineReopensAndTranslatesTaigi(){
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
-        tap("nav0");tap("好友");tap("direct2")
+        tap("nav1");tap("好友");tap("direct2")
         input("訊息","你甘有閒？");tap("傳送")
         val sent=state().messages.single()
         Assert.assertEquals("nan-TW",sent.language)
         Assert.assertFalse(sent.client.isNullOrEmpty())
-        switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
+        switchTo("Mina");tap("nav1");tap("對話");tap("Kai")
         fun verify(){
             compose.waitUntil(5000){compose.onAllNodesWithTag("translation"+sent.id,useUnmergedTree=true).fetchSemanticsNodes().isNotEmpty()}
             compose.onNodeWithTag("translation"+sent.id,useUnmergedTree=true).assertTextEquals("你有空嗎？")
             compose.onNodeWithText("你甘有閒？").assertExists()
         }
         verify()
-        tap("nav0");tap("Kai")
+        tap("nav1");tap("Kai")
         verify()
-        switchTo("Kai");tap("nav0");tap("對話");tap("Mina");selectMessage(state().messages.first().id);tap("收回")
-        switchTo("Mina");tap("nav0");tap("對話");tap("Kai")
+        switchTo("Kai");tap("nav1");tap("對話");tap("Mina");selectMessage(state().messages.first().id);tap("收回")
+        switchTo("Mina");tap("nav1");tap("對話");tap("Kai")
         compose.onNodeWithText("你有空嗎？").assertDoesNotExist()
         compose.onNodeWithText("你甘有閒？").assertDoesNotExist()
         compose.onNodeWithText("已收回").assertExists()
@@ -814,11 +814,11 @@ class V2ShellSimulationTest {
 
     @Test fun directChatAcrossActorsAndSearch(){
         start(V2Workspace().friend(1,2,false).friend(2,1,true))
-        tap("nav0");tap("好友");tap("direct2")
+        tap("nav1");tap("好友");tap("direct2")
         input("訊息","Hello Mina");tap("傳送")
         val id=state().directRoom(1,2)
         Assert.assertEquals(1,state().conversations(2).single().unread)
-        switchTo("Mina");tap("nav0");tap("對話")
+        switchTo("Mina");tap("nav1");tap("對話")
         input("contactSearch","Hello");tap("Kai")
         compose.onNodeWithText("Hello Mina").assertExists()
         selectMessage(state().messages.single().id)
@@ -827,19 +827,19 @@ class V2ShellSimulationTest {
         Assert.assertEquals(0,state().conversations(2).single().unread)
         selectMessage(state().messages.last().id);tap("回覆");input("訊息","Hello Kai");tap("傳送")
         Assert.assertEquals(state().chat(1,id).first().id,state().chat(1,id).last().reply)
-        switchTo("Kai");tap("nav0");tap("對話");tap("Mina")
+        switchTo("Kai");tap("nav1");tap("對話");tap("Mina")
         compose.onNodeWithText("Hello Kai").assertExists()
         selectMessage(state().messages.first().id);tap("收回")
         Assert.assertTrue(state().chat(2,id).first().recalled)
         Assert.assertTrue(state().groups.isEmpty())
-        switchTo("Jo");tap("nav0");tap("對話")
+        switchTo("Jo");tap("nav1");tap("對話")
         compose.onNodeWithText("Hello Kai").assertDoesNotExist()
         Assert.assertFalse(state().canChat(3,id))
     }
 
     @Test fun chatReplyAndRecall() {
         start(club)
-        tap("nav0");tap("對話");tap("Club")
+        tap("nav1");tap("對話");tap("Club")
         input("訊息","First");tap("傳送");selectMessage(state().messages.last().id);tap("回覆")
         input("訊息","Second");tap("傳送")
         Assert.assertEquals(state().messages.first().id,state().messages.last().reply)
@@ -863,7 +863,7 @@ class V2ShellSimulationTest {
         draft=StickerDrafts.edit(ctx,draft.id,"測試貼圖",draft.images.mapIndexed { i,f -> f.name to labels[i] })
         try {
             start(club.activate(1,draft.id))
-            tap("nav0");tap("對話");tap("Club")
+            tap("nav1");tap("對話");tap("Club")
             Assert.assertTrue(compose.onAllNodesWithTag("貼圖:收到").fetchSemanticsNodes().isEmpty())     // 沒打開就沒有格子
             tap("顯示貼圖")
             labels.forEach { compose.onNodeWithTag("貼圖:$it").assertExists() }
@@ -905,18 +905,18 @@ class V2ShellSimulationTest {
     }
     @Test fun joinDinnerVoteBoardRecord() {
         start()
-        tap("nav0");tap("建立群組");tap("登山健行");tap("建立完成，看群組首頁");input("群組名稱","Club");tap("下一步")
+        tap("nav1");tap("建立群組");tap("登山健行");tap("建立完成，看群組首頁");input("群組名稱","Club");tap("下一步")
         compose.onNodeWithText("Mina").performClick()
         tap("下一步");tap("完成建群")
         Assert.assertEquals(setOf(0,1),state().groups.single().pinnedTemplates)
         Assert.assertEquals(setOf(2),state().groups.single().invited)
         tap("nav4");tap("切換模擬身分");tap("Mina")
-        tap("nav0");tap("加入群組");tap("確認加入");tap("發起活動");tap("發布活動")
+        tap("nav1");tap("加入群組");tap("確認加入");tap("發起活動");tap("發布活動")
         input("活動名稱","Lunch");input("集合點","Park");tap("建立活動")
         tap("報名");tap("群組投票");tap("贊成");tap("確認成團")
         input("佈告或清單內容","Noon");tap("發布佈告");tap("查看佈告")
         compose.onNodeWithText("Noon").assertExists()
-        tap("nav1");input("搜尋活動、群組、人物或日期","Lunch");tap("查看活動")
+        tap("nav3");input("搜尋活動、群組、人物或日期","Lunch");tap("查看活動")
         tap("開始活動");tap("結束活動")
         Assert.assertEquals(V2Phase.DONE,state().events.single().phase)
     }
@@ -926,7 +926,7 @@ class V2ShellSimulationTest {
         modules.forEach { s=s.launch(1,1,it,it,today,"",1,4,setOf(1)) }
         start(s)
         modules.map(ActivityScreens::label).forEachIndexed { i,label ->
-            tap("nav1");input("搜尋活動、群組、人物或日期",modules[i])
+            tap("nav3");input("搜尋活動、群組、人物或日期",modules[i])
             compose.waitForIdle()
             tap("查看活動");tap(label)
             when(i) {
@@ -942,7 +942,7 @@ class V2ShellSimulationTest {
     }
     @Test fun personalAndFoodAtLargeFont() {
         start(small=true)
-        tap("nav3");input("餐點名稱","Lunch");input("熱量","540");tap("補記餐點")
+        tap("nav2");tap("飲食／拍照美食");input("餐點名稱","Lunch");input("熱量","540");tap("補記餐點")
         tap("週");tap("月")
         Assert.assertEquals(540,state().meals.single().kcal)
         tap("nav4");tap("我的騎乘符號");tap("★")

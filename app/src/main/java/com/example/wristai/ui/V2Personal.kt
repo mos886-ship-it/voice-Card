@@ -42,6 +42,7 @@ import java.time.ZoneId
     val records=meetings.filter { FoodLog.isFood(it.id) &&
         Instant.ofEpochMilli(it.createdAt).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay() in days }
     Head("飲食".tr)
+    Act("拍照美食",true) { go("photo") }        // 2026-12-18：飲食頁最上面的大按鈕——拍照辨識熱量 → 存回飲食並打卡 → 可回飲食頁
     Panel {
         Days(day,select)
         Choices(listOf("日","週","月"),range) {range=it}
@@ -53,8 +54,7 @@ import java.time.ZoneId
         records.forEach {m -> Act((m.title ?: m.id)+" · "+(m.nutrition?.kcal ?: "—")+" kcal") {legacy("detail:"+m.id,0)} }
     }
     if(live) Panel {
-        Act("飲食記錄",true) {go("foodlog")}
-        Act("拍照記一餐") {go("photo")}
+        Act("飲食記錄") {go("foodlog")}
         Act("分析") {go("foodanalysis")}
     } else Panel {
         Input("餐點名稱",name) {name=it}
