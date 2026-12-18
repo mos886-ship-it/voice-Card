@@ -1145,7 +1145,10 @@ class Handler(BaseHTTPRequestHandler):
         for key, value in (headers or {}).items():
             self.send_header(key, value)
         self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _file(self, code, path, content_type, headers=None):
         """把檔案串流回應（照片／影片原檔可能 50MB，不整檔讀進記憶體）。"""
@@ -1201,7 +1204,10 @@ class Handler(BaseHTTPRequestHandler):
         if no_store:
             self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass   # 用戶端長輪詢／presence 已斷線：不記 Traceback
 
     def _quick_asr(self):
         """即時翻譯的一句話辨識（台語）：不排隊、不分說話者。"""
