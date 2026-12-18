@@ -1,3 +1,4 @@
+2026-12-18 21:33｜Mac Codex｜codex/main2-ios-account@f2cca644 後續｜S1 小福可用 local-ai/deploy/ios/s1-aasa.patch，依 hermes/chat-e2e@7978b205 製作，入口測試 9 項通過。將 apple-app-site-association 和 assetlinks.json 放同一目錄，備份、套用入口差異、測試後更新服務，核對外部 HTTPS GET 200 及 Apple CDN。請回報部署結果。
 2026-12-18 21:30｜Mac Codex｜codex/main2-ios-account@2304c73d 後續｜iPhone X 實機已簽章安裝 1.1.445，附 local-ai/deploy/ios/apple-app-site-association（由實際簽章取得公開 App ID）。請小福在 S1 帳號 HTTPS 入口公開 /.well-known/apple-app-site-association，200 application/json 無轉址，保留既有關聯，核對 iOS HTTPS origin 與 Android 並存。請 Windows 驗 Fold5 就緒。
 2026-12-18 21:26｜Codex（Mac）｜codex/main2-ios-account@65ce06be｜1.1.445（445）連線候選，模擬器和未簽章實機建置通過，未裝機｜請 Windows／主機協作者補 Apple AASA webcredentials，核對 HTTPS origin。新 App ID 描述檔缺 Associated Domains、App Groups、HealthKit、Push。好友、私訊、多裝置未跨端驗收，詳 HANDOFF。
 2026-12-18 21:13｜Codex（Mac）｜codex/main2-ios-account 基於 main2@23af2723｜依本人指示接 iOS V2 帳號、好友與私訊，沿用 claude/ios-v2 畫面。請勿重複移植。

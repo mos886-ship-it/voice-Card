@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 21:33｜已核對 iPhone X 程序運行、簽章 webcredentials 完全相符。S1 入口補丁隔離測試 9 項通過，尚未在 S1 部署。Windows 回報 Fold5 ADB 可連，待實際帳號測試。
 - 2026-12-18 21:30 Mac Codex｜Xcode 自動更新描述檔後通過，驗證主程式和擴充簽章，iPhone X 16.7.16 經 USB 安裝 1.1.445（445），啟動命令成功，原 1.1.407 保留並存。登入 begin 回 200 且 RP 相符。公開 AASA 404，待 S1 部署與 Windows Fold5 實測。未上架。
 - 21:26｜iOS V2 功能提交 65ce06be，已補 NOTICE 交接簽章及主機待辦。未改 main2。
 - 2026-12-18 21:25｜Mac Codex，/tmp/dylan-v2-x-audit，codex/main2-ios-account 基於 main2@23af2723。1.1.445（445）iOS 16.0，整合 claude/ios-v2@54f1038c 的 iOS 畫面與手錶，新增連線版首頁、帳號、裝置、好友、私訊。XCFramework、279 項 JVM 測試、模擬器及未簽章 iphoneos 建置通過。簽章缺權限、Apple 關聯檔 404，尚未裝 iPhone X、未跨端驗收。詳見 HANDOFF。
