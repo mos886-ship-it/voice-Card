@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.example.wristai",
+      "sha256_cert_fingerprints": [
+        "38:1F:E2:F9:AB:30:38:2F:89:D0:4F:53:CF:C5:81:3B:B4:54:77:01:E9:FB:3B:0F:86:69:77:D6:5D:6E:6B:35"
+      ]
+    }
+  }
+]

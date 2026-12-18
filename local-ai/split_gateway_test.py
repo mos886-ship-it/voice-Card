@@ -2,6 +2,9 @@
 import asyncio
 import contextlib
 import io
+import json
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +55,34 @@ class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
         self.gateway = TestClient(TestServer(create_app(ai_port, s1_port, limit=1)))
         await self.gateway.start_server()
         self.addAsyncCleanup(self.gateway.close)
+
+    async def test_assetlinks_served_without_touching_backends(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "assetlinks.json")
+            body = [{"relation": ["delegate_permission/common.get_login_creds"],
+                     "target": {"namespace": "android_app", "package_name": "com.example.wristai",
+                                "sha256_cert_fingerprints": ["AA:" + "BB:"]}}]
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(body, f)
+            client = TestClient(TestServer(self._app_with(assetlinks_path=path)))
+            await client.start_server()
+            self.addAsyncCleanup(client.close)
+            res = await client.get("/.well-known/assetlinks.json")
+            self.assertEqual(res.status, 200)
+            self.assertEqual(await res.json(), body)
+            self.assertIn("application/json", res.headers["Content-Type"])
+            # 檔案不存在 → 404（不會掉到後端）
+            missing = TestClient(TestServer(self._app_with(assetlinks_path=os.path.join(d, "none.json"))))
+            await missing.start_server()
+            self.addAsyncCleanup(missing.close)
+            self.assertEqual((await missing.get("/.well-known/assetlinks.json")).status, 404)
+
+    def _app_with(self, **kwargs):
+        # 測試用：重用 self 裡的 upstream 埠（asyncSetUp 已啟動）
+        import split_gateway
+        sig = split_gateway.create_app
+        # 由呼叫端動態建；這裡直接從既有 gateway 拿埠較麻煩，改為建立指向 dummy 的 app（這條路由不經後端）
+        return sig(1, 2, **kwargs)
 
     async def upstream(self, handler):
         app = web.Application()

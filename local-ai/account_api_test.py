@@ -739,6 +739,31 @@ class AccountStoreDbTest(unittest.TestCase):
         expect_400(old_request, "10.0.12.6")
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 0)
 
+    def test_register_accepts_configured_android_origin(self):
+        # Android 原生 App（Credential Manager）的 clientDataJSON.origin 是
+        # android:apk-key-hash:<簽章憑證 SHA-256 base64url>；由 DYLAN_ACCOUNT_ORIGINS 設定放行
+        # （正式站放的是 debug 簽章憑證算出的那個值）。沒設定時要拒絕。
+        origin = "android:apk-key-hash:OB_i-aswOC-J0E9Tz8WBO7RUdwHp-zsPhml31l1uazU"
+        b = self.store.register_begin("10.0.14.1")
+        att = _attestation(b"android-cred", _TEST_PUB_COSE, b["challenge"], origin=origin)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.register(ADULT[0], ADULT[1], att, "10.0.14.1")
+        self.assertEqual(e.exception.code, 400)
+        self.assertIn("origin=", e.exception.log)
+        saved = os.environ.get("DYLAN_ACCOUNT_ORIGINS")
+        try:
+            os.environ["DYLAN_ACCOUNT_ORIGINS"] = api.DEFAULT_ORIGIN + "," + origin
+            b = self.store.register_begin("10.0.14.2")
+            att = _attestation(b"android-cred2", _TEST_PUB_COSE, b["challenge"], origin=origin)
+            res = self.store.register(ADULT[0], ADULT[1], att, "10.0.14.2")
+            self.assertEqual(len(res["contact"]), api.CONTACT_ID_LEN)
+            self.assertIn("device_secret", res)
+        finally:
+            if saved is None:
+                os.environ.pop("DYLAN_ACCOUNT_ORIGINS", None)
+            else:
+                os.environ["DYLAN_ACCOUNT_ORIGINS"] = saved
+
     def test_register_uv_policy(self):
         # 明訂 UV 政策：REQUIRE_UV=True → 註冊需 userVerified（0x04）；缺 → 400。
         # 預設 False → 只要求 userPresent（與登入現行行為一致）。

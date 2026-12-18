@@ -1,6 +1,7 @@
 """Split public AI and S1 communications traffic between loopback backends."""
 import argparse
 import asyncio
+import os
 import ssl
 from ipaddress import ip_address
 
@@ -45,11 +46,26 @@ def relay_headers(headers, additional_denied=()):
     return CIMultiDict((key, value) for key, value in headers.items() if key.lower() not in denied)
 
 
-def create_app(ai_port, s1_port, *, limit=128, keepalive=30, trust_local_nginx=False):
+ASSETLINKS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assetlinks.json")
+
+
+def create_app(ai_port, s1_port, *, limit=128, keepalive=30, trust_local_nginx=False,
+               assetlinks_path=None):
     # Each backend must be local or reached through a restricted loopback tunnel.
     upstreams = {"ai": f"http://127.0.0.1:{ai_port}", "s1": f"http://127.0.0.1:{s1_port}"}
     capacity = {"ai": asyncio.Semaphore(limit), "s1": asyncio.Semaphore(limit)}
     session_key = web.AppKey("sessions", dict)
+    assetlinks_file = assetlinks_path or os.environ.get("DYLAN_ASSETLINKS_PATH") or ASSETLINKS_PATH
+
+    async def assetlinks(request):
+        """Android Digital Asset Links（Passkey rpId 綁定用；同檔 /opt/dylan-s1/ingress/assetlinks.json）。"""
+        try:
+            with open(assetlinks_file, "rb") as f:
+                data = f.read(8192)
+        except OSError:
+            raise web.HTTPNotFound()
+        return web.Response(body=data, content_type="application/json",
+                            headers={"Cache-Control": "public, max-age=300"})
 
     async def sessions(app):
         common = {"auto_decompress": False, "cookie_jar": DummyCookieJar(),
@@ -122,6 +138,7 @@ def create_app(ai_port, s1_port, *, limit=128, keepalive=30, trust_local_nginx=F
 
     app = web.Application(handler_args={"keepalive_timeout": keepalive, "auto_decompress": False})
     app.cleanup_ctx.append(sessions)
+    app.router.add_get("/.well-known/assetlinks.json", assetlinks)
     app.router.add_route("*", "/{tail:.*}", relay)
     return app
 
