@@ -33,6 +33,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -878,6 +884,34 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }.getOrNull()
 }
 
+/** 分享圖示（重畫，Dylan 2026-12-19）：左一中、右上下兩個節點，圓頭細線相連（照 LINE 那顆）。 */
+@Composable private fun ShareGlyph(tint: Color = Color.White) {
+    Canvas(Modifier.size(17.dp)) {
+        val w = size.width
+        val r = w * 0.135f
+        val sw = w * 0.085f
+        val a = Offset(w * 0.24f, w * 0.52f)
+        val b = Offset(w * 0.76f, w * 0.24f)
+        val c = Offset(w * 0.76f, w * 0.80f)
+        drawLine(tint, a, b, sw, StrokeCap.Round)
+        drawLine(tint, a, c, sw, StrokeCap.Round)
+        drawCircle(tint, r, a); drawCircle(tint, r, b); drawCircle(tint, r, c)
+    }
+}
+
+/** 排列圖示（重畫）：圓角長方框＋右側一條分隔線（主圖＋側欄，照 LINE 那顆）。 */
+@Composable private fun LayoutGlyph(tint: Color = Color.White) {
+    Canvas(Modifier.size(17.dp)) {
+        val w = size.width
+        val sw = w * 0.085f
+        val l = w * 0.10f; val t = w * 0.18f; val r = w * 0.90f; val b = w * 0.82f
+        drawRoundRect(tint, topLeft = Offset(l, t), size = Size(r - l, b - t),
+            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f), style = Stroke(sw))
+        val x = w * 0.60f
+        drawLine(tint, Offset(x, t + sw * 1.1f), Offset(x, b - sw * 1.1f), sw, StrokeCap.Round)
+    }
+}
+
 /** 訊息列外框：頭像（靠邊）＋（名字）＋內容＋右側按鈕（分享／排列，垂直置中對齊圖片）＋時間／已讀；一對一與多人對話共用。 */
 @Composable private fun SenderRow(
     mine: Boolean, who: String, avatarTint: Color, showAvatar: Boolean, showName: Boolean,
@@ -901,21 +935,14 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 if (!mine && (onShare != null || onOpen != null)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (onShare != null) {
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f))
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .58f))
                                     .touch("dm:share") { onShare() },
-                                contentAlignment = Alignment.Center) {
-                                Icon(Icons.Filled.Share, contentDescription = "分享".tr, tint = Color.White, modifier = Modifier.size(15.dp))
-                            }
+                                contentAlignment = Alignment.Center) { ShareGlyph() }
                         }
                         if (onOpen != null) {
-                            Box(Modifier.size(30.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f))
+                            Box(Modifier.size(32.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .58f))
                                     .touch("dm:layout") { onOpen() },
-                                contentAlignment = Alignment.Center) {
-                                // 排列圖示：長方框＋右側分隔（照 LINE 那顆）
-                                Box(Modifier.size(15.dp).border(1.4.dp, Color.White, RoundedCornerShape(2.dp))) {
-                                    Box(Modifier.align(Alignment.CenterEnd).width(4.dp).fillMaxHeight().background(Color.White))
-                                }
-                            }
+                                contentAlignment = Alignment.Center) { LayoutGlyph() }
                         }
                     }
                 }
