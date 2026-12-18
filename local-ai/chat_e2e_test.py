@@ -437,9 +437,9 @@ try:
 
         # ---- 4f) A6/A7：群組分類、下一個活動、待你處理 ----
         at_ms = int(time.time() * 1000) + 2 * 86400 * 1000
-        code, grp = hit("/v1/talk/groups", {"name": "家庭群", "members": [contactB], "kind": "family"},
+        code, grp = hit("/v1/talk/groups", {"name": "家庭群", "members": [contactB], "kind": "friend"},
                         {"X-Account-Token": tokenA})
-        assert code == 200 and grp.get("kind") == "family" and grp.get("next_event") is None \
+        assert code == 200 and grp.get("kind") == "friend" and grp.get("next_event") is None \
             and grp.get("pending") == [], f"A6 建立群組 kind: {code} {grp}"
         gid_fam = grp["id"]
         code, _ = hit(f"/v1/talk/groups/{gid_fam}/accept", {}, {"X-Account-Token": tokenB})
@@ -492,7 +492,7 @@ try:
         assert code == 200 and stg.get("can_host") == "all" and stg.get("pinned_samples") == ["golf"] \
             and stg.get("archived") is True and isinstance(stg.get("archived_at"), int), f"A17 settings: {code} {stg}"
         code, jx = hit("/v1/talk/groups/join", {"code": gid_act}, {"X-Account-Token": tokenE2})
-        assert code == 400, f"A18 已封存群組不能加入: {code} {jx}"
+        assert code == 409, f"A18 已封存群組不能加入: {code} {jx}"
         code, rnm = hit(f"/v1/talk/groups/{gid_fam}/rename", {"name": "家庭群2", "pinned_samples": ["hiking", "care"]},
                         {"X-Account-Token": tokenA})
         assert code == 200 and rnm.get("name") == "家庭群2" and rnm.get("pinned_samples") == ["hiking", "care"] \
@@ -638,6 +638,93 @@ try:
         code, gs2 = hit("/v1/accounts/dm/react", {"peer": contactA, "seq": vmsg["seq"], "emoji": "nope"},
                         {"X-Account-Token": tokenB})
         assert code == 400, f"A15 不支援表情應 400: {code}"
+
+        # ---- 4o) A22：kind 收斂 friend/activity（不可改）、整團封存唯讀、封存團 new_team 再發起 ----
+        code, badk = hit("/v1/talk/groups", {"name": "舊家庭群", "members": [contactB], "kind": "family"},
+                         {"X-Account-Token": tokenA})
+        assert code == 400, f"A22 舊 kind family 應 400: {code} {badk}"
+        code, badset = hit(f"/v1/talk/groups/{gid_fam}/settings", {"kind": "activity"},
+                           {"X-Account-Token": tokenA})
+        assert code == 400, f"A22 kind 不可改: {code} {badset}"
+        # 整團封存
+        code, g22 = hit("/v1/talk/groups", {"name": "A22活動團", "members": [contactB], "kind": "activity"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A22 建活動團: {code} {g22}"
+        g22id = g22["id"]
+        code, _ = hit("/v1/talk/groups/join", {"code": g22id}, {"X-Account-Token": tokenB})
+        assert code == 200
+        ev22_at = int(time.time() * 1000) + 5 * 86400 * 1000
+        code, ev22 = hit(f"/v1/talk/groups/{g22id}/events", {"title": "封存前活動", "sample": "dinner",
+                                                              "at": ev22_at, "invite_scope": "all"},
+                         {"X-Account-Token": tokenA})
+        assert code == 200, f"A22 建活動: {code} {ev22}"
+        ev22id = ev22["event"]["id"]
+        code, _ = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}/rsvp", {"answer": "yes"},
+                      {"X-Account-Token": tokenB})
+        assert code == 200
+        code, arch_no = hit(f"/v1/talk/groups/{g22id}/archive", {}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A22 非 owner 封存應 403: {code} {arch_no}"
+        code, arch = hit(f"/v1/talk/groups/{g22id}/archive", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and arch.get("archived") is True and isinstance(arch.get("archived_at"), int), \
+            f"A22 封存: {code} {arch}"
+        code, evl = hit(f"/v1/talk/groups/{g22id}/events", None, {"X-Account-Token": tokenB})
+        e0 = next((x for x in evl.get("events", []) if x.get("id") == ev22id), None)
+        assert code == 200 and e0 and e0.get("status") == "archived" and isinstance(e0.get("archived_at"), int), \
+            f"A22 封存時活動 archived: {code} {evl}"
+        # 封存後唯讀：訊息／RSVP／媒體上傳／改設定 → 409
+        code, _ = hit(f"/v1/talk/groups/{g22id}/msg", {"kind": "text", "text": "hi",
+                                                        "client": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+                      {"X-Account-Token": tokenA})
+        assert code == 409, f"A22 封存後訊息應 409: {code}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}/rsvp", {"answer": "no"},
+                      {"X-Account-Token": tokenB})
+        assert code == 409, f"A22 封存後 RSVP 應 409: {code}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/media", {"kind": "photo", "mime": "image/jpeg",
+                                                          "bytes_base64": t._b64(mjpg)},
+                      {"X-Account-Token": tokenA})
+        assert code == 409, f"A22 封存後媒體上傳應 409: {code}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/settings", {"can_host": "admin"}, {"X-Account-Token": tokenA})
+        assert code == 409, f"A22 封存後改設定應 409: {code}"
+        code, ed22 = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}", None, {"X-Account-Token": tokenB})
+        assert code == 200 and ed22.get("event", {}).get("status") == "archived", f"A22 封存後詳情仍可讀: {code} {ed22}"
+        code, gl = hit("/v1/talk/groups", None, {"X-Account-Token": tokenB})
+        g22b = next((x for x in gl.get("groups", []) if x.get("id") == g22id), None)
+        assert code == 200 and g22b and g22b.get("archived") is True, f"A22 列表仍含封存團: {code} {gl}"
+        code, unarch = hit(f"/v1/talk/groups/{g22id}/unarchive", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and unarch.get("archived") is False and unarch.get("archived_at") is None, \
+            f"A22 解封: {code} {unarch}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/archive", {}, {"X-Account-Token": tokenA})
+        assert code == 200
+        # 封存團「再發起一次」＝新活動團（原成員自動加入、原團保持封存）
+        code, g22c = hit("/v1/talk/groups", {"name": "A22舊團", "members": [contactB], "kind": "activity"},
+                         {"X-Account-Token": tokenA})
+        g22cid = g22c["id"]
+        hit("/v1/talk/groups/join", {"code": g22cid}, {"X-Account-Token": tokenB})
+        ev22b_at = int(time.time() * 1000) + 6 * 86400000 * 1000
+        code, ev22c = hit(f"/v1/talk/groups/{g22cid}/events", {
+            "title": "舊團活動", "sample": "hiking", "at": ev22b_at, "invite_scope": "all",
+            "place": {"name": "象山", "lat": 25.027, "lon": 121.576}, "capacity": 4, "fee": 120,
+            "modules": ["carry"]}, {"X-Account-Token": tokenA})
+        ev22cid = ev22c["event"]["id"]
+        code, _ = hit(f"/v1/talk/groups/{g22cid}/archive", {}, {"X-Account-Token": tokenA})
+        assert code == 200
+        new_at = int(time.time() * 1000) + 10 * 86400000 * 1000
+        code, nth = hit(f"/v1/talk/groups/{g22cid}/events/{ev22cid}/duplicate",
+                        {"new_team": True, "at": new_at, "name": "新團隊"}, {"X-Account-Token": tokenA})
+        assert code == 200 and nth.get("group", {}).get("kind") == "activity" \
+            and nth["group"].get("archived") is False and nth["group"].get("id") != g22cid \
+            and len(nth["group"].get("members", [])) == 2 and nth["group"].get("archived_at") is None, \
+            f"A22 new_team 新團: {code} {nth}"
+        new_gid = nth["group"]["id"]
+        assert nth.get("event", {}).get("title") == "舊團活動" and nth["event"].get("at") == new_at \
+            and nth["event"].get("status") == "open" and nth["event"].get("place", {}).get("name") == "象山" \
+            and nth["event"].get("fee") == 120 and nth["event"].get("modules") == ["carry"], f"A22 new_team 活動: {nth}"
+        code, orig = hit("/v1/talk/groups", None, {"X-Account-Token": tokenB})
+        orig_g = next((x for x in orig.get("groups", []) if x.get("id") == g22cid), None)
+        assert orig_g and orig_g.get("archived") is True, f"A22 原團保持封存: {orig}"
+        code, nlist = hit(f"/v1/talk/groups/{new_gid}/events", None, {"X-Account-Token": tokenB})
+        assert code == 200 and any(x.get("id") == nth["event"]["id"] for x in nlist.get("events", [])), \
+            f"A22 新團成員讀 events: {code} {nlist}"
 
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")

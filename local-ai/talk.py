@@ -90,7 +90,7 @@ PROFILE_FIELDS = {"bio": 120, "place": 60, "work": 80, "tz": 40}
 MAX_PROFILE_LANGS = 8
 MAX_PROFILE_NAME = 40
 MAX_GROUP_EVENTS = 20
-GROUP_KINDS = ("family", "activity", "friend")
+GROUP_KINDS = ("friend", "activity")
 GROUP_SAMPLES = ("dinner", "hiking", "cycling", "badminton", "golf", "care", "custom")
 EVENT_SCOPES = ("all", "selected", "friends")
 EVENT_STATUSES = ("draft", "open", "confirmed", "done", "cancelled", "archived")
@@ -1043,6 +1043,32 @@ class Rooms:
                 raise TalkError(404, "找不到這個群組")
             return True
 
+    @staticmethod
+    def _group_kind(g):
+        k = g.get("kind")
+        return k if k in ("friend", "activity") else "friend"
+
+    @staticmethod
+    def _ensure_writable(g):
+        if g.get("archived"):
+            raise TalkError(409, "已封存，只能查看")
+
+    @staticmethod
+    def _archive_group_events(g, now_ms):
+        for ev in g.get("events") or []:
+            if (ev.get("status") or "open") in ("open", "confirmed", "draft"):
+                ev["status"] = "archived"
+                ev["archived_at"] = now_ms
+
+    def group_writable(self, cid, gid):
+        """A22：上傳／寫入前檢查：需為成員且群組未封存。"""
+        with self.cond:
+            g = self.groups.get(str(gid))
+            if not g or g.get("dm") or cid not in g.get("members", []):
+                raise TalkError(404, "找不到這個群組")
+            self._ensure_writable(g)
+            return True
+
     def _gtrim(self, g):
         cut = self.clock() - GROUP_KEEP
         g["msgs"] = [m for m in g["msgs"] if m["at"] >= cut][-MAX_GROUP_MSGS:]
@@ -1081,7 +1107,7 @@ class Rooms:
                     pending.append({"kind": "confirm", "text": ev.get("title", ""),
                                     "event_id": ev.get("id")})
         return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"], "dm": bool(g.get("dm")),
-                "kind": g.get("kind") or "friend",
+                "kind": self._group_kind(g),
                 "can_host": g.get("can_host") or "all",
                 "pinned_samples": list(g.get("pinned_samples") or []),
                 "event_date": g.get("event_date"),
@@ -1159,7 +1185,7 @@ class Rooms:
             cid = self._me(contact_token)
             kind = "friend" if kind in (None, "") else kind
             if kind not in GROUP_KINDS:
-                raise TalkError(400, "群組分類不對")
+                raise TalkError(400, "群組分類不對（只收 friend／activity）")
             mine = [g for g in self.groups.values() if cid in g["members"] and not g.get("dm")]
             if len(mine) >= MAX_GROUPS:
                 raise TalkError(429, "群組太多了")
@@ -1193,6 +1219,7 @@ class Rooms:
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一的聊天不能加人")
+            self._ensure_writable(g)
             inv = g.setdefault("invited", [])
             new = [m for m in self._check_friends(cid, members) if m not in g["members"] and m not in inv]
             if len(g["members"]) + len(inv) + len(new) > MAX_GROUP_MEMBERS:
@@ -1223,6 +1250,8 @@ class Rooms:
             g = self.groups.get(str(gid))
             if not g or cid not in g.get("invited", []):
                 raise TalkError(404, "沒有這個群組邀請")
+            if accept:
+                self._ensure_writable(g)
             g["invited"].remove(cid)
             if accept:
                 if len(g["members"]) >= MAX_GROUP_MEMBERS:
@@ -1237,9 +1266,9 @@ class Rooms:
     def group_invites(self, cid):
         out = []
         for g in self.groups.values():
-            if cid in g.get("invited", []):
+            if cid in g.get("invited", []) and not g.get("archived"):
                 o = self.contacts.get(g["owner"], {})
-                out.append({"id": g["id"], "name": g["name"], "kind": g.get("kind") or "friend",
+                out.append({"id": g["id"], "name": g["name"], "kind": self._group_kind(g),
                             "members_count": len(g["members"]),
                             "from": g["owner"], "from_name": o.get("name", ""),
                             "av": o.get("av", 0), "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts]})
@@ -1253,7 +1282,7 @@ class Rooms:
             if not g or g.get("dm"):
                 raise TalkError(404, "找不到這個群組")
             o = self.contacts.get(g["owner"], {})
-            return {"id": g["id"], "name": g["name"], "kind": g.get("kind") or "friend",
+            return {"id": g["id"], "name": g["name"], "kind": self._group_kind(g),
                     "from": g["owner"], "from_name": o.get("name", ""),
                     "members_count": len(g["members"]),
                     "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts],
@@ -1269,7 +1298,7 @@ class Rooms:
             if cid in g["members"]:
                 return self._gbrief(g, cid)
             if g.get("archived"):
-                raise TalkError(400, "這個群組已封存")
+                raise TalkError(409, "已封存，只能查看")
             if len(g["members"]) >= MAX_GROUP_MEMBERS:
                 raise TalkError(400, "群組最多 6 人")
             if cid in g.get("invited", []):
@@ -1526,6 +1555,7 @@ class Rooms:
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一的聊天不能移除成員")
+            self._ensure_writable(g)
             if g["owner"] != cid:
                 raise TalkError(403, "只有建立群組的人可以移除成員")
             m = str(member or "")
@@ -1547,6 +1577,7 @@ class Rooms:
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一的聊天不能改名")
+            self._ensure_writable(g)
             n = str(name or "").strip()[:40]
             settings = extra if isinstance(extra, dict) else {}
             has_settings = any(k in settings for k in ("can_host", "pinned_samples", "event_date", "archived"))
@@ -1561,18 +1592,44 @@ class Rooms:
             return self._gbrief(g, cid)
 
     def group_settings(self, contact_token, gid, body):
-        """A17：更新群組設定 {kind?, can_host, pinned_samples, event_date, archived}。"""
+        """A17／A22：更新群組設定 {can_host, pinned_samples, event_date, archived}；kind 不可改。"""
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一的聊天不能改設定")
-            if "kind" in body:
-                kind = body.get("kind")
-                if kind not in GROUP_KINDS:
-                    raise TalkError(400, "群組分類不對")
-                g["kind"] = kind
+            self._ensure_writable(g)
+            if "kind" in body and body.get("kind") != self._group_kind(g):
+                raise TalkError(400, "群組種類不能改")
+            was_archived = bool(g.get("archived"))
             self._group_settings_fields(g, body)
+            if g.get("archived") and not was_archived:
+                now_ms = int(self.clock() * 1000)
+                g["archived_at"] = g.get("archived_at") or now_ms
+                self._archive_group_events(g, g["archived_at"])
+            self._bump(g)
+            self._save_groups()
+            return self._gbrief(g, cid)
+
+    def group_archive(self, contact_token, gid, archived=True):
+        """A22：整團封存／解封（只有 owner）；封存時未結束活動一併 archived，之後唯讀。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天不能封存")
+            if g["owner"] != cid:
+                raise TalkError(403, "只有群組建立者可以封存")
+            if archived:
+                if not g.get("archived"):
+                    now_ms = int(self.clock() * 1000)
+                    g["archived"] = True
+                    g["archived_at"] = now_ms
+                    self._archive_group_events(g, now_ms)
+            else:
+                g["archived"] = False
+                g["archived_at"] = None
+            self._bump(g)
             self._save_groups()
             return self._gbrief(g, cid)
 
@@ -1582,6 +1639,7 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            self._ensure_writable(g)
             previous = deepcopy(g) if self.chat_outbox else None
             self._gtrim(g)
             client = body.get("client")
@@ -1729,6 +1787,7 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            self._ensure_writable(g)
             self._gtrim(g)
             seq, emoji = body.get("seq"), body.get("emoji") or ""
             if type(seq) is not int or not any(m["seq"] == seq and m["kind"] in CONTENT_KINDS for m in g["msgs"]):
@@ -2164,6 +2223,7 @@ class Rooms:
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一聊天不能建立活動")
+            self._ensure_writable(g)
             if not isinstance(body, dict):
                 raise TalkError(400, "格式不對")
             title = str(body.get("title") or "").strip()[:60]
@@ -2193,6 +2253,7 @@ class Rooms:
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一聊天不能回覆活動")
+            self._ensure_writable(g)
             if not isinstance(body, dict):
                 raise TalkError(400, "格式不對")
             answer = body.get("answer")
@@ -2455,6 +2516,7 @@ class Rooms:
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一聊天不能建立活動")
+            self._ensure_writable(g)
             if not isinstance(body, dict):
                 raise TalkError(400, "格式不對")
             ev = {"id": _rand(10), "created": int(self.clock() * 1000), "created_by": cid, "host": cid}
@@ -2482,6 +2544,7 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            self._ensure_writable(g)
             ev = self._event_defaults(self._event_or_404(g, eid))
             if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
                 raise TalkError(403, "只有主辦人或群管理者可以修改活動")
@@ -2494,6 +2557,7 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            self._ensure_writable(g)
             ev = self._event_defaults(self._event_or_404(g, eid))
             if not isinstance(body, dict):
                 raise TalkError(400, "格式不對")
@@ -2529,11 +2593,44 @@ class Rooms:
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            body = body if isinstance(body, dict) else {}
+            new_team = action == "duplicate" and body.get("new_team") is True
+            if not new_team:
+                self._ensure_writable(g)
             ev = self._event_defaults(self._event_or_404(g, eid))
             if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
                 raise TalkError(403, "只有主辦人或群管理者可以操作活動")
-            body = body if isinstance(body, dict) else {}
             now_ms = int(self.clock() * 1000)
+            if new_team:
+                # A22：封存活動團「再發起一次」＝建立新的活動團（原成員自動加入；原團保持封存）
+                at = body.get("at") if type(body.get("at")) is int and body.get("at") > 0 else ev.get("at")
+                new_gid = _rand(10)
+                ng = {"id": new_gid,
+                      "name": (str(body.get("name") or ev.get("title") or "活動團").strip()[:40] or "活動團"),
+                      "owner": cid, "members": list(g.get("members") or []), "invited": [],
+                      "created": self.clock(), "seq": 0, "msgs": [], "kind": "activity"}
+                self._group_settings_fields(ng, {"can_host": g.get("can_host") or "all",
+                                                 "pinned_samples": [], "event_date": at,
+                                                 "archived": False}, creating=True)
+                self.groups[new_gid] = ng
+                newev = {"id": _rand(10), "title": ev.get("title", ""),
+                         "sample": ev.get("sample") or "custom", "status": "open", "at": at,
+                         "poll": bool(ev.get("poll")), "place": deepcopy(ev.get("place")),
+                         "capacity": ev.get("capacity"), "fee": ev.get("fee"),
+                         "min_people": ev.get("min_people"), "invite_scope": "all", "invited": [],
+                         "series_id": None, "recurrence": deepcopy(ev.get("recurrence")),
+                         "modules": deepcopy(ev.get("modules") or []), "created": now_ms,
+                         "created_by": cid, "host": cid, "confirmed": [cid], "declined": [],
+                         "maybe": [], "waitlist": [], "packing": deepcopy(ev.get("packing") or []),
+                         "expenses": [], "polls": [], "photos": [], "gps_share": {"active": False},
+                         "fee_paid": 0, "archived_at": None}
+                ng["events"] = [newev]
+                self._gpost(ng, cid, "created")
+                if newev.get("recurrence") and isinstance(at, int):
+                    self._event_ensure_next(ng, newev)
+                self._bump(ng)
+                self._save_groups()
+                return {"event": self._event_detail(ng, newev, cid), "group": self._gbrief(ng, cid)}
             if action == "reschedule":
                 if body.get("poll") is True:
                     ev["poll"] = True

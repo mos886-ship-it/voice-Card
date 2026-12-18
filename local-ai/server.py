@@ -1513,7 +1513,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             b = self._body_large(account_api.DM_MEDIA_MAX_BODY) if is_large else self._body()
         except (ValueError, AttributeError):
-            return self._json(400, {"error": "格式不對"})
+            if len(parts) == 5 and parts[4] in ("archive", "unarchive"):
+                b = {}
+            else:
+                return self._json(400, {"error": "格式不對"})
         if not isinstance(b, dict):
             return self._json(400, {"error": "格式不對"})
         if len(parts) == 4 and parts[3] == "dm":   # POST /v1/talk/groups/dm {to}：一對一聊天室
@@ -1535,7 +1538,7 @@ class Handler(BaseHTTPRequestHandler):
                 log(f"  群組媒體上傳失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e)
             try:
-                TALK.group_is_member(identity["contact"], gid)
+                TALK.group_writable(identity["contact"], gid)
                 return self._json(200, ACCOUNT.create_group_media(token, gid, b), no_store=True)
             except talk.TalkError as e:
                 return self._json(e.code, {"error": str(e)})
@@ -1601,6 +1604,8 @@ class Handler(BaseHTTPRequestHandler):
               "leave": lambda: TALK.group_leave(ct, gid),
               "rename": lambda: TALK.group_rename(ct, gid, b.get("name"), extra=b),
               "settings": lambda: TALK.group_settings(ct, gid, b),
+              "archive": lambda: TALK.group_archive(ct, gid, True),
+              "unarchive": lambda: TALK.group_archive(ct, gid, False),
               "remove": lambda: TALK.group_remove(ct, gid, b.get("member")),
               "accept": lambda: TALK.group_answer(ct, gid, True),
               "decline": lambda: TALK.group_answer(ct, gid, False),
