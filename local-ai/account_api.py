@@ -81,6 +81,7 @@ DM_MEDIA_VIDEO_MAX = 50 * 1024 * 1024       # 影片 ≤50MB（MP4 H.264/AAC）
 DM_MEDIA_THUMB_MAX = 512 * 1024             # 縮圖 JPEG ≤512KB（App 端 320px）
 DM_PHOTO_MIMES = ("image/jpeg", "image/png", "image/webp")
 DM_MEDIA_MAX_BODY = 72 * 1024 * 1024        # JSON base64 body 上限（50MB 原檔→約 67MB）
+DM_MEDIA_DIR_DEFAULT = "/mnt/hdd/dylan-s1/media"   # 檔案放 /mnt/hdd（DB 只存中繼資料）
 TICKET_MAX_PER_PERSON = 5             # 每人未消耗票據上限（與 account_sandbox 契約同）
 CONTACT_ID_LEN = 10                   # 與 talk.py _rand(10) 同格式
 ID_CHARS = string.ascii_letters + string.digits
@@ -589,8 +590,9 @@ class AccountStore:
     （App 顯示「帳號服務不可用」，不導向主機配對——母規格）。
     """
 
-    def __init__(self, dsn=None):
+    def __init__(self, dsn=None, media_dir=None):
         self._dsn = dsn
+        self.media_dir = media_dir or os.environ.get("DYLAN_MEDIA_DIR") or "/mnt/hdd/dylan-s1/media"
         self._register_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
         self._recovery_rate = RateLimiter(RECOVERY_REISSUE_MAX_PER_WINDOW, RECOVERY_REISSUE_WINDOW_SEC)
         self._register_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
@@ -1757,12 +1759,28 @@ class AccountStore:
             raise AccountError(413, too_big)
         return data
 
+    def _media_paths(self, owner_person_id, media_id):
+        base = os.path.join(self.media_dir, str(owner_person_id), str(media_id))
+        return base, base + ".thumb"
+
+    def _write_media_file(self, path, data):
+        try:
+            os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+            tmp = path + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(data)
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except OSError:
+            raise AccountError(503, "媒體儲存空間無法使用") from None
+
     def create_dm_media(self, token, body):
         """上傳 DM 照片／影片（A14）：JSON {kind, mime, name, bytes_base64, thumb_base64?, dur?, width?, height?}。
 
-        照片 JPEG/PNG/WebP ≤10MB（驗 magic）；影片 MP4 ≤50MB（驗 ftyp）；縮圖 JPEG ≤512KB（影片必要、照片可省）。
-        每位帳號總用量上限 500MB（超過 413）；只能上傳自己的媒體。
-        回 {media_id, kind, bytes, width?, height?, dur?}。
+        檔案放 <media_dir>/<owner>/<media_id>[.thumb]（正式 /mnt/hdd/dylan-s1/media；service user 0700），
+        DB 只存中繼資料與用量（bytes／thumb_bytes）。照片 JPEG/PNG/WebP ≤10MB（驗 magic）；
+        影片 MP4 ≤50MB（驗 ftyp）；縮圖 JPEG ≤512KB（影片必要、照片可省）。
+        每位帳號總用量上限 500MB（超過 413）；回 {media_id, kind, bytes, width?, height?, dur?}。
         """
         if not self.available:
             raise AccountError(503, "帳號服務尚未接線")
@@ -1812,19 +1830,21 @@ class AccountStore:
         width = int(width) if isinstance(width, int) and not isinstance(width, bool) and 0 < width <= 20000 else None
         height = int(height) if isinstance(height, int) and not isinstance(height, bool) and 0 < height <= 20000 else None
         name = str(body.get("name") or "").strip()[:120]
+        media_id = uuid.uuid4()
         size = len(data) + (len(thumb) if thumb else 0)
+        path, thumb_path = self._media_paths(me[1], media_id)
 
         def tx(conn, cur):
-            cur.execute("SELECT COALESCE(SUM(octet_length(data) + COALESCE(octet_length(thumb), 0)), 0) "
+            cur.execute("SELECT COALESCE(SUM(bytes + COALESCE(thumb_bytes, 0)), 0) "
                         "FROM dylan_accounts.dm_media WHERE owner_person_id = %s", (me[1],))
             used = int(cur.fetchone()[0] or 0)
             if used + size > DM_MEDIA_QUOTA_BYTES:
                 raise AccountError(413, "媒體空間已滿（每人上限 500MB）")
             cur.execute("INSERT INTO dylan_accounts.dm_media "
-                        "(owner_person_id, kind, mime, name, bytes, width, height, dur, data, thumb) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
-                        (me[1], kind, mime, name, len(data), width, height, dur, data, thumb))
-            media_id = cur.fetchone()[0]
+                        "(id, owner_person_id, kind, mime, name, bytes, width, height, dur, thumb_bytes) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (media_id, me[1], kind, mime, name, len(data), width, height, dur,
+                         (len(thumb) if thumb else None)))
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
                         "VALUES (%s, 'dm_media_uploaded')", (me[1],))
             out = {"media_id": str(media_id), "kind": kind, "bytes": len(data)}
@@ -1836,7 +1856,19 @@ class AccountStore:
                 out["dur"] = dur
             return out
 
-        return self._tx(tx)
+        # 先寫檔（唯一 uuid 路徑）再交易；交易失敗（配額等）就把檔案清掉
+        self._write_media_file(path, data)
+        try:
+            if thumb:
+                self._write_media_file(thumb_path, thumb)
+            return self._tx(tx)
+        except Exception:
+            for p in (path, thumb_path):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+            raise
 
     def _dm_media_row(self, cur, media_id):
         try:
@@ -1844,7 +1876,7 @@ class AccountStore:
         except (ValueError, AttributeError):
             raise AccountError(404, "找不到這個媒體")
         cur.execute("SELECT m.owner_person_id, o.contact_id, m.kind, m.mime, m.width, m.height, m.dur, "
-                    "m.bytes, m.data, m.thumb FROM dylan_accounts.dm_media m "
+                    "m.bytes, m.thumb_bytes FROM dylan_accounts.dm_media m "
                     "JOIN dylan_accounts.people o ON o.id = m.owner_person_id WHERE m.id = %s", (mid,))
         row = cur.fetchone()
         if row is None:
@@ -1861,8 +1893,8 @@ class AccountStore:
                     (me[2], owner_contact))
         return cur.fetchone() is not None
 
-    def get_dm_media(self, token, media_id, thumb=False):
-        """取媒體原檔或縮圖 bytes（A14）：上傳者或其好友可讀，否則 404。回 (bytes, mime)。"""
+    def _dm_media_locate(self, token, media_id, thumb=False):
+        """驗權限並回 (檔案路徑, mime)；找不到／沒權限 → 404。"""
         if not self.available:
             raise AccountError(503, "帳號服務尚未接線")
         me = self.person_for_token(token)
@@ -1876,11 +1908,29 @@ class AccountStore:
                     raise AccountError(404, "找不到這個媒體")
         finally:
             conn.close()
+        path, thumb_path = self._media_paths(row[0], uuid.UUID(str(media_id)))
         if thumb:
-            if row[9] is None:
+            if row[8] is None:
                 raise AccountError(404, "沒有縮圖")
-            return bytes(row[9]), "image/jpeg"
-        return bytes(row[8]), row[3]
+            if not os.path.isfile(thumb_path):
+                raise AccountError(404, "找不到這個媒體")
+            return thumb_path, "image/jpeg"
+        if not os.path.isfile(path):
+            raise AccountError(404, "找不到這個媒體")
+        return path, row[3]
+
+    def dm_media_file(self, token, media_id, thumb=False):
+        """取媒體實體檔路徑（server 串流用）；回 (path, mime)。"""
+        return self._dm_media_locate(token, media_id, thumb)
+
+    def get_dm_media(self, token, media_id, thumb=False):
+        """取媒體原檔或縮圖 bytes（A14）：上傳者或其好友可讀，否則 404。回 (bytes, mime)。"""
+        path, mime = self._dm_media_locate(token, media_id, thumb)
+        try:
+            with open(path, "rb") as f:
+                return f.read(), mime
+        except OSError:
+            raise AccountError(404, "找不到這個媒體") from None
 
     def dm_media_check(self, token, media_id, kind=None):
         """送 DM 照片／影片前檢查（A14）：必須是自己的上傳、類型相符 → 回媒體資訊。"""
@@ -1902,7 +1952,7 @@ class AccountStore:
         return {"media_id": str(media_id), "kind": row[2], "mime": row[3],
                 "width": row[4], "height": row[5],
                 "dur": (float(row[6]) if row[6] is not None else None),
-                "bytes": row[7], "has_thumb": row[9] is not None}
+                "bytes": row[7], "has_thumb": row[8] is not None}
 
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""

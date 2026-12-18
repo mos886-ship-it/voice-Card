@@ -111,9 +111,9 @@ def main():
                 SELECT table_name, column_name
                 FROM information_schema.columns
                 WHERE table_schema = 'dylan_accounts' AND table_name = 'dm_media' AND
-                      column_name IN ('owner_person_id','kind','mime','data','thumb','bytes')
+                      column_name IN ('owner_person_id','kind','mime','thumb_bytes','bytes','created_at')
             """)}
-            required_media = {("dm_media", c) for c in ("owner_person_id", "kind", "mime", "data", "thumb", "bytes")}
+            required_media = {("dm_media", c) for c in ("owner_person_id", "kind", "mime", "thumb_bytes", "bytes", "created_at")}
             if media_cols and not required_media <= media_cols:
                 raise SystemExit("Account dm media migration is partially present or not readable by this role.")
             print("Account dm media migration:", "present" if required_media <= media_cols else "pending")

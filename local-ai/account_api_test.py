@@ -544,6 +544,9 @@ class AccountStoreDbTest(unittest.TestCase):
         finally:
             conn.close()
 
+    def tearDown(self):
+        shutil.rmtree(getattr(self, "media_tmp", ""), ignore_errors=True)
+
     def _count(self, sql, params=()):
         conn = _pg_connect(self.dsn)
         try:

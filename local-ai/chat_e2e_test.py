@@ -46,6 +46,7 @@ def hit_raw(path, headers=None):
 def start_fake(env_extra=None):
     tmp = tempfile.mkdtemp(prefix="dylan-chat-e2e-")
     env = dict(os.environ)
+    env["DYLAN_MEDIA_DIR"] = os.path.join(tmp, "media")   # A14：媒體檔寫測試暫存，不碰 /mnt/hdd
     cmd = [sys.executable, "fake_host.py", "--port", str(PORT), "--dir", tmp]
     if os.environ.get("DYLAN_E2E_NON_AI") == "1":
         # 正式 S1 服務模式（DYLAN_SERVICE_MODE=non-ai）：資料目錄要存在、預設不開 STUN。

@@ -127,3 +127,4 @@
   - 訊息物件帶 `media_id`、`kind`、`width/height`（上傳時有給才帶）、`dur`（video）、`thumb`（bool 是否有縮圖）、可帶 `client`、`re`
   - **收回**：比照 sticker，可收回自己的 photo／video 訊息（變 `kind:"recalled"`，media 欄位移除）；原檔仍留在媒體庫（目前不刪、不扣回 quota）
 - 舊 App 不送 `kind=photo/video` 不受影響；訊息清單照 `after/seq` 輪詢。
+- **儲存位置（依 Dylan 指示用 /mnt/hdd）**：原檔／縮圖放 `/mnt/hdd/dylan-s1/media/<owner_person_id>/<media_id>[.thumb]`（dylan-s1-service 0700；DB `dylan_accounts.dm_media` 只存中繼資料與用量）。主服務 systemd `RequiresMountsFor=/mnt/hdd`，`/etc/dylan-s1/non-ai.env` 設 `DYLAN_MEDIA_DIR=/mnt/hdd/dylan-s1/media`；DB 備份不含媒體檔（/mnt/hdd 可用 870GB）。

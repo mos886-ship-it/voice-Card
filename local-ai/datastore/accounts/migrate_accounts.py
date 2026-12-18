@@ -42,7 +42,7 @@ STICKER_COLS = {("sticker_packs", "owner_person_id"), ("sticker_packs", "shared"
                 ("sticker_packs", "deleted_at"), ("sticker_files", "pack_id"),
                 ("sticker_files", "sticker_id"), ("sticker_files", "png")}
 DM_MEDIA_COLS = {("dm_media", "owner_person_id"), ("dm_media", "kind"), ("dm_media", "mime"),
-                 ("dm_media", "data"), ("dm_media", "thumb"), ("dm_media", "bytes")}
+                 ("dm_media", "thumb_bytes"), ("dm_media", "bytes"), ("dm_media", "created_at")}
 
 
 class MigrateError(Exception):

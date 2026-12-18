@@ -1147,6 +1147,29 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _file(self, code, path, content_type, headers=None):
+        """把檔案串流回應（照片／影片原檔可能 50MB，不整檔讀進記憶體）。"""
+        try:
+            size = os.path.getsize(path)
+            handle = open(path, "rb")
+        except OSError:
+            return self._json(404, {"error": "找不到這個媒體"})
+        with handle:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(size))
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            try:
+                while True:
+                    chunk = handle.read(256 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            except OSError:
+                pass
+
     def _body_large(self, max_bytes):
         """大 body 讀取（貼圖包上傳用；_body 上限 10KB）。"""
         n = int(self.headers.get("Content-Length", "0") or 0)
@@ -1692,9 +1715,9 @@ class Handler(BaseHTTPRequestHandler):
             parts = self.path.split("?")[0].strip("/").split("/")   # v1 accounts dm media id [thumb]
             if len(parts) in (5, 6) and (len(parts) == 5 or parts[5] == "thumb"):
                 try:
-                    data, mime = ACCOUNT.get_dm_media(
+                    fpath, mime = ACCOUNT.dm_media_file(
                         self.headers.get("X-Account-Token", ""), parts[4], thumb=(len(parts) == 6))
-                    return self._bytes(200, data, mime, {"Cache-Control": "private, max-age=3600"})
+                    return self._file(200, fpath, mime, {"Cache-Control": "private, max-age=3600"})
                 except account_api.AccountError as e:
                     log(f"  帳號媒體讀取失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                     return self._account_error(e)
