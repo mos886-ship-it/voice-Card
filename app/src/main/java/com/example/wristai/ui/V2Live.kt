@@ -169,6 +169,8 @@ private data class Quad(val title: String, val body: String, val button: String,
     }
     val groupList = sorted.filter { g -> !g.dm && chatFormat.title(g, TalkGroups.myId(context, g.base)).contains(query, true) }
     val now = System.currentTimeMillis()
+    var acctChats by remember { mutableStateOf(if (account != null) AccountChats.load(context) else emptyList()) }
+    LaunchedEffect(tab, chats.latest, account) { acctChats = if (account != null) AccountChats.load(context) else emptyList() }
     Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EveryoneTabs(tab, chats.invites.size, open, chats.totalUnread())
@@ -211,31 +213,42 @@ private data class Quad(val title: String, val body: String, val button: String,
             }
         }
         if (tab == 0) {
-            if (list.isEmpty() && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
+            if (list.isEmpty() && acctChats.isEmpty() && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
                 .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
                 Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
                 Label(if (account != null) "到「好友」分頁選好友開始聊；聊過的會出現在這裡。" else if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",
                     14f, Paper.muted, 400, 21f)
             }
-            list.forEach { g ->
-                val me = TalkGroups.myId(context, g.base)
-                val last = chats.lastMsg(g)
-                val n = chats.unread(g)
-                val title = chatFormat.title(g, me)
+            // 對話清單＝帳號一對一（聊過的，記在本機）＋主機對話，照最近訊息時間排
+            val convs: List<ConvRow> = (
+                list.map { g ->
+                    val me = TalkGroups.myId(context, g.base)
+                    val last = chats.lastMsg(g)
+                    ConvRow(last?.at ?: 0L,
+                        chatFormat.title(g, me) + if (g.dm) "" else " (${g.members.size})",
+                        last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr,
+                        chats.unread(g), g, null)
+                } + acctChats.filter { a -> query.isBlank() || a.name.contains(query, true) || a.peer.contains(query, true) || a.text.contains(query, true) }
+                    .map { a -> ConvRow(a.at, a.name.ifBlank { a.peer }, (if (a.mine) "我：" else "") + a.text, 0, null, a.peer) }
+                ).sortedByDescending { it.at }
+            convs.forEach { c ->
+                val g = c.g
+                val dot = if (g != null) Modifier.touch("liveChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }
+                          else Modifier.touch("liveChatA:" + c.peer) { peer = c.peer }
                 Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
-                    .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }
+                    .border(1.dp, Paper.line, Paper.round(16.dp)).then(dot)
                     .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
-                        Label(if (g.dm) title.trim().take(1).ifBlank { "#" } else "👥", 19f, Paper.navy, 900, 24f, literal = true)
+                        Label(if (g != null && !g.dm) "👥" else c.title.trim().take(1).ifBlank { "#" }, 19f, Paper.navy, 900, 24f, literal = true)
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Label(title + if (g.dm) "" else " (${g.members.size})", 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                        Label(last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr, 13.5f, Paper.muted, 400, 20f, literal = true, maxLines = 1)
+                        Label(c.title, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                        Label(c.preview, 13.5f, Paper.muted, 400, 20f, literal = true, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        if (last != null) Label(chatFormat.listTime(last.at, now), 12f, Paper.muted, 400, 18f, literal = true)
-                        if (n > 0) { Spacer(Modifier.height(4.dp)); CountDot(n, 20) }
+                        if (c.at > 0) Label(chatFormat.listTime(c.at, now), 12f, Paper.muted, 400, 18f, literal = true)
+                        if (c.unread > 0) { Spacer(Modifier.height(4.dp)); CountDot(c.unread, 20) }
                     }
                 }
             }
@@ -294,3 +307,6 @@ internal fun groupCategory(name: String): Int {
         }
     }
 }
+
+/** 對話分頁一列：主機對話（[g] 有值）或帳號一對一（[peer] 有值）。 */
+private data class ConvRow(val at: Long, val title: String, val preview: String, val unread: Int, val g: TalkGroup?, val peer: String?)

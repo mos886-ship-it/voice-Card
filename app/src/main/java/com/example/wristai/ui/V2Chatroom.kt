@@ -147,6 +147,7 @@ internal fun roomOnline(tag: String?): Boolean =
 /** 頂欄：返回＋頭像 40dp＋名稱 17sp＋副列 12sp＋（通話／視訊／更多）；下緣一條淡山線。 */
 @Composable internal fun RoomHeader(
     title: String, sub: String, onBack: () -> Unit, onCall: () -> Unit, onVideo: () -> Unit, onMore: () -> Unit,
+    showCall: Boolean = true, showVideo: Boolean = true, showMore: Boolean = true,
     avatar: (@Composable () -> Unit)? = null,
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -163,13 +164,13 @@ internal fun roomOnline(tag: String?): Boolean =
                 Label(title, 17f, Paper.navy, 900, 24f, literal = true, maxLines = 1)
                 if (sub.isNotBlank()) Label(sub, 12f, Paper.muted, 400, 18f, literal = true, maxLines = 1)
             }
-            Box(Modifier.size(44.dp).touch("roomCall", onCall), contentAlignment = Alignment.Center) {
+            if (showCall) Box(Modifier.size(44.dp).touch("roomCall", onCall), contentAlignment = Alignment.Center) {
                 Label("📞", 17f, Paper.navy, 400, literal = true)
             }
-            Box(Modifier.size(44.dp).touch("roomVideo", onVideo), contentAlignment = Alignment.Center) {
+            if (showVideo) Box(Modifier.size(44.dp).touch("roomVideo", onVideo), contentAlignment = Alignment.Center) {
                 Label("🎥", 17f, Paper.navy, 400, literal = true)
             }
-            Box(Modifier.size(44.dp).touch("roomMore", onMore), contentAlignment = Alignment.Center) {
+            if (showMore) Box(Modifier.size(44.dp).touch("roomMore", onMore), contentAlignment = Alignment.Center) {
                 Label("⋮", 20f, Paper.navy, 400, literal = true)
             }
         }
