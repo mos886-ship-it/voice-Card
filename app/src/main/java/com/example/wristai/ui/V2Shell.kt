@@ -406,6 +406,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         return
     }
     MaterialTheme(colorScheme=V2Look.scheme()) {
+        var fan by remember { mutableStateOf(false) }        // 底部中央「大D」→ 開扇形選單（每頁都一樣；不再跳舊「大D」頁）
+        BackHandler(fan) { fan = false }
         Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
             Row(Modifier.fillMaxWidth().padding(start=6.dp,end=11.dp,top=6.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {   // 跟設計稿 Logo 列同款
                 if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=Paper.navy) }
@@ -423,9 +425,10 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             if(page in top) Box(Modifier.padding(horizontal=16.dp)) {
                 Choices(listOf("今天","建議","佈告"),top.indexOf(page)) { go(top[it],true) }
             }
+            Box(Modifier.weight(1f)) {
             key(page,actor,eid.takeIf { page=="event" }) {
                 val scroll = rememberScrollState()
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     @Composable fun Cards(items: List<V2Event>,posts: Boolean=false) {
                         if(items.isEmpty()) Note("目前沒有活動".tr)
@@ -587,8 +590,11 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                     }
                 }
             }
-            PaperTabs(false,routes.indexOf(page).takeIf {it!=2} ?: -1) { r ->            // 跟設計稿同一條藍鵲分頁列
-                go(routes[listOf("contacts","records","actions","food","me").indexOf(r)],true)
+            if (fan) V2Fan({ fan = false }) { fan = false; go(it) }
+            }
+            PaperTabs(fan, routes.indexOf(page).takeIf { it!=2 } ?: -1) { r ->           // 跟設計稿同一條藍鵲分頁列
+                if (r == "actions") fan = !fan
+                else { fan = false; go(routes[listOf("contacts","records","actions","food","me").indexOf(r)], true) }
             }
         }
     }
