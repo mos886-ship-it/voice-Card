@@ -28,6 +28,15 @@ class StickerGenRulesTest {
         assertEquals(emptyList(), StickerGenRules.decode("壞資料"))
     }
 
+    @Test fun twoStageRouteChoice() {
+        // 兩段式：伺服器有額度先用伺服器；額度用完／不可用才用自己的金鑰；都沒有才失敗（null）
+        assertEquals(StickerGenRoutes.SERVER, StickerGenRoutes.choose(serverAvailable = true, serverQuotaLeft = 3, hasByoKey = true))
+        assertEquals(StickerGenRoutes.BYOK, StickerGenRoutes.choose(serverAvailable = true, serverQuotaLeft = 0, hasByoKey = true))
+        assertEquals(StickerGenRoutes.BYOK, StickerGenRoutes.choose(serverAvailable = false, serverQuotaLeft = 5, hasByoKey = true))
+        assertEquals(null, StickerGenRoutes.choose(serverAvailable = true, serverQuotaLeft = 0, hasByoKey = false))
+        assertEquals(null, StickerGenRoutes.choose(serverAvailable = false, serverQuotaLeft = 0, hasByoKey = false))
+    }
+
     @Test fun badStatusFallsBackToFailed() {
         val decoded = StickerGenRules.decode("""[{"id":"x","prompt":"p","count":999,"status":"weird"}]""")
         assertEquals(1, decoded.size)

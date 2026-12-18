@@ -86,6 +86,32 @@ object AccountClient {
         if (r.code !in 200..299) throw AccountServiceError(r.code, runCatching { accountServerMessage(r.body) }.getOrNull())
     }
 
+    /** A13（兩段式第一段）：大D 伺服器限量貼圖生成。POST /v1/accounts/stickers/generate {prompt,count} → {id,status,model,remaining} */
+    fun stickerGenerate(secret: String, prompt: String, count: Int): JSONObject = JSONObject(
+        call("/v1/accounts/stickers/generate", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("prompt", prompt).put("count", count).toString()))
+
+    /** A13：查生成狀態（status：queued／running／done／failed；done 有 files:[{id}]、model、remaining）。 */
+    fun stickerGenerateStatus(secret: String, id: String): JSONObject = JSONObject(
+        call("/v1/accounts/stickers/generate/" + java.net.URLEncoder.encode(id, "UTF-8").replace("+", "%20"),
+            "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A13：下載生成好的貼圖 PNG（GET .../generate/<id>/file/<file_id>）。 */
+    fun stickerGenerateFile(secret: String, id: String, fileId: String, out: java.io.File): Boolean {
+        val enc = { s: String -> java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20") }
+        val url = baseUrl() + "/v1/accounts/stickers/generate/" + enc(id) + "/file/" + enc(fileId)
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            requestMethod = "GET"; connectTimeout = 8_000; readTimeout = 30_000
+            setRequestProperty("X-Account-Token", secret)
+        }
+        try {
+            if (conn.responseCode != 200) return false
+            out.parentFile?.mkdirs()
+            conn.inputStream.use { i -> out.outputStream().use { o -> i.copyTo(o) } }
+            return true
+        } finally { conn.disconnect() }
+    }
+
     /** A8：待我處理的好友邀請（指定對象佇列）。 */
     fun incomingInvites(secret: String): List<AccountIncomingInvite> = parseAccountIncomingInvites(
         call("/v1/accounts/invites/incoming", "GET", mapOf("X-Account-Token" to secret), null))

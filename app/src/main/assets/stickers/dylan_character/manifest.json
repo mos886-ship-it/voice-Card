@@ -1,0 +1,68 @@
+{
+  "format": "dylan.sticker-pack",
+  "schemaVersion": 1,
+  "pack": "dylan_character",
+  "title": "大D 角色貼圖",
+  "stickers": [
+    {
+      "id": "s01",
+      "file": "stickers/dylan_character/s01.png",
+      "label": "早安"
+    },
+    {
+      "id": "s02",
+      "file": "stickers/dylan_character/s02.png",
+      "label": "謝謝"
+    },
+    {
+      "id": "s03",
+      "file": "stickers/dylan_character/s03.png",
+      "label": "好"
+    },
+    {
+      "id": "s04",
+      "file": "stickers/dylan_character/s04.png",
+      "label": "OK"
+    },
+    {
+      "id": "s05",
+      "file": "stickers/dylan_character/s05.png",
+      "label": "生日快樂"
+    },
+    {
+      "id": "s06",
+      "file": "stickers/dylan_character/s06.png",
+      "label": "辛苦了"
+    },
+    {
+      "id": "s07",
+      "file": "stickers/dylan_character/s07.png",
+      "label": "收到"
+    },
+    {
+      "id": "s08",
+      "file": "stickers/dylan_character/s08.png",
+      "label": "太棒了"
+    },
+    {
+      "id": "s09",
+      "file": "stickers/dylan_character/s09.png",
+      "label": "晚安"
+    },
+    {
+      "id": "s10",
+      "file": "stickers/dylan_character/s10.png",
+      "label": "加油"
+    },
+    {
+      "id": "s11",
+      "file": "stickers/dylan_character/s11.png",
+      "label": "對不起"
+    },
+    {
+      "id": "s12",
+      "file": "stickers/dylan_character/s12.png",
+      "label": "沒問題"
+    }
+  ]
+}

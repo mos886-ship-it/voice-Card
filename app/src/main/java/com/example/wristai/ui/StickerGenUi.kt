@@ -37,6 +37,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.StickerGenRules
 import com.example.voiceai.talkcore.StickerPackRules
+import com.example.wristai.CharacterStickers
 import com.example.wristai.PlaceholderStickerEngine
 import com.example.wristai.StickerDrafts
 import com.example.wristai.StickerGenQueue
@@ -115,12 +116,13 @@ internal fun V2StickerStudio(back: () -> Unit) {
     var selected by remember { mutableStateOf(mapOf<String, Set<String>>()) }
     var labels by remember { mutableStateOf(mapOf<String, String>()) }
     fun refreshJobs() { jobs = StickerGenQueue.list(context) }
-    fun runJob(job: com.example.voiceai.talkcore.StickerGenJob, rerun: Boolean) {
+    fun runJob(job: com.example.voiceai.talkcore.StickerGenJob, test: Boolean) {
         genBusy = true
         scope.launch {
             withContext(Dispatchers.IO) {
-                if (rerun) StickerGenQueue.clearImages(context, job.id)
-                StickerGenQueue.run(context, job, PlaceholderStickerEngine)
+                StickerGenQueue.clearImages(context, job.id)
+                if (test) StickerGenQueue.run(context, job, PlaceholderStickerEngine)
+                else StickerGenQueue.runAuto(context, job)
             }
             refreshJobs(); genBusy = false
         }
@@ -128,7 +130,8 @@ internal fun V2StickerStudio(back: () -> Unit) {
     Panel {
         Head("用一句話做貼圖".tr)
         Note("四步：說一句話 → AI 畫一組 → 挑選、加字 → 匯入我的貼圖".tr)
-        Note("生成路線尚未定案（大D 伺服器限量或自備金鑰）；目前用測試引擎產生測試圖，佇列、介面與「每筆記模型」已通。".tr)
+        Note("生成路線（兩段式）：先用大D 伺服器限量生成，額度用完或不可用時改用自備金鑰（我的 → 模型選擇）。".tr)
+        Note("每筆生成記錄都寫引擎與模型；測試引擎（佔位）只給開發驗介面用。".tr)
         Input("說一句話（例：生日快樂）".tr, prompt) { prompt = it.take(StickerGenRules.MAX_PROMPT) }
         Input("張數".tr, countText) { countText = it.filter(Char::isDigit).take(2) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +144,7 @@ internal fun V2StickerStudio(back: () -> Unit) {
                 genBusy = true
                 scope.launch {
                     val job = withContext(Dispatchers.IO) { StickerGenQueue.add(context, prompt, n) }
-                    withContext(Dispatchers.IO) { StickerGenQueue.run(context, job, PlaceholderStickerEngine) }
+                    withContext(Dispatchers.IO) { StickerGenQueue.runAuto(context, job) }
                     refreshJobs(); genBusy = false
                 }
             }
@@ -200,8 +203,53 @@ internal fun V2StickerStudio(back: () -> Unit) {
                 }
             } else if (job.status == "failed" || job.status == "queued") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PaperPill("重跑（測試引擎）".tr, small = true) { if (!genBusy) runJob(job, rerun = true) }
+                    PaperPill("重跑（正式・兩段式）".tr, small = true) { if (!genBusy) runJob(job, test = false) }
+                    PaperPill("測試引擎（佔位）".tr, small = true) { if (!genBusy) runJob(job, test = true) }
                     PaperPill("刪除這筆".tr, small = true) { StickerGenQueue.remove(context, job.id); refreshJobs() }
+                }
+            }
+        }
+    }
+
+    // ---------- 大D 角色貼圖（內建；C1 資產不重畫，tools/make_character_stickers.py 產生）----------
+    Panel {
+        val chars = remember { CharacterStickers.items(context) }
+        Head("大D 角色貼圖".tr)
+        Note("C1 資產不重畫：黑頭黑胸、金眼、紅嘴紅腳、藍灰腹、黑白相長尾。內建 {0} 張。".trf(chars.size))
+        chars.chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { item ->
+                    val img = remember(item.file) { CharacterStickers.bitmap(context, item.file)?.asImageBitmap() }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (img != null) Image(img, item.label, Modifier.size(60.dp))
+                        Label(item.label, 11f, Paper.muted, 500, 15f)
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            PaperPill("匯入我的貼圖（{0} 張）".trf(chars.size), small = true) {
+                if (chars.isEmpty() || busy) return@PaperPill
+                busy = true
+                scope.launch {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            val dir = java.io.File(context.cacheDir, "char-stickers").apply { mkdirs() }
+                            val uris = chars.map { item ->
+                                val f = java.io.File(dir, item.id + ".png")
+                                context.assets.open(item.file).use { i -> f.outputStream().use { o -> i.copyTo(o) } }
+                                Uri.fromFile(f)
+                            }
+                            val draft = StickerDrafts.importImages(context, uris, "大D 角色貼圖".tr)
+                            val ordered: List<Pair<String, String>> = draft.images.mapIndexed { i, f ->
+                                val lab = chars.getOrNull(i)?.label?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension
+                                f.name to lab
+                            }
+                            StickerDrafts.edit(context, draft.id, draft.title, ordered)
+                        }
+                        refreshPacks()
+                    }.onFailure { error = "匯入失敗，請檢查圖片格式、大小或貼圖包內容。".tr }
+                    busy = false
                 }
             }
         }

@@ -24,6 +24,20 @@ data class StickerGenJob(
     val resultCount: Int = 0,
 )
 
+/**
+ * 生成路線（Dylan 2026-12-19 決定）：**兩段式**——先用大D 伺服器限量生成；
+ * 額度用完／不可用時，改用自己的金鑰（自備金鑰）；兩條都不行才失敗。
+ */
+object StickerGenRoutes {
+    const val SERVER = "server_quota"
+    const val BYOK = "byok"
+    fun choose(serverAvailable: Boolean, serverQuotaLeft: Int, hasByoKey: Boolean): String? = when {
+        serverAvailable && serverQuotaLeft > 0 -> SERVER
+        hasByoKey -> BYOK
+        else -> null
+    }
+}
+
 object StickerGenRules {
     const val MAX_PROMPT = 200
     const val MIN_COUNT = 1

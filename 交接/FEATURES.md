@@ -412,3 +412,10 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - 我的貼圖包：發布：可用於聊天／收回（本機 sticker_live）、匯出草稿（zip）、刪除草稿（要確認）；匯入圖片（每包 1～32、512×512、≤2MB）、匯入 ZIP、複製 AI 指令。
 - 規則：貼圖不翻譯、不辨識；聊天室不加泡泡底（沿用）。
 - 尚未做：跨端貼圖包服務（S1 A12 已提出）、帳號聊天室貼圖盤的「我的貼圖／最近使用」分頁與圖片貼圖直送（等 A11/A12 kind=sticker）、大D 角色貼圖素材（物種規則在案，不重畫 C1）。
+
+## 貼圖整合第二段：生成路線兩段式＋大D 角色貼圖 12 張｜2026-12-19｜`haha/v2-chat-live`
+- 生成路線（Dylan 決定）：兩段式——先用大D 伺服器限量（S1 A13：POST/GET /v1/accounts/stickers/generate、/file/<file_id>）；額度用完或不可用時改用自備金鑰（Gemini gemini-2.5-flash-image，我的 → 模型選擇的 key）；兩段都失敗顯示原因（含「尚未設定自備金鑰」）。
+- `StickerGenQueue.runAuto` 自動走兩段；每筆成功／失敗都記引擎與模型；測試引擎（佔位）保留為開發用。
+- 大D 角色貼圖（內建 12 張，assets/stickers/dylan_character）：由 C1 資產 v2_c1.png 去背＋加短句（早安、謝謝、好、OK、生日快樂、辛苦了、收到、太棒了、晚安、加油、對不起、沒問題），不重畫；產生器 tools/make_character_stickers.py。
+- 我的貼圖頁新增「大D 角色貼圖」區（預覽＋匯入我的貼圖 12 張）。
+- 上限（先照既有，Dylan 同意）：每包 32 張、512×512、單張 ≤2MB、ZIP ≤40MB。

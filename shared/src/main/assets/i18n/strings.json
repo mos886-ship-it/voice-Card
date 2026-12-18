@@ -5063,5 +5063,11 @@
  "自己做貼圖、匯入與管理": {"en": "Make, import and manage stickers", "ko": "스티커 제작·가져오기·관리"},
  "貼圖不翻譯、不辨識（Dylan 2026-12-16 定案）；聊天室裡不加泡泡底。": {"en": "Stickers are not translated or recognized (decided 2026-12-16); no bubble behind them in chat.", "ko": "스티커는 번역·인식하지 않음(2026-12-16 결정), 채팅에서 말풍선 없이 표시."},
  "PNG／JPEG，每包 1～{0} 張、單張 512×512、≤2MB；JPEG 不會自動去背。": {"en": "PNG/JPEG, 1–{0} per pack, 512×512 each, ≤2MB; JPEG backgrounds are not removed.", "ko": "PNG/JPEG, 팩당 1~{0}장, 각 512×512, 2MB 이하; JPEG 배경은 자동 제거 안 됨."},
- "跨端下載（別支手機取用貼圖包）要 S1 貼圖服務（A12 已提出）。": {"en": "Cross-device download (another phone using your pack) needs the S1 sticker service (A12 filed).", "ko": "다른 휴대폰에서 팩을 받으려면 S1 스티커 서비스가 필요해요(A12 요청됨)."}
+ "跨端下載（別支手機取用貼圖包）要 S1 貼圖服務（A12 已提出）。": {"en": "Cross-device download (another phone using your pack) needs the S1 sticker service (A12 filed).", "ko": "다른 휴대폰에서 팩을 받으려면 S1 스티커 서비스가 필요해요(A12 요청됨)."},
+ "生成路線（兩段式）：先用大D 伺服器限量生成，額度用完或不可用時改用自備金鑰（我的 → 模型選擇）。": {"en": "Generation route (two-stage): try Dylan server quota first; when quota runs out or is unavailable, use your own key (Me → Model choice).", "ko": "생성 방식(2단계): 먼저 대D 서버 한도를 사용하고, 한도 소진·불가 시 자체 키를 사용(나 → 모델 선택)."},
+ "每筆生成記錄都寫引擎與模型；測試引擎（佔位）只給開發驗介面用。": {"en": "Every generation job records its engine and model; the placeholder test engine is only for development.", "ko": "모든 생성 작업에 엔진과 모델을 기록하고, 테스트 엔진은 개발용이에요."},
+ "重跑（正式・兩段式）": {"en": "Re-run (two-stage)", "ko": "다시 실행(2단계)"},
+ "測試引擎（佔位）": {"en": "Test engine (placeholder)", "ko": "테스트 엔진(임시)"},
+ "大D 角色貼圖": {"en": "Dylan character stickers", "ko": "대D 캐릭터 스티커"},
+ "C1 資產不重畫：黑頭黑胸、金眼、紅嘴紅腳、藍灰腹、黑白相長尾。內建 {0} 張。": {"en": "Built from C1 asset, not redrawn: black head/breast, golden eyes, red beak and feet, blue-grey belly, black-white long tail. {0} built in.", "ko": "C1 자산 그대로: 검은 머리·가슴, 금색 눈, 빨간 부리·발, 청회색 배, 검정·흰색 긴 꼬리. 내장 {0}장."}
 }
