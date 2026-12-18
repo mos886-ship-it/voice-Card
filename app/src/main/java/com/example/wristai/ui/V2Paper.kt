@@ -53,7 +53,7 @@ internal object Paper {
     fun round(r:Dp)=V2Look.round(r)
 }
 
-@Composable internal fun Bird(@RawRes id:Int,size:Float,dim:Boolean=false) {
+@Composable internal fun Bird(@RawRes id:Int,size:Float,dim:Boolean=false,keep:Boolean=false) {
     val context=LocalContext.current
     val pixels=with(LocalDensity.current) {size.dp.roundToPx()}
     val key=remember(id) { context.resources.getResourceEntryName(id).removePrefix("v2_") }
@@ -72,7 +72,7 @@ internal object Paper {
         out.asImageBitmap()
     }
     val tone=iconToneMatrix(V2Look.t.iconTone)
-    val matrix=if(dim) ColorMatrix().apply {setToSaturation(.7f)}.also { m -> tone?.let { m.timesAssign(it) } } else tone
+    val matrix=if(keep) null else if(dim) ColorMatrix().apply {setToSaturation(.7f)}.also { m -> tone?.let { m.timesAssign(it) } } else tone
     Image(bitmap,null,Modifier.size(size.dp),alpha=if(dim) .72f else 1f,colorFilter=matrix?.let { ColorFilter.colorMatrix(it) })
 }
 
