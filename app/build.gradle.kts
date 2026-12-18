@@ -121,6 +121,7 @@ dependencies {
     implementation("com.google.mlkit:translate:17.0.3")
     // 群組聊天：偵測打的字是什麼語言（裝置端、內建模型）
     implementation("com.google.mlkit:language-id:17.0.6")
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
     // 車機（Android Auto）：媒體瀏覽服務＋媒體工作階段（CarMediaService）
     implementation("androidx.media:media:1.7.0")
     // 車機 GPS 共享（Android Auto 地點類範本）：地圖由車機系統畫，我們只給座標、標記與清單；導航交給 Google 地圖

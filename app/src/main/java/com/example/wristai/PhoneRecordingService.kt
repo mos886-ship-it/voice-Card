@@ -110,10 +110,10 @@ class PhoneRecordingService : Service() {
         private const val MAX_RECORDING_MS = 12 * 60 * 60 * 1000L
 
         /** [watchNode] = 从手表遥控时的手表节点（报告摘要会推回那只手表）。 */
-        fun start(context: Context, watchNode: String? = null, food: Boolean = false) {
+        fun start(context: Context, watchNode: String? = null, food: Boolean = false, detectLanguage: Boolean = false) {
             ContextCompat.startForegroundService(
                 context, Intent(context, PhoneRecordingService::class.java).setAction(ACTION_START)
-                    .putExtra(EXTRA_NODE, watchNode).putExtra(EXTRA_FOOD, food)
+                    .putExtra(EXTRA_NODE, watchNode).putExtra(EXTRA_FOOD, food).putExtra("detectLanguage", detectLanguage)
             )
         }
 
@@ -168,7 +168,7 @@ class PhoneRecordingService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            ACTION_START -> startRecording(intent.getStringExtra(EXTRA_NODE), intent.getBooleanExtra(EXTRA_FOOD, false))
+            ACTION_START -> startRecording(intent.getStringExtra(EXTRA_NODE), intent.getBooleanExtra(EXTRA_FOOD, false), intent.getBooleanExtra("detectLanguage", false))
             ACTION_STOP -> stopRecording()
         }
         return START_NOT_STICKY
@@ -176,7 +176,7 @@ class PhoneRecordingService : Service() {
 
     private var micLease: MicrophoneControl.Lease? = null
 
-    private fun startRecording(watchNode: String?, food: Boolean) {
+    private fun startRecording(watchNode: String?, food: Boolean, detectLanguage: Boolean) {
         if (recordJob != null) { broadcastState(this); return }
         try {
             startInForeground()
@@ -216,7 +216,9 @@ class PhoneRecordingService : Service() {
         MeetingStore.save(this, Meeting(
             id = id, status = MeetingStatus.RECORDING, createdAt = startedAt, durationSec = 0.0,
             watchNodeId = watchNode, title = null, error = null, source = "phone",
-            lang = SpeechLang.currentCode(this), dialect = SpeechLang.currentDialect(this),
+            showSpeakers = getSharedPreferences("v2-record", 0).getBoolean("speakers", true),
+            lang = if (detectLanguage) "auto" else SpeechLang.currentCode(this),
+            dialect = if (detectLanguage) null else SpeechLang.currentDialect(this),
         ))
         // 「拍照＋口述」：先拍好的照片接进这笔饮食记录
         if (food) FoodPhotos.pendingForVoice?.let { FoodPhotos.attach(this, id, it); FoodPhotos.pendingForVoice = null }

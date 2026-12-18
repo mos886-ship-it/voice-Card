@@ -40,7 +40,7 @@ import java.time.ZoneId
 /**
  * 分析（補齊 8 頁 data-screen="foodanalysis"）：本週／本月每日熱量長條（虛線＝每日目標）、營養素平均跟目標比、
  * 「大D 的觀察」（照資料組的句子，talkcore [FoodWeek]）、就醫週報匯出（沿用舊頁的 FoodReport＋匯出視窗）。
- * 沒有的資料（鈉、脂肪目標）顯示「--」；「晚餐提醒我」待補（灰）。
+ * 沒有的資料（鈉、脂肪目標）顯示「--」；晚餐提醒留在當日建議欄。
  */
 @Composable internal fun FoodAnalysisPage(back: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
@@ -59,7 +59,8 @@ import java.time.ZoneId
     val r = remember(food, month, goals) {
         FoodWeek.compute(food.mapNotNull { m ->
             val d = (Instant.ofEpochMilli(m.createdAt).atZone(zone).toLocalDate().toEpochDay() - first.toEpochDay()).toInt()
-            m.nutrition?.takeIf { d in 0 until count }?.let { FoodWeek.Meal(d, it.kcal, it.protein, it.carbs, it.fat) }
+            m.nutrition?.takeIf { d in 0 until count }?.let { if (m.source == "say") FoodWeek.Meal(d, it.kcal, -1, -1, -1)
+                else FoodWeek.Meal(d, it.kcal, it.protein, it.carbs, it.fat) }
         }, count, (today.toEpochDay() - first.toEpochDay()).toInt(), goals)
     }
     if (report) {
@@ -107,8 +108,9 @@ import java.time.ZoneId
                 Label("大D 的觀察".tr, 15.68f, Daily.navy, 700, 25.87f, modifier = Modifier.padding(bottom = 5.dp))
                 Label(r.observation.joinToString("") { it.key.trf(*it.args.toTypedArray()) }, 14.4f, Daily.navy2, 400, 23.76f, modifier = Modifier.testTag("fa:obs"))
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    AiButton("好，晚餐提醒我".tr, Daily.card, tint(Color(0xFFDEC98F)), tint(Color(0xFF6B4E08)), "fa:remind", Modifier.weight(1f), pending = true) {
-                        aiNote = "晚餐提醒待補：之後會在建議欄提醒你。".tr
+                    AiButton("好，晚餐提醒我".tr, Daily.card, tint(Color(0xFFDEC98F)), tint(Color(0xFF6B4E08)), "fa:remind", Modifier.weight(1f)) {
+                        context.getSharedPreferences("v2-daily", 0).edit().putString("dinner", today.toString()).apply()
+                        aiNote = "已加入今天的建議欄，記錄晚餐後會自動收起。".tr
                     }
                     AiButton("不用".tr, Color.Transparent, Daily.azureLine, Daily.navy2, "fa:dismiss", Modifier.weight(1f)) { hideAi = true }
                 }

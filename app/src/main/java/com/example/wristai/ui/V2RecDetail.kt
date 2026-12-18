@@ -51,6 +51,8 @@ import kotlinx.coroutines.withContext
     val player = audio?.let { rememberPlayerState(it) }
     var marks by remember(id) { mutableStateOf(recordingMarks(context,id)) }
     var status by remember(id) { mutableStateOf<String?>(null) }
+    var editing by remember(id) { mutableIntStateOf(-1) }
+    var name by remember(id) { mutableStateOf("") }
     var askDelete by remember(id) { mutableStateOf(false) }
     var sharing by remember(id) { mutableStateOf(false) }
     var destination by remember(id) { mutableStateOf<Int?>(null) }
@@ -59,7 +61,8 @@ import kotlinx.coroutines.withContext
     if (exporting) ExportDialog(meetingTitle(m), markdown = {   // 匯出：選格式、存檔或分享都在這一步由你確認
         buildString {
             report?.let { append(withRecordingTime(com.example.wristai.Speakers.apply(it, m.speakerNames), m, MeetingStore.geo(context, id))) }
-            if (text != null) append("\n\n## ").append("逐字稿".tr).append("\n").append(com.example.wristai.Speakers.apply(text, m.speakerNames))
+            if (text != null) append("\n\n## ").append("逐字稿".tr).append("\n").append(if (m.showSpeakers) com.example.wristai.Speakers.apply(text, m.speakerNames)
+                else content.transcript.joinToString("\n") { listOfNotNull(it.time, it.text).joinToString(" ") })
         }
     }, onDismiss = { exporting = false }, footer = "大D", audio = m.takeIf { audio != null })
     var done by remember(id) { mutableStateOf(ActionItems.done(context)) }
@@ -174,7 +177,25 @@ import kotlinx.coroutines.withContext
                     }.padding(horizontal = 2.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(11.dp)) {
                     Label(l.time ?: "", 13.12f, Daily.goldText, 900, 20.99f, literal = true, modifier = Modifier.width(37.dp).padding(top = 2.dp))
                     Column(Modifier.weight(1f)) {
-                        l.speaker?.let { Label(m.speakerNames[it] ?: it, 14.08f, Daily.navy, 700, 22.53f, literal = true) }
+                        l.speaker?.takeIf { m.showSpeakers }?.let { speaker ->
+                            if (editing == i) {
+                                DSearch(name, speaker, "rd:name") { name = it.take(48) }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    DPill("取消".tr) { editing = -1 }
+                                    DPill("儲存".tr, tag = "rd:saveName") {
+                                        MeetingStore.update(context, id) { row ->
+                                            row.copy(speakerNames = if (name.isBlank() || name.trim() == speaker)
+                                                row.speakerNames - speaker else row.speakerNames + (speaker to name.trim()))
+                                        }
+                                        editing = -1
+                                    }
+                                }
+                            } else Label(m.speakerNames[speaker] ?: speaker, 14.08f, Daily.navy, 700, 22.53f, literal = true,
+                                modifier = Modifier.testTag("rd:speaker:$i").clickable {
+                                    name = m.speakerNames[speaker].orEmpty()
+                                    editing = i
+                                })
+                        }
                         Label(l.text, 14.88f, Daily.navy2, 400, 23.81f, literal = true)
                     }
                 }
@@ -252,7 +273,7 @@ private fun recMeta(m: Meeting, c: RecDetail.Content, hasText: Boolean): String 
     return listOfNotNull(
         label + " " + "%02d:%02d".format(day.hour, day.minute),
         if (m.durationSec > 0) (if (min < 1) "不到 1 分鐘".tr else "{0} 分鐘".trf(min)) else null,
-        c.speakers.takeIf { it > 0 }?.let { "說話者 {0} 人".trf(it) },
+        c.speakers.takeIf { it > 0 && m.showSpeakers }?.let { "說話者 {0} 人".trf(it) },
         if (hasText) "{0}逐字稿".trf(com.example.wristai.SpeechLang.display(m.lang, m.dialect)) else null,
     ).joinToString(" · ")
 }

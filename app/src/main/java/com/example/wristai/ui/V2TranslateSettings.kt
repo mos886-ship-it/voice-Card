@@ -30,11 +30,15 @@ import com.example.wristai.TranslationStore
 /**
  * 翻譯設定（補齊 8 頁 data-screen="translatesettings"）：一次設好。語言＝新版翻譯頁的「我說的／對方說的」（prefs v2-translate）；
  * 線上辨識、朗讀、語速、字幕大小、原文、存翻譯記錄都是舊翻譯設定的同一個值；常用詞彙＝舊的「翻譯更正」。
- * 待補（灰）：客語、自動偵測對方語言、通話與視訊翻譯三項。
+ * 客語需大D的主機。對方語言偵測需要 Android 14 支援。
  */
 @Composable internal fun TranslateSettingsPage(back: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE) }
+    var callAuto by remember { mutableStateOf(prefs.getBoolean("callAuto", true)) }
+    var callBoth by remember { mutableStateOf(prefs.getBoolean("callBoth", false)) }
+    var callSplit by remember { mutableStateOf(prefs.getBoolean("callSplit", false)) }
+    var detect by remember { mutableStateOf(prefs.getBoolean("detect", false)) }
     var me by remember { mutableStateOf(prefs.getString("me", null) ?: "zh-TW") }
     var them by remember { mutableStateOf(prefs.getString("them", null) ?: HostTaigi.TAG_NAN) }
     var online by remember { mutableStateOf(Settings.allowOnlineRecognition(context)) }
@@ -62,21 +66,28 @@ import com.example.wristai.TranslationStore
             Kv("我說的語言".tr, name(me), "ts:meValue", top = 6f)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("zh-TW" to "國語", HostTaigi.TAG_NAN to "台語", "hak" to "客語").forEach { (t, n) ->
-                    DPill(n.tr, me == t, "ts:me:$n", pending = t == "hak", minWidth = 60f) {
-                        if (t == "hak") note = "客語翻譯待補。".tr else { me = t; store() }
+                    DPill(n.tr, me == t, "ts:me:$n", minWidth = 60f) {
+                        me = t; store(); note = if (HostTaigi.isHostLang(t)) "台語和客語由大D的主機處理，譯文僅供參考。".tr else null
                     }
                 }
             }
             Kv("預設對方語言".tr, name(them), "ts:themValue", top = 6f)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(HostTaigi.TAG_NAN to "台語", "hak" to "客語", "en-US" to "英語", "vi-VN" to "越南語").forEach { (t, n) ->
-                    DPill(n.tr, them == t, "ts:them:$n", pending = t == "hak", minWidth = 60f) {
-                        if (t == "hak") note = "客語翻譯待補。".tr else { them = t; store() }
+                    DPill(n.tr, them == t, "ts:them:$n", minWidth = 60f) {
+                        them = t; store(); note = if (HostTaigi.isHostLang(t)) "台語和客語由大D的主機處理，譯文僅供參考。".tr else null
                     }
                 }
             }
             Spacer(Modifier.height(6.dp))
-            DSwitchRow("自動偵測對方語言".tr, "對方開口，大D 自己判斷是哪種語言".tr, false, "ts:detect", pending = true) { note = "自動偵測對方語言待補。".tr }
+            DSwitchRow("自動偵測對方語言".tr, "對方開口，大D 自己判斷是哪種語言".tr, detect, "ts:detect") {
+                if (android.os.Build.VERSION.SDK_INT < 34 || HostTaigi.isHostLang(them)) {
+                    note = "自動偵測需 Android 14 和支援切換語言的手機辨識器，台語仍由大D的主機辨識。".tr
+                } else {
+                    detect = !detect
+                    prefs.edit().putBoolean("detect", detect).apply()
+                }
+            }
             DRule(true)
             DSwitchRow("沒下載語言包先連網譯".tr, "沒有離線語音就用線上辨識（聲音會傳出）".tr, online, "ts:online") {
                 online = !online; Settings.setAllowOnlineRecognition(context, online)
@@ -105,11 +116,20 @@ import com.example.wristai.TranslationStore
         Spacer(Modifier.height(12.dp))
         DCard(tag = "ts:call") {
             DH4("通話與視訊翻譯".tr)
-            DSwitchRow("接聽自動開啟翻譯".tr, "依聯絡人的語言自動切換，不用每次設定".tr, false, "ts:callAuto", pending = true) { note = "通話翻譯設定待補。".tr }
+            DSwitchRow("接聽自動開啟翻譯".tr, "依聯絡人的語言自動切換，不用每次設定".tr, callAuto, "ts:callAuto") {
+                callAuto = !callAuto
+                prefs.edit().putBoolean("callAuto", callAuto).apply()
+            }
             DRule(true)
-            DSwitchRow("雙向翻譯".tr, "你說的譯給對方、對方說的譯給你".tr, false, "ts:callBoth", pending = true) { note = "通話翻譯設定待補。".tr }
+            DSwitchRow("雙向翻譯".tr, "你說的譯給對方、對方說的譯給你".tr, callBoth, "ts:callBoth") {
+                callBoth = !callBoth
+                prefs.edit().putBoolean("callBoth", callBoth).apply()
+            }
             DRule(true)
-            DSwitchRow("視訊左右分屏字幕".tr, "兩邊各顯示自己的語言".tr, false, "ts:callSplit", pending = true) { note = "通話翻譯設定待補。".tr }
+            DSwitchRow("視訊左右分屏字幕".tr, "兩邊各顯示自己的語言".tr, callSplit, "ts:callSplit") {
+                callSplit = !callSplit
+                prefs.edit().putBoolean("callSplit", callSplit).apply()
+            }
         }
         Spacer(Modifier.height(12.dp))
         DCard(tag = "ts:words") {

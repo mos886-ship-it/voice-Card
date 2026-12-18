@@ -29,18 +29,19 @@ fun V2Workspace.posts(group: Int, actor: Int): List<V2Post> {
     return groupPosts[group].orEmpty().sortedWith(compareByDescending<V2Post> { it.pinned }.thenByDescending { it.id })
 }
 
-internal fun V2Workspace.post(group: Int, author: Int, text: String, now: Long): V2Workspace {
+internal fun V2Workspace.post(group: Int, author: Int, text: String, now: Long, photos: List<String> = emptyList()): V2Workspace {
     val list = groupPosts[group].orEmpty()
-    val p = V2Post((list.maxOfOrNull { it.id } ?: 0)+1,author,text.trim().take(2000),now)
+    val p = V2Post((list.maxOfOrNull { it.id } ?: 0)+1,author,text.trim().take(2000),now,photos=photos.toList())
     require(p.text.isNotEmpty())
     return copy(groupPosts = groupPosts + (group to list + p))
 }
 
 /** 佈告欄發文：群組任何成員。 */
-fun V2Workspace.postToGroup(group: Int, actor: Int, text: String, now: Long): V2Workspace {
+fun V2Workspace.postToGroup(group: Int, actor: Int, text: String, now: Long, photos: List<String> = emptyList()): V2Workspace {
+    require(photos.size <= 3 && photos.all { it.matches(Regex("[a-f0-9]{32}")) })
     GroupContext.of(this,group,actor,now)
     require(text.isNotBlank() && text.length <= 2000)
-    return post(group,actor,text,now)
+    return post(group,actor,text,now,photos)
 }
 
 /** 置頂或取消置頂：群主、管理者。 */

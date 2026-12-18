@@ -55,6 +55,9 @@ class V2RecordTest {
         node("rec:status").assertTextContains("錄音結束", substring = true)
         node("rec:open").performClick()
         Assert.assertEquals("recdetail/$id", opened.last())
+        node("rec:speakers").performClick()
+        node("rec:status").assertTextContains("隱藏說話者", substring = true)
+        node("rec:speakers").performClick()
         node("rec:hint").performClick()
         Assert.assertFalse(ctx.getSharedPreferences("v2-record", 0).getBoolean("hint", true))
     }

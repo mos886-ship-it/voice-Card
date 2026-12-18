@@ -26,6 +26,21 @@ class V2SayTest {
     }
     private fun node(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
 
+    @Test fun confirmNotesTwiceCreatesOneMeal() {
+        val id = V2DailyFixtures.REC
+        val notes = com.example.voiceai.talkcore.SpokenNote.parse("晚餐吃牛肉麵 860 大卡，提醒我回診，血壓 120/80")
+        val mealId = FoodLog.ID_PREFIX + "say_" + java.util.UUID.nameUUIDFromBytes((id + ":0").toByteArray())
+        try {
+            repeat(2) {
+                com.example.wristai.ui.confirmDailyNotes(ctx, MeetingStore.get(ctx,id)!!, notes)
+            }
+            val meals = MeetingStore.meetings.value.filter { it.id == mealId }
+            Assert.assertEquals(860, meals.single().nutrition?.kcal)
+            Assert.assertFalse(meals.single().title.orEmpty().contains("血壓"))
+            Assert.assertEquals(3, org.json.JSONArray(MeetingStore.get(ctx,id)!!.spokenNotes!!).length())
+        } finally { MeetingStore.delete(ctx, mealId) }
+    }
+
     @Test fun lastResultPendingLangAndRecord() {
         node("say:transcript").assertExists()
         node("say:item:0").assert(hasAnyDescendant(hasText("重點")))
@@ -38,6 +53,8 @@ class V2SayTest {
             Assert.assertEquals("測試提醒", org.json.JSONArray(saved).getJSONArray(0).getString(1))
         }
         Assert.assertEquals("recdetail/" + V2DailyFixtures.REC, opened.last())
+        node("say:lang:自動偵測").performClick()
+        node("say:status").assertTextContains("依辨識引擎", substring = true)
         node("say:lang:台語").performClick()
         node("say:status").assertTextContains("台語", substring = true)
         node("say:lang:國語").performClick()

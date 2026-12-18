@@ -29,7 +29,7 @@ class V2FoodAnalysisTest {
         node("fa:pickNote").assertTextContains("1,880", substring = true)
         node("fa:macro:3").assert(hasAnyDescendant(hasText("待補", substring = true)))
         node("fa:remind").performClick()
-        node("fa:aiNote").assertTextContains("待補", substring = true)
+        node("fa:aiNote").assertTextContains("已加入", substring = true)
         node("fa:dismiss").performClick()
         rule.onNodeWithTag("fa:ai").assertDoesNotExist()
         node("fa:export").performClick()

@@ -171,7 +171,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         error=true
         false
     }
-    val boardTargets = if (live) emptyList() else groups.filter { it.expires > System.currentTimeMillis() }.map { it.id to it.name }
+    val boardTargets = if (live) emptyList() else groups.map { it.id to it.name }
     fun postDaily(id: Int, text: String) = !live && save { postToGroup(id, actor, text, System.currentTimeMillis()) }
     if(user) {
         UserScreen(activation={ draft ->
@@ -206,17 +206,24 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     LaunchedEffect(realEnd){ if(realEnd>0 && V2RealCall.live.value==null)call=null }
     // 從系統來電通知／藍牙接起來的：對回 V2 聊天室開通話頁；對不回（不是 V2 的對話）就開舊版通話頁
     val sysAnswered by V2RealCall.answered.collectAsState()
+    fun newCall(room: Int, video: Boolean = false): V2SimCall {
+        val settings = context.getSharedPreferences("v2-translate", 0)
+        return V2SimCall(room, android.os.SystemClock.elapsedRealtime(), video = video, speaker = video,
+            captions = settings.getBoolean("callAuto", true),
+            twoWay = settings.getBoolean("callBoth", false),
+            splitVideo = settings.getBoolean("callSplit", false))
+    }
     LaunchedEffect(sysAnswered,actor){
         val c=sysAnswered ?: return@LaunchedEffect
         if(live) return@LaunchedEffect
         val room=V2RealCall.roomFor(c,state.chatFriends(actor),{people.getOrElse(it){""}},{state.directRoom(actor,it)})
             ?.takeIf{state.canChat(actor,it)}
-        if(room!=null){ V2RealCall.bind(room); call=V2SimCall(room,android.os.SystemClock.elapsedRealtime()); mini=false }
+        if(room!=null){ V2RealCall.bind(room); call=newCall(room); mini=false }
         else { V2RealCall.answered.value=null; com.example.wristai.ui.TalkPage.open=true; legacy(Tab.TALK.route,0) }
     }
     fun startCall(roomId:Int,video:Boolean=false){
         if(call==null && state.canChat(actor,roomId)){
-            call=V2SimCall(roomId,android.os.SystemClock.elapsedRealtime(),video=video,speaker=video)
+            call=newCall(roomId,video)
             if(V2RealCall.ready(context))
                 V2RealCall.start(context,roomId,state.callRoster(actor,roomId).filter{it!=actor}.map{callPersonName(it)},video)
         }
@@ -263,7 +270,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     Column(Modifier.fillMaxSize()){
     ringing?.let{(c,room)->
         IncomingCallBar(state.chatTitle(actor,room),c.name,
-            answer={ call=V2SimCall(room,android.os.SystemClock.elapsedRealtime()); mini=false; V2RealCall.answer(context,c,room) },
+            answer={ call=newCall(room); mini=false; V2RealCall.answer(context,c,room) },
             decline={ V2RealCall.decline(context,c) })
     }
     if(active!=null){
@@ -309,14 +316,16 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             ) { r -> when {
                 r.startsWith("detail:") -> legacy(r,0)                                         // 一餐的明細（改份量、刪除）沿用舊頁
                 r=="photo" -> go("photo")
-                r=="say" -> legacy(Tab.FOOD.route,0)                            // 語音記餐：「說」不會記飲食，仍開舊飲食頁的口述記餐
+                r=="say" -> go("say")
                 r=="foodanalysis" -> go("foodanalysis")
             } }
             else if(page=="say") SayPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") go("translatesettings") }
             else if(page=="translatesettings") TranslateSettingsPage(::back) { r -> go(r) }
             else if(page=="photo") PhotoPage(::back,
-                targets = boardTargets, post = ::postDaily
+                targets = boardTargets, post = { groupId, text, photos ->
+                    !live && save { postToGroup(groupId, actor, text, System.currentTimeMillis(), photos) }
+                }
             ) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
@@ -426,6 +435,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         }
                         "suggestions" -> {
                             Head("建議".tr+" · "+pending.size)
+                            PersonalSuggestions(::go)
                             pending.forEach { p ->
                                 Panel {
                                     Head(visible.single { it.id==p.event }.title)
@@ -443,6 +453,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             if(group!=null) state.posts(group.id,actor).forEach { p -> Panel {                // 群組佈告（抽籤揭曉等）
                                 Note((if(p.author==0) "大D".tr else people.getOrElse(p.author) {"#${p.author}"})+(if(p.pinned) " · "+"置頂".tr else ""))
                                 Text(p.text,color=ink,modifier=Modifier.testTag("groupPost${p.id}"))
+                                LocalBoardPhotos(p.photos)
                                 if(group.manages(actor)) Act(if(p.pinned) "取消置頂" else "置頂") {save {pinPost(group.id,actor,p.id,!p.pinned)}}
                                 if(p.author==actor || group.manages(actor)) Act("刪除") {save {deletePost(group.id,actor,p.id)}}
                             } }

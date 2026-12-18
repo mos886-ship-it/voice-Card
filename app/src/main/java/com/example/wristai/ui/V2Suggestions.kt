@@ -59,6 +59,7 @@ private val types=listOf("all","confirm","life","group")
             PaperPill("☀︎ 今天",small=true) {open("today")}
             if(remaining>0) CountDot(remaining,24,false)
         }
+        PersonalSuggestions(open)
         Spacer(Modifier.height(14.dp))
         Label("大D 主動整理好、等你點頭的事都在這一欄。每則都寫明從哪裡來、為什麼建議；你不確認，大D 不會自己對外發送或公開。",
             14.72f,Paper.muted,400,24.29f)

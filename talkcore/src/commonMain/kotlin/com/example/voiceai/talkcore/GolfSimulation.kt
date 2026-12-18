@@ -8,19 +8,21 @@ data class GolfSimulation(
     val strokes:Int=4, val putts:Int=2,
     val fairway:Boolean=false,val gir:Boolean=false,
     val puttsTotal:Int=13,val hits:Int=3,val greens:Int=2,
-    val selected:Int=1
+    val selected:Int=1,
+    val coursePars:List<Int> = pars,
+    val courseLengths:List<Int> = lengths
 ) {
     val finished=scores.size==18
     val hole=minOf(scores.size+1,18)
-    val par=pars[hole-1]
-    val yards=lengths[hole-1]
+    val par=coursePars[hole-1]
+    val yards=courseLengths[hole-1]
     val index=indices[hole-1]
     val distance=if(hole==8)142 else (yards*.62).roundToInt()
     val gross=scores.sum()
-    val relative=gross-pars.take(scores.size).sum()
+    val relative=gross-coursePars.take(scores.size).sum()
     val net=relative-scores.size
-    val stable=scores.mapIndexed{i,n->maxOf(0,2+pars[i]-n)}.sum()
-    val chances=pars.take(scores.size).count{it>=4}
+    val stable=scores.mapIndexed{i,n->maxOf(0,2+coursePars[i]-n)}.sum()
+    val chances=coursePars.take(scores.size).count{it>=4}
     val hitRate=(hits*100.0/maxOf(1,chances)).roundToInt()
     fun change(stroke:Boolean,delta:Int):GolfSimulation {
         if(finished)return this
@@ -32,7 +34,7 @@ data class GolfSimulation(
         val last=hole==18
         return copy(scores=scores+strokes,puttsTotal=puttsTotal+putts,
             hits=hits+if(par>=4 && fairway)1 else 0,greens=greens+if(gir)1 else 0,
-            strokes=if(last)strokes else pars[hole],putts=if(last)putts else 2,
+            strokes=if(last)strokes else coursePars[hole],putts=if(last)putts else 2,
             fairway=last && fairway,gir=last && gir)
     }
     fun current(team:Int)=listOf(10,hole,7,6)[team]
@@ -54,5 +56,26 @@ data class GolfSimulation(
             Player("佩珊",3,18,-3),Player("俊傑",6,20,-1),Player("小雯",7,26,-2),Player("怡君",9,28,0),
             Player("大維",4,16,0),Player("小安",6,22,0),Player("家豪",8,24,1),Player("淑芬",10,30,2))
         fun format(n:Int)=when {n==0->"E";n>0->"+$n";else->"−"+(-n)}
+    }
+}
+
+/** Only explicit numbered rows, never guess a hole or turn an OCR subtotal into one. */
+data class CourseRow(val hole: Int, val par: Int, val yards: Int) {
+    fun applyTo(game: GolfSimulation): GolfSimulation {
+        val pars = game.coursePars.toMutableList()
+        val lengths = game.courseLengths.toMutableList()
+        pars[hole - 1] = par
+        lengths[hole - 1] = yards
+        return game.copy(coursePars = pars, courseLengths = lengths,
+            strokes = if (game.hole == hole) par else game.strokes)
+    }
+    override fun toString() = "$hole $par $yards"
+    companion object {
+        private val row = Regex("""(?:第\s*)?(1[0-8]|[1-9])(?:\s*洞)?[ ,，|]+(?:par\s*)?([3-6])[ ,，|]+([1-7][0-9]{2}|[5-9][0-9])(?:\s*(?:碼|yds?))?""", RegexOption.IGNORE_CASE)
+        fun parse(text: String): List<CourseRow> = text.lines().mapNotNull {
+            val match = row.matchEntire(it.trim()) ?: return@mapNotNull null
+            val (hole, par, yards) = match.destructured
+            CourseRow(hole.toInt(), par.toInt(), yards.toInt())
+        }.groupBy { it.hole }.values.mapNotNull { it.distinct().singleOrNull() }.sortedBy { it.hole }
     }
 }

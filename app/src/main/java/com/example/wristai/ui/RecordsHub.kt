@@ -101,7 +101,10 @@ private fun RecordsAnalysis(meetings: List<Meeting>, onOpen: (String) -> Unit) {
         items = withContext(Dispatchers.IO) {
             inRange.filter { it.status == MeetingStatus.DONE }.sortedByDescending { it.createdAt }.flatMap { m ->
                 val f = MeetingStore.reportFile(context, m.id)
-                if (f.exists()) ActionItems.parse(m.id, f.readText()) else emptyList()
+                val reportItems = if (f.exists()) ActionItems.parse(m.id, f.readText()) else emptyList()
+                (reportItems + m.dailyNotes().filter { it.category == "待辦" }.map {
+                    ActionItems.Item(m.id, it.text, null, null)
+                }).distinctBy { it.key }
             }
         }
     }

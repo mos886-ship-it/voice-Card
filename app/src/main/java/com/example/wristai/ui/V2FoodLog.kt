@@ -151,7 +151,7 @@ import java.time.ZoneId
                         val kcal = m.nutrition?.kcal
                         if (kcal != null) DPill("公開熱量".tr, calories, "fl:kcal") { calories = !calories }
                         // Titles and notes are free text and may themselves contain calories.
-                        val preview = "分享打卡".tr + " · " + MealPortion.publicLabel(m.nutrition?.meal.orEmpty()).tr +
+                        val preview = "分享打卡".tr + " · " + MealPortion.publicLabel(m.selectedMeal ?: m.nutrition?.meal.orEmpty()).tr +
                             if (calories && kcal != null) " · " + "約 {0} 大卡".trf(kcal) else ""
                         DP(preview, Modifier.testTag("fl:preview"))
                         DPill("確認分享".tr, tag = "fl:confirm") {
@@ -167,7 +167,7 @@ import java.time.ZoneId
     }
 }
 
-internal fun slot(m: Meeting): Int = when (m.nutrition?.meal?.trim()) {
+internal fun slot(m: Meeting): Int = when (m.selectedMeal ?: m.nutrition?.meal?.trim()) {
     "早餐" -> 1; "午餐" -> 2; "晚餐" -> 3; "點心", "宵夜", "飲料" -> 0
     else -> Instant.ofEpochMilli(m.createdAt).atZone(ZoneId.systemDefault()).hour.let { h -> if (h < 4) 0 else if (h < 11) 1 else if (h < 16) 2 else 3 }
 }

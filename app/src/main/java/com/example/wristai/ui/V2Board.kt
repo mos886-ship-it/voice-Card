@@ -189,6 +189,18 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
                     }
                 }
             }
+            if (filter == 0) {
+                state.groups.filter { actor in it.members }.flatMap { group ->
+                    state.groupPosts[group.id].orEmpty().map { group.name to it }
+                }.sortedWith(compareByDescending<Pair<String, com.example.voiceai.talkcore.V2Post>> { it.second.pinned }
+                    .thenByDescending { it.second.at }).forEach { (name, post) ->
+                    DCard {
+                        DH4(name)
+                        DP(post.text)
+                        LocalBoardPhotos(post.photos)
+                    }
+                }
+            }
             Zone("📌 置頂公告區")
             for(i in 0..3) {
                 if(i==1) Zone("大家的貼文")

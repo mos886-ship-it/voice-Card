@@ -25,14 +25,19 @@ internal fun holeName(n:Int)="第 %d 洞".tr.format(n)
 
 private fun GolfSimulation.lastHole():String {
     val n=scores.last()
-    val diff=n-GolfSimulation.pars[scores.lastIndex]
+    val diff=n-coursePars[scores.lastIndex]
     val label=when {diff<=-2->"老鷹！";diff==-1->"博蒂！";diff==0->"標準桿";diff==1->"柏忌";diff==2->"雙柏忌";else->format(diff)}
     return if(finished)"🏁 第 18 洞 %d 桿（%s），18 洞完成！總桿 %s、淨桿 %s，記分卡已送組長小芬互核，戰績貼上球隊佈告欄。".tr.format(n,label.tr,format(relative),format(net))
         else "✓ 第 %d 洞 %d 桿（%s）已記錄，小組與總排行即時更新；下一洞第 %d 洞 Par %d。".tr.format(scores.size,n,label.tr,hole,par)
 }
 
 @Composable internal fun GolfBody(group:Boolean,switch:(Boolean)->Unit,still:Boolean,open:(String)->Unit) {
-    var d by remember {mutableStateOf(GolfSimulation())}
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var d by remember {
+        val rows = com.example.voiceai.talkcore.CourseRow.parse(
+            context.getSharedPreferences("v2-daily", 0).getString("course", "").orEmpty())
+        mutableStateOf(rows.fold(GolfSimulation()) { game, row -> row.applyTo(game) })
+    }
     var elapsed by remember {mutableIntStateOf(5904)}
     var dist by remember(d.hole){mutableIntStateOf(d.distance)}
     var status by remember {mutableStateOf("你在 B 組，前面 7 洞 +4；這一洞 Par 4，記完自動跳下一洞，不用翻紙卡。")}

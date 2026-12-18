@@ -50,12 +50,12 @@ import java.io.File
  * 拍（補齊 8 頁 data-screen="photo"，扇形選單「拍」）：拍照或從相簿選（最多 3 張）→「存進飲食並打卡」建一筆飲食記錄交給大D 辨識
  * （跟舊的拍照記錄同一條路：FoodPhotos.createPhotoOnly），辨識完在「辨識結果」卡顯示真的估算。
  * 原稿取景框裡的「牛肉麵 · 約 860 大卡」等框選標籤是示意，不畫（沒有即時辨識）。
- * 待補（灰）：切換鏡頭、拍藥袋／記分卡／活動照片。
+ * 鏡頭方向由系統相機決定。藥袋及記分卡只在裝置上讀字並經使用者確認。
  */
 @Composable internal fun PhotoPage(
     back: () -> Unit,
     targets: List<Pair<Int, String>> = emptyList(),
-    post: (Int, String) -> Boolean = { _, _ -> false },
+    post: (Int, String, List<String>) -> Boolean = { _, _, _ -> false },
     open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -80,7 +80,17 @@ import java.io.File
             savedId = null; note = null; sharing = false; disclose = false; target = null; checkinOnly = false; busy = false
         }
     }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+    var front by rememberSaveable { mutableStateOf(false) }
+    val lens = remember(front) {
+        object : ActivityResultContracts.TakePicture() {
+            override fun createIntent(context: android.content.Context, input: Uri): android.content.Intent =
+                super.createIntent(context, input).apply {
+                    putExtra("android.intent.extras.CAMERA_FACING", if (front) 1 else 0)
+                    putExtra("android.intent.extra.USE_FRONT_CAMERA", front)
+                }
+        }
+    }
+    val camera = rememberLauncherForActivityResult(lens) { ok ->
         val f = capture; capture = null
         if (ok && f != null && f.length() > 0) addFrom(listOf(Uri.fromFile(f)), cleanup = f) else f?.delete()
     }
@@ -118,7 +128,12 @@ import java.io.File
                 .clickable(role = Role.Button) { if (room) openCamera() }.padding(5.dp)) {
                 Box(Modifier.fillMaxSize().border(2.dp, tint(Color(0xFFE4D3A3)), CircleShape))
             }
-            SideButton("🔄 " + "鏡頭".tr, "ph:lens", dim = true) { note = "切換鏡頭待補：請在相機畫面裡切換。".tr }
+            SideButton("🔄 " + "鏡頭".tr, "ph:lens", dim = busy) {
+                if (!busy) {
+                    front = !front
+                    note = (if (front) "前鏡頭".tr else "後鏡頭".tr) + " · " + "依相機支援情況切換".tr
+                }
+            }
         }
         Label(when {
             busy -> "處理照片中…".tr
@@ -215,9 +230,19 @@ import java.io.File
                 val text = "分享打卡".tr + " · " + MealPortion.publicLabel(meal).tr +
                     if (disclose && n != null) " · " + "約 {0} 大卡".trf(n.kcal) + " · " +
                         "蛋白質 {0} g · 碳水 {1} g · 脂肪 {2} g".trf(n.protein, n.carbs, n.fat) else ""
+                val images = if (checkinOnly) staged.toList() else saved?.let { FoodPhotos.files(context, it.id) }.orEmpty()
                 DP(destination.second + " · " + text)
+                BoardPhotoPreview(images)
                 DPill("確認分享".tr, tag = "ph:confirm") {
-                    if (post(destination.first, text)) {
+                    if (images.isEmpty() || busy) return@DPill
+                    busy = true
+                    scope.launch {
+                        val refs = withContext(Dispatchers.IO) { saveBoardPhotos(context, images) }
+                        busy = false
+                        if (refs == null || !post(destination.first, text, refs)) {
+                            note = "未儲存".tr
+                            return@launch
+                        }
                         sharing = false
                         disclose = false
                         target = null
@@ -233,7 +258,10 @@ import java.io.File
         Spacer(Modifier.height(12.dp))
         DCard(tag = "ph:more") {
             DH4("不只拍食物".tr)
-            DP("拍藥袋整理用藥提醒、拍記分卡帶入球場 par 與碼數、拍活動照片貼佈告欄：待補，目前只辨識食物。".tr)
+            DP("拍藥袋整理用藥提醒、拍記分卡帶入球場 par 與碼數、拍活動照片貼佈告欄——大D 分得出來，存之前都會先讓你確認。".tr)
+            if (staged.isNotEmpty() && !busy) key(staged.toList()) {
+                PhotoExtras(staged.toList(), targets, post)
+            }
         }
         Label("照片會縮小、去掉位置資訊後交給大D 辨識；照片和拍攝地點留在這支手機的記錄裡。".tr,
             14.08f, Daily.muted, 400, 23.23f, modifier = Modifier.padding(top = 12.dp))
@@ -274,4 +302,44 @@ import java.io.File
     Box(Modifier.heightIn(min = 44.dp).testTag(tag).alpha(if (dim) .45f else 1f).clip(CircleShape).background(Daily.card, CircleShape)
         .border(Daily.hair, Daily.line2, CircleShape).clickable(role = Role.Button, onClick = click).padding(horizontal = 15.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center) { Label(label, 14.08f, Daily.navy2, 900, 20f) }
+}
+
+private fun boardDirectory(context: android.content.Context) = File(context.filesDir, "v2-board-photos")
+
+// Publish only freshly encoded pixels. Do not copy EXIF, location sidecars or source filenames.
+internal fun saveBoardPhotos(context: android.content.Context, files: List<File>): List<String>? = runCatching {
+    require(files.size in 1..3)
+    val directory = boardDirectory(context).apply { mkdirs() }
+    files.map { file ->
+        val image = requireNotNull(BitmapFactory.decodeFile(file.path))
+        val key = java.util.UUID.randomUUID().toString().replace("-", "")
+        try {
+            File(directory, key).outputStream().use {
+                check(image.compress(android.graphics.Bitmap.CompressFormat.JPEG, 90, it))
+            }
+        } finally { image.recycle() }
+        key
+    }
+}.getOrNull()
+
+@Composable internal fun LocalBoardPhotos(keys: List<String>) {
+    val context = LocalContext.current
+    BoardPhotoPreview(keys.take(3).filter { it.matches(Regex("[a-f0-9]{32}")) }
+        .map { File(boardDirectory(context), it) })
+}
+
+@Composable internal fun BoardPhotoPreview(files: List<File>) {
+    if (files.isEmpty()) return
+    Row(Modifier.fillMaxWidth().testTag("boardPhotos"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        files.forEach { file ->
+            val photo by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, file) {
+                value = withContext(Dispatchers.IO) {
+                    BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap()
+                }
+            }
+            photo?.let {
+                androidx.compose.foundation.Image(it, "拍照打卡".tr, Modifier.weight(1f).height(130.dp))
+            }
+        }
+    }
 }

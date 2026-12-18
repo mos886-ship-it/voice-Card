@@ -36,6 +36,7 @@ data class Meeting(
     val exportedUri: String? = null,
     /** 说话者代号 → 名字（AI 从录音听出来的，或使用者手动改的） */
     val speakerNames: Map<String, String> = emptyMap(),
+    val showSpeakers: Boolean = true,
     /** 边录边传：已接进 audio.wav 的分段数 / 总分段数（-1 = 还不知道，最后一段还没到） */
     val segmentsAppended: Int = 0,
     val segmentsTotal: Int = -1,
@@ -79,6 +80,7 @@ data class Meeting(
         .put("title", title).put("error", error)
         .put("chunkDone", chunkDone).put("chunkTotal", chunkTotal)
         .put("exportedUri", exportedUri)
+        .put("showSpeakers", showSpeakers)
         .put("speakerNames", JSONObject(speakerNames as Map<*, *>))
         .put("segmentsAppended", segmentsAppended).put("segmentsTotal", segmentsTotal)
         .put("source", source)
@@ -112,6 +114,7 @@ data class Meeting(
                 chunkDone = j.optInt("chunkDone"),
                 chunkTotal = j.optInt("chunkTotal"),
                 exportedUri = j.optStringOrNull("exportedUri"),
+                showSpeakers = j.optBoolean("showSpeakers", true),
                 speakerNames = j.optJSONObject("speakerNames")?.let { o ->
                     o.keys().asSequence().associateWith { o.optString(it) }.filterValues { it.isNotBlank() }
                 } ?: emptyMap(),

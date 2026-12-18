@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,14 +37,15 @@ import com.example.wristai.TranslationReport
 /**
  * 說（補齊 8 頁 data-screen="say"，扇形選單「說」）：按大麥克風說一段（手機錄音，跟錄音頁同一個錄音機），再按一下結束，
  * 大D 整理成重點與待辦（同錄音報告），「大D 聽懂了」卡列出真的整理結果。
- * 待補（灰）：自動偵測說話語言（原稿的「晚餐牛肉麵 860 大卡、血壓」是示意，不畫）。
+ * 自動偵測由目前選用的辨識引擎提供（原稿的「晚餐牛肉麵 860 大卡、血壓」是示意，不畫）。
  */
 @Composable internal fun SayPage(back: () -> Unit, open: (String) -> Unit) {
     val context = LocalContext.current
     val active by PhoneRecorder.active.collectAsState()
     val error by PhoneRecorder.error.collectAsState()
     val meetings by MeetingStore.meetings.collectAsState()
-    val starter = rememberRecordStarter()
+    var auto by rememberSaveable { mutableStateOf(false) }
+    val starter = rememberRecordStarter(detectLanguage = auto)
     val prefs = remember { context.getSharedPreferences("v2-say", 0) }
     var lastId by remember { mutableStateOf(prefs.getString("last", "").orEmpty()) }
     LaunchedEffect(lastId) { prefs.edit().putString("last", lastId).apply() }
@@ -69,20 +71,12 @@ import com.example.wristai.TranslationReport
     }
     val suggested=remember(content){SpokenNote.parse(content?.transcript?.joinToString("。"){it.text}.orEmpty())}
     var draft by remember(lastId, suggested, last?.spokenNotes) {
-        val saved = last?.spokenNotes?.let { raw ->
-            runCatching {
-                val rows = org.json.JSONArray(raw)
-                List(rows.length()) { i ->
-                    val row = rows.getJSONArray(i)
-                    SpokenNote(row.getString(0), row.getString(1))
-                }
-            }.getOrNull()
-        }
+        val saved = last?.dailyNotes()?.takeIf { it.isNotEmpty() }
         mutableStateOf(saved ?: suggested)
     }
     val recent = meetings.filter { !FoodLog.isFood(it.id) && it.source != TranslationReport.SOURCE && it.source != "call" && it.status != MeetingStatus.RECORDING }
         .sortedByDescending { it.createdAt }.take(2)
-    val code = SpeechLang.current.code
+    val code = if (auto) "" else SpeechLang.current.code
 
     Column(Modifier.fillMaxSize().testTag("sayBody").verticalScroll(rememberScrollState())
         .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp)) {
@@ -101,13 +95,15 @@ import com.example.wristai.TranslationReport
                     else "點麥克風試試（示意）：例如「晚餐吃牛肉麵，提醒我週六帶媽媽回診」".tr, "say:status",
                     if (error != null && !recording) Daily.dangerInk else Daily.green, center = true)
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("自動偵測" to false, "國語" to code.startsWith("zh"), "台語" to code.startsWith("nan"), "客語" to code.startsWith("hak")).forEach { (n, on) ->
-                        DPill(n.tr, on, "say:lang:$n", pending = recording || n=="自動偵測", minWidth = 60f) {
-                            if(!recording && n!="自動偵測"){
+                    listOf("自動偵測" to auto, "國語" to code.startsWith("zh"), "台語" to code.startsWith("nan"), "客語" to code.startsWith("hak")).forEach { (n, on) ->
+                        DPill(n.tr, on, "say:lang:$n", pending = recording, minWidth = 60f) {
+                            if (recording) return@DPill
+                            auto = n == "自動偵測"
+                            if (!auto) {
                                 val selected=when(n){"台語"->SpeechLang.NAN;"客語"->SpeechLang.HAK;else->SpeechLang.ZH}
                                 SpeechLang.set(context,selected,notifyWatch=false)
                                 note=selected.short
-                            }else note="說話語言照「設定」的錄音語言；在這裡切換待補。".tr
+                            } else note = "自動偵測依辨識引擎而定，大D的主機支援國台語混用，客語請手動選擇。".tr
                         }
                     }
                 }
@@ -166,9 +162,7 @@ import com.example.wristai.TranslationReport
                     else{
                         val confirmed=draft.filter{it.text.isNotBlank()}
                         if(confirmed.isNotEmpty()){
-                            val data=org.json.JSONArray()
-                            confirmed.forEach{data.put(org.json.JSONArray().put(it.category).put(it.text.trim()))}
-                            MeetingStore.update(context,last.id){it.copy(spokenNotes=data.toString())}
+                            confirmDailyNotes(context, last, confirmed)
                         }
                         open("recdetail/"+last.id)
                     }

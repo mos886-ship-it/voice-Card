@@ -20,7 +20,9 @@ fun V2Workspace.callRoster(actor:Int,room:Int):List<Int>{
 
 data class V2SimCall(val room:Int,val started:Long,val muted:Boolean=false,val speaker:Boolean=false,
     val video:Boolean=false,val camera:Boolean=true,val pinned:Int?=null,
-    val captions:Boolean=true,val captionMode:V2CaptionMode=V2CaptionMode.BOTH,val largeText:Boolean=false){
+    val captions:Boolean=true,val captionMode:V2CaptionMode=V2CaptionMode.BOTH,val largeText:Boolean=false,
+    val twoWay:Boolean=false, val splitVideo:Boolean=false){
+    val splitCaptions get() = video && splitVideo && captionMode == V2CaptionMode.BOTH
     fun switchMode()=copy(video=!video,pinned=null)
     fun focusOn(id:Int)=copy(pinned=if(pinned==id)null else id)
     fun elapsed(now:Long):String{
@@ -43,11 +45,14 @@ data class V2CallCaption(val speaker:Int,val source:String,val original:String,
     }
 }
 
-// Isolated timed fixtures. Only remote participants speak, even when the local mic is muted.
+// Isolated fixtures alternate local replies with the remote roster when two-way translation is enabled.
 fun V2SimCall.captionAt(now:Long,roster:List<Int>):V2CallCaption?{
     if(!captions || roster.size<2)return null
     val turn=(now-started).coerceAtLeast(0)/5000
-    val who=roster[1+(turn%(roster.size-1)).toInt()]
+    val alternate = twoWay && !muted
+    val remoteTurn = if (alternate) turn / 2 else turn
+    val who = if (alternate && turn % 2 == 1L) roster.first()
+        else roster[1+(remoteTurn%(roster.size-1)).toInt()]
     return when((turn%5).toInt()){
         0->{
             val text="你甘有閒？"

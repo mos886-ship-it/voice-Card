@@ -29,7 +29,7 @@ object HostTaigi {
     const val TAG_NAN = "nan-TW"
     private const val RATE = 16000
 
-    fun isHostLang(tag: String?) = tag?.lowercase()?.let { it == "nan" || it.startsWith("nan-") } == true
+    fun isHostLang(tag: String?) = tag?.lowercase()?.let { it == "nan" || it.startsWith("nan-") || it == "hak" || it.startsWith("hak-") } == true
 
     /** 能不能用。 */
     enum class Status { CHECKING, READY, NOT_PAIRED, UNREACHABLE, NOT_READY }
@@ -47,8 +47,17 @@ object HostTaigi {
     }
 
     /** 問主機能不能用（30 秒內問過就不再問，除非 [force]）。 */
-    suspend fun refresh(c: Context, force: Boolean = false): Status = withContext(Dispatchers.IO) {
-        if (!force && System.currentTimeMillis() - checkedAt < 30_000 && _status.value != Status.CHECKING) return@withContext _status.value
+    internal fun readiness(reply: JSONObject, language: String): Status {
+        val langs = reply.optJSONArray("langs")
+        val ready = if (language.startsWith("hak"))
+            langs != null && (0 until langs.length()).any { langs.optString(it) == "hak" }
+        else reply.optBoolean("ready")
+        return if (ready) Status.READY else Status.NOT_READY
+    }
+
+    suspend fun refresh(c: Context, force: Boolean = false, language: String = TAG_NAN): Status = withContext(Dispatchers.IO) {
+        val hakka = language.startsWith("hak")
+        if (!hakka && !force && System.currentTimeMillis() - checkedAt < 30_000 && _status.value != Status.CHECKING) return@withContext _status.value
         val s = if (!LocalHost.configured(c)) Status.NOT_PAIRED else runCatching {
             val conn = (URL(LocalHost.url(c) + "/v1/asr").openConnection() as HttpURLConnection).apply {
                 connectTimeout = 4_000; readTimeout = 6_000
@@ -56,25 +65,29 @@ object HostTaigi {
             }
             try {
                 when (conn.responseCode) {
-                    200 -> if (JSONObject(conn.inputStream.bufferedReader().readText()).optBoolean("ready")) Status.READY else Status.NOT_READY
+                    200 -> {
+                        val reply = JSONObject(conn.inputStream.bufferedReader().readText())
+                        readiness(reply, language)
+                    }
                     401, 403 -> Status.NOT_PAIRED
                     404 -> Status.NOT_READY   // 舊主機沒有這個功能
                     else -> Status.UNREACHABLE
                 }
             } finally { conn.disconnect() }
         }.getOrElse { Status.UNREACHABLE }
+        if (hakka) return@withContext s
         checkedAt = System.currentTimeMillis()
         _status.value = s
         s
     }
 
     /** 一句話 → 主機辨識的文字；失敗丟例外（訊息已是介面文字）。 */
-    fun recognize(c: Context, pcm: ShortArray): String {
+    fun recognize(c: Context, pcm: ShortArray, language: String = TAG_NAN): String {
         val conn = (URL(LocalHost.url(c) + "/v1/asr").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; doOutput = true
             connectTimeout = 5_000; readTimeout = 30_000
             setRequestProperty("Authorization", "Bearer " + LocalHost.token(c))
-            setRequestProperty("X-Lang", "nan")
+            setRequestProperty("X-Lang", if (language.startsWith("hak")) "hak" else "nan")
             setRequestProperty("Content-Type", "audio/wav")
         }
         try {
@@ -83,10 +96,10 @@ object HostTaigi {
             val body = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText().orEmpty()
             val j = runCatching { JSONObject(body) }.getOrNull()
             if (code != 200) {
-                _status.value = when (code) { 401, 403 -> Status.NOT_PAIRED; 404, 503 -> Status.NOT_READY; else -> _status.value }
+                if (!language.startsWith("hak")) _status.value = when (code) { 401, 403 -> Status.NOT_PAIRED; 404, 503 -> Status.NOT_READY; else -> _status.value }
                 throw IllegalStateException(j?.optString("error")?.ifBlank { null } ?: "大D的主機辨識失敗（{0}）".tr.replace("{0}", code.toString()))
             }
-            _status.value = Status.READY
+            if (!language.startsWith("hak")) _status.value = Status.READY
             return j?.optString("text").orEmpty().trim()
         } catch (e: java.io.IOException) {
             _status.value = Status.UNREACHABLE

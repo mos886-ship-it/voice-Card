@@ -36,7 +36,14 @@ object FoodWeek {
         }
         val full = days.filter { it.meals > 0 && it.index != today }.ifEmpty { days.filter { it.meals > 0 } }
         val n = full.size
-        fun avg(f: (Meal) -> Int): Int? = if (n == 0) null else full.sumOf { d -> byDay[d.index].orEmpty().sumOf(f) } / n
+        // A negative macro means the speaker supplied calories only. Do not treat it as zero.
+        fun avg(f: (Meal) -> Int): Int? {
+            val totals = full.mapNotNull { day ->
+                val values = byDay[day.index].orEmpty().map(f)
+                if (values.any { it < 0 }) null else values.sum()
+            }
+            return if (totals.isEmpty()) null else totals.sum() / totals.size
+        }
         val avgKcal = avg { it.kcal } ?: 0
         fun level(a: Int?, goal: Int?): Level = when {
             a == null || goal == null || goal <= 0 -> Level.UNKNOWN

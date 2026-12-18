@@ -56,9 +56,12 @@ import kotlinx.coroutines.delay
     val context=LocalContext.current.applicationContext
     val roster=state.callRoster(actor,call.room)
     val lang=I18n.lang
-    return key(actor,call.room,call.started,call.captions,roster,lang,audio){
+    return key(actor,call.room,call.started,call.captions,call.twoWay,call.muted && call.twoWay,roster,lang,audio){
         val line by produceState<CallText?>(null){
-            runCallCaptions(context,call,roster,lang,audio){value=it}
+            // Keep recognition callbacks and turn changes on the same clock as elapsedRealtime.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                runCallCaptions(context,call,roster,lang,audio){value=it}
+            }
         }
         line
     }
@@ -224,9 +227,15 @@ import kotlinx.coroutines.delay
             Control("captionOff","字幕".tr+" ×","關閉字幕".tr){change(call.copy(captions=false))}
         }
         Column(Modifier.semantics{liveRegion=LiveRegionMode.Polite}){
-            if(call.captionMode!=V2CaptionMode.TRANSLATED)
+            if (call.splitCaptions) {
+                Row(Modifier.fillMaxWidth().testTag("captionSplit"), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Label(cue.original, size, fg, 500, modifier = Modifier.weight(1f).testTag("original"), literal = true)
+                    Label(cue.translated ?: if (cue.partial) "…" else "暫無譯文".tr, size, Paper.cream, 900,
+                        modifier = Modifier.weight(1f).testTag("translated"), literal = true)
+                }
+            } else if(call.captionMode!=V2CaptionMode.TRANSLATED)
                 Label(cue.original,size,fg,500,modifier=Modifier.testTag("original"),literal=true)
-            if(call.captionMode!=V2CaptionMode.ORIGINAL)
+            if(!call.splitCaptions && call.captionMode!=V2CaptionMode.ORIGINAL)
                 Label(cue.translated ?: if(cue.partial)"…" else "暫無譯文".tr,size,if(call.video)Paper.cream else Paper.blue,900,
                     modifier=Modifier.testTag("translated"),literal=true)
         }
@@ -251,20 +260,23 @@ internal fun callPersonName(id:Int)=if(id<0)demoNames[-id].orEmpty() else people
     val roster=state.callRoster(actor,call.room)
     fun who(name:String?)=roster.firstOrNull{it!=actor && callPersonName(it)==name} ?: roster.getOrElse(1){actor}
     if(video!=null){
-        val line=videoLines.lastOrNull{it.speaker!=null}
+        val line=videoLines.lastOrNull { it.speaker != null || (call.twoWay && !call.muted) }
+        val mine = line != null && line.speaker == null
+        val destination = if (mine) videoLines.lastOrNull { it.speaker != null }?.caption?.lang
+            ?.let { com.example.wristai.TranslateLangs.mlkitOf(it) } else target
         val source=line?.let{com.example.wristai.TranslateLangs.mlkitOf(it.caption.lang)}
-        val shown by produceState<String?>(null,line?.caption,target){
+        val shown by produceState<String?>(null,line?.caption,destination,call.captions){
             value=null
-            if(line!=null && source!=null && source!=target)
-                value=com.example.wristai.TranslateScene.translate(context,line.caption.text,source,target)
+            if(call.captions && line!=null && source!=null && destination!=null && source!=destination)
+                value=com.example.wristai.TranslateScene.translate(context,line.caption.text,source,destination)
         }
         if(!call.captions || line==null)return null
         val name=live?.group?.members?.firstOrNull{it.id==line.speaker}?.name
-        return CallText(who(name),line.caption.text,shown ?: line.caption.text.takeIf{source==target},false)
+        return CallText(if (mine) actor else who(name),line.caption.text,shown ?: line.caption.text.takeIf{source==destination},false)
     }
     if(!call.captions)return null
-    val line=talk.lines.lastOrNull{!it.mine && it.system==null && it.original.isNotBlank()} ?: return null
-    return CallText(who(line.name),line.original,line.translated,!line.final)
+    val line=talk.lines.lastOrNull{(!it.mine || (call.twoWay && !call.muted)) && it.system==null && it.original.isNotBlank()} ?: return null
+    return CallText(if (line.mine) actor else who(line.name),line.original,line.translated,!line.final)
 }
 
 /** 真的通話的狀態字：撥號中／連線中／通話中（直連）。模擬時是「模擬通話」。 */

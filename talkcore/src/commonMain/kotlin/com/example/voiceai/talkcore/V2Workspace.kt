@@ -88,7 +88,7 @@ data class V2Proposal(val event: Int, val version: Int, val actor: Int, val text
 data class V2Sticker(val draft: String,val file: String,val label: String)
 /** 群組佈告欄的一則貼文。author＝0 表示大D（系統，例如抽籤揭曉）。 */
 @Serializable
-data class V2Post(val id: Int, val author: Int, val text: String, val at: Long, val pinned: Boolean = false)
+data class V2Post(val id: Int, val author: Int, val text: String, val at: Long, val pinned: Boolean = false, val photos: List<String> = emptyList())
 
 @Serializable
 data class V2Message(val id:Int,val group:Int,val author:Int,val text:String,

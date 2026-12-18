@@ -253,6 +253,22 @@ object LocalHost {
     private fun jsonError(body: String, fallback: String): String =
         runCatching { JSONObject(body).optString("error") }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
 
+    // Called only after the user confirms the destination in the V2 translation page.
+    suspend fun translateDialect(c: Context, text: String, from: String, to: String): String? =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!active(c) || text.isBlank() || text.length > 4000) return@withContext null
+            val request = org.json.JSONObject()
+                .put("model", lastTag(c)).put("max_tokens", 1200).put("temperature", 0)
+                .put("messages", org.json.JSONArray()
+                    .put(org.json.JSONObject().put("role", "system").put("content",
+                        com.example.voiceai.talkcore.DialectTranslation.instructions(from, to)))
+                    .put(org.json.JSONObject().put("role", "user").put("content", text)))
+            runCatching {
+                val (status, body) = authedPost(c, "/v1/chat/completions", request)
+                if (status == 200) OpenAiCompatLlm.parseChat(org.json.JSONObject(body)).trim().ifBlank { null } else null
+            }.getOrNull()
+        }
+
     private fun authedPost(c: Context, path: String, json: JSONObject): Pair<Int, String> =
         try { postJson(c, url(c), token(c), path, json) } catch (e: Unreachable) { throw AiException(e.message!!) }
 

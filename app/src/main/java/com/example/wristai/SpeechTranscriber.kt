@@ -31,7 +31,7 @@ import kotlin.coroutines.resumeWithException
  *
  * 想换成 Whisper / 云端 STT，只要换掉 [transcribeChunk] 的实现即可。
  */
-class SpeechTranscriber(private val context: Context, private val language: String) {
+class SpeechTranscriber(private val context: Context, private val language: String, private val detectLanguage: Boolean = false) {
 
     companion object {
         private const val TAG = "SpeechTranscriber"
@@ -162,6 +162,10 @@ class SpeechTranscriber(private val context: Context, private val language: Stri
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+                    if (detectLanguage && Build.VERSION.SDK_INT >= 34) {
+                        putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                        putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+                    }
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE, pfd)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, AudioSpec.CHANNELS)
                     putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)

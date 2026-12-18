@@ -33,6 +33,14 @@ class V2RecDetailTest {
         rule.onNodeWithText("好，決議就這樣，下週三前交接。").assertExists()
     }
 
+    @Test fun renameSpeaker() {
+        node("rd:speaker:0").performClick()
+        node("rd:name").performTextReplacement("Mina")
+        node("rd:saveName").performClick()
+        node("rd:speaker:0").assertTextEquals("Mina")
+        Assert.assertTrue(MeetingStore.get(ctx, V2DailyFixtures.REC)!!.speakerNames.containsValue("Mina"))
+    }
+
     @Test fun playSpeedAndSeek() {
         node("rd:play").performClick()
         node("rd:status").assertTextEquals("▶ 播放中…")

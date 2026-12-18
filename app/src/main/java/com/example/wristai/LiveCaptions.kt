@@ -158,6 +158,9 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
     private var online = false
     /** 這次要不要存成翻譯記錄（遠距對話不存：通話有自己的記錄，按住說話每按一次就會多一筆）。 */
     private var saveRecord = true
+    private var dialectOutput: String? = null
+    private var detectSpeech = false
+    private var detectedLanguage: String? = null
     /** 辨识服务候选（[engines]）里现在用第几个；这次开字幕有没有听到过字；连续出错几次。 */
     private var engine = 0
     private var errorsInRow = 0
@@ -212,11 +215,14 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
     fun start(
         context: Context, source: String, target: String,
         fromRecording: Boolean = PhoneRecorder.active.value != null,
-        save: Boolean = true, input: Input = Input.PHONE_RECORDING,
+        save: Boolean = true, input: Input = Input.PHONE_RECORDING, detectLanguage: Boolean = false, dialectTarget: String? = null,
     ) {
         check(!isolated)
         if (_state.value.running) stop()
         saveRecord = save
+        dialectOutput = dialectTarget?.takeIf { HostTaigi.isHostLang(it) || HostTaigi.isHostLang(source) }
+        detectSpeech = detectLanguage && Build.VERSION.SDK_INT >= 34 && !HostTaigi.isHostLang(source)
+        detectedLanguage = null
         this.input = input
         val c = context.applicationContext
         appContext = c
@@ -227,7 +233,7 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
         val viaHost = HostTaigi.isHostLang(source)
         when {
             srcMl == null -> { _state.value = base.copy(error = "手機的翻譯不支援{0}".trf(TranslateLangs.name(source))); return }
-            srcMl == target && !viaHost -> { _state.value = base.copy(error = "說的語言和翻成的語言一樣".tr); return }
+            srcMl == target && !viaHost && dialectOutput == null -> { _state.value = base.copy(error = "說的語言和翻成的語言一樣".tr); return }
             fromRecording && !canUseRecording -> { _state.value = base.copy(error = "這支手機（Android 13 以下）錄音中不能同時翻譯；請先停止錄音，改用只翻譯".tr); return }
         }
         if (!fromRecording) {
@@ -250,9 +256,9 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             status = if (online) onlineNote(source) else "準備翻譯模型…".tr)
         // 台語（經大D的主機）：自己收音切句、一句一句送主機辨識（翻成中文就不用翻譯模型）
         if (viaHost) {
-            _state.value = _state.value.copy(status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr)
+            _state.value = _state.value.copy(status = "台語和客語由大D的主機處理，譯文僅供參考。".tr)
             translator?.close(); translator = null
-            if (srcMl != target) {
+            if (srcMl != target && dialectOutput == null) {
                 val t = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(srcMl!!).setTargetLanguage(target).build())
                 translator = t
                 scope.launch { runCatching { t.downloadModelIfNeeded(DownloadConditions.Builder().build()).await() } }
@@ -261,6 +267,11 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             if (own) startOwnMic(c)
             return
         }
+        if (dialectOutput != null) {
+            translator?.close()
+            translator = null
+            update { it.copy(status = "台語和客語由大D的主機處理，譯文僅供參考。".tr) }
+        } else {
         // 翻译模型：第一次要下载（约 30 MB）
         translator?.close()
         val t = Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(srcMl!!).setTargetLanguage(target).build())
@@ -279,6 +290,7 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
                 update { it.copy(status = if (Settings.translateModelsWifiOnly(c)) "翻譯模型還沒下載（設定為只用 Wi-Fi 下載），先只顯示原文".tr
                     else "翻譯模型下載失敗，只顯示原文（{0}）".trf(e.message)) }
             }
+        }
         }
         if (fromRecording || own) {
             val buffer = PcmReplayBuffer(12 * AudioSpec.BYTES_PER_SECOND)
@@ -302,7 +314,7 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
         if (!s.running || s.fromRecording || input != Input.PHONE_RECORDING) return
         if (s.ownMic == (canUseRecording && AudioRoutes.wantsOwnMic(c))) return
         val keep = s.lines
-        start(c, s.source, s.target, false, saveRecord, input)
+        start(c, s.source, s.target, false, saveRecord, input, detectSpeech, dialectOutput)
         update { it.copy(lines = (keep + it.lines).takeLast(MAX_LINES)) }
     }
 
@@ -473,9 +485,11 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             hostMic = mic
         }
         scope.launch {
-            val st = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { HostTaigi.refresh(c) }
+            val language = _state.value.source
+            val st = HostTaigi.refresh(c, language = language)
             if (_state.value.sessionId == session && _state.value.running && st != HostTaigi.Status.READY) {
-                update { it.copy(status = HostTaigi.statusText(st)) }
+                update { it.copy(status = if (language.startsWith("hak") && st == HostTaigi.Status.NOT_READY)
+                    "大D的主機尚未提供客語辨識。".tr else HostTaigi.statusText(st)) }
             }
         }
     }
@@ -487,18 +501,18 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             val id = nextId++
             update { s -> s.copy(lines = (s.lines + Line(id, "…", null, partial = true)).takeLast(MAX_LINES)) }
             val r = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { HostTaigi.recognize(c, pcm) }
+                runCatching { HostTaigi.recognize(c, pcm, _state.value.source) }
             }
             if (_state.value.sessionId != session) return@launch
             val text = r.getOrNull().orEmpty()
             if (text.isBlank()) {
-                r.exceptionOrNull()?.let { Log.w(TAG, "host speech recognition failed", it) }
+                if (r.isFailure) update { it.copy(status = "暫無譯文".tr) }
                 update { s -> s.copy(lines = s.lines.filterNot { it.id == id }) }
                 return@launch
             }
             update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(original = text, partial = false) else it },
-                status = "台語經大D的主機辨識：每句說完約 2～5 秒才出現".tr) }
-            if (translator == null) update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(translated = text) else it }) }
+                status = "台語和客語由大D的主機處理，譯文僅供參考。".tr) }
+            if (translator == null && dialectOutput == null) update { s -> s.copy(lines = s.lines.map { if (it.id == id) it.copy(translated = text) else it }) }
             else translate(id, text)
         }
     }
@@ -574,6 +588,14 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             Log.d(TAG, "round=$round start input=$input pcm=${s.pcm} offset=$resumePcmAt")
         }
         val listener = object : RecognitionListener {
+            override fun onLanguageDetection(results: Bundle) {
+                if (!acceptsCallback() || !detectSpeech || Build.VERSION.SDK_INT < 34) return
+                val confidence = results.getInt(SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL)
+                if (confidence >= SpeechRecognizer.LANGUAGE_DETECTION_CONFIDENCE_LEVEL_CONFIDENT) {
+                    detectedLanguage = results.getString(SpeechRecognizer.DETECTED_LANGUAGE)
+                        ?.let { TranslateLangs.mlkitOf(it) }
+                }
+            }
             private var publishedText = false
             private var gotResult = false
             private var lastSpeechAt = 0L
@@ -761,6 +783,10 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             if(isolated)putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, source)
+            if (detectSpeech && Build.VERSION.SDK_INT >= 34) {
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_DETECTION, true)
+                putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_BALANCED)
+            }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             val formatting = Build.VERSION.SDK_INT >= 33
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, if (formatting) 2 else 1)
@@ -868,8 +894,36 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
     }
 
     private fun translate(id: Long, text: String) {
+        val session = _state.value
+        val target = session.target
+        val dialect = dialectOutput
+        if (dialect != null) {
+            val context = appContext ?: return
+            scope.launch {
+                if (_state.value.sessionId != session.sessionId) return@launch
+                val output = com.example.wristai.ai.LocalHost.translateDialect(context, text, session.source, dialect)
+                if (_state.value.sessionId != session.sessionId) return@launch
+                update { state -> state.copy(lines = state.lines.map { line ->
+                    if (line.id == id && line.original == text) line.copy(translated = output) else line
+                }, status = if (output == null) "暫無譯文".tr else null) }
+            }
+            return
+        }
+        val detected = detectedLanguage
+        val app = appContext
+        if (detectSpeech && detected != null && detected != TranslateLangs.mlkitOf(session.source) && app != null) {
+            scope.launch {
+                val result = if (detected == target) text else TranslateScene.translate(app, text, detected, target) ?: return@launch
+                if (_state.value.sessionId != session.sessionId || !_state.value.running) return@launch
+                update { s -> s.copy(lines = s.lines.map {
+                    if (it.id == id && it.original == text) it.copy(translated = result) else it
+                }) }
+                if (Settings.captionToWatch(app)) WatchNotifier.sendCaption(app, result, text)
+                if (Settings.autoSpeak(app)) Speaker.speak(app, result, target)
+            }
+            return
+        }
         val t = translator ?: return
-        val target = _state.value.target
         scope.launch {
             val out = runCatching { t.translate(text).await() }.getOrNull() ?: return@launch
             val conv = if (target == "zh") TraditionalChinese.convert(out) else out

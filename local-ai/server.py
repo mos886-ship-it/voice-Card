@@ -489,7 +489,7 @@ def breeze_segments(wav, asr="breeze", dialect=None, lang=None):
 WHISPER_ASR = ("breeze", "hakka", "hakka-nycu")
 
 # ---------- 即時翻譯用的一句話辨識（台語） ----------
-QUICK_LANGS = {"nan": "breeze"}      # 之後要加客語就放 "hak": "hakka"
+QUICK_LANGS = {"nan": "breeze", "hak": "hakka"}  # Taiwan Tongues，僅使用已安裝模型
 QUICK_MAX_BYTES = 30 * 16000 * 2 + 4096   # 30 秒 16 kHz 16-bit 單聲道
 QUICK_LOCK = threading.Lock()        # 一句一句來（不跟長錄音搶 GPU 鎖，長錄音做很久時一句話不用等它）
 
@@ -1032,7 +1032,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": "音檔太短或太長（最多 30 秒）"})
         data = self.rfile.read(n)
         if not quick_ready(lang):
-            return self._json(503, {"error": "大D的主機的台語模型還沒準備好"})
+            return self._json(503, {"error": "大D的主機的語音模型還沒準備好"})
         import tempfile
         t0 = time.time()
         with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
@@ -1304,7 +1304,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/asr":
             if not self._authorized():
                 return
-            return self._json(200, {"langs": sorted(QUICK_LANGS), "ready": quick_ready("nan")})
+            return self._json(200, {"langs": [k for k in sorted(QUICK_LANGS) if quick_ready(k)], "ready": quick_ready("nan")})
         if self.path.startswith("/v1/usage"):
             from urllib.parse import parse_qs, urlsplit
             parsed = urlsplit(self.path)

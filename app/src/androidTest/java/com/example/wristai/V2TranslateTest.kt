@@ -23,13 +23,26 @@ class V2TranslateTest {
     @After fun tearDown() { Settings.setAutoSpeak(ctx, speak); ctx.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE).edit().clear().commit(); V2DailyFixtures.clear(ctx, base) }
     private fun node(tag: String) = rule.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
 
+    @Test fun hakkaReadinessRequiresItsOwnModel() {
+        val reply = org.json.JSONObject().put("ready", true).put("langs", org.json.JSONArray().put("nan"))
+        Assert.assertEquals(HostTaigi.Status.NOT_READY, HostTaigi.readiness(reply, "hak"))
+        Assert.assertEquals(HostTaigi.Status.READY, HostTaigi.readiness(reply, "nan-TW"))
+        reply.put("ready", false).getJSONArray("langs").put("hak")
+        Assert.assertEquals(HostTaigi.Status.READY, HostTaigi.readiness(reply, "hak"))
+        Assert.assertEquals(HostTaigi.Status.NOT_READY, HostTaigi.readiness(reply, "nan-TW"))
+    }
+
     @Test fun pairsSwapPendingAndSettings() {
         node("tr:me").assert(hasAnyDescendant(hasText("國語")))
         node("tr:them").assert(hasAnyDescendant(hasText("台語")))
         node("tr:micMe").performClick()
-        node("tr:status").assertTextContains("翻成台語待補", substring = true)
+        node("tr:disclosure").assertTextContains("大D的主機", substring = true)
+        node("tr:cancelHost").performClick()
         node("tr:pair:客語").performClick()
-        node("tr:status").assertTextContains("客語翻譯待補", substring = true)
+        node("tr:them").assert(hasAnyDescendant(hasText("客語")))
+        node("tr:input").performTextInput("Hello")
+        node("tr:go").performClick()
+        node("tr:cancelText").performClick()
         node("tr:pair:英語").performClick()
         node("tr:them").assert(hasAnyDescendant(hasText("台語")).not())
         node("tr:swap").performClick()
@@ -37,7 +50,7 @@ class V2TranslateTest {
         node("tr:speak").performClick()
         rule.runOnIdle { Assert.assertEquals(!speak, Settings.autoSpeak(ctx)) }
         node("tr:call").performClick()
-        node("tr:status").assertTextContains("通話時自動開啟翻譯待補", substring = true)
+        rule.runOnIdle { Assert.assertFalse(ctx.getSharedPreferences("v2-translate", 0).getBoolean("callAuto", true)) }
         node("tr:packs").performClick()
         Assert.assertEquals("translatesettings", opened.last())
     }

@@ -46,7 +46,7 @@ import kotlinx.coroutines.launch
  * 「我說的」「對方說的」兩個語言（點了用舊的語言清單換、⇄ 對調、三個常用組合），「🎙 對方說」「🎙 我說」
  * 用同一個即時翻譯引擎（LiveCaptions：手機辨識＋裝置端翻譯；台語由大D的主機辨識），對話泡泡分左右。
  * 打字翻譯用裝置端翻譯（TranslateScene.translate）。自動朗讀＝舊的「朗讀」設定。
- * 待補（灰）：國語↔客語、翻成台語（只能台語→國語）、通話時自動開啟翻譯。
+ * 台語、客語使用者確認後走已配對的大D的主機。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun TranslatePage(back: () -> Unit, open: (String) -> Unit) {
@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
     val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE) }
     val s by LiveCaptions.state.collectAsState()
+    var callAuto by remember { mutableStateOf(prefs.getBoolean("callAuto", true)) }
     var me by rememberSaveable { mutableStateOf(prefs.getString("me", null) ?: "zh-TW") }
     var them by rememberSaveable { mutableStateOf(prefs.getString("them", null) ?: HostTaigi.TAG_NAN) }
     var role by rememberSaveable { mutableStateOf<String?>(null) }        // 這次是誰在說："me"／"them"
@@ -74,24 +75,33 @@ import kotlinx.coroutines.launch
     DisposableEffect(Unit) { onDispose { if (role != null && LiveCaptions.state.value.running) { LiveCaptions.stop(); Speaker.stop() } } }
 
     var pendingMic by remember { mutableStateOf<String?>(null) }
+    var request by remember { mutableStateOf<String?>(null) }
+    val viaHost = HostTaigi.isHostLang(me) || HostTaigi.isHostLang(them)
     fun start(who: String) {
         snapshot()
         val src = if (who == "me") me else them
         val dst = TranslateLangs.mlkitOf(if (who == "me") them else me) ?: "zh"
-        if (who == "me" && HostTaigi.isHostLang(them)) { note = "翻成台語待補：目前只能把台語翻成國語。".tr; return }
+        val output = if (who == "me") them else me
         role = who; note = null
-        LiveCaptions.start(context, src, dst, fromRecording = false)
+        LiveCaptions.start(context, src, dst, fromRecording = false,
+            detectLanguage = who == "them" && prefs.getBoolean("detect", false),
+            dialectTarget = output.takeIf { viaHost })
     }
     val micPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         val who = pendingMic; pendingMic = null
         if (ok && who != null) start(who) else if (!ok) note = "請允許麥克風權限".tr
     }
-    fun mic(who: String) {
+    fun mic(who: String, confirmed: Boolean = false) {
         if (s.running && role == who) { LiveCaptions.stop(); Speaker.stop(); snapshot(); role = null; return }
+        if (viaHost && !confirmed) { request = who; return }
+        if (viaHost && !com.example.wristai.ai.LocalHost.active(context)) {
+            note = "連不到大D的主機".tr
+            return
+        }
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start(who)
         else { pendingMic = who; micPerm.launch(Manifest.permission.RECORD_AUDIO) }
     }
-    fun changed() { save(); if (s.running) { LiveCaptions.stop(); Speaker.stop(); snapshot(); role = null } }
+    fun changed() { request = null; note = null; save(); if (s.running) { LiveCaptions.stop(); Speaker.stop(); snapshot(); role = null } }
 
     Column(Modifier.fillMaxSize().testTag("translateBody").verticalScroll(rememberScrollState())
         .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp)) {
@@ -107,9 +117,9 @@ import kotlinx.coroutines.launch
             }
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(HostTaigi.TAG_NAN to "台語", "hak" to "客語", "en-US" to "英語").forEach { (tag, name) ->
-                    val on = me == "zh-TW" && TranslateLangs.mlkitOf(them) == TranslateLangs.mlkitOf(tag) && (HostTaigi.isHostLang(them) == HostTaigi.isHostLang(tag))
-                    DPill("★ " + "國語".tr + " ↔ " + name.tr, on && tag != "hak", "tr:pair:$name", pending = tag == "hak") {
-                        if (tag == "hak") note = "客語翻譯待補。".tr else { me = "zh-TW"; them = tag; changed() }
+                    val on = me == "zh-TW" && TranslateLangs.mlkitOf(them) == TranslateLangs.mlkitOf(tag) && (!HostTaigi.isHostLang(tag) || tag == them)
+                    DPill("★ " + "國語".tr + " ↔ " + name.tr, on, "tr:pair:$name") {
+                        me = "zh-TW"; them = tag; changed()
                     }
                 }
             }
@@ -128,7 +138,14 @@ import kotlinx.coroutines.launch
             MicBox(if (s.running && role == "them") "■ " + "停止".tr else "🎙 " + "對方說".tr, "把手機遞過去，或開擴音".tr, "tr:micThem",
                 Daily.doneBg, tint(Color(0xFFC6DCD0)), Daily.doneInk, Modifier.weight(1f)) { mic("them") }
             MicBox(if (s.running && role == "me") "■ " + "停止".tr else "🎙 " + "我說".tr, "說完自動譯給對方聽".tr, "tr:micMe",
-                Daily.azureSoft, Daily.azureLine, Daily.navy, Modifier.weight(1f), dim = HostTaigi.isHostLang(them)) { mic("me") }
+                Daily.azureSoft, Daily.azureLine, Daily.navy, Modifier.weight(1f)) { mic("me") }
+        }
+        request?.let { who ->
+            DP("確認後，這次翻譯的語音或文字會送到大D的主機。".tr, Modifier.testTag("tr:disclosure"))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DPill("取消".tr, tag = "tr:cancelHost") { request = null }
+                DPill("確認".tr, tag = "tr:confirmHost") { request = null; mic(who, true) }
+            }
         }
         Label(note ?: s.error ?: s.status ?: if (s.running) "聽你說…說完會自動翻譯。".tr else "各說各的母語就好，譯文同時顯示、朗讀。".tr,
             14.72f, if (note != null || s.error != null) Daily.dangerInk else Daily.green, 900, 23.55f,
@@ -138,22 +155,34 @@ import kotlinx.coroutines.launch
             DH4("打字也可以".tr)
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                 var busy by remember { mutableStateOf(false) }
+                var confirmText by remember(me, them, typed) { mutableStateOf(false) }
                 fun go() {
                     val text = typed.trim(); if (text.isEmpty() || busy) return
                     val from = TranslateLangs.mlkitOf(me) ?: "zh"; val to = TranslateLangs.mlkitOf(them) ?: "en"
-                    if (HostTaigi.isHostLang(them)) { note = "翻成台語待補：目前只能把台語翻成國語。".tr; return }
+                    if (viaHost && !confirmText) { confirmText = true; return }
+                    confirmText = false
+                    val source = me
+                    val destination = them
                     busy = true
                     scope.launch {
-                        val out = TranslateScene.translate(context, text, from, to)
+                        val out = if (viaHost) com.example.wristai.ai.LocalHost.translateDialect(context, text, source, destination)
+                            else TranslateScene.translate(context, text, from, to)
                         busy = false
-                        if (out == null) note = "翻譯失敗：第一次要先下載語言包。".tr
+                        if (source != me || destination != them) return@launch
+                        if (out == null) note = if (viaHost) "暫無譯文".tr else "翻譯失敗：第一次要先下載語言包。".tr
                         else {
                             history += Bubble(System.nanoTime(), "me", text, out); typed = ""; note = null
-                            if (speak) Speaker.speak(context, out, to)
+                            if (speak && !HostTaigi.isHostLang(destination)) Speaker.speak(context, out, to)
                         }
                     }
                 }
-                Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(CircleShape).background(Daily.card, CircleShape)
+                if (confirmText) {
+                    Column(Modifier.weight(1f)) {
+                        DP("確認後，這次翻譯的語音或文字會送到大D的主機。".tr)
+                        DP(typed)
+                        DPill("取消".tr, tag = "tr:cancelText") { confirmText = false }
+                    }
+                } else Box(Modifier.weight(1f).heightIn(min = 50.dp).clip(CircleShape).background(Daily.card, CircleShape)
                     .border(Daily.hair, Daily.line2, CircleShape).padding(horizontal = 18.dp, vertical = 12.dp), contentAlignment = Alignment.CenterStart) {
                     if (typed.isEmpty()) Label("輸入要翻譯的話…".tr, 15.2f, Daily.muted, 400, 25f)
                     BasicTextField(typed, { typed = it }, Modifier.fillMaxWidth().testTag("tr:input"), singleLine = true,
@@ -162,18 +191,21 @@ import kotlinx.coroutines.launch
                 }
                 Box(Modifier.heightIn(min = 52.dp).testTag("tr:go").alpha(if (busy) .45f else 1f).clip(CircleShape).background(Daily.doneBg, CircleShape)
                     .border(Daily.hair, Daily.doneLine, CircleShape).clickable(role = Role.Button) { go() }.padding(horizontal = 16.dp, vertical = 9.dp),
-                    contentAlignment = Alignment.Center) { Label("翻譯".tr, 14.08f, Daily.doneInk, 900, 20f) }
+                    contentAlignment = Alignment.Center) { Label(if (confirmText) "確認".tr else "翻譯".tr, 14.08f, Daily.doneInk, 900, 20f) }
             }
             Spacer(Modifier.height(8.dp))
             DSwitchRow("自動朗讀譯文".tr, "對方不用看螢幕也聽得到".tr, speak, "tr:speak") {
                 speak = !speak; Settings.setAutoSpeak(context, speak); if (!speak) Speaker.stop()
             }
             DRule(true)
-            DSwitchRow("通話時自動開啟翻譯".tr, "聊天、通話、視訊都顯示你的語言".tr, false, "tr:call", pending = true) { note = "通話時自動開啟翻譯待補。".tr }
+            DSwitchRow("通話時自動開啟翻譯".tr, "聊天、通話、視訊都顯示你的語言".tr, callAuto, "tr:call") {
+                callAuto = !callAuto
+                prefs.edit().putBoolean("callAuto", callAuto).apply()
+            }
         }
         Label("跨語言不只國台客：越南、印尼、泰語等語言包下載後，移工朋友與家人各說母語也能聊。".tr,
             14.08f, Daily.muted, 400, 23.23f, modifier = Modifier.padding(top = 12.dp))
-        Label(if (HostTaigi.isHostLang(me) || HostTaigi.isHostLang(them)) "台語由大D的主機辨識＋裝置端翻譯，僅供參考。".tr else "手機內建辨識＋裝置端翻譯，僅供參考。".tr,
+        Label(if (HostTaigi.isHostLang(me) || HostTaigi.isHostLang(them)) "台語和客語由大D的主機處理，譯文僅供參考。".tr else "手機內建辨識＋裝置端翻譯，僅供參考。".tr,
             12.8f, Daily.muted, 400, 20f, modifier = Modifier.padding(top = 4.dp))
     }
     picking?.let { mine ->
@@ -199,7 +231,7 @@ private fun langName(tag: String): String = when {
 @Composable private fun packLine(me: String, them: String): String {
     val support by TranslateLangs.support.collectAsState()
     val models by com.example.wristai.TranslateModels.downloaded.collectAsState()
-    if (HostTaigi.isHostLang(me) || HostTaigi.isHostLang(them)) return "台語要連大D的主機；國語在手機上譯。".tr
+    if (HostTaigi.isHostLang(me) || HostTaigi.isHostLang(them)) return "台語和客語由大D的主機處理，譯文僅供參考。".tr
     val ok = listOf(me, them).all { t -> support.status(t) == TranslateLangs.Status.OFFLINE && (TranslateLangs.mlkitOf(t)?.let { models?.contains(it) } ?: false) }
     return if (ok) "{0}、{1}語言包已下載，沒網路也能譯。".trf(langName(me), langName(them))
     else "{0}、{1}有的語言包還沒下載，第一次翻譯要連網下載。".trf(langName(me), langName(them))

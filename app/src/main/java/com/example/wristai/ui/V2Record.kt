@@ -44,6 +44,7 @@ import androidx.compose.animation.core.animateFloat
     val meetings by MeetingStore.meetings.collectAsState()
     val starter = rememberRecordStarter()
     val prefs = remember { context.getSharedPreferences("v2-record", 0) }
+    var speakers by remember { mutableStateOf(prefs.getBoolean("speakers", true)) }
     var hint by remember { mutableStateOf(prefs.getBoolean("hint", true)) }
     var status by remember { mutableStateOf<String?>(null) }
     var lastId by remember { mutableStateOf(prefs.getString("last", "").orEmpty()) }    // 最近在這頁錄的那一筆（整理卡）
@@ -122,8 +123,11 @@ import androidx.compose.animation.core.animateFloat
                     hint = !hint; prefs.edit().putBoolean("hint", hint).apply()
                 }
                 DRule(true)
-                DSwitchRow("自動分辨說話者".tr, "逐字稿標誰說的，認錯可在明細裡改".tr, true, "rec:speakers", pending = true) {
-                    status = "大D 一律分辨說話者；可以關掉待補。".tr
+                DSwitchRow("自動分辨說話者".tr, "逐字稿標誰說的，認錯可在明細裡改".tr, speakers, "rec:speakers") {
+                    speakers = !speakers
+                    prefs.edit().putBoolean("speakers", speakers).apply()
+                    active?.let { rec -> MeetingStore.update(context, rec.meetingId) { it.copy(showSpeakers = speakers) } }
+                    status = if (!speakers) "逐字稿將隱藏說話者標籤，辨識引擎仍可能分辨聲音。".tr else null
                 }
             }
         }

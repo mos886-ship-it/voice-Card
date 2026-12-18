@@ -67,10 +67,12 @@ enum class SpeechLang(val code: String, val label: String, val short: String, va
 
         /** 「客語・四縣」「台語」「國語」：录音卡、清单用。 */
         fun display(code: String?, dialect: String?): String =
-            if (of(code) == HAK) "客語・".tr + HakkaDialect.of(dialect).label else of(code).short
+            if (code == "auto") "自動偵測".tr else if (of(code) == HAK) "客語・".tr + HakkaDialect.of(dialect).label else of(code).short
 
         /** 给 Gemini 的额外说明（跟 iOS 一字不差）；国语没有。 */
-        fun geminiNote(code: String?, dialect: String? = null): String = when (of(code)) {
+        fun geminiNote(code: String?, dialect: String? = null): String = if (code == "auto")
+            "按實際聲音逐段辨別國語、台語或客語，允許混用。逐字稿保留原意，以台灣繁體中文書寫，聽不清楚請標示，不猜內容。"
+        else when (of(code)) {
             NAN -> "這段錄音有台語（可能和國語夾雜在同一句裡）。逐字稿請一律用台灣繁體中文的華語字寫出意思（台語的部分翻成通順的華語，" +
                 "國語照說的寫），不要用台羅拼音，也不要寫成同音的錯字。"
             HAK -> "這段錄音是客語（${HakkaDialect.of(dialect).label}腔，可能和國語夾雜）。逐字稿請一律用台灣繁體中文的華語字寫出意思（客語的部分翻成通順的華語，" +

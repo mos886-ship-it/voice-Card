@@ -60,13 +60,13 @@ import kotlinx.coroutines.delay
  * 回传 start(food)。
  */
 @Composable
-fun rememberRecordStarter(): (Boolean) -> Unit {
+fun rememberRecordStarter(detectLanguage: Boolean = false): (Boolean) -> Unit {
     val context = LocalContext.current
     val pendingFood = remember { androidx.compose.runtime.mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r[Manifest.permission.RECORD_AUDIO] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-            PhoneRecordingService.start(context, food = pendingFood.value)
+            PhoneRecordingService.start(context, food = pendingFood.value, detectLanguage = detectLanguage)
     }
     return start@{ food ->
         // 聲音裝置的收音選了手錶：請手錶錄（手錶跳通知，點一下開始；錄完傳回手機）
@@ -79,7 +79,7 @@ fun rememberRecordStarter(): (Boolean) -> Unit {
         val prefs = context.getSharedPreferences("wristai_ui", android.content.Context.MODE_PRIVATE)
         val mic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val askLocation = !com.example.voiceai.shared.GeoFix.hasPermission(context) && !prefs.getBoolean("asked_location", false)
-        if (mic && !askLocation) PhoneRecordingService.start(context, food = food)
+        if (mic && !askLocation) PhoneRecordingService.start(context, food = food, detectLanguage = detectLanguage)
         else {
             prefs.edit().putBoolean("asked_location", true).apply()
             launcher.launch(buildList {

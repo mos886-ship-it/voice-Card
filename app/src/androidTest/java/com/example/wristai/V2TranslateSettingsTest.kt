@@ -49,13 +49,20 @@ class V2TranslateSettingsTest {
         node("ts:themValue").assertTextEquals("英文")
         rule.runOnIdle { Assert.assertEquals("en-US", ctx.getSharedPreferences("v2-translate", 0).getString("them", null)) }
         node("ts:me:客語").performClick()
-        node("ts:note").assertTextContains("客語翻譯待補", substring = true)
+        node("ts:note").assertTextContains("大D的主機", substring = true)
         node("ts:rate:快一點").performClick()
         rule.runOnIdle { Assert.assertEquals(1.25f, Settings.speakRate(ctx)) }
         node("ts:size:特大").performClick()
         rule.runOnIdle { Assert.assertEquals(3, Settings.captionSize(ctx)) }
+        node("ts:callBoth").performClick()
+        node("ts:callSplit").performClick()
         node("ts:callAuto").performClick()
-        node("ts:note").assertTextContains("通話翻譯設定待補", substring = true)
+        rule.runOnIdle {
+            val settings = ctx.getSharedPreferences("v2-translate", 0)
+            Assert.assertTrue(settings.getBoolean("callBoth", false))
+            Assert.assertTrue(settings.getBoolean("callSplit", false))
+        }
+        rule.runOnIdle { Assert.assertFalse(ctx.getSharedPreferences("v2-translate", 0).getBoolean("callAuto", true)) }
         node("ts:packs").performClick()
         node("ts:start").performClick()
         Assert.assertEquals(listOf("languages", "translate"), opened)

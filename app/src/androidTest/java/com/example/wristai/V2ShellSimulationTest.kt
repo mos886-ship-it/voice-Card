@@ -610,6 +610,22 @@ class V2ShellSimulationTest {
         callTap("hangup")
     }
 
+    @Test fun splitCallPreference() {
+        val settings = ctx.getSharedPreferences("v2-translate", 0)
+        settings.edit().putBoolean("callSplit", true).putBoolean("callBoth", true).putBoolean("callAuto", true).commit()
+        try {
+            start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2),expires=0))))
+            tap("nav0");tap("對話");tap("Family");callTap("視訊通話")
+            compose.waitUntil(10000) { compose.onAllNodesWithTag("captionSplit").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("original").assertIsDisplayed()
+            compose.onNodeWithTag("translated").assertIsDisplayed()
+            callTap("切換語音")
+            compose.onNodeWithTag("captionSplit").assertDoesNotExist()
+        } finally {
+            settings.edit().remove("callSplit").remove("callBoth").remove("callAuto").commit()
+        }
+    }
+
     @Test fun bilingualCallCaptions(){
         start(V2Workspace(groups=listOf(V2Group(1,"Family",owner=1,members=setOf(1,2,3),expires=0))))
         tap("nav0");tap("對話");tap("Family");callTap("視訊通話")
