@@ -29,6 +29,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.mutableStateMapOf
 import com.example.voiceai.talkcore.PhotoAlbum
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -765,6 +769,29 @@ object DmMediaCache {
     }.getOrNull()
 }
 
+/** 分享照片檔（1 張 ACTION_SEND、多張 ACTION_SEND_MULTIPLE）：複製到 cache/share（FileProvider 只開這個資料夾）。 */
+private fun shareFiles(context: android.content.Context, files: List<java.io.File>) {
+    if (files.isEmpty()) return
+    runCatching {
+        val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+        val uris = files.mapIndexed { i, f ->
+            val out = java.io.File(dir, "dylan-photo-" + i + "-" + f.nameWithoutExtension.takeLast(10) + ".jpg")
+            f.copyTo(out, overwrite = true)
+            androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", out)
+        }
+        val send = if (uris.size == 1) android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(android.content.Intent.EXTRA_STREAM, uris[0])
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        } else android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/jpeg"
+            putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(uris))
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "分享".tr).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure { android.widget.Toast.makeText(context, "失敗".tr, android.widget.Toast.LENGTH_SHORT).show() }
+}
+
 /** 下載主機照片原檔到 cacheDir（轉正後存 JPEG）；全螢幕檢視用。 */
 private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
     runCatching {
@@ -785,7 +812,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 /** 訊息列外框：頭像＋（名字）＋內容（照片／影片／貼圖）＋時間／已讀；一對一與多人對話共用。 */
 @Composable private fun SenderRow(
     mine: Boolean, who: String, avatarTint: Color, showAvatar: Boolean, showName: Boolean,
-    time: String? = null, state: String? = null, content: @Composable () -> Unit,
+    time: String? = null, state: String? = null, onShare: (() -> Unit)? = null, content: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, if (mine) Alignment.End else Alignment.Start),
@@ -799,7 +826,19 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                     if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
                 }
                 content()
-                if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, modifier = Modifier.padding(bottom = 2.dp), literal = true)
+                if (!mine && (onShare != null || time != null)) {
+                    // 分享捷徑（Dylan 2026-12-19 照 LINE 紅圈）＋時間：垂直排在氣泡右側，時間不折行
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (onShare != null) {
+                            Box(Modifier.size(30.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f))
+                                    .touch("dm:share") { onShare() },
+                                contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Share, contentDescription = "分享".tr, tint = Color.White, modifier = Modifier.size(15.dp))
+                            }
+                        }
+                        if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true, maxLines = 1)
+                    }
+                }
             }
         }
         if (mine && showAvatar) RoomAvatar(who, avatarTint, 32)
@@ -824,7 +863,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }.getOrNull()
         }
     }
-    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
+    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
+        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) } } }) else null) {
         val b = bmp
         if (b != null) {
             Image(b.asImageBitmap(), "照片".tr,
@@ -868,20 +908,23 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             if (bmp != null) thumbs[id] = bmp
         }
     }
-    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
+    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
+        onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null) {
         BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
             val width = maxWidth
             val gap = 2.dp
+            // 排法照 LINE（PhotoAlbum.lineRows）：一次最多 2 欄；剩 1 張時最後一列是橫跨全寬的單張橫幅（高 0.66 倍寬）
             Column(Modifier.width(width).clip(RoundedCornerShape(ChatTokens.MediaCorner)), verticalArrangement = Arrangement.spacedBy(gap)) {
                 var index = 0
-                for (n in PhotoAlbum.rows(ids.size)) {
-                    val cell = (width - gap * (n - 1)) / n
-                    Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (n in PhotoAlbum.lineRows(ids.size)) {
+                    val cellW = (width - gap * (n - 1)) / n
+                    val cellH = if (n == 1) width * 0.66f else cellW
+                    Row(Modifier.fillMaxWidth().height(cellH), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         repeat(n) {
                             val i = index++
                             val id = ids.getOrNull(i).orEmpty()
                             val bmp = thumbs[id]
-                            Box(Modifier.weight(1f).height(cell).background(Paper.inset).touch("dm:photo:" + id) {
+                            Box(Modifier.weight(1f).fillMaxHeight().background(Paper.inset).touch("dm:photo:" + id) {
                                 scope.launch {
                                     val fs = ids.mapNotNull { ensureFullFile(context, it) }
                                     if (fs.isNotEmpty()) {

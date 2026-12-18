@@ -28,4 +28,13 @@ class PhotoAlbumTest {
         assertEquals(14, PhotoAlbum.rows(14).sum())
         for (n in 1..30) assertEquals(n, PhotoAlbum.rows(n).sum())
     }
+
+    @Test fun lineRowsFollowLine() {
+        assertEquals(listOf(2), PhotoAlbum.lineRows(2))
+        assertEquals(listOf(2, 1), PhotoAlbum.lineRows(3))
+        assertEquals(listOf(2, 2), PhotoAlbum.lineRows(4))
+        assertEquals(listOf(2, 2, 1), PhotoAlbum.lineRows(5))
+        assertEquals(listOf(2, 2, 2), PhotoAlbum.lineRows(6))
+        for (n in 1..12) assertEquals(n, PhotoAlbum.lineRows(n).sum())
+    }
 }
