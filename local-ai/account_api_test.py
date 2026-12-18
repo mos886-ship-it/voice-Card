@@ -817,6 +817,8 @@ class AccountStoreDbTest(unittest.TestCase):
         me = self.store.person_for_token(res["device_secret"])
         self.assertIsNotNone(me)
         self.assertEqual(me[1], self._rows("SELECT id FROM dylan_accounts.people")[0][0])
+        self.assertEqual(self.store.contact_for_token(res["device_secret"]), res["contact"])   # 聊天身分對應同一個 contact
+        self.assertIsNone(self.store.contact_for_token("wrong-token"))
         self.assertIsNone(self.store.person_for_token("wrong-token"))
         self.assertIsNone(self.store.person_for_token(""))
         # 撤銷自己的裝置 → 憑證失效；再撤 → 401（憑證已撤銷）。

@@ -201,6 +201,64 @@
 
 - 2026-12-10 Mac Claude：使用者要「QR code 配對」＝朋友掃碼就配好主機。規格寫進 HANDOFF 最上面「待做：邀請 QR 碼」：把現有一次性邀請連結（/join#c=…）顯示成大QR、螢幕不變暗、App 內掃描也認邀請連結。主機不用改。等 Windows 做 Android 基準，Mac 再移植 iOS。
 
+- 2026-12-17 S1 Codex 接替 Claude 負責 S1 正式資料層。以 220fe3d 為基準準備 V2 帳號資料庫唯讀預檢與遷移驗收。
+
+- 2026-12-10 正式 Fold5 → iPad 測試：使用者確認 iPad 收到，Kafka partition 0 已提交 offset 1、log end 1、lag 0，PostgreSQL outbox 為 total 1 / published 1 / completed 1。使用者確認 iPad 恰好顯示一次系統通知，正式推播驗收完成。
+
+- 2026-12-10 S1 管理員已備份正式 PostgreSQL、套用 003 並啟用 Redis／Kafka 候選。S1 核對正式程式符合 `647c437`，管理頁與本機摘要 200、匿名摘要 401、App 埠管理路徑 404，Kafka 消費群組 Stable（1 成員）。原 App 入口沿用；正式測試訊息、真機推播及 outbox 完成標記待驗。
+
+- 2026-12-10 S1 正式候選新增管理員唯讀 PostgreSQL 預檢，直接使用服務環境檔，避免抄錄 DSN。隔離關聯式 PostgreSQL 回歸 54 項全數通過。現場確認 Kafka topic 尚未建立，正式 App 仍是 0622709。詳見 [正式候選交接](DYLAN_S1_DATA_RELEASE.md)。
+
+- 2026-12-10 S1 正式候選分支 `codex/s1-data-release` 已合併部署中管理頁 `0622709` 與資料整合 `3002b15`。隔離演練通過，回歸 88 通過、1 跳過。最後複查 Kafka 雙埠已只聽 loopback。備份／003／topic、私有 env、驗收與回復見 [正式候選交接](DYLAN_S1_DATA_RELEASE.md)。等待管理員套用應用候選。
+
+- 2026-12-10 S1 候選已整合真 Redis 在線與 PostgreSQL 同交易 outbox → Kafka → 推播消費。隔離驗證通過交易回滾、Kafka 停機仍可寫入、恢復補送與重播去重。分支 `codex/s1-data-integration`。正式 broker 與 controller 都尚非 loopback，正式啟用需管理員先調整。見 [功能驗收與部署條件](DYLAN_S1_REDIS_KAFKA.md)。
+
+- 2026-12-10 使用者定案 S1 承接第一線通訊入口並一次接入 PostgreSQL／Redis／Kafka，Mac 提供內網 AI。第一步核對既有安裝及應用依賴，假模型留至基本功能驗收完成。
+
+- 2026-12-10 使用者更新：Redis／Kafka 只做實作與基本功能確認，本輪排除量測、壓測及資源採樣。
+
+- 2026-12-10 使用者指定將 Redis 在線狀態及 Kafka 背景事件用在 S1。功能範圍與驗收見 [Redis／Kafka 交接](DYLAN_S1_REDIS_KAFKA.md)。
+
+- 2026-12-10 S1 已實作經既有 Mac 管理轉送接收 Mac AI 健康摘要，等待正式套用與 Mac 開始定期回報。管理頁只顯示最近 90 秒內的樣本。15 項隔離測試通過。
+
+- 2026-12-10 Mac 已建立專用常駐管理轉送並設定 Dylan Host Admin 1.1.459。正式摘要匿名 401、管理者 200，免密碼本機摘要 200，原 App 入口管理路徑 404；通訊、PostgreSQL、TURN、推播設定均 ok，備份標記和 Mac AI 反向探測待獨立處理。
+
+- 2026-12-10 S1 已核對專用 SSH 帳號的 PermitOpen 涵蓋舊 App 埠與 48770，SSH active，遠端轉送仍禁用。S1 本機管理摘要 401／免密碼摘要 200；待 Mac 從專用連線實測。
+
+- 2026-12-10 依使用者要求加入 S1 本機網頁免輸入存取碼。隔離 HTTP 與瀏覽器自動載入已驗，待 S1 管理員套用正式更新包。Mac 摘要契約維持 v1。
+
+- 2026-12-10 管理員已啟用正式 S1 管理頁（安裝版 bdf2b6a，S1 loopback 48770）。部署後核對管理頁 200、匿名管理摘要 401、正式 App 埠的管理路徑 404、App health 401，非 AI／TURN 都 active。授權摘要待管理者登入確認。Mac AI 受限反向轉送及備份結果來源待接通。
+
+- 2026-12-10 S1 管理台加入 Mac AI 卡片，顯示模型狀態、忙碌與等候數。隔離 HTTP fixture 已驗；正式讀取待協調 loopback 反向轉送及專用配對存取碼。
+
+- 2026-12-10 dylan-s1 Codex 已加入 S1 管理網頁。管理埠根路徑提供唯讀頁面，透過原摘要 API 驗證管理者。已用合成資料預覽並跑過隔離 HTTP 測試，正式服務未改動。
+
+- 2026-12-10 dylan-s1 Codex 已在 `codex/s1-admin` 交付管理摘要 v1。隔離 HTTP／權限與暫時 PostgreSQL 摘要測試 13 項、關聯式 PostgreSQL 聊天回歸 46 項通過；主機回歸 83 項中 82 通過、1 項限關聯模式而跳過，另有已知 STUN 結束執行緒例外。Mac 可依 [API 契約](DYLAN_S1_ADMIN_API.md) 接 fixture。待 Mac 面板、受限通道與備份標記寫入流程協調，未啟用正式端。
+
+- 2026-12-10 dylan-s1 Codex 已接手唯讀後台與管理摘要，在 `codex/s1-admin` 實作；Mac 整合留給 Mac Codex。正式服務與資料維持現狀。
+
+- 2026-12-10 新任務：dylan-s1 Codex 實作 S1 後台管理平台及管理摘要 API，Mac Codex 整合 Dylan Host Admin。分工與驗收見 [實作計畫](DYLAN_S1_ADMIN_PLAN.md)，待 S1 回報接手。
+
+- 2026-12-10 Mac／dylan-s1 正式遷移完成。Mac 仍是 App 公開入口及 AI/STUN，S1 成為配對和聊天的唯一寫入端，承接推播與 TURN。S1 的非 AI／TURN 已 enabled 且 active，Mac 舊 TURN 已停用。詳見 [正式遷移交接報告](DYLAN_S1_MIGRATION_REPORT.md)。
+
+- 2026-12-10 Codex（dylan-s1，`codex/data-host`）：已接入 opt-in 關聯式 PostgreSQL 讀寫。JSON 仍為預設，單設 `DYLAN_TALK_PG` 使用 JSONB；完成 002 遷移後再加 `DYLAN_TALK_PG_RELATIONAL=1` 才讀寫關聯表。執行關聯式模式時，關聯表接收後續寫入，原 JSONB 表保留遷移當下的快照。每個隔離 schema 只開一個寫入程序。群組變更目前在單一交易重寫該群的子列，正式容量尚待量測。
+  - 系統 Python 驗證：關聯式聊天 45 項通過，涵蓋重開 Rooms。另以合成聯絡人、群組、訊息、已讀和表情驗證遷移後完整讀回，模擬外鍵寫入失敗並確認資料回滾。JSONB 和關聯式後端各完成 loopback 假主機通話冒煙（1、2 通並行；每級 2 次、每次 3 則）。獨立測試 schema 已清理。
+  - 002 是本分支的測試用遷移。先前用舊 002 建的隔離 schema 請另建新 schema 再跑，最新版支援保留缺少序號的舊訊息。任何正式遷移前都要先做備份／還原演練。
+  - 跨機：dylan-s1 的 PostgreSQL 確認只聽 loopback，SSH socket 正在監聽。優先在 Mac 使用既有 SSH 主機別名和帳號，透過 local forwarding 連到 dylan-s1 的 loopback PostgreSQL，或在相同受控連線轉送隔離 HTTP。Mac 端尚須驗證該帳號可登入且允許所需的 forwarding，資料庫只用獨立測試目標及既有受控憑證。若權限不通，兩端各自用相同 fixture 重跑。這輪不改對外監聽、防火牆或正式服務。
+
+- 2026-12-09 Codex（dylan-s1）：已依 `交接/DYLAN_S1_IMPLEMENTATION.md` 同步第一階段（`codex/data-host@7bd8ba4`）。新增 `local-ai/datastore/migrations/002_talk_relational.sql`，在隔離 schema、單一交易內把 JSONB 聯絡人關係、群組成員／邀請、訊息、已讀及反應搬到關聯表，保留既有 ID 與順序。用合成資料驗證 Unicode、順序、選填欄位、版本記錄、重跑失敗及原始資料保留，測試交易已回滾。執行時須事先選定隔離 schema，並用單一交易及遇錯停止（例如 psql 的 `--single-transaction --set=ON_ERROR_STOP=1`）。執行中的 PostgreSQL 儲存仍使用原 JSONB 表。下一步是把新表接入正常讀寫、加上往返測試及定量測試。頭貼與中繼檔案延用原路徑。
+
+- 2026-12-09 Codex（dylan-s1，`codex/data-host`，以 PR #1 為基準）：`Rooms` 已接入儲存介面，預設仍用 JSON；設定 `DYLAN_TALK_PG` 才啟用 PostgreSQL JSONB 儲存。JSON 回歸 75 項通過，PostgreSQL 在隔離 schema 跑 `talk_test` 45 項通過。JSON 匯入已驗證可寫入空白 schema，並會拒絕含資料的目標。下一步是把 JSONB 資料拆成正式關聯式表、驗證 migration，再用獨立假模型主機跑整合負載測試。
+
+  - 工作副本：`work/voice-Card`，分支 `codex/data-host`，基準為 PR #1 的 `c30644d`。使用此分支的提交進行跨機對照。
+  - 回歸驗證：在 `local-ai/` 執行 `python3 -m unittest talk_test jobs_test admin_http_test push_test stun_test fetchurl_test`。75 項通過，STUN 測試結束時有一筆背景執行緒例外，仍待查。
+  - PostgreSQL 驗證：使用測試帳號連線，設定 `DYLAN_TALK_TEST_PG` 後執行 `python3 -m unittest talk_test`。測試建立獨立 schema，結束後清理。密碼從本機秘密檔傳入 `PGPASSWORD`。
+  - 下一位先看 `git status --short` 和 `git diff`。以本分支為基準，繼續第 2 階段的正式關聯式 schema 與遷移，再用獨立測試主機跑整合負載測試。正式主機切換另行處理。
+
+- 2026-12-09 22:58 Claude（dylan-s1）：PostgreSQL／Redis／Kafka 已裝好並驗證；使用者指定資料層重寫交給 Codex，Claude 停止寫程式。狀態與計畫：[DATA_HOST.md](DATA_HOST.md)。待使用者：`sudo apt install -y python3-psycopg python3-redis python3-confluent-kafka`。
+
+- 2026-12-09 Claude（dylan-s1，Ubuntu，192.168.0.25）：使用者新增 Linux 主機並決定新架構：dylan-s1 = 前線通訊＋資料層（PostgreSQL 8GB／Redis 4GB／Kafka 4.4 KRaft 2GB，都只聽本機），Mac mini 改成只做 AI 推論。假模型主機（fake_host）已在 dylan-s1 跑、保留當基準；不用模型的主機測試在這台全過。安裝腳本寫好、等使用者 sudo 執行。正式主機仍是 Mac，路由器沒動。細節與重寫計畫：[DATA_HOST.md](DATA_HOST.md)。
+
 - 2026-12-08 Mac Claude：使用者要 Mac 的 Codex 也能改與部署網站。`交接/WEBSITE.md` 加了「Mac 上的 Codex 修改與部署網站」一節（檔案、修改規則、7 步部署與驗證、main 是正本）；AGENTS.md「不用再問」加了網站部署。同帳號共用 bluemagpie-vps 別名與私鑰；ssh 與 rsync 試跑（無變更）都過。Codex 的 codex/mac 還沒 merge main。
 
 - 2026-12-08 23:54 Mac 部署 bluemagpie.app（main ab35d57）：~/.ssh/config 加 bluemagpie-vps（bluemagpie-deploy@diasilx.de，非 root），ED25519 指紋與 WEBSITE.md 相符才收進 known_hosts。`bash tools/deploy_site.sh`：VPS 備份 ~/bluemagpie-backups/20261208T155418Z.HMAyhFF2/site.tar.gz，rsync 後 HTTPS 200。驗證：/、/privacy.html、/delete-account.html、/style.css、/favicon.svg、/mark.svg 都 200；/README.md、/WEBSITE.md、/VPS_DEPLOYMENT.md 404；首頁是新版。仍待補：[聯絡信箱]、生效日期。

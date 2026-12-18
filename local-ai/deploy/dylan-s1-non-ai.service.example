@@ -1,0 +1,16 @@
+[Unit]
+Description=Dylan non-AI backend
+After=network.target
+
+[Service]
+Type=simple
+Environment=DYLAN_SERVICE_MODE=non-ai
+EnvironmentFile=%h/.config/dylan-s1/non-ai.env
+WorkingDirectory=%h/dylan-s1/local-ai
+ExecStart=/usr/bin/python3 %h/dylan-s1/local-ai/server.py
+UMask=0077
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

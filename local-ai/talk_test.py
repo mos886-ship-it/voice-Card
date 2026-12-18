@@ -1,9 +1,57 @@
 """遠距對話中繼（talk.py）的測試：python talk_test.py"""
+import json
+import os
+from pathlib import Path
 import threading
 import time
 import unittest
 
 import talk
+
+
+_test_schemas = {}
+
+
+def make_rooms(*args, contacts_path=None, **kwargs):
+    dsn = os.environ.get("DYLAN_TALK_TEST_PG")
+    if not dsn or contacts_path is None:
+        return talk.Rooms(*args, contacts_path=contacts_path, **kwargs)
+
+    import uuid
+
+    import psycopg
+    from psycopg import sql
+
+    from talk_store import PgStore, RelationalPgStore, SCHEMA
+
+    relational = os.environ.get("DYLAN_TALK_PG_RELATIONAL") == "1"
+
+    if contacts_path not in _test_schemas:
+        schema = "talk_test_" + uuid.uuid4().hex
+        with psycopg.connect(dsn) as conn:
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+            if relational:
+                conn.execute(sql.SQL("SET LOCAL search_path TO {}").format(sql.Identifier(schema)))
+                conn.execute(SCHEMA)
+                migration = Path(__file__).with_name("datastore") / "migrations" / "002_talk_relational.sql"
+                conn.execute(migration.read_text(encoding="utf-8"))
+        _test_schemas[contacts_path] = schema
+
+        def drop_schema():
+            with psycopg.connect(dsn) as conn:
+                conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+        unittest.addModuleCleanup(drop_schema)
+
+    def connect(connection_string):
+        conn = psycopg.connect(connection_string, autocommit=True)
+        conn.execute(sql.SQL("SET search_path TO {}").format(
+            sql.Identifier(_test_schemas[contacts_path])))
+        unittest.addModuleCleanup(conn.close)
+        return conn
+
+    backend = RelationalPgStore if relational else PgStore
+    return talk.Rooms(*args, contacts_path=contacts_path, store=backend(dsn, connect), **kwargs)
 
 
 class Clock:
@@ -17,7 +65,7 @@ class Clock:
 class TalkTest(unittest.TestCase):
     def setUp(self):
         self.clock = Clock()
-        self.r = talk.Rooms(clock=self.clock)
+        self.r = make_rooms(clock=self.clock)
 
     def test_create_join_and_exchange(self):
         a = self.r.create("dev1", "大D", "cmn-Hant-TW")
@@ -68,7 +116,7 @@ class TalkTest(unittest.TestCase):
             self.r.poll(c["room"], c["token"], 0, 0)
 
     def test_long_poll_wakes_up(self):
-        r = talk.Rooms()   # 真的時間
+        r = make_rooms()   # 真的時間
         a = r.create("dev1", "A", "en-US")
         b = r.join(a["room"], a["code"], "B", "ja-JP")
         seq = r.poll(a["room"], b["token"], 0, 0)["seq"]
@@ -88,7 +136,34 @@ class ContactsTest(unittest.TestCase):
         import tempfile, os
         self.clock = Clock()
         self.path = os.path.join(tempfile.mkdtemp(), "c.json")
-        self.r = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        self.r = make_rooms(clock=self.clock, contacts_path=self.path)
+
+    def test_account_credentials_resolve_contact_and_friendship_reload(self):
+        # 帳號服務建的聯絡人沒有 hash（profile 可以是 {}）；用裝置憑證透過 account_lookup 認身分。
+        # 好友 'peers' 由帳號服務另寫（這裡模擬 store 寫入）→ reload_contacts() 後才能開聊天室。
+        creds = {"acct-token-A": "accA", "acct-token-B": "accB"}
+
+        def lookup(token):
+            return creds.get(token)
+
+        self.r.store.save_contacts({"accA": {"peers": []}, "accB": {"peers": []}})
+        r = make_rooms(clock=self.clock, contacts_path=self.path, account_lookup=lookup)
+        self.assertEqual(set(r.contacts), {"accA", "accB"})   # 沒有 hash 也要載得起來
+        self.assertEqual(r.contact_id("acct-token-A"), "accA")
+        self.assertEqual(r.contact_id("not-a-token"), None)
+        with self.assertRaises(talk.TalkError) as e:
+            r.open_dm("acct-token-A", "accB")                  # 還不是好友
+        self.assertEqual(e.exception.code, 403)
+
+        self.r.store.save_contacts({"accA": {"peers": ["accB"]}, "accB": {"peers": ["accA"]}})
+        r.reload_contacts()                                    # 帳號服務接受好友邀請之後
+        dm = r.open_dm("acct-token-A", "accB")
+        self.assertTrue(dm["dm"])
+        self.assertEqual({m["id"] for m in dm["members"]}, {"accA", "accB"})
+        r.group_post("acct-token-A", dm["id"], {"kind": "text", "text": "A→B"})
+        r.group_post("acct-token-B", dm["id"], {"kind": "text", "text": "B→A"})
+        texts = [m["text"] for m in r.group_poll("acct-token-B", dm["id"], 0, 0)["msgs"] if m["kind"] == "text"]
+        self.assertEqual(texts, ["A→B", "B→A"])
 
     def test_admin_stats_are_aggregate_and_ignore_expired_messages(self):
         a = self.r.create("a", "A", "zh")
@@ -146,9 +221,9 @@ class ContactsTest(unittest.TestCase):
             self.r.call(cb["token"], ca["id"], "Yuki", "ja-JP")
         self.assertEqual(e.exception.code, 429)
         # 存檔：重開主機還認得（只有名字、語言、雜湊、對象）
-        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        r2 = make_rooms(clock=self.clock, contacts_path=self.path)
         self.assertEqual(r2.presence(cb["token"], [ca["id"]])["me"], cb["id"])
-        saved = open(self.path, encoding="utf-8").read()
+        saved = json.dumps(r2.store.load_contacts(), ensure_ascii=False)
         self.assertNotIn(cb["token"], saved)
         self.assertNotIn("你好", saved)
 
@@ -295,9 +370,9 @@ class ContactsTest(unittest.TestCase):
         import os, tempfile
         d = tempfile.mkdtemp()
         p = os.path.join(d, "c.json")
-        r1 = talk.Rooms(clock=self.clock, contacts_path=p)
+        r1 = make_rooms(clock=self.clock, contacts_path=p)
         a = r1.register(None, "A", "en", dev="d1")
-        r2 = talk.Rooms(clock=self.clock, contacts_path=p)
+        r2 = make_rooms(clock=self.clock, contacts_path=p)
         self.assertEqual(a["uid"], r2.register(a["contact"]["token"], "A", "en")["uid"])
 
     def test_avatar_only_for_friends(self):
@@ -454,6 +529,46 @@ class ContactsTest(unittest.TestCase):
         for _ in range(12):
             pair.new_invite(a)
         self.assertEqual(sum(1 for v in cfg["invites"].values() if v["from"] == a), pairing.INVITE_MAX_PER_SENDER)
+
+    def test_relational_read_update_preserves_message_and_member_rows(self):
+        from talk_store import RelationalPgStore
+
+        store = self.r.store
+        if not isinstance(store, RelationalPgStore):
+            self.skipTest("Relational PostgreSQL mode only")
+
+        from psycopg import DataError
+
+        group = {"id": "fixture", "members": ["reader", "other"],
+                 "msgs": [{"seq": 1, "kind": "text", "text": "測試"},
+                          {"seq": 2, "kind": "text", "text": "再測"}]}
+        groups = {"fixture": group}
+        store.save_groups(groups)
+
+        def unchanged_rows():
+            return store.conn.execute(
+                "SELECT 'message', position, xmin::text FROM talk_group_messages "
+                "UNION ALL SELECT 'member', position, xmin::text FROM talk_group_members "
+                "ORDER BY 1, 2"
+            ).fetchall()
+
+        original_rows = unchanged_rows()
+        group["reads"] = {"reader": 1, "other": 1}
+        store.save_groups(groups)
+        group["reads"] = {"reader": 2}
+        store.save_groups(groups)
+        self.assertEqual(unchanged_rows(), original_rows)
+        restarted = make_rooms(clock=self.clock, contacts_path=self.path)
+        self.assertEqual(restarted.groups, groups)
+
+        group["reads"]["reader"] = "invalid bigint"
+        with self.assertRaises(DataError):
+            store.save_groups(groups)
+        self.assertEqual(store.load_groups(), restarted.groups)
+        group["reads"]["reader"] = 1
+        store.save_groups(groups)
+        self.assertEqual(store.load_groups(), groups)
+        self.assertEqual(unchanged_rows(), original_rows)
 
     def test_chat_replies_voice_reactions_and_reads(self):
         (a, at, _), (b, bt, _) = self._friends("A", "B")
@@ -810,12 +925,12 @@ class ContactsTest(unittest.TestCase):
     def test_group_survives_restart(self):
         import os, tempfile
         p = os.path.join(tempfile.mkdtemp(), "c.json")
-        self.r = talk.Rooms(clock=self.clock, contacts_path=p)
+        self.r = make_rooms(clock=self.clock, contacts_path=p)
         (a, at, _), (b, bt, _) = self._friends("A", "B")
         g = self.r.create_group(at, "g", [b])
         self.r.group_answer(bt, g["id"], True)
         self.r.group_post(at, g["id"], {"kind": "text", "text": "留著"})
-        r2 = talk.Rooms(clock=self.clock, contacts_path=p)
+        r2 = make_rooms(clock=self.clock, contacts_path=p)
         self.assertEqual(r2.group_poll(bt, g["id"], 0, 0)["msgs"][-1]["text"], "留著")
 
     def test_group_decline_and_invited_not_rung(self):
@@ -902,7 +1017,7 @@ class ContactsTest(unittest.TestCase):
         self.r.set_push(ct, "fcm", "", None)
         self.assertEqual(self.r.contacts[c]["push"], [])
         self.r.set_push(bt, "fcm", "fcm-b2", "prod")
-        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        r2 = make_rooms(clock=self.clock, contacts_path=self.path)
         self.assertEqual(r2.contacts[b]["push"][0]["t"], "fcm-b2")
 
     def test_photo_relay_is_member_scoped_and_deleted_after_ack(self):
@@ -942,7 +1057,7 @@ class ContactsTest(unittest.TestCase):
         self.assertNotIn("relay_photos", self.r.group_direct_poll(bt, gid))
         # 存檔模式：檔案權限、重開主機還在
         self.r.group_relay_put(at, gid, b, "f" * 32, sealed)
-        r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        r2 = make_rooms(clock=self.clock, contacts_path=self.path)
         self.assertEqual(r2.group_relay_get(bt, gid, a, "f" * 32), sealed)
 
     def test_dm_is_fixed_per_pair(self):

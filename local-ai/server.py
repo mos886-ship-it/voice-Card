@@ -119,10 +119,46 @@ import time
 import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from identity_adapter import IdentityAdapter, IdentityError
+
 warnings.filterwarnings("ignore")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CONFIG = os.path.join(HERE, "config.json")
+SERVICE_MODE = os.environ.get("DYLAN_SERVICE_MODE", "full")
+if SERVICE_MODE not in ("full", "non-ai"):
+    raise SystemExit("DYLAN_SERVICE_MODE must be full or non-ai")
+NON_AI = SERVICE_MODE == "non-ai"
+IDENTITY_ORIGIN = os.environ.get("DYLAN_IDENTITY_ORIGIN", "")
+if NON_AI and IDENTITY_ORIGIN:
+    raise SystemExit("non-ai mode owns pairing and cannot use DYLAN_IDENTITY_ORIGIN")
+try:
+    IDENTITY = IdentityAdapter(IDENTITY_ORIGIN) if IDENTITY_ORIGIN else None
+except ValueError as exc:
+    raise SystemExit(str(exc)) from None
+DATA_DIR = os.environ.get("DYLAN_DATA_DIR")
+if NON_AI and (not DATA_DIR or not os.path.isabs(DATA_DIR) or not os.path.isdir(DATA_DIR)):
+    raise SystemExit("non-ai mode requires an existing absolute DYLAN_DATA_DIR")
+DATA_DIR = DATA_DIR or HERE
+BIND_HOST = os.environ.get("DYLAN_BIND_HOST", "127.0.0.1" if NON_AI else "0.0.0.0")
+TRUSTED_PROXY = os.environ.get("DYLAN_TRUSTED_PROXY_IP", "") if NON_AI or IDENTITY else ""
+if TRUSTED_PROXY:
+    TRUSTED_PROXY = str(ipaddress.ip_address(TRUSTED_PROXY))
+HTTP_PORT_OVERRIDE = os.environ.get("DYLAN_HTTP_PORT")
+STUN_BIND_OVERRIDE = os.environ.get("DYLAN_STUN_BIND_HOST")
+if NON_AI and (HTTP_PORT_OVERRIDE is not None or STUN_BIND_OVERRIDE is not None):
+    raise SystemExit("DYLAN_HTTP_PORT and DYLAN_STUN_BIND_HOST are only supported in full mode")
+if HTTP_PORT_OVERRIDE is not None:
+    if (not re.fullmatch(r"[0-9]{1,5}", HTTP_PORT_OVERRIDE)
+            or not 1 <= int(HTTP_PORT_OVERRIDE) <= 65535):
+        raise SystemExit("DYLAN_HTTP_PORT must be an integer from 1 to 65535")
+    HTTP_PORT_OVERRIDE = int(HTTP_PORT_OVERRIDE)
+if STUN_BIND_OVERRIDE is not None:
+    try:
+        STUN_BIND_OVERRIDE = str(ipaddress.IPv4Address(STUN_BIND_OVERRIDE))
+    except ValueError:
+        raise SystemExit("DYLAN_STUN_BIND_HOST must be a literal IPv4 address") from None
+STUN_BIND_HOST = STUN_BIND_OVERRIDE if STUN_BIND_OVERRIDE is not None else BIND_HOST
+CONFIG = os.path.join(DATA_DIR, "config.json")
 PORT = 8765
 SERVICE_STARTED_AT = time.time()
 
@@ -160,7 +196,7 @@ def log(msg):
 
 
 # 紀錄檔超過 5 MB 就只留最後 1 MB（launchd 會一直往同一個檔寫）
-_LOG = os.path.join(HERE, "server.log")
+_LOG = os.path.join(DATA_DIR, "server.log")
 try:
     if os.path.getsize(_LOG) > 5_000_000:
         with open(_LOG, "rb") as f:
@@ -186,8 +222,11 @@ def load_config():
 # ---------------- 模型 ----------------
 
 CFG = load_config()
+HTTP_PORT = HTTP_PORT_OVERRIDE if HTTP_PORT_OVERRIDE is not None else CFG.get("port", PORT)
 
 if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載入模型）
+    if IDENTITY:
+        raise SystemExit("pairing password is managed by S1")
     from pairing import Pairing
 
     def _save():
@@ -207,17 +246,18 @@ if "--set-password" in sys.argv:   # 在主機上設定配對密碼（不用載�
 LLM_OPTIONS.update(CFG.get("extra_llm", {}))
 ASR_OPTIONS.update(CFG.get("extra_asr", {}))
 
-log("loading models…")
 import gc  # noqa: E402
 
-import numpy as np  # noqa: E402
-import opencc  # noqa: E402
-from funasr import AutoModel  # noqa: E402
+if not NON_AI:
+    log("loading models…")
+    import numpy as np  # noqa: E402
+    import opencc  # noqa: E402
+    from funasr import AutoModel  # noqa: E402
 
-# FunASR 一直載著：選 Breeze 時也用它的 cam++ 分說話者。CPU 比 GPU 快（實測 3.6s vs 5.9s）
-FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc", spk_model="cam++",
-                   disable_update=True, device="cpu", log_level="ERROR")
-S2TW = opencc.OpenCC("s2twp")
+    # Breeze 也用 FunASR 的 cam++ 分說話者。
+    FUNASR = AutoModel(model="paraformer-zh", vad_model="fsmn-vad", punc_model="ct-punc",
+                       spk_model="cam++", disable_update=True, device="cpu", log_level="ERROR")
+    S2TW = opencc.OpenCC("s2twp")
 GPU = threading.Lock()   # 一次一筆；換模型也要拿這把鎖，處理到一半不會被換掉
 BUSY = {"n": 0}
 BUSY_LOCK = threading.Lock()
@@ -320,7 +360,8 @@ def model_tag(asr=None):
 
 _asr = CFG.get("asr", DEFAULT_ASR)
 _llm = CFG.get("llm", DEFAULT_LLM)
-apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
+if not NON_AI:
+    apply_models(_asr if _asr in ASR_OPTIONS else DEFAULT_ASR, _llm if _llm in LLM_OPTIONS else DEFAULT_LLM)
 
 # ---------------- 提示詞（照 Android；逐字稿版） ----------------
 
@@ -895,8 +936,15 @@ def save_config():
     os.chmod(CONFIG, 0o600)
 
 
-def status(dev=None):
+def status(dev=None, *, admin=None):
     """[dev] = 發請求的裝置（"main" = 主存取碼）：加上它是不是管理者、現在送的話要排多久。"""
+    if admin is None:
+        admin = PAIR.is_admin(dev)
+    if NON_AI:
+        return {"ok": True, "state": "ready", "ai_enabled": False, "jobs": False,
+                "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available,
+                "usage_users": USAGE.available, "admin": admin,
+                "service_started_at": SERVICE_STARTED_AT}
     with BUSY_LOCK:
         n = BUSY["n"]
     q = JOBS.preview(dev or "main")
@@ -907,18 +955,18 @@ def status(dev=None):
             "state": current["state"], "error": current["error"], "busy": n > 0 or q["queue"] > 0,
             "service_started_at": SERVICE_STARTED_AT,
             "models_ready_at": current["ready_at"] if current["state"] == "ready" else None,
-            "admin": PAIR.is_admin(dev), "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
+            "admin": admin, "jobs": True, "talk_stats": True, "talk_activity": True, "ai_usage": USAGE.available, "usage_users": USAGE.available, "langs": sorted(LANG_ASR), **q}
 
 
 sys.path.insert(0, HERE)
 from pairing import Pairing  # noqa: E402
 
-PAIR = Pairing(CFG, save_config, log)
+PAIR = None if IDENTITY else Pairing(CFG, save_config, log)
 
 from jobs import Jobs, QueueFull  # noqa: E402
 from usage import CURRENT as USAGE_CURRENT, Usage  # noqa: E402
 
-USAGE = Usage(os.path.join(HERE, "usage.sqlite3"))
+USAGE = Usage(os.path.join(DATA_DIR, "usage.sqlite3"))
 
 
 def usage_subject(device):
@@ -960,10 +1008,12 @@ def run_job(j, path):
         busy(-1)
 
 
-JOBS = Jobs(os.path.join(HERE, "jobs"), run_job, log)
+JOBS = None if NON_AI else Jobs(os.path.join(DATA_DIR, "jobs"), run_job, log)
 
 
 def lan_url():
+    if NON_AI:
+        return CFG.get("public_url") or f"http://localhost:{CFG.get('port', PORT)}"
     try:
         name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
     except OSError:
@@ -982,9 +1032,22 @@ import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 import account_api  # noqa: E402  帳號服務（M3 骨架：公開註冊／裝置／復原一次性代碼；dylan_accounts 資料層）
 
-TALK = talk.Rooms(contacts_path=os.path.join(HERE, "talk_contacts.json"))   # 通話對象（只有名字、語言、雜湊）
+from talk_outbox import start_worker, worker_config
+from talk_presence import from_env as talk_presence_from_env
+from talk_store import from_env as talk_store_from_env  # noqa: E402
+
+TALK_CONTACTS_PATH = os.path.join(DATA_DIR, "talk_contacts.json")
+TALK_STORE = talk_store_from_env(TALK_CONTACTS_PATH)
+CHAT_OUTBOX = worker_config(TALK_STORE) if NON_AI else None
+TALK = talk.Rooms(
+    contacts_path=TALK_CONTACTS_PATH,
+    store=TALK_STORE,
+    presence=talk_presence_from_env() if NON_AI else None,
+    chat_outbox=CHAT_OUTBOX is not None,
+)
 ACCOUNT = account_api.AccountStore.from_env()   # 帳號服務（連線設定走環境變數／EnvironmentFile；沒設 → 端點回 503）
-PUSH = pushmod.Push(os.path.join(HERE, "push"), log=lambda m: print(m, flush=True))
+TALK.account_lookup = ACCOUNT.contact_for_token   # X-Account-Token 也能認聊天身分（M3 好友＋聊天整合）
+PUSH = pushmod.Push(os.path.join(DATA_DIR, "push"), log=lambda m: print(m, flush=True))
 
 
 def _send_rings(jobs):
@@ -1021,16 +1084,34 @@ def _send_chat_push():
 
 TALK.on_chat = _queue_chat_push
 threading.Thread(target=_send_chat_push, name="chat-push", daemon=True).start()
-FEEDBACK_PATH = os.path.join(HERE, "feedback.jsonl")
+
+
+def _dispatch_outbox(target, payload):
+    result = PUSH.send(target, payload)
+    if result == "gone":
+        TALK.drop_push(target["t"])
+    return result
+
+
+FEEDBACK_PATH = os.path.join(DATA_DIR, "feedback.jsonl")
 import stun  # noqa: E402  直連用的 STUN（UDP 3478）
 STUN_PORT = int(os.environ.get("DYLAN_STUN_PORT", "3478"))
+PUBLIC_STUN_PORT = int(os.environ.get("DYLAN_PUBLIC_STUN_PORT", "0")) if NON_AI else 0
+if not 0 <= PUBLIC_STUN_PORT <= 65535:
+    raise SystemExit("DYLAN_PUBLIC_STUN_PORT must be between 0 and 65535")
 STUN_OK = False
+
+
+def advertised_stun_port():
+    return PUBLIC_STUN_PORT or (STUN_PORT if STUN_OK else 0)
 
 
 def start_stun():
     """開 STUN（UDP）；連接埠被佔用就不開（直連照樣會試，只是沒有主機的 STUN）。"""
     global STUN_OK
-    STUN_OK = stun.StunServer(port=STUN_PORT).start()
+    if NON_AI and os.environ.get("DYLAN_ENABLE_STUN") != "1":
+        return
+    STUN_OK = stun.StunServer(port=STUN_PORT, host=STUN_BIND_HOST).start()
     log(f"stun on udp :{STUN_PORT}" if STUN_OK else f"stun: udp {STUN_PORT} busy, direct calls use host candidates only")   # App 送來的翻譯錯誤回報（只存在這台主機）
 
 FAILS = {}   # ip → [錯幾次, 封到何時]
@@ -1079,8 +1160,31 @@ class Handler(BaseHTTPRequestHandler):
                 pass
         return self._json(200, {"text": text, "ms": int((time.time() - t0) * 1000)})
 
-    def _authorized(self):
-        ip = self.client_address[0]
+    def _client_ip(self):
+        peer = self.client_address[0]
+        if peer == TRUSTED_PROXY:
+            forwarded = self.headers.get_all("X-Dylan-Client-IP", [])
+            if len(forwarded) == 1:
+                try:
+                    return str(ipaddress.ip_address(forwarded[0]))
+                except ValueError:
+                    pass
+        return peer
+
+    def _authorized(self, *, inventory=False):
+        ip = self._client_ip()
+        if IDENTITY:
+            try:
+                self.remote_identity = IDENTITY.resolve(
+                    self.headers.get("Authorization", ""), ip, inventory=inventory
+                )
+            except IdentityError as exc:
+                error = {401: "存取碼不對", 429: "存取碼錯太多次，請一小時後再試",
+                         503: "目前無法向配對主機驗證身分"}
+                self._json(exc.status, {"error": error[exc.status]}, no_store=True)
+                return False
+            self.device_id = self.remote_identity["device"]
+            return True
         now = time.time()
         with FAILS_LOCK:
             rec = FAILS.get(ip)
@@ -1150,9 +1254,24 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def _is_admin(self):
+        return self.remote_identity["admin"] if IDENTITY else PAIR.is_admin(self._dev())
+
+    def _devices(self):
+        return self.remote_identity["devices"] if IDENTITY else PAIR.devices(self._dev())
+
+    def _s1_owned(self, path):
+        return IDENTITY and (
+            path in ("/join", "/pair", "/v1/pair", "/v1/password", "/v1/talk")
+            or path.startswith(("/v1/talk/", "/v1/devices/"))
+        )
+
+    def _s1_only(self):
+        self._json(503, {"error": "這項服務由 S1 提供，請使用正式入口"}, no_store=True)
+
     def _admin_only(self):
         """只有管理者能做的事（換模型、改配對密碼、管別台裝置）。不是 → 回 403。"""
-        if PAIR.is_admin(self._dev()):
+        if self._is_admin():
             return True
         self._json(403, {"error": "只有大D的主機的管理者可以做這件事"})
         return False
@@ -1225,6 +1344,11 @@ class Handler(BaseHTTPRequestHandler):
         return ip.is_private or ip.is_loopback
 
     # ---------- 遠距對話（talk.py）：房間存取碼放在 X-Talk-Token，不是主機的存取碼 ----------
+    def _contact_token(self):
+        """聊天身分憑證：X-Contact-Token（舊通話身分）或 X-Account-Token（帳號裝置憑證，M3 整合）。"""
+        t = self.headers.get("X-Contact-Token", "")
+        return t or self.headers.get("X-Account-Token", "")
+
     def _talk_room(self):
         parts = self.path.split("?")[0].strip("/").split("/")   # v1 talk <room> [msg]
         return parts[2] if len(parts) >= 3 else ""
@@ -1232,8 +1356,8 @@ class Handler(BaseHTTPRequestHandler):
     def _talk(self, fn, *, no_store=False):
         try:
             res = fn()
-            if isinstance(res, dict) and "room" in res and STUN_OK:
-                res["stun_port"] = STUN_PORT   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
+            if isinstance(res, dict) and "room" in res and advertised_stun_port():
+                res["stun_port"] = advertised_stun_port()   # 直連用：App 拿主機的位址＋這個連接埠問 STUN
             return self._json(200, res, no_store=no_store)
         except talk.TalkError as e:
             return self._json(e.code, {"error": str(e)})
@@ -1251,7 +1375,7 @@ class Handler(BaseHTTPRequestHandler):
         import urllib.parse
         u = urllib.parse.urlparse(self.path)
         parts = u.path.strip("/").split("/")   # v1 talk groups [gid]
-        ct = self.headers.get("X-Contact-Token", "")
+        ct = self._contact_token()
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
         if len(parts) == 5 and parts[4] == "keys":
@@ -1262,7 +1386,7 @@ class Handler(BaseHTTPRequestHandler):
                 **TALK.group_direct_poll(ct, parts[3],
                     os.environ.get("DYLAN_CHAT_TURN_URL") if wants_relay else None,
                     os.environ.get("DYLAN_CHAT_TURN_SECRET") if wants_relay else None),
-                "stun_port": STUN_PORT if STUN_OK else 0,
+                "stun_port": advertised_stun_port(),
             }, no_store=wants_relay)
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
@@ -1270,7 +1394,7 @@ class Handler(BaseHTTPRequestHandler):
     def _group_post(self):
         """POST /v1/talk/groups（建立）、/v1/talk/groups/<gid>/{msg,add,leave,rename,call}。"""
         parts = self.path.split("?")[0].strip("/").split("/")
-        ct = self.headers.get("X-Contact-Token", "")
+        ct = self._contact_token()
         try:
             b = self._body()
         except ValueError:
@@ -1304,7 +1428,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._talk(fn)
 
     def _usage(self, path, query):
-        if not self._authorized() or not self._admin_only():
+        if not self._authorized(inventory=path == "/v1/usage/users") or not self._admin_only():
             return
         if not USAGE.available:
             return self._json(503, {"error": "用量資料庫不可用"})
@@ -1316,7 +1440,8 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/v1/usage/users":
                 result = USAGE.users(
                     int(query.get("start", ["0"])[0]), int(query.get("end", ["0"])[0]),
-                    PAIR.devices(self._dev()), TALK.admin_activity(people=True),
+                    self._devices(),
+                    self.remote_identity["contacts"] if IDENTITY else TALK.admin_activity(people=True),
                 )
             else:
                 result = USAGE.summary(
@@ -1330,7 +1455,27 @@ class Handler(BaseHTTPRequestHandler):
         except sqlite3.Error:
             return self._json(503, {"error": "用量資料庫不可用"})
 
+    def _ai_unavailable(self):
+        if self._authorized():
+            self._json(503, {"error": "這項服務請使用 Mac 的正式入口"}, no_store=True)
+
     def do_GET(self):
+        path = self.path.partition("?")[0]
+        if NON_AI and path in ("/internal/v1/identity", "/internal/v1/inventory"):
+            if self.client_address[0] != TRUSTED_PROXY:
+                return self._json(404, {"error": "not found"})
+            if not self._authorized():
+                return
+            admin = self._is_admin()
+            result = {"device": self._dev(), "admin": admin}
+            if path == "/internal/v1/inventory":
+                result.update(devices=self._devices(), password_set=PAIR.has_password,
+                              contacts=TALK.admin_activity(people=True) if admin else [])
+            return self._json(200, result, no_store=True)
+        if self._s1_owned(path):
+            return self._s1_only()
+        if NON_AI and (path in ("/v1/asr", "/v1/models", "/v1/jobs") or path.startswith("/v1/jobs/")):
+            return self._ai_unavailable()
         if self.path == "/v1/asr":
             if not self._authorized():
                 return
@@ -1354,7 +1499,7 @@ class Handler(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(u.query)
             gid = u.path.strip("/").split("/")[3]
             try:
-                data = TALK.group_relay_get(self.headers.get("X-Contact-Token", ""), gid,
+                data = TALK.group_relay_get(self._contact_token(), gid,
                                             (q.get("from") or [""])[0], (q.get("photo") or [""])[0])
             except talk.TalkError as e:
                 return self._json(e.code, {"error": str(e)})
@@ -1369,11 +1514,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._group_get()
         if self.path.startswith("/v1/talk/profile/"):
             cid = self.path.split("?")[0].rstrip("/").split("/")[-1]
-            return self._talk(lambda: TALK.get_profile(self.headers.get("X-Contact-Token", ""), cid))
+            return self._talk(lambda: TALK.get_profile(self._contact_token(), cid))
         if self.path.startswith("/v1/talk/avatar/"):
             cid = self.path.split("?")[0].rstrip("/").split("/")[-1]
             try:
-                data = TALK.get_avatar(self.headers.get("X-Contact-Token", ""), cid)
+                data = TALK.get_avatar(self._contact_token(), cid)
             except talk.TalkError as e:
                 return self._json(e.code, {"error": str(e)})
             self.send_response(200)
@@ -1416,7 +1561,7 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path.split("?")[0] == "/pair":
-            if not self._local_only():
+            if NON_AI or not self._local_only():
                 return self._json(403, {"error": "配對頁只能在家裡的網路打開"})
             body = PAIR.page(CFG.get("public_url") or lan_url(), lan_url()).encode("utf-8")
             self.send_response(200)
@@ -1427,14 +1572,15 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path == "/v1/devices":
-            if not self._authorized():
+            if not self._authorized(inventory=True):
                 return
-            return self._json(200, {"devices": PAIR.devices(self._dev()),
-                                    "password_set": PAIR.has_password, "admin": PAIR.is_admin(self._dev())})
+            password_set = self.remote_identity["password_set"] if IDENTITY else PAIR.has_password
+            return self._json(200, {"devices": self._devices(), "password_set": password_set,
+                                    "admin": self._is_admin()}, no_store=bool(IDENTITY))
         if self.path.split("?")[0] == "/v1/jobs" or self.path.startswith("/v1/jobs/"):
             if not self._authorized():
                 return
-            admin = PAIR.is_admin(self._dev())
+            admin = self._is_admin()
             if self.path.startswith("/v1/jobs/"):
                 j = JOBS.get(self._job_id(), self._dev(), admin)
                 # ?wait=秒（最多 1500）：還沒做完就先等著，做完或逾時才回（iPhone 在背景只能靠這種長等待拿結果）
@@ -1456,10 +1602,10 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return
         if self.path == "/v1/health":
-            return self._json(200, status(self._dev()))
+            return self._json(200, status(self._dev(), admin=self._is_admin()))
         opts = lambda d: [{"id": k, "label": v["label"]} for k, v in d.items() if asr_ready(k)]  # noqa: E731
         oa = [{"id": llm_tag(), "object": "model", "created": 0, "owned_by": "dylan"}]
-        self._json(200, {**status(self._dev()), "asr_options": opts(ASR_OPTIONS), "llm_options": opts(LLM_OPTIONS),
+        self._json(200, {**status(self._dev(), admin=self._is_admin()), "asr_options": opts(ASR_OPTIONS), "llm_options": opts(LLM_OPTIONS),
                          "langs": [k for k in LANG_ASR if asr_ready(lang_asr(k))],
                          "object": "list", "data": oa})
 
@@ -1478,17 +1624,17 @@ class Handler(BaseHTTPRequestHandler):
         CFG["asr"], CFG["llm"] = asr, llm
         save_config()
         if asr == CUR["asr"] and llm == CUR["llm"]:
-            return self._json(200, status(self._dev()))
+            return self._json(200, status(self._dev(), admin=self._is_admin()))
         CUR.update(state="loading", ready_at=None)
 
         def work():
             with GPU:   # 正在處理的那筆做完才換
                 apply_models(asr, llm)
         threading.Thread(target=work, daemon=True).start()
-        self._json(202, status(self._dev()))
+        self._json(202, status(self._dev(), admin=self._is_admin()))
 
     def _pair(self):
-        ip = self.client_address[0]
+        ip = self._client_ip()
         try:
             body = self._body()
         except ValueError:
@@ -1567,17 +1713,24 @@ class Handler(BaseHTTPRequestHandler):
             busy(-1)
 
     def do_POST(self):
+        path = self.path.partition("?")[0]
+        if self._s1_owned(path):
+            return self._s1_only()
+        if NON_AI and path in (
+            "/v1/asr", "/v1/chat/completions", "/v1/config", "/v1/jobs", "/v1/process"
+        ):
+            return self._ai_unavailable()
         if self.path == "/v1/asr":
             return self._quick_asr()
         if self.path == "/v1/usage/assign":
-            if not self._authorized() or not self._admin_only():
+            if not self._authorized(inventory=True) or not self._admin_only():
                 return
             if not USAGE.available:
                 return self._json(503, {"error": "用量資料庫不可用"})
             try:
                 body = self._body()
                 device = body.get("device")
-                if not any(item["id"] == device for item in PAIR.devices(self._dev())):
+                if not any(item["id"] == device for item in self._devices()):
                     return self._json(404, {"error": "找不到配對裝置"})
                 USAGE.assign(device, person=body.get("person"), name=body.get("name"))
                 return self._json(200, {"ok": True})
@@ -1606,23 +1759,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(413, {"error": "照片太大"})
             data = self.rfile.read(n)
             gid = self.path.split("?")[0].strip("/").split("/")[3]
-            return self._talk(lambda: TALK.group_relay_put(self.headers.get("X-Contact-Token", ""), gid,
+            return self._talk(lambda: TALK.group_relay_put(self._contact_token(), gid,
                                                            self.headers.get("X-To", ""), self.headers.get("X-Photo", ""), data))
         if self.path == "/v1/talk/key":
-            return self._talk(lambda: TALK.set_device_key(self.headers.get("X-Contact-Token", ""), self._body().get("pk")))
+            return self._talk(lambda: TALK.set_device_key(self._contact_token(), self._body().get("pk")))
         if self.path == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):
             return self._group_post()
         if self.path == "/v1/talk/profile":
-            return self._talk(lambda: TALK.set_profile(self.headers.get("X-Contact-Token", ""), self._body()))
+            return self._talk(lambda: TALK.set_profile(self._contact_token(), self._body()))
         if self.path == "/v1/talk/avatar":
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n > talk.MAX_AVATAR:
                 return self._json(413, {"error": "頭貼太大"})
             data = self.rfile.read(n) if n > 0 else b""
-            return self._talk(lambda: TALK.set_avatar(self.headers.get("X-Contact-Token", ""), data))
+            return self._talk(lambda: TALK.set_avatar(self._contact_token(), data))
         if self.path == "/v1/talk/register":
             # 已經有通話身分 → 用它；沒有 → 要是配對過的裝置
-            ct = self.headers.get("X-Contact-Token", "")
+            ct = self._contact_token()
             dev = None
             if not TALK.has_contact(ct):
                 if not self._authorized():
@@ -1632,7 +1785,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: (lambda b: TALK.register(ct, b.get("name"), b.get("lang"), dev=dev, invited_by=inviter))(self._body()))
         if self.path == "/v1/talk/invite":
             # 邀請朋友：已加入的人產生一次性邀請碼；App 組成 dylan://pair?url=…&code=… 分享出去（點了就配對＋自動成為好友）
-            cid = TALK.contact_id(self.headers.get("X-Contact-Token", ""))
+            cid = TALK.contact_id(self._contact_token())
             if not cid:
                 return self._json(401, {"error": "不認得這個通話身分"})
             chat_edition = self._body().get("edition") == "chat"
@@ -1645,18 +1798,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"code": code, "expires": exp, "url": base,
                                     "link": base.rstrip("/") + join_path + "#c=" + code}, no_store=True)
         if self.path in ("/v1/talk/friend", "/v1/talk/friend/answer", "/v1/talk/unfriend"):
-            ct = self.headers.get("X-Contact-Token", "")
+            ct = self._contact_token()
             if self.path == "/v1/talk/friend":
                 return self._talk(lambda: TALK.add_friend(ct, self._body().get("id")))
             if self.path == "/v1/talk/friend/answer":
                 return self._talk(lambda: (lambda b: TALK.answer_friend(ct, b.get("from"), bool(b.get("accept"))))(self._body()))
             return self._talk(lambda: TALK.unfriend(ct, self._body().get("id")))
         if self.path == "/v1/talk/push":
-            ct = self.headers.get("X-Contact-Token", "")
+            ct = self._contact_token()
             return self._talk(lambda: (lambda b: {**TALK.set_push(ct, b.get("platform"), b.get("token"), b.get("env"), b.get("chat"), b.get("sound"), b.get("photo"), b.get("photo_auto", True), b.get("video") is True, bundle=b.get("bundle")),
                                                   "enabled": PUSH.status()})(self._body()))
         if self.path in ("/v1/talk/presence", "/v1/talk/call", "/v1/talk/dismiss"):
-            ct = self.headers.get("X-Contact-Token", "")
+            ct = self._contact_token()
             if self.path == "/v1/talk/presence":
                 return self._talk(lambda: (lambda b: TALK.presence(ct, b.get("watch") or [], b.get("name"), b.get("lang"),
                                                                     wait=b.get("wait") or 0, live=b.get("live"),
@@ -1744,8 +1897,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": "格式不對"})
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
-                return self._json(200, ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
-                                                        body.get("attestation"), source))
+                res = ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
+                                       body.get("attestation"), source)
+                TALK.reload_contacts()   # 新聯絡人 profile 寫進資料層了，聊天端要重新讀
+                return self._json(200, res)
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/redeem":
@@ -1807,8 +1962,9 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, AttributeError):
                 return self._json(400, {"error": "格式不對"})
             try:
-                return self._json(200, ACCOUNT.accept_invite(self.headers.get("X-Account-Token", ""),
-                                                             body.get("code")))
+                res = ACCOUNT.accept_invite(self.headers.get("X-Account-Token", ""), body.get("code"))
+                TALK.reload_contacts()   # 好友 'peers' 關係寫進資料層了，聊天端要重新讀
+                return self._json(200, res)
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path != "/v1/process":
@@ -1855,13 +2011,17 @@ class Handler(BaseHTTPRequestHandler):
         return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
 
     def do_DELETE(self):
+        if self._s1_owned(self.path.partition("?")[0]):
+            return self._s1_only()
+        if NON_AI and self.path.startswith("/v1/jobs/"):
+            return self._ai_unavailable()
         if self.path.startswith("/v1/talk/"):
             return self._talk(lambda: TALK.leave(self._talk_room(), self.headers.get("X-Talk-Token", "")))
         if not self.path.startswith("/v1/jobs/"):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
             return
-        if not JOBS.cancel(self._job_id(), self._dev(), PAIR.is_admin(self._dev())):
+        if not JOBS.cancel(self._job_id(), self._dev(), self._is_admin()):
             return self._json(404, {"error": "找不到這筆工作"})
         self._json(200, {"ok": True})
 
@@ -1869,9 +2029,108 @@ class Handler(BaseHTTPRequestHandler):
         log(f"http {self.client_address[0]} " + fmt % args)
 
 
+def start_s1_admin():
+    """Bind an opt-in admin-only listener that shares the existing pairing state."""
+    port = os.environ.get("DYLAN_S1_ADMIN_PORT")
+    if not NON_AI or not port:
+        return
+    from pathlib import Path
+
+    import s1_admin
+
+    page = Path(__file__).with_name("admin") / "index.html"
+    local_ui = os.environ.get("DYLAN_S1_ADMIN_LOCAL_UI") == "1"
+    mac_ai = s1_admin.MacAISample() if os.environ.get("DYLAN_S1_MAC_AI_PUBLISH") == "1" else None
+    summary = s1_admin.Summary({
+        "non_ai": lambda: {"status": "ok"},
+        "mac_ai": mac_ai.read if mac_ai is not None else lambda: s1_admin.mac_ai_status(
+            os.environ.get("DYLAN_S1_MAC_AI_PORT"),
+            os.environ.get("DYLAN_S1_MAC_AI_TOKEN_FILE"),
+        ),
+        "postgresql": lambda: s1_admin.postgres_status(
+            os.environ.get("DYLAN_TALK_PG", "").strip(),
+            os.environ.get("DYLAN_TALK_PG_RELATIONAL") == "1",
+        ),
+        "turn": lambda: s1_admin.unit_status("dylan-s1-turn.service"),
+        "push": lambda: s1_admin.push_status(PUSH.status),
+        "backup": lambda: s1_admin.backup_status(os.path.join(DATA_DIR, "backup-status.json")),
+    })
+
+    class AdminHandler(BaseHTTPRequestHandler):
+        timeout = 5
+        _json = Handler._json
+
+        def log_message(self, format, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == "/":
+                try:
+                    body = page.read_bytes()
+                except OSError:
+                    return self._json(503, {"error": "page_unavailable"}, no_store=True)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                return self.wfile.write(body)
+            if local_ui and self.path == "/internal/v1/admin/local-summary":
+                host = self.headers.get("Host", "").lower()
+                if host.split(":", 1)[0] not in {"127.0.0.1", "localhost"}:
+                    return self._json(403, {"error": "forbidden"}, no_store=True)
+                if self.headers.get("Sec-Fetch-Site") not in (None, "same-origin", "none"):
+                    return self._json(403, {"error": "forbidden"}, no_store=True)
+                return self._json(200, summary.read(), no_store=True)
+            if self.path != s1_admin.PATH:
+                return self._json(404, {"error": "not_found"}, no_store=True)
+            if self._admin_authorized():
+                return self._json(200, summary.read(), no_store=True)
+
+        def _admin_authorized(self):
+            authenticated, device = PAIR.check(self.headers.get("Authorization", ""), record_activity=False)
+            if not authenticated:
+                self._json(401, {"error": "unauthorized"}, no_store=True)
+                return False
+            if not PAIR.is_admin(device):
+                self._json(403, {"error": "forbidden"}, no_store=True)
+                return False
+            return True
+
+        def do_POST(self):
+            if mac_ai is None or self.path != s1_admin.MAC_AI_SAMPLE_PATH:
+                return self._json(404, {"error": "not_found"}, no_store=True)
+            if not self._admin_authorized():
+                return
+            try:
+                size = int(self.headers.get("Content-Length", ""))
+                if not 1 <= size <= 1024 or self.headers.get("Transfer-Encoding"):
+                    raise ValueError
+                mac_ai.publish(json.loads(self.rfile.read(size)))
+            except (ValueError, UnicodeError, TimeoutError):
+                return self._json(400, {"error": "invalid_sample"}, no_store=True)
+            return self._json(200, {"ok": True}, no_store=True)
+
+    try:
+        port = int(port)
+        if not 1 <= port <= 65535:
+            raise ValueError
+        listener = ThreadingHTTPServer(("127.0.0.1", port), AdminHandler)
+    except (ValueError, OSError, OverflowError):
+        log("S1 management listener could not bind")
+        return
+    threading.Thread(target=listener.serve_forever, name="s1-admin-http", daemon=True).start()
+
+
 if __name__ == "__main__":
-    JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
+    if CHAT_OUTBOX is not None:
+        start_worker(*CHAT_OUTBOX, _dispatch_outbox, log)
+    if JOBS is not None:
+        JOBS.start()   # 一個執行緒依序處理佇列（重開前沒做完的會接著做）
     start_stun()
-    srv = ThreadingHTTPServer(("0.0.0.0", CFG.get("port", PORT)), Handler)
-    log(f"listening on :{CFG.get('port', PORT)}")
+    srv = ThreadingHTTPServer((BIND_HOST, HTTP_PORT), Handler)
+    start_s1_admin()
+    log(f"listening on :{HTTP_PORT}")
     srv.serve_forever()

@@ -877,6 +877,11 @@ class AccountStore:
             (digest32(token),))
         return rows[0] if rows else None
 
+    def contact_for_token(self, token):
+        """裝置憑證 → 聊天聯絡人 ID（talk.py 的 account_lookup 用：X-Account-Token 認聊天身分）。"""
+        me = self.person_for_token(token)
+        return me[2] if me else None
+
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""
         me = self.person_for_token(token)
