@@ -211,10 +211,10 @@ private data class Quad(val title: String, val body: String, val button: String,
             }
         }
         if (tab == 0) {
-            if (list.isEmpty() && account == null && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
+            if (list.isEmpty() && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
                 .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
                 Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
-                Label(if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",
+                Label(if (account != null) "到「好友」分頁選好友開始聊；聊過的會出現在這裡。" else if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",
                     14f, Paper.muted, 400, 21f)
             }
             list.forEach { g ->

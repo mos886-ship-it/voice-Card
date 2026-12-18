@@ -309,7 +309,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         return
     }
     if (live && liveChat != null) {
-        V2LiveChat(liveChat!!) { liveChat = null }
+        V2LiveChat(liveChat!!, onBack = { liveChat = null }, onCall = { liveChat = null; legacy(Tab.TALK.route, 2) }, onVideo = { liveChat = null; legacy(Tab.TALK.route, 2) }, onBoard = { liveChat = null; go("board") })
         return
     }
     val meetings by MeetingStore.meetings.collectAsState()

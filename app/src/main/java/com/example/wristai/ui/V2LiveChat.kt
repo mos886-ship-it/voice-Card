@@ -52,10 +52,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.ChatStore
 import com.example.voiceai.talkcore.TalkMsg
 import com.example.wristai.ChatMessageOutbox
 import com.example.wristai.TalkGroups
+import com.example.wristai.TranslateLangs
+import com.example.wristai.TranslateScene
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -79,7 +83,7 @@ private sealed interface LiveChatRow {
 }
 
 @Composable
-internal fun V2LiveChat(roomKey: String, onBack: () -> Unit) {
+internal fun V2LiveChat(roomKey: String, onBack: () -> Unit, onCall: () -> Unit = {}, onVideo: () -> Unit = {}, onBoard: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val chats = chatState()
@@ -139,87 +143,124 @@ internal fun V2LiveChat(roomKey: String, onBack: () -> Unit) {
     val seqs = list.map { it.seq }.toSet()
     val pending = outgoing.filterNot { it.id in synced || it.seq in seqs }
     val bySeq = remember(list) { list.associateBy { it.seq } }
-    val rows = remember(list, pending) {
-        (list.filterNot { it.kind == "recall" || it.kind == "videoend" }.map { LiveChatRow.Real(it) } +
-            pending.map { LiveChatRow.Queued(it) }).sortedBy { it.at }
+    val realMsgs = list.filterNot { it.kind == "recall" || it.kind == "videoend" }
+    val lay = com.example.voiceai.talkcore.ChatFormat.layout(realMsgs.map { com.example.voiceai.talkcore.ChatFormat.RowSpot(it.from, it.at, it.system) })
+    val nowMs = System.currentTimeMillis()
+    val wk = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
+    val lines: List<RoomLine> = buildList {
+        realMsgs.forEachIndexed { i, m ->
+            if (chatFormat.newDay(realMsgs.getOrNull(i - 1), m)) add(RoomLine.Day(chatFormat.dayLabel(m.at, nowMs) { d -> wk[d] }, "d" + m.seq))
+            add(RoomLine.Msg(m, lay[i].first, lay[i].showTime))
+        }
+        pending.forEach { add(RoomLine.Queued(it)) }
+    }
+    val tintOf = { id: String -> listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(id.hashCode()) % 3] }
+    val myLangTag = g.members.firstOrNull { it.id == me }?.lang
+    val peerMember = g.members.firstOrNull { it.id != me }
+    val peerLang = if (g.dm) peerMember?.lang else null
+    val diffLang = peerLang != null && myLangTag != null && roomLangName(myLangTag) != roomLangName(peerLang)
+    val sub = if (g.dm) (if (diffLang) roomLangName(myLangTag) + " ⇄ " + roomLangName(peerLang) else "")
+              else "{0} 人".trf(g.members.size)
+    val boardText: String? = null                                     // 群組置頂佈告（live 尚無資料）
+    var boardCollapsed by remember(roomKey) { mutableStateOf(false) }
+    var moreShown by remember(roomKey) { mutableStateOf(false) }
+    var voiceOpen by remember(roomKey) { mutableStateOf(-1) }
+    // 送出前預覽譯文（一對一、語言不同、ML Kit 可翻的語言；台／客／廣走大D連網，送出後才翻）
+    var preview by remember(roomKey) { mutableStateOf<String?>(null) }
+    LaunchedEffect(text, roomKey, diffLang, peerLang) {
+        if (!diffLang || text.isBlank()) { preview = null; return@LaunchedEffect }
+        delay(650)
+        val from = TranslateLangs.mlkitOf(myLangTag ?: "zh-TW")
+        val to = TranslateLangs.mlkitOf(peerLang ?: "")
+        preview = if (from != null && to != null && from != to && !roomOnline(myLangTag) && !roomOnline(peerLang))
+            runCatching { TranslateScene.translate(context, text.trim(), from, to) }.getOrNull() else null
     }
 
-    Column(Modifier.fillMaxSize().background(Paper.ground).themeArt().imePadding()) {
-        // 頁首：返回＋聊天室名稱
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Box(Modifier.size(40.dp).background(Paper.card, CircleShape).border(1.dp, Paper.line, CircleShape)
-                .touch("liveChatBack", onBack), contentAlignment = Alignment.Center) {
-                Label("‹", 20f, Paper.navy, 400, literal = true)
-            }
-            Label(title, 17f, Paper.navy, 900, 24f, modifier = Modifier.weight(1f), maxLines = 1, literal = true)
+    Column(Modifier.fillMaxSize().background(Paper.ground).themeArt().chatBackdrop().imePadding()) {
+        // 頂欄（chatroom-spec 二）：返回＋頭像＋名稱＋副列＋通話／視訊／更多；下緣淡山線
+        RoomHeader(title, sub, onBack = onBack, onCall = onCall, onVideo = onVideo, onMore = { moreShown = !moreShown }) {
+            if (g.dm) RoomAvatar(peerMember?.name ?: title, tintOf(peerMember?.id ?: title), 40)
+            else RoomAvatar(title, tintOf(title), 40)
         }
+        if (moreShown) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!g.dm) PaperPill("佈告", small = true) { moreShown = false; onBoard() }
+            PaperPill("關閉".tr, small = true) { moreShown = false }
+        }
+        if (diffLang) LangBar(myLangTag, peerLang, roomOnline(peerLang) || roomOnline(myLangTag))
+        if (!g.dm && !boardCollapsed) boardText?.let { BoardStrip(it, { onBoard() }, { boardCollapsed = true }) }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("liveThread").padding(horizontal = 18.dp),
             state = listState, reverseLayout = true, verticalArrangement = Arrangement.Top) {
-            items(rows.asReversed(), key = { it.rowKey }) { row ->
-                when (row) {
-                    is LiveChatRow.Real -> {
-                        val m = row.m
+            items(lines.asReversed(), key = { it.key }) { line ->
+                when (line) {
+                    is RoomLine.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Label("── " + line.label + " ──", 12f, Paper.muted, 500, 18f, literal = true)
+                    }
+                    is RoomLine.Msg -> {
+                        val m = line.m
                         val sys = chatFormat.systemText(g, m, me)
                         if (sys != null) {
                             Box(Modifier.fillMaxWidth().padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
-                                Label(sys, 12.5f, Paper.muted, 400, 19f, literal = true)
+                                Label(sys, 12f, Paper.muted, 400, 18f, literal = true)
                             }
                         } else {
                             val mine = m.from == me
                             val who = chatFormat.sender(g, m, me)
-                            ChatBubble(who, mine,
-                                if (mine) Paper.navy else if (m.from.hashCode() % 2 == 0) Paper.green else Paper.blue,
-                                Modifier.touch("bubble" + m.seq) { selected = if (selected == m.seq) null else m.seq }) {
-                                if (m.kind == "recalled") {
-                                    Label("已收回", 14f, Paper.muted, 400)
-                                } else {
-                                    m.re?.let { re ->
-                                        Label("↳ " + chatFormat.quote(g, bySeq[re], me), 13f, Paper.muted, 500,
-                                            maxLines = 2, literal = true)
-                                        H(5f); Hairline(); H(5f)
-                                    }
-                                    when (m.kind) {
-                                        "sticker" -> Label(m.sticker?.removePrefix("e:").orEmpty(), 32f, Paper.navy, 400, literal = true)
-                                        "location" -> Label("[" + "位置".tr + "]" + (m.place?.let { " $it" } ?: ""),
-                                            14.88f, weight = 400, line = 24.5f, literal = true)
-                                        "call", "video" -> Label(chatFormat.preview(g, m, me),
-                                            14.88f, weight = 400, line = 24.5f, literal = true)
-                                        else -> Label(m.text.orEmpty(), 14.88f, weight = 400, line = 24.5f, literal = true)
-                                    }
-                                    m.translated?.takeIf { it.isNotBlank() && it != m.text }?.let { tr ->
-                                        TranslationDivider()
-                                        Label(tr, 12.8f, Paper.muted, 400, 21f, modifier = Modifier.testTag("translation" + m.seq), literal = true)
-                                    }
-                                    if (mine) chatFormat.readLabel(g, m, me)?.let {
-                                        Label(it, 11.5f, Paper.muted, 400, 17f, literal = true)
-                                    }
-                                }
+                            val read = if (mine) chatFormat.readLabel(g, m, me) else null
+                            val time = if (line.showTime) chatFormat.clock(m.at) else null
+                            if (m.kind == "sticker") {
+                                StickerBubble(mine, m.sticker.orEmpty())
+                            } else {
+                                RoomBubble(mine = mine, name = who, showName = !g.dm && line.first, showAvatar = line.first,
+                                    avatarTint = tintOf(m.from), time = time, state = read,
+                                    onStateClick = if (mine) ({ selected = if (selected == m.seq) null else m.seq }) else null,
+                                    content = {
+                                        if (m.kind == "recalled") {
+                                            Label("已收回".tr, 14f, Paper.muted, 400)
+                                        } else {
+                                            m.re?.let { re ->
+                                                Label("↳ " + chatFormat.quote(g, bySeq[re], me), 13f, Paper.muted, 500, maxLines = 2, literal = true)
+                                                Spacer(Modifier.height(4.dp))
+                                                Box(Modifier.fillMaxWidth().height(1.dp).background(Paper.line))
+                                                Spacer(Modifier.height(4.dp))
+                                            }
+                                            val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
+                                            when (m.kind) {
+                                                "location" -> Label("[" + "位置".tr + "]" + (m.place?.let { " $it" } ?: ""), 16f, ink, 400, 23f, literal = true)
+                                                "call", "video" -> Label(chatFormat.preview(g, m, me), 16f, ink, 400, 23f, literal = true)
+                                                "voice" -> VoiceBody(m.dur, m.text, voiceOpen == m.seq) { voiceOpen = if (voiceOpen == m.seq) -1 else m.seq }
+                                                else -> Label(m.text.orEmpty(), 16f, ink, 400, 23f, literal = true)
+                                            }
+                                            val tr = m.translated?.takeIf { it.isNotBlank() && it != m.text }
+                                            if (tr != null) SubtitleBand(tr, roomOnline(m.src ?: m.lang))
+                                            else if (!mine && !m.text.isNullOrBlank() && m.lang.isNotBlank() && myLangTag != null &&
+                                                roomLangName(m.lang) != roomLangName(myLangTag)) {
+                                                Label("翻譯稍後補上".tr, 13f, Paper.muted, 400, 20f, modifier = Modifier.padding(top = 4.dp))
+                                            }
+                                        }
+                                    })
                             }
                             if (selected == m.seq && m.kind != "recalled" && m.content) {
-                                H(6f)
-                                Row(Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp, if (mine) Alignment.End else Alignment.Start)) {
-                                    PaperPill("回覆", small = true) { replySeq = m.seq; selected = null }
-                                    if (mine) PaperPill("收回", small = true) { recallTarget = m }
+                                Spacer(Modifier.height(2.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, if (mine) Alignment.End else Alignment.Start)) {
+                                    PaperPill("回覆".tr, small = true) { replySeq = m.seq; selected = null }
+                                    if (mine) PaperPill("收回".tr, small = true) { recallTarget = m }
                                 }
                             }
                         }
                     }
-                    is LiveChatRow.Queued -> {
-                        val e = row.e
+                    is RoomLine.Queued -> {
+                        val e = line.e
                         val busy = e.id in queued || e.id == sending
                         val failed = e.seq == null && !busy
-                        ChatBubble("我", true, Paper.navy) {
-                            val body = if (e.kind == "sticker") e.content.removePrefix("e:") else e.content
-                            Label(body, 14.88f, weight = 400, line = 24.5f, literal = true)
-                            Label(if (busy) "傳送中".tr else "傳送失敗".tr, 11.5f, Paper.muted, 400, 17f, literal = true)
+                        if (e.kind == "sticker") StickerBubble(true, e.content)
+                        else RoomBubble(mine = true, showAvatar = true, avatarTint = tintOf(me ?: ""),
+                            state = if (busy) "傳送中".tr else if (failed) "未送出・點此重送".tr else null, danger = failed,
+                            onStateClick = if (failed) ({ outbox?.retry(e.id) }) else null) {
+                            Label(e.content, 16f, RoomInk.mineInk, 400, 23f, literal = true)
                         }
-                        if (e.seq == null && e.id != sending) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                                if (failed) PaperPill("重傳", small = true) { outbox?.retry(e.id) }
-                                PaperPill("取消傳送", small = true) { outbox?.cancel(e.id) }
-                            }
+                        if (e.seq == null && e.id != sending) Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                            if (failed) PaperPill("重傳".tr, small = true) { outbox?.retry(e.id) }
+                            PaperPill("取消傳送".tr, small = true) { outbox?.cancel(e.id) }
                         }
                     }
                 }
@@ -249,6 +290,15 @@ internal fun V2LiveChat(roomKey: String, onBack: () -> Unit) {
                         }
                     }
                 }
+            }
+        }
+
+        if (!preview.isNullOrBlank() && diffLang) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp)
+            .clip(Paper.round(10.dp)).background(RoomInk.band, Paper.round(10.dp)).border(1.dp, RoomInk.mineLine, Paper.round(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp)) {
+            Column {
+                Label("譯文預覽".tr + " · " + roomLangName(peerLang), 11f, Paper.muted, 500, 16f)
+                Label(preview.orEmpty(), 15f, RoomInk.mineInk, 500, 22f, literal = true)
             }
         }
 

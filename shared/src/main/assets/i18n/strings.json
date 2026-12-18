@@ -5007,5 +5007,10 @@
   "🔍 搜尋好友或群組": {"en": "🔍 Search friends or groups", "ko": "🔍 친구 또는 그룹 검색"},
  "{0} 個": {"en": "{0}", "ko": "{0}개"},
   "群組邀請": {"en": "Group invites", "ko": "그룹 초대"},
-  "{0} 邀請你加入": {"en": "{0} invites you to join", "ko": "{0}님이 초대했습니다"}
+  "{0} 邀請你加入": {"en": "{0} invites you to join", "ko": "{0}님이 초대했습니다"},
+ "連網翻譯（大D）": {"en": "Online translation (Dylan)", "ko": "온라인 번역(대디)"},
+  "未送出・點此重送": {"en": "Not sent · tap to resend", "ko": "전송 실패 · 눌러서 다시 보내기"},
+  "翻譯稍後補上": {"en": "Translation coming shortly", "ko": "번역은 곧 채워집니다"},
+  "譯文預覽": {"en": "Translation preview", "ko": "번역 미리보기"},
+ "到「好友」分頁選好友開始聊；聊過的會出現在這裡。": {"en": "Pick a friend in the Friends tab to start; past chats appear here.", "ko": "친구 탭에서 친구를 선택해 대화를 시작하세요. 대화한 내용은 여기에 표시됩니다."}
 }
