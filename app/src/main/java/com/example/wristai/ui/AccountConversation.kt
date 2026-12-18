@@ -1424,10 +1424,11 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 val dateStr = remember(atMs) {
                     if (atMs > 0) java.text.SimpleDateFormat("yyyy.MM.dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(atMs)) else ""
                 }
-                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(42.dp).touch("dm:videoBack") { open = false }, contentAlignment = Alignment.Center) {
-                        Label("←", 24f, Color.White, 500, 28f, literal = true)
+                    // 返回鍵做大好按（Dylan 2026-12-19）：56dp 觸控區＋淡圓底
+                    Box(Modifier.size(56.dp).clip(CircleShape).touch("dm:videoBack") { open = false }, contentAlignment = Alignment.Center) {
+                        Label("←", 30f, Color.White, 500, 34f, literal = true)
                     }
                     Column(Modifier.weight(1f)) {
                         Label(who.ifBlank { "影片".tr }, 16f, Color.White, 700, 20f, literal = true)
@@ -1436,7 +1437,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 }
 
                 // 底部（照截圖）：第一列＝播放／暫停、目前時間、進度條、總長；第二列＝刪除、分享、下載（平均分佈）
-                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp)) {
+                // 底部要閃開系統導覽鍵（Dylan 2026-12-19：三顆功能鈕跟安卓功能鍵重疊了）
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 14.dp)) {
                     val shown = if (dragging) dragMs else posMs
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()) {
