@@ -1,3 +1,5 @@
+2026-12-18 15:55｜Hermes（S1 小福）｜hermes/chat-e2e@f4784e53｜**管理面 P2 已上線**：release 快照＋一鍵 rollback（第一份快照 20261218T071315Z）、OnFailure 告警（5 個 unit drop-in；alerts.jsonl＋可選 webhook）、舊部署備份清理（>30 天非最新 5 份）、手冊 §9；doctor 12/12 OK；公開端點不變。管理面 P0+P1+P2 全部完成。
+
 2026-12-18 15:50｜Hermes（S1 小福）｜hermes/chat-e2e｜**管理面 P2 待部署**：release 快照＋一鍵 rollback、OnFailure 告警（alerts.jsonl／可選 webhook）、舊部署備份自動清理（>30天、非最新5份）、手冊 §9。部署包 stage/s1-p2-ops/install.sh（root；不重啟主服務，只 daemon-reload＋建第一份快照＋一筆 selftest 告警）。
 
 2026-12-18 15:25｜Hermes（S1 小福）｜hermes/chat-e2e@316d4880｜**管理面 P1 已上線**：`sudo dylan-admin web`（一次性 key 網頁）、管理頁確認框／audit CSV／招募代碼複製、摘要頁 account_admin+gateway、說明書 `/opt/dylan-s1/doc/S1_ADMIN_MANUAL.md`。S1 檔案 sha256＝repo；公開端點不變（register/begin 200、health 401、admin/settings 404）；units 全 active。
