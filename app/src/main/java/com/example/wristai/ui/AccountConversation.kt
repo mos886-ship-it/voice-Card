@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
@@ -274,21 +275,23 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         scope.launch { try { exchange(emoji, client) } finally { sending = false } }
     }
 
-    fun sendPhi(uri: Uri) {
-        if (uploading != null || sending) return
+    fun sendPhotos(uris: List<Uri>) {
+        if (uploading != null || sending || uris.isEmpty()) return
         uploading = "照片上傳中…".tr
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
                     val cr = context.contentResolver
-                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: error("讀不到照片".tr)
-                    if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
-                    val mime = cr.getType(uri)?.takeIf { it in setOf("image/jpeg", "image/png", "image/webp") } ?: "image/jpeg"
-                    val thumb = thumbJpeg(bytes) ?: error("照片格式不支援".tr)
-                    val mid = AccountClient.uploadDmMedia(secret, "photo", mime, "photo", bytes, thumb)
-                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
-                        .put("media_id", mid).put("client", newClientId()))
+                    uris.forEach { uri ->
+                        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: error("讀不到照片".tr)
+                        if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
+                        val mime = cr.getType(uri)?.takeIf { it in setOf("image/jpeg", "image/png", "image/webp") } ?: "image/jpeg"
+                        val thumb = thumbJpeg(bytes) ?: error("照片格式不支援".tr)
+                        val mid = AccountClient.uploadDmMedia(secret, "photo", mime, "photo", bytes, thumb)
+                        AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
+                            .put("media_id", mid).put("client", newClientId()))
+                    }
                 }
                 panel = 0
                 exchange()
@@ -350,10 +353,12 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         }
     }
 
-    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) sendPhi(uri)
+    // 相簿跟舊版聊天室同一條路：系統相片挑選器（PickMultipleVisualMedia，可多選、限照片）；
+    // 影片也是系統挑選器限影片（舊 OpenDocument 在三星會被導到 Voice Recorder，Dylan 2026-12-19 回報）
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) sendPhotos(uris)
     }
-    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val pickVideo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) sendVideo(uri)
     }
 
@@ -555,8 +560,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         val enabled = i == 0 || i == 1 || i == 3
                         Column(Modifier.weight(1f).touch("account:plus:" + i) {
                             when (i) {
-                                0 -> pickPhoto.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
-                                1 -> pickVideo.launch(arrayOf("video/mp4"))
+                                0 -> pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                1 -> pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                                 3 -> panel = 1
                             }
                         }, horizontalAlignment = Alignment.CenterHorizontally) {
