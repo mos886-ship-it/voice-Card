@@ -554,7 +554,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onReply = { replyTo = m }, onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
                             react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) },
-                            atMs = (m.at * 1000).toLong())
+                            atMs = m.at.toLong())   // m.at 已是毫秒（chatFormat.clock 同一單位）
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
