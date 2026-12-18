@@ -24,11 +24,13 @@ ACCOUNTS = HERE
 FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admin.sql",
          4: "004_accounts_campaigns.sql", 5: "005_accounts_audit_device.sql",
          6: "006_accounts_legacy_revoke.sql", 7: "007_accounts_incoming_invites.sql",
-         8: "008_accounts_stickers.sql", 9: "009_accounts_dm_media.sql"}
+         8: "008_accounts_stickers.sql", 9: "009_accounts_dm_media.sql",
+         10: "010_accounts_dm_media_files.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
         6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
-        8: "008_accounts_stickers", 9: "009_accounts_dm_media"}
+        8: "008_accounts_stickers", 9: "009_accounts_dm_media",
+        10: "010_accounts_dm_media_files"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -41,6 +43,8 @@ INCOMING_INVITE_COLS = {("incoming_invites", "from_person_id"), ("incoming_invit
 STICKER_COLS = {("sticker_packs", "owner_person_id"), ("sticker_packs", "shared"),
                 ("sticker_packs", "deleted_at"), ("sticker_files", "pack_id"),
                 ("sticker_files", "sticker_id"), ("sticker_files", "png")}
+DM_MEDIA_OLD_COLS = {("dm_media", "owner_person_id"), ("dm_media", "kind"), ("dm_media", "mime"),
+                     ("dm_media", "data"), ("dm_media", "thumb"), ("dm_media", "bytes")}
 DM_MEDIA_COLS = {("dm_media", "owner_person_id"), ("dm_media", "kind"), ("dm_media", "mime"),
                  ("dm_media", "thumb_bytes"), ("dm_media", "bytes"), ("dm_media", "created_at")}
 
@@ -110,8 +114,13 @@ def inspect(conn):
                 present.add(7)
             if STICKER_COLS <= cols:
                 present.add(8)
-            if DM_MEDIA_COLS <= cols:
+            dm_cols = {column for table, column in cols if table == "dm_media"}
+            if {"owner_person_id", "kind", "mime", "bytes"} <= dm_cols and \
+                    ({"data", "thumb"} <= dm_cols or "thumb_bytes" in dm_cols):
                 present.add(9)
+            if {"owner_person_id", "kind", "mime", "bytes", "thumb_bytes"} <= dm_cols and \
+                    "data" not in dm_cols and "thumb" not in dm_cols:
+                present.add(10)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -227,6 +236,17 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (9) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(9)
+        if 10 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            dm_cols = {column for table, column in cols if table == "dm_media"}
+            if "thumb_bytes" in dm_cols and "data" not in dm_cols:
+                pass
+            elif DM_MEDIA_OLD_COLS & cols and not DM_MEDIA_OLD_COLS <= cols:
+                raise MigrateError("媒體表欄位部分存在（010_accounts_dm_media_files 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[10]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (10) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(10)
     return applied
 
 

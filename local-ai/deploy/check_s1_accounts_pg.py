@@ -107,16 +107,19 @@ def main():
             if sticker_cols and not required_sticker <= sticker_cols:
                 raise SystemExit("Account sticker migration is partially present or not readable by this role.")
             print("Account sticker migration:", "present" if required_sticker <= sticker_cols else "pending")
-            media_cols = {tuple(row) for row in conn.execute("""
-                SELECT table_name, column_name
-                FROM information_schema.columns
-                WHERE table_schema = 'dylan_accounts' AND table_name = 'dm_media' AND
-                      column_name IN ('owner_person_id','kind','mime','thumb_bytes','bytes','created_at')
+            dm_cols = {row[0] for row in conn.execute("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND table_name = 'dm_media'
             """)}
-            required_media = {("dm_media", c) for c in ("owner_person_id", "kind", "mime", "thumb_bytes", "bytes", "created_at")}
-            if media_cols and not required_media <= media_cols:
+            if not dm_cols:
+                print("Account dm media migration: pending")
+            elif {"owner_person_id", "kind", "mime", "bytes", "thumb_bytes"} <= dm_cols and \
+                    "data" not in dm_cols and "thumb" not in dm_cols:
+                print("Account dm media migration: present")
+            elif {"owner_person_id", "kind", "mime", "bytes", "data", "thumb"} <= dm_cols:
+                print("Account dm media migration: pending (legacy bytea → 010)")
+            else:
                 raise SystemExit("Account dm media migration is partially present or not readable by this role.")
-            print("Account dm media migration:", "present" if required_media <= media_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

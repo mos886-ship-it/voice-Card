@@ -145,6 +145,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "009_accounts_dm_media.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "010_accounts_dm_media_files.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 
@@ -529,7 +531,8 @@ class AccountStoreDbTest(unittest.TestCase):
             cls.cluster.close()
 
     def setUp(self):
-        self.store = api.AccountStore(self.dsn)
+        self.media_tmp = tempfile.mkdtemp(prefix="dylan-media-test-")
+        self.store = api.AccountStore(self.dsn, media_dir=self.media_tmp)
         conn = _pg_connect(self.dsn)
         try:
             cur = conn.cursor()
