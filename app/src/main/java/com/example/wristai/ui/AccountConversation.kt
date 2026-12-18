@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
@@ -247,7 +248,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     // 長按照片選單（Dylan 2026-12-19 照 LINE）：回覆對象、本機刪除（隱藏）的 seq
     var replyTo by remember { mutableStateOf<TalkMsg?>(null) }
     var hiddenSeqs by remember(peer) { mutableStateOf(setOf<Int>()) }
-    // 相簿縮圖排列切換（Dylan 2026-12-19）：0＝LINE 式（2 欄、落單橫幅）、1＝單欄大圖（每張 0.66 寬高）
+    // 相簿縮圖排列切換（Dylan 2026-12-19）：0＝LINE 式（2 欄、落單橫幅）、1＝單欄大圖（每張 0.66 寬高）、2＝水平可滑動縮圖列
     var albumLayout by remember(peer) { mutableStateOf(0) }
     var peerRead by remember { mutableStateOf(0) }
     var uploading by remember { mutableStateOf<String?>(null) }
@@ -525,7 +526,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onReply = { replyTo = album.last() },
                             onDelete = { hiddenSeqs = hiddenSeqs + album.map { it.seq } },
                             onRecall = if (mine) ({ recall(album.map { it.seq }) }) else null,
-                            layoutMode = albumLayout, onToggleLayout = { albumLayout = 1 - albumLayout })
+                            layoutMode = albumLayout, onToggleLayout = { albumLayout = (albumLayout + 1) % 3 })
                         else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -1006,7 +1007,23 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
         onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null,
         onOpen = if (!mine) onToggleLayout else null) {
-        BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
+      if (layoutMode == 2) {
+        // 模式 2：水平可滑動的縮圖列（每張 150dp 正方形；點開全螢幕、長按選單、排列鈕切回其他模式）
+        LazyRow(Modifier.width(ChatTokens.MediaMax + 40.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            items(ids.size) { i ->
+                val id = ids[i]
+                val bmp = thumbs[id]
+                Box(Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)).background(Paper.inset).hold("dm:photo:" + id, {
+                    scope.launch {
+                        val fs = ids.mapNotNull { ensureFullFile(context, it) }
+                        if (fs.isNotEmpty()) open = fs to i
+                    }; Unit
+                }, { menu = true })) {
+                    if (bmp != null) Image(bmp.asImageBitmap(), "照片".tr, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+            }
+        }
+      } else BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
             val width = maxWidth
             val gap = 2.dp
             // 排法照 LINE（PhotoAlbum.lineRows）：一次最多 2 欄；剩 1 張時最後一列是橫跨全寬的單張橫幅（高 0.66 倍寬）
