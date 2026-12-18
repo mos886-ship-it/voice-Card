@@ -5004,5 +5004,8 @@
   "飲食／拍照美食": {"en": "Food / Photo meal", "ko": "식사/음식 사진"},
   "回飲食頁 ›": {"en": "Back to Food ›", "ko": "식사 기록으로 ›"},
  "Home": {"en": "Home", "ko": "홈"},
-  "🔍 搜尋好友或群組": {"en": "🔍 Search friends or groups", "ko": "🔍 친구 또는 그룹 검색"}
+  "🔍 搜尋好友或群組": {"en": "🔍 Search friends or groups", "ko": "🔍 친구 또는 그룹 검색"},
+ "{0} 個": {"en": "{0}", "ko": "{0}개"},
+  "群組邀請": {"en": "Group invites", "ko": "그룹 초대"},
+  "{0} 邀請你加入": {"en": "{0} invites you to join", "ko": "{0}님이 초대했습니다"}
 }

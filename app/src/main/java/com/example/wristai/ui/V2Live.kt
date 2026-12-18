@@ -18,6 +18,7 @@ import com.example.wristai.*
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 /**
  * 正式版的新版（V2 內測 200）：外框不讀模擬工作區，只放手機上真的資料。
@@ -148,6 +149,7 @@ private data class Quad(val title: String, val body: String, val button: String,
 /** 聊天分頁（2026-12-18 定案）：兩個分頁「對話｜好友」。對話只列聊過的一對一＋群組（照最近訊息排）；好友放全部好友＋群組、加好友／我的 QR／建立／加入群組、邀請與待處理。 */
 @Composable internal fun LiveChatsBody(page: String, open: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val account = AccountStore.contact(context)
     val tab = if (page == "friends" || page == "groups") 1 else 0
     var query by remember(tab) { mutableStateOf("") }
@@ -184,11 +186,29 @@ private data class Quad(val title: String, val body: String, val button: String,
                 open(if (it == 0) "legacyContacts" else "legacyInvites")
             }
         }
-        if (chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
-            .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveInvites") { open("legacyInvites") }.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Label("✉️  " + "{0} 個群組邀請".trf(chats.invites.size), 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f), literal = true)
-            Label("›", 20f, Paper.muted, 400, 22f, literal = true)
+        if (tab == 0) {
+            if (chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveInvites") { open("legacyInvites") }.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Label("✉️  " + "{0} 個群組邀請".trf(chats.invites.size), 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f), literal = true)
+                Label("›", 20f, Paper.muted, 400, 22f, literal = true)
+            }
+        } else if (chats.invites.isNotEmpty()) {
+            // 好友分頁：群組邀請逐列 接受／婉拒（預覽「好友邀請」卡）
+            ContactTitle("群組邀請".tr, "{0} 個".trf(chats.invites.size))
+            chats.invites.forEach { inv ->
+                Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                    .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Label(inv.name, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                        Label("{0} 邀請你加入".trf(inv.fromName.ifBlank { inv.from }), 13.5f, Paper.muted, 400, 20f)
+                    }
+                    PaperPill("接受".tr, small = true) { scope.launch { runCatching { TalkGroups.answer(context, inv, true) } } }
+                    Spacer(Modifier.width(6.dp))
+                    PaperPill("婉拒".tr, small = true) { scope.launch { runCatching { TalkGroups.answer(context, inv, false) } } }
+                }
+            }
         }
         if (tab == 0) {
             if (list.isEmpty() && account == null && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
@@ -223,26 +243,31 @@ private data class Quad(val title: String, val body: String, val button: String,
             if (account != null) AccountContacts(account, query, true) { peer = it }
             else PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
             if (groupList.isNotEmpty()) {
-                ContactTitle("群組".tr, groupList.size.toString())
-                groupList.forEach { g ->
-                    val me = TalkGroups.myId(context, g.base)
-                    val title = chatFormat.title(g, me)
-                    Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
-                        .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
-                            Label("👥", 19f, Paper.navy, 900, 24f, literal = true)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Label(title, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                            Label("(" + "{0} 人".trf(g.members.size) + ")", 13.5f, Paper.muted, 400, 20f)
-                        }
-                        Box(Modifier.size(44.dp).touch("liveGroupChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }, contentAlignment = Alignment.Center) {
-                            Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
-                        }
-                        Box(Modifier.size(44.dp).touch("liveGroupBoard:" + TalkGroups.key(g)) { open("board") }, contentAlignment = Alignment.Center) {
-                            Label("📌", 18f, Paper.navy, 900, 22f, literal = true)
+                // 群組分區（預覽：家庭／興趣活動／好友群）。S1 群組目前沒有分類欄位 → 先用群組名關鍵字判斷，之後改讀伺服器欄位。
+                listOf("家庭", "興趣活動", "好友群").forEachIndexed { ci, cat ->
+                    val items = groupList.filter { g -> groupCategory(chatFormat.title(g, TalkGroups.myId(context, g.base))) == ci }
+                    if (items.isEmpty()) return@forEachIndexed
+                    ContactTitle(cat.tr, "{0} 個".trf(items.size))
+                    items.forEach { g ->
+                        val me = TalkGroups.myId(context, g.base)
+                        val title = chatFormat.title(g, me)
+                        Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                            .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                                Label("👥", 19f, Paper.navy, 900, 24f, literal = true)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f).touch("liveGroupHome:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }) {
+                                Label(title, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                                Label("(" + "{0} 人".trf(g.members.size) + ")", 13.5f, Paper.muted, 400, 20f)
+                            }
+                            Box(Modifier.size(44.dp).touch("liveGroupChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }, contentAlignment = Alignment.Center) {
+                                Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
+                            }
+                            Box(Modifier.size(44.dp).touch("liveGroupBoard:" + TalkGroups.key(g)) { open("board") }, contentAlignment = Alignment.Center) {
+                                Label("📌", 18f, Paper.navy, 900, 22f, literal = true)
+                            }
                         }
                     }
                 }
@@ -250,6 +275,13 @@ private data class Quad(val title: String, val body: String, val button: String,
         }
         Label("V2 聊天室：文字、貼圖、回覆、收回、已讀、翻譯。", 12.5f, Paper.muted, 400, 19f)
     }
+}
+
+/** 群組三分區（暫用規則）：S1 群組目前沒有分類欄位，先用名稱關鍵字（家庭／興趣活動／好友群）。之後改讀伺服器欄位。 */
+internal fun groupCategory(name: String): Int {
+    if (listOf("家", "爸", "媽", "阿嬤", "阿公", "家族").any { name.contains(it) }) return 0
+    if (listOf("登山", "山", "羽球", "球", "騎", "車", "高爾夫", "跑", "健", "游泳", "運動").any { name.contains(it) }) return 1
+    return 2
 }
 
 /** 建議：群組活動還沒接主機。 */
