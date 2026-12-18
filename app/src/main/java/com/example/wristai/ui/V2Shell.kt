@@ -422,8 +422,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 if(!live) PaperPill("模擬".tr+" · "+people[actor],small=true) {go("account")}
             }
             Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
-            if(page in top) Box(Modifier.padding(horizontal=16.dp)) {
-                Choices(listOf("今天","建議","佈告"),top.indexOf(page)) { go(top[it],true) }
+            if(page=="suggestions" || page=="board") Box(Modifier.padding(horizontal=16.dp)) {
+                Choices(listOf("建議","佈告"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
             }
             Box(Modifier.weight(1f)) {
             key(page,actor,eid.takeIf { page=="event" }) {

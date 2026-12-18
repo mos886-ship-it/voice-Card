@@ -165,7 +165,7 @@ import com.example.voiceai.talkcore.todayCards
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
+                LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
                 Box(Modifier.weight(1f)) {
                     val live=LocalV2Live.current
                     if(live && page=="today") LiveTodayBody(open)

@@ -56,7 +56,6 @@ private val types=listOf("all","confirm","life","group")
         .padding(start=18.dp,end=18.dp,top=16.dp,bottom=18.dp)) {
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
             Label("💡 大D建議",21.6f,line=35.64f,modifier=Modifier.weight(1f),serif=true)
-            PaperPill("☀︎ 今天",small=true) {open("today")}
             if(remaining>0) CountDot(remaining,24,false)
         }
         PersonalSuggestions(open)

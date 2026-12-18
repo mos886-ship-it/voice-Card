@@ -118,17 +118,17 @@ internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable
         if(member!=null) FamilyBar(member,choose) else if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(if(soft) tint(Color(0xFFF6EEDB)) else Paper.inset,Paper.pill)   // soft＝補齊 8 頁：淺底細框
             .border(if(soft) Daily.hair else 1.5.dp,if(soft) Daily.line else Paper.darkLine,CircleShape).padding(if(soft) 3.dp else 4.dp),
             horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-            listOf("今天","建議","佈告").forEachIndexed { i,label ->
+            listOf("建議","佈告").forEachIndexed { i,label ->          // 2026-12-18 23:30 定案：Logo 行只留建議／佈告（今天欄位移除，有首頁分頁就夠）
                 val active=selected==i
                 Row(Modifier.heightIn(min=36.dp).then(if(active) Modifier.shadow(4.dp,Paper.pill)
                     .background(Paper.sel,Paper.pill) else Modifier)
-                    .touch(label) {open(listOf("today","suggestions","board")[i])}
+                    .touch(label) {open(listOf("suggestions","board")[i])}
                     .padding(horizontal=7.1.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    if(i==2) Bird(R.raw.v2_bulletin_board,17f)
-                    Label((when(i){0->"☀︎ ";1->"💡 ";else->""})+label.tr,13.12f,
+                    if(i==1) Bird(R.raw.v2_bulletin_board,17f)
+                    Label((if(i==0) "💡 " else "")+label.tr,13.12f,
                         if(active) Paper.onSel else Paper.second,900,18f)
-                    if(!LocalV2Live.current && (i==2 || (i==1 && remaining>0))) CountDot(if(i==1) remaining else 3)   // 正式版：群組活動待補，不畫假件數
+                    if(!LocalV2Live.current && (i==1 || (i==0 && remaining>0))) CountDot(if(i==0) remaining else 3)   // 正式版：群組活動待補，不畫假件數
                 }
             }
         }
