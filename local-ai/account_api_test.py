@@ -164,11 +164,13 @@ def _cbor_head(major, arg):
 
 
 def _cose_p256(x, y, kty=2, crv=1, xlen=32, ylen=32):
-    """COSE EC2 P-256 公鑰編碼（標籤照 IANA：kty 鍵 1、crv 鍵 -1、x 鍵 -2、y 鍵 -3）。
+    """COSE EC2 P-256 公鑰編碼（標籤照 IANA：kty 鍵 1、alg 鍵 3=-7、crv 鍵 -1、x 鍵 -2、y 鍵 -3）。
 
-    kty／crv／座標長度都是參數——測試用來做「不合規」的負樣本。
+    alg=-7（ES256）是 registration_response() 要求的欄位（真實 WebAuthn COSE 金鑰也有）。
+    kty／crv／座標長度都是參數——測試用來做「不合規」負樣本。
     """
-    out = _cbor_head(5, 4) + _cbor_head(0, 1) + _cbor_head(0, kty)
+    out = _cbor_head(5, 5) + _cbor_head(0, 1) + _cbor_head(0, kty)
+    out += _cbor_head(0, 3) + _cbor_head(1, 6)        # alg: -7 = -(1+6)
     out += _cbor_head(1, 0) + _cbor_head(0, crv)
     out += _cbor_head(1, 1) + _cbor_head(2, xlen) + x.to_bytes(xlen, "big")
     out += _cbor_head(1, 2) + _cbor_head(2, ylen) + y.to_bytes(ylen, "big")
@@ -177,9 +179,10 @@ def _cose_p256(x, y, kty=2, crv=1, xlen=32, ylen=32):
 
 # 註冊測試用固定 on-curve P-256 公鑰（COSE EC2）：計算＋庫驗證過、不憑記憶。
 # 註冊驗證用純 Python CBOR／曲線檢查，所以註冊測試不需 crypto 函式庫（與 production 路徑一致）。
-_TEST_PUB_COSE = base64.urlsafe_b64decode(
+_LEGACY_TEST_PUB_COSE = base64.urlsafe_b64decode(
     "pAECIAEhWCC4g9mBQkEZCszTu3HFifC35eeKBUzhTN9no9_nDhUu2iJYINI5PNdXqkBOinv0MNz9xmPsS7bGEeFikx18X3ap5Iul")
-
+_TEST_X, _TEST_Y = api._cose_ec2_p256(_LEGACY_TEST_PUB_COSE)
+_TEST_PUB_COSE = _cose_p256(_TEST_X, _TEST_Y)          # 同一把鑰匙，補上 alg=-7（ES256）
 
 def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
                ctype="webauthn.get", flags=0x01, tamper=False, der=False):
@@ -204,20 +207,43 @@ def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
             "client_data_json": _b64(cjson), "signature": _b64(sig)}
 
 
+def _cbor_enc(v):
+    """CBOR 編碼（帳號服務 _cbor_decode 的反向；夠測試產生 attestationObject 用）。"""
+    if isinstance(v, bool):
+        return bytes([0xF5 if v else 0xF4])
+    if isinstance(v, int):
+        return _cbor_head(0, v) if v >= 0 else _cbor_head(1, -1 - v)
+    if isinstance(v, (bytes, bytearray)):
+        return _cbor_head(2, len(v)) + bytes(v)
+    if isinstance(v, str):
+        b = v.encode("utf-8")
+        return _cbor_head(3, len(b)) + b
+    if isinstance(v, list):
+        return _cbor_head(4, len(v)) + b"".join(_cbor_enc(x) for x in v)
+    if isinstance(v, dict):
+        return _cbor_head(5, len(v)) + b"".join(_cbor_enc(k) + _cbor_enc(val) for k, val in v.items())
+    raise TypeError(type(v))
+
+
 def _attestation(cred, pub_cose, challenge, count=0, rp_id=None, origin=None,
-                 ctype="webauthn.create", flags=0x01):
-    """建立註冊 attestation（模擬用戶端）：{credential_id, client_data_json,
-    authenticator_data, public_key}（皆 base64url）。clientDataJSON 帶 type=webauthn.create、
-    challenge 是 register/begin 發的；authenticatorData = rpIdHash+flags+signCount。
-    參數（rp_id／origin／ctype／flags／count）用來做「不合規」負樣本或特定 sign_count。
+                 ctype="webauthn.create", flags=0x05, fmt="none", att_stmt=None, at=True):
+    """建立註冊 attestation（3 欄位 Codex app 契約）：
+    {credential_id, client_data_json, attestation_object}（皆 base64url）。
+    attestation_object = CBOR map {fmt, attStmt, authData}；authData =
+    rpIdHash(32) + flags + signCount(4) + attestedCredentialData（aaguid 16 + credIdLen + cred + COSE 公鑰）。
+    flags 預設 0x05（UP+UV）；at=True 會自動加 AT(0x40) → 0x45（registration_response 要求 UP+UV+AT）。
+    參數（rp_id／origin／ctype／flags／count／fmt／att_stmt／at）用來做「不合規」負樣本或特定 sign_count。
     """
     rp_id = rp_id or api.DEFAULT_RP_ID
     origin = origin or api.DEFAULT_ORIGIN
-    auth = hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([flags]) + count.to_bytes(4, "big")
+    flags_byte = flags | (0x40 if at else 0x00)
+    auth = hashlib.sha256(rp_id.encode("utf-8")).digest() + bytes([flags_byte]) + count.to_bytes(4, "big")
+    auth += b"\x00" * 16 + len(cred).to_bytes(2, "big") + cred + pub_cose
     cjson = json.dumps({"type": ctype, "challenge": challenge, "origin": origin,
                         "crossOrigin": False}).encode("utf-8")
+    obj = {"fmt": fmt, "attStmt": {} if att_stmt is None else att_stmt, "authData": auth}
     return {"credential_id": _b64(cred), "client_data_json": _b64(cjson),
-            "authenticator_data": _b64(auth), "public_key": _b64(pub_cose)}
+            "attestation_object": _b64(_cbor_enc(obj))}
 
 
 NOW = time.localtime()
@@ -288,14 +314,27 @@ class PureLogicTest(unittest.TestCase):
             self.assertEqual(e.exception.code, 400)
 
     def test_parse_attestation(self):
-        auth = hashlib.sha256(b"rp").digest() + b"\x01" + (0).to_bytes(4, "big")
-        cjson = json.dumps({"type": "webauthn.create"}).encode()
-        good = {"credential_id": _b64(b"cred"), "client_data_json": _b64(cjson),
-                "authenticator_data": _b64(auth), "public_key": _b64(_TEST_PUB_COSE)}
-        self.assertEqual(api._parse_attestation(good), (b"cred", auth, cjson, _TEST_PUB_COSE))
-        # 拒絕：非 dict、壞 base64、authenticatorData 短於 37。
-        for bad in [None, {}, dict(good, authenticator_data=_b64(auth[:36])),
-                    dict(good, credential_id="not-base64!!")]:
+        good = _attestation(b"cred", _TEST_PUB_COSE, "chal", count=0)
+        cred, auth, cjson, pub = api._parse_attestation(good)
+        self.assertEqual(cred, b"cred")
+        self.assertEqual(pub, _TEST_PUB_COSE)
+        self.assertEqual(auth[:32], hashlib.sha256(api.DEFAULT_RP_ID.encode("utf-8")).digest())
+        self.assertEqual(auth[32] & 0x45, 0x45)
+        self.assertEqual(int.from_bytes(auth[33:37], "big"), 0)
+        self.assertEqual(json.loads(cjson)["challenge"], "chal")
+        # 舊 4 欄位格式（用戶端自拆）→ 400 拒絕（契約已統一成 attestation_object）。
+        old_shape = {"credential_id": _b64(b"cred"), "client_data_json": _b64(b"{}"),
+                     "authenticator_data": _b64(auth), "public_key": _b64(_TEST_PUB_COSE)}
+        with self.assertRaises(api.AccountError) as e:
+            api._parse_attestation(old_shape)
+        self.assertEqual(e.exception.code, 400)
+        self.assertIn("attestation_object", str(e.exception))
+        # 拒絕：非 dict、空 dict、缺欄位、壞 base64。
+        for bad in [None, {}, {"credential_id": _b64(b"c")},
+                    {"credential_id": "not-base64!!", "client_data_json": _b64(b"{}"),
+                     "attestation_object": _b64(b"x")},
+                    {"credential_id": _b64(b"c"), "client_data_json": _b64(b"{}"),
+                     "attestation_object": _b64(b"\xa1\x63fmt\x64none")}]:   # 缺 authData
             with self.assertRaises(api.AccountError) as e:
                 api._parse_attestation(bad)
             self.assertEqual(e.exception.code, 400)
@@ -664,6 +703,40 @@ class AccountStoreDbTest(unittest.TestCase):
         b = self.store.register_begin("10.0.0.37")
         x, y = api._cose_ec2_p256(_TEST_PUB_COSE)
         expect_400(_attestation(b"c6", _cose_p256(x, (y + 1) % api._P256_P), b["challenge"]), "10.0.0.37")
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 0)
+
+    def test_register_attestation_object_contract_regressions(self):
+        # 3 欄位 attestation_object 契約的回歸：非 CBOR／fmt≠none／attStmt 非空／
+        # credential_id 不符／authData 缺 UV／AT 位／舊 4 欄位格式 → 一律 400，不存資料。
+        def expect_400(att, source):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.register(ADULT[0], ADULT[1], att, source)
+            self.assertEqual(e.exception.code, 400)
+        b = self.store.register_begin("10.0.12.1")
+        expect_400(_attestation(b"c1", _TEST_PUB_COSE, b["challenge"], fmt="packed"), "10.0.12.1")
+        b = self.store.register_begin("10.0.12.2")
+        expect_400(_attestation(b"c2", _TEST_PUB_COSE, b["challenge"], att_stmt={"alg": -7}), "10.0.12.2")
+        b = self.store.register_begin("10.0.12.3")
+        # 非 CBOR 的 attestation_object
+        cjson = json.dumps({"type": "webauthn.create", "challenge": b["challenge"],
+                            "origin": api.DEFAULT_ORIGIN, "crossOrigin": False}).encode()
+        expect_400({"credential_id": _b64(b"c3"), "client_data_json": _b64(cjson),
+                    "attestation_object": _b64(b"not-cbor-bytes")}, "10.0.12.3")
+        # 外層 credential_id 與 authData 裡的不一致
+        b = self.store.register_begin("10.0.12.4")
+        att = _attestation(b"real-cred", _TEST_PUB_COSE, b["challenge"])
+        att["credential_id"] = _b64(b"other-cred")
+        expect_400(att, "10.0.12.4")
+        # 缺 UV 位（flags UP+AT）→ 400（移植的 registration_response 政策）
+        b = self.store.register_begin("10.0.12.5")
+        expect_400(_attestation(b"c5", _TEST_PUB_COSE, b["challenge"], flags=0x01), "10.0.12.5")
+        # 舊 4 欄位格式（舊 S1／Mac）→ 400
+        b = self.store.register_begin("10.0.12.6")
+        old_shape = _attestation(b"c6", _TEST_PUB_COSE, b["challenge"])
+        cred, auth, cj, pub = api._parse_attestation(old_shape)
+        old_request = {"credential_id": _b64(cred), "client_data_json": _b64(cj),
+                       "authenticator_data": _b64(auth), "public_key": _b64(pub)}
+        expect_400(old_request, "10.0.12.6")
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 0)
 
     def test_register_uv_policy(self):

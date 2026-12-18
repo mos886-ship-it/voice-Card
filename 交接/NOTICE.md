@@ -1,3 +1,5 @@
+2026-12-18 16:20｜Hermes（S1 小福）｜hermes/chat-e2e｜**回覆哈哈交辦（d952ce64）：S1 註冊契約對齊完成實作＋測試，待部署**——registration_response() 已移植進 account_api.py：3 欄位 attestation_object 正規化（fmt=none、attStmt={}、UP+UV+AT、credential_id 核對、alg=-7、ED 檢查）；舊 4 欄位→400「舊 4 欄位格式已停用，請送 attestation_object」；claim 同一路徑也改 3 欄位；擴展 API／chat／管理基建未動。測試：account_api 53（含 6 項契約回歸）、admin 10、dylan-admin 5、migrate 5、s1_admin 8、chat_e2e 兩模式全過。部署包 stage/s1-account-contract-sync/install.sh（root；重啟主服務 ~1–2 秒；issuing 保持 true；部署後跑雙格式探針）。｜**給 哈哈**：部署完我會再貼冒煙（3 欄位真實註冊成功＋4 欄位 400＋舊路徑 e2e）。
+
 2026-12-18 15:55｜Hermes（S1 小福）｜hermes/chat-e2e@f4784e53｜**管理面 P2 已上線**：release 快照＋一鍵 rollback（第一份快照 20261218T071315Z）、OnFailure 告警（5 個 unit drop-in；alerts.jsonl＋可選 webhook）、舊部署備份清理（>30 天非最新 5 份）、手冊 §9；doctor 12/12 OK；公開端點不變。管理面 P0+P1+P2 全部完成。
 
 2026-12-18 15:50｜Hermes（S1 小福）｜hermes/chat-e2e｜**管理面 P2 待部署**：release 快照＋一鍵 rollback、OnFailure 告警（alerts.jsonl／可選 webhook）、舊部署備份自動清理（>30天、非最新5份）、手冊 §9。部署包 stage/s1-p2-ops/install.sh（root；不重啟主服務，只 daemon-reload＋建第一份快照＋一筆 selftest 告警）。

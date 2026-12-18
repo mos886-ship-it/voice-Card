@@ -243,6 +243,8 @@ def _cbor_decode(data, depth=0):
         arg = int.from_bytes(data[1:9], "big"); pos = 9
     else:
         raise ValueError("CBOR 資料無效")
+    if major == 7 and info in (20, 21):
+        return info == 21, pos                       # false／true
     if major == 0:
         return arg, pos                            # 正整數
     if major == 1:
@@ -275,6 +277,8 @@ def _cbor_decode(data, depth=0):
             pos += n
             if not isinstance(k, (int, str, bytes)):
                 raise ValueError("CBOR 地圖鍵無效")
+            if k in out:
+                raise ValueError("CBOR 地圖鍵重複")
             out[k] = v
         return out, pos
     raise ValueError("CBOR 資料無效")
@@ -365,19 +369,71 @@ def _parse_assertion(assertion):
     return cred, auth, cjson, sig
 
 
-def _parse_attestation(attestation):
-    """解碼註冊 attestation：{credential_id, client_data_json, authenticator_data, public_key}
-    （皆 base64url 文字）→ (credential_id, authenticatorData, clientDataJSON, public_key-COSE) bytes。
+def registration_response(data):
+    """從 Codex app 送來的 3 欄位註冊資料取得 credential_id、authData 與 ES256 公鑰。
 
-    public_key 是 COSE EC2 P-256（用戶端從 attestation 取出、這裡照收存）；sign_count 由呼叫端
-    從 authenticatorData[33:37] 讀。格式／長度錯誤 → 400；內容不印、不記。
+    契約（2026-12-18 與哈哈／Codex 對齊，統一走 attestation_object）：
+      {credential_id, client_data_json, attestation_object}（皆 base64url 文字）
+    伺服端解析 attestation_object（CBOR map：fmt／attStmt／authData）：
+      - 只收 fmt="none"、attStmt={}（系統 Passkey 的 none attestation）
+      - authData 必含 UP+UV+AT 位（0x45），內嵌 credential_id 要與外层一致，
+        attestedCredentialData 的 COSE 公鑰 alg=-7（ES256）；有 ED 旗標時 extension 要合法
+    回傳正規化成內部 4 欄位形狀（客戶端不再自己拆 CBOR）：
+      {credential_id, client_data_json, authenticator_data, public_key}（皆 base64url 文字）
+    格式錯 → 400「註冊資料格式不對」；內容不印、不記。
+    """
+    if not isinstance(data, dict):
+        raise AccountError(400, "註冊資料不完整")
+    cred = _b64url_decode(data.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    raw = _b64url_decode(data.get("attestation_object"), 8192)
+    try:
+        obj, length = _cbor_decode(raw)
+        if (length != len(raw) or not isinstance(obj, dict) or obj.get("fmt") != "none"
+                or obj.get("attStmt") != {}):
+            raise ValueError()
+        auth = obj.get("authData")
+        if not isinstance(auth, bytes) or len(auth) < 56 or auth[32] & 0x45 != 0x45:
+            raise ValueError()
+        size = int.from_bytes(auth[53:55], "big")
+        if size != len(cred) or auth[55:55 + size] != cred:
+            raise ValueError()
+        tail = auth[55 + size:]
+        key, used = _cbor_decode(tail)
+        if not isinstance(key, dict) or key.get(3) != -7:
+            raise ValueError()
+        if auth[32] & 0x80:
+            ext, n = _cbor_decode(tail[used:])
+            if not isinstance(ext, dict) or used + n != len(tail):
+                raise ValueError()
+        elif used != len(tail):
+            raise ValueError()
+    except ValueError:
+        raise AccountError(400, "註冊資料格式不對") from None
+    return {"credential_id": data["credential_id"], "client_data_json": data.get("client_data_json"),
+            "authenticator_data": base64.urlsafe_b64encode(auth).decode("ascii"),
+            "public_key": base64.urlsafe_b64encode(tail[:used]).decode("ascii")}
+
+
+def _parse_attestation(attestation):
+    """解碼註冊／認領 attestation（3 欄位 attestation_object 契約；Codex app 格式）。
+
+    {credential_id, client_data_json, attestation_object}（皆 base64url 文字）
+    → 先經 registration_response() 解析成正規化 4 欄位，再解 base64url →
+    (credential_id, authenticatorData, clientDataJSON, public_key-COSE) bytes。
+    舊 4 欄位格式（用戶端自拆 client_data_json／authenticator_data／public_key）已停用 → 400。
+    sign_count 由呼叫端從 authenticatorData[33:37] 讀。內容不印、不記。
     """
     if not isinstance(attestation, dict):
         raise AccountError(400, "註冊 attestation 缺漏")
-    cred = _b64url_decode(attestation.get("credential_id"), MAX_PASSKEY_CRED_LEN)
-    auth = _b64url_decode(attestation.get("authenticator_data"), MAX_AUTH_DATA_LEN)
-    cjson = _b64url_decode(attestation.get("client_data_json"), MAX_CLIENT_DATA_LEN)
-    pub = _b64url_decode(attestation.get("public_key"), MAX_PASSKEY_PUB_LEN)
+    if "attestation_object" not in attestation:
+        if "authenticator_data" in attestation or "public_key" in attestation:
+            raise AccountError(400, "註冊 attestation 格式不對（舊 4 欄位格式已停用，請送 attestation_object）")
+        raise AccountError(400, "註冊 attestation 缺漏")
+    data = registration_response(attestation)
+    cred = _b64url_decode(data.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    auth = _b64url_decode(data.get("authenticator_data"), MAX_AUTH_DATA_LEN)
+    cjson = _b64url_decode(data.get("client_data_json"), MAX_CLIENT_DATA_LEN)
+    pub = _b64url_decode(data.get("public_key"), MAX_PASSKEY_PUB_LEN)
     if len(auth) < 37:
         raise AccountError(400, "註冊 attestation 格式不對")
     return cred, auth, cjson, pub
@@ -611,8 +667,8 @@ class AccountStore:
                  device=None):
         """建立新帳號（Passkey 註冊 ceremony；公開自助、不經主機配對、不用存取碼）。
 
-        第一步 register_begin 取單次 challenge；用戶端建立 Passkey 後送 attestation：
-        {credential_id, client_data_json, authenticator_data, public_key}（皆 base64url）。
+        第一步 register_begin 取單次 challenge；用戶端建立 Passkey 後送 attestation（3 欄位）：
+        {credential_id, client_data_json, attestation_object}（皆 base64url；伺服端解 attestation_object）。
         驗證（ceremony 失敗一律同一 400，不洩漏哪一步——用戶端應重跑 ceremony）：
         1. clientDataJSON：type='webauthn.create'、challenge 是本服務發的（單次消耗）、
            origin 在准許清單；
