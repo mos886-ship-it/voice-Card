@@ -165,7 +165,7 @@ private data class Quad(val title: String, val body: String, val button: String,
         return
     }
     if (account != null && peer != null) {
-        AccountConversation(account, requireNotNull(peer)) { peer = null }
+        AccountConversation(account, requireNotNull(peer), back = { peer = null })
         return
     }
     val chats = chatState()

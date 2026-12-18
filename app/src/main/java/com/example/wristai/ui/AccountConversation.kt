@@ -258,7 +258,10 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
  * 帳號一對一目前沒有通話／視訊引擎（P0-3），頂欄先不顯示那兩顆。
  */
 @Composable
-internal fun AccountConversation(account: String, peer: String, back: () -> Unit) {
+internal fun AccountConversation(account: String, peer: String, back: () -> Unit, gid: String? = null) {
+    // gid != null：帳號群組聊天室（/v1/talk/groups）；同一個畫面架構（泡泡、卡片、位置、多人地圖、輸入列）。
+    val isGroup = gid != null
+    val threadKey = gid ?: peer
     BackHandler(onBack = back)
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -267,26 +270,27 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
     // 底下輸入列與面板（照 LINE）：panel 0＝無、1＝貼圖、2＝「＋」選單。面板在輸入列下面展開（同 LINE）。
-    var panel by remember(peer) { mutableStateOf(0) }
+    var panel by remember(threadKey) { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var invalid by remember { mutableStateOf(false) }
     // 長按照片選單（Dylan 2026-12-19 照 LINE）：回覆對象、本機刪除（隱藏）的 seq
     var replyTo by remember { mutableStateOf<TalkMsg?>(null) }
-    var hiddenSeqs by remember(peer) { mutableStateOf(setOf<Int>()) }
+    var hiddenSeqs by remember(threadKey) { mutableStateOf(setOf<Int>()) }
     // 相簿縮圖排列切換（Dylan 2026-12-19）：0＝LINE 式（2 欄、落單橫幅）、1＝單欄大圖（每張 0.66 寬高）、2＝水平可滑動縮圖列
-    var albumLayout by remember(peer) { mutableStateOf(0) }
+    var albumLayout by remember(threadKey) { mutableStateOf(0) }
     // 照片表情回應（本機保存；等 S1 有 reacts 端點再同步）
-    var reacts by remember(peer) { mutableStateOf(loadReactMap(context, peer)) }
+    var reacts by remember(threadKey) { mutableStateOf(loadReactMap(context, peer)) }
     var textMenu by remember { mutableStateOf<TalkMsg?>(null) }
     var peerRead by remember { mutableStateOf(0) }
     var uploading by remember { mutableStateOf<String?>(null) }
-    var stickerTab by remember(peer) { mutableStateOf(0) }
+    var stickerTab by remember(threadKey) { mutableStateOf(0) }
     // 影片放大頁右上：子母畫面（縮小懸浮播放）＋九宮格（列出對話所有照片）；Dylan 2026-12-19
     var mediaGrid by remember { mutableStateOf(false) }
-    var miniVideoId by remember(peer) { mutableStateOf<String?>(null) }
+    var miniVideoId by remember(threadKey) { mutableStateOf<String?>(null) }
     var reopenVideoId by remember { mutableStateOf<String?>(null) }
     // GPS 位置對話框（舊 LocationShareDialog：當下位置預覽／手動座標＋連續分享 15分/60分/8小時/持續）＋連續分享狀態
     var locDialog by remember { mutableStateOf(false) }
+    var groupInfo by remember(gid) { mutableStateOf(if (gid != null) AccountGroupsStore.find(gid) else null) }
     // 連續分享改走前景服務（AccountLiveLocationService），離開聊天室／切背景仍會送
     val liveActive by AccountLiveLocationService.running.collectAsState()
     val liveUntilMs by AccountLiveLocationService.untilMs.collectAsState()
@@ -298,7 +302,17 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             val received = withContext(Dispatchers.IO) {
                 if (AccountStore.contact(context) != account) throw AccountServiceError(401, null)
                 val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
-                AccountClient.messages(secret, peer, after, text, client, if (text != null) myLang else null, re = if (text != null) replyTo?.seq else null)
+                if (isGroup) {
+                    if (text != null) {
+                        val body = org.json.JSONObject().put("kind", "text").put("text", text)
+                            .put("client", client ?: newClientId()).put("lang", myLang)
+                        replyTo?.let { body.put("re", it.seq) }
+                        AccountClient.groupPost(secret, gid!!, body)
+                    }
+                    val (g, fresh) = AccountClient.talkGroupPoll(secret, gid!!, after, 0)
+                    groupInfo = g
+                    fresh
+                } else AccountClient.messages(secret, peer, after, text, client, if (text != null) myLang else null, re = if (text != null) replyTo?.seq else null)
             }
             if (invalid) return
             if (received.isNotEmpty()) {
@@ -325,7 +339,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
 
     /** 回收（收回）自己的訊息：POST /v1/accounts/dm/recall，成功後重抓對話。 */
     fun recall(seqs: List<Int>) {
-        if (seqs.isEmpty()) return
+        if (seqs.isEmpty() || isGroup) return
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -463,9 +477,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 val acc = if (live) -(fix.accuracy.toInt() + 1) else fix.accuracy.toInt()
                 withContext(Dispatchers.IO) {
                     val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
-                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "location")
+                    val body = org.json.JSONObject().put("kind", "location")
                         .put("lat", fix.lat).put("lon", fix.lon).put("acc", acc)
-                        .put("place", place).put("client", newClientId()))
+                        .put("place", place).put("client", newClientId())
+                    if (isGroup) AccountClient.groupPost(secret, gid!!, body) else AccountClient.dmRaw(secret, body.put("peer", peer))
                 }
                 exchange()
             } catch (e: Exception) { error = accountFailure(e) }
@@ -479,7 +494,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             }
         }
     }
-    LaunchedEffect(account, peer) {
+    LaunchedEffect(account, threadKey) {
         while (isActive && !invalid) {
             if (!sending) exchange()
             delay(if (error == null) 3500 else 12000)
@@ -489,14 +504,17 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     LaunchedEffect(lastOther) {
         if (lastOther > 0) runCatching {
             val secret = AccountStore.deviceSecret(context) ?: return@runCatching
-            peerRead = AccountClient.markRead(secret, peer, lastOther).peerRead
+            if (isGroup) AccountClient.groupRead(secret, gid!!, lastOther)
+            else peerRead = AccountClient.markRead(secret, peer, lastOther).peerRead
         }
     }
-    val savedName = remember(account, peer) { AccountChats.load(context).firstOrNull { it.peer == peer }?.name.orEmpty() }
-    val remarkName = remember(account, peer) { FriendRemark.load(context)[peer].orEmpty() }
-    var srvName by remember(account, peer) { mutableStateOf("") }
+    // 已讀狀態：群組不顯示（沒有單一對方已讀）；一對一照舊
+    fun readState(seq: Int): String? = if (isGroup) null else if (peerRead >= seq) "已讀".tr else "未讀".tr
+    val savedName = remember(account, threadKey) { AccountChats.load(context).firstOrNull { it.peer == peer }?.name.orEmpty() }
+    val remarkName = remember(account, threadKey) { FriendRemark.load(context)[peer].orEmpty() }
+    var srvName by remember(account, threadKey) { mutableStateOf("") }
     LaunchedEffect(account, peer) {
-        srvName = withContext(Dispatchers.IO) {
+        if (!isGroup) srvName = withContext(Dispatchers.IO) {
             runCatching {
                 val s = AccountStore.deviceSecret(context) ?: return@runCatching ""
                 runCatching { AccountClient.profile(s) }
@@ -504,7 +522,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             }.getOrNull().orEmpty()
         }
     }
-    val peerName = remarkName.ifBlank {
+    val peerName = if (isGroup) (groupInfo?.name?.ifBlank { "群組".tr } ?: "群組".tr) else remarkName.ifBlank {
         srvName.ifBlank {
             messages.lastOrNull { it.from != account && it.name.isNotBlank() }?.name?.takeIf { it.isNotBlank() }
                 ?: savedName.ifBlank { peer }
@@ -512,7 +530,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     }
     LaunchedEffect(messages.lastOrNull()?.seq) {
         messages.lastOrNull()?.let { m ->
-            AccountChats.record(context, peer, if (m.from == account) peerName else m.name, m.text.orEmpty(), m.at, m.from == account)
+            if (!isGroup) AccountChats.record(context, peer, if (m.from == account) peerName else m.name, m.text.orEmpty(), m.at, m.from == account)
         }
         if (messages.isNotEmpty()) list.scrollToItem(messages.lastIndex)
     }
@@ -569,10 +587,14 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     val activeSharers = run {
         val now = System.currentTimeMillis()
         val out = mutableListOf<Pair<TalkMsg, String>>()
-        val myLast = visible.lastOrNull { it.from == account && it.kind == "location" && (it.acc ?: 0) < -1 }
-        if (liveActive && myLast != null && now - myLast.at < 60_000L) out += myLast to "我".tr
-        val peerLast = visible.lastOrNull { it.from != account && it.kind == "location" && (it.acc ?: 0) < -1 }
-        if (peerLast != null && now - peerLast.at < 60_000L) out += peerLast to peerLast.name.ifBlank { peerName }
+        // 每個分享者（我＋其他人；群組可多人）最後一則即時更新，60 秒內算分享中
+        val lastBy = visible.filter { it.kind == "location" && (it.acc ?: 0) < -1 }.groupBy { it.from }
+            .mapValues { (_, v) -> v.maxByOrNull { it.seq }!! }
+        lastBy.forEach { (sender, msg) ->
+            val fresh = now - msg.at < 60_000L
+            if (sender == account) { if (liveActive && fresh) out += msg to "我".tr }
+            else if (fresh) out += msg to msg.name.ifBlank { peerName }
+        }
         out
     }
     val tintOf = { id: String -> listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(id.hashCode()) % 3] }
@@ -589,9 +611,12 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         }
     }
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt().chatBackdrop().imePadding()) {
-        RoomHeader(peerName, "", onBack = back, onCall = {}, onVideo = {}, onMore = {},
+        RoomHeader(peerName, if (isGroup) "{0} 人".trf((groupInfo?.members?.size ?: 0) + (groupInfo?.invited?.size ?: 0)) else "",
+            onBack = back, onCall = {}, onVideo = {}, onMore = {},
             showCall = false, showVideo = false, showMore = false) {
-            RoomAvatar(peerName, tintOf(peer), 40)
+            if (isGroup) Box(Modifier.size(40.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                Label("👥", 17f, Paper.navy, 900, 22f, literal = true)
+            } else RoomAvatar(peerName, tintOf(peer), 40)
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 1.dp),
@@ -613,65 +638,76 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         val album = albumMap[m.seq]
                         val liveGrp = liveMap[m.seq]
                         val senderName = if (mine) "我".tr else m.name.ifBlank { peerName }
+                        // 群組系統事件（加入／婉拒／移出）：置中灰字，不畫空白泡泡
+                        val sysWho = m.whoName?.takeIf { it.isNotBlank() } ?: m.name.ifBlank { m.who.orEmpty() }.ifBlank { "有人".tr }
+                        val sys = when (m.kind) {
+                            "join" -> "{0} 加入群組".trf(sysWho)
+                            "decline" -> "{0} 婉拒加入".trf(sysWho)
+                            "remove" -> "{0} 已移出群組".trf(sysWho)
+                            else -> null
+                        }
                         if (m.seq in albumSkip || m.seq in liveSkip) { Box(Modifier.height(0.dp)) }
+                        else if (sys != null) Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                            Label("── " + sys + " ──", 12f, Paper.muted, 500, 18f, literal = true)
+                        }
                         else if (liveGrp != null) AccountLiveLocationCard(mine, liveGrp, senderName,
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
-                            state = if (mine) (if (peerRead >= liveGrp.last().seq) "已讀".tr else "未讀".tr) else null,
+                            state = if (mine) readState(liveGrp.last().seq) else null,
                             liveActive = if (mine) liveActive else null,
                             onStop = if (mine) ({ AccountLiveLocationService.stop(context) }) else null,
                             onLongClick = { textMenu = liveGrp.last() })
                         else if (m.kind == "location" && (m.acc ?: 0) < 0) AccountLiveLocationCard(mine, listOf(m), senderName,
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            state = if (mine) readState(m.seq) else null,
                             liveActive = if (mine) liveActive else null,
                             onStop = if (mine) ({ AccountLiveLocationService.stop(context) }) else null,
                             onLongClick = { textMenu = m })
                         else if (album != null) PhotoAlbumBubble(mine, album, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
                             time = chatFormat.clock(album.last().at).takeIf { line.showTime },
-                            state = if (mine) (if (peerRead >= album.last().seq) "已讀".tr else "未讀".tr) else null,
+                            state = if (mine) readState(album.last().seq) else null,
                             onEditSend = { f, cap -> sendEditedPhoto(f, cap) },
                             onReply = { replyTo = album.last() },
                             onDelete = { hiddenSeqs = hiddenSeqs + album.map { it.seq } },
                             onRecall = if (mine) ({ recall(album.map { it.seq }) }) else null,
                             layoutMode = albumLayout, onToggleLayout = { albumLayout = (albumLayout + 1) % 3 },
-                            react = reacts[album.first().seq], onReact = { e -> reacts = putReact(context, peer, album.first().seq, e) },
+                            react = reacts[album.first().seq], onReact = { e -> reacts = putReact(context, threadKey, album.first().seq, e) },
                             onGrid = { mediaGrid = true })
                         else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            state = if (mine) readState(m.seq) else null,
                             onEditSend = { f, cap -> sendEditedPhoto(f, cap) },
                             onReply = { replyTo = m },
                             onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
-                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) },
+                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, threadKey, m.seq, e) },
                             onGrid = { mediaGrid = true })
                         else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            state = if (mine) readState(m.seq) else null,
                             onReply = { replyTo = m }, onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
-                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) },
+                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, threadKey, m.seq, e) },
                             atMs = m.at.toLong(),   // m.at 已是毫秒（chatFormat.clock 同一單位）
                             onPip = { miniVideoId = m.mediaId }, onGrid = { mediaGrid = true },
                             reopenId = reopenVideoId, onReopened = { reopenVideoId = null })
                         else if (m.kind == "location" && m.lat != null && m.lon != null) AccountLocationCard(mine, m, senderName,
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            state = if (mine) readState(m.seq) else null,
                             onLongClick = { textMenu = m })
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null)
+                            state = if (mine) readState(m.seq) else null)
                         else if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
                         else if (!txt.isNullOrBlank() && RemoteTalk.isSticker(txt)) StickerBubble(mine, txt.trim())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first && !mine,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
                             onLongClick = { textMenu = m }, reaction = reacts[m.seq],
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null, content = {
+                            state = if (mine) readState(m.seq) else null, content = {
                                 val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
                                 Column {
                                     Label(m.text.orEmpty(), 16f, ink, 400, 23f, literal = true)
@@ -777,13 +813,13 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             DmMessageMenu(
                 showRecall = false, currentEmoji = reacts[tm.seq],
                 onEmoji = { e ->
-                    reacts = putReact(context, peer, tm.seq, if (reacts[tm.seq] == e) "" else e)
+                    reacts = putReact(context, threadKey, tm.seq, if (reacts[tm.seq] == e) "" else e)
                     textMenu = null
                 },
                 onDismiss = { textMenu = null },
                 items = buildList {
                     add("複製" to "⧉"); add("刪除" to "🗑"); add("回覆" to "↩")
-                    if (own) add("回收" to "⟲")
+                    if (own && !isGroup) add("回收" to "⟲")
                 },
                 onAction = { k ->
                     textMenu = null
@@ -859,10 +895,13 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 onSeeAll = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onDismiss = { panel = 0 },
             ) { seeAll ->
-                PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
-                PlusRow("🎬", PlusTint.photo, "影片".tr) {
-                    panel = 0
-                    pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                // 群組：S1 帳號群組還沒有媒體上傳端點，先只留位置＋貼圖（照片／影片待小福）
+                if (!isGroup) {
+                    PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
+                    PlusRow("🎬", PlusTint.photo, "影片".tr) {
+                        panel = 0
+                        pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    }
                 }
                 PlusRow("📍", PlusTint.place, "位置分享".tr) { panel = 0; locDialog = true }
                 PlusDivider()
@@ -872,7 +911,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         // 九宮格：列出這段對話所有照片（Dylan 2026-12-19），點一張開全螢幕檢視（可左右滑）
         if (locDialog) LocationShareDialog(onDismiss = { locDialog = false },
             onSend = { fix -> sendLocationFix(fix); true },
-            onLive = { dur -> AccountLiveLocationService.start(context, peer, account, dur.durationMs ?: -1L); locDialog = false },
+            onLive = { dur -> AccountLiveLocationService.start(context, peer, account, dur.durationMs ?: -1L, gid = gid ?: ""); locDialog = false },
             onSendNow = { fix -> sendLocationFix(fix) })
         if (mediaGrid) MediaGridOverlay(
             media = messages.filter { (it.kind == "photo" || it.kind == "video") && !it.mediaId.isNullOrBlank() },

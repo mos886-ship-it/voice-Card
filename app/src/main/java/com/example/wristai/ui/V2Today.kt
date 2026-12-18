@@ -170,7 +170,10 @@ import com.example.voiceai.talkcore.todayCards
                     val live=LocalV2Live.current
                     if(live && page=="groupcreate") LiveGroupCreate(open)
                     else if(live && page.startsWith("accgroup/")) LiveGroupHome(page.substringAfter('/'), open)
-                    else if(live && page.startsWith("accgroupchat/")) LiveGroupChat(page.substringAfter('/'), open)
+                    else if(live && page.startsWith("accgroupchat/")) {
+                        val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
+                        if (acc != null) AccountConversation(acc, "", { open("back") }, gid = page.substringAfter('/'))
+                    }
                     else if(live && page=="today") LiveTodayBody(open)
                     else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(page, open)
                     else if(live && page in listOf("suggest","suggestions")) PersonalPage(open)

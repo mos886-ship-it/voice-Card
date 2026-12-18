@@ -5136,5 +5136,9 @@
  "{0} 人 · 帳號群組": {"en": "{0} members · Account group", "ko": "{0}명 · 계정 그룹"},
  "還沒有訊息，打一句話開始。": {"en": "No messages yet. Say something.", "ko": "아직 메시지가 없습니다. 한마디 남겨 보세요."},
  "({0} 人)": {"en": "({0} members)", "ko": "({0}명)"},
- "({0} 人) · 群組": {"en": "({0} members) · Group", "ko": "({0}명) · 그룹"}
+ "({0} 人) · 群組": {"en": "({0} members) · Group", "ko": "({0}명) · 그룹"},
+ "{0} 加入群組": {"en": "{0} joined the group", "ko": "{0}님이 그룹에 참여했습니다"},
+ "{0} 婉拒加入": {"en": "{0} declined to join", "ko": "{0}님이 참여를 거절했습니다"},
+ "{0} 已移出群組": {"en": "{0} was removed from the group", "ko": "{0}님이 그룹에서 제외되었습니다"},
+ "有人": {"en": "Someone", "ko": "누군가"}
 }
