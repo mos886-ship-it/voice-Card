@@ -1919,6 +1919,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._config() if self._authorized() and self._admin_only() else None
         if self.path == "/v1/jobs":
             return self._jobs_post() if self._authorized() else None
+        if self.path == "/v1/accounts/recovery-code":
+            # 補發／重置復原碼（需要已登入裝置憑證；明文只回這一次；no-store）
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.reissue_recovery_code(
+                    self.headers.get("X-Account-Token", ""), source, install=self._install_id()),
+                    no_store=True)
+            except account_api.AccountError as e:
+                log(f"  帳號補發復原碼失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._json(e.code, {"error": str(e)}, no_store=True)
         if self.path == "/v1/accounts/logout":
             try:
                 return self._json(200, ACCOUNT.logout(self.headers.get("X-Account-Token", "")))

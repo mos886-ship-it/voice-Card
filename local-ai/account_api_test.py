@@ -799,6 +799,38 @@ class AccountStoreDbTest(unittest.TestCase):
         finally:
             api.REQUIRE_UV = old
 
+    def test_reissue_recovery_code(self):
+        # 補發／重置復原碼：已登入裝置（X-Account-Token）可重設；舊未用復原碼立即失效，新碼可兌換。
+        a = self._register(source="10.0.17.1", cred=b"cred-rec")
+        old_code = a["recovery_code"]
+        out = self.store.reissue_recovery_code(a["device_secret"], "10.0.17.2")
+        self.assertNotEqual(out["recovery_code"], old_code)
+        self.assertGreater(len(out["recovery_code"]), 20)
+        self.assertEqual(out["recovery_days"], api.TICKET_RECOVERY_TTL_SEC // 86400)
+        # 舊碼已被撤銷 → 409（不能再用）
+        with self.assertRaises(api.AccountError) as e:
+            self.store.redeem(old_code, "recovery")
+        self.assertEqual(e.exception.code, 409)
+        # 新碼兌換：撤銷全部裝置＋新裝置憑證；舊 token 之後 401
+        res = self.store.redeem(out["recovery_code"], "recovery")
+        self.assertEqual(res["contact"], a["contact"])
+        self.assertIsNone(self.store.person_for_token(a["device_secret"]))
+        self.assertIsNotNone(self.store.person_for_token(res["device_secret"]))
+        # 憑證無效 → 401
+        for bad in ("", "bad-token", "x" * 5000):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.reissue_recovery_code(bad, "10.0.17.3")
+            self.assertEqual(e.exception.code, 401)
+        # 新裝置可再補發一次（舊新碼 consumed，不影響）
+        out2 = self.store.reissue_recovery_code(res["device_secret"], "10.0.17.4")
+        self.assertNotEqual(out2["recovery_code"], out["recovery_code"])
+        events = [r[0] for r in self._rows("SELECT event FROM dylan_accounts.audit WHERE event = 'recovery_reissued'")]
+        self.assertEqual(len(events), 2)
+        # 重設不會讓 old 舊碼復活；未用票據只剩一張未撤銷
+        n_active = self._count("SELECT count(*) FROM dylan_accounts.tickets WHERE purpose = 'recovery' "
+                               "AND consumed_at IS NULL AND revoked_at IS NULL")
+        self.assertEqual(n_active, 1)
+
     def test_friends_and_logout(self):
         # GET /v1/accounts/friends：好友清單（只回雙向 peers、自己的 contact）。
         a = self._register(source="10.0.16.1", cred=b"cred-fa")

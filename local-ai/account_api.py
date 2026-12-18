@@ -66,6 +66,8 @@ REGISTER_WINDOW_SEC = 3600            # 速率限制視窗（1 小時）
 REGISTER_MAX_PER_WINDOW = 10          # 每來源每視窗最多幾次註冊嘗試（骨架版 in-process；資料層完成後改 Redis）
 TICKET_DEVICE_TTL_SEC = 3600          # 裝置一次性代碼：1 小時（與 account_sandbox 契約同）
 TICKET_RECOVERY_TTL_SEC = 30 * 86400  # 復原碼：30 天（暂定值；產品要改就改這裡——見 NOTICE）
+RECOVERY_REISSUE_MAX_PER_WINDOW = 10  # 補發／重置復原碼：每來源每小時上限
+RECOVERY_REISSUE_WINDOW_SEC = 3600
 TICKET_MAX_PER_PERSON = 5             # 每人未消耗票據上限（與 account_sandbox 契約同）
 CONTACT_ID_LEN = 10                   # 與 talk.py _rand(10) 同格式
 ID_CHARS = string.ascii_letters + string.digits
@@ -554,6 +556,7 @@ class AccountStore:
     def __init__(self, dsn=None):
         self._dsn = dsn
         self._register_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._recovery_rate = RateLimiter(RECOVERY_REISSUE_MAX_PER_WINDOW, RECOVERY_REISSUE_WINDOW_SEC)
         self._register_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
         self._challenges = ChallengeStore()
         self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
@@ -894,6 +897,49 @@ class AccountStore:
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'claimed')", (person,))
             return {"contact": cid, "device_id": str(dev_id), "device_secret": secret_text,
                     "recovery_code": code, "recovery_days": TICKET_RECOVERY_TTL_SEC // 86400}
+
+        return self._tx(tx)
+
+    def reissue_recovery_code(self, token, source=None, install=None):
+        """補發／重置復原碼（已登入的裝置）：撤銷舊的未用復原碼、發新的（明文只回這一次）。
+
+        規格「可重建的單次復原碼」：需要有效裝置憑證 X-Account-Token（失效／撤銷／停用 → 401）。
+        同一交易：把這個人所有未用、未撤銷的 recovery 票據設 revoked_at（舊碼立即失效）→
+        INSERT 新 recovery 票據（有效 TICKET_RECOVERY_TTL_SEC）→ audit('recovery_reissued')。
+        回 {"recovery_code", "recovery_days"}。每來源限流；停發中 trigger 55000 → 503。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        src = str(source or "")[:64] or "unknown"
+        if not self._recovery_rate.allow(src):
+            raise AccountError(429, "補發復原碼次數太多次，請稍後再試")
+        if not self._install_ok("recovery_code", install, RECOVERY_REISSUE_MAX_PER_WINDOW,
+                                RECOVERY_REISSUE_WINDOW_SEC):
+            raise AccountError(429, "補發復原碼次數太多次，請稍後再試")
+        token = str(token or "")
+        dg_token = digest32(token) if token and len(token) <= MAX_TOKEN_LEN else None
+
+        def tx(conn, cur):
+            if dg_token is None:
+                raise AccountError(401, "裝置憑證無效")
+            cur.execute("SELECT d.id, p.id FROM dylan_accounts.devices d "
+                        "JOIN dylan_accounts.people p ON p.id = d.person_id "
+                        "WHERE d.credential_digest = %s AND d.revoked_at IS NULL AND p.disabled_at IS NULL",
+                        (dg_token,))
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(401, "裝置憑證無效")
+            person = row[1]
+            cur.execute("UPDATE dylan_accounts.tickets SET revoked_at = clock_timestamp() "
+                        "WHERE person_id = %s AND purpose = 'recovery' "
+                        "AND revoked_at IS NULL AND consumed_at IS NULL", (person,))
+            code = secrets.token_urlsafe(24)
+            cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
+                        "VALUES (%s, 'recovery', %s, clock_timestamp() + %s * interval '1 second')",
+                        (digest32(code), person, TICKET_RECOVERY_TTL_SEC))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
+                        "VALUES (%s, 'recovery_reissued')", (person,))
+            return {"recovery_code": code, "recovery_days": TICKET_RECOVERY_TTL_SEC // 86400}
 
         return self._tx(tx)
 

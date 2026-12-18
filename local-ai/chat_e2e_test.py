@@ -159,6 +159,23 @@ try:
         code, devicesA = hit("/v1/accounts/devices", None, {"X-Account-Token": tokenA})
         assert code == 200 and len(devicesA.get("devices", [])) == 1, f"別人的裝置不受影響: {devicesA}"
 
+        # ---- 4d) 補發／重置復原碼（POST /v1/accounts/recovery-code）----
+        _, regE = register_via_ceremony(b"chat-e2e-RECOVERY", source_ip="4.5.6.7")
+        tokenE, old_rec = regE["device_secret"], regE["recovery_code"]
+        code, _ = hit("/v1/accounts/recovery-code", {}, {})
+        assert code == 401, f"沒 token 補發應 401: {code}"
+        code, rr = hit("/v1/accounts/recovery-code", {}, {"X-Account-Token": tokenE})
+        print("4d recovery-code ->", code, "| days:", rr.get("recovery_days"))
+        assert code == 200 and rr.get("recovery_code") and rr["recovery_code"] != old_rec, f"補發: {code} {rr}"
+        assert rr.get("recovery_days", 0) >= 1
+        code, old_use = hit("/v1/accounts/redeem", {"code": old_rec, "purpose": "recovery"})
+        assert code == 409, f"舊復原碼應失效 409: {code} {old_use}"
+        code, new_use = hit("/v1/accounts/redeem", {"code": rr["recovery_code"], "purpose": "recovery"})
+        print("  new recovery redeem ->", code, "| same contact?", new_use.get("contact") == regE["contact"])
+        assert code == 200 and new_use.get("contact") == regE["contact"], f"新復原碼兌換: {code} {new_use}"
+        code, _ = hit("/v1/accounts/devices", None, {"X-Account-Token": tokenE})
+        assert code == 401, f"復原後舊裝置應失效 401: {code}"
+
         # ---- 5) A 開一對一聊天室、送訊息；B 長輪詢收到 ----
         code, dm = hit("/v1/talk/groups/dm", {"to": contactB}, {"X-Account-Token": tokenA})
         print("5 dm open        ->", code, "| dm?", dm.get("dm"), "| gid", dm.get("id"))
