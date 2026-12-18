@@ -3,8 +3,8 @@
 母規格 交接/DYLAN_ACCOUNT_REGISTRATION.md「主機管理端」：
 - 獨立程式；管理頁只由主機本機管理入口開啟，操作需要本機系統管理權限。
 - 公開 gateway、公開 HTTPS、一般 App API 都不路由到這裡（server.py 沒有任何管理路由）。
-- 權限：socket 檔 0600，連線端 UID 只允許 root 或執行本程式的帳號（可用
-  DYLAN_ACCOUNT_ADMIN_ALLOW_UIDS 加白名單）。HTTP 只回 JSON，不回憑證、不回聊天內容。
+- 權限：socket 檔 0600，連線端 UID 預設只允許 root（不自動含服務帳號；要用其他帳號
+  請設 DYLAN_ACCOUNT_ADMIN_ALLOW_UIDS=uid1,uid2）。HTTP 只回 JSON，不回憑證、不回聊天內容。
 - 操作全部寫 dylan_accounts.audit（actor＝本機使用者、target、result；不含秘密）。
 
 用法：
@@ -564,7 +564,9 @@ class AdminServer(socketserver.ThreadingUnixStreamServer):
 
     def __init__(self, socket_path, store, allowed_uids=None):
         self.store = store
-        self.allowed_uids = set(allowed_uids) if allowed_uids else {0, os.geteuid()}
+        # 預設只允許 root（本機系統管理權限）。服務帳號（應用程式）不自動有管理權：
+        # 要用非 root 管理員請在 serve() 傳 allowed_uids 或設 DYLAN_ACCOUNT_ADMIN_ALLOW_UIDS。
+        self.allowed_uids = set(allowed_uids) if allowed_uids else {0}
         if os.path.exists(socket_path):
             os.unlink(socket_path)   # 只能由自己清（socket 在 0700 目錄）
         super().__init__(socket_path, AdminHandler)
@@ -579,7 +581,7 @@ def serve(socket_path, store=None, allowed_uids=None):
     if not store.available:
         raise SystemExit("帳號資料層尚未接線（需要 DYLAN_ACCOUNT_PG_URL 或 PG_USER／PG_DB／PG_PASSWORD）")
     extra = os.environ.get("DYLAN_ACCOUNT_ADMIN_ALLOW_UIDS", "")
-    allow = {0, os.geteuid()}
+    allow = {0}
     for piece in extra.split(","):
         piece = piece.strip()
         if piece.isdigit():

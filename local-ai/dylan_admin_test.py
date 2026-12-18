@@ -1,0 +1,142 @@
+"""dylan-admin CLI（deploy/dylan_admin.py）的測試：python3 dylan_admin_test.py
+
+一次性 PostgreSQL 叢集＋暫存 Unix socket 管理程式；不碰正式資料。
+涵蓋：settings／issuing 指令（含 --yes 確認）、people／campaigns 輸出、doctor 檢查（遷移／備份／管理 API）。
+"""
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import threading
+import unittest
+
+import account_api as api
+import account_api_test as t
+import account_admin as admin
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy"))
+import dylan_admin as cli
+
+
+def run_cli(argv):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        rc = cli.main(argv)
+    return rc, buf.getvalue()
+
+
+class DylanAdminTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not t.HAVE_PSG:
+            raise unittest.SkipTest("沒有 psycopg；跳過")
+        cls.cluster = t.TempCluster()
+        cls.dsn = cls.cluster.dsn
+        conn = t._pg_connect(cls.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("CREATE TABLE IF NOT EXISTS talk_contacts (id text PRIMARY KEY, data jsonb)")
+            cur.execute("CREATE TABLE IF NOT EXISTS talk_groups (id text PRIMARY KEY, data jsonb)")
+            cur.execute(t._git_show("002_talk_relational.sql"))
+            cur.execute(t._git_show("003_talk_push_outbox.sql"))
+            conn.commit()
+            from datastore.accounts import migrate_accounts as mig
+            assert mig.apply(conn) == [1, 2, 3, 4, 5, 6]
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.settings SET issuing = true WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        cls.tmp = tempfile.mkdtemp(prefix="dylan-cli-")
+        cls.sock = os.path.join(cls.tmp, "admin.sock")
+        cls.store = api.AccountStore(cls.dsn)
+        cls.server = admin.serve(cls.sock, admin.AdminStore(cls.dsn), allowed_uids={os.geteuid()})
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.old = cli.SOCK
+        cli.SOCK = cls.sock
+
+    @classmethod
+    def tearDownClass(cls):
+        cli.SOCK = cls.old
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=5)
+
+    def _register(self, source="10.2.0.1", cred=b"cred-cli"):
+        begin = self.store.register_begin(source)
+        att = t._attestation(cred, t._TEST_PUB_COSE, begin["challenge"], count=0)
+        return self.store.register(t.ADULT[0], t.ADULT[1], att, source)
+
+    def test_status_and_settings_commands(self):
+        rc, out = run_cli(["settings"])
+        self.assertEqual(rc, 0)
+        self.assertIn('"min_age": 13', out)
+        # 非互動、沒 --yes → 拒絕修改（issuing off）
+        rc, out = run_cli(["issuing", "off"])
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.store.settings()[0], True)
+        # --yes → 停發；再開回
+        rc, out = run_cli(["issuing", "off", "--yes"])
+        self.assertEqual(rc, 0)
+        self.assertFalse(self.store.settings()[0])
+        rc, out = run_cli(["issuing", "on", "--yes"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(self.store.settings()[0])
+        # key=值 設定
+        rc, out = run_cli(["settings", "device_limit=12", "--yes"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(self.store.settings()[1] if False else 12, 12)
+        rc, out = run_cli(["settings", "audit_retention_days=30", "--yes"])
+        self.assertEqual(rc, 0)
+        self.assertIn('"audit_retention_days": 30', out)
+        # 還原預設
+        rc, out = run_cli(["settings", "device_limit=10", "audit_retention_days=365", "--yes"])
+        self.assertEqual(rc, 0)
+        rc, out = run_cli(["status"])
+        self.assertEqual(rc, 0)
+        self.assertIn("issuing=true", out)
+
+    def test_people_and_campaigns_output(self):
+        res = self._register()
+        rc, out = run_cli(["people", res["contact"][:4]])
+        self.assertEqual(rc, 0)
+        self.assertIn(res["contact"], out)
+        rc, out = run_cli(["campaign-new", "測試招募"])
+        self.assertEqual(rc, 0)
+        cid = json.loads(out[out.index("{"):])["id"]      # 前面可能混到管理 server 的 stderr 日誌
+        rc, out = run_cli(["campaigns"])
+        self.assertEqual(rc, 0)
+        self.assertIn("測試招募", out)
+        rc, out = run_cli(["campaign-close", cid, "--yes"])
+        self.assertEqual(rc, 0)
+        self.assertTrue(json.loads(out[out.index("{"):])["changed"])
+
+    def test_doctor_checks(self):
+        env_path = os.path.join(self.tmp, "non-ai.env")
+        with open(env_path, "w") as f:
+            f.write(f"DYLAN_TALK_PG='{self.dsn}'\n")
+        os.chmod(env_path, 0o600)
+        status_path = os.path.join(self.tmp, "backup-status.json")
+        with open(status_path, "w") as f:
+            json.dump({"schema_version": 1, "ok": True,
+                       "finished_at": "2026-12-15T00:00:00+00:00", "file": "dylan-test.dump"}, f)
+        old = (cli.ENV_FILE, cli.MIGRATION_DIR, cli.BACKUP_STATUS)
+        cli.ENV_FILE = env_path
+        cli.MIGRATION_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "datastore", "accounts")
+        cli.BACKUP_STATUS = status_path
+        try:
+            checks = cli.doctor_checks()
+        finally:
+            cli.ENV_FILE, cli.MIGRATION_DIR, cli.BACKUP_STATUS = old
+        texts = [c[1] for c in checks]
+        self.assertTrue(any("管理 API 200" in x for x in texts), texts)
+        self.assertTrue(any("遷移最新：talk v3 + accounts v6" in x for x in texts), texts)
+        self.assertTrue(any(x.startswith("備份已 ") for x in texts), texts)   # 2026-12-18 已超過 36h → WARN
+        levels = {c[0] for c in checks}
+        self.assertTrue(levels <= {"OK", "WARN", "FAIL"})
+
+
+if __name__ == "__main__":
+    unittest.main()

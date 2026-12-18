@@ -47,7 +47,7 @@ class AdminUnixTest(unittest.TestCase):
         cls.socket_path = os.path.join(cls.tmp, "account-admin.sock")
         cls.store = api.AccountStore(cls.dsn)
         cls.admin_store = admin.AdminStore(cls.dsn)
-        cls.server = admin.serve(cls.socket_path, cls.admin_store)
+        cls.server = admin.serve(cls.socket_path, cls.admin_store, allowed_uids={os.geteuid()})
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
 

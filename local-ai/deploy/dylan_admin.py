@@ -1,0 +1,399 @@
+#!/usr/bin/python3
+"""S1 帳號管理 CLI（root）：封裝本機 Unix socket 管理 API＋健檢 doctor。
+
+安裝：/usr/local/bin/dylan-admin（見 deploy/dylan_admin.py）。只走 /run/dylan-s1-account-admin/account-admin.sock，
+不經公開 HTTP；需要 root（socket peer UID 白名單預設只 root）。
+
+常用：
+  dylan-admin                    # 摘要（units、settings、備份）
+  dylan-admin doctor             # 一鍵健檢（units／socket／遷移／備份／log／磁碟）
+  dylan-admin people [搜尋]      dylan-admin person <uuid>      dylan-admin disable|enable <uuid>
+  dylan-admin devices [uuid]     dylan-admin revoke-device <id> dylan-admin revoke-all <uuid>
+  dylan-admin invites [all]      dylan-admin revoke-invite <hex>
+  dylan-admin campaigns          dylan-admin campaign-new <名稱> dylan-admin campaign-close <uuid>
+  dylan-admin settings [key=值 …]  dylan-admin issuing on|off
+  dylan-admin audit [limit] [--person uuid]   dylan-admin prune
+  dylan-admin help
+危險操作（停用、撤銷、prune、改設定、issuing off）要互動確認或 --yes。
+"""
+import datetime
+import json
+import os
+import shutil
+import socket
+import stat
+import subprocess
+import sys
+
+SOCK = os.environ.get("DYLAN_ACCOUNT_ADMIN_SOCKET") or "/run/dylan-s1-account-admin/account-admin.sock"
+UNITS = ("dylan-s1-non-ai-system.service", "dylan-s1-account-admin.service",
+         "dylan-s1-chat-tls-gateway.service", "dylan-s1-ingress.service")
+ENV_FILE = os.environ.get("DYLAN_DOCTOR_ENV_FILE", "/etc/dylan-s1/non-ai.env")
+MIGRATION_DIR = os.environ.get("DYLAN_DOCTOR_MIGRATIONS_DIR", "/opt/dylan-s1/migration/datastore/accounts")
+BACKUP_STATUS = os.environ.get("DYLAN_DOCTOR_BACKUP_STATUS", "/var/lib/dylan-s1/backup-status.json")
+
+
+def api(method, path, body=None):
+    """HTTP over AF_UNIX（stdlib）→ (status, dict|str)。"""
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    head = f"{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
+    if data is not None:
+        head += f"Content-Type: application/json\r\nContent-Length: {len(data)}\r\n"
+    req = head.encode("utf-8") + b"\r\n" + (data or b"")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(10)
+    try:
+        s.connect(SOCK)
+        s.sendall(req)
+        chunks = []
+        while True:
+            part = s.recv(65536)
+            if not part:
+                break
+            chunks.append(part)
+    finally:
+        s.close()
+    raw = b"".join(chunks)
+    header, _, payload = raw.partition(b"\r\n\r\n")
+    try:
+        status = int(header.split(b" ")[1])
+    except (IndexError, ValueError):
+        raise SystemExit("管理 socket 回應看不懂（權限？root？）")
+    text = payload.decode("utf-8", "replace")
+    try:
+        return status, json.loads(text)
+    except ValueError:
+        return status, text
+
+
+def call(method, path, body=None, ok=(200,)):
+    status, out = api(method, path, body)
+    if status not in ok:
+        msg = out.get("error") if isinstance(out, dict) else str(out)[:200]
+        print(f"✗ {status} {msg or ''}", file=sys.stderr)
+        if status == 403:
+            print("（管理 socket 只允許 root；請用 sudo）", file=sys.stderr)
+        raise SystemExit(1)
+    return out
+
+
+def show(obj):
+    print(json.dumps(obj, ensure_ascii=False, indent=1))
+
+
+def confirm(prompt, yes=False):
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        print("要確認：非互動模式請加 --yes", file=sys.stderr)
+        return False
+    return input(f"{prompt} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def unit_active(name):
+    try:
+        r = subprocess.run(["systemctl", "is-active", name], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip()
+    except OSError:
+        return "unknown"
+
+
+def read_env_file(path):
+    out = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                out[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return out
+
+
+def cmd_status():
+    print("== 服務 ==")
+    for u in UNITS:
+        print(f"  {u:42s} {unit_active(u)}")
+    try:
+        st = call("GET", "/v1/admin/settings")
+        print("== 設定 ==")
+        s = st["settings"]
+        print(f"  issuing={'true' if s['issuing'] else 'false'}  min_age={s['min_age']}  "
+              f"invite_ttl_sec={s['invite_ttl_sec']}  device_limit={s['device_limit']}  "
+              f"audit_retention_days={s['audit_retention_days']}")
+    except SystemExit:
+        print("  （讀不到管理設定；要用 sudo）")
+    print("== 備份 ==")
+    try:
+        with open(BACKUP_STATUS, encoding="utf-8") as f:
+            b = json.load(f)
+        print(f"  ok={b.get('ok')} finished_at={b.get('finished_at')} file={b.get('file', '')}")
+    except OSError:
+        print("  尚無 backup-status.json（backup timer 可能還沒跑）")
+
+
+def doctor_checks():
+    """回 [(level, text, suggestion?)]；level: OK/WARN/FAIL。"""
+    out = []
+    for u in UNITS:
+        st = unit_active(u)
+        out.append(("OK" if st == "active" else "FAIL", f"unit {u}: {st}",
+                    "systemctl status --no-pager " + u if st != "active" else None))
+    # socket
+    try:
+        st = os.stat(SOCK)
+        mode = stat.S_IMODE(st.st_mode)
+        ok = mode == 0o600
+        out.append(("OK" if ok else "WARN", f"管理 socket {SOCK} mode {oct(mode)}",
+                    None if ok else "應為 0600（重啟 dylan-s1-account-admin.service）"))
+    except OSError:
+        out.append(("FAIL", f"管理 socket 不存在: {SOCK}", "systemctl restart dylan-s1-account-admin.service"))
+    # admin API + settings
+    try:
+        code, body = api("GET", "/v1/admin/settings")
+        if code == 200:
+            s = body["settings"]
+            out.append(("OK", f"管理 API 200（issuing={'true' if s['issuing'] else 'false'}, min_age={s['min_age']}）", None))
+            if s["issuing"]:
+                out.append(("OK", "新註冊發放中（issuing=true）", None))
+            else:
+                out.append(("WARN", "新註冊停發中（issuing=false）", "要開：sudo dylan-admin issuing on"))
+        elif code == 403:
+            out.append(("FAIL", "管理 API 403（不是 root？）", "用 sudo 執行"))
+        else:
+            out.append(("FAIL", f"管理 API 回應 {code}", "journalctl -u dylan-s1-account-admin.service -n 30"))
+    except SystemExit:
+        raise
+    except Exception as e:  # noqa: BLE001
+        out.append(("FAIL", f"管理 API 連不上: {type(e).__name__}", "systemctl status dylan-s1-account-admin.service"))
+    # 遷移版本（直接讀 DB，root；不印 DSN）
+    try:
+        env = read_env_file(ENV_FILE)
+        dsn = env.get("DYLAN_ACCOUNT_PG_URL") or env.get("DYLAN_TALK_PG")
+        if not dsn:
+            out.append(("FAIL", "env 檔沒有 DB 連線設定", "檢查 /etc/dylan-s1/non-ai.env（root 0600）"))
+        else:
+            import psycopg
+            if MIGRATION_DIR not in sys.path:
+                sys.path.insert(0, MIGRATION_DIR)
+            import migrate_accounts as mig
+            with psycopg.connect(dsn, connect_timeout=5) as conn:
+                talk, outbox, present, pending, warnings = mig.inspect(conn)
+            if talk == 3 and outbox and not pending and not warnings:
+                out.append(("OK", f"遷移最新：talk v3 + accounts v{max(present)}（{sorted(present)}）", None))
+            else:
+                out.append(("FAIL", f"遷移未完成：talk={talk} outbox={outbox} pending={pending} warn={warnings}",
+                            "python3 /opt/dylan-s1/migration/datastore/accounts/migrate_accounts.py --check"))
+    except ImportError as e:
+        out.append(("WARN", f"無法檢查遷移（{e}）", "確認 /usr/bin/python3 有 psycopg"))
+    except Exception as e:  # noqa: BLE001 — 不印可能含 DSN 的細節
+        out.append(("FAIL", f"遷移檢查失敗: {type(e).__name__}", "migrate_accounts.py --check"))
+    # env 權限
+    try:
+        st = os.stat(ENV_FILE)
+        ok = st.st_uid == 0 and stat.S_IMODE(st.st_mode) == 0o600
+        out.append(("OK" if ok else "WARN", f"{ENV_FILE} 權限 {oct(stat.S_IMODE(st.st_mode))} owner {st.st_uid}",
+                    None if ok else "應 root:root 0600"))
+    except OSError:
+        out.append(("WARN", f"讀不到 {ENV_FILE}", None))
+    # 備份狀態
+    try:
+        with open(BACKUP_STATUS, encoding="utf-8") as f:
+            b = json.load(f)
+        age = None
+        try:
+            fin = datetime.datetime.fromisoformat(b["finished_at"])
+            if fin.tzinfo is None:
+                fin = fin.replace(tzinfo=datetime.timezone.utc)
+            age = (datetime.datetime.now(datetime.timezone.utc) - fin).total_seconds() / 3600.0
+        except Exception:  # noqa: BLE001
+            pass
+        if not b.get("ok"):
+            out.append(("FAIL", f"最近備份失敗：{b.get('finished_at')} error={b.get('error', '?')}",
+                        "journalctl -u dylan-s1-backup.service -n 30"))
+        elif age is not None and age > 36:
+            out.append(("WARN", f"備份已 {age:.1f} 小時沒更新", "systemctl start dylan-s1-backup.service"))
+        else:
+            out.append(("OK", f"備份 ok（{b.get('finished_at')}，{b.get('file', '')}）", None))
+    except OSError:
+        out.append(("WARN", "沒有 backup-status.json（backup timer 還沒跑過）", "systemctl start dylan-s1-backup.service"))
+    # 最近 24h traceback
+    try:
+        r = subprocess.run(["journalctl", "-u", "dylan-s1-non-ai-system.service",
+                            "-u", "dylan-s1-account-admin.service",
+                            "--since", "24 hours ago", "--no-pager"],
+                           capture_output=True, text=True, timeout=15)
+        n = sum(1 for line in r.stdout.splitlines() if "Traceback" in line)
+        out.append(("OK" if n == 0 else "WARN", f"最近 24h Traceback：{n}",
+                    None if n == 0 else "journalctl -u dylan-s1-non-ai-system.service --since '24 hours ago' | grep -A5 Traceback"))
+    except OSError:
+        out.append(("WARN", "讀不到 journal", None))
+    # 磁碟
+    try:
+        du = shutil.disk_usage("/")
+        free_pct = du.free / du.total * 100.0
+        out.append(("OK" if free_pct >= 10 else "WARN", f"根分割區剩 {du.free / 2**30:.1f} GiB（{free_pct:.0f}%）",
+                    None if free_pct >= 10 else "清舊備份／journal"))
+    except OSError:
+        pass
+    return out
+
+
+def cmd_doctor():
+    checks = doctor_checks()
+    n_fail = n_warn = 0
+    for item in checks:
+        level, text = item[0], item[1]
+        suggestion = item[2] if len(item) > 2 else None
+        print(f"[{level}] {text}")
+        if suggestion:
+            print(f"        → {suggestion}")
+        n_fail += level == "FAIL"
+        n_warn += level == "WARN"
+    print(f"\n合計：{len(checks)} 項，FAIL {n_fail}、WARN {n_warn}")
+    return 2 if n_fail else (1 if n_warn else 0)
+
+
+def parse_int_setting(key, value):
+    if key == "issuing":
+        if value.lower() in ("1", "true", "on", "yes"):
+            return True
+        if value.lower() in ("0", "false", "off", "no"):
+            return False
+        raise ValueError(key)
+    return int(value)
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    yes = "--yes" in argv or "-y" in argv
+    argv = [a for a in argv if a not in ("--yes", "-y")]
+    cmd = argv[0] if argv else "status"
+    args = argv[1:]
+
+    if cmd in ("help", "-h", "--help"):
+        print(__doc__)
+        return 0
+    if cmd == "status":
+        cmd_status()
+        return 0
+    if cmd == "doctor":
+        return cmd_doctor()
+    if cmd == "settings":
+        if not args:
+            show(call("GET", "/v1/admin/settings")["settings"])
+            return 0
+        patch = {}
+        for item in args:
+            if "=" not in item:
+                print(f"格式：key=值（收到 {item}）", file=sys.stderr)
+                return 2
+            k, v = item.split("=", 1)
+            try:
+                patch[k.strip()] = parse_int_setting(k.strip(), v.strip())
+            except ValueError:
+                print(f"值不對：{item}", file=sys.stderr)
+                return 2
+        cur = call("GET", "/v1/admin/settings")["settings"]
+        print("變更：", {k: (cur.get(k), patch[k]) for k in patch})
+        if not confirm("確定要改設定？", yes):
+            return 1
+        show(call("POST", "/v1/admin/settings", patch))
+        return 0
+    if cmd == "issuing":
+        if len(args) != 1 or args[0] not in ("on", "off"):
+            print("用法：dylan-admin issuing on|off [--yes]", file=sys.stderr)
+            return 2
+        on = args[0] == "on"
+        if not on and not confirm("停發新註冊／新裝置（issuing=false）？", yes):
+            return 1
+        show(call("POST", "/v1/admin/settings", {"issuing": on}))
+        return 0
+    if cmd == "people":
+        q = "&".join(f"query={x}" for x in args[:1])
+        res = call("GET", "/v1/admin/people" + (f"?{q}" if q else ""))
+        for p in res["people"]:
+            flag = "停用" if p["disabled"] else "正常"
+            print(f"{p['id']}  contact={p['contact']}  {p.get('name') or ''}  {p.get('age_band') or ''}  "
+                  f"dev={p['active_devices']}/{p['total_devices']}  {flag}")
+        print(f"共 {len(res['people'])} 筆")
+        return 0
+    if cmd == "person" and len(args) == 1:
+        show(call("GET", "/v1/admin/people/" + args[0]))
+        return 0
+    if cmd in ("disable", "enable") and len(args) == 1:
+        if not confirm(f"{'停用' if cmd == 'disable' else '恢復'} {args[0]}？", yes):
+            return 1
+        show(call("POST", f"/v1/admin/people/{args[0]}/{cmd}", {}))
+        return 0
+    if cmd == "devices":
+        q = f"?person={args[0]}" if args else ""
+        res = call("GET", "/v1/admin/devices" + q)
+        for d in res["devices"]:
+            flag = "有效" if d["active"] else "已撤銷"
+            print(f"{d['id']}  person={d['person']}  {d.get('platform') or ''} {d.get('name') or ''}  "
+                  f"bound={d['bound']}  last={d.get('last_used') or '-'}  {flag}")
+        return 0
+    if cmd == "revoke-device" and len(args) == 1:
+        if not confirm(f"撤銷裝置 {args[0]}？", yes):
+            return 1
+        show(call("POST", f"/v1/admin/devices/{args[0]}/revoke", {}))
+        return 0
+    if cmd == "revoke-all" and len(args) == 1:
+        if not confirm(f"撤銷 {args[0]} 全部裝置（也會永久停用舊 X-Contact-Token）？", yes):
+            return 1
+        show(call("POST", f"/v1/admin/people/{args[0]}/revoke-devices", {}))
+        return 0
+    if cmd == "invites":
+        q = "?all=1" if args[:1] == ["all"] else ""
+        res = call("GET", "/v1/admin/invites" + q)
+        for i in res["invites"]:
+            print(f"{i['id'][:16]}…  contact={i['contact']}  state={i['state']}  expires={i['expires']}")
+        return 0
+    if cmd == "revoke-invite" and len(args) == 1:
+        if not confirm(f"撤回邀請 {args[0][:16]}…？", yes):
+            return 1
+        show(call("POST", f"/v1/admin/invites/{args[0]}/revoke", {}))
+        return 0
+    if cmd == "campaigns":
+        res = call("GET", "/v1/admin/campaigns")
+        for c in res["campaigns"]:
+            print(f"{c['id']}  {c['label']}  {'已關閉' if c['closed'] else '開放'}  joins={c['joins']}  "
+                  f"13-17:{c['by_age']['13-17']} 18+:{c['by_age']['18+']}")
+        return 0
+    if cmd == "campaign-new" and len(args) >= 1:
+        show(call("POST", "/v1/admin/campaigns", {"label": " ".join(args)}))
+        return 0
+    if cmd == "campaign-close" and len(args) == 1:
+        if not confirm(f"關閉招募 {args[0]}？", yes):
+            return 1
+        show(call("POST", f"/v1/admin/campaigns/{args[0]}/close", {}))
+        return 0
+    if cmd == "audit":
+        person = None
+        if "--person" in args:
+            i = args.index("--person")
+            person = args[i + 1] if i + 1 < len(args) else None
+            args = args[:i] + args[i + 2:]
+        limit = args[0] if args else "50"
+        path = f"/v1/admin/audit?limit={limit}" + (f"&person={person}" if person else "")
+        res = call("GET", path)
+        for a in res["audit"]:
+            print(f"#{a['sequence']} {a['at']} actor={a.get('actor') or ''} {a['event']} target={a.get('target') or ''} "
+                  f"{json.dumps(a.get('result') or {}, ensure_ascii=False)}")
+        return 0
+    if cmd == "prune":
+        if not confirm("依 audit_retention_days 清舊紀錄？", yes):
+            return 1
+        show(call("POST", "/v1/admin/audit/prune", {}))
+        return 0
+    print(f"不認得的指令：{cmd}\n", file=sys.stderr)
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

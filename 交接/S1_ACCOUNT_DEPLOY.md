@@ -100,6 +100,24 @@ stat -c '%a %U %n' /run/dylan-s1-account-admin /run/dylan-s1-account-admin/accou
 - 速率限制：register／login／invite／claim 除來源 IP 外，另看 `X-Dylan-Install-ID`（8–64 字元
   [A-Za-z0-9._:-]；沒帶或格式錯就只用 IP；install id 不是身分憑證）。
 
+## 4b. 管理面 P0（admin socket 只 root＋Restart＋每日備份驗證＋dylan-admin CLI／doctor）
+
+部署包 `/mnt/ssd/VoiceCall/stage/s1-admin-ops/install.sh`（root；**不重啟主服務**，只重啟 admin unit）：
+
+- `account_admin.py` 預設 `allowed_uids = {0}`：管理 socket 只有 root 能連（服務帳號 `dylan-s1-service`
+  不再自動有管理權；要加白名單用 `DYLAN_ACCOUNT_ADMIN_ALLOW_UIDS=uid1,uid2`）。安裝時會驗證：
+  root→200、`runuser -u dylan-s1-service -- curl --unix-socket …` → 403。
+- `dylan-s1-account-admin.service` 加 `Restart=on-failure`／`RestartSec=3`。
+- 每日備份：`dylan-s1-backup.timer`（04:30±10m，Persistent）→ `deploy/s1_backup.py`：
+  `pg_dump --format=custom` → `/var/backups/dylan-s1-db/dylan-<時間>.dump`（留 14 份）→ 用 postgres 帳號還原到
+  臨時 DB 驗證（talk_contact_profiles、dylan_accounts.people 計數）→ 寫
+  `/var/lib/dylan-s1/backup-status.json`（s1_admin 摘要頁「備份」看得到）。DSN 只放 pg_dump 的環境變數，不放命令列。
+- `/usr/local/bin/dylan-admin`（root CLI）：`status`／`doctor`／`people`／`person`／`disable|enable`／
+  `devices`／`revoke-device`／`revoke-all`／`invites`／`revoke-invite`／`campaigns`／`campaign-new`／
+  `campaign-close`／`settings [key=值 --yes]`／`issuing on|off`／`audit`／`prune`。
+  `doctor` 檢查：4 個 unit active、socket 0600、admin API、遷移版本（talk v3＋accounts v6）、env 檔權限、
+  最近備份狀態/新鮮度（>36h WARN）、24h Traceback、磁碟剩餘；FAIL 退出碼 2。
+
 ## 5. 冒煙（issuing 還是 false）
 
 ```bash

@@ -10,6 +10,8 @@ Group=dylan-s1-service
 # 需要分開時再設 DYLAN_ACCOUNT_PG_URL（不進 repo、不印出）。
 EnvironmentFile=/etc/dylan-s1/non-ai.env
 ExecStart=/usr/bin/python3 /opt/dylan-s1/non-ai/account_admin.py --socket /run/dylan-s1-account-admin/account-admin.sock
+Restart=on-failure
+RestartSec=3
 # /run/dylan-s1-account-admin 由 systemd 建立：0700、服務帳號所有；socket 由程式 chmod 0600。
 RuntimeDirectory=dylan-s1-account-admin
 RuntimeDirectoryMode=0700
