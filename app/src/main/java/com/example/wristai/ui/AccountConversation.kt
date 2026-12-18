@@ -3,6 +3,7 @@ package com.example.wristai.ui
 import android.Manifest
 import android.content.Intent
 import com.example.voiceai.shared.GeoFix
+import com.example.wristai.AccountLiveLocationService
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import com.example.voiceai.talkcore.PhotoAlbum
@@ -285,9 +287,9 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var reopenVideoId by remember { mutableStateOf<String?>(null) }
     // GPS 位置對話框（舊 LocationShareDialog：當下位置預覽／手動座標＋連續分享 15分/60分/8小時/持續）＋連續分享狀態
     var locDialog by remember { mutableStateOf(false) }
-    var liveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var liveActive by remember { mutableStateOf(false) }
-    var liveUntilMs by remember { mutableStateOf(0L) }
+    // 連續分享改走前景服務（AccountLiveLocationService），離開聊天室／切背景仍會送
+    val liveActive by AccountLiveLocationService.running.collectAsState()
+    val liveUntilMs by AccountLiveLocationService.untilMs.collectAsState()
     val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh-TW" }
 
     suspend fun exchange(text: String? = null, client: String? = null) {
@@ -476,37 +478,6 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 try { postLocation(fix, live = false) } finally { uploading = null }
             }
         }
-    }
-    fun stopLiveShare() {
-        liveJob?.cancel(); liveJob = null; liveActive = false; liveUntilMs = 0L
-    }
-    fun startLiveShare(duration: com.example.voiceai.talkcore.LocationDuration) {
-        if (liveJob != null) return
-        val startElapsed = android.os.SystemClock.elapsedRealtime()
-        val deadlineElapsed = duration.durationMs?.let { startElapsed + it } ?: Long.MAX_VALUE
-        liveActive = true
-        liveUntilMs = duration.durationMs?.let { System.currentTimeMillis() + it } ?: 0L
-        liveJob = scope.launch {
-            try {
-                while (isActive && android.os.SystemClock.elapsedRealtime() < deadlineElapsed) {
-                    val fix = GeoFix.current(context, 8_000)
-                    if (fix != null) postLocation(fix, live = true)
-                    delay(20_000)
-                }
-            } finally { liveActive = false; liveJob = null; liveUntilMs = 0L }
-        }
-    }
-    fun quickSendCurrentLocation() {
-        if (uploading != null || sending) return
-        uploading = "傳送位置中…".tr
-        scope.launch {
-            val fix = try { GeoFix.current(context, 8_000) } catch (e: Exception) { null }
-            uploading = null
-            if (fix == null) error = "拿不到目前位置".tr else sendLocationFix(fix)
-        }
-    }
-    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.any { it }) quickSendCurrentLocation()
     }
     LaunchedEffect(account, peer) {
         while (isActive && !invalid) {
@@ -724,7 +695,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                   verticalAlignment = Alignment.CenterVertically) {
                   Label("📍 " + "連續分享位置".tr + (if (liveUntilMs > 0) " " + chatFormat.clock(liveUntilMs) else ""),
                       11.5f, Paper.muted, 700, 16f, maxLines = 1, modifier = Modifier.weight(1f))
-                  Box(Modifier.touch("dm:liveStop") { stopLiveShare() }.padding(4.dp)) {
+                  Box(Modifier.touch("dm:liveStop") { AccountLiveLocationService.stop(context) }.padding(4.dp)) {
                       Label("停止分享".tr, 11.5f, RoomInk.danger, 700, 16f)
                   }
               }
@@ -889,12 +860,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     panel = 0
                     pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }
-                PlusRow("📍", PlusTint.place, "目前位置".tr) {
-                    panel = 0
-                    if (GeoFix.hasPermission(context)) quickSendCurrentLocation()
-                    else locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
-                PlusRow("📌", PlusTint.place, "位置分享".tr) { panel = 0; locDialog = true }
+                PlusRow("📍", PlusTint.place, "位置分享".tr) { panel = 0; locDialog = true }
                 PlusDivider()
                 PlusRow("☺", PlusTint.photo, "貼圖".tr) { panel = 1 }
             }
@@ -902,7 +868,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         // 九宮格：列出這段對話所有照片（Dylan 2026-12-19），點一張開全螢幕檢視（可左右滑）
         if (locDialog) LocationShareDialog(onDismiss = { locDialog = false },
             onSend = { fix -> sendLocationFix(fix); true },
-            onLive = { dur -> startLiveShare(dur); locDialog = false })
+            onLive = { dur -> AccountLiveLocationService.start(context, peer, account, dur.durationMs ?: -1L); locDialog = false })
         if (mediaGrid) MediaGridOverlay(
             media = messages.filter { (it.kind == "photo" || it.kind == "video") && !it.mediaId.isNullOrBlank() },
             title = peerName, onClose = { mediaGrid = false })
