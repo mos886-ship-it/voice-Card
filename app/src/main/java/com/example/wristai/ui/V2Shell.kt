@@ -138,6 +138,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var gid by rememberSaveable { mutableIntStateOf(0) }
     var recId by rememberSaveable { mutableStateOf("") }                                   // 錄音明細看哪一筆
+    var liveChat by rememberSaveable { mutableStateOf<String?>(null) }                     // 正式版 V2 聊天室（chatreal/…）
     var eid by rememberSaveable { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
@@ -307,6 +308,10 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         }
         return
     }
+    if (live && liveChat != null) {
+        V2LiveChat(liveChat!!) { liveChat = null }
+        return
+    }
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
@@ -359,7 +364,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
         },now=now) { route ->
-            if(live && route.startsWith("chatreal/")) { TalkGroups.chat.value=route.substringAfter('/'); V2Return.chat=true; legacy(Tab.TALK.route,1) }
+            if(live && route.startsWith("chatreal/")) liveChat = route.substringAfter('/')
             else if(live && route.startsWith("recdetail/")) { recId=route.substringAfter('/'); go("recdetail") }
             else if(live && route=="legacyContacts") { TalkGroups.chat.value=null; legacy(Tab.TALK.route,0) }
             else if(live && route=="legacyInvites") { TalkGroups.chat.value=null; legacy(Tab.TALK.route,1) }

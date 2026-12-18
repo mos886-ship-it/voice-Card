@@ -216,7 +216,7 @@ private data class Quad(val title: String, val body: String, val button: String,
                 }
             }
         }
-        Label("V2 聊天室畫面待補：點聊天先開現有的聊天室，訊息、通話、翻譯都照常。", 12.5f, Paper.muted, 400, 19f)
+        Label("V2 聊天室：文字、貼圖、回覆、收回、已讀、翻譯。", 12.5f, Paper.muted, 400, 19f)
     }
 }
 
