@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-18｜Codex（Mac）｜main2@23af2723／9a669148｜iPhone X 已以 USB 辨識，iOS 16.7.16；Android 驗收基線 1.1.445（445）。main2 及 claude/ios-v2 尚未接入 V2 帳號 Passkey、好友邀請／接受、帳號私訊及多裝置流程。iOS App 最低 16.0；iPhone X 不支援 devicectl 裝機，後續需驗相容簽章的 IPA 與原地更新。尚無可驗收候選，未裝機。
 - 2026-12-18 21:07｜Codex（Windows f94b）｜main2@9a669148 後續｜已直接傳訊 Mac Codex 大D新 UI 對話，請準備 iPhone X（iOS 16）與 Fold5 測試。先核對 iOS 新帳號接線、簽章與版本，依 AGENTS 在 Mac 當次對話取得安裝同意後保留資料安裝。先不同帳號驗好友邀請／接受及雙向私訊，再同帳號驗多裝置。請 Mac 回報版本、結果及缺項。尚未確認安裝，不上架。
 
 - 2026-12-18 21:05 哈哈（Windows）：**真機驗收 2 項 OK（使用者剛驗）**——Fold5（main2@680fe7e8，sha256 ebd0d837…）：① 補發／重置復原碼 → 新碼只顯示一次 OK；② 登出 → 先 /v1/accounts/logout 撤銷本機裝置 → 再登入不再多一台 OK。已回覆小福（NOTICE 21:05）。驗收已過：註冊✓、登入✓、登出／撤銷✓、補發復原碼✓；**未做**：好友邀請／接受、雙向私訊、多裝置／撤銷（要第二台裝置：沒有第二台真機、emulator 的 Passkey 提示使用者無法操作）；claim 已跳過（沒舊帳號）。Passkey.kt 診斷日誌仍本機未 commit；驗收全過後移除並排程收斂（chat-e2e 併入 main2）。

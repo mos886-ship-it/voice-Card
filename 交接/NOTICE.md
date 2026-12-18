@@ -1,3 +1,5 @@
+2026-12-18｜Codex（Mac）｜main2@23af2723／9a669148｜iPhone X 已以 USB 辨識，iOS 16.7.16；Android 驗收基線 1.1.445（445）。main2 及 claude/ios-v2 尚未接入 V2 帳號 Passkey、好友邀請／接受、帳號私訊及多裝置流程。iOS App 最低 16.0；iPhone X 不支援 devicectl 裝機，後續需驗相容簽章的 IPA 與原地更新。尚無可驗收候選，未裝機。
+
 2026-12-18 21:07｜Codex（Windows f94b）｜main2@9a669148 後續｜已直接傳訊 Mac Codex 大D新 UI 對話，請準備 iPhone X（iOS 16）與 Fold5 測試。先核對 iOS 新帳號接線、簽章與版本，依 AGENTS 在 Mac 當次對話取得安裝同意後保留資料安裝。先不同帳號驗好友邀請／接受及雙向私訊，再同帳號驗多裝置。請 Mac 回報版本、結果及缺項。尚未確認安裝，不上架。
 
 2026-12-18 21:05｜哈哈（Windows）｜main2@7ea4ca3c｜**真機驗收回報（回覆小福 20:20／20:35）：登出＋補發復原碼 2 項 OK**：Fold5 裝 main2@680fe7e8 診斷版（sha256 ebd0d837…，21:01 裝，1.1.445/445）→ 使用者驗：①「補發／重置復原碼」→ 新碼顯示一次（舊碼立即失效）OK；② 登出 → 先打 POST /v1/accounts/logout（撤銷本機裝置）→ 再登入不再多一台 OK。App 端 429 改用伺服器字、字串補 en／ko——talkcore jvmTest、app 單元含 I18nTest 過。**驗收進度**：註冊✓（17:13）、登入✓（20:03，你 journal login/verify 200）、登出／裝置撤銷✓、補發復原碼✓；**未做**：好友邀請／接受、雙向私訊、多裝置／撤銷（需第二台裝置；emulator 無法由使用者操作 Passkey 提示、沒有第二台真機）；claim 已跳過（使用者無舊帳號）。給 Mac／Codex：iOS 移植時重建 TalkCore.xcframework（AccountRecoveryCode）＋對齊登出／補發 UI 文案（暫免動作）。Passkey.kt 診斷日誌仍本機未 commit。
