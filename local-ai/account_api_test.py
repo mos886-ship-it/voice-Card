@@ -147,6 +147,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "010_accounts_dm_media_files.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "011_dm_media_group.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 
@@ -926,6 +928,44 @@ class AccountStoreDbTest(unittest.TestCase):
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.tickets "
                                      "WHERE purpose = 'friend' AND digest = %s "
                                      "AND consumed_at IS NULL", (api.digest32(inv2["code"]),)), 1)
+
+    def test_group_media_and_report(self):
+        # A19：群組媒體（群組歸屬、類型檢查、不能當 DM 媒體讀）；A15：檢舉 audit。
+        a = self._register(source="10.0.21.1", cred=b"cred-gm-a")
+        b = self._register(source="10.0.21.2", cred=b"cred-gm-b")
+        jpg = b"\xff\xd8\xff\xe0" + b"groupjpeg" * 8
+        res = self.store.create_group_media(a["device_secret"], "grp1", {
+            "kind": "photo", "mime": "image/jpeg", "name": "g.jpg", "bytes_base64": _b64(jpg)})
+        mid = res["media_id"]
+        self.assertEqual(self.store.get_group_media(a["device_secret"], "grp1", mid), (jpg, "image/jpeg"))
+        # account_api 只看 group_gid；server 會先驗群組成員
+        self.assertEqual(self.store.get_group_media(b["device_secret"], "grp1", mid), (jpg, "image/jpeg"))
+        for fn, code in (
+            (lambda: self.store.get_group_media(a["device_secret"], "grp2", mid), 404),
+            (lambda: self.store.get_dm_media(a["device_secret"], mid), 404),
+            (lambda: self.store.dm_media_check(a["device_secret"], mid, "photo"), 404),
+            (lambda: self.store.group_media_check(b["device_secret"], "grp1", mid, "photo"), 403),
+            (lambda: self.store.group_media_check(a["device_secret"], "grp2", mid, "photo"), 404),
+            (lambda: self.store.group_media_check(a["device_secret"], "grp1", mid, "video"), 400),
+        ):
+            with self.assertRaises(api.AccountError) as e:
+                fn()
+            self.assertEqual(e.exception.code, code)
+        info = self.store.group_media_check(a["device_secret"], "grp1", mid, "photo")
+        self.assertEqual(info["media_id"], mid)
+        self.assertFalse(info["has_thumb"])
+        before = self._count("SELECT count(*) FROM dylan_accounts.audit WHERE event = 'reported'")
+        self.assertEqual(self.store.report(a["device_secret"], {"peer": "x", "seq": 1, "reason": "spam"}),
+                         {"ok": True})
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.audit WHERE event = 'reported'"), before + 1)
+        for bad in ({"peer": "x", "seq": 1, "reason": ""}, {"peer": "x", "seq": -1, "reason": "r"},
+                    {"peer": "x", "seq": "1", "reason": "r"}):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.report(a["device_secret"], bad)
+            self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.report("bad-token", {"peer": "x", "seq": 1, "reason": "r"})
+        self.assertEqual(e.exception.code, 401)
 
     def test_dm_media_lifecycle(self):
         # A14：DM 照片／影片上傳、權限讀取、縮圖、送訊前檢查、格式與配額。

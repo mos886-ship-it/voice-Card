@@ -25,12 +25,12 @@ FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admi
          4: "004_accounts_campaigns.sql", 5: "005_accounts_audit_device.sql",
          6: "006_accounts_legacy_revoke.sql", 7: "007_accounts_incoming_invites.sql",
          8: "008_accounts_stickers.sql", 9: "009_accounts_dm_media.sql",
-         10: "010_accounts_dm_media_files.sql"}
+         10: "010_accounts_dm_media_files.sql", 11: "011_dm_media_group.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
         6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
         8: "008_accounts_stickers", 9: "009_accounts_dm_media",
-        10: "010_accounts_dm_media_files"}
+        10: "010_accounts_dm_media_files", 11: "011_dm_media_group"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -121,6 +121,8 @@ def inspect(conn):
             if {"owner_person_id", "kind", "mime", "bytes", "thumb_bytes"} <= dm_cols and \
                     "data" not in dm_cols and "thumb" not in dm_cols:
                 present.add(10)
+            if "group_gid" in dm_cols and "thumb_bytes" in dm_cols and "data" not in dm_cols:
+                present.add(11)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -247,6 +249,15 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (10) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(10)
+        if 11 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            dm_cols = {column for table, column in cols if table == "dm_media"}
+            if dm_cols and "thumb_bytes" not in dm_cols:
+                raise MigrateError("媒體表還是舊格式（011 前要先用 010 轉換）")
+            cur.execute((ACCOUNTS / FILES[11]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (11) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(11)
     return applied
 
 

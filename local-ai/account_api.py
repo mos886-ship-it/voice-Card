@@ -1775,7 +1775,7 @@ class AccountStore:
             raise AccountError(503, "媒體儲存空間無法使用",
                                log=f"媒體寫入失敗 errno={exc.errno}") from None
 
-    def create_dm_media(self, token, body):
+    def create_dm_media(self, token, body, group_gid=None):
         """上傳 DM 照片／影片（A14）：JSON {kind, mime, name, bytes_base64, thumb_base64?, dur?, width?, height?}。
 
         檔案放 <media_dir>/<owner>/<media_id>[.thumb]（正式 /mnt/hdd/dylan-s1/media；service user 0700），
@@ -1834,6 +1834,7 @@ class AccountStore:
         media_id = uuid.uuid4()
         size = len(data) + (len(thumb) if thumb else 0)
         path, thumb_path = self._media_paths(me[1], media_id)
+        group_gid = (str(group_gid)[:64] if group_gid not in (None, "") else None)
 
         def tx(conn, cur):
             cur.execute("SELECT COALESCE(SUM(bytes + COALESCE(thumb_bytes, 0)), 0) "
@@ -1842,10 +1843,10 @@ class AccountStore:
             if used + size > DM_MEDIA_QUOTA_BYTES:
                 raise AccountError(413, "媒體空間已滿（每人上限 500MB）")
             cur.execute("INSERT INTO dylan_accounts.dm_media "
-                        "(id, owner_person_id, kind, mime, name, bytes, width, height, dur, thumb_bytes) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        "(id, owner_person_id, kind, mime, name, bytes, width, height, dur, thumb_bytes, group_gid) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (media_id, me[1], kind, mime, name, len(data), width, height, dur,
-                         (len(thumb) if thumb else None)))
+                         (len(thumb) if thumb else None), group_gid))
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
                         "VALUES (%s, 'dm_media_uploaded')", (me[1],))
             out = {"media_id": str(media_id), "kind": kind, "bytes": len(data)}
@@ -1871,13 +1872,17 @@ class AccountStore:
                     pass
             raise
 
+    def create_group_media(self, token, gid, body):
+        """A19：群組媒體上傳（同 A14 格式；group_gid 記錄所屬群組，權限由 server 驗群組成員）。"""
+        return self.create_dm_media(token, body, group_gid=gid)
+
     def _dm_media_row(self, cur, media_id):
         try:
             mid = uuid.UUID(str(media_id or ""))
         except (ValueError, AttributeError):
             raise AccountError(404, "找不到這個媒體")
         cur.execute("SELECT m.owner_person_id, o.contact_id, m.kind, m.mime, m.width, m.height, m.dur, "
-                    "m.bytes, m.thumb_bytes FROM dylan_accounts.dm_media m "
+                    "m.bytes, m.thumb_bytes, m.group_gid FROM dylan_accounts.dm_media m "
                     "JOIN dylan_accounts.people o ON o.id = m.owner_person_id WHERE m.id = %s", (mid,))
         row = cur.fetchone()
         if row is None:
@@ -1909,6 +1914,8 @@ class AccountStore:
                     raise AccountError(404, "找不到這個媒體")
         finally:
             conn.close()
+        if row[9] is not None:
+            raise AccountError(404, "找不到這個媒體")   # 群組媒體不能當一對一媒體讀
         path, thumb_path = self._media_paths(row[0], uuid.UUID(str(media_id)))
         if thumb:
             if row[8] is None:
@@ -1919,6 +1926,87 @@ class AccountStore:
         if not os.path.isfile(path):
             raise AccountError(404, "找不到這個媒體")
         return path, row[3]
+
+    def _group_media_locate(self, token, gid, media_id, thumb=False):
+        """A19：群組媒體檔案路徑（呼叫端─server─已驗證呼叫者是該群成員）。回 (path, mime)。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._dm_media_row(cur, media_id)
+        finally:
+            conn.close()
+        if str(gid) != str(row[9] or ""):
+            raise AccountError(404, "找不到這個媒體")
+        path, thumb_path = self._media_paths(row[0], uuid.UUID(str(media_id)))
+        if thumb:
+            if row[8] is None:
+                raise AccountError(404, "沒有縮圖")
+            if not os.path.isfile(thumb_path):
+                raise AccountError(404, "找不到這個媒體")
+            return thumb_path, "image/jpeg"
+        if not os.path.isfile(path):
+            raise AccountError(404, "找不到這個媒體")
+        return path, row[3]
+
+    def get_group_media_file(self, token, gid, media_id, thumb=False):
+        return self._group_media_locate(token, gid, media_id, thumb)
+
+    def get_group_media(self, token, gid, media_id, thumb=False):
+        path, mime = self._group_media_locate(token, gid, media_id, thumb)
+        try:
+            with open(path, "rb") as f:
+                return f.read(), mime
+        except OSError:
+            raise AccountError(404, "找不到這個媒體") from None
+
+    def group_media_check(self, token, gid, media_id, kind=None):
+        """A19：群組送媒體訊息前檢查：自己的上傳、屬於此群組、類型相符。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._dm_media_row(cur, media_id)
+        finally:
+            conn.close()
+        if str(gid) != str(row[9] or ""):
+            raise AccountError(404, "找不到這個媒體")
+        if row[0] != me[1]:
+            raise AccountError(403, "不能傳送別人的媒體")
+        if kind is not None and row[2] != kind:
+            raise AccountError(400, "媒體類型不符")
+        return {"media_id": str(media_id), "kind": row[2], "mime": row[3],
+                "width": row[4], "height": row[5],
+                "dur": (float(row[6]) if row[6] is not None else None),
+                "bytes": row[7], "has_thumb": row[8] is not None}
+
+    def report(self, token, body):
+        """A15：檢舉訊息（POST /v1/accounts/report {peer, seq, reason}）→ 只寫 audit（不存內容）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        peer, seq, reason = body.get("peer"), body.get("seq"), str(body.get("reason") or "").strip()
+        if not isinstance(peer, str) or not peer or type(seq) is not int or seq < 0 or not reason or len(reason) > 200:
+            raise AccountError(400, "檢舉格式不對")
+
+        def tx(conn, cur):
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'reported')",
+                        (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
 
     def dm_media_file(self, token, media_id, thumb=False):
         """取媒體實體檔路徑（server 串流用）；回 (path, mime)。"""
@@ -1946,6 +2034,8 @@ class AccountStore:
                 row = self._dm_media_row(cur, media_id)
         finally:
             conn.close()
+        if row[9] is not None:
+            raise AccountError(404, "找不到這個媒體")
         if row[0] != me[1]:
             raise AccountError(403, "不能傳送別人的媒體")
         if kind is not None and row[2] != kind:

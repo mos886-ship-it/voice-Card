@@ -91,6 +91,9 @@ MAX_PROFILE_LANGS = 8
 MAX_PROFILE_NAME = 40
 MAX_GROUP_EVENTS = 20
 GROUP_KINDS = ("family", "activity", "friend")
+GROUP_SAMPLES = ("dinner", "hiking", "cycling", "badminton", "golf", "care", "custom")
+EVENT_SCOPES = ("all", "selected", "friends")
+EVENT_STATUSES = ("draft", "open", "confirmed", "done", "cancelled", "archived")
 MAX_AVATAR = 64_000     # 頭貼一張最多 64 KB（App 縮成 256×256 JPEG，大約 15 KB）
 # 群組（好友組成，最多 6 人；文字、貼圖、位置放在主機 7 天，給沒開 App 的人上線再看；不收照片）
 MAX_GROUP_MEMBERS = 6
@@ -1032,6 +1035,14 @@ class Rooms:
             raise TalkError(404, "找不到這個群組")
         return g
 
+    def group_is_member(self, cid, gid):
+        """A19：只有群組成員可用群組媒體（server 先驗身分再呼叫）。"""
+        with self.cond:
+            g = self.groups.get(str(gid))
+            if not g or g.get("dm") or cid not in g.get("members", []):
+                raise TalkError(404, "找不到這個群組")
+            return True
+
     def _gtrim(self, g):
         cut = self.clock() - GROUP_KEEP
         g["msgs"] = [m for m in g["msgs"] if m["at"] >= cut][-MAX_GROUP_MSGS:]
@@ -1058,7 +1069,8 @@ class Rooms:
     def _gbrief(self, g, viewer=None):
         now_ms = int(self.clock() * 1000)
         events = [e for e in (g.get("events") or [])
-                  if isinstance(e.get("at"), int) and e.get("at") >= now_ms]
+                  if isinstance(e.get("at"), int) and e.get("at") >= now_ms
+                  and (e.get("status") or "open") not in ("cancelled", "archived", "draft")]
         next_event = None
         if events:
             next_event = self._event_view(g, min(events, key=lambda e: e["at"]))
@@ -1070,6 +1082,11 @@ class Rooms:
                                     "event_id": ev.get("id")})
         return {"id": g["id"], "name": g["name"], "owner": g["owner"], "seq": g["seq"], "dm": bool(g.get("dm")),
                 "kind": g.get("kind") or "friend",
+                "can_host": g.get("can_host") or "all",
+                "pinned_samples": list(g.get("pinned_samples") or []),
+                "event_date": g.get("event_date"),
+                "archived": bool(g.get("archived")),
+                "archived_at": g.get("archived_at"),
                 "members": [self._brief(m) for m in g["members"] if m in self.contacts],
                 "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts],
                 # 每個成員看到第幾則（已讀）、每則的表情回應 {seq: {成員: 表情}}
@@ -1089,7 +1106,55 @@ class Rooms:
             out.append(i)
         return out
 
-    def create_group(self, contact_token, name, members, kind=None):
+    @staticmethod
+    def _group_settings_fields(g, body, *, creating=False):
+        """A17：群組設定欄位（can_host／pinned_samples／event_date／archived…）驗證並寫入 g。"""
+        if not isinstance(body, dict):
+            raise TalkError(400, "格式不對")
+        if "can_host" in body:
+            v = body.get("can_host")
+            if v not in ("all", "admin"):
+                raise TalkError(400, "權限設定不對")
+            g["can_host"] = v
+        if "pinned_samples" in body:
+            v = body.get("pinned_samples")
+            if not isinstance(v, list) or len(v) > 20:
+                raise TalkError(400, "釘選樣本不對")
+            out = []
+            for x in v:
+                if not isinstance(x, str) or x not in GROUP_SAMPLES:
+                    raise TalkError(400, "釘選樣本不對")
+                if x not in out:
+                    out.append(x)
+            g["pinned_samples"] = out
+        if "event_date" in body:
+            v = body.get("event_date")
+            if v in (None, ""):
+                g["event_date"] = None
+            elif type(v) is int and v > 0:
+                g["event_date"] = v
+            elif isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+                g["event_date"] = v
+            else:
+                raise TalkError(400, "活動日期不對")
+        if "archived" in body:
+            v = body.get("archived")
+            if not isinstance(v, bool):
+                raise TalkError(400, "封存設定不對")
+            g["archived"] = v
+            if v:
+                g["archived_at"] = g.get("archived_at") or int(time.time() * 1000)
+            else:
+                g["archived_at"] = None
+        if creating:
+            g.setdefault("can_host", "all")
+            g.setdefault("pinned_samples", [])
+            g.setdefault("event_date", None)
+            g.setdefault("archived", False)
+            g.setdefault("archived_at", None)
+        return g
+
+    def create_group(self, contact_token, name, members, kind=None, extra=None):
         with self.cond:
             cid = self._me(contact_token)
             kind = "friend" if kind in (None, "") else kind
@@ -1108,6 +1173,7 @@ class Rooms:
             g = {"id": gid, "name": (str(name or "").strip()[:40] or "群組"), "owner": cid,
                  "members": [cid], "invited": others, "created": self.clock(), "seq": 0, "msgs": [],
                  "kind": kind}
+            self._group_settings_fields(g, extra or {}, creating=True)
             self.groups[gid] = g
             self._gpost(g, cid, "created")
             for m in others:
@@ -1173,9 +1239,45 @@ class Rooms:
         for g in self.groups.values():
             if cid in g.get("invited", []):
                 o = self.contacts.get(g["owner"], {})
-                out.append({"id": g["id"], "name": g["name"], "from": g["owner"], "from_name": o.get("name", ""),
+                out.append({"id": g["id"], "name": g["name"], "kind": g.get("kind") or "friend",
+                            "members_count": len(g["members"]),
+                            "from": g["owner"], "from_name": o.get("name", ""),
                             "av": o.get("av", 0), "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts]})
         return out
+
+    def group_preview(self, contact_token, code):
+        """A18：加入前預覽（不加入）。code＝群組 id（邀請碼／QR 用）。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self.groups.get(str(code or ""))
+            if not g or g.get("dm"):
+                raise TalkError(404, "找不到這個群組")
+            o = self.contacts.get(g["owner"], {})
+            return {"id": g["id"], "name": g["name"], "kind": g.get("kind") or "friend",
+                    "from": g["owner"], "from_name": o.get("name", ""),
+                    "members_count": len(g["members"]),
+                    "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts],
+                    "invited_to_me": cid in g.get("invited", [])}
+
+    def group_join(self, contact_token, code):
+        """A18：用邀請碼加入群組（好友群／活動團皆可；活動團不檢查好友）。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self.groups.get(str(code or ""))
+            if not g or g.get("dm"):
+                raise TalkError(404, "找不到這個群組")
+            if cid in g["members"]:
+                return self._gbrief(g, cid)
+            if g.get("archived"):
+                raise TalkError(400, "這個群組已封存")
+            if len(g["members"]) >= MAX_GROUP_MEMBERS:
+                raise TalkError(400, "群組最多 6 人")
+            if cid in g.get("invited", []):
+                g["invited"].remove(cid)
+            g["members"].append(cid)
+            self._gpost(g, cid, "join")
+            self._save_groups()
+            return self._gbrief(g, cid)
 
     def account_chats(self, identity):
         """帳號一對一對話清單（A3）：照最後訊息時間新到舊；帶 unread（A5）與 peer_read。
@@ -1292,6 +1394,9 @@ class Rooms:
                     elif kind == "location":
                         msg = {"kind": "location", "lat": body.get("lat"), "lon": body.get("lon"),
                                "acc": body.get("acc"), "place": body.get("place")}
+                        for key in ("live", "until", "session"):   # A16：連續分享位置（選填）
+                            if key in body:
+                                msg[key] = body[key]
                     elif kind in ("photo", "video"):
                         msg = {"kind": kind, "media_id": body.get("media_id"),
                                "client": body.get("client"), "re": body.get("re"),
@@ -1345,6 +1450,41 @@ class Rooms:
             self._gpost(g, cid, "recall", who=f"msg:{seq}")
             self._save_groups()
             return {"ok": True}
+
+    def account_react(self, identity, body):
+        """A15：帳號一對一表情回應（POST /v1/accounts/dm/react {peer,seq,emoji}；空 emoji＝取消）。"""
+        cid, peer = identity["contact"], body.get("peer")
+        if not isinstance(peer, str) or peer == cid or peer not in identity["friends"]:
+            raise TalkError(403, "只能傳給自己的好友")
+        seq = body.get("seq")
+        emoji = body.get("emoji") or ""
+        if type(seq) is not int:
+            raise TalkError(400, "不正確的訊息識別碼")
+        if not isinstance(emoji, str) or (emoji and emoji not in REACTIONS):
+            raise TalkError(400, "不支援這個表情")
+        with self.cond:
+            g = next((x for x in self.groups.values()
+                      if x.get("dm") and set(x.get("members", [])) == {cid, peer}), None)
+            if g is None:
+                raise TalkError(404, "找不到這則訊息")
+            self._gtrim(g)
+            if not any(m["seq"] == seq and m.get("kind") in CONTENT_KINDS for m in g["msgs"]):
+                raise TalkError(404, "找不到這則訊息")
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            mine = g.setdefault("reacts", {}).setdefault(str(seq), {})
+            if emoji:
+                mine[cid] = emoji
+            else:
+                mine.pop(cid, None)
+            if not mine:
+                g["reacts"].pop(str(seq), None)
+            self._save_groups()
+            self._bump(g)
+            return {"reacts": g.get("reacts", {}).get(str(seq), {})}
 
     def open_dm(self, contact_token, to):
         """一對一聊天（打字、貼圖、位置）：好友之間一個固定的聊天室，不用邀請。"""
@@ -1401,17 +1541,38 @@ class Rooms:
             self._save_groups()
             return self._gbrief(g, cid)
 
-    def group_rename(self, contact_token, gid, name):
+    def group_rename(self, contact_token, gid, name, extra=None):
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一的聊天不能改名")
             n = str(name or "").strip()[:40]
-            if not n:
+            settings = extra if isinstance(extra, dict) else {}
+            has_settings = any(k in settings for k in ("can_host", "pinned_samples", "event_date", "archived"))
+            if not n and not has_settings:
                 raise TalkError(400, "群組名稱不能空白")
-            g["name"] = n
-            self._gpost(g, cid, "rename", text=n)
+            if n:
+                g["name"] = n
+                self._gpost(g, cid, "rename", text=n)
+            if has_settings:
+                self._group_settings_fields(g, settings)
+            self._save_groups()
+            return self._gbrief(g, cid)
+
+    def group_settings(self, contact_token, gid, body):
+        """A17：更新群組設定 {kind?, can_host, pinned_samples, event_date, archived}。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能改設定")
+            if "kind" in body:
+                kind = body.get("kind")
+                if kind not in GROUP_KINDS:
+                    raise TalkError(400, "群組分類不對")
+                g["kind"] = kind
+            self._group_settings_fields(g, body)
             self._save_groups()
             return self._gbrief(g, cid)
 
@@ -1477,9 +1638,16 @@ class Rooms:
                 if not (-90 <= lat <= 90 and -180 <= lon <= 180):
                     raise TalkError(400, "位置不對")
                 acc = body.get("acc")
+                extra_loc = {}
+                if isinstance(body.get("live"), bool):
+                    extra_loc["live"] = body["live"]
+                if type(body.get("until")) is int and body["until"] > 0:
+                    extra_loc["until"] = body["until"]
+                if isinstance(body.get("session"), str) and body["session"].strip():
+                    extra_loc["session"] = body["session"].strip()[:64]
                 m = self._gpost(g, cid, "location", lat=round(lat, 6), lon=round(lon, 6),
                                 acc=int(acc) if isinstance(acc, (int, float)) else None,
-                                place=str(body.get("place") or "")[:80] or None)
+                                place=str(body.get("place") or "")[:80] or None, **extra_loc)
             elif kind in ("photo", "video") and body.get("media_id"):
                 # A14：帳號一對一媒體訊息（photo／video）；media_id 由帳號服務驗證所有權/存在
                 media_id = str(body.get("media_id") or "").strip()
@@ -2054,6 +2222,370 @@ class Rooms:
             self._bump(g)
             self._save_groups()
             return {"event": self._event_view(g, ev), "group": self._gbrief(g, cid)}
+
+    # ---------- A20／A21：Events API（好友群／活動團） ----------
+    def _event_or_404(self, g, eid):
+        ev = next((e for e in (g.get("events") or []) if e.get("id") == str(eid)), None)
+        if ev is None:
+            raise TalkError(404, "找不到這個活動")
+        return ev
+
+    def _event_target(self, g, ev):
+        members = list(g.get("members") or [])
+        if (ev.get("invite_scope") or "all") == "selected":
+            inv = set(ev.get("invited") or [])
+            sel = [m for m in members if m in inv]
+            if sel:
+                return sel
+        return members
+
+    def _event_lists(self, g, ev):
+        members = list(g.get("members") or [])
+        conf = [m for m in members if m in (ev.get("confirmed") or [])]
+        dec = [m for m in members if m in (ev.get("declined") or [])]
+        may = [m for m in members if m in (ev.get("maybe") or [])]
+        target = self._event_target(g, ev)
+        seen = set(conf) | set(dec) | set(may)
+        not_rep = [m for m in target if m not in seen]
+        return conf, dec, may, not_rep
+
+    def _event_person(self, g, ev, cid):
+        p = {"contact": cid, "name": self.contacts.get(cid, {}).get("name", "")}
+        if cid == (ev.get("host") or ev.get("created_by")):
+            p["role"] = "host"
+        elif cid == g.get("owner"):
+            p["role"] = "owner"
+        return p
+
+    def _event_summary(self, g, ev, viewer):
+        conf, dec, may, not_rep = self._event_lists(g, ev)
+        out = {"id": ev.get("id"), "title": ev.get("title", ""),
+               "sample": ev.get("sample") or "custom",
+               "status": ev.get("status") or "open",
+               "at": ev.get("at"), "poll": bool(ev.get("poll")),
+               "place": ev.get("place"),
+               "invite_scope": ev.get("invite_scope") or "all",
+               "series_id": ev.get("series_id"),
+               "recurrence": ev.get("recurrence"),
+               "going": len(conf), "maybe": len(may), "declined": len(dec),
+               "not_replied": len(not_rep),
+               "host": ev.get("host") or ev.get("created_by"),
+               "created_at": ev.get("created") or ev.get("created_at"),
+               "modules": ev.get("modules") or [],
+               "meeting_at": ev.get("meeting_at"),
+               "archived_at": ev.get("archived_at")}
+        for key in ("capacity", "fee", "min_people"):
+            if ev.get(key) is not None:
+                out[key] = ev.get(key)
+        if ev.get("invited") is not None:
+            out["invited"] = ev.get("invited")
+        if ev.get("next_event_id"):
+            out["next_event_id"] = ev.get("next_event_id")
+        if ev.get("cancel_reason"):
+            out["cancel_reason"] = ev.get("cancel_reason")
+        return out
+
+    def _event_detail(self, g, ev, viewer):
+        out = self._event_summary(g, ev, viewer)
+        conf, dec, may, not_rep = self._event_lists(g, ev)
+        host = ev.get("host") or ev.get("created_by")
+        manager = viewer in (host, g.get("owner"))
+        attendees = {"going": [self._event_person(g, ev, m) for m in conf],
+                     "declined": [self._event_person(g, ev, m) for m in dec],
+                     "waitlist": [self._event_person(g, ev, m) for m in (ev.get("waitlist") or []) if m in g["members"]]}
+        if manager:
+            attendees["not_replied"] = [self._event_person(g, ev, m) for m in not_rep]
+        else:
+            attendees["not_replied_count"] = len(not_rep)
+        out["attendees"] = attendees
+        out["fee_paid"] = ev.get("fee_paid", 0)
+        out["packing"] = ev.get("packing") or []
+        out["expenses"] = ev.get("expenses") or []
+        out["polls"] = ev.get("polls") or []
+        out["photos"] = ev.get("photos") or []
+        out["gps_share"] = ev.get("gps_share") or {"active": False}
+        if ev.get("weather") is not None:
+            out["weather"] = ev.get("weather")
+        return out
+
+    @staticmethod
+    def _event_apply_fields(body, ev, *, creating=False):
+        if not isinstance(body, dict):
+            raise TalkError(400, "格式不對")
+        if creating or "title" in body:
+            title = str(body.get("title") or "").strip()[:80]
+            if not title:
+                raise TalkError(400, "活動名稱不能空白")
+            ev["title"] = title
+        if "sample" in body:
+            if body.get("sample") not in GROUP_SAMPLES:
+                raise TalkError(400, "活動樣本不對")
+            ev["sample"] = body.get("sample")
+        elif creating:
+            ev.setdefault("sample", "custom")
+        if "at" in body or creating:
+            at = body.get("at")
+            if at is not None and (type(at) is not int or at <= 0):
+                raise TalkError(400, "活動時間不對")
+            ev["at"] = at
+        if "poll" in body:
+            if not isinstance(body.get("poll"), bool):
+                raise TalkError(400, "投票設定不對")
+            ev["poll"] = body.get("poll")
+        elif creating:
+            ev.setdefault("poll", False)
+        if "meeting_at" in body:
+            ma = body.get("meeting_at")
+            if ma is not None and (type(ma) is not int or ma <= 0):
+                raise TalkError(400, "集合時間不對")
+            ev["meeting_at"] = ma
+        if "place" in body:
+            pl = body.get("place")
+            if pl is None:
+                ev["place"] = None
+            else:
+                if not isinstance(pl, dict):
+                    raise TalkError(400, "地點不對")
+                try:
+                    lat, lon = float(pl.get("lat")), float(pl.get("lon"))
+                except (TypeError, ValueError):
+                    raise TalkError(400, "地點不對")
+                if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                    raise TalkError(400, "地點不對")
+                ev["place"] = {"name": str(pl.get("name") or "")[:80], "lat": round(lat, 6), "lon": round(lon, 6)}
+        for key in ("capacity", "min_people"):
+            if key in body:
+                v = body.get(key)
+                if v is not None and (type(v) is not int or v < 0 or v > 100000):
+                    raise TalkError(400, "人數設定不對")
+                ev[key] = v
+        if "fee" in body:
+            v = body.get("fee")
+            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0):
+                raise TalkError(400, "費用不對")
+            ev["fee"] = v
+        if creating or "invite_scope" in body:
+            scope = body.get("invite_scope") if "invite_scope" in body else "all"
+            if scope not in EVENT_SCOPES:
+                raise TalkError(400, "邀請範圍不對")
+            ev["invite_scope"] = scope
+        if "invited" in body:
+            inv = body.get("invited")
+            if inv is not None and (not isinstance(inv, list) or len(inv) > 40):
+                raise TalkError(400, "邀請名單不對")
+            ev["invited"] = [str(x)[:64] for x in (inv or [])]
+        if "recurrence" in body:
+            rec = body.get("recurrence")
+            if rec is None:
+                ev["recurrence"] = None
+            else:
+                if not isinstance(rec, dict) or rec.get("freq") != "weekly" \
+                        or type(rec.get("weekday")) is not int or not (0 <= rec["weekday"] <= 6):
+                    raise TalkError(400, "定期設定不對")
+                ev["recurrence"] = {"freq": "weekly", "weekday": rec["weekday"]}
+        if "modules" in body or "sample_modules" in body:
+            mods = body.get("modules") if "modules" in body else body.get("sample_modules")
+            if mods is None:
+                ev["modules"] = []
+            elif not isinstance(mods, list) or len(mods) > 50:
+                raise TalkError(400, "活動模組不對")
+            else:
+                ev["modules"] = mods
+        return ev
+
+    def _event_defaults(self, ev):
+        for key, val in (("packing", []), ("expenses", []), ("polls", []), ("photos", []),
+                         ("confirmed", []), ("declined", []), ("maybe", []), ("waitlist", []),
+                         ("gps_share", {"active": False}), ("fee_paid", 0), ("modules", [])):
+            ev.setdefault(key, val)
+        return ev
+
+    def _event_ensure_next(self, g, ev):
+        """定期活動：自動產生下一場（同 series_id、at + 7 天）並回 next_event_id。"""
+        rec, at = ev.get("recurrence"), ev.get("at")
+        if not isinstance(rec, dict) or rec.get("freq") != "weekly" or type(at) is not int or at <= 0:
+            return None
+        if ev.get("next_event_id"):
+            return ev["next_event_id"]
+        nxt_at = at + 7 * 86400 * 1000
+        events = g.setdefault("events", [])
+        existing = next((e for e in events if e.get("series_id") and e.get("series_id") == ev.get("series_id")
+                         and e.get("at") == nxt_at), None)
+        if existing is not None:
+            ev["next_event_id"] = existing["id"]
+            return existing["id"]
+        if len(events) >= MAX_GROUP_EVENTS:
+            return None
+        nxt = {"id": _rand(10), "title": ev["title"], "sample": ev.get("sample") or "custom",
+               "status": "open", "at": nxt_at, "poll": bool(ev.get("poll")),
+               "place": deepcopy(ev.get("place")), "capacity": ev.get("capacity"), "fee": ev.get("fee"),
+               "min_people": ev.get("min_people"), "invite_scope": ev.get("invite_scope") or "all",
+               "invited": deepcopy(ev.get("invited")), "series_id": ev.get("series_id"),
+               "recurrence": deepcopy(ev.get("recurrence")), "modules": deepcopy(ev.get("modules") or []),
+               "created": int(self.clock() * 1000), "created_by": ev.get("host") or ev.get("created_by"),
+               "host": ev.get("host") or ev.get("created_by"),
+               "confirmed": [], "declined": [], "maybe": [], "waitlist": [],
+               "packing": [], "expenses": [], "polls": [], "photos": [],
+               "gps_share": {"active": False}, "fee_paid": 0, "archived_at": None}
+        events.append(nxt)
+        ev["next_event_id"] = nxt["id"]
+        return nxt["id"]
+
+    def group_events_list(self, contact_token, gid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有活動")
+            return {"events": [self._event_summary(g, self._event_defaults(e), cid)
+                               for e in (g.get("events") or [])]}
+
+    def group_event_get(self, contact_token, gid, eid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有活動")
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            return {"event": self._event_detail(g, ev, cid)}
+
+    def group_events_create(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天不能建立活動")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            ev = {"id": _rand(10), "created": int(self.clock() * 1000), "created_by": cid, "host": cid}
+            self._event_apply_fields(body, ev, creating=True)
+            publish = body.get("publish", True)
+            if not isinstance(publish, bool):
+                raise TalkError(400, "發布設定不對")
+            ev["status"] = "open" if publish else "draft"
+            if ev.get("recurrence"):
+                ev["series_id"] = _rand(10)
+            if publish:
+                ev["confirmed"] = [cid]
+            self._event_defaults(ev)
+            events = g.setdefault("events", [])
+            while len(events) >= MAX_GROUP_EVENTS:
+                events.pop(0)
+            events.append(ev)
+            if publish and ev.get("recurrence"):
+                self._event_ensure_next(g, ev)
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_detail(g, ev, cid)}
+
+    def group_event_patch(self, contact_token, gid, eid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+                raise TalkError(403, "只有主辦人或群管理者可以修改活動")
+            self._event_apply_fields(body, ev, creating=False)
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_detail(g, ev, cid)}
+
+    def group_event_rsvp_new(self, contact_token, gid, eid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            answer = body.get("answer")
+            if answer not in ("yes", "no", "maybe"):
+                raise TalkError(400, "回覆格式不對")
+            target = cid
+            if body.get("contact") not in (None, ""):
+                target = str(body.get("contact"))
+                if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+                    raise TalkError(403, "只有主辦人或群管理者可以改別人的出席")
+                if target not in g.get("members", []):
+                    raise TalkError(404, "這個人不在群組裡")
+            for key in ("confirmed", "declined", "maybe", "waitlist"):
+                lst = ev.setdefault(key, [])
+                if target in lst:
+                    lst.remove(target)
+            if answer == "yes":
+                ev["confirmed"].append(target)
+                if isinstance(ev.get("capacity"), int) and ev["capacity"] > 0 \
+                        and len(ev["confirmed"]) > ev["capacity"] and target not in ev["waitlist"]:
+                    ev["confirmed"].remove(target)
+                    ev["waitlist"].append(target)
+            elif answer == "no":
+                ev["declined"].append(target)
+            else:
+                ev["maybe"].append(target)
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_detail(g, ev, cid)}
+
+    def group_event_action(self, contact_token, gid, eid, action, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+                raise TalkError(403, "只有主辦人或群管理者可以操作活動")
+            body = body if isinstance(body, dict) else {}
+            now_ms = int(self.clock() * 1000)
+            if action == "reschedule":
+                if body.get("poll") is True:
+                    ev["poll"] = True
+                    ev["at"] = None
+                else:
+                    at = body.get("at")
+                    if type(at) is not int or at <= 0:
+                        raise TalkError(400, "活動時間不對")
+                    ev["at"] = at
+                    ev["poll"] = False
+                ev["status"] = "open"
+            elif action == "cancel":
+                reason = str(body.get("reason") or "").strip()[:200]
+                if not reason:
+                    raise TalkError(400, "要寫取消原因")
+                scope = body.get("scope") or "this"
+                if scope not in ("this", "series"):
+                    raise TalkError(400, "取消範圍不對")
+                targets = ([e for e in (g.get("events") or [])
+                            if ev.get("series_id") and e.get("series_id") == ev.get("series_id")]
+                           if scope == "series" else [ev])
+                for t in targets:
+                    t["status"] = "cancelled"
+                    t["cancelled_at"] = now_ms
+                    t["cancel_reason"] = reason
+            elif action == "duplicate":
+                at = body.get("at") if type(body.get("at")) is int and body.get("at") > 0 else ev.get("at")
+                events = g.setdefault("events", [])
+                while len(events) >= MAX_GROUP_EVENTS:
+                    events.pop(0)
+                new = {"id": _rand(10), "title": ev.get("title", ""), "sample": ev.get("sample") or "custom",
+                       "status": "open", "at": at, "poll": bool(ev.get("poll")),
+                       "place": deepcopy(ev.get("place")), "capacity": ev.get("capacity"),
+                       "fee": ev.get("fee"), "min_people": ev.get("min_people"),
+                       "invite_scope": ev.get("invite_scope") or "all", "invited": deepcopy(ev.get("invited")),
+                       "series_id": ev.get("series_id") if ev.get("recurrence") else None,
+                       "recurrence": deepcopy(ev.get("recurrence")),
+                       "modules": deepcopy(ev.get("modules") or []),
+                       "created": now_ms, "created_by": cid, "host": cid,
+                       "confirmed": [cid], "declined": [], "maybe": [], "waitlist": [],
+                       "packing": deepcopy(ev.get("packing") or []), "expenses": [], "polls": [], "photos": [],
+                       "gps_share": {"active": False}, "fee_paid": 0, "archived_at": None}
+                events.append(new)
+                ev = new
+            elif action == "archive":
+                ev["status"] = "archived"
+                ev["archived_at"] = now_ms
+            else:
+                raise TalkError(404, "找不到這個操作")
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_detail(g, ev, cid)}
 
     def group_call(self, contact_token, gid, name=None, lang=None, p2p=False):
         """群組通話：開一間房（我是 owner），群組裡其他人都響；聊天室留一則「通話」。"""

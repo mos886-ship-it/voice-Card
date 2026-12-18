@@ -468,6 +468,177 @@ try:
                           {"X-Account-Token": tokenB})
         assert code == 404, f"A7 找不到活動 404: {code} {evbad}"
 
+        # ---- 4n) A15–A21：react/report/live location、群組設定/預覽加入/媒體/貼圖、Events API ----
+        # A17：建立活動團（can_host/pinned_samples/event_date）＋好友群 settings/rename
+        code, ag = hit("/v1/talk/groups", {"name": "週末活動團", "members": [contactB], "kind": "activity",
+                                            "can_host": "admin", "pinned_samples": ["dinner", "custom"],
+                                            "event_date": "2026-12-31"},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and ag.get("can_host") == "admin" and ag.get("pinned_samples") == ["dinner", "custom"] \
+            and ag.get("event_date") == "2026-12-31" and ag.get("archived") is False, f"A17 建立活動團: {code} {ag}"
+        gid_act = ag["id"]
+        # A18：預覽（不加入）→ 用邀請碼加入
+        code, prev = hit(f"/v1/talk/groups/join/{gid_act}", None, {"X-Account-Token": tokenB})
+        assert code == 200 and prev.get("kind") == "activity" and prev.get("members_count") == 1 \
+            and prev.get("invited_to_me") is True, f"A18 預覽: {code} {prev}"
+        code, prev2 = hit("/v1/talk/groups/preview", {"code": gid_act}, {"X-Account-Token": tokenB})
+        assert code == 200 and prev2.get("id") == gid_act, f"A18 POST 預覽: {code} {prev2}"
+        code, jg = hit("/v1/talk/groups/join", {"code": gid_act}, {"X-Account-Token": tokenB})
+        assert code == 200 and len(jg.get("members", [])) == 2, f"A18 加入: {code} {jg}"
+        code, prev3 = hit(f"/v1/talk/groups/join/{gid_act}", None, {"X-Account-Token": tokenE2})
+        assert code == 200 and prev3.get("invited_to_me") is False, f"A18 非受邀預覽: {code} {prev3}"
+        code, stg = hit(f"/v1/talk/groups/{gid_act}/settings", {"can_host": "all", "pinned_samples": ["golf"],
+                                                                "archived": True}, {"X-Account-Token": tokenA})
+        assert code == 200 and stg.get("can_host") == "all" and stg.get("pinned_samples") == ["golf"] \
+            and stg.get("archived") is True and isinstance(stg.get("archived_at"), int), f"A17 settings: {code} {stg}"
+        code, jx = hit("/v1/talk/groups/join", {"code": gid_act}, {"X-Account-Token": tokenE2})
+        assert code == 400, f"A18 已封存群組不能加入: {code} {jx}"
+        code, rnm = hit(f"/v1/talk/groups/{gid_fam}/rename", {"name": "家庭群2", "pinned_samples": ["hiking", "care"]},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and rnm.get("name") == "家庭群2" and rnm.get("pinned_samples") == ["hiking", "care"] \
+            and rnm.get("can_host") == "all", f"A17 rename+settings: {code} {rnm}"
+        # A15：DM 表情回應（空 emoji 取消）＋檢舉
+        code, rc = hit("/v1/accounts/dm/react", {"peer": contactA, "seq": vmsg["seq"], "emoji": "👍"},
+                       {"X-Account-Token": tokenB})
+        assert code == 200 and rc.get("reacts", {}).get(contactB) == "👍", f"A15 react: {code} {rc}"
+        code, pb = hit("/v1/accounts/dm", {"peer": contactB, "after": 0}, {"X-Account-Token": tokenA})
+        rmsg = next((m for m in pb.get("msgs", []) if m.get("seq") == vmsg["seq"]), None)
+        assert rmsg and pb.get("reacts", {}).get(str(vmsg["seq"]), {}).get(contactB) == "👍", f"A15 reacts 同步: {pb}"
+        code, rc0 = hit("/v1/accounts/dm/react", {"peer": contactA, "seq": vmsg["seq"], "emoji": ""},
+                        {"X-Account-Token": tokenB})
+        assert code == 200 and rc0.get("reacts") == {}, f"A15 取消 react: {code} {rc0}"
+        code, rep = hit("/v1/accounts/report", {"peer": contactB, "seq": vmsg["seq"], "reason": "spam"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and rep == {"ok": True}, f"A15 report: {code} {rep}"
+        code, _ = hit("/v1/accounts/report", {"peer": contactB, "seq": vmsg["seq"], "reason": ""},
+                      {"X-Account-Token": tokenA})
+        assert code == 400, f"A15 report 空原因: {code}"
+        # A16：DM location 帶 live/until/session 原樣回傳
+        time.sleep(1.1)
+        until_ms = int(time.time() * 1000) + 600000
+        code, locp = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "location", "lat": 25.033,
+                                              "lon": 121.565, "acc": -5, "live": True, "until": until_ms,
+                                              "session": "sess1"}, {"X-Account-Token": tokenA})
+        lmsg = next((m for m in locp.get("msgs", []) if m.get("kind") == "location"
+                     and m.get("session") == "sess1"), None) if code == 200 else None
+        assert code == 200 and lmsg and lmsg.get("live") is True and lmsg.get("until") == until_ms, f"A16 live location: {code} {locp}"
+        # A19：群組媒體上傳／讀取（限成員）／送 photo 訊息／收回；群組貼圖包＋表情
+        code, gup = hit(f"/v1/talk/groups/{gid_fam}/media", {"kind": "photo", "mime": "image/jpeg", "name": "g.jpg",
+                                                              "bytes_base64": t._b64(mjpg)},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and gup.get("media_id"), f"A19 群組媒體上傳: {code} {gup}"
+        gmid = gup["media_id"]
+        code, graw, gctype = hit_raw(f"/v1/talk/groups/{gid_fam}/media/{gmid}", {"X-Account-Token": tokenB})
+        assert code == 200 and graw == mjpg, f"A19 成員讀群組媒體: {code} {gctype}"
+        code, _, _ = hit_raw(f"/v1/talk/groups/{gid_fam}/media/{gmid}", {"X-Account-Token": tokenE2})
+        assert code == 404, f"A19 非成員讀群組媒體應 404: {code}"
+        code, _ = hit(f"/v1/talk/groups/{gid_fam}/media", {"kind": "photo", "mime": "image/jpeg",
+                                                            "bytes_base64": t._b64(mjpg)},
+                      {"X-Account-Token": tokenE2})
+        assert code == 404, f"A19 非成員上傳應 404: {code}"
+        time.sleep(1.1)
+        code, gmsg = hit(f"/v1/talk/groups/{gid_fam}/msg", {"kind": "photo", "media_id": gmid,
+                                                             "client": "88888888888888888888888888888888"},
+                         {"X-Account-Token": tokenA})
+        assert code == 200 and gmsg.get("seq"), f"A19 群組 photo 訊息: {code} {gmsg}"
+        gseq = gmsg["seq"]
+        code, gpoll = hit(f"/v1/talk/groups/{gid_fam}?after=0", None, {"X-Account-Token": tokenB})
+        gm = next((m for m in gpoll.get("msgs", []) if m.get("seq") == gseq), None)
+        assert gpoll and gm and gm.get("kind") == "photo" and gm.get("media_id") == gmid, f"A19 B 收到群組照片: {code} {gpoll}"
+        code, _ = hit(f"/v1/talk/groups/{gid_fam}/msg", {"kind": "photo", "media_id": gmid,
+                                                          "client": "99999999999999999999999999999999"},
+                      {"X-Account-Token": tokenB})
+        assert code == 403, f"A19 別人的群組媒體送訊應 403: {code}"
+        time.sleep(1.1)
+        code, grec = hit(f"/v1/talk/groups/{gid_fam}/recall", {"seq": gseq}, {"X-Account-Token": tokenA})
+        assert code == 200, f"A19 群組收回: {code} {grec}"
+        code, gpoll2 = hit(f"/v1/talk/groups/{gid_fam}?after=0", None, {"X-Account-Token": tokenB})
+        gm2 = next((m for m in gpoll2.get("msgs", []) if m.get("seq") == gseq), None)
+        assert gm2 and gm2.get("kind") == "recalled" and "media_id" not in gm2, f"A19 收回後: {gpoll2}"
+        # 群組貼圖（A12 分享包）＋表情（X-Account-Token）
+        code, gpk = hit("/v1/accounts/stickers/packs", {"title": "群組貼圖", "stickers": [
+            {"id": "g1", "label": "好", "png_base64": t._b64(t._fake_png(512, 512, b"g"))}]},
+            {"X-Account-Token": tokenA})
+        assert code == 200, f"A19 貼圖包建立: {code} {gpk}"
+        gpid = gpk["pack_id"]
+        code, _ = hit(f"/v1/accounts/stickers/packs/{gpid}/share", {"shared": True}, {"X-Account-Token": tokenA})
+        assert code == 200
+        time.sleep(1.1)
+        code, gs = hit(f"/v1/talk/groups/{gid_fam}/msg", {"kind": "sticker", "pack": gpid, "sticker": "g1",
+                                                           "client": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and gs.get("seq"), f"A19 群組貼圖: {code} {gs}"
+        sgseq = gs["seq"]
+        code, grc = hit(f"/v1/talk/groups/{gid_fam}/react", {"seq": sgseq, "emoji": "❤️"},
+                        {"X-Account-Token": tokenB})
+        assert code == 200 and grc.get("reacts", {}).get(contactB) == "❤️", f"A19 群組 react: {code} {grc}"
+        gpoll3 = hit(f"/v1/talk/groups/{gid_fam}?after=0", None, {"X-Account-Token": tokenB})[1]
+        gsmsg = next((m for m in gpoll3.get("msgs", []) if m.get("seq") == sgseq), None)
+        assert gsmsg and gsmsg.get("kind") == "sticker" and gsmsg.get("pack") == gpid and gsmsg.get("sticker") == "g1" \
+            and gpoll3.get("reacts", {}).get(str(sgseq), {}).get(contactB) == "❤️", f"A19 群組貼圖/表情回讀: {gpoll3}"
+        # A20／A21：Events API
+        ev_at = int(time.time() * 1000) + 3 * 86400 * 1000
+        code, e1 = hit(f"/v1/talk/groups/{gid_fam}/events", {
+            "title": "象山爬山", "sample": "hiking", "at": ev_at, "invite_scope": "all",
+            "place": {"name": "象山", "lat": 25.027, "lon": 121.576}, "capacity": 4, "fee": 100,
+            "min_people": 2, "modules": ["carry", "meet"]}, {"X-Account-Token": tokenA})
+        e1v = e1.get("event", {}) if code == 200 else {}
+        assert code == 200 and e1v.get("id") and e1v.get("status") == "open" and e1v.get("sample") == "hiking" \
+            and e1v.get("going") == 1 and e1v.get("host") == contactA and e1v.get("place", {}).get("name") == "象山" \
+            and e1v.get("packing") == [] and e1v.get("gps_share") == {"active": False}, f"A20 建立活動: {code} {e1}"
+        eid1 = e1v["id"]
+        code, el = hit(f"/v1/talk/groups/{gid_fam}/events", None, {"X-Account-Token": tokenB})
+        assert code == 200 and any(x.get("id") == eid1 and x.get("going") == 1 for x in el.get("events", [])), f"A20 活動列表: {code} {el}"
+        code, ed_a = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}", None, {"X-Account-Token": tokenA})
+        att = ed_a.get("event", {}).get("attendees", {}) if code == 200 else {}
+        assert code == 200 and any(p.get("contact") == contactA for p in att.get("going", [])) \
+            and any(p.get("contact") == contactB for p in att.get("not_replied", [])), f"A21 詳情(host): {code} {ed_a}"
+        code, ed_b = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}", None, {"X-Account-Token": tokenB})
+        attb = ed_b.get("event", {}).get("attendees", {}) if code == 200 else {}
+        assert code == 200 and "not_replied" not in attb and attb.get("not_replied_count") == 1, f"A21 詳情(非 host): {code} {ed_b}"
+        code, rsv = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}/rsvp", {"answer": "yes"},
+                        {"X-Account-Token": tokenB})
+        assert code == 200 and rsv.get("event", {}).get("going") == 2, f"A20 rsvp: {code} {rsv}"
+        code, patched = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}", {"title": "象山爬山（改）", "fee": 150},
+                            {"X-Account-Token": tokenA}, method="PATCH")
+        assert code == 200 and patched.get("event", {}).get("title") == "象山爬山（改）" \
+            and patched["event"].get("fee") == 150, f"A20 PATCH: {code} {patched}"
+        code, _ = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}", {"title": "B 偷改"},
+                      {"X-Account-Token": tokenB}, method="PATCH")
+        assert code == 403, f"A20 非主辦 PATCH 應 403: {code}"
+        code, dup = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}/duplicate", {"at": ev_at + 86400000},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and dup.get("event", {}).get("id") != eid1 and dup["event"].get("status") == "open" \
+            and dup["event"].get("going") == 1, f"A20 duplicate: {code} {dup}"
+        eid2 = dup["event"]["id"]
+        code, _ = hit(f"/v1/talk/groups/{gid_fam}/events/{eid2}/cancel", {"reason": ""},
+                      {"X-Account-Token": tokenA})
+        assert code == 400, f"A20 cancel 空原因應 400: {code}"
+        code, cnc = hit(f"/v1/talk/groups/{gid_fam}/events/{eid2}/cancel", {"reason": "下雨改期", "scope": "this"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and cnc.get("event", {}).get("status") == "cancelled", f"A20 cancel: {code} {cnc}"
+        code, arc = hit(f"/v1/talk/groups/{gid_fam}/events/{eid2}/archive", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and arc.get("event", {}).get("status") == "archived" \
+            and isinstance(arc["event"].get("archived_at"), int), f"A20 archive: {code} {arc}"
+        code, resch = hit(f"/v1/talk/groups/{gid_fam}/events/{eid1}/reschedule", {"at": ev_at + 3600000},
+                          {"X-Account-Token": tokenA})
+        assert code == 200 and resch.get("event", {}).get("at") == ev_at + 3600000, f"A20 reschedule: {code} {resch}"
+        # 定期活動自動產生下一場；草稿
+        code, rec = hit(f"/v1/talk/groups/{gid_fam}/events", {"title": "每週跑步", "sample": "cycling",
+                                                               "at": ev_at + 2 * 86400000, "invite_scope": "all",
+                                                               "recurrence": {"freq": "weekly", "weekday": 1}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and rec.get("event", {}).get("series_id") \
+            and rec["event"].get("next_event_id"), f"A20 recurrence: {code} {rec}"
+        code, el2 = hit(f"/v1/talk/groups/{gid_fam}/events", None, {"X-Account-Token": tokenA})
+        assert sum(1 for x in el2.get("events", []) if x.get("series_id") == rec["event"]["series_id"]) == 2, f"A20 下一場: {el2}"
+        code, dr = hit(f"/v1/talk/groups/{gid_fam}/events", {"title": "草稿活動", "invite_scope": "all", "publish": False},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and dr.get("event", {}).get("status") == "draft", f"A20 草稿: {code} {dr}"
+        code, gs2 = hit("/v1/accounts/dm/react", {"peer": contactA, "seq": vmsg["seq"], "emoji": "nope"},
+                        {"X-Account-Token": tokenB})
+        assert code == 400, f"A15 不支援表情應 400: {code}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

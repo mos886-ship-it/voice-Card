@@ -116,6 +116,8 @@ def main():
             elif {"owner_person_id", "kind", "mime", "bytes", "thumb_bytes"} <= dm_cols and \
                     "data" not in dm_cols and "thumb" not in dm_cols:
                 print("Account dm media migration: present")
+                print("Account dm group media migration:",
+                      "present" if "group_gid" in dm_cols else "pending")
             elif {"owner_person_id", "kind", "mime", "bytes", "data", "thumb"} <= dm_cols:
                 print("Account dm media migration: pending (legacy bytea → 010)")
             else:

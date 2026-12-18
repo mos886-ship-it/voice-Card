@@ -1470,25 +1470,117 @@ class Handler(BaseHTTPRequestHandler):
                     os.environ.get("DYLAN_CHAT_TURN_SECRET") if wants_relay else None),
                 "stun_port": advertised_stun_port(),
             }, no_store=wants_relay)
+        if len(parts) == 5 and parts[3] == "join":
+            return self._talk(lambda: TALK.group_preview(ct, parts[4]), no_store=True)
+        if len(parts) == 5 and parts[4] == "events":
+            return self._talk(lambda: TALK.group_events_list(ct, parts[3]), no_store=True)
+        if len(parts) == 6 and parts[4] == "events":
+            return self._talk(lambda: TALK.group_event_get(ct, parts[3], parts[5]), no_store=True)
+        if len(parts) in (6, 7) and parts[4] == "media":
+            # A19：群組媒體原檔／縮圖（限群組成員；吃 X-Account-Token）
+            token = self.headers.get("X-Account-Token", "")
+            try:
+                identity = ACCOUNT.friends(token)
+            except account_api.AccountError as e:
+                log(f"  群組媒體讀取失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            try:
+                TALK.group_is_member(identity["contact"], parts[3])
+                thumb = len(parts) == 7 and parts[6] == "thumb"
+                if len(parts) == 7 and not thumb:
+                    return self._json(404, {"error": "not found"})
+                fpath, mime = ACCOUNT.get_group_media_file(token, parts[3], parts[5], thumb=thumb)
+                return self._file(200, fpath, mime, {"Cache-Control": "private, max-age=3600"})
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+            except account_api.AccountError as e:
+                log(f"  群組媒體讀取失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
         q = urllib.parse.parse_qs(u.query)
         return self._talk(lambda: TALK.group_poll(ct, parts[3], int((q.get("after") or ["0"])[0]), float((q.get("wait") or ["0"])[0])))
 
     def _group_post(self):
-        """POST /v1/talk/groups（建立）、/v1/talk/groups/<gid>/{msg,add,leave,rename,call}。"""
+        """POST /v1/talk/groups（建立）、/v1/talk/groups/<gid>/{msg,add,leave,rename,settings,call,media,events/...}。"""
         parts = self.path.split("?")[0].strip("/").split("/")
         ct = self._contact_token()
+        is_large = len(parts) == 5 and parts[4] == "media" and parts[3] not in ("join", "preview")
         try:
-            b = self._body()
-        except ValueError:
+            b = self._body_large(account_api.DM_MEDIA_MAX_BODY) if is_large else self._body()
+        except (ValueError, AttributeError):
             return self._json(400, {"error": "格式不對"})
         if not isinstance(b, dict):
             return self._json(400, {"error": "格式不對"})
         if len(parts) == 4 and parts[3] == "dm":   # POST /v1/talk/groups/dm {to}：一對一聊天室
             return self._talk(lambda: TALK.open_dm(ct, b.get("to")))
+        if len(parts) == 4 and parts[3] == "preview":
+            return self._talk(lambda: TALK.group_preview(ct, b.get("code")), no_store=True)
+        if len(parts) == 4 and parts[3] == "join":
+            return self._talk(lambda: TALK.group_join(ct, b.get("code")), no_store=True)
         if len(parts) == 3:
             return self._talk(lambda: TALK.create_group(ct, b.get("name"), b.get("members") or [],
-                                                        kind=b.get("kind")))
+                                                        kind=b.get("kind"), extra=b))
         gid, act = parts[3], (parts[4] if len(parts) > 4 else "")
+        if len(parts) == 5 and act == "media":
+            # A19：群組媒體上傳（同 A14 格式；限群組成員，吃 X-Account-Token）
+            token = self.headers.get("X-Account-Token", "")
+            try:
+                identity = ACCOUNT.friends(token)
+            except account_api.AccountError as e:
+                log(f"  群組媒體上傳失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            try:
+                TALK.group_is_member(identity["contact"], gid)
+                return self._json(200, ACCOUNT.create_group_media(token, gid, b), no_store=True)
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+            except account_api.AccountError as e:
+                log(f"  群組媒體上傳失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e, no_store=True)
+        if len(parts) >= 5 and act == "events":
+            if len(parts) == 5:
+                return self._talk(lambda: TALK.group_events_create(ct, gid, b), no_store=True)
+            if len(parts) == 7:
+                eid, action = parts[5], parts[6]
+                if action == "rsvp":
+                    return self._talk(lambda: TALK.group_event_rsvp_new(ct, gid, eid, b), no_store=True)
+                if action in ("reschedule", "cancel", "duplicate", "archive"):
+                    return self._talk(lambda: TALK.group_event_action(ct, gid, eid, action, b), no_store=True)
+            return self._json(404, {"error": "not found"})
+        if act == "msg":
+            token = self.headers.get("X-Account-Token", "")
+            if b.get("kind") in ("photo", "video") and b.get("media_id"):
+                try:
+                    identity = ACCOUNT.friends(token)
+                except account_api.AccountError as e:
+                    log(f"  群組媒體訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+                try:
+                    TALK.group_is_member(identity["contact"], gid)
+                    info = ACCOUNT.group_media_check(token, gid, b.get("media_id"), b.get("kind"))
+                except talk.TalkError as e:
+                    return self._json(e.code, {"error": str(e)})
+                except account_api.AccountError as e:
+                    log(f"  群組媒體訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+                dur = b.get("dur")
+                if b.get("kind") == "video":
+                    if isinstance(dur, bool) or not isinstance(dur, (int, float)) or dur < 0 or dur > 3600:
+                        return self._json(400, {"error": "影片長度不對"})
+                else:
+                    dur = None
+                b = {**b, "media_id": info["media_id"], "width": info.get("width"),
+                     "height": info.get("height"), "dur": dur, "thumb": info["has_thumb"]}
+            if b.get("kind") == "sticker":
+                pack, sticker = b.get("pack"), b.get("sticker")
+                if not pack and isinstance(sticker, str) and "/" in sticker:
+                    pack, sticker = sticker.split("/", 1)
+                if pack:
+                    try:
+                        pack, sticker = ACCOUNT.sticker_send_check(token, str(pack), str(sticker))
+                    except account_api.AccountError as e:
+                        log(f"  群組貼圖訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
+                    b = {**b, "pack": pack, "sticker": sticker}
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "recall": lambda: TALK.group_recall(ct, gid, b),
               "react": lambda: TALK.group_react(ct, gid, b),
@@ -1501,7 +1593,8 @@ class Handler(BaseHTTPRequestHandler):
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
               "leave": lambda: TALK.group_leave(ct, gid),
-              "rename": lambda: TALK.group_rename(ct, gid, b.get("name")),
+              "rename": lambda: TALK.group_rename(ct, gid, b.get("name"), extra=b),
+              "settings": lambda: TALK.group_settings(ct, gid, b),
               "remove": lambda: TALK.group_remove(ct, gid, b.get("member")),
               "accept": lambda: TALK.group_answer(ct, gid, True),
               "decline": lambda: TALK.group_answer(ct, gid, False),
@@ -2099,6 +2192,37 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, TALK.account_recall(identity, body), no_store=True)
             except talk.TalkError as e:
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/dm/react":
+            # A15：一對一表情回應 {peer, seq, emoji}（空 emoji 取消）
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+            except account_api.AccountError as e:
+                log(f"  帳號表情失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            try:
+                return self._json(200, TALK.account_react(identity, body), no_store=True)
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/report":
+            # A15：檢舉訊息 {peer, seq, reason}（只寫 audit）
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.report(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  帳號檢舉失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e, no_store=True)
         if self.path == "/v1/accounts/dm":
             token = self.headers.get("X-Account-Token", "")
             try:
@@ -2412,6 +2536,23 @@ class Handler(BaseHTTPRequestHandler):
     def _talk_create(self):
         b = self._body()
         return TALK.create(self._dev(), b.get("name"), b.get("lang"), contact=b.get("contact"), p2p=bool(b.get("p2p")))
+
+    def do_PATCH(self):
+        path = self.path.partition("?")[0]
+        if self._s1_owned(path):
+            return self._s1_only()
+        if path.startswith("/v1/talk/groups/"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 6 and parts[4] == "events":
+                try:
+                    body = self._body()
+                    if not isinstance(body, dict):
+                        raise ValueError("格式不對")
+                except (ValueError, AttributeError):
+                    return self._json(400, {"error": "格式不對"})
+                return self._talk(lambda: TALK.group_event_patch(self._contact_token(), parts[3], parts[5], body),
+                                  no_store=True)
+        return self._json(404, {"error": "not found"})
 
     def do_DELETE(self):
         if self._s1_owned(self.path.partition("?")[0]):
