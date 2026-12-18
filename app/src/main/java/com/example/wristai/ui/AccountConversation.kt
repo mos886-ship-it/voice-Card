@@ -1321,15 +1321,16 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
     SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state, reaction = react) {
         // 影片預覽放大（Dylan 2026-12-19「影片預覽太小了」）：跟照片同寬 230dp、高 170dp（約 4:3）、圓角 14dp
-        Box(Modifier.width(ChatTokens.MediaMax).height(170.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
-                .background(Paper.inset, RoundedCornerShape(ChatTokens.MediaCorner))
-                .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
-                .hold(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId, {
-                    if (kind == "video") {
-                        val v = vv
-                        if (v != null) { if (v.isPlaying) { v.pause(); playing = false } else { v.start(); playing = true } }
-                    } else open = true
-                }, { menu = true }),
+        // 影片預覽尺寸跟影片比例（Dylan 2026-12-19：直式影片放橫框會出現很寬的外框）：寬最多 230dp、高最多 300dp
+        val asp = bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: 0.5625f
+        val rawH = ChatTokens.MediaMax / asp
+        val boxH = if (rawH > 300.dp) 300.dp else rawH
+        val boxW = if (rawH > 300.dp) 300.dp * asp else ChatTokens.MediaMax
+        val shape = RoundedCornerShape(ChatTokens.MediaCorner)
+        Box(Modifier.width(if (kind == "video") boxW else ChatTokens.MediaMax)
+                .height(if (kind == "video") boxH else 170.dp)
+                .clip(shape).background(Paper.inset, shape).border(1.dp, Paper.line, shape)
+                .hold(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId, { open = true }, { menu = true }),
             contentAlignment = Alignment.Center) {
             if (kind == "video" && videoFile != null) {
                 AndroidView(factory = { ctx ->
@@ -1340,11 +1341,16 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                     }.also { vv = it }
                 }, modifier = Modifier.fillMaxSize())
             } else {
-                bitmap?.let { Image(it, kind, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop) }
+                bitmap?.let { Image(it, kind, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
                 if (bitmap == null) Label("載入中…".tr, 12f, Paper.muted, 500, 18f)
             }
             if (kind == "video") {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.navy.copy(alpha = if (playing) .25f else .55f)), contentAlignment = Alignment.Center) {
+                // 中間圓鈕：縮圖內預覽的播放／暫停（點泡泡其他位置＝放大播放，長按＝選單）
+                Box(Modifier.size(42.dp).clip(CircleShape).background(Paper.navy.copy(alpha = if (playing) .25f else .55f))
+                        .touch("dm:videoInline") {
+                            val v = vv
+                            if (v != null) { if (v.isPlaying) { v.pause(); playing = false } else { v.start(); playing = true } }
+                        }, contentAlignment = Alignment.Center) {
                     Label(if (playing) "❚❚" else "▶", 18f, Paper.card, 400, literal = true)
                 }
                 if (dur > 0) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Paper.round(8.dp)).background(Paper.navy.copy(alpha = .6f))
@@ -1354,24 +1360,38 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }
         }
     }
-    if (open && kind == "photo") {
-        // 點照片放大（全螢幕、原檔；點一下關閉；Dylan 2026-12-19「無法點擊放大」）
-        var full by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-        LaunchedEffect(Unit) {
-            val key = "dm_" + mediaId + "_full"
-            val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
-                runCatching {
-                    val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-                    DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = false))
-                }.getOrNull()
-            }
-            full = bmp?.asImageBitmap()
-        }
-        Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
-                    .touch("dm:photoDialog") { open = false }, contentAlignment = Alignment.Center) {
-                if (full != null) Image(full!!, "照片", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                else Label("載入中…".tr, 13f, Paper.card, 500, 19f)
+    // 放大播放（Dylan 2026-12-19「放大不能撥了」）：點影片泡泡開大播放器，可播放／暫停，右上 ✕ 關閉
+    if (open && kind == "video") {
+        var vvBig by remember { mutableStateOf<VideoView?>(null) }
+        var playingBig by remember { mutableStateOf(true) }
+        Dialog(onDismissRequest = { open = false }) {
+            Box(Modifier.fillMaxWidth().height(420.dp).clip(Paper.round(18.dp))
+                    .background(androidx.compose.ui.graphics.Color.Black)) {
+                val f = videoFile
+                if (f != null) {
+                    AndroidView(factory = { ctx ->
+                        VideoView(ctx).apply {
+                            setVideoPath(f.path)
+                            setOnPreparedListener { mp -> mp.isLooping = false; start() }
+                            setOnCompletionListener { playingBig = false }
+                        }.also { vvBig = it }
+                    }, modifier = Modifier.fillMaxSize())
+                    Box(Modifier.fillMaxSize().touch("dm:videoToggle") {
+                        val v = vvBig ?: return@touch
+                        if (v.isPlaying) { v.pause(); playingBig = false } else { v.start(); playingBig = true }
+                    })
+                    Box(Modifier.align(Alignment.Center).size(58.dp).clip(CircleShape)
+                            .background(Paper.navy.copy(alpha = if (playingBig) 0.28f else 0.7f))
+                            .touch("dm:videoState") {
+                                val v = vvBig ?: return@touch
+                                if (v.isPlaying) { v.pause(); playingBig = false } else { v.start(); playingBig = true }
+                            }, contentAlignment = Alignment.Center) {
+                        Label(if (playingBig) "❚❚" else "▶", 22f, Paper.card, 500, 26f, literal = true)
+                    }
+                } else Label("載入中…".tr, 13f, Paper.card, 500, 19f)
+                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
+                        .background(Paper.navy.copy(alpha = .55f)).touch("dm:videoClose") { open = false },
+                    contentAlignment = Alignment.Center) { Label("✕", 15f, Paper.card, 500, literal = true) }
             }
         }
     }
