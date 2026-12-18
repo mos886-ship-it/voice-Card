@@ -451,6 +451,25 @@ class ContactsTest(unittest.TestCase):
         self.assertEqual("台北", self.r.get_profile(bt, aid)["profile"]["place"])
         self.assertEqual(pv, self.r.presence(bt, [aid])["peers"][aid]["pv"])
 
+    def test_account_profile_viewer_not_loaded_uses_identity_friends(self):
+        # 哈哈回報：全新帳號 viewer 還沒進 contacts／peers 舊 → GET /v1/accounts/profile/<好友> 曾 404。
+        # account_get_profile 要用 identity["friends"]（DB peers 現查）判斷好友。
+        peer = self.r.register(None, "Peer", "zh-TW", dev="dap1")["contact"]["id"]
+        other = self.r.register(None, "Other", "zh-TW", dev="dap2")["contact"]["id"]
+        identity = {"contact": "freshviewer", "friends": [peer]}
+        prof = self.r.account_get_profile(identity, peer)
+        self.assertEqual(prof["id"], peer)
+        self.assertEqual(prof["name"], "Peer")
+        self.assertEqual(prof["langs"], [])
+        self.assertIsNone(prof["avatar_url"])
+        with self.assertRaises(talk.TalkError) as e:
+            self.r.account_get_profile(identity, other)
+        self.assertEqual(e.exception.code, 404)
+        # 自己（viewer 不在 contacts）也能讀，並建檔
+        mine = self.r.account_get_profile(identity)
+        self.assertEqual(mine["id"], "freshviewer")
+        self.assertIn("freshviewer", self.r.contacts)
+
     def _friends(self, *names):
         """建幾個人，第一個跟其他人都是好友。回 [(id, token)…]。"""
         out = []

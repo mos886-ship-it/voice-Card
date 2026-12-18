@@ -345,21 +345,29 @@ class Rooms:
                 "avatar_url": None, "cover_url": None}
 
     def account_get_profile(self, identity, contact_id=None):
-        """帳號制個人檔案（A2）：自己或好友可讀；沒填的欄位回空字串／空陣列（不回 404）。"""
+        """帳號制個人檔案（A2）：自己或好友可讀；沒填的欄位回空字串／空陣列（不回 404）。
+
+        好友判斷用 identity["friends"]（account_api.friends 現查 DB peers）∪ 記憶體 peers：
+        全新帳號的 viewer 可能還沒被 TALK reload 進 contacts，或 contacts[me].peers 還是舊的；
+        先用 self.contacts.get(me, {}) 會誤判 404。viewer 不在 contacts 時也建檔（不存檔，等下次 save）。
+        """
         with self.cond:
             me = identity["contact"]
             cid = str(contact_id) if contact_id else me
+            mine = self.contacts.get(me)
+            if mine is None:
+                mine = self.contacts.setdefault(me, {"name": "", "lang": "",
+                                                     "peers": list(identity.get("friends") or []),
+                                                     "hash": _hash(_rand(48))})
             if cid != me:
-                mine = self.contacts.get(me, {})
-                if cid not in self.contacts or cid not in mine.get("peers", []):
+                known = set(mine.get("peers") or []) | set(identity.get("friends") or [])
+                if cid not in self.contacts or cid not in known:
                     raise TalkError(404, "找不到這個人")
             c = self.contacts.get(cid)
             if c is None:
                 if cid != me:
                     raise TalkError(404, "找不到這個人")
-                c = self.contacts.setdefault(me, {"name": "", "lang": "",
-                                                  "peers": list(identity.get("friends") or []),
-                                                  "hash": _hash(_rand(48))})
+                c = mine
             return self._account_profile_view(cid, c)
 
     def account_set_profile(self, identity, body):
