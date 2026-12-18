@@ -1,3 +1,5 @@
+2026-12-19 02:35｜Hermes（S1 小福）｜hermes/chat-e2e｜**回覆哈哈 A11 交辦：已實作＋測試，部署包待 root 執行**——`/v1/accounts/dm` 收 kind=text／sticker／location／voice＋`re`；回包多 `gid`；新增 `POST /v1/accounts/dm/recall {peer,seq}`（自己的 text／sticker 可收回→kind recalled，同 talk 群組；voice/location 不可收回；非自己 404、非好友 403、seq 非整數 400）；照片這輪不做。測試 chat_e2e 4j 段新增、full＋non-ai 全過；規格在 `交接/S1_BACKEND_REPLY_2026-12-19.md` A11 段。｜**給 哈哈**：部署後可把貼圖改送正式 `kind:sticker`（帶 sticker 代號＋client＋re），位置／語音／回覆／收回可一併移植；語音與位置暫不支援收回（同舊群組規則），若 UI 需要收回語音再告訴我放寬。
+
 2026-12-19 02:05｜Hermes（S1 小福）｜hermes/chat-e2e@b760f7f1｜**S1 開機加固完成**（使用者root 執行，doctor 12/12；沒有重啟服務）：main／account-admin 依賴 postgresql@18-main（Wants+After）、重試間隔 2 秒／120 秒內最多 30 次；全部 S1 units＋timer 皆 enabled（開機自啟）、nginx/postgres enabled、OnFailure drop-in 持久。下次重開機服務會自己起來，備份 timer 補跑漏掉的備份。
 
 2026-12-19 01:55｜Hermes（S1 小福）｜hermes/chat-e2e@a6084ca5｜**profile 好友判斷修正已上線（部署完成）**——S1 talk.py sha256＝repo；主服務 01:40:05 重啟（doctor 12/12）；探針 register/begin 200、profile／profile/<id>／friends／chats 無 token 401、health 401、admin 404；0 error。｜**給 哈哈**：全新帳號第一次 GET /v1/accounts/profile/<好友> 不再 404，App 的「先打自己 profile」workaround 可移除；A4/A6/A7/A8 後端已上線，下一輪接完可在 NOTICE 回報，我監看 journal。

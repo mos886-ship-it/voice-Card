@@ -226,6 +226,57 @@ try:
         code, rdbad = hit("/v1/accounts/messages/read", {"peer": contactA, "seq": 0}, {"X-Account-Token": tokenA})
         assert code == 403, f"A5 非好友/自己 403: {code} {rdbad}"
 
+        # ---- 4j) A11：帳號一對一多媒體（sticker／location／voice／re／收回）----
+        code, st = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "sticker",
+                                            "sticker": "e:😀", "client": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                                            "re": last_seq_B},
+                       {"X-Account-Token": tokenA})
+        st_msg = next((m for m in st.get("msgs", []) if m.get("kind") == "sticker"), None) if code == 200 else None
+        assert code == 200 and st_msg and st_msg.get("sticker") == "e:😀" and st_msg.get("re") == last_seq_B \
+            and st.get("gid") == st.get("id"), f"A11 sticker: {code} {st}"
+        seq_sticker = st_msg["seq"]
+        code, loc = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "location",
+                                             "lat": 25.033, "lon": 121.5654, "acc": 12, "place": "台北車站"},
+                        {"X-Account-Token": tokenA})
+        loc_msg = next((m for m in loc.get("msgs", []) if m.get("kind") == "location"), None) if code == 200 else None
+        assert code == 200 and loc_msg and abs(loc_msg.get("lat", 0) - 25.033) < 1e-6 \
+            and abs(loc_msg.get("lon", 0) - 121.5654) < 1e-6 and loc_msg.get("place") == "台北車站", f"A11 location: {code} {loc}"
+        code, voice = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "voice",
+                                               "text": "語音聽寫", "dur": 5, "lang": "zh-TW",
+                                               "client": "cccccccccccccccccccccccccccccccc"},
+                          {"X-Account-Token": tokenA})
+        voice_msg = next((m for m in voice.get("msgs", []) if m.get("kind") == "voice"), None) if code == 200 else None
+        assert code == 200 and voice_msg and voice_msg.get("text") == "語音聽寫" \
+            and voice_msg.get("dur") == 5, f"A11 voice: {code} {voice}"
+        # B 用 re 回覆 A 的貼圖；A 收到 re == seq_sticker
+        code, rep = hit("/v1/accounts/dm", {"peer": contactA, "after": 0, "text": "回覆貼圖",
+                                             "client": "dddddddddddddddddddddddddddddddd", "re": seq_sticker},
+                        {"X-Account-Token": tokenB})
+        rep_msg = next((m for m in rep.get("msgs", []) if m.get("text") == "回覆貼圖"), None) if code == 200 else None
+        assert code == 200 and rep_msg and rep_msg.get("re") == seq_sticker, f"A11 re: {code} {rep}"
+        seq_reply = rep_msg["seq"]
+        code, bad_kind = hit("/v1/accounts/dm", {"peer": contactB, "kind": "bogus", "after": 0},
+                             {"X-Account-Token": tokenA})
+        assert code == 400, f"A11 不支援 kind 應 400: {code} {bad_kind}"
+        # A 收回自己的貼圖 → kind=recalled、貼圖欄位消失；B 收回 A 的訊息 → 404
+        time.sleep(1.1)   # 送訊限流 5 則／秒（測試連續送很快）
+        code, rec = hit("/v1/accounts/dm/recall", {"peer": contactB, "seq": seq_sticker},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and rec == {"ok": True}, f"A11 recall: {code} {rec}"
+        code, pollB11 = hit("/v1/accounts/dm", {"peer": contactA, "after": 0}, {"X-Account-Token": tokenB})
+        recalled = next((m for m in pollB11.get("msgs", []) if m.get("seq") == seq_sticker), None)
+        assert code == 200 and recalled and recalled.get("kind") == "recalled" \
+            and "sticker" not in recalled, f"A11 收回後: {pollB11}"
+        code, rec_other = hit("/v1/accounts/dm/recall", {"peer": contactA, "seq": voice_msg["seq"]},
+                              {"X-Account-Token": tokenB})
+        assert code == 404, f"A11 只能收回自己的訊息: {code} {rec_other}"
+        code, rec_bad = hit("/v1/accounts/dm/recall", {"peer": contactB, "seq": "x"},
+                            {"X-Account-Token": tokenA})
+        assert code == 400, f"A11 recall seq 格式: {code} {rec_bad}"
+        code, rec_403 = hit("/v1/accounts/dm/recall", {"peer": contactB, "seq": seq_sticker},
+                            {"X-Account-Token": tokenE2})
+        assert code == 403, f"A11 非好友收回 403: {code} {rec_403}"
+
         # ---- 4f) A6/A7：群組分類、下一個活動、待你處理 ----
         at_ms = int(time.time() * 1000) + 2 * 86400 * 1000
         code, grp = hit("/v1/talk/groups", {"name": "家庭群", "members": [contactB], "kind": "family"},

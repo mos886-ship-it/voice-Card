@@ -1972,6 +1972,23 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號登出失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/dm/recall":
+            # A11：帳號一對一收回自己的訊息 {peer, seq}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+            except account_api.AccountError as e:
+                log(f"  帳號收回訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+            try:
+                return self._json(200, TALK.account_recall(identity, body), no_store=True)
+            except talk.TalkError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/dm":
             token = self.headers.get("X-Account-Token", "")
             try:

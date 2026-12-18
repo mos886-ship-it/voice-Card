@@ -81,3 +81,14 @@
 ## 部署與測試
 - 部署包：`/mnt/ssd/VoiceCall/stage/s1-accounts-a1-a10/install.sh`（root；套 migration 007→裝 account_api.py／server.py／talk.py→重啟主服務 ~1–2 秒；issuing 保持 true）。
 - 測試：account_api 59、chat_e2e full＋non-ai（4e–4i 新段：profile/名稱/chats/dm 欄位/已讀/群組 kind+event+rsvp/指定邀請 accept+decline/talk call/429 retry_after）、account_admin 10、account_migrate 5、talk 50、dylan_admin 5、s1_admin 8、admin_http 6 全過。
+
+## A11（追加，2026-12-19 哈哈）：帳號一對一多媒體訊息／回覆／收回（已做）
+`POST /v1/accounts/dm`（X-Account-Token）除 text 外，接受：
+- `kind:"sticker"`＋`sticker`（代號，驗證同 group_post：非空、≤40 字）＋可選 `client`、`re`
+- `kind:"location"`＋`lat`、`lon`（必要，範圍檢查）、`acc`、`place`（≤80）（同 group_post；location 不帶 `re`）
+- `kind:"voice"`＋`text`（聽寫）、`dur`（1–300 秒）、可選 `lang`、`src`、`translated`、`client`、`re`
+- `kind:"text"`（預設）同前＋可選 `re`
+- `re`：回覆哪一則 seq（text／voice／sticker 可帶）；回包 msgs 既有 `kind/sticker/lat/lon/acc/place/dur/re…` 不動。
+- 回包多 `"gid"`（與既有 `"id"` 相同）；舊 App 只送 text 不受影響。不支援的 kind → 400「不支援這種訊息」。
+- 收回：`POST /v1/accounts/dm/recall` `{peer, seq}` → `{"ok":true}`；只能收回自己的 `text`／`sticker`（該則變 `kind:"recalled"`、移掉 text/sticker，並留一則 `kind:"recall"` 系統訊息），行為同 talk 群組 `group_recall`；`voice`／`location` 不比照收回（404「找不到可收回的訊息」，與群組規則相同，要放寬再講）；seq 非整數 400、非好友 403、不是自己的／找不到 404。
+- 照片／相簿：這輪不做。

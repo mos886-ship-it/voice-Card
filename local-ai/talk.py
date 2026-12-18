@@ -1263,25 +1263,79 @@ class Rooms:
             self.by_hash[digest] = cid
             try:
                 gid = self.open_dm(handle, peer)["id"]
-                if "text" in body:
-                    if not isinstance(body["text"], str) or not body.get("client"):
-                        raise TalkError(400, "訊息格式不對")
-                    msg = {"kind": "text", "text": body["text"], "client": body["client"]}
-                    for key in ("lang", "src", "translated"):   # A4：語言與譯文欄位（可選）
-                        if key in body:
-                            msg[key] = body[key]
-                    if "lang" not in msg:
-                        prof = self.contacts.get(cid, {}).get("profile") or {}
-                        langs = prof.get("langs") if isinstance(prof, dict) else None
-                        if isinstance(langs, list) and langs:
-                            msg["lang"] = langs[0]
+                # A11：比照 group_post 支援 text／sticker／location／voice＋re（回覆）；舊 App 只送 text。
+                has_msg = any(k in body for k in ("kind", "text", "sticker", "lat"))
+                if has_msg:
+                    kind = str(body.get("kind") or "text")
+                    if kind == "text":
+                        if not isinstance(body.get("text"), str) or not body.get("client"):
+                            raise TalkError(400, "訊息格式不對")
+                        msg = {"kind": "text", "text": body["text"], "client": body["client"]}
+                        for key in ("lang", "src", "translated", "re"):
+                            if key in body:
+                                msg[key] = body[key]
+                        if "lang" not in msg:
+                            prof = self.contacts.get(cid, {}).get("profile") or {}
+                            langs = prof.get("langs") if isinstance(prof, dict) else None
+                            if isinstance(langs, list) and langs:
+                                msg["lang"] = langs[0]
+                    elif kind == "voice":
+                        msg = {"kind": "voice", "text": body.get("text"), "client": body.get("client")}
+                        for key in ("lang", "dur", "src", "translated", "re"):
+                            if key in body:
+                                msg[key] = body[key]
+                    elif kind == "sticker":
+                        msg = {"kind": "sticker", "sticker": body.get("sticker"),
+                               "client": body.get("client"), "re": body.get("re")}
+                    elif kind == "location":
+                        msg = {"kind": "location", "lat": body.get("lat"), "lon": body.get("lon"),
+                               "acc": body.get("acc"), "place": body.get("place")}
+                    else:
+                        raise TalkError(400, "不支援這種訊息")
                     self.group_post(handle, gid, msg)
                 res = self.group_poll(handle, gid, after, 0)
+                res["gid"] = gid
                 res["my_read"] = int((res.get("reads") or {}).get(cid, 0) or 0)
                 res["peer_read"] = int((res.get("reads") or {}).get(peer, 0) or 0)
                 return res
             finally:
                 self.by_hash.pop(digest, None)
+
+    def account_recall(self, identity, body):
+        """帳號一對一收回訊息（A11）：POST /v1/accounts/dm/recall {peer, seq}。
+
+        行為同 group_recall：只能收回自己的 text／sticker 訊息（該則變 kind='recalled'、移掉 text／sticker），
+        並留一則 kind='recall' 系統訊息；找不到／不是自己的 → 404；seq 非整數 → 400；非好友 → 403。
+        """
+        cid, peer = identity["contact"], body.get("peer")
+        if not isinstance(peer, str) or peer == cid or peer not in identity["friends"]:
+            raise TalkError(403, "只能傳給自己的好友")
+        seq = body.get("seq")
+        if type(seq) is not int:
+            raise TalkError(400, "不正確的訊息識別碼")
+        with self.cond:
+            g = next((x for x in self.groups.values()
+                      if x.get("dm") and set(x.get("members", [])) == {cid, peer}), None)
+            if g is None:
+                raise TalkError(404, "找不到可收回的訊息")
+            self._gtrim(g)
+            original = next((m for m in g["msgs"] if m["seq"] == seq), None)
+            if original is None or original.get("from") != cid \
+                    or original.get("kind") not in ("text", "sticker", "recalled"):
+                raise TalkError(404, "找不到可收回的訊息")
+            if original.get("kind") == "recalled":
+                return {"ok": True}
+            now = self.clock()
+            sent = [t for t in self.group_sent.get(cid, []) if now - t < 1.0]
+            if len(sent) >= GROUP_PER_SEC:
+                raise TalkError(429, "送太快了")
+            self.group_sent[cid] = sent + [now]
+            original.pop("text", None)
+            original.pop("sticker", None)
+            original["kind"] = "recalled"
+            self._gpost(g, cid, "recall", who=f"msg:{seq}")
+            self._save_groups()
+            return {"ok": True}
 
     def open_dm(self, contact_token, to):
         """一對一聊天（打字、貼圖、位置）：好友之間一個固定的聊天室，不用邀請。"""
