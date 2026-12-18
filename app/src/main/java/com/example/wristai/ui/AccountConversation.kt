@@ -496,8 +496,17 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             } finally { liveActive = false; liveJob = null; liveUntilMs = 0L }
         }
     }
+    fun quickSendCurrentLocation() {
+        if (uploading != null || sending) return
+        uploading = "傳送位置中…".tr
+        scope.launch {
+            val fix = try { GeoFix.current(context, 8_000) } catch (e: Exception) { null }
+            uploading = null
+            if (fix == null) error = "拿不到目前位置".tr else sendLocationFix(fix)
+        }
+    }
     val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants.values.any { it }) locDialog = true
+        if (grants.values.any { it }) quickSendCurrentLocation()
     }
     LaunchedEffect(account, peer) {
         while (isActive && !invalid) {
@@ -880,7 +889,12 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     panel = 0
                     pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }
-                PlusRow("📍", PlusTint.place, "目前位置".tr) { panel = 0; locDialog = true }
+                PlusRow("📍", PlusTint.place, "目前位置".tr) {
+                    panel = 0
+                    if (GeoFix.hasPermission(context)) quickSendCurrentLocation()
+                    else locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
+                PlusRow("📌", PlusTint.place, "位置分享".tr) { panel = 0; locDialog = true }
                 PlusDivider()
                 PlusRow("☺", PlusTint.photo, "貼圖".tr) { panel = 1 }
             }
