@@ -93,8 +93,11 @@ def main():
         _run(["runuser", "-u", "postgres", "--", "createdb", verify_db])
         created = True
         try:
-            _run(["runuser", "-u", "postgres", "--", "pg_restore", "--no-owner", "--exit-on-error",
-                  "--dbname", verify_db, out])
+            # 用 stdin 把 dump 餵給 pg_restore：備份檔／目錄是 root 0700/0600，postgres 帳號讀不到路徑。
+            with open(out, "rb") as fh:
+                subprocess.run(["runuser", "-u", "postgres", "--", "pg_restore", "--no-owner",
+                                "--no-privileges", "--exit-on-error", "--dbname", verify_db],
+                               stdin=fh, check=True, capture_output=True, text=True, env=CLEAN_ENV)
             schema = _psql_postgres(
                 verify_db, "SELECT schemaname FROM pg_tables WHERE tablename='talk_contact_profiles' LIMIT 1")
             if not schema:
@@ -125,8 +128,12 @@ def main():
             os.unlink(tmp)
         except OSError:
             pass
-        write_status(status_path, False, error=type(e).__name__)
-        print("backup failed:", type(e).__name__, file=sys.stderr)
+        detail = ""
+        stderr = getattr(e, "stderr", None)
+        if isinstance(stderr, str) and stderr.strip():
+            detail = " / ".join(line.strip() for line in stderr.strip().splitlines()[-3:])[:300]
+        write_status(status_path, False, error=type(e).__name__, error_detail=detail)
+        print("backup failed:", type(e).__name__, detail, file=sys.stderr)
         return 1
 
 
