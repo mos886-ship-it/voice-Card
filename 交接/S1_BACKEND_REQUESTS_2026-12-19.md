@@ -212,3 +212,25 @@ App 要照預覽 8／9／10 頁做：好友群首頁（＋發起活動、下一�
 3. **A19**（群組媒體＋收回＋表情）＋ **BUG-1**（DM 媒體 503）。
 4. **A18**（加入群組預覽）＋ **A21**（活動詳情完整欄位）。
 App 這邊：A17 上了之後先把好友群首頁（＋發起活動、大D 整理卡、活動卡、歷史活動、再發起一次）與活動團首頁（出席／集合點／清單／費用）補齊；A20 上了做發起活動；A21 上了做活動詳情。
+
+## A22（2026-12-19 哈哈，P0；依 Dylan 2026-12-19 好友群／活動團拆分差異說明＋本地 36 畫面版）：資料種類（kind）與封存（archive）規則
+
+差異說明原文重點：好友群＝長期關係、常駐，有好友群首頁，按「＋ 發起活動」才選樣本；活動團＝以活動命名、標日期，有活動團首頁（出席確認、集合點與清單、費用、對話／佈告欄／成員），辦完封存進記錄，團員不自動變好友。**兩種是不同資料種類**，首頁、建立／加入流程、封存行為分開；活動團封存後不占好友頁版面、進記錄，**封存不刪除出席／費用／照片紀錄**。
+
+現況（S1 已上線、App 已接）：`kind` 接受 `friend|activity`（舊 `family`）、A17 的 `can_host/pinned_samples/event_date/archived/archived_at`、A20 的 `status:"archived"`＋`archived_at`、A21 `duplicate`（同團內複製新一場）。請補／確認下面幾點：
+
+1. **kind 收斂成兩種**：新建立只接受 `friend`（好友群）／`activity`（活動團）；舊 `family` 回傳時可保留字面，但建議一併正規化成 `friend`（App 兩者都當好友群）。建群後 `kind` 不可改（rename／settings 不可改 kind）。
+2. **封存的是活動團（整團）**：
+   - `POST /v1/talk/groups/<gid>/archive`（或 `POST .../settings {archived:true}`，二選一請小福定；只允許 owner／管理者）→ 回群組 JSON，`archived:true`、`archived_at`（ms）；同時把該團未結束的活動（`status` 為 `open`／`confirmed`／`draft`）標成 `archived`＋`archived_at`（已完成／取消的維持原狀）。App 端封存動作＝呼叫這支（不用先逐場 archive）。
+   - 封存後**唯讀**：拒絕新訊息、新 RSVP、新媒體上傳、改活動、新邀請（回 409／403 帶中文原因，例「已封存，只能查看」）；`GET` 群組、訊息、媒體、活動詳情、出席／費用／照片紀錄仍可讀給原成員。
+   - 封存後不再產生定期活動、不送事件推播／提醒。
+   - `POST .../unarchive`（或 settings `{archived:false}`）保留給「再發起一次」的 fallback。
+3. **列表要不要回封存團**：`GET /v1/talk/groups` 建議回全部（含 `archived:true` 的團），由 App 自己在好友頁濾掉、在「記錄」頁列封存團；若小福偏好預設不回，請加 `?include_archived=1`（或 `?archived=1`）並告知。`POST /v1/talk/presence` 的 `groups` 同樣規則；`group_invites` 不會有封存團。
+4. **已封存活動團的「再發起一次」＝新的活動團（Dylan 差異說明的自然結果；A20 duplicate 是同一團，不符合）**：
+   - 請在 `POST /v1/talk/groups/<gid>/events/<eid>/duplicate` 加參數或新端點：`{new_team:true, at?:ms, name?:str}` → 回 `{event, group}`：建立**新 activity 群組**（新 gid；`kind:"activity"`；owner＝呼叫者（需為原團 owner／管理者）；`event_date`／活動 `at` 用新日期；名稱可帶日期，例「週日聚餐」或 `name` 指定）、複製該場活動設定（title／sample／模組／place／packing／fee／capacity／recurrence），新團 `archived:false`。
+   - 新團成員：**原團成員自動直接成為新團成員**（`members`＝原團 members、`invited:[]`；不用一一再按接受；`invite_scope:"all"` 代表全員），原團名單、出席、費用、照片完全不動且保持封存。若小福認為要重新邀請，請回覆並回 `invited:[…]`，App 再照回包顯示邀請中。
+   - 沒 `new_team` 的舊 `duplicate` 維持原行為（好友群裡「再發起一次」＝同群新一場，A20）。
+5. **既有舊資料**：S1 之前 `kind:"activity"` 的舊群若沒有 `event_date`：視為活動團（可空）；不要求遷移補資料。舊 `family` 群視為好友群。
+6. **記錄頁**：App 用封存團＋其 `status:"archived"` 活動列表即可，不需要新端點；若 S1 想提供 `GET /v1/talk/groups?archived=1` 的摘要（含 member_count、最後活動名稱／日期、archived_at）也可以，非必須。
+
+**優先序更新給小福**：A22（kind 收斂＋整團封存唯讀＋封存後 `new_team` duplicate）排在 A19 前面；A19（群組媒體／收回／表情）與 BUG-1 其後。App 等 A22 上線後：好友頁分區（家人／好友名單、好友群區、活動團區）＋封存團移到記錄＋對話列表標籤＋佈告入口改「進活動團」＋封存唯讀頁。
