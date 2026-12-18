@@ -18,17 +18,18 @@ import com.example.voiceai.shared.tr
 import com.example.wristai.R
 
 @Composable internal fun EveryoneTabs(active:Int,invitations:Int,open:(String)->Unit,unread:Int) {
+    // 2026-12-18 23:37 定案：聊天改兩個分頁「對話（前）｜好友」，原群組分頁移除（群組併進好友）
     Row(Modifier.fillMaxWidth().background(Paper.inset,CircleShape).border(1.14.dp,Paper.darkLine,CircleShape)
         .padding(6.dp),horizontalArrangement=Arrangement.spacedBy(5.dp)) {
-        listOf("群組","好友","對話").forEachIndexed { i,label ->
+        listOf("對話","好友").forEachIndexed { i,label ->
             Row(Modifier.weight(1f).heightIn(min=46.dp).then(if(i==active)
                 Modifier.shadow(4.dp,CircleShape).background(Paper.navy,CircleShape) else Modifier)
-                .touch(label){open(listOf("groups","friends","chats")[i])},
+                .touch(label){open(listOf("chats","friends")[i])},
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp,Alignment.CenterHorizontally)) {
-                Bird(listOf(R.raw.v2_groups,R.raw.v2_friends,R.raw.v2_chat)[i],24f)
+                Bird(listOf(R.raw.v2_chat,R.raw.v2_friends)[i],24f)
                 Label(label,15.52f,if(i==active) Paper.card else Paper.second,900)
+                if(i==0 && unread>0) CountDot(unread,20)
                 if(i==1 && invitations>0) CountDot(invitations,20)
-                if(i==2 && unread>0) CountDot(unread,20)
             }
         }
     }
@@ -126,7 +127,7 @@ import com.example.wristai.R
     val avatars=listOf("家","山","球","友")
     Column(Modifier.fillMaxSize().testTag("groupsBody").verticalScroll(rememberScrollState())
         .padding(horizontal=18.dp).padding(top=10.dp,bottom=18.dp)) {
-        EveryoneTabs(0,state.pendingFriends(actor),open,state.unreadChats(actor))
+        EveryoneTabs(1,state.pendingFriends(actor),open,state.unreadChats(actor))
         ContactSearch("🔍 搜尋群組",query) {query=it}
         ContactActions("＋ 建立群組","不選類型，三步完成","⛓ 加入群組","LINE／QR／邀請碼") {
             open(if(it==0)"create" else "join")

@@ -111,11 +111,11 @@ import com.example.voiceai.talkcore.todayCards
 
 @Composable internal fun PaperTabs(fan:Boolean,active:Int,soft:Boolean=false,center:Boolean=false,open:(String)->Unit) {
     // 2026-12-18 導航調整：左1 首頁／左2 聊天／中央大D／右2 記錄／右1 我的；飲食移到扇形，不在底欄。
-    val icons=listOf(R.raw.v2_magpie,R.raw.v2_contacts,R.raw.v2_center,R.raw.v2_records,R.raw.v2_mine)
+    val icons=listOf(R.raw.v2_home,R.raw.v2_contacts,R.raw.v2_center,R.raw.v2_records,R.raw.v2_mine)
     val routes=listOf("today","contacts","actions","records","me")
     Spacer(Modifier.fillMaxWidth().height(if(soft) Daily.hair else 1.dp).background(if(soft) Daily.line else Paper.line))   // soft＝補齊 8 頁的低反差
     Row(Modifier.fillMaxWidth().background(if(soft) Daily.card else Paper.card).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
-        listOf("首頁","聊天","大D","記錄","我的").forEachIndexed { i,label ->
+        listOf("Home","聊天","大D","記錄","我的").forEachIndexed { i,label ->
             if(i==2) {
                 Column(Modifier.width(72.dp).height(71.dp).touch("nav2") {open("actions")},
                     horizontalAlignment=Alignment.CenterHorizontally) {

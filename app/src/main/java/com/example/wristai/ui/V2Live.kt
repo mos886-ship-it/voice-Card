@@ -145,11 +145,11 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
 
 private data class Quad(val title: String, val body: String, val button: String, val go: () -> Unit)
 
-/** 聯絡人分頁：真的聊天室，新的在前；點了開現有聊天室。加好友、建群組、邀請先用現有頁。 */
+/** 聊天分頁（2026-12-18 定案）：兩個分頁「對話｜好友」。對話只列聊過的一對一＋群組（照最近訊息排）；好友放全部好友＋群組、加好友／我的 QR／建立／加入群組、邀請與待處理。 */
 @Composable internal fun LiveChatsBody(page: String, open: (String) -> Unit) {
     val context = LocalContext.current
     val account = AccountStore.contact(context)
-    val tab = when (page) { "groups" -> 0; "friends" -> 1; else -> 2 }
+    val tab = if (page == "friends" || page == "groups") 1 else 0
     var query by remember(tab) { mutableStateOf("") }
     var peer by remember(account, tab) { mutableStateOf<String?>(null) }
     if (account != null && peer != null) {
@@ -160,59 +160,91 @@ private data class Quad(val title: String, val body: String, val button: String,
     LaunchedEffect(Unit) { runCatching { TalkGroups.refresh(context); TalkGroups.sync(context) } }
     LaunchedEffect(chats.latest) { runCatching { TalkGroups.sync(context) } }
     val pinned by TalkGroups.pinned(context).collectAsState()
-    val list = com.example.voiceai.talkcore.ChatFormat.sorted(chats.groups, pinned.orEmpty()) { chats.lastMsg(it)?.at }
-        .filter { g ->
-            val me = TalkGroups.myId(context, g.base)
-            (tab == 2 || (tab == 0 && !g.dm) || (tab == 1 && g.dm)) &&
-                (chatFormat.title(g, me).contains(query, true) ||
-                 (tab == 2 && chats.lastMsg(g)?.text?.contains(query, true) == true))
-        }
+    val sorted = com.example.voiceai.talkcore.ChatFormat.sorted(chats.groups, pinned.orEmpty()) { chats.lastMsg(it)?.at }
+    val list = sorted.filter { g ->
+        val me = TalkGroups.myId(context, g.base)
+        chatFormat.title(g, me).contains(query, true) || chats.lastMsg(g)?.text?.contains(query, true) == true
+    }
+    val groupList = sorted.filter { g -> !g.dm && chatFormat.title(g, TalkGroups.myId(context, g.base)).contains(query, true) }
     val now = System.currentTimeMillis()
     Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        EveryoneTabs(tab, 0, open, chats.totalUnread())
-        ContactSearch(listOf("🔍 搜尋群組", "🔍 搜尋好友", "🔍 搜尋對話")[tab], query) { query = it }
-        when (tab) {
-            0 -> ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼") {
-                open(if (it == 0) "legacyContacts" else "legacyInvites")
-            }
-            1 -> if (account == null) PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
-            2 -> ContactActions("＋ 新對話", "選好友或群組開始聊", "📞 通話翻譯", "選好友直接打，國台客互譯", true) {
+        EveryoneTabs(tab, chats.invites.size, open, chats.totalUnread())
+        if (tab == 0) {
+            ContactSearch("🔍 搜尋對話", query) { query = it }
+            ContactActions("＋ 新對話", "選好友或群組開始聊", "📞 通話翻譯", "選好友直接打，國台客互譯", true) {
                 open(if (it == 0) "friends" else "call")
             }
+        } else {
+            ContactSearch("🔍 搜尋好友或群組", query) { query = it }
+            ContactActions("＋ 加好友", "LINE／QR／邀請連結", "▦ 我的 QR", "讓朋友掃我加入") {
+                open(if (it == 0) "legacyContacts" else "myQr")
+            }
+            ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼") {
+                open(if (it == 0) "legacyContacts" else "legacyInvites")
+            }
         }
-        if (account != null && tab != 0) AccountContacts(account, query, tab == 1) { peer = it }
-        if (tab != 1 && chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+        if (chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
             .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveInvites") { open("legacyInvites") }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Label("✉️  " + "{0} 個群組邀請".trf(chats.invites.size), 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f), literal = true)
             Label("›", 20f, Paper.muted, 400, 22f, literal = true)
         }
-        if (list.isEmpty() && account == null && tab == 2 && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
-            .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
-            Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
-            Label(if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",
-                14f, Paper.muted, 400, 21f)
-        }
-        list.forEach { g ->
-            val me = TalkGroups.myId(context, g.base)
-            val last = chats.lastMsg(g)
-            val n = chats.unread(g)
-            val title = chatFormat.title(g, me)
-            Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
-                .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }
-                .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
-                    Label(if (g.dm) title.trim().take(1).ifBlank { "#" } else "👥", 19f, Paper.navy, 900, 24f, literal = true)
+        if (tab == 0) {
+            if (list.isEmpty() && account == null && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
+                .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
+                Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
+                Label(if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",
+                    14f, Paper.muted, 400, 21f)
+            }
+            list.forEach { g ->
+                val me = TalkGroups.myId(context, g.base)
+                val last = chats.lastMsg(g)
+                val n = chats.unread(g)
+                val title = chatFormat.title(g, me)
+                Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                    .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }
+                    .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                        Label(if (g.dm) title.trim().take(1).ifBlank { "#" } else "👥", 19f, Paper.navy, 900, 24f, literal = true)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(title + if (g.dm) "" else " (${g.members.size})", 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                        Label(last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr, 13.5f, Paper.muted, 400, 20f, literal = true, maxLines = 1)
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (last != null) Label(chatFormat.listTime(last.at, now), 12f, Paper.muted, 400, 18f, literal = true)
+                        if (n > 0) { Spacer(Modifier.height(4.dp)); CountDot(n, 20) }
+                    }
                 }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Label(title + if (g.dm) "" else " (${g.members.size})", 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                    Label(last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr, 13.5f, Paper.muted, 400, 20f, literal = true, maxLines = 1)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    if (last != null) Label(chatFormat.listTime(last.at, now), 12f, Paper.muted, 400, 18f, literal = true)
-                    if (n > 0) { Spacer(Modifier.height(4.dp)); CountDot(n, 20) }
+            }
+        } else {
+            if (account != null) AccountContacts(account, query, true) { peer = it }
+            else PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
+            if (groupList.isNotEmpty()) {
+                ContactTitle("群組".tr, groupList.size.toString())
+                groupList.forEach { g ->
+                    val me = TalkGroups.myId(context, g.base)
+                    val title = chatFormat.title(g, me)
+                    Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                        .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(46.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                            Label("👥", 19f, Paper.navy, 900, 24f, literal = true)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Label(title, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                            Label("(" + "{0} 人".trf(g.members.size) + ")", 13.5f, Paper.muted, 400, 20f)
+                        }
+                        Box(Modifier.size(44.dp).touch("liveGroupChat:" + TalkGroups.key(g)) { open("chatreal/" + TalkGroups.key(g)) }, contentAlignment = Alignment.Center) {
+                            Label("💬", 18f, Paper.navy, 900, 22f, literal = true)
+                        }
+                        Box(Modifier.size(44.dp).touch("liveGroupBoard:" + TalkGroups.key(g)) { open("board") }, contentAlignment = Alignment.Center) {
+                            Label("📌", 18f, Paper.navy, 900, 22f, literal = true)
+                        }
+                    }
                 }
             }
         }

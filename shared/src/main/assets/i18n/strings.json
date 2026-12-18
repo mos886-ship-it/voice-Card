@@ -5002,5 +5002,7 @@
  "首頁": {"en": "Home", "ko": "홈"},
   "拍照美食": {"en": "Photo a meal", "ko": "음식 사진 찍기"},
   "飲食／拍照美食": {"en": "Food / Photo meal", "ko": "식사/음식 사진"},
-  "回飲食頁 ›": {"en": "Back to Food ›", "ko": "식사 기록으로 ›"}
+  "回飲食頁 ›": {"en": "Back to Food ›", "ko": "식사 기록으로 ›"},
+ "Home": {"en": "Home", "ko": "홈"},
+  "🔍 搜尋好友或群組": {"en": "🔍 Search friends or groups", "ko": "🔍 친구 또는 그룹 검색"}
 }

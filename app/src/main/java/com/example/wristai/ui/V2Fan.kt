@@ -42,7 +42,7 @@ import com.example.wristai.R
                 val dx=listOf(-.161f,-.064f,.064f,.161f)[i]*w
                 val dy=(if(i==0 || i==3) -.093f else -.175f)*w
                 val border=listOf(Paper.blueFrame,Paper.goldFrame,Paper.redFrame,Paper.greenFrame)[i]
-                val icon=listOf(R.raw.v2_say,R.raw.v2_photo,R.raw.v2_recording_report,R.raw.v2_translate)[i]
+                val icon=listOf(R.raw.v2_say,R.raw.v2_food_photo,R.raw.v2_recording_report,R.raw.v2_translate)[i]
                 val click={open(listOf("say","food","record","translate")[i])}              // 「拍」改進飲食頁（飲食／拍照美食；飲食頁最上面一顆大按鈕開拍照辨識）
                 Box(Modifier.offset((x-.075f*w).dp,(y-.075f*w).dp).size((w*.15f).dp)
                     .shadow(6.dp,CircleShape).background(Paper.card,CircleShape)

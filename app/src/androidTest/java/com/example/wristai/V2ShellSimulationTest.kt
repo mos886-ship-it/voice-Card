@@ -76,7 +76,7 @@ class V2ShellSimulationTest {
         tap("婉拒")
         Assert.assertEquals(0,state().pendingFriends(1))
         Assert.assertEquals(2,state().pendingFriends(2))
-        tap("群組");tap("好友")
+        tap("好友")
         compose.onNodeWithText("✓ 已成為好友").assertExists()
         compose.onNodeWithText("已婉拒").assertExists()
         input("contactSearch","美玲")
