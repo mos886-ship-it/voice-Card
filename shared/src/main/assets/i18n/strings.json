@@ -5090,5 +5090,11 @@
  "大D 角色": {"en": "Dylan character", "ko": "대D 캐릭터"},
  "影片": {"en": "Video", "ko": "동영상"},
  "位置（尚未支援）": {"en": "Location (not supported yet)", "ko": "위치(아직 미지원)"},
- "未讀": {"en": "Unread", "ko": "읽지 않음"}
+ "未讀": {"en": "Unread", "ko": "읽지 않음"},
+ "Keep筆記": {"en": "Keep note", "ko": "Keep 메모"},
+ "記事本": {"en": "Notebook", "ko": "노트북"},
+ "檢舉": {"en": "Report", "ko": "신고"},
+ "截圖": {"en": "Screenshot", "ko": "스크린샷"},
+ "此功能尚未支援": {"en": "Not supported yet", "ko": "아직 지원되지 않음"},
+ "回覆 {0}": {"en": "Reply to {0}", "ko": "{0}에게 답장"}
 }

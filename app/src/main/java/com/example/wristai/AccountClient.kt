@@ -49,12 +49,18 @@ object AccountClient {
     )
 
     fun messages(secret: String, peer: String, after: Int, text: String? = null, client: String? = null,
-                 lang: String? = null): List<TalkMsg> {
+                 lang: String? = null, re: Int? = null): List<TalkMsg> {
         val body = JSONObject().put("peer", peer).put("after", after)
         if (text != null) body.put("text", text).put("client", requireNotNull(client))
         if (lang != null) body.put("lang", lang)
+        if (re != null) body.put("re", re)
         return TalkProtocol.msgs(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString()))
     }
+
+    /** A11：收回自己的訊息（POST /v1/accounts/dm/recall）。 */
+    fun recallDm(secret: String, peer: String, seq: Int): List<TalkMsg> =
+        TalkProtocol.msgs(call("/v1/accounts/dm/recall", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("peer", peer).put("seq", seq).toString(), readTimeoutMs = 30_000))
 
     /** A14：送照片／影片（kind=photo|video）或帶 pack/sticker 的貼圖；body 由呼叫端組好（peer、kind、media_id、sticker…）。 */
     fun dmRaw(secret: String, body: JSONObject): List<TalkMsg> =

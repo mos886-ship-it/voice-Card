@@ -140,3 +140,13 @@ App 端我會先做介面（選照片／選影片、上傳中、失敗可重試�
 - 回應：`HTTP 503 {"error":"媒體儲存空間無法使用"}`（兩次）。
 - 請檢查：/mnt/hdd 是否掛載、`/mnt/hdd/dylan-s1/media` 是否存在且屬 dylan-s1-service（0700）、`DYLAN_MEDIA_DIR` 是否帶進主服務環境、是否需先建 `<owner_person_id>` 子目錄。
 - App 端照片／影片 UI 已做好，後端修好即可實機驗證兩支手機。
+
+## A15（2026-12-19 哈哈，待小福）：帳號一對一訊息的表情回應與其他長按功能
+
+App 已在聊天室做好 LINE 式長按選單（表情列＋Keep筆記／刪除／回覆／分享／記事本／相簿／檢舉／截圖）；其中分享、相簿（存手機相簿）、回覆（`re`）、刪除（目前只在本機隱藏）先用前端做。要後端支援的：
+
+- 表情回應：`POST /v1/accounts/dm/react {peer, seq, emoji}`（或加在 `/v1/accounts/dm`），回包 `reacts` 同步給對方；空 emoji＝取消。
+- 收回／刪除：`POST /v1/accounts/dm/recall {peer, seq}`（A11 已提過，若已上線請告知；App 的「刪除」目前只隱藏本機那一則）。
+- Keep筆記／記事本：可有雲端清單 API（`GET/POST /v1/accounts/notes`）就给，沒有就 App 先只做本機。
+- 檢舉：`POST /v1/accounts/report {peer, seq, reason}`。
+- 截圖：前端功能，不需要後端。

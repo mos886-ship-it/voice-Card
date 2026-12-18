@@ -123,6 +123,11 @@ internal object Paper {
 internal fun Modifier.touch(tag:String,action:()->Unit) = testTag(tag).clickable(
     interactionSource=null,indication=null,onClick=action)
 
+/** 點一下＋長按（長按照片跳出表情回應與功能選單，照 LINE；Dylan 2026-12-19）。 */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun Modifier.hold(tag:String,onClick:()->Unit,onLongClick:()->Unit) = testTag(tag).combinedClickable(
+    interactionSource=null,indication=null,onClick=onClick,onLongClick=onLongClick)
+
 @Composable internal fun LogoRow(selected:Int,remaining:Int,mode:Boolean?=null,switch:(Boolean)->Unit={},open:(String)->Unit,member:Int?=null,choose:(Int)->Unit={},soft:Boolean=false) {
     Row(Modifier.fillMaxWidth().padding(start=11.dp,end=11.dp,top=6.dp,bottom=if(soft) 9.dp else 8.dp),
         verticalAlignment=Alignment.CenterVertically) {
