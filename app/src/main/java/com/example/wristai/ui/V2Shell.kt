@@ -546,9 +546,32 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         }
                         "records" -> {
                             var q by rememberSaveable { mutableStateOf("") }
+                            var kind by rememberSaveable { mutableIntStateOf(0) }          // 0 全部、1 錄音、2 飲食
                             Head("記錄".tr)
                             Input(if(live) "搜尋錄音標題" else "搜尋活動、群組、人物或日期",q) {q=it}
+                            Choices(listOf("全部","錄音","飲食"),kind) {kind=it}
                             Act("錄音") {go("record")}
+                            // 跨類型時間軸：錄音＋飲食一起、依日期分組（新的在上）
+                            val mine=meetings.filter { m ->
+                                val food=com.example.wristai.FoodLog.isFood(m.id)
+                                (kind==0 || (kind==2)==food) &&
+                                    (q.isBlank() || m.title.orEmpty().contains(q.trim(),true) ||
+                                        (m.nutrition?.meal.orEmpty().contains(q.trim(),true)))
+                            }
+                            val byDay=mine.groupBy { Instant.ofEpochMilli(it.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() }
+                                .toSortedMap(compareByDescending { it })
+                            val todayDate=LocalDate.now()
+                            if(mine.isEmpty()) Note("這段期間沒有記錄。".tr)
+                            byDay.forEach { (d,list) ->
+                                ContactTitle(when(d) { todayDate -> "今天".tr; todayDate.minusDays(1) -> "昨天".tr
+                                    else -> "${d.monthValue}/${d.dayOfMonth}" }, list.size.toString())
+                                list.sortedByDescending { it.createdAt }.forEach { m ->
+                                    val food=com.example.wristai.FoodLog.isFood(m.id)
+                                    Act((if(food) "🍱 " else "🎙 ")+(m.title ?: m.id)) {
+                                        if(food) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}
+                                    }
+                                }
+                            }
                             if(!live) Cards(visible.filter { e ->
                                 listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
                                     e.going.joinToString {people[it]}).any {it.contains(q,true)}
@@ -556,9 +579,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             if(!live) state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
                                 Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
                             }
-                            meetings.filter {it.title.orEmpty().contains(q,true)}.forEach { m ->
-                                Act(m.title ?: m.id) {if(com.example.wristai.FoodLog.isFood(m.id)) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}}
-                            }
+                            Act("本週飲食週報") {go("foodanalysis")}
+                            Act("整批備份與還原") {legacy("files",2)}
                         }
                         "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy) {go(it)}
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
