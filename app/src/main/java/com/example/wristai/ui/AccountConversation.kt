@@ -549,7 +549,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null)
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            onReply = { replyTo = m }, onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
+                            onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
+                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) })
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -594,7 +597,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 verticalAlignment = Alignment.CenterVertically) {
                 Label("回覆 {0}".trf(if (r.from == account) "我".tr else r.name.ifBlank { peerName }), 11.5f, Paper.muted, 700, 16f)
                 Spacer(Modifier.width(8.dp))
-                Label(r.text ?: if (r.kind == "photo") "照片".tr else r.kind, 12f, Paper.navy, 400, 17f,
+                Label(r.text ?: when (r.kind) { "photo" -> "照片".tr; "video" -> "影片".tr; "sticker" -> "貼圖".tr; else -> r.kind }, 12f, Paper.navy, 400, 17f,
                     modifier = Modifier.weight(1f), maxLines = 1)
                 Box(Modifier.size(26.dp).touch("dm:replyCancel") { replyTo = null }, contentAlignment = Alignment.Center) {
                     Label("✕", 13f, Paper.muted, 500, literal = true)
@@ -853,6 +856,59 @@ object DmMediaCache {
         bmp
     }.getOrNull()
 }
+
+/** 下載主機影片原檔到 cache（播放／分享／下載共用）。 */
+private suspend fun ensureVideoFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
+    runCatching {
+        val f = java.io.File(context.cacheDir, "dm_media/play_" + mediaId + ".mp4")
+        if (f.isFile && f.length() > 0) return@runCatching f
+        val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+        f.parentFile?.mkdirs()
+        f.writeBytes(AccountClient.dmMediaBytes(secret, mediaId))
+        f
+    }.getOrNull()
+}
+
+/** 分享一支影片檔（複製到 cache/share 再開系統分享）。 */
+private fun shareVideoFile(context: android.content.Context, file: java.io.File) {
+    runCatching {
+        val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+        val out = java.io.File(dir, "dylan-video-" + file.nameWithoutExtension.takeLast(10) + ".mp4")
+        file.copyTo(out, overwrite = true)
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".files", out)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "video/mp4"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(android.content.Intent.createChooser(send, "分享".tr).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.onFailure { android.widget.Toast.makeText(context, "失敗".tr, android.widget.Toast.LENGTH_SHORT).show() }
+}
+
+/** 把影片存到手機 Movies/Dylan（Android 10+ 走 MediaStore，不用權限）。 */
+private fun saveVideoToDevice(context: android.content.Context, src: java.io.File): Boolean = runCatching {
+    val name = "dylan-video-" + System.currentTimeMillis() + ".mp4"
+    if (android.os.Build.VERSION.SDK_INT >= 29) {
+        val cv = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Video.Media.DISPLAY_NAME, name)
+            put(android.provider.MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(android.provider.MediaStore.Video.Media.RELATIVE_PATH, android.os.Environment.DIRECTORY_MOVIES + "/Dylan")
+            put(android.provider.MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val uri = context.contentResolver.insert(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cv)
+            ?: return@runCatching false
+        context.contentResolver.openOutputStream(uri)?.use { src.inputStream().copyTo(it) }
+        cv.clear()
+        cv.put(android.provider.MediaStore.Video.Media.IS_PENDING, 0)
+        context.contentResolver.update(uri, cv, null, null)
+        true
+    } else {
+        @Suppress("DEPRECATION")
+        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MOVIES), "Dylan").apply { mkdirs() }
+        src.copyTo(java.io.File(dir, name), overwrite = true)
+        true
+    }
+}.getOrDefault(false)
 
 /** 分享照片檔（1 張 ACTION_SEND、多張 ACTION_SEND_MULTIPLE）：複製到 cache/share（FileProvider 只開這個資料夾）。 */
 private fun shareFiles(context: android.content.Context, files: List<java.io.File>) {
@@ -1240,10 +1296,19 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 /** A14：聊天室照片／影片（縮圖；影片點開播放）。 */
 @Composable private fun DmMediaBubble(mine: Boolean, kind: String, mediaId: String, dur: Int,
                                       who: String = "", avatarTint: Color = Paper.blue, showAvatar: Boolean = false, showName: Boolean = false,
-                                      time: String? = null, state: String? = null) {
+                                      time: String? = null, state: String? = null,
+                                      onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
+                                      react: String? = null, onReact: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var open by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    // 縮圖內預覽播放（Dylan 2026-12-19「縮圖的預覽撥放」「撥放與暫停」）：下載影片檔後直接放在泡泡裡，點一下播放／暫停
+    var playing by remember(mediaId) { mutableStateOf(false) }
+    var vv by remember(mediaId) { mutableStateOf<VideoView?>(null) }
+    var videoFile by remember(mediaId) { mutableStateOf<java.io.File?>(null) }
+    if (kind == "video") LaunchedEffect(mediaId) { videoFile = ensureVideoFile(context, mediaId) }
     LaunchedEffect(mediaId) {
         val key = "dm_" + mediaId + "_thumb"
         val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
@@ -1254,18 +1319,33 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         }
         bitmap = bmp?.asImageBitmap()
     }
-    SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state) {
+    SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state, reaction = react) {
         // 影片預覽放大（Dylan 2026-12-19「影片預覽太小了」）：跟照片同寬 230dp、高 170dp（約 4:3）、圓角 14dp
         Box(Modifier.width(ChatTokens.MediaMax).height(170.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
                 .background(Paper.inset, RoundedCornerShape(ChatTokens.MediaCorner))
                 .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
-                .touch(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId) { open = true },
+                .hold(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId, {
+                    if (kind == "video") {
+                        val v = vv
+                        if (v != null) { if (v.isPlaying) { v.pause(); playing = false } else { v.start(); playing = true } }
+                    } else open = true
+                }, { menu = true }),
             contentAlignment = Alignment.Center) {
-            bitmap?.let { Image(it, kind, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop) }
-            if (bitmap == null) Label("載入中…".tr, 12f, Paper.muted, 500, 18f)
+            if (kind == "video" && videoFile != null) {
+                AndroidView(factory = { ctx ->
+                    VideoView(ctx).apply {
+                        setVideoPath(videoFile!!.path)
+                        setOnPreparedListener { mp -> mp.isLooping = true; seekTo(1) }
+                        setOnCompletionListener { playing = false }
+                    }.also { vv = it }
+                }, modifier = Modifier.fillMaxSize())
+            } else {
+                bitmap?.let { Image(it, kind, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop) }
+                if (bitmap == null) Label("載入中…".tr, 12f, Paper.muted, 500, 18f)
+            }
             if (kind == "video") {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .55f)), contentAlignment = Alignment.Center) {
-                    Label("▶", 20f, Paper.card, 400, literal = true)
+                Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.navy.copy(alpha = if (playing) .25f else .55f)), contentAlignment = Alignment.Center) {
+                    Label(if (playing) "❚❚" else "▶", 18f, Paper.card, 400, literal = true)
                 }
                 if (dur > 0) Box(Modifier.align(Alignment.BottomEnd).padding(6.dp).clip(Paper.round(8.dp)).background(Paper.navy.copy(alpha = .6f))
                         .padding(horizontal = 6.dp, vertical = 2.dp)) {
@@ -1295,36 +1375,29 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }
         }
     }
-    if (open && kind == "video") {
-        var file by remember { mutableStateOf<java.io.File?>(null) }
-        LaunchedEffect(Unit) {
-            file = withContext(Dispatchers.IO) {
-                runCatching {
-                    val f = java.io.File(context.cacheDir, "dm_media/play_" + mediaId + ".mp4")
-                    if (!f.isFile) {
-                        val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-                        f.parentFile?.mkdirs()
-                        f.writeBytes(AccountClient.dmMediaBytes(secret, mediaId))
-                    }
-                    f
-                }.getOrNull()
-            }
-        }
-        Dialog(onDismissRequest = { open = false }) {
-            Box(Modifier.fillMaxWidth().height(260.dp).clip(Paper.round(18.dp))
-                    .background(androidx.compose.ui.graphics.Color.Black).touch("dm:videoDialog") { open = false }) {
-                file?.let { f ->
-                    AndroidView(factory = { ctx ->
-                        VideoView(ctx).apply {
-                            setVideoPath(f.path)
-                            setOnPreparedListener { mp -> mp.isLooping = false }
-                            start()
-                        }
-                    }, modifier = Modifier.fillMaxSize())
+    // 影片長按選單（Dylan 2026-12-19「分享下載刪除的選項也沒放」）：表情列＋分享／下載／刪除／回覆／回收（自己的）
+    if (menu) DmMessageMenu(
+        showRecall = onRecall != null, currentEmoji = react,
+        onEmoji = { e -> menu = false; onReact?.invoke(if (react == e) "" else e) },
+        onDismiss = { menu = false },
+        items = buildList {
+            add("分享" to "⇪"); add("下載" to "⤓"); add("刪除" to "🗑"); add("回覆" to "↩")
+            if (onRecall != null) add("回收" to "⟲")
+        },
+        onAction = { k ->
+            menu = false
+            when (k) {
+                "分享" -> scope.launch { ensureVideoFile(context, mediaId)?.let { shareVideoFile(context, it) }; Unit }
+                "下載" -> scope.launch {
+                    val f = ensureVideoFile(context, mediaId)
+                    val ok = if (f != null) withContext(Dispatchers.IO) { saveVideoToDevice(context, f) } else false
+                    android.widget.Toast.makeText(context, if (ok) "已下載".tr else "失敗".tr, android.widget.Toast.LENGTH_SHORT).show()
                 }
+                "刪除" -> onDelete?.invoke()
+                "回覆" -> onReply?.invoke()
+                "回收" -> onRecall?.invoke()
             }
-        }
-    }
+        })
 }
 
 /** A12：主機貼圖包的貼圖（kind=sticker 帶 pack/sticker）；下載後快取顯示，大小跟 LINE（132dp）。 */
