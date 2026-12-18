@@ -17,7 +17,7 @@
     GET  /v1/admin/people/<uuid>            （含裝置、未接受邀請）
     POST /v1/admin/people/<uuid>/disable    ↓停用（立即擋登入／聊天憑證）
     POST /v1/admin/people/<uuid>/enable
-    POST /v1/admin/people/<uuid>/revoke-devices
+    POST /v1/admin/people/<uuid>/revoke-devices   （全部裝置＋永久撤銷舊 X-Contact-Token）
     GET  /v1/admin/devices?person=
     POST /v1/admin/devices/<uuid>/revoke
     GET  /v1/admin/invites?person=
@@ -239,9 +239,18 @@ class AdminStore:
             cur.execute("UPDATE dylan_accounts.devices SET revoked_at = clock_timestamp() "
                         "WHERE person_id = %s AND revoked_at IS NULL", (pid,))
             n = cur.rowcount
-            if n:
-                self._audit(cur, actor, "admin_person_devices_revoked", pid, pid, {"revoked": n})
-            return {"ok": True, "revoked": n}
+            # 「撤銷全部裝置」也永久停用舊 X-Contact-Token（撤銷單台無法分辨舊 token 是哪台）。
+            cur.execute("SELECT t.profile ? 'hash' FROM talk_contact_profiles t "
+                        "JOIN dylan_accounts.people p ON p.contact_id = t.id WHERE p.id = %s", (pid,))
+            row = cur.fetchone()
+            legacy = bool(row and row[0])
+            if legacy:
+                cur.execute("UPDATE dylan_accounts.people SET legacy_revoked_at = COALESCE("
+                            "legacy_revoked_at, clock_timestamp()) WHERE id = %s", (pid,))
+            if n or legacy:
+                self._audit(cur, actor, "admin_person_devices_revoked", pid, pid,
+                            {"revoked": n, "legacy_token_revoked": legacy})
+            return {"ok": True, "revoked": n, "legacy_token_revoked": legacy}
 
         return self._tx(tx)
 

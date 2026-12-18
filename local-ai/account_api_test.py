@@ -115,7 +115,7 @@ class TempCluster:
 
 
 def _apply_accounts_schema(conn):
-    """依 S1 導入順序：002／003（基準）→ 001_accounts → 002_accounts_age → 003_accounts_admin → 004_accounts_campaigns → 005_accounts_audit_device。"""
+    """依 S1 導入順序：002／003（基準）→ 001_accounts → 002_accounts_age → 003_accounts_admin → 004_accounts_campaigns → 005_accounts_audit_device → 006_accounts_legacy_revoke。"""
     base002 = _git_show("002_talk_relational.sql")
     base003 = _git_show("003_talk_push_outbox.sql")
     if base002 is None or base003 is None:
@@ -136,6 +136,8 @@ def _apply_accounts_schema(conn):
     with open(os.path.join(ACCOUNTS, "004_accounts_campaigns.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "005_accounts_audit_device.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "006_accounts_legacy_revoke.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     conn.commit()
 

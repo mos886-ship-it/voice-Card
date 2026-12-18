@@ -174,6 +174,18 @@ class ContactsTest(unittest.TestCase):
         self.assertIsNone(r.contact_id("acct-token-A"))
         self.assertFalse(r.has_contact("acct-token-A"))
 
+    def test_legacy_active_revokes_old_token_keeps_account_token(self):
+        import hashlib
+        legacy_token = "legacy-tok-1"
+        acct_token = "acct-tok-1"
+        h = hashlib.sha256(legacy_token.encode()).hexdigest()
+        self.r.store.save_contacts({"accA": {"peers": [], "hash": h}})
+        r = make_rooms(clock=self.clock, contacts_path=self.path,
+                       account_lookup=lambda tok: "accA" if tok == acct_token else None,
+                       legacy_active=lambda cid: False)
+        self.assertIsNone(r.contact_id(legacy_token))          # 舊 token 被撤銷
+        self.assertEqual(r.contact_id(acct_token), "accA")     # 新裝置憑證仍有效
+
     def test_admin_stats_are_aggregate_and_ignore_expired_messages(self):
         a = self.r.create("a", "A", "zh")
         b = self.r.join(a["room"], a["code"], "B", "zh")

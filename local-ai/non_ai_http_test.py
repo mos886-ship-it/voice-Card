@@ -145,7 +145,8 @@ class NonAIHTTPTest(unittest.TestCase):
                     self.assertEqual(Path(work, "config.json").read_bytes(), config)
                     self.assertEqual(summary["schema_version"], 1)
                     self.assertEqual(summary["services"]["non_ai"], {"status": "ok"})
-                    self.assertEqual(set(summary["services"]), {"non_ai", "mac_ai", "postgresql", "turn", "push", "backup"})
+                    self.assertEqual(set(summary["services"]), {"non_ai", "mac_ai", "postgresql", "turn", "push", "backup",
+                                                    "accounts"})
                     self.assertEqual(summary["services"]["mac_ai"]["reason"], "waiting_for_sample")
                     sample_path = "/internal/v1/admin/mac-ai-sample"
                     sample = {"state": "ready", "queue": 1, "busy": True, "error": "fixture-secret"}

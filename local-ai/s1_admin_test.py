@@ -42,6 +42,25 @@ class S1AdminTest(unittest.TestCase):
         summary.read()
         self.assertIs(summary.pending["turn"], pending)
 
+    def test_accounts_status(self):
+        self.assertEqual(s1_admin.accounts_status(""), {"status": "unknown", "reason": "not_configured"})
+        try:
+            import psycopg  # noqa: F401
+            import account_api_test as t
+        except ImportError:
+            self.skipTest("沒有 psycopg；accounts probe 測試跳過")
+        cluster = t.TempCluster()
+        try:
+            conn = t._pg_connect(cluster.dsn)
+            try:
+                t._apply_accounts_schema(conn)       # 沒有任何 people 列
+            finally:
+                conn.close()
+            st = s1_admin.accounts_status(cluster.dsn)
+            self.assertEqual(st, {"status": "ok", "people": 0, "disabled": 0, "issuing": False})
+        finally:
+            cluster.close()
+
     def test_turn_state_and_command_timeout(self):
         with patch("s1_admin.subprocess.run") as run:
             run.return_value.stdout = "active\n"

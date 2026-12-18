@@ -42,6 +42,28 @@ def postgres_status(dsn, relational):
     return {"status": "ok", "storage": "relational" if relational else "jsonb"}
 
 
+def accounts_status(dsn):
+    """帳號服務健康（只總數、無 PII）：人員數／停用數／是否發放中。"""
+    if not dsn:
+        return {"status": "unknown", "reason": "not_configured"}
+    import psycopg
+
+    with psycopg.connect(dsn, connect_timeout=2, autocommit=True) as conn:
+        conn.execute("SET statement_timeout = '750ms'")
+        exists = conn.execute(
+            "SELECT to_regclass('dylan_accounts.people') IS NOT NULL, "
+            "to_regclass('dylan_accounts.settings') IS NOT NULL").fetchone()
+        if not (exists and exists[0] and exists[1]):
+            return {"status": "unknown", "reason": "missing_data"}
+        row = conn.execute(
+            "SELECT (SELECT count(*) FROM dylan_accounts.people), "
+            "(SELECT count(*) FROM dylan_accounts.people WHERE disabled_at IS NOT NULL), "
+            "(SELECT issuing FROM dylan_accounts.settings WHERE version = 1)").fetchone()
+    if row is None or row[2] is None:
+        return {"status": "unknown", "reason": "missing_data"}
+    return {"status": "ok", "people": int(row[0]), "disabled": int(row[1]), "issuing": bool(row[2])}
+
+
 MAC_AI_SAMPLE_PATH = "/internal/v1/admin/mac-ai-sample"
 MAC_AI_SAMPLE_TTL = 90
 

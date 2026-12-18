@@ -4,6 +4,7 @@
 404、人員查詢／停用／恢復、裝置清單／撤銷、邀請清單／撤回、招募、設定（issuing／min_age／
 invite_ttl_sec／device_limit）、audit（actor／target／不含憑證）。
 """
+import hashlib
 import http.client
 import json
 import os
@@ -306,6 +307,35 @@ class AdminUnixTest(unittest.TestCase):
         self.assertEqual(body["changed"], False)
         code, body = self._call("/v1/admin/campaigns", "POST", {"label": "  "})
         self.assertEqual(code, 400)
+
+    def test_revoke_all_devices_revokes_legacy_token(self):
+        token = "legacy-admin-token-1"
+        h = hashlib.sha256(token.encode()).hexdigest()
+        conn = t._pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("INSERT INTO talk_contact_profiles (id, profile) VALUES ('legacyAdm', %s::jsonb)",
+                        (json.dumps({"name": "舊人", "hash": h}),))
+            conn.commit()
+        finally:
+            conn.close()
+        begin = self.store.claim_begin(token, "10.1.6.1")
+        att = t._attestation(b"cred-legacy-adm", t._TEST_PUB_COSE, begin["challenge"], count=0)
+        res = self.store.claim(token, t.ADULT[0], t.ADULT[1], att, "10.1.6.2")
+        self.assertEqual(res["contact"], "legacyAdm")
+        self.assertTrue(self.store.legacy_active("legacyAdm"))
+        pid = self._call("/v1/admin/people?query=legacyAdm")[1]["people"][0]["id"]
+        code, body = self._call(f"/v1/admin/people/{pid}/revoke-devices", "POST", {})
+        self.assertEqual(code, 200)
+        self.assertEqual((body["revoked"], body["legacy_token_revoked"]), (1, True))
+        self.assertFalse(self.store.legacy_active("legacyAdm"))     # 舊 X-Contact-Token 永久失效
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.devices "
+                                     "WHERE person_id = %s::uuid AND revoked_at IS NULL", (pid,)), 0)
+        # audit 有 admin_person_devices_revoked（含 legacy_token_revoked）
+        audit = self._call("/v1/admin/audit?person=" + pid)[1]["audit"]
+        revoked = [x for x in audit if x["event"] == "admin_person_devices_revoked"]
+        self.assertEqual(len(revoked), 1)
+        self.assertTrue(revoked[0]["result"]["legacy_token_revoked"])
 
     def test_audit_retention_prune(self):
         a = self._register(source="10.1.4.1", cred=b"cred-a")

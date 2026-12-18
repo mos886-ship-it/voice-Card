@@ -21,15 +21,18 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ACCOUNTS = HERE
 FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admin.sql",
-         4: "004_accounts_campaigns.sql", 5: "005_accounts_audit_device.sql"}
+         4: "004_accounts_campaigns.sql", 5: "005_accounts_audit_device.sql",
+         6: "006_accounts_legacy_revoke.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
-        4: "004_accounts_campaigns", 5: "005_accounts_audit_device"}
+        4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
+        6: "006_accounts_legacy_revoke"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
 CAMPAIGN_COLS = {("people", "campaign_id"), ("campaigns", "created_at")}
 AUDIT_DEVICE_COLS = {("settings", "audit_retention_days"), ("devices", "platform"),
                      ("devices", "name"), ("devices", "last_used_at")}
+LEGACY_REVOKE_COLS = {("people", "legacy_revoked_at")}
 
 
 class MigrateError(Exception):
@@ -91,6 +94,8 @@ def inspect(conn):
                 present.add(4)
             if AUDIT_DEVICE_COLS <= cols:
                 present.add(5)
+            if LEGACY_REVOKE_COLS <= cols:
+                present.add(6)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -174,6 +179,14 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (5) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(5)
+        if 6 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if LEGACY_REVOKE_COLS & cols and not LEGACY_REVOKE_COLS <= cols:
+                raise MigrateError("舊憑證欄位部分存在（006_accounts_legacy_revoke 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[6]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (6) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(6)
     return applied
 
 

@@ -1096,6 +1096,12 @@ class AccountStore:
                           (str(contact_id),))
         return rows[0][0] is None if rows else True
 
+    def legacy_active(self, contact_id):
+        """舊聊天憑證（X-Contact-Token）是否可用：管理端「撤銷全部裝置」設 legacy_revoked_at → 永久 False。"""
+        rows = self._read("SELECT legacy_revoked_at FROM dylan_accounts.people WHERE contact_id = %s",
+                          (str(contact_id),))
+        return rows[0][0] is None if rows else True
+
     def touch_device(self, token):
         """記這台裝置最後使用時間（帳號 API 呼叫時；聊天每請求不寫，避免放大）。失敗不影響主流程。"""
         token = str(token or "")

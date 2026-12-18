@@ -131,7 +131,7 @@ LANG_RE = re.compile(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}")
 
 class Rooms:
     def __init__(self, clock=time.time, contacts_path=None, *, store=None, presence=None, chat_outbox=False,
-                 account_lookup=None, contact_active=None):
+                 account_lookup=None, contact_active=None, legacy_active=None):
         self.clock = clock
         self.rooms = {}
         self.cond = threading.Condition()
@@ -163,6 +163,7 @@ class Rooms:
         self.chat_outbox = chat_outbox
         self.account_lookup = account_lookup   # 帳號裝置憑證（X-Account-Token）→ contact_id；None＝沒有帳號身分
         self.contact_active = contact_active   # contact_id → bool（帳號停用時聊天身分立即失效）；None＝全部有效
+        self.legacy_active = legacy_active     # contact_id → bool（舊 X-Contact-Token 被撤銷）；None＝全部有效
         self.on_chat = None     # 只接受排入背景佇列，不在聊天室鎖內送網路請求
         self._load()
         self._load_groups()
@@ -197,8 +198,11 @@ class Rooms:
     def _contact(self, token):
         if not token:
             return None
+        legacy = False
         cid = self.by_hash.get(_hash(token))
-        if not cid and self.account_lookup is not None:
+        if cid:
+            legacy = True                  # 舊聊天憑證（X-Contact-Token）
+        elif self.account_lookup is not None:
             try:
                 cid = self.account_lookup(token)
             except Exception:  # noqa: BLE001 — 帳號服務掛了不能讓聊天端點 500
@@ -210,6 +214,12 @@ class Rooms:
                 if not self.contact_active(cid):
                     return None            # 帳號停用：舊聊天憑證也立即失效（管理程式停用時）
             except Exception:  # noqa: BLE001 — 查不到就照舊（不讓聊天全掛）
+                pass
+        if legacy and self.legacy_active is not None:
+            try:
+                if not self.legacy_active(cid):
+                    return None            # 撤銷全部裝置：舊聊天憑證永久失效（要用 Passkey 重新登入）
+            except Exception:  # noqa: BLE001
                 pass
         return cid
 

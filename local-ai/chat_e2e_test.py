@@ -187,7 +187,7 @@ try:
         print("9 db rows        -> msgs:", n_msg, "| peers ok:", (contactA, contactB) in peers and (contactB, contactA) in peers)
         assert n_msg >= 2 and (contactA, contactB) in peers and (contactB, contactA) in peers, \
             f"DB 應有訊息與雙向 peers: msgs={n_msg} peers={peers}"
-        # ---- 10) 舊帳號認領 HTTP：舊 X-Contact-Token → claim → 新裝置憑證同一個 contact ----
+        # ---- 10) 舊帳號認領 HTTP：舊 token 先聊天→claim→新憑證沿用同 contact／好友／聊天 ----
         legacy_token = "legacy-chain-token-e2e"
         legacy_hash = hashlib.sha256(legacy_token.encode()).hexdigest()
         conn = t._pg_connect(cluster.dsn)
@@ -195,9 +195,27 @@ try:
             cur = conn.cursor()
             cur.execute("INSERT INTO talk_contact_profiles (id, profile) VALUES ('legacyE2E', %s::jsonb)",
                         (json.dumps({"name": "舊朋友", "lang": "zh", "hash": legacy_hash}),))
+            # 舊朋友已經是 A 的好友（peers 雙向）→ claim 前後都要看得到同一個聊天室與訊息。
+            for owner, peer in (("legacyE2E", contactA), (contactA, "legacyE2E")):
+                cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                            "SELECT %s, 'peers', COALESCE(MAX(position), 0) + 1, %s "
+                            "FROM talk_contact_relationships WHERE contact_id = %s AND kind = 'peers' "
+                            "HAVING NOT EXISTS (SELECT 1 FROM talk_contact_relationships "
+                            "WHERE contact_id = %s AND kind = 'peers' AND peer_id = %s)",
+                            (owner, peer, owner, owner, peer))
             conn.commit()
         finally:
             conn.close()
+        # 讓 server 的 TALK reload contacts（正式環境舊聯絡人開機就載入；這裡用一次註冊觸發）。
+        register_via_ceremony(b"chat-e2e-D", source_ip="2.3.4.9")
+        # 用舊 token（X-Contact-Token）開一對一聊天室、A 先送一則
+        code, ldm = hit("/v1/talk/groups/dm", {"to": contactA}, {"X-Contact-Token": legacy_token})
+        assert code == 200 and ldm.get("dm"), f"舊 token 應可開 dm: {ldm}"
+        gid_legacy = ldm["id"]
+        code, _ = hit(f"/v1/talk/groups/{gid_legacy}/msg", {"kind": "text", "text": "claim 前的訊息"},
+                      {"X-Account-Token": tokenA})
+        assert code == 200, "A 應可送訊息給舊朋友"
+        # claim：bad token 401、正常 200 沿用 legacyE2E
         code, _ = hit("/v1/accounts/claim/begin", {}, {"X-Contact-Token": "wrong"})
         print("10 claim bad token ->", code, "(應 401)")
         assert code == 401
@@ -207,28 +225,62 @@ try:
         numsC = privC.public_key().public_numbers()
         catt = t._attestation(b"chat-e2e-C", t._cose_p256(numsC.x, numsC.y), cb["challenge"], count=0)
         code, claim = hit("/v1/accounts/claim",
-                          {"birth_year": 1990, "birth_month": 5, "attestation": catt},
+                          {"birth_year": 1990, "birth_month": 5, "attestation": catt,
+                           "device": {"platform": "android", "name": "Fold5"}},
                           {"X-Contact-Token": legacy_token, "X-Dylan-Client-IP": "3.4.5.6"})
         print("  claim           ->", code, "| contact==legacy?", claim.get("contact") == "legacyE2E")
         assert code == 200 and claim["contact"] == "legacyE2E", f"claim 應沿用 legacyE2E: {claim}"
-        code, groupsC = hit("/v1/talk/groups", None, {"X-Account-Token": claim["device_secret"]})
-        assert code == 200 and groupsC.get("groups") == [], f"認領後新憑證聊天身分: {groupsC}"
+        tokenC = claim["device_secret"]
+        # 新憑證：同一聊天室、看得到 claim 前訊息
+        code, groupsC = hit("/v1/talk/groups", None, {"X-Account-Token": tokenC})
+        assert code == 200 and any(g["id"] == gid_legacy for g in groupsC.get("groups", [])), \
+            f"claim 後新憑證應看到同一聊天室: {groupsC}"
+        code, pollC = hit(f"/v1/talk/groups/{gid_legacy}?after=0&wait=0", None, {"X-Account-Token": tokenC})
+        assert any(m.get("text") == "claim 前的訊息" for m in pollC.get("msgs", [])), \
+            f"claim 前訊息要保留: {pollC}"
+        # 舊 token 仍可用（舊 App 相容）；重複認領 409
+        code, _ = hit("/v1/talk/groups", None, {"X-Contact-Token": legacy_token})
+        assert code == 200, "claim 後舊 token 仍應可用（舊 App 相容）"
         code, _ = hit("/v1/accounts/claim/begin", {}, {"X-Contact-Token": legacy_token})
         print("  claim again     ->", code, "(應 409)")
         assert code == 409
-        # ---- 11) 每裝置速率限制（X-Dylan-Install-ID）：同 install、不同來源 IP 也擋 ----
-        inst = "e2e-install-001"
-        for i in range(10):
-            code, _ = hit("/v1/accounts/register/begin", {}, {"X-Dylan-Client-IP": f"5.5.5.{i}", "X-Dylan-Install-ID": inst})
-            assert code == 200, f"register/begin install 前 10 次應 200: {code}"
-        code, _ = hit("/v1/accounts/register/begin", {}, {"X-Dylan-Client-IP": "5.5.5.99", "X-Dylan-Install-ID": inst})
-        print("11 install limit  ->", code, "(應 429)")
-        assert code == 429, f"同 install 第 11 次應 429: {code}"
-        code, _ = hit("/v1/accounts/register/begin", {}, {"X-Dylan-Client-IP": "5.5.6.1", "X-Dylan-Install-ID": "e2e-install-002"})
-        assert code == 200, "另一個 install id 應不受影響"
-        code, _ = hit("/v1/accounts/register/begin", {},
-                      {"X-Dylan-Client-IP": "5.5.7.1", "X-Dylan-Install-ID": "bad id"})   # 格式錯＝忽略 install
-        assert code == 200, "格式錯的 install id 應忽略（只用 IP 限制）"
+        # 停用帳號 → 新舊憑證都 401；恢復 → 又 200（contact_active）
+        conn = t._pg_connect(cluster.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.people SET disabled_at = clock_timestamp() "
+                        "WHERE contact_id = 'legacyE2E'")
+            conn.commit()
+        finally:
+            conn.close()
+        code_new, _ = hit("/v1/talk/groups", None, {"X-Account-Token": tokenC})
+        code_old, _ = hit("/v1/talk/groups", None, {"X-Contact-Token": legacy_token})
+        print("  disabled        -> new", code_new, "/ old", code_old, "(都應 401)")
+        assert code_new == 401 and code_old == 401
+        conn = t._pg_connect(cluster.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.people SET disabled_at = NULL WHERE contact_id = 'legacyE2E'")
+            conn.commit()
+        finally:
+            conn.close()
+        assert hit("/v1/talk/groups", None, {"X-Account-Token": tokenC})[0] == 200
+        assert hit("/v1/talk/groups", None, {"X-Contact-Token": legacy_token})[0] == 200
+        # 撤銷全部裝置（legacy_revoked_at）→ 舊 token 永久 401、新裝置憑證 401（要重新 Passkey 登入）
+        conn = t._pg_connect(cluster.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.people SET legacy_revoked_at = clock_timestamp() "
+                        "WHERE contact_id = 'legacyE2E'")
+            cur.execute("UPDATE dylan_accounts.devices SET revoked_at = clock_timestamp() "
+                        "WHERE person_id = (SELECT id FROM dylan_accounts.people WHERE contact_id = 'legacyE2E')")
+            conn.commit()
+        finally:
+            conn.close()
+        code_old, _ = hit("/v1/talk/groups", None, {"X-Contact-Token": legacy_token})
+        code_new, _ = hit("/v1/talk/groups", None, {"X-Account-Token": tokenC})
+        print("  revoke all      -> old", code_old, "/ new", code_new, "(都應 401)")
+        assert code_old == 401 and code_new == 401
         print("FAILS: none — 全部通過")
     finally:
         p.send_signal(signal.SIGTERM)

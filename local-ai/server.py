@@ -1062,6 +1062,7 @@ TALK = talk.Rooms(
 ACCOUNT = account_api.AccountStore.from_env()   # 帳號服務（連線設定走環境變數／EnvironmentFile；沒設 → 端點回 503）
 TALK.account_lookup = ACCOUNT.contact_for_token   # X-Account-Token 也能認聊天身分（M3 好友＋聊天整合）
 TALK.contact_active = ACCOUNT.contact_enabled   # 帳號停用 → 舊聊天憑證也立即失效（M4 管理整合）
+TALK.legacy_active = ACCOUNT.legacy_active     # 撤銷全部裝置 → 舊 X-Contact-Token 永久失效（M4 管理整合）
 PUSH = pushmod.Push(os.path.join(DATA_DIR, "push"), log=lambda m: print(m, flush=True))
 
 
@@ -2119,6 +2120,8 @@ def start_s1_admin():
         "turn": lambda: s1_admin.unit_status("dylan-s1-turn.service"),
         "push": lambda: s1_admin.push_status(PUSH.status),
         "backup": lambda: s1_admin.backup_status(os.path.join(DATA_DIR, "backup-status.json")),
+        "accounts": lambda: s1_admin.accounts_status(
+            (os.environ.get("DYLAN_ACCOUNT_PG_URL") or os.environ.get("DYLAN_TALK_PG", "")).strip()),
     })
 
     class AdminHandler(BaseHTTPRequestHandler):

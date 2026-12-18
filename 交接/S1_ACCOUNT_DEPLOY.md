@@ -37,12 +37,13 @@ systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p Environm
   /usr/bin/python3 /opt/dylan-s1/migration/datastore/accounts/migrate_accounts.py --apply
 ```
 
-預期輸出 `applied: 002_accounts_age, 003_accounts_admin, 004_accounts_campaigns, 005_accounts_audit_device`（或含 001_accounts）→ `pending: none`。
-順序固定：talk 002→003（既有）→ `001_accounts` → `002_accounts_age` → `003_accounts_admin` → `004_accounts_campaigns` → `005_accounts_audit_device`。
+預期輸出 `applied: 002_accounts_age, 003_accounts_admin, 004_accounts_campaigns, 005_accounts_audit_device, 006_accounts_legacy_revoke`（或含 001_accounts）→ `pending: none`。
+順序固定：talk 002→003（既有）→ `001_accounts` → `002_accounts_age` → `003_accounts_admin` → `004_accounts_campaigns` → `005_accounts_audit_device` → `006_accounts_legacy_revoke`。
 版本記在 `dylan_accounts.schema_migrations`（舊安裝沒有這張表時，`--apply` 依欄位推斷補記錄、不重跑 SQL）。
 `003_accounts_admin` 欄位：`settings.invite_ttl_sec`、`settings.device_limit`、`audit.actor/target/result`；
 `004_accounts_campaigns` 欄位：`campaigns.created_at`、`people.campaign_id`（招募歸因，只計數不回個資）；
-`005_accounts_audit_device` 欄位：`settings.audit_retention_days`、`devices.platform/name/last_used_at`。
+`005_accounts_audit_device` 欄位：`settings.audit_retention_days`、`devices.platform/name/last_used_at`；
+`006_accounts_legacy_revoke` 欄位：`people.legacy_revoked_at`（撤銷全部裝置時同時永久停用舊 X-Contact-Token）。
 
 ## 3. 部署程式檔並重啟主服務
 
@@ -51,7 +52,7 @@ systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p Environm
 `push.py`、`pairing.py`、`jobs.py`、`usage.py`、`fetchurl.py`、`stun.py`、`identity_adapter.py`、
 `s1_admin.py`、`admin/index.html`、`account_admin.py`；另
 `deploy/check_s1_accounts_pg.py`、`deploy/dylan-s1-account-admin.service.example`；
-遷移檔放 `/opt/dylan-s1/migration/datastore/accounts/`（`001…005.sql`＋`migrate_accounts.py`）。
+遷移檔放 `/opt/dylan-s1/migration/datastore/accounts/`（`001…006.sql`＋`migrate_accounts.py`）。
 
 環境檔（`/etc/dylan-s1/non-ai.env`）：不需要新增變數——
 `account_api.from_env()`／`account_admin._dsn_from_env()` 會依序讀 `DYLAN_ACCOUNT_PG_URL` → `DYLAN_TALK_PG`
@@ -116,8 +117,11 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://chat.bluemagpie.app/v1/
 
 ## 8. 已知限制／注意
 
-- 舊聊天憑證 `X-Contact-Token` 是整個 contact 一把：`admin disable` 立即全斷（`talk.contact_active`）；
-  撤銷「單台」新裝置無法分辨舊 token 是哪台裝置——撤銷全部裝置不會自動清掉舊 hash（要產品決定是否清）。
+- 舊聊天憑證 `X-Contact-Token` 是整個 contact 一把（策略 2026-12-18 定案）：
+  `admin disable` 立即全斷（`talk.contact_active`，恢復後可用）；「撤銷全部裝置」永久停用舊 token
+  （設 `people.legacy_revoked_at`、`talk.legacy_active`，舊 App 需重新用 Passkey 登入取得新裝置憑證）；
+  撤銷「單台」新裝置無法分辨舊 token 是哪台裝置，所以不影響舊 token。
+- 管理摘要（s1_admin loopback）新增 `accounts` 區塊：只回總數（people／disabled／issuing）、無 PII。
 - 正式是 NON_AI 模式；`chat_e2e_test.py` 已加 `DYLAN_E2E_NON_AI=1` 跑同一套流程（本機演練通過）。
 - 聊天層在記憶體有聯絡人快照：好友寫入（帳號服務）後靠 `TALK.reload_contacts()`；目前部署是單程序
   （server.py 內同時有 ACCOUNT 與 TALK），不要拆成兩個程序共用 DB 寫入。
@@ -125,7 +129,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://chat.bluemagpie.app/v1/
 
 ## 9. 隔離演練紀錄（本機，未碰正式）
 
-- `python3 account_api_test.py` 52 OK、`account_admin_test.py` 9 OK、`account_migrate_test.py` 4 OK、
+- `python3 account_api_test.py` 52 OK、`account_admin_test.py` 10 OK、`account_migrate_test.py` 4 OK、
   `talk_test.py` 49 OK、`chat_e2e_test.py`（full 模式）全過、`DYLAN_E2E_NON_AI=1 python3 chat_e2e_test.py`
   （非 AI 模式）全過、既有 10 套全過。
 - 一次性 PG 叢集：talk 002→003→001_accounts→002_accounts_age→003_accounts_admin 全鏈套用、版本記錄、

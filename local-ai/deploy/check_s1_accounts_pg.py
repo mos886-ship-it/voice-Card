@@ -74,11 +74,13 @@ def main():
                 SELECT table_name, column_name
                 FROM information_schema.columns
                 WHERE table_schema = 'dylan_accounts' AND
-                      table_name IN ('settings', 'devices') AND
-                      column_name IN ('audit_retention_days', 'platform', 'name', 'last_used_at')
+                      table_name IN ('settings', 'devices', 'people') AND
+                      column_name IN ('audit_retention_days', 'platform', 'name', 'last_used_at',
+                                      'legacy_revoked_at')
             """)}
             required_ops = {("settings", "audit_retention_days"), ("devices", "platform"),
-                            ("devices", "name"), ("devices", "last_used_at")}
+                            ("devices", "name"), ("devices", "last_used_at"),
+                            ("people", "legacy_revoked_at")}
             if ops_columns and not required_ops <= ops_columns:
                 raise SystemExit("Account device/audit migration is partially present or not readable by this role.")
             print("Account device/audit migration:", "present" if required_ops <= ops_columns else "pending")
