@@ -40,6 +40,15 @@ data class TalkGroup(
     val nextEvent: TalkEvent? = null,
     /** A7：對觀看者本人待處理（尚未 yes/no 的未來活動）。 */
     val pending: List<TalkPending> = emptyList(),
+    /** A17（S1 2026-12-19）：誰能發起活動（all＝全員、admin＝需管理者核准）。 */
+    val canHost: String = "all",
+    /** A17：好友群釘選的活動樣本快捷（dinner／hiking／cycling／badminton／golf／care／custom）。 */
+    val pinnedSamples: List<String> = emptyList(),
+    /** A17：活動團日期（原字串：毫秒或 YYYY-MM-DD；沒有＝空字串）。 */
+    val eventDate: String = "",
+    /** A17：活動團封存狀態。 */
+    val archived: Boolean = false,
+    val archivedAt: Long = 0L,
 ) {
     val key get() = "$base|$id"
 }
@@ -84,7 +93,8 @@ data class TalkMsg(
 }
 
 /** 別人邀請我加入的群組（上線回報的 group_invites）。 */
-data class TalkInvite(val base: String, val id: String, val name: String, val from: String, val fromName: String, val av: Long, val members: List<String>)
+data class TalkInvite(val base: String, val id: String, val name: String, val from: String, val fromName: String, val av: Long,
+                      val members: List<String>, val kind: String = "friend", val membersCount: Int = 0)
 
 /** 主機回應、手機存檔的 JSON ↔ 資料（兩個平台用同一份格式）。 */
 object TalkProtocol {
@@ -117,7 +127,12 @@ object TalkProtocol {
         o.arr("pending").mapNotNull { p ->
             val jo = p as? JsonObject ?: return@mapNotNull null
             TalkPending(jo.str("kind"), jo.str("text"), jo.str("event_id"))
-        })
+        },
+        o.str("can_host").ifBlank { "all" },
+        o.arr("pinned_samples").mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf { v -> v.isNotBlank() } },
+        o.s("event_date") ?: ((o["event_date"] as? JsonPrimitive)?.let { p -> if (p.contentOrNull == "null") null else p.contentOrNull } ?: ""),
+        o.bool("archived"),
+        o.long("archived_at"))
 
     fun group(base: String, text: String) = group(base, obj(text))
 
@@ -142,7 +157,7 @@ object TalkProtocol {
     fun invites(base: String, presence: JsonObject): List<TalkInvite>? = (presence["group_invites"] as? JsonArray)?.map {
         val o = it.jsonObject
         TalkInvite(base, o.str("id"), o.str("name"), o.str("from"), o.str("from_name"), o.long("av"),
-            o.arr("members").mapNotNull { m -> (m as? JsonPrimitive)?.contentOrNull })
+            o.arr("members").mapNotNull { m -> (m as? JsonPrimitive)?.contentOrNull }, o.str("kind").ifBlank { "friend" }, o.int("members_count"))
     }
 
     /** 上線回報的 groups：{gid: {seq}} → {gid: seq}（沒有這欄 → null）。 */

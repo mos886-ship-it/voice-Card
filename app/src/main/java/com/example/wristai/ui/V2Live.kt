@@ -306,8 +306,8 @@ private data class Quad(val title: String, val body: String, val button: String,
                             .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Label(inv.name.ifBlank { "群組".tr }, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                                Label("{0} 邀請你加入".trf(inv.fromName.ifBlank { inv.from }), 13.5f, Paper.muted, 400, 20f)
+                                Label((if (inv.kind == "activity") "🎯 " else "👥 ") + inv.name.ifBlank { "群組".tr } + " · " + (if (inv.kind == "activity") "活動團" else "好友群").tr, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
+                                Label("{0} 邀請你加入{1}".trf(inv.fromName.ifBlank { inv.from }, if (inv.membersCount > 0) " · {0} 人".trf(inv.membersCount) else ""), 13.5f, Paper.muted, 400, 20f)
                             }
                             PaperPill("接受".tr, small = true) { scope.launch {
                                 runCatching { val sec = AccountStore.deviceSecret(context) ?: error("no secret")

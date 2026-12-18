@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
@@ -187,7 +188,18 @@ internal object AccountGroupsStore {
                     scope.launch {
                         try {
                             val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                            val g = withContext(Dispatchers.IO) { AccountClient.createTalkGroup(secret, name.trim(), picked, kind) }
+                            val eventDate = if (kind == "activity") parseDateTime(dateText)?.let { ms ->
+                                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(ms))
+                            }.orEmpty() else ""
+                            val sampleKeys = pins.joinToString("|")
+                            val pinKeys = listOf(
+                                "聚會餐敘" to "dinner", "登山健行" to "hiking", "騎乘" to "cycling",
+                                "羽球運動" to "badminton", "回診照顧" to "care", "自訂活動" to "custom"
+                            ).filter { it.first in sampleKeys }.map { it.second }
+                            val g = withContext(Dispatchers.IO) {
+                                AccountClient.createTalkGroup(secret, name.trim(), picked, kind,
+                                    canHost = if (anyone) "all" else "admin", pinned = pinKeys, eventDate = eventDate)
+                            }
                             AccountGroupsStore.refresh(context)
                             open((if (kind == "friend") "accgroup/" else "accteam/") + g.id)
                         } catch (e: Exception) { error = "建立群組失敗，請稍後再試。".tr } finally { busy = false }
@@ -209,13 +221,36 @@ internal object AccountGroupsStore {
     LaunchedEffect(gid) { while (true) { delay(8_000); tick++ } }
     val g = AccountGroupsStore.find(gid)
     var tab by remember { mutableIntStateOf(0) }
+    var events by remember { mutableStateOf<JSONArray?>(null) }
+    var evTick by remember { mutableIntStateOf(0) }
+    val isTeam = g?.kind == "activity"
+    LaunchedEffect(gid, evTick) { events = fetchEvents(context, gid) }
+    LaunchedEffect(gid) { while (true) { delay(6_000); evTick++ } }
+    fun rsvp(eid: String, answer: String) {
+        scope.launch {
+            runCatching {
+                val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                withContext(Dispatchers.IO) { AccountClient.groupEventAction(sec, gid, eid, "rsvp", JSONObject().put("answer", answer)) }
+            }
+            evTick++
+        }
+    }
+    fun duplicate(eid: String) {
+        scope.launch {
+            runCatching {
+                val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                withContext(Dispatchers.IO) { AccountClient.groupEventAction(sec, gid, eid, "duplicate") }
+            }
+            evTick++
+        }
+    }
     Column(Modifier.fillMaxSize().testTag("groupHome").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (g == null) { Note("找不到這個群組。".tr); return@Column }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Head(g.name.ifBlank { "群組".tr })
+            Head((if (isTeam) "🎯 " else "👥 ") + g.name.ifBlank { "群組".tr })
             Spacer(Modifier.weight(1f))
-            Label("{0} 人".trf(g.members.size + g.invited.size), 14f, Paper.muted, 700, 20f)
+            Label((if (isTeam) "活動團" else "好友群").tr + " · " + "{0} 人".trf(g.members.size + g.invited.size), 13f, Paper.muted, 700, 20f)
         }
         Choices(listOf("管理".tr, "對話".tr, "佈告欄".tr, "成員".tr), tab) { tab = it }
         when (tab) {
@@ -233,6 +268,33 @@ internal object AccountGroupsStore {
                     }
                     if (g.invited.isNotEmpty()) {
                         Note("邀請中：{0}".trf(g.invited.joinToString("、") { it.name.ifBlank { it.id } }))
+                    }
+                }
+                val canHost = g.canHost == "all" || g.owner == account
+                if (!isTeam) {
+                    if (canHost) Act("＋ " + "發起活動".tr, true) { open("accgroup/" + g.id + "/eventcreate") }
+                    if (g.pinnedSamples.isNotEmpty()) {
+                        Note("📌 " + "常用活動樣本".tr)
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            g.pinnedSamples.forEach { k -> PaperPill(eventSampleLabel(k), small = true) { open("accgroup/" + g.id + "/eventcreate") } }
+                        }
+                    }
+                    val list = events?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
+                        ?.filter { it.optString("status") != "draft" && it.optString("status") != "cancelled" } ?: emptyList()
+                    val next = list.firstOrNull { it.optString("status") == "open" || it.optString("status") == "confirmed" }
+                    if (next != null) {
+                        Label("下一個活動 · 點卡片看詳情".tr, 14f, Paper.muted, 700, 20f)
+                        EventCard(g.id, next, onRsvp = { ans -> rsvp(next.optString("id"), ans) },
+                            onOpen = { open("accgroup/" + g.id + "/event/" + next.optString("id")) })
+                    }
+                    val history = list.filter { it !== next }
+                    if (history.isNotEmpty()) {
+                        Label("這個群組發起過的活動".tr, 14f, Paper.muted, 700, 20f)
+                        history.forEach { ev ->
+                            EventCard(g.id, ev, onRsvp = { ans -> rsvp(ev.optString("id"), ans) },
+                                onOpen = { open("accgroup/" + g.id + "/event/" + ev.optString("id")) },
+                                onDuplicate = if (canHost) ({ duplicate(ev.optString("id")) }) else null)
+                        }
                     }
                 }
                 Act("💬 " + "對話".tr, true) { open("accgroupchat/" + g.id) }
@@ -270,43 +332,116 @@ internal object AccountGroupsStore {
     }
 }
 
-/** 活動團首頁（Dylan 2026-12-19 定義：人 > 群 > 團；預覽第九個畫面）：以這場活動為主，不是好友群首頁。 */
+/** 活動團首頁（Dylan 2026-12-19 定義：人 > 群 > 團；預覽第九個畫面）：以這場活動為主，用 S1 events 真實資料。 */
 @Composable internal fun LiveTeamHome(gid: String, open: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val account = AccountStore.contact(context).orEmpty()
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(gid, tick) { AccountGroupsStore.refresh(context) }
+    var events by remember { mutableStateOf<JSONArray?>(null) }
+    var detail by remember { mutableStateOf<JSONObject?>(null) }
+    LaunchedEffect(gid, tick) {
+        AccountGroupsStore.refresh(context)
+        val arr = fetchEvents(context, gid)
+        events = arr
+        val list = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+            .filter { it.optString("status") != "draft" && it.optString("status") != "cancelled" }
+        val top = list.lastOrNull()
+        detail = top?.optString("id")?.let { fetchEvent(context, gid, it) }
+    }
+    LaunchedEffect(gid) { while (true) { delay(8_000); tick++ } }
     val g = AccountGroupsStore.find(gid)
     var tab by remember { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().testTag("teamHome").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (g == null) { Note("找不到這個群組。".tr); return@Column }
+        val ev = detail
         Row(verticalAlignment = Alignment.CenterVertically) {
             Head("🎯 " + g.name.ifBlank { "活動團".tr })
             Spacer(Modifier.weight(1f))
             Box(Modifier.clip(Paper.pill).background(Paper.gold.copy(alpha = .18f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                Label("活動團".tr, 12.5f, Paper.gold, 800, 18f)
+                Label("活動團".tr + " · " + "{0} 人".trf(g.members.size + g.invited.size), 12.5f, Paper.gold, 800, 18f)
             }
         }
-        Note("以這場活動為主：出席確認、集合點與攜帶清單、費用；團員只看這一團、不自動變好友，辦完整團封存進記錄。".tr)
-        Choices(listOf("出席".tr, "集合點".tr, "清單".tr, "費用".tr), tab) { tab = it }
-        when (tab) {
-            0 -> Panel {
-                Label("出席確認".tr, 16f, Paper.navy, 900, 22f)
-                g.members.forEach { m -> Label("◯ " + m.name.ifBlank { m.id } + (if (m.id == g.owner) " · 主辦人".tr else ""), 15f, Paper.navy, 700, 22f, literal = true) }
-                if (g.invited.isNotEmpty()) Note("邀請中：{0}".trf(g.invited.joinToString("、") { it.name.ifBlank { it.id } }))
-                Note("大D 只私下提醒未回的人。".tr)
+        if (ev == null) {
+            Note("這個活動團還沒有活動資料。".tr)
+        } else {
+            val eid = ev.optString("id")
+            val status = ev.optString("status", "open")
+            val host = ev.optString("host"); val manager = host == account || g.owner == account
+            fun act(action: String, body: JSONObject = JSONObject()) {
+                scope.launch {
+                    runCatching {
+                        val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                        withContext(Dispatchers.IO) { AccountClient.groupEventAction(sec, gid, eid, action, body) }
+                    }
+                    tick++
+                }
             }
-            1 -> Panel { Label("集合點".tr, 16f, Paper.navy, 900, 22f); Note("集合點與時間待補（發起活動時設定）。".tr) }
-            2 -> Panel { Label("攜帶清單".tr, 16f, Paper.navy, 900, 22f); Note("攜帶清單待補。".tr) }
-            else -> Panel { Label("費用".tr, 16f, Paper.navy, 900, 22f); Note("費用分攤待補。".tr) }
+            val at = ev.optLong("at").takeIf { it > 0 }
+            val place = evPlaceName(ev)
+            Note(listOfNotNull(
+                at?.let { fmtAt(it) + " " + "集合".tr },
+                place.takeIf { it.isNotBlank() }?.let { "📍 " + it }.takeIf { false },
+                if (status == "archived") "已封存".tr else "結束自動封存進記錄".tr
+            ).joinToString(" · "))
+            Choices(listOf("出席".tr, "對話".tr, "📌 " + "佈告欄".tr, "成員".tr, "集合點".tr, "清單".tr, "費用".tr), tab) { tab = it }
+            when (tab) {
+                0 -> {
+                    EventCard(gid, ev, onRsvp = { ans -> act("rsvp", JSONObject().put("answer", ans)) },
+                        onOpen = { open("accgroup/" + gid + "/event/" + eid) })
+                    Panel {
+                        val att = ev.optJSONObject("attendees")
+                        fun names(k: String): List<String> = att?.optJSONArray(k)?.let { arr ->
+                            (0 until arr.length()).map { i -> arr.optJSONObject(i)?.optString("name").orEmpty().ifBlank { arr.optJSONObject(i)?.optString("contact").orEmpty() } }
+                        } ?: emptyList()
+                        Label("出席".tr, 16f, Paper.navy, 900, 22f)
+                        Label("參加（{0}）：{1}".trf(names("going").size, names("going").joinToString("、")), 14f, Paper.navy, 600, 21f, literal = true)
+                        Label("請假（{0}）：{1}".trf(names("declined").size, names("declined").joinToString("、")), 14f, Paper.muted, 500, 21f, literal = true)
+                        val nr = names("not_replied")
+                        Label(if (nr.isNotEmpty()) "未回（{0}）：{1}".trf(nr.size, nr.joinToString("、")) else "未回：{0} 人".trf(ev.optInt("not_replied")), 14f, Paper.muted, 500, 21f, literal = true)
+                        Note("大D 只私下提醒未回的人。".tr)
+                    }
+                }
+                1 -> Act("💬 " + "進入對話".tr, true) { open("accgroupchat/" + gid) }
+                2 -> { Panel { Note("佈告欄：照片與文字只給這個團的成員看。".tr) }; Act("看佈告欄".tr, true) { open("board") } }
+                3 -> Panel {
+                    Label("成員".tr, 16f, Paper.navy, 900, 22f)
+                    g.members.forEach { m -> Label(m.name.ifBlank { m.id } + (if (m.id == g.owner) " · 主辦人".tr else if (m.id == account) " · 我".tr else ""), 15f, Paper.navy, 700, 22f, literal = true) }
+                    if (g.invited.isNotEmpty()) Note("邀請中：{0}".trf(g.invited.joinToString("、") { it.name.ifBlank { it.id } }))
+                    Note("活動團不是好友群：團員只看這一團，不會自動變成你的好友。".tr)
+                }
+                4 -> Panel {
+                    Label("📍 " + "集合點".tr, 16f, Paper.navy, 900, 22f)
+                    val pl = ev.optJSONObject("place")
+                    if (pl != null && pl.optString("name").isNotBlank()) {
+                        Label(pl.optString("name") + (ev.optLong("meeting_at").takeIf { it > 0 }?.let { " · " + fmtAt(it) } ?: ""), 14.5f, Paper.navy, 600, 21f, literal = true)
+                        val lat = pl.optDouble("lat", 0.0); val lon = pl.optDouble("lon", 0.0)
+                        if (lat != 0.0 || lon != 0.0) Act("🧭 " + "導航到集合點".tr) { openMap(context, lat, lon) }
+                    } else Note("尚未設定集合點。".tr)
+                }
+                5 -> Panel {
+                    Label("🎒 " + "攜帶清單".tr, 16f, Paper.navy, 900, 22f)
+                    val arr = ev.optJSONArray("packing")
+                    if (arr == null || arr.length() == 0) Note("沒有攜帶清單。".tr)
+                    else (0 until arr.length()).forEach { i -> Label("・" + ev.optJSONArray("packing")!!.optString(i), 14.5f, Paper.navy, 500, 21f, literal = true) }
+                }
+                else -> Panel {
+                    Label("💰 " + "費用".tr, 16f, Paper.navy, 900, 22f)
+                    if (!ev.has("fee") || ev.isNull("fee")) Note("尚未設定費用。".tr)
+                    else Label("每人 {0} · 已繳 {1}".trf(ev.opt("fee").toString(), ev.optInt("fee_paid")), 14.5f, Paper.navy, 600, 21f, literal = true)
+                }
+            }
+            if (status == "archived" || status == "done" || status == "cancelled") {
+                Act("🔁 " + "再發起一次".tr, true) { act("duplicate") }
+                Note("辦完整團封存進記錄；想再辦按「再發起一次」。".tr)
+            } else if (manager) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PaperPill("🔁 " + "再發起一次".tr, small = true) { act("duplicate") }
+                    PaperPill("封存".tr, small = true) { act("archive") }
+                }
+            }
         }
-        Act("💬 " + "對話".tr, true) { open("accgroupchat/" + g.id) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PaperPill("佈告欄".tr, small = true) { open("board") }
-            PaperPill("成員（{0}）".trf(g.members.size + g.invited.size), small = true) { tab = 0 }
-        }
-        Note("辦完整團封存進記錄；想再辦按「再發起一次」。".tr)
-        Act("再發起一次".tr) { open("board") }
     }
 }
 

@@ -157,9 +157,12 @@ object AccountClient {
             ?: emptyList()
 
     /** 建群：{name, members:[好友 contact id], kind?}（S1 一律邀請制：members 進 invited，接受才加入）。 */
-    fun createTalkGroup(secret: String, name: String, members: List<String>, kind: String = "friend"):
+    fun createTalkGroup(secret: String, name: String, members: List<String>, kind: String = "friend",
+                        canHost: String = "all", pinned: List<String> = emptyList(), eventDate: String = ""):
         com.example.voiceai.talkcore.TalkGroup {
         val body = JSONObject().put("name", name).put("members", org.json.JSONArray(members)).put("kind", kind)
+            .put("can_host", canHost).put("pinned_samples", org.json.JSONArray(pinned))
+        if (eventDate.isNotBlank()) body.put("event_date", eventDate)
         return com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(),
             call("/v1/talk/groups", "POST", mapOf("X-Account-Token" to secret), body.toString()))
     }
@@ -189,6 +192,47 @@ object AccountClient {
         call("/v1/talk/groups/" + enc(gid) + "/read", "POST", mapOf("X-Account-Token" to secret),
             JSONObject().put("seq", seq).toString())
     }
+
+    /** A17：群組設定（can_host／pinned_samples／event_date…；POST /v1/talk/groups/<gid>/settings）。 */
+    fun groupSettings(secret: String, gid: String, body: JSONObject): com.example.voiceai.talkcore.TalkGroup =
+        com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(),
+            call("/v1/talk/groups/" + enc(gid) + "/settings", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A18：加入群組前預覽（GET /v1/talk/groups/join/<code>；code＝群組 id）。 */
+    fun joinPreview(secret: String, code: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/join/" + enc(code), "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A18：確認加入（POST /v1/talk/groups/join {code}）→ 群組 JSON。 */
+    fun joinGroup(secret: String, code: String): com.example.voiceai.talkcore.TalkGroup =
+        com.example.voiceai.talkcore.TalkProtocol.group(baseUrl(),
+            call("/v1/talk/groups/join", "POST", mapOf("X-Account-Token" to secret), JSONObject().put("code", code).toString()))
+
+    /** A20：群組活動清單（GET /v1/talk/groups/<gid>/events）。 */
+    fun groupEvents(secret: String, gid: String): org.json.JSONArray =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events", "GET", mapOf("X-Account-Token" to secret), null))
+            .optJSONArray("events") ?: org.json.JSONArray()
+
+    /** A20：建立活動（POST /v1/talk/groups/<gid>/events）。 */
+    fun createGroupEvent(secret: String, gid: String, body: JSONObject): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A21：活動詳情（GET /v1/talk/groups/<gid>/events/<eid>）。 */
+    fun groupEvent(secret: String, gid: String, eid: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid), "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A20：活動動作（rsvp／reschedule／cancel／duplicate／archive／PATCH）。body 由呼叫端組。 */
+    fun groupEventAction(secret: String, gid: String, eid: String, action: String, body: JSONObject = JSONObject(),
+                         method: String = "POST"): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + (if (action.isBlank()) "" else "/" + action),
+            method, mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A19：上傳群組媒體（同 A14 格式；JSON base64）。 */
+    fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))
+
+    /** A19：讀群組媒體 bytes（原檔／縮圖）。 */
+    fun groupMediaBytes(secret: String, gid: String, mediaId: String, thumb: Boolean = false): ByteArray =
+        getBytes(url("/v1/talk/groups/" + enc(gid) + "/media/" + enc(mediaId) + (if (thumb) "/thumb" else "")), secret)
 
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
 

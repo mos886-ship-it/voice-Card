@@ -169,6 +169,16 @@ import com.example.voiceai.talkcore.todayCards
                 Box(Modifier.weight(1f)) {
                     val live=LocalV2Live.current
                     if(live && page=="groupcreate") LiveGroupCreate(open)
+                    else if(live && page=="joinGroup") LiveJoinGroup(open)
+                    else if(live && page.startsWith("accgroup/") && page.endsWith("/eventcreate")) {
+                        val gid = page.removePrefix("accgroup/").removeSuffix("/eventcreate")
+                        LiveEventCreate(gid) { eid -> open(if (eid.isBlank()) "accgroup/$gid" else "accgroup/$gid/event/$eid") }
+                    }
+                    else if(live && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+$").matches(page)) {
+                        val parts = page.split("/")
+                        val gid = parts[1]; val eid = parts[3]
+                        LiveEventDetail(gid, eid, onBack = { open("back") }, onChat = { open("accgroupchat/$gid") })
+                    }
                     else if(live && page.startsWith("accgroup/")) LiveGroupHome(page.substringAfter('/'), open)
                     else if(live && page.startsWith("accteam/")) LiveTeamHome(page.substringAfter('/'), open)
                     else if(live && page.startsWith("accgroupchat/")) {
@@ -200,7 +210,7 @@ import com.example.voiceai.talkcore.todayCards
         val activeTab=when {
             page in DAILY_PAGES -> DAILY_TAB.getValue(page)
             page in listOf("today","suggest","suggestions","board","bulletin") -> 0        // 左1 首頁（今天／建議／佈告）
-            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity","groupcreate") || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") -> 1   // 左2 聊天
+            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity","groupcreate") || page=="joinGroup" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") -> 1   // 左2 聊天
             else -> -1
         }
         PaperTabs(fan,activeTab,soft=page in DAILY_PAGES,center=page in FOOD_PAGES) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
