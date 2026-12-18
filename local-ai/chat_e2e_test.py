@@ -5,7 +5,7 @@
 走真正的 server.py（fake_host.py）＋一次性 PG 集群（002 relational + 003 outbox + 001_accounts + 002_accounts_age）。
 身分整合：X-Account-Token（裝置憑證）直接當聊天身分（talk.Rooms account_lookup → accounts.active_devices）。
 """
-import json, os, shutil, signal, subprocess, sys, tempfile, time
+import hashlib, json, os, shutil, signal, subprocess, sys, tempfile, time
 import urllib.request, urllib.error
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -181,6 +181,35 @@ try:
         print("9 db rows        -> msgs:", n_msg, "| peers ok:", (contactA, contactB) in peers and (contactB, contactA) in peers)
         assert n_msg >= 2 and (contactA, contactB) in peers and (contactB, contactA) in peers, \
             f"DB 應有訊息與雙向 peers: msgs={n_msg} peers={peers}"
+        # ---- 10) 舊帳號認領 HTTP：舊 X-Contact-Token → claim → 新裝置憑證同一個 contact ----
+        legacy_token = "legacy-chain-token-e2e"
+        legacy_hash = hashlib.sha256(legacy_token.encode()).hexdigest()
+        conn = t._pg_connect(cluster.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("INSERT INTO talk_contact_profiles (id, profile) VALUES ('legacyE2E', %s::jsonb)",
+                        (json.dumps({"name": "舊朋友", "lang": "zh", "hash": legacy_hash}),))
+            conn.commit()
+        finally:
+            conn.close()
+        code, _ = hit("/v1/accounts/claim/begin", {}, {"X-Contact-Token": "wrong"})
+        print("10 claim bad token ->", code, "(應 401)")
+        assert code == 401
+        code, cb = hit("/v1/accounts/claim/begin", {}, {"X-Contact-Token": legacy_token})
+        assert code == 200 and cb.get("challenge"), f"claim/begin: {cb}"
+        privC = asym.ec.generate_private_key(asym.ec.SECP256R1())
+        numsC = privC.public_key().public_numbers()
+        catt = t._attestation(b"chat-e2e-C", t._cose_p256(numsC.x, numsC.y), cb["challenge"], count=0)
+        code, claim = hit("/v1/accounts/claim",
+                          {"birth_year": 1990, "birth_month": 5, "attestation": catt},
+                          {"X-Contact-Token": legacy_token, "X-Dylan-Client-IP": "3.4.5.6"})
+        print("  claim           ->", code, "| contact==legacy?", claim.get("contact") == "legacyE2E")
+        assert code == 200 and claim["contact"] == "legacyE2E", f"claim 應沿用 legacyE2E: {claim}"
+        code, groupsC = hit("/v1/talk/groups", None, {"X-Account-Token": claim["device_secret"]})
+        assert code == 200 and groupsC.get("groups") == [], f"認領後新憑證聊天身分: {groupsC}"
+        code, _ = hit("/v1/accounts/claim/begin", {}, {"X-Contact-Token": legacy_token})
+        print("  claim again     ->", code, "(應 409)")
+        assert code == 409
         print("FAILS: none — 全部通過")
     finally:
         p.send_signal(signal.SIGTERM)

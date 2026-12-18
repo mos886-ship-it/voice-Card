@@ -115,7 +115,7 @@ class TempCluster:
 
 
 def _apply_accounts_schema(conn):
-    """依 S1 導入順序：002／003（基準）→ 001_accounts → 002_accounts_age。"""
+    """依 S1 導入順序：002／003（基準）→ 001_accounts → 002_accounts_age → 003_accounts_admin。"""
     base002 = _git_show("002_talk_relational.sql")
     base003 = _git_show("003_talk_push_outbox.sql")
     if base002 is None or base003 is None:
@@ -130,6 +130,8 @@ def _apply_accounts_schema(conn):
     with open(os.path.join(ACCOUNTS, "001_accounts.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "002_accounts_age.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "003_accounts_admin.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     conn.commit()
 
@@ -875,6 +877,142 @@ class AccountStoreDbTest(unittest.TestCase):
         self.store.redeem(res["recovery_code"], "recovery")
         self.assertEqual(self.store.pending_tickets(person), 0)      # 消耗後不算
 
+    # ---- 舊帳號認領（M4）：舊 X-Contact-Token → 既有 contact_id ----
+
+    def _legacy_contact(self, cid, token, name="老A"):
+        h = hashlib.sha256(token.encode()).hexdigest()
+        conn = _pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("INSERT INTO talk_contact_profiles (id, profile) VALUES (%s, %s::jsonb) "
+                        "ON CONFLICT (id) DO UPDATE SET profile = EXCLUDED.profile",
+                        (cid, json.dumps({"name": name, "lang": "zh", "hash": h})))
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "SELECT %s, 'peers', COALESCE(MAX(position), 0) + 1, 'peer' "
+                        "FROM talk_contact_relationships WHERE contact_id = %s AND kind = 'peers' "
+                        "HAVING NOT EXISTS (SELECT 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers' AND peer_id = 'peer')",
+                        (cid, cid, cid))
+            conn.commit()
+        finally:
+            conn.close()
+        return h
+
+    def test_claim_legacy_identity(self):
+        token = "legacy-chat-token-A"
+        h = self._legacy_contact("legacyA", token)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.claim_begin("wrong-token", "10.0.4.1")
+        self.assertEqual(e.exception.code, 401)
+        begin = self.store.claim_begin(token, "10.0.4.1")
+        self.assertGreaterEqual(len(begin["challenge"]), 40)
+        att = _attestation(b"cred-claim", _TEST_PUB_COSE, begin["challenge"], count=0)
+        res = self.store.claim(token, ADULT[0], ADULT[1], att, "10.0.4.2")
+        self.assertEqual(res["contact"], "legacyA")                 # 沿用既有聯絡人 ID
+        self.assertGreaterEqual(len(res["device_secret"]), 20)
+        self.assertIn("recovery_code", res)
+        person = self._rows("SELECT id, contact_id, age_band FROM dylan_accounts.people")
+        self.assertEqual(len(person), 1)
+        self.assertEqual((person[0][1], person[0][2]), ("legacyA", "18+"))
+        self.assertEqual(self.store.contact_for_token(res["device_secret"]), "legacyA")
+        events = {r[0] for r in self._rows("SELECT event FROM dylan_accounts.audit")}
+        self.assertIn("claimed", events)
+        # 既有好友 peers 還在、profile 名字／hash 沒被覆寫（沒有新建 profile）。
+        peers = {(r[0], r[1]) for r in self._rows(
+            "SELECT contact_id, peer_id FROM talk_contact_relationships WHERE kind = 'peers'")}
+        self.assertIn(("legacyA", "peer"), peers)
+        name, got_hash = self._rows(
+            "SELECT profile->>'name', profile->>'hash' FROM talk_contact_profiles WHERE id = 'legacyA'")[0]
+        self.assertEqual((name, got_hash), ("老A", h))
+        # 認領過不能再認領（begin 與 claim 都 409）、也不能用錯的 token。
+        with self.assertRaises(api.AccountError) as e:
+            self.store.claim_begin(token, "10.0.4.3")
+        self.assertEqual(e.exception.code, 409)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.claim("other-token", ADULT[0], ADULT[1], att, "10.0.4.4")
+        self.assertEqual(e.exception.code, 401)
+
+    def test_claim_age_and_issuing_gates(self):
+        token = "legacy-chat-token-B"
+        self._legacy_contact("legacyB", token)
+        begin = self.store.claim_begin(token, "10.0.5.1")
+        att_young = _attestation(b"cred-young", _TEST_PUB_COSE, begin["challenge"], count=0)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.claim(token, 2020, 1, att_young, "10.0.5.1")     # 未滿 13 → 403，什麼都不留
+        self.assertEqual(e.exception.code, 403)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), 0)
+        conn = _pg_connect(self.dsn)
+        try:
+            conn.cursor().execute("UPDATE dylan_accounts.settings SET issuing = false WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        with self.assertRaises(api.AccountError) as e:
+            self.store.claim_begin(token, "10.0.5.2")                    # 停發中 → 503
+        self.assertEqual(e.exception.code, 503)
+        conn = _pg_connect(self.dsn)
+        try:
+            conn.cursor().execute("UPDATE dylan_accounts.settings SET issuing = true WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        begin = self.store.claim_begin(token, "10.0.5.3")
+        res = self.store.claim(token, ADULT[0], ADULT[1],
+                               _attestation(b"cred-claim2", _TEST_PUB_COSE, begin["challenge"], count=0), "10.0.5.3")
+        self.assertEqual(res["contact"], "legacyB")
+
+    @unittest.skipUnless(HAVE_CRYPTO, "沒有 cryptography；Passkey 登入測試跳過")
+    def test_claim_then_passkey_login_same_contact(self):
+        token = "legacy-chat-token-C"
+        self._legacy_contact("legacyC", token)
+        priv = ec.generate_private_key(ec.SECP256R1())
+        nums = priv.public_key().public_numbers()
+        begin = self.store.claim_begin(token, "10.0.6.1")
+        res = self.store.claim(token, ADULT[0], ADULT[1],
+                               _attestation(b"cred-claimC", _cose_p256(nums.x, nums.y), begin["challenge"], count=0),
+                               "10.0.6.2")
+        lb = self.store.login_begin("10.0.6.3")
+        out = self.store.login_verify(_assertion(priv, b"cred-claimC", lb["challenge"], count=1, der=True),
+                                      "10.0.6.3")
+        self.assertEqual(out["contact"], "legacyC")
+        self.assertNotEqual(out["device_id"], res["device_id"])
+        self.assertEqual(self.store.contact_for_token(out["device_secret"]), "legacyC")
+
+    def test_settings_invite_ttl_and_device_limit(self):
+        conn = _pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.settings SET invite_ttl_sec = 120, device_limit = 1 WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+        a = self._register(source="10.0.7.1", cred=b"cred-lim-a")
+        inv = self.store.create_invite(a["device_secret"], "10.0.7.2")
+        self.assertEqual(inv["expires_in"], 120)                       # 邀請有效期跟 settings 走
+        # 裝置上限 1：已有一台 → 第二台登入 409；撤銷後可再登入。
+        if HAVE_CRYPTO:
+            priv = ec.generate_private_key(ec.SECP256R1())
+            nums = priv.public_key().public_numbers()
+            b = self.store.register_begin("10.0.7.3")
+            reg = self.store.register(ADULT[0], ADULT[1],
+                                      _attestation(b"cred-lim-b", _cose_p256(nums.x, nums.y), b["challenge"]),
+                                      "10.0.7.4")
+            lb = self.store.login_begin("10.0.7.5")
+            with self.assertRaises(api.AccountError) as e:
+                self.store.login_verify(_assertion(priv, b"cred-lim-b", lb["challenge"], count=1), "10.0.7.5")
+            self.assertEqual(e.exception.code, 409)
+            self.store.revoke_device(reg["device_secret"], reg["device_id"])
+            lb = self.store.login_begin("10.0.7.6")
+            out = self.store.login_verify(_assertion(priv, b"cred-lim-b", lb["challenge"], count=2), "10.0.7.6")
+            self.assertEqual(out["contact"], reg["contact"])
+        conn = _pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("UPDATE dylan_accounts.settings SET invite_ttl_sec = 604800, device_limit = 10 WHERE version = 1")
+            conn.commit()
+        finally:
+            conn.close()
+
     # ---- Passkey 登入（M3「再」半段）：真 ECDSA ceremony ----
 
     def _register_cose(self, source="10.0.0.20", cred=b"cred-cose", count=0):
@@ -1012,6 +1150,7 @@ class AccountStoreDbTest(unittest.TestCase):
             self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=1), "10.0.0.25")
         self.assertEqual(e.exception.code, 401)
         # 人停用 → 也 401（恢復 credential、停用 person）。
+        self.assertTrue(self.store.contact_enabled(res["contact"]))          # 停用前聊天身分有效
         conn = _pg_connect(self.dsn)
         try:
             cur = conn.cursor()
@@ -1021,6 +1160,7 @@ class AccountStoreDbTest(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
+        self.assertFalse(self.store.contact_enabled(res["contact"]))         # 停用後聊天身分立即失效
         b = self.store.login_begin("10.0.0.25")
         with self.assertRaises(api.AccountError) as e:
             self.store.login_verify(_assertion(priv, b"cred-cose", b["challenge"], count=1), "10.0.0.25")

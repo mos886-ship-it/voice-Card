@@ -165,6 +165,15 @@ class ContactsTest(unittest.TestCase):
         texts = [m["text"] for m in r.group_poll("acct-token-B", dm["id"], 0, 0)["msgs"] if m["kind"] == "text"]
         self.assertEqual(texts, ["A→B", "B→A"])
 
+    def test_contact_active_block_disables_chat_credential(self):
+        # 帳號停用後 contact_active 回 False：舊聊天憑證（by_hash）與帳號憑證都立即 401。
+        self.r.store.save_contacts({"accA": {"peers": []}})
+        r = make_rooms(clock=self.clock, contacts_path=self.path,
+                       account_lookup=lambda tok: "accA" if tok == "acct-token-A" else None,
+                       contact_active=lambda cid: cid != "accA")
+        self.assertIsNone(r.contact_id("acct-token-A"))
+        self.assertFalse(r.has_contact("acct-token-A"))
+
     def test_admin_stats_are_aggregate_and_ignore_expired_messages(self):
         a = self.r.create("a", "A", "zh")
         b = self.r.join(a["room"], a["code"], "B", "zh")

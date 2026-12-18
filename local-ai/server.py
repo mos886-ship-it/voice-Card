@@ -81,13 +81,21 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
                                同一交易建人員＋passkey＋這台裝置憑證＋復原碼 → {"contact", "device_id",
                                "device_secret", "recovery_code", "recovery_days"}（明文代碼只回這一次；
                                ceremony 失敗一律 400；未滿 → 403「目前無法建立帳號」、什麼都不存）
+  舊帳號認領（account_api.py 的 claim_begin／claim；舊 App 已登入的 X-Contact-Token 證明所有權）：
+  POST /v1/accounts/claim/begin → X-Contact-Token；不用 body → {"challenge", "rp_id", "expires_in"}
+  POST /v1/accounts/claim     → X-Contact-Token；{"birth_year", "birth_month", "attestation": {…}}
+                                → 與 register 同格式（contact＝既有聯絡人 ID，好友／群組／聊天沿用）；
+                                憑證無效 → 401、已有帳號 → 409、未滿 → 403；不靠暱稱／公開 ID 認領
   POST /v1/accounts/redeem    → {"code", "purpose": device|recovery} 一次性代碼換裝置憑證
                                （recovery＝全數遺失：撤銷全部裝置再發新憑證）；單一交易、redeem.sql
                                只回傳一列才繼續
-  好友邀請（account_api.py 的 create_invite／accept_invite；裝置憑證認證、friend 票據 7 天有效）：
+  好友邀請（account_api.py 的 create_invite／accept_invite；裝置憑證認證、friend 票據預設 7 天有效，
+            管理端 settings.invite_ttl_sec 可調）：
   POST /v1/accounts/invites        → X-Account-Token；不用 body → {"code", "expires_in"}（邀請者把代碼 band 外給好友）
   POST /v1/accounts/invites/accept → X-Account-Token；{"code": …} 受邀請者兌換 → 建立雙向
                                'peers' 友誼；已好友／已兌換／過期／自我邀請 → 409、沒有該邀請 → 404
+  管理端（settings.device_limit、issuing、min_age、invite_ttl_sec；人員停用／裝置撤銷／邀請撤回／
+  招募 campaigns）只在獨立本機 Unix socket 程式 account_admin.py，不在任何公開 HTTP 路由。
   GET  /v1/accounts/devices   → X-Account-Token（裝置憑證）→ {"devices": [{id, bound}]}（只列這帳號的有效裝置）
   POST /v1/accounts/devices/revoke → X-Account-Token；{"id": …} 撤銷這帳號的一台裝置（裝置只能撤銷自己的）
   Passkey 登入（account_api.py 的 login_begin／login_verify；challenge 單次使用、120 秒有效）：
@@ -1047,6 +1055,7 @@ TALK = talk.Rooms(
 )
 ACCOUNT = account_api.AccountStore.from_env()   # 帳號服務（連線設定走環境變數／EnvironmentFile；沒設 → 端點回 503）
 TALK.account_lookup = ACCOUNT.contact_for_token   # X-Account-Token 也能認聊天身分（M3 好友＋聊天整合）
+TALK.contact_active = ACCOUNT.contact_enabled   # 帳號停用 → 舊聊天憑證也立即失效（M4 管理整合）
 PUSH = pushmod.Push(os.path.join(DATA_DIR, "push"), log=lambda m: print(m, flush=True))
 
 
@@ -1900,6 +1909,30 @@ class Handler(BaseHTTPRequestHandler):
                 res = ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
                                        body.get("attestation"), source)
                 TALK.reload_contacts()   # 新聯絡人 profile 寫進資料層了，聊天端要重新讀
+                return self._json(200, res)
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/claim/begin":
+            # 舊帳號認領第一步：舊聊天身分（X-Contact-Token）換 Passkey challenge；
+            # 憑證無效 401、已有帳號 409（不新建聯絡人）。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.claim_begin(self.headers.get("X-Contact-Token", ""), source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/claim":
+            # 舊帳號認領第二步：Passkey attestation＋年齡確認 → 綁定既有 contact_id（好友／聊天沿用）。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                res = ACCOUNT.claim(self.headers.get("X-Contact-Token", ""), body.get("birth_year"),
+                                    body.get("birth_month"), body.get("attestation"), source)
+                TALK.reload_contacts()   # 新裝置憑證之後認的是同一個 contact_id（舊 token 仍有效）
                 return self._json(200, res)
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})

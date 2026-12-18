@@ -455,6 +455,8 @@ class AccountStore:
         self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
         self._login_verify_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
         self._invite_rate = RateLimiter(INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC)
+        self._claim_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._claim_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
 
     @classmethod
     def from_env(cls):
@@ -554,35 +556,7 @@ class AccountStore:
             raise AccountError(429, "註冊嘗試太多次，請稍後再試")
         if not self.available:
             raise AccountError(503, "帳號服務尚未接線")
-        cred_id, auth_data, client_json, pub_key = _parse_attestation(attestation)
-        rp_id, origins = _rp_settings()
-
-        # 1) clientDataJSON 語意＋challenge 單次消耗
-        try:
-            cdata = json.loads(client_json.decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            raise AccountError(400, "註冊 attestation 格式不對")
-        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.create"
-                or not isinstance(cdata.get("challenge"), str)
-                or cdata.get("origin") not in origins):
-            raise AccountError(400, "註冊 attestation 驗證失敗")
-        if self._challenges.consume(cdata["challenge"]) is None:
-            raise AccountError(400, "註冊 challenge 無效或已過期，請重新執行註冊流程")
-
-        # 2) authenticatorData：rpIdHash＋userPresent（＋UV 政策）
-        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
-            raise AccountError(400, "註冊 attestation 驗證失敗")
-        if REQUIRE_UV and not auth_data[32] & 0x04:
-            raise AccountError(400, "註冊 attestation 驗證失敗")
-        sign_count = int.from_bytes(auth_data[33:37], "big")
-
-        # 3) public_key：COSE EC2 P-256 且在曲線上（純 Python）
-        try:
-            x, y = _cose_ec2_p256(pub_key)
-        except ValueError:
-            raise AccountError(400, "註冊 attestation 驗證失敗")
-        if not _p256_on_curve(x, y):
-            raise AccountError(400, "註冊 attestation 驗證失敗")
+        cred_id, pub_key, sign_count = self._verify_attestation(attestation)
 
         def tx(conn, cur):
             cur.execute("SELECT issuing, min_age FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
@@ -619,6 +593,136 @@ class AccountStore:
 
         return self._tx(tx)
 
+    def _verify_attestation(self, attestation):
+        """註冊／認領共用的 Passkey 建立 ceremony 驗證（純 Python CBOR／曲線檢查）。
+
+        1) clientDataJSON：type='webauthn.create'、challenge 是本服務發的（單次消耗）、origin 在准許清單；
+        2) authenticatorData：rpIdHash = sha256(rp_id)、userPresent 有設、UV 依 REQUIRE_UV；
+        3) public_key 是 COSE EC2 P-256 且在曲線上。
+        回傳 (credential_id bytes, public_key COSE bytes, sign_count)。失敗一律 400，不洩漏哪一步。
+        """
+        cred_id, auth_data, client_json, pub_key = _parse_attestation(attestation)
+        rp_id, origins = _rp_settings()
+        try:
+            cdata = json.loads(client_json.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise AccountError(400, "註冊 attestation 格式不對")
+        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.create"
+                or not isinstance(cdata.get("challenge"), str)
+                or cdata.get("origin") not in origins):
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if self._challenges.consume(cdata["challenge"]) is None:
+            raise AccountError(400, "註冊 challenge 無效或已過期，請重新執行註冊流程")
+        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if REQUIRE_UV and not auth_data[32] & 0x04:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        sign_count = int.from_bytes(auth_data[33:37], "big")
+        try:
+            x, y = _cose_ec2_p256(pub_key)
+        except ValueError:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if not _p256_on_curve(x, y):
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        return cred_id, pub_key, sign_count
+
+    def _legacy_contact(self, contact_token):
+        """舊聊天身分（X-Contact-Token）→ 舊 talk 聯絡人 id（必須有 hash 對得上、且還沒有帳號）。
+
+        舊身分憑證就是當時 talk.py 發的 X-Contact-Token；資料層只存 sha256 hex。
+        回傳 (contact_id, contact_hash)。憑證錯或不是舊通話身分 → 401；
+        已經建立過帳號 → 409。
+        """
+        token = str(contact_token or "")
+        if not token or len(token) > MAX_TOKEN_LEN:
+            raise AccountError(401, "通話身分無效")
+        want = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        rows = self._read(
+            "SELECT p.id, p.profile->>'hash', "
+            "EXISTS (SELECT 1 FROM dylan_accounts.people a WHERE a.contact_id = p.id) "
+            "FROM talk_contact_profiles p WHERE p.profile->>'hash' = %s", (want,))
+        if not rows:
+            raise AccountError(401, "通話身分無效")
+        cid, got_hash, claimed = rows[0]
+        if got_hash != want:
+            raise AccountError(401, "通話身分無效")
+        if claimed:
+            raise AccountError(409, "這個身分已經有帳號了")
+        return cid, want
+
+    def claim_begin(self, contact_token, source):
+        """舊帳號認領第一步：用舊聊天身分換 Passkey 註冊 challenge。
+
+        規格：舊使用者從仍已登入的舊 App 發起「保留原身分並建立帳號」；伺服器驗證
+        當前聊天身分所有權（X-Contact-Token→talk 聯絡人），保留聯絡人 ID／好友／群組／聊天。
+        不能靠暱稱或公開 ID 認領。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        if not HAVE_CRYPTO:
+            raise AccountError(503, "帳號服務缺少 Passkey 驗證依賴")
+        source = str(source or "")[:64] or "unknown"
+        if not self._claim_begin_rate.allow(source):
+            raise AccountError(429, "認領嘗試太多次，請稍後再試")
+        if not self.settings()[0]:
+            raise AccountError(503, "帳號服務暫時停發中")
+        self._legacy_contact(contact_token)            # 401／409 在這裡先擋
+        rp_id, _ = _rp_settings()
+        return {"challenge": self._challenges.issue(rp_id), "rp_id": rp_id,
+                "expires_in": CHALLENGE_TTL_SEC}
+
+    def claim(self, contact_token, birth_year, birth_month, attestation, source):
+        """舊帳號認領第二步：Passkey attestation＋年齡確認 → 綁定既有 talk 聯絡人建立帳號。
+
+        舊聊天身分（X-Contact-Token）由伺服器解析成 contact_id，不信任用戶端自報 ID。
+        同一交易：people（contact_id＝既有聯絡人，不新建 profile）＋passkeys＋裝置憑證＋
+        復原碼票據＋audit('claimed')；既有好友 peers／群組／聊天都在同一個 contact_id 上沿用。
+        """
+        source = str(source or "")[:64] or "unknown"
+        if not self._claim_rate.allow(source):
+            raise AccountError(429, "認領嘗試太多次，請稍後再試")
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        cid, want_hash = self._legacy_contact(contact_token)
+        cred_id, pub_key, sign_count = self._verify_attestation(attestation)
+
+        def tx(conn, cur):
+            cur.execute("SELECT issuing, min_age FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(503, "帳號資料層尚未就緒")
+            issuing, min_age = row
+            band = age_band(birth_year, birth_month, min_age)
+            if band is None:
+                raise AccountError(403, "目前無法建立帳號")
+            if not issuing:
+                raise AccountError(503, "新註冊暫時停發中")
+            # 交易內再確認：同一個 contact 還是那個 hash、還沒被別的交易認領（鎖住 profile 列）。
+            cur.execute("SELECT 1 FROM talk_contact_profiles WHERE id = %s AND profile->>'hash' = %s "
+                        "FOR UPDATE", (cid, want_hash))
+            if cur.fetchone() is None:
+                raise AccountError(401, "通話身分無效")
+            if cur.execute("SELECT 1 FROM dylan_accounts.people WHERE contact_id = %s", (cid,)).fetchone():
+                raise AccountError(409, "這個身分已經有帳號了")
+            cur.execute("INSERT INTO dylan_accounts.people (contact_id, age_band, age_confirmed_at) "
+                        "VALUES (%s, %s, clock_timestamp()) RETURNING id", (cid, band))
+            person = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.passkeys (credential_id, person_id, public_key, sign_count) "
+                        "VALUES (%s, %s, %s, %s)", (cred_id, person, pub_key, sign_count))
+            secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
+                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            dev_id = cur.fetchone()[0]
+            code = secrets.token_urlsafe(24)
+            cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
+                        "VALUES (%s, 'recovery', %s, clock_timestamp() + %s * interval '1 second')",
+                        (digest32(code), person, TICKET_RECOVERY_TTL_SEC))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'claimed')", (person,))
+            return {"contact": cid, "device_id": str(dev_id), "device_secret": secret_text,
+                    "recovery_code": code, "recovery_days": TICKET_RECOVERY_TTL_SEC // 86400}
+
+        return self._tx(tx)
+
     def redeem(self, code, purpose):
         """兌換一次性代碼：device（新裝置憑證）或 recovery（全數遺失：撤銷全部裝置再發新憑證）。
 
@@ -649,6 +753,13 @@ class AccountStore:
             if purpose == "recovery":
                 cur.execute("UPDATE dylan_accounts.devices SET revoked_at = clock_timestamp() "
                             "WHERE person_id = %s AND revoked_at IS NULL", (person,))
+            cur.execute("SELECT device_limit FROM dylan_accounts.settings WHERE version = 1")
+            limit_row = cur.fetchone()
+            if limit_row is not None:
+                cur.execute("SELECT count(*) FROM dylan_accounts.devices "
+                            "WHERE person_id = %s AND revoked_at IS NULL", (person,))
+                if cur.fetchone()[0] >= int(limit_row[0]):
+                    raise AccountError(409, "已達到裝置數上限")
             secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
             cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
                         "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
@@ -677,12 +788,13 @@ class AccountStore:
             raise AccountError(429, "邀請嘗試太多次，請稍後再試")
 
         def tx(conn, cur):
-            cur.execute("SELECT issuing FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            cur.execute("SELECT issuing, invite_ttl_sec FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
             row = cur.fetchone()
             if row is None:
                 raise AccountError(503, "帳號資料層尚未就緒")
             if not row[0]:
                 raise AccountError(503, "帳號服務暫時停發中")
+            invite_ttl = int(row[1])
             cur.execute("SELECT count(*) FROM dylan_accounts.tickets "
                         "WHERE person_id = %s AND purpose = 'friend' AND consumed_at IS NULL "
                         "AND revoked_at IS NULL AND expires_at > clock_timestamp()", (me[1],))
@@ -691,10 +803,10 @@ class AccountStore:
             code = secrets.token_urlsafe(24)
             cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
                         "VALUES (%s, 'friend', %s, clock_timestamp() + %s * interval '1 second')",
-                        (digest32(code), me[1], TICKET_FRIEND_TTL_SEC))
+                        (digest32(code), me[1], invite_ttl))
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'invite_created')",
                         (me[1],))
-            return {"code": code, "expires_in": TICKET_FRIEND_TTL_SEC}
+            return {"code": code, "expires_in": invite_ttl}
 
         return self._tx(tx)
 
@@ -856,6 +968,13 @@ class AccountStore:
             if cur.execute("UPDATE dylan_accounts.passkeys SET sign_count = %s WHERE credential_id = %s",
                            (new_count, cred)).rowcount == 0:
                 raise AccountError(401, "Passkey 驗證失敗")          # 驗證期間被撤銷
+            cur.execute("SELECT device_limit FROM dylan_accounts.settings WHERE version = 1")
+            limit_row = cur.fetchone()
+            if limit_row is not None:
+                cur.execute("SELECT count(*) FROM dylan_accounts.devices "
+                            "WHERE person_id = %s AND revoked_at IS NULL", (person,))
+                if cur.fetchone()[0] >= int(limit_row[0]):
+                    raise AccountError(409, "已達到裝置數上限")
             secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
             cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
                         "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
@@ -881,6 +1000,12 @@ class AccountStore:
         """裝置憑證 → 聊天聯絡人 ID（talk.py 的 account_lookup 用：X-Account-Token 認聊天身分）。"""
         me = self.person_for_token(token)
         return me[2] if me else None
+
+    def contact_enabled(self, contact_id):
+        """聊天身分是否有效：有人員記錄就看 disabled_at（停用→False）；舊聯絡人沒有帳號照舊有效。"""
+        rows = self._read("SELECT disabled_at FROM dylan_accounts.people WHERE contact_id = %s",
+                          (str(contact_id),))
+        return rows[0][0] is None if rows else True
 
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""
