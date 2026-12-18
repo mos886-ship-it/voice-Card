@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.wristai.CharacterStickers
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -23,6 +24,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.mutableStateMapOf
+import com.example.voiceai.talkcore.PhotoAlbum
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -284,11 +291,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
                     val cr = context.contentResolver
                     uris.forEach { uri ->
-                        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: error("讀不到照片".tr)
+                        // 先依 EXIF 轉正再壓成 JPEG 上傳（Dylan 2026-12-19：手機拍的照片有轉向，原本會倒著顯示）
+                        val (bytes, thumb) = normalizePhoto(cr, uri)
                         if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
-                        val mime = cr.getType(uri)?.takeIf { it in setOf("image/jpeg", "image/png", "image/webp") } ?: "image/jpeg"
-                        val thumb = thumbJpeg(bytes) ?: error("照片格式不支援".tr)
-                        val mid = AccountClient.uploadDmMedia(secret, "photo", mime, "photo", bytes, thumb)
+                        val mid = AccountClient.uploadDmMedia(secret, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
                         AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
                             .put("media_id", mid).put("client", newClientId()))
                     }
@@ -399,6 +405,31 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         }
         if (messages.isNotEmpty()) list.scrollToItem(messages.lastIndex)
     }
+    // 多張照片合成一格方格泡泡（舊版規則 PhotoAlbum：同一人 60 秒內連續照片、>=2 張；排法 PhotoAlbum.rows）
+    val albumData = remember(messages) {
+        val albums = HashMap<Int, List<TalkMsg>>()
+        val skip = HashSet<Int>()
+        var i = 0
+        while (i < messages.size) {
+            val m = messages[i]
+            if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) {
+                var j = i + 1
+                while (j < messages.size) {
+                    val n = messages[j]
+                    val prev = messages[j - 1]
+                    if (n.kind == "photo" && !n.mediaId.isNullOrBlank() && n.from == m.from && n.at - prev.at in 0..60_000L) j++ else break
+                }
+                if (j - i >= 2) {
+                    albums[m.seq] = messages.subList(i, j).toList()
+                    for (k in i + 1 until j) skip += messages[k].seq
+                }
+                i = j
+            } else i++
+        }
+        albums to skip
+    }
+    val albumMap = albumData.first
+    val albumSkip = albumData.second
     val tintOf = { id: String -> listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(id.hashCode()) % 3] }
     val wk = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
     val nowMs = System.currentTimeMillis()
@@ -417,8 +448,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             showCall = false, showVideo = false, showMore = false) {
             RoomAvatar(peerName, tintOf(peer), 40)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("liveThread").padding(horizontal = 18.dp),
-            state = list, verticalArrangement = Arrangement.Top) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 18.dp),
+            state = list, verticalArrangement = Arrangement.Top,
+            contentPadding = PaddingValues(bottom = 40.dp)) {
             items(lines, key = { it.key }) { line ->
                 when (line) {
                     is RoomLine.Day -> Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
@@ -432,7 +465,14 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         val who = if (mine) "我" else m.name.ifBlank { peerName } + (if (langTag.isNotBlank() && langTag != "國語") " · " + langTag else "")
                         // 貼圖：kind=sticker，或只有 emoji 的文字（舊聊天室同一規則：RemoteTalk.isSticker）→ 不畫氣泡、放大 emoji
                         val txt = m.text
-                        if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "photo", m.mediaId!!, 0)
+                        val album = albumMap[m.seq]
+                        if (m.seq in albumSkip) { Box(Modifier.height(0.dp)) }
+                        else if (album != null) PhotoAlbumBubble(mine, album, if (mine) "我".tr else peerName,
+                            time = chatFormat.clock(album.last().at).takeIf { line.showTime },
+                            state = if (mine && peerRead >= album.last().seq) "已讀".tr else null)
+                        else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, if (mine) "我".tr else peerName,
+                            time = if (line.showTime) chatFormat.clock(m.at) else null,
+                            state = if (mine && peerRead >= m.seq) "已讀".tr else null)
                         else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0)
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!)
                         else if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
@@ -457,46 +497,52 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 }
             }
         }
-        uploading?.let {
-            Label(it, 13f, Paper.muted, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
-        }
-        error?.let {
-            Label(it, 13f, RoomInk.danger, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp), literal = true)
-        }
-        // 輸入列（照 LINE）：左「＋」選單｜中間圓角輸入框｜右「☺」貼圖（打字時變「傳送」）
-        if (!invalid) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 64.dp),
-            verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(42.dp).clip(CircleShape)
-                    .background(if (panel == 2) Paper.sel else Paper.card, CircleShape)
-                    .border(1.dp, if (panel == 2) Paper.gold else Paper.line, CircleShape)
-                    .touch("account:plus") { panel = if (panel == 2) 0 else 2 },
-                contentAlignment = Alignment.Center) { Label("＋", 22f, Paper.navy, 500, literal = true) }
-            Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(Paper.round(22.dp))
-                    .background(Paper.card, Paper.round(22.dp))
-                    .border(1.dp, if (panel != 0) Paper.gold else Paper.line, Paper.round(22.dp))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                BasicTextField(draft, { draft = it.take(2000); if (it.isNotEmpty() && panel != 0) panel = 0 },
-                    Modifier.fillMaxWidth().testTag("account:message"), maxLines = 4,
-                    textStyle = TextStyle(color = Paper.navy, fontSize = 16.sp, lineHeight = 23.sp),
-                    cursorBrush = SolidColor(Paper.navy),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { send() }),
-                    decorationBox = { field ->
-                        if (draft.isEmpty()) Label("輸入訊息".tr, 16f, Paper.muted, 400, 23f)
-                        field()
-                    })
-            }
-            if (draft.isNotBlank()) {
-                Box(Modifier.heightIn(min = 48.dp).clip(Paper.round(22.dp)).background(Paper.navy, Paper.round(22.dp))
-                        .touch("account:send") { send() }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center) { Label("傳送".tr, 15f, Paper.card, 900, 21f) }
-            } else {
-                Box(Modifier.size(42.dp).clip(CircleShape)
-                        .background(if (panel == 1) Paper.sel else Paper.card, CircleShape)
-                        .border(1.dp, if (panel == 1) Paper.gold else Paper.line, CircleShape)
-                        .touch("account:stickers") { panel = if (panel == 1) 0 else 1 },
-                    contentAlignment = Alignment.Center) { Label("☺", 24f, Paper.navy, 400, literal = true) }
+            // 輸入列懸浮在對話上、半透明：讓下面的訊息透出來（Dylan 2026-12-19「輸入信息那一排要穿透，能看見多對話內容」）
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent,
+                        Paper.ground.copy(alpha = 0.32f), Paper.ground.copy(alpha = 0.66f))))) {
+          uploading?.let {
+              Label(it, 13f, Paper.navy, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp))
+          }
+          error?.let {
+              Label(it, 13f, RoomInk.danger, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp), literal = true)
+          }
+          // 輸入列（照 LINE）：左「＋」選單｜中間圓角輸入框｜右「☺」貼圖（打字時變「傳送」）
+          if (!invalid) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(min = 64.dp),
+              verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              Box(Modifier.size(42.dp).clip(CircleShape)
+                      .background(if (panel == 2) Paper.sel.copy(alpha = .92f) else Paper.card.copy(alpha = .70f), CircleShape)
+                      .border(1.dp, if (panel == 2) Paper.gold else Paper.line, CircleShape)
+                      .touch("account:plus") { panel = if (panel == 2) 0 else 2 },
+                  contentAlignment = Alignment.Center) { Label("＋", 22f, Paper.navy, 500, literal = true) }
+              Row(Modifier.weight(1f).heightIn(min = 48.dp).clip(Paper.round(22.dp))
+                      .background(Paper.card.copy(alpha = .70f), Paper.round(22.dp))
+                      .border(1.dp, if (panel != 0) Paper.gold else Paper.line.copy(alpha = .50f), Paper.round(22.dp))
+                      .padding(horizontal = 14.dp, vertical = 8.dp),
+                  verticalAlignment = Alignment.CenterVertically) {
+                  BasicTextField(draft, { draft = it.take(2000); if (it.isNotEmpty() && panel != 0) panel = 0 },
+                      Modifier.fillMaxWidth().testTag("account:message"), maxLines = 4,
+                      textStyle = TextStyle(color = Paper.navy, fontSize = 16.sp, lineHeight = 23.sp),
+                      cursorBrush = SolidColor(Paper.navy),
+                      keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                      keyboardActions = KeyboardActions(onSend = { send() }),
+                      decorationBox = { field ->
+                          if (draft.isEmpty()) Label("輸入訊息".tr, 16f, Paper.muted, 400, 23f)
+                          field()
+                      })
+              }
+              if (draft.isNotBlank()) {
+                  Box(Modifier.heightIn(min = 48.dp).clip(Paper.round(22.dp)).background(Paper.navy, Paper.round(22.dp))
+                          .touch("account:send") { send() }.padding(horizontal = 16.dp),
+                      contentAlignment = Alignment.Center) { Label("傳送".tr, 15f, Paper.card, 900, 21f) }
+              } else {
+                  Box(Modifier.size(42.dp).clip(CircleShape)
+                          .background(if (panel == 1) Paper.sel.copy(alpha = .92f) else Paper.card.copy(alpha = .70f), CircleShape)
+                          .border(1.dp, if (panel == 1) Paper.gold else Paper.line, CircleShape)
+                          .touch("account:stickers") { panel = if (panel == 1) 0 else 1 },
+                      contentAlignment = Alignment.Center) { Label("☺", 24f, Paper.navy, 400, literal = true) }
+              }
+          }
             }
         }
         // 貼圖面板（LINE 式：在輸入列下面；ChatStore.STICKERS 跟舊聊天室同一套）
@@ -549,34 +595,22 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 }
             }
         }
-        // 「＋」選單（LINE 式：一排圖示＋字；還不能送的顯示「尚未支援」）
+        // 「＋」選單：照舊版聊天室的 ChatPlusSheet（最新照片可多選＋相機＋查看全部 App 內相簿、下面一列列功能）
         if (!invalid && panel == 2) {
-            val ps = Paper.round(18.dp)
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)
-                    .clip(ps).background(Paper.card, ps).border(1.dp, Paper.line, ps).padding(vertical = 10.dp)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val items = listOf("🖼" to "相簿".tr, "🎬" to "影片".tr, "📍" to "位置".tr, "☺" to "貼圖".tr)
-                    items.forEachIndexed { i, (icon, label) ->
-                        val enabled = i == 0 || i == 1 || i == 3
-                        Column(Modifier.weight(1f).touch("account:plus:" + i) {
-                            when (i) {
-                                0 -> pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                1 -> pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                                3 -> panel = 1
-                            }
-                        }, horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(52.dp).clip(Paper.round(16.dp))
-                                    .background(if (enabled) Paper.card else Paper.inset, Paper.round(16.dp))
-                                    .border(1.dp, Paper.line, Paper.round(16.dp)),
-                                contentAlignment = Alignment.Center) {
-                                Label(icon, 24f, if (enabled) Paper.navy else Paper.navy.copy(alpha = .45f), 400, literal = true)
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Label(label, 12.5f, if (enabled) Paper.navy else Paper.muted, 700, 18f)
-                            if (!enabled) Label("尚未支援".tr, 10.5f, Paper.muted, 400, 15f)
-                        }
-                    }
+            ChatPlusSheet(
+                camera = true,
+                onSendPhotos = { uris -> sendPhotos(uris) },
+                onSeeAll = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onDismiss = { panel = 0 },
+            ) { seeAll ->
+                PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
+                PlusRow("🎬", PlusTint.photo, "影片".tr) {
+                    panel = 0
+                    pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }
+                PlusRow("📍", PlusTint.place, "位置（尚未支援）".tr) { panel = 0 }
+                PlusDivider()
+                PlusRow("☺", PlusTint.photo, "貼圖".tr) { panel = 1 }
             }
         }
         // 面板開著時多留一點底，避開底欄中央凸起的「大D」鈕
@@ -597,6 +631,58 @@ private fun jpegThumb(bmp: Bitmap, max: Int = 320): ByteArray {
     out.compress(Bitmap.CompressFormat.JPEG, 82, bos)
     if (out !== bmp) out.recycle()
     return bos.toByteArray()
+}
+
+/** 讀相簿照片：依 EXIF 轉正、最長邊縮到 2560、壓 JPEG 88，回（原圖 bytes, 320px 縮圖）。 */
+private fun normalizePhoto(cr: android.content.ContentResolver, uri: Uri): Pair<ByteArray, ByteArray> {
+    val raw = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("讀不到照片".tr)
+    val orient = runCatching {
+        cr.openInputStream(uri)?.use { s ->
+            android.media.ExifInterface(s).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+        }
+    }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+    val m = android.graphics.Matrix()
+    when (orient) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> { m.postRotate(90f); m.postScale(-1f, 1f) }
+        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> { m.postRotate(270f); m.postScale(-1f, 1f) }
+    }
+    val turned = if (!m.isIdentity) Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true) else raw
+    if (turned !== raw) raw.recycle()
+    val big = maxOf(turned.width, turned.height)
+    val out = if (big > 2560) Bitmap.createScaledBitmap(turned, (turned.width * 2560f / big).toInt().coerceAtLeast(1),
+        (turned.height * 2560f / big).toInt().coerceAtLeast(1), true) else turned
+    if (out !== turned) turned.recycle()
+    val bos = java.io.ByteArrayOutputStream()
+    out.compress(Bitmap.CompressFormat.JPEG, 88, bos)
+    val th = jpegThumb(out)
+    out.recycle()
+    return bos.toByteArray() to th
+}
+
+/** 解照片 bytes：依 EXIF 轉正（別支手機傳來的照片也可能帶轉向）。 */
+private fun decodeWithExif(bytes: ByteArray): Bitmap? {
+    val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+    val orient = runCatching {
+        android.media.ExifInterface(java.io.ByteArrayInputStream(bytes))
+            .getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)
+    }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+    val m = android.graphics.Matrix()
+    when (orient) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+    }
+    if (m.isIdentity) return bmp
+    val out = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+    bmp.recycle()
+    return out
 }
 
 private fun thumbJpeg(bytes: ByteArray): ByteArray? = runCatching {
@@ -620,14 +706,136 @@ object DmMediaCache {
     fun get(c: Context, key: String): Bitmap? = mem[key] ?: runCatching {
         val f = file(c, key)
         if (!f.isFile) return@runCatching null
-        BitmapFactory.decodeFile(f.path)?.also { mem[key] = it }
+        decodeWithExif(f.readBytes())?.also { mem[key] = it }
     }.getOrNull()
     fun put(c: Context, key: String, bytes: ByteArray): Bitmap? = runCatching {
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return@runCatching null
+        val bmp = decodeWithExif(bytes) ?: return@runCatching null
         file(c, key).apply { parentFile?.mkdirs(); writeBytes(bytes) }
         mem[key] = bmp
         bmp
     }.getOrNull()
+}
+
+/** 下載主機照片原檔到 cacheDir（轉正後存 JPEG）；全螢幕檢視用。 */
+private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
+    runCatching {
+        val f = java.io.File(context.cacheDir, "dm_media/full_" + mediaId + ".jpg")
+        if (f.isFile && f.length() > 0) return@runCatching f
+        val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+        val bytes = AccountClient.dmMediaBytes(secret, mediaId, thumb = false)
+        f.parentFile?.mkdirs()
+        val bmp = decodeWithExif(bytes)
+        if (bmp != null) {
+            f.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+            bmp.recycle()
+        } else f.writeBytes(bytes)
+        f
+    }.getOrNull()
+}
+
+/** 單張照片：縮圖泡泡（寬度 MediaMax、照原本比例、太細長裁一點）＋點開全螢幕（存到相簿／分享）。 */
+@Composable private fun PhotoBubble(mine: Boolean, mediaId: String, who: String, time: String? = null, state: String? = null) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
+    var files by remember { mutableStateOf<List<java.io.File>?>(null) }
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(mediaId) {
+        val key = "dm_" + mediaId + "_thumb"
+        bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = true))
+            }.getOrNull()
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
+        verticalAlignment = Alignment.Bottom) {
+        if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
+            if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
+            if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
+        }
+        val b = bmp
+        if (b != null) {
+            Image(b.asImageBitmap(), "照片".tr,
+                Modifier.width(ChatTokens.MediaMax)
+                    .aspectRatio((b.width.toFloat() / b.height.coerceAtLeast(1)).coerceIn(0.66f, 1.8f))
+                    .clip(RoundedCornerShape(ChatTokens.MediaCorner))
+                    .touch("dm:photo:" + mediaId) {
+                        scope.launch {
+                            val f = ensureFullFile(context, mediaId)
+                            if (f != null) { files = listOf(f); open = true }
+                        }
+                    },
+                contentScale = ContentScale.Crop)
+        } else {
+            Box(Modifier.width(ChatTokens.MediaMax).height(180.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
+                .background(Paper.inset), contentAlignment = Alignment.Center) { Label("載入中…".tr, 12f, Paper.muted, 500, 18f) }
+        }
+        if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
+    }
+    if (open) files?.let { ChatPhotoViewer(it, 0, who, onDismiss = { open = false }) }
+}
+
+/** 多張照片：一格方格泡泡（PhotoAlbum.rows 排法、每格正方形）＋點開全螢幕可左右滑、有存到相簿／分享。 */
+@Composable private fun PhotoAlbumBubble(mine: Boolean, msgs: List<TalkMsg>, who: String, time: String? = null, state: String? = null) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val ids = remember(msgs) { msgs.mapNotNull { it.mediaId } }
+    val thumbs = remember(ids) { mutableStateMapOf<String, Bitmap>() }
+    var open by remember { mutableStateOf<Pair<List<java.io.File>, Int>?>(null) }
+    LaunchedEffect(ids) {
+        ids.forEach { id ->
+            if (thumbs.containsKey(id)) return@forEach
+            val key = "dm_" + id + "_thumb"
+            val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
+                runCatching {
+                    val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                    DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, id, thumb = true))
+                }.getOrNull()
+            }
+            if (bmp != null) thumbs[id] = bmp
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
+        verticalAlignment = Alignment.Bottom) {
+        if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
+            if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
+            if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
+        }
+        BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
+            val width = maxWidth
+            val gap = 2.dp
+            Column(Modifier.width(width).clip(RoundedCornerShape(ChatTokens.MediaCorner)), verticalArrangement = Arrangement.spacedBy(gap)) {
+                var index = 0
+                for (n in PhotoAlbum.rows(ids.size)) {
+                    val cell = (width - gap * (n - 1)) / n
+                    Row(Modifier.fillMaxWidth().height(cell), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        repeat(n) {
+                            val i = index++
+                            val id = ids.getOrNull(i).orEmpty()
+                            val bmp = thumbs[id]
+                            Box(Modifier.weight(1f).height(cell).background(Paper.inset).touch("dm:photo:" + id) {
+                                scope.launch {
+                                    val fs = ids.mapNotNull { ensureFullFile(context, it) }
+                                    if (fs.isNotEmpty()) {
+                                        val start = fs.indexOfFirst { it.name.contains(id) }.let { if (it < 0) 0 else it }
+                                        open = fs to start
+                                    }
+                                }
+                            }) {
+                                if (bmp != null) Image(bmp.asImageBitmap(), "照片".tr, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
+    }
+    open?.let { (fs, start) -> ChatPhotoViewer(fs, start, who, onDismiss = { open = null }) }
 }
 
 /** A14：聊天室照片／影片（縮圖；影片點開播放）。 */
@@ -649,7 +857,7 @@ object DmMediaCache {
         horizontalArrangement = Arrangement.spacedBy(0.dp, if (mine) Alignment.End else Alignment.Start)) {
         Box(Modifier.width(196.dp).heightIn(min = 140.dp).clip(Paper.round(16.dp))
                 .background(Paper.inset, Paper.round(16.dp)).border(1.dp, Paper.line, Paper.round(16.dp))
-                .then(if (kind == "video") Modifier.touch("dm:video:" + mediaId) { open = true } else Modifier),
+                .touch(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId) { open = true },
             contentAlignment = Alignment.Center) {
             bitmap?.let { Image(it, kind, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop) }
             if (bitmap == null) Label("載入中…".tr, 12f, Paper.muted, 500, 18f)
@@ -661,6 +869,27 @@ object DmMediaCache {
                         .padding(horizontal = 6.dp, vertical = 2.dp)) {
                     Label(durText(dur), 11.5f, Paper.card, 700, 16f, literal = true)
                 }
+            }
+        }
+    }
+    if (open && kind == "photo") {
+        // 點照片放大（全螢幕、原檔；點一下關閉；Dylan 2026-12-19「無法點擊放大」）
+        var full by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+        LaunchedEffect(Unit) {
+            val key = "dm_" + mediaId + "_full"
+            val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
+                runCatching {
+                    val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                    DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = false))
+                }.getOrNull()
+            }
+            full = bmp?.asImageBitmap()
+        }
+        Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)
+                    .touch("dm:photoDialog") { open = false }, contentAlignment = Alignment.Center) {
+                if (full != null) Image(full!!, "照片", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                else Label("載入中…".tr, 13f, Paper.card, 500, 19f)
             }
         }
     }

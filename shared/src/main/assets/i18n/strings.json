@@ -5088,5 +5088,6 @@
  "影片讀不到畫面": {"en": "Cannot read a frame from the video", "ko": "동영상에서 화면을 읽을 수 없어요"},
  "表情": {"en": "Emoji", "ko": "이모지"},
  "大D 角色": {"en": "Dylan character", "ko": "대D 캐릭터"},
- "影片": {"en": "Video", "ko": "동영상"}
+ "影片": {"en": "Video", "ko": "동영상"},
+ "位置（尚未支援）": {"en": "Location (not supported yet)", "ko": "위치(아직 미지원)"}
 }
