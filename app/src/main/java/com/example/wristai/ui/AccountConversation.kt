@@ -1422,7 +1422,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 
                 // 頂部（Dylan 2026-12-19 照截圖）：← 返回、發送者名稱＋日期時間
                 val dateStr = remember(atMs) {
-                    if (atMs > 0) java.text.SimpleDateFormat("yyyy.MM.dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(atMs)) else ""
+                    if (atMs > 0) java.text.SimpleDateFormat("yyyy.MM.dd   HH:mm", java.util.Locale.getDefault()).format(java.util.Date(atMs)) else ""
                 }
                 Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -1432,7 +1432,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                     }
                     Column(Modifier.weight(1f)) {
                         Label(who.ifBlank { "影片".tr }, 16f, Color.White, 700, 20f, literal = true)
-                        if (dateStr.isNotBlank()) Label("$dateStr  ›", 12f, Color.White.copy(alpha = .72f), 400, 16f, literal = true)
+                        if (dateStr.isNotBlank()) Label(dateStr, 12f, Color.White.copy(alpha = .72f), 400, 16f, literal = true)
                     }
                 }
 
