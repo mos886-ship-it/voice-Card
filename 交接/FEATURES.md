@@ -419,3 +419,9 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - 大D 角色貼圖（內建 12 張，assets/stickers/dylan_character）：由 C1 資產 v2_c1.png 去背＋加短句（早安、謝謝、好、OK、生日快樂、辛苦了、收到、太棒了、晚安、加油、對不起、沒問題），不重畫；產生器 tools/make_character_stickers.py。
 - 我的貼圖頁新增「大D 角色貼圖」區（預覽＋匯入我的貼圖 12 張）。
 - 上限（先照既有，Dylan 同意）：每包 32 張、512×512、單張 ≤2MB、ZIP ≤40MB。
+
+## 貼圖整合 2026-12-19 晚間決定：大D 生圖先不提供、沒有模型 → 「用一句話做貼圖」先隱藏｜`haha/v2-chat-live`
+- talkcore `StickerGenRoutes.SERVER_OFFERED=false`；`StickerGenQueue.runAuto` 只走自備金鑰，沒金鑰失敗並寫原因。
+- V2StickerStudio：`generationOffered=false` → 生成段（一句話、張數、生成一組、佇列）不顯示；程式保留。
+- 目前我的貼圖頁可用：匯入圖片（1～32、512×512、≤2MB）、匯入 ZIP、複製 AI 指令、大D 角色貼圖 12 張（預覽、匯入我的貼圖）、貼圖包（發布於聊天／收回、匯出、刪除要確認）。
+- A13（伺服器生圖）已標暫緩，小福不用做；A12（貼圖包跨端）仍請做。

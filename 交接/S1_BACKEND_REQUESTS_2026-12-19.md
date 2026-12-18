@@ -113,7 +113,7 @@ App 端登入用 device secret（`X-Account-Token`）；帳號好友 id 例：`x
 
 ---
 
-## 追加（A13，2026-12-19 哈哈）：大D 伺服器限量貼圖生成（Dylan 決定：生成路線＝兩段式：先用大D 伺服器限量，額度用完改用自備金鑰）
+## 【暫緩・不用做】追加（A13，2026-12-19 哈哈）：大D 伺服器限量貼圖生成（Dylan 同日：大D 生圖先不提供 → 小福先不用做 A13）（Dylan 決定：生成路線＝兩段式：先用大D 伺服器限量，額度用完改用自備金鑰）
 App 端已照兩段式做好：第一段呼叫下列端點，失敗／額度用完（或 404 未上線）就自動換「自備金鑰（Gemini）」（使用者自己的 key）；每筆生成記錄都寫 engine/model。
 - `POST /v1/accounts/stickers/generate`（X-Account-Token）body `{prompt(≤200 字), count(1～32)}` → `{id, status:"queued", model, remaining}`；額度用完回 429（可帶 `error`、`remaining:0`）。
 - `GET /v1/accounts/stickers/generate/<id>` → `{id, status:"queued|running|done|failed", model, remaining, files:[{id,label?}], error?}`（建議 2 秒可輪詢；最多等 120 秒）。

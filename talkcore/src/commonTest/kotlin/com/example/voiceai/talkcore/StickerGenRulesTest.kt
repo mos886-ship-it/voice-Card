@@ -35,6 +35,10 @@ class StickerGenRulesTest {
         assertEquals(StickerGenRoutes.BYOK, StickerGenRoutes.choose(serverAvailable = false, serverQuotaLeft = 5, hasByoKey = true))
         assertEquals(null, StickerGenRoutes.choose(serverAvailable = true, serverQuotaLeft = 0, hasByoKey = false))
         assertEquals(null, StickerGenRoutes.choose(serverAvailable = false, serverQuotaLeft = 0, hasByoKey = false))
+        // Dylan 2026-12-19：大D 生圖先不提供 → 第一段關閉（SERVER_OFFERED=false），只能走自備金鑰或失敗
+        assertEquals(false, StickerGenRoutes.SERVER_OFFERED)
+        assertEquals(StickerGenRoutes.BYOK, StickerGenRoutes.choose(StickerGenRoutes.SERVER_OFFERED, 5, hasByoKey = true))
+        assertEquals(null, StickerGenRoutes.choose(StickerGenRoutes.SERVER_OFFERED, 5, hasByoKey = false))
     }
 
     @Test fun badStatusFallsBackToFailed() {

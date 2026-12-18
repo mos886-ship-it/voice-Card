@@ -108,6 +108,9 @@ internal fun V2StickerStudio(back: () -> Unit) {
     }
 
     // ---------- 用一句話做貼圖（四步）----------
+    // Dylan 2026-12-19：「大D生圖 先不提供」「沒有模型」→ 還沒有任何可用的生成路線，這段先不顯示（程式保留，之後接上路線再開）。
+    val generationOffered = false
+    if (generationOffered) run {
     var jobs by remember { mutableStateOf(StickerGenQueue.list(context)) }
     var prompt by remember { mutableStateOf("") }
     var countText by remember { mutableStateOf("4") }
@@ -130,7 +133,7 @@ internal fun V2StickerStudio(back: () -> Unit) {
     Panel {
         Head("用一句話做貼圖".tr)
         Note("四步：說一句話 → AI 畫一組 → 挑選、加字 → 匯入我的貼圖".tr)
-        Note("生成路線（兩段式）：先用大D 伺服器限量生成，額度用完或不可用時改用自備金鑰（我的 → 模型選擇）。".tr)
+        Note("生成路線：大D 伺服器生圖先不提供，目前用自備金鑰（到我的 → 模型選擇設定）。".tr)
         Note("每筆生成記錄都寫引擎與模型；測試引擎（佔位）只給開發驗介面用。".tr)
         Input("說一句話（例：生日快樂）".tr, prompt) { prompt = it.take(StickerGenRules.MAX_PROMPT) }
         Input("張數".tr, countText) { countText = it.filter(Char::isDigit).take(2) }
@@ -203,12 +206,14 @@ internal fun V2StickerStudio(back: () -> Unit) {
                 }
             } else if (job.status == "failed" || job.status == "queued") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PaperPill("重跑（正式・兩段式）".tr, small = true) { if (!genBusy) runJob(job, test = false) }
+                    PaperPill("重跑（正式路線）".tr, small = true) { if (!genBusy) runJob(job, test = false) }
                     PaperPill("測試引擎（佔位）".tr, small = true) { if (!genBusy) runJob(job, test = true) }
                     PaperPill("刪除這筆".tr, small = true) { StickerGenQueue.remove(context, job.id); refreshJobs() }
                 }
             }
         }
+    }
+
     }
 
     // ---------- 大D 角色貼圖（內建；C1 資產不重畫，tools/make_character_stickers.py 產生）----------

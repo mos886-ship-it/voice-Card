@@ -207,31 +207,33 @@ object StickerGenQueue {
     }
 
     /**
-     * 正式路線（Dylan 決定：兩段式）：先用大D 伺服器限量；伺服器不可用／額度用完改自備金鑰；都沒有就失敗並說明。
-     * 兩段的引擎與模型都記錄在這一筆（實際成功的那個 engine／model 留下）。
+     * 正式路線：Dylan 2026-12-19 決定「兩段式」，但同一天補充「大D 生圖先不提供」→ 第一段關閉
+     * （[StickerGenRoutes.SERVER_OFFERED] = false），目前直接用**自備金鑰**（Gemini）；沒設金鑰就失敗並指引。
+     * 日後要開伺服器生圖，把 SERVER_OFFERED 改成 true 即接回 [ServerQuotaStickerEngine]。
      */
-    suspend fun runAuto(c: Context, job: StickerGenJob, serverQuotaLeft: Int = 1): StickerGenJob {
+    suspend fun runAuto(c: Context, job: StickerGenJob): StickerGenJob {
         var cur = job.copy(status = "running", engine = "", model = "", error = "")
         update(c, cur)
         val hasKey = Settings.geminiKey(c).isNotBlank()
-        // 伺服器這一段：先試；失敗（404／501 尚未上線、429 額度用完、401 未登入）就記下原因，換自備金鑰
-        val first = try {
-            val out = ServerQuotaStickerEngine.generate(c, cur, jobDir(c, cur.id))
-            update(c, cur.copy(status = "done", engine = ServerQuotaStickerEngine.name, model = out.model, resultCount = out.files.size))
-            return list(c).firstOrNull { it.id == cur.id } ?: cur.copy(status = "done", engine = ServerQuotaStickerEngine.name, model = out.model, resultCount = out.files.size)
-        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.message ?: "伺服器生成不可用" }
-        clearImages(c, cur.id)
-        if (hasKey) {
-            val second = try {
-                val out = ByoKeyStickerEngine.generate(c, cur, jobDir(c, cur.id))
-                cur = cur.copy(status = "done", engine = ByoKeyStickerEngine.name, model = out.model, resultCount = out.files.size, error = "大D伺服器：$first → 改用自備金鑰")
+        val route = StickerGenRoutes.choose(StickerGenRoutes.SERVER_OFFERED, serverQuotaLeft = 0, hasByoKey = hasKey)
+        if (route == StickerGenRoutes.SERVER) {
+            try {
+                val out = ServerQuotaStickerEngine.generate(c, cur, jobDir(c, cur.id))
+                cur = cur.copy(status = "done", engine = ServerQuotaStickerEngine.name, model = out.model, resultCount = out.files.size)
                 update(c, cur); return cur
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { e.message ?: "自備金鑰生成失敗" }
-            cur = cur.copy(status = "failed", engine = ByoKeyStickerEngine.name, model = ByoKeyStickerEngine.model,
-                error = "大D伺服器：$first；自備金鑰：$second")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { clearImages(c, cur.id) }
+        }
+        if (route == StickerGenRoutes.BYOK || hasKey) {
+            try {
+                val out = ByoKeyStickerEngine.generate(c, cur, jobDir(c, cur.id))
+                cur = cur.copy(status = "done", engine = ByoKeyStickerEngine.name, model = out.model, resultCount = out.files.size)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                cur = cur.copy(status = "failed", engine = ByoKeyStickerEngine.name, model = ByoKeyStickerEngine.model,
+                    error = e.message ?: "自備金鑰生成失敗")
+            }
         } else {
-            cur = cur.copy(status = "failed", engine = ServerQuotaStickerEngine.name, model = ServerQuotaStickerEngine.model,
-                error = "大D伺服器：$first（尚未設定自備金鑰；到「我的 → 模型選擇」設定）")
+            cur = cur.copy(status = "failed", engine = "", model = "",
+                error = "大D 生圖先不提供；尚未設定自備金鑰（到「我的 → 模型選擇」設定）")
         }
         update(c, cur)
         return cur

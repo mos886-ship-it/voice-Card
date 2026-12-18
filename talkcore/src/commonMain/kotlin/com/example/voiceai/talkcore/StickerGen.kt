@@ -31,6 +31,8 @@ data class StickerGenJob(
 object StickerGenRoutes {
     const val SERVER = "server_quota"
     const val BYOK = "byok"
+    /** Dylan 2026-12-19：大D 伺服器生圖「先不提供」→ 第一段關閉，直接用自備金鑰；日後要開改 true。 */
+    const val SERVER_OFFERED = false
     fun choose(serverAvailable: Boolean, serverQuotaLeft: Int, hasByoKey: Boolean): String? = when {
         serverAvailable && serverQuotaLeft > 0 -> SERVER
         hasByoKey -> BYOK
