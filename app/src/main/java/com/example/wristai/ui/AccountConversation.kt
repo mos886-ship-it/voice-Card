@@ -867,6 +867,25 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
     }
 }
 
+/** 聊天室顯示用的清晰縮圖：優先用主機下載的原檔（快取），縮到最長邊 1080 再存一份（Dylan 2026-12-19：原本顯示 320px 伺服器縮圖會糊）。 */
+private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitmap? {
+    val key = "dm_" + mediaId + "_mid"
+    DmMediaCache.get(context, key)?.let { return it }
+    return withContext(Dispatchers.IO) {
+        runCatching {
+            val f = ensureFullFile(context, mediaId) ?: return@runCatching null
+            val b = decodeWithExif(f.readBytes()) ?: return@runCatching null
+            val big = maxOf(b.width, b.height)
+            val out = if (big > 1080) Bitmap.createScaledBitmap(b, (b.width * 1080f / big).toInt().coerceAtLeast(1),
+                (b.height * 1080f / big).toInt().coerceAtLeast(1), true).also { if (it !== b) b.recycle() } else b
+            val bos = java.io.ByteArrayOutputStream()
+            out.compress(Bitmap.CompressFormat.JPEG, 86, bos)
+            if (out !== b) out.recycle() else b.recycle()
+            DmMediaCache.put(context, key, bos.toByteArray())
+        }.getOrNull()
+    }
+}
+
 /** 下載主機照片原檔到 cacheDir（轉正後存 JPEG）；全螢幕檢視用。 */
 private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
     runCatching {
@@ -990,6 +1009,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = true))
             }.getOrNull()
         }
+        // 320px 伺服器縮圖先頂著，接著換清晰版（最長邊 1080）
+        ensureDisplayBitmap(context, mediaId)?.let { bmp = it }
     }
     val openViewer: () -> Unit = { scope.launch { ensureFullFile(context, mediaId)?.let { files = listOf(it); open = true } }; Unit }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
@@ -1047,6 +1068,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 }.getOrNull()
             }
             if (bmp != null) thumbs[id] = bmp
+            ensureDisplayBitmap(context, id)?.let { thumbs[id] = it }
         }
     }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
