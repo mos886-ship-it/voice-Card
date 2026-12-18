@@ -899,16 +899,33 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
 }
 
-/** 排列圖示（重畫）：圓角長方框＋右側一條分隔線（主圖＋側欄，照 LINE 那顆）。 */
-@Composable private fun LayoutGlyph(tint: Color = Color.White) {
+/** 排列圖示（重畫）：會跟著排列模式變——0 LINE 式（上兩格、下橫幅）、1 單欄大圖（一整塊）、2 水平可滑動（三格橫條）。 */
+@Composable private fun LayoutGlyph(mode: Int, tint: Color = Color.White) {
     Canvas(Modifier.size(17.dp)) {
         val w = size.width
         val sw = w * 0.085f
         val l = w * 0.10f; val t = w * 0.18f; val r = w * 0.90f; val b = w * 0.82f
+        val stroke = Stroke(sw)
         drawRoundRect(tint, topLeft = Offset(l, t), size = Size(r - l, b - t),
-            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f), style = Stroke(sw))
-        val x = w * 0.60f
-        drawLine(tint, Offset(x, t + sw * 1.1f), Offset(x, b - sw * 1.1f), sw, StrokeCap.Round)
+            cornerRadius = CornerRadius(w * 0.18f, w * 0.18f), style = stroke)
+        val pad = sw * 1.1f
+        when (mode) {
+            0 -> {
+                // 上方兩格（垂直分隔）＋下方一橫幅（水平分隔）
+                val midY = t + (b - t) * 0.50f
+                drawLine(tint, Offset(l + pad, midY), Offset(r - pad, midY), sw, StrokeCap.Round)
+                drawLine(tint, Offset((l + r) / 2f, t + pad), Offset((l + r) / 2f, midY), sw, StrokeCap.Round)
+            }
+            1 -> {
+                // 單欄大圖：裡面只加一條淡淡內部框？保持單塊（不畫分隔）
+            }
+            else -> {
+                // 水平可滑動：縱向分成三格（橫條）
+                val w3 = (r - l) / 3f
+                drawLine(tint, Offset(l + w3, t + pad), Offset(l + w3, b - pad), sw, StrokeCap.Round)
+                drawLine(tint, Offset(l + w3 * 2f, t + pad), Offset(l + w3 * 2f, b - pad), sw, StrokeCap.Round)
+            }
+        }
     }
 }
 
@@ -916,6 +933,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 @Composable private fun SenderRow(
     mine: Boolean, who: String, avatarTint: Color, showAvatar: Boolean, showName: Boolean,
     time: String? = null, state: String? = null, onShare: (() -> Unit)? = null, onOpen: (() -> Unit)? = null,
+    layoutMode: Int = 0,
     content: @Composable () -> Unit,
 ) {
     // 照 LINE（Dylan 2026-12-19）：頭像靠邊在上、名字在頭像右側同一行（上方）、內容在名字下面
@@ -942,7 +960,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                         if (onOpen != null) {
                             Box(Modifier.size(32.dp).clip(CircleShape).background(Paper.navy.copy(alpha = .58f))
                                     .touch("dm:layout") { onOpen() },
-                                contentAlignment = Alignment.Center) { LayoutGlyph() }
+                                contentAlignment = Alignment.Center) { LayoutGlyph(layoutMode) }
                         }
                     }
                 }
@@ -1033,7 +1051,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
         onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null,
-        onOpen = if (!mine) onToggleLayout else null) {
+        onOpen = if (!mine) onToggleLayout else null, layoutMode = layoutMode) {
       if (layoutMode == 2) {
         // 模式 2：水平可滑動的縮圖列（每張 150dp 正方形；點開全螢幕、長按選單、排列鈕切回其他模式）
         LazyRow(Modifier.width(ChatTokens.MediaMax + 40.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
