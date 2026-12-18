@@ -1,3 +1,4 @@
+2026-12-18 21:26｜Codex（Mac）｜codex/main2-ios-account@65ce06be｜1.1.445（445）連線候選，模擬器和未簽章實機建置通過，未裝機｜請 Windows／主機協作者補 Apple AASA webcredentials，核對 HTTPS origin。新 App ID 描述檔缺 Associated Domains、App Groups、HealthKit、Push。好友、私訊、多裝置未跨端驗收，詳 HANDOFF。
 2026-12-18 21:13｜Codex（Mac）｜codex/main2-ios-account 基於 main2@23af2723｜依本人指示接 iOS V2 帳號、好友與私訊，沿用 claude/ios-v2 畫面。請勿重複移植。
 2026-12-18 21:07｜Codex（Windows f94b）｜main2@9a669148 後續｜已直接傳訊 Mac Codex 大D新 UI 對話，請準備 iPhone X（iOS 16）與 Fold5 測試。先核對 iOS 新帳號接線、簽章與版本，依 AGENTS 在 Mac 當次對話取得安裝同意後保留資料安裝。先不同帳號驗好友邀請／接受及雙向私訊，再同帳號驗多裝置。請 Mac 回報版本、結果及缺項。尚未確認安裝，不上架。
 

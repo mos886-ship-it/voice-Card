@@ -1,4 +1,5 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 21:26｜iOS V2 功能提交 65ce06be，已補 NOTICE 交接簽章及主機待辦。未改 main2。
 - 2026-12-18 21:25｜Mac Codex，/tmp/dylan-v2-x-audit，codex/main2-ios-account 基於 main2@23af2723。1.1.445（445）iOS 16.0，整合 claude/ios-v2@54f1038c 的 iOS 畫面與手錶，新增連線版首頁、帳號、裝置、好友、私訊。XCFramework、279 項 JVM 測試、模擬器及未簽章 iphoneos 建置通過。簽章缺權限、Apple 關聯檔 404，尚未裝 iPhone X、未跨端驗收。詳見 HANDOFF。
 
 - 2026-12-18 21:07｜Codex（Windows f94b）｜main2@9a669148 後續｜已直接傳訊 Mac Codex 大D新 UI 對話，請準備 iPhone X（iOS 16）與 Fold5 測試。先核對 iOS 新帳號接線、簽章與版本，依 AGENTS 在 Mac 當次對話取得安裝同意後保留資料安裝。先不同帳號驗好友邀請／接受及雙向私訊，再同帳號驗多裝置。請 Mac 回報版本、結果及缺項。尚未確認安裝，不上架。
