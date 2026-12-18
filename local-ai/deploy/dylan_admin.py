@@ -169,28 +169,49 @@ def doctor_checks():
         raise
     except Exception as e:  # noqa: BLE001
         out.append(("FAIL", f"管理 API 連不上: {type(e).__name__}", "systemctl status dylan-s1-account-admin.service"))
-    # 遷移版本（直接讀 DB，root；不印 DSN）
+    # 遷移版本：用 systemd-run 以服務帳號＋同一 EnvironmentFile 跑 migrate_accounts.py --check --strict
+    # （交給 systemd 解 env 檔，doctor 不自己解析 DSN）；非 root／systemd-run 不可用時退回直接讀 DB。
     try:
-        env = read_env_file(ENV_FILE)
-        dsn = env.get("DYLAN_ACCOUNT_PG_URL") or env.get("DYLAN_TALK_PG")
-        if not dsn:
-            out.append(("FAIL", "env 檔沒有 DB 連線設定", "檢查 /etc/dylan-s1/non-ai.env（root 0600）"))
-        else:
-            import psycopg
-            if MIGRATION_DIR not in sys.path:
-                sys.path.insert(0, MIGRATION_DIR)
-            import migrate_accounts as mig
-            with psycopg.connect(dsn, connect_timeout=5) as conn:
-                talk, outbox, present, pending, warnings = mig.inspect(conn)
-            if talk == 3 and outbox and not pending and not warnings:
-                out.append(("OK", f"遷移最新：talk v3 + accounts v{max(present)}（{sorted(present)}）", None))
+        mig_script = os.path.join(MIGRATION_DIR, "migrate_accounts.py")
+        r = None
+        if os.geteuid() == 0:
+            try:
+                r = subprocess.run(
+                    ["systemd-run", "--quiet", "--collect", "--wait", "--pipe",
+                     "-p", "User=dylan-s1-service", "-p", f"EnvironmentFile={ENV_FILE}",
+                     "/usr/bin/python3", mig_script, "--check", "--strict"],
+                    capture_output=True, text=True, timeout=25)
+            except (OSError, subprocess.TimeoutExpired):
+                r = None
+        if r is not None:
+            lines = [x.strip() for x in (r.stdout or "").splitlines() if x.strip()]
+            if r.returncode == 0 and "pending: none" in lines:
+                accounts_line = next((x for x in lines if x.startswith("dylan_accounts:")), "dylan_accounts")
+                talk_line = next((x for x in lines if x.startswith("talk_schema:")), "")
+                out.append(("OK", f"遷移最新（{talk_line} {accounts_line}；pending: none）", None))
             else:
-                out.append(("FAIL", f"遷移未完成：talk={talk} outbox={outbox} pending={pending} warn={warnings}",
+                tails = " / ".join(lines[-3:])[:240] or f"rc={r.returncode}"
+                out.append(("FAIL", f"遷移檢查未過：{tails}",
                             "python3 /opt/dylan-s1/migration/datastore/accounts/migrate_accounts.py --check"))
-    except ImportError as e:
-        out.append(("WARN", f"無法檢查遷移（{e}）", "確認 /usr/bin/python3 有 psycopg"))
-    except Exception as e:  # noqa: BLE001 — 不印可能含 DSN 的細節
-        out.append(("FAIL", f"遷移檢查失敗: {type(e).__name__}", "migrate_accounts.py --check"))
+        else:
+            env = read_env_file(ENV_FILE)
+            dsn = env.get("DYLAN_ACCOUNT_PG_URL") or env.get("DYLAN_TALK_PG")
+            if not dsn:
+                out.append(("FAIL", "env 檔沒有 DB 連線設定", "檢查 /etc/dylan-s1/non-ai.env（root 0600）"))
+            else:
+                import psycopg
+                if MIGRATION_DIR not in sys.path:
+                    sys.path.insert(0, MIGRATION_DIR)
+                import migrate_accounts as mig
+                with psycopg.connect(dsn, connect_timeout=5) as conn:
+                    talk, outbox, present, pending, warnings = mig.inspect(conn)
+                if talk == 3 and outbox and not pending and not warnings:
+                    out.append(("OK", f"遷移最新：talk v3 + accounts v{max(present)}（{sorted(present)}）", None))
+                else:
+                    out.append(("FAIL", f"遷移未完成：talk={talk} outbox={outbox} pending={pending} warn={warnings}",
+                                "python3 /opt/dylan-s1/migration/datastore/accounts/migrate_accounts.py --check"))
+    except Exception as e:  # noqa: BLE001 — 不印可能含 DSN 的細節（最多型別＋短訊息）
+        out.append(("FAIL", f"遷移檢查失敗: {type(e).__name__} {str(e)[:120]}", "migrate_accounts.py --check"))
     # env 權限
     try:
         st = os.stat(ENV_FILE)
