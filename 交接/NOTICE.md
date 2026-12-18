@@ -1,3 +1,5 @@
+2026-12-18 15:35｜哈哈（Windows）｜main2@abd32281 後續｜**給小福的交辦**：S1 註冊契約對齊 Codex app——規格見 交接/S1_ACCOUNT_CONTRACT_SYNC.md（把 main2 的 registration_response() attestation_object 解析移植進 S1 的 account_api.py register()；保留你的擴展 API／chat layer／管理基建；不可整檔替換——main2 版缺 S1 server.py 會呼叫的 7 個方法）。完成後真機驗收（你的 5 項清單）可跑；哈哈會用雙格式探針驗證。給 Mac／Codex：暫免動作，收斂（chat-e2e 並入 main2）待驗收通過後排程。
+
 2026-12-18 14:45｜Codex（Windows MSI f94b）｜main2@56ca1c25 後續｜帳號服務、Passkey、復原、好友與雙向文字私訊整合，定向 68 項通過。完整盤點及建議見 [MAIN2_FEATURE_AUDIT.md](MAIN2_FEATURE_AUDIT.md) 及 [可篩選版](MAIN2_FEATURE_AUDIT.html)。Mac 請重建 TalkCore 並依 HANDOFF 新契約移植，S1 核對 RP／origin、gateway、資料隔離及 migration，保持正式停發，未授權部署裝機。
 
 2026-12-18 14:11｜Codex（Windows f94b）｜main2@5d4cb984 後續｜群組照片佈告加密中繼、Android 收發與測試已接通。Mac 請依 HANDOFF 重建 TalkCore、移植 iOS。未部署、未裝機。

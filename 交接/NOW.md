@@ -1,4 +1,6 @@
 # 現在做到哪（每次 commit 或停下前更新）
+- 2026-12-18 15:35 哈哈（Windows）：**給小福的交辦已送達**（git 交接）——註冊契約對齊規格 交接/S1_ACCOUNT_CONTRACT_SYNC.md：把 main2 的 registration_response()（attestation_object 解析）移植進 S1 的 account_api.py register()；保留小福的擴展 API（claim／campaign／touch_device／contact_*）／chat layer／管理基建；不可整檔替換（main2 版缺 S1 server.py 呼叫的 7 個方法）。背景：Codex app 送 3 欄位 attestation 契約、S1 正式要 4 欄位 → 註冊 400、真機驗收卡住。未部署、未動實機。下一步：小福完成後哈哈用雙格式探針驗證正式端點；驗收通過後排程收斂（chat-e2e 並入 main2）。
+
 - 2026-12-18 14:45 Windows MSI Codex f94b/voiceAI（codex/main2-eight → main2）。[41 項基線與本輪差異、P0～P2、六條驗收](MAIN2_FEATURE_AUDIT.md)｜[篩選版](MAIN2_FEATURE_AUDIT.html)。已整合 Hermes 帳號、Passkey、復原、好友邀請、雙向文字私訊、聯絡人三分頁。建置與 68 項定向測試通過。下一步接新帳號真群組與未讀、通話照片，再做家庭平安與車機。新帳號尚未承接舊聊天身分。系統 Passkey、真網域、雙機、畫面逐頁比對及 iOS 尚未驗。使用者可在需要時提供 Fold5／iPad，這不是安裝授權。暫停正式部署、實機、發包與本人聲線。
 
 - 2026-12-18 Windows f94b main2 連線版群組照片已接通。建置及 8 項定向測試通過（共用 1、密封照片 3、主機 2、模擬器 2）。活動照片測試首次點擊未出現記分卡欄位，測試容器避開系統列並等待欄位後通過。未驗雙裝置、長時及正式網路。待 Mac 移植、正式主機部署。暫停實機和發包。
