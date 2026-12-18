@@ -393,3 +393,8 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - 好友邀請佇列（A8）：好友分頁「好友邀請」逐列接受／婉拒（/v1/accounts/invites/incoming、accept、decline）。實機驗過 接受。
 - 我的 → 個人資料（V2ProfileEdit）：顯示名稱／狀態消息／所在地／工作／也會說的語言（zh-TW、nan、hak、yue、en、ko 多選）→ POST /v1/accounts/profile；有「已儲存」回饋；實機驗過寫入且好友可讀。
 - 坑：我的頁外層是 verticalScroll，子頁不可再 verticalScroll；Fold5 蓋螢幕截圖用 `adb exec-out screencap -p` 要去掉開頭警告文字、或用 `-d 4630946481096930692`。
+
+## 帳號一對一聊天室：貼圖（emoji 面板＋大貼圖顯示）｜2026-12-19｜`haha/v2-chat-live`
+- 輸入列右側「顯示貼圖」→ ChatStore.STICKERS emoji 面板（與舊聊天室同一套）。
+- 送出以「純 emoji 文字」暫代（S1 /v1/accounts/dm 目前只收 text）；雙方看到只有 emoji 的訊息（或 kind=sticker）就以大貼圖、無氣泡顯示。
+- 尚未移植（卡 S1 A11）：kind=sticker/location/voice、re 回覆、收回（POST /v1/accounts/dm/recall）、照片相簿。

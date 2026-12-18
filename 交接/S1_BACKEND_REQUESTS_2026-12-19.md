@@ -81,3 +81,16 @@ App 端登入用 device secret（`X-Account-Token`）；帳號好友 id 例：`x
 ## 不動的東西（提醒）
 - 不要改 `friends` 舊欄位形狀、`/v1/accounts/messages` 舊欄位、已有的 401／403／404 錯誤字。
 - 新欄位一律「沒有就省略或 null」，不要讓舊 App 版本解析失敗。
+
+
+---
+
+## 追加（A11，2026-12-19 哈哈）：帳號一對一 `/v1/accounts/dm` 的多媒體訊息（貼圖／位置／語音／回覆／收回）
+現況：`talk.py account_dm()` 只處理 body 的 `text`（kind=text＋lang/src/translated）；App 帳號一對一聊天室（`AccountConversation`）現在只有打字能送，舊聊天室的貼圖、位置分享、回覆、收回、相簿都沒移植——因為後端不支援。
+請照同檔 `group_post()` 的規則擴充（`/v1/accounts/dm` 內部已是 `open_dm` + `group_post`，只要把 body 的其他欄位傳進去）：
+- `kind`：`text`（現況）｜`sticker`（`sticker` 代號，如 `e:😀`，驗證同 `STICKER_RE`）｜`location`（`lat`、`lon`、`acc`、`place`）｜`voice`（`text`＝聽寫、`dur` 秒數）。
+- `re`：回覆哪一則的 seq（text／voice／sticker 可帶，同 group_post `_reply_to`）。
+- 回覆格式不用改（group_poll 既有，msgs 已帶 kind/sticker/lat/lon/place/re…）。
+- 收回：請加 `POST /v1/accounts/dm/recall` `{peer, seq}`（X-Account-Token；只能收自己的訊息，行為同 talk 群的收回：該則變 `kind:"recalled"`）——因為帳號端拿不到 dm 的 gid，沒法打 `/v1/talk/groups/<gid>/recall`；或直接在 `/v1/accounts/dm` 回包多一個 `gid` 欄位讓我們用 group token 路徑打（二選一）。
+- 相簿／照片（聊天照片訊息）：可先回覆「這輪不做」；有做再另開規格（上傳／下載端點）。
+- 相容：舊 App 只送 `text`；新欄位沒有就照現況省略。App 端貼圖先用「純 emoji 文字」暫代（`RemoteTalk.isSticker` 會畫大貼圖），你支援 `kind=sticker` 後我再改成正式 kind。

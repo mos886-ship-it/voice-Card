@@ -2,6 +2,9 @@ package com.example.wristai.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -25,6 +29,7 @@ import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.AccountIncomingInvite
+import com.example.voiceai.talkcore.ChatStore
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.TalkMsg
 import com.example.voiceai.talkcore.accountErrorText
@@ -32,6 +37,7 @@ import com.example.wristai.AccountChats
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
 import com.example.wristai.FriendRemark
+import com.example.wristai.RemoteTalk
 import kotlinx.coroutines.*
 import java.util.UUID
 
@@ -206,6 +212,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var messages by remember { mutableStateOf(emptyList<TalkMsg>()) }
     var draft by remember { mutableStateOf("") }
     var sending by remember { mutableStateOf(false) }
+    // 貼圖（跟舊聊天室同一套內建 emoji）：S1 的 /v1/accounts/dm 目前只收 text，先用「emoji 當文字」送，收端看只有 emoji 就畫大貼圖
+    var stickers by remember(peer) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var invalid by remember { mutableStateOf(false) }
     var peerRead by remember { mutableStateOf(0) }
@@ -240,6 +248,13 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         val client = UUID.randomUUID().toString().replace("-", "")
         val body = draft.trim()
         scope.launch { try { exchange(body, client) } finally { sending = false } }
+    }
+
+    fun sendSticker(emoji: String) {
+        if (sending) return
+        sending = true
+        val client = UUID.randomUUID().toString().replace("-", "")
+        scope.launch { try { exchange(emoji, client) } finally { sending = false } }
     }
 
     LaunchedEffect(account, peer) {
@@ -310,7 +325,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         // A4（S1 2026-12-19）：別人的訊息帶語言（m.lang）；跟我語言不同時標在名字後面
                         val langTag = if (!mine && m.lang.isNotBlank()) roomLangName(m.lang) else ""
                         val who = if (mine) "我" else m.name.ifBlank { peerName } + (if (langTag.isNotBlank() && langTag != "國語") " · " + langTag else "")
+                        // 貼圖：kind=sticker，或只有 emoji 的文字（舊聊天室同一規則：RemoteTalk.isSticker）→ 不畫氣泡、放大 emoji
+                        val txt = m.text
                         if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
+                        else if (!txt.isNullOrBlank() && RemoteTalk.isSticker(txt)) StickerBubble(mine, txt.trim())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
                             state = if (mine && peerRead >= m.seq) "已讀".tr else null, content = {
@@ -334,6 +352,21 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         error?.let {
             Label(it, 13f, RoomInk.danger, 500, 19f, modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp), literal = true)
         }
+        // 貼圖面板（跟舊聊天室同一套 ChatStore.STICKERS）
+        if (stickers) Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)) {
+            ChatStore.STICKERS.chunked(6).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { emoji ->
+                        Box(Modifier.size(44.dp).clip(CircleShape).background(Paper.inset)
+                            .border(1.dp, Paper.line, CircleShape)
+                            .clickable { stickers = false; sendSticker(emoji) },
+                            contentAlignment = Alignment.Center) {
+                            Label(emoji, 22f, Paper.navy, 400, literal = true)
+                        }
+                    }
+                }
+            }
+        }
         if (!invalid) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp).heightIn(min = 72.dp)
             .shadow(2.dp, Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
             .border(1.dp, Paper.line, Paper.round(18.dp)).padding(horizontal = 15.dp, vertical = 8.dp),
@@ -348,6 +381,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     field()
                 })
             if (draft.isNotBlank()) PaperPill("傳送".tr, true) { send() }
+            else PaperPill("顯示貼圖".tr, stickers, true) { stickers = !stickers }
         }
         Spacer(Modifier.height(12.dp))
     }
