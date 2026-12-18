@@ -141,6 +141,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "007_accounts_incoming_invites.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "008_accounts_stickers.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 
@@ -185,6 +187,13 @@ _LEGACY_TEST_PUB_COSE = base64.urlsafe_b64decode(
     "pAECIAEhWCC4g9mBQkEZCszTu3HFifC35eeKBUzhTN9no9_nDhUu2iJYINI5PNdXqkBOinv0MNz9xmPsS7bGEeFikx18X3ap5Iul")
 _TEST_X, _TEST_Y = api._cose_ec2_p256(_LEGACY_TEST_PUB_COSE)
 _TEST_PUB_COSE = _cose_p256(_TEST_X, _TEST_Y)          # 同一把鑰匙，補上 alg=-7（ES256）
+
+def _fake_png(width=512, height=512, extra=b""):
+    """最小 PNG 標頭（簽章＋IHDR 尺寸）＋padding；帳號貼圖驗證只讀這些。"""
+    return (b"\x89PNG\r\n\x1a\n" + (13).to_bytes(4, "big") + b"IHDR"
+            + width.to_bytes(4, "big") + height.to_bytes(4, "big")
+            + b"\x08\x06\x00\x00\x00" + b"\x00" * 4 + extra)
+
 
 def _assertion(priv, cred, challenge, count=1, rp_id=None, origin=None,
                ctype="webauthn.get", flags=0x01, tamper=False, der=False):
@@ -524,7 +533,8 @@ class AccountStoreDbTest(unittest.TestCase):
             cur = conn.cursor()
             cur.execute("TRUNCATE dylan_accounts.people, dylan_accounts.passkeys, "
                         "dylan_accounts.devices, dylan_accounts.tickets, dylan_accounts.audit, "
-                        "dylan_accounts.incoming_invites")
+                        "dylan_accounts.incoming_invites, dylan_accounts.sticker_files, "
+                        "dylan_accounts.sticker_packs")
             cur.execute("DELETE FROM talk_contact_relationships")   # 先清好友關係，再清 profiles（FK）
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13 WHERE version = 1")
@@ -908,6 +918,112 @@ class AccountStoreDbTest(unittest.TestCase):
         self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.tickets "
                                      "WHERE purpose = 'friend' AND digest = %s "
                                      "AND consumed_at IS NULL", (api.digest32(inv2["code"]),)), 1)
+
+    def test_sticker_packs_lifecycle(self):
+        # A12：建立／列表／詳情／PNG／發布給好友／刪除＋權限與格式驗證。
+        a = self._register(source="10.0.19.1", cred=b"cred-st-a")
+        b = self._register(source="10.0.19.2", cred=b"cred-st-b")
+        c = self._register(source="10.0.19.3", cred=b"cred-st-c")
+        inv = self.store.create_invite(a["device_secret"], "10.0.19.10")
+        self.store.accept_invite(b["device_secret"], inv["code"])
+        png1 = _fake_png(512, 512, b"one")
+        png2 = _fake_png(512, 512, b"two")
+        res = self.store.create_sticker_pack(a["device_secret"], {
+            "title": "我的貼圖", "stickers": [
+                {"id": "s_1", "label": "笑臉", "png_base64": _b64(png1)},
+                {"id": "s-2", "label": "", "png_base64": _b64(png2).replace("", "\n")},
+            ]})
+        self.assertEqual(res["count"], 2)
+        pack_id = res["pack_id"]
+        # 列表（自己的）
+        packs = self.store.list_sticker_packs(a["device_secret"])["packs"]
+        self.assertEqual(len(packs), 1)
+        self.assertEqual(packs[0]["id"], pack_id)
+        self.assertEqual(packs[0]["title"], "我的貼圖")
+        self.assertEqual(packs[0]["count"], 2)
+        self.assertIs(packs[0]["shared"], False)
+        self.assertEqual(packs[0]["stickers"], [{"id": "s_1", "label": "笑臉"},
+                                                {"id": "s-2", "label": ""}])
+        self.assertIn("updated_at", packs[0])
+        # 自己讀詳情／PNG
+        detail = self.store.get_sticker_pack(a["device_secret"], pack_id)
+        self.assertEqual(detail["id"], pack_id)
+        self.assertEqual(len(detail["stickers"]), 2)
+        self.assertEqual(self.store.get_sticker_file(a["device_secret"], pack_id, "s_1"), png1)
+        # 好友未發布前讀不到；非好友也讀不到
+        for tok in (b["device_secret"], c["device_secret"]):
+            with self.assertRaises(api.AccountError) as e:
+                self.store.get_sticker_pack(tok, pack_id)
+            self.assertEqual(e.exception.code, 404)
+            with self.assertRaises(api.AccountError) as e:
+                self.store.get_sticker_file(tok, pack_id, "s_1")
+            self.assertEqual(e.exception.code, 404)
+        # 非建立者不能發布／刪除
+        with self.assertRaises(api.AccountError) as e:
+            self.store.share_sticker_pack(b["device_secret"], pack_id, True)
+        self.assertEqual(e.exception.code, 403)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.delete_sticker_pack(b["device_secret"], pack_id)
+        self.assertEqual(e.exception.code, 403)
+        # 發布 → 好友可讀可取 PNG；非好友仍不行；收回後又不行的
+        self.assertEqual(self.store.share_sticker_pack(a["device_secret"], pack_id, True),
+                         {"ok": True, "shared": True})
+        self.assertEqual(self.store.get_sticker_pack(b["device_secret"], pack_id)["title"], "我的貼圖")
+        self.assertEqual(self.store.get_sticker_file(b["device_secret"], pack_id, "s-2"), png2)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.get_sticker_pack(c["device_secret"], pack_id)
+        self.assertEqual(e.exception.code, 404)
+        self.assertEqual(self.store.sticker_send_check(a["device_secret"], pack_id, "s_1"), (pack_id, "s_1"))
+        self.assertEqual(self.store.sticker_send_check(b["device_secret"], pack_id, "s_1"), (pack_id, "s_1"))
+        with self.assertRaises(api.AccountError) as e:
+            self.store.sticker_send_check(c["device_secret"], pack_id, "s_1")
+        self.assertEqual(e.exception.code, 404)
+        self.assertEqual(self.store.share_sticker_pack(a["device_secret"], pack_id, False),
+                         {"ok": True, "shared": False})
+        with self.assertRaises(api.AccountError) as e:
+            self.store.get_sticker_pack(b["device_secret"], pack_id)
+        self.assertEqual(e.exception.code, 404)
+        # 格式驗證：256×256 / 非 PNG / 超大 / 壞 ID / 重複 ID / 空標題 / 共用 bad token
+        bad_cases = [
+            {"title": "", "stickers": [{"id": "a", "png_base64": _b64(png1)}]},
+            {"title": "x" * 41, "stickers": [{"id": "a", "png_base64": _b64(png1)}]},
+            {"title": "x", "stickers": []},
+            {"title": "x", "stickers": [{"id": "bad/id", "png_base64": _b64(png1)}]},
+            {"title": "x", "stickers": [{"id": "a", "png_base64": _b64(_fake_png(256, 256))}]},
+            {"title": "x", "stickers": [{"id": "a", "png_base64": _b64(b"not-png")}]},
+            {"title": "x", "stickers": [{"id": "a", "png_base64": "!!!"}]},
+            {"title": "x", "stickers": [{"id": "a", "png_base64": _b64(png1)},
+                                         {"id": "a", "png_base64": _b64(png1)}]},
+        ]
+        for bad in bad_cases:
+            with self.assertRaises(api.AccountError) as e:
+                self.store.create_sticker_pack(a["device_secret"], bad)
+            self.assertEqual(e.exception.code, 400, bad.get("title"))
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_sticker_pack(a["device_secret"],
+                                           {"title": "x", "stickers": [{"id": "a", "png_base64": _b64(png1)}] * 33})
+        self.assertEqual(e.exception.code, 400)
+        big = _fake_png(512, 512, b"x" * (2 * 1024 * 1024))
+        with self.assertRaises(api.AccountError) as e:
+            self.store.create_sticker_pack(a["device_secret"],
+                                           {"title": "big", "stickers": [{"id": "a", "png_base64": _b64(big)}]})
+        self.assertEqual(e.exception.code, 413)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.share_sticker_pack(a["device_secret"], pack_id, "yes")
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.list_sticker_packs("bad-token")
+        self.assertEqual(e.exception.code, 401)
+        # 刪除（軟刪）→ 列表空、詳情／PNG／送圖檢查皆 404；再刪 404
+        self.assertEqual(self.store.delete_sticker_pack(a["device_secret"], pack_id), {"ok": True})
+        self.assertEqual(self.store.list_sticker_packs(a["device_secret"])["packs"], [])
+        for call in (lambda: self.store.get_sticker_pack(a["device_secret"], pack_id),
+                     lambda: self.store.get_sticker_file(a["device_secret"], pack_id, "s_1"),
+                     lambda: self.store.delete_sticker_pack(a["device_secret"], pack_id),
+                     lambda: self.store.sticker_send_check(a["device_secret"], pack_id, "s_1")):
+            with self.assertRaises(api.AccountError) as e:
+                call()
+            self.assertEqual(e.exception.code, 404)
 
     def test_incoming_invites_queue(self):
         # A8：指定對象邀請佇列——create → incoming 列表 → accept/decline；重送同對象 idempotent。

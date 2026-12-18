@@ -69,6 +69,12 @@ TICKET_DEVICE_TTL_SEC = 3600          # 裝置一次性代碼：1 小時（與 a
 TICKET_RECOVERY_TTL_SEC = 30 * 86400  # 復原碼：30 天（暂定值；產品要改就改這裡——見 NOTICE）
 RECOVERY_REISSUE_MAX_PER_WINDOW = 10  # 補發／重置復原碼：每來源每小時上限
 RECOVERY_REISSUE_WINDOW_SEC = 3600
+STICKER_MAX_PACKS_PER_PERSON = 50     # 每人（未刪除）貼圖包上限（A12）
+STICKER_PACK_MAX_ITEMS = 32           # 每包 1..32 張
+STICKER_PNG_MAX_BYTES = 2 * 1024 * 1024
+STICKER_PACK_MAX_BYTES = 40 * 1024 * 1024
+STICKER_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+PNG_SIG = b"\x89PNG\r\n\x1a\n"
 TICKET_MAX_PER_PERSON = 5             # 每人未消耗票據上限（與 account_sandbox 契約同）
 CONTACT_ID_LEN = 10                   # 與 talk.py _rand(10) 同格式
 ID_CHARS = string.ascii_letters + string.digits
@@ -1454,6 +1460,275 @@ class AccountStore:
             return {"ok": True}
 
         return self._tx(tx)
+
+    # ---------- A12：帳號制貼圖包（同帳號同步；預設私有；可發布給好友） ----------
+    @staticmethod
+    def _sticker_pack_id(value):
+        try:
+            return uuid.UUID(str(value or ""))
+        except (ValueError, AttributeError):
+            raise AccountError(404, "找不到這個貼圖包")
+
+    @staticmethod
+    def _decode_sticker_png(raw):
+        """base64（可帶換行）→ PNG bytes；驗簽章／IHDR 512×512／≤2MB。"""
+        if not isinstance(raw, str) or not raw.strip():
+            raise AccountError(400, "貼圖 PNG 格式不對")
+        text = "".join(raw.split())
+        if len(text) > 3_000_000:
+            raise AccountError(413, "貼圖太大了")
+        data = None
+        for decoder in (base64.b64decode, base64.urlsafe_b64decode):
+            try:
+                candidate = decoder(text, validate=True) if decoder is base64.b64decode else \
+                    base64.b64decode(text.replace("-", "+").replace("_", "/"), validate=True)
+                data = candidate
+                break
+            except Exception:
+                continue
+        if data is None:
+            raise AccountError(400, "貼圖 PNG 格式不對")
+        if not data or len(data) > STICKER_PNG_MAX_BYTES:
+            raise AccountError(413, "貼圖太大了")
+        if len(data) < 33 or data[:8] != PNG_SIG or data[12:16] != b"IHDR":
+            raise AccountError(400, "貼圖 PNG 格式不對")
+        width = int.from_bytes(data[16:20], "big")
+        height = int.from_bytes(data[20:24], "big")
+        if (width, height) != (512, 512):
+            raise AccountError(400, "貼圖要是 512×512 PNG")
+        return data
+
+    @staticmethod
+    def _sticker_pack_view(row, files):
+        pid, title, shared, updated = row
+        stickers = [{"id": r[0], "label": r[1]} for r in files]
+        return {"id": str(pid), "title": title, "count": len(stickers), "shared": bool(shared),
+                "updated_at": updated.isoformat(), "stickers": stickers}
+
+    def _sticker_visible(self, cur, me, pack):
+        """pack = (owner_person_id, owner_contact, shared)；自己或（shared 且雙向好友）可讀。"""
+        owner_person, owner_contact, shared = pack
+        if owner_person == me[1]:
+            return True
+        if not shared:
+            return False
+        cur.execute("SELECT 1 FROM talk_contact_relationships a "
+                    "JOIN talk_contact_relationships b ON b.contact_id = a.peer_id "
+                    "AND b.peer_id = a.contact_id AND b.kind = 'peers' "
+                    "WHERE a.contact_id = %s AND a.peer_id = %s AND a.kind = 'peers'",
+                    (me[2], owner_contact))
+        return cur.fetchone() is not None
+
+    def create_sticker_pack(self, token, body):
+        """建立貼圖包（A12）：{title≤40, stickers:[{id,label,png_base64}]} → {pack_id, count}。
+
+        1..32 張、id 格式 [A-Za-z0-9_-]{1,40} 且不重複、PNG 512×512 ≤2MB／張、整包 ≤40MB；
+        預設私有（shared=false）。每人未刪除包上限 50。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        title = str(body.get("title") or "").strip()
+        if not title:
+            raise AccountError(400, "貼圖包名稱不能空白")
+        if len(title) > 40:
+            raise AccountError(400, "貼圖包名稱太長")
+        items = body.get("stickers")
+        if not isinstance(items, list) or not (1 <= len(items) <= STICKER_PACK_MAX_ITEMS):
+            raise AccountError(400, f"貼圖包要 1～{STICKER_PACK_MAX_ITEMS} 張")
+        parsed, seen, total = [], set(), 0
+        for item in items:
+            if not isinstance(item, dict):
+                raise AccountError(400, "貼圖格式不對")
+            sid = str(item.get("id") or "").strip()
+            if not STICKER_ID_RE.fullmatch(sid):
+                raise AccountError(400, "貼圖 ID 格式不對")
+            if sid in seen:
+                raise AccountError(400, "貼圖 ID 重複")
+            label = str(item.get("label") or "").strip()
+            if len(label) > 40:
+                raise AccountError(400, "貼圖標籤太長")
+            png = self._decode_sticker_png(item.get("png_base64"))
+            total += len(png)
+            if total > STICKER_PACK_MAX_BYTES:
+                raise AccountError(413, "貼圖包太大了")
+            seen.add(sid)
+            parsed.append((sid, label, png))
+
+        def tx(conn, cur):
+            cur.execute("SELECT count(*) FROM dylan_accounts.sticker_packs "
+                        "WHERE owner_person_id = %s AND deleted_at IS NULL", (me[1],))
+            if cur.fetchone()[0] >= STICKER_MAX_PACKS_PER_PERSON:
+                raise AccountError(429, "貼圖包太多了")
+            cur.execute("INSERT INTO dylan_accounts.sticker_packs (owner_person_id, title) "
+                        "VALUES (%s, %s) RETURNING id", (me[1], title))
+            pack_id = cur.fetchone()[0]
+            for pos, (sid, label, png) in enumerate(parsed, 1):
+                cur.execute("INSERT INTO dylan_accounts.sticker_files "
+                            "(pack_id, sticker_id, position, label, png) VALUES (%s, %s, %s, %s, %s)",
+                            (pack_id, sid, pos, label, png))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
+                        "VALUES (%s, 'sticker_pack_created')", (me[1],))
+            return {"pack_id": str(pack_id), "count": len(parsed)}
+
+        return self._tx(tx)
+
+    def list_sticker_packs(self, token):
+        """我的貼圖包清單（A12；只列自己的未刪除包，含 stickers:[{id,label}]）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        packs = self._read("SELECT id, title, shared, updated_at FROM dylan_accounts.sticker_packs "
+                           "WHERE owner_person_id = %s AND deleted_at IS NULL "
+                           "ORDER BY updated_at DESC", (me[1],))
+        files = self._read("SELECT f.pack_id, f.sticker_id, f.label FROM dylan_accounts.sticker_files f "
+                           "JOIN dylan_accounts.sticker_packs p ON p.id = f.pack_id "
+                           "WHERE p.owner_person_id = %s AND p.deleted_at IS NULL "
+                           "ORDER BY f.pack_id, f.position", (me[1],))
+        by_pack = {}
+        for pid, sid, label in files:
+            by_pack.setdefault(pid, []).append((sid, label))
+        return {"packs": [self._sticker_pack_view(row, by_pack.get(row[0], [])) for row in packs]}
+
+    def _read_sticker_pack(self, cur, pack_id):
+        cur.execute("SELECT p.id, p.title, p.shared, p.updated_at, p.owner_person_id, o.contact_id, "
+                    "p.deleted_at FROM dylan_accounts.sticker_packs p "
+                    "JOIN dylan_accounts.people o ON o.id = p.owner_person_id WHERE p.id = %s",
+                    (pack_id,))
+        row = cur.fetchone()
+        if row is None or row[6] is not None:
+            raise AccountError(404, "找不到這個貼圖包")
+        return row
+
+    def get_sticker_pack(self, token, pack_id):
+        """貼圖包詳情（A12）：自己或已發布（shared=true）的好友可讀；否則 404。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        pid = self._sticker_pack_id(pack_id)
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._read_sticker_pack(cur, pid)
+                if not self._sticker_visible(cur, me, (row[4], row[5], row[2])):
+                    raise AccountError(404, "找不到這個貼圖包")
+                cur.execute("SELECT sticker_id, label FROM dylan_accounts.sticker_files "
+                            "WHERE pack_id = %s ORDER BY position", (pid,))
+                files = cur.fetchall()
+        finally:
+            conn.close()
+        return self._sticker_pack_view((row[0], row[1], row[2], row[3]), files)
+
+    def get_sticker_file(self, token, pack_id, sticker_id):
+        """取貼圖 PNG bytes（A12）；權限同 get_sticker_pack；找不到 → 404。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        pid = self._sticker_pack_id(pack_id)
+        sid = str(sticker_id or "")
+        if not STICKER_ID_RE.fullmatch(sid):
+            raise AccountError(404, "找不到這個貼圖")
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._read_sticker_pack(cur, pid)
+                if not self._sticker_visible(cur, me, (row[4], row[5], row[2])):
+                    raise AccountError(404, "找不到這個貼圖")
+                cur.execute("SELECT png FROM dylan_accounts.sticker_files "
+                            "WHERE pack_id = %s AND sticker_id = %s", (pid, sid))
+                frow = cur.fetchone()
+        finally:
+            conn.close()
+        if frow is None:
+            raise AccountError(404, "找不到這個貼圖")
+        return bytes(frow[0])
+
+    def delete_sticker_pack(self, token, pack_id):
+        """刪除自己的貼圖包（A12；軟刪除，聊天舊訊息仍可顯示已刪除）。非自己 → 403。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        pid = self._sticker_pack_id(pack_id)
+
+        def tx(conn, cur):
+            cur.execute("SELECT owner_person_id, deleted_at FROM dylan_accounts.sticker_packs "
+                        "WHERE id = %s FOR UPDATE", (pid,))
+            row = cur.fetchone()
+            if row is None or row[1] is not None:
+                raise AccountError(404, "找不到這個貼圖包")
+            if row[0] != me[1]:
+                raise AccountError(403, "只有建立者可以刪除貼圖包")
+            cur.execute("UPDATE dylan_accounts.sticker_packs SET deleted_at = clock_timestamp(), "
+                        "updated_at = clock_timestamp() WHERE id = %s", (pid,))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) "
+                        "VALUES (%s, 'sticker_pack_deleted')", (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def share_sticker_pack(self, token, pack_id, shared):
+        """發布／收回貼圖包給好友（A12）：body {shared: bool}；只有建立者 → 否則 403。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(shared, bool):
+            raise AccountError(400, "格式不對")
+        pid = self._sticker_pack_id(pack_id)
+
+        def tx(conn, cur):
+            cur.execute("SELECT owner_person_id, deleted_at FROM dylan_accounts.sticker_packs "
+                        "WHERE id = %s FOR UPDATE", (pid,))
+            row = cur.fetchone()
+            if row is None or row[1] is not None:
+                raise AccountError(404, "找不到這個貼圖包")
+            if row[0] != me[1]:
+                raise AccountError(403, "只有建立者可以發布貼圖包")
+            cur.execute("UPDATE dylan_accounts.sticker_packs SET shared = %s, "
+                        "updated_at = clock_timestamp() WHERE id = %s", (shared, pid))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, %s)",
+                        (me[1], "sticker_pack_shared" if shared else "sticker_pack_unshared"))
+            return {"ok": True, "shared": shared}
+
+        return self._tx(tx)
+
+    def sticker_send_check(self, token, pack_id, sticker_id):
+        """送訊息貼圖前檢查（A12）：我能讀這個包（自己或已發布好友）且該 sticker 存在 → (pack_id, sticker_id)。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        pid = self._sticker_pack_id(pack_id)
+        sid = str(sticker_id or "")
+        if not STICKER_ID_RE.fullmatch(sid):
+            raise AccountError(404, "找不到這個貼圖")
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                row = self._read_sticker_pack(cur, pid)
+                if not self._sticker_visible(cur, me, (row[4], row[5], row[2])):
+                    raise AccountError(404, "找不到這個貼圖")
+                cur.execute("SELECT 1 FROM dylan_accounts.sticker_files WHERE pack_id = %s "
+                            "AND sticker_id = %s", (pid, sid))
+                if cur.fetchone() is None:
+                    raise AccountError(404, "找不到這個貼圖")
+        finally:
+            conn.close()
+        return str(pid), sid
 
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""

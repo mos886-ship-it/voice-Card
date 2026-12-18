@@ -42,7 +42,7 @@ class DylanAdminTest(unittest.TestCase):
             cur.execute(t._git_show("003_talk_push_outbox.sql"))
             conn.commit()
             from datastore.accounts import migrate_accounts as mig
-            assert mig.apply(conn) == [1, 2, 3, 4, 5, 6, 7]
+            assert mig.apply(conn) == [1, 2, 3, 4, 5, 6, 7, 8]
             cur = conn.cursor()
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true WHERE version = 1")
             conn.commit()
@@ -222,7 +222,7 @@ class DylanAdminTest(unittest.TestCase):
             cli.ENV_FILE, cli.MIGRATION_DIR, cli.BACKUP_STATUS = old
         texts = [c[1] for c in checks]
         self.assertTrue(any("管理 API 200" in x for x in texts), texts)
-        self.assertTrue(any("遷移最新：talk v3 + accounts v7" in x for x in texts), texts)
+        self.assertTrue(any("遷移最新：talk v3 + accounts v8" in x for x in texts), texts)
         self.assertTrue(any(x.startswith("備份已 ") for x in texts), texts)   # 2026-12-18 已超過 36h → WARN
         levels = {c[0] for c in checks}
         self.assertTrue(levels <= {"OK", "WARN", "FAIL"})

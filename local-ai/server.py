@@ -1137,6 +1137,23 @@ FAILS_LOCK = threading.Lock()
 class Handler(BaseHTTPRequestHandler):
     timeout = 120   # 連上來卻不送資料的連線 2 分鐘後斷掉，不會一直佔著
 
+    def _bytes(self, code, data, content_type, headers=None):
+        """二進位回應（貼圖 PNG）。"""
+        self.send_response(code)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _body_large(self, max_bytes):
+        """大 body 讀取（貼圖包上傳用；_body 上限 10KB）。"""
+        n = int(self.headers.get("Content-Length", "0") or 0)
+        if n <= 0 or n > max_bytes:
+            raise ValueError("too big")
+        return json.loads(self.rfile.read(n).decode("utf-8"))
+
     def _account_error(self, e, *, no_store=False):
         """帳號服務錯誤 → JSON；429 若有限流等待秒數一併回 retry_after（A10）。"""
         body = {"error": str(e)}
@@ -1661,6 +1678,38 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號邀請佇列失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e)
+        if self.path.split("?")[0] == "/v1/accounts/stickers/packs":
+            # A12：我的貼圖包清單
+            try:
+                return self._json(200, ACCOUNT.list_sticker_packs(self.headers.get("X-Account-Token", "")),
+                                  no_store=True)
+            except account_api.AccountError as e:
+                log(f"  貼圖包清單失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path.split("?")[0].startswith("/v1/accounts/stickers/packs/"):
+            # A12：貼圖包詳情（自己或已發布好友）
+            parts = self.path.split("?")[0].strip("/").split("/")   # v1 accounts stickers packs id
+            if len(parts) == 5:
+                try:
+                    return self._json(200, ACCOUNT.get_sticker_pack(
+                        self.headers.get("X-Account-Token", ""), parts[4]), no_store=True)
+                except account_api.AccountError as e:
+                    log(f"  貼圖包查詢失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
+        if self.path.split("?")[0].startswith("/v1/accounts/stickers/file/"):
+            # A12：貼圖 PNG bytes
+            parts = self.path.split("?")[0].strip("/").split("/")   # v1 accounts stickers file pack sticker
+            if len(parts) == 6:
+                try:
+                    data = ACCOUNT.get_sticker_file(
+                        self.headers.get("X-Account-Token", ""), parts[4], parts[5])
+                    return self._bytes(200, data, "image/png",
+                                       {"Cache-Control": "private, max-age=3600"})
+                except account_api.AccountError as e:
+                    log(f"  貼圖檔案失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
         if self.path.split("?")[0] == "/v1/accounts/devices":
             try:
                 ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
@@ -2002,6 +2051,17 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號私訊失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+            if body.get("kind") == "sticker":
+                pack, sticker = body.get("pack"), body.get("sticker")
+                if not pack and isinstance(sticker, str) and "/" in sticker:
+                    pack, sticker = sticker.split("/", 1)
+                if pack:
+                    try:
+                        pack, sticker = ACCOUNT.sticker_send_check(token, str(pack), str(sticker))
+                    except account_api.AccountError as e:
+                        log(f"  帳號貼圖訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
+                    body = {**body, "pack": pack, "sticker": sticker}
             try:
                 return self._talk(lambda: TALK.account_dm(identity, body), no_store=True)
             except talk.TalkError as e:
@@ -2105,6 +2165,38 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號登入失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/stickers/packs":
+            # A12：建立貼圖包（body 可到 60MB＋base64；nginx 上限 64m）
+            try:
+                body = self._body_large(62 * 1024 * 1024)
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.create_sticker_pack(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  貼圖包建立失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path.startswith("/v1/accounts/stickers/packs/") and \
+                self.path.endswith("/share"):
+            # A12：發布／收回貼圖包給好友 {shared: bool}
+            parts = self.path.split("?")[0].strip("/").split("/")   # v1 accounts stickers packs id share
+            if len(parts) != 6:
+                return self._json(404, {"error": "not found"})
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.share_sticker_pack(
+                    self.headers.get("X-Account-Token", ""), parts[4], body.get("shared")))
+            except account_api.AccountError as e:
+                log(f"  貼圖包分享失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
         if self.path == "/v1/accounts/profile":
             # A2：改自己的帳號個人檔案（部分更新：只改有送的欄位）
             try:
@@ -2241,6 +2333,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if self._s1_owned(self.path.partition("?")[0]):
             return self._s1_only()
+        path = self.path.partition("?")[0]
+        if path.startswith("/v1/accounts/stickers/packs/") and not path.endswith("/share"):
+            # A12：刪除自己的貼圖包（軟刪除）
+            parts = path.strip("/").split("/")
+            if len(parts) == 5:
+                try:
+                    return self._json(200, ACCOUNT.delete_sticker_pack(
+                        self.headers.get("X-Account-Token", ""), parts[4]))
+                except account_api.AccountError as e:
+                    log(f"  貼圖包刪除失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
         if NON_AI and self.path.startswith("/v1/jobs/"):
             return self._ai_unavailable()
         if self.path.startswith("/v1/talk/"):

@@ -33,6 +33,16 @@ def hit(path, data=None, headers=None, method=None):
         return e.code, body
 
 
+def hit_raw(path, headers=None):
+    """GET 二進位（貼圖 PNG）；回 (status, bytes, content_type)。"""
+    req = urllib.request.Request(BASE + path, headers=headers or {}, method="GET")
+    try:
+        r = urllib.request.urlopen(req, timeout=8)
+        return r.status, r.read(), r.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), e.headers.get("Content-Type", "")
+
+
 def start_fake(env_extra=None):
     tmp = tempfile.mkdtemp(prefix="dylan-chat-e2e-")
     env = dict(os.environ)
@@ -276,6 +286,69 @@ try:
         code, rec_403 = hit("/v1/accounts/dm/recall", {"peer": contactB, "seq": seq_sticker},
                             {"X-Account-Token": tokenE2})
         assert code == 403, f"A11 非好友收回 403: {code} {rec_403}"
+
+        # ---- 4k) A12：帳號貼圖包跨端（建立／列表／發布／好友讀＋PNG／dm pack sticker／刪除）----
+        st_png = t._fake_png(512, 512, b"e2e-sticker")
+        code, pk = hit("/v1/accounts/stickers/packs",
+                       {"title": "跨端貼圖", "stickers": [{"id": "p1", "label": "一號",
+                                                           "png_base64": t._b64(st_png)}]},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and pk.get("count") == 1 and pk.get("pack_id"), f"A12 建立包: {code} {pk}"
+        pack_id = pk["pack_id"]
+        code, plist = hit("/v1/accounts/stickers/packs", None, {"X-Account-Token": tokenA})
+        pack = next((x for x in plist.get("packs", []) if x.get("id") == pack_id), None) if code == 200 else None
+        assert pack and pack.get("title") == "跨端貼圖" and pack.get("shared") is False \
+            and pack.get("stickers") == [{"id": "p1", "label": "一號"}], f"A12 列表: {code} {plist}"
+        code, _ = hit(f"/v1/accounts/stickers/packs/{pack_id}", None, {"X-Account-Token": tokenB})
+        assert code == 404, f"A12 未發布好友應 404: {code}"
+        code, shr = hit(f"/v1/accounts/stickers/packs/{pack_id}/share", {"shared": True},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and shr.get("shared") is True, f"A12 分享: {code} {shr}"
+        code, pb = hit(f"/v1/accounts/stickers/packs/{pack_id}", None, {"X-Account-Token": tokenB})
+        assert code == 200 and pb.get("title") == "跨端貼圖" and pb.get("shared") is True, f"A12 好友詳情: {code} {pb}"
+        code, raw, ctype = hit_raw(f"/v1/accounts/stickers/file/{pack_id}/p1", {"X-Account-Token": tokenB})
+        assert code == 200 and raw == st_png and "image/png" in ctype, f"A12 PNG: {code} {ctype} {len(raw)}"
+        code, _, _ = hit_raw(f"/v1/accounts/stickers/file/{pack_id}/p1", {"X-Account-Token": tokenE2})
+        assert code == 404, f"A12 非好友取 PNG 應 404: {code}"
+        # dm 送 pack/sticker（欄位式＋字串式 "pack/sticker"）
+        time.sleep(1.1)
+        code, spl = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "sticker", "pack": pack_id,
+                                             "sticker": "p1", "client": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
+                        {"X-Account-Token": tokenA})
+        smsg = next((m for m in spl.get("msgs", []) if m.get("kind") == "sticker"
+                     and m.get("pack") == pack_id and m.get("sticker") == "p1"), None) if code == 200 else None
+        assert code == 200 and smsg, f"A12 dm pack sticker: {code} {spl}"
+        time.sleep(1.1)
+        code, sstr = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "sticker",
+                                              "sticker": f"{pack_id}/p1",
+                                              "client": "ffffffffffffffffffffffffffffffff"},
+                         {"X-Account-Token": tokenA})
+        smsg2 = next((m for m in sstr.get("msgs", []) if m.get("kind") == "sticker"
+                      and m.get("pack") == pack_id and m.get("client") == "ffffffffffffffffffffffffffffffff"),
+                      None) if code == 200 else None
+        assert code == 200 and smsg2 and smsg2.get("sticker") == "p1", f"A12 dm 字串式 pack/sticker: {code} {sstr}"
+        code, _ = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "sticker",
+                                           "pack": "00000000-0000-0000-0000-000000000000", "sticker": "p1",
+                                           "client": "11111111111111111111111111111111"},
+                      {"X-Account-Token": tokenA})
+        assert code == 404, f"A12 不存在的包送訊應 404: {code}"
+        # 發布收回 → 好友讀不到；非建立者不能刪；建立者刪除 → PNG／送訊 404
+        code, unshr = hit(f"/v1/accounts/stickers/packs/{pack_id}/share", {"shared": False},
+                          {"X-Account-Token": tokenA})
+        assert code == 200 and unshr.get("shared") is False
+        code, _ = hit(f"/v1/accounts/stickers/packs/{pack_id}", None, {"X-Account-Token": tokenB})
+        assert code == 404, f"A12 收回後好友應 404: {code}"
+        code, _ = hit(f"/v1/accounts/stickers/packs/{pack_id}", None, {"X-Account-Token": tokenB}, method="DELETE")
+        assert code == 403, f"A12 非建立者刪除應 403: {code}"
+        code, delr = hit(f"/v1/accounts/stickers/packs/{pack_id}", None, {"X-Account-Token": tokenA}, method="DELETE")
+        assert code == 200 and delr == {"ok": True}, f"A12 刪除: {code} {delr}"
+        code, _, _ = hit_raw(f"/v1/accounts/stickers/file/{pack_id}/p1", {"X-Account-Token": tokenA})
+        assert code == 404, f"A12 刪除後 PNG 應 404: {code}"
+        time.sleep(1.1)
+        code, _ = hit("/v1/accounts/dm", {"peer": contactB, "after": 0, "kind": "sticker", "pack": pack_id,
+                                           "sticker": "p1", "client": "22222222222222222222222222222222"},
+                      {"X-Account-Token": tokenA})
+        assert code == 404, f"A12 已刪除包送訊應 404: {code}"
 
         # ---- 4f) A6/A7：群組分類、下一個活動、待你處理 ----
         at_ms = int(time.time() * 1000) + 2 * 86400 * 1000

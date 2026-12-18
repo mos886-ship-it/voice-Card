@@ -95,6 +95,18 @@ def main():
             if incoming_cols and not required_incoming <= incoming_cols:
                 raise SystemExit("Account incoming invite migration is partially present or not readable by this role.")
             print("Account incoming invite migration:", "present" if required_incoming <= incoming_cols else "pending")
+            sticker_cols = {tuple(row) for row in conn.execute("""
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND
+                      ((table_name = 'sticker_packs' AND column_name IN ('owner_person_id','shared','deleted_at')) OR
+                       (table_name = 'sticker_files' AND column_name IN ('pack_id','sticker_id','png')))
+            """)}
+            required_sticker = {("sticker_packs", c) for c in ("owner_person_id", "shared", "deleted_at")} | \
+                               {("sticker_files", c) for c in ("pack_id", "sticker_id", "png")}
+            if sticker_cols and not required_sticker <= sticker_cols:
+                raise SystemExit("Account sticker migration is partially present or not readable by this role.")
+            print("Account sticker migration:", "present" if required_sticker <= sticker_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

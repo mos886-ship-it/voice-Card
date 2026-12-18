@@ -23,10 +23,12 @@ HERE = Path(__file__).resolve().parent
 ACCOUNTS = HERE
 FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admin.sql",
          4: "004_accounts_campaigns.sql", 5: "005_accounts_audit_device.sql",
-         6: "006_accounts_legacy_revoke.sql", 7: "007_accounts_incoming_invites.sql"}
+         6: "006_accounts_legacy_revoke.sql", 7: "007_accounts_incoming_invites.sql",
+         8: "008_accounts_stickers.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
-        6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites"}
+        6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
+        8: "008_accounts_stickers"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -36,6 +38,9 @@ AUDIT_DEVICE_COLS = {("settings", "audit_retention_days"), ("devices", "platform
 LEGACY_REVOKE_COLS = {("people", "legacy_revoked_at")}
 INCOMING_INVITE_COLS = {("incoming_invites", "from_person_id"), ("incoming_invites", "to_person_id"),
                         ("incoming_invites", "status"), ("incoming_invites", "created_at")}
+STICKER_COLS = {("sticker_packs", "owner_person_id"), ("sticker_packs", "shared"),
+                ("sticker_packs", "deleted_at"), ("sticker_files", "pack_id"),
+                ("sticker_files", "sticker_id"), ("sticker_files", "png")}
 
 
 class MigrateError(Exception):
@@ -101,6 +106,8 @@ def inspect(conn):
                 present.add(6)
             if INCOMING_INVITE_COLS <= cols:
                 present.add(7)
+            if STICKER_COLS <= cols:
+                present.add(8)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -200,6 +207,14 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (7) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(7)
+        if 8 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if STICKER_COLS & cols and not STICKER_COLS <= cols:
+                raise MigrateError("貼圖表欄位部分存在（008_accounts_stickers 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[8]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (8) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(8)
     return applied
 
 

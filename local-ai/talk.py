@@ -1287,6 +1287,8 @@ class Rooms:
                     elif kind == "sticker":
                         msg = {"kind": "sticker", "sticker": body.get("sticker"),
                                "client": body.get("client"), "re": body.get("re")}
+                        if "pack" in body:                       # A12：跨端貼圖包（pack/sticker）
+                            msg["pack"] = body.get("pack")
                     elif kind == "location":
                         msg = {"kind": "location", "lat": body.get("lat"), "lon": body.get("lon"),
                                "acc": body.get("acc"), "place": body.get("place")}
@@ -1332,6 +1334,7 @@ class Rooms:
             self.group_sent[cid] = sent + [now]
             original.pop("text", None)
             original.pop("sticker", None)
+            original.pop("pack", None)
             original["kind"] = "recalled"
             self._gpost(g, cid, "recall", who=f"msg:{seq}")
             self._save_groups()
@@ -1456,7 +1459,10 @@ class Rooms:
                 st = str(body.get("sticker") or "").strip()
                 if not st or len(st) > STICKER_RE:
                     raise TalkError(400, "貼圖不對")
-                m = self._gpost(g, cid, "sticker", sticker=st, client=client, re=self._reply_to(g, body))
+                pack = str(body.get("pack") or "").strip()
+                pack = pack if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", pack) else None
+                m = self._gpost(g, cid, "sticker", sticker=st, pack=pack, client=client,
+                                re=self._reply_to(g, body))
             elif kind == "location":
                 try:
                     lat, lon = float(body.get("lat")), float(body.get("lon"))
@@ -1601,6 +1607,7 @@ class Rooms:
             if original is not None:
                 original.pop("text", None)
                 original.pop("sticker", None)
+                original.pop("pack", None)
                 original["kind"] = "recalled"
             self._gpost(group, cid, "recall", who=target)
             self._save_groups()

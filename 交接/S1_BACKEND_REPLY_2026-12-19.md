@@ -92,3 +92,14 @@
 - 回包多 `"gid"`（與既有 `"id"` 相同）；舊 App 只送 text 不受影響。不支援的 kind → 400「不支援這種訊息」。
 - 收回：`POST /v1/accounts/dm/recall` `{peer, seq}` → `{"ok":true}`；只能收回自己的 `text`／`sticker`（該則變 `kind:"recalled"`、移掉 text/sticker，並留一則 `kind:"recall"` 系統訊息），行為同 talk 群組 `group_recall`；`voice`／`location` 不比照收回（404「找不到可收回的訊息」，與群組規則相同，要放寬再講）；seq 非整數 400、非好友 403、不是自己的／找不到 404。
 - 照片／相簿：這輪不做。
+
+## A12（追加，2026-12-19 哈哈）：帳號制貼圖包跨端發布／下載（已做）
+全部吃 `X-Account-Token`，預設私有：
+- `POST /v1/accounts/stickers/packs` body `{title≤40, stickers:[{id,label,png_base64}]}`（1–32 張、id `[A-Za-z0-9_-]{1,40}` 不重複、label≤40、PNG 簽章＋IHDR 512×512、每張 ≤2MB、整包 ≤40MB；body 上限 62MB，nginx 64m）→ `{pack_id,count}`。每人未刪除包上限 50（429「貼圖包太多了」）。
+- `GET /v1/accounts/stickers/packs` → `{packs:[{id,title,count,shared,updated_at(ISO8601),stickers:[{id,label}]}]}`（自己的未刪除包，updated_at 新到舊）。
+- `GET /v1/accounts/stickers/packs/<pack_id>` → 同單包形狀（自己或 shared=true 的雙向好友；否則 404「找不到這個貼圖包」）
+- `GET /v1/accounts/stickers/file/<pack_id>/<sticker_id>` → `image/png` bytes（同一權限；Cache-Control private, max-age=3600；404「找不到這個貼圖」）
+- `DELETE /v1/accounts/stickers/packs/<pack_id>` → `{ok:true}`（只有建立者；非建立者 403「只有建立者可以刪除貼圖包」；軟刪除，舊訊息仍可看到 pack/sticker id → 顯示已刪除）
+- `POST /v1/accounts/stickers/packs/<pack_id>/share` `{shared:true|false}` → `{ok:true, shared}`（只有建立者；非 bool 400）
+- 訊息端：`POST /v1/accounts/dm` `kind=sticker` 可帶 `pack`＋`sticker`，或 `sticker` 字串 `"<pack_id>/<sticker_id>"`（伺服器拆開儲存）；送訊前驗證我能讀此包且貼圖存在（否則 404「找不到這個貼圖」）；訊息物件帶 `pack`、`sticker`；舊純代號（如 `e:😀`）照舊。收回時 pack 欄位也會移除。
+- 公開分享／分享連結：先不做。
