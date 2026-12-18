@@ -54,7 +54,7 @@ internal var watchStatusSource: suspend (Context) -> WatchStatus = { context ->
     }
 }
 
-@Composable private fun rememberWatchStatus(): WatchStatus {
+@Composable internal fun rememberWatchStatus(): WatchStatus {
     val context = LocalContext.current
     var status by remember { mutableStateOf(WatchStatus()) }
     LaunchedEffect(Unit) { while (true) { status = watchStatusSource(context); delay(5_000) } }
@@ -465,58 +465,13 @@ private data class Step(val whenText: String, val title: String, val text: Strin
  * 原稿的「看車機 GPS 共享畫面」「看車機對話畫面」打開照原稿重畫的車機畫面（V2CarScreens.kt）。
  */
 @Composable internal fun V2CarPage(go: (String) -> Unit = {}) {
-    val context = LocalContext.current
-    var on by remember { mutableStateOf(CarSwitches.enabled(context)) }
-    var status by remember { mutableStateOf<String?>(null) }
-    PageTitle(R.raw.v2_car, "車機版大D", "連上車機後自動出現", V2Look.t.tagGold, V2Look.t.tagGoldText, "carStateTag")
+    PageTitle(R.raw.v2_car, "車機版大D", "連上車機後自動出現，不用另外安裝", V2Look.t.tagGold, V2Look.t.tagGoldText, "carStateTag")
     Card(Paper.goldFrame) {
-        H4("上車就出現，不用另外裝")
+        H4("連上車機後自動出現，不用另外安裝")
         P("車機版（CarPlay／Android Auto）跟手錶版一樣包在手機版裡：手機連上車機，大D 圖示就出現在車機桌面。第一次連上，手機會跳一張確認卡，你按啟用就好，之後上車自動在。")
-        Steps(listOf(
-            Step("第 1 步\n連上車機", "手機連 CarPlay／Android Auto", "大D 偵測到車機，建議欄出現一張「要在車上用大D 嗎」卡片，不在開車時跳窗打擾。"),
-            Step("第 2 步\n手機確認", "停好車，在手機按啟用", "或直接在這裡先啟用：我的 › 我的裝置 › 車機版大D，位置就在個人卡正下方。"),
-            Step("第 3 步\n開車用說的", "大按鈕＋語音，不看手機", "說話記錄、唸建議、確認出席、平安回報、翻譯通話、GPS 共享地圖、對話訊息，只做這七件事。")))
-        Cta(if (on) "✓ 車機版大D 已啟用" else "啟用車機版大D", "carEnable") {
-            on = !on; CarSwitches.enable(context, on)
-            status = (if (on) "✓ 啟用完成：下次連上車機，大D 圖示會出現在車機桌面；「我的 › 我的裝置」車機卡同步改已啟用。"
-                      else "已回到尚未啟用；連上車機時建議欄會出現一張卡，入口一直在「我的 › 我的裝置 › 車機版大D」。").tr
-        }
-        Status(status, "carEnableStatus")
-    }
-    Card {
-        H4("車上能做什麼")
-        Feats(listOf("🎙 說話記錄" to "「提醒我週六帶媽媽回診」說完進記錄、同步家庭群", "🔊 唸建議給我聽" to "等你確認的事一條一條唸，你回「好」就處理",
-            "❤️ 平安回報" to "出發／到了按一下，家人同時知道", "📞 翻譯通話" to "國語／台語／客語即時翻譯，專心開車",
-            "📍 GPS 共享地圖" to "對話開共享，車機看大家位置、集合點與抵達時間", "🧭 導航到集合點" to "一按開始，大D 只唸轉彎、不唸訊息",
-            "💬 對話訊息" to "大字秀誰說的、重點一句，大D 唸訊息；語音回覆確認才送出，或快速回覆「好／快到了／開車中晚點回」",
-            "📞 通話／視訊接聽" to "說「接聽」或按大按鈕；行駛中視訊只通話不顯示畫面，停車才開鏡頭"))
-        P("與手機對話連動：你在對話（家庭群、登山群或一對一）開啟位置共享、選好對象與時限，上車後車機自動切到大螢幕地圖；車機按「停止共享」，手機對話同步結束。開車時不能改共享對象、不能打字，語音回報「我快到了」會送回群組對話。",
-            11f, strong = listOf("與手機對話連動："))
-        P("對話在車機上怎麼顯示：最近訊息大字只秀重點一句，行駛中不顯示長文、不打字；停車後才展開完整對話。CarPlay／Android Auto 訊息類 App 必須用系統範本與語音（唸訊息、聽寫回覆、清單受限），所以車機對話是「最近 3 則重點＋語音」，不是完整聊天室。",
-            11f, strong = listOf("對話在車機上怎麼顯示："))
-        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {      // 原稿兩個 inline 連結
-            listOf("看車機 GPS 共享畫面 ↓" to "carscreen/gps", "看車機對話畫面 ↓" to "carscreen/chat").forEach { (text, to) ->
-                Box(Modifier.padding(top = 12.dp).heightIn(min = 46.dp).clip(CircleShape).border(2.dp, Paper.navy, CircleShape)
-                    .clickable(role = Role.Button) { go(to) }.testTag(to).padding(horizontal = 18.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center) { Label(text, 14.08f, Paper.navy, 900, 20f) }
-            }
-        }
-    }
-    Card(top = 6f, bottom = 6f) {
-        listOf("speak" to ("只唸重要的" to "平安、集合、回診才開口"), "board" to ("一般佈告等停車再看" to "行進中不顯示長文字、不跳一般通知"),
-            "map" to ("對話 GPS 共享切車機地圖" to "對話開啟位置共享，上車自動顯示大螢幕地圖"),
-            "chat" to ("車機對話只秀重點" to "大字重點一句＋唸訊息，行駛中不顯示長文、不打字，停車才展開完整對話"),
-            "confirm" to ("語音回覆先確認再送出" to "說完大D 唸回給你聽，你說「送出」才送進對話")).forEachIndexed { i, (key, text) ->
-            var v by remember { mutableStateOf(CarSwitches.on(context, key)) }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f)) { Label(text.first, 14.88f, Paper.navy, 700, 24.5f); Label(text.second, 12.8f, Paper.muted, 500, 18.6f) }
-                Box(Modifier.size(50.dp, 30.dp).testTag("car:$key").clip(CircleShape).background(if (v) Paper.green else Paper.darkLine, CircleShape)
-                    .clickable(role = Role.Switch) { v = !v; CarSwitches.set(context, key, v) }.padding(3.dp),
-                    contentAlignment = if (v) Alignment.CenterEnd else Alignment.CenterStart) { Box(Modifier.size(24.dp).background(Color.White, CircleShape)) }
-            }
-            if (i < 4) Box(Modifier.fillMaxWidth().height(1.dp).background(Paper.line))
-        }
+        P("App 平時偵測不到車是否支援、也未啟用，所以這張卡不顯示啟用狀態；第一階段類別（通訊／導航）待決定，決定前只做說明、不列功能清單。")
+        H4("共同原則（不論選哪一類都成立）")
+        P("行駛中不顯示長文；不在車機螢幕顯示訊息內容（訊息只唸出＋語音回覆）；語音回覆確認才送；停車才展開完整內容；視訊第一階段不做，只做語音。")
+        P("Android Auto 同步說明：範本訊息／通話仍在測試軌，正式功能以平台核准為準，不預先承諾。")
     }
 }

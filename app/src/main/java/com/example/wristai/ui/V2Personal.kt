@@ -2,17 +2,23 @@ package com.example.wristai.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.*
@@ -65,8 +71,10 @@ import java.time.ZoneId
                               go:(String)->Unit,user:()->Unit,legacy:(String,Int)->Unit,storage:String="v2-simulation-1") {
     val ctx=LocalContext.current
     val live=LocalV2Live.current
-    val pages=listOf("theme","symbol","watch","car","languages","assistants")
-    val names=listOf("外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定")
+    val pages=listOf("theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+        "notifications","privacy","accountdata","elder","uilang","support","tips")
+    val names=listOf("外觀主題","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定","模型選擇","AI 狀態",
+        "騎乘感測器","家庭方案","通知","隱私與分享範圍","備份／匯出／刪除帳號","長輩大字模式","介面語言","客服真人協助","重新顯示新手說明")
     if(page!="watch" && page!="car") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機頁自帶原稿標題列
     when(page) {
         "theme" -> V2ThemePage()
@@ -107,7 +115,11 @@ import java.time.ZoneId
             }
         }
         "languages" -> {
-            Note("台語、客語、廣東話連網時回大D 主機翻譯；不在手機上列離線包、也不顯示大小。")
+            // 重出：其他語言可下載離線包（實際大小）；台語／客語／廣東話只列連網翻譯、不列離線包與大小
+            val src=Settings.translateSource(ctx)
+            Note("台語／客語／廣東話：連網翻譯（回大D），不列離線包、不列大小。")
+            DownloadedLangsCard(src)
+            OfflineModelsCard(src,Settings.translateTarget(ctx).ifBlank {"en"})
             Act("翻譯設定") {go("translatesettings")}
         }
         "assistants" -> {
@@ -158,39 +170,139 @@ import java.time.ZoneId
                 Toggle("夜間靜音 22:00–08:00", quiet) { prefs.edit().putBoolean("quietNight", !quiet).apply(); version++ }
                 Note("非緊急建議延到早上合併摘要，五位助理一起遵守")
             }
-            Panel {
-                // 2026-12-18 文案：AI 模型順序
-                Note("AI 模型順序")
-                Note("大D 內建 → Gemini → Groq → OpenRouter／Qwen；前一個失敗自動切下一個，不跳通知。")
-                Note("1 · 大D 內建（你的主機）：" + (if (LocalHost.active(ctx)) "已連線" else "未連線"))
-                Note("2 · Gemini：" + (if (Settings.geminiKey(ctx).isNotBlank()) "已設定金鑰" else "尚未設定金鑰"))
-                Note("3 · Groq：尚未接上")
-                Note("4 · OpenRouter／Qwen：尚未接上")
-                Note("⚠️ 免費層警告：免費模型有次數與速率上限，會比較慢或中途失敗；失敗時自動切下一個。")
-                val consent = prefs.getBoolean("ownApiConsent", false)
-                Toggle("我同意使用自備 API 金鑰", consent) { prefs.edit().putBoolean("ownApiConsent", !consent).apply(); version++ }
-                Note("只有國語／台語選項回大D 內建；每筆記錄都會標出它用了哪個模型。")
+            Note("五位助理背後是同一引擎不同設定；關掉一位不是省一份費用。")
+            Note("健康數值（血壓等）只在手機解析，不外送免費層。")
+        }
+        "models" -> {
+            val prefs = ctx.getSharedPreferences("v2-assistants", 0)
+            Note("順序固定：大D 內建（預設）→ Gemini（推薦，文字／照片／語音較全能）→ Groq（不訓練）→ OpenRouter／Qwen（進階）。")
+            Note("1 · 大D 內建（預設）：" + (if (LocalHost.active(ctx)) "已連線" else "未連線"))
+            Note("2 · Gemini（推薦）：" + (if (Settings.geminiKey(ctx).isNotBlank()) "已設定金鑰" else "尚未設定金鑰"))
+            Note("3 · Groq（不訓練）：尚未接上")
+            Note("4 · OpenRouter／Qwen（進階）：尚未接上")
+            Note("⚠️ 免費層資料警告（Gemini 與其他家同等醒目）：免費額度內容可能被用於改進產品。")
+            Toggle("我同意使用自備 API 金鑰（一次同意整條備援鏈）", prefs.getBoolean("ownApiConsent", false)) {
+                prefs.edit().putBoolean("ownApiConsent", !prefs.getBoolean("ownApiConsent", false)).apply()
+            }
+            Note("自備 API：費用自付、資料送該廠商、免費額度可能被訓練；本人同意才啟用。")
+            Note("手機自帶優先、免費次之、大D 最後；額度用完或失敗自動切下一順位，不跳通知。")
+            Note("只有選台語／客語／國台混說才回大D，純國語不回。")
+            Note("個人 key 不處理群組整段內容（其他成員沒同意）；群組秘書每人手機萃取自己訊息欄位同步，全群同意預設關。")
+            Note("每筆辨識記錄所用模型，可查。")
+        }
+        "aistate" -> {
+            Note("檢查程序產出的能力表一覽；問題只在這裡看，平常使用不跳錯誤彈窗。")
+            Note("· 手機端側：本機處理")
+            Note("· 大D 內建（你的主機）：" + (if (LocalHost.active(ctx)) "已連線" else "未連線"))
+            Note("· Gemini 免費 key：" + (if (Settings.geminiKey(ctx).isNotBlank()) "已設定金鑰" else "尚未設定金鑰"))
+            Note("· Groq：未設定")
+            Note("· OpenRouter／Qwen：未設定")
+            Note("· 大D 國台客語引擎：" + (if (LocalHost.active(ctx)) "可用" else "主機未連線"))
+            Note("· 翻譯語種可用層：離線包看「翻譯語言包」；台／客／廣東話連網回大D")
+            Note("全鏈失敗顯示「整理中」，進保底佇列。")
+        }
+        "sensors" -> {
+            Note("只寫 Bluetooth 配對：踏頻／心率／功率／速度標準藍牙協定，配對一次記住、自動連。")
+            Note("提示：多數感測器同時只能連少數接收端，已連碼錶時手機可能連不上。")
+            Note("手錶心率：需開運動模式才有即時心率，不當心率帶承諾。")
+            Note("數據來源分機型：速度／里程＝手機 GPS＋輪速校正；累計爬升＝GPS＋氣壓計校正（無氣壓計顯示 GPS 高度估算）；坡度＝計算值；功率沒功率計＝估算並標「估算」；沒連顯示「--」。")
+            Note("支援品牌寫常見範例，未實測不寫「已驗證」。")
+            Note("騎完摘要貼佈告欄前先確認，不全自動對外發送。")
+        }
+        "plan" -> Note("家庭方案：價格未定案前不顯示金額；家人數以實際成員為準。")
+        "notifications" -> {
+            Note("重要即時 · 一般摘要。需使用者授權；拒絕時引導去系統設定（App 不能自己開）。")
+            Act("打開系統通知設定") {
+                runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }
         }
+        "privacy" -> Note("隱私與分享範圍：逐項授權、隨時可關；與同意紀錄、群組全群同意預設關一致。")
+        "accountdata" -> {
+            Note("備份／匯出／刪除帳號。")
+            Act("備份與還原") { legacy("files", 2) }
+            Note("刪除帳號：設定 → 帳號與裝置。")
+        }
+        "elder" -> Note("長輩大字模式：優先跟隨系統字體設定，再加 App 內放大選項。")
+        "uilang" -> {
+            Note("介面語言：繁體中文（台灣）、English、한국어。")
+            Act("打開語言設定") { legacy(Tab.SETTINGS.route, 0) }
+        }
+        "support" -> Note("客服真人協助：服務時間定案後填（不先編）。")
+        "tips" -> Note("重新顯示新手說明：重播首次引導（記錄／飲食前 3 次）。")
         "watch" -> V2WatchPage()
         "car" -> V2CarPage(go)
-        else -> if(live) {                                                                   // 正式版：沒有合成身分
+        else -> {
+            // 2026-12-18 重出：我的頁（分組；每列左圖示＋標題＋右側狀態值＋›＋小字，狀態讀真實裝置）
+            val watch = rememberWatchStatus()
+            val name = if (live) ctx.getSharedPreferences("wristai_settings",0).getString("talk_name",null) ?: "我的".tr else people[actor]
+            val have by TranslateModels.downloaded.collectAsState()
+            val packs = have?.size ?: 0
             Panel {
-                Head(ctx.getSharedPreferences("wristai_settings",0).getString("talk_name",null) ?: "我的".tr)
+                Head(name)
+                Note("家人與生活的 AI 助手")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Label("家庭方案", 14.4f, Paper.navy, 800, modifier = Modifier.weight(1f))
+                    PaperPill("管理", small = true) { go("plan") }
+                }
             }
-            MyDevices(go)
-            Panel { listOf(0,1,4,5).forEach { i -> Act(names[i]) {go(pages[i])} } }          // 外觀主題、騎乘符號、翻譯語言包、AI 助理設定
-            Act("設定") {legacy(Tab.SETTINGS.route,0)}
-            Act("使用舊版首頁") { V2Home.set(ctx,false); V2Home.state=false }                 // 規則4：既有入口不自行刪除，等 Dylan 決定
-        } else {
-            Panel {
-                Head(people[actor])
+            if (!live) Panel {
                 Act("切換模擬身分") {go("account")}
                 Act("使用者",true,user)
             }
-            MyDevices(go)                                                                      // 個人卡正下方：手錶、車機
-            Panel { pages.forEachIndexed { i,p -> if(p !in listOf("watch","car")) Act(names[i]) {go(p)} } }   // 手錶、車機在「我的裝置」卡
-            Act("設定") {legacy(Tab.SETTINGS.route,0)}
+            GroupLabel("我的裝置")
+            Panel {
+                MyRow("⌚", "手錶版大D", if (watch.paired) "已連接" else "未連接", "重要提醒、平安回報、語音記錄") { go("watch") }
+                MyRow("🚗", "車機版大D", null, "連上車機後自動出現・行駛中用語音，不看長文") { go("car") }
+                MyRow("🚴", "騎乘感測器", null, "Bluetooth 配對踏頻／心率／功率") { go("sensors") }
+            }
+            GroupLabel("翻譯")
+            Panel {
+                MyRow("🌐", "翻譯語言包", "已下載 $packs 包", "台語客語廣東話連網翻譯；其他語言可下載離線包") { go("languages") }
+                MyRow("🗣", "翻譯設定", null, "我的語言、朗讀、字幕、通話翻譯") { go("translatesettings") }
+            }
+            GroupLabel("AI 助理")
+            Panel {
+                MyRow("🤖", "模型選擇", "大D 內建（預設）", "大D 內建 → Gemini → Groq → OpenRouter／Qwen") { go("models") }
+                MyRow("✨", "AI 助理設定", null, "主動程度、提醒方式、確認規則") { go("assistants") }
+                MyRow("●", "AI 狀態", null, "各引擎可用情形一覽") { go("aistate") }
+            }
+            GroupLabel("外觀與個人")
+            Panel {
+                MyRow("🎨", "外觀主題", null, "藍鵲紙本・可匯入主題套件") { go("theme") }
+                MyRow("🏁", "騎乘代表符號", null, "位置條與排行上顯示的圖案") { go("symbol") }
+                MyRow("👨‍👩‍👧", "家人與好友", null, "管理聯絡人與邀請") { legacy(Tab.TALK.route, 0) }
+            }
+            GroupLabel("一般設定")
+            Panel {
+                MyRow("🔔", "通知", "重要即時 · 一般摘要") { go("notifications") }
+                MyRow("🔒", "隱私與分享範圍", null, "逐項授權，隨時可關") { go("privacy") }
+                MyRow("💾", "備份／匯出／刪除帳號") { go("accountdata") }
+                MyRow("🔠", "長輩大字模式") { go("elder") }
+                MyRow("🌏", "介面語言") { go("uilang") }
+                MyRow("💬", "客服真人協助") { go("support") }
+                MyRow("📖", "重新顯示新手說明") { go("tips") }
+            }
         }
+    }
+}
+
+/** 分組標題：卡片外上方小字（重出規格：不做大色塊）。 */
+@Composable private fun GroupLabel(label: String) {
+    Label(label, 13.6f, Paper.second, 900, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** 我的頁一列：左圖示、標題、右側狀態值＋「›」、標題下小字敘述。 */
+@Composable private fun MyRow(icon: String, title: String, value: String? = null, sub: String? = null, click: () -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag("my:$title").clip(Paper.round(12.dp)).clickable(onClick = click).padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Label(icon, 17f, Paper.navy, 700, 24f, literal = true)
+        Column(Modifier.weight(1f).padding(start = 10.dp, end = 6.dp)) {
+            Label(title, 15.2f, Paper.navy, 800, 22f)
+            if (!sub.isNullOrBlank()) Label(sub, 12.8f, Paper.muted, 500, 18f)
+        }
+        if (!value.isNullOrBlank()) Label(value, 12.8f, Paper.muted, 700, 18f)
+        Label("›", 16f, Paper.muted, 400, 20f, literal = true)
     }
 }
