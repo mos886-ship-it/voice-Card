@@ -1771,8 +1771,9 @@ class AccountStore:
                 f.write(data)
             os.chmod(tmp, 0o600)
             os.replace(tmp, path)
-        except OSError:
-            raise AccountError(503, "媒體儲存空間無法使用") from None
+        except OSError as exc:
+            raise AccountError(503, "媒體儲存空間無法使用",
+                               log=f"媒體寫入失敗 errno={exc.errno}") from None
 
     def create_dm_media(self, token, body):
         """上傳 DM 照片／影片（A14）：JSON {kind, mime, name, bytes_base64, thumb_base64?, dur?, width?, height?}。

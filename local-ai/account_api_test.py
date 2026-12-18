@@ -1019,6 +1019,18 @@ class AccountStoreDbTest(unittest.TestCase):
         with self.assertRaises(api.AccountError) as e:
             self.store.create_dm_media("bad-token", {"kind": "photo"})
         self.assertEqual(e.exception.code, 401)
+        # 儲存目錄不可寫（例如 systemd ProtectSystem=strict 沒放 ReadWritePaths）→ 503，且不改 DB
+        blocker = os.path.join(self.media_tmp, "blocker")
+        with open(blocker, "wb") as f:
+            f.write(b"x")
+        bad_store = api.AccountStore(self.dsn, media_dir=blocker)
+        before = self._count("SELECT count(*) FROM dylan_accounts.dm_media")
+        with self.assertRaises(api.AccountError) as e:
+            bad_store.create_dm_media(a["device_secret"], {
+                "kind": "photo", "mime": "image/jpeg", "bytes_base64": _b64(jpg)})
+        self.assertEqual(e.exception.code, 503)
+        self.assertIn("errno=", e.exception.log)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.dm_media"), before)
 
     def test_sticker_packs_lifecycle(self):
         # A12：建立／列表／詳情／PNG／發布給好友／刪除＋權限與格式驗證。
