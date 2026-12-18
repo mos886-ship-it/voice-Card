@@ -1470,7 +1470,9 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
             .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
             .hold("dm:loclive:" + latest.seq, { openMap(context, lat, lon) }, { onLongClick?.invoke() })
             .padding(10.dp)) {
-            Label("連續分享位置".tr, 15f, Paper.navy, 800, 20f)
+            // 地點名稱（如果有）附在標頭（Dylan 2026-12-19）
+            val livePlace = latest.place.orEmpty().trim().take(30)
+            Label("連續分享位置".tr + if (livePlace.isNotBlank()) "　·　$livePlace" else "", 15f, Paper.navy, 800, 20f, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             OsmMapPreview(lat, lon, Modifier.fillMaxWidth(), 150.dp)
             Spacer(Modifier.height(6.dp))
@@ -1505,7 +1507,8 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
             .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
             .hold("dm:loc:" + m.seq, { openMap(context, lat, lon) }, { onLongClick?.invoke() })
             .padding(10.dp)) {
-            Label(if (live) "連續分享位置".tr else "當下位置".tr, 15f, Paper.navy, 800, 20f)
+            val placeName = m.place.orEmpty().trim().take(30)
+            Label((if (live) "連續分享位置".tr else "當下位置".tr) + if (placeName.isNotBlank()) "　·　$placeName" else "", 15f, Paper.navy, 800, 20f, maxLines = 1)
             Spacer(Modifier.height(6.dp))
             OsmMapPreview(lat, lon, Modifier.fillMaxWidth(), 150.dp)
             Spacer(Modifier.height(6.dp))
