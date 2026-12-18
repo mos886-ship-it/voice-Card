@@ -5012,5 +5012,20 @@
   "未送出・點此重送": {"en": "Not sent · tap to resend", "ko": "전송 실패 · 눌러서 다시 보내기"},
   "翻譯稍後補上": {"en": "Translation coming shortly", "ko": "번역은 곧 채워집니다"},
   "譯文預覽": {"en": "Translation preview", "ko": "번역 미리보기"},
- "到「好友」分頁選好友開始聊；聊過的會出現在這裡。": {"en": "Pick a friend in the Friends tab to start; past chats appear here.", "ko": "친구 탭에서 친구를 선택해 대화를 시작하세요. 대화한 내용은 여기에 표시됩니다."}
+ "到「好友」分頁選好友開始聊；聊過的會出現在這裡。": {"en": "Pick a friend in the Friends tab to start; past chats appear here.", "ko": "친구 탭에서 친구를 선택해 대화를 시작하세요. 대화한 내용은 여기에 표시됩니다."},
+ "常用好友 · 點 💬 直接聊": {"en": "Frequent friends · tap 💬 to chat", "ko": "자주 하는 친구 · 💬를 눌러 대화"},
+  "共同群組 · {0}": {"en": "Shared group · {0}", "ko": "공통 그룹 · {0}"},
+  "最近：{0}": {"en": "Recent: {0}", "ko": "최근: {0}"},
+  "尚未聊天": {"en": "No chat yet", "ko": "아직 대화 없음"},
+  "加好友只是能一對一對話、通話、邀請進群組；你的飲食、健康、記錄不會因此被看到。邀好友進群組後，他也只看得到該群組的佈告欄與活動。": {"en": "Adding a friend only lets you chat one-to-one, call and invite them to groups; your food, health and records are not visible to them. Once invited into a group they only see that group's board and events.", "ko": "친구 추가는 1:1 대화·통화·그룹 초대만 가능하게 합니다. 식사·건강·기록은 보이지 않습니다. 그룹에 초대하면 그 그룹의 게시판과 활동만 볼 수 있습니다."},
+ "平安與聚餐優先": {"en": "Safety check-ins and dinners first", "ko": "안부 확인과 저녁 식사 우선"},
+  "出席與集合在這確認": {"en": "Attendance and meet-ups confirmed here", "ko": "참석과 집결은 여기서 확인"},
+  "聚餐投票與美食打卡": {"en": "Dinner polls and food check-ins", "ko": "식사 투표와 음식 인증"},
+  "{0} 個 · {1}": {"en": "{0} · {1}", "ko": "{0} · {1}"},
+ "顯示名稱": {"en": "Display name", "ko": "표시 이름"},
+  "這台手機顯示的名字": {"en": "Name shown on this phone", "ko": "이 휴대폰에 표시할 이름"},
+ "自我描述": {"en": "About", "ko": "자기소개"},
+  "還沒有自我描述": {"en": "No description yet", "ko": "아직 자기소개가 없습니다"},
+  "共同群組": {"en": "Shared groups", "ko": "공통 그룹"},
+  "最近聊天": {"en": "Recent chat", "ko": "최근 대화"}
 }

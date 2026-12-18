@@ -154,6 +154,13 @@ private data class Quad(val title: String, val body: String, val button: String,
     val tab = if (page == "friends" || page == "groups") 1 else 0
     var query by remember(tab) { mutableStateOf("") }
     var peer by remember(account, tab) { mutableStateOf<String?>(null) }
+    var profilePeer by remember(account, tab) { mutableStateOf<String?>(null) }
+    if (account != null && profilePeer != null && peer == null) {
+        val p = requireNotNull(profilePeer)
+        FriendProfileScreen(p, onChat = { profilePeer = null; peer = p },
+            onCall = { profilePeer = null; open("call") }, onBack = { profilePeer = null })
+        return
+    }
     if (account != null && peer != null) {
         AccountConversation(account, requireNotNull(peer)) { peer = null }
         return
@@ -176,15 +183,15 @@ private data class Quad(val title: String, val body: String, val button: String,
         EveryoneTabs(tab, chats.invites.size, open, chats.totalUnread())
         if (tab == 0) {
             ContactSearch("🔍 搜尋對話", query) { query = it }
-            ContactActions("＋ 新對話", "選好友或群組開始聊", "📞 通話翻譯", "選好友直接打，國台客互譯", true) {
+            ContactActions("＋ 新對話", "選好友或群組開始聊", "📞 通話翻譯", "選好友直接打，國台客互譯", true, true) {
                 open(if (it == 0) "friends" else "call")
             }
         } else {
             ContactSearch("🔍 搜尋好友或群組", query) { query = it }
-            ContactActions("＋ 加好友", "LINE／QR／邀請連結", "▦ 我的 QR", "讓朋友掃我加入") {
+            ContactActions("＋ 加好友", "LINE／QR／邀請連結", "▦ 我的 QR", "讓朋友掃我加入", true, true) {
                 open(if (it == 0) "legacyContacts" else "myQr")
             }
-            ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼") {
+            ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼", true, true) {
                 open(if (it == 0) "legacyContacts" else "legacyInvites")
             }
         }
@@ -253,14 +260,15 @@ private data class Quad(val title: String, val body: String, val button: String,
                 }
             }
         } else {
-            if (account != null) AccountContacts(account, query, true) { peer = it }
+            if (account != null) AccountContacts(account, query, true, { peer = it }, { profilePeer = it })
             else PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
             if (groupList.isNotEmpty()) {
                 // 群組分區（預覽：家庭／興趣活動／好友群）。S1 群組目前沒有分類欄位 → 先用群組名關鍵字判斷，之後改讀伺服器欄位。
+                ContactTitle("群組".tr, "{0} 個".trf(groupList.size))
                 listOf("家庭", "興趣活動", "好友群").forEachIndexed { ci, cat ->
                     val items = groupList.filter { g -> groupCategory(chatFormat.title(g, TalkGroups.myId(context, g.base))) == ci }
                     if (items.isEmpty()) return@forEachIndexed
-                    ContactTitle(cat.tr, "{0} 個".trf(items.size))
+                    ContactTitle(cat.tr, "{0} 個 · {1}".trf(items.size, listOf("平安與聚餐優先", "出席與集合在這確認", "聚餐投票與美食打卡")[ci].tr))
                     items.forEach { g ->
                         val me = TalkGroups.myId(context, g.base)
                         val title = chatFormat.title(g, me)

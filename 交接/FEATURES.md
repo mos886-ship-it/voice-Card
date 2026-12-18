@@ -347,3 +347,10 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 - `AccountChats`：S1 沒有「對話清單」API → 把每個帳號好友的最後一則（對方 id／對方名字／預覽／時間／誰送的）存在手機 prefs `account_chats`（最多 100 筆）。換手機、重裝、清資料就不見（等主機給清單 API 再改）。
 - 聊天「對話」分頁：合併「主機對話（TalkGroups）」＋「帳號一對一（AccountChats）」照最近時間排；點下去分別開 V2LiveChat／AccountConversation。
 - 實機（Fold5 USB）：點好友 `xFDaKSxo1H` 開新聊天室（截圖 room1.png：右側淡藍氣泡、右下斜切、時間「00:07」在氣泡左下外、無語言列、輸入列「輸入訊息」）；返回後「對話」分頁出現該列（x／xFDaKSxo1H／我：12345／00:07）。
+
+## 好友分頁：好友列改雙行卡片＋個人檔案頁＋大按鈕低反差｜2026-12-19｜`haha/v2-chat-live`
+- 好友列（`AccountContacts`）：頭像 ＋ 名字 ＋ 第二行（共同群組／「最近：…」／「尚未聊天」）＋ 右側 💬（直接聊）／📞（直接打→舊版通話頁）；區塊標題「好友 N 人」＋提示「常用好友 · 點 💬 直接聊、📞 直接打」；下有「好友 ≠ 群組，資料不會自動分享」說明卡。點名字→AlertDialog 改「顯示名稱」（本機 `FriendRemark`，prefs `friend_remark`）；一對一聊天室標題也用這個名字。
+- 點好友頭像 → 好友個人檔案頁（`ui/FriendProfile.kt`）：山景紙本窄封面＋返回、頭像 64dp、名字＋改名、卡片「自我描述／所在地／工作／也會說的語言／共同群組／最近聊天」、按鈕「💬 直接聊」「📞 直接打」。資料來源：主機名片 `TalkProfile.fetch`（這台有 talk 主機身分時）＋本機暱稱／最近訊息／群組；主機沒有就顯示「還沒有自我描述」。
+- 大按鈕（`ContactActions` 加 `soft`）：照預覽 `.app-screen.daily .big-action` 低反差——左 #EAF1F3／邊 #B9CED7／字 navy，右 #F7ECD2／邊 #DEC98F／字 #6B4E08；等高等寬 2×2、min 52dp、副字 11sp 單行（修「邀請連結」孤字換行）；`ContactSearch`、`ContactTitle`、分頁間距縮小（好友列上移約 200px）。
+- 群組分區標題加說明：群組 N 個、家庭「平安與聚餐優先」、興趣活動「出席與集合在這確認」、好友群「聚餐投票與美食打卡」。
+- 實機（Fold5 USB，sha c1c4396e…9753）：好友分頁截圖 fr6.png（四卡等高置中、無換行、好友列雙行＋💬📞）；點頭像開個人檔案截圖 pf2.png（uiautomator：自我描述／還沒有自我描述／共同群組／最近聊天／直接聊／直接打）。

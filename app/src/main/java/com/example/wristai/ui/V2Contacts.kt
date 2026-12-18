@@ -33,7 +33,7 @@ import com.example.wristai.R
             }
         }
     }
-    Spacer(Modifier.height(16.dp))
+    Spacer(Modifier.height(10.dp))
 }
 
 @Composable internal fun ContactSearch(label:String,query:String,change:(String)->Unit) {
@@ -41,7 +41,7 @@ import com.example.wristai.R
     BasicTextField(query,change,Modifier.fillMaxWidth().testTag("contactSearch").onFocusChanged{focused=it.isFocused}
         .background(Paper.card,CircleShape).then(if(focused)Modifier.border(3.dp,tint(Color(0xFFF1E2BC)),CircleShape) else Modifier)
         .border(1.14.dp,if(focused)Paper.gold else Paper.darkLine,CircleShape)
-        .heightIn(min=48.dp).padding(horizontal=19.dp,vertical=13.dp),
+        .heightIn(min=44.dp).padding(horizontal=19.dp,vertical=10.dp),
         singleLine=true,textStyle=TextStyle(color=tint(Color(0xFF1D2739)),fontSize=15.2.sp,lineHeight=25.08.sp),
         decorationBox={field -> Box(contentAlignment=Alignment.CenterStart) {
             if(query.isEmpty()) Label(label,15.2f,tint(Color(0xFF757575)),400,25.08f)
@@ -49,16 +49,21 @@ import com.example.wristai.R
         }})
 }
 
-@Composable internal fun ContactActions(first:String,firstSmall:String,second:String,secondSmall:String,equalHeight:Boolean=false,click:(Int)->Unit) {
-    Spacer(Modifier.height(12.dp))
+/** 大按鈕一對。[soft]＝日常低反差（預覽 .app-screen.daily .big-action：左 #EAF1F3／邊 #B9CED7、右 #F7ECD2／邊 #DEC98F、副字 muted）。 */
+@Composable internal fun ContactActions(first:String,firstSmall:String,second:String,secondSmall:String,equalHeight:Boolean=false,soft:Boolean=false,click:(Int)->Unit) {
+    Spacer(Modifier.height(if(soft) 8.dp else 12.dp))
+    val bg = if(soft) listOf(androidx.compose.ui.graphics.Color(0xFFEAF1F3),androidx.compose.ui.graphics.Color(0xFFF7ECD2)) else listOf(Paper.navy,Paper.gold)
+    val edge = if(soft) listOf(androidx.compose.ui.graphics.Color(0xFFB9CED7),androidx.compose.ui.graphics.Color(0xFFDEC98F)) else listOf(Paper.navy,Paper.gold)
+    val ink = if(soft) listOf(Paper.navy,androidx.compose.ui.graphics.Color(0xFF6B4E08)) else listOf(Paper.card,Paper.card)
     Row(if(equalHeight)Modifier.height(IntrinsicSize.Min) else Modifier,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
         listOf(first,second).forEachIndexed {i,text->
-            Column(Modifier.weight(1f).then(if(equalHeight)Modifier.fillMaxHeight() else Modifier).background(if(i==0)Paper.navy else Paper.gold,Paper.round(16.dp))
-                .touch(text.dropWhile {it!=' '}.trim().ifBlank {text}) {click(i)}.padding(12.dp),
-                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Top) {
-                Label(text,16f,Paper.card,900,23f)
-                Spacer(Modifier.height(2.dp))
-                Label(if(i==0)firstSmall else secondSmall,12.48f,Paper.card.copy(.85f),500,18f,align=if(equalHeight)androidx.compose.ui.text.style.TextAlign.Center else androidx.compose.ui.text.style.TextAlign.Start)
+            Column(Modifier.weight(1f).heightIn(min=if(soft) 52.dp else 56.dp).then(if(equalHeight)Modifier.fillMaxHeight() else Modifier)
+                .background(bg[i],Paper.round(16.dp)).border(1.dp,edge[i],Paper.round(16.dp))
+                .touch(text.dropWhile {it!=' '}.trim().ifBlank {text}) {click(i)}.padding(horizontal=if(soft) 10.dp else 12.dp,vertical=if(soft) 8.dp else 12.dp),
+                horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Label(text,if(soft) 15f else 16f,ink[i],900,if(soft) 21f else 23f,maxLines=1)
+                Spacer(Modifier.height(1.dp))
+                Label(if(i==0)firstSmall else secondSmall,if(soft) 11f else 12.48f,if(soft) Paper.muted else Paper.card.copy(.85f),500,if(soft) 15.5f else 18f,align=androidx.compose.ui.text.style.TextAlign.Center,maxLines=1)
             }
         }
     }
@@ -72,7 +77,7 @@ import com.example.wristai.R
 }
 
 @Composable internal fun ContactTitle(title:String,count:String) {
-    Row(Modifier.padding(top=26.dp,bottom=8.7.dp,start=2.dp,end=2.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),
+    Row(Modifier.padding(top=14.dp,bottom=6.dp,start=2.dp,end=2.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Label(title,weight=900)
         Label(count,13.44f,Paper.muted,700)

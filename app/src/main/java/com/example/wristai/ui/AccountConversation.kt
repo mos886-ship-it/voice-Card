@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,12 +23,14 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.TalkMsg
 import com.example.voiceai.talkcore.accountErrorText
 import com.example.wristai.AccountChats
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
+import com.example.wristai.FriendRemark
 import kotlinx.coroutines.*
 import java.util.UUID
 
@@ -36,13 +39,22 @@ private fun accountFailure(e: Exception): String {
     return accountErrorText((e as? AccountServiceError)?.code ?: 503, null)
 }
 
+/**
+ * 好友名單（/v1/accounts/friends）。照預覽好友分頁：每列＝頭像、名字、第二行（共同群組／最近訊息／尚未聊天）、右側 💬 直接聊；
+ * 下有「好友 ≠ 群組，資料不會自動分享」說明卡。名字來源：聊過的（AccountChats）→ 群組成員名字 → contact id。
+ */
 @Composable
-internal fun AccountContacts(account: String, query: String, showInvite: Boolean, open: (String) -> Unit) {
+internal fun AccountContacts(account: String, query: String, showInvite: Boolean, open: (String) -> Unit, openProfile: (String) -> Unit = {}) {
     val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var friends by remember(account) { mutableStateOf(emptyList<String>()) }
+    var saved by remember(account) { mutableStateOf(AccountChats.load(context)) }
+    var remark by remember(account) { mutableStateOf(FriendRemark.load(context)) }
+    var editing by remember { mutableStateOf<String?>(null) }
+    var editText by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var invite by remember { mutableStateOf(false) }
+    val chats = chatState()
     LaunchedEffect(account, refresh) {
         try {
             val list = withContext(Dispatchers.IO) {
@@ -50,20 +62,94 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
             }
             check(list.contact == account)
             friends = list.friends
+            saved = AccountChats.load(context)
+            remark = FriendRemark.load(context)
             error = null
         } catch (e: Exception) {
             friends = emptyList()
             error = accountFailure(e)
         }
     }
+    fun nameOf(id: String): String =
+        remark[id]?.takeIf { it.isNotBlank() }
+            ?: saved.firstOrNull { it.peer == id }?.name?.takeIf { it.isNotBlank() }
+            ?: chats.groups.asSequence().flatMap { it.members.asSequence() }.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
+            ?: id
+    fun commonGroups(id: String) = chats.groups.filter { g -> !g.dm && g.members.any { m -> m.id == id } }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         if (showInvite) PaperPill("好友邀請".tr, small = true) { invite = !invite }
         PaperPill("重新整理".tr, small = true) { refresh++ }
     }
     if (invite && showInvite) AccountFriends { refresh++ }
     error?.let { DP(it.tr) }
-    friends.filter { it.contains(query, true) }.forEach { friend ->
-        DPill(friend, tag = "account:dm:$friend") { open(friend) }
+    val shown = friends.filter { id -> id.contains(query, true) || nameOf(id).contains(query, true) }
+    if (shown.isNotEmpty()) {
+        ContactTitle("好友".tr, "{0} 人".trf(shown.size))
+        Label("常用好友 · 點 💬 直接聊、📞 直接打".tr, 12.5f, Paper.muted, 400, 19f)
+        Spacer(Modifier.height(6.dp))
+    }
+    shown.forEach { friend ->
+        val nm = nameOf(friend)
+        val gs = commonGroups(friend)
+        val last = saved.firstOrNull { it.peer == friend }
+        val sub = when {
+            gs.isNotEmpty() -> "共同群組 · {0}".trf(gs.first().name) + if (gs.size > 1) " 等 ${gs.size} 個" else ""
+            last != null -> "最近：{0}".trf(last.text.replace('\n', ' ').take(28))
+            else -> "尚未聊天".tr
+        }
+        ContactsCard {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.touch("account:profile:$friend") { openProfile(friend) }) {
+                    ContactAvatar(nm.trim().take(1).ifBlank { "?" },
+                        listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(friend.hashCode()) % 3])
+                }
+                Column(Modifier.weight(1f).touch("account:rename:$friend") { editing = friend; editText = remark[friend].orEmpty() }) { ContactLine(nm, sub) }
+                Box(Modifier.size(42.dp).background(Paper.gold, CircleShape).border(1.14.dp, Paper.gold, CircleShape)
+                    .touch("account:dm:$friend") { open(friend) }, contentAlignment = Alignment.Center) {
+                    Label("💬", 17f, Paper.card, 400, literal = true)
+                }
+                Box(Modifier.size(42.dp).background(Paper.ground, CircleShape).border(1.14.dp, Paper.darkLine, CircleShape)
+                    .touch("account:call:$friend") { open("call") }, contentAlignment = Alignment.Center) {
+                    Label("📞", 17f, Paper.navy, 400, literal = true)
+                }
+            }
+        }
+    }
+    if (shown.isNotEmpty()) {
+        Spacer(Modifier.height(14.dp))
+        ContactsCard {
+            Column(Modifier.padding(vertical = 11.dp)) {
+                Label("好友 ≠ 群組，資料不會自動分享".tr, 15f, Paper.navy, 900, 22f)
+                Spacer(Modifier.height(4.dp))
+                Label("加好友只是能一對一對話、通話、邀請進群組；你的飲食、健康、記錄不會因此被看到。邀好友進群組後，他也只看得到該群組的佈告欄與活動。".tr,
+                    13.5f, Paper.muted, 400, 20f)
+            }
+        }
+    }
+    editing?.let { id ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { androidx.compose.material3.Text("顯示名稱".tr) },
+            text = {
+                BasicTextField(editText, { editText = it.take(24) }, Modifier.fillMaxWidth().testTag("remarkInput"),
+                    singleLine = true,
+                    textStyle = TextStyle(color = Paper.navy, fontSize = 16.sp, lineHeight = 23.sp),
+                    cursorBrush = SolidColor(Paper.navy),
+                    decorationBox = { f ->
+                        if (editText.isEmpty()) Label("這台手機顯示的名字".tr, 16f, Paper.muted, 400, 23f)
+                        f()
+                    })
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { editing = null }) { androidx.compose.material3.Text("取消".tr) } },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    FriendRemark.set(context, id, editText)
+                    remark = FriendRemark.load(context)
+                    editing = null
+                }) { androidx.compose.material3.Text("儲存".tr) }
+            },
+        )
     }
 }
 
@@ -122,8 +208,11 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         }
     }
     val savedName = remember(account, peer) { AccountChats.load(context).firstOrNull { it.peer == peer }?.name.orEmpty() }
-    val peerName = messages.lastOrNull { it.from != account && it.name.isNotBlank() }?.name
-        ?: savedName.ifBlank { peer }
+    val remarkName = remember(account, peer) { FriendRemark.load(context)[peer].orEmpty() }
+    val peerName = remarkName.ifBlank {
+        messages.lastOrNull { it.from != account && it.name.isNotBlank() }?.name?.takeIf { it.isNotBlank() }
+            ?: savedName.ifBlank { peer }
+    }
     LaunchedEffect(messages.lastOrNull()?.seq) {
         messages.lastOrNull()?.let { m ->
             AccountChats.record(context, peer, if (m.from == account) peerName else m.name, m.text.orEmpty(), m.at, m.from == account)

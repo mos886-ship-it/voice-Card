@@ -31,3 +31,25 @@ object AccountChats {
         prefs(c).edit().putString("last", arr.toString()).apply()
     }
 }
+
+
+/** 好友顯示名稱（這台手機自己取；主機只有 contact id，沒有名字）。 */
+object FriendRemark {
+    private fun prefs(c: Context) = c.getSharedPreferences("friend_remark", Context.MODE_PRIVATE)
+
+    fun load(c: Context): Map<String, String> {
+        val arr = runCatching { JSONArray(prefs(c).getString("names", "[]")) }.getOrDefault(JSONArray())
+        return (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            o.optString("id") to o.optString("name")
+        }.filter { it.first.isNotBlank() && it.second.isNotBlank() }.toMap()
+    }
+
+    fun set(c: Context, id: String, name: String) {
+        val now = load(c) - id
+        val next = if (name.isBlank()) now else now + (id to name.trim().take(24))
+        val arr = JSONArray()
+        next.forEach { (k, v) -> arr.put(JSONObject().put("id", k).put("name", v)) }
+        prefs(c).edit().putString("names", arr.toString()).apply()
+    }
+}
