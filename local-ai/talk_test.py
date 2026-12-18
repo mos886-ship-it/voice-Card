@@ -905,6 +905,43 @@ class ContactsTest(unittest.TestCase):
         r2 = talk.Rooms(clock=self.clock, contacts_path=self.path)
         self.assertEqual(r2.contacts[b]["push"][0]["t"], "fcm-b2")
 
+    def test_board_transfer(self):
+        (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")
+        gid = self.r.create_group(at, "家庭", [b, c])["id"]
+        self.r.group_answer(bt, gid, True)
+        photos = ["a"*32, "b"*32]
+        data = talk.RELAY_MAGIC + b"x"*200
+        body = dict(photos=photos, text="活動", audience=sorted([a,b]))
+        for key in photos:
+            with self.assertRaises(talk.TalkError):
+                self.r.group_board(at, gid, body)
+            self.r.group_relay_put(at, gid, b, key, data, board=True)
+            with self.assertRaises(talk.TalkError):
+                self.r.group_relay_get(bt, gid, a, key, board=True)
+        for invalid in (dict(photos=["../"]), dict(photos=photos*2), dict(audience=[a])):
+            with self.assertRaises(talk.TalkError):
+                self.r.group_board(at, gid, {**body, **invalid})
+        self.r.group_board(at, gid, body)
+        self.r.group_board(at, gid, body)
+        self.r = talk.Rooms(clock=self.clock, contacts_path=self.path)
+        posts = self.r.group_board(bt, gid)["posts"]
+        self.assertEqual(len(posts), 1)
+        self.assertEqual(posts[0]["photos"], photos)
+        self.assertEqual(posts[0]["sender"], a)
+        for key in photos:
+            self.assertEqual(self.r.group_relay_get(bt, gid, a, key, board=True), data)
+            with self.assertRaises(talk.TalkError):
+                self.r.group_relay_get(bt, gid, a, key)
+        self.r.group_answer(ct, gid, True)
+        self.assertEqual(self.r.group_board(ct, gid)["posts"], [])
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_get(ct, gid, a, key, board=True)
+        self.r.group_leave(bt, gid)
+        with self.assertRaises(talk.TalkError):
+            self.r.group_relay_get(bt, gid, a, key, board=True)
+        self.clock.t += talk.RELAY_KEEP + 1
+        self.assertEqual(self.r.group_board(at, gid)["posts"], [])
+
     def test_photo_relay_is_member_scoped_and_deleted_after_ack(self):
         import base64
         (a, at, _), (b, bt, _), (c, ct, _) = self._friends("A", "B", "C")

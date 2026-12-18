@@ -1224,6 +1224,8 @@ class Handler(BaseHTTPRequestHandler):
         ct = self.headers.get("X-Contact-Token", "")
         if len(parts) == 3:
             return self._talk(lambda: TALK.list_groups(ct))
+        if len(parts) == 5 and parts[4] == "board":
+            return self._talk(lambda: TALK.group_board(ct, parts[3]), no_store=True)
         if len(parts) == 5 and parts[4] == "keys":
             return self._talk(lambda: TALK.group_keys(ct, parts[3]), no_store=True)
         if len(parts) == 5 and parts[4] == "direct":
@@ -1260,6 +1262,7 @@ class Handler(BaseHTTPRequestHandler):
               "photo-status": lambda: TALK.group_photo_status(ct, gid, b),
               "photo-request": lambda: TALK.group_photo_request(ct, gid, b),
               "photo-wake": lambda: TALK.group_photo_wake(ct, gid, b),
+              "board": lambda: TALK.group_board(ct, gid, b),
               "relay-ack": lambda: TALK.group_relay_ack(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
@@ -1318,14 +1321,14 @@ class Handler(BaseHTTPRequestHandler):
             if not self._authorized() or not self._admin_only():
                 return
             return self._json(200, {**TALK.admin_stats(), "stun_running": STUN_OK})
-        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith("/relay"):
+        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith(("/relay", "/board-photo")):
             import urllib.parse
             u = urllib.parse.urlparse(self.path)
             q = urllib.parse.parse_qs(u.query)
             gid = u.path.strip("/").split("/")[3]
             try:
                 data = TALK.group_relay_get(self.headers.get("X-Contact-Token", ""), gid,
-                                            (q.get("from") or [""])[0], (q.get("photo") or [""])[0])
+                                            (q.get("from") or [""])[0], (q.get("photo") or [""])[0], board=u.path.endswith("/board-photo"))
             except talk.TalkError as e:
                 return self._json(e.code, {"error": str(e)})
             self.send_response(200)
@@ -1565,14 +1568,15 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1/talk/join":
             return self._talk(lambda: (lambda b: TALK.join(b.get("room"), b.get("code"), b.get("name"), b.get("lang"),
                                                             contact=b.get("contact"), p2p=bool(b.get("p2p"))))(self._body()))
-        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith("/relay"):
+        if self.path.startswith("/v1/talk/groups/") and self.path.split("?")[0].endswith(("/relay", "/board-photo")):
             n = int(self.headers.get("Content-Length", "0") or 0)
             if n <= 0 or n > talk.RELAY_MAX:
                 return self._json(413, {"error": "照片太大"})
             data = self.rfile.read(n)
             gid = self.path.split("?")[0].strip("/").split("/")[3]
             return self._talk(lambda: TALK.group_relay_put(self.headers.get("X-Contact-Token", ""), gid,
-                                                           self.headers.get("X-To", ""), self.headers.get("X-Photo", ""), data))
+                                                           self.headers.get("X-To", ""), self.headers.get("X-Photo", ""), data,
+                                                           board=self.path.split("?")[0].endswith("/board-photo")))
         if self.path == "/v1/talk/key":
             return self._talk(lambda: TALK.set_device_key(self.headers.get("X-Contact-Token", ""), self._body().get("pk")))
         if self.path == "/v1/talk/groups" or self.path.startswith("/v1/talk/groups/"):

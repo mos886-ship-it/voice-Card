@@ -1,4 +1,9 @@
 # WristAI 交接文件
+## 2026-12-18 Windows f94b｜Android 群組照片佈告
+- main2 連線版沿用預覽確認與熱量預設關閉。只列已加入且有其他成員的非私聊群組，群組或名單變動會重置發布選擇。收件人手動重新整理、查看、重試。照片重新壓成 JPEG，不送 EXIF 或來源檔。貼文文字、寄件人和受眾清單由主機保存，只有照片使用 PhotoSeal DP1 加密。
+- 協定基底 /v1/talk/groups/{gid}。GET keys 取收件公鑰，POST board-photo 每位收件人每張一份，沿用 relay 二進位標頭。POST board 採 talkcore BoardTransfer.draft 的 audience、text、photos。主機核對完整在籍名單及所有密文後才發布，GET board 回傳 posts，at 為毫秒。GET board-photo?from=…&photo=… 只取自己的密文。與聊天分開，不觸發聊天推播、輪詢或 ACK。每人最多 40 份佈告密文，單份上限 1,600,000 bytes，全站與聊天共用 2000 份。群組最多 50 則，取閱期限自首份上傳起最多 48 小時。未發完的密文等中繼清理，已下載本機快取不隨主機到期刪除。
+- 本機驗證用 fake_host.py --board-test --port 49731（限 loopback，全新暫存目錄），模擬器 reverse 同埠，V2BoardTransferTest 加 -e boardFixture true。合成雙身分共用一台模擬器，驗證 HTTP 發送、發布、拉取、解密和檔案逐位元組比對。Mac 需重建 TalkCore.xcframework，另做 iOS 平台接線。尚未部署，不可將本機結果視為正式支援。
+
 - 2026-12-18 f94b 增量驗證。模擬版建置通過，talkcore 15、Android 語言單元 4、模擬器操作及模型就緒狀態 16，共 35 項通過。初次字幕等待逾時，將辨識回呼與輪換排程改用同一時鐘後重測通過。主機只做 Python 語法及隔離模型可用性檢查。
 ## 2026-12-18 Windows f94b｜main2 日常頁、字幕和照片
 

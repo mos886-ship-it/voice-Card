@@ -26,7 +26,7 @@ private suspend fun readLabels(files: List<File>): String = withContext(Dispatch
 }
 
 @Composable internal fun PhotoExtras(files: List<File>, targets: List<Pair<Int, String>>,
-    post: (Int, String, List<String>) -> Boolean) {
+    post: suspend (Int, String, List<String>) -> Boolean) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("v2-daily", 0) }
     val scope = rememberCoroutineScope()
@@ -34,6 +34,7 @@ private suspend fun readLabels(files: List<File>): String = withContext(Dispatch
     var status by remember { mutableStateOf<String?>(null) }
     var kind by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
+    val remote = LocalV2Live.current
     var target by remember { mutableStateOf<Int?>(null) }
     var publishing by remember { mutableStateOf(false) }
     LaunchedEffect(files) {
@@ -100,12 +101,13 @@ private suspend fun readLabels(files: List<File>): String = withContext(Dispatch
                         publishing = true
                         scope.launch {
                             val refs = withContext(Dispatchers.IO) { saveBoardPhotos(context, files) }
+                            val published = refs != null && post(selected.first, text, refs)
                             publishing = false
-                            if (refs != null && post(selected.first, text, refs)) {
+                            if (published) {
                                 status = "已貼到佈告欄".tr
                                 kind = ""
                                 target = null
-                            } else status = "未儲存".tr
+                            } else status = if (remote) "照片未發布，請確認連線和群組成員的裝置金鑰後再試。".tr else "未儲存".tr
                         }
                     }
                 }

@@ -1379,7 +1379,46 @@ class Rooms:
             else:
                 del self.relay_acks[k]
 
-    def group_relay_put(self, contact_token, gid, to, photo, data):
+    def group_board(self, contact_token, gid, body=None):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "僅限群組")
+            now = self.clock()
+            self._relay_sweep()
+            rows = [r for r in g.get("board", []) if r["expires"] > now]
+            if len(rows) != len(g.get("board", [])):
+                g["board"] = rows
+                self._save_groups()
+            if body is None:
+                return {"posts": [{k: r[k] for k in ("sender", "text", "photos", "at")}
+                                  for r in reversed(rows) if cid in r["audience"]]}
+            photos, text = body.get("photos"), body.get("text")
+            if (not isinstance(photos, list) or not 1 <= len(photos) <= 3
+                    or not all(isinstance(x, str) and re.fullmatch("[a-f0-9]{32}", x) for x in photos)
+                    or len(set(photos)) != len(photos) or not isinstance(text, str)
+                    or not text.strip() or len(text) > 2000):
+                raise TalkError(400, "佈告格式不對")
+            audience = sorted(g["members"])
+            if len(audience) < 2 or body.get("audience") != audience:
+                raise TalkError(409, "群組成員已變更")
+            for row in rows:
+                if row["sender"] == cid and set(photos).intersection(row["photos"]):
+                    if all(row[k] == body[k] for k in ("photos", "text", "audience")):
+                        return {"ok": True}
+                    raise TalkError(409, "照片已使用")
+            expiry = min(self.relay.get(("board-" + gid, cid, peer, key), {}).get("expires", 0)
+                         for peer in audience if peer != cid for key in photos)
+            if expiry <= now:
+                raise TalkError(409, "照片尚未傳完")
+            rows.append(dict(sender=cid, photos=photos, text=text, audience=audience,
+                             at=int(now * 1000), expires=expiry))
+            g["board"] = rows[-50:]
+            self._save_groups()
+            return {"ok": True}
+
+    def group_relay_put(self, contact_token, gid, to, photo, data, board=False):
         with self.cond:
             sender = self._me(contact_token)
             g = self._group(gid, sender)
@@ -1389,9 +1428,15 @@ class Rooms:
             if not isinstance(data, (bytes, bytearray)) or not RELAY_MIN <= len(data) <= RELAY_MAX or not data.startswith(RELAY_MAGIC):
                 raise TalkError(413 if isinstance(data, (bytes, bytearray)) and len(data) > RELAY_MAX else 400, "照片中繼格式不對")
             self._relay_sweep()
-            key = (str(gid), sender, to, photo)
+            key = (("board-" if board else "") + str(gid), sender, to, photo)
+            if board:
+                if g.get("dm"):
+                    raise TalkError(400, "僅限群組")
+                if key in self.relay:
+                    raise TalkError(409, "照片已存在")
             if key not in self.relay:
-                if sum(k[1] == sender for k in self.relay) >= 40 or len(self.relay) >= 2000:
+                if (sum(k[1] == sender and k[0].startswith("board-") == board for k in self.relay) >= 40
+                        or len(self.relay) >= 2000):
                     raise TalkError(429, "照片中繼忙碌")
             d = self._relay_dir()
             if d:
@@ -1407,6 +1452,8 @@ class Rooms:
             else:
                 self.relay_mem[key] = bytes(data)
             self.relay[key] = {"size": len(data), "expires": self.clock() + RELAY_KEEP}
+            if board:
+                return {"ok": True}
             self.cond.notify_all()
             targets = [t for t in self.contacts.get(to, {}).get("push", []) if t["p"] in ("fcm", "apns-chat") and t.get("photo")]
             if self.on_chat and targets:
@@ -1414,12 +1461,16 @@ class Rooms:
                 self.on_chat([(t, payload) for t in targets])
             return {"ok": True}
 
-    def group_relay_get(self, contact_token, gid, sender, photo):
+    def group_relay_get(self, contact_token, gid, sender, photo, board=False):
         with self.cond:
             cid = self._me(contact_token)
-            self._group(gid, cid)
+            g = self._group(gid, cid)
             self._relay_sweep()
-            key = (str(gid), str(sender), cid, str(photo))
+            if board and not any(r["sender"] == sender and cid in r["audience"]
+                                 and photo in r["photos"] and r["expires"] > self.clock()
+                                 for r in g.get("board", [])):
+                raise TalkError(404, "找不到這張照片")
+            key = (("board-" if board else "") + str(gid), str(sender), cid, str(photo))
             if key not in self.relay:
                 raise TalkError(404, "找不到這張照片")
             if key in self.relay_mem:

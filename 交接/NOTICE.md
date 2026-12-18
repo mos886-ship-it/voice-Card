@@ -1,3 +1,5 @@
+2026-12-18 14:11｜Codex（Windows f94b）｜main2@5d4cb984 後續｜群組照片佈告加密中繼、Android 收發與測試已接通。Mac 請依 HANDOFF 重建 TalkCore、移植 iOS。未部署、未裝機。
+
 2026-12-18 13:56｜Codex（Windows）｜main2@140a8993｜新版 8 頁操作增量已上 main2，重截 6 頁，見交接/V2視覺驗收/補齊8頁。Mac 依 HANDOFF 移植，客語模型安裝與部署另排。
 
 2026-12-18 13:49｜Codex（Windows）｜main2@5b232754 起｜補八頁操作、群組本機照片、雙語通話與分屏、客語主機路由。Mac 請依 HANDOFF 重建共用框架後對照移植，暫不部署。

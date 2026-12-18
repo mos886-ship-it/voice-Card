@@ -22,7 +22,10 @@ ap.add_argument("--port", type=int, default=8765)
 ap.add_argument("--seconds", type=float, default=8)
 ap.add_argument("--password", default="")
 ap.add_argument("--dir", default="", help="用這個資料夾（重開時保留佇列，測重開機接著做）")
+ap.add_argument("--board-test", action="store_true", help="一次性、僅本機的照片佈告測試")
 args = ap.parse_args()
+if args.board_test and args.dir:
+    ap.error("照片測試必須使用全新暫存目錄")
 
 work = args.dir or tempfile.mkdtemp(prefix="dylan-fake-")
 os.makedirs(work, exist_ok=True)
@@ -83,7 +86,24 @@ if args.password:
 print("work dir:", work, flush=True)
 print("main token:", S.CFG["token"], flush=True)
 S.JOBS.start()
-S.start_stun()
-srv = S.ThreadingHTTPServer(("0.0.0.0", args.port), S.Handler)
+if args.board_test:
+    a = S.TALK.register(None, "Alpha", "zh-TW", dev="alpha")["contact"]
+    other = S.TALK.register(None, "Beta", "en-US", dev="beta")
+    b = other["contact"]
+    S.TALK.add_friend(a["token"], other["uid"])
+    S.TALK.answer_friend(b["token"], a["id"], True)
+    gid = S.TALK.create_group(a["token"], "Test", [b["id"]])["id"]
+    S.TALK.group_answer(b["token"], gid, True)
+
+    class Fixture(S.Handler):
+        def do_GET(self):
+            if self.path == "/board-fixture":
+                return self._json(200, {"a": a, "b": b, "gid": gid}, no_store=True)
+            return super().do_GET()
+
+    srv = S.ThreadingHTTPServer(("127.0.0.1", args.port), Fixture)
+else:
+    S.start_stun()
+    srv = S.ThreadingHTTPServer(("0.0.0.0", args.port), S.Handler)
 print(f"fake host on :{args.port}, {args.seconds}s per job", flush=True)
 srv.serve_forever()

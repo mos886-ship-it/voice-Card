@@ -144,35 +144,13 @@ internal class ChatDirectLinks(
         return keys[peer]?.takeIf { it.isNotBlank() }
     }
 
-    suspend fun relayPut(peer: String, photoId: String, sealed: ByteArray): Int = withContext(Dispatchers.IO) {
-        val token = identity?.token ?: return@withContext 0
-        runCatching {
-            val conn = (java.net.URL(endpoint.substringBeforeLast('/') + "/relay").openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"; doOutput = true; connectTimeout = 8_000; readTimeout = 30_000
-                setRequestProperty("Content-Type", "application/octet-stream")
-                setRequestProperty("X-Contact-Token", token)
-                setRequestProperty("X-To", peer)
-                setRequestProperty("X-Photo", photoId)
-                setFixedLengthStreamingMode(sealed.size)
-            }
-            try { conn.outputStream.use { it.write(sealed) }; conn.responseCode } finally { conn.disconnect() }
-        }.getOrDefault(0)
-    }
+    private val photoRelay = identity?.let { PhotoRelay(endpoint.substringBeforeLast('/') + "/relay", it.token) }
 
-    suspend fun relayGet(sender: String, photoId: String): ByteArray? = withContext(Dispatchers.IO) {
-        val token = identity?.token ?: return@withContext null
-        runCatching {
-            val url = endpoint.substringBeforeLast('/') + "/relay?from=" + java.net.URLEncoder.encode(sender, "UTF-8") + "&photo=" + photoId
-            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 8_000; readTimeout = 30_000
-                setRequestProperty("X-Contact-Token", token)
-            }
-            try {
-                if (conn.responseCode != 200) { DirectDiag.log("relay get ${DirectDiag.short(photoId)} -> ${conn.responseCode}"); null }
-                else conn.inputStream.use { it.readBytes() }
-            } finally { conn.disconnect() }
-        }.getOrNull()
-    }
+    suspend fun relayPut(peer: String, photoId: String, sealed: ByteArray): Int =
+        photoRelay?.relayPut(peer, photoId, sealed) ?: 0
+
+    suspend fun relayGet(sender: String, photoId: String): ByteArray? =
+        photoRelay?.relayGet(sender, photoId)
 
     suspend fun relayAck(sender: String, photoId: String) {
         request("POST", JSONObject().put("from", sender).put("photo", photoId), endpoint.substringBeforeLast('/') + "/relay-ack")

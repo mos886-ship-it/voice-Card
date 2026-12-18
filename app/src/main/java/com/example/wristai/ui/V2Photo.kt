@@ -55,7 +55,7 @@ import java.io.File
 @Composable internal fun PhotoPage(
     back: () -> Unit,
     targets: List<Pair<Int, String>> = emptyList(),
-    post: (Int, String, List<String>) -> Boolean = { _, _, _ -> false },
+    post: suspend (Int, String, List<String>) -> Boolean = { _, _, _ -> false },
     open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -64,6 +64,7 @@ import java.io.File
     var busy by remember { mutableStateOf(false) }
     var capture by remember { mutableStateOf<File?>(null) }
     var sharing by remember { mutableStateOf(false) }
+    val remote = LocalV2Live.current
     var target by remember { mutableStateOf<Int?>(null) }
     var disclose by remember { mutableStateOf(false) }
     var checkinOnly by remember { mutableStateOf(false) }
@@ -238,9 +239,10 @@ import java.io.File
                     busy = true
                     scope.launch {
                         val refs = withContext(Dispatchers.IO) { saveBoardPhotos(context, images) }
+                        val published = refs != null && post(destination.first, text, refs)
                         busy = false
-                        if (refs == null || !post(destination.first, text, refs)) {
-                            note = "未儲存".tr
+                        if (!published) {
+                            note = if (remote) "照片未發布，請確認連線和群組成員的裝置金鑰後再試。".tr else "未儲存".tr
                             return@launch
                         }
                         sharing = false
@@ -304,7 +306,7 @@ import java.io.File
         contentAlignment = Alignment.Center) { Label(label, 14.08f, Daily.navy2, 900, 20f) }
 }
 
-private fun boardDirectory(context: android.content.Context) = File(context.filesDir, "v2-board-photos")
+internal fun boardDirectory(context: android.content.Context) = File(context.filesDir, "v2-board-photos")
 
 // Publish only freshly encoded pixels. Do not copy EXIF, location sidecars or source filenames.
 internal fun saveBoardPhotos(context: android.content.Context, files: List<File>): List<String>? = runCatching {

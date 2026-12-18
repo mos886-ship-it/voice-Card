@@ -308,7 +308,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
             else if(page=="foodlog") FoodLogPage(::back,
@@ -322,11 +322,16 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             else if(page=="say") SayPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="translate") TranslatePage(::back) { r -> if(r=="translatesettings") go("translatesettings") }
             else if(page=="translatesettings") TranslateSettingsPage(::back) { r -> go(r) }
-            else if(page=="photo") PhotoPage(::back,
-                targets = boardTargets, post = { groupId, text, photos ->
-                    !live && save { postToGroup(groupId, actor, text, System.currentTimeMillis(), photos) }
-                }
-            ) { r -> if(r=="foodlog") go("foodlog") }
+            else if(page=="photo") {
+                val destinations = if (live) liveBoardGroups() else emptyMap()
+                PhotoPage(::back,
+                    targets = if (live) destinations.map { it.key to it.value.name } else boardTargets,
+                    post = { groupId, text, photos ->
+                        if (live) destinations[groupId]?.let { publishBoard(context, it, text, photos) } ?: false
+                        else save { postToGroup(groupId, actor, text, System.currentTimeMillis(), photos) }
+                    }
+                ) { r -> if(r=="foodlog") go("foodlog") }
+            }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
             else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
             else if(page=="launch") {

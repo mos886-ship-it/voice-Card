@@ -21,7 +21,7 @@ import java.time.ZoneId
 
 /**
  * 正式版的新版（V2 內測 200）：外框不讀模擬工作區，只放手機上真的資料。
- * 聯絡人＝真的聊天室（點了開現有聊天室）；今天＝真的未讀、錄音、飲食；群組活動（建議、佈告、投票）還沒接主機＝待補。
+ * 聯絡人＝真的聊天室（點了開現有聊天室）；今天＝真的未讀、錄音、飲食；群組活動（建議、投票）還沒接主機＝待補。
  */
 internal val LocalV2Live = staticCompositionLocalOf { false }
 
@@ -52,7 +52,7 @@ private fun Meeting.day() = Instant.ofEpochMilli(createdAt).atZone(ZoneId.system
 /** 一般錄音（不含飲食、翻譯、通話、錄音中）。 */
 private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != TranslationReport.SOURCE && source != "call" && status != MeetingStatus.RECORDING
 
-@Composable private fun chatState(): ChatState {
+@Composable internal fun chatState(): ChatState {
     val context = LocalContext.current
     val st = TalkGroups.state.collectAsState().value
     LaunchedEffect(Unit) { TalkGroups.load(context); runCatching { TalkGroups.sync(context) } }   // 讀本機存的訊息（最後一則、未讀）
@@ -139,7 +139,7 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
         QuietRow("🍱 " + "飲食".tr, if (meals.isEmpty()) "今天還沒記".tr else "已記 {0} 餐 · 約 {1} 大卡".trf(meals.size, kcal),
             if (meals.isEmpty()) "拍一張就好".tr else "熱量是 AI 估算".tr, "todayFood") { open("foodlog") }
         rule()
-        QuietRow("💡 " + "建議".tr + "・" + "佈告".tr, "群組活動待補".tr, "建議、佈告欄、投票還沒接上大D的主機".tr, "todayPending", click = null)
+        QuietRow("佈告".tr, "拍照打卡".tr, "照片佈告保留 48 小時".tr, "todayBoard", board = true) { open("board") }
     }
 }
 
@@ -198,13 +198,13 @@ private data class Quad(val title: String, val body: String, val button: String,
     }
 }
 
-/** 建議、佈告：群組活動還沒接主機。 */
+/** 建議：群組活動還沒接主機。 */
 @Composable internal fun LivePendingBody(which: String) {
     Column(Modifier.fillMaxSize().testTag("livePending").padding(20.dp)) {
         Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
             .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Label(which + " · " + "待補".tr, 18f, Paper.navy, 900, 26f, literal = true)
-            Label("群組活動（建議、佈告欄、投票、發起活動）還沒接上大D的主機，這一版先不顯示，避免出現假的資料。", 15f, Paper.second, 400, 23f)
+            Label("群組活動待補".tr, 15f, Paper.second, 400, 23f)
         }
     }
 }

@@ -170,7 +170,7 @@ import com.example.voiceai.talkcore.todayCards
                     if(live && page=="today") LiveTodayBody(open)
                     else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(open)
                     else if(live && page in listOf("suggest","suggestions")) PersonalPage(open)
-                    else if(live && page in listOf("board","bulletin")) LivePendingBody("佈告".tr)
+                    else if(live && page in listOf("board","bulletin")) LivePhotoBoard()
                     else if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
                         state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},people.getOrElse(actor){""},open=open)
