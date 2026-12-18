@@ -77,6 +77,25 @@ class SplitGatewayTest(unittest.IsolatedAsyncioTestCase):
             self.addAsyncCleanup(missing.close)
             self.assertEqual((await missing.get("/.well-known/assetlinks.json")).status, 404)
 
+    async def test_apple_association(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            client = TestClient(TestServer(self._app_with(assetlinks_path=str(Path(d) / "assetlinks.json"))))
+            await client.start_server()
+            self.addAsyncCleanup(client.close)
+            url = "/.well-known/apple-app-site-association"
+            self.assertEqual((await client.get(url)).status, 404)
+            file = Path(d) / "apple-app-site-association"
+            file.write_bytes(b'{"webcredentials":{"apps":["EXAMPLE.app"]}}')
+            response = await client.get(url, allow_redirects=False)
+            self.assertEqual(response.status, 200)
+            self.assertEqual(response.content_type, "application/json")
+            self.assertEqual(await response.read(), file.read_bytes())
+            self.assertEqual((await client.head(url)).status, 200)
+            file.write_bytes(b"x" * 131073)
+            self.assertEqual((await client.get(url)).status, 404)
+
     def _app_with(self, **kwargs):
         # 測試用：重用 self 裡的 upstream 埠（asyncSetUp 已啟動）
         import split_gateway

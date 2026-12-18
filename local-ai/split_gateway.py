@@ -67,6 +67,18 @@ def create_app(ai_port, s1_port, *, limit=128, keepalive=30, trust_local_nginx=F
         return web.Response(body=data, content_type="application/json",
                             headers={"Cache-Control": "public, max-age=300"})
 
+    async def apple_association(request):
+        path = os.path.join(os.path.dirname(assetlinks_file), "apple-app-site-association")
+        try:
+            with open(path, "rb") as f:
+                data = f.read(131073)
+        except OSError:
+            raise web.HTTPNotFound()
+        if not data or len(data) > 131072:
+            raise web.HTTPNotFound()
+        return web.Response(body=data, content_type="application/json",
+                            headers={"Cache-Control": "public, max-age=300"})
+
     async def sessions(app):
         common = {"auto_decompress": False, "cookie_jar": DummyCookieJar(),
                   "skip_auto_headers": {"Accept-Encoding"}}
@@ -138,6 +150,7 @@ def create_app(ai_port, s1_port, *, limit=128, keepalive=30, trust_local_nginx=F
 
     app = web.Application(handler_args={"keepalive_timeout": keepalive, "auto_decompress": False})
     app.cleanup_ctx.append(sessions)
+    app.router.add_get("/.well-known/apple-app-site-association", apple_association)
     app.router.add_get("/.well-known/assetlinks.json", assetlinks)
     app.router.add_route("*", "/{tail:.*}", relay)
     return app
