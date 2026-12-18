@@ -1,5 +1,8 @@
 package com.example.wristai.ui
 
+import android.Manifest
+import android.content.Intent
+import com.example.voiceai.shared.GeoFix
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -443,6 +446,31 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         if (uri != null) sendVideo(uri)
     }
 
+    // GPS 位置（移植舊聊天室）：權限（地點）→ GeoFix.current 取目前位置 → 反查地名 → kind=location 送 S1（A11）
+    lateinit var sendLocation: () -> Unit
+    sendLocation = {
+        if (uploading == null && !sending) {
+            uploading = "傳送位置中…".tr
+            scope.launch {
+                try {
+                    val fix = GeoFix.current(context, 8_000) ?: error("拿不到目前位置".tr)
+                    val place = withContext(Dispatchers.IO) { reversePlace(context, fix.lat, fix.lon) }.orEmpty()
+                    withContext(Dispatchers.IO) {
+                        val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                        AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "location")
+                            .put("lat", fix.lat).put("lon", fix.lon).put("acc", fix.accuracy.toInt())
+                            .put("place", place).put("client", newClientId()))
+                    }
+                    panel = 0
+                    exchange()
+                } catch (e: Exception) { error = accountFailure(e) } finally { uploading = null }
+            }
+        }
+    }
+    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) sendLocation()
+    }
+
     LaunchedEffect(account, peer) {
         while (isActive && !invalid) {
             if (!sending) exchange()
@@ -576,6 +604,11 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             atMs = m.at.toLong(),   // m.at 已是毫秒（chatFormat.clock 同一單位）
                             onPip = { miniVideoId = m.mediaId }, onGrid = { mediaGrid = true },
                             reopenId = reopenVideoId, onReopened = { reopenVideoId = null })
+                        else if (m.kind == "location" && m.lat != null && m.lon != null) AccountLocationCard(mine, m, senderName,
+                            avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
+                            time = if (line.showTime) chatFormat.clock(m.at) else null,
+                            state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            onLongClick = { textMenu = m })
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -620,7 +653,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 verticalAlignment = Alignment.CenterVertically) {
                 Label("回覆 {0}".trf(if (r.from == account) "我".tr else r.name.ifBlank { peerName }), 11.5f, Paper.muted, 700, 16f)
                 Spacer(Modifier.width(8.dp))
-                Label(r.text ?: when (r.kind) { "photo" -> "照片".tr; "video" -> "影片".tr; "sticker" -> "貼圖".tr; else -> r.kind }, 12f, Paper.navy, 400, 17f,
+                Label(r.text ?: when (r.kind) { "photo" -> "照片".tr; "video" -> "影片".tr; "sticker" -> "貼圖".tr; "location" -> "位置".tr; else -> r.kind }, 12f, Paper.navy, 400, 17f,
                     modifier = Modifier.weight(1f), maxLines = 1)
                 Box(Modifier.size(26.dp).touch("dm:replyCancel") { replyTo = null }, contentAlignment = Alignment.Center) {
                     Label("✕", 13f, Paper.muted, 500, literal = true)
@@ -764,7 +797,11 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     panel = 0
                     pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }
-                PlusRow("📍", PlusTint.place, "位置（尚未支援）".tr) { panel = 0 }
+                PlusRow("📍", PlusTint.place, "目前位置".tr) {
+                    panel = 0
+                    if (GeoFix.hasPermission(context)) sendLocation()
+                    else locPerm.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }
                 PlusDivider()
                 PlusRow("☺", PlusTint.photo, "貼圖".tr) { panel = 1 }
             }
@@ -1344,6 +1381,47 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
         }.getOrNull()
     }
 }
+
+/** 位置訊息卡片（移植舊聊天室 LocationCard）：地名＋座標 ±誤差＋「點了開地圖」；點開 Google 地圖、長按開選單。 */
+@Composable private fun AccountLocationCard(mine: Boolean, m: TalkMsg, who: String, avatarTint: Color,
+                                            showAvatar: Boolean, showName: Boolean, time: String? = null, state: String? = null,
+                                            onLongClick: (() -> Unit)? = null) {
+    val context = LocalContext.current
+    val lat = m.lat ?: 0.0
+    val lon = m.lon ?: 0.0
+    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
+        Column(Modifier.width(220.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
+            .background(Paper.card.copy(alpha = .9f))
+            .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
+            .hold("dm:loc:" + m.seq, { openMap(context, lat, lon) }, { onLongClick?.invoke() })
+            .padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label("📍", 18f, Paper.navy, 400, 22f, literal = true)
+                Spacer(Modifier.width(6.dp))
+                Label(m.place?.takeIf { it.isNotBlank() } ?: "位置".tr, 15f, Paper.navy, 700, 20f, maxLines = 1)
+            }
+            Spacer(Modifier.height(4.dp))
+            Label("%.5f, %.5f".format(java.util.Locale.US, lat, lon) + (m.acc?.let { " · ±${it} m" } ?: ""),
+                11.5f, Paper.muted, 500, 16f, literal = true)
+            Spacer(Modifier.height(2.dp))
+            Label("點了開地圖".tr, 11.5f, Paper.blue, 700, 16f)
+        }
+    }
+}
+
+private fun openMap(context: Context, lat: Double, lon: Double) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon"))) }
+        .onFailure { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com/?q=$lat,$lon"))) } }
+}
+
+/** 座標反查地名（舊聊天室同一套 Geocoder；查不到就空字串，卡片只顯示座標）。 */
+@Suppress("DEPRECATION")
+private fun reversePlace(context: Context, lat: Double, lon: Double): String? = runCatching {
+    val g = android.location.Geocoder(context, java.util.Locale.getDefault())
+    val a = g.getFromLocation(lat, lon, 1)?.firstOrNull() ?: return@runCatching null
+    val name = listOfNotNull(a.thoroughfare, a.locality).joinToString(" ").ifBlank { a.featureName.orEmpty() }
+    name.takeIf { it.isNotBlank() }
+}.getOrNull()
 
 /** 下載主機照片原檔到 cacheDir（轉正後存 JPEG）；全螢幕檢視用。 */
 private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
