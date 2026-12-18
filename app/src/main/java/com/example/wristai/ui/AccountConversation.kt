@@ -1255,8 +1255,10 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         bitmap = bmp?.asImageBitmap()
     }
     SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state) {
-        Box(Modifier.width(196.dp).heightIn(min = 140.dp).clip(Paper.round(16.dp))
-                .background(Paper.inset, Paper.round(16.dp)).border(1.dp, Paper.line, Paper.round(16.dp))
+        // 影片預覽放大（Dylan 2026-12-19「影片預覽太小了」）：跟照片同寬 230dp、高 170dp（約 4:3）、圓角 14dp
+        Box(Modifier.width(ChatTokens.MediaMax).height(170.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
+                .background(Paper.inset, RoundedCornerShape(ChatTokens.MediaCorner))
+                .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
                 .touch(if (kind == "video") "dm:video:" + mediaId else "dm:photo:" + mediaId) { open = true },
             contentAlignment = Alignment.Center) {
             bitmap?.let { Image(it, kind, Modifier.fillMaxWidth(), contentScale = ContentScale.Crop) }
