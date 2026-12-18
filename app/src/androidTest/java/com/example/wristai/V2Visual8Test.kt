@@ -54,7 +54,7 @@ class V2Visual8Test {
         rule.runOnUiThread {
             val window = rule.activity.window
             androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                .hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                .hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
         }
         rule.setContent {
             Box(Modifier.width(376.dp).height(640.dp).testTag("viewport")) {
