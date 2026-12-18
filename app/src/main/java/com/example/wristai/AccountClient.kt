@@ -95,4 +95,16 @@ object AccountClient {
     fun reissueRecoveryCode(deviceSecret: String): AccountRecoveryCode = parseAccountRecoveryCode(
         call("/v1/accounts/recovery-code", "POST", mapOf("X-Account-Token" to deviceSecret), null)
     )
+
+    /** 認領舊帳號（舊聊天身分）：用舊身分的 X-Contact-Token 取得 Passkey challenge。 */
+    fun claimBegin(contactToken: String): AccountChallenge = parseAccountChallenge(
+        call("/v1/accounts/claim/begin", "POST", mapOf("X-Contact-Token" to contactToken), null)
+    )
+
+    /** 認領：把舊聊天身分接到新帳號（送出生年、月與 Passkey 材料；好友與聊天沿同一個 contact_id）。 */
+    fun claim(contactToken: String, birthYear: Int, birthMonth: Int, passkey: AccountPasskey): AccountRegisterResult {
+        val body = encodeAccountRegisterRequest(AccountRegisterRequest(birthYear, birthMonth, passkey))
+        return parseAccountRegisterResult(call("/v1/accounts/claim", "POST",
+            mapOf("X-Contact-Token" to contactToken), body))
+    }
 }

@@ -37,7 +37,7 @@ internal fun UserScreen(activation: (@Composable (String)->Unit)? = null, onBack
         TopBar("使用者".tr, onBack)
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("我的帳號與裝置".tr, style = MaterialTheme.typography.titleLarge, color = Brand.Text)
-            Text("新版帳號服務尚未接入；目前登入與聊天資料維持原狀。".tr, color = Brand.TextMuted)
+            Text("帳號、登入與裝置在「設定 → 帳號與裝置」。".tr, color = Brand.TextMuted)
             GhostButton("我的貼圖".tr, { stickers = true }, Modifier.fillMaxWidth())
         }
     }
