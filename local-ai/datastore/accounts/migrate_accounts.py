@@ -1,7 +1,8 @@
 """S1 帳號資料層遷移工具（dylan_accounts）：只做檢查與套用，不刪欄位、不碰聊天資料。
 
 順序（固定）：
-  talk 基準 002_talk_relational → 003_talk_push_outbox（S1 資料層既有，本工具只檢查版本 3）
+  talk 基準 002_talk_relational → 003_talk_push_outbox（S1 資料層既有，本工具只檢查版本 3；
+  全部用 current_schema／search_path 的相對名稱——正式 schema 是 DSN 指定的 talk_cutover_* 也可以）
   → dylan_accounts 001_accounts → 002_accounts_age → 003_accounts_admin
 版本記在 dylan_accounts.schema_migrations（沒有這張表時依既有欄位推斷，不會重跑 001）。
 
@@ -74,11 +75,11 @@ def inspect(conn):
     cur = conn.cursor()
     try:
         cur.execute("SET TRANSACTION READ ONLY")
-        has_talk = cur.execute("SELECT to_regclass('public.talk_schema_migrations') IS NOT NULL").fetchone()[0]
+        has_talk = cur.execute("SELECT to_regclass('talk_schema_migrations') IS NOT NULL").fetchone()[0]
         talk_version = None
         if has_talk:
-            talk_version = cur.execute("SELECT max(version) FROM public.talk_schema_migrations").fetchone()[0]
-        has_outbox = cur.execute("SELECT to_regclass('public.talk_push_outbox') IS NOT NULL").fetchone()[0]
+            talk_version = cur.execute("SELECT max(version) FROM talk_schema_migrations").fetchone()[0]
+        has_outbox = cur.execute("SELECT to_regclass('talk_push_outbox') IS NOT NULL").fetchone()[0]
         has_accounts = cur.execute("SELECT to_regnamespace('dylan_accounts') IS NOT NULL").fetchone()[0]
         present, warnings = set(), []
         if has_accounts:
@@ -105,7 +106,7 @@ def inspect(conn):
                 warnings.append("schema_migrations 尚未建立（--apply 會補記錄推斷結果）")
         pending = sorted(set(FILES) - present)
         if talk_version != 3 or not has_outbox:
-            warnings.append("public 聊天 schema 不是 v3 或缺 talk_push_outbox（001_accounts 前置不成立）")
+            warnings.append("目前 search_path 的聊天 schema 不是 v3 或缺 talk_push_outbox（001_accounts 前置不成立）")
         return talk_version, has_outbox, present, pending, warnings
     finally:
         conn.rollback()
@@ -132,7 +133,7 @@ def apply(conn):
     """套用缺少的版本；每步一個交易。回傳已套用的版本清單。"""
     talk_version, has_outbox, present, pending, _ = inspect(conn)
     if talk_version != 3 or not has_outbox:
-        raise MigrateError("public 聊天 schema 必須先是 v3（002_talk_relational→003_talk_push_outbox）")
+        raise MigrateError("目前 search_path 的聊天 schema 必須先是 v3（002_talk_relational→003_talk_push_outbox）")
     applied = []
     with conn.transaction():
         cur = conn.cursor()

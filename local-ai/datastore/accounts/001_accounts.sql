@@ -1,8 +1,8 @@
 -- Apply once in a transaction. S1 outbox requires max(talk_schema_migrations.version) = 3.
 DO $$
 BEGIN
-    IF (SELECT max(version) FROM public.talk_schema_migrations) IS DISTINCT FROM 3
-       OR to_regclass('public.talk_push_outbox') IS NULL THEN
+    IF (SELECT max(version) FROM talk_schema_migrations) IS DISTINCT FROM 3
+       OR to_regclass('talk_push_outbox') IS NULL THEN
         RAISE EXCEPTION 'Expected S1 talk schema 003';
     END IF;
 END $$;
@@ -17,7 +17,7 @@ INSERT INTO dylan_accounts.settings(version) VALUES (1);
 -- Only S1 writes this mapping, after verifying ownership. No name-based backfill.
 CREATE TABLE dylan_accounts.people (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-    contact_id text NOT NULL UNIQUE REFERENCES public.talk_contact_profiles(id),
+    contact_id text NOT NULL UNIQUE REFERENCES talk_contact_profiles(id),
     created_at timestamptz NOT NULL DEFAULT now(),
     disabled_at timestamptz
 );

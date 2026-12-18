@@ -84,6 +84,23 @@ class MigrateAccountsTest(unittest.TestCase):
         versions = {r[0] for r in cur.execute("SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
         self.assertEqual(versions, {1, 2, 3, 4, 5, 6})
 
+    def test_applies_in_custom_search_path_schema(self):
+        # 正式 S1：DSN 的 search_path 是 talk_cutover_*，不是 public。所有 SQL 用相對名稱。
+        cur = self.conn.cursor()
+        cur.execute("CREATE SCHEMA talk_cutover_x")
+        cur.execute("SET search_path TO talk_cutover_x")
+        self.conn.commit()
+        _talk_base(self.conn)
+        talk, outbox, present, pending, warnings = mig.inspect(self.conn)
+        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3, 4, 5, 6]))
+        self.assertEqual(mig.apply(self.conn), [1, 2, 3, 4, 5, 6])
+        self.assertEqual(mig.inspect(self.conn)[3], [])
+        # 聯絡人 profile 的 FK 指向 custom schema 的 talk_contact_profiles（不是 public）。
+        cur.execute("SELECT count(*) FROM dylan_accounts.people p "
+                    "JOIN talk_contact_profiles t ON t.id = p.contact_id")
+        self.assertEqual(cur.fetchone()[0], 0)
+        self.conn.commit()
+
     def test_refuses_when_talk_base_missing(self):
         with self.assertRaises(mig.MigrateError):
             mig.apply(self.conn)                                     # 連 talk_schema_migrations 都沒有

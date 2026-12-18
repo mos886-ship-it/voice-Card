@@ -14,18 +14,18 @@ def main():
             conn.execute("SET TRANSACTION READ ONLY")
             schema, migrations, profiles, outbox, accounts, can_create = conn.execute("""
                 SELECT current_schema(),
-                       to_regclass('public.talk_schema_migrations') IS NOT NULL,
-                       to_regclass('public.talk_contact_profiles') IS NOT NULL,
-                       to_regclass('public.talk_push_outbox') IS NOT NULL,
+                       to_regclass('talk_schema_migrations') IS NOT NULL,
+                       to_regclass('talk_contact_profiles') IS NOT NULL,
+                       to_regclass('talk_push_outbox') IS NOT NULL,
                        to_regnamespace('dylan_accounts') IS NOT NULL,
                        has_database_privilege(current_database(), 'CREATE')
             """).fetchone()
             version = None
             if migrations:
-                version = conn.execute("SELECT max(version) FROM public.talk_schema_migrations").fetchone()[0]
-            if schema != "public" or version != 3 or not profiles or not outbox:
-                raise SystemExit("S1 account migrations require the public relational chat schema at version 3.")
-            print("Verified: public chat schema 003, contact profiles and push outbox.")
+                version = conn.execute("SELECT max(version) FROM talk_schema_migrations").fetchone()[0]
+            if version != 3 or not profiles or not outbox:
+                raise SystemExit("S1 account migrations require the relational chat schema (search_path) at version 3.")
+            print(f"Verified: chat schema {schema} at 003, contact profiles and push outbox.")
             if not accounts:
                 print("Account migrations pending. Application role can create schema:", "yes" if can_create else "no")
                 return

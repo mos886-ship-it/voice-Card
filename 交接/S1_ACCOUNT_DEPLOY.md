@@ -10,9 +10,7 @@
 ## 0. 預檢（唯讀）
 
 ```bash
-# 既有資料層預檢（S1 Codex 腳本，唯讀）
-systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p EnvironmentFile=/etc/dylan-s1/non-ai.env \
-  /usr/bin/python3 /opt/dylan-s1/non-ai/deploy/check_s1_outbox_pg.py
+# 既有資料層預檢（唯讀；check_s1_accounts_pg.py 已改成跟着 search_path 的 schema，不硬寫 public）
 systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p EnvironmentFile=/etc/dylan-s1/non-ai.env \
   /usr/bin/python3 /opt/dylan-s1/non-ai/deploy/check_s1_accounts_pg.py
 
@@ -21,7 +19,10 @@ systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p Environm
   /usr/bin/python3 /opt/dylan-s1/migration/datastore/accounts/migrate_accounts.py --check --strict
 ```
 
-預期：chat schema 003、talk_push_outbox 在；`migrate_accounts --check --strict` 回 0（已最新）或列出待套用。
+預期：`Verified: chat schema <目前 search_path 的 schema，正式是 talk_cutover_…> at 003, contact profiles and push outbox.`
+（正式 DSN 的 search_path 是 `talk_cutover_20261210_053815`，不是 public；所有帳號 SQL 用相對名稱）；
+`migrate_accounts --check --strict` 回 0（已最新）或列出待套用。
+注意：舊 `check_s1_outbox_pg.py` 是 003 之前（期待 migration 2）的歷史腳本，正式已在 3 → 不要拿它當預檢。
 
 ## 1. 備份
 
