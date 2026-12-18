@@ -247,6 +247,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     // 長按照片選單（Dylan 2026-12-19 照 LINE）：回覆對象、本機刪除（隱藏）的 seq
     var replyTo by remember { mutableStateOf<TalkMsg?>(null) }
     var hiddenSeqs by remember(peer) { mutableStateOf(setOf<Int>()) }
+    // 相簿縮圖排列切換（Dylan 2026-12-19）：0＝LINE 式（2 欄、落單橫幅）、1＝單欄大圖（每張 0.66 寬高）
+    var albumLayout by remember(peer) { mutableStateOf(0) }
     var peerRead by remember { mutableStateOf(0) }
     var uploading by remember { mutableStateOf<String?>(null) }
     var stickerTab by remember(peer) { mutableStateOf(0) }
@@ -281,6 +283,20 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         val client = UUID.randomUUID().toString().replace("-", "")
         val body = draft.trim()
         scope.launch { try { exchange(body, client) } finally { sending = false } }
+    }
+
+    /** 回收（收回）自己的訊息：POST /v1/accounts/dm/recall，成功後重抓對話。 */
+    fun recall(seqs: List<Int>) {
+        if (seqs.isEmpty()) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                    seqs.forEach { AccountClient.recallDm(secret, peer, it) }
+                }
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) }
+        }
     }
 
     fun sendSticker(emoji: String) {
@@ -482,7 +498,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             RoomAvatar(peerName, tintOf(peer), 40)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 8.dp),
+        LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 1.dp),
             state = list, verticalArrangement = Arrangement.Top,
             contentPadding = PaddingValues(bottom = 64.dp)) {
             items(lines, key = { it.key }) { line ->
@@ -507,14 +523,17 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             state = if (mine) (if (peerRead >= album.last().seq) "已讀".tr else "未讀".tr) else null,
                             onEditSend = { f, cap -> sendEditedPhoto(f, cap) },
                             onReply = { replyTo = album.last() },
-                            onDelete = { hiddenSeqs = hiddenSeqs + album.map { it.seq } })
+                            onDelete = { hiddenSeqs = hiddenSeqs + album.map { it.seq } },
+                            onRecall = if (mine) ({ recall(album.map { it.seq }) }) else null,
+                            layoutMode = albumLayout, onToggleLayout = { albumLayout = 1 - albumLayout })
                         else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
                             state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
                             onEditSend = { f, cap -> sendEditedPhoto(f, cap) },
                             onReply = { replyTo = m },
-                            onDelete = { hiddenSeqs = hiddenSeqs + m.seq })
+                            onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
+                            onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null)
                         else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -816,39 +835,24 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
 }
 
 /**
- * 長按照片的選單（Dylan 2026-12-19 照 LINE 截圖）：上面一排 5 個表情＋☺、下面深色 2×4 功能格
- * Keep筆記／刪除／回覆／分享／記事本／相簿／檢舉／截圖。已接的：分享、相簿（存到相簿）、回覆、刪除（本機隱藏）；
- * 其餘與表情回應要等 S1 後端（列在交接/S1_BACKEND_REQUESTS）。
+ * 長按照片的選單（Dylan 2026-12-19）：依我們自己的功能——刪除、回覆、分享、存相簿、回收（收回，只有自己的訊息）。
+ * 深色圓角一格，白色圖示＋字。
  */
-@Composable private fun DmMessageMenu(onDismiss: () -> Unit, onEmoji: (String) -> Unit, onAction: (String) -> Unit) {
+@Composable private fun DmMessageMenu(showRecall: Boolean, onDismiss: () -> Unit, onAction: (String) -> Unit) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().touch("dm:menuDim") { onDismiss() }, contentAlignment = Alignment.Center) {
-            Column(Modifier.padding(horizontal = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(Modifier.clip(Paper.pill).background(Paper.card).padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf("😍", "😎", "😭", "🥺", "😂").forEach { e ->
-                        Box(Modifier.size(40.dp).clip(CircleShape).background(Paper.card).touch("dm:emoji:" + e) { onEmoji(e) },
-                            contentAlignment = Alignment.Center) { Label(e, 22f, Paper.navy, 400, 26f, literal = true) }
-                    }
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(Paper.inset).touch("dm:emojiMore") { onEmoji("more") },
-                        contentAlignment = Alignment.Center) { Label("☺", 18f, Paper.muted, 400, 22f, literal = true) }
-                }
-                Spacer(Modifier.height(10.dp))
-                Column(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF2B2B2B)).padding(vertical = 10.dp, horizontal = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val items = listOf("Keep筆記" to "❏", "刪除" to "🗑", "回覆" to "↩", "分享" to "⇪",
-                        "記事本" to "☰", "相簿" to "▦", "檢舉" to "⚠", "截圖" to "⛶")
-                    items.chunked(4).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            row.forEach { (k, g) ->
-                                Column(Modifier.width(66.dp).clip(RoundedCornerShape(10.dp)).touch("dm:menu:" + k) { onAction(k) }
-                                        .padding(vertical = 6.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Label(g, 20f, Color.White, 500, 24f, literal = true)
-                                    Label(k, 11f, Color.White.copy(alpha = .92f), 500, 15f)
-                                }
-                            }
-                        }
+            val items = buildList {
+                add("刪除" to "🗑"); add("回覆" to "↩"); add("分享" to "⇪"); add("存相簿" to "⤓")
+                if (showRecall) add("回收" to "⟲")
+            }
+            Row(Modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFF2B2B2B)).padding(vertical = 10.dp, horizontal = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                items.forEach { (k, g) ->
+                    Column(Modifier.width(66.dp).clip(RoundedCornerShape(10.dp)).touch("dm:menu:" + k) { onAction(k) }
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Label(g, 20f, Color.White, 500, 24f, literal = true)
+                        Label(k, 11.5f, Color.White.copy(alpha = .92f), 500, 15f)
                     }
                 }
             }
@@ -879,14 +883,15 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     time: String? = null, state: String? = null, onShare: (() -> Unit)? = null, onOpen: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    // 照 LINE（Dylan 2026-12-19）：頭像靠邊在上、名字在頭像右側同一行（上方）、內容在名字下面
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, if (mine) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.Bottom) {
+        verticalAlignment = Alignment.Top) {
         if (!mine && showAvatar) RoomAvatar(who, avatarTint, 32)
         Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            if (!mine && showName) Label(who, 12f, Paper.muted, 700, 18f, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp), literal = true)
+            if (!mine && showName) Label(who, 12f, Paper.muted, 700, 18f, modifier = Modifier.padding(top = 2.dp, bottom = 2.dp), literal = true)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (mine && (state != null || time != null)) Column(horizontalAlignment = Alignment.End) {
+                if (mine && (state != null || time != null)) Column(Modifier.align(Alignment.Bottom), horizontalAlignment = Alignment.End) {
                     if (state != null) Label(state, 11f, Paper.muted, 400, 16f, literal = true)
                     if (time != null) Label(time, 11f, Paper.muted, 400, 16f, literal = true)
                 }
@@ -924,7 +929,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 @Composable private fun PhotoBubble(mine: Boolean, mediaId: String, who: String, avatarTint: Color = Paper.blue,
                                     showAvatar: Boolean = false, showName: Boolean = false, time: String? = null, state: String? = null,
                                     onEditSend: ((java.io.File, String) -> Unit)? = null,
-                                    onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
+                                    onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
@@ -943,8 +948,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
     val openViewer: () -> Unit = { scope.launch { ensureFullFile(context, mediaId)?.let { files = listOf(it); open = true } }; Unit }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
-        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) } } }) else null,
-        onOpen = if (!mine) openViewer else null) {
+        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) } } }) else null) {
         val b = bmp
         if (b != null) {
             Image(b.asImageBitmap(), "照片".tr,
@@ -960,16 +964,16 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
     if (open) files?.let { ChatPhotoViewer(it, 0, who, onDismiss = { open = false }, onEditSend = onEditSend) }
     if (menu) DmMessageMenu(
+        showRecall = onRecall != null,
         onDismiss = { menu = false },
-        onEmoji = { menu = false; android.widget.Toast.makeText(context, "此功能尚未支援".tr, android.widget.Toast.LENGTH_SHORT).show() },
         onAction = { k ->
             menu = false
             when (k) {
                 "分享" -> scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) }; Unit }
-                "相簿" -> scope.launch { val f = ensureFullFile(context, mediaId); if (f != null) savePhotos(listOf(f)); Unit }
+                "存相簿" -> scope.launch { val f = ensureFullFile(context, mediaId); if (f != null) savePhotos(listOf(f)); Unit }
                 "回覆" -> onReply?.invoke()
                 "刪除" -> onDelete?.invoke()
-                else -> android.widget.Toast.makeText(context, "此功能尚未支援".tr, android.widget.Toast.LENGTH_SHORT).show()
+                "回收" -> onRecall?.invoke()
             }
         })
 }
@@ -978,7 +982,8 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
 @Composable private fun PhotoAlbumBubble(mine: Boolean, msgs: List<TalkMsg>, who: String, avatarTint: Color = Paper.blue,
                                          showAvatar: Boolean = false, showName: Boolean = false, time: String? = null, state: String? = null,
                                          onEditSend: ((java.io.File, String) -> Unit)? = null,
-                                         onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null) {
+                                         onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
+                                         layoutMode: Int = 0, onToggleLayout: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ids = remember(msgs) { msgs.mapNotNull { it.mediaId } }
@@ -1001,17 +1006,15 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
         onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null,
-        onOpen = if (!mine) ({ scope.launch {
-            val fs = ids.mapNotNull { ensureFullFile(context, it) }
-            if (fs.isNotEmpty()) open = fs to 0
-        }; Unit }.let { lambda -> { lambda() } }) else null) {
+        onOpen = if (!mine) onToggleLayout else null) {
         BoxWithConstraints(Modifier.widthIn(max = ChatTokens.MediaMax + 40.dp)) {
             val width = maxWidth
             val gap = 2.dp
             // 排法照 LINE（PhotoAlbum.lineRows）：一次最多 2 欄；剩 1 張時最後一列是橫跨全寬的單張橫幅（高 0.66 倍寬）
             Column(Modifier.width(width).clip(RoundedCornerShape(ChatTokens.MediaCorner)), verticalArrangement = Arrangement.spacedBy(gap)) {
                 var index = 0
-                for (n in PhotoAlbum.lineRows(ids.size)) {
+                val rowPlan = if (layoutMode == 1) List(ids.size) { 1 } else PhotoAlbum.lineRows(ids.size)
+                for (n in rowPlan) {
                     val cellW = (width - gap * (n - 1)) / n
                     val cellH = if (n == 1) width * 0.66f else cellW
                     Row(Modifier.fillMaxWidth().height(cellH), horizontalArrangement = Arrangement.spacedBy(gap)) {
@@ -1038,16 +1041,16 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     }
     open?.let { (fs, start) -> ChatPhotoViewer(fs, start, who, onDismiss = { open = null }, onEditSend = onEditSend) }
     if (menu) DmMessageMenu(
+        showRecall = onRecall != null,
         onDismiss = { menu = false },
-        onEmoji = { menu = false; android.widget.Toast.makeText(context, "此功能尚未支援".tr, android.widget.Toast.LENGTH_SHORT).show() },
         onAction = { k ->
             menu = false
             when (k) {
                 "分享" -> scope.launch { shareFiles(context, ids.mapNotNull { ensureFullFile(context, it) }); Unit }
-                "相簿" -> scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; if (fs.isNotEmpty()) savePhotos(fs); Unit }
+                "存相簿" -> scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; if (fs.isNotEmpty()) savePhotos(fs); Unit }
                 "回覆" -> onReply?.invoke()
                 "刪除" -> onDelete?.invoke()
-                else -> android.widget.Toast.makeText(context, "此功能尚未支援".tr, android.widget.Toast.LENGTH_SHORT).show()
+                "回收" -> onRecall?.invoke()
             }
         })
 }

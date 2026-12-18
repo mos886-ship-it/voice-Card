@@ -226,7 +226,7 @@ internal fun roomOnline(tag: String?): Boolean =
     val maxW = (LocalConfiguration.current.screenWidthDp * maxFrac).dp
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, if (mine) Alignment.End else Alignment.Start),
-        verticalAlignment = Alignment.Bottom) {
+        verticalAlignment = Alignment.Top) {
         if (!mine && showAvatar) RoomAvatar(name, avatarTint)
         Column(Modifier.widthIn(max = maxW), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             if (!mine && showName) {

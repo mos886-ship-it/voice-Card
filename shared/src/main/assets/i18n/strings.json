@@ -5096,5 +5096,7 @@
  "檢舉": {"en": "Report", "ko": "신고"},
  "截圖": {"en": "Screenshot", "ko": "스크린샷"},
  "此功能尚未支援": {"en": "Not supported yet", "ko": "아직 지원되지 않음"},
- "回覆 {0}": {"en": "Reply to {0}", "ko": "{0}에게 답장"}
+ "回覆 {0}": {"en": "Reply to {0}", "ko": "{0}에게 답장"},
+ "存相簿": {"en": "Save to album", "ko": "앨범에 저장"},
+ "回收": {"en": "Recall", "ko": "회수"}
 }
