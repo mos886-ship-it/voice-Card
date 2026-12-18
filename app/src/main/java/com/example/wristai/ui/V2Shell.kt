@@ -133,7 +133,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     if(showQr) androidx.compose.ui.window.Dialog(onDismissRequest={showQr=false}) {
         FriendQrThumbnail("simulation-friend-$actor",Modifier.size(232.dp).clickable {showQr=false})
     }
-    var contacts by rememberSaveable { mutableStateOf(if(live) "chats" else "groups") }
+    var contacts by rememberSaveable { mutableStateOf(if(live) prefs.getString("liveContactsTab", null)
+        ?.takeIf { it in listOf("groups","friends","chats") } ?: "chats" else "groups") }
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var gid by rememberSaveable { mutableIntStateOf(0) }
     var recId by rememberSaveable { mutableStateOf("") }                                   // 錄音明細看哪一筆
@@ -159,7 +160,10 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     fun go(to: String,root: Boolean=false) {
         stack = if(root) emptyList() else if (to == page) stack else stack+page
         page=to
-        if(to in listOf("groups","friends","chats")) contacts=to
+        if(to in listOf("groups","friends","chats")) {
+            contacts=to
+            if (live) prefs.edit().putString("liveContactsTab", to).apply()
+        }
     }
     fun back() { page=stack.lastOrNull() ?: "today"; stack=stack.dropLast(if(stack.isEmpty()) 0 else 1) }
     fun open(e: V2Event) { gid=e.group; eid=e.id; go("event") }

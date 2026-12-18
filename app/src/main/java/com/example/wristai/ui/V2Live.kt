@@ -60,7 +60,7 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
 }
 
 /** 真的未讀總數（分頁列「聯絡人」的紅點）。 */
-@Composable internal fun liveUnread(): Int = chatState().totalUnread()
+@Composable internal fun liveUnread(): Int = chatState().let { it.totalUnread() + it.invites.size }
 
 @Composable internal fun LiveTodayBody(open: (String) -> Unit) {
     val context = LocalContext.current
@@ -146,27 +146,49 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
 private data class Quad(val title: String, val body: String, val button: String, val go: () -> Unit)
 
 /** 聯絡人分頁：真的聊天室，新的在前；點了開現有聊天室。加好友、建群組、邀請先用現有頁。 */
-@Composable internal fun LiveChatsBody(open: (String) -> Unit) {
+@Composable internal fun LiveChatsBody(page: String, open: (String) -> Unit) {
     val context = LocalContext.current
+    val account = AccountStore.contact(context)
+    val tab = when (page) { "groups" -> 0; "friends" -> 1; else -> 2 }
+    var query by remember(tab) { mutableStateOf("") }
+    var peer by remember(account, tab) { mutableStateOf<String?>(null) }
+    if (account != null && peer != null) {
+        AccountConversation(account, requireNotNull(peer)) { peer = null }
+        return
+    }
     val chats = chatState()
     LaunchedEffect(Unit) { runCatching { TalkGroups.refresh(context); TalkGroups.sync(context) } }
     LaunchedEffect(chats.latest) { runCatching { TalkGroups.sync(context) } }
     val pinned by TalkGroups.pinned(context).collectAsState()
     val list = com.example.voiceai.talkcore.ChatFormat.sorted(chats.groups, pinned.orEmpty()) { chats.lastMsg(it)?.at }
+        .filter { g ->
+            val me = TalkGroups.myId(context, g.base)
+            (tab == 2 || (tab == 0 && !g.dm) || (tab == 1 && g.dm)) &&
+                (chatFormat.title(g, me).contains(query, true) ||
+                 (tab == 2 && chats.lastMsg(g)?.text?.contains(query, true) == true))
+        }
     val now = System.currentTimeMillis()
     Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Label("聊天", 24f, Paper.navy, 700, 32f, serif = true, modifier = Modifier.weight(1f))
-            PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
+        EveryoneTabs(tab, 0, open, chats.totalUnread())
+        ContactSearch(listOf("🔍 搜尋群組", "🔍 搜尋好友", "🔍 搜尋對話")[tab], query) { query = it }
+        when (tab) {
+            0 -> ContactActions("＋ 建立群組", "不選類型，三步完成", "⛓ 加入群組", "LINE／QR／邀請碼") {
+                open(if (it == 0) "legacyContacts" else "legacyInvites")
+            }
+            1 -> if (account == null) PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
+            2 -> ContactActions("＋ 新對話", "選好友或群組開始聊", "📞 通話翻譯", "選好友直接打，國台客互譯", true) {
+                open(if (it == 0) "friends" else "call")
+            }
         }
-        if (chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+        if (account != null && tab != 0) AccountContacts(account, query, tab == 1) { peer = it }
+        if (tab != 1 && chats.invites.isNotEmpty()) Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
             .border(1.dp, Paper.line, Paper.round(16.dp)).touch("liveInvites") { open("legacyInvites") }.padding(14.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Label("✉️  " + "{0} 個群組邀請".trf(chats.invites.size), 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f), literal = true)
             Label("›", 20f, Paper.muted, 400, 22f, literal = true)
         }
-        if (list.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
+        if (list.isEmpty() && account == null && tab == 2 && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
             .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
             Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
             Label(if (TalkStore.bases(context).isEmpty()) "先在「我的 → 設定」連上大D的主機，才能跟家人朋友聊天。" else "加好友或建群組後，聊天會出現在這裡。",

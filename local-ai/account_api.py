@@ -1,0 +1,968 @@
+"""帳號服務（M3）：公開自助註冊＋Passkey 登入驗證（challenge／assertion）＋裝置／復原一次性代碼。
+
+小福（S1 Hermes）依 交接/M1_ACCOUNT_REGISTRATION_HANDOFF.md 第 4 節寫；
+母規格 交接/DYLAN_ACCOUNT_REGISTRATION.md。資料層：local-ai/datastore/accounts/
+（001_accounts.sql 的 dylan_accounts schema＋002_accounts_age.sql 年齡區間）。
+
+鐵律（AGENTS.md 與母規格）：
+- 主機 token／Gemini／APNs／Firebase 金鑰：不能印出、不能進 repo、不能貼到對話。
+- 出生年月不存：只存年齡區間（'13-17'／'18+'）與確認時間。
+- 復原碼與一次性兌換碼：儲存端只存 sha256 摘要；明文只組一次、只回給用戶端。
+- 業務寫入全部同一交易（people＋passkeys＋devices＋tickets＋audit）；
+  失敗整筆回復，不留半成品（未滿年齡＝伺服器什麼都不記錄）。
+- 公開註冊不經過大D的主機配對、不用主機存取碼；氾濫由速率限制＋停發開關
+  （settings.issuing，001 的 trigger 是後備閘門）控制。
+- 公開 HTTP 不路由到管理通道：停發、最低年齡、停用帳號等管理操作由本機
+  Unix socket 管理程式做（母規格「主機管理端」），本模組不提供任何管理端點。
+
+已完成：
+- 帳號註冊（register_begin／register：註冊 ceremony——challenge 單次使用、attestation
+  驗證 challenge／origin／rpIdHash／userPresent＋UV 政策／公鑰 COSE EC2 P-256 on-curve）。
+- Passkey 登入驗證（login_begin／login_verify：challenge、assertion 驗章（標準 WebAuthn
+  DER 或 raw r‖s）、sign_count 更新）。
+- 好友邀請（create_invite／accept_invite：friend 票據＋redeem.sql friend 分支＋同一交易
+  寫 talk_contact_relationships 'peers' 雙向）。
+
+還沒接線：
+- 舊帳號認領、招募連結（campaigns）、主機管理程式＝M4＋。
+- 每裝置（安裝 ID）速率限制：等 M2 用戶端給穩定安裝識別；現在照來源 IP 限流。
+"""
+import base64
+import hashlib
+import json
+import os
+import re
+import secrets
+import string
+import threading
+import time
+import uuid
+
+try:
+    import psycopg
+    HAVE_PSG = True
+except ImportError:
+    psycopg = None
+    HAVE_PSG = False
+
+try:
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature, decode_dss_signature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.exceptions import InvalidSignature
+    HAVE_CRYPTO = True
+except ImportError:
+    ec = None
+    encode_dss_signature = None
+    decode_dss_signature = None
+    hashes = None
+    InvalidSignature = None
+    HAVE_CRYPTO = False
+
+# ---- 程式常數（管理端可調的是資料庫 settings 值；這些是程式的下限／預設） ----
+MIN_AGE_FLOOR = 13                    # 母規格：最低年齡可調高、不可調低到這以下
+DEFAULT_MIN_AGE = 13
+REGISTER_WINDOW_SEC = 3600            # 速率限制視窗（1 小時）
+REGISTER_MAX_PER_WINDOW = 10          # 每來源每視窗最多幾次註冊嘗試（骨架版 in-process；資料層完成後改 Redis）
+TICKET_DEVICE_TTL_SEC = 3600          # 裝置一次性代碼：1 小時（與 account_sandbox 契約同）
+TICKET_RECOVERY_TTL_SEC = 30 * 86400  # 復原碼：30 天（暂定值；產品要改就改這裡——見 NOTICE）
+TICKET_MAX_PER_PERSON = 5             # 每人未消耗票據上限（與 account_sandbox 契約同）
+CONTACT_ID_LEN = 10                   # 與 talk.py _rand(10) 同格式
+ID_CHARS = string.ascii_letters + string.digits
+MAX_TOKEN_LEN = 200                   # 用戶端出示的裝置憑證／兌換碼上限
+MAX_PASSKEY_CRED_LEN = 1024           # passkey credential_id 上限（解碼後位元組數）
+MAX_PASSKEY_PUB_LEN = 4096            # passkey public_key 上限（解碼後位元組數）
+CHALLENGE_TTL_SEC = 120               # 登入 challenge 有效秒數（ceremony 很短；重試就重發）
+MAX_CHALLENGES = 4096                 # in-memory challenge 上限（超過時移除最舊的）
+DEFAULT_RP_ID = "chat.bluemagpie.app"     # 整合點：env DYLAN_ACCOUNT_RP_ID 可改（哈哈的 M2 要對齊）
+DEFAULT_ORIGIN = "https://chat.bluemagpie.app"  # env DYLAN_ACCOUNT_ORIGINS（逗號分隔清單）可改
+LOGIN_WINDOW_SEC = 3600               # 登入速率限制視窗（1 小時）
+LOGIN_MAX_PER_WINDOW = 30             # 每來源每視窗最多幾次 login begin／verify（骨架版 in-process）
+TICKET_FRIEND_TTL_SEC = 7 * 86400     # 好友邀請代碼：7 天（暂定值；產品要改就改這裡——見 NOTICE）
+INVITE_WINDOW_SEC = 3600              # 建立邀請的速率限制視窗（1 小時）
+INVITE_MAX_PER_WINDOW = 5             # 每來源每視窗最多建立幾次邀請（骨架版 in-process）
+INVITE_PENDING_MAX = 5                # 每人 pending 好友邀請上限（防邀請洗頻）
+MAX_AUTH_DATA_LEN = 8192              # authenticatorData 解碼後上限（bytes）
+MAX_CLIENT_DATA_LEN = 8192            # clientDataJSON 解碼後上限（bytes）
+REQUIRE_UV: bool = True  # Both Credential Manager flows require user verification.
+
+# redeem.sql 契約（local-ai/datastore/accounts/redeem.sql，哈哈寫）。嵌在這裡讓部署的
+# 模組不依賴 repo 的資料檔；account_api_test.py 驗證此常數與契約檔一致（換行正規化後）。
+REDEEM_SQL = """\
+-- Use only after the caller verifies the login / invitation confirmation.
+-- Bind digest, expected purpose and authenticated person (target for friend).
+-- Apply the corresponding action in the SAME transaction, only for one returned row.
+WITH gate AS (SELECT issuing FROM dylan_accounts.settings WHERE issuing FOR SHARE)
+UPDATE dylan_accounts.tickets t
+SET consumed_at = clock_timestamp()
+FROM dylan_accounts.people p, gate s
+WHERE t.digest = $1 AND t.purpose = $2 AND t.person_id = p.id
+  AND p.disabled_at IS NULL AND s.issuing
+  AND t.consumed_at IS NULL AND t.revoked_at IS NULL AND t.expires_at > clock_timestamp()
+  AND CASE WHEN t.purpose = 'friend' THEN
+      p.id <> $3 AND EXISTS (SELECT 1 FROM dylan_accounts.people recipient
+                             WHERE recipient.id = $3 AND recipient.disabled_at IS NULL)
+      ELSE p.id = $3 END
+RETURNING t.person_id, p.contact_id;
+"""
+# 契約檔用 $1/$2/$3（PGlite／Node 的寫法，test.mjs 那套）；psycopg 用命名占位符。
+# $3 在 friend 分支出現三次，定位 %s 會接錯——命名版重複使用同一參數沒問題。
+REDEEM_PARAM_NAMES = ("digest", "purpose", "person")      # $1、$2、$3（契約檔的參數順序）
+REDEEM_SQL_PSYCOPG = re.sub(r"\$(\d+)",
+                            lambda m: "%(" + REDEEM_PARAM_NAMES[int(m.group(1)) - 1] + ")s",
+                            REDEEM_SQL)
+
+
+class AccountError(Exception):
+    """服務錯誤：code 是 HTTP 狀態碼，msg 給用戶端看（不含內部細節）。"""
+
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+
+
+def digest32(data):
+    """憑證／代碼的單向摘要（sha256，32 位元組＝schema digest 欄位長度）。
+
+    一律對「用戶端出示的字串」做摘要（UTF-8），不是對原始位元組——
+    用戶端拿到的是 base64url 文字，出示的也是同一文字。
+    """
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    return hashlib.sha256(data).digest()
+
+
+def _rand_id(n=CONTACT_ID_LEN):
+    return "".join(secrets.choice(ID_CHARS) for _ in range(n))
+
+
+def age_band(birth_year, birth_month, min_age=DEFAULT_MIN_AGE, today=None):
+    """出生年、月 → 年齡區間；未達 min_age → None（呼叫端拒絕，伺服器不存任何資料）。
+
+    - 只收年、月（沒有日），年齡以月粒度估算（與母規格的選單 UI 相同）。
+    - 伺服器只存 '13-17'／'18+' 與確認時間；出生年月永不落地。
+    - min_age 是管理端目前的值（>= MIN_AGE_FLOOR）；設定無效回 500（不是用戶端錯誤）。
+    - 未滿門檻的 24 小時擋重填是用戶端本機的事（只存本機、不上傳），伺服器端
+      拒絕後不留任何紀錄，本來就擋不了重填——這是有意的（不收集資料）。
+    """
+    if isinstance(birth_year, bool) or isinstance(birth_month, bool) \
+            or not isinstance(birth_year, int) or not isinstance(birth_month, int):
+        raise AccountError(400, "出生年、月格式不對")
+    if min_age < MIN_AGE_FLOOR:
+        raise AccountError(500, "最低註冊年齡設定無效")
+    now = today or time.localtime()
+    year = now.tm_year
+    if not (1900 <= birth_year <= year) or not (1 <= birth_month <= 12):
+        raise AccountError(400, "出生年、月格式不對")
+    age = year - birth_year - (1 if birth_month > now.tm_mon else 0)
+    if age < min_age:
+        return None               # 未滿：「目前無法建立帳號」；不說明門檻、不收集資料
+    return "13-17" if age < 18 else "18+"
+
+
+def _b64url_decode(raw, maxlen):
+    """base64url（無填充）→ bytes；格式／長度錯誤 → 400。"""
+    if not isinstance(raw, str) or not raw or len(raw) > maxlen * 2 + 2:
+        raise AccountError(400, "Passkey 資料格式不對")
+    try:
+        data = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    except ValueError:
+        raise AccountError(400, "Passkey 資料格式不對")
+    if not data or len(data) > maxlen:
+        raise AccountError(400, "Passkey 資料格式不對")
+    return data
+
+
+def _parse_passkey(passkey):
+    """檢查並解碼 base64url → (credential_id, public_key, sign_count)。
+
+    格式錯誤回 400；內容不印、不記（passkey 是登入憑據材料）。sign_count 可省略＝0。
+    所有權驗證（assertion 驗章）在 login_verify；這裡先照 schema 收存。
+    """
+    if not isinstance(passkey, dict):
+        raise AccountError(400, "Passkey 資料缺漏")
+    cred = _b64url_decode(passkey.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    pub = _b64url_decode(passkey.get("public_key"), MAX_PASSKEY_PUB_LEN)
+    count = passkey.get("sign_count", 0)
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0 or count > 2**63 - 1:
+        raise AccountError(400, "sign_count 無效")
+    return cred, pub, count
+
+
+# ---- Passkey 登入驗證：CBOR／COSE 解析、assertion 解碼、rp 設定 ----
+
+def _cbor_decode(data, depth=0):
+    """最小 CBOR（RFC 8949）解碼器：只處理 COSE 公鑰需要的子集——
+     definite-length 的地圖、整數（含負數）、位元組串、文字串、陣列。
+    不定長度、過深巢狀、過大集合、其他 major type → ValueError。
+    回傳（物件，消費位元組數）；呼叫端負責檢查沒有殘留資料。"""
+    if depth > 6 or not data:
+        raise ValueError("CBOR 資料無效")
+    head = data[0]
+    major, info = head >> 5, head & 0x1F
+    if info == 31:
+        raise ValueError("不接受不定長度 CBOR")
+    pos = 1
+    if info < 24:
+        arg = info
+    elif info == 24:
+        if len(data) < 2:
+            raise ValueError("CBOR 資料不完整")
+        arg = data[1]; pos = 2
+    elif info == 25:
+        if len(data) < 3:
+            raise ValueError("CBOR 資料不完整")
+        arg = int.from_bytes(data[1:3], "big"); pos = 3
+    elif info == 26:
+        if len(data) < 5:
+            raise ValueError("CBOR 資料不完整")
+        arg = int.from_bytes(data[1:5], "big"); pos = 5
+    elif info == 27:
+        if len(data) < 9:
+            raise ValueError("CBOR 資料不完整")
+        arg = int.from_bytes(data[1:9], "big"); pos = 9
+    else:
+        raise ValueError("CBOR 資料無效")
+    if major == 7 and info in (20, 21):
+        return info == 21, pos
+    if major == 0:
+        return arg, pos                            # 正整數
+    if major == 1:
+        return -1 - arg, pos                       # 負整數
+    if major == 2:
+        if len(data) < pos + arg:
+            raise ValueError("CBOR 資料不完整")
+        return bytes(data[pos:pos + arg]), pos + arg           # 位元組串
+    if major == 3:
+        if len(data) < pos + arg:
+            raise ValueError("CBOR 資料不完整")
+        return bytes(data[pos:pos + arg]).decode("utf-8", "replace"), pos + arg
+    if major == 4:
+        if arg > 64:
+            raise ValueError("CBOR 陣列過大")
+        items = []
+        for _ in range(arg):
+            item, n = _cbor_decode(data[pos:], depth + 1)
+            pos += n
+            items.append(item)
+        return items, pos
+    if major == 5:
+        if arg > 64:
+            raise ValueError("CBOR 地圖過大")
+        out = {}
+        for _ in range(arg):
+            k, n = _cbor_decode(data[pos:], depth + 1)
+            pos += n
+            v, n = _cbor_decode(data[pos:], depth + 1)
+            pos += n
+            if not isinstance(k, (int, str, bytes)):
+                raise ValueError("CBOR 地圖鍵無效")
+            if k in out:
+                raise ValueError("CBOR 地圖鍵重複")
+            out[k] = v
+        return out, pos
+    raise ValueError("CBOR 資料無效")
+
+
+def _cose_key(cose):
+    """COSE_KEY（RFC 8152／9053）必須是一個 definite-length 地圖、無殘留資料 → dict。"""
+    if not isinstance(cose, (bytes, bytearray)) or not cose or len(cose) > MAX_PASSKEY_PUB_LEN:
+        raise ValueError("COSE 公鑰無效")
+    obj, pos = _cbor_decode(bytes(cose))
+    if pos != len(cose):
+        raise ValueError("COSE 公鑰後面有殘留資料")
+    if not isinstance(obj, dict):
+        raise ValueError("COSE 公鑰不是地圖")
+    return obj
+
+
+def _cose_ec2_p256(cose):
+    """解析 COSE EC2 P-256 公鑰 → (x, y) -big-endian 整數；不合 → ValueError。
+
+    標籤照 IANA COSE 登錄庫（RFC 9053）：kty（標籤 1）＝2（EC2）、
+    crv（標籤 -1）＝1（P-256）、x（標籤 -2）、y（標籤 -3）各 32 位元組 bstr。
+    """
+    key = _cose_key(cose)
+    if key.get(1) != 2 or key.get(-1) != 1:
+        raise ValueError("COSE 公鑰不是 EC2 P-256")
+    x, y = key.get(-2), key.get(-3)
+    if not isinstance(x, bytes) or not isinstance(y, bytes) or len(x) != 32 or len(y) != 32:
+        raise ValueError("COSE 座標無效")
+    return int.from_bytes(x, "big"), int.from_bytes(y, "big")
+
+
+# P-256（secp256r1）曲線參數：y² = x³ - 3x + b（mod p）。
+# p 用定義式算（SEC2：2^256 − 2^224 + 2^192 + 2^96 − 1），不靠記憶的十六進位；
+# b 是曲線常數。兩者都用 cryptography 庫產生的點交叉驗證（account_api_test.py）。
+_P256_P = 2**256 - 2**224 + 2**192 + 2**96 - 1
+_P256_B = 0x5AC635D8AA3A93E7B3EBBD55769886BC651D06B0CC53B0F63BCE3C3E27D2604B
+
+
+def _p256_on_curve(x, y):
+    """點是否在 P-256 曲線上（y² = x³ − 3x + b；含座標範圍檢查；擋 invalid-curve／退化點）。"""
+    return 1 <= x < _P256_P and 1 <= y < _P256_P and (y * y - x * x * x + 3 * x - _P256_B) % _P256_P == 0
+
+
+def _ec_public_key(x, y):
+    """(x, y) → cryptography 的 EC 公鑰（P-256）；不在曲線上／套件 unavailable → ValueError。"""
+    if not HAVE_CRYPTO:
+        raise ValueError("沒有 cryptography 套件")
+    if not _p256_on_curve(x, y):
+        raise ValueError("public key 點不在曲線上")
+    return ec.EllipticCurvePublicNumbers(x, y, ec.SECP256R1()).public_key()
+
+
+def _es256_rs(sig):
+    """ES256 簽章 → (r, s) 整數。
+
+    標準 WebAuthn／Android Credential Manager 回 DER 編碼的 ECDSA-Sig-Value
+    （W3C WebAuthn §4.2；P-256 約 70–72 bytes）——這是用戶端實際上給的格式。
+    也收 raw r‖s（恰 64 bytes；某些用戶端／測試用）。其他長度或格式 → ValueError。
+    驗章由呼叫端用 encode_dss_signature(r, s) 送給 cryptography（成熟函式庫，不自訂格式）。
+    """
+    if len(sig) == 64:
+        return int.from_bytes(sig[:32], "big"), int.from_bytes(sig[32:], "big")
+    if not HAVE_CRYPTO:
+        raise ValueError("沒有 cryptography 套件")
+    try:
+        r, s = decode_dss_signature(sig)
+    except ValueError:
+        raise ValueError("ES256 簽章格式不對")
+    return r, s
+
+
+def _parse_assertion(assertion):
+    """解碼登入 assertion：{credential_id, authenticator_data, client_data_json, signature}
+    （皆 base64url 文字）→ (credential_id, authenticatorData, clientDataJSON, signature) bytes。
+
+    signature 是 ES256：標準 WebAuthn DER（約 70–72 bytes）或 raw r‖s（恰 64 bytes）。
+    格式／長度錯誤 → 400；內容不印、不記。
+    """
+    if not isinstance(assertion, dict):
+        raise AccountError(400, "登入 assertion 缺漏")
+    cred = _b64url_decode(assertion.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    auth = _b64url_decode(assertion.get("authenticator_data"), MAX_AUTH_DATA_LEN)
+    cjson = _b64url_decode(assertion.get("client_data_json"), MAX_CLIENT_DATA_LEN)
+    sig = _b64url_decode(assertion.get("signature"), 80)
+    if len(auth) < 37 or len(sig) < 64:
+        raise AccountError(400, "登入 assertion 格式不對")
+    return cred, auth, cjson, sig
+
+
+def registration_response(data):
+    """Read the credential ID and ES256 key from the same WebAuthn none attestation."""
+    if not isinstance(data, dict):
+        raise AccountError(400, "註冊資料不完整")
+    cred = _b64url_decode(data.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    raw = _b64url_decode(data.get("attestation_object"), 8192)
+    try:
+        obj, length = _cbor_decode(raw)
+        if (length != len(raw) or not isinstance(obj, dict) or obj.get("fmt") != "none"
+                or obj.get("attStmt") != {}):
+            raise ValueError()
+        auth = obj.get("authData")
+        if not isinstance(auth, bytes) or len(auth) < 56 or auth[32] & 0x45 != 0x45:
+            raise ValueError()
+        size = int.from_bytes(auth[53:55], "big")
+        if size != len(cred) or auth[55:55+size] != cred:
+            raise ValueError()
+        tail = auth[55+size:]
+        key, used = _cbor_decode(tail)
+        if not isinstance(key, dict) or key.get(3) != -7:
+            raise ValueError()
+        if auth[32] & 0x80:
+            ext, n = _cbor_decode(tail[used:])
+            if not isinstance(ext, dict) or used + n != len(tail):
+                raise ValueError()
+        elif used != len(tail):
+            raise ValueError()
+    except ValueError:
+        raise AccountError(400, "註冊資料格式不對") from None
+    return {"credential_id": data["credential_id"], "client_data_json": data.get("client_data_json"),
+            "authenticator_data": base64.urlsafe_b64encode(auth).decode("ascii"),
+            "public_key": base64.urlsafe_b64encode(tail[:used]).decode("ascii")}
+
+
+def _parse_attestation(attestation):
+    """解碼註冊 attestation：{credential_id, client_data_json, authenticator_data, public_key}
+    （皆 base64url 文字）→ (credential_id, authenticatorData, clientDataJSON, public_key-COSE) bytes。
+
+    public_key 是 COSE EC2 P-256（用戶端從 attestation 取出、這裡照收存）；sign_count 由呼叫端
+    從 authenticatorData[33:37] 讀。格式／長度錯誤 → 400；內容不印、不記。
+    """
+    if not isinstance(attestation, dict):
+        raise AccountError(400, "註冊 attestation 缺漏")
+    cred = _b64url_decode(attestation.get("credential_id"), MAX_PASSKEY_CRED_LEN)
+    auth = _b64url_decode(attestation.get("authenticator_data"), MAX_AUTH_DATA_LEN)
+    cjson = _b64url_decode(attestation.get("client_data_json"), MAX_CLIENT_DATA_LEN)
+    pub = _b64url_decode(attestation.get("public_key"), MAX_PASSKEY_PUB_LEN)
+    if len(auth) < 37:
+        raise AccountError(400, "註冊 attestation 格式不對")
+    return cred, auth, cjson, pub
+
+
+def _rp_settings():
+    """(rp_id, origins)。整合點：env DYLAN_ACCOUNT_RP_ID／DYLAN_ACCOUNT_ORIGINS
+    （逗號分隔清單）可改；預設是上面的常數（要和哈哈的 M2 對齊）。"""
+    rp = os.environ.get("DYLAN_ACCOUNT_RP_ID") or DEFAULT_RP_ID
+    raw = os.environ.get("DYLAN_ACCOUNT_ORIGINS") or DEFAULT_ORIGIN
+    origins = tuple(o.strip() for o in raw.split(",") if o.strip()) or (DEFAULT_ORIGIN,)
+    return rp, origins
+
+
+class RateLimiter:
+    """in-process 滑動視窗限流（骨架版）。每來源一桶；超過 → False（429）。
+
+    程序重啟會清空——骨架階段可接受；資料層階段（Redis TTL）再常態化。
+    """
+
+    def __init__(self, max_hits, window_sec):
+        self.max_hits = max_hits
+        self.window = window_sec
+        self._lock = threading.Lock()
+        self._hits = {}
+
+    def allow(self, key):
+        now = time.time()
+        with self._lock:
+            hits = [t for t in self._hits.get(key, ()) if t > now - self.window]
+            if len(hits) >= self.max_hits:
+                self._hits[key] = hits
+                return False
+            hits.append(now)
+            self._hits[key] = hits
+            return True
+
+
+class ChallengeStore:
+    """登入 challenge 的 in-memory 儲存（骨架版；資料層階段改 Redis TTL）。
+
+    單次使用：login_verify 消耗時立刻移除——即使之後驗章失敗，challenge 也已作廢，
+    用戶端要重跑 login_begin（ceremony 很短、重發成本低，也防重放）。
+    過期項在存取時清掉；超過上限移除最舊的。程式重啟清空（骨架階段可接受）。
+    """
+
+    def __init__(self, ttl=CHALLENGE_TTL_SEC, cap=MAX_CHALLENGES):
+        self.ttl = ttl
+        self.cap = cap
+        self._lock = threading.Lock()
+        self._items = {}                          # challenge 文字 → (issued_at, rp_id)
+
+    def issue(self, rp_id):
+        text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii").rstrip("=")
+        now = time.time()
+        with self._lock:
+            self._sweep(now)
+            self._items[text] = (now, rp_id)
+            while len(self._items) > self.cap:
+                self._items.pop(min(self._items, key=lambda k: self._items[k][0]))
+        return text
+
+    def consume(self, text):
+        if not isinstance(text, str) or not text or len(text) > 128:
+            return None
+        now = time.time()
+        with self._lock:
+            self._sweep(now)
+            item = self._items.pop(text, None)
+        if item is None or now - item[0] > self.ttl:
+            return None
+        return item
+
+    def _sweep(self, now):
+        for k in [k for k, v in self._items.items() if now - v[0] > self.ttl]:
+            del self._items[k]
+
+
+class AccountStore:
+    """帳號服務 talks to PostgreSQL（schema dylan_accounts）。
+
+    連線資訊不進 repo：from_env() 讀 DYLAN_ACCOUNT_PG_URL；沒設就用資料層祕密
+    PG_USER／PG_DB／PG_PASSWORD（與 ~/.config/dylan-datastore/secrets.env 同源，
+    服務程式用 EnvironmentFile 載入）。都沒有 → available=False，端點回 503
+    （App 顯示「帳號服務不可用」，不導向主機配對——母規格）。
+    """
+
+    def __init__(self, dsn=None):
+        self._dsn = dsn
+        self._register_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._register_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._challenges = ChallengeStore()
+        self._login_begin_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
+        self._login_verify_rate = RateLimiter(LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC)
+        self._invite_rate = RateLimiter(INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC)
+
+    @classmethod
+    def from_env(cls):
+        dsn = os.environ.get("DYLAN_ACCOUNT_PG_URL") or None
+        if not dsn:
+            user = os.environ.get("PG_USER")
+            db = os.environ.get("PG_DB")
+            pw = os.environ.get("PG_PASSWORD")
+            if user and db and pw:
+                dsn = psycopg.conninfo.make_conninfo(host="127.0.0.1", dbname=db, user=user, password=pw) if psycopg else None
+        return cls(dsn)
+
+    @property
+    def available(self):
+        return bool(self._dsn) and HAVE_PSG
+
+    def _connect(self):
+        if not self._dsn or psycopg is None:      # available 已查 HAVE_PSG；這裡是雙重保險＋型別窄化
+            raise AccountError(503, "帳號服務尚未接線")
+        try:
+            return psycopg.connect(self._dsn, connect_timeout=5)
+        except psycopg.Error as e:
+            raise AccountError(503, "帳號服務無法使用") from e
+
+    def _read(self, sql, params=()):
+        conn = self._connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(sql, params)
+                return cur.fetchall()
+        finally:
+            conn.close()
+
+    def _tx(self, fn):
+        """單一交易：fn(conn, cur) 執行並回傳結果；成功 commit、任何例外整筆回復。"""
+        if psycopg is None:
+            raise AccountError(503, "帳號服務尚未接線")
+        conn = self._connect()
+        try:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    return fn(conn, cur)
+        except AccountError:
+            raise
+        except psycopg.Error as e:
+            state = getattr(e, "sqlstate", None)
+            if state == "55000":       # 停發開關的 trigger 後備閘門
+                raise AccountError(503, "新註冊暫時停發中") from e
+            if state == "23505":       # 重複（passkey credential_id、票據摘要…）
+                raise AccountError(409, "已經存在或已使用，請再試一次") from e
+            raise AccountError(500, "帳號服務處理失敗") from e
+        finally:
+            conn.close()
+
+    def settings(self):
+        """(issuing, min_age)。"""
+        rows = self._read("SELECT issuing, min_age FROM dylan_accounts.settings WHERE version = 1")
+        if not rows:
+            raise AccountError(503, "帳號資料層尚未就緒")
+        return rows[0]
+
+    def register_begin(self, source):
+        """發出註冊 challenge（Passkey 註冊 ceremony 第一步）。
+
+        challenge 是 32 隨機位元組（base64url 文字）、單次使用、有效 CHALLENGE_TTL_SEC 秒；
+        用戶端拿它請 authenticator 建立新 Passkey（clientDataJSON 帶這個 challenge），再呼叫
+        register。每來源速率限制。服務未接線或停發中 → 503，不發無法完成的 challenge。
+        （註冊驗證用純 Python CBOR／曲線檢查，不需要 crypto 套件——與登入不同。）
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        source = str(source or "")[:64] or "unknown"
+        if not self._register_begin_rate.allow(source):
+            raise AccountError(429, "註冊嘗試太多次，請稍後再試")
+        if not self.settings()[0]:               # 停發中：註冊也停
+            raise AccountError(503, "帳號服務暫時停發中")
+        rp_id, _ = _rp_settings()
+        return {"challenge": self._challenges.issue(("create", rp_id)), "rp_id": rp_id,
+                "expires_in": CHALLENGE_TTL_SEC}
+
+    def register(self, birth_year, birth_month, attestation, source):
+        """建立新帳號（Passkey 註冊 ceremony；公開自助、不經主機配對、不用存取碼）。
+
+        第一步 register_begin 取單次 challenge；用戶端建立 Passkey 後送 attestation：
+        {credential_id, client_data_json, authenticator_data, public_key}（皆 base64url）。
+        驗證（ceremony 失敗一律同一 400，不洩漏哪一步——用戶端應重跑 ceremony）：
+        1. clientDataJSON：type='webauthn.create'、challenge 是本服務發的（單次消耗）、
+           origin 在准許清單；
+        2. authenticatorData：rpIdHash = sha256(rp_id)、userPresent 有設、UV 依 REQUIRE_UV；
+        3. public_key 是 COSE EC2 P-256 且在曲線上（純 Python，不需 crypto 套件）；
+        4. 年齡區間（既有）：未滿／停發／超限 → 拒絕，伺服器什麼都不存。
+        同一交易：people＋passkeys＋裝置憑證＋復原碼票據＋audit。
+        回傳：contact、device_id、device_secret、recovery_code（明文只回這一次）、recovery_days。
+        """
+        source = str(source or "")[:64] or "unknown"
+        if not self._register_rate.allow(source):
+            raise AccountError(429, "註冊嘗試太多次，請稍後再試")
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        cred_id, auth_data, client_json, pub_key = _parse_attestation(attestation)
+        rp_id, origins = _rp_settings()
+
+        # 1) clientDataJSON 語意＋challenge 單次消耗
+        try:
+            cdata = json.loads(client_json.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise AccountError(400, "註冊 attestation 格式不對")
+        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.create"
+                or not isinstance(cdata.get("challenge"), str)
+                or cdata.get("origin") not in origins):
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        issued = self._challenges.consume(cdata["challenge"])
+        if not issued or issued[1] != ("create", rp_id) or cdata.get("crossOrigin", False) is not False:
+            raise AccountError(400, "註冊 challenge 無效或已過期，請重新執行註冊流程")
+
+        # 2) authenticatorData：rpIdHash＋userPresent（＋UV 政策）
+        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if REQUIRE_UV and not auth_data[32] & 0x04:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        sign_count = int.from_bytes(auth_data[33:37], "big")
+
+        # 3) public_key：COSE EC2 P-256 且在曲線上（純 Python）
+        try:
+            x, y = _cose_ec2_p256(pub_key)
+        except ValueError:
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+        if not _p256_on_curve(x, y):
+            raise AccountError(400, "註冊 attestation 驗證失敗")
+
+        def tx(conn, cur):
+            cur.execute("SELECT issuing, min_age FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(503, "帳號資料層尚未就緒")
+            issuing, min_age = row
+            band = age_band(birth_year, birth_month, min_age)
+            if band is None:
+                raise AccountError(403, "目前無法建立帳號")     # 未滿：不說明、不收集資料
+            if not issuing:
+                raise AccountError(503, "新註冊暫時停發中")
+            cid = _rand_id()
+            if cur.execute("SELECT 1 FROM talk_contact_profiles WHERE id = %s", (cid,)).fetchone():
+                raise AccountError(500, "聯絡人 ID 撞到，請再試一次")   # 機率可忽略；不在交易內重試
+            cur.execute("INSERT INTO talk_contact_profiles (id, profile) VALUES (%s, '{}'::jsonb)", (cid,))
+            cur.execute("INSERT INTO dylan_accounts.people (contact_id, age_band, age_confirmed_at) "
+                        "VALUES (%s, %s, clock_timestamp()) RETURNING id", (cid, band))
+            person = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.passkeys (credential_id, person_id, public_key, sign_count) "
+                        "VALUES (%s, %s, %s, %s)", (cred_id, person, pub_key, sign_count))
+            secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
+                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            dev_id = cur.fetchone()[0]
+            code = secrets.token_urlsafe(24)
+            cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
+                        "VALUES (%s, 'recovery', %s, clock_timestamp() + %s * interval '1 second')",
+                        (digest32(code), person, TICKET_RECOVERY_TTL_SEC))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'registered')", (person,))
+            return {"contact": cid, "device_id": str(dev_id),
+                    "device_secret": secret_text, "recovery_code": code,
+                    "recovery_days": TICKET_RECOVERY_TTL_SEC // 86400}
+
+        return self._tx(tx)
+
+    def redeem(self, code, purpose):
+        """兌換一次性代碼：device（新裝置憑證）或 recovery（全數遺失：撤銷全部裝置再發新憑證）。
+
+        代碼就是憑證：伺服器從票據解析人，不信任用戶端給的人員 ID。
+        單一交易；redeem.sql 只回傳一列才繼續（停發閘門、未過期、未消耗、未撤銷、
+        人員一致）；business 寫入（撤銷舊裝置／建裝置憑證／audit）在同一交易。
+        好友邀請走 accept_invite（另一方法、同一個 redeem.sql friend 契約）；
+        這裡只處理 device／recovery。
+        """
+        code = str(code or "")
+        if not code or len(code) > MAX_TOKEN_LEN:
+            raise AccountError(400, "兌換碼格式不對")
+        if purpose not in ("device", "recovery"):
+            raise AccountError(400, "這種代碼不能在這裡兌換")    # friend：M4
+        dg = digest32(code)
+
+        def tx(conn, cur):
+            cur.execute("SELECT person_id FROM dylan_accounts.tickets WHERE digest = %s AND purpose = %s",
+                        (dg, purpose))
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(404, "這個代碼無效")
+            person = row[0]                       # 人由票據在伺服器端解析
+            cur.execute(REDEEM_SQL_PSYCOPG, {"digest": dg, "purpose": purpose, "person": person})
+            got = cur.fetchall()
+            if len(got) != 1:
+                raise AccountError(409, "這個代碼已經用過或已失效")
+            if purpose == "recovery":
+                cur.execute("UPDATE dylan_accounts.devices SET revoked_at = clock_timestamp() "
+                            "WHERE person_id = %s AND revoked_at IS NULL", (person,))
+            secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
+                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            dev_id = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, %s)",
+                        (person, "redeemed_" + purpose))
+            return {"contact": got[0][1], "device_id": str(dev_id), "device_secret": secret_text}
+
+        return self._tx(tx)
+
+    def create_invite(self, token, source):
+        """邀請者建立好友邀請（公開自助；裝置憑證認證）。
+
+        產生 friend 票據（purpose='friend'、有效 TICKET_FRIEND_TTL_SEC 秒）並回一次性
+        兌換碼；邀請者把代碼給好友（band 外、聊天 App 等），好友用 accept_invite 兌換。
+        每來源速率限制＋每人 pending 好友邀請上限；停發／未接線 → 503。
+        回傳：{code, expires_in}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        source = str(source or "")[:64] or "unknown"
+        if not self._invite_rate.allow(source):
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試")
+
+        def tx(conn, cur):
+            cur.execute("SELECT issuing FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(503, "帳號資料層尚未就緒")
+            if not row[0]:
+                raise AccountError(503, "帳號服務暫時停發中")
+            cur.execute("SELECT count(*) FROM dylan_accounts.tickets "
+                        "WHERE person_id = %s AND purpose = 'friend' AND consumed_at IS NULL "
+                        "AND revoked_at IS NULL AND expires_at > clock_timestamp()", (me[1],))
+            if cur.fetchone()[0] >= INVITE_PENDING_MAX:
+                raise AccountError(409, "你已有多個未接受的邀請")
+            code = secrets.token_urlsafe(24)
+            cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
+                        "VALUES (%s, 'friend', %s, clock_timestamp() + %s * interval '1 second')",
+                        (digest32(code), me[1], TICKET_FRIEND_TTL_SEC))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'invite_created')",
+                        (me[1],))
+            return {"code": code, "expires_in": TICKET_FRIEND_TTL_SEC}
+
+        return self._tx(tx)
+
+    def accept_invite(self, token, code):
+        """受邀請者兌換好友邀請代碼（裝置憑證認證）；建立雙向友誼。
+
+        redeem.sql friend 分支：票據的人（邀請者）≠ 受邀請者、受邀請者存在且未停用、
+        未過期／未消耗／未撤銷、issuing 開；回傳邀請者的 (person_id, contact_id)。同一
+        交易寫 talk_contact_relationships 'peers' 雙向（position＝各自目前 max＋1、1-based）。
+        已經是好友 → 409（交易回復、邀請者票據保留未消耗）。同時兌換撞 PK 得 409、
+        用戶端重試。回傳：{friend_contact}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        code = str(code or "")
+        if not code or len(code) > MAX_TOKEN_LEN:
+            raise AccountError(400, "邀請代碼格式不對")
+        dg = digest32(code)
+
+        def tx(conn, cur):
+            cur.execute("SELECT 1 FROM dylan_accounts.tickets WHERE digest = %s AND purpose = 'friend'",
+                        (dg,))
+            if cur.fetchone() is None:
+                raise AccountError(404, "沒有這個邀請")
+            cur.execute(REDEEM_SQL_PSYCOPG, {"digest": dg, "purpose": "friend", "person": me[1]})
+            got = cur.fetchall()
+            if len(got) != 1:
+                raise AccountError(409, "這個邀請無效、已失效或已被接受")
+            inviter_person, inviter_contact = got[0]
+            # 已經是好友（雙向任一方向）→ 拒絕（交易回復、邀請者票據保留未消耗）。
+            cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
+                        "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
+                        (inviter_contact, me[2], me[2], inviter_contact))
+            if cur.fetchone() is not None:
+                raise AccountError(409, "你們已經是好友了")
+            # 寫 'peers' 雙向：邀請者↔受邀請者（position＝各自目前 max＋1、1-based）。
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (inviter_contact,))
+            pos_inv = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (me[2],))
+            pos_rec = cur.fetchone()[0]
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (inviter_contact, pos_inv, me[2]))
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (me[2], pos_rec, inviter_contact))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'friend_accepted')",
+                        (me[1],))
+            return {"friend_contact": inviter_contact}
+
+        return self._tx(tx)
+
+    def login_begin(self, source):
+        """發出登入 challenge（Passkey ceremony 第一步）。
+
+        challenge 是 32 隨機位元組（base64url 文字）、單次使用、有效 CHALLENGE_TTL_SEC 秒；
+        用戶端拿它請 authenticator 簽章，再呼叫 login_verify。每來源速率限制（骨架版
+        in-process）。服務未接線（沒有 DSN／缺 crypto 依賴）或停發中 → 503，
+        不發無法完成的 challenge。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        if not HAVE_CRYPTO:
+            raise AccountError(503, "帳號服務缺少 Passkey 驗證依賴")
+        source = str(source or "")[:64] or "unknown"
+        if not self._login_begin_rate.allow(source):
+            raise AccountError(429, "登入嘗試太多次，請稍後再試")
+        if not self.settings()[0]:               # 停發中：登入也停（驗證要發裝置憑證，trigger 是後備閘門）
+            raise AccountError(503, "帳號服務暫時停發中")
+        rp_id, _ = _rp_settings()
+        return {"challenge": self._challenges.issue(("get", rp_id)), "rp_id": rp_id,
+                "expires_in": CHALLENGE_TTL_SEC}
+
+    def login_verify(self, assertion, source):
+        """Passkey 登入驗證（ceremony 第二步）：驗章證明所有權，並發這台裝置的憑證。
+
+        assertion：{credential_id, authenticator_data, client_data_json, signature}（皆 base64url）。
+        驗證順序（除了格式錯誤，所有失敗都是同一個 401「Passkey 驗證失敗」——
+        不洩漏細節、不洩漏 credential 是否存在）：
+        1. clientDataJSON 是合法 JSON：type='webauthn.get'、challenge 是本服務發的、
+           origin 在准許清單；challenge 消耗（單次使用——之後即使驗章失敗，
+           用戶端也要重跑 login_begin）；
+        2. authenticatorData：rpIdHash = sha256(rp_id)、userPresent flag 有設；
+        3. credential 存在且未撤銷、人不停用（公鑰以 COSE 存在 passkeys 表）；
+        4. ES256 驗章：簽章資料 = authenticatorData || sha256(clientDataJSON)，
+           簽章是標準 WebAuthn DER（也收 raw r‖s 64 bytes），公鑰從 COSE 解析
+           （kty=2、crv=P-256）且要在曲線上；
+        5. sign_count 克隆偵測：0＝該 authenticator 不回報計數（不 penalize）；
+           其餘出示值未遞增（<= 且 stored > 0）→ 拒絕；成功時同一交易更新。
+        同一交易：sign_count 更新＋這台裝置憑證＋audit('login')。回傳與 redeem 同格式：
+        {contact, device_id, device_secret}。
+        """
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        if not HAVE_CRYPTO:
+            raise AccountError(503, "帳號服務缺少 Passkey 驗證依賴")
+        source = str(source or "")[:64] or "unknown"
+        if not self._login_verify_rate.allow(source):
+            raise AccountError(429, "登入嘗試太多次，請稍後再試")
+        if not self.settings()[0]:
+            raise AccountError(503, "帳號服務暫時停發中")
+        cred, auth_data, client_json, sig = _parse_assertion(assertion)
+        rp_id, origins = _rp_settings()
+
+        # 1) clientDataJSON 語意＋challenge 單次消耗
+        try:
+            cdata = json.loads(client_json.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise AccountError(400, "登入 assertion 格式不對")
+        if (not isinstance(cdata, dict) or cdata.get("type") != "webauthn.get"
+                or not isinstance(cdata.get("challenge"), str)
+                or cdata.get("origin") not in origins):
+            raise AccountError(401, "Passkey 驗證失敗")
+        issued = self._challenges.consume(cdata["challenge"])
+        if not issued or issued[1] != ("get", rp_id) or cdata.get("crossOrigin", False) is not False:
+            raise AccountError(401, "Passkey 驗證失敗")
+
+        # 2) authenticatorData：rpIdHash＋userPresent（flag 0x01）＋UV 政策（REQUIRE_UV）
+        if auth_data[:32] != hashlib.sha256(rp_id.encode("utf-8")).digest() or not auth_data[32] & 0x01:
+            raise AccountError(401, "Passkey 驗證失敗")
+        if REQUIRE_UV and not auth_data[32] & 0x04:
+            raise AccountError(401, "Passkey 驗證失敗")
+        sign_count = int.from_bytes(auth_data[33:37], "big")
+
+        # 3) credential 與人狀態（唯讀；不存在／撤銷／停用都回同一 401）
+        rows = self._read("SELECT k.person_id, p.contact_id, k.public_key, k.sign_count "
+                          "FROM dylan_accounts.passkeys k JOIN dylan_accounts.people p ON p.id = k.person_id "
+                          "WHERE k.credential_id = %s AND k.revoked_at IS NULL AND p.disabled_at IS NULL",
+                          (cred,))
+        if not rows:
+            raise AccountError(401, "Passkey 驗證失敗")
+        person, contact, pub_cose, stored_count = rows[0]
+
+        # 4) ES256 驗章（COSE 公鑰 → 在曲線上 → verify）。簽章收標準 DER 或 raw r‖s。
+        try:
+            x, y = _cose_ec2_p256(pub_cose)
+            pub = _ec_public_key(x, y)
+        except ValueError:
+            raise AccountError(401, "Passkey 驗證失敗")
+        try:
+            r, s = _es256_rs(sig)
+        except ValueError:
+            raise AccountError(400, "登入 assertion 格式不對")     # 簽章非 DER 也非 64 bytes raw
+        try:
+            pub.verify(encode_dss_signature(r, s),
+                       auth_data + hashlib.sha256(client_json).digest(),
+                       ec.ECDSA(hashes.SHA256()))
+        except InvalidSignature:
+            raise AccountError(401, "Passkey 驗證失敗")
+
+        # 5) sign_count 克隆偵測（stored=0 或出示 0＝不計數，收並保持；其餘必須遞增）
+        if stored_count > 0 and sign_count > 0 and sign_count <= stored_count:
+            raise AccountError(401, "Passkey 驗證失敗")
+        new_count = sign_count if stored_count == 0 or sign_count > stored_count else stored_count
+
+        def tx(conn, cur):
+            if cur.execute("UPDATE dylan_accounts.passkeys SET sign_count = %s WHERE credential_id = %s",
+                           (new_count, cred)).rowcount == 0:
+                raise AccountError(401, "Passkey 驗證失敗")          # 驗證期間被撤銷
+            secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
+                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            dev_id = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'login')", (person,))
+            return {"contact": contact, "device_id": str(dev_id), "device_secret": secret_text}
+
+        return self._tx(tx)
+
+    def person_for_token(self, token):
+        """裝置憑證（X-Account-Token 明文）→ (device_id, person_id, contact_id)；無效／撤銷／停用 → None。"""
+        token = str(token or "")
+        if not token or len(token) > MAX_TOKEN_LEN:
+            return None
+        rows = self._read(
+            "SELECT d.id, p.id, p.contact_id FROM dylan_accounts.devices d "
+            "JOIN dylan_accounts.people p ON p.id = d.person_id "
+            "WHERE d.credential_digest = %s AND d.revoked_at IS NULL AND p.disabled_at IS NULL",
+            (digest32(token),))
+        return rows[0] if rows else None
+
+    def friends(self, token):
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read(
+            "SELECT r.peer_id FROM talk_contact_relationships r "
+            "JOIN dylan_accounts.people p ON p.contact_id = r.peer_id AND p.disabled_at IS NULL "
+            "JOIN talk_contact_relationships reverse ON reverse.contact_id = r.peer_id "
+            "AND reverse.peer_id = r.contact_id AND reverse.kind = 'peers' "
+            "WHERE r.contact_id = %s AND r.kind = 'peers' ORDER BY r.position", (me[2],))
+        return {"contact": me[2], "friends": [row[0] for row in rows]}
+
+    def devices(self, token):
+        """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read("SELECT id, bound_at FROM dylan_accounts.devices "
+                          "WHERE person_id = %s AND revoked_at IS NULL ORDER BY bound_at", (me[1],))
+        return [{"id": str(r[0]), "bound": r[1].isoformat()} for r in rows]
+
+    def revoke_device(self, token, device_id):
+        """撤銷這個帳號的指定裝置（裝置只能撤銷自己的；與舊 /v1/devices/revoke 同規則）。"""
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        device_id = str(device_id or "")
+        try:
+            uuid.UUID(device_id)
+        except (ValueError, AttributeError):
+            raise AccountError(400, "裝置 ID 格式不對")
+
+        def tx(conn, cur):
+            cur.execute("UPDATE dylan_accounts.devices SET revoked_at = clock_timestamp() "
+                        "WHERE id = %s AND person_id = %s AND revoked_at IS NULL RETURNING id",
+                        (device_id, me[1]))
+            if cur.fetchone() is None:
+                raise AccountError(404, "沒有這台裝置或已經撤銷")
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'device_revoked')",
+                        (me[1],))
+            return True
+
+        self._tx(tx)
+        return True
+
+    def pending_tickets(self, person_id):
+        """這個人员未消耗、未撤銷、未過期的票據數（發放上限查核用；與 sandbox 契約同）。"""
+        rows = self._read("SELECT count(*) FROM dylan_accounts.tickets "
+                          "WHERE person_id = %s AND consumed_at IS NULL AND revoked_at IS NULL "
+                          "AND expires_at > clock_timestamp()", (person_id,))
+        return rows[0][0]

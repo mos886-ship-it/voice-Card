@@ -21,6 +21,7 @@ internal object Http {
         body: ByteArray? = null, contentType: String? = null, readTimeoutMs: Int = 10 * 60_000,
     ): Resp {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            if ("X-Account-Token" in headers || url.contains("/v1/accounts/")) instanceFollowRedirects = false
             requestMethod = method
             connectTimeout = 30_000
             readTimeout = readTimeoutMs

@@ -1055,6 +1055,33 @@ class Rooms:
                             "av": o.get("av", 0), "members": [self.contacts[m].get("name", "") for m in g["members"] if m in self.contacts]})
         return out
 
+    def account_dm(self, identity, body):
+        """Account-only Rooms instance. Authority comes from a fresh DB lookup, never the request body."""
+        cid, peer = identity["contact"], body.get("peer")
+        if not isinstance(peer, str) or peer == cid or peer not in identity["friends"]:
+            raise TalkError(403, "只能傳給自己的好友")
+        after = body.get("after", 0)
+        if type(after) is not int or after < 0:
+            raise TalkError(400, "格式不對")
+        with self.cond:
+            for who in (cid, peer):
+                self.contacts.setdefault(who, {"name": who, "lang": "zh-TW", "peers": [],
+                                               "hash": _hash(_rand(48))})
+            self.contacts[cid]["peers"] = identity["friends"]
+            # Existing group operations use a contact handle. Never persist a device credential.
+            handle = _rand(48)
+            digest = _hash(handle)
+            self.by_hash[digest] = cid
+            try:
+                gid = self.open_dm(handle, peer)["id"]
+                if "text" in body:
+                    if not isinstance(body["text"], str) or not body.get("client"):
+                        raise TalkError(400, "訊息格式不對")
+                    self.group_post(handle, gid, {"kind": "text", "text": body["text"], "client": body["client"]})
+                return self.group_poll(handle, gid, after, 0)
+            finally:
+                self.by_hash.pop(digest, None)
+
     def open_dm(self, contact_token, to):
         """一對一聊天（打字、貼圖、位置）：好友之間一個固定的聊天室，不用邀請。"""
         with self.cond:

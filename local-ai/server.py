@@ -69,6 +69,34 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
   POST /v1/password       → {"password": …} 設定 / 更換配對密碼（至少 8 個字；只有管理者）
   GET  /pair              → 配對用的 QR 碼網頁（只給區網 / 本機）
   設定密碼也可以在主機上：venv/bin/python server.py --set-password
+  帳號服務（account_api.py；M3 骨架——公開自助註冊，不經過主機配對、不用存取碼；
+            管理操作不在這些路由上，管理通道是本機 Unix socket 程式，還沒建）：
+  Passkey 註冊（account_api.py 的 register_begin／register；challenge 單次使用、120 秒有效）：
+  POST /v1/accounts/register/begin → 不用存取碼、不用 body → {"challenge", "rp_id", "expires_in"}
+  POST /v1/accounts/register  → {"birth_year", "birth_month", "attestation": {"credential_id",
+                               "client_data_json", "attestation_object"}}（皆 base64url；
+                               只收年、月）。ceremony 驗證：challenge（單次消耗）／origin 在准許清單／
+                               rpIdHash／userPresent＋UV 政策／公鑰 COSE EC2 P-256 on-curve（純 Python、
+                               不需 crypto 套件）；年齡驗證（≥13，只存區間 13-17／18+、不存出生年月）；
+                               同一交易建人員＋passkey＋這台裝置憑證＋復原碼 → {"contact", "device_id",
+                               "device_secret", "recovery_code", "recovery_days"}（明文代碼只回這一次；
+                               ceremony 失敗一律 400；未滿 → 403「目前無法建立帳號」、什麼都不存）
+  POST /v1/accounts/redeem    → {"code", "purpose": device|recovery} 一次性代碼換裝置憑證
+                               （recovery＝全數遺失：撤銷全部裝置再發新憑證）；單一交易、redeem.sql
+                               只回傳一列才繼續
+  好友邀請（account_api.py 的 create_invite／accept_invite；裝置憑證認證、friend 票據 7 天有效）：
+  POST /v1/accounts/invites        → X-Account-Token；不用 body → {"code", "expires_in"}（邀請者把代碼 band 外給好友）
+  POST /v1/accounts/invites/accept → X-Account-Token；{"code": …} 受邀請者兌換 → 建立雙向
+                               'peers' 友誼；已好友／已兌換／過期／自我邀請 → 409、沒有該邀請 → 404
+  GET  /v1/accounts/devices   → X-Account-Token（裝置憑證）→ {"devices": [{id, bound}]}（只列這帳號的有效裝置）
+  POST /v1/accounts/devices/revoke → X-Account-Token；{"id": …} 撤銷這帳號的一台裝置（裝置只能撤銷自己的）
+  Passkey 登入（account_api.py 的 login_begin／login_verify；challenge 單次使用、120 秒有效）：
+  POST /v1/accounts/login/begin   → 不用存取碼、不用 body → {"challenge", "rp_id", "expires_in"}
+  POST /v1/accounts/login/verify  → {"credential_id", "authenticator_data", "client_data_json", "signature"}
+                               （皆 base64url；ES256 驗章：authenticatorData||sha256(clientDataJSON)、
+                               公鑰從註冊存的 COSE 解析、sign_count 克隆偵測）→ 與 redeem 同格式
+                               {"contact", "device_id", "device_secret"}；失敗一律 401「Passkey 驗證失敗」
+              帳號服務未接線（沒有 PostgreSQL 連線設定）→ 503；App 顯示「帳號服務不可用」、不導向主機配對
   OpenAI 相容（給 VPS / 其他程式用目前載入的報告模型）：
   POST /v1/chat/completions → OpenAI Chat Completions 格式（messages、max_tokens、temperature、stream），
                               存取碼當 API key；跟 App 的工作共用一個佇列（一次一筆）
@@ -952,8 +980,13 @@ from urllib.parse import urlparse  # noqa: E402
 import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
+import account_api  # noqa: E402  帳號服務（M3 骨架：公開註冊／裝置／復原一次性代碼；dylan_accounts 資料層）
 
 TALK = talk.Rooms(contacts_path=os.path.join(HERE, "talk_contacts.json"))   # 通話對象（只有名字、語言、雜湊）
+ACCOUNT_CHAT_DIR = os.path.join(HERE, "account_chat")
+os.makedirs(ACCOUNT_CHAT_DIR, mode=0o700, exist_ok=True)
+ACCOUNT_CHAT = talk.Rooms(contacts_path=os.path.join(ACCOUNT_CHAT_DIR, "contacts.json"))
+ACCOUNT = account_api.AccountStore.from_env()   # 帳號服務（連線設定走環境變數／EnvironmentFile；沒設 → 端點回 503）
 PUSH = pushmod.Push(os.path.join(HERE, "push"), log=lambda m: print(m, flush=True))
 
 
@@ -1015,7 +1048,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        if no_store:
+        if no_store or self.path.startswith("/v1/accounts/"):
             self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
@@ -1081,7 +1114,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self):
         n = int(self.headers.get("Content-Length", "0") or 0)
-        if n > 10_000:
+        limit = 32_768 if self.path in ("/v1/accounts/register", "/v1/accounts/login/verify") else 10_000
+        if n < 0 or n > limit:
             raise ValueError("too big")
         return json.loads(self.rfile.read(n) or b"{}")
 
@@ -1419,6 +1453,16 @@ class Handler(BaseHTTPRequestHandler):
             with JOBS.cond:
                 mine = [j for j in JOBS.jobs.values() if admin or j["dev"] == self._dev()]
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
+        if self.path == "/v1/accounts/friends":
+            try:
+                return self._json(200, ACCOUNT.friends(self.headers.get("X-Account-Token", "")))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path.split("?")[0] == "/v1/accounts/devices":
+            try:
+                return self._json(200, {"devices": ACCOUNT.devices(self.headers.get("X-Account-Token", ""))})
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path not in ("/v1/health", "/v1/models"):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
@@ -1695,6 +1739,102 @@ class Handler(BaseHTTPRequestHandler):
             return self._config() if self._authorized() and self._admin_only() else None
         if self.path == "/v1/jobs":
             return self._jobs_post() if self._authorized() else None
+        if self.path == "/v1/accounts/dm":
+            try:
+                identity = ACCOUNT.friends(self.headers.get("X-Account-Token", ""))
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError()
+                return self._talk(lambda: ACCOUNT_CHAT.account_dm(identity, body), no_store=True)
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+            except ValueError:
+                return self._json(400, {"error": "格式不對"})
+        if self.path == "/v1/accounts/register/begin":
+            # 公開註冊第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.register_begin(source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/register":
+            # 公開自助註冊（Passkey ceremony 第二步）：不經過主機配對、不用存取碼（母規格 2026-12-12）；
+            # 先 register/begin 取 challenge、用戶端建立 Passkey 後送 attestation；速率限制是閘門。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
+                                                        account_api.registration_response(body.get("attestation")), source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/redeem":
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.redeem(body.get("code"), body.get("purpose")))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/devices/revoke":
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.revoke_device(self.headers.get("X-Account-Token", ""), body.get("id"))
+                return self._json(200, {"ok": True})
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/login/begin":
+            # 公開登入第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.login_begin(source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/login/verify":
+            # 公開登入第二步：assertion 驗章（所有權驗證）；成功發這台裝置的憑證。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.login_verify(body, source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/invites":
+            # 邀請者建立好友邀請（裝置憑證認證；不用 body）。速率限制＋pending 上限在模組內。
+            source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
+            try:
+                return self._json(200, ACCOUNT.create_invite(self.headers.get("X-Account-Token", ""), source))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/invites/accept":
+            # 受邀請者兌換好友邀請代碼（裝置憑證認證）；建立雙向友誼。
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                return self._json(200, ACCOUNT.accept_invite(self.headers.get("X-Account-Token", ""),
+                                                             body.get("code")))
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
         if self.path != "/v1/process":
             return self._json(404, {"error": "not found"})
         if not self._authorized():

@@ -1,4 +1,14 @@
 # WristAI 交接文件
+## 2026-12-18 Windows MSI f94b｜main2 帳號及雙向文字私訊
+
+[完整盤點、產品建議、開發順序與驗收案例](MAIN2_FEATURE_AUDIT.md)｜[可篩選的 41 項基線](MAIN2_FEATURE_AUDIT.html)。保留基線不改歷史，接手先讀本輪差異。只在 f94b 工作樹接續 main2。未修改 Claude 或 Hermes 工作樹。
+
+- 取用 origin/hermes/account-api@3ec9c874 的 local-ai 帳號模組、測試、年齡遷移及 server 變更，保留 main2 照片 API。公開註冊和登入由主機簽發不同用途的一次性 challenge，無尾端填充。註冊用 ES256、可探索憑證、none attestation、必要 UV。Android 把系統 rawId、clientDataJSON、attestationObject 對應至 attestation 的 credential_id、client_data_json、attestation_object。主機從同一份 authData 解出憑證 ID 和 COSE，拒絕不符、跨來源及缺 UV。登入使用標準 assertion 與 DER 驗章。復原須二次確認，撤銷原裝置憑證，不代表已替換原 Passkey。
+- POST /v1/accounts/invites 與 invites/accept 建立雙向關係，GET friends 取回雙向好友。POST dm 傳 peer、after，送文字時加 text、client。每次驗裝置與雙向好友；沿用 talk.Rooms 的固定一對一聊天室、client 去重及群聊存檔。主機 account_chat/ 獨立存檔，好友與裝置在 PostgreSQL。**不是端對端加密私訊**。新帳號未接正式群組、原通訊身分、圖像和通話。App 目前以聯絡人 ID 顯示，前景輪詢，無背景推播、完整未讀或持久待送佇列。既有群組和通話入口保留。
+- 驗證共 68 項。模擬建置 assembleDebug、assembleDebugAndroidTest 通過。talkcore jvmTest 篩選 *Account* 21 項，隔離 PostgreSQL account_api_test.py 46 項無跳過，f94b 模擬器 V2AccountFlowTest 1 項。單台模擬器兩組臨時 P-256 金鑰，Android 客戶端經真 HTTP 與隔離主機測註冊、登入、重播拒絕、非好友拒絕、邀請、雙向訊息、重送去重、裝置撤銷、復原與歷史讀取。未操作 Credential Manager 系統視窗、未驗 Compose 全流程與真雙機。測試只覆蓋對應 API，不代表線上可用。
+- 重跑只用一次性測試資料庫，先清除測試程序的 DYLAN_ACCOUNT_PG，不使用正式 DSN。需 Python psycopg、cryptography、PostgreSQL bin，測試會用 220fe3df 的基準遷移。fake_host.py --account-test --port 49732 使用全新暫存叢集及 loopback，保持 stdin 開啟，僅限 f94b 模擬器 reverse 該埠，instrument 參數 -e accountFixture true。結束關閉 stdin 並移除該 reverse。帳號正式停發未變。先核對 S1 gateway、正式 DB 遷移、RP、assetlinks、簽章對應的 Android origin、iOS 關聯網域，禁止略過驗證。
+- 下一步先把帳號與群組、已讀、通話及照片授權統一，核對資料隔離與重啟。Mac 重建 TalkCore.xcframework，依新契約移植。等測試網域及 iOS 就緒後，再詢問使用者當次是否同意 Fold5、iPad 安裝。本人聲線、實機、正式部署、發包、上架均暫停。
+
 ## 2026-12-18 Windows f94b｜Android 群組照片佈告
 - main2 連線版沿用預覽確認與熱量預設關閉。只列已加入且有其他成員的非私聊群組，群組或名單變動會重置發布選擇。收件人手動重新整理、查看、重試。照片重新壓成 JPEG，不送 EXIF 或來源檔。貼文文字、寄件人和受眾清單由主機保存，只有照片使用 PhotoSeal DP1 加密。
 - 協定基底 /v1/talk/groups/{gid}。GET keys 取收件公鑰，POST board-photo 每位收件人每張一份，沿用 relay 二進位標頭。POST board 採 talkcore BoardTransfer.draft 的 audience、text、photos。主機核對完整在籍名單及所有密文後才發布，GET board 回傳 posts，at 為毫秒。GET board-photo?from=…&photo=… 只取自己的密文。與聊天分開，不觸發聊天推播、輪詢或 ACK。每人最多 40 份佈告密文，單份上限 1,600,000 bytes，全站與聊天共用 2000 份。群組最多 50 則，取閱期限自首份上傳起最多 48 小時。未發完的密文等中繼清理，已下載本機快取不隨主機到期刪除。

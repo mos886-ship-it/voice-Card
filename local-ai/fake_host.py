@@ -23,14 +23,17 @@ ap.add_argument("--seconds", type=float, default=8)
 ap.add_argument("--password", default="")
 ap.add_argument("--dir", default="", help="用這個資料夾（重開時保留佇列，測重開機接著做）")
 ap.add_argument("--board-test", action="store_true", help="一次性、僅本機的照片佈告測試")
+ap.add_argument("--account-test", action="store_true", help="一次性 PostgreSQL 帳號測試，限本機")
 args = ap.parse_args()
+if args.account_test and (args.dir or args.board_test):
+    ap.error("帳號測試限獨立暫存目錄")
 if args.board_test and args.dir:
     ap.error("照片測試必須使用全新暫存目錄")
 
 work = args.dir or tempfile.mkdtemp(prefix="dylan-fake-")
 os.makedirs(work, exist_ok=True)
 shutil.copy(os.path.join(HERE, "..", "shared", "src", "main", "assets", "report_domains.json"), work)   # 領域專家模式清單
-for f in ("server.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "fetchurl.py", "stun.py", "push.py"):
+for f in ("server.py", "account_api.py", "pairing.py", "jobs.py", "usage.py", "talk.py", "fetchurl.py", "stun.py", "push.py"):
     shutil.copy(os.path.join(HERE, f), work)
 cfg = os.path.join(work, "config.json")
 if not os.path.exists(cfg):
@@ -46,6 +49,8 @@ funasr.AutoModel = lambda **_: None
 sys.modules["funasr"] = funasr
 sys.argv = [sys.argv[0]]
 sys.path.insert(0, work)
+for key in ("DYLAN_ACCOUNT_PG_URL", "PG_PASSWORD"):
+    os.environ.pop(key, None)
 import server as S  # noqa: E402
 
 S.CUR.update({"asr": "funasr", "llm": S.DEFAULT_LLM, "llm_obj": ("fake", None), "state": "ready", "error": "", "ready_at": time.time()})
@@ -86,6 +91,27 @@ if args.password:
 print("work dir:", work, flush=True)
 print("main token:", S.CFG["token"], flush=True)
 S.JOBS.start()
+if args.account_test:
+    import account_api_test as fixture
+    with_cluster = fixture.TempCluster()
+    try:
+        os.environ["DYLAN_ACCOUNT_RP_ID"] = "127.0.0.1"
+        os.environ["DYLAN_ACCOUNT_ORIGINS"] = "https://account.test"
+        with fixture._pg_connect(with_cluster.dsn) as db:
+            fixture._apply_accounts_schema(db)
+            db.execute("UPDATE dylan_accounts.settings SET issuing=true WHERE version=1")
+        S.ACCOUNT = S.account_api.AccountStore(with_cluster.dsn)
+        srv = S.ThreadingHTTPServer(("127.0.0.1", args.port), S.Handler)
+        print("account fixture ready", flush=True)
+        # Stop when the local test runner closes stdin.
+        def finish():
+            sys.stdin.readline()
+            srv.shutdown()
+        threading.Thread(target=finish, daemon=True).start()
+        srv.serve_forever()
+    finally:
+        with_cluster.close()
+    sys.exit(0)
 if args.board_test:
     a = S.TALK.register(None, "Alpha", "zh-TW", dev="alpha")["contact"]
     other = S.TALK.register(None, "Beta", "en-US", dev="beta")

@@ -168,7 +168,7 @@ import com.example.voiceai.talkcore.todayCards
                 Box(Modifier.weight(1f)) {
                     val live=LocalV2Live.current
                     if(live && page=="today") LiveTodayBody(open)
-                    else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(open)
+                    else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(page, open)
                     else if(live && page in listOf("suggest","suggestions")) PersonalPage(open)
                     else if(live && page in listOf("board","bulletin")) LivePhotoBoard()
                     else if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)

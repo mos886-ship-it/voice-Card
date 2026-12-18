@@ -40,10 +40,10 @@ class AccountModelsTest {
 
     @Test fun registerRequestEncodesSnakeCase() {
         // 用戶端用 encodeDefaults 的 Json（sign_count 明說 0，不靠伺服器補預設）。
-        val req = AccountRegisterRequest(2010, 6, AccountPasskey("cred1", "pub1", 0))
+        val req = AccountRegisterRequest(2010, 6, AccountPasskey("cred1", "obj", "data"))
         val json = kotlinx.serialization.json.Json { encodeDefaults = true }
             .encodeToString(AccountRegisterRequest.serializer(), req)
-        assertEquals("""{"birth_year":2010,"birth_month":6,"passkey":{"credential_id":"cred1","public_key":"pub1","signCount":0}}""", json)
+        assertEquals("""{"birth_year":2010,"birth_month":6,"attestation":{"credential_id":"cred1","attestation_object":"obj","client_data_json":"data"}}""", json)
     }
 
     @Test fun serverMessageExtracted() {

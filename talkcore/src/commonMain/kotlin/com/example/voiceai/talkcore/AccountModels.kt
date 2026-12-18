@@ -22,8 +22,8 @@ import kotlinx.serialization.json.contentOrNull
 @Serializable
 data class AccountPasskey(
     @SerialName("credential_id") val credentialId: String,
-    @SerialName("public_key") val publicKey: String,
-    val signCount: Long = 0,
+    @SerialName("attestation_object") val attestationObject: String,
+    @SerialName("client_data_json") val clientDataJson: String,
 )
 
 /** POST /v1/accounts/register 的請求（只收出生年、月；不送日、不送身分）。 */
@@ -31,8 +31,35 @@ data class AccountPasskey(
 data class AccountRegisterRequest(
     @SerialName("birth_year") val birthYear: Int,
     @SerialName("birth_month") val birthMonth: Int,
-    val passkey: AccountPasskey,
+    val attestation: AccountPasskey,
 )
+
+@Serializable
+data class AccountChallenge(val challenge: String, @SerialName("rp_id") val rpId: String)
+
+@Serializable
+data class AccountAssertion(
+    @SerialName("credential_id") val credentialId: String,
+    @SerialName("client_data_json") val clientDataJson: String,
+    @SerialName("authenticator_data") val authenticatorData: String,
+    val signature: String,
+)
+
+@Serializable
+data class AccountFriendsList(val contact: String, val friends: List<String>)
+
+fun parseAccountFriends(raw: String) = accountJson.decodeFromString<AccountFriendsList>(raw)
+
+@Serializable
+data class FriendTicket(val code: String, @SerialName("expires_in") val expiresIn: Int)
+
+@Serializable
+data class FriendAcceptance(@SerialName("friend_contact") val friendContact: String)
+
+fun parseAccountChallenge(raw: String) = accountJson.decodeFromString<AccountChallenge>(raw)
+fun encodeAccountAssertion(value: AccountAssertion) = accountJson.encodeToString(AccountAssertion.serializer(), value)
+fun parseFriendTicket(raw: String) = accountJson.decodeFromString<FriendTicket>(raw)
+fun parseFriendAcceptance(raw: String) = accountJson.decodeFromString<FriendAcceptance>(raw)
 
 /** 註冊成功（POST /v1/accounts/register 的回傳）。 */
 @Serializable

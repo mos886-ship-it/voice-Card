@@ -46,3 +46,5 @@ local-ai/usage.sqlite3*
 
 # graphify 知識圖譜在地產物（解析結果＋cache，不進 repo）
 graphify-out/
+
+/local-ai/account_chat/

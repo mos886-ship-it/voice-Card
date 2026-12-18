@@ -1,3 +1,5 @@
+2026-12-18 14:45｜Codex（Windows MSI f94b）｜main2@56ca1c25 後續｜帳號服務、Passkey、復原、好友與雙向文字私訊整合，定向 68 項通過。完整盤點及建議見 [MAIN2_FEATURE_AUDIT.md](MAIN2_FEATURE_AUDIT.md) 及 [可篩選版](MAIN2_FEATURE_AUDIT.html)。Mac 請重建 TalkCore 並依 HANDOFF 新契約移植，S1 核對 RP／origin、gateway、資料隔離及 migration，保持正式停發，未授權部署裝機。
+
 2026-12-18 14:11｜Codex（Windows f94b）｜main2@5d4cb984 後續｜群組照片佈告加密中繼、Android 收發與測試已接通。Mac 請依 HANDOFF 重建 TalkCore、移植 iOS。未部署、未裝機。
 
 2026-12-18 13:56｜Codex（Windows）｜main2@140a8993｜新版 8 頁操作增量已上 main2，重截 6 頁，見交接/V2視覺驗收/補齊8頁。Mac 依 HANDOFF 移植，客語模型安裝與部署另排。

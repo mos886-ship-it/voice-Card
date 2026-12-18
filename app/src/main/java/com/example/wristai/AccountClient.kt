@@ -1,16 +1,6 @@
 package com.example.wristai
 
-import com.example.voiceai.talkcore.AccountDevice
-import com.example.voiceai.talkcore.AccountPasskey
-import com.example.voiceai.talkcore.AccountRegisterRequest
-import com.example.voiceai.talkcore.AccountRegisterResult
-import com.example.voiceai.talkcore.AccountRedeemResult
-import com.example.voiceai.talkcore.AccountServiceError
-import com.example.voiceai.talkcore.accountServerMessage
-import com.example.voiceai.talkcore.encodeAccountRegisterRequest
-import com.example.voiceai.talkcore.parseAccountDevices
-import com.example.voiceai.talkcore.parseAccountRegisterResult
-import com.example.voiceai.talkcore.parseAccountRedeemResult
+import com.example.voiceai.talkcore.*
 import com.example.wristai.ai.Http
 import org.json.JSONObject
 
@@ -36,11 +26,41 @@ object AccountClient {
         val r = Http.request(
             url(path), method, headers,
             jsonBody?.toByteArray(Charsets.UTF_8),
-            if (jsonBody != null) "application/json" else null,
+            if (jsonBody != null) "application/json" else null, readTimeoutMs = 20_000,
         )
         if (r.code !in 200..299) throw AccountServiceError(r.code, runCatching { accountServerMessage(r.body) }.getOrNull())
         return r.body
     }
+
+    fun begin(register: Boolean): AccountChallenge {
+        val action = if (register) "register" else "login"
+        val challenge = parseAccountChallenge(call("/v1/accounts/$action/begin", "POST", emptyMap(), null))
+        check(challenge.rpId == java.net.URI(baseUrl()).host && challenge.challenge.isNotBlank())
+        return challenge
+    }
+
+    fun login(assertion: AccountAssertion) = parseAccountRedeemResult(
+        call("/v1/accounts/login/verify", "POST", emptyMap(), encodeAccountAssertion(assertion))
+    )
+
+    fun friends(secret: String) = parseAccountFriends(
+        call("/v1/accounts/friends", "GET", mapOf("X-Account-Token" to secret), null)
+    )
+
+    fun messages(secret: String, peer: String, after: Int, text: String? = null, client: String? = null): List<TalkMsg> {
+        val body = JSONObject().put("peer", peer).put("after", after)
+        if (text != null) body.put("text", text).put("client", requireNotNull(client))
+        return TalkProtocol.msgs(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
+
+    fun invite(secret: String) = parseFriendTicket(
+        call("/v1/accounts/invites", "POST", mapOf("X-Account-Token" to secret), null)
+    )
+
+    fun accept(secret: String, code: String) = parseFriendAcceptance(
+        call("/v1/accounts/invites/accept", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("code", code.trim()).toString())
+    )
 
     /** 公開自助註冊：只送出生年、月與 Passkey 材料（不送日、不送身分、不用存取碼）。 */
     fun register(birthYear: Int, birthMonth: Int, passkey: AccountPasskey): AccountRegisterResult {

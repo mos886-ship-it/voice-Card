@@ -32,7 +32,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -50,7 +49,12 @@ import com.example.wristai.ui.theme.Brand
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
 import com.example.wristai.PasskeyUnavailable
-import com.example.wristai.passkeySource
+import com.example.wristai.createSystemPasskey
+import com.example.wristai.getSystemPasskey
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.foundation.text.selection.SelectionContainer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -63,7 +67,7 @@ import java.util.Calendar
  *
  * 年齡判斷用 talkcore AccountAge（未滿：「目前無法建立帳號」、這台裝置 24 小時擋重填、
  * 不收集資料、不說明門檻）；錯誤字用 talkcore accountErrorText（iOS 共用）。
- * 登入（Passkey 驗證）是後續里程碑，這裡先給「尚未開啟」的說明。
+ * 登入及註冊皆先向主機取得單次 challenge。
  */
 
 private const val STAGE_ENTRY = 0
@@ -77,8 +81,7 @@ private const val STAGE_HOME = 5
 fun AccountScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var registered by remember { mutableStateOf(AccountStore.registered(context)) }
-    var stage by rememberSaveable {
+    var stage by remember {
         mutableIntStateOf(
             when {
                 AccountStore.registered(context) -> STAGE_HOME
@@ -87,14 +90,17 @@ fun AccountScreen(onBack: () -> Unit) {
             },
         )
     }
-    var year by rememberSaveable { mutableIntStateOf(-1) }
-    var month by rememberSaveable { mutableIntStateOf(-1) }
-    var recoveryCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var year by remember { mutableIntStateOf(-1) }
+    var month by remember { mutableIntStateOf(-1) }
+    var recoveryCode by remember { mutableStateOf<String?>(null) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var devices by remember { mutableStateOf<List<AccountDevice>>(emptyList()) }
     var devicesFailed by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     var revokeTarget by remember { mutableStateOf<AccountDevice?>(null) }
+    var rescue by remember { mutableStateOf("") }
+    var recovering by remember { mutableStateOf(false) }
+    var confirmRescue by remember { mutableStateOf(false) }
     var logoutAsked by remember { mutableStateOf(false) }
 
     val cal = Calendar.getInstance()
@@ -107,8 +113,12 @@ fun AccountScreen(onBack: () -> Unit) {
         errorMsg = null
         scope.launch {
             val result = try {
-                val passkey = passkeySource(context)
+                val begin = withContext(Dispatchers.IO) { AccountClient.begin(true) }
+                val passkey = createSystemPasskey(context, begin)
                 withContext(Dispatchers.IO) { AccountClient.register(year, month, passkey) }
+                    .also { AccountStore.saveRegistration(context, it) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: AccountServiceError) {
                 if (e.code == 403) { // 未滿：不說明門檻、不收集資料
                     AccountStore.markBlocked(context)
@@ -129,16 +139,47 @@ fun AccountScreen(onBack: () -> Unit) {
                 null
             }
             if (result != null) {
-                AccountStore.saveRegistration(context, result)
                 recoveryCode = result.recoveryCode
-                registered = true
                 stage = STAGE_RECOVERY
+            }
+        }
+    }
+
+    fun signIn(code: String? = null) {
+        if (stage != STAGE_ENTRY) return
+        stage = STAGE_BUSY
+        errorMsg = null
+        scope.launch {
+            try {
+                val result = if (code != null) {
+                    withContext(Dispatchers.IO) { AccountClient.redeem(code.trim(), "recovery") }
+                } else {
+                    val begin = withContext(Dispatchers.IO) { AccountClient.begin(false) }
+                    val assertion = getSystemPasskey(context, begin)
+                    withContext(Dispatchers.IO) { AccountClient.login(assertion) }
+                }
+                AccountStore.saveRedemption(context, result)
+                devices = emptyList()
+                recovering = false
+                rescue = ""
+                stage = STAGE_HOME
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                stage = STAGE_ENTRY
+                errorMsg = when {
+                    e is PasskeyUnavailable -> e.message
+                    e is AccountServiceError && e.code == 401 && code == null -> "未完成 Passkey 登入，請再試一次。"
+                    e is AccountServiceError -> accountErrorText(e.code, null)
+                    else -> "帳號服務處理失敗，請稍後再試"
+                }
             }
         }
     }
 
     /** 載入「我的裝置」（X-Account-Token＝裝置憑證）。 */
     val loadDevices = {
+        devices = emptyList()
         devicesFailed = false
         scope.launch {
             val secret = AccountStore.deviceSecret(context)
@@ -169,10 +210,8 @@ fun AccountScreen(onBack: () -> Unit) {
             if (ok) {
                 if (d.id == AccountStore.deviceId(context)) {
                     AccountStore.logout(context)
-                    registered = false
                     stage = STAGE_ENTRY
-                }
-                loadDevices()
+                } else loadDevices()
                 Toast.makeText(context, "已撤銷".tr, Toast.LENGTH_SHORT).show()
             }
         }
@@ -194,9 +233,19 @@ fun AccountScreen(onBack: () -> Unit) {
                         if (AccountStore.lockoutActive(context)) stage = STAGE_LOCKED else stage = STAGE_AGE
                     })
                     Spacer(Modifier.height(8.dp))
-                    GhostButton("登入".tr, {
-                        Toast.makeText(context, "登入功能尚未開啟：Passkey 登入驗證還在開發中。".tr, Toast.LENGTH_LONG).show()
-                    })
+                    GhostButton("登入".tr, { rescue = ""; signIn() })
+                    GhostButton("使用復原碼".tr, { recovering = !recovering; rescue = "" })
+                    if (recovering) {
+                        GlassCard {
+                            SectionLabel("你的復原碼".tr)
+                            BasicTextField(rescue, { rescue = it.take(200) },
+                                Modifier.fillMaxWidth().padding(vertical = 12.dp), singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Brand.Text))
+                            GradientButton("復原帳號".tr, { confirmRescue = true }, enabled = rescue.isNotBlank())
+                        }
+                    }
+                    errorMsg?.let { Text(it.tr, color = Brand.TextMuted) }
                 }
 
                 STAGE_AGE -> {
@@ -236,7 +285,7 @@ fun AccountScreen(onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("正在建立帳號…", style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted)
+                        Text("處理中…".tr, style = MaterialTheme.typography.bodyLarge, color = Brand.TextMuted)
                     }
                 }
 
@@ -259,7 +308,7 @@ fun AccountScreen(onBack: () -> Unit) {
                         })
                     }
                     Spacer(Modifier.height(16.dp))
-                    GradientButton("完成".tr, { stage = STAGE_HOME })
+                    GradientButton("完成".tr, { recoveryCode = null; stage = STAGE_HOME })
                 }
 
                 STAGE_HOME -> {
@@ -276,6 +325,7 @@ fun AccountScreen(onBack: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    AccountFriends()
                     SectionLabel("我的裝置".tr)
                     if (devicesFailed) {
                         Text("帳號服務目前無法使用", style = MaterialTheme.typography.bodyMedium, color = Brand.TextFaint)
@@ -305,6 +355,14 @@ fun AccountScreen(onBack: () -> Unit) {
         }
     }
 
+    if (confirmRescue) AlertDialog(
+        onDismissRequest = { confirmRescue = false },
+        title = { Text("復原帳號".tr) },
+        text = { Text("復原碼只能使用一次。復原後會撤銷所有原有裝置，確定繼續？".tr) },
+        dismissButton = { TextButton({ confirmRescue = false }) { Text("取消".tr) } },
+        confirmButton = { TextButton({ confirmRescue = false; signIn(rescue) }) { Text("復原帳號".tr) } }
+    )
+
     // 撤銷／登出的確認視窗
     if (revokeTarget != null) {
         val d = revokeTarget!!
@@ -324,7 +382,6 @@ fun AccountScreen(onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     AccountStore.logout(context)
-                    registered = false
                     stage = STAGE_ENTRY
                     logoutAsked = false
                 }) { Text("登出".tr) }
@@ -373,3 +430,50 @@ private fun PickerButton(
 private fun formatDeviceDate(iso: String): String = try {
     java.time.OffsetDateTime.parse(iso).toLocalDate().toString()
 } catch (e: Exception) { iso }
+@Composable
+internal fun AccountFriends(onAccepted: () -> Unit = {}) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var entry by remember { mutableStateOf("") }
+    var issued by remember { mutableStateOf("") }
+    var accepted by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun send(code: String?) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                if (code == null) {
+                    issued = withContext(Dispatchers.IO) { AccountClient.invite(secret).code }
+                } else {
+                    accepted = withContext(Dispatchers.IO) { AccountClient.accept(secret, code).friendContact }
+                    entry = ""
+                    onAccepted()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = if (e is AccountServiceError) accountErrorText(e.code, null)
+                        else "帳號服務處理失敗，請稍後再試"
+            } finally { busy = false }
+        }
+    }
+    GlassCard {
+        SectionLabel("好友邀請".tr)
+        if (issued.isBlank()) {
+            GhostButton("產生好友邀請碼".tr, { send(null) })
+        } else {
+            Text("邀請碼限用一次，請只交給要加入的好友。".tr, color = Brand.TextMuted)
+            SelectionContainer { Text(issued, color = Brand.Text) }
+            GhostButton("隱藏邀請碼".tr, { issued = "" })
+        }
+        DSearch(entry, "輸入邀請碼".tr, "account:friendCode") { if (!busy) entry = it.take(200) }
+        GradientButton("接受好友邀請".tr, { send(entry) }, enabled = !busy && entry.isNotBlank())
+        if (busy) Text("處理中…".tr, color = Brand.TextMuted)
+        if (accepted.isNotEmpty()) Text("已加為好友".tr + " · " + accepted, color = Brand.Text)
+        error?.let { Text(it.tr, color = Brand.TextMuted) }
+    }
+}
