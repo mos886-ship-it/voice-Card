@@ -1364,9 +1364,9 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     if (open && kind == "video") {
         var vvBig by remember { mutableStateOf<VideoView?>(null) }
         var playingBig by remember { mutableStateOf(true) }
-        Dialog(onDismissRequest = { open = false }) {
-            Box(Modifier.fillMaxWidth().height(420.dp).clip(Paper.round(18.dp))
-                    .background(androidx.compose.ui.graphics.Color.Black)) {
+        // 全螢幕放大播放（Dylan 2026-12-19「放大時到全螢幕」）
+        Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
                 val f = videoFile
                 if (f != null) {
                     AndroidView(factory = { ctx ->
@@ -1389,9 +1389,9 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                         Label(if (playingBig) "❚❚" else "▶", 22f, Paper.card, 500, 26f, literal = true)
                     }
                 } else Label("載入中…".tr, 13f, Paper.card, 500, 19f)
-                Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(34.dp).clip(CircleShape)
+                Box(Modifier.align(Alignment.TopEnd).padding(16.dp).size(38.dp).clip(CircleShape)
                         .background(Paper.navy.copy(alpha = .55f)).touch("dm:videoClose") { open = false },
-                    contentAlignment = Alignment.Center) { Label("✕", 15f, Paper.card, 500, literal = true) }
+                    contentAlignment = Alignment.Center) { Label("✕", 17f, Paper.card, 500, literal = true) }
             }
         }
     }
