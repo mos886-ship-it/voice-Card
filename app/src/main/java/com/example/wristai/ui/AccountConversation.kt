@@ -544,7 +544,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null)
                         else if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
                         else if (!txt.isNullOrBlank() && RemoteTalk.isSticker(txt)) StickerBubble(mine, txt.trim())
-                        else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first,
+                        else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first && !mine,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
                             state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null, content = {
                                 val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
@@ -921,7 +921,6 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
             }
             if (!mine && time != null) Label(time, 11f, Paper.muted, 400, 16f, modifier = Modifier.padding(top = 2.dp), literal = true, maxLines = 1)
         }
-        if (mine && showAvatar) RoomAvatar(who, avatarTint, 32)
     }
 }
 
