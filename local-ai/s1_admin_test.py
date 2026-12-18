@@ -42,6 +42,16 @@ class S1AdminTest(unittest.TestCase):
         summary.read()
         self.assertIs(summary.pending["turn"], pending)
 
+    def test_units_status(self):
+        old = s1_admin.unit_status
+        try:
+            s1_admin.unit_status = lambda unit: {"status": "ok"}
+            self.assertEqual(s1_admin.units_status(("a.service", "b.service")), {"status": "ok"})
+            s1_admin.unit_status = lambda unit: {"status": "degraded", "reason": "unit_not_active"}
+            self.assertEqual(s1_admin.units_status(("a.service",)), {"status": "degraded", "reason": "unit_not_active"})
+        finally:
+            s1_admin.unit_status = old
+
     def test_accounts_status(self):
         self.assertEqual(s1_admin.accounts_status(""), {"status": "unknown", "reason": "not_configured"})
         try:

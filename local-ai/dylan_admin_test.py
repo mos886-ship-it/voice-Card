@@ -113,6 +113,39 @@ class DylanAdminTest(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertTrue(json.loads(out[out.index("{"):])["changed"])
 
+    def test_web_proxy_requires_key_cookie(self):
+        import http.client
+        srv, port, key = cli.serve_web(0, sock_path=self.sock)
+        try:
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("GET", "/")
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 403)                     # 沒 key 沒 cookie → 拒
+            c.request("GET", f"/{key}/")
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 302)                     # 帶 key → 設 cookie + 轉 /
+            cookie = r.getheader("Set-Cookie").split(";")[0]
+            self.assertTrue(cookie.startswith("dyweb="))
+            c.request("GET", "/", headers={"Cookie": cookie})
+            r = c.getresponse()
+            body = r.read()
+            self.assertEqual(r.status, 200)
+            self.assertIn("帳號管理".encode("utf-8"), body)
+            c.request("GET", "/v1/admin/settings", headers={"Cookie": cookie})
+            r = c.getresponse()
+            body = r.read()
+            self.assertEqual(r.status, 200)
+            self.assertIn(b"min_age", body)
+            c.request("GET", "/v1/admin/settings", headers={"Cookie": "dyweb=wrong"})
+            r = c.getresponse()
+            r.read()
+            self.assertEqual(r.status, 403)
+            c.close()
+        finally:
+            srv.close()
+
     def test_doctor_checks(self):
         env_path = os.path.join(self.tmp, "non-ai.env")
         with open(env_path, "w") as f:

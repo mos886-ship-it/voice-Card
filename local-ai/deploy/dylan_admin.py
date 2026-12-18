@@ -13,17 +13,20 @@
   dylan-admin campaigns          dylan-admin campaign-new <名稱> dylan-admin campaign-close <uuid>
   dylan-admin settings [key=值 …]  dylan-admin issuing on|off
   dylan-admin audit [limit] [--person uuid]   dylan-admin prune
+  dylan-admin web [port]         # 起臨時 127.0.0.1 轉送管理頁（帶一次性 key cookie；預設 8888）
   dylan-admin help
 危險操作（停用、撤銷、prune、改設定、issuing off）要互動確認或 --yes。
 """
 import datetime
 import json
 import os
+import secrets
 import shutil
 import socket
 import stat
 import subprocess
 import sys
+import threading
 
 SOCK = os.environ.get("DYLAN_ACCOUNT_ADMIN_SOCKET") or "/run/dylan-s1-account-admin/account-admin.sock"
 UNITS = ("dylan-s1-non-ai-system.service", "dylan-s1-account-admin.service",
@@ -278,6 +281,171 @@ def cmd_doctor():
     return 2 if n_fail else (1 if n_warn else 0)
 
 
+def _web_handle(client, sock_path, key):
+    """管理頁轉送：/‹key›/ 設 HttpOnly cookie 後導向 /；其他路徑要帶 cookie，否則 403。"""
+    try:
+        client.settimeout(20)
+        buf = b""
+        while b"\r\n\r\n" not in buf and len(buf) < 65536:
+            d = client.recv(4096)
+            if not d:
+                break
+            buf += d
+        head, sep, rest = buf.partition(b"\r\n\r\n")
+        if not sep:
+            return
+        lines = head.split(b"\r\n")
+        try:
+            method, target, version = lines[0].decode("latin-1").split(" ", 2)
+        except ValueError:
+            return
+        cookie = ""
+        for line in lines[1:]:
+            t = line.decode("latin-1")
+            if t.lower().startswith("cookie:"):
+                cookie += " " + t.split(":", 1)[1]
+        prefix = "/" + key
+        if target == prefix or target.startswith(prefix + "/") or target.startswith(prefix + "?"):
+            loc = "/" if target == prefix or target == prefix + "/" else "/" + target[len(prefix) + 1:]
+            body = b"ok"
+            client.sendall(
+                b"HTTP/1.1 302 Found\r\nLocation: " + loc.encode("latin-1") +
+                b"\r\nSet-Cookie: dyweb=" + key.encode("latin-1") +
+                b"; Path=/; HttpOnly; SameSite=Strict\r\nContent-Length: " +
+                str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
+            return
+        if f"dyweb={key}" not in cookie:
+            body = b"403: open the URL printed by dylan-admin web (one-time key)\n"
+            client.sendall(
+                b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                b"Content-Length: " + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
+            return
+        up = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        up.settimeout(20)
+        up.connect(sock_path)
+        # 每個請求都強制 Connection: close（上游／下游都一樣）：避免 keep-alive 重用連線繞過 cookie 檢查。
+        hdrs = []
+        for line in lines[1:]:
+            t = line.decode("latin-1").lower()
+            if t.startswith(("connection:", "proxy-", "keep-alive:")):
+                continue
+            hdrs.append(line)
+        hdrs.append(b"Connection: close")
+        up.sendall(lines[0] + b"\r\n" + b"\r\n".join(hdrs) + b"\r\n\r\n" + rest)
+
+        done = threading.Event()
+
+        def back():
+            try:
+                pending = b""
+                sent_head = False
+                while True:
+                    d = up.recv(65536)
+                    if not d:
+                        break
+                    if not sent_head:
+                        pending += d
+                        if b"\r\n\r\n" not in pending:
+                            if len(pending) > 65536:
+                                break
+                            continue
+                        head2, _, rest2 = pending.partition(b"\r\n\r\n")
+                        if b"connection:" not in head2.lower():
+                            head2 += b"\r\nConnection: close"
+                        client.sendall(head2 + b"\r\n\r\n" + rest2)
+                        sent_head = True
+                        pending = b""
+                    else:
+                        client.sendall(d)
+            except OSError:
+                pass
+            finally:
+                try:
+                    client.shutdown(socket.SHUT_WR)
+                except OSError:
+                    pass
+                done.set()
+
+        t = threading.Thread(target=back, daemon=True)
+        t.start()
+        client.settimeout(1)
+        while True:
+            try:
+                d = client.recv(65536)
+            except socket.timeout:
+                if done.is_set():
+                    break
+                continue
+            except OSError:
+                break
+            if not d:
+                break
+            try:
+                up.sendall(d)
+            except OSError:
+                break
+            if done.is_set():
+                break
+        t.join(timeout=5)
+        try:
+            up.close()
+        except OSError:
+            pass
+    except OSError:
+        pass
+    finally:
+        try:
+            client.close()
+        except OSError:
+            pass
+
+
+def serve_web(port=8888, key=None, sock_path=None):
+    """起 127.0.0.1 管理頁轉送（測試可直接呼叫；回 (srv, port, key)）。"""
+    key = key or secrets.token_urlsafe(16)
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", port))
+    srv.listen(32)
+    actual_port = srv.getsockname()[1]
+    target_sock = sock_path or SOCK
+
+    def loop():
+        while True:
+            try:
+                client, _ = srv.accept()
+            except OSError:
+                return
+            threading.Thread(target=_web_handle, args=(client, target_sock, key), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return srv, actual_port, key
+
+
+def cmd_web(args):
+    if os.geteuid() != 0:
+        print("管理頁轉送要以 root 執行（sudo dylan-admin web）", file=sys.stderr)
+        return 2
+    port = 8888
+    for a in args:
+        if a.isdigit():
+            port = int(a)
+    try:
+        srv, actual, key = serve_web(port)
+    except OSError as e:
+        print(f"✗ 綁不到 127.0.0.1:{port}（{e}）；可換 port：dylan-admin web 8899", file=sys.stderr)
+        return 1
+    print(f"管理頁（本機）：http://127.0.0.1:{actual}/{key}/")
+    print("  ※ 這條網址含一次性 key，會設 HttpOnly cookie；其他人就算連 127.0.0.1 也被 403。Ctrl-C 結束。", flush=True)
+    try:
+        threading.Event().wait()
+    except KeyboardInterrupt:
+        print()
+    finally:
+        srv.close()
+    return 0
+
+
 def parse_int_setting(key, value):
     if key == "issuing":
         if value.lower() in ("1", "true", "on", "yes"):
@@ -303,6 +471,8 @@ def main(argv=None):
         return 0
     if cmd == "doctor":
         return cmd_doctor()
+    if cmd == "web":
+        return cmd_web(args)
     if cmd == "settings":
         if not args:
             show(call("GET", "/v1/admin/settings")["settings"])

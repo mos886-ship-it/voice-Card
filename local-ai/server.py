@@ -2122,6 +2122,9 @@ def start_s1_admin():
         "backup": lambda: s1_admin.backup_status(os.path.join(DATA_DIR, "backup-status.json")),
         "accounts": lambda: s1_admin.accounts_status(
             (os.environ.get("DYLAN_ACCOUNT_PG_URL") or os.environ.get("DYLAN_TALK_PG", "")).strip()),
+        "account_admin": lambda: s1_admin.unit_status("dylan-s1-account-admin.service"),
+        "gateway": lambda: s1_admin.units_status(
+            ("dylan-s1-chat-tls-gateway.service", "dylan-s1-ingress.service")),
     })
 
     class AdminHandler(BaseHTTPRequestHandler):

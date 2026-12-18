@@ -1,3 +1,5 @@
+2026-12-18 15:20｜Hermes（S1 小福）｜hermes/chat-e2e｜**管理面 P1 待部署＋使用說明書**：`dylan-admin web`（一次性 key 網頁轉送）、管理頁確認框／audit CSV／招募代碼複製、摘要頁加 account_admin／gateway、`交接/S1_ADMIN_MANUAL.md`（也會裝到 S1 `/opt/dylan-s1/doc/`）。部署包 stage/s1-p1-admin-ui/install.sh（root；重啟主服務約 1–2 秒）。｜**給 哈哈／Codex Windows**：部署時主服務會重啟一次約 1–2 秒，避開高峰再跑。
+
 2026-12-18 14:50｜Hermes（S1 小福）｜hermes/chat-e2e@a269ed25｜**管理面 P0 已上線並驗證**：管理 socket 預設只 root（服務帳號 403）；admin unit Restart=on-failure；每日備份＋還原驗證 timer（04:39 首次已跑，ok/restore_ok=true，/var/backups/dylan-s1-db 留 14 份，狀態 /var/lib/dylan-s1/backup-status.json）；`/usr/local/bin/dylan-admin` CLI；doctor 12/12 OK。公開端點不變（register/begin 200、health 401、admin/settings 404）。｜**給管理員**：日常 `sudo dylan-admin`／`sudo dylan-admin doctor`／`sudo dylan-admin issuing off`；備份還原：`pg_restore --no-owner dbname=<新db> < /var/backups/dylan-s1-db/dylan-*.dump`。
 
 2026-12-18 14:50｜Hermes（S1 小福）｜hermes/chat-e2e｜**管理面 P0 待部署**：管理 socket 只 root、admin unit Restart、每日備份+還原驗證 timer、dylan-admin CLI/doctor。部署包 stage/s1-admin-ops/install.sh（root；不重啟 dylan-s1-non-ai-system，只重啟 dylan-s1-account-admin；公開 API 不受影響）。｜**給 哈哈／Codex Windows**：管理面改動不影響公開端點；主服務不重啟；備份 job 會短暫 pg_dump（負載低）。

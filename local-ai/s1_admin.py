@@ -31,6 +31,18 @@ def unit_status(unit):
     return {"status": "unknown", "reason": "missing_data"}
 
 
+def units_status(units):
+    """多個 unit 都要 active 才算 ok。"""
+    for unit in units:
+        try:
+            st = unit_status(unit)
+        except Exception:  # noqa: BLE001
+            return {"status": "unknown", "reason": "missing_data"}
+        if st.get("status") != "ok":
+            return {"status": "degraded", "reason": "unit_not_active"}
+    return {"status": "ok"}
+
+
 def postgres_status(dsn, relational):
     if not dsn:
         return {"status": "unknown", "reason": "not_configured"}

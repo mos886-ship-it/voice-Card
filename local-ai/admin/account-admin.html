@@ -68,6 +68,7 @@
 <section>
   <h2>操作紀錄（audit）</h2>
   <button onclick="loadAudit()">更新</button>
+  <button onclick="exportAuditCsv()">匯出 CSV</button>
   <table id="audit-table"><thead><tr><th>#</th><th>時間</th><th>操作者</th><th>事件</th><th>對象</th><th>結果</th></tr></thead><tbody></tbody></table>
 </section>
 
@@ -94,12 +95,15 @@ async function saveSettings() {
     const body = {issuing: $("s-issuing").checked, min_age: +$("s-min-age").value,
       invite_ttl_sec: +$("s-invite-ttl").value, device_limit: +$("s-device-limit").value,
       audit_retention_days: +$("s-retention").value};
+    const summary = JSON.stringify(body);
+    if (!confirm("儲存設定？\n" + summary)) return;
     await api("/v1/admin/settings", {method: "POST", body: JSON.stringify(body)});
     say("設定已儲存", "ok"); loadAudit();
   });
 }
 async function pruneAudit() {
   await guard(async () => {
+    if (!confirm("依保留天數清理舊 audit 紀錄？（不可回復）")) return;
     const r = await api("/v1/admin/audit/prune", {method: "POST", body: "{}"});
     say(`已清掉 ${r.deleted} 筆（保留 ${r.retention_days} 天）`, "ok"); loadAudit();
   });
@@ -134,17 +138,48 @@ async function showPerson(id) {
 }
 async function personAction(id, action) {
   await guard(async () => {
+    const ask = action === "revoke-devices"
+      ? "撤銷全部裝置？\n（也會永久停用舊 X-Contact-Token；舊 App 需重新 Passkey 登入）"
+      : (action === "disable" ? "停用這個帳號？（新舊憑證立刻失效，可恢復）" : "恢復這個帳號？");
+    if (!confirm(ask)) return;
     await api(`/v1/admin/people/${id}/${action}`, {method: "POST", body: "{}"});
     say("已更新"); loadPeople(); showPerson(id); loadAudit();
   });
 }
 async function revokeDevice(personId, deviceId) {
   await guard(async () => {
+    if (!confirm("撤銷這台裝置？該裝置之後要重新登入。")) return;
     await api(`/v1/admin/devices/${deviceId}/revoke`, {method: "POST", body: "{}"});
     say("裝置已撤銷"); showPerson(personId); loadPeople(); loadAudit();
   });
 }
 
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    say("已複製：" + text, "ok");
+  } catch (e) {
+    window.prompt("複製這個招募代碼：", text);
+  }
+}
+function csvCell(v) {
+  const s = typeof v === "string" ? v : JSON.stringify(v ?? "");
+  return '"' + s.replaceAll('"', '""') + '"';
+}
+async function exportAuditCsv() {
+  await guard(async () => {
+    const {audit} = await api("/v1/admin/audit?limit=500");
+    const rows = [["sequence", "at", "actor", "event", "target", "result"]].concat(
+      audit.map(a => [a.sequence, a.at, a.actor || "", a.event, a.target || "", a.result || {}]));
+    const csv = "\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], {type: "text/csv;charset=utf-8"}));
+    const a = document.createElement("a");
+    a.href = url; a.download = "dylan-audit-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    say(`已下載 ${audit.length} 筆 audit CSV`, "ok");
+  });
+}
 async function loadCampaigns() {
   await guard(async () => {
     const {campaigns} = await api("/v1/admin/campaigns");
@@ -152,7 +187,8 @@ async function loadCampaigns() {
       <td><code>${esc(c.id)}</code></td><td>${esc(c.label)}</td><td>${esc(c.created || "")}</td>
       <td>${c.closed ? "已關閉" : "開放"}</td><td>${c.joins}</td>
       <td>13-17: ${c.by_age["13-17"]}／18+: ${c.by_age["18+"]}</td>
-      <td>${c.closed ? "" : `<button onclick="closeCampaign('${esc(c.id)}')">關閉</button>`}</td></tr>`).join("");
+      <td><button onclick="copyText('${esc(c.id)}')">複製代碼</button>
+      ${c.closed ? "" : `<button onclick="closeCampaign('${esc(c.id)}')">關閉</button>`}</td></tr>`).join("");
   });
 }
 async function createCampaign() {
@@ -164,6 +200,7 @@ async function createCampaign() {
 }
 async function closeCampaign(id) {
   await guard(async () => {
+    if (!confirm("關閉這個招募？（之後用這個招募代碼註冊不再歸因）")) return;
     await api(`/v1/admin/campaigns/${id}/close`, {method: "POST", body: "{}"});
     loadCampaigns(); loadAudit();
   });
@@ -180,6 +217,7 @@ async function loadInvites() {
 }
 async function revokeInvite(id) {
   await guard(async () => {
+    if (!confirm("撤回這張邀請？（對方就不能用它接受邀請）")) return;
     await api(`/v1/admin/invites/${id}/revoke`, {method: "POST", body: "{}"});
     say("邀請已撤回", "ok"); loadInvites(); loadAudit();
   });
