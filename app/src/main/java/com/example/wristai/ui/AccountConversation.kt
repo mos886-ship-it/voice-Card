@@ -553,7 +553,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
                             onReply = { replyTo = m }, onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
-                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) })
+                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, peer, m.seq, e) },
+                            atMs = (m.at * 1000).toLong())
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
@@ -977,12 +978,10 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
     }
 }
 
-/** 放大影片頁上方白色圖示＋文字按鈕。 */
-@Composable private fun VidTopBtn(glyph: String, label: String, tag: String, onClick: () -> Unit) {
-    Column(Modifier.clip(RoundedCornerShape(10.dp)).touch(tag) { onClick() }.padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-        Label(glyph, 20f, Color.White, 500, 24f, literal = true)
-        Label(label, 11f, Color.White.copy(alpha = .92f), 500, 15f)
+/** 放大影片頁底部白色圖示按鈕（刪除／分享／下載）。 */
+@Composable private fun VidBottomBtn(glyph: String, tag: String, onClick: () -> Unit) {
+    Box(Modifier.size(52.dp).clip(CircleShape).touch(tag) { onClick() }, contentAlignment = Alignment.Center) {
+        Label(glyph, 24f, Color.White, 500, 28f, literal = true)
     }
 }
 
@@ -1314,7 +1313,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                       who: String = "", avatarTint: Color = Paper.blue, showAvatar: Boolean = false, showName: Boolean = false,
                                       time: String? = null, state: String? = null,
                                       onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
-                                      react: String? = null, onReact: ((String) -> Unit)? = null) {
+                                      react: String? = null, onReact: ((String) -> Unit)? = null, atMs: Long = 0L) {
     val context = LocalContext.current
     var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var open by remember { mutableStateOf(false) }
@@ -1411,57 +1410,67 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                         val v = vvBig ?: return@touch
                         if (v.isPlaying) { v.pause(); playingBig = false } else { v.start(); playingBig = true }
                     })
-                    Box(Modifier.align(Alignment.Center).size(58.dp).clip(CircleShape)
-                            .background(Paper.navy.copy(alpha = if (playingBig) 0.28f else 0.7f))
+                    if (!playingBig) Box(Modifier.align(Alignment.Center).size(58.dp).clip(CircleShape)
+                            .background(Paper.navy.copy(alpha = 0.7f))
                             .touch("dm:videoState") {
                                 val v = vvBig ?: return@touch
                                 if (v.isPlaying) { v.pause(); playingBig = false } else { v.start(); playingBig = true }
                             }, contentAlignment = Alignment.Center) {
-                        Label(if (playingBig) "❚❚" else "▶", 22f, Paper.card, 500, 26f, literal = true)
+                        Label("▶", 22f, Paper.card, 500, 26f, literal = true)
                     }
                 } else Label("載入中…".tr, 13f, Paper.card, 500, 19f)
-                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp, vertical = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val shown = if (dragging) dragMs else posMs
-                    Label(mmss(shown), 12f, Color.White, 500, 16f, literal = true)
-                    Slider(
-                        value = if (durMs > 0) (shown.toFloat() / durMs).coerceIn(0f, 1f) else 0f,
-                        onValueChange = { v ->
-                            if (durMs > 0) { dragging = true; dragMs = (v * durMs).toLong() }
-                        },
-                        onValueChangeFinished = {
-                            if (durMs > 0) {
-                                vvBig?.seekTo(dragMs.toInt())
-                                posMs = dragMs
-                            }
-                            dragging = false
-                        },
-                        modifier = Modifier.weight(1f))
-                    Label(mmss(durMs), 12f, Color.White, 500, 16f, literal = true)
+
+                // 頂部（Dylan 2026-12-19 照截圖）：← 返回、發送者名稱＋日期時間
+                val dateStr = remember(atMs) {
+                    if (atMs > 0) java.text.SimpleDateFormat("yyyy.MM.dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(atMs)) else ""
                 }
-                // 放大頁工具列（Dylan 2026-12-19「放大頁：加入返回,下載,分享,刪除」）
-                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(Modifier.clip(Paper.pill).background(Paper.navy.copy(alpha = .45f)).touch("dm:videoBack") { open = false }
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Label("←", 20f, Color.White, 500, 22f, literal = true)
-                        Label("返回", 13f, Color.White, 500, 18f)
+                Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).touch("dm:videoBack") { open = false }, contentAlignment = Alignment.Center) {
+                        Label("←", 24f, Color.White, 500, 28f, literal = true)
                     }
-                    Spacer(Modifier.weight(1f))
-                    VidTopBtn("⤓", "下載", "dm:videoDownload") {
-                        scope.launch {
-                            val f = videoFile ?: ensureVideoFile(context, mediaId)
-                            val ok = if (f != null) withContext(Dispatchers.IO) { saveVideoToDevice(context, f) } else false
-                            android.widget.Toast.makeText(context, if (ok) "已下載".tr else "失敗".tr, android.widget.Toast.LENGTH_SHORT).show()
+                    Column(Modifier.weight(1f)) {
+                        Label(who.ifBlank { "影片".tr }, 16f, Color.White, 700, 20f, literal = true)
+                        if (dateStr.isNotBlank()) Label("$dateStr  ›", 12f, Color.White.copy(alpha = .72f), 400, 16f, literal = true)
+                    }
+                }
+
+                // 底部（照截圖）：第一列＝播放／暫停、目前時間、進度條、總長；第二列＝刪除、分享、下載（平均分佈）
+                Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 14.dp)) {
+                    val shown = if (dragging) dragMs else posMs
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.size(36.dp).touch("dm:videoPlayPause") {
+                            val v = vvBig ?: return@touch
+                            if (v.isPlaying) { v.pause(); playingBig = false } else { v.start(); playingBig = true }
+                        }, contentAlignment = Alignment.Center) {
+                            Label(if (playingBig) "❚❚" else "▶", 20f, Color.White, 500, 24f, literal = true)
                         }
+                        Label(mmss(shown), 12f, Color.White, 500, 16f, literal = true)
+                        Slider(
+                            value = if (durMs > 0) (shown.toFloat() / durMs).coerceIn(0f, 1f) else 0f,
+                            onValueChange = { v -> if (durMs > 0) { dragging = true; dragMs = (v * durMs).toLong() } },
+                            onValueChangeFinished = {
+                                if (durMs > 0) { vvBig?.seekTo(dragMs.toInt()); posMs = dragMs }
+                                dragging = false
+                            },
+                            modifier = Modifier.weight(1f))
+                        Label(mmss(durMs), 12f, Color.White, 500, 16f, literal = true)
                     }
-                    VidTopBtn("⇪", "分享", "dm:videoShare") {
-                        scope.launch { (videoFile ?: ensureVideoFile(context, mediaId))?.let { shareVideoFile(context, it) }; Unit }
-                    }
-                    VidTopBtn("🗑", "刪除", "dm:videoDelete") {
-                        open = false
-                        onDelete?.invoke()
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        VidBottomBtn("🗑", "dm:videoDelete") { open = false; onDelete?.invoke() }
+                        VidBottomBtn("⇪", "dm:videoShare") {
+                            scope.launch { (videoFile ?: ensureVideoFile(context, mediaId))?.let { shareVideoFile(context, it) }; Unit }
+                        }
+                        VidBottomBtn("⤓", "dm:videoDownload") {
+                            scope.launch {
+                                val vf = videoFile ?: ensureVideoFile(context, mediaId)
+                                val ok = if (vf != null) withContext(Dispatchers.IO) { saveVideoToDevice(context, vf) } else false
+                                android.widget.Toast.makeText(context, if (ok) "已下載".tr else "失敗".tr, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     }
                 }
             }
