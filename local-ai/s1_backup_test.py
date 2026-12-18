@@ -53,5 +53,29 @@ class BackupHelpersTest(unittest.TestCase):
         self.assertFalse(json.load(open(p, encoding="utf-8"))["ok"])
 
 
+class PruneDeployBackupsTest(unittest.TestCase):
+    def test_prunes_only_old_and_beyond_keep_min(self):
+        import time as _t
+        root = tempfile.mkdtemp(prefix="bk-root-")
+        old_ts = _t.time() - 40 * 86400
+        new_ts = _t.time() - 2 * 86400
+        names = ["dylan-s1-dep-old1", "dylan-s1-dep-old2", "dylan-s1-dep-old3", "dylan-s1-dep-old4",
+                 "dylan-s1-dep-old5", "dylan-s1-dep-old6", "dylan-s1-fresh", "dylan-s1-db", "unrelated"]
+        for n in names:
+            os.makedirs(os.path.join(root, n))
+        # 除了 fresh 外全部超過 30 天；keep_min=5 → 最新 5 個不看年齡都保留
+        for n in names:
+            ts = new_ts if n == "dylan-s1-fresh" else old_ts
+            os.utime(os.path.join(root, n), (ts, ts))
+        removed = s1_backup.prune_deploy_backups(root=root, keep_days=30, keep_min=5)
+        # 7 個 dylan-s1-*（不含 dylan-s1-db）→ 最新 5 個保留，其餘 2 個舊的才刪
+        self.assertEqual(len(removed), 2)
+        left = sorted(os.listdir(root))
+        self.assertIn("dylan-s1-db", left)
+        self.assertIn("unrelated", left)
+        self.assertIn("dylan-s1-fresh", left)
+        self.assertEqual(len([x for x in left if x.startswith("dylan-s1-") and x != "dylan-s1-db"]), 5)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,5 @@
+2026-12-18 15:50｜Hermes（S1 小福）｜hermes/chat-e2e｜**管理面 P2 待部署**：release 快照＋一鍵 rollback、OnFailure 告警（alerts.jsonl／可選 webhook）、舊部署備份自動清理（>30天、非最新5份）、手冊 §9。部署包 stage/s1-p2-ops/install.sh（root；不重啟主服務，只 daemon-reload＋建第一份快照＋一筆 selftest 告警）。
+
 2026-12-18 15:25｜Hermes（S1 小福）｜hermes/chat-e2e@316d4880｜**管理面 P1 已上線**：`sudo dylan-admin web`（一次性 key 網頁）、管理頁確認框／audit CSV／招募代碼複製、摘要頁 account_admin+gateway、說明書 `/opt/dylan-s1/doc/S1_ADMIN_MANUAL.md`。S1 檔案 sha256＝repo；公開端點不變（register/begin 200、health 401、admin/settings 404）；units 全 active。
 
 2026-12-18 15:20｜Hermes（S1 小福）｜hermes/chat-e2e｜**管理面 P1 待部署＋使用說明書**：`dylan-admin web`（一次性 key 網頁轉送）、管理頁確認框／audit CSV／招募代碼複製、摘要頁加 account_admin／gateway、`交接/S1_ADMIN_MANUAL.md`（也會裝到 S1 `/opt/dylan-s1/doc/`）。部署包 stage/s1-p1-admin-ui/install.sh（root；重啟主服務約 1–2 秒）。｜**給 哈哈／Codex Windows**：部署時主服務會重啟一次約 1–2 秒，避開高峰再跑。

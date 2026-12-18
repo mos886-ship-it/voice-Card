@@ -244,7 +244,41 @@ sudo -u postgres pg_restore --no-owner --no-privileges --exit-on-error \
 
 ---
 
-## 9. 公開／管理端點速查
+## 9. 版本快照／回復與告警（P2）
+
+### 9.1 快照與 rollback
+
+```bash
+sudo dylan-admin snapshot "P2 上線前"     # 快照目前程式／ingress／dylan-s1 units／dylan-admin CLI
+sudo dylan-admin releases                # 列快照（時間、檔數、大小、備註；留最新 10 份）
+sudo dylan-admin rollback <快照名稱>      # 還原（會先自動快照 pre-rollback-*；重啟 4 個服務；跑 doctor）
+```
+
+- 快照放 `/opt/dylan-s1/releases/<時間>/`（root 0700；含 `manifest.json` 記錄每個檔 sha256）。
+- `rollback` 完成會 `systemctl daemon-reload`、`try-restart` main／admin／gateway／ingress，然後 doctor；
+  資料庫遷移不回溯（additive）。**動之前建議先 `sudo dylan-admin snapshot "before-<原因>"`**（rollback 自己也會先快照）。
+- 第一次快照已於 2026-12-18 P2 上線時建立（`initial-p2` 之類名稱，看 `releases`）。
+
+### 9.2 告警（OnFailure）
+
+- 五個 unit（`dylan-s1-non-ai-system`、`dylan-s1-account-admin`、`dylan-s1-chat-tls-gateway`、`dylan-s1-ingress`、`dylan-s1-backup`）
+  用 drop-in（`/etc/systemd/system/<unit>.d/alert.conf`）加 `OnFailure=dylan-s1-alert@%n.service`；service 失敗時跑
+  `/opt/dylan-s1/non-ai/deploy/s1_alert.py <unit>`。
+- 告警寫 `/var/lib/dylan-s1/alerts.jsonl`（root 0600：時間、unit、state、result、exit、訊息）＋ journal。
+- 看最近告警：`sudo dylan-admin alerts [筆數]`。
+- 要外送 webhook（Slack/Discord/generic，POST `{"text": "..."}`）：
+  `sudo nano /etc/dylan-s1/alert.env` 加一行 `WEBHOOK=https://...`（root 0600），`dylan-s1-alert@` unit 會讀；
+  沒設就只寫本機 log＋journal。webhook 失敗不會再觸發告警（避免迴圈）。
+- 自行測試：`sudo /usr/bin/python3 /opt/dylan-s1/non-ai/deploy/s1_alert.py dylan-s1-selftest` 後 `sudo dylan-admin alerts`。
+
+### 9.3 舊備份清理
+
+- 每日備份成功後會順手清 `/var/backups/dylan-s1-*`（部署舊檔備份）：**保留最新至少 5 份**，其餘只有超過 **30 天**才刪；
+  `/var/backups/dylan-s1-db`（DB dump）不在此列（由 dump 自己的 keep=14 管）。刪了什麼會記在 `backup-status.json` 的
+  `pruned_deploy_backups`。
+- 想調整：service 環境加 `DYLAN_BACKUP_PRUNE_DAYS`（天）／`DYLAN_BACKUP_KEEP`（dump 份數）。
+
+## 10. 公開／管理端點速查
 
 - 公開（HTTPS `https://chat.bluemagpie.app`，經 split gateway → S1）：
   `/v1/accounts/register/begin`、`/register`、`/login/begin`、`/login/verify`、`/redeem`、`/invites`、`/invites/accept`、

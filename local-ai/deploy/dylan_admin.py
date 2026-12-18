@@ -14,10 +14,15 @@
   dylan-admin settings [key=值 …]  dylan-admin issuing on|off
   dylan-admin audit [limit] [--person uuid]   dylan-admin prune
   dylan-admin web [port]         # 起臨時 127.0.0.1 轉送管理頁（帶一次性 key cookie；預設 8888）
+  dylan-admin snapshot [備註]    # 快照目前程式／units／CLI → /opt/dylan-s1/releases/（留 10 份）
+  dylan-admin releases           # 列快照
+  dylan-admin rollback <快照>    # 還原程式＋units＋CLI、重啟服務、跑健檢（會先自動快照）
+  dylan-admin alerts [筆數]      # 最近告警（OnFailure 寫入 /var/lib/dylan-s1/alerts.jsonl）
   dylan-admin help
 危險操作（停用、撤銷、prune、改設定、issuing off）要互動確認或 --yes。
 """
 import datetime
+import hashlib
 import json
 import os
 import secrets
@@ -34,6 +39,13 @@ UNITS = ("dylan-s1-non-ai-system.service", "dylan-s1-account-admin.service",
 ENV_FILE = os.environ.get("DYLAN_DOCTOR_ENV_FILE", "/etc/dylan-s1/non-ai.env")
 MIGRATION_DIR = os.environ.get("DYLAN_DOCTOR_MIGRATIONS_DIR", "/opt/dylan-s1/migration/datastore/accounts")
 BACKUP_STATUS = os.environ.get("DYLAN_DOCTOR_BACKUP_STATUS", "/var/lib/dylan-s1/backup-status.json")
+RELEASES_DIR = os.environ.get("DYLAN_RELEASES_DIR") or "/opt/dylan-s1/releases"
+APP_DIR = os.environ.get("DYLAN_APP_DIR") or "/opt/dylan-s1/non-ai"
+INGRESS_DIR = os.environ.get("DYLAN_INGRESS_DIR") or "/opt/dylan-s1/ingress"
+SYSTEMD_DIR = os.environ.get("DYLAN_SYSTEMD_DIR") or "/etc/systemd/system"
+BIN_PATH = os.environ.get("DYLAN_BIN_PATH") or "/usr/local/bin/dylan-admin"
+ALERTS_LOG = os.environ.get("DYLAN_ALERTS_LOG") or "/var/lib/dylan-s1/alerts.jsonl"
+SNAPSHOT_KEEP = int(os.environ.get("DYLAN_SNAPSHOT_KEEP", "10"))
 
 
 def api(method, path, body=None):
@@ -446,7 +458,206 @@ def cmd_web(args):
     return 0
 
 
+
+def _sha_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _copy_tree(src, dst, skip=("__pycache__",)):
+    """複製目錄樹，跳過 __pycache__／.pyc。回傳檔案數。"""
+    n = 0
+    for root, dirs, files in os.walk(src):
+        dirs[:] = [d for d in dirs if d not in skip]
+        rel = os.path.relpath(root, src)
+        out_dir = dst if rel == "." else os.path.join(dst, rel)
+        os.makedirs(out_dir, exist_ok=True)
+        for f in files:
+            if f.endswith(".pyc"):
+                continue
+            shutil.copy2(os.path.join(root, f), os.path.join(out_dir, f))
+            n += 1
+    return n
+
+
+def _snapshot_source(files=None):
+    """快照目前的程式／ingress／dylan-s1 units／CLI。回傳 manifest（相對路徑→sha256）。"""
+    files = files or {}
+    for src, key in ((APP_DIR, "non-ai"), (INGRESS_DIR, "ingress")):
+        if os.path.isdir(src):
+            for root, dirs, fs in os.walk(src):
+                dirs[:] = [d for d in dirs if d != "__pycache__"]
+                for f in fs:
+                    if f.endswith(".pyc"):
+                        continue
+                    p = os.path.join(root, f)
+                    rel = os.path.join(key, os.path.relpath(p, src))
+                    files[rel] = _sha_file(p)
+    if os.path.isdir(SYSTEMD_DIR):
+        for f in sorted(os.listdir(SYSTEMD_DIR)):
+            if f.startswith("dylan-s1-") and (f.endswith(".service") or f.endswith(".timer")):
+                p = os.path.join(SYSTEMD_DIR, f)
+                if os.path.isfile(p):
+                    files[os.path.join("systemd", f)] = _sha_file(p)
+        for d in sorted(os.listdir(SYSTEMD_DIR)):
+            if d.startswith("dylan-s1-") and d.endswith(".d"):
+                dp = os.path.join(SYSTEMD_DIR, d)
+                if os.path.isdir(dp):
+                    for f in sorted(os.listdir(dp)):
+                        p = os.path.join(dp, f)
+                        if os.path.isfile(p):
+                            files[os.path.join("systemd", d, f)] = _sha_file(p)
+    if os.path.isfile(BIN_PATH):
+        files["bin/dylan-admin"] = _sha_file(BIN_PATH)
+    return files
+
+
+def cmd_snapshot(args, note=None, name=None):
+    """建立快照。name 預設 UTC 時間；note 文字。回傳快照名。"""
+    if os.geteuid() != 0 and not os.environ.get("DYLAN_ALLOW_NONROOT_SNAPSHOT"):
+        print("快照要 root（sudo dylan-admin snapshot）", file=sys.stderr)
+        return None
+    os.makedirs(RELEASES_DIR, exist_ok=True)
+    ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    snap_name = name or ts
+    snap_dir = os.path.join(RELEASES_DIR, snap_name)
+    if os.path.exists(snap_dir):
+        snap_name = f"{snap_name}-{os.getpid()}"
+        snap_dir = os.path.join(RELEASES_DIR, snap_name)
+    os.makedirs(snap_dir, exist_ok=False)
+    os.chmod(snap_dir, 0o700)
+    files = _snapshot_source()
+    if os.path.isdir(APP_DIR):
+        _copy_tree(APP_DIR, os.path.join(snap_dir, "non-ai"))
+    if os.path.isdir(INGRESS_DIR):
+        _copy_tree(INGRESS_DIR, os.path.join(snap_dir, "ingress"))
+    if os.path.isdir(SYSTEMD_DIR):
+        os.makedirs(os.path.join(snap_dir, "systemd"), exist_ok=True)
+        for f in sorted(os.listdir(SYSTEMD_DIR)):
+            if f.startswith("dylan-s1-") and (f.endswith(".service") or f.endswith(".timer")):
+                p = os.path.join(SYSTEMD_DIR, f)
+                if os.path.isfile(p):
+                    shutil.copy2(p, os.path.join(snap_dir, "systemd", f))
+            elif f.startswith("dylan-s1-") and f.endswith(".d") and os.path.isdir(os.path.join(SYSTEMD_DIR, f)):
+                _copy_tree(os.path.join(SYSTEMD_DIR, f), os.path.join(snap_dir, "systemd", f), skip=())
+    if os.path.isfile(BIN_PATH):
+        os.makedirs(os.path.join(snap_dir, "bin"), exist_ok=True)
+        shutil.copy2(BIN_PATH, os.path.join(snap_dir, "bin", "dylan-admin"))
+    manifest = {"schema_version": 1, "name": snap_name,
+                "created_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+                "note": note or " ".join(args or []), "files": files}
+    with open(os.path.join(snap_dir, "manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=1)
+    os.chmod(os.path.join(snap_dir, "manifest.json"), 0o600)
+    # 清理舊快照（留最新 SNAPSHOT_KEEP 份）
+    names = sorted(d for d in os.listdir(RELEASES_DIR)
+                   if os.path.isdir(os.path.join(RELEASES_DIR, d)) and not d.startswith("pre-rollback-"))
+    for old in names[:-SNAPSHOT_KEEP] if len(names) > SNAPSHOT_KEEP else []:
+        shutil.rmtree(os.path.join(RELEASES_DIR, old), ignore_errors=True)
+    return snap_name
+
+
+def cmd_releases():
+    if not os.path.isdir(RELEASES_DIR):
+        print("（還沒快照；sudo dylan-admin snapshot 建立第一份）")
+        return 0
+    names = sorted(d for d in os.listdir(RELEASES_DIR) if os.path.isdir(os.path.join(RELEASES_DIR, d)))
+    if not names:
+        print("（沒有快照）")
+        return 0
+    for name in names:
+        d = os.path.join(RELEASES_DIR, name)
+        try:
+            with open(os.path.join(d, "manifest.json"), encoding="utf-8") as f:
+                m = json.load(f)
+            size = sum(os.path.getsize(os.path.join(r, fn)) for r, _, fs in os.walk(d) for fn in fs)
+            print(f"{name:28s} {m.get('created_at', ''):25s} {len(m.get('files', {})):3d} 檔  "
+                  f"{size / 1024:.0f} KiB  {m.get('note', '')}")
+        except (OSError, ValueError):
+            print(f"{name:28s} (manifest 壞掉)")
+    return 0
+
+
+def cmd_rollback(args):
+    if not args:
+        print("用法：dylan-admin rollback <快照名稱> [--yes]", file=sys.stderr)
+        return 2
+    if os.geteuid() != 0 and not os.environ.get("DYLAN_ALLOW_NONROOT_SNAPSHOT"):
+        print("rollback 要 root（sudo dylan-admin rollback <名稱>）", file=sys.stderr)
+        return 2
+    name = args[0]
+    snap = os.path.join(RELEASES_DIR, name)
+    if not os.path.isdir(snap):
+        print(f"✗ 沒有快照 {name}（看 dylan-admin releases）", file=sys.stderr)
+        return 1
+    if not confirm(f"還原快照 {name}？會先自動快照目前狀態，再覆蓋程式／units／CLI 並重啟服務。", yes=("--yes" in args)):
+        return 1
+    pre = None
+    try:
+        pre = cmd_snapshot([], note=f"pre-rollback to {name}",
+                           name="pre-rollback-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ"))
+    except Exception:  # noqa: BLE001
+        pass
+    print(f"目前狀態已快照：{pre}" if pre else "（目前狀態快照失敗，繼續還原）")
+    restored = 0
+    for key, target in (("non-ai", APP_DIR), ("ingress", INGRESS_DIR)):
+        src = os.path.join(snap, key)
+        if os.path.isdir(src):
+            restored += _copy_tree(src, target)
+    sysd = os.path.join(snap, "systemd")
+    if os.path.isdir(sysd):
+        for f in os.listdir(sysd):
+            sp = os.path.join(sysd, f)
+            if f.endswith(".d") and os.path.isdir(sp):
+                restored += _copy_tree(sp, os.path.join(SYSTEMD_DIR, f), skip=())
+            elif os.path.isfile(sp):
+                shutil.copy2(sp, os.path.join(SYSTEMD_DIR, f))
+                restored += 1
+    bin_src = os.path.join(snap, "bin", "dylan-admin")
+    if os.path.isfile(bin_src):
+        os.makedirs(os.path.dirname(BIN_PATH), exist_ok=True)
+        shutil.copy2(bin_src, BIN_PATH)
+        os.chmod(BIN_PATH, 0o755)
+        restored += 1
+    print(f"已還原 {restored} 個檔案 ← {name}")
+    if os.environ.get("DYLAN_ROLLBACK_NO_RESTART") != "1":
+        subprocess.run(["systemctl", "daemon-reload"], check=False)
+        for unit in ("dylan-s1-non-ai-system.service", "dylan-s1-account-admin.service",
+                     "dylan-s1-chat-tls-gateway.service", "dylan-s1-ingress.service"):
+            subprocess.run(["systemctl", "try-restart", unit], check=False)
+            print(f"  try-restart {unit}: {unit_active(unit)}")
+    if os.environ.get("DYLAN_ROLLBACK_NO_DOCTOR") != "1":
+        print("== doctor ==")
+        try:
+            return cmd_doctor()
+        except Exception as e:  # noqa: BLE001
+            print(f"doctor 跑不起來：{type(e).__name__}")
+    return 0
+
+
+def cmd_alerts(args):
+    try:
+        limit = int(args[0]) if args else 20
+    except ValueError:
+        limit = 20
+    try:
+        with open(ALERTS_LOG, encoding="utf-8") as f:
+            rows = [json.loads(line) for line in f if line.strip()]
+    except OSError:
+        print("（還沒有告警紀錄）")
+        return 0
+    for r in rows[-limit:]:
+        print(f"{r.get('at', '')}  {r.get('unit', '')}  state={r.get('state', '')} result={r.get('result', '')} "
+              f"exit={r.get('exit', '')}  {r.get('message', '')}")
+    print(f"共 {len(rows)} 筆（{ALERTS_LOG}）")
+    return 0
+
+
 def parse_int_setting(key, value):
+
     if key == "issuing":
         if value.lower() in ("1", "true", "on", "yes"):
             return True
@@ -473,6 +684,18 @@ def main(argv=None):
         return cmd_doctor()
     if cmd == "web":
         return cmd_web(args)
+    if cmd == "snapshot":
+        name = cmd_snapshot(args)
+        if not name:
+            return 1
+        print("快照完成：" + name + f"（{RELEASES_DIR}）")
+        return 0
+    if cmd == "releases":
+        return cmd_releases()
+    if cmd == "rollback":
+        return cmd_rollback(args + (["--yes"] if yes else []))
+    if cmd == "alerts":
+        return cmd_alerts(args)
     if cmd == "settings":
         if not args:
             show(call("GET", "/v1/admin/settings")["settings"])

@@ -1,0 +1,8 @@
+[Unit]
+Description=Dylan S1 failure alert for %i
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=-/etc/dylan-s1/alert.env
+ExecStart=/usr/bin/python3 /opt/dylan-s1/non-ai/deploy/s1_alert.py %i

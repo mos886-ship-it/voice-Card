@@ -118,6 +118,20 @@ stat -c '%a %U %n' /run/dylan-s1-account-admin /run/dylan-s1-account-admin/accou
   `doctor` 檢查：4 個 unit active、socket 0600、admin API、遷移版本（talk v3＋accounts v6）、env 檔權限、
   最近備份狀態/新鮮度（>36h WARN）、24h Traceback、磁碟剩餘；FAIL 退出碼 2。
 
+## 4c. 管理面 P2（告警／release 快照＋rollback／舊備份清理）
+
+部署包 `/mnt/ssd/VoiceCall/stage/s1-p2-ops/install.sh`（root；**不重啟 main／admin／閘道**，只 daemon-reload drop-in）：
+
+- OnFailure 告警：5 個 unit 各加 drop-in `/etc/systemd/system/<unit>.d/alert.conf`
+  （`OnFailure=dylan-s1-alert@%n`）；service 失敗時跑 `deploy/s1_alert.py` → 寫 `/var/lib/dylan-s1/alerts.jsonl`
+  （root 0600）＋ journal；可選 `/etc/dylan-s1/alert.env` 的 `WEBHOOK=` 外送（POST `{"text": ...}`）。看：`sudo dylan-admin alerts`。
+- 版本快照：`sudo dylan-admin snapshot "備註"`（存 `/opt/dylan-s1/releases/<UTC時間>/`：non-ai、ingress、
+  dylan-s1-*.service/.timer 與 .d drop-in、/usr/local/bin/dylan-admin；含 manifest.json sha256；留最新 10 份）；
+  `dylan-admin releases` 列；`dylan-admin rollback <名稱>` 還原＋重啟 4 個服務＋doctor（會先自動快照 pre-rollback-*）。
+- 舊部署備份清理：`s1_backup.py` 成功後清 `/var/backups/dylan-s1-*`（不含 `dylan-s1-db`）：保留最新至少 5 份，
+  其餘 >30 天才刪；刪除清單記在 `backup-status.json` 的 `pruned_deploy_backups`。
+- 手冊：`交接/S1_ADMIN_MANUAL.md` §9。
+
 ## 5. 冒煙（issuing 還是 false）
 
 ```bash

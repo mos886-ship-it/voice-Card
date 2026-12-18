@@ -146,6 +146,63 @@ class DylanAdminTest(unittest.TestCase):
         finally:
             srv.close()
 
+    def test_snapshot_rollback_and_alerts(self):
+        import time
+        os.environ["DYLAN_ALLOW_NONROOT_SNAPSHOT"] = "1"
+        os.environ["DYLAN_ROLLBACK_NO_RESTART"] = "1"
+        os.environ["DYLAN_ROLLBACK_NO_DOCTOR"] = "1"
+        base = tempfile.mkdtemp(prefix="dylan-rel-")
+        app = os.path.join(base, "app"); ing = os.path.join(base, "ing")
+        sysd = os.path.join(base, "systemd"); bindir = os.path.join(base, "bin")
+        rel = os.path.join(base, "releases")
+        for d in (app, os.path.join(app, "admin"), ing, sysd, bindir):
+            os.makedirs(d)
+        open(os.path.join(app, "server.py"), "w").write("v1")
+        open(os.path.join(app, "admin", "index.html"), "w").write("h1")
+        open(os.path.join(ing, "split_gateway.py"), "w").write("g1")
+        open(os.path.join(sysd, "dylan-s1-non-ai-system.service"), "w").write("u1")
+        open(os.path.join(bindir, "dylan-admin"), "w").write("b1")
+        old_g = {k: getattr(cli, k) for k in ("RELEASES_DIR", "APP_DIR", "INGRESS_DIR", "SYSTEMD_DIR", "BIN_PATH")}
+        cli.RELEASES_DIR, cli.APP_DIR, cli.INGRESS_DIR = rel, app, ing
+        cli.SYSTEMD_DIR, cli.BIN_PATH = sysd, os.path.join(bindir, "dylan-admin")
+        try:
+            name = cli.cmd_snapshot([], note="t1", name="snap1")
+            self.assertEqual(name, "snap1")
+            m = json.load(open(os.path.join(rel, "snap1", "manifest.json"), encoding="utf-8"))
+            self.assertEqual(m["note"], "t1")
+            self.assertIn("non-ai/server.py", m["files"])
+            self.assertIn("ingress/split_gateway.py", m["files"])
+            self.assertIn("bin/dylan-admin", m["files"])
+            # 改壞檔案再 rollback
+            open(os.path.join(app, "server.py"), "w").write("v2-broken")
+            open(os.path.join(ing, "split_gateway.py"), "w").write("g2")
+            rc, out = run_cli(["releases"])
+            self.assertEqual(rc, 0)
+            self.assertIn("snap1", out)
+            rc, out = run_cli(["rollback", "snap1", "--yes"])
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(open(os.path.join(app, "server.py")).read(), "v1")
+            self.assertEqual(open(os.path.join(ing, "split_gateway.py")).read(), "g1")
+            self.assertTrue(any(x.startswith("pre-rollback-") for x in os.listdir(rel)))
+            # alerts：s1_alert 寫 jsonl + dylan-admin alerts 讀
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy"))
+            import s1_alert
+            log = os.path.join(base, "alerts.jsonl")
+            rec = s1_alert.build_record("dylan-s1-selftest.service")
+            s1_alert.append_record(rec, log)
+            self.assertEqual(oct(os.stat(log).st_mode & 0o777), "0o600")
+            old_log = cli.ALERTS_LOG
+            cli.ALERTS_LOG = log
+            try:
+                rc, out = run_cli(["alerts"])
+                self.assertEqual(rc, 0)
+                self.assertIn("dylan-s1-selftest.service", out)
+            finally:
+                cli.ALERTS_LOG = old_log
+        finally:
+            for k, v in old_g.items():
+                setattr(cli, k, v)
+
     def test_doctor_checks(self):
         env_path = os.path.join(self.tmp, "non-ai.env")
         with open(env_path, "w") as f:

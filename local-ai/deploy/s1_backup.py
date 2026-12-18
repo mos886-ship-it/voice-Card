@@ -4,7 +4,8 @@
 - pg_dump（custom format）→ /var/backups/dylan-s1-db/dylan-<時間>.dump
 - 還原驗證：用 postgres 系統帳號把 dump 還原到臨時 DB，數 talk_contact_profiles／dylan_accounts.people 後刪掉臨時 DB
 - 寫 /var/lib/dylan-s1/backup-status.json（s1_admin 摘要頁「備份」用：{schema_version:1, ok, finished_at}）
-- 保留最近 KEEP 份（預設 14）；錯誤只寫型別，不寫 DSN／密碼
+- 保留最近 KEEP 份（預設 14）；順便清掉 30 天前、且不是最新 5 份的舊部署備份 /var/backups/dylan-s1-*（不含 dylan-s1-db）
+- 錯誤只寫型別，不寫 DSN／密碼
 環境（systemd EnvironmentFile=/etc/dylan-s1/non-ai.env 提供 DSN）：
   DYLAN_ACCOUNT_PG_URL 或 DYLAN_TALK_PG；DYLAN_BACKUP_DIR；DYLAN_BACKUP_KEEP；DYLAN_DATA_DIR
 """
@@ -13,6 +14,7 @@ import glob
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -45,6 +47,37 @@ def pg_env():
         if info.get(key) not in (None, ""):
             env[env_name] = str(info[key])
     return env
+
+
+def prune_deploy_backups(root=None, keep_days=30, keep_min=5):
+    """清 /var/backups/dylan-s1-*（部署舊檔備份）中：超過 keep_days 且不是最新 keep_min 份的。回傳刪掉的名字。"""
+    root = root or os.environ.get("DYLAN_BACKUP_ROOT", "/var/backups")
+    keep_days = float(os.environ.get("DYLAN_BACKUP_PRUNE_DAYS", keep_days))
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return []
+    cands = []
+    for name in names:
+        if not name.startswith("dylan-s1-") or name == "dylan-s1-db":
+            continue
+        p = os.path.join(root, name)
+        if os.path.islink(p) or not os.path.isdir(p):
+            continue
+        try:
+            cands.append((os.path.getmtime(p), p))
+        except OSError:
+            pass
+    cands.sort(reverse=True)
+    now = time.time()
+    removed = []
+    for i, (mtime, p) in enumerate(cands):
+        if i < keep_min:
+            continue
+        if now - mtime > keep_days * 86400:
+            shutil.rmtree(p, ignore_errors=True)
+            removed.append(os.path.basename(p))
+    return removed
 
 
 def write_status(path, ok, **extra):
@@ -119,9 +152,11 @@ def main():
                 os.unlink(old)
             except OSError:
                 pass
+        pruned = prune_deploy_backups()
         write_status(status_path, True, file=os.path.basename(out), bytes=os.path.getsize(out),
-                     sha256=digest, restore_ok=True, keep=keep)
-        print("backup ok:", os.path.basename(out), "counts(people,contacts)=", counts)
+                     sha256=digest, restore_ok=True, keep=keep, pruned_deploy_backups=pruned)
+        print("backup ok:", os.path.basename(out), "counts(people,contacts)=", counts,
+              ("pruned=" + ",".join(pruned)) if pruned else "")
         return 0
     except Exception as e:   # noqa: BLE001
         try:
