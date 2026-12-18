@@ -592,7 +592,11 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             }
             if (fan) V2Fan({ fan = false }) { fan = false; go(it) }
             }
-            PaperTabs(fan, routes.indexOf(page).takeIf { it!=2 } ?: -1) { r ->           // 跟設計稿同一條藍鵲分頁列
+            val mePages=setOf("me","theme","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+                "notifications","privacy","accountdata","elder","uilang","support","tips")
+            val activeTab=when { page=="records"->1; page=="food"->3; page in mePages->4
+                else->routes.indexOf(page).takeIf { it!=2 } ?: -1 }
+            PaperTabs(fan, activeTab) { r ->                                             // 跟設計稿同一條藍鵲分頁列
                 if (r == "actions") fan = !fan
                 else { fan = false; go(routes[listOf("contacts","records","actions","food","me").indexOf(r)], true) }
             }
