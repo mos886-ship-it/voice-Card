@@ -35,7 +35,7 @@ class MigrateAccountsTest(unittest.TestCase):
         # 只有 talk 基準：三個版本都待套用。
         _talk_base(self.conn)
         talk, outbox, present, pending, warnings = mig.inspect(self.conn)
-        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3]))
+        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3, 4, 5]))
         self.assertEqual(warnings, [])
         # --check --strict 有缺 → 1
         old = os.environ.get("DYLAN_ACCOUNT_PG_URL")
@@ -44,7 +44,7 @@ class MigrateAccountsTest(unittest.TestCase):
             self.assertEqual(mig.main(["--check", "--strict"]), 1)
             self.assertEqual(mig.main(["--check"]), 0)
             applied = mig.apply(self.conn)
-            self.assertEqual(applied, [1, 2, 3])
+            self.assertEqual(applied, [1, 2, 3, 4, 5])
             self.assertEqual(mig.main(["--check", "--strict"]), 0)
         finally:
             if old is None:
@@ -54,13 +54,14 @@ class MigrateAccountsTest(unittest.TestCase):
         # 版本表、欄位、預設停發都在。
         cur = self.conn.cursor()
         versions = {r[0] for r in cur.execute("SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
-        self.assertEqual(versions, {1, 2, 3})
+        self.assertEqual(versions, {1, 2, 3, 4, 5})
         self.conn.commit()
         row = cur.execute("SELECT issuing, min_age, invite_ttl_sec, device_limit "
                           "FROM dylan_accounts.settings WHERE version = 1").fetchone()
         self.assertEqual(row, (False, 13, 604800, 10))
         cols = mig._cols(self.conn, "dylan_accounts")
-        self.assertTrue(mig.AGE_COLS <= cols and mig.ADMIN_COLS <= cols)
+        self.assertTrue(mig.AGE_COLS <= cols and mig.ADMIN_COLS <= cols and mig.CAMPAIGN_COLS <= cols
+                        and mig.AUDIT_DEVICE_COLS <= cols)
         self.conn.rollback()
         # 再跑一次：不重跑、不報錯。
         self.assertEqual(mig.apply(self.conn), [])
@@ -70,22 +71,23 @@ class MigrateAccountsTest(unittest.TestCase):
         _talk_base(self.conn)
         # 模擬舊安裝：用 account_api_test 的順序直接套三個 SQL（沒有 schema_migrations）。
         cur = self.conn.cursor()
-        for name in ("001_accounts.sql", "002_accounts_age.sql", "003_accounts_admin.sql"):
+        for name in ("001_accounts.sql", "002_accounts_age.sql", "003_accounts_admin.sql",
+                     "004_accounts_campaigns.sql", "005_accounts_audit_device.sql"):
             with open(os.path.join(t.ACCOUNTS, name), encoding="utf-8") as f:
                 cur.execute(f.read())
         self.conn.commit()
         talk, outbox, present, pending, warnings = mig.inspect(self.conn)
-        self.assertEqual((present, pending), ({1, 2, 3}, []))
+        self.assertEqual((present, pending), ({1, 2, 3, 4, 5}, []))
         self.assertTrue(any("schema_migrations" in w for w in warnings))
         self.assertEqual(mig.apply(self.conn), [])                  # 不重跑任何 SQL
         cur = self.conn.cursor()
         versions = {r[0] for r in cur.execute("SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
-        self.assertEqual(versions, {1, 2, 3})
+        self.assertEqual(versions, {1, 2, 3, 4, 5})
 
     def test_refuses_when_talk_base_missing(self):
         with self.assertRaises(mig.MigrateError):
             mig.apply(self.conn)                                     # 連 talk_schema_migrations 都沒有
-        self.assertEqual(mig.inspect(self.conn)[3], [1, 2, 3])
+        self.assertEqual(mig.inspect(self.conn)[3], [1, 2, 3, 4, 5])
 
     def test_partial_age_columns_refused(self):
         _talk_base(self.conn)

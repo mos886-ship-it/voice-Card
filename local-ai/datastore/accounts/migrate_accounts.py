@@ -20,11 +20,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ACCOUNTS = HERE
-FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admin.sql"}
-NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin"}
+FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admin.sql",
+         4: "004_accounts_campaigns.sql", 5: "005_accounts_audit_device.sql"}
+NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
+        4: "004_accounts_campaigns", 5: "005_accounts_audit_device"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
+CAMPAIGN_COLS = {("people", "campaign_id"), ("campaigns", "created_at")}
+AUDIT_DEVICE_COLS = {("settings", "audit_retention_days"), ("devices", "platform"),
+                     ("devices", "name"), ("devices", "last_used_at")}
 
 
 class MigrateError(Exception):
@@ -82,6 +87,10 @@ def inspect(conn):
                 present.add(2)
             if ADMIN_COLS <= cols:
                 present.add(3)
+            if CAMPAIGN_COLS <= cols:
+                present.add(4)
+            if AUDIT_DEVICE_COLS <= cols:
+                present.add(5)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -133,8 +142,8 @@ def apply(conn):
             for v in sorted(present):
                 cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (%s) "
                             "ON CONFLICT (version) DO NOTHING", (v,))
-        cols = _cols(conn, "dylan_accounts")
         if 2 not in present:
+            cols = _cols(conn, "dylan_accounts")
             if AGE_COLS & cols and not AGE_COLS <= cols:
                 raise MigrateError("年齡欄位部分存在（002_accounts_age 半套）——先人工檢查")
             cur.execute((ACCOUNTS / FILES[2]).read_text(encoding="utf-8"))
@@ -142,12 +151,29 @@ def apply(conn):
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(2)
         if 3 not in present:
+            cols = _cols(conn, "dylan_accounts")
             if ADMIN_COLS & cols and not ADMIN_COLS <= cols:
                 raise MigrateError("管理欄位部分存在（003_accounts_admin 半套）——先人工檢查")
             cur.execute((ACCOUNTS / FILES[3]).read_text(encoding="utf-8"))
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (3) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(3)
+        if 4 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if CAMPAIGN_COLS & cols and not CAMPAIGN_COLS <= cols:
+                raise MigrateError("招募欄位部分存在（004_accounts_campaigns 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[4]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (4) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(4)
+        if 5 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if AUDIT_DEVICE_COLS & cols and not AUDIT_DEVICE_COLS <= cols:
+                raise MigrateError("裝置資訊欄位部分存在（005_accounts_audit_device 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[5]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (5) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(5)
     return applied
 
 

@@ -59,6 +59,29 @@ def main():
             if admin_columns and not required_admin <= admin_columns:
                 raise SystemExit("Account admin migration is partially present or not readable by this role.")
             print("Account admin migration:", "present" if required_admin <= admin_columns else "pending")
+            campaign_columns = {tuple(row) for row in conn.execute("""
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND
+                      table_name IN ('campaigns', 'people') AND
+                      column_name IN ('campaign_id', 'created_at')
+            """)}
+            required_campaign = {("people", "campaign_id"), ("campaigns", "created_at")}
+            if campaign_columns and not required_campaign <= campaign_columns:
+                raise SystemExit("Account campaign migration is partially present or not readable by this role.")
+            print("Account campaign migration:", "present" if required_campaign <= campaign_columns else "pending")
+            ops_columns = {tuple(row) for row in conn.execute("""
+                SELECT table_name, column_name
+                FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND
+                      table_name IN ('settings', 'devices') AND
+                      column_name IN ('audit_retention_days', 'platform', 'name', 'last_used_at')
+            """)}
+            required_ops = {("settings", "audit_retention_days"), ("devices", "platform"),
+                            ("devices", "name"), ("devices", "last_used_at")}
+            if ops_columns and not required_ops <= ops_columns:
+                raise SystemExit("Account device/audit migration is partially present or not readable by this role.")
+            print("Account device/audit migration:", "present" if required_ops <= ops_columns else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

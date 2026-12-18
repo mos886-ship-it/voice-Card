@@ -138,6 +138,24 @@ def _rand_id(n=CONTACT_ID_LEN):
     return "".join(secrets.choice(ID_CHARS) for _ in range(n))
 
 
+def _device_info(device):
+    """可選的用戶端裝置資訊 {platform, name} → (platform, name)；只做長度檢查，不存任何指紋。"""
+    if device is None:
+        return None, None
+    if not isinstance(device, dict):
+        raise AccountError(400, "裝置資訊格式不對")
+    out = []
+    for key, limit in (("platform", 32), ("name", 64)):
+        value = device.get(key)
+        if value is None:
+            out.append(None)
+            continue
+        if not isinstance(value, str) or len(value) > limit:
+            raise AccountError(400, "裝置資訊格式不對")
+        out.append(value.strip() or None)
+    return out[0], out[1]
+
+
 def age_band(birth_year, birth_month, min_age=DEFAULT_MIN_AGE, today=None):
     """出生年、月 → 年齡區間；未達 min_age → None（呼叫端拒絕，伺服器不存任何資料）。
 
@@ -457,6 +475,7 @@ class AccountStore:
         self._invite_rate = RateLimiter(INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC)
         self._claim_begin_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
         self._claim_rate = RateLimiter(REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC)
+        self._install_limiters = {}    # (bucket, max, window) → RateLimiter（X-Dylan-Install-ID 分桶；無 install id 略過）
 
     @classmethod
     def from_env(cls):
@@ -513,6 +532,20 @@ class AccountStore:
         finally:
             conn.close()
 
+    def _install_ok(self, bucket, install, max_hits, window):
+        """每裝置速率限制（X-Dylan-Install-ID）：同一裝置在視窗內最多 max_hits 次。
+
+        沒帶／格式錯（空）→ 略過（來源 IP 的 RateLimiter 仍是主閘門）；install id 是輔助鍵，
+        不是身分憑證（不可用於授權）。"""
+        install = str(install or "").strip()[:64]
+        if not install:
+            return True
+        key = (bucket, max_hits, window)
+        limiter = self._install_limiters.get(key)
+        if limiter is None:
+            limiter = self._install_limiters[key] = RateLimiter(max_hits, window)
+        return limiter.allow(install)
+
     def settings(self):
         """(issuing, min_age)。"""
         rows = self._read("SELECT issuing, min_age FROM dylan_accounts.settings WHERE version = 1")
@@ -520,7 +553,40 @@ class AccountStore:
             raise AccountError(503, "帳號資料層尚未就緒")
         return rows[0]
 
-    def register_begin(self, source):
+    @staticmethod
+    def _campaign_uuid(campaign):
+        """招募代碼（UUID）格式檢查；空／格式錯 → None（不擋註冊，只是不歸因）。"""
+        raw = str(campaign or "").strip()
+        if not raw:
+            return None
+        try:
+            return str(uuid.UUID(raw))
+        except (ValueError, AttributeError):
+            return None
+
+    @staticmethod
+    def _campaign_id(cur, campaign):
+        """有效且未關閉的招募 UUID → id；未知／已關閉 → None（不擋註冊，不洩漏哪些代碼有效）。"""
+        cid = AccountStore._campaign_uuid(campaign)
+        if not cid:
+            return None
+        cur.execute("SELECT id FROM dylan_accounts.campaigns WHERE id = %s AND closed_at IS NULL", (cid,))
+        row = cur.fetchone()
+        return row[0] if row else None
+
+    def campaign_info(self, campaign):
+        """公開招募連結查詢（只回名稱與是否開放，不含任何統計／人員資料）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        cid = self._campaign_uuid(campaign)
+        if not cid:
+            raise AccountError(400, "招募代碼格式不對")
+        rows = self._read("SELECT label, closed_at IS NULL FROM dylan_accounts.campaigns WHERE id = %s", (cid,))
+        if not rows:
+            raise AccountError(404, "沒有這個招募")
+        return {"id": cid, "label": rows[0][0], "open": bool(rows[0][1])}
+
+    def register_begin(self, source, install=None):
         """發出註冊 challenge（Passkey 註冊 ceremony 第一步）。
 
         challenge 是 32 隨機位元組（base64url 文字）、單次使用、有效 CHALLENGE_TTL_SEC 秒；
@@ -533,13 +599,16 @@ class AccountStore:
         source = str(source or "")[:64] or "unknown"
         if not self._register_begin_rate.allow(source):
             raise AccountError(429, "註冊嘗試太多次，請稍後再試")
+        if not self._install_ok("register_begin", install, REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC):
+            raise AccountError(429, "註冊嘗試太多次，請稍後再試")
         if not self.settings()[0]:               # 停發中：註冊也停
             raise AccountError(503, "帳號服務暫時停發中")
         rp_id, _ = _rp_settings()
         return {"challenge": self._challenges.issue(rp_id), "rp_id": rp_id,
                 "expires_in": CHALLENGE_TTL_SEC}
 
-    def register(self, birth_year, birth_month, attestation, source):
+    def register(self, birth_year, birth_month, attestation, source, campaign=None, install=None,
+                 device=None):
         """建立新帳號（Passkey 註冊 ceremony；公開自助、不經主機配對、不用存取碼）。
 
         第一步 register_begin 取單次 challenge；用戶端建立 Passkey 後送 attestation：
@@ -555,6 +624,8 @@ class AccountStore:
         """
         source = str(source or "")[:64] or "unknown"
         if not self._register_rate.allow(source):
+            raise AccountError(429, "註冊嘗試太多次，請稍後再試")
+        if not self._install_ok("register", install, REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC):
             raise AccountError(429, "註冊嘗試太多次，請稍後再試")
         if not self.available:
             raise AccountError(503, "帳號服務尚未接線")
@@ -575,14 +646,16 @@ class AccountStore:
             if cur.execute("SELECT 1 FROM talk_contact_profiles WHERE id = %s", (cid,)).fetchone():
                 raise AccountError(500, "聯絡人 ID 撞到，請再試一次")   # 機率可忽略；不在交易內重試
             cur.execute("INSERT INTO talk_contact_profiles (id, profile) VALUES (%s, '{}'::jsonb)", (cid,))
-            cur.execute("INSERT INTO dylan_accounts.people (contact_id, age_band, age_confirmed_at) "
-                        "VALUES (%s, %s, clock_timestamp()) RETURNING id", (cid, band))
+            campaign_id = self._campaign_id(cur, campaign)
+            cur.execute("INSERT INTO dylan_accounts.people (contact_id, age_band, age_confirmed_at, campaign_id) "
+                        "VALUES (%s, %s, clock_timestamp(), %s) RETURNING id", (cid, band, campaign_id))
             person = cur.fetchone()[0]
             cur.execute("INSERT INTO dylan_accounts.passkeys (credential_id, person_id, public_key, sign_count) "
                         "VALUES (%s, %s, %s, %s)", (cred_id, person, pub_key, sign_count))
             secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
-            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
-                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            plat, dname = _device_info(device)
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest, platform, name) "
+                        "VALUES (%s, %s, %s, %s) RETURNING id", (person, digest32(secret_text), plat, dname))
             dev_id = cur.fetchone()[0]
             code = secrets.token_urlsafe(24)
             cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
@@ -652,7 +725,7 @@ class AccountStore:
             raise AccountError(409, "這個身分已經有帳號了")
         return cid, want
 
-    def claim_begin(self, contact_token, source):
+    def claim_begin(self, contact_token, source, install=None):
         """舊帳號認領第一步：用舊聊天身分換 Passkey 註冊 challenge。
 
         規格：舊使用者從仍已登入的舊 App 發起「保留原身分並建立帳號」；伺服器驗證
@@ -666,6 +739,8 @@ class AccountStore:
         source = str(source or "")[:64] or "unknown"
         if not self._claim_begin_rate.allow(source):
             raise AccountError(429, "認領嘗試太多次，請稍後再試")
+        if not self._install_ok("claim_begin", install, REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC):
+            raise AccountError(429, "認領嘗試太多次，請稍後再試")
         if not self.settings()[0]:
             raise AccountError(503, "帳號服務暫時停發中")
         self._legacy_contact(contact_token)            # 401／409 在這裡先擋
@@ -673,7 +748,8 @@ class AccountStore:
         return {"challenge": self._challenges.issue(rp_id), "rp_id": rp_id,
                 "expires_in": CHALLENGE_TTL_SEC}
 
-    def claim(self, contact_token, birth_year, birth_month, attestation, source):
+    def claim(self, contact_token, birth_year, birth_month, attestation, source, install=None,
+              device=None):
         """舊帳號認領第二步：Passkey attestation＋年齡確認 → 綁定既有 talk 聯絡人建立帳號。
 
         舊聊天身分（X-Contact-Token）由伺服器解析成 contact_id，不信任用戶端自報 ID。
@@ -682,6 +758,8 @@ class AccountStore:
         """
         source = str(source or "")[:64] or "unknown"
         if not self._claim_rate.allow(source):
+            raise AccountError(429, "認領嘗試太多次，請稍後再試")
+        if not self._install_ok("claim", install, REGISTER_MAX_PER_WINDOW, REGISTER_WINDOW_SEC):
             raise AccountError(429, "認領嘗試太多次，請稍後再試")
         if not self.available:
             raise AccountError(503, "帳號服務尚未接線")
@@ -712,8 +790,9 @@ class AccountStore:
             cur.execute("INSERT INTO dylan_accounts.passkeys (credential_id, person_id, public_key, sign_count) "
                         "VALUES (%s, %s, %s, %s)", (cred_id, person, pub_key, sign_count))
             secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
-            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
-                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            plat, dname = _device_info(device)
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest, platform, name) "
+                        "VALUES (%s, %s, %s, %s) RETURNING id", (person, digest32(secret_text), plat, dname))
             dev_id = cur.fetchone()[0]
             code = secrets.token_urlsafe(24)
             cur.execute("INSERT INTO dylan_accounts.tickets (digest, purpose, person_id, expires_at) "
@@ -725,7 +804,7 @@ class AccountStore:
 
         return self._tx(tx)
 
-    def redeem(self, code, purpose):
+    def redeem(self, code, purpose, device=None):
         """兌換一次性代碼：device（新裝置憑證）或 recovery（全數遺失：撤銷全部裝置再發新憑證）。
 
         代碼就是憑證：伺服器從票據解析人，不信任用戶端給的人員 ID。
@@ -763,8 +842,9 @@ class AccountStore:
                 if cur.fetchone()[0] >= int(limit_row[0]):
                     raise AccountError(409, "已達到裝置數上限")
             secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
-            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
-                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            plat, dname = _device_info(device)
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest, platform, name) "
+                        "VALUES (%s, %s, %s, %s) RETURNING id", (person, digest32(secret_text), plat, dname))
             dev_id = cur.fetchone()[0]
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, %s)",
                         (person, "redeemed_" + purpose))
@@ -772,7 +852,7 @@ class AccountStore:
 
         return self._tx(tx)
 
-    def create_invite(self, token, source):
+    def create_invite(self, token, source, install=None):
         """邀請者建立好友邀請（公開自助；裝置憑證認證）。
 
         產生 friend 票據（purpose='friend'、有效 TICKET_FRIEND_TTL_SEC 秒）並回一次性
@@ -787,6 +867,8 @@ class AccountStore:
             raise AccountError(401, "裝置憑證無效")
         source = str(source or "")[:64] or "unknown"
         if not self._invite_rate.allow(source):
+            raise AccountError(429, "邀請嘗試太多次，請稍後再試")
+        if not self._install_ok("invite", install, INVITE_MAX_PER_WINDOW, INVITE_WINDOW_SEC):
             raise AccountError(429, "邀請嘗試太多次，請稍後再試")
 
         def tx(conn, cur):
@@ -864,7 +946,7 @@ class AccountStore:
 
         return self._tx(tx)
 
-    def login_begin(self, source):
+    def login_begin(self, source, install=None):
         """發出登入 challenge（Passkey ceremony 第一步）。
 
         challenge 是 32 隨機位元組（base64url 文字）、單次使用、有效 CHALLENGE_TTL_SEC 秒；
@@ -879,13 +961,15 @@ class AccountStore:
         source = str(source or "")[:64] or "unknown"
         if not self._login_begin_rate.allow(source):
             raise AccountError(429, "登入嘗試太多次，請稍後再試")
+        if not self._install_ok("login_begin", install, LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC):
+            raise AccountError(429, "登入嘗試太多次，請稍後再試")
         if not self.settings()[0]:               # 停發中：登入也停（驗證要發裝置憑證，trigger 是後備閘門）
             raise AccountError(503, "帳號服務暫時停發中")
         rp_id, _ = _rp_settings()
         return {"challenge": self._challenges.issue(rp_id), "rp_id": rp_id,
                 "expires_in": CHALLENGE_TTL_SEC}
 
-    def login_verify(self, assertion, source):
+    def login_verify(self, assertion, source, install=None, device=None):
         """Passkey 登入驗證（ceremony 第二步）：驗章證明所有權，並發這台裝置的憑證。
 
         assertion：{credential_id, authenticator_data, client_data_json, signature}（皆 base64url）。
@@ -910,6 +994,8 @@ class AccountStore:
             raise AccountError(503, "帳號服務缺少 Passkey 驗證依賴")
         source = str(source or "")[:64] or "unknown"
         if not self._login_verify_rate.allow(source):
+            raise AccountError(429, "登入嘗試太多次，請稍後再試")
+        if not self._install_ok("login_verify", install, LOGIN_MAX_PER_WINDOW, LOGIN_WINDOW_SEC):
             raise AccountError(429, "登入嘗試太多次，請稍後再試")
         if not self.settings()[0]:
             raise AccountError(503, "帳號服務暫時停發中")
@@ -978,8 +1064,9 @@ class AccountStore:
                 if cur.fetchone()[0] >= int(limit_row[0]):
                     raise AccountError(409, "已達到裝置數上限")
             secret_text = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode("ascii")
-            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest) "
-                        "VALUES (%s, %s) RETURNING id", (person, digest32(secret_text)))
+            plat, dname = _device_info(device)
+            cur.execute("INSERT INTO dylan_accounts.devices (person_id, credential_digest, platform, name) "
+                        "VALUES (%s, %s, %s, %s) RETURNING id", (person, digest32(secret_text), plat, dname))
             dev_id = cur.fetchone()[0]
             cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'login')", (person,))
             return {"contact": contact, "device_id": str(dev_id), "device_secret": secret_text}
@@ -1008,6 +1095,18 @@ class AccountStore:
         rows = self._read("SELECT disabled_at FROM dylan_accounts.people WHERE contact_id = %s",
                           (str(contact_id),))
         return rows[0][0] is None if rows else True
+
+    def touch_device(self, token):
+        """記這台裝置最後使用時間（帳號 API 呼叫時；聊天每請求不寫，避免放大）。失敗不影響主流程。"""
+        token = str(token or "")
+        if not token or len(token) > MAX_TOKEN_LEN:
+            return
+        try:
+            self._tx(lambda conn, cur: cur.execute(
+                "UPDATE dylan_accounts.devices SET last_used_at = clock_timestamp() "
+                "WHERE credential_digest = %s AND revoked_at IS NULL", (digest32(token),)))
+        except AccountError:
+            pass
 
     def devices(self, token):
         """這個帳號的有效裝置清單（撤銷／停用不顯示；照 active_devices 的精神）。"""

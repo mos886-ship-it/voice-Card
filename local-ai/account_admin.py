@@ -11,6 +11,7 @@
     DYLAN_ACCOUNT_PG_URL=... python3 account_admin.py --socket /run/dylan-s1/account-admin.sock
     curl --unix-socket /run/dylan-s1/account-admin.sock http://localhost/v1/admin/settings
 
+管理頁：GET /（瀏覽器用；需透過本機 Unix socket 轉送，如 socat TCP-LISTEN:8888,fork UNIX-CONNECT:<socket>）
 路由（全部 /v1/admin/*）：
     GET  /v1/admin/people?query=&limit=
     GET  /v1/admin/people/<uuid>            （含裝置、未接受邀請）
@@ -22,11 +23,13 @@
     GET  /v1/admin/invites?person=
     POST /v1/admin/invites/<hex>/revoke
     GET  /v1/admin/campaigns
-    POST /v1/admin/campaigns               {"label": "…"}
+    POST /v1/admin/campaigns               {"label": "…"}（id 就是招募連結代碼；GET 另含去識別統計 joins／by_age）
     POST /v1/admin/campaigns/<uuid>/close
     GET  /v1/admin/settings
-    POST /v1/admin/settings                {"issuing": true, "min_age": 13, "invite_ttl_sec": 604800, "device_limit": 10}
+    POST /v1/admin/settings                {"issuing": true, "min_age": 13, "invite_ttl_sec": 604800,
+                                            "device_limit": 10, "audit_retention_days": 365}
     GET  /v1/admin/audit?limit=&person=
+    POST /v1/admin/audit/prune            依 settings.audit_retention_days 清舊紀錄
 """
 import argparse
 import json
@@ -37,6 +40,7 @@ import socket
 import socketserver
 import struct
 import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
@@ -48,7 +52,8 @@ except ImportError:  # pragma: no cover
 MAX_BODY = 65536
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
-INT_RANGES = {"min_age": (13, 120), "invite_ttl_sec": (60, 2592000), "device_limit": (1, 100)}
+INT_RANGES = {"min_age": (13, 120), "invite_ttl_sec": (60, 2592000), "device_limit": (1, 100),
+              "audit_retention_days": (1, 3650)}
 
 
 class AdminError(Exception):
@@ -194,7 +199,8 @@ class AdminStore:
 
     # ---------- 裝置 ----------
     def list_devices(self, person_id=None):
-        sql = ("SELECT d.id::text, d.person_id::text, d.bound_at, d.revoked_at, p.contact_id "
+        sql = ("SELECT d.id::text, d.person_id::text, d.bound_at, d.revoked_at, p.contact_id, "
+               "d.platform, d.name, d.last_used_at "
                "FROM dylan_accounts.devices d JOIN dylan_accounts.people p ON p.id = d.person_id ")
         params = ()
         if person_id:
@@ -204,7 +210,8 @@ class AdminStore:
         rows = self._read(sql, params)
         return [{"id": r[0], "person": r[1], "bound": r[2].isoformat(),
                  "revoked": r[3].isoformat() if r[3] else None, "active": r[3] is None,
-                 "contact": r[4]} for r in rows]
+                 "contact": r[4], "platform": r[5], "name": r[6],
+                 "last_used": r[7].isoformat() if r[7] else None} for r in rows]
 
     def revoke_device(self, device_id, actor):
         did = self._uuid(device_id, "裝置 ID")
@@ -281,9 +288,19 @@ class AdminStore:
 
     # ---------- 招募 campaigns ----------
     def list_campaigns(self):
-        rows = self._read("SELECT id::text, label, closed_at FROM dylan_accounts.campaigns "
-                          "ORDER BY id")
-        return [{"id": r[0], "label": r[1], "closed": r[2].isoformat() if r[2] else None} for r in rows]
+        """招募清單＋去識別加入統計（只計數、按年齡區間；不回任何人員 ID／聯絡人）。"""
+        rows = self._read(
+            "SELECT c.id::text, c.label, c.closed_at, c.created_at, "
+            "COALESCE(j.total, 0), COALESCE(j.teens, 0), COALESCE(j.adults, 0) "
+            "FROM dylan_accounts.campaigns c LEFT JOIN ("
+            "SELECT campaign_id, count(*) AS total, "
+            "count(*) FILTER (WHERE age_band = '13-17') AS teens, "
+            "count(*) FILTER (WHERE age_band = '18+') AS adults "
+            "FROM dylan_accounts.people WHERE campaign_id IS NOT NULL GROUP BY campaign_id"
+            ") j ON j.campaign_id = c.id ORDER BY c.created_at DESC, c.id")
+        return [{"id": r[0], "label": r[1], "closed": r[2].isoformat() if r[2] else None,
+                 "created": r[3].isoformat(), "joins": r[4],
+                 "by_age": {"13-17": r[5], "18+": r[6]}} for r in rows]
 
     def create_campaign(self, label, actor):
         label = str(label or "").strip()
@@ -291,10 +308,11 @@ class AdminStore:
             raise AdminError(400, "名稱長度要在 1–80 字")
 
         def tx(conn, cur):
-            cur.execute("INSERT INTO dylan_accounts.campaigns (label) VALUES (%s) RETURNING id::text", (label,))
-            cid = cur.fetchone()[0]
+            cur.execute("INSERT INTO dylan_accounts.campaigns (label) VALUES (%s) "
+                        "RETURNING id::text, created_at", (label,))
+            cid, created = cur.fetchone()
             self._audit(cur, actor, "admin_campaign_created", None, cid, {"label": label})
-            return {"id": cid, "label": label, "closed": None}
+            return {"id": cid, "label": label, "closed": None, "created": created.isoformat()}
 
         return self._tx(tx)
 
@@ -315,12 +333,13 @@ class AdminStore:
 
     # ---------- 設定 ----------
     def get_settings(self):
-        rows = self._read("SELECT issuing, min_age, invite_ttl_sec, device_limit "
+        rows = self._read("SELECT issuing, min_age, invite_ttl_sec, device_limit, audit_retention_days "
                           "FROM dylan_accounts.settings WHERE version = 1")
         if not rows:
             raise AdminError(503, "帳號資料層尚未就緒")
         r = rows[0]
-        return {"issuing": r[0], "min_age": r[1], "invite_ttl_sec": r[2], "device_limit": r[3]}
+        return {"issuing": r[0], "min_age": r[1], "invite_ttl_sec": r[2], "device_limit": r[3],
+                "audit_retention_days": r[4]}
 
     def update_settings(self, patch, actor):
         if not isinstance(patch, dict) or not patch:
@@ -341,20 +360,40 @@ class AdminStore:
                 clean[key] = value
 
         def tx(conn, cur):
-            cur.execute("SELECT issuing, min_age, invite_ttl_sec, device_limit "
+            cur.execute("SELECT issuing, min_age, invite_ttl_sec, device_limit, audit_retention_days "
                         "FROM dylan_accounts.settings WHERE version = 1 FOR UPDATE")
             row = cur.fetchone()
             if row is None:
                 raise AdminError(503, "帳號資料層尚未就緒")
-            before = {"issuing": row[0], "min_age": row[1], "invite_ttl_sec": row[2], "device_limit": row[3]}
+            before = {"issuing": row[0], "min_age": row[1], "invite_ttl_sec": row[2], "device_limit": row[3],
+                      "audit_retention_days": row[4]}
             after = {**before, **clean}
             cur.execute("UPDATE dylan_accounts.settings SET issuing = %s, min_age = %s, "
-                        "invite_ttl_sec = %s, device_limit = %s WHERE version = 1",
-                        (after["issuing"], after["min_age"], after["invite_ttl_sec"], after["device_limit"]))
+                        "invite_ttl_sec = %s, device_limit = %s, audit_retention_days = %s WHERE version = 1",
+                        (after["issuing"], after["min_age"], after["invite_ttl_sec"], after["device_limit"],
+                         after["audit_retention_days"]))
             changed = {k: {"from": before[k], "to": after[k]} for k in clean if before[k] != after[k]}
             if changed:
                 self._audit(cur, actor, "admin_settings_updated", None, "settings", changed)
             return {"ok": True, "settings": after, "changed": sorted(changed)}
+
+        return self._tx(tx)
+
+    # ---------- 紀錄 ----------
+    def prune_audit(self, actor):
+        """依 settings.audit_retention_days 清掉太舊的操作紀錄；本身留一筆 admin_audit_pruned。"""
+        def tx(conn, cur):
+            cur.execute("SELECT audit_retention_days FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AdminError(503, "帳號資料層尚未就緒")
+            days = int(row[0])
+            cur.execute("DELETE FROM dylan_accounts.audit WHERE happened_at < "
+                        "clock_timestamp() - make_interval(days => %s)", (days,))
+            deleted = cur.rowcount
+            self._audit(cur, actor, "admin_audit_pruned", None, "audit",
+                        {"deleted": deleted, "retention_days": days})
+            return {"ok": True, "deleted": deleted, "retention_days": days}
 
         return self._tx(tx)
 
@@ -419,6 +458,16 @@ class AdminHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _html(self, body, code=200):
+        data = body.encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Frame-Options", "DENY")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _body(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -441,6 +490,12 @@ class AdminHandler(BaseHTTPRequestHandler):
         u = urlsplit(self.path)
         parts = [p for p in u.path.split("/") if p]
         q = parse_qs(u.query)
+        if method == "GET" and u.path in ("/", "/index.html"):
+            try:
+                page = Path(__file__).with_name("admin").joinpath("account-admin.html").read_text(encoding="utf-8")
+            except OSError:
+                return self._json(503, {"error": "管理頁檔案不存在"})
+            return self._html(page)
         if parts[:2] != ["v1", "admin"]:
             return self._json(404, {"error": "not found"})
         store = self.server.store
@@ -480,6 +535,8 @@ class AdminHandler(BaseHTTPRequestHandler):
                     return self._json(200, store.close_campaign(parts[3], actor))
                 if parts == ["v1", "admin", "settings"]:
                     return self._json(200, store.update_settings(body, actor))
+                if parts == ["v1", "admin", "audit", "prune"]:
+                    return self._json(200, store.prune_audit(actor))
                 return self._json(404, {"error": "not found"})
             return self._json(405, {"error": "method not allowed"})
         except AdminError as e:

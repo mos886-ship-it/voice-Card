@@ -73,13 +73,17 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
             管理操作不在這些路由上，管理通道是本機 Unix socket 程式，還沒建）：
   Passkey 註冊（account_api.py 的 register_begin／register；challenge 單次使用、120 秒有效）：
   POST /v1/accounts/register/begin → 不用存取碼、不用 body → {"challenge", "rp_id", "expires_in"}
+  GET  /v1/accounts/campaign/<uuid> → 公開招募連結查詢（label／open；無統計、無人員資料）
+  device（可選，register／claim／login/verify／redeem 的 body）：{"platform":"android","name":"…"}
+                               （只存平台／名稱，31／64 字元內；不存指紋；管理端裝置清單看得到）
   POST /v1/accounts/register  → {"birth_year", "birth_month", "attestation": {"credential_id",
                                "client_data_json", "authenticator_data", "public_key"}}（皆 base64url；
                                只收年、月）。ceremony 驗證：challenge（單次消耗）／origin 在准許清單／
                                rpIdHash／userPresent＋UV 政策／公鑰 COSE EC2 P-256 on-curve（純 Python、
                                不需 crypto 套件）；年齡驗證（≥13，只存區間 13-17／18+、不存出生年月）；
                                同一交易建人員＋passkey＋這台裝置憑證＋復原碼 → {"contact", "device_id",
-                               "device_secret", "recovery_code", "recovery_days"}（明文代碼只回這一次；
+                               "device_secret", "recovery_code", "recovery_days"}（可選 campaign：招募 UUID，
+                               有效且未關閉才記 people.campaign_id，未知／關閉不擋註冊只不歸因；明文代碼只回這一次；
                                ceremony 失敗一律 400；未滿 → 403「目前無法建立帳號」、什麼都不存）
   舊帳號認領（account_api.py 的 claim_begin／claim；舊 App 已登入的 X-Contact-Token 證明所有權）：
   POST /v1/accounts/claim/begin → X-Contact-Token；不用 body → {"challenge", "rp_id", "expires_in"}
@@ -94,6 +98,8 @@ App 的報告解析、說話者名字、飲食 NUTRITION 解析都直接沿用�
   POST /v1/accounts/invites        → X-Account-Token；不用 body → {"code", "expires_in"}（邀請者把代碼 band 外給好友）
   POST /v1/accounts/invites/accept → X-Account-Token；{"code": …} 受邀請者兌換 → 建立雙向
                                'peers' 友誼；已好友／已兌換／過期／自我邀請 → 409、沒有該邀請 → 404
+  速率限制：register／login／invite／claim 依來源 IP（X-Dylan-Client-IP）；另有每裝置
+  X-Dylan-Install-ID（8–64 字元 [A-Za-z0-9._:-]；沒帶就略過、只用 IP）。install id 不是身分憑證。
   管理端（settings.device_limit、issuing、min_age、invite_ttl_sec；人員停用／裝置撤銷／邀請撤回／
   招募 campaigns）只在獨立本機 Unix socket 程式 account_admin.py，不在任何公開 HTTP 路由。
   GET  /v1/accounts/devices   → X-Account-Token（裝置憑證）→ {"devices": [{id, bound}]}（只列這帳號的有效裝置）
@@ -1358,6 +1364,16 @@ class Handler(BaseHTTPRequestHandler):
         t = self.headers.get("X-Contact-Token", "")
         return t or self.headers.get("X-Account-Token", "")
 
+    def _install_id(self):
+        """用戶端安裝 ID（X-Dylan-Install-ID）——只用於每裝置速率限制，不是身分憑證。
+
+        空／格式不對 → 回 ""（該裝置限制略過，來源 IP 限制仍是主閘門）。8–64 字元 [A-Za-z0-9._:-]。
+        """
+        raw = self.headers.get("X-Dylan-Install-ID", "").strip()
+        if 8 <= len(raw) <= 64 and all(c.isalnum() or c in "._:-" for c in raw):
+            return raw
+        return ""
+
     def _talk_room(self):
         parts = self.path.split("?")[0].strip("/").split("/")   # v1 talk <room> [msg]
         return parts[2] if len(parts) >= 3 else ""
@@ -1603,7 +1619,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
         if self.path.split("?")[0] == "/v1/accounts/devices":
             try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
                 return self._json(200, {"devices": ACCOUNT.devices(self.headers.get("X-Account-Token", ""))})
+            except account_api.AccountError as e:
+                return self._json(e.code, {"error": str(e)})
+        if self.path.startswith("/v1/accounts/campaign/"):
+            # 公開招募連結查詢（只回名稱／是否開放；不含統計或人員資料）。
+            cid = self.path.split("?")[0][len("/v1/accounts/campaign/"):]
+            try:
+                return self._json(200, ACCOUNT.campaign_info(cid))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path not in ("/v1/health", "/v1/models"):
@@ -1892,7 +1916,7 @@ class Handler(BaseHTTPRequestHandler):
             # 公開註冊第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
-                return self._json(200, ACCOUNT.register_begin(source))
+                return self._json(200, ACCOUNT.register_begin(source, self._install_id()))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/register":
@@ -1907,7 +1931,8 @@ class Handler(BaseHTTPRequestHandler):
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
                 res = ACCOUNT.register(body.get("birth_year"), body.get("birth_month"),
-                                       body.get("attestation"), source)
+                                       body.get("attestation"), source, campaign=body.get("campaign"),
+                                       install=self._install_id(), device=body.get("device"))
                 TALK.reload_contacts()   # 新聯絡人 profile 寫進資料層了，聊天端要重新讀
                 return self._json(200, res)
             except account_api.AccountError as e:
@@ -1917,7 +1942,8 @@ class Handler(BaseHTTPRequestHandler):
             # 憑證無效 401、已有帳號 409（不新建聯絡人）。
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
-                return self._json(200, ACCOUNT.claim_begin(self.headers.get("X-Contact-Token", ""), source))
+                return self._json(200, ACCOUNT.claim_begin(self.headers.get("X-Contact-Token", ""), source,
+                                                           install=self._install_id()))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/claim":
@@ -1931,7 +1957,8 @@ class Handler(BaseHTTPRequestHandler):
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
                 res = ACCOUNT.claim(self.headers.get("X-Contact-Token", ""), body.get("birth_year"),
-                                    body.get("birth_month"), body.get("attestation"), source)
+                                    body.get("birth_month"), body.get("attestation"), source,
+                                    install=self._install_id(), device=body.get("device"))
                 TALK.reload_contacts()   # 新裝置憑證之後認的是同一個 contact_id（舊 token 仍有效）
                 return self._json(200, res)
             except account_api.AccountError as e:
@@ -1944,7 +1971,8 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, AttributeError):
                 return self._json(400, {"error": "格式不對"})
             try:
-                return self._json(200, ACCOUNT.redeem(body.get("code"), body.get("purpose")))
+                return self._json(200, ACCOUNT.redeem(body.get("code"), body.get("purpose"),
+                                                     device=body.get("device")))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/devices/revoke":
@@ -1963,7 +1991,7 @@ class Handler(BaseHTTPRequestHandler):
             # 公開登入第一步：發 challenge（不用存取碼；速率限制＋停發開關在模組內）。
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
-                return self._json(200, ACCOUNT.login_begin(source))
+                return self._json(200, ACCOUNT.login_begin(source, self._install_id()))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/login/verify":
@@ -1976,14 +2004,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": "格式不對"})
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
-                return self._json(200, ACCOUNT.login_verify(body, source))
+                return self._json(200, ACCOUNT.login_verify(body, source, install=self._install_id(),
+                                                              device=body.get("device")))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/invites":
             # 邀請者建立好友邀請（裝置憑證認證；不用 body）。速率限制＋pending 上限在模組內。
             source = self.headers.get("X-Dylan-Client-IP") or self.client_address[0]
             try:
-                return self._json(200, ACCOUNT.create_invite(self.headers.get("X-Account-Token", ""), source))
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.create_invite(self.headers.get("X-Account-Token", ""), source,
+                                                             install=self._install_id()))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
         if self.path == "/v1/accounts/invites/accept":
@@ -1995,6 +2026,7 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, AttributeError):
                 return self._json(400, {"error": "格式不對"})
             try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
                 res = ACCOUNT.accept_invite(self.headers.get("X-Account-Token", ""), body.get("code"))
                 TALK.reload_contacts()   # 好友 'peers' 關係寫進資料層了，聊天端要重新讀
                 return self._json(200, res)

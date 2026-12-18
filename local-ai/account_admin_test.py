@@ -67,7 +67,8 @@ class AdminUnixTest(unittest.TestCase):
             cur.execute("DELETE FROM talk_contact_relationships")
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13, "
-                        "invite_ttl_sec = 604800, device_limit = 10 WHERE version = 1")
+                        "invite_ttl_sec = 604800, device_limit = 10, audit_retention_days = 365 "
+                        "WHERE version = 1")
             conn.commit()
         finally:
             conn.close()
@@ -91,10 +92,11 @@ class AdminUnixTest(unittest.TestCase):
         finally:
             conn.close()
 
-    def _register(self, source="10.1.0.1", cred=b"cred-1"):
+    def _register(self, source="10.1.0.1", cred=b"cred-1", birth=None, campaign=None, device=None):
         begin = self.store.register_begin(source)
         att = t._attestation(cred, t._TEST_PUB_COSE, begin["challenge"], count=0)
-        return self.store.register(t.ADULT[0], t.ADULT[1], att, source)
+        birth = birth or t.ADULT
+        return self.store.register(birth[0], birth[1], att, source, campaign=campaign, device=device)
 
     def _count(self, sql, params=()):
         conn = t._pg_connect(self.dsn)
@@ -114,11 +116,25 @@ class AdminUnixTest(unittest.TestCase):
         code, body = self._call("/v1/admin/nope")
         self.assertEqual(code, 404)
 
+    def test_admin_page_served(self):
+        conn = UnixHTTPConnection(self.socket_path)
+        try:
+            conn.request("GET", "/")
+            r = conn.getresponse()
+            page = r.read().decode("utf-8")
+            self.assertEqual(r.status, 200)
+            self.assertIn("text/html", r.getheader("Content-Type"))
+            self.assertIn("大D 帳號管理", page)
+            self.assertIn("/v1/admin/settings", page)
+        finally:
+            conn.close()
+
     def test_settings_get_and_update(self):
         code, body = self._call("/v1/admin/settings")
         self.assertEqual(code, 200)
         self.assertEqual(body["settings"], {"issuing": True, "min_age": 13,
-                                            "invite_ttl_sec": 604800, "device_limit": 10})
+                                            "invite_ttl_sec": 604800, "device_limit": 10,
+                                            "audit_retention_days": 365})
         # 停發 → register_begin 503
         code, body = self._call("/v1/admin/settings", "POST", {"issuing": False})
         self.assertEqual(code, 200)
@@ -133,6 +149,7 @@ class AdminUnixTest(unittest.TestCase):
         self.assertEqual((body["settings"]["issuing"], body["settings"]["min_age"]), (True, 16))
         # 非法值 → 400，不改動
         for bad in ({"min_age": 12}, {"device_limit": 0}, {"invite_ttl_sec": 10},
+                    {"audit_retention_days": 0}, {"audit_retention_days": 3651},
                     {"issuing": "yes"}, {"unknown": 1}, {}):
             code, body = self._call("/v1/admin/settings", "POST", bad)
             self.assertEqual(code, 400, f"應 400: {bad} -> {body}")
@@ -195,7 +212,9 @@ class AdminUnixTest(unittest.TestCase):
         self.assertIn("admin_person_enabled", events)
 
     def test_devices_and_revoke(self):
-        a = self._register(source="10.1.2.1", cred=b"cred-a")
+        a = self._register(source="10.1.2.1", cred=b"cred-a",
+                           device={"platform": "android", "name": "Fold5"})
+        self.store.touch_device(a["device_secret"])
         code, body = self._call("/v1/admin/devices?person=" + a["contact"])
         self.assertEqual(code, 400)                       # 不是人員 UUID
         code, body = self._call("/v1/admin/people?query=" + a["contact"])
@@ -205,6 +224,9 @@ class AdminUnixTest(unittest.TestCase):
         self.assertEqual(len(body["devices"]), 1)
         dev_id = body["devices"][0]["id"]
         self.assertTrue(body["devices"][0]["active"])
+        self.assertEqual((body["devices"][0]["platform"], body["devices"][0]["name"]),
+                         ("android", "Fold5"))
+        self.assertIsNotNone(body["devices"][0]["last_used"])
         code, body = self._call(f"/v1/admin/devices/{dev_id}/revoke", "POST", {})
         self.assertEqual(code, 200)
         self.assertTrue(body["changed"])
@@ -252,18 +274,65 @@ class AdminUnixTest(unittest.TestCase):
         self.assertEqual(code, 200)
         cid = body["id"]
         self.assertEqual(body["label"], "春季招募")
+        self.assertIn("created", body)
         code, body = self._call("/v1/admin/campaigns")
         self.assertEqual(code, 200)
         self.assertEqual(len(body["campaigns"]), 1)
-        self.assertIsNone(body["campaigns"][0]["closed"])
+        item = body["campaigns"][0]
+        self.assertIsNone(item["closed"])
+        self.assertEqual((item["joins"], item["by_age"]), (0, {"13-17": 0, "18+": 0}))
+        # 兩個註冊（一成年、一未成年）帶招募 → 去識別統計只回數量。
+        a = self._register(source="10.1.5.1", cred=b"cred-camp-a", campaign=cid)
+        b = self._register(source="10.1.5.2", cred=b"cred-camp-b", birth=t.TEEN, campaign=cid)
+        code, body = self._call("/v1/admin/campaigns")
+        item = body["campaigns"][0]
+        self.assertEqual(item["joins"], 2)
+        self.assertEqual(item["by_age"], {"13-17": 1, "18+": 1})
+        blob = json.dumps(body)
+        self.assertNotIn(a["device_secret"], blob)
+        self.assertNotIn(b["device_secret"], blob)
+        self.assertNotIn(a["contact"], blob)                       # 統計不回人員／聯絡人
+        # 關閉後：不能再歸因、但建立／關閉流程照舊。
         code, body = self._call(f"/v1/admin/campaigns/{cid}/close", "POST", {})
         self.assertEqual(code, 200)
         self.assertTrue(body["changed"])
-        self.assertIsNotNone(self._call("/v1/admin/campaigns")[1]["campaigns"][0]["closed"])
+        code, body = self._call("/v1/admin/campaigns")
+        item = body["campaigns"][0]
+        self.assertIsNotNone(item["closed"])
+        self.assertEqual(item["joins"], 2)
+        self._register(source="10.1.5.3", cred=b"cred-camp-c", campaign=cid)
+        self.assertEqual(self._call("/v1/admin/campaigns")[1]["campaigns"][0]["joins"], 2)
         code, body = self._call(f"/v1/admin/campaigns/{cid}/close", "POST", {})
         self.assertEqual(body["changed"], False)
         code, body = self._call("/v1/admin/campaigns", "POST", {"label": "  "})
         self.assertEqual(code, 400)
+
+    def test_audit_retention_prune(self):
+        a = self._register(source="10.1.4.1", cred=b"cred-a")
+        code, body = self._call("/v1/admin/settings", "POST", {"audit_retention_days": 30})
+        self.assertEqual(code, 200)
+        self.assertEqual(body["settings"]["audit_retention_days"], 30)
+        # 造一筆 40 天前的舊紀錄 → prune 只刪它
+        conn = t._pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event, happened_at) "
+                        "SELECT id, 'old_event', clock_timestamp() - interval '40 days' "
+                        "FROM dylan_accounts.people LIMIT 1")
+            conn.commit()
+        finally:
+            conn.close()
+        code, body = self._call("/v1/admin/audit/prune", "POST", {})
+        self.assertEqual(code, 200)
+        self.assertEqual(body["retention_days"], 30)
+        self.assertGreaterEqual(body["deleted"], 1)
+        events = {x["event"] for x in self._call("/v1/admin/audit?limit=500")[1]["audit"]}
+        self.assertNotIn("old_event", events)
+        self.assertIn("admin_audit_pruned", events)
+        self.assertIn("registered", events)                  # 新的紀錄留著
+        # 再 prune：沒事可刪（deleted 0）
+        code, body = self._call("/v1/admin/audit/prune", "POST", {})
+        self.assertEqual((code, body["deleted"]), (200, 0))
 
     def test_unavailable_store(self):
         s = admin.AdminStore("")

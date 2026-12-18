@@ -115,7 +115,7 @@ class TempCluster:
 
 
 def _apply_accounts_schema(conn):
-    """依 S1 導入順序：002／003（基準）→ 001_accounts → 002_accounts_age → 003_accounts_admin。"""
+    """依 S1 導入順序：002／003（基準）→ 001_accounts → 002_accounts_age → 003_accounts_admin → 004_accounts_campaigns → 005_accounts_audit_device。"""
     base002 = _git_show("002_talk_relational.sql")
     base003 = _git_show("003_talk_push_outbox.sql")
     if base002 is None or base003 is None:
@@ -132,6 +132,10 @@ def _apply_accounts_schema(conn):
     with open(os.path.join(ACCOUNTS, "002_accounts_age.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "003_accounts_admin.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "004_accounts_campaigns.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "005_accounts_audit_device.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
     conn.commit()
 
@@ -877,6 +881,72 @@ class AccountStoreDbTest(unittest.TestCase):
         self.store.redeem(res["recovery_code"], "recovery")
         self.assertEqual(self.store.pending_tickets(person), 0)      # 消耗後不算
 
+    def test_install_id_rate_limit(self):
+        # 每裝置（X-Dylan-Install-ID）速率限制：同一 install、不同來源 IP 也擋（超過 register 上限）。
+        install = "install-abc-123"
+        for i in range(api.REGISTER_MAX_PER_WINDOW):
+            self.assertIn("challenge", self.store.register_begin(f"10.9.0.{i}", install=install))
+        with self.assertRaises(api.AccountError) as e:
+            self.store.register_begin("10.9.9.9", install=install)
+        self.assertEqual(e.exception.code, 429)
+        # 沒帶 install id（或空）→ 略過裝置限制，只吃來源 IP 限制（新 IP 可繼續）。
+        self.assertIn("challenge", self.store.register_begin("10.9.1.1"))
+        self.assertIn("challenge", self.store.register_begin("10.9.1.2", install=""))
+        # 另一個 install id 不受影響。
+        self.assertIn("challenge", self.store.register_begin("10.9.1.3", install="install-other-1"))
+        # login begin 也吃同一套（上限 LOGIN_MAX_PER_WINDOW）。
+        for i in range(api.LOGIN_MAX_PER_WINDOW):
+            self.assertIn("challenge", self.store.login_begin(f"10.9.2.{i % 200}", install="install-login-1"))
+        with self.assertRaises(api.AccountError) as e:
+            self.store.login_begin("10.9.3.1", install="install-login-1")
+        self.assertEqual(e.exception.code, 429)
+
+    # ---- 招募 campaigns（M4）：註冊帶 campaign 歸因 ----
+
+    def test_campaign_attribution_and_public_info(self):
+        conn = _pg_connect(self.dsn)
+        try:
+            cur = conn.cursor()
+            cur.execute("INSERT INTO dylan_accounts.campaigns (label) VALUES ('春季招募') RETURNING id::text")
+            cid = cur.fetchone()[0]
+            conn.commit()
+        finally:
+            conn.close()
+        info = self.store.campaign_info(cid)
+        self.assertEqual((info["id"], info["label"], info["open"]), (cid, "春季招募", True))
+        with self.assertRaises(api.AccountError) as e:
+            self.store.campaign_info("not-a-uuid")
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.campaign_info("00000000-0000-0000-0000-000000000000")
+        self.assertEqual(e.exception.code, 404)
+
+        def reg(source, campaign):
+            begin = self.store.register_begin(source)
+            att = _attestation(b"cred-" + source.encode(), _TEST_PUB_COSE, begin["challenge"], count=0)
+            return self.store.register(ADULT[0], ADULT[1], att, source, campaign=campaign)
+
+        a = reg("10.0.8.1", cid)                      # 有效招募 → 歸因
+        rows = self._rows("SELECT contact_id, campaign_id::text FROM dylan_accounts.people "
+                          "WHERE contact_id = %s", (a["contact"],))
+        self.assertEqual(rows[0][1], cid)
+        # 關閉招募 → 註冊照常但不歸因；公開查詢 open=False。
+        conn = _pg_connect(self.dsn)
+        try:
+            conn.cursor().execute("UPDATE dylan_accounts.campaigns SET closed_at = clock_timestamp() WHERE id = %s",
+                                  (cid,))
+            conn.commit()
+        finally:
+            conn.close()
+        self.assertFalse(self.store.campaign_info(cid)["open"])
+        b = reg("10.0.8.2", cid)
+        self.assertIsNone(self._rows("SELECT campaign_id FROM dylan_accounts.people WHERE contact_id = %s",
+                                     (b["contact"],))[0][0])
+        # 奇怪字串也不擋註冊（不洩漏代碼有效與否）。
+        c = reg("10.0.8.3", "not-a-uuid")
+        self.assertIsNone(self._rows("SELECT campaign_id FROM dylan_accounts.people WHERE contact_id = %s",
+                                     (c["contact"],))[0][0])
+
     # ---- 舊帳號認領（M4）：舊 X-Contact-Token → 既有 contact_id ----
 
     def _legacy_contact(self, cid, token, name="老A"):
@@ -1012,6 +1082,28 @@ class AccountStoreDbTest(unittest.TestCase):
             conn.commit()
         finally:
             conn.close()
+
+    # ---- 裝置資訊（M4 管理端欄位）----
+
+    def test_device_info_and_touch(self):
+        begin = self.store.register_begin("10.0.10.1")
+        att = _attestation(b"cred-dev", _TEST_PUB_COSE, begin["challenge"], count=0)
+        res = self.store.register(ADULT[0], ADULT[1], att, "10.0.10.1",
+                                  device={"platform": "android", "name": "Fold5"})
+        row = self._rows("SELECT platform, name, last_used_at FROM dylan_accounts.devices "
+                         "WHERE id = %s", (res["device_id"],))[0]
+        self.assertEqual((row[0], row[1], row[2]), ("android", "Fold5", None))
+        self.store.touch_device(res["device_secret"])
+        self.assertIsNotNone(self._rows("SELECT last_used_at FROM dylan_accounts.devices WHERE id = %s",
+                                        (res["device_id"],))[0][0])
+        # 不合格式 → 400，整筆交易回復（不留 people）。
+        before = self._count("SELECT count(*) FROM dylan_accounts.people")
+        begin = self.store.register_begin("10.0.10.2")
+        att = _attestation(b"cred-dev2", _TEST_PUB_COSE, begin["challenge"], count=0)
+        with self.assertRaises(api.AccountError) as e:
+            self.store.register(ADULT[0], ADULT[1], att, "10.0.10.2", device={"platform": "x" * 33})
+        self.assertEqual(e.exception.code, 400)
+        self.assertEqual(self._count("SELECT count(*) FROM dylan_accounts.people"), before)
 
     # ---- Passkey 登入（M3「再」半段）：真 ECDSA ceremony ----
 

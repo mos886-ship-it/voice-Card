@@ -216,6 +216,19 @@ try:
         code, _ = hit("/v1/accounts/claim/begin", {}, {"X-Contact-Token": legacy_token})
         print("  claim again     ->", code, "(應 409)")
         assert code == 409
+        # ---- 11) 每裝置速率限制（X-Dylan-Install-ID）：同 install、不同來源 IP 也擋 ----
+        inst = "e2e-install-001"
+        for i in range(10):
+            code, _ = hit("/v1/accounts/register/begin", {}, {"X-Dylan-Client-IP": f"5.5.5.{i}", "X-Dylan-Install-ID": inst})
+            assert code == 200, f"register/begin install 前 10 次應 200: {code}"
+        code, _ = hit("/v1/accounts/register/begin", {}, {"X-Dylan-Client-IP": "5.5.5.99", "X-Dylan-Install-ID": inst})
+        print("11 install limit  ->", code, "(應 429)")
+        assert code == 429, f"同 install 第 11 次應 429: {code}"
+        code, _ = hit("/v1/accounts/register/begin", {}, {"X-Dylan-Client-IP": "5.5.6.1", "X-Dylan-Install-ID": "e2e-install-002"})
+        assert code == 200, "另一個 install id 應不受影響"
+        code, _ = hit("/v1/accounts/register/begin", {},
+                      {"X-Dylan-Client-IP": "5.5.7.1", "X-Dylan-Install-ID": "bad id"})   # 格式錯＝忽略 install
+        assert code == 200, "格式錯的 install id 應忽略（只用 IP 限制）"
         print("FAILS: none — 全部通過")
     finally:
         p.send_signal(signal.SIGTERM)

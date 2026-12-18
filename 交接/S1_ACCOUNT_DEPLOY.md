@@ -37,10 +37,12 @@ systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p Environm
   /usr/bin/python3 /opt/dylan-s1/migration/datastore/accounts/migrate_accounts.py --apply
 ```
 
-預期輸出 `applied: 002_accounts_age, 003_accounts_admin`（或含 001_accounts）→ `pending: none`。
-順序固定：talk 002→003（既有）→ `001_accounts` → `002_accounts_age` → `003_accounts_admin`。
+預期輸出 `applied: 002_accounts_age, 003_accounts_admin, 004_accounts_campaigns, 005_accounts_audit_device`（或含 001_accounts）→ `pending: none`。
+順序固定：talk 002→003（既有）→ `001_accounts` → `002_accounts_age` → `003_accounts_admin` → `004_accounts_campaigns` → `005_accounts_audit_device`。
 版本記在 `dylan_accounts.schema_migrations`（舊安裝沒有這張表時，`--apply` 依欄位推斷補記錄、不重跑 SQL）。
-`003_accounts_admin` 欄位：`settings.invite_ttl_sec`、`settings.device_limit`、`audit.actor/target/result`。
+`003_accounts_admin` 欄位：`settings.invite_ttl_sec`、`settings.device_limit`、`audit.actor/target/result`；
+`004_accounts_campaigns` 欄位：`campaigns.created_at`、`people.campaign_id`（招募歸因，只計數不回個資）；
+`005_accounts_audit_device` 欄位：`settings.audit_retention_days`、`devices.platform/name/last_used_at`。
 
 ## 3. 部署程式檔並重啟主服務
 
@@ -49,7 +51,7 @@ systemd-run --quiet --collect --wait --pipe -p User=dylan-s1-service -p Environm
 `push.py`、`pairing.py`、`jobs.py`、`usage.py`、`fetchurl.py`、`stun.py`、`identity_adapter.py`、
 `s1_admin.py`、`admin/index.html`、`account_admin.py`；另
 `deploy/check_s1_accounts_pg.py`、`deploy/dylan-s1-account-admin.service.example`；
-遷移檔放 `/opt/dylan-s1/migration/datastore/accounts/`（`001…003.sql`＋`migrate_accounts.py`）。
+遷移檔放 `/opt/dylan-s1/migration/datastore/accounts/`（`001…005.sql`＋`migrate_accounts.py`）。
 
 環境檔（`/etc/dylan-s1/non-ai.env`）：不需要新增變數——
 `account_api.from_env()`／`account_admin._dsn_from_env()` 會依序讀 `DYLAN_ACCOUNT_PG_URL` → `DYLAN_TALK_PG`
@@ -75,6 +77,12 @@ stat -c '%a %U %n' /run/dylan-s1-account-admin /run/dylan-s1-account-admin/accou
   `curl --unix-socket /run/dylan-s1-account-admin/account-admin.sock http://localhost/v1/admin/settings`
   `curl --unix-socket … -X POST -d '{"issuing":true}' -H 'Content-Type: application/json' http://localhost/v1/admin/settings`
 - 管理程式會把操作寫進 `dylan_accounts.audit`（actor＝本機使用者、target、result；不含憑證）。
+- 管理頁（HTML）：`GET /`（需經本機 Unix socket 轉送，例：`socat TCP-LISTEN:8888,fork UNIX-CONNECT:/run/dylan-s1-account-admin/account-admin.sock` 後只在本機開 `http://127.0.0.1:8888/`；或 SSH `-L 8888:/run/…/account-admin.sock` 不支援雙向時用 socat）。頁面用同一組 /v1/admin/* API。
+- 管理 API 另有：`POST /v1/admin/audit/prune`（依 settings.audit_retention_days 清舊 audit）、
+  裝置清單回 platform／name／last_used（用戶端可在 register／claim／login/verify／redeem body 加
+  `device: {"platform":"android","name":"Fold5"}`；未帶則空）。
+- 速率限制：register／login／invite／claim 除來源 IP 外，另看 `X-Dylan-Install-ID`（8–64 字元
+  [A-Za-z0-9._:-]；沒帶或格式錯就只用 IP；install id 不是身分憑證）。
 
 ## 5. 冒煙（issuing 還是 false）
 
@@ -94,6 +102,9 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://chat.bluemagpie.app/v1/
 ```
 
 之後由哈哈／Mac 用真機完成：註冊 ceremony→好友邀請→雙向聊天→舊帳號認領（Passkey＋年齡確認）→多裝置登入／撤銷。
+招募：管理端 `POST /v1/admin/campaigns {"label":…}` 建招募（回傳 id＝招募連結代碼，可重複分享）；
+`GET /v1/admin/campaigns` 見去識別統計（joins／by_age）；App 註冊 body 可選 `campaign: <uuid>`（未知／關閉不擋註冊）；
+公開查詢 `GET /v1/accounts/campaign/<uuid>` 回 `{id,label,open}`（無統計、無人員資料）。
 
 ## 7. 回復（rollback）
 
@@ -114,7 +125,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://chat.bluemagpie.app/v1/
 
 ## 9. 隔離演練紀錄（本機，未碰正式）
 
-- `python3 account_api_test.py` 49 OK、`account_admin_test.py` 7 OK、`account_migrate_test.py` 4 OK、
+- `python3 account_api_test.py` 52 OK、`account_admin_test.py` 9 OK、`account_migrate_test.py` 4 OK、
   `talk_test.py` 49 OK、`chat_e2e_test.py`（full 模式）全過、`DYLAN_E2E_NON_AI=1 python3 chat_e2e_test.py`
   （非 AI 模式）全過、既有 10 套全過。
 - 一次性 PG 叢集：talk 002→003→001_accounts→002_accounts_age→003_accounts_admin 全鏈套用、版本記錄、

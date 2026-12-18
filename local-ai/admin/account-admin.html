@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大D 帳號管理（S1 本機）</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 0; padding: 16px; background: #111418; color: #e6e8eb; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  h2 { font-size: 15px; margin: 18px 0 8px; color: #9fd3ff; }
+  section { border: 1px solid #2a2f37; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+  input, button, select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid #39414d;
+    background: #1a1f26; color: #e6e8eb; }
+  button { cursor: pointer; } button:hover { background: #232a33; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+  th, td { text-align: left; border-bottom: 1px solid #232830; padding: 4px 6px; vertical-align: top; }
+  th { color: #8b98a8; font-weight: 600; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .muted { color: #8b98a8; } .err { color: #ff8a8a; } .ok { color: #8be29a; }
+  code { color: #c9d6e3; }
+</style>
+</head>
+<body>
+<h1>大D 帳號管理（S1 本機 Unix socket）</h1>
+<p class="muted">只有本機管理員能連（socket 0600、peer UID 白名單）。操作都寫入 audit。頁面不顯示任何憑證或聊天內容。</p>
+<div id="msg" class="muted"></div>
+
+<section>
+  <h2>設定</h2>
+  <div class="row">
+    <label><input type="checkbox" id="s-issuing"> 開放註冊／登入（issuing）</label>
+    <label>最低年齡 <input id="s-min-age" type="number" min="13" max="120" style="width:70px"></label>
+    <label>邀請有效期（秒） <input id="s-invite-ttl" type="number" min="60" style="width:110px"></label>
+    <label>裝置上限 <input id="s-device-limit" type="number" min="1" max="100" style="width:70px"></label>
+    <label>紀錄保留（天） <input id="s-retention" type="number" min="1" max="3650" style="width:80px"></label>
+    <button onclick="saveSettings()">儲存</button>
+    <button onclick="pruneAudit()">清理舊紀錄</button>
+  </div>
+</section>
+
+<section>
+  <h2>人員</h2>
+  <div class="row">
+    <input id="p-query" placeholder="搜尋 ID／contact／名字" style="width:240px">
+    <button onclick="loadPeople()">搜尋</button>
+    <span id="people-total" class="muted"></span>
+  </div>
+  <table id="people-table"><thead><tr><th>ID</th><th>contact</th><th>名字</th><th>年齡區間</th><th>裝置</th><th>狀態</th><th></th></tr></thead><tbody></tbody></table>
+  <div id="person-detail"></div>
+</section>
+
+<section>
+  <h2>招募</h2>
+  <div class="row">
+    <input id="c-label" placeholder="招募名稱（例：春季招募）" style="width:240px">
+    <button onclick="createCampaign()">建立</button>
+  </div>
+  <table id="campaign-table"><thead><tr><th>ID（招募代碼）</th><th>名稱</th><th>建立</th><th>狀態</th><th>加入</th><th>年齡合計</th><th></th></tr></thead><tbody></tbody></table>
+</section>
+
+<section>
+  <h2>未接受的邀請</h2>
+  <button onclick="loadInvites()">更新</button>
+  <table id="invite-table"><thead><tr><th>摘要（前 16）</th><th>contact</th><th>發出</th><th>到期</th><th>狀態</th><th></th></tr></thead><tbody></tbody></table>
+</section>
+
+<section>
+  <h2>操作紀錄（audit）</h2>
+  <button onclick="loadAudit()">更新</button>
+  <table id="audit-table"><thead><tr><th>#</th><th>時間</th><th>操作者</th><th>事件</th><th>對象</th><th>結果</th></tr></thead><tbody></tbody></table>
+</section>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+function say(text, cls="muted") { const m = $("msg"); m.className = cls; m.textContent = text; }
+async function api(path, opts={}) {
+  const res = await fetch(path, {headers: {"Content-Type": "application/json"}, ...opts});
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || ("HTTP " + res.status));
+  return body;
+}
+async function guard(fn) { try { await fn(); } catch (e) { say(e.message, "err"); } }
+
+async function loadSettings() {
+  const {settings: s} = await api("/v1/admin/settings");
+  $("s-issuing").checked = s.issuing; $("s-min-age").value = s.min_age;
+  $("s-invite-ttl").value = s.invite_ttl_sec; $("s-device-limit").value = s.device_limit;
+  $("s-retention").value = s.audit_retention_days;
+}
+async function saveSettings() {
+  await guard(async () => {
+    const body = {issuing: $("s-issuing").checked, min_age: +$("s-min-age").value,
+      invite_ttl_sec: +$("s-invite-ttl").value, device_limit: +$("s-device-limit").value,
+      audit_retention_days: +$("s-retention").value};
+    await api("/v1/admin/settings", {method: "POST", body: JSON.stringify(body)});
+    say("設定已儲存", "ok"); loadAudit();
+  });
+}
+async function pruneAudit() {
+  await guard(async () => {
+    const r = await api("/v1/admin/audit/prune", {method: "POST", body: "{}"});
+    say(`已清掉 ${r.deleted} 筆（保留 ${r.retention_days} 天）`, "ok"); loadAudit();
+  });
+}
+
+async function loadPeople() {
+  await guard(async () => {
+    const q = encodeURIComponent($("p-query").value.trim());
+    const {people} = await api("/v1/admin/people?query=" + q);
+    $("people-total").textContent = `${people.length} 筆`;
+    $("people-table").tBodies[0].innerHTML = people.map(p => `<tr>
+      <td><code>${esc(p.id.slice(0, 8))}…</code></td><td><code>${esc(p.contact)}</code></td>
+      <td>${esc(p.name || "")}</td><td>${esc(p.age_band || "")}</td>
+      <td>${p.active_devices}/${p.total_devices}</td>
+      <td>${p.disabled ? '<span class="err">停用</span>' : "正常"}</td>
+      <td><button onclick="showPerson('${esc(p.id)}')">詳情</button>
+      <button onclick="personAction('${esc(p.id)}','${p.disabled ? "enable" : "disable"}')">${p.disabled ? "恢復" : "停用"}</button></td></tr>`).join("");
+  });
+}
+async function showPerson(id) {
+  await guard(async () => {
+    const p = await api("/v1/admin/people/" + id);
+    const devices = p.devices.map(d => `<tr><td><code>${esc(d.id.slice(0, 8))}…</code></td>
+      <td>${esc(d.platform || "")} ${esc(d.name || "")}</td><td>${esc(d.bound)}</td>
+      <td>${esc(d.last_used || "—")}</td><td>${d.active ? "有效" : "已撤銷"}</td>
+      <td>${d.active ? `<button onclick="revokeDevice('${esc(id)}','${esc(d.id)}')">撤銷</button>` : ""}</td></tr>`).join("");
+    $("person-detail").innerHTML = `<p class="muted">人員 ${esc(p.id)}｜contact ${esc(p.contact)}</p>
+      <table><thead><tr><th>裝置</th><th>平台／名稱</th><th>綁定</th><th>最後使用</th><th>狀態</th><th></th></tr></thead>
+      <tbody>${devices}</tbody></table>
+      <button onclick="personAction('${esc(id)}','revoke-devices')">撤銷全部裝置</button>`;
+  });
+}
+async function personAction(id, action) {
+  await guard(async () => {
+    await api(`/v1/admin/people/${id}/${action}`, {method: "POST", body: "{}"});
+    say("已更新"); loadPeople(); showPerson(id); loadAudit();
+  });
+}
+async function revokeDevice(personId, deviceId) {
+  await guard(async () => {
+    await api(`/v1/admin/devices/${deviceId}/revoke`, {method: "POST", body: "{}"});
+    say("裝置已撤銷"); showPerson(personId); loadPeople(); loadAudit();
+  });
+}
+
+async function loadCampaigns() {
+  await guard(async () => {
+    const {campaigns} = await api("/v1/admin/campaigns");
+    $("campaign-table").tBodies[0].innerHTML = campaigns.map(c => `<tr>
+      <td><code>${esc(c.id)}</code></td><td>${esc(c.label)}</td><td>${esc(c.created || "")}</td>
+      <td>${c.closed ? "已關閉" : "開放"}</td><td>${c.joins}</td>
+      <td>13-17: ${c.by_age["13-17"]}／18+: ${c.by_age["18+"]}</td>
+      <td>${c.closed ? "" : `<button onclick="closeCampaign('${esc(c.id)}')">關閉</button>`}</td></tr>`).join("");
+  });
+}
+async function createCampaign() {
+  await guard(async () => {
+    const label = $("c-label").value.trim(); if (!label) return say("要填名稱", "err");
+    await api("/v1/admin/campaigns", {method: "POST", body: JSON.stringify({label})});
+    $("c-label").value = ""; say("已建立", "ok"); loadCampaigns(); loadAudit();
+  });
+}
+async function closeCampaign(id) {
+  await guard(async () => {
+    await api(`/v1/admin/campaigns/${id}/close`, {method: "POST", body: "{}"});
+    loadCampaigns(); loadAudit();
+  });
+}
+
+async function loadInvites() {
+  await guard(async () => {
+    const {invites} = await api("/v1/admin/invites");
+    $("invite-table").tBodies[0].innerHTML = invites.map(i => `<tr>
+      <td><code>${esc(i.id.slice(0, 16))}…</code></td><td><code>${esc(i.contact)}</code></td>
+      <td>${esc(i.issued)}</td><td>${esc(i.expires)}</td><td>${esc(i.state)}</td>
+      <td>${i.state === "active" ? `<button onclick="revokeInvite('${esc(i.id)}')">撤回</button>` : ""}</td></tr>`).join("");
+  });
+}
+async function revokeInvite(id) {
+  await guard(async () => {
+    await api(`/v1/admin/invites/${id}/revoke`, {method: "POST", body: "{}"});
+    say("邀請已撤回", "ok"); loadInvites(); loadAudit();
+  });
+}
+
+async function loadAudit() {
+  await guard(async () => {
+    const {audit} = await api("/v1/admin/audit?limit=100");
+    $("audit-table").tBodies[0].innerHTML = audit.map(a => `<tr>
+      <td>${a.sequence}</td><td>${esc(a.at)}</td><td>${esc(a.actor || "")}</td>
+      <td><code>${esc(a.event)}</code></td><td>${esc(a.target || "")}</td>
+      <td><code>${esc(JSON.stringify(a.result || {}))}</code></td></tr>`).join("");
+  });
+}
+
+(async () => { await guard(loadSettings); await guard(loadPeople); await guard(loadCampaigns); await guard(loadInvites); await guard(loadAudit); })();
+</script>
+</body>
+</html>
