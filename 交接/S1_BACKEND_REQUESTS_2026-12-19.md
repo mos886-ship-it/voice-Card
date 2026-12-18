@@ -156,3 +156,59 @@ App 已在聊天室做好 LINE 式長按選單（表情列＋Keep筆記／刪除
 - App 目前做法：連續分享每 20 秒送一則 `kind=location`，`acc` 存成負數當作「即時更新」標記（單次位置 acc>0）；收端把同一人 60 秒內的即時更新合成一張「連續分享位置」卡，停 60 秒顯示「已停止分享」；多人同時分享時 App 顯示「多人位置地圖」把大家畫在同一張 OSM 地圖。只在前景（聊天室開著）有效，離開聊天室即停。
 - 建議小福：之後加專用端點／欄位（例：`POST /v1/accounts/dm/live-location {peer, session, lat, lon, until, stop}` 或 `kind=location` 原樣回傳 `live/until/session`），App 就可改正式連續分享＋背景續傳，不用 acc 負值約定。
 
+
+---
+
+## A17（2026-12-19 哈哈，P0）：群組定義改版「人 > 群 > 團」要的欄位（好友群 friend／活動團 activity）
+背景：Dylan 定案群組分兩種（預覽第六個畫面）：**好友群**（長期關係、常駐、取關係名）／**活動團**（以活動命名、標日期、辦完自動封存進記錄）。App 建立頁已可選種類並送 `kind: "friend" | "activity"`；S1 也接受 kind（實測回 `kind:"activity"`）。還缺以下欄位才能真的記住、顯示：
+- 群組 JSON（`/v1/talk/groups`、`/<gid>`、`/accept`、建立回包）新增：
+  - `can_host`：`"all" | "admin"`（預設 `"all"`＝全員可發起，發起者即主辦人；`"admin"`＝需管理者核准）。
+  - `pinned_samples`：`["dinner","hiking","cycling","badminton","care","custom"]`（好友群釘選的活動樣本快捷；預設 `[]`；活動團可忽略）。
+  - `event_date`：活動團的日期（毫秒時間戳或 `"YYYY-MM-DD"`，好友群為 null）。
+  - `archived`：boolean＋`archived_at`（活動團結束後封存；預設 false）。
+- `POST /v1/talk/groups` 與 `POST /v1/talk/groups/<gid>/rename`（或新 `/settings`）接受 `{kind, can_host, pinned_samples, event_date}`（省略＝預設）。
+- `POST /v1/talk/presence` 的 `group_invites[]` 每筆加 `kind`（friend／activity）＋`members_count`，App 才能顯示「好友群邀請／活動團邀請」。
+- 相容：舊 App 不讀不送；新欄位沒有就省略。
+
+## A18（2026-12-19 哈哈，P1）：加入好友群／活動團（預覽後再加入）
+App 要做預覽第七個畫面的「加入好友群／活動團」：先看清是哪一種、成員數與資料範圍再確認加入。
+- 邀請連結／QR／邀請碼（吃 X-Account-Token）：`GET /v1/talk/groups/join/<code>`（或 `POST /v1/talk/groups/preview {code}`）→ `{id, name, kind, from, from_name, members_count, members:[名字], invited_to_me:true}`；**不加入**。
+- 確認加入：`POST /v1/talk/groups/join {code}` → 同 `/accept` 回群組 JSON（加入後即成員，invited 移除）。
+- 群組邀請列表（presence `group_invites`）已有：App 已可直接 `/v1/talk/groups/<id>/accept|decline`；若做了 preview endpoint，邀請卡點進去也先走預覽頁。
+- 活動團加入規則：團員只看這一團、不自動變好友（不需要 friends 檢查）。
+
+## A19（2026-12-19 哈哈，P1）：群組媒體（照片／影片）與群組貼圖
+現況：帳號 DM 有 `/v1/accounts/dm/media`（A14；App 端 UI 已完成，等 S1 修 BUG-1 的 503）；帳號群組 `/v1/talk/groups/<gid>/msg` 還不能送照片／影片，App 群組「＋」選單先把照片／影片隱藏。要的（吃 X-Account-Token、只允許群組成員）：
+- `POST /v1/talk/groups/<gid>/media`（同 A14 格式 `{kind:"photo"|"video", mime, name, bytes_base64, thumb_base64?, dur?}`）→ `{media_id, …}`。
+- `POST /v1/talk/groups/<gid>/msg` 收 `kind:"photo"` 帶 `media_id`、`kind:"video"` 帶 `media_id`＋`dur`；回包訊息帶 `media_id`／`dur`／`thumb`。
+- `GET /v1/talk/groups/<gid>/media/<media_id>`（原檔）＋`/thumb`：只給該群成員。
+- 群組訊息 `kind:"sticker"` 帶 `{pack, sticker}`（同 A12/A14 規則）；`pack` 為 A12 已分享貼圖包。
+- 收回：`POST /v1/talk/groups/<gid>/recall {seq}` 吃 X-Account-Token（同 DM A15）；表情：`POST /v1/talk/groups/<gid>/react {seq, emoji}`（同 A15）。
+- 已讀人數：群組 JSON 已有 `reads`（成員 id→seq）→ App 可自己算「已讀 N 人」，S1 不用改（只是目前 App 先把群組已讀隱藏；等 A17 欄位齊了一起顯示）。
+
+## A20（2026-12-19 哈哈，P0）：活動（好友群首頁／活動團首頁／發起活動）最小 Events API
+App 要照預覽 8／9／10 頁做：好友群首頁（＋發起活動、下一個活動卡、歷史活動、再發起一次）、活動團首頁（出席、集合點、清單、費用、再發起一次、封存）、發起活動三步。目前 S1 只有 A7 的 `next_event: {id,title,at,confirmed,total}` 與 `pending`。請補（都吃 X-Account-Token；只允許群組成員）：
+- `GET /v1/talk/groups/<gid>/events` → `{events:[{id, title, sample:"dinner|hiking|cycling|badminton|golf|care|custom", status:"open|confirmed|done|cancelled|archived", at(ms)|null, poll:boolean, place{name,lat,lon}|null, capacity?, fee?, min_people?, invite_scope:"all|selected|friends", invited:[ids]?, series_id?, recurrence:{freq:"weekly", weekday:0-6}|null, going:N, maybe:N?, declined:N, not_replied:N, host, created_at, modules:[…]}]}`
+- `POST /v1/talk/groups/<gid>/events`：`{title, sample?, sample_modules?:[…], at?:ms, poll?:bool, invite_scope:"all"|"selected"|"friends", invited?:[contact], place?:{name,lat,lon}, capacity?, fee?, min_people?, recurrence?:{freq:"weekly",weekday}, publish:true|false}`（`publish:false`＝存草稿 `status:"draft"`）；→ 活動 JSON（同上）。必填只有 title 與邀請範圍（同預覽）。
+- `PATCH /v1/talk/groups/<gid>/events/<eid>`：改標題／時間／地點／名額／費用／模組；`POST .../rsvp {answer:"yes"|"no"}`（我參加／請假；主辦人可改他人出席）；回 `going/declined/not_replied`。
+- 主辦人／管理者操作（只能 host 或群管理者）：`POST .../reschedule {at|poll:true}`、`POST .../cancel {scope:"this"|"series", reason}`（reason 必填）、`POST .../duplicate {at?}`（再約一次／再發起一次：複製標題、樣本、模組、地點、清單、費用，新的一場 `status:"open"`，舊資料保留）、`POST .../archive`（活動團結束封存，含 `archived_at`）；定期活動（recurrence）由 S1 自動產生下一場或回 `next_event_id`。
+- 群組 JSON 可繼續回 `next_event`／`pending`（A7 相容），但 App 改成用 `events` 為準；`pending` 仍帶尚未回覆的活動 id 以便做確認。
+
+## A21（2026-12-19 哈哈，P1）：活動詳情欄位（預覽第 11 頁「活動詳情」）
+`GET /v1/talk/groups/<gid>/events/<eid>`（或 list 中每場帶完整內容）要能回：
+- 基本：`id,title,sample,status,at,poll,place{name,lat,lon},meeting_at,capacity,fee,fee_paid:N,min_people,invite_scope,host,series_id,recurrence,archived_at`。
+- 出席：`attendees:{going:[{contact,name,role?}], declined:[...], not_replied:[...], waitlist:[...]}`（未回名單只在對 host／admin 顯示；其他人只回人數）。
+- 清單：`packing:[{id,text,done?:bool}]`（登山／聚餐攜帶清單）。
+- 費用：`expenses:[{id,label,amount,paid_by:[contact],split:"equal"|"custom"}]`。
+- 投票：`polls:[{id,question,options:[{id,text,votes:N}],my_vote?,closed}]`（時間未定→先投票）。
+- 照片：`photos:[{media_id,by,at}]`（用 A19 群組媒體；照片打卡）。
+- GPS 共享：`gps_share:{active:bool, until?:ms}`（座標仍走 `kind=location` 訊息＋acc 負值約定，A16；之後若做 live-location 端點再改）；集合點用 `place`。
+- 天氣：可選 `weather:{temp,desc}`；沒有 App 就先不顯示（不要放假資料）。
+- 深度頁參數：`sample`（dinner/hiking/cycling/badminton/golf/care）決定入口，活動資料帶進舊版深度頁。
+
+## 優先序（給小福）
+1. **A17**（群組欄位：can_host/pinned_samples/event_date/archived；presence group_invites 加 kind、members_count）— App 立刻可用。
+2. **A20**（events 最小：list/create/rsvp/duplicate/cancel）— 好友群首頁、活動團首頁、發起活動。
+3. **A19**（群組媒體＋收回＋表情）＋ **BUG-1**（DM 媒體 503）。
+4. **A18**（加入群組預覽）＋ **A21**（活動詳情完整欄位）。
+App 這邊：A17 上了之後先把好友群首頁（＋發起活動、大D 整理卡、活動卡、歷史活動、再發起一次）與活動團首頁（出席／集合點／清單／費用）補齊；A20 上了做發起活動；A21 上了做活動詳情。
