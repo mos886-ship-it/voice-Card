@@ -36,10 +36,13 @@ class AccountLiveLocationService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    @Volatile private var lastPeer: String = ""
+    @Volatile private var lastFix: GeoFix? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == STOP) { finish(); return START_NOT_STICKY }
         val peer = intent?.getStringExtra(EXTRA_PEER).orEmpty()
+        lastPeer = peer
         val account = intent?.getStringExtra(EXTRA_ACCOUNT).orEmpty()
         val durationMs = intent?.getLongExtra(EXTRA_DURATION_MS, -1L) ?: -1L
         if (peer.isBlank() || !GeoFix.hasPermission(this)) { finish(); return START_NOT_STICKY }
@@ -81,6 +84,7 @@ class AccountLiveLocationService : Service() {
                     if (!GeoFix.hasPermission(this@AccountLiveLocationService)) { finish(); return@launch }
                     val fix = runCatching { GeoFix.current(applicationContext, 8_000) }.getOrNull()
                     if (fix != null) {
+                        lastFix = fix
                         val place = reversePlace(applicationContext, fix.lat, fix.lon).orEmpty()
                         runCatching {
                             val secret = AccountStore.deviceSecret(applicationContext) ?: return@runCatching
@@ -103,6 +107,19 @@ class AccountLiveLocationService : Service() {
 
     private fun finish() {
         job?.cancel(); job = null
+        // 停止時送一則 acc=-1 的停止標記（同一人 60 秒內會併入連續分享卡），對方卡片立刻變「已停止分享」
+        val peer = lastPeer
+        val last = lastFix
+        if (peer.isNotBlank()) {
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching {
+                    val secret = AccountStore.deviceSecret(applicationContext) ?: return@runCatching
+                    AccountClient.dmRaw(secret, JSONObject().put("peer", peer).put("kind", "location")
+                        .put("lat", last?.lat ?: 0.0).put("lon", last?.lon ?: 0.0).put("acc", -1)
+                        .put("place", "").put("client", java.util.UUID.randomUUID().toString().replace("-", "")))
+                }
+            }
+        }
         running.value = false
         untilMs.value = 0L
         stopSelf()

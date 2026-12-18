@@ -5106,5 +5106,7 @@
  "拿不到目前位置": {"en": "Cannot get current location", "ko": "현재 위치를 가져올 수 없습니다"},
  "傳送位置中…": {"en": "Sending location…", "ko": "위치를 보내는 중…"},
  "分享中": {"en": "Sharing", "ko": "공유 중"},
- "位置分享": {"en": "Location sharing", "ko": "위치 공유"}
+ "位置分享": {"en": "Location sharing", "ko": "위치 공유"},
+ "0 分鐘（一次性）": {"en": "0 min (one-time)", "ko": "0분(1회)"},
+ "分享時間": {"en": "Share duration", "ko": "공유 시간"}
 }

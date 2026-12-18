@@ -569,9 +569,9 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     val activeSharers = run {
         val now = System.currentTimeMillis()
         val out = mutableListOf<Pair<TalkMsg, String>>()
-        val myLast = visible.lastOrNull { it.from == account && it.kind == "location" && (it.acc ?: 0) < 0 }
+        val myLast = visible.lastOrNull { it.from == account && it.kind == "location" && (it.acc ?: 0) < -1 }
         if (liveActive && myLast != null && now - myLast.at < 60_000L) out += myLast to "我".tr
-        val peerLast = visible.lastOrNull { it.from != account && it.kind == "location" && (it.acc ?: 0) < 0 }
+        val peerLast = visible.lastOrNull { it.from != account && it.kind == "location" && (it.acc ?: 0) < -1 }
         if (peerLast != null && now - peerLast.at < 60_000L) out += peerLast to peerLast.name.ifBlank { peerName }
         out
     }
@@ -617,10 +617,14 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         else if (liveGrp != null) AccountLiveLocationCard(mine, liveGrp, senderName,
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             state = if (mine) (if (peerRead >= liveGrp.last().seq) "已讀".tr else "未讀".tr) else null,
+                            liveActive = if (mine) liveActive else null,
+                            onStop = if (mine) ({ AccountLiveLocationService.stop(context) }) else null,
                             onLongClick = { textMenu = liveGrp.last() })
                         else if (m.kind == "location" && (m.acc ?: 0) < 0) AccountLiveLocationCard(mine, listOf(m), senderName,
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             state = if (mine) (if (peerRead >= m.seq) "已讀".tr else "未讀".tr) else null,
+                            liveActive = if (mine) liveActive else null,
+                            onStop = if (mine) ({ AccountLiveLocationService.stop(context) }) else null,
                             onLongClick = { textMenu = m })
                         else if (album != null) PhotoAlbumBubble(mine, album, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
@@ -868,7 +872,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
         // 九宮格：列出這段對話所有照片（Dylan 2026-12-19），點一張開全螢幕檢視（可左右滑）
         if (locDialog) LocationShareDialog(onDismiss = { locDialog = false },
             onSend = { fix -> sendLocationFix(fix); true },
-            onLive = { dur -> AccountLiveLocationService.start(context, peer, account, dur.durationMs ?: -1L); locDialog = false })
+            onLive = { dur -> AccountLiveLocationService.start(context, peer, account, dur.durationMs ?: -1L); locDialog = false },
+            onSendNow = { fix -> sendLocationFix(fix) })
         if (mediaGrid) MediaGridOverlay(
             media = messages.filter { (it.kind == "photo" || it.kind == "video") && !it.mediaId.isNullOrBlank() },
             title = peerName, onClose = { mediaGrid = false })
@@ -1448,6 +1453,7 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
  *  收到的是 kind=location、acc<0 的連續更新（每 20 秒一則），60 秒沒更新視為已停止。 */
 @Composable private fun AccountLiveLocationCard(mine: Boolean, msgs: List<TalkMsg>, who: String, avatarTint: Color,
                                                 showAvatar: Boolean, showName: Boolean, state: String? = null,
+                                                liveActive: Boolean? = null, onStop: (() -> Unit)? = null,
                                                 onLongClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val latest = msgs.last()
@@ -1455,7 +1461,8 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
     val lon = latest.lon ?: 0.0
     var now by remember(latest.seq) { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(latest.seq) { while (true) { delay(5_000); now = System.currentTimeMillis() } }
-    val active = now - latest.at < 60_000L
+    val fresh = now - latest.at < 60_000L && (latest.acc ?: 0) != -1
+    val active = (liveActive ?: fresh) && fresh
     val timeStr = chatFormat.clock(latest.at)
     SenderRow(mine, who, avatarTint, showAvatar, showName, timeStr, state) {
         Column(Modifier.width(238.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
@@ -1469,7 +1476,16 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitm
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label(timeStr, 11.5f, Paper.muted, 500, 16f, literal = true)
-                Label(if (active) "分享中".tr else "已停止分享".tr, 11.5f, if (active) Paper.blue else Paper.navy, 500, 16f)
+                Label(if (active) "分享中".tr else "已停止分享".tr, 11.5f, if (active) Paper.blue else Paper.navy, 500, 16f,
+                    modifier = Modifier.weight(1f, fill = active && onStop != null))
+                // 分享中可隨時中斷（Dylan 2026-12-19）：自己的連續分享卡片底部有「停止分享」按鈕
+                if (active && onStop != null) {
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Paper.card)
+                        .border(1.dp, RoomInk.danger, RoundedCornerShape(12.dp))
+                        .touch("dm:liveCardStop") { onStop() }.padding(horizontal = 8.dp, vertical = 3.dp)) {
+                        Label("停止分享".tr, 11f, RoomInk.danger, 700, 15f)
+                    }
+                }
             }
         }
     }
