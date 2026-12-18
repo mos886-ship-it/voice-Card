@@ -47,10 +47,49 @@ object AccountClient {
         call("/v1/accounts/friends", "GET", mapOf("X-Account-Token" to secret), null)
     )
 
-    fun messages(secret: String, peer: String, after: Int, text: String? = null, client: String? = null): List<TalkMsg> {
+    fun messages(secret: String, peer: String, after: Int, text: String? = null, client: String? = null,
+                 lang: String? = null): List<TalkMsg> {
         val body = JSONObject().put("peer", peer).put("after", after)
         if (text != null) body.put("text", text).put("client", requireNotNull(client))
+        if (lang != null) body.put("lang", lang)
         return TalkProtocol.msgs(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
+
+    /** A2：自己的帳號個人檔案。 */
+    fun profile(secret: String): AccountProfile = parseAccountProfile(
+        call("/v1/accounts/profile", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A2：好友（或自己）的帳號個人檔案。 */
+    fun profileOf(secret: String, contact: String): AccountProfile = parseAccountProfile(
+        call("/v1/accounts/profile/" + java.net.URLEncoder.encode(contact, "UTF-8").replace("+", "%20"),
+            "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A2：改自己的個人檔案（只送要改的欄位）。 */
+    fun updateProfile(secret: String, body: JSONObject): AccountProfile = parseAccountProfile(
+        call("/v1/accounts/profile", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A3：帳號一對一對話清單。 */
+    fun chats(secret: String): AccountChatsList = parseAccountChats(
+        call("/v1/accounts/chats", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A5：一對一已讀回報（seq 只往前）。 */
+    fun markRead(secret: String, peer: String, seq: Int): AccountReadResult = parseAccountRead(
+        call("/v1/accounts/messages/read", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("peer", peer).put("seq", seq).toString()))
+
+    /** A8：待我處理的好友邀請（指定對象佇列）。 */
+    fun incomingInvites(secret: String): List<AccountIncomingInvite> = parseAccountIncomingInvites(
+        call("/v1/accounts/invites/incoming", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A8：接受待處理的好友邀請 → 對方 contact。 */
+    fun acceptIncoming(secret: String, id: String): FriendAcceptance = parseFriendAcceptance(
+        call("/v1/accounts/invites/incoming/" + java.net.URLEncoder.encode(id, "UTF-8") + "/accept",
+            "POST", mapOf("X-Account-Token" to secret), null))
+
+    /** A8：婉拒待處理的好友邀請。 */
+    fun declineIncoming(secret: String, id: String) {
+        call("/v1/accounts/invites/incoming/" + java.net.URLEncoder.encode(id, "UTF-8") + "/decline",
+            "POST", mapOf("X-Account-Token" to secret), null)
     }
 
     fun invite(secret: String) = parseFriendTicket(

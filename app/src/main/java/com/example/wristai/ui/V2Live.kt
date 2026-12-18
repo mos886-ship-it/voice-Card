@@ -177,7 +177,17 @@ private data class Quad(val title: String, val body: String, val button: String,
     val groupList = sorted.filter { g -> !g.dm && chatFormat.title(g, TalkGroups.myId(context, g.base)).contains(query, true) }
     val now = System.currentTimeMillis()
     var acctChats by remember { mutableStateOf(if (account != null) AccountChats.load(context) else emptyList()) }
-    LaunchedEffect(tab, chats.latest, account) { acctChats = if (account != null) AccountChats.load(context) else emptyList() }
+    var srvChats by remember(account) { mutableStateOf<List<com.example.voiceai.talkcore.AccountChat>>(emptyList()) }
+    var remarks by remember(account) { mutableStateOf(if (account != null) FriendRemark.load(context) else emptyMap()) }
+    LaunchedEffect(tab, chats.latest, account) {
+        acctChats = if (account != null) AccountChats.load(context) else emptyList()
+        remarks = if (account != null) FriendRemark.load(context) else emptyMap()
+        // A3（S1 2026-12-19）：帳號一對一對話清單（主機的為準；連不到才用本機 AccountChats）
+        if (account != null) runCatching {
+            val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+            srvChats = AccountClient.chats(secret).chats
+        }
+    }
     Column(Modifier.fillMaxSize().testTag("liveChats").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         EveryoneTabs(tab, chats.invites.size, open, chats.totalUnread())
@@ -235,8 +245,13 @@ private data class Quad(val title: String, val body: String, val button: String,
                         chatFormat.title(g, me) + if (g.dm) "" else " (${g.members.size})",
                         last?.let { chatFormat.preview(g, it, me) } ?: "還沒有訊息".tr,
                         chats.unread(g), g, null)
-                } + acctChats.filter { a -> query.isBlank() || a.name.contains(query, true) || a.peer.contains(query, true) || a.text.contains(query, true) }
-                    .map { a -> ConvRow(a.at, a.name.ifBlank { a.peer }, (if (a.mine) "我：" else "") + a.text, 0, null, a.peer) }
+                } + (if (srvChats.isNotEmpty()) srvChats.map { c ->
+                        val nm = remarks[c.peer]?.takeIf { it.isNotBlank() } ?: c.name.ifBlank { c.peer }
+                        ConvRow(c.last.at, nm, (if (c.last.from == account) "我：" else "") + (c.last.text.orEmpty()), c.unread, null, c.peer)
+                    } else acctChats.map { a ->
+                        ConvRow(a.at, remarks[a.peer]?.takeIf { it.isNotBlank() } ?: a.name.ifBlank { a.peer },
+                            (if (a.mine) "我：" else "") + a.text, 0, null, a.peer)
+                    }).filter { c -> query.isBlank() || c.title.contains(query, true) || c.preview.contains(query, true) || (c.peer?.contains(query, true) == true) }
                 ).sortedByDescending { it.at }
             convs.forEach { c ->
                 val g = c.g

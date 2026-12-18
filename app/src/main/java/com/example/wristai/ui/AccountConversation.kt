@@ -49,6 +49,7 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
     var refresh by remember { mutableIntStateOf(0) }
     var friends by remember(account) { mutableStateOf(emptyList<String>()) }
     var saved by remember(account) { mutableStateOf(AccountChats.load(context)) }
+    var names by remember(account) { mutableStateOf(mapOf<String, String>()) }
     var remark by remember(account) { mutableStateOf(FriendRemark.load(context)) }
     var editing by remember { mutableStateOf<String?>(null) }
     var editText by remember { mutableStateOf("") }
@@ -62,6 +63,7 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
             }
             check(list.contact == account)
             friends = list.friends
+            names = list.profiles.mapValues { it.value.name }.filterValues { it.isNotBlank() }
             saved = AccountChats.load(context)
             remark = FriendRemark.load(context)
             error = null
@@ -72,6 +74,7 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
     }
     fun nameOf(id: String): String =
         remark[id]?.takeIf { it.isNotBlank() }
+            ?: names[id]?.takeIf { it.isNotBlank() }
             ?: saved.firstOrNull { it.peer == id }?.name?.takeIf { it.isNotBlank() }
             ?: chats.groups.asSequence().flatMap { it.members.asSequence() }.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
             ?: id
@@ -169,6 +172,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var sending by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var invalid by remember { mutableStateOf(false) }
+    var peerRead by remember { mutableStateOf(0) }
+    val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh-TW" }
 
     suspend fun exchange(text: String? = null, client: String? = null) {
         val after = messages.lastOrNull()?.seq ?: 0
@@ -176,7 +181,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             val received = withContext(Dispatchers.IO) {
                 if (AccountStore.contact(context) != account) throw AccountServiceError(401, null)
                 val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
-                AccountClient.messages(secret, peer, after, text, client)
+                AccountClient.messages(secret, peer, after, text, client, if (text != null) myLang else null)
             }
             if (invalid) return
             if (received.isNotEmpty()) {
@@ -207,11 +212,30 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             delay(if (error == null) 3500 else 12000)
         }
     }
+    val lastOther = messages.lastOrNull { it.from != account }?.seq ?: 0
+    LaunchedEffect(lastOther) {
+        if (lastOther > 0) runCatching {
+            val secret = AccountStore.deviceSecret(context) ?: return@runCatching
+            peerRead = AccountClient.markRead(secret, peer, lastOther).peerRead
+        }
+    }
     val savedName = remember(account, peer) { AccountChats.load(context).firstOrNull { it.peer == peer }?.name.orEmpty() }
     val remarkName = remember(account, peer) { FriendRemark.load(context)[peer].orEmpty() }
+    var srvName by remember(account, peer) { mutableStateOf("") }
+    LaunchedEffect(account, peer) {
+        srvName = withContext(Dispatchers.IO) {
+            runCatching {
+                val s = AccountStore.deviceSecret(context) ?: return@runCatching ""
+                runCatching { AccountClient.profile(s) }
+                AccountClient.profileOf(s, peer).name
+            }.getOrNull().orEmpty()
+        }
+    }
     val peerName = remarkName.ifBlank {
-        messages.lastOrNull { it.from != account && it.name.isNotBlank() }?.name?.takeIf { it.isNotBlank() }
-            ?: savedName.ifBlank { peer }
+        srvName.ifBlank {
+            messages.lastOrNull { it.from != account && it.name.isNotBlank() }?.name?.takeIf { it.isNotBlank() }
+                ?: savedName.ifBlank { peer }
+        }
     }
     LaunchedEffect(messages.lastOrNull()?.seq) {
         messages.lastOrNull()?.let { m ->
@@ -251,7 +275,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         if (m.kind == "sticker") StickerBubble(mine, m.sticker.orEmpty())
                         else RoomBubble(mine = mine, name = who, showName = line.first, showAvatar = line.first,
                             avatarTint = tintOf(m.from), time = if (line.showTime) chatFormat.clock(m.at) else null,
-                            state = null, content = {
+                            state = if (mine && peerRead >= m.seq) "已讀".tr else null, content = {
                                 val ink = if (mine) RoomInk.mineInk else RoomInk.otherInk
                                 Label(m.text.orEmpty(), 16f, ink, 400, 23f, literal = true)
                             })

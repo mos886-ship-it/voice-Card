@@ -76,6 +76,22 @@ internal object Paper {
     Image(bitmap,null,Modifier.size(size.dp),alpha=if(dim) .72f else 1f,colorFilter=matrix?.let { ColorFilter.colorMatrix(it) })
 }
 
+/** 透明底 SVG 圖示上色（用 alpha 遮罩上色票）：白底按鈕用深藍、深色按鈕用紙白，換背景也保對比。 */
+@Composable internal fun TintIcon(@RawRes id:Int,size:Float,tint:androidx.compose.ui.graphics.Color) {
+    val context=LocalContext.current
+    val pixels=with(LocalDensity.current) {size.dp.roundToPx()}
+    val bitmap=remember(id,pixels) {
+        val out=Bitmap.createBitmap(pixels,pixels,Bitmap.Config.ARGB_8888)
+        val canvas=android.graphics.Canvas(out)
+        val svg=context.resources.openRawResource(id).use { SVG.getFromInputStream(it) }
+        svg.documentWidth=pixels.toFloat(); svg.documentHeight=pixels.toFloat()
+        svg.renderToCanvas(canvas)
+        out.asImageBitmap()
+    }
+    Image(bitmap,null,Modifier.size(size.dp),
+        colorFilter=androidx.compose.ui.graphics.ColorFilter.tint(tint,androidx.compose.ui.graphics.BlendMode.SrcIn))
+}
+
 @Composable internal fun Label(text:String,size:Float=16f,color:Color=Paper.navy,weight:Int=700,
                                line:Float=size*1.4f,modifier:Modifier=Modifier,spacing:Float=0f,serif:Boolean=false,align:TextAlign=TextAlign.Start,maxLines:Int=Int.MAX_VALUE,strong:List<String> = emptyList(),strongColor:Color=Paper.navy,literal:Boolean=false) {
     val value=if(literal)text else text.tr

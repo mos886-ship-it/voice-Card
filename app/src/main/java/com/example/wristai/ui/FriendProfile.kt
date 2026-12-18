@@ -1,6 +1,14 @@
 package com.example.wristai.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.wristai.R
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -12,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +30,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.example.voiceai.shared.trf
 import com.example.wristai.AccountChats
 import com.example.wristai.FriendRemark
 import com.example.wristai.TalkGroups
@@ -42,69 +54,117 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
     var remark by remember(peer) { mutableStateOf(FriendRemark.load(context)) }
     val saved = remember(peer) { AccountChats.load(context).firstOrNull { it.peer == peer } }
     var card by remember(peer) { mutableStateOf<TalkProfile.Card?>(null) }
+    var acct by remember(peer) { mutableStateOf<com.example.voiceai.talkcore.AccountProfile?>(null) }
     LaunchedEffect(peer) {
+        // A2（S1 2026-12-19）：帳號制個人檔案（狀態消息／所在地／工作／語言／名稱）；好友才可讀
+        acct = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val secret = com.example.wristai.AccountStore.deviceSecret(context) ?: return@runCatching null
+                // 先讀自己一次（讓 S1 補建/同步我的好友 peers；否則全新帳號讀好友檔案會 404）
+                runCatching { com.example.wristai.AccountClient.profile(secret) }
+                com.example.wristai.AccountClient.profileOf(secret, peer)
+            }.getOrNull()
+        }
         card = TalkStore.bases(context).firstNotNullOfOrNull { b ->
             runCatching { TalkProfile.fetch(context, b, peer) }.getOrNull()
         }
     }
     var editing by remember { mutableStateOf(false) }
     var editText by remember { mutableStateOf("") }
+    var showGroups by remember { mutableStateOf(false) }
 
     val name = remark[peer]?.takeIf { it.isNotBlank() }
+        ?: acct?.name?.takeIf { it.isNotBlank() }
         ?: card?.name?.takeIf { it.isNotBlank() }
         ?: saved?.name?.takeIf { it.isNotBlank() }
         ?: chats.groups.asSequence().flatMap { it.members.asSequence() }.firstOrNull { it.id == peer }?.name?.takeIf { it.isNotBlank() }
         ?: peer
     val prof = card?.profile ?: TalkProfile.Profile()
-    val status = prof.bio.ifBlank { "還沒有狀態消息".tr }
+    val bio = acct?.bio?.takeIf { it.isNotBlank() } ?: prof.bio
+    val place = acct?.place?.takeIf { it.isNotBlank() } ?: prof.place
+    val work = acct?.work?.takeIf { it.isNotBlank() } ?: prof.work
+    val langs = acct?.langs?.takeIf { it.isNotEmpty() } ?: prof.langs
+    val status = bio.ifBlank { "還沒有狀態消息".tr }
     val groups = chats.groups.filter { g -> !g.dm && g.members.any { m -> m.id == peer } }
     val tint = listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(peer.hashCode()) % 3]
 
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
-        // 封面（全寬、山景紙本）＋返回
-        Box(Modifier.fillMaxWidth().height(104.dp).chatBackdrop()) {
-            Box(Modifier.align(Alignment.TopStart).padding(start = 6.dp, top = 4.dp).size(40.dp).touch("profileBack", onBack),
+        // 封面照片（全寬；先用 App 內建的鶴圖，等 S1 給 cover_url 再換對方的照片）＋底緣淡出＋返回
+        Box(Modifier.fillMaxWidth().height(118.dp)) {
+            Image(painterResource(R.drawable.ukiyoe_bg_crane), contentDescription = null,
+                contentScale = ContentScale.Crop, alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize())
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(60.dp)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Paper.ground))))
+            Box(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp).size(40.dp).clip(CircleShape)
+                .background(Paper.card.copy(alpha = .82f), CircleShape).touch("profileBack", onBack),
                 contentAlignment = Alignment.Center) { Label("‹", 22f, Paper.navy, 400, literal = true) }
-            // 頭像 76dp 圓形、壓在封面下緣置中
-            Box(Modifier.align(Alignment.BottomCenter).offset(y = 38.dp).size(76.dp).clip(CircleShape)
-                .background(tint.copy(alpha = .55f), CircleShape).border(3.dp, Paper.card, CircleShape),
+            // 頭像 86dp 圓形、壓在封面下緣置中
+            Box(Modifier.align(Alignment.BottomCenter).offset(y = 39.dp).size(78.dp).clip(CircleShape)
+                .background(tint.copy(alpha = .55f), CircleShape).border(3.dp, Paper.ground, CircleShape),
                 contentAlignment = Alignment.Center) {
-                Label(name.trim().take(1).ifBlank { "?" }, 30f, Paper.card, 900, literal = true)
+                Label(name.trim().take(1).ifBlank { "?" }, 31f, Paper.card, 900, literal = true)
             }
         }
-        Spacer(Modifier.height(42.dp))
+        Spacer(Modifier.height(43.dp))
         // 名字（置中）＋狀態消息（置中）
-        Label(name, 19f, Paper.navy, 900, 26f, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+        Label(name, 20f, Paper.navy, 900, 27f, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             align = TextAlign.Center, literal = true, maxLines = 1)
-        Spacer(Modifier.height(2.dp))
-        Label(status, 13f, if (prof.bio.isBlank()) Paper.muted else Paper.second, 500, 19f,
+        Spacer(Modifier.height(4.dp))
+        Label(status, 13.5f, if (bio.isBlank()) Paper.muted else Paper.second, 500, 20f,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp), align = TextAlign.Center, maxLines = 1)
         Spacer(Modifier.height(10.dp))
-        // 三顆動作鈕：聊天／語音通話／視訊通話
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            LineAction("💬", "聊天".tr, "profileChat", onChat)
-            LineAction("📞", "語音通話".tr, "profileCall", onCall)
-            LineAction("🎥", "視訊通話".tr, "profileVideo", onCall)
-        }
-        Spacer(Modifier.height(12.dp))
         // 一頁式的設定列（單一卡片：顯示名稱／狀態消息／所在地／工作／語言／ID／共同群組／最近聊天）
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             LineCard {
                 LineRow("顯示名稱".tr, name, arrow = true, tag = "profileRename") { editText = remark[peer].orEmpty(); editing = true }
                 Hairline()
-                LineRow("狀態消息".tr, status, literalValue = prof.bio.isBlank())
-                if (prof.place.isNotBlank()) { Hairline(); LineRow("所在地".tr, prof.place) }
-                if (prof.work.isNotBlank()) { Hairline(); LineRow("工作".tr, prof.work) }
-                if (prof.langs.isNotEmpty()) { Hairline(); LineRow("也會說的語言".tr, prof.langs.joinToString("・")) }
+                LineRow("狀態消息".tr, status, literalValue = bio.isBlank())
+                if (place.isNotBlank()) { Hairline(); LineRow("所在地".tr, place) }
+                if (work.isNotBlank()) { Hairline(); LineRow("工作".tr, work) }
+                if (langs.isNotEmpty()) { Hairline(); LineRow("也會說的語言".tr, langs.joinToString("・") { roomLangName(it) }) }
                 Hairline()
                 LineRow("ID", peer, literalValue = true)
                 Hairline()
-                LineRow("共同群組".tr, if (groups.isEmpty()) "—" else groups.joinToString("・") { chatFormat.title(it, TalkGroups.myId(context, it.base)) })
+                LineRow("共同群組".tr,
+                    when {
+                        groups.isEmpty() -> "—"
+                        groups.size == 1 -> chatFormat.title(groups[0], TalkGroups.myId(context, groups[0].base))
+                        else -> "{0} 個".trf(groups.size) + " · " + chatFormat.title(groups[0], TalkGroups.myId(context, groups[0].base))
+                    },
+                    arrow = groups.size > 1, tag = "profileGroups", onClick = if (groups.size > 1) ({ showGroups = true }) else null)
                 Hairline()
                 LineRow("最近聊天".tr, saved?.let { (if (it.mine) "我：" else "") + it.text } ?: "—", literalValue = saved != null)
             }
         }
         Spacer(Modifier.weight(1f))
+        // 單手好按：主要動作放畫面下緣（拇指區）——語音通話／聊天（中間放大）／視訊通話，高 54dp
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            DockButton("語音通話".tr, "profileCall", 1f, false, onCall)
+            DockButton("聊天".tr, "profileChat", 1.5f, true, onChat)
+            DockButton("視訊通話".tr, "profileVideo", 1f, false, onCall)
+        }
+    }
+    if (showGroups) {
+        AlertDialog(
+            onDismissRequest = { showGroups = false },
+            title = { Text("共同群組".tr + " · " + "{0} 個".trf(groups.size)) },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    groups.forEach { g ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Label(chatFormat.title(g, TalkGroups.myId(context, g.base)), 15f, Paper.navy, 700, 21f, literal = true, maxLines = 1)
+                                Label("(" + "{0} 人".trf(g.members.size) + ")", 12.5f, Paper.muted, 400, 18f)
+                            }
+                        }
+                        Hairline()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showGroups = false }) { Text("關閉".tr) } },
+        )
     }
     if (editing) {
         AlertDialog(
@@ -132,15 +192,23 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
     }
 }
 
-/** LINE 式圓形動作鈕：白底圓、灰邊、圖示置中，下面 12sp 小字。 */
-@Composable private fun LineAction(icon: String, label: String, tag: String, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(46.dp).clip(CircleShape).background(Paper.card, CircleShape)
-            .border(1.dp, Paper.line, CircleShape).touch(tag, onClick), contentAlignment = Alignment.Center) {
-            Label(icon, 19f, Paper.navy, 400, literal = true)
+/** 底部動作鈕（單手拇指區）：主按鈕深藍實底放大，次要白底；最小高 54dp。 */
+/**
+ * 底部動作鈕（單手拇指區）：**透明底、只看到圖與字**（無底色、無邊框、無圓角塊）。
+ * 圖示都是透明底 SVG：聊天＝藍鵲講話圖（原色），語音通話／視訊通話＝線圖上色深藍（[TintIcon]）。
+ * 文字深藍／紙白按鈕底；放在紙本底上對比 ≥ 4.5:1（換主題底色時圖字跟著主題墨色走）。
+ */
+@Composable private fun RowScope.DockButton(label: String, tag: String, weight: Float, primary: Boolean, onClick: () -> Unit) {
+    Column(Modifier.weight(weight).heightIn(min = 52.dp).touch(tag, onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        if (primary) {
+            Bird(R.raw.v2_chat, 16f, keep = true)
+        } else {
+            TintIcon(if (tag == "profileCall") R.raw.v2_call else R.raw.v2_video, 14f, Paper.navy)
         }
-        Spacer(Modifier.height(3.dp))
-        Label(label, 11.5f, Paper.second, 500, 16f, align = TextAlign.Center)
+        Spacer(Modifier.height(2.dp))
+        Label(label, if (primary) 16f else 14f, Paper.navy, if (primary) 900 else 700, if (primary) 22f else 19f,
+            maxLines = 1, align = TextAlign.Center)
     }
 }
 
@@ -154,8 +222,8 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
                                tag: String = "", onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
             .then(if (onClick != null) Modifier.touch(tag, onClick) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Label(label, 14.5f, Paper.navy, 700, 21f)
         Label(value, 13.5f, Paper.muted, 500, 20f, modifier = Modifier.weight(1f), align = TextAlign.End, maxLines = 1,
             literal = literalValue)

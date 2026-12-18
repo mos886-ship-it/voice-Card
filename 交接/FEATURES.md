@@ -363,3 +363,14 @@ Android、iOS **同一份 Kotlin**（Kotlin Multiplatform，`talkcore/`），不
 ### 同頁微調：好友個人檔案壓成一頁（不上下拉）
 - 封面 150→104dp、頭像 92→76dp（下緣露出 38dp）、間距縮小；三動作鈕 54→46dp；兩張卡合併成一張「標籤—值›」卡（顯示名稱／狀態消息／所在地／工作／語言／ID／共同群組／最近聊天），列高 50→44dp、字 15→14.5／14→13.5；移除 verticalScroll，底部 weight 撐滿。
 - Fold5 USB 實機（sha de4f022a…c01b）：uiautomator 全部列都在第一頁（最近聊天 y=1496、底部導覽 Home y=2095），不用捲動；截圖 pf4.png。
+
+## 接上 S1 A1–A3／A5（小福 2026-12-19 回覆）＋好友個人檔案頁改版｜2026-12-19｜`haha/v2-chat-live`
+- talkcore `AccountModels.kt`：`AccountFriendsList` 加 `profiles`（contact→name）；新增 `AccountProfile`、`AccountChat/AccountChatLast/AccountChatsList`、`AccountReadResult`、`AccountIncomingInvite/AccountInviteFrom` 與 parser。
+- `AccountClient.kt`：新增 `profile`／`profileOf`／`updateProfile`（A2）、`chats`（A3）、`markRead`（A5）、`incomingInvites`／`acceptIncoming`／`declineIncoming`（A8）；`messages()` 可帶 `lang`（A4，目前送訊帶畫面語言）。網路呼叫一律在 `Dispatchers.IO`。
+- 好友列（A1）：名字順序＝本機改名 FriendRemark → S1 `profiles[contact].name` → 本機 AccountChats → 群組成員名 → contact id。實機：好友列顯示「阿明」「阿美」。
+- 好友個人檔案頁（A2＋LINE 式）：封面改成圖片（先用 App 內建 `ukiyoe_bg_crane` 鶴圖，S1 給 `cover_url` 再換）；頭像 78dp 壓封面下緣置中；名字／狀態消息置中；一頁式卡片列（顯示名稱→改名、狀態消息、所在地、工作、也會說的語言（語言代碼轉國語／台語…）、ID、共同群組（≥2 個顯示「N 個 · 第一個」，點開清單對話框可捲動）、最近聊天）；底部動作區改成**透明底、只有圖與字**：語音通話（v2_call.svg 上色）／聊天（v2_chat 藍鵲）／視訊通話（v2_video.svg 上色），圖與字同尺寸（16/14dp），放畫面下緣拇指區。移除捲動、8 列也在一頁內（實機 uiautomator：最近聊天 y=1697、動作鈕 y=1858、Home 2095）。
+- 一對一聊天室（A5）：進聊天室把對方最新 seq 回報 `POST /v1/accounts/messages/read`，`peer_read >= 我的 seq` 時自己訊息顯示「已讀」；標題名字先用 A2 的 `profileOf().name`。
+- 對話分頁（A3）：帳號登入時改讀 `GET /v1/accounts/chats`（peer、name、last、unread、peer_read），連不到才退回本機 AccountChats。
+- **已知 S1 小問題（已回報 NOTICE）**：全新帳號若 talk 端沒有 contact 紀錄，`GET /v1/accounts/profile/<好友>` 會 404「找不到這個人」；App 先在背景呼叫 `GET /v1/accounts/profile`（自己）補建 peers 後再讀好友，已可正常顯示。
+- 測試資料：S1 測試用戶 test1 改名「阿明」（bio 今天去公園散步／台北／退休老師／國語・台語）、test2「阿美」（bio 晚餐吃什麼好？）。
+- 尚未接：A4 對方語言列與譯文顯示（欄位已能解析）、A6 群組 kind 三分區（仍用名稱關鍵字）、A7 群組下一個活動／待你處理卡、A8 好友邀請待處理逐列卡。

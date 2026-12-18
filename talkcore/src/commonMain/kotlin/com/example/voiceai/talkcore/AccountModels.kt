@@ -45,10 +45,58 @@ data class AccountAssertion(
     val signature: String,
 )
 
+/** A1（S1 2026-12-19）：好友清單多 profiles（contact → 名字；沒填 name=""），舊欄位 contact／friends 不變。 */
 @Serializable
-data class AccountFriendsList(val contact: String, val friends: List<String>)
+data class AccountFriendProfile(val name: String = "")
+
+@Serializable
+data class AccountFriendsList(val contact: String, val friends: List<String>,
+                              val profiles: Map<String, AccountFriendProfile> = emptyMap())
 
 fun parseAccountFriends(raw: String) = accountJson.decodeFromString<AccountFriendsList>(raw)
+
+/** A2（S1 2026-12-19）：帳號制個人檔案（自己與好友同一形狀；沒填回空字串／空陣列）。 */
+@Serializable
+data class AccountProfile(
+    val id: String = "", val name: String = "", val bio: String = "", val place: String = "",
+    val work: String = "", val langs: List<String> = emptyList(), val tz: String = "",
+    @SerialName("avatar_url") val avatarUrl: String? = null,
+    @SerialName("cover_url") val coverUrl: String? = null,
+)
+
+fun parseAccountProfile(raw: String) = accountJson.decodeFromString<AccountProfile>(raw)
+
+/** A3（S1 2026-12-19）：帳號一對一對話清單（照最後訊息時間新到舊）。 */
+@Serializable
+data class AccountChatLast(val seq: Int = 0, val from: String = "", val kind: String = "text",
+                           val text: String? = null, val at: Long = 0)
+
+@Serializable
+data class AccountChat(val peer: String, val name: String = "", val last: AccountChatLast = AccountChatLast(),
+                       val unread: Int = 0, @SerialName("peer_read") val peerRead: Int = 0)
+
+@Serializable
+data class AccountChatsList(val chats: List<AccountChat> = emptyList())
+
+fun parseAccountChats(raw: String) = accountJson.decodeFromString<AccountChatsList>(raw)
+
+/** A5（S1 2026-12-19）：已讀回報回應。 */
+@Serializable
+data class AccountReadResult(val ok: Boolean = false, val seq: Int = 0,
+                             @SerialName("my_read") val myRead: Int = 0,
+                             @SerialName("peer_read") val peerRead: Int = 0)
+
+fun parseAccountRead(raw: String) = accountJson.decodeFromString<AccountReadResult>(raw)
+
+/** A8（S1 2026-12-19）：好友邀請待處理（指定對象佇列）。 */
+@Serializable
+data class AccountInviteFrom(val contact: String = "", val name: String = "")
+
+@Serializable
+data class AccountIncomingInvite(val id: String, val from: AccountInviteFrom = AccountInviteFrom(),
+                                 @SerialName("via_group") val viaGroup: String? = null, val at: Long = 0)
+
+fun parseAccountIncomingInvites(raw: String) = accountJson.decodeFromString<List<AccountIncomingInvite>>(raw)
 
 @Serializable
 data class FriendTicket(val code: String, @SerialName("expires_in") val expiresIn: Int)
