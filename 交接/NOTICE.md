@@ -1,3 +1,5 @@
+2026-12-18 08:57｜Codex（Windows）｜main2@72422815｜納入八頁功能及並排圖，後續以 origin/main2 為準，請先同步再改，僅驗新版受影響流程。
+
 2026-12-18 08:53｜Codex（Windows）｜codex/main2-eight@b50d00d7｜八頁共 33 張對照圖，見交接/V2視覺驗收/補齊8頁。請整合者先核對 main2 和設定頁候選差異，Mac 依功能增量移植。
 
 2026-12-18 08:51｜Codex（Windows）｜codex/main2-eight@63d07723 起｜核對補齊 8 頁，增補功能見 HANDOFF。Mac 請對照差異移植並重建 TalkCore，暫不發包。
