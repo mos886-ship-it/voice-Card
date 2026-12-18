@@ -92,23 +92,23 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
 
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         // 封面照片（全寬；先用 App 內建的鶴圖，等 S1 給 cover_url 再換對方的照片）＋底緣淡出＋返回
-        Box(Modifier.fillMaxWidth().height(if (details) 72.dp else 118.dp)) {
+        Box(Modifier.fillMaxWidth().height(if (details) 72.dp else 140.dp)) {
             Image(painterResource(R.drawable.ukiyoe_bg_crane), contentDescription = null,
                 contentScale = ContentScale.Crop, alignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize())
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (details) 40.dp else 60.dp)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(if (details) 40.dp else 70.dp)
                 .background(Brush.verticalGradient(listOf(Color.Transparent, Paper.ground))))
             Box(Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 8.dp).size(40.dp).clip(CircleShape)
                 .background(Paper.card.copy(alpha = .82f), CircleShape).touch("profileBack", onBack),
                 contentAlignment = Alignment.Center) { Label("‹", 22f, Paper.navy, 400, literal = true) }
             // 頭像 86dp 圓形、壓在封面下緣置中
-            Box(Modifier.align(Alignment.BottomCenter).offset(y = if (details) 26.dp else 39.dp).size(if (details) 52.dp else 78.dp).clip(CircleShape)
+            Box(Modifier.align(Alignment.BottomCenter).offset(y = if (details) 26.dp else 52.dp).size(if (details) 52.dp else 104.dp).clip(CircleShape)
                 .background(tint.copy(alpha = .55f), CircleShape).border(3.dp, Paper.ground, CircleShape),
                 contentAlignment = Alignment.Center) {
-                Label(name.trim().take(1).ifBlank { "?" }, if (details) 22f else 31f, Paper.card, 900, literal = true)
+                Label(name.trim().take(1).ifBlank { "?" }, if (details) 22f else 40f, Paper.card, 900, literal = true)
             }
         }
-        Spacer(Modifier.height(if (details) 29.dp else 43.dp))
+        Spacer(Modifier.height(if (details) 29.dp else 57.dp))
         // 名字（置中）＋狀態消息（置中）
         Label(name, if (details) 18f else 20f, Paper.navy, 900, if (details) 25f else 27f,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
@@ -122,12 +122,7 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
         // 一頁式的設定列（單一卡片：顯示名稱／狀態消息／所在地／工作／語言／ID／共同群組／最近聊天）
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             LineCard {
-                LineRow("顯示名稱".tr, name, arrow = true, tag = "profileRename") { editText = remark[peer].orEmpty(); editing = true }
-                Hairline()
-                LineRow(if (details) "收起".tr else "更多".tr, "", arrow = true, arrowChar = if (details) "▴" else "▾",
-                    literalValue = true, tag = "profileMore") { details = !details }
                 if (details) {
-                    Hairline()
                     LineRow("狀態消息".tr, status, literalValue = bio.isBlank())
                     if (place.isNotBlank()) { Hairline(); LineRow("所在地".tr, place) }
                     if (work.isNotBlank()) { Hairline(); LineRow("工作".tr, work) }
@@ -144,7 +139,13 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
                         arrow = groups.size > 1, tag = "profileGroups", onClick = if (groups.size > 1) ({ showGroups = true }) else null)
                     Hairline()
                     LineRow("最近聊天".tr, saved?.let { (if (it.mine) "我：" else "") + it.text } ?: "—", literalValue = saved != null)
+                    Hairline()
+                    LineRow("這台手機顯示的名字".tr, remark[peer]?.takeIf { it.isNotBlank() } ?: "—", arrow = true, tag = "profileRename") { editText = remark[peer].orEmpty(); editing = true }
+                    Hairline()
                 }
+                // 名稱一欄固定在卡片最下方；點它向上展開／收起
+                LineRow("顯示名稱".tr, name, arrow = true, arrowChar = if (details) "▴" else "▾",
+                    tag = "profileMore") { details = !details }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -209,15 +210,21 @@ internal fun FriendProfileScreen(peer: String, onChat: () -> Unit, onCall: () ->
  * 文字深藍／紙白按鈕底；放在紙本底上對比 ≥ 4.5:1（換主題底色時圖字跟著主題墨色走）。
  */
 @Composable private fun RowScope.DockButton(label: String, tag: String, weight: Float, primary: Boolean, onClick: () -> Unit) {
-    Column(Modifier.weight(weight).heightIn(min = 52.dp).touch(tag, onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+    val dial = if (primary) 46.dp else 38.dp
+    Column(Modifier.weight(weight).heightIn(min = 60.dp).touch(tag, onClick).padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        if (primary) {
-            Bird(R.raw.v2_chat, 16f, keep = true)
-        } else {
-            TintIcon(if (tag == "profileCall") R.raw.v2_call else R.raw.v2_video, 14f, Paper.navy)
+        Box(Modifier.size(dial).clip(CircleShape)
+                .background(Paper.card, CircleShape)
+                .border(if (primary) 2.dp else 1.2.dp, if (primary) Paper.navy else Paper.navy.copy(alpha = .45f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            if (primary) {
+                Bird(R.raw.v2_chat, 28f, keep = true)
+            } else {
+                TintIcon(if (tag == "profileCall") R.raw.v2_call else R.raw.v2_video, 22f, Paper.navy)
+            }
         }
-        Spacer(Modifier.height(2.dp))
-        Label(label, if (primary) 16f else 14f, Paper.navy, if (primary) 900 else 700, if (primary) 22f else 19f,
+        Spacer(Modifier.height(3.dp))
+        Label(label, if (primary) 15f else 13f, Paper.navy, if (primary) 900 else 700, if (primary) 21f else 18f,
             maxLines = 1, align = TextAlign.Center)
     }
 }
