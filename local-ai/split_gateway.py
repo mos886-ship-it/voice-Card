@@ -10,11 +10,11 @@ from multidict import CIMultiDict
 from yarl import URL
 
 S1_PATHS = frozenset({
-    "/join", "/v1/pair", "/v1/devices", "/v1/devices/setup-code",
+    "/join", "/invite", "/v1/pair", "/v1/devices", "/v1/devices/setup-code",
     "/v1/devices/revoke", "/v1/devices/admin", "/v1/password", "/v1/talk",
     "/v1/feedback", "/v1/fetch_url",
 })
-S1_PREFIXES = ("/v1/talk/", "/v1/accounts/")   # 帳號服務（公開註冊／登入／邀請／認領／招募查詢）走 S1；管理端不走這裡
+S1_PREFIXES = ("/v1/talk/", "/v1/accounts/", "/invite/")   # 帳號服務（公開註冊／登入／邀請／認領／招募查詢）走 S1；管理端不走這裡
 AI_PATHS = frozenset({
     "/v1/health", "/v1/models", "/v1/asr", "/v1/chat/completions",
     "/v1/config", "/v1/process", "/v1/jobs", "/v1/usage",

@@ -122,6 +122,21 @@ def main():
                 print("Account dm media migration: pending (legacy bytea → 010)")
             else:
                 raise SystemExit("Account dm media migration is partially present or not readable by this role.")
+            a25_cols = {(row[0], row[1]) for row in conn.execute("""
+                SELECT table_name, column_name FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND
+                      ((table_name = 'friend_tokens' AND column_name IN ('kind','digest','expires_at','revoked_at')) OR
+                       (table_name = 'friend_token_settings' AND column_name = 'qr_paused') OR
+                       (table_name = 'prefs' AND column_name IN ('favorites','updated_at')) OR
+                       (table_name = 'contact_hashes' AND column_name IN ('hash','person_id')))
+            """)}
+            required_a25 = {("friend_tokens", x) for x in ("kind", "digest", "expires_at", "revoked_at")} | \
+                           {("friend_token_settings", "qr_paused"),
+                            ("prefs", "favorites"), ("prefs", "updated_at"),
+                            ("contact_hashes", "hash"), ("contact_hashes", "person_id")}
+            if a25_cols and not required_a25 <= a25_cols:
+                raise SystemExit("Account A25 migration is partially present or not readable by this role.")
+            print("Account A25 migration:", "present" if required_a25 <= a25_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

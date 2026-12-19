@@ -1260,6 +1260,236 @@ class AccountStore:
 
         return self._tx(tx)
 
+    # ---------- A25：可撤銷好友 QR／連結 token、聯絡人雜湊比對、我的常用活動 ----------
+    FRIEND_TOKEN_TTL = {"qr": 600, "link": 7 * 24 * 3600}
+    FAVORITE_KEYS = ("ride", "hiking", "ball", "golf", "dinner", "care", "family")
+
+    def _public_base(self):
+        return (os.environ.get("DYLAN_PUBLIC_BASE") or "https://chat.bluemagpie.app").rstrip("/")
+
+    def create_friend_token(self, token, kind):
+        """A25：建立好友 QR／連結 token（qr 10 分、link 7 天；同帳號同 kind 只留最新一個）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        kind = str(kind or "")
+        if kind not in self.FRIEND_TOKEN_TTL:
+            raise AccountError(400, "邀請形式不對")
+        ttl = self.FRIEND_TOKEN_TTL[kind]
+
+        def tx(conn, cur):
+            cur.execute("SELECT issuing FROM dylan_accounts.settings WHERE version = 1 FOR SHARE")
+            row = cur.fetchone()
+            if row is None:
+                raise AccountError(503, "帳號資料層尚未就緒")
+            if not row[0]:
+                raise AccountError(503, "帳號服務暫時停發中")
+            cur.execute("UPDATE dylan_accounts.friend_tokens SET revoked_at = clock_timestamp() "
+                        "WHERE person_id = %s AND kind = %s AND revoked_at IS NULL", (me[1], kind))
+            plain = secrets.token_urlsafe(24)
+            cur.execute("INSERT INTO dylan_accounts.friend_tokens (person_id, kind, digest, expires_at) "
+                        "VALUES (%s, %s, %s, clock_timestamp() + %s * interval '1 second') "
+                        "RETURNING (extract(epoch FROM expires_at) * 1000)::bigint",
+                        (me[1], kind, digest32(plain), ttl))
+            exp = int(cur.fetchone()[0])
+            return {"token": plain, "url": f"{self._public_base()}/invite/{plain}", "expires_at": exp}
+
+        return self._tx(tx)
+
+    def pause_friend_tokens(self, token, paused):
+        """A25：暫停／恢復這個帳號的 QR 被掃（link 不受影響）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(paused, bool):
+            raise AccountError(400, "格式不對")
+
+        def tx(conn, cur):
+            cur.execute("INSERT INTO dylan_accounts.friend_token_settings (person_id, qr_paused, updated_at) "
+                        "VALUES (%s, %s, clock_timestamp()) "
+                        "ON CONFLICT (person_id) DO UPDATE SET qr_paused = EXCLUDED.qr_paused, "
+                        "updated_at = clock_timestamp()", (me[1], paused))
+            return {"paused": paused}
+
+        return self._tx(tx)
+
+    def revoke_friend_tokens(self, token):
+        """A25：撤銷這個帳號所有好友 QR／連結 token。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+
+        def tx(conn, cur):
+            cur.execute("UPDATE dylan_accounts.friend_tokens SET revoked_at = clock_timestamp() "
+                        "WHERE person_id = %s AND revoked_at IS NULL", (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def friend_token_preview(self, token_value, viewer_token=None):
+        """A25：預覽好友 token（公開；不回其他資料）。status: ok／paused／expired／used。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        value = str(token_value or "")
+        if not value or len(value) > 256:
+            raise AccountError(404, "找不到這個邀請")
+        viewer = self.person_for_token(viewer_token) if viewer_token else None
+        rows = self._read(
+            "SELECT ft.kind, ft.expires_at, ft.revoked_at, p.id, p.contact_id, p.disabled_at, "
+            "COALESCE(tp.profile -> 'profile' ->> 'name', tp.profile ->> 'name', ''), "
+            "COALESCE((SELECT qr_paused FROM dylan_accounts.friend_token_settings s "
+            "WHERE s.person_id = p.id), false) "
+            "FROM dylan_accounts.friend_tokens ft JOIN dylan_accounts.people p ON p.id = ft.person_id "
+            "LEFT JOIN talk_contact_profiles tp ON tp.id = p.contact_id "
+            "WHERE ft.digest = %s", (digest32(value),))
+        if not rows or rows[0][5] is not None:
+            raise AccountError(404, "找不到這個邀請")
+        kind, expires_at, revoked_at, owner_person, owner_contact, _, name, paused = rows[0]
+        now = time.time()
+        if revoked_at is not None or expires_at.timestamp() <= now:
+            status = "expired"
+        elif kind == "qr" and paused:
+            status = "paused"
+        elif viewer is not None and viewer[1] == owner_person:
+            status = "used"
+        else:
+            status = "ok"
+        return {"contact": owner_contact, "name": name or "", "status": status, "kind": kind}
+
+    def accept_friend_token(self, token, token_value):
+        """A25：掃 QR／點連結加好友（直接建立雙向 peers；token 不消耗、可多人用到過期）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        value = str(token_value or "")
+        if not value or len(value) > 256:
+            raise AccountError(404, "找不到這個邀請")
+
+        def tx(conn, cur):
+            cur.execute(
+                "SELECT ft.id, ft.person_id, ft.kind, ft.expires_at, ft.revoked_at, "
+                "p.contact_id, p.disabled_at, "
+                "COALESCE((SELECT qr_paused FROM dylan_accounts.friend_token_settings s "
+                "WHERE s.person_id = p.id), false) "
+                "FROM dylan_accounts.friend_tokens ft JOIN dylan_accounts.people p ON p.id = ft.person_id "
+                "WHERE ft.digest = %s FOR UPDATE OF ft", (digest32(value),))
+            row = cur.fetchone()
+            if row is None or row[6] is not None:
+                raise AccountError(404, "找不到這個邀請")
+            _, owner_person, kind, expires_at, revoked_at, owner_contact, _, paused = row
+            cur.execute("SELECT clock_timestamp() >= %s", (expires_at,))
+            expired = cur.fetchone()[0]
+            if revoked_at is not None:
+                raise AccountError(410, "邀請已失效")
+            if expired:
+                raise AccountError(410, "邀請已過期")
+            if kind == "qr" and paused:
+                raise AccountError(403, "對方已暫停讓人加好友")
+            if owner_person == me[1]:
+                raise AccountError(409, "不能加自己為好友")
+            cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
+                        "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
+                        (owner_contact, me[2], me[2], owner_contact))
+            if cur.fetchone() is not None:
+                raise AccountError(409, "你們已經是好友了")
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (owner_contact,))
+            pos_owner = cur.fetchone()[0]
+            cur.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM talk_contact_relationships "
+                        "WHERE contact_id = %s AND kind = 'peers'", (me[2],))
+            pos_me = cur.fetchone()[0]
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (owner_contact, pos_owner, me[2]))
+            cur.execute("INSERT INTO talk_contact_relationships (contact_id, kind, position, peer_id) "
+                        "VALUES (%s, 'peers', %s, %s)", (me[2], pos_me, owner_contact))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'friend_accepted')",
+                        (me[1],))
+            return {"friends": [owner_contact], "contact": owner_contact}
+
+        return self._tx(tx)
+
+    def match_contacts(self, token, hashes):
+        """A25：手機聯絡人雜湊比對（只收 sha256(E.164) hex；不存 raw 電話）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(hashes, list) or len(hashes) > 1000:
+            raise AccountError(400, "格式不對")
+        norm = []
+        for h in hashes:
+            if not isinstance(h, str) or not re.fullmatch(r"[0-9a-fA-F]{16,64}", h):
+                raise AccountError(400, "電話雜湊不對")
+            norm.append(h.lower())
+        if not norm:
+            return {"matches": []}
+        uniq = sorted(set(norm))
+        rows = self._read(
+            "SELECT encode(h.hash, 'hex'), p.contact_id, "
+            "COALESCE(tp.profile -> 'profile' ->> 'name', tp.profile ->> 'name', '') "
+            "FROM dylan_accounts.contact_hashes h JOIN dylan_accounts.people p ON p.id = h.person_id "
+            "LEFT JOIN talk_contact_profiles tp ON tp.id = p.contact_id "
+            "WHERE p.disabled_at IS NULL AND encode(h.hash, 'hex') = ANY(%s::text[])", (uniq,))
+        return {"matches": [{"hash": r[0], "contact": r[1], "name": r[2] or ""} for r in rows]}
+
+    def get_prefs(self, token):
+        """A25：我的常用活動（favorites）。沒有資料回空陣列＋has_favorites:false。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read(
+            "SELECT favorites, (extract(epoch FROM updated_at) * 1000)::bigint "
+            "FROM dylan_accounts.prefs WHERE person_id = %s", (me[1],))
+        if not rows:
+            return {"prefs": {"favorites": [], "updated_at": None, "has_favorites": False}}
+        fav = rows[0][0] if isinstance(rows[0][0], list) else []
+        return {"prefs": {"favorites": fav, "updated_at": int(rows[0][1]), "has_favorites": True}}
+
+    def set_prefs(self, token, body):
+        """A25：更新常用活動 {favorites:[keys]}（keys 限 7 種、最多 4、去重保留順序）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        favs = body.get("favorites")
+        if not isinstance(favs, list):
+            raise AccountError(400, "格式不對")
+        out = []
+        for k in favs:
+            if not isinstance(k, str) or k not in self.FAVORITE_KEYS:
+                raise AccountError(400, "不認識的活動")
+            if k not in out:
+                out.append(k)
+        if len(out) > 4:
+            raise AccountError(400, "常用活動最多 4 個")
+
+        def tx(conn, cur):
+            cur.execute("INSERT INTO dylan_accounts.prefs (person_id, favorites, updated_at) "
+                        "VALUES (%s, %s::jsonb, clock_timestamp()) "
+                        "ON CONFLICT (person_id) DO UPDATE SET favorites = EXCLUDED.favorites, "
+                        "updated_at = clock_timestamp() "
+                        "RETURNING favorites, (extract(epoch FROM updated_at) * 1000)::bigint",
+                        (me[1], json.dumps(out, ensure_ascii=False)))
+            r = cur.fetchone()
+            fav = r[0] if isinstance(r[0], list) else out
+            return {"prefs": {"favorites": fav, "updated_at": int(r[1]), "has_favorites": True}}
+
+        return self._tx(tx)
+
     def login_begin(self, source, install=None):
         """發出登入 challenge（Passkey ceremony 第一步）。
 

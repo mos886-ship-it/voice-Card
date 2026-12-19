@@ -175,3 +175,15 @@
 - **golf**：`setup {teams:[{id,name,tee_time?,hole?,par?}], players:[{contact,group,handicap?}]}`（host/owner；保留同 contact 既有 strokes）、`stroke {hole,strokes}`（自己；累計桿數寫入 `strokes["<hole>"]`）、`next_hole {team?}`（host/owner；有 team 推進該組、省略推進全部，最多 18；找不到組 404「找不到這組」）、`finish {}`（host/owner；ended_at）。
 - **family safety**：`GET /v1/talk/groups/<gid>/deep/safety` → `{safety:{statuses:[{contact,name,state,at,message?}], week:[7 天 "YYYY-MM-DD N 次"], next_appointments:[]}}`；statuses 以群組成員為底，尚未回報者 `state:"unknown"`、at null；`POST …/deep/safety/report {state:"ok"|"help"|"home", message?}`（自己；封存團 409；壞 state 400「狀態不對」；保留最近 500 筆）。
 - 尚未有 action 的欄位：`care` 的 `next_appointments`（family safety 同）目前固定空陣列，沒有設定端點；其餘照文件形狀。
+
+## A25（追加，2026-12-19 哈哈 23:05；已做；migration 012）
+- **好友 QR／連結 token**
+  - `POST /v1/accounts/friend-tokens {kind:"qr"|"link"}` → `{token, url, expires_at}`；`qr` 10 分、`link` 7 天；`url`＝`https://chat.bluemagpie.app/invite/<token>`；同帳號同 kind 建立時舊的立刻撤銷（revoked → 預覽 expired）。
+  - `POST /v1/accounts/friend-tokens/pause {paused:true|false}` → `{paused}`（只影響 qr；link 不受暫停影響也不被撤銷）。
+  - `DELETE /v1/accounts/friend-tokens` → `{ok:true}`（撤銷該帳號全部 token）。
+  - `GET /v1/accounts/friend-tokens/<token>`（公開；可帶 X-Account-Token 判斷自己掃）→ **一律 HTTP 200**，`{contact, name, status:"ok"|"paused"|"expired"|"used", kind}`；`status` 判定順序：已撤銷／已過期 → `expired`；qr 且對方暫停 → `paused`；呼叫者就是 token 主人 → `used`；否則 `ok`；不存在／對方停用 → 404「找不到這個邀請」。
+  - `POST /v1/accounts/friend-tokens/<token>/accept`（需 X-Account-Token）→ `{friends:[邀請者 contact], contact:邀請者 contact}`，同一交易寫雙向 `peers` 並 `TALK.reload_contacts()`；**token 不消耗**：qr 10 分內可多人掃、link 7 天內可多人用（依哈哈規則）。錯誤：暫停 qr → 403「對方已暫停讓人加好友」；已過期 → 410「邀請已過期」；已撤銷 → 410「邀請已失效」；自己掃自己 → 409「不能加自己為好友」（預覽為 `used`）；已是好友 → 409「你們已經是好友了」；不存在 → 404「找不到這個邀請」。
+  - 公開落地頁：`GET /invite/<token>`（HTML，預覽邀請者名字／暫停／過期／自己的邀請；無效顯示「邀請連結無效」）。已更新兩個 ingress 閘道（S1_PREFIXES 加 `/invite/`、S1_PATHS 加 `/invite`）。
+- **手機聯絡人比對**：`POST /v1/accounts/contacts/match {hashes:[sha256(E.164) hex, …]}`（最多 1000 個、每個 16–64 hex，大小寫皆收）→ `{matches:[{hash,contact,name}]}`；壞格式 400「電話雜湊不對」、超過 1000 400「格式不對」。**目前沒有任何來源寫入電話雜湊（registration 不收電話），所以 `matches` 會是空陣列**；資料表 `dylan_accounts.contact_hashes` 已備好，等之後有電話綁定再填。不存 raw 電話。
+- **我的常用活動**：`GET /v1/accounts/prefs` → `{prefs:{favorites:[], updated_at:null|ms, has_favorites:false|true}}`（從未設定：`favorites:[]`、`updated_at:null`、`has_favorites:false`）；`PUT /v1/accounts/prefs {favorites:[…]}` → `{prefs:{favorites, updated_at, has_favorites:true}}`；keys 限 `ride,hiking,ball,golf,dinner,care,family`、依序去重、最多 4 個；未知 key → 400「不認識的活動」、超過 4 個 → 400「常用活動最多 4 個」、非陣列 → 400「格式不對」。
+- 資料表：`friend_tokens`（只存 sha256 digest）、`friend_token_settings`（qr_paused）、`prefs`（favorites jsonb）、`contact_hashes`（預留）。migration 012 只新增表。

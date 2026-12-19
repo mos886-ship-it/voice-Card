@@ -1458,6 +1458,47 @@ class Handler(BaseHTTPRequestHandler):
             "url": CFG.get("public_url") or lan_url(), "lan": lan_url(), "room": res["room"], "code": res["code"]})
         return res
 
+    def _invite_page(self, token):
+        """A25：公開好友邀請落地頁（https://chat.bluemagpie.app/invite/<token>）。"""
+        import html as _html
+        try:
+            info = ACCOUNT.friend_token_preview(token)
+        except account_api.AccountError:
+            info = None
+        if not info:
+            title, body = "邀請連結無效", "找不到這個邀請，請對方重新產生 QR 或連結。"
+        elif info["status"] == "ok":
+            who = info["name"] or "朋友"
+            title = f"{who} 邀請你加入大D"
+            body = "打開大D App，到「加好友」掃描或貼上邀請即可成為好友。"
+        elif info["status"] == "paused":
+            title, body = "對方已暫停讓人加好友", "請稍後再試，或請對方重新開啟 QR。"
+        elif info["status"] == "expired":
+            title, body = "這個邀請已過期", "請對方重新產生 QR 或邀請連結。"
+        else:
+            title, body = "這是你自己的邀請", "把這個 QR 或連結分享給朋友，對方就能加你。"
+        page = ("<!doctype html><html lang=\"zh-Hant\"><head><meta charset=\"utf-8\">"
+                "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+                "<title>" + _html.escape(title) + "｜大D</title>"
+                "<style>body{font-family:-apple-system,'Noto Sans TC',sans-serif;background:#f6f3ec;color:#1d2b3a;"
+                "margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}"
+                "main{max-width:420px;margin:24px;padding:28px;background:#fff;border-radius:18px;"
+                "box-shadow:0 8px 30px rgba(0,0,0,.08)}h1{font-size:22px;margin:0 0 12px}"
+                "p{font-size:16px;line-height:1.6;margin:0;color:#51606f}</style></head><body><main>"
+                "<h1>" + _html.escape(title) + "</h1><p>" + _html.escape(body) + "</p></main></body></html>")
+        data = page.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def _group_get(self):
         """GET /v1/talk/groups（我的群組）、/v1/talk/groups/<gid>?after=N&wait=25（長輪詢新訊息）。"""
         import urllib.parse
@@ -1713,6 +1754,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.partition("?")[0]
+        if path.startswith("/invite/"):
+            return self._invite_page(path[len("/invite/"):])
         if NON_AI and path in ("/internal/v1/identity", "/internal/v1/inventory"):
             if self.client_address[0] != TRUSTED_PROXY:
                 return self._json(404, {"error": "not found"})
@@ -1937,6 +1980,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, ACCOUNT.campaign_info(cid))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
+        if self.path.split("?")[0].startswith("/v1/accounts/friend-tokens/"):
+            # A25：預覽好友 QR／連結 token（公開；回 contact/name/status/kind）
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if len(parts) == 4:
+                try:
+                    return self._json(200, ACCOUNT.friend_token_preview(
+                        parts[3], self.headers.get("X-Account-Token", "")), no_store=True)
+                except account_api.AccountError as e:
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
+        if self.path.split("?")[0] == "/v1/accounts/prefs":
+            # A25：我的常用活動（favorites）
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.get_prefs(self.headers.get("X-Account-Token", "")), no_store=True)
+            except account_api.AccountError as e:
+                return self._account_error(e)
         if self.path not in ("/v1/health", "/v1/models"):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
@@ -2568,6 +2628,64 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, res)
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/friend-tokens":
+            # A25：建立好友 QR／連結 token {kind: qr|link} → {token,url,expires_at}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.create_friend_token(
+                    self.headers.get("X-Account-Token", ""), body.get("kind")), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  好友 token 建立失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path == "/v1/accounts/friend-tokens/pause":
+            # A25：暫停／恢復 QR 被掃 {paused}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.pause_friend_tokens(
+                    self.headers.get("X-Account-Token", ""), body.get("paused")), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  好友 token 暫停失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path.startswith("/v1/accounts/friend-tokens/") and self.path.endswith("/accept"):
+            # A25：接受好友 token（直接成好友）
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if len(parts) == 5:
+                try:
+                    ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                    res = ACCOUNT.accept_friend_token(self.headers.get("X-Account-Token", ""), parts[3])
+                    TALK.reload_contacts()
+                    return self._json(200, res, no_store=True)
+                except account_api.AccountError as e:
+                    log(f"  好友 token 接受失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
+        if self.path == "/v1/accounts/contacts/match":
+            # A25：手機聯絡人雜湊比對 {hashes:[sha256 hex,...]}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.match_contacts(
+                    self.headers.get("X-Account-Token", ""), body.get("hashes")), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  聯絡人比對失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
         if self.path != "/v1/process":
             return self._json(404, {"error": "not found"})
         if not self._authorized():
@@ -2628,6 +2746,26 @@ class Handler(BaseHTTPRequestHandler):
                                   no_store=True)
         return self._json(404, {"error": "not found"})
 
+    def do_PUT(self):
+        path = self.path.partition("?")[0]
+        if self._s1_owned(path):
+            return self._s1_only()
+        if path == "/v1/accounts/prefs":
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.set_prefs(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  常用活動更新失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        return self._json(404, {"error": "not found"})
+
     def do_DELETE(self):
         if self._s1_owned(self.path.partition("?")[0]):
             return self._s1_only()
@@ -2645,6 +2783,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         if NON_AI and self.path.startswith("/v1/jobs/"):
             return self._ai_unavailable()
+        if path == "/v1/accounts/friend-tokens":
+            # A25：撤銷全部好友 QR／連結 token
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.revoke_friend_tokens(self.headers.get("X-Account-Token", "")), no_store=True)
+            except account_api.AccountError as e:
+                return self._account_error(e)
         if path.startswith("/v1/talk/groups/"):
             parts = path.strip("/").split("/")
             if len(parts) == 8 and parts[4] == "events" and parts[6] == "polls":

@@ -1062,6 +1062,105 @@ try:
         code, safa = hit(f"/v1/talk/groups/{g22id}/deep/safety", None, {"X-Account-Token": tokenB})
         assert code == 200 and len(safa["safety"]["week"]) == 7, f"A24 safety 封存團可讀: {code} {safa}"
 
+        # ---- 4s) A25：好友 QR／連結 token、聯絡人雜湊、常用活動 prefs、/invite 落地頁 ----
+        code, ft1 = hit("/v1/accounts/friend-tokens", {"kind": "link"}, {"X-Account-Token": tokenA})
+        assert code == 200 and ft1.get("token") and ft1["url"] == f"https://chat.bluemagpie.app/invite/{ft1['token']}" \
+            and isinstance(ft1.get("expires_at"), int) and ft1["expires_at"] > int(time.time() * 1000) + 6 * 86400000, \
+            f"A25 建 link token: {code} {ft1}"
+        link1 = ft1["token"]
+        code, ft2 = hit("/v1/accounts/friend-tokens", {"kind": "link"}, {"X-Account-Token": tokenA})
+        assert code == 200 and ft2["token"] != link1, f"A25 重新產生 link: {code} {ft2}"
+        link2 = ft2["token"]
+        code, prev_old = hit(f"/v1/accounts/friend-tokens/{link1}", None, {})
+        assert code == 200 and prev_old.get("status") == "expired" and prev_old.get("kind") == "link" \
+            and prev_old.get("contact") == contactA, f"A25 舊 link 失效: {code} {prev_old}"
+        code, prev_link = hit(f"/v1/accounts/friend-tokens/{link2}", None, {})
+        assert code == 200 and prev_link.get("status") == "ok" and prev_link.get("contact") == contactA, \
+            f"A25 link 預覽: {code} {prev_link}"
+        code, prev_self = hit(f"/v1/accounts/friend-tokens/{link2}", None, {"X-Account-Token": tokenA})
+        assert code == 200 and prev_self.get("status") == "used" and prev_self.get("contact") == contactA, \
+            f"A25 自己預覽 used: {code} {prev_self}"
+        code, ftbad = hit("/v1/accounts/friend-tokens", {"kind": "bad"}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A25 壞 kind 應 400: {code} {ftbad}"
+        code, _ = hit("/v1/accounts/friend-tokens", {"kind": "qr"})
+        assert code == 401, f"A25 建 token 無憑證應 401: {code}"
+        code, ftq = hit("/v1/accounts/friend-tokens", {"kind": "qr"}, {"X-Account-Token": tokenA})
+        qr1 = ftq["token"]
+        assert code == 200 and isinstance(ftq.get("expires_at"), int) \
+            and ftq["expires_at"] < int(time.time() * 1000) + 11 * 60 * 1000, f"A25 建 qr token: {ftq}"
+        code, prev_qr = hit(f"/v1/accounts/friend-tokens/{qr1}", None, {"X-Account-Token": tokenE2})
+        assert code == 200 and prev_qr.get("status") == "ok" and prev_qr.get("kind") == "qr", f"A25 qr 預覽: {prev_qr}"
+        code, pz = hit("/v1/accounts/friend-tokens/pause", {"paused": True}, {"X-Account-Token": tokenA})
+        assert code == 200 and pz.get("paused") is True, f"A25 暫停 QR: {code} {pz}"
+        code, prev_p = hit(f"/v1/accounts/friend-tokens/{qr1}", None, {"X-Account-Token": tokenE2})
+        assert prev_p.get("status") == "paused", f"A25 暫停後 qr preview paused: {prev_p}"
+        code, prev_lk = hit(f"/v1/accounts/friend-tokens/{link2}", None, {})
+        assert prev_lk.get("status") == "ok", f"A25 暫停不影響 link: {prev_lk}"
+        code, ax_p = hit(f"/v1/accounts/friend-tokens/{qr1}/accept", {}, {"X-Account-Token": tokenE2})
+        assert code == 403 and ax_p.get("error") == "對方已暫停讓人加好友", f"A25 暫停接受應 403: {code} {ax_p}"
+        code, _ = hit("/v1/accounts/friend-tokens/pause", {"paused": "yes"}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A25 壞 paused 應 400: {code}"
+        code, _ = hit("/v1/accounts/friend-tokens/pause", {"paused": False}, {"X-Account-Token": tokenA})
+        assert code == 200
+        code, ax_self = hit(f"/v1/accounts/friend-tokens/{qr1}/accept", {}, {"X-Account-Token": tokenA})
+        assert code == 409 and ax_self.get("error") == "不能加自己為好友", f"A25 自己接受應 409: {code} {ax_self}"
+        code, ax_ok = hit(f"/v1/accounts/friend-tokens/{qr1}/accept", {}, {"X-Account-Token": tokenE2})
+        assert code == 200 and ax_ok.get("friends") == [contactA] and ax_ok.get("contact") == contactA, \
+            f"A25 接受 QR 成好友: {code} {ax_ok}"
+        code, fr_e = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenE2})
+        assert code == 200 and contactA in fr_e.get("friends", []), f"A25 E2 好友含 A: {fr_e}"
+        code, ax_again = hit(f"/v1/accounts/friend-tokens/{qr1}/accept", {}, {"X-Account-Token": tokenE2})
+        assert code == 409 and ax_again.get("error") == "你們已經是好友了", f"A25 已是好友應 409: {code} {ax_again}"
+        code, ax_nf = hit("/v1/accounts/friend-tokens/nope/accept", {}, {"X-Account-Token": tokenE2})
+        assert code == 404, f"A25 找不到 token 應 404: {code}"
+        # 撤銷全部
+        code, rv = hit("/v1/accounts/friend-tokens", None, {"X-Account-Token": tokenA}, method="DELETE")
+        assert code == 200 and rv.get("ok") is True, f"A25 撤銷全部: {code} {rv}"
+        code, prev_rv = hit(f"/v1/accounts/friend-tokens/{qr1}", None, {})
+        assert prev_rv.get("status") == "expired", f"A25 撤銷後 expired: {prev_rv}"
+        # 聯絡人雜湊比對
+        import hashlib as _hl
+        hh = _hl.sha256("+886912345678".encode()).hexdigest()
+        code, cm = hit("/v1/accounts/contacts/match", {"hashes": [hh, hh.upper()]}, {"X-Account-Token": tokenA})
+        assert code == 200 and cm.get("matches") == [], f"A25 聯絡人比對: {code} {cm}"
+        code, _ = hit("/v1/accounts/contacts/match", {"hashes": ["xyz"]}, {"X-Account-Token": tokenA})
+        assert code == 400 and _.get("error") == "電話雜湊不對", f"A25 壞雜湊應 400: {code} {_}"
+        code, _ = hit("/v1/accounts/contacts/match", {"hashes": ["ab" * 8] * 1001}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A25 超過 1000 應 400: {code}"
+        code, _ = hit("/v1/accounts/contacts/match", {"hashes": []})
+        assert code == 401, f"A25 比對無憑證應 401: {code}"
+        # prefs
+        code, pf0 = hit("/v1/accounts/prefs", None, {"X-Account-Token": tokenA})
+        assert code == 200 and pf0["prefs"] == {"favorites": [], "updated_at": None, "has_favorites": False}, \
+            f"A25 prefs 初始: {code} {pf0}"
+        code, pf1 = hit("/v1/accounts/prefs", {"favorites": ["ride", "hiking", "ball", "golf"]},
+                        {"X-Account-Token": tokenA}, method="PUT")
+        assert code == 200 and pf1["prefs"]["favorites"] == ["ride", "hiking", "ball", "golf"] \
+            and pf1["prefs"].get("has_favorites") is True and isinstance(pf1["prefs"].get("updated_at"), int), \
+            f"A25 prefs PUT: {code} {pf1}"
+        code, pf2 = hit("/v1/accounts/prefs", {"favorites": ["ride", "ride", "care"]},
+                        {"X-Account-Token": tokenA}, method="PUT")
+        assert code == 200 and pf2["prefs"]["favorites"] == ["ride", "care"], f"A25 prefs 去重: {pf2}"
+        code, pf3 = hit("/v1/accounts/prefs", None, {"X-Account-Token": tokenA})
+        assert code == 200 and pf3["prefs"]["favorites"] == ["ride", "care"], f"A25 prefs GET: {pf3}"
+        code, _ = hit("/v1/accounts/prefs", {"favorites": ["ride", "hiking", "ball", "golf", "dinner"]},
+                      {"X-Account-Token": tokenA}, method="PUT")
+        assert code == 400 and _.get("error") == "常用活動最多 4 個", f"A25 超過 4 個應 400: {code} {_}"
+        code, _ = hit("/v1/accounts/prefs", {"favorites": ["swim"]},
+                      {"X-Account-Token": tokenA}, method="PUT")
+        assert code == 400 and _.get("error") == "不認識的活動", f"A25 未知活動應 400: {code} {_}"
+        code, _ = hit("/v1/accounts/prefs", {"favorites": "ride"},
+                      {"X-Account-Token": tokenA}, method="PUT")
+        assert code == 400, f"A25 非陣列應 400: {code}"
+        # /invite 落地頁（公開）
+        code, fq2 = hit("/v1/accounts/friend-tokens", {"kind": "link"}, {"X-Account-Token": tokenA})
+        lk3 = fq2["token"]
+        code, page, ctype = hit_raw(f"/invite/{lk3}")
+        assert code == 200 and "text/html" in ctype and "大D" in page.decode("utf-8") \
+            and "邀請你加入大D" in page.decode("utf-8"), f"A25 落地頁: {code} {ctype}"
+        code, page2, _ = hit_raw("/invite/nope")
+        assert code == 200 and "邀請連結無效" in page2.decode("utf-8"), f"A25 無效落地頁: {code}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")
