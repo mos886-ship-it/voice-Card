@@ -104,7 +104,7 @@ import com.example.voiceai.talkcore.todayCards
                 confirm==0 -> "生活與群組提醒，有空再看"
                 else -> "{0} 個要你確認，其餘是生活與群組提醒".trf(confirm)
             },"todaySuggest") {open("suggestions")}
-            line(); QuietRow("佈告","3 則新貼文","媽媽的牛肉麵、登山團活動照片","todayBoard",board=true) {open("board")}
+            line(); QuietRow("EMA","3 則新貼文","媽媽的牛肉麵、登山團活動照片","todayBoard",board=true) {open("board")}
             line(); QuietRow("🍱 飲食", if(todayFood.isEmpty()) "今天還沒記" else "已記 {0} 餐 · 約 {1} 大卡".trf(todayFood.size,"%,d".format(todayKcal)),
                 when { todayFood.isEmpty() -> "拍一張或說一句就好" ; missingMeal==1 -> "早餐還沒記，補一下就好" ; missingMeal==2 -> "午餐還沒記，拍一張就好" ; missingMeal==3 -> "晚餐還沒記，拍一張就好" ; else -> "三餐都記好了" },"todayFood") {open("food")}
             if(rest.isNotEmpty()) rest.take(4).forEach { rows ->

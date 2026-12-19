@@ -456,7 +456,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             }
             Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
             if(page=="suggestions" || page=="board") Box(Modifier.padding(horizontal=16.dp)) {
-                Choices(listOf("建議","佈告"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
+                Choices(listOf("建議","EMA"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
             }
             Box(Modifier.weight(1f)) {
             key(page,actor,eid.takeIf { page=="event" }) {

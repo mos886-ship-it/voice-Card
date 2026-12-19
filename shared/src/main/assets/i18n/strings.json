@@ -5961,5 +5961,17 @@
  "會把文字卡分享到所選群組的佈告欄；S1 目前沒有佈告欄端點（A34），先以群組訊息傳送、由佈告欄頁彙整顯示。": {"en": "The text card is shared to the chosen group's bulletin; S1 has no bulletin endpoint yet (A34), so it is sent as a group message and collected on the bulletin page.", "ko": "텍스트 카드를 선택한 그룹 게시판에 공유해요. S1에는 게시판 엔드포인트가 아직 없어(A34) 그룹 메시지로 보내고 게시판 페이지에서 모아 보여줘요."},
  "✓ 已分享到「{0}」佈告欄。": {"en": "✓ Shared to the \"{0}\" bulletin.", "ko": "✓ \"{0}\" 게시판에 공유했어요."},
  "分享失敗，請確認網路或群組狀態後再試。": {"en": "Share failed — check your network or group status and try again.", "ko": "공유 실패 — 네트워크나 그룹 상태를 확인 후 다시 시도하세요."},
- "去佈告欄看 ›": {"en": "Open the bulletin ›", "ko": "게시판 보기 ›"}
+ "去佈告欄看 ›": {"en": "Open the bulletin ›", "ko": "게시판 보기 ›"},
+ "EMA": {"en": "EMA", "ko": "EMA"},
+ "大家分享都貼在這裡。不是公開牆——每個群組有自己的EMA，只有成員看得到；這一頁彙整你加入的群組。": {"en": "Everyone's shares go here. It's not a public wall — each group has its own EMA, visible only to members; this page gathers the groups you joined.", "ko": "모두의 공유가 여기에 올라와요. 공개 게시판이 아니라 그룹마다 자기 EMA가 있고 멤버만 볼 수 있어요; 이 페이지는 가입한 그룹을 모아 보여줘요."},
+ "目前沒有置頂公告（S1 還沒有EMA置頂 API；群組活動會出現在下面貼文）。": {"en": "No pinned announcements yet (S1 has no EMA pin API yet; group events appear in the posts below).", "ko": "아직 고정 공지가 없어요(S1에 EMA 고정 API가 없고, 그룹 활동은 아래 게시물에 나타나요)."},
+ "貼上EMA": {"en": "Post to EMA", "ko": "EMA에 올리기"},
+ "S1 還沒有群組EMA端點（A34）：現在在飲食頁分享打卡會貼進群組對話，EMA已把它們整理在這裡。": {"en": "S1 has no group EMA endpoint yet (A34): sharing a check-in from the Food page posts to the group chat, and EMA collects them here.", "ko": "S1에는 그룹 EMA 엔드포인트가 아직 없어요(A34). 식사 페이지에서 공유하면 그룹 대화에 올라가고 EMA가 여기에 모아 보여줘요."},
+ "分享的是好吃，不是健康報告。分享會貼到群組的EMA，那個群的成員都看得到（不是只留在你的飲食頁）；熱量與營養預設隱藏，你勾選才公開。": {"en": "Share what tastes good, not a health report. Sharing posts to the group's EMA where its members can see it (not just kept on your Food page); calories and nutrition are hidden unless you tick them.", "ko": "공유하는 건 맛있는 음식이지 건강 보고서가 아니에요. 공유하면 그룹 EMA에 올라가 멤버가 볼 수 있어요(내 식사 페이지에만 남지 않음). 칼로리·영양은 선택해야 공개돼요."},
+ "要分享到哪個群組的EMA": {"en": "Which group's EMA to share to", "ko": "어느 그룹 EMA에 공유할까요"},
+ "會把照片（最多 3 張）和文字卡分享到所選群組的EMA；S1 還沒有EMA端點（A34），目前以群組訊息傳送、由EMA頁彙整顯示。": {"en": "Photos (up to 3) and the text card are shared to the chosen group's EMA; S1 has no EMA endpoint yet (A34), so they are sent as group messages and collected on the EMA page.", "ko": "사진(최대 3장)과 텍스트 카드를 선택한 그룹 EMA에 공유해요. S1에는 EMA 엔드포인트가 아직 없어(A34) 그룹 메시지로 보내고 EMA 페이지에서 모아 보여줘요."},
+ "會把文字卡分享到所選群組的EMA；S1 目前沒有EMA端點（A34），先以群組訊息傳送、由EMA頁彙整顯示。": {"en": "The text card is shared to the chosen group's EMA; S1 has no EMA endpoint yet (A34), so it is sent as a group message and collected on the EMA page.", "ko": "텍스트 카드를 선택한 그룹 EMA에 공유해요. S1에는 EMA 엔드포인트가 아직 없어(A34) 그룹 메시지로 보내고 EMA 페이지에서 모아 보여줘요."},
+ "貼上家庭群EMA": {"en": "Post to family group EMA", "ko": "가족 그룹 EMA에 올리기"},
+ "✓ 已分享到「{0}」EMA。": {"en": "✓ Shared to the \"{0}\" EMA.", "ko": "✓ \"{0}\" EMA에 공유했어요."},
+ "去EMA看 ›": {"en": "Open EMA ›", "ko": "EMA 보기 ›"}
 }

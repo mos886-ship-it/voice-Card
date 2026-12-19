@@ -1,5 +1,6 @@
 package com.example.wristai.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
@@ -31,8 +37,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * 佈告欄（預覽 data-screen="bulletin"；取代舊 LivePhotoBoard 在大D帳號模式的空白頁）。
- * 真資料來源（S1 目前沒有佈告欄端點 A34，先彙整群組裡真的有的東西）：
+ * EMA（預覽 data-screen="bulletin"；取代舊 LivePhotoBoard 在大D帳號模式的空白頁）。
+ * 真資料來源（S1 目前沒有EMA端點 A34，先彙整群組裡真的有的東西）：
  *  1. 群組活動（GET /v1/talk/groups/<gid>/events）→ 卡片（種類 emoji、標題、時間、地點、主辦）。
  *  2. 群組對話裡的「美食分享打卡」文字卡（飲食頁分享打卡貼進群組的「🍜 … — 大D 飲食紀錄」，含前一張照片）→ 🍜 美食打卡卡片。
  * 群組篩選（全部群組／各群組／👥 好友群／活動團 ›）；貼文卡有「進群組 ›」與「🔒 只有{群}成員看得到」。
@@ -99,11 +105,11 @@ import java.time.ZoneId
 
     val shown = posts.filter { filter.isBlank() || it.gid == filter }.sortedByDescending { it.at }.take(40)
 
-    // 自己可捲（V2Today 直接放進 Box，沒有外層捲動；2026-12-20 Dylan：佈告欄下方無法上下滑）
+    // 自己可捲（V2Today 直接放進 Box，沒有外層捲動；2026-12-20 Dylan：EMA下方無法上下滑）
     Column(Modifier.fillMaxWidth().testTag("bulletinPage").verticalScroll(rememberScrollState())
         .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DailyTitle("‹ " + "返回".tr, R.raw.v2_bulletin_board, "佈告欄".tr, "群組成員可見".tr, onBack = { open("back") })
-        DP("大家分享都貼在這裡。不是公開牆——每個群組有自己的佈告欄，只有成員看得到；這一頁彙整你加入的群組。".tr)
+        DailyTitle("‹ " + "返回".tr, R.raw.v2_bulletin_board, "EMA".tr, "群組成員可見".tr, onBack = { open("back") }, iconSlot = { EmaIcon(42.dp) })
+        DP("大家分享都貼在這裡。不是公開牆——每個群組有自己的EMA，只有成員看得到；這一頁彙整你加入的群組。".tr)
         // 群組篩選
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DTog("全部群組".tr, on = filter.isBlank(), tag = "bul:group:all", minWidth = 0f) { filter = "" }
@@ -114,7 +120,7 @@ import java.time.ZoneId
         val pinnedPost = shown.firstOrNull { it.kind == "event" }
         DCard(tag = "bul:pinned") {
             DH4("📌 " + "置頂公告區".tr)
-            if (pinnedPost == null) DP("目前沒有置頂公告（S1 還沒有佈告欄置頂 API；群組活動會出現在下面貼文）。".tr)
+            if (pinnedPost == null) DP("目前沒有置頂公告（S1 還沒有EMA置頂 API；群組活動會出現在下面貼文）。".tr)
             else PinnedCard(pinnedPost, open)
         }
         val feed = shown.filter { it != pinnedPost }
@@ -128,9 +134,9 @@ import java.time.ZoneId
         }
         feed.forEach { p -> PostCard(p, open) }
         DCard(tag = "bul:compose") {
-            DH4("＋ " + "貼上佈告欄".tr)
+            DH4("＋ " + "貼上EMA".tr)
             DP("貼之前先選群組與公開範圍；想讓群外朋友看，再送 LINE。".tr)
-            DP("S1 還沒有群組佈告欄端點（A34）：現在在飲食頁分享打卡會貼進群組對話，佈告欄已把它們整理在這裡。".tr)
+            DP("S1 還沒有群組EMA端點（A34）：現在在飲食頁分享打卡會貼進群組對話，EMA已把它們整理在這裡。".tr)
             DActionButton("🍱 " + "去飲食頁分享打卡".tr, "bul:composeFood", tone = 0, Modifier.padding(top = 8.dp)) { open("food") }
         }
         Spacer(Modifier.height(4.dp))
@@ -189,5 +195,31 @@ private fun relTime(ms: Long): String {
         m < 48 * 60 -> "昨天".tr
         m < 7 * 24 * 60 -> "{0} 天前".trf(m / (24 * 60))
         else -> Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).let { "${it.monthValue}/${it.dayOfMonth}" }
+    }
+}
+
+/**
+ * EMA 圖示（2026-12-20 Dylan：五角屋頂木牌繫紅吊繩，日本繪馬）。
+ * 用 Canvas 畫：兩條紅吊繩從上方收向結、木牌五角形（屋頂形）木色填、深木色框、橫向木紋、示意筆畫。
+ */
+@Composable internal fun EmaIcon(size: Dp = 22.dp, modifier: Modifier = Modifier) {
+    Canvas(modifier.size(size)) {
+        val w = this.size.width; val h = this.size.height
+        val cord = androidx.compose.ui.graphics.Color(0xFFC0392B)
+        val knot = Offset(w * 0.5f, h * 0.12f)
+        drawLine(cord, Offset(w * 0.16f, 0f), knot, strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+        drawLine(cord, Offset(w * 0.84f, 0f), knot, strokeWidth = w * 0.07f, cap = StrokeCap.Round)
+        drawCircle(cord, radius = w * 0.075f, center = knot)
+        val plaque = Path().apply {
+            moveTo(w * 0.5f, h * 0.17f); lineTo(w * 0.95f, h * 0.40f); lineTo(w * 0.93f, h * 0.96f)
+            lineTo(w * 0.07f, h * 0.96f); lineTo(w * 0.05f, h * 0.40f); close()
+        }
+        drawPath(plaque, androidx.compose.ui.graphics.Color(0xFFE2B678))
+        drawPath(plaque, androidx.compose.ui.graphics.Color(0xFF9C6B32), style = Stroke(width = w * 0.05f))
+        drawLine(androidx.compose.ui.graphics.Color(0x339C6B32), Offset(w * 0.20f, h * 0.64f), Offset(w * 0.80f, h * 0.64f), strokeWidth = h * 0.018f)
+        val ink = androidx.compose.ui.graphics.Color(0xFF5B3A1A)
+        drawLine(ink, Offset(w * 0.40f, h * 0.50f), Offset(w * 0.60f, h * 0.50f), strokeWidth = h * 0.05f, cap = StrokeCap.Round)
+        drawLine(ink, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.50f, h * 0.84f), strokeWidth = h * 0.05f, cap = StrokeCap.Round)
+        drawLine(ink, Offset(w * 0.39f, h * 0.80f), Offset(w * 0.61f, h * 0.80f), strokeWidth = h * 0.045f, cap = StrokeCap.Round)
     }
 }

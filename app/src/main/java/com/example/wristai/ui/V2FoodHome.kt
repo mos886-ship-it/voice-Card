@@ -52,7 +52,7 @@ import java.util.UUID
  * 資料＝手機上真的飲食記錄（FoodLog／MeetingStore）：AI 估算的熱量與蛋白質；目標存 Settings；提醒開關存 v2-food。
  * 新手指南卡只在前 3 次進頁時顯示（v2-food tip 計數），「我的 › 重新顯示新手說明」可重播。
  * 拍照美食→photo、語音記餐→say、飲食記錄→foodlog、分析→foodanalysis；分享打卡：真實文字卡（熱量營養／地點分開決定公不公開），
- * 「貼上群組」走 S1 groupPost 進群組對話（S1 還沒有佈告欄端點，A34），「一鍵送到 LINE」走 Android 分享選單。
+ * 「貼上群組」走 S1 groupPost 進群組對話（S1 還沒有EMA端點，A34），「一鍵送到 LINE」走 Android 分享選單。
  */
 @Composable internal fun FoodHomePage(back: () -> Unit, open: (String) -> Unit, detail: (String) -> Unit = {}) {
     val context = LocalContext.current
@@ -331,10 +331,10 @@ import java.util.UUID
                     if (avg <= goalKcal) "平均在目標內".tr else "平均超過目標".tr), 12.8f, Daily.muted, 600, 18.5f, modifier = Modifier.padding(top = 6.dp))
             DActionButton("📄 " + "匯出就醫週報（去分析頁）".tr, "food:report", tone = 0, Modifier.padding(top = 10.dp)) { open("foodanalysis") }
         }
-        // 分享打卡（對外分享：貼到所選群組的佈告欄，不是留在飲食頁給自己看）
+        // 分享打卡（對外分享：貼到所選群組的EMA，不是留在飲食頁給自己看）
         DCard(tag = "food:share") {
             DH4("分享打卡 · 對外分享".tr)
-            DP("分享的是好吃，不是健康報告。分享會貼到群組的佈告欄，那個群的成員都看得到（不是只留在你的飲食頁）；熱量與營養預設隱藏，你勾選才公開。".tr)
+            DP("分享的是好吃，不是健康報告。分享會貼到群組的EMA，那個群的成員都看得到（不是只留在你的飲食頁）；熱量與營養預設隱藏，你勾選才公開。".tr)
             val pick = dayMeals.maxByOrNull { it.createdAt }
             if (pick == null) {
                 Label(if (day == today) "今天還沒有餐點可以分享；先拍一張或說一句記一餐。".tr else "這天還沒有餐點可以分享。".tr, 13f, Daily.muted, 600, 19f, modifier = Modifier.padding(top = 6.dp))
@@ -347,7 +347,7 @@ import java.util.UUID
                     shareKcal, "food:shareKcal") { shareKcal = !shareKcal }
                 Label("公開地點：這筆記錄沒有存地點，先不顯示。".tr, 12.2f, Daily.muted, 500, 17.6f)
                 if (shareOpen) {
-                    Label("要分享到哪個群組的佈告欄".tr, 12.8f, Daily.navy, 800, 18f, modifier = Modifier.padding(top = 6.dp))
+                    Label("要分享到哪個群組的EMA".tr, 12.8f, Daily.navy, 800, 18f, modifier = Modifier.padding(top = 6.dp))
                     Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         groups.forEach { g -> DTog(g.name.ifBlank { "群組".tr }, tag = "food:shareGroup:${g.id}", minWidth = 0f) {
                             if (shareBusy) return@DTog
@@ -356,18 +356,18 @@ import java.util.UUID
                         } }
                     }
                     if (groups.isEmpty()) Label("讀取中…還沒有可分享的群組。".tr, 12.6f, Daily.muted, 600, 18f)
-                    Label(if (photos.isNotEmpty()) "會把照片（最多 3 張）和文字卡分享到所選群組的佈告欄；S1 還沒有佈告欄端點（A34），目前以群組訊息傳送、由佈告欄頁彙整顯示。".tr
-                        else "會把文字卡分享到所選群組的佈告欄；S1 目前沒有佈告欄端點（A34），先以群組訊息傳送、由佈告欄頁彙整顯示。".tr, 12f, Daily.muted, 500, 17.4f, modifier = Modifier.padding(top = 4.dp))
+                    Label(if (photos.isNotEmpty()) "會把照片（最多 3 張）和文字卡分享到所選群組的EMA；S1 還沒有EMA端點（A34），目前以群組訊息傳送、由EMA頁彙整顯示。".tr
+                        else "會把文字卡分享到所選群組的EMA；S1 目前沒有EMA端點（A34），先以群組訊息傳送、由EMA頁彙整顯示。".tr, 12f, Daily.muted, 500, 17.4f, modifier = Modifier.padding(top = 4.dp))
                 } else {
-                    DActionButton("📌 " + "貼上家庭群佈告欄".tr, "food:shareOpen", tone = 1, Modifier.padding(top = 8.dp)) { shareOpen = true; shareNote = null }
+                    DActionButton("📌 " + "貼上家庭群EMA".tr, "food:shareOpen", tone = 1, Modifier.padding(top = 8.dp)) { shareOpen = true; shareNote = null }
                 }
                 DActionButton("💬 " + "一鍵送到 LINE".tr, "food:shareLine", tone = 2, Modifier.padding(top = 8.dp)) {
                     runCatching { context.startActivity(Intent.createChooser(lineShareIntent(context, title, pick, day, shareKcal, photos), "分享到 LINE 或其他 App".tr)) }
                 }
                 Label("朋友在 LINE 先預覽卡片，想記錄再加入大D。".tr, 12.2f, Daily.muted, 500, 17.6f, modifier = Modifier.padding(top = 6.dp))
                 shareNote?.let { ok ->
-                    Label(if (ok) "✓ 已分享到「{0}」佈告欄。".trf(shareGroupName) else "分享失敗，請確認網路或群組狀態後再試。".tr, 13f, if (ok) Daily.green else Daily.dangerInk, 800, 19f, modifier = Modifier.padding(top = 4.dp))
-                    if (ok) DTog("去佈告欄看 ›".tr, tag = "food:goBulletin", minWidth = 0f) { open("board") }
+                    Label(if (ok) "✓ 已分享到「{0}」EMA。".trf(shareGroupName) else "分享失敗，請確認網路或群組狀態後再試。".tr, 13f, if (ok) Daily.green else Daily.dangerInk, 800, 19f, modifier = Modifier.padding(top = 4.dp))
+                    if (ok) DTog("去EMA看 ›".tr, tag = "food:goBulletin", minWidth = 0f) { open("board") }
                 }
             }
         }

@@ -52,7 +52,7 @@ internal object Daily {
 
 /** 頁首：‹ 返回鈕、大D 姿勢圖、標題（明體）、右側標籤。原稿 .app-title（margin 6/0/14）。 */
 @Composable internal fun DailyTitle(back: String, @RawRes icon: Int, title: String, tag: String?, tagBg: Color = Daily.azureSoft,
-                                    tagFg: Color = Daily.azure, onBack: () -> Unit) {
+                                    tagFg: Color = Daily.azure, onBack: () -> Unit, iconSlot: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.testTag("dailyBack").heightIn(min = 40.dp).clip(CircleShape).background(Daily.card, CircleShape)
@@ -60,7 +60,7 @@ internal object Daily {
             .padding(horizontal = 13.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
             Label(back, 14.08f, Daily.navy2, 900, 20f)
         }
-        Bird(icon, 46f)
+        if (iconSlot != null) iconSlot() else Bird(icon, 46f)
         Label(title, 21.6f, Daily.navy, 700, 35.64f, serif = true)
         Spacer(Modifier.weight(1f))
         if (tag != null) Box(Modifier.background(tagBg, CircleShape).padding(horizontal = 9.dp, vertical = 2.dp)) { Label(tag, 12f, tagFg, 900, 19.8f, maxLines = 1) }   // 2026-12-20 標籤不換行（大字模式會變兩行）

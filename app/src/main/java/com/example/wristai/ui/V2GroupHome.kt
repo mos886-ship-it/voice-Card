@@ -67,7 +67,7 @@ import com.example.voiceai.talkcore.*
     Column(Modifier.fillMaxSize().testTag("grouphomeBody").verticalScroll(rememberScrollState())
         .padding(horizontal=18.dp).padding(top=10.dp,bottom=18.dp)) {
         PaperTitle(group?.name?:"我們這一家",if(group==null)"7 人 · 家人" else "成員".tr+" · "+group.members.size)
-        GroupPills(listOf("管理","對話","📌 佈告欄","成員"),if(members)3 else 0) {
+        GroupPills(listOf("管理","對話","EMA","成員"),if(members)3 else 0) {
             when(it) {
                 0 -> members=false
                 1 -> open(if(group==null)"chats" else "room")

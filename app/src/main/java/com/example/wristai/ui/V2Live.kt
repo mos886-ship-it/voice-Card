@@ -145,7 +145,7 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
         QuietRow("🍱 " + "飲食".tr, if (meals.isEmpty()) "今天還沒記".tr else "已記 {0} 餐 · 約 {1} 大卡".trf(meals.size, kcal),
             if (meals.isEmpty()) "拍一張就好".tr else "熱量是 AI 估算".tr, "todayFood") { open("foodlog") }
         rule()
-        QuietRow("佈告".tr, "拍照打卡".tr, "照片佈告保留 48 小時".tr, "todayBoard", board = true) { open("board") }
+        QuietRow("EMA".tr, "拍照打卡".tr, "照片佈告保留 48 小時".tr, "todayBoard", board = true) { open("board") }
     }
 }
 
