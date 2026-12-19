@@ -224,3 +224,8 @@
 ## A28（追加，2026-12-20 12:10 哈哈；已做；無 migration）
 - `POST /v1/accounts/calls/<cid>/signal` 接受 `signal.type="reaction"`，body `{type:"reaction", id}`；`id` 限 `heart`／`laugh`／`party`／`got_it`／`again`／`slower`（其他或缺少 id → 400「訊號格式不對」）。
 - 轉送規則同 caption／ptt：`to` 限同通話成員或群組 `"*"`（送其他 joined、不含 sender 自己）；TTL 60 秒、每人每通話 256 筆；通話結束 409「這通電話已結束」。
+
+## A29（追加，2026-12-20 12:20 哈哈；已做；無 migration）
+- `POST /v1/accounts/calls/<cid>/signal` 接受 `signal.type="board"`：`{type:"board", op:"show"|"image"|"mark"|"clear"|"end", board, page?, i?, n?, d?, x?, y?, u?, v?}`。
+- 驗證：`op` 限五種；`board` 字串 1–100 字；`page` 若給需字串 ≤300；`i`／`n` 若給需整數；`image` 需 `d` 非空字串 ≤64KB（4,000 字分片可）、`i<n`（0–10000）；`mark` 的 `x/y/u/v` 若給需有限數字；壞格式 → 400「訊號格式不對」。單筆有 64KB 上限空間，8KB 以上沒問題（HTTP body 上限遠高於此）。
+- 轉送規則同 caption／ptt／reaction：`to` 限同通話成員或群組 `"*"`（送其他 joined、不含 sender）；TTL 60 秒、每人每通話 256 筆；通話結束 409「這通電話已結束」。

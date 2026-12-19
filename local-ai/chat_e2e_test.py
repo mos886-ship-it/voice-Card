@@ -1242,6 +1242,38 @@ try:
                             {"to": contactB, "signal": {"type": "reaction"}},
                             {"X-Account-Token": tokenA})
         assert code == 400, f"A28 缺 reaction id 應 400: {code}"
+        # A29 board 訊號（show／image 分片／mark／clear／end）
+        code, bd1 = hit(f"/v1/accounts/calls/{call1}/signal",
+                        {"to": contactB, "signal": {"type": "board", "op": "show", "board": "bd1",
+                                                     "page": "p1", "i": 0, "n": 1}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and bd1.get("ok") is True, f"A29 board show: {code} {bd1}"
+        code, bd2 = hit(f"/v1/accounts/calls/{call1}/signal",
+                        {"to": contactB, "signal": {"type": "board", "op": "image", "board": "bd1",
+                                                     "page": "p1", "i": 0, "n": 1, "d": "QUJD" * 1000}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A29 board image 4000 字: {code} {bd2}"
+        code, bd3 = hit(f"/v1/accounts/calls/{call1}/signal",
+                        {"to": contactB, "signal": {"type": "board", "op": "mark", "board": "bd1",
+                                                     "page": "p1", "x": 0.1, "y": 0.2, "u": 0.3, "v": 0.4}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A29 board mark: {code} {bd3}"
+        code, bdl = hit(f"/v1/accounts/calls/{call1}/signals", {"after": 0, "wait": 0},
+                        {"X-Account-Token": tokenB})
+        btypes = [(x["signal"].get("type"), x["signal"].get("op")) for x in bdl.get("signals", [])]
+        assert ("board", "image") in btypes and ("board", "mark") in btypes, f"A29 B 收到 board 訊號: {btypes}"
+        code, bdbad = hit(f"/v1/accounts/calls/{call1}/signal",
+                          {"to": contactB, "signal": {"type": "board", "op": "nope", "board": "bd1"}},
+                          {"X-Account-Token": tokenA})
+        assert code == 400 and bdbad.get("error") == "訊號格式不對", f"A29 壞 board op 應 400: {code} {bdbad}"
+        code, bdbig = hit(f"/v1/accounts/calls/{call1}/signal",
+                          {"to": contactB, "signal": {"type": "board", "op": "image", "board": "bd1", "d": "x" * 70000}},
+                          {"X-Account-Token": tokenA})
+        assert code == 400, f"A29 超大 image 分片應 400: {code}"
+        code, bdbd = hit(f"/v1/accounts/calls/{call1}/signal",
+                         {"to": contactB, "signal": {"type": "board", "op": "show", "board": ""}},
+                         {"X-Account-Token": tokenA})
+        assert code == 400, f"A29 缺 board id 應 400: {code}"
         code, sg_bad = hit(f"/v1/accounts/calls/{call1}/signal",
                            {"to": contactB, "signal": {"type": "nope"}}, {"X-Account-Token": tokenA})
         assert code == 400 and sg_bad.get("error") == "訊號格式不對", f"A26 壞 signal 應 400: {code} {sg_bad}"

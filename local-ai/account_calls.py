@@ -253,7 +253,7 @@ class AccountCalls:
             if not isinstance(signal, dict):
                 raise CallError(400, "格式不對")
             stype = signal.get("type")
-            if stype not in ("offer", "answer", "candidate", "caption", "bye", "ptt", "reaction"):
+            if stype not in ("offer", "answer", "candidate", "caption", "bye", "ptt", "reaction", "board"):
                 raise CallError(400, "訊號格式不對")
             if stype == "ptt":
                 if signal.get("state") not in ("start", "stop"):
@@ -262,6 +262,36 @@ class AccountCalls:
                 # A28：視訊快捷反應（只有 id；6 種片語／emoji）
                 if signal.get("id") not in ("heart", "laugh", "party", "got_it", "again", "slower"):
                     raise CallError(400, "訊號格式不對")
+            if stype == "board":
+                # A29：視訊畫布（一起看照片、圈選）；image 分片 4000 字、單筆上限 64KB
+                op = signal.get("op")
+                if op not in ("show", "image", "mark", "clear", "end"):
+                    raise CallError(400, "訊號格式不對")
+                board = signal.get("board")
+                if not isinstance(board, str) or not (1 <= len(board) <= 100):
+                    raise CallError(400, "訊號格式不對")
+                if "page" in signal and signal.get("page") is not None:
+                    if not isinstance(signal.get("page"), str) or len(signal.get("page")) > 300:
+                        raise CallError(400, "訊號格式不對")
+                for k in ("i", "n"):
+                    if k in signal and signal.get(k) is not None and type(signal.get(k)) is not int:
+                        raise CallError(400, "訊號格式不對")
+                if op == "image":
+                    d = signal.get("d")
+                    if not isinstance(d, str) or not d or len(d) > SIGNAL_MAX_BYTES:
+                        raise CallError(400, "訊號格式不對")
+                    i = signal.get("i")
+                    n = signal.get("n")
+                    if (i is not None and not (0 <= i <= 10000)) or (n is not None and not (1 <= n <= 10000)):
+                        raise CallError(400, "訊號格式不對")
+                    if i is not None and n is not None and i >= n:
+                        raise CallError(400, "訊號格式不對")
+                if op == "mark":
+                    for k in ("x", "y", "u", "v"):
+                        if k in signal and signal.get(k) is not None:
+                            v = signal.get(k)
+                            if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (float("inf"), float("-inf")):
+                                raise CallError(400, "訊號格式不對")
             if stype in ("offer", "answer"):
                 sdp = signal.get("sdp")
                 if not isinstance(sdp, str) or not sdp or len(sdp.encode("utf-8")) > SIGNAL_MAX_BYTES:

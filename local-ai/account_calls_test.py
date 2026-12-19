@@ -109,6 +109,27 @@ class AccountCallsTest(unittest.TestCase):
         with self.assertRaises(ac.CallError) as e:
             self.calls.signal("A", c["id"], "B", {"type": "reaction"})
         self.assertEqual(e.exception.code, 400)
+        # A29 board 訊號（show／image／mark／clear／end 驗證）
+        br = self.calls.signal("A", c["id"], "B", {"type": "board", "op": "show", "board": "bd1",
+                                                    "page": "p1", "i": 0, "n": 2})
+        self.assertTrue(br["ok"])
+        br2 = self.calls.signal("A", c["id"], "B", {"type": "board", "op": "image", "board": "bd1",
+                                                     "page": "p1", "i": 0, "n": 2, "d": "QUJD" * 10})
+        self.assertTrue(br2["ok"])
+        br3 = self.calls.signal("A", c["id"], "B", {"type": "board", "op": "mark", "board": "bd1",
+                                                     "page": "p1", "x": 0.1, "y": 0.2, "u": 0.3, "v": 0.4})
+        self.assertTrue(br3["ok"])
+        self.assertTrue(self.calls.signal("A", c["id"], "B", {"type": "board", "op": "clear", "board": "bd1"})["ok"])
+        self.assertTrue(self.calls.signal("A", c["id"], "B", {"type": "board", "op": "end", "board": "bd1"})["ok"])
+        for bad in ({"type": "board", "op": "nope", "board": "bd1"},
+                    {"type": "board", "op": "show", "board": ""},
+                    {"type": "board", "op": "image", "board": "bd1", "d": "x" * 70000},
+                    {"type": "board", "op": "image", "board": "bd1", "i": 2, "n": 2, "d": "QUJD"},
+                    {"type": "board", "op": "mark", "board": "bd1", "x": "bad"},
+                    {"type": "board", "op": "show", "board": "bd1", "i": "x"}):
+            with self.assertRaises(ac.CallError) as e:
+                self.calls.signal("A", c["id"], "B", bad)
+            self.assertEqual(e.exception.code, 400)
         # 上限 256（丟最舊）
         for i in range(260):
             self.calls.signal("A", c["id"], "B", {"type": "candidate", "c": f"c{i}"})
