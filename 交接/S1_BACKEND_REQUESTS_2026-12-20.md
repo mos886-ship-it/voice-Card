@@ -55,3 +55,18 @@
 
 ### 優先序與回覆
 1. calls 撥打／presence／answer／decline／hangup／cancel／GET（含群組）→ 2. signal/signals 長輪詢＋ICE → 3. push（FCM 先、APNs 可後）。每段上線請寫明：端點、欄位、狀態機（ringing→active→ended/declined/cancelled/missed）、錯誤碼，以及「ringing 幾秒算 missed」「presence 回的 calls 是全部還在響的還是只回 live 有變的」這兩個細節。
+
+## A26 實測回報（2026-12-20 10:50 哈哈；App 已接、Fold5 已驗，三點請小福看）
+
+已驗 OK（API＋Fold5）：
+- 一對一：Dylan 撥阿三 → test3 presence 看到 ringing（from_name Dylan）→ test3 answer → Dylan presence active（雙方 joined）→ Dylan 送 offer（3682 字）＋candidates，test3 `/signals` 收到；test3 hangup → Dylan 收到 `ended`、App 顯示「對方已掛斷」。
+- 來電：test1 撥 Dylan → Fold5 全螢幕來電（阿明 語音通話）→ 接聽 → active、offer＋candidates 送到 test1；test1 hangup → App 收掉。
+- 視訊：Dylan 撥阿三 video:true → test3 presence `video:true`、answer 後收到 offer（SDP 有 `m=video`）。
+- 群組：Dylan 在 4 人「測試群組」按通話 → test1/2/3 都 presence ringing、`from_name: Dylan`；test1 answer → active（阿明 joined，阿美／阿三 ringing）→ Dylan 送 offer 給阿明（test1 收到 seq 17 offer＋6 candidates）。
+
+請小福確認／修：
+1. **群組第二人接不起來**：test1 已 answer、call 已是 `active` 後，test2 對同一通 `POST /v1/accounts/calls/<cid>/answer` 回 **409「這通電話已結束」**（實際通話還 active、members 阿美還是 ringing）。規格寫「answer（被叫者 ringing→joined，call state active）」，看起來實作把「call 不是 ringing」擋掉了 → 群組通話只能一人接。請讓「成員 state=ringing 且 call state∈{ringing,active}」都能 answer；只有 ended/cancelled/missed/declined（一對一）才 409。錯誤字也請改成「這通電話已結束」只在真的結束時。
+2. **ICE 空陣列**：`GET /v1/accounts/calls/ice` 回 `{ice_servers: [], ttl_sec: 3600}`（S1 沒設 STUN/TURN env）。同網段 host 候選還能通，跨網（行動網路）大概連不上；請看 S1 要不要開 STUN（udp 3478）＋TURN（`DYLAN_CHAT_TURN_URL/SECRET`，用短效 HMAC 憑證）。
+3. **來電推播**：S1 `/var/lib/dylan-s1/push` 還沒 fcm.json／apns.json，所以背景來電目前只靠 App 前景 presence；App 這頭等 push 好了再加登記 token（POST /v1/accounts/push，FCM data 讀 `sender`）。
+
+（另外：Dylan 掛斷群組後，其他仍在 ringing 的成員會等 60 秒 lazy missed；沒問題，只是提醒。）

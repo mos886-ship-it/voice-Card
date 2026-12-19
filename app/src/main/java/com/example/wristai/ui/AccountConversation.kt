@@ -87,6 +87,7 @@ import com.example.voiceai.talkcore.ChatStore
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.TalkMsg
 import com.example.voiceai.talkcore.accountErrorText
+import com.example.wristai.AccountCall
 import com.example.wristai.AccountChats
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
@@ -255,7 +256,7 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
 /**
  * 帳號好友一對一聊天室（/v1/accounts 的 messages）。畫面照 chatroom-spec（V2Chatroom 元件）：
  * 山景紙本、尾羽氣泡、日期分隔、時間外置。最新一則記到 [AccountChats]，讓「對話」分頁列得出來。
- * 帳號一對一目前沒有通話／視訊引擎（P0-3），頂欄先不顯示那兩顆。
+ * 通話／視訊（2026-12-20 S1 A26）：頂欄按鈕走 AccountCall（WebRTC＋S1 calls/signaling），一對一與群組 2–4 人。
  */
 @Composable
 internal fun AccountConversation(account: String, peer: String, back: () -> Unit, gid: String? = null) {
@@ -640,8 +641,11 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     CompositionLocalProvider(LocalMediaGid provides gid) {
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt().chatBackdrop().imePadding()) {
         RoomHeader(peerName, if (isGroup) "{0} 人".trf((groupInfo?.members?.size ?: 0) + (groupInfo?.invited?.size ?: 0)) else "",
-            onBack = back, onCall = {}, onVideo = {}, onMore = {},
-            showCall = false, showVideo = false, showMore = false) {
+            onBack = back,
+            onCall = { AccountCall.start(context, to = if (isGroup) null else peer, gid = if (isGroup) gid else null, video = false) },
+            onVideo = { AccountCall.start(context, to = if (isGroup) null else peer, gid = if (isGroup) gid else null, video = true) },
+            onMore = {},
+            showCall = true, showVideo = true, showMore = false) {
             if (isGroup) Box(Modifier.size(40.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
                 Label("👥", 17f, Paper.navy, 900, 22f, literal = true)
             } else RoomAvatar(peerName, tintOf(peer), 40)

@@ -1,0 +1,619 @@
+package com.example.wristai
+
+import android.content.Context
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.os.SystemClock
+import com.example.voiceai.shared.tr
+import com.example.voiceai.talkcore.AccountServiceError
+import com.example.voiceai.talkcore.accountErrorText
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.webrtc.AudioSource
+import org.webrtc.AudioTrack
+import org.webrtc.Camera1Enumerator
+import org.webrtc.Camera2Enumerator
+import org.webrtc.CameraVideoCapturer
+import org.webrtc.IceCandidate
+import org.webrtc.MediaConstraints
+import org.webrtc.MediaStream
+import org.webrtc.MediaStreamTrack
+import org.webrtc.PeerConnection
+import org.webrtc.RtpReceiver
+import org.webrtc.RtpTransceiver
+import org.webrtc.SdpObserver
+import org.webrtc.SessionDescription
+import org.webrtc.SurfaceTextureHelper
+import org.webrtc.VideoSource
+import org.webrtc.VideoTrack
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * S1 A26（2026-12-20）：帳號模式的語音／視訊通話（X-Account-Token）。
+ *
+ * - 撥打：POST /v1/accounts/calls；來電／狀態：POST /v1/accounts/calls/presence 長輪詢（20 秒）。
+ * - 媒體：WebRTC（跟聊天視訊同一個 PeerConnectionFactory／EGL）；聲音＋影像各一條 transceiver，影像預設停用（語音通話不開鏡頭），
+ *   「切換視訊」只是把影像 track 打開、開始收音，不需要重新協商。
+ * - 訊號：雙方的 offer／answer／candidate 經 POST /v1/accounts/calls/<cid>/signal → 對方用 /signals 長輪詢收。
+ *   誰送 offer：contact id 字串小的那方（一對一、群組 mesh 都一樣，避免兩邊同時 offer）。
+ * - 一對一＋群組（2–4 人）mesh：每位 joined 成員互相一條 PeerConnection。
+ * - 不持久化：通話結束就全部清掉（S1 也不存）。推播（App 背景響鈴）第二輪再接（S1 push 尚未設定）。
+ */
+internal object AccountCall {
+    data class Member(val contact: String, val name: String, val state: String)
+    data class Info(val id: String, val room: String, val kind: String, val to: String?, val gid: String?,
+                    val from: String, val fromName: String, val video: Boolean, val state: String,
+                    val members: List<Member>) {
+        /** 跟我通話的對方稱呼（一對一：另一位成員；群組：所有其他成員名字用「、」接）。 */
+        fun title(me: String?): String {
+            val others = members.filter { it.contact != me && it.state != "left" && it.state != "declined" }
+            return when {
+                others.isEmpty() -> if (kind == "dm") (to ?: fromName).take(8) else "群組通話".tr
+                kind == "dm" -> others.first().name.ifBlank { others.first().contact.take(8) }
+                else -> "群組通話".tr + " · " + others.joinToString("、") { it.name.ifBlank { it.contact.take(6) } }
+            }
+        }
+    }
+    data class Active(val info: Info, val outgoing: Boolean, val createdAtMs: Long)
+
+    private val main = Dispatchers.Main.immediate
+    private val scope = CoroutineScope(SupervisorJob() + main)
+
+    private val _incoming = MutableStateFlow<Info?>(null)
+    val incoming: StateFlow<Info?> = _incoming
+    private val _active = MutableStateFlow<Active?>(null)
+    val active: StateFlow<Active?> = _active
+    private val _muted = MutableStateFlow(false)
+    val muted: StateFlow<Boolean> = _muted
+    private val _speaker = MutableStateFlow(false)
+    val speaker: StateFlow<Boolean> = _speaker
+    private val _video = MutableStateFlow(false)
+    val video: StateFlow<Boolean> = _video
+    private val _camera = MutableStateFlow(true)
+    val camera: StateFlow<Boolean> = _camera
+    private val _local = MutableStateFlow<VideoTrack?>(null)
+    val local: StateFlow<VideoTrack?> = _local
+    private val _remote = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
+    val remote: StateFlow<Map<String, VideoTrack>> = _remote
+    private val _connected = MutableStateFlow<Set<String>>(emptySet())
+    val connected: StateFlow<Set<String>> = _connected
+    private val _me = MutableStateFlow<String?>(null)
+    val me: StateFlow<String?> = _me
+    /** 通話結束時顯示一次的字（對方掛斷、拒接、未接聽…）。 */
+    val note = MutableStateFlow<String?>(null)
+    /** 撥不出去／裝置問題，顯示一次。 */
+    val problem = MutableStateFlow<String?>(null)
+
+    private var ctx: Context? = null
+    private var secret: String? = null
+    private var myContact: String? = null
+    private var watchJob: Job? = null
+    private var signalJob: Job? = null
+    private var iceJob: Job? = null
+    /** 叫 presence 長輪詢立刻回來重抓（撥打／接聽／掛斷後不等最多 20 秒）。 */
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private data class Polled(val raw: JSONObject?, val err: Int)
+    @Volatile private var ice: List<PeerConnection.IceServer> = emptyList()
+
+    private val pcs = ConcurrentHashMap<String, PeerConnection>()
+    private val pendingC = ConcurrentHashMap<String, MutableList<IceCandidate>>()
+    private val remoteSet = ConcurrentHashMap<String, Boolean>()
+
+    private var audioSrc: AudioSource? = null
+    private var audioTrk: AudioTrack? = null
+    private var videoSrc: VideoSource? = null
+    private var videoTrk: VideoTrack? = null
+    private var capturer: CameraVideoCapturer? = null
+    private var texture: SurfaceTextureHelper? = null
+    private var lease: MicrophoneControl.Lease? = null
+    private var prevAudioMode: Int? = null
+
+    /** 已登入帳號時開始看來電（V2Shell LaunchedEffect 呼叫；登出或關掉畫面就 [stopWatch]）。 */
+    fun watch(c: Context) {
+        val app = c.applicationContext
+        val sec = AccountStore.deviceSecret(app)
+        val ct = AccountStore.contact(app)
+        if (sec == null || ct == null) { stopWatch(); return }
+        if (watchJob?.isActive == true && sec == secret && ct == myContact) return
+        stopWatch()
+        ctx = app; secret = sec; myContact = ct; _me.value = ct
+        iceJob = scope.launch {
+            runCatching {
+                val raw = withContext(Dispatchers.IO) { AccountClient.callsIce(sec) }
+                ice = parseIce(raw)
+            }
+        }
+        watchJob = scope.launch { presenceLoop(app, sec, ct) }
+    }
+
+    /** 停止看來電（登出）；進行中的通話也一起收掉。 */
+    fun stopWatch() {
+        watchJob?.cancel(); watchJob = null
+        iceJob?.cancel(); iceJob = null
+        if (_active.value != null || _incoming.value != null) finishNow(null)
+        _incoming.value = null
+        _me.value = null
+        secret = null; myContact = null; ctx = null
+    }
+
+    // ---------------- 對外動作 ----------------
+
+    /** 撥打：to（好友）或 gid（群組）二選一。 */
+    fun start(c: Context, to: String? = null, gid: String? = null, video: Boolean = false) {
+        val app = c.applicationContext
+        watch(app)
+        val sec = secret ?: run { problem.value = "請先登入帳號".tr; return }
+        problem.value = null
+        scope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) { AccountClient.callCreate(sec, to = to, gid = gid, video = video) }
+                val info = parseCall(raw.optJSONObject("call") ?: return@launch)
+                _video.value = video; _speaker.value = video; _muted.value = false; _camera.value = true
+                _active.value = Active(info, outgoing = true, createdAtMs = System.currentTimeMillis())
+                wake.trySend(Unit)
+            } catch (e: Exception) {
+                problem.value = acctFailure(e)
+            }
+        }
+    }
+
+    /** 接聽來電。 */
+    fun answer(c: Context) {
+        val app = c.applicationContext
+        watch(app)
+        val inc = _incoming.value ?: return
+        val sec = secret ?: return
+        scope.launch {
+            try {
+                val raw = withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "answer") }
+                val info = parseCall(raw.optJSONObject("call") ?: return@launch)
+                _incoming.value = null
+                _video.value = info.video; _speaker.value = info.video; _muted.value = false; _camera.value = true
+                _active.value = Active(info, outgoing = false, createdAtMs = System.currentTimeMillis())
+                wake.trySend(Unit)
+                onActive(info)
+            } catch (e: Exception) {
+                problem.value = acctFailure(e)
+                _incoming.value = null
+            }
+        }
+    }
+
+    /** 拒接來電。 */
+    fun decline() {
+        val inc = _incoming.value ?: return
+        val sec = secret ?: return
+        _incoming.value = null
+        wake.trySend(Unit)
+        scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "decline") } } }
+    }
+
+    /** 掛斷／取消（撥號中＝cancel，已接通＝hangup）。 */
+    fun hangUp() {
+        val a = _active.value ?: run { finishNow(null); return }
+        val sec = secret
+        val action = if (a.outgoing && a.info.state == "ringing") "cancel" else "hangup"
+        finishNow(null)
+        wake.trySend(Unit)
+        if (sec != null) scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, a.info.id, action) } } }
+    }
+
+    fun setMuted(on: Boolean) {
+        _muted.value = on
+        runCatching { audioTrk?.setEnabled(!on) }
+    }
+
+    /** 語音／視訊互切：影像 track 早就協商好，這裡只開關 + 開始／停止收音；擴音跟著切。 */
+    fun setVideo(on: Boolean) {
+        if (_video.value == on) return
+        _video.value = on
+        _speaker.value = on
+        applySpeaker(on)
+        applyVideoEnabled()
+        if (on) startCapture() else stopCapture()
+    }
+
+    fun setCamera(on: Boolean) {
+        _camera.value = on
+        applyVideoEnabled()
+        if (_video.value) { if (on) startCapture() else stopCapture() }
+    }
+
+    fun setSpeaker(on: Boolean) {
+        _speaker.value = on
+        applySpeaker(on)
+    }
+
+    // ---------------- 來電／狀態長輪詢 ----------------
+
+    private suspend fun presenceLoop(app: Context, sec: String, ct: String) {
+        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            val live = listOfNotNull(_active.value?.info?.id)
+            val poll = scope.async(Dispatchers.IO) {
+                try { Polled(AccountClient.callsPresence(sec, live, 20), 0) }
+                catch (e: Exception) {
+                    Polled(null, if (e is AccountServiceError && e.code == 401) 401 else -1)
+                }
+            }
+            // 撥打／接聽／掛斷會送 wake：立刻取消這次長輪詢、用新的 live 清單重抓
+            val res = select<Polled?> {
+                poll.onAwait { it }
+                wake.onReceive { poll.cancel(); null }
+            } ?: continue
+            if (res.err == 401) { stopWatch(); return }
+            val raw = res.raw
+            if (raw == null) { delay(1500); continue }
+            val arr = raw.optJSONArray("calls") ?: JSONArray()
+            var ringing: Info? = null
+            var mine: Info? = null
+            val ids = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val info = runCatching { parseCall(arr.getJSONObject(i)) }.getOrNull() ?: continue
+                ids += info.id
+                if (_active.value?.info?.id == info.id) mine = info
+                else if (info.state == "ringing" && info.from != ct) {
+                    val m = info.members.firstOrNull { it.contact == ct }
+                    if (m != null && m.state == "ringing") ringing = info
+                }
+            }
+            // 來電：新的就亮；原本那通不再回（取消／已接／已過期）就收
+            val curIn = _incoming.value
+            if (ringing != null) { if (curIn?.id != ringing.id) _incoming.value = ringing }
+            else if (curIn != null && curIn.id !in ids) _incoming.value = null
+            // 進行中的通話（只採信「這次真的有問 live 裡那通」的回應，避免舊的 live=[] 回應把剛撥出的通話收掉）
+            val cur = _active.value
+            if (cur != null && live.firstOrNull() == cur.info.id) {
+                if (mine == null) finishNow("通話結束".tr)
+                else onActive(mine)
+            }
+        }
+    }
+
+    /** 通話狀態更新：狀態字、成員進出、新成員的 PeerConnection / offer。 */
+    private fun onActive(info: Info) {
+        val a = _active.value ?: return
+        if (a.info.id != info.id) return
+        when (info.state) {
+            "ended" -> { finishNow(endNote(info)); return }
+            "cancelled" -> { finishNow(if (a.outgoing) "已取消".tr else "對方已取消".tr); return }
+            "missed" -> { finishNow("未接聽".tr); return }
+            "declined" -> { finishNow("對方已拒接".tr); return }
+        }
+        _active.value = a.copy(info = info)
+        if (info.state != "active") return
+        val my = myContact ?: return
+        if (audioTrk == null) ensureMedia()
+        val joined = info.members.filter { it.state == "joined" && it.contact != my }.map { it.contact }
+        // 有人離開了：收掉他的連線
+        pcs.keys.filter { it !in joined }.forEach { dropPeer(it) }
+        if (signalJob?.isActive != true) startSignals(info.id)
+        joined.forEach { peer -> scope.launch { ensurePeer(peer, info.id, offer = my < peer) } }
+    }
+
+    private fun endNote(info: Info): String {
+        val my = myContact
+        val other = info.members.firstOrNull { it.contact != my }
+        return when (other?.state) {
+            "declined" -> "對方已拒接".tr
+            "missed" -> "未接聽".tr
+            "left" -> if (info.kind == "dm") "對方已掛斷".tr else "通話結束".tr
+            else -> "通話結束".tr
+        }
+    }
+
+    // ---------------- 訊號 ----------------
+
+    private fun startSignals(cid: String) {
+        val sec = secret ?: return
+        signalJob?.cancel()
+        signalJob = scope.launch {
+            var after = 0
+            while (isActive) {
+                val raw = try {
+                    withContext(Dispatchers.IO) { AccountClient.callSignals(sec, cid, after, 20) }
+                } catch (e: Exception) {
+                    if (e is AccountServiceError && (e.code == 401 || e.code == 404 || e.code == 409)) break
+                    delay(1500); continue
+                }
+                val arr = raw.optJSONArray("signals") ?: continue
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    after = maxOf(after, o.optInt("seq"))
+                    val from = o.optString("from")
+                    val s = o.optJSONObject("signal") ?: continue
+                    runCatching { onSignal(cid, from, s) }
+                }
+            }
+        }
+    }
+
+    private fun sendSignal(peer: String, sig: JSONObject) {
+        val sec = secret ?: return
+        val cid = _active.value?.info?.id ?: return
+        scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callSignal(sec, cid, peer, sig) } } }
+    }
+
+    private suspend fun ensurePeer(peer: String, cid: String, offer: Boolean) {
+        if (pcs.containsKey(peer)) return
+        val c = ctx ?: return
+        val f = TalkP2P.factory(c, video = true)
+        var servers = ice
+        if (servers.isEmpty() && iceJob?.isActive == true) {
+            withContext(Dispatchers.IO) { iceJob?.join() }
+            servers = ice
+        }
+        val config = PeerConnection.RTCConfiguration(servers).apply {
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+            bundlePolicy = PeerConnection.BundlePolicy.MAXBUNDLE
+            continualGatheringPolicy = PeerConnection.ContinualGatheringPolicy.GATHER_CONTINUALLY
+        }
+        val pc = f.createPeerConnection(config, observer(peer)) ?: return
+        pcs[peer] = pc
+        pendingC[peer] = mutableListOf()
+        remoteSet[peer] = false
+        val stream = "acct-call"
+        audioTrk?.let { runCatching { pc.addTrack(it, listOf(stream)) } }
+        videoTrk?.let { runCatching { pc.addTrack(it, listOf(stream)) } }
+        if (offer) sendOffer(pc, peer)
+    }
+
+    private fun observer(peer: String) = object : PeerConnection.Observer {
+        override fun onIceCandidate(c: IceCandidate) {
+            sendSignal(peer, JSONObject().put("type", "candidate").put("c", c.sdp).put("mid", c.sdpMid).put("idx", c.sdpMLineIndex))
+        }
+        override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) {}
+        override fun onSignalingChange(s: PeerConnection.SignalingState) {}
+        override fun onIceConnectionChange(s: PeerConnection.IceConnectionState) {
+            scope.launch {
+                _connected.value = when (s) {
+                    PeerConnection.IceConnectionState.CONNECTED, PeerConnection.IceConnectionState.COMPLETED ->
+                        _connected.value + peer
+                    PeerConnection.IceConnectionState.FAILED, PeerConnection.IceConnectionState.CLOSED ->
+                        _connected.value - peer
+                    else -> _connected.value
+                }
+            }
+        }
+        override fun onIceConnectionReceivingChange(b: Boolean) {}
+        override fun onIceGatheringChange(s: PeerConnection.IceGatheringState) {}
+        override fun onAddStream(s: MediaStream) {}
+        override fun onRemoveStream(s: MediaStream) {}
+        override fun onDataChannel(dc: org.webrtc.DataChannel) {}
+        override fun onRenegotiationNeeded() {}
+        override fun onAddTrack(r: RtpReceiver, streams: Array<out MediaStream>) {
+            val t = r.track()
+            if (t is VideoTrack) {
+                scope.launch { _remote.value = _remote.value + (peer to t) }
+            }
+        }
+    }
+
+    private fun sendOffer(pc: PeerConnection, peer: String) {
+        pc.createOffer(object : Sdp() {
+            override fun onCreateSuccess(d: SessionDescription) {
+                pc.setLocalDescription(object : Sdp() {
+                    override fun onSetSuccess() { sendSignal(peer, JSONObject().put("type", "offer").put("sdp", d.description)) }
+                }, d)
+            }
+        }, MediaConstraints())
+    }
+
+    private fun onSignal(cid: String, from: String, s: JSONObject) {
+        when (s.optString("type")) {
+            "offer" -> scope.launch {
+                ensurePeer(from, cid, offer = false)
+                val pc = pcs[from] ?: return@launch
+                pc.setRemoteDescription(object : Sdp() {
+                    override fun onSetSuccess() {
+                        drain(from)
+                        pc.createAnswer(object : Sdp() {
+                            override fun onCreateSuccess(d: SessionDescription) {
+                                pc.setLocalDescription(object : Sdp() {
+                                    override fun onSetSuccess() { sendSignal(from, JSONObject().put("type", "answer").put("sdp", d.description)) }
+                                }, d)
+                            }
+                        }, MediaConstraints())
+                    }
+                }, SessionDescription(SessionDescription.Type.OFFER, s.optString("sdp")))
+            }
+            "answer" -> scope.launch {
+                val pc = pcs[from] ?: return@launch
+                pc.setRemoteDescription(object : Sdp() {
+                    override fun onSetSuccess() { drain(from) }
+                }, SessionDescription(SessionDescription.Type.ANSWER, s.optString("sdp")))
+            }
+            "candidate" -> {
+                val cand = IceCandidate(s.optString("mid"), s.optInt("idx"), s.optString("c"))
+                val pc = pcs[from]
+                if (pc == null) {
+                    scope.launch {
+                        ensurePeer(from, cid, offer = false)
+                        val p = pcs[from] ?: return@launch
+                        val now = synchronized(pendingC) { if (remoteSet[from] == true) true else { pendingC.getOrPut(from) { mutableListOf() } += cand; false } }
+                        if (now) p.addIceCandidate(cand)
+                    }
+                } else {
+                    val now = synchronized(pendingC) { if (remoteSet[from] == true) true else { pendingC.getOrPut(from) { mutableListOf() } += cand; false } }
+                    if (now) pc.addIceCandidate(cand)
+                }
+            }
+        }
+    }
+
+    /** 遠端描述設好：先到的候選在鎖外加入（避免與 signaling 執行緒互等）。 */
+    private fun drain(peer: String) {
+        val queued = synchronized(pendingC) {
+            remoteSet[peer] = true
+            pendingC[peer]?.toList().also { pendingC[peer]?.clear() } ?: emptyList()
+        }
+        val pc = pcs[peer]
+        queued.forEach { runCatching { pc?.addIceCandidate(it) } }
+    }
+
+    private open class Sdp : SdpObserver {
+        override fun onCreateSuccess(d: SessionDescription) {}
+        override fun onSetSuccess() {}
+        override fun onCreateFailure(e: String?) {}
+        override fun onSetFailure(e: String?) {}
+    }
+
+    // ---------------- 媒體 ----------------
+
+    /** 第一次需要麥克風／鏡頭時才建（響鈴中不佔麥克風）。 */
+    private fun ensureMedia() {
+        if (audioTrk != null) return
+        val c = ctx ?: return
+        val l = MicrophoneControl.app.acquire(MicrophoneControl.Owner.REMOTE_TALK)
+        if (l == null) { problem.value = "麥克風被其他功能佔用".tr; return }
+        lease = l
+        runCatching {
+            val f = TalkP2P.factory(c, video = true)
+            val asrc = f.createAudioSource(MediaConstraints())
+            audioSrc = asrc
+            audioTrk = f.createAudioTrack("acct-call-audio", asrc).also { it.setEnabled(!_muted.value) }
+            val en = if (Camera2Enumerator.isSupported(c)) Camera2Enumerator(c) else Camera1Enumerator()
+            val camName = en.deviceNames.firstOrNull(en::isFrontFacing) ?: en.deviceNames.firstOrNull() ?: error("no camera")
+            val cap = en.createCapturer(camName, null) ?: error("no camera")
+            capturer = cap
+            val h = SurfaceTextureHelper.create("AccountCallCamera", TalkP2P.egl.eglBaseContext) ?: error("no texture")
+            texture = h
+            val vsrc = f.createVideoSource(false)
+            videoSrc = vsrc
+            cap.initialize(h, c, vsrc.capturerObserver)
+            val vt = f.createVideoTrack("acct-call-video", vsrc)
+            vt.setEnabled(_video.value && _camera.value)
+            videoTrk = vt
+            _local.value = vt
+            if (_video.value && _camera.value) startCapture()
+            val am = c.getSystemService(AudioManager::class.java)
+            prevAudioMode = am?.mode
+            runCatching { am?.mode = AudioManager.MODE_IN_COMMUNICATION }
+            VideoAudioRoute.start(c)
+            applySpeaker(_speaker.value)
+        }.onFailure { problem.value = "無法開啟麥克風或鏡頭".tr }
+    }
+
+    private fun applyVideoEnabled() { runCatching { videoTrk?.setEnabled(_video.value && _camera.value) } }
+
+    private fun startCapture() {
+        val cap = capturer ?: return
+        Thread { runCatching { cap.startCapture(640, 480, 15) } }.start()
+    }
+
+    private fun stopCapture() {
+        val cap = capturer ?: return
+        Thread { runCatching { cap.stopCapture() } }.start()
+    }
+
+    private fun applySpeaker(on: Boolean) {
+        val c = ctx ?: return
+        val outs = VideoAudioRoute.outs.value
+        if (outs.isNotEmpty()) {
+            val pick = if (on) outs.firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+                       else outs.firstOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+            if (pick != null) { VideoAudioRoute.select(c, pick.key); return }
+        }
+        runCatching { c.getSystemService(AudioManager::class.java)?.isSpeakerphoneOn = on }
+    }
+
+    private fun dropPeer(peer: String) {
+        pcs.remove(peer)?.let { pc -> runCatching { pc.close() }; runCatching { pc.dispose() } }
+        pendingC.remove(peer); remoteSet.remove(peer)
+        _remote.value = _remote.value - peer
+        _connected.value = _connected.value - peer
+    }
+
+    /** 收掉這一通（本機）：訊號、PeerConnection、媒體、音訊模式。 */
+    private fun cleanup() {
+        signalJob?.cancel(); signalJob = null
+        pcs.keys.toList().forEach { dropPeer(it) }
+        _remote.value = emptyMap(); _connected.value = emptySet()
+        runCatching { capturer?.stopCapture() }
+        runCatching { capturer?.dispose() }
+        runCatching { videoTrk?.dispose() }
+        runCatching { videoSrc?.dispose() }
+        runCatching { texture?.dispose() }
+        runCatching { audioTrk?.dispose() }
+        runCatching { audioSrc?.dispose() }
+        capturer = null; videoTrk = null; videoSrc = null; texture = null; audioTrk = null; audioSrc = null
+        _local.value = null
+        val c = ctx
+        if (c != null) {
+            runCatching { VideoAudioRoute.stop(c) }
+            prevAudioMode?.let { m -> runCatching {
+                val am = c.getSystemService(AudioManager::class.java)
+                if (am != null && am.mode == AudioManager.MODE_IN_COMMUNICATION) am.mode = m
+            } }
+        }
+        prevAudioMode = null
+        runCatching { MicrophoneControl.app.release(lease) }
+        lease = null
+    }
+
+    private fun finishNow(noteText: String?) {
+        cleanup()
+        _active.value = null
+        _muted.value = false
+        _speaker.value = false
+        _video.value = false
+        _camera.value = true
+        if (noteText != null) note.value = noteText
+    }
+
+    private fun acctFailure(e: Exception): String {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        val se = e as? AccountServiceError
+        return se?.serverMessage?.takeIf { it.isNotBlank() } ?: accountErrorText(se?.code ?: 503, null)
+    }
+
+    // ---------------- 解析 ----------------
+
+    private fun parseIce(raw: JSONObject): List<PeerConnection.IceServer> {
+        val out = mutableListOf<PeerConnection.IceServer>()
+        val arr = raw.optJSONArray("ice_servers") ?: return out
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val urls = o.optJSONArray("urls")
+            val first = urls?.let { u -> (0 until u.length()).map { u.optString(it) }.filter { it.isNotBlank() } } ?: continue
+            val user = o.optString("username").ifBlank { null }
+            val cred = o.optString("credential").ifBlank { null }
+            first.forEach { url ->
+                runCatching {
+                    val b = PeerConnection.IceServer.builder(url)
+                    if (user != null && cred != null) b.setUsername(user).setPassword(cred)
+                    out += b.createIceServer()
+                }
+            }
+        }
+        return out
+    }
+
+    private fun parseCall(o: JSONObject): Info {
+        val members = mutableListOf<Member>()
+        o.optJSONArray("members")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val m = arr.optJSONObject(i) ?: continue
+                members += Member(m.optString("contact"), m.optString("name"), m.optString("state"))
+            }
+        }
+        return Info(
+            id = o.optString("id"), room = o.optString("room"), kind = o.optString("kind", "dm"),
+            to = o.optString("to").ifBlank { null }, gid = o.optString("gid").ifBlank { null },
+            from = o.optString("from"), fromName = o.optString("from_name"),
+            video = o.optBoolean("video"), state = o.optString("state"), members = members,
+        )
+    }
+}

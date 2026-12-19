@@ -163,7 +163,7 @@ private data class Quad(val title: String, val body: String, val button: String,
     if (account != null && profilePeer != null && peer == null) {
         val p = requireNotNull(profilePeer)
         FriendProfileScreen(p, onChat = { profilePeer = null; peer = p },
-            onCall = { profilePeer = null; open("call") }, onBack = { profilePeer = null })
+            onCall = { profilePeer = null; AccountCall.start(context, to = p, video = false) }, onBack = { profilePeer = null })
         return
     }
     if (account != null && peer != null) {
@@ -216,7 +216,7 @@ private data class Quad(val title: String, val body: String, val button: String,
         if (tab == 0) {
             ContactSearch("🔍 搜尋對話", query) { query = it }
             ContactActions("＋ 新對話", "選好友或群組開始聊", "📞 通話翻譯", "選好友直接打，國台客互譯", true, true) {
-                open(if (it == 0) "friends" else "call")
+                open(if (it == 0) "friends" else if (account != null) "acctCallPicker" else "call")
             }
         } else {
             ContactSearch("🔍 " + "搜尋好友／好友群／活動團".tr, query) { query = it }

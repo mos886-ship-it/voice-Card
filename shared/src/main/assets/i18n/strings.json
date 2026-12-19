@@ -5390,5 +5390,20 @@
  "比對中…": {"en": "Matching…", "ko": "대조 중…"},
  "目前沒有比對到已在大D的聯絡人（S1 尚未有電話綁定，之後有電話綁定才比得到）。": {"en": "No contacts on Dylan were matched yet (S1 has no phone binding yet, so matching will work later).", "ko": "아직 Dylan에 있는 연락처가 없습니다 (S1에 전화번호 연결이 없어 나중에 대조 가능)."},
  "從系統邀請（S1 目前沒有以聯絡人直接送邀請的端點；請用 QR 或邀請連結）。": {"en": "Invite from the system (S1 has no direct contact-invite endpoint yet; use QR or invite link).", "ko": "시스템에서 초대 (S1에는 연락처 직접 초대 API가 없습니다. QR 또는 링크를 사용하세요)."},
- "QR 被截圖轉傳也不怕：暫停後掃了不成立（伺服器已暫停這張 QR）；按「重新產生 QR」舊 QR 立刻失效。": {"en": "Safe even if the QR is screenshotted: pausing makes scans fail on the server, and regenerating immediately invalidates the old QR.", "ko": "QR을 캡처해도 안전합니다. 일시중지하면 서버에서 스캔이 실패하고, 재생성하면 이전 QR이 즉시 무효화됩니다."}
+ "QR 被截圖轉傳也不怕：暫停後掃了不成立（伺服器已暫停這張 QR）；按「重新產生 QR」舊 QR 立刻失效。": {"en": "Safe even if the QR is screenshotted: pausing makes scans fail on the server, and regenerating immediately invalidates the old QR.", "ko": "QR을 캡처해도 안전합니다. 일시중지하면 서버에서 스캔이 실패하고, 재생성하면 이전 QR이 즉시 무효화됩니다."},
+ "請先登入帳號": {"en": "Please sign in first", "ko": "먼저 로그인하세요"},
+ "通話結束": {"en": "Call ended", "ko": "통화 종료"},
+ "對方已取消": {"en": "The other side canceled", "ko": "상대방이 취소했습니다"},
+ "未接聽": {"en": "Missed", "ko": "부재중"},
+ "對方已拒接": {"en": "Declined", "ko": "상대방이 거절했습니다"},
+ "麥克風被其他功能佔用": {"en": "Microphone is in use by another feature", "ko": "마이크가 다른 기능에서 사용 중입니다"},
+ "無法開啟麥克風或鏡頭": {"en": "Couldn't open the microphone or camera", "ko": "마이크 또는 카메라를 열 수 없습니다"},
+ "響鈴中": {"en": "Ringing", "ko": "벨 울리는 중"},
+ "等待對方接聽…": {"en": "Waiting for the other side to answer…", "ko": "상대방이 받기를 기다리는 중…"},
+ "來電": {"en": "Incoming call", "ko": "수신 전화"},
+ "載入好友失敗": {"en": "Couldn't load friends", "ko": "친구를 불러오지 못했습니다"},
+ "通話翻譯": {"en": "Call & translate", "ko": "통화 번역"},
+ "{0} 位好友": {"en": "{0} friends", "ko": "친구 {0}명"},
+ "選好友直接撥：📞 語音通話、📹 視訊通話（走帳號服務的 WebRTC；雙方都要在線上）。": {"en": "Pick a friend to call: 📞 voice, 📹 video (WebRTC via the account service; both sides must be online).", "ko": "친구를 선택해 바로 전화: 📞 음성, 📹 영상 (계정 서비스 WebRTC, 양쪽 모두 온라인 필요)."},
+ "還沒有好友。": {"en": "No friends yet.", "ko": "아직 친구가 없습니다."}
 }

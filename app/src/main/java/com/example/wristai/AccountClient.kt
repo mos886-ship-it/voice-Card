@@ -452,4 +452,52 @@ object AccountClient {
         return parseAccountRegisterResult(call("/v1/accounts/claim", "POST",
             mapOf("X-Contact-Token" to contactToken), body))
     }
+
+    // ---------------- A26：帳號模式的語音／視訊通話（S1 2026-12-20；全部吃 X-Account-Token） ----------------
+    // 通話與 signaling 都在 S1 記憶體（重啟清空）；呼叫端用 [AccountCall] 解析。長輪詢 wait=20 秒 → 逾時設 35 秒。
+
+    /** 撥打：to（好友）或 gid（群組 2–4 人）二選一；回 {call:{…}}。 */
+    fun callCreate(secret: String, to: String? = null, gid: String? = null, video: Boolean = false): JSONObject {
+        val body = JSONObject().put("video", video)
+        if (to != null) body.put("to", to) else if (gid != null) body.put("gid", gid)
+        return JSONObject(call("/v1/accounts/calls", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
+
+    /** 來電／通話狀態長輪詢：回 {calls:[…]}（響我的來電＋live 清單目前狀態）。 */
+    fun callsPresence(secret: String, live: List<String>, wait: Int = 20): JSONObject {
+        val body = JSONObject().put("wait", wait).put("live", org.json.JSONArray(live))
+        return JSONObject(call("/v1/accounts/calls/presence", "POST", mapOf("X-Account-Token" to secret), body.toString(),
+            readTimeoutMs = if (wait > 0) 35_000 else 20_000))
+    }
+
+    /** 通話動作：answer／decline／hangup／cancel；回 {call:{…}}。 */
+    fun callAction(secret: String, cid: String, action: String): JSONObject =
+        JSONObject(call("/v1/accounts/calls/" + enc(cid) + "/" + action, "POST", mapOf("X-Account-Token" to secret), "{}"))
+
+    /** 取一通電話目前狀態（成員）；回 {call:{…}}。 */
+    fun callGet(secret: String, cid: String): JSONObject =
+        JSONObject(call("/v1/accounts/calls/" + enc(cid), "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** 送 WebRTC 訊號（offer／answer／candidate／caption／bye；群組 caption 可 to="*"）；回 {ok, seq}。 */
+    fun callSignal(secret: String, cid: String, to: String, signal: JSONObject): JSONObject =
+        JSONObject(call("/v1/accounts/calls/" + enc(cid) + "/signal", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("to", to).put("signal", signal).toString()))
+
+    /** 收訊號長輪詢：回 {signals:[{from,seq,signal,at}]}。 */
+    fun callSignals(secret: String, cid: String, after: Int, wait: Int = 20): JSONObject =
+        JSONObject(call("/v1/accounts/calls/" + enc(cid) + "/signals", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("after", after).put("wait", wait).toString(),
+            readTimeoutMs = if (wait > 0) 35_000 else 20_000))
+
+    /** ICE 設定：回 {ice_servers:[…], ttl_sec}（STUN／短效 TURN；可能空陣列＝只走 P2P）。 */
+    fun callsIce(secret: String): JSONObject =
+        JSONObject(call("/v1/accounts/calls/ice", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** 登記來電推播 token（token 空＝取消該平台）；回 {ok:true}。 */
+    fun accountPush(secret: String, platform: String, token: String, env: String? = null,
+                    call: Boolean = true, video: Boolean = true): JSONObject {
+        val body = JSONObject().put("platform", platform).put("token", token).put("call", call).put("video", video)
+        if (env != null) body.put("env", env)
+        return JSONObject(call("/v1/accounts/push", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
 }
