@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +24,7 @@ import com.example.voiceai.shared.trf
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -212,11 +214,15 @@ internal fun parseDateTime(text: String): Long? {
     var error by remember { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var rescheduleText by rememberSaveable { mutableStateOf("") }
+    var pollQ by rememberSaveable { mutableStateOf("") }
+    var pollOpts by rememberSaveable { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(gid, eid, tick) {
         ev = fetchEvent(context, gid, eid)
         if (ev == null) error = "找不到這個活動。".tr
     }
+    // 每 6 秒重抓活動詳情（別人投的票、截止、改期、封存都會即時反映）
+    LaunchedEffect(gid, eid) { while (true) { delay(6_000); tick++ } }
     fun act(action: String, body: JSONObject = JSONObject()) {
         scope.launch {
             try {
@@ -225,6 +231,49 @@ internal fun parseDateTime(text: String): Long? {
                 r.optJSONObject("event")?.let { ev = it }
                 error = null
             } catch (e: Exception) { error = "操作失敗，請稍後再試。".tr }
+        }
+    }
+    // A23：投票（建立／投票／截止／刪除）後重抓活動詳情（polls 帶 votes／my_vote）
+    fun reload() { tick++ }
+    fun vote(pid: String, optionId: String) {
+        scope.launch {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                withContext(Dispatchers.IO) { AccountClient.groupEventPollVote(secret, gid, eid, pid, optionId) }
+            }.onFailure { error = "投票失敗，請稍後再試。".tr }
+            reload()
+        }
+    }
+    fun pollAdmin(pid: String, action: String) {
+        scope.launch {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                withContext(Dispatchers.IO) { AccountClient.groupEventPollAction(secret, gid, eid, pid, action) }
+            }.onFailure { error = "操作失敗，請稍後再試。".tr }
+            reload()
+        }
+    }
+    fun createPoll(kind: String) {
+        val q = pollQ.trim()
+        val parts = pollOpts.split("\n", "、", ",").map { it.trim() }.filter { it.isNotBlank() }
+        if (q.isBlank()) { error = "投票題目不能空白".tr; return }
+        if (parts.size < 2) { error = "至少兩個選項".tr; return }
+        val opts = JSONArray()
+        if (kind == "time") {
+            val ms = parts.map { parseDateTime(it) }
+            if (ms.any { it == null }) { error = "時間投票選項格式不對（例 12/27 18:30）".tr; return }
+            parts.forEachIndexed { i, t -> opts.put(JSONObject().put("text", t.take(40)).put("at", ms[i]!!)) }
+        } else parts.forEach { t -> opts.put(t.take(40)) }
+        scope.launch {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                withContext(Dispatchers.IO) {
+                    AccountClient.groupEventPollCreate(secret, gid, eid,
+                        JSONObject().put("question", q.take(80)).put("kind", kind).put("options", opts))
+                }
+                pollQ = ""; pollOpts = ""
+            }.onFailure { error = "建立投票失敗，請稍後再試。".tr }
+            reload()
         }
     }
     Column(Modifier.fillMaxSize().testTag("eventDetail").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -302,17 +351,53 @@ internal fun parseDateTime(text: String): Long? {
                     Label("・" + it.optString("label") + " " + it.opt("amount"), 14f, Paper.navy, 500, 20f, literal = true)
                 }
             }
-            4 -> Panel {
-                Label("🗳 " + "活動投票".tr, 16f, Paper.navy, 900, 22f)
-                val arr = e.optJSONArray("polls")
-                if (arr == null || arr.length() == 0) Note("目前沒有投票。".tr)
-                else (0 until arr.length()).forEach { i ->
-                    val p = arr.optJSONObject(i) ?: return@forEach
-                    Label(p.optString("question"), 14.5f, Paper.navy, 700, 21f, literal = true)
-                    p.optJSONArray("options")?.let { o -> (0 until o.length()).forEach { j ->
-                        val op = o.optJSONObject(j) ?: return@forEach
-                        Label("・" + op.optString("text") + "（" + op.optInt("votes") + "）", 13.5f, Paper.muted, 500, 20f, literal = true)
-                    } }
+            4 -> {
+                Panel {
+                    Label("🗳 " + "活動投票".tr, 16f, Paper.navy, 900, 22f)
+                    val arr = e.optJSONArray("polls")
+                    if (arr == null || arr.length() == 0) Note("目前沒有投票。".tr)
+                    else (0 until arr.length()).forEach { i ->
+                        val p = arr.optJSONObject(i) ?: return@forEach
+                        val pid = p.optString("id")
+                        val closed = p.optBoolean("closed")
+                        val myVote = p.optString("my_vote").ifBlank { "" }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Label(p.optString("question"), 14.5f, Paper.navy, 700, 21f, literal = true, modifier = Modifier.weight(1f))
+                            if (closed) Box(Modifier.clip(Paper.pill).background(Paper.sel.copy(alpha = .5f)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                                Label("已截止".tr, 11.5f, Paper.navy, 800, 16f)
+                            }
+                        }
+                        p.optJSONArray("options")?.let { o -> (0 until o.length()).forEach { j ->
+                            val op = o.optJSONObject(j) ?: return@forEach
+                            val oid = op.optString("id")
+                            val mine = oid.isNotBlank() && oid == myVote
+                            val canVote = !closed && status == "open" && !(group?.archived ?: false)
+                            Row(Modifier.fillMaxWidth().let { m -> if (canVote) m.touch("pollVote:" + pid + ":" + oid) { vote(pid, oid) } else m }
+                                .padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(18.dp).clip(CircleShape).border(1.5.dp, if (mine) Paper.gold else Paper.line, CircleShape)
+                                    .background(if (mine) Paper.gold else Paper.card), contentAlignment = Alignment.Center) {
+                                    if (mine) Label("✓", 11f, Paper.onCheck, 900, 14f, literal = true)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Label(op.optString("text") + "（" + op.optInt("votes") + "）", 14f, if (mine) Paper.navy else Paper.muted, if (mine) 800 else 500, 20f, literal = true)
+                            }
+                        } }
+                        if (manager) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!closed) PaperPill("截止投票".tr, small = true) { pollAdmin(pid, "close") }
+                            PaperPill("刪除投票".tr, small = true) { pollAdmin(pid, "delete") }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+                if (manager && status != "archived" && !(group?.archived ?: false)) Panel {
+                    Label("建立投票".tr, 15.5f, Paper.navy, 900, 21f)
+                    Input("投票題目".tr, pollQ) { pollQ = it.take(80) }
+                    Input("選項（每行一個，或用、分隔）".tr, pollOpts) { pollOpts = it.take(400) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PaperPill("建立投票".tr, small = true) { createPoll("general") }
+                        PaperPill("時間投票".tr, small = true) { createPoll("time") }
+                    }
+                    Note("時間投票的選項請填時間（例 12/27 18:30），大家投要哪個時間。".tr)
                 }
             }
             else -> Panel {

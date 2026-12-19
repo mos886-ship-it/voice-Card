@@ -5256,5 +5256,18 @@
  "{0} 離開群組": {"en": "{0} left the group", "ko": "{0}님이 그룹을 나갔습니다"},
  "改期新時間（例 12/27 18:30）": {"en": "New time (e.g. 12/27 18:30)", "ko": "새 시간 (예 12/27 18:30)"},
  "改為時間待定（先投票）": {"en": "Set time undecided (poll first)", "ko": "시간 미정으로 변경 (투표 먼저)"},
- "時間格式不對（例 12/27 18:30）": {"en": "Wrong time format (e.g. 12/27 18:30)", "ko": "시간 형식이 올바르지 않습니다 (예 12/27 18:30)"}
+ "時間格式不對（例 12/27 18:30）": {"en": "Wrong time format (e.g. 12/27 18:30)", "ko": "시간 형식이 올바르지 않습니다 (예 12/27 18:30)"},
+ "投票題目": {"en": "Poll question", "ko": "투표 질문"},
+ "選項（每行一個，或用、分隔）": {"en": "Options (one per line, or separated by 、)", "ko": "선택지 (한 줄에 하나 또는 、로 구분)"},
+ "建立投票": {"en": "Create poll", "ko": "투표 만들기"},
+ "時間投票": {"en": "Time poll", "ko": "시간 투표"},
+ "時間投票的選項請填時間（例 12/27 18:30），大家投要哪個時間。": {"en": "For a time poll, enter times as options (e.g. 12/27 18:30) so everyone can vote on the time.", "ko": "시간 투표는 선택지에 시간을 입력하세요 (예 12/27 18:30)."},
+ "截止投票": {"en": "Close poll", "ko": "투표 마감"},
+ "刪除投票": {"en": "Delete poll", "ko": "투표 삭제"},
+ "已截止": {"en": "Closed", "ko": "마감됨"},
+ "至少兩個選項": {"en": "At least two options", "ko": "선택지가 두 개 이상 필요합니다"},
+ "時間投票選項格式不對（例 12/27 18:30）": {"en": "Time poll options have a wrong format (e.g. 12/27 18:30)", "ko": "시간 투표 선택지 형식이 올바르지 않습니다 (예 12/27 18:30)"},
+ "投票失敗，請稍後再試。": {"en": "Vote failed. Try again later.", "ko": "투표 실패. 잠시 후 다시 시도하세요."},
+ "建立投票失敗，請稍後再試。": {"en": "Creating the poll failed. Try again later.", "ko": "투표 생성 실패. 잠시 후 다시 시도하세요."},
+ "投票題目不能空白": {"en": "Question cannot be empty", "ko": "질문은 비울 수 없습니다"}
 }

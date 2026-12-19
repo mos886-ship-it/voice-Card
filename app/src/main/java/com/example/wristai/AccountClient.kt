@@ -258,6 +258,21 @@ object AccountClient {
         return groupEventAction(secret, gid, eid, "duplicate", body)
     }
 
+    /** A23：建立活動投票（POST /v1/talk/groups/<gid>/events/<eid>/polls {question, options, kind?}）。 */
+    fun groupEventPollCreate(secret: String, gid: String, eid: String, body: JSONObject): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/polls", "POST",
+            mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A23：投活動投票（POST .../polls/<pid>/vote {option_id}；重投改票）。 */
+    fun groupEventPollVote(secret: String, gid: String, eid: String, pid: String, optionId: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/polls/" + enc(pid) + "/vote", "POST",
+            mapOf("X-Account-Token" to secret), JSONObject().put("option_id", optionId).toString()))
+
+    /** A23：投票截止（action="close"）或刪除（action="delete"；DELETE）。 */
+    fun groupEventPollAction(secret: String, gid: String, eid: String, pid: String, action: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/polls/" + enc(pid) + (if (action == "delete") "" else "/close"),
+            if (action == "delete") "DELETE" else "POST", mapOf("X-Account-Token" to secret), if (action == "delete") null else "{}"))
+
     /** A19：上傳群組媒體（同 A14 格式；JSON base64）。 */
     fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))
