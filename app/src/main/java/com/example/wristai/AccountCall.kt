@@ -14,6 +14,7 @@ import android.speech.SpeechRecognizer
 import com.example.voiceai.shared.tr
 import com.example.voiceai.talkcore.VideoCaptionHistory
 import com.example.voiceai.talkcore.VideoReactions
+import com.example.wristai.ui.AccountGroupsStore
 import kotlinx.coroutines.CancellationException
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.accountErrorText
@@ -137,6 +138,10 @@ internal object AccountCall {
     /** 視訊裡的快捷反應（❤️😂🎉＋片語；本機立刻顯示，對方經訊號 reaction 收）。 */
     private val _reactions = MutableStateFlow<List<Reaction>>(emptyList())
     val reactions: StateFlow<List<Reaction>> = _reactions
+    /** 這通從哪裡撥進來的（"calllog"→返回鈕顯示「‹ 通話紀錄」；"suggest"→「‹ 建議」；"chat"→「‹ 對話」；null→「‹ 聊天室」）。 */
+    private val _origin = MutableStateFlow<String?>(null)
+    val origin: StateFlow<String?> = _origin
+    fun setOrigin(label: String?) { _origin.value = label }
     /** 視訊畫布狀態（null＝沒在分享）。 */
     private val _board = MutableStateFlow<BoardView?>(null)
     val board: StateFlow<BoardView?> = _board
@@ -160,6 +165,12 @@ internal object AccountCall {
     /** 撥不出去／裝置問題，顯示一次。 */
     val problem = MutableStateFlow<String?>(null)
 
+    private var callStartedAtMs = 0L
+    private var connectedAtMs: Long? = null
+    private var answeredIncoming = false
+    private var pttUsed = false
+    private var callTranslated = false
+    private var ringStartMs = 0L
     private var ctx: Context? = null
     private var secret: String? = null
     private var myContact: String? = null
@@ -206,6 +217,7 @@ internal object AccountCall {
         if (sec == null || ct == null) { stopWatch(); return }
         if (watchJob?.isActive == true && sec == secret && ct == myContact) return
         stopWatch()
+        AccountCallLog.init(app)
         ctx = app; secret = sec; myContact = ct; _me.value = ct
         iceJob = scope.launch {
             runCatching {
@@ -235,6 +247,10 @@ internal object AccountCall {
         watch(app)
         val sec = secret ?: run { problem.value = "請先登入帳號".tr; return }
         problem.value = null
+        // 回撥了：這個對象／群組的未接都算已回撥（未接列、徽章、建議提醒一起清）
+        AccountCallLog.markReturned(peer = to, gid = gid)
+        callStartedAtMs = System.currentTimeMillis(); ringStartMs = callStartedAtMs
+        connectedAtMs = null; answeredIncoming = false; pttUsed = false; callTranslated = false
         scope.launch {
             try {
                 val raw = withContext(Dispatchers.IO) { AccountClient.callCreate(sec, to = to, gid = gid, video = video) }
@@ -257,6 +273,9 @@ internal object AccountCall {
         val sec = secret ?: return
         markDismissed(inc.id)
         AccountCallNotice.cancel(c)
+        connectedAtMs = System.currentTimeMillis()
+        callStartedAtMs = connectedAtMs!!
+        answeredIncoming = true; pttUsed = false; callTranslated = false
         scope.launch {
             ctx?.let { Sounds.stop() }
             try {
@@ -294,6 +313,7 @@ internal object AccountCall {
         val inc = _incoming.value ?: return
         val sec = secret ?: return
         markDismissed(inc.id)
+        logDeclined(inc)
         _incoming.value = null
         ctx?.let { Sounds.stop(); AccountCallNotice.cancel(it) }
         _ended.value = Ended.Declined(inc)
@@ -309,6 +329,7 @@ internal object AccountCall {
         val inc = _incoming.value ?: return
         val sec = secret ?: return
         markDismissed(inc.id)
+        logDeclined(inc)
         _incoming.value = null
         ctx?.let { Sounds.stop(); AccountCallNotice.cancel(it) }
         _ended.value = Ended.Later(inc)
@@ -344,6 +365,9 @@ internal object AccountCall {
 
     /** 新的通話開始前清掉上一通的結束畫面、字幕與開關（照預覽：字幕預設開）。 */
     private fun resetForCall() {
+        callStartedAtMs = System.currentTimeMillis(); ringStartMs = callStartedAtMs
+        connectedAtMs = null; answeredIncoming = false; pttUsed = false; callTranslated = false
+        _origin.value = null
         _ended.value = null
         _subs.value = emptyList()
         _captionsOn.value = true
@@ -578,6 +602,7 @@ internal object AccountCall {
     fun setPttMode(on: Boolean) {
         if (_pttMode.value == on) return
         _pttMode.value = on
+        if (on) pttUsed = true
         _pttTalking.value = false
         _pttPeer.value = null
         applyMic()
@@ -684,6 +709,7 @@ internal object AccountCall {
             if (ringing != null && !staleRing) {
                 if (curIn?.id != ringing.id) {
                     _incoming.value = ringing
+                    ringStartMs = System.currentTimeMillis()
                     val nm = ringing.fromName.ifBlank { ringing.members.firstOrNull { it.contact == ringing.from }?.name.orEmpty() }
                     AccountCallNotice.showIncoming(app, ringing.id, nm, ringing.video)
                 }
@@ -692,6 +718,8 @@ internal object AccountCall {
             } else if (curIn != null && curIn.id !in ids) {
                 _incoming.value = null
                 AccountCallNotice.cancel(app)
+                // 響完沒接：記一筆未接來電（拒接的已在 decline() 記過，dismissed 不會重記）
+                if (!isDismissed(curIn.id)) logMissed(curIn)
             }
             // 進行中的通話（只採信「這次真的有問 live 裡那通」的回應，避免舊的 live=[] 回應把剛撥出的通話收掉）
             val cur = _active.value
@@ -717,6 +745,7 @@ internal object AccountCall {
         }
         _active.value = a.copy(info = info)
         if (info.state != "active") return
+        if (connectedAtMs == null) connectedAtMs = System.currentTimeMillis()
         if (_captionsOn.value) startCaptions()
         val my = myContact ?: return
         if (audioTrk == null) ensureMedia()
@@ -1012,6 +1041,7 @@ internal object AccountCall {
 
     private fun finishNow(noteText: String?, ended: Ended? = null) {
         ctx?.let { AccountCallNotice.cancel(it) }
+        _active.value?.let { a -> runCatching { logActive(a) } }
         cleanup()
         _active.value = null
         _mini.value = false
@@ -1063,6 +1093,7 @@ internal object AccountCall {
         val my = myContact ?: return
         val myMl = TranslateLangs.mlkitOf(locale) ?: "zh"
         val otherTag = otherSpeakTag(c)
+        callTranslated = true
         val id = System.nanoTime()
         addSub(SubLine(id, true, my, "", locale, text, null, otherTag))
         val sig = JSONObject().put("type", "caption").put("lang", locale).put("text", text.take(200))
@@ -1127,6 +1158,57 @@ internal object AccountCall {
                 delay(450)
             }
         }
+    }
+
+    // ---------------- 通話紀錄（畫面 42；本機保存，S1 A30 後同步） ----------------
+
+    private fun logEntry(info: Info, dir: String, durSec: Int, ringSec: Int) {
+        val me = myContact
+        val outgoing = dir.startsWith("out")
+        val other = if (info.kind == "dm") info.members.firstOrNull { it.contact != me } else null
+        val peer = if (info.kind == "dm") (other?.contact ?: (if (outgoing) info.to else info.from).takeIf { it != me }) else null
+        val gid = if (info.kind == "group") info.gid else null
+        val name = if (info.kind == "group") {
+            gid?.let { runCatching { AccountGroupsStore.find(it)?.name }.getOrNull() }?.takeIf { it.isNotBlank() } ?: "群組通話".tr
+        } else {
+            other?.name?.takeIf { it.isNotBlank() } ?: info.fromName.takeIf { it.isNotBlank() && !outgoing }
+                ?: peer ?: "未知".tr
+        }
+        val groupKind = if (gid != null) runCatching { AccountGroupsStore.find(gid)?.kind }.getOrNull() else null
+        val participants = if (info.kind == "group") info.members.count { it.state == "joined" }.coerceAtLeast(1) else 1
+        AccountCallLog.add(CallLogEntry(
+            id = info.id + "-" + System.currentTimeMillis(), peer = peer, gid = gid, name = name,
+            kind = if (info.video) "video" else "voice", ptt = pttUsed, groupKind = groupKind, dir = dir,
+            at = (callStartedAtMs.takeIf { it > 0 } ?: System.currentTimeMillis()),
+            durSec = durSec, ringSec = ringSec, returned = false, translated = callTranslated,
+            participants = participants,
+        ))
+    }
+
+    private fun logActive(a: Active) {
+        val now = System.currentTimeMillis()
+        val connected = connectedAtMs != null
+        val dir = when {
+            connected && a.outgoing -> "out"
+            connected && !a.outgoing -> "in"
+            a.outgoing -> "out_missed"
+            else -> "in"
+        }
+        val dur = if (connected) ((now - (connectedAtMs ?: now)) / 1000).toInt().coerceAtLeast(0) else 0
+        val ring = if (connected) 0 else ((now - (ringStartMs.takeIf { it > 0 } ?: now)) / 1000).toInt().coerceAtLeast(0)
+        logEntry(a.info, dir, dur, ring)
+    }
+
+    private fun logDeclined(inc: Info) {
+        val now = System.currentTimeMillis()
+        val ring = ((now - (ringStartMs.takeIf { it > 0 } ?: now)) / 1000).toInt().coerceAtLeast(0)
+        logEntry(inc, "declined", 0, ring)
+    }
+
+    private fun logMissed(inc: Info) {
+        val now = System.currentTimeMillis()
+        val ring = ((now - (ringStartMs.takeIf { it > 0 } ?: now)) / 1000).toInt().coerceAtLeast(0)
+        logEntry(inc, "missed", 0, ring)
     }
 
     // ---------------- 解析 ----------------

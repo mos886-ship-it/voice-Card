@@ -98,3 +98,13 @@
 - 大小：`image` 分片 base64 每片 4,000 字（一張照片約幾十片），單筆 signal 請容許 ≥ 8KB（現在 offer SDP 已超過，應該沒問題，但請確認上限與速率限制）。
 - 用途：視訊中「🖼 畫布」選照片（最多 10 張）→ 分享者送 show＋image 分片；雙方畫紅線（mark）、清除（clear）、換頁（show）、結束（end）。參加者的 mark 只送回分享者，由分享者轉給其他人。
 - 現況：App 已實作全部傳送／接收；S1 放行後即可跨裝置一起看照片圈選（本機端分享、換頁、畫線、清除、結束已可操作）。
+
+## A30（2026-12-20 12:45 哈哈；Dylan 附 delta「未接來電與通話紀錄」）：通話紀錄（跨裝置保存＋聊天串 timeline）
+App 已先做本機版（`AccountCallLog`：每一通未接／已接／撥出／拒接、語音／視訊／對講機、時長、響鈴秒數、是否已回撥、翻譯旗標、群組人數；通話紀錄頁、對話頁未接列、對話串小卡、對話列表紅字、建議欄提醒一次、徽章都讀這份）。要跨裝置一致（換手機／另一台也要看得到未接與紀錄）請 S1 加：
+1. 自動記錄：通話狀態轉換（answered→active、ended、declined、missed、cancelled）時，對「每位成員」寫一列通話紀錄：`{id, call_id, member_contact, peer?, gid?, name, kind:"voice"|"video", ptt:bool(收到 ptt start 過), dir:"missed"|"in"|"out"|"out_missed"|"declined"（依 member 視角）, at(開始ms), dur_sec(接通秒數), ring_sec(響鈴秒數), participants(群組人數), translated:bool(有 caption 過), returned:false}`；一對一缺席（對方沒上線）也要寫 caller 端 `out_missed`、callee 端 `missed`。
+2. 查詢：`GET /v1/accounts/call-log?filter=all|missed|in|out&q=&before=&limit=` → `{entries:[…], missed_unreturned:N}`；排序新到舊。
+3. 回撥清除：`POST /v1/accounts/calls`（撥出）時，若同 peer/gid 有 `missed && !returned`，自動設 `returned=true`；另 `POST /v1/accounts/call-log/<id>/returned` 供單筆標記。
+4. 聊天串 timeline：DM（`/v1/accounts/dm`）與群組（`/v1/talk/groups/<gid>`）的訊息列表要能含通話事件（`kind:"call"`，帶上面的紀錄欄位；或給 `GET /v1/accounts/dialog/<peer|gid>/timeline` 合併訊息＋通話），不然 App 只能用本機紀錄拼（現在就是）。
+5. 建議欄未接提醒「只提醒一次」：App 端目前本機記 `reminded`；若要跨裝置一致可回 `reminded:bool` 欄位＋ `POST /v1/accounts/call-log/<id>/reminded`（可選）。
+6. 群組通話「只顯示誰發起、幾人參加、不公開誰沒接」：查詢別人的成員狀態請只回發起者與參加人數，member 層級的 missed 清單只回自己的那列。
+7. 未接推播（背景／離線）：沿用 A26 的 push（FCM/APNs，push 尚未設定）——missed 事件送「{name} 來電未接（語音/視訊）」。

@@ -64,7 +64,7 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
 }
 
 /** 真的未讀總數（分頁列「聯絡人」的紅點）。 */
-@Composable internal fun liveUnread(): Int = chatState().let { it.totalUnread() + it.invites.size }
+@Composable internal fun liveUnread(): Int = chatState().let { it.totalUnread() + it.invites.size } + AccountCallLog.missedCount()
 
 @Composable internal fun LiveTodayBody(open: (String) -> Unit) {
     val context = LocalContext.current
@@ -156,6 +156,7 @@ private data class Quad(val title: String, val body: String, val button: String,
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account = AccountStore.contact(context)
+    val callLog by AccountCallLog.entries.collectAsState()
     val tab = if (page == "friends" || page == "groups") 1 else 0
     var query by remember(tab) { mutableStateOf("") }
     var peer by remember(account, tab) { mutableStateOf<String?>(null) }
@@ -252,6 +253,42 @@ private data class Quad(val title: String, val body: String, val button: String,
             }
         }
         if (tab == 0) {
+            // 未接來電列在對話頁最上面（照預覽：名字、今天 09:41 · 語音來電 · 響了 32 秒、回撥直接打；可進通話紀錄）
+            val missedNow = callLog.filter { it.isMissed && !it.returned }
+            if (missedNow.isNotEmpty() && query.isBlank()) {
+                val cardShape = Paper.round(16.dp)
+                Column(Modifier.fillMaxWidth().clip(cardShape).background(Paper.card, cardShape).border(1.dp, Paper.line, cardShape)
+                    .padding(horizontal = 14.dp, vertical = 12.dp).testTag("missedCard"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Label("📞 " + "未接來電".tr, 16f, Paper.navy, 900)
+                        CountDot(missedNow.size, 20)
+                    }
+                    missedNow.take(2).forEach { e ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                                Label(e.name.trim().take(1).ifBlank { "#" }, 16f, Paper.navy, 900, literal = true)
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Label(e.name, 15.5f, Paper.navy, 900, 21f, literal = true, maxLines = 1)
+                                Label(dayLabelOf(e.at) + " " + clockOf(e.at) + " · " + (if (e.video) "視訊來電".tr else "語音來電".tr) + " · " + "響了 {0} 秒".trf(e.ringSec),
+                                    12.5f, Paper.muted, 500, 18f, literal = true, maxLines = 1)
+                            }
+                            Box(Modifier.background(Paper.red, Paper.pill).touch("missedCallBack:" + e.id) {
+                                AccountCallLog.markReturned(peer = e.peer, gid = e.gid)
+                                redialCallLog(context, e, "chat")
+                            }.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                Label((if (e.video) "🎥 " else "📞 ") + "回撥".tr, 13.5f, Paper.card, 900, literal = true)
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).touch("openCallLog", { open("calllog") }), contentAlignment = Alignment.Center) {
+                        Label("查看全部通話紀錄 ›".tr, 14.5f, Paper.blue, 900)
+                    }
+                    Label("像 LINE 一樣：未接、已接、撥出的每一通，都照時間留在跟對方（或群組）的對話串裡，點下方對話進去就看得到，不會消失；建議欄也會提醒你回電。".tr,
+                        12.5f, Paper.muted, 500, 19f)
+                }
+            }
             if (list.isEmpty() && acctChats.isEmpty() && query.isEmpty()) Column(Modifier.fillMaxWidth().clip(Paper.round(18.dp)).background(Paper.card, Paper.round(18.dp))
                 .border(1.dp, Paper.line, Paper.round(18.dp)).padding(18.dp)) {
                 Label("還沒有聊天", 17f, Paper.navy, 900, 24f)
@@ -269,10 +306,24 @@ private data class Quad(val title: String, val body: String, val button: String,
                         chats.unread(g), g, null)
                 } + (if (srvChats.isNotEmpty()) srvChats.map { c ->
                         val nm = remarks[c.peer]?.takeIf { it.isNotBlank() } ?: c.name.ifBlank { acctNames[c.peer] ?: c.peer }
-                        ConvRow(c.last.at, nm, (if (c.last.from == account) "我：" else "") + (c.last.text.orEmpty()), c.unread, null, c.peer)
+                        val call = callLog.firstOrNull { it.peer == c.peer }
+                        val missedRows = callLog.count { it.isMissed && !it.returned && it.peer == c.peer }
+                        val callNewer = call != null && call.at > c.last.at
+                        val missed = callNewer && call!!.isMissed
+                        ConvRow(
+                            at = maxOf(c.last.at, call?.at ?: 0L), title = nm,
+                            preview = if (missed) (if (call!!.video) "🎥 未接來電 · 視訊" else "📞 未接來電 · 語音")
+                                      else (if (c.last.from == account) "我：" else "") + (c.last.text.orEmpty()),
+                            unread = c.unread + missedRows, g = null, peer = c.peer, missed = missed)
                     } else acctChats.map { a ->
-                        ConvRow(a.at, remarks[a.peer]?.takeIf { it.isNotBlank() } ?: a.name.ifBlank { acctNames[a.peer] ?: a.peer },
-                            (if (a.mine) "我：" else "") + a.text, 0, null, a.peer)
+                        val call = callLog.firstOrNull { it.peer == a.peer }
+                        val missedRows = callLog.count { it.isMissed && !it.returned && it.peer == a.peer }
+                        val callNewer = call != null && call.at > a.at
+                        val missed = callNewer && call!!.isMissed
+                        ConvRow(maxOf(a.at, call?.at ?: 0L),
+                            remarks[a.peer]?.takeIf { it.isNotBlank() } ?: a.name.ifBlank { acctNames[a.peer] ?: a.peer },
+                            if (missed) (if (call!!.video) "🎥 未接來電 · 視訊" else "📞 未接來電 · 語音") else (if (a.mine) "我：" else "") + a.text,
+                            missedRows, null, a.peer, missed)
                     }).filter { c -> query.isBlank() || c.title.contains(query, true) || c.preview.contains(query, true) || (c.peer?.contains(query, true) == true) }
                 ).sortedByDescending { it.at }
             convs.forEach { c ->
@@ -288,10 +339,10 @@ private data class Quad(val title: String, val body: String, val button: String,
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Label(c.title, 16f, Paper.navy, 900, 22f, literal = true, maxLines = 1)
-                        Label(c.preview, 13.5f, Paper.muted, 400, 20f, literal = true, maxLines = 1)
+                        Label(c.preview, 13.5f, if (c.missed) Paper.red else Paper.muted, if (c.missed) 800 else 400, 20f, literal = true, maxLines = 1)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        if (c.at > 0) Label(chatFormat.listTime(c.at, now), 12f, Paper.muted, 400, 18f, literal = true)
+                        if (c.at > 0) Label(chatFormat.listTime(c.at, now), 12f, if (c.missed) Paper.red else Paper.muted, if (c.missed) 900 else 400, 18f, literal = true)
                         if (c.unread > 0) { Spacer(Modifier.height(4.dp)); CountDot(c.unread, 20) }
                     }
                 }
@@ -463,4 +514,4 @@ internal fun groupCategory(name: String, kind: String = ""): Int {
 }
 
 /** 對話分頁一列：主機對話（[g] 有值）或帳號一對一（[peer] 有值）。 */
-private data class ConvRow(val at: Long, val title: String, val preview: String, val unread: Int, val g: TalkGroup?, val peer: String?)
+private data class ConvRow(val at: Long, val title: String, val preview: String, val unread: Int, val g: TalkGroup?, val peer: String?, val missed: Boolean = false)

@@ -248,6 +248,7 @@ internal fun V2LiveChat(roomKey: String, onBack: () -> Unit, onCall: () -> Unit 
                             }
                         }
                     }
+                    is RoomLine.Call -> {}
                     is RoomLine.Queued -> {
                         val e = line.e
                         val busy = e.id in queued || e.id == sending

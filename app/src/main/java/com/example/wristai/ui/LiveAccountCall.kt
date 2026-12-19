@@ -75,12 +75,12 @@ import kotlin.math.roundToInt
 }
 
 /** 標題列：‹ 聊天室｜語音通話／視訊通話｜即時翻譯／字幕即時翻譯。 */
-@Composable private fun AcctHeader(title: String, tag: String, captionsOn: Boolean, onToggleCaptions: () -> Unit, onBack: () -> Unit) {
+@Composable private fun AcctHeader(title: String, tag: String, backText: String, captionsOn: Boolean, onToggleCaptions: () -> Unit, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(Modifier.heightIn(min = 40.dp).touch("acctCallBack", onBack).padding(horizontal = 2.dp),
             contentAlignment = Alignment.Center) {
-            Label("‹ " + "聊天室".tr, 14.5f, Paper.navy, 800)
+            Label(backText, 14.5f, Paper.navy, 800)
         }
         Label(title, 18.5f, Paper.navy, 900, serif = true, modifier = Modifier.weight(1f), maxLines = 1)
         // 右上「即時翻譯」＝翻譯字幕開關（點一下切換；圖示＋開／關＋顏色三重表示狀態）
@@ -299,6 +299,13 @@ import kotlin.math.roundToInt
     val ptt by AccountCall.pttMode.collectAsState()
     val captionsOn by AccountCall.captionsOn.collectAsState()
     val reactions by AccountCall.reactions.collectAsState()
+    val origin by AccountCall.origin.collectAsState()
+    val backText = when (origin) {
+        "calllog" -> "‹ " + "通話紀錄".tr
+        "suggest" -> "‹ " + "建議".tr
+        "chat" -> "‹ " + "對話".tr
+        else -> "‹ " + "聊天室".tr
+    }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // 畫布（照舊版「一起看照片」）：選照片分享給雙方一起看、一起圈選
@@ -377,7 +384,7 @@ import kotlin.math.roundToInt
 
     Column(Modifier.fillMaxSize().testTag("accountCallPage").background(Paper.ground).themeArt()
         .padding(horizontal = 16.dp)) {
-        AcctHeader(title, tag, captionsOn, onToggleCaptions = { AccountCall.setCaptions(!captionsOn) }, onBack = onMinimize)
+        AcctHeader(title, tag, backText, captionsOn, onToggleCaptions = { AccountCall.setCaptions(!captionsOn) }, onBack = onMinimize)
         if (video) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp)
                 .pointerInput(info.id) {

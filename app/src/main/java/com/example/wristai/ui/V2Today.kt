@@ -191,6 +191,12 @@ import com.example.voiceai.talkcore.todayCards
                         val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
                         if (acc != null) AccountConversation(acc, "", { open("back") }, gid = page.substringAfter('/'))
                     }
+                    else if(live && page.startsWith("acctdm/")) {
+                        val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
+                        val peer0 = page.removePrefix("acctdm/")
+                        if (acc != null && peer0.isNotBlank()) AccountConversation(acc, peer0, { open("back") })
+                    }
+                    else if(live && page=="calllog") LiveCallLog(open, back = { open("back") })
                     else if(live && page=="today") LiveTodayBody(open)
                     else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(page, open)
                     else if(live && page=="acctCallPicker") LiveAccountCallPicker()

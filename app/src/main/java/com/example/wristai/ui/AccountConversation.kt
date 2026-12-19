@@ -88,6 +88,8 @@ import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.TalkMsg
 import com.example.voiceai.talkcore.accountErrorText
 import com.example.wristai.AccountCall
+import com.example.wristai.AccountCallLog
+import com.example.wristai.CallLogEntry
 import com.example.wristai.AccountChats
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
@@ -628,14 +630,30 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     val tintOf = { id: String -> listOf(Paper.blue, Paper.green, Paper.gold)[kotlin.math.abs(id.hashCode()) % 3] }
     val wk = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")
     val nowMs = System.currentTimeMillis()
+    val threadCalls = AccountCallLog.entries.collectAsState().value.filter { e ->
+        if (isGroup) (gid != null && e.gid == gid) else (e.peer == peer)
+    }
     val lines: List<RoomLine> = buildList {
-        visible.forEachIndexed { i, m ->
-            val prev = visible.getOrNull(i - 1)
-            val next = visible.getOrNull(i + 1)
-            if (chatFormat.newDay(prev, m)) add(RoomLine.Day(chatFormat.dayLabel(m.at, nowMs) { d -> wk[d] }, "d" + m.seq))
-            val first = prev == null || prev.from != m.from || m.at - prev.at > 180_000
-            val lastOfRun = next == null || next.from != m.from || next.at / 60_000 != m.at / 60_000
-            add(RoomLine.Msg(m, first, lastOfRun))
+        // 訊息與每一通電話照時間排在同一串（像 LINE）
+        val merged = (visible.map { it.at to (it as Any) } + threadCalls.map { it.at to (it as Any) }).sortedBy { it.first }
+        var lastDayKey = ""
+        merged.forEachIndexed { idx, pair ->
+            val obj = pair.second
+            val at = if (obj is TalkMsg) obj.at else (obj as CallLogEntry).at
+            val z = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            val dayKey = z.toEpochDay().toString()
+            if (dayKey != lastDayKey) {
+                lastDayKey = dayKey
+                add(RoomLine.Day(chatFormat.dayLabel(at, nowMs) { d -> wk[d] }, "d$dayKey-$idx"))
+            }
+            if (obj is TalkMsg) {
+                val vi = visible.indexOf(obj)
+                val prev = visible.getOrNull(vi - 1)
+                val next = visible.getOrNull(vi + 1)
+                val first = prev == null || prev.from != obj.from || obj.at - prev.at > 180_000
+                val lastOfRun = next == null || next.from != obj.from || next.at / 60_000 != obj.at / 60_000
+                add(RoomLine.Msg(obj, first, lastOfRun))
+            } else if (obj is CallLogEntry) add(RoomLine.Call(obj))
         }
     }
     CompositionLocalProvider(LocalMediaGid provides gid) {
@@ -758,6 +776,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                                 }
                             })
                     }
+                    is RoomLine.Call -> AccountThreadCallCard(line.e)
                     is RoomLine.Queued -> {}
                 }
             }
@@ -2243,5 +2262,52 @@ private suspend fun ensureFullFile(context: Context, mediaId: String, gid: Strin
     SenderRow(mine, who.ifBlank { if (mine) "我".tr else "" }, avatarTint, showAvatar, showName, time, state) {
         if (bitmap != null) Image(bitmap!!, "貼圖", Modifier.size(132.dp), contentScale = ContentScale.Fit)
         else Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) { Label("載入中…".tr, 12f, Paper.muted, 500, 18f) }
+    }
+}
+
+
+/** 對話串裡的通話小卡（照預覽 cr-call：置中一張小卡；未接紅字＋回撥鈕，已接／撥出寫通話多久）。 */
+@Composable private fun AccountThreadCallCard(e: CallLogEntry) {
+    val context = LocalContext.current
+    val shape = Paper.round(16.dp)
+    val missed = e.isMissed
+    val bg = if (missed) androidx.compose.ui.graphics.Color(0xFFFFF6F4) else Paper.card
+    val line = if (missed) Paper.redFrame else Paper.line
+    val icon = if (e.video) "🎥" else "📞"
+    val kindShort = if (e.ptt) "對講機".tr else if (e.video) "視訊".tr else "語音".tr
+    val kindLong = if (e.ptt) "對講機通話".tr else if (e.video) "視訊通話".tr else "語音通話".tr
+    val title = when {
+        missed -> icon + " " + "未接來電".tr
+        e.dir == "out_missed" -> icon + " " + "你撥出".tr + " · " + "對方未接".tr
+        e.dir == "declined" -> icon + " " + "已拒絕來電".tr
+        e.isGroup -> icon + " " + "群組".tr + kindLong + "已結束".tr
+        else -> icon + " " + kindLong
+    }
+    val day = dayLabelOf(e.at) + " " + clockOf(e.at)
+    val span = when {
+        missed -> "{0}打來 · {1} · {2} · 響了 {3} 秒".trf(e.name, day, kindShort, e.ringSec)
+        e.dir == "out_missed" -> "{0} · {1} · 響了 {2} 秒".trf(day, kindShort, e.ringSec)
+        e.dir == "declined" -> "{0}打來 · {1} · {2}".trf(e.name, day, kindShort)
+        e.isGroup -> "{0} · {1} 人參加 · 通話 {2}".trf(day, e.participants, callDurText(e.durSec))
+        e.isOut -> "你撥出".tr + " · " + clockOf(e.at) + " · " + "通話 {0}".trf(callDurText(e.durSec)) +
+            (if (e.translated) " · " + "即時翻譯".tr else "")
+        else -> "{0}打來".trf(e.name) + " · " + clockOf(e.at) + " · " + "通話 {0}".trf(callDurText(e.durSec)) +
+            (if (e.translated) " · " + "即時翻譯".tr else "")
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 15.dp).testTag("callCard"), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.clip(shape).background(bg, shape).border(1.5.dp, line, shape)
+            .padding(horizontal = 16.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Label(title, 14.5f, if (missed) Paper.red else Paper.navy, 900, 21f, literal = true)
+            Label(span, 12.5f, Paper.muted, 600, 19f, literal = true)
+            if (missed) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.background(Paper.red, Paper.pill).touch("callCardBack:" + e.id) {
+                    AccountCallLog.markReturned(peer = e.peer, gid = e.gid)
+                    redialCallLog(context, e, "chat")
+                }.padding(horizontal = 18.dp, vertical = 9.dp)) {
+                    Label(icon + " " + "回撥{0}".trf(e.name), 14f, Paper.card, 900, literal = true)
+                }
+            }
+        }
     }
 }

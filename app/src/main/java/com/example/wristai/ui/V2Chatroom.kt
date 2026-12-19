@@ -121,6 +121,10 @@ internal sealed interface RoomLine {
     data class Queued(val e: ChatMessageOutbox.Entry) : RoomLine {
         override val key get() = "q" + e.id
     }
+    /** 通話紀錄小卡（未接／已接／撥出，照時間排在訊息之間）。 */
+    data class Call(val e: com.example.wristai.CallLogEntry) : RoomLine {
+        override val key get() = "c" + e.id
+    }
 }
 
 /** 語言代碼 → 畫面用的語言名（不顯示模型名）。 */
