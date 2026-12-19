@@ -1554,6 +1554,28 @@ class Handler(BaseHTTPRequestHandler):
                 eid, action = parts[5], parts[6]
                 if action == "polls":
                     return self._talk(lambda: TALK.group_event_poll_create(ct, gid, eid, b), no_store=True)
+                if action == "gps_share":
+                    return self._talk(lambda: TALK.group_event_gps_share(ct, gid, eid, b), no_store=True)
+                if action == "photos":
+                    token = self.headers.get("X-Account-Token", "")
+                    try:
+                        identity = ACCOUNT.friends(token)
+                    except account_api.AccountError as e:
+                        log(f"  活動照片打卡失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
+                    try:
+                        TALK.group_writable(identity["contact"], gid)
+                        mid = b.get("media_id")
+                        if not isinstance(mid, str) or not mid:
+                            return self._json(400, {"error": "找不到這個媒體"})
+                        info = ACCOUNT.group_media_check(token, gid, mid, "photo")
+                        return self._json(200, TALK.group_event_photo_add(
+                            ct, gid, eid, mid, info, b.get("caption")), no_store=True)
+                    except talk.TalkError as e:
+                        return self._json(e.code, {"error": str(e)})
+                    except account_api.AccountError as e:
+                        log(f"  活動照片打卡失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
                 if action == "rsvp":
                     return self._talk(lambda: TALK.group_event_rsvp_new(ct, gid, eid, b), no_store=True)
                 if action in ("reschedule", "cancel", "duplicate", "archive"):
@@ -1564,6 +1586,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._talk(lambda: TALK.group_event_poll_vote(ct, gid, eid, pid, b), no_store=True)
                 if action == "close":
                     return self._talk(lambda: TALK.group_event_poll_close(ct, gid, eid, pid, b), no_store=True)
+            if len(parts) == 8 and parts[6] == "fee" and parts[7] == "pay":
+                return self._talk(lambda: TALK.group_event_fee_pay(ct, gid, parts[5], b), no_store=True)
             return self._json(404, {"error": "not found"})
         if act == "msg":
             token = self.headers.get("X-Account-Token", "")

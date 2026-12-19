@@ -802,6 +802,65 @@ try:
                       {"X-Account-Token": tokenA})
         assert code == 409, f"A23 封存團建投票應 409: {code}"
 
+        # ---- 4q) A23.5：活動費用繳費／照片打卡（A19 媒體）／GPS 共享 ----
+        base23 = f"/v1/talk/groups/{g23id}/events/{ev23id}"
+        code, pfee = hit(f"{base23}", {"fee": 200}, {"X-Account-Token": tokenA}, method="PATCH")
+        assert code == 200 and pfee["event"].get("fee") == 200, f"A23.5 設費用: {code} {pfee}"
+        code, pay1 = hit(f"{base23}/fee/pay", {"amount": 200}, {"X-Account-Token": tokenA})
+        assert code == 200 and pay1.get("fee_paid") == 200 and pay1["event"].get("my_fee_paid") == 200 \
+            and len(pay1["event"].get("fee_payers", [])) == 1, f"A23.5 A 繳費: {code} {pay1}"
+        code, pay2 = hit(f"{base23}/fee/pay", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and pay2.get("fee_paid") == 400 and pay2["event"].get("my_fee_paid") == 200, \
+            f"A23.5 B 預設金額繳費: {code} {pay2}"
+        code, pay3 = hit(f"{base23}/fee/pay", {"amount": 150}, {"X-Account-Token": tokenA})
+        assert code == 200 and pay3.get("fee_paid") == 350, f"A23.5 A 改繳費只算一次: {code} {pay3}"
+        code, _ = hit(f"{base23}/fee/pay", {"amount": -1}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A23.5 壞金額應 400: {code}"
+        code, pdet = hit(f"{base23}", None, {"X-Account-Token": tokenB})
+        assert pdet["event"].get("fee_paid") == 350 and pdet["event"].get("my_fee_paid") == 200 \
+            and len(pdet["event"].get("fee_payers", [])) == 2, f"A23.5 詳情費用: {pdet['event']}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}/fee/pay", {"amount": 1}, {"X-Account-Token": tokenA})
+        assert code == 409, f"A23.5 封存團繳費應 409: {code}"
+        # 照片打卡
+        code, gup2 = hit(f"/v1/talk/groups/{g23id}/media", {"kind": "photo", "mime": "image/jpeg", "name": "chk.jpg",
+                                                             "bytes_base64": t._b64(mjpg)},
+                         {"X-Account-Token": tokenA})
+        assert code == 200 and gup2.get("media_id"), f"A23.5 上傳打卡照: {code} {gup2}"
+        chk_mid = gup2["media_id"]
+        code, ph1 = hit(f"{base23}/photos", {"media_id": chk_mid, "caption": "合照"}, {"X-Account-Token": tokenA})
+        assert code == 200 and ph1["photo"].get("media_id") == chk_mid and ph1["photo"].get("by") \
+            and isinstance(ph1["photo"].get("at"), int) and ph1["photo"].get("caption") == "合照" \
+            and len(ph1["event"].get("photos", [])) == 1, f"A23.5 照片打卡: {code} {ph1}"
+        code, ph2 = hit(f"{base23}/photos", {"media_id": chk_mid}, {"X-Account-Token": tokenA})
+        assert code == 200 and ph2["photo"].get("id") == ph1["photo"].get("id") \
+            and len(ph2["event"].get("photos", [])) == 1, f"A23.5 同媒體不重複: {code} {ph2}"
+        code, _ = hit(f"{base23}/photos", {"media_id": chk_mid}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A23.5 不能拿別人的媒體打卡應 403: {code}"
+        code, _ = hit(f"{base23}/photos", {"media_id": "00000000-0000-0000-0000-000000000000"},
+                      {"X-Account-Token": tokenA})
+        assert code == 404, f"A23.5 找不到媒體應 404: {code}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}/photos", {"media_id": chk_mid},
+                      {"X-Account-Token": tokenA})
+        assert code == 409, f"A23.5 封存團打卡應 409: {code}"
+        # GPS 共享
+        until23 = int(time.time() * 1000) + 3600000
+        code, gps1 = hit(f"{base23}/gps_share", {"active": True, "until": until23}, {"X-Account-Token": tokenB})
+        assert code == 200 and gps1["gps_share"].get("active") is True \
+            and gps1["gps_share"].get("until") == until23 and gps1["gps_share"].get("by") == contactB \
+            and gps1["event"].get("gps_share", {}).get("active") is True, f"A23.5 GPS 開始共享: {code} {gps1}"
+        code, gdet = hit(f"{base23}", None, {"X-Account-Token": tokenA})
+        assert gdet["event"].get("gps_share", {}).get("active") is True, f"A23.5 GPS 別人看到: {gdet['event']}"
+        code, gps2 = hit(f"{base23}/gps_share", {"active": True, "until": 1}, {"X-Account-Token": tokenB})
+        assert code == 400, f"A23.5 bad until 應 400: {code}"
+        code, gps3 = hit(f"{base23}/gps_share", {"active": "yes"}, {"X-Account-Token": tokenB})
+        assert code == 400, f"A23.5 bad active 應 400: {code}"
+        code, gps4 = hit(f"{base23}/gps_share", {"active": False}, {"X-Account-Token": tokenB})
+        assert code == 200 and gps4["gps_share"].get("active") is False \
+            and gps4["event"].get("gps_share", {}).get("active") is False, f"A23.5 GPS 停止共享: {code} {gps4}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}/gps_share", {"active": True},
+                      {"X-Account-Token": tokenA})
+        assert code == 409, f"A23.5 封存團 GPS 應 409: {code}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

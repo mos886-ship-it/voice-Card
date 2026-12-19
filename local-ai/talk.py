@@ -2360,11 +2360,18 @@ class Rooms:
             attendees["not_replied_count"] = len(not_rep)
         out["attendees"] = attendees
         out["fee_paid"] = ev.get("fee_paid", 0)
+        pay_map = ev.get("fee_payments") or {}
+        out["fee_payers"] = [{"contact": m, "name": self.contacts.get(m, {}).get("name", ""),
+                              "amount": pay_map[m]} for m in g.get("members", []) if m in pay_map]
+        out["my_fee_paid"] = pay_map.get(viewer, 0)
         out["packing"] = ev.get("packing") or []
         out["expenses"] = ev.get("expenses") or []
         out["polls"] = [self._poll_view(pl, viewer) for pl in (ev.get("polls") or [])]
         out["photos"] = ev.get("photos") or []
-        out["gps_share"] = ev.get("gps_share") or {"active": False}
+        gps = dict(ev.get("gps_share") or {"active": False})
+        if gps.get("active") and type(gps.get("until")) is int and gps["until"] <= int(self.clock() * 1000):
+            gps["active"] = False
+        out["gps_share"] = gps
         if ev.get("weather") is not None:
             out["weather"] = ev.get("weather")
         return out
@@ -2480,7 +2487,7 @@ class Rooms:
                 "created_at": poll.get("created_at")}
 
     def _event_defaults(self, ev):
-        for key, val in (("packing", []), ("expenses", []), ("polls", []), ("photos", []),
+        for key, val in (("packing", []), ("expenses", []), ("polls", []), ("photos", []), ("fee_payments", {}),
                          ("confirmed", []), ("declined", []), ("maybe", []), ("waitlist", []),
                          ("gps_share", {"active": False}), ("fee_paid", 0), ("modules", [])):
             ev.setdefault(key, val)
@@ -2715,6 +2722,78 @@ class Rooms:
             self._bump(g)
             self._save_groups()
             return {"ok": True, "deleted": poll.get("id")}
+
+    # ---- A23.5：費用繳費／活動照片打卡／GPS 共享 ----
+    def group_event_fee_pay(self, contact_token, gid, eid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            amount = body.get("amount")
+            if amount is None:
+                fee = ev.get("fee")
+                amount = fee if isinstance(fee, (int, float)) and not isinstance(fee, bool) else 0
+            if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0 or amount > 1000000:
+                raise TalkError(400, "金額不對")
+            amount = int(amount) if float(amount).is_integer() else round(float(amount), 2)
+            pays = ev.setdefault("fee_payments", {})
+            pays[cid] = amount
+            total = sum(float(x) for x in pays.values())
+            total = int(total) if total.is_integer() else round(total, 2)
+            ev["fee_paid"] = total
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_detail(g, ev, cid), "fee_paid": total,
+                    "amount": amount, "my_fee_paid": amount}
+
+    def group_event_photo_add(self, contact_token, gid, eid, media_id, info, caption=None):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            if not isinstance(media_id, str) or not media_id:
+                raise TalkError(400, "找不到這個媒體")
+            photos = ev.setdefault("photos", [])
+            existing = next((p for p in photos if p.get("media_id") == media_id), None)
+            if existing is not None:
+                return {"photo": existing, "event": self._event_detail(g, ev, cid)}
+            if len(photos) >= 200:
+                raise TalkError(400, "活動照片太多了")
+            now_ms = int(self.clock() * 1000)
+            photo = {"id": _rand(10), "media_id": media_id, "by": cid, "at": now_ms,
+                     "width": (info or {}).get("width"), "height": (info or {}).get("height"),
+                     "thumb": bool((info or {}).get("has_thumb"))}
+            cap = str(caption or "").strip()[:80]
+            if cap:
+                photo["caption"] = cap
+            photos.append(photo)
+            self._bump(g)
+            self._save_groups()
+            return {"photo": photo, "event": self._event_detail(g, ev, cid)}
+
+    def group_event_gps_share(self, contact_token, gid, eid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            active = body.get("active")
+            if not isinstance(active, bool):
+                raise TalkError(400, "格式不對")
+            now_ms = int(self.clock() * 1000)
+            if active:
+                until = body.get("until")
+                if until is not None and (type(until) is not int or until <= now_ms):
+                    raise TalkError(400, "共享時間不對")
+                state = {"active": True, "by": cid, "at": now_ms}
+                if until is not None:
+                    state["until"] = until
+                ev["gps_share"] = state
+            else:
+                ev["gps_share"] = {"active": False}
+            self._bump(g)
+            self._save_groups()
+            return {"event": self._event_detail(g, ev, cid), "gps_share": ev["gps_share"]}
 
     def group_event_action(self, contact_token, gid, eid, action, body):
         with self.cond:

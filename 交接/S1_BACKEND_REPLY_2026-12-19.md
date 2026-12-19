@@ -157,3 +157,9 @@
 - **事件詳情 `polls[]`**：每 option 補 `votes`（整數）；`polls[]` 每筆有 `my_vote`（呼叫者投的 option id 或 null）、`kind`、`created_at`、`closed`、`options`；舊投票缺 `votes` 視 0。
 - **限制**：都要 `X-Account-Token`、限群組成員；一對一 → 400「一對一聊天沒有活動投票」；封存團 → 409「已封存，只能查看」。
 - **尚未做（可選、不阻塞）**：`fee/pay`、`photos` 打卡、`gps_share` 寫入（A23 第 5 點）；App 目前維持只顯示。
+
+## A23 第 5 點（追加，已做）
+- **費用繳費**：`POST /v1/talk/groups/<gid>/events/<eid>/fee/pay` body `{amount?}`（成員）；`amount` 省略時用活動 `fee`（沒有則 0）、須 0–1,000,000；同一人重繳取代自己的金額不累加；`fee_paid`＝全員合計；回 `{event, fee_paid, amount, my_fee_paid}`；事件詳情另帶 `fee_paid`（合計）、`fee_payers:[{contact,name,amount}]`、`my_fee_paid`。
+- **活動照片打卡**：`POST .../events/<eid>/photos` body `{media_id, caption?}`（成員）；media 必須是自己上傳到同一團的 A19 `photo` 媒體（別人的 → 403「不能傳送別人的媒體」、找不到 → 404「找不到這個媒體」、類型不符 → 400「媒體類型不符」）；同一 `media_id` 重複呼叫不重複加；每活動最多 200 張；回 `{photo:{id,media_id,by,at,width,height,thumb,caption?}, event}`；`event.photos[]` 帶相同欄位。
+- **GPS 共享**：`POST .../events/<eid>/gps_share` body `{active:true|false, until?:ms}`（成員）；`active:true` 時 `until` 可省略或需為未來 ms（否則 400「共享時間不對」）；存 `{active, by, at, until?}`；`active:false` 清除為 `{active:false}`；到 `until` 後詳情視為 `active:false`；回 `{event, gps_share}`。
+- 三者：都要 `X-Account-Token`、限群組成員、封存團 409「已封存，只能查看」、一對一 400。
