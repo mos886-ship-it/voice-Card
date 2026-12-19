@@ -5562,5 +5562,14 @@
  "還沒有打卡照片。拍一張，貼在這場聚餐的打卡牆上。": {"en": "No check-in photos yet. Take one and post it on this dinner's wall.", "ko": "아직 인증 사진이 없어요. 한 장 찍어 이 식사 인증 벽에 올려 보세요."},
  "照片說明（選填）": {"en": "Photo caption (optional)", "ko": "사진 설명 (선택)"},
  "打卡照片只貼這場活動的打卡牆；想讓群外朋友看，再從佈告欄分享。": {"en": "Check-in photos go only to this event's wall; to share outside the group, share from the bulletin board.", "ko": "인증 사진은 이 활동의 인증 벽에만 올라가요. 그룹 밖에 공유하려면 게시판에서 공유하세요."},
- "\u4fdd\u7559\u81f3 {0}": {"en": "Held until {0}", "ko": "{0}\uae4c\uc9c0 \ubcf4\ub958"}
+ "\u4fdd\u7559\u81f3 {0}": {"en": "Held until {0}", "ko": "{0}\uae4c\uc9c0 \ubcf4\ub958"},
+ "取名字": {"en": "Name it", "ko": "이름 정하기"},
+ "邀成員": {"en": "Invite members", "ko": "멤버 초대"},
+ "命名": {"en": "Name", "ko": "이름 짓기"},
+ "選種類": {"en": "Pick a type", "ko": "종류 선택"},
+ "選友": {"en": "Pick friends", "ko": "친구 선택"},
+ "好友群：取名字 → 邀成員，兩步就好。建好常駐在好友頁；之後要辦事，在群裡按「＋ 發起活動」選樣本，聚餐、登山、打球都能辦。": {"en": "Friend group: name it → invite members, just two steps. It stays on the Friends tab; to do something, tap “＋ Start an event” in the group and pick a template — dinner, hike, sports, anything.", "ko": "친구 그룹: 이름 정하기 → 멤버 초대, 두 단계면 끝. 친구 탭에 계속 남고, 일을 하려면 그룹에서 “＋ 활동 시작”을 눌러 템플릿을 고르세요."},
+ "活動團：命名 → 選種類（帶入那場活動的模組）→ 選友。以活動命名、標日期，建立完成直接進活動團首頁；團員只看這一團、不自動變好友，辦完整團封存進記錄。": {"en": "Activity team: name → pick a type (loads that event's modules) → pick friends. Named after the event with a date; after creating you go straight to the team home. Members only see this team and don't become friends; when done the whole team is archived to Records.", "ko": "활동 팀: 이름 → 종류 선택(활동 모듈 불러오기) → 친구 선택. 활동 이름과 날짜로 만들고, 생성 후 바로 팀 홈으로 이동해요. 멤버는 이 팀만 보고 친구가 되지 않으며, 끝나면 팀 전체가 기록으로 보관돼요."},
+ "日期（例：12/20 週六；留空＝時間待定，之後投票）": {"en": "Date (e.g. 12/20 Sat; leave blank = time TBD, vote later)", "ko": "날짜 (예: 12/20 토; 비우면 시간 미정, 나중에 투표)"},
+ "選這場活動的樣本，建好直接帶入那場活動（出席、集合點、清單、費用、投票、照片…）。聚會餐敘會先帶入 出席確認／訂位／點餐投票／忌口彙整／費用分帳／美食打卡。": {"en": "Pick this event's template; it loads that event right away (attendance, meeting point, list, costs, polls, photos…). 聚會餐敘 loads attendance, reservation, dish voting, dietary summary, bill splitting and food check-ins.", "ko": "이 활동의 템플릿을 고르세요. 만든 뒤 그 활동에 바로 적용돼요(참석, 집결지, 준비물, 비용, 투표, 사진…). 모임 식사는 참석 확인·예약·메뉴 투표·식성 정리·비용 분담·음식 인증을 불러와요."}
 }

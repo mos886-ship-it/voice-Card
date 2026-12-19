@@ -62,20 +62,29 @@ internal object AccountGroupsStore {
     }
 }
 
-/** 第六個畫面：建立群組（名稱 → 邀請成員 → 確認誰能發起活動，三步）。 */
+/**
+ * 第六個畫面：建立群組（Dylan 2026-12-20 定案流程）：
+ * 好友群＝取名字 → 邀成員；活動團＝命名 → 選種類（活動樣本）→ 選友。
+ * （先分好友群／活動團兩種；誰能發起活動預設全員、不佔步驟，之後在群組設定改。）
+ */
 @Composable internal fun LiveGroupCreate(open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var step by rememberSaveable { mutableIntStateOf(0) }
-    var kind by rememberSaveable { mutableStateOf("friend") }   // friend＝好友群、activity＝活動團（Dylan 2026-12-19 定義：人 > 群 > 團）
+    var kind by rememberSaveable { mutableStateOf("friend") }   // friend＝好友群、activity＝活動團
     var name by rememberSaveable { mutableStateOf("") }
     var dateText by rememberSaveable { mutableStateOf("") }
+    var sampleKey by rememberSaveable { mutableStateOf("dinner") }   // 活動團選種類（活動樣本）
     var friends by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }   // contact → 顯示名
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
-    var anyone by rememberSaveable { mutableStateOf(true) }
-    var pins by rememberSaveable { mutableStateOf(listOf("聚會餐敘")) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val sampleList = listOf(
+        Triple("dinner", "🍲", "聚會餐敘"), Triple("hiking", "🥾", "登山健行"), Triple("cycling", "🚴", "騎乘"),
+        Triple("badminton", "🏸", "羽球運動"), Triple("golf", "⛳", "高爾夫球"), Triple("care", "🏥", "回診照顧"),
+        Triple("custom", "✏️", "自訂活動"),
+    )
+    val totalSteps = if (kind == "activity") 3 else 2
     LaunchedEffect(Unit) {
         runCatching {
             val secret = AccountStore.deviceSecret(context) ?: error("no secret")
@@ -85,6 +94,13 @@ internal object AccountGroupsStore {
             friends = fr.friends.map { id -> id to (remark[id]?.takeIf { it.isNotBlank() } ?: names[id]?.takeIf { it.isNotBlank() } ?: id) }
         }
     }
+    val stepLabel = when {
+        kind == "friend" && step == 0 -> "① " + "取名字".tr
+        kind == "friend" && step == 1 -> "② " + "邀成員".tr
+        kind == "activity" && step == 0 -> "① " + "命名".tr
+        kind == "activity" && step == 1 -> "② " + "選種類".tr
+        else -> "③ " + "選友".tr
+    }
     Column(Modifier.fillMaxSize().testTag("groupCreate").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -93,17 +109,16 @@ internal object AccountGroupsStore {
             Head("建立好友群／活動團".tr)
             Spacer(Modifier.weight(1f))
             Box(Modifier.clip(Paper.pill).background(Paper.gold.copy(alpha = .18f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                Label("先分兩種".tr, 12.5f, Paper.gold, 800, 18f)
+                Label(if (kind == "friend") "好友群".tr else "活動團".tr, 12.5f, Paper.gold, 800, 18f)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            for (i in 0..2) Box(Modifier.size(10.dp).clip(CircleShape)
+            for (i in 0 until totalSteps) Box(Modifier.size(10.dp).clip(CircleShape)
                 .background(if (i <= step) Paper.gold else Paper.line))
+            Spacer(Modifier.width(4.dp))
+            Label(stepLabel, 13.5f, Paper.navy, 800, 20f, literal = true)
         }
-        Panel {
-            Note("不再只有一種「群組」混在一起。先選這次建哪一種：好友群管長期關係、常駐；活動團以活動命名、標日期，辦完自動封存。活動樣本（聚會、登山、騎乘…）一樣是發起活動時才選，不綁在這裡。".tr)
-        }
-        // 先分兩種：👥 好友群（預設）／🎯 活動團（照預覽第六個畫面）
+        // 先分兩種：👥 好友群（預設）／🎯 活動團
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
                 Triple("friend", "👥 " + "好友群".tr, "長期關係 · 常駐不消失\n例：我們這一家、老朋友聚餐".tr),
@@ -113,23 +128,43 @@ internal object AccountGroupsStore {
                 val shape = Paper.round(16.dp)
                 Column(Modifier.weight(1f).clip(shape).background(if (on) Paper.sel.copy(alpha = .45f) else Paper.card)
                     .border(if (on) 2.5.dp else 1.14.dp, if (on) Paper.gold else Paper.line, shape)
-                    .touch("createKind:" + k) { kind = k }.padding(horizontal = 12.dp, vertical = 12.dp),
+                    .touch("createKind:" + k) { if (kind != k) { kind = k; step = 0 } }.padding(horizontal = 12.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Label(title, 16.5f, Paper.navy, 900, 22f)
                     Label(sub, 12.5f, Paper.muted, 500, 18f)
                 }
             }
         }
-        Note(if (kind == "friend") "好友群：取關係名就好，建好常駐在好友頁；之後要辦事，在群裡按「＋ 發起活動」選樣本，聚餐、登山、打球都能辦。".tr
-            else "活動團：以活動命名、標日期，建立完成直接進活動團首頁；團員只看這一團、不自動變好友，辦完整團封存進記錄，想再辦按「再發起一次」。".tr)
+        Note(if (kind == "friend") "好友群：取名字 → 邀成員，兩步就好。建好常駐在好友頁；之後要辦事，在群裡按「＋ 發起活動」選樣本，聚餐、登山、打球都能辦。".tr
+            else "活動團：命名 → 選種類（帶入那場活動的模組）→ 選友。以活動命名、標日期，建立完成直接進活動團首頁；團員只看這一團、不自動變好友，辦完整團封存進記錄。".tr)
         when (step) {
             0 -> Panel {
-                Head("① 選種類、取名字".tr)
+                Head(if (kind == "friend") "① " + "取名字".tr else "① " + "命名".tr)
                 Input((if (kind == "friend") "好友群名稱（關係名，例：我們這一家）".tr else "活動團名稱（活動名，例：週六登山團）".tr), name) { name = it.take(40) }
-                if (kind == "activity") Input("日期（例：12/20 週六）".tr, dateText) { dateText = it.take(20) }
+                if (kind == "activity") Input("日期（例：12/20 週六；留空＝時間待定，之後投票）".tr, dateText) { dateText = it.take(20) }
             }
-            1 -> {
-                ContactTitle("② 邀請成員".tr, "{0} 人".trf(friends.size))
+            1 -> if (kind == "activity") {
+                Panel {
+                    Head("② " + "選種類".tr)
+                    Note("選這場活動的樣本，建好直接帶入那場活動（出席、集合點、清單、費用、投票、照片…）。聚會餐敘會先帶入 出席確認／訂位／點餐投票／忌口彙整／費用分帳／美食打卡。".tr)
+                    sampleList.chunked(3).forEach { row ->
+                        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { (k, emoji, label) ->
+                                val on = sampleKey == k
+                                val shape = Paper.round(14.dp)
+                                Column(Modifier.weight(1f).heightIn(min = 64.dp).clip(shape).background(if (on) Paper.sel.copy(alpha = .45f) else Paper.card)
+                                    .border(if (on) 2.dp else 1.14.dp, if (on) Paper.gold else Paper.line, shape)
+                                    .touch("createSample:" + k) { sampleKey = k },
+                                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                    Label(emoji + " " + label.tr, 13.5f, Paper.navy, 800, 20f, literal = true, maxLines = 1)
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+            } else {
+                ContactTitle("② " + "邀成員".tr, "{0} 人".trf(friends.size))
                 Panel {
                     Note(if (friends.isEmpty()) "沒有可邀請的好友。".tr else "點好友加入邀請（對方接受才變成成員）。".tr)
                     friends.forEach { (id, nm) ->
@@ -147,37 +182,21 @@ internal object AccountGroupsStore {
                 }
             }
             else -> {
+                ContactTitle("③ " + "選友".tr, "{0} 人".trf(friends.size))
                 Panel {
-                    Head("③ 確認誰能發起活動".tr)
-                    Note("① 選種類、取名字（好友群取關係名；活動團取活動名＋日期） ② 邀請成員（LINE／QR） ③ 確認誰能發起活動".tr)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PaperPill("全員可發起（預設）".tr, on = anyone, small = true) { anyone = true }
-                        PaperPill("需管理者核准".tr, on = !anyone, small = true) { anyone = false }
-                    }
-                    Note(if (anyone) "全員都能發起活動，發起者就是主辦人；發布只進建議欄、不推播全群，不怕洗版。".tr
-                        else "成員發起先進管理者建議欄，管理者按確認才發布；適合人多的群組。".tr)
-                }
-                if (kind == "friend") Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Label("📌 " + "釘選常用活動樣本（可跳過）".tr, 16f, Paper.navy, 900, 22f, modifier = Modifier.weight(1f))
-                        Label("只是快捷，不是限制".tr, 12f, Paper.blue, 700, 17f)
-                    }
-                    Note("常辦的活動先釘在群組首頁，發起時一按就好；沒釘的樣本一樣隨時能選，之後用過的會自動排前面。".tr)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("🍲" to "聚會餐敘", "🥾" to "登山健行", "🚴" to "騎乘", "🏸" to "羽球運動", "🏥" to "回診照顧", "✏️" to "自訂活動").forEach { (emoji, key) ->
-                            PaperPill(emoji + " " + key.tr, on = key in pins, small = true) {
-                                pins = if (key in pins) pins - key else pins + key
+                    Note(if (friends.isEmpty()) "沒有可邀請的好友。".tr else "點好友加入邀請（對方接受才變成成員）。".tr)
+                    friends.forEach { (id, nm) ->
+                        val on = id in picked
+                        Row(Modifier.fillMaxWidth().touch("groupPick:" + id) { picked = if (on) picked - id else picked + id }.padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(38.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                                Label(nm.trim().take(1).ifBlank { "友" }, 15f, Paper.navy, 900, 20f, literal = true)
                             }
+                            Spacer(Modifier.width(10.dp))
+                            Label(nm, 15.5f, Paper.navy, 700, 22f, literal = true, modifier = Modifier.weight(1f), maxLines = 1)
+                            Label(if (on) "✓ 已邀請".tr else "邀請".tr, 13.5f, if (on) Paper.gold else Paper.muted, 800, 20f)
                         }
                     }
-                    Note("已釘選：{0} · 之後在群組設定隨時增減".trf(pins.joinToString(" · ")))
-                } else Panel {
-                    Note("活動團不用釘活動樣本——它本身就是一場活動。".tr)
-                }
-                Panel {
-                    Label("建好後，首頁長這樣".tr, 16f, Paper.navy, 900, 22f)
-                    if (kind == "friend") Note("好友群首頁固定四件事：管理（活動與待確認）｜對話｜📌 佈告欄｜成員；平安回報、飲食週報是常駐卡，自己開關。".tr)
-                    else Note("活動團首頁以這場活動為主：出席、集合點、清單、費用，結束後整團封存進記錄，想再辦按「再發起一次」。".tr)
                 }
             }
         }
@@ -185,10 +204,13 @@ internal object AccountGroupsStore {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (step > 0) PaperPill("上一步".tr, small = true) { step-- }
             Spacer(Modifier.weight(1f))
-            when {
-                step == 0 -> Act("下一步".tr, true) { if (name.isNotBlank()) step = 1 }
-                step == 1 -> Act("下一步".tr, true) { if (picked.isNotEmpty()) step = 2 }
-                else -> Act(if (busy) "建立中…".tr else if (kind == "friend") "建立完成，看好友群首頁".tr else "建立完成，看活動團首頁".tr, true) {
+            if (step < totalSteps - 1) {
+                Act("下一步".tr, true) {
+                    if (step == 0 && name.isNotBlank()) step = 1
+                    else if (step == 1 && kind == "activity") step = 2
+                }
+            } else {
+                Act(if (busy) "建立中…".tr else if (kind == "friend") "建立完成，看好友群首頁".tr else "建立完成，看活動團首頁".tr, true) {
                     if (busy) return@Act
                     busy = true; error = null
                     scope.launch {
@@ -197,21 +219,17 @@ internal object AccountGroupsStore {
                             val eventDate = if (kind == "activity") parseDateTime(dateText)?.let { ms ->
                                 java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(ms))
                             }.orEmpty() else ""
-                            val sampleKeys = pins.joinToString("|")
-                            val pinKeys = listOf(
-                                "聚會餐敘" to "dinner", "登山健行" to "hiking", "騎乘" to "cycling",
-                                "羽球運動" to "badminton", "回診照顧" to "care", "自訂活動" to "custom"
-                            ).filter { it.first in sampleKeys }.map { it.second }
                             val g = withContext(Dispatchers.IO) {
-                                AccountClient.createTalkGroup(secret, name.trim(), picked, kind,
-                                    canHost = if (anyone) "all" else "admin", pinned = pinKeys, eventDate = eventDate)
+                                AccountClient.createTalkGroup(secret, name.trim(), picked, kind, canHost = "all", pinned = emptyList(), eventDate = eventDate)
                             }
-                            // 活動團本身就是一場活動（A22）：建團時一併建立第一場活動（標題＝團名、日期＝團日期、時間待定可投票）
+                            // 活動團本身就是一場活動（A22）：建團時一併建立第一場活動（標題＝團名、種類＝選的樣本、日期有填就帶、沒填時間待定）
                             if (kind == "activity") {
                                 runCatching {
-                                    val body = JSONObject().put("title", name.trim()).put("sample", "custom")
+                                    val body = JSONObject().put("title", name.trim()).put("sample", sampleKey)
                                         .put("invite_scope", "all").put("publish", true)
-                                    parseDateTime(dateText)?.let { body.put("at", it) }
+                                        .put("modules", JSONArray(if (sampleKey == "dinner") listOf("出席確認", "訂位", "點餐投票", "忌口彙整", "費用分帳", "美食打卡") else emptyList<String>()))
+                                    val at = parseDateTime(dateText)
+                                    if (at != null) body.put("at", at) else body.put("poll", true)
                                     withContext(Dispatchers.IO) { AccountClient.createGroupEvent(secret, g.id, body) }
                                 }
                             }
@@ -222,7 +240,8 @@ internal object AccountGroupsStore {
                 }
             }
         }
-        if (step < 2 && (step == 0 || step == 1)) Note(if (step == 0) "先取名字再下一步。".tr else "至少選一位好友再下一步。".tr)
+        if (step == 0) Note("先取名字再下一步。".tr)
+        else if (step == totalSteps - 1 && picked.isEmpty()) Note("至少選一位好友再下一步。".tr)
     }
 }
 
