@@ -91,3 +91,10 @@
 - 轉送規則跟 caption／ptt 一樣（to 限同通話成員／群組 `"*"`、不含 sender、TTL 60 秒、通話結束 409）。
 - App 已實作送出（`AccountCall.sendReaction`）＋接收（`onSignal "reaction"` → 畫面上方 emoji／片語橫幅、浮動視窗 emoji 閃一下、送出端本機先顯示）。
 - 現況實測：`{"type":"reaction","id":"heart"}` 回 **400「訊號格式不對」**（`ptt` 一樣，見 A27）→ 跨裝置的快捷反應、對講機頻道狀態都等 S1 放行。
+
+## A29（2026-12-20 12:20 哈哈）：通話訊號再加 `board`（視訊畫布：一起看照片、圈選）
+- `POST /v1/accounts/calls/<cid>/signal` 的 `signal.type` 再多一種 `"board"`，body 是 JSON：`{type:"board", op:"show"|"image"|"mark"|"clear"|"end", board, page?, i?, n?, d?, x?, y?, u?, v?}`。
+- 轉送規則跟 caption 一樣（to 限同通話成員／群組 `"*"`、不含 sender、TTL 60 秒不持久化、通話結束 409）。
+- 大小：`image` 分片 base64 每片 4,000 字（一張照片約幾十片），單筆 signal 請容許 ≥ 8KB（現在 offer SDP 已超過，應該沒問題，但請確認上限與速率限制）。
+- 用途：視訊中「🖼 畫布」選照片（最多 10 張）→ 分享者送 show＋image 分片；雙方畫紅線（mark）、清除（clear）、換頁（show）、結束（end）。參加者的 mark 只送回分享者，由分享者轉給其他人。
+- 現況：App 已實作全部傳送／接收；S1 放行後即可跨裝置一起看照片圈選（本機端分享、換頁、畫線、清除、結束已可操作）。

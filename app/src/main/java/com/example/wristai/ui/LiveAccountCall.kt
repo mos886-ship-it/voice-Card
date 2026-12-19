@@ -1,9 +1,15 @@
 package com.example.wristai.ui
 
+import android.graphics.Bitmap
 import android.os.SystemClock
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
@@ -15,9 +21,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -27,6 +38,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.VideoReactions
 import com.example.wristai.MainActivity
+import androidx.activity.compose.BackHandler
 import com.example.wristai.AccountCall
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
@@ -37,6 +49,7 @@ import com.example.wristai.TranslateLangs
 import com.example.wristai.TranslateScene
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -287,6 +300,12 @@ import kotlin.math.roundToInt
     val captionsOn by AccountCall.captionsOn.collectAsState()
     val reactions by AccountCall.reactions.collectAsState()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    // 畫布（照舊版「一起看照片」）：選照片分享給雙方一起看、一起圈選
+    val boardPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10)) { uris ->
+        if (uris.isNotEmpty()) scope.launch { AccountCall.openBoard(context, uris) }
+    }
+    val openBoard = { boardPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)); Unit }
     var full by remember(info.id) { mutableStateOf(false) }
     var showReactions by remember(info.id) { mutableStateOf(false) }
     // 舊版視訊的「大小框／上下框」版面（上下框＝兩個人上下各一格）
@@ -339,11 +358,15 @@ import kotlin.math.roundToInt
                     .padding(horizontal = 12.dp, vertical = 8.dp)) { Label("⇄ " + "互換畫面".tr, 14f, Paper.navy, 900) }
                 Box(Modifier.background(Paper.card, Paper.pill).touch("acctReactions", { showReactions = !showReactions })
                     .padding(horizontal = 12.dp, vertical = 8.dp)) { Label("😊", 14f, Paper.navy, 900, literal = true) }
+                Box(Modifier.background(Paper.card, Paper.pill).touch("acctBoard", { openBoard() })
+                    .padding(horizontal = 12.dp, vertical = 8.dp)) { Label("🖼 " + "畫布".tr, 14f, Paper.navy, 900) }
             }
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 AcctReactionRow(showReactions)
                 AcctSubsPanel(video = true)
+                // 全屏也有「一般通話／對講機」切換與按住說話（預覽：全屏時按住說話鈕也在）
+                AcctPttSeg()
                 if (ptt) AcctPttPanel(info.state)
                 AcctControls(video = true)
             }
@@ -410,6 +433,10 @@ import kotlin.math.roundToInt
                     Box(Modifier.background(Paper.card.copy(alpha = .9f), Paper.pill)
                         .touch("acctReactions", { showReactions = !showReactions }).padding(horizontal = 11.dp, vertical = 7.dp)) {
                         Label("😊", 13f, Paper.navy, 900, literal = true)
+                    }
+                    Box(Modifier.background(Paper.card.copy(alpha = .9f), Paper.pill)
+                        .touch("acctBoard", { openBoard() }).padding(horizontal = 11.dp, vertical = 7.dp)) {
+                        Label("🖼 " + "畫布".tr, 13f, Paper.navy, 900)
                     }
                 }
                 AcctReactionOverlay(reactions, info, me, Modifier.align(Alignment.TopCenter).padding(top = 56.dp))
@@ -700,6 +727,83 @@ import kotlin.math.roundToInt
                 .padding(horizontal = 12.dp, vertical = 4.dp)) {
                 Label(if (emoji) label else "{0}：{1}".trf(who, label), if (emoji) 28f else 14f, Paper.card, 800, literal = true)
             }
+        }
+    }
+}
+
+
+/** 視訊畫布（照舊版 VideoBoardScreen）：一起看照片、點一下／拖一下畫紅線、換頁、清除、結束分享。 */
+@Composable internal fun AcctBoardPage() {
+    val board by AccountCall.board.collectAsState()
+    val b = board ?: return
+    var drawing by remember(b.id) { mutableStateOf(true) }
+    BackHandler { AccountCall.setMini(true) }
+    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).themeArt()
+        .statusBarsPadding().navigationBarsPadding().testTag("acctBoardPage")) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.background(Paper.card, Paper.pill).touch("acctBoardMin", { AccountCall.setMini(true) })
+                .padding(horizontal = 12.dp, vertical = 8.dp)) { Label("縮小".tr, 13f, Paper.navy, 900) }
+            Label("${b.index + 1} / ${b.total}", 14f, Paper.card, 800, literal = true)
+            Box(Modifier.background(Paper.card, Paper.pill).touch("acctBoardEnd", { AccountCall.boardEnd() })
+                .padding(horizontal = 12.dp, vertical = 8.dp)) { Label("結束分享".tr, 13f, Paper.navy, 900) }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
+            val bitmap: Bitmap? = b.image
+            if (bitmap == null) Label("正在接收照片".tr, 16f, Paper.card, 700)
+            else {
+                val aspect = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+                val w = minOf(maxWidth, maxHeight * aspect)
+                val h = w / aspect
+                Box(Modifier.size(w, h)) {
+                    val image = remember(bitmap) { bitmap.asImageBitmap() }
+                    androidx.compose.foundation.Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+                    val input = if (drawing) Modifier
+                        .pointerInput(b.page) {
+                            fun Offset.pt() = AccountCall.BoardPoint((x / size.width).coerceIn(0f, 1f), (y / size.height).coerceIn(0f, 1f))
+                            detectTapGestures { off -> val p = off.pt(); AccountCall.boardMark(b.page, p, p) }
+                        }
+                        .pointerInput(b.page) {
+                            fun Offset.pt() = AccountCall.BoardPoint((x / size.width).coerceIn(0f, 1f), (y / size.height).coerceIn(0f, 1f))
+                            var last: Offset? = null
+                            detectDragGestures(onDragStart = { last = it }, onDragEnd = { last = null }) { change, _ ->
+                                change.consume()
+                                val prev = last ?: change.position
+                                if ((change.position - prev).getDistance() >= 3f) {
+                                    AccountCall.boardMark(b.page, prev.pt(), change.position.pt())
+                                    last = change.position
+                                }
+                            }
+                        } else Modifier
+                    Canvas(Modifier.fillMaxSize().then(input)) {
+                        fun AccountCall.BoardPoint.off() = Offset(x * size.width, y * size.height)
+                        val lw = size.width * 0.012f
+                        for (m in b.marks) {
+                            if (m.a == m.b) drawCircle(Color.Red, lw / 2, m.a.off())
+                            else drawLine(Color.Red, m.a.off(), m.b.off(), lw, StrokeCap.Round)
+                        }
+                    }
+                }
+            }
+        }
+        if (b.owner == null && b.total > 1) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Box(Modifier.touch("acctBoardPrev", { AccountCall.boardSelect(b.index - 1) }).padding(10.dp)) {
+                    Label("上一張".tr, 14f, if (b.index > 0) Paper.card else Paper.muted, 800)
+                }
+                Box(Modifier.touch("acctBoardNext", { AccountCall.boardSelect(b.index + 1) }).padding(10.dp)) {
+                    Label("下一張".tr, 14f, if (b.index < b.total - 1) Paper.card else Paper.muted, 800)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.background(Paper.card, Paper.pill).touch("acctBoardMode", { drawing = !drawing })
+                .padding(horizontal = 14.dp, vertical = 8.dp)) { Label((if (drawing) "縮放" else "圈選").tr, 13f, Paper.navy, 900) }
+            Box(Modifier.background(Paper.card, Paper.pill).touch("acctBoardClear", { AccountCall.boardClear() })
+                .padding(horizontal = 14.dp, vertical = 8.dp)) { Label("清除標記".tr, 13f, Paper.navy, 900) }
+            Box(Modifier.background(Paper.red, Paper.pill).touch("acctBoardLeave", { AccountCall.hangUp() })
+                .padding(horizontal = 14.dp, vertical = 8.dp)) { Label("離開視訊".tr, 13f, Paper.card, 900) }
         }
     }
 }

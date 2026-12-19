@@ -116,6 +116,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     val acctNote by AccountCall.note.collectAsState()
     val acctEnded by AccountCall.ended.collectAsState()
     val acctVideo by AccountCall.video.collectAsState()
+    val acctBoard by AccountCall.board.collectAsState()
     val acctUser = AccountStore.contact(context)
     val acctMini by AccountCall.mini.collectAsState()
     LaunchedEffect(live, acctUser) { if (live) { com.example.wristai.Sounds.init(context); if (acctUser != null) AccountCall.watch(context) else AccountCall.stopWatch() } }
@@ -200,7 +201,12 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         return
     }
     BackHandler(page!="today" || stack.isNotEmpty()) { back() }
-    if (live && acctCall != null && !acctMini) { BackHandler { AccountCall.setMini(true) }; CallFullscreen(); AccountCallPage(onMinimize = { AccountCall.setMini(true) }); return }
+    if (live && acctCall != null && !acctMini) {
+        BackHandler { AccountCall.setMini(true) }
+        CallFullscreen()
+        if (acctBoard != null) AcctBoardPage() else AccountCallPage(onMinimize = { AccountCall.setMini(true) })
+        return
+    }
     if (live && acctCall == null && acctRing != null) { AccountIncomingPage(); return }
     if (live && acctCall == null && acctRing == null && acctEnded != null) { AccountCallEnded { go(it) }; return }
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},

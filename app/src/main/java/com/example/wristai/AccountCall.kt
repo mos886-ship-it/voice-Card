@@ -1,7 +1,12 @@
 package com.example.wristai
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.AudioDeviceInfo
+import android.net.Uri
+import android.util.Base64
+import java.io.File
 import android.media.AudioManager
 import android.os.Build
 import android.os.SystemClock
@@ -124,9 +129,23 @@ internal object AccountCall {
     val mini: StateFlow<Boolean> = _mini
     fun setMini(on: Boolean) { _mini.value = on }
     data class Reaction(val id: String, val peer: String, val at: Long)
+    data class BoardPoint(val x: Float, val y: Float)
+    data class BoardMark(val page: String, val a: BoardPoint, val b: BoardPoint)
+    /** 視訊畫布（一起看照片、圈選）：owner=null 表示自己開的分享；別人的分享 owner=對方 contact。 */
+    data class BoardView(val id: String, val owner: String?, val page: String, val index: Int, val total: Int,
+                         val image: Bitmap?, val marks: List<BoardMark>)
     /** 視訊裡的快捷反應（❤️😂🎉＋片語；本機立刻顯示，對方經訊號 reaction 收）。 */
     private val _reactions = MutableStateFlow<List<Reaction>>(emptyList())
     val reactions: StateFlow<List<Reaction>> = _reactions
+    /** 視訊畫布狀態（null＝沒在分享）。 */
+    private val _board = MutableStateFlow<BoardView?>(null)
+    val board: StateFlow<BoardView?> = _board
+    private var boardId = ""
+    private var boardPageIds = emptyList<String>()
+    private var boardImages = mutableMapOf<String, Bitmap>()
+    private var boardB64 = mutableMapOf<String, String>()          // 自己的頁面（base64 JPEG），重傳用
+    private var boardMarks = mutableMapOf<String, List<BoardMark>>()
+    private val boardRx = ConcurrentHashMap<String, Array<String?>>()
     /** 通話結束畫面（掛斷／拒絕／稍後回覆）；按「回聊天室」或再撥時清掉。 */
     private val _ended = MutableStateFlow<Ended?>(null)
     val ended: StateFlow<Ended?> = _ended
@@ -330,7 +349,173 @@ internal object AccountCall {
         _captionsOn.value = true
         _mini.value = false
         _reactions.value = emptyList()
+        clearBoardLocal()
         problem.value = null
+    }
+
+    private fun clearBoardLocal() {
+        _board.value = null; boardId = ""; boardPageIds = emptyList()
+        boardImages.clear(); boardB64.clear(); boardMarks.clear(); boardRx.clear()
+    }
+
+    /** 開畫布：把選好的照片（最多 10 張）分享給通話成員一起看、一起畫紅線。 */
+    suspend fun openBoard(c: Context, uris: List<Uri>): Boolean {
+        val a = _active.value ?: return false
+        if (uris.isEmpty()) return false
+        val app = c.applicationContext
+        val enc = withContext(Dispatchers.IO) {
+            uris.take(10).mapNotNull { uri ->
+                val tmp = File.createTempFile("acct-board-", ".jpg", app.cacheDir)
+                try {
+                    runCatching { FoodPhotos.encode(app, uri, tmp) }.getOrNull()?.takeIf { it.length() > 0 }?.readBytes()
+                } finally { runCatching { tmp.delete() } }
+            }
+        }
+        if (enc.isEmpty()) return false
+        clearBoardLocal()
+        val id = java.util.UUID.randomUUID().toString().replace("-", "").take(16)
+        boardId = id
+        boardPageIds = enc.indices.map { "p$it" }
+        enc.forEachIndexed { i, bytes ->
+            val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            boardB64["p$i"] = b64
+            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()?.let { boardImages["p$i"] = it }
+        }
+        val first = boardPageIds.first()
+        _board.value = BoardView(id, null, first, 0, enc.size, boardImages[first], emptyList())
+        val peers = boardPeers(a)
+        // Show → Image 分段
+        val show = JSONObject().put("type", "board").put("op", "show").put("board", id)
+            .put("page", first).put("i", 0).put("n", enc.size)
+        val chunks = enc[0].let { Base64.encodeToString(it, Base64.NO_WRAP) }.chunked(4000)
+        peers.forEach { peer ->
+            sendSignal(peer, JSONObject(show.toString()))
+            chunks.forEachIndexed { k, part ->
+                sendSignal(peer, JSONObject().put("type", "board").put("op", "image").put("board", id)
+                    .put("page", first).put("i", k).put("n", chunks.size).put("d", part))
+            }
+        }
+        return true
+    }
+
+    private fun boardPeers(a: Active): List<String> {
+        val my = myContact ?: return emptyList()
+        return if (a.info.kind == "group") listOf("*")
+        else a.info.members.filter { it.contact != my && it.state == "joined" }.map { it.contact }
+    }
+
+    /** 換頁（只有分享者可以換）。 */
+    fun boardSelect(index: Int) {
+        val b = _board.value ?: return
+        if (b.owner != null || index !in boardPageIds.indices || index == b.index) return
+        val a = _active.value ?: return
+        val page = boardPageIds[index]
+        _board.value = b.copy(page = page, index = index, image = boardImages[page], marks = boardMarks[page].orEmpty())
+        val show = JSONObject().put("type", "board").put("op", "show").put("board", boardId).put("page", page).put("i", index).put("n", boardPageIds.size)
+        val peers = boardPeers(a)
+        peers.forEach { sendSignal(it, JSONObject(show.toString())) }
+        val b64 = boardB64[page] ?: return
+        val chunks = b64.chunked(4000)
+        peers.forEach { peer ->
+            chunks.forEachIndexed { k, part ->
+                sendSignal(peer, JSONObject().put("type", "board").put("op", "image").put("board", boardId)
+                    .put("page", page).put("i", k).put("n", chunks.size).put("d", part))
+            }
+        }
+    }
+
+    fun boardMark(page: String, a: BoardPoint, b: BoardPoint) {
+        val cur = _board.value ?: return
+        if (cur.page != page) return
+        val m = BoardMark(page, a, b)
+        val list = (boardMarks[page].orEmpty() + m).takeLast(2048)
+        boardMarks[page] = list
+        _board.value = cur.copy(marks = list)
+        val sig = JSONObject().put("type", "board").put("op", "mark").put("board", cur.id).put("page", page)
+            .put("x", a.x).put("y", a.y).put("u", b.x).put("v", b.y)
+        forwardBoard(sig, cur)
+    }
+
+    fun boardClear() {
+        val cur = _board.value ?: return
+        boardMarks[cur.page] = emptyList()
+        _board.value = cur.copy(marks = emptyList())
+        forwardBoard(JSONObject().put("type", "board").put("op", "clear").put("board", cur.id).put("page", cur.page), cur)
+    }
+
+    fun boardEnd() {
+        val cur = _board.value ?: return
+        val sig = JSONObject().put("type", "board").put("op", "end").put("board", cur.id)
+        forwardBoard(sig, cur)
+        clearBoardLocal()
+    }
+
+    /** 自己開的分享 → 送所有成員；別人分享的 → 只送回分享者（他再轉給其他人）。 */
+    private fun forwardBoard(sig: JSONObject, cur: BoardView) {
+        val a = _active.value ?: return
+        if (cur.owner == null) boardPeers(a).forEach { sendSignal(it, JSONObject(sig.toString())) }
+        else sendSignal(cur.owner, JSONObject(sig.toString()))
+    }
+
+    private fun onBoardSignal(from: String, s: JSONObject) {
+        val op = s.optString("op")
+        val bid = s.optString("board")
+        val my = myContact
+        if (op == "show") {
+            val cur = _board.value
+            if (cur != null && cur.owner == my && cur.id != bid) return          // 我自己是分享者：忽略舊的
+            val id = bid.ifBlank { return }
+            if (cur?.id != id) {
+                clearBoardLocal(); boardId = id
+            }
+            val page = s.optString("page"); val i = s.optInt("i"); val n = s.optInt("n").coerceIn(1, 10)
+            if (page.isBlank()) return
+            boardRx.remove(page)
+            _board.value = BoardView(id, from, page, i, n, boardImages[page], boardMarks[page].orEmpty())
+            return
+        }
+        val cur = _board.value ?: return
+        if (cur.id != bid) return
+        when (op) {
+            "image" -> {
+                val page = s.optString("page").ifBlank { return }
+                val part = s.optInt("i"); val count = s.optInt("n").coerceIn(1, 999)
+                val data = s.optString("d").ifBlank { return }
+                val arr = boardRx.getOrPut(page) { arrayOfNulls(count) }
+                if (part !in arr.indices) return
+                arr[part] = data
+                if (arr.all { it != null }) {
+                    val b64 = arr.filterNotNull().joinToString("")
+                    val bytes = runCatching { Base64.decode(b64, Base64.NO_WRAP) }.getOrNull() ?: return
+                    val bmp = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull() ?: return
+                    boardImages[page] = bmp
+                    boardRx.remove(page)
+                    val c = _board.value
+                    if (c != null && c.page == page) _board.value = c.copy(image = bmp)
+                }
+            }
+            "mark" -> {
+                val page = s.optString("page"); if (page.isBlank()) return
+                val m = BoardMark(page, BoardPoint(s.optDouble("x").toFloat(), s.optDouble("y").toFloat()),
+                    BoardPoint(s.optDouble("u").toFloat(), s.optDouble("v").toFloat()))
+                val list = (boardMarks[page].orEmpty() + m).takeLast(2048)
+                boardMarks[page] = list
+                if (cur.page == page) _board.value = cur.copy(marks = list)
+                // 分享者收到參加者的線 → 轉給其他成員
+                if (cur.owner == null) {
+                    _active.value?.let { a -> boardPeers(a).filter { it != from }.forEach { sendSignal(it, JSONObject(s.toString())) } }
+                }
+            }
+            "clear" -> {
+                val page = s.optString("page").ifBlank { return }
+                boardMarks[page] = emptyList()
+                if (cur.page == page) _board.value = cur.copy(marks = emptyList())
+                if (cur.owner == null) {
+                    _active.value?.let { a -> boardPeers(a).filter { it != from }.forEach { sendSignal(it, JSONObject(s.toString()).put("type", "board").put("op", "clear")) } }
+                }
+            }
+            "end" -> clearBoardLocal()
+        }
     }
 
     /** 送快捷反應（❤️😂🎉／我懂了·請再說一次·請說慢一點）。 */
@@ -687,6 +872,7 @@ internal object AccountCall {
                 }
             }
             "caption" -> runCatching { onCaptionSignal(from, s) }
+            "board" -> runCatching { onBoardSignal(from, s) }
             "reaction" -> {
                 val id = s.optString("id")
                 if (id in VideoReactions.ids) _reactions.value = (_reactions.value + Reaction(id, from, SystemClock.elapsedRealtime())).takeLast(3)
@@ -830,6 +1016,7 @@ internal object AccountCall {
         _active.value = null
         _mini.value = false
         _reactions.value = emptyList()
+        clearBoardLocal()
         if (ended != null) _ended.value = ended
         _pttTalking.value = false
         _pttPeer.value = null
