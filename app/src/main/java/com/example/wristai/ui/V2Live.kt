@@ -219,7 +219,7 @@ private data class Quad(val title: String, val body: String, val button: String,
         } else {
             ContactSearch("🔍 " + "搜尋好友／好友群／活動團".tr, query) { query = it }
             ContactActions("＋ 加好友", "LINE／QR／邀請連結", "▦ 我的 QR", "讓朋友掃我加入", true, true) {
-                open(if (it == 0) "legacyContacts" else "myQr")
+                open(if (it == 0) "addFriendLive" else "myQrLive")
             }
             ContactActions("＋ 建立群組", "先選好友群或活動團", "⛓ 加入群組", "先看清楚是哪一種", true, true) {
                 open(if (it == 0) { if (account != null) "groupcreate" else "legacyContacts" } else { if (account != null) "joinGroup" else "legacyInvites" })

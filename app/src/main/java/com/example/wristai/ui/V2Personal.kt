@@ -251,6 +251,7 @@ import java.time.ZoneId
                 // 個人資料（S1 A2）：改自己的名字／狀態消息／所在地／工作／語言——好友看得到
                 MyRow("🙂", "個人資料", null, "名字、狀態消息、所在地、工作、也會說的語言") { go("profile") }
             }
+            FavManageCard()
             if (!live) Panel {
                 Act("切換模擬身分") {go("account")}
                 Act("使用者",true,user)

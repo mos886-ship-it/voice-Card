@@ -141,7 +141,11 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
             Label("第一步：選活動樣本".tr, 16f, Paper.navy, 900, 22f)
             Note("樣本只是帶入預設模組與提醒節奏，發布前都能增減；任何群組都能發起任何活動。".tr)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                eventSamples.forEach { (k, p) -> PaperPill(p.first + " " + p.second.tr, on = sample == k, small = true) { sample = k } }
+                val favList = MyFavorites.load(context, AccountStore.contact(context).orEmpty())
+                eventSamples.sortedByDescending { MyFavorites.sampleKey(it.first) in favList }.forEach { (k, p) ->
+                    val star = if (MyFavorites.sampleKey(k) in favList) "★ " else ""
+                    PaperPill(star + p.first + " " + p.second.tr, on = sample == k, small = true) { sample = k }
+                }
             }
         }
         Panel {
@@ -574,7 +578,11 @@ internal fun parseDateTime(text: String): Long? {
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().testTag("joinGroup").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Head("加入好友群／活動團".tr)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            BackFriend { open("back") }
+            Spacer(Modifier.width(8.dp))
+            Head("加入好友群／活動團".tr)
+        }
         Panel {
             Note("先看清是好友群還是活動團、預覽資料範圍再加入；邀請連結或 QR 進來的邀請碼也可以貼在這裡。".tr)
             Input("輸入邀請碼".tr, code) { code = it.trim().take(40) }

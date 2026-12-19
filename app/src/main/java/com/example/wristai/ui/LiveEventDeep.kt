@@ -120,6 +120,8 @@ import org.json.JSONObject
         .background(Brush.verticalGradient(listOf(tintNight(Color(0xFF161408)), tintNight(Color(0xFF100E06)))))
         .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 22.dp)) {
         NightHead("🏸 羽球記分板", live, active != null) { onBack() }
+        H(8f)
+        FavStarRow("ball")
         H(13f)
         NightCard(if (active != null) 653 else 220) {
             val court = block?.optString("court").orEmpty().ifBlank { "-" }

@@ -128,6 +128,7 @@ internal val riderColors get()=listOf(Paper.blue,Paper.green,Paper.gold,Paper.re
         .background(Brush.verticalGradient(listOf(tintNight(Color(0x991B2E52)),Color.Transparent),endY=with(androidx.compose.ui.platform.LocalDensity.current){550.dp.toPx()}))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)) {
         NightHead("🚴 騎乘儀表",when{ended->"已結束";paused->"暫停";else->"LIVE"}){open("back")}
+        FavStarRow("ride")
         H(13f);RideRoute(d);H(13f)
         val holder=rememberSaveableStateHolder()
         holder.SaveableStateProvider(group) {

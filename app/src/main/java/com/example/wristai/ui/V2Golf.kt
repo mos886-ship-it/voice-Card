@@ -58,6 +58,7 @@ private fun GolfSimulation.lastHole():String {
         }
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)){
         NightHead("⛳ 高爾夫記分卡",if(d.finished)"已完成" else holeName(d.hole),true,compact=true){open("back")}
+        FavStarRow("golf")
         H(13f)
         if(group){
             GolfTeam(d,elapsed){d=d.copy(selected=it)}

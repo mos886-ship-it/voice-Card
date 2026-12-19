@@ -29,6 +29,7 @@ import kotlin.math.*
         .verticalScroll(scroll).background(Brush.verticalGradient(listOf(tintNight(Color(0xFF132E25)),tintNight(Color(0xFF081210)),tintNight(Color(0xFF0C1A16)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)) {
         NightHead("🥾 登山儀表",when {paused->"休息中";summit->"已攻頂";else->"LIVE"}){open("back")}
+        FavStarRow("hiking")
         H(13f)
         NightCard(129,pad=15,top=13) {
             Row(verticalAlignment=Alignment.CenterVertically) {

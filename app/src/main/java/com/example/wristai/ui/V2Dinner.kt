@@ -84,6 +84,8 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
             Ink("訂位已確認",12.48f,tintNight(Color(0xFF86E7C0)),900,21f,Modifier.background(mint.copy(.14f),CircleShape)
                 .border(1.dp,mint.copy(.55f),CircleShape).padding(horizontal=12.dp,vertical=5.dp))
         }
+        H(8f)
+        FavStarRow("dinner")
         H(13f)
         DinnerCard(180,pad=15){
             Ink("老朋友聚餐 · 8 人",15.68f,line=24f)

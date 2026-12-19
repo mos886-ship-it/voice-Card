@@ -49,6 +49,8 @@ private fun BallSimulation.report():String {
         .verticalScroll(scroll).background(Brush.verticalGradient(listOf(tintNight(Color(0xFF161408)),tintNight(Color(0xFF100E06)))))
         .padding(horizontal=16.dp).padding(top=16.dp,bottom=22.dp)) {
         NightHead("🏸 羽球記分板",if(d.ended)"比賽結束" else gameName(d.game),true){open("back")}
+        H(8f)
+        FavStarRow("ball")
         H(13f)
         NightCard(653) {
             Ink("🏸 3 號場 · 雙打",16f,line=27f)

@@ -170,6 +170,8 @@ import com.example.voiceai.talkcore.todayCards
                     val live=LocalV2Live.current
                     if(live && page=="groupcreate") LiveGroupCreate(open)
                     else if(live && page=="joinGroup") LiveJoinGroup(open)
+                    else if(live && page=="addFriendLive") LiveAddFriend(open)
+                    else if(live && page=="myQrLive") LiveMyQr(open)
                     else if(live && page.startsWith("accgroup/") && page.endsWith("/eventcreate")) {
                         val gid = page.removePrefix("accgroup/").removeSuffix("/eventcreate")
                         LiveEventCreate(gid) { eid -> open(if (eid.isBlank()) "accgroup/$gid" else "accgroup/$gid/event/$eid") }
