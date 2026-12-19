@@ -235,9 +235,10 @@ import java.time.ZoneId
         "tips" -> {
             var done by remember { mutableStateOf(false) }
             Panel {
-                Note("重新顯示新手說明：把「飲食」的新手提示卡重設，下次進飲食頁會再顯示前 3 次（記錄頁的提示開關也一起重設）。".tr)
+                Note("重新顯示新手說明：把「飲食」與「記錄」的新手提示卡重設，下次進頁會再顯示前 3 次（錄音頁的提示開關也一起重設）。".tr)
                 Act(if (done) "✓ 已重新開啟".tr else "重新顯示新手說明".tr, true) {
                     ctx.getSharedPreferences("v2-food", 0).edit().putInt("tip", 0).apply()
+                    ctx.getSharedPreferences("v2-records", 0).edit().putInt("tip", 0).apply()
                     ctx.getSharedPreferences("v2-record", 0).edit().putBoolean("hint", true).apply()
                     done = true
                 }

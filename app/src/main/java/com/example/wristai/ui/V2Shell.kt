@@ -349,7 +349,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     val draftKey="$actor/${launchGroup?.id ?: 0}"
     if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") || page=="joinGroup" || page=="addFriendLive" || page=="myQrLive" || page=="acctCallPicker" || page=="ringtone" || page=="calllog" || page=="manage" || page.startsWith("manage/") || page=="familysafe" || page.startsWith("familysafe/") || page.startsWith("acctdm/")) {
         V2Today(page,state,actor,::save,detail={
-            if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
+            if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back) { go(it) }
             else if(page=="foodlog") FoodLogPage(::back,
                 targets = boardTargets, post = ::postDaily
             ) { r -> when {
@@ -580,59 +580,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         "event","vote","detail","draw" -> event?.let { e ->
                             V2EventPage(page,state,actor,e,now,today,::save,{go(it)},{go(it,true)})
                         }
-                        "records" -> {
-                            var q by rememberSaveable { mutableStateOf("") }
-                            var kind by rememberSaveable { mutableIntStateOf(0) }          // 0 全部、1 錄音、2 飲食
-                            Head("記錄".tr)
-                            Input(if(live) "搜尋錄音標題" else "搜尋活動、群組、人物或日期",q) {q=it}
-                            Choices(listOf("全部","錄音","飲食"),kind) {kind=it}
-                            Act("錄音") {go("record")}
-                            // 跨類型時間軸：錄音＋飲食一起、依日期分組（新的在上）
-                            val mine=meetings.filter { m ->
-                                val food=com.example.wristai.FoodLog.isFood(m.id)
-                                (kind==0 || (kind==2)==food) &&
-                                    (q.isBlank() || m.title.orEmpty().contains(q.trim(),true) ||
-                                        (m.nutrition?.meal.orEmpty().contains(q.trim(),true)))
-                            }
-                            val byDay=mine.groupBy { Instant.ofEpochMilli(it.createdAt).atZone(ZoneId.systemDefault()).toLocalDate() }
-                                .toSortedMap(compareByDescending { it })
-                            val todayDate=LocalDate.now()
-                            if(mine.isEmpty()) Note("這段期間沒有記錄。".tr)
-                            byDay.forEach { (d,list) ->
-                                ContactTitle(when(d) { todayDate -> "今天".tr; todayDate.minusDays(1) -> "昨天".tr
-                                    else -> "${d.monthValue}/${d.dayOfMonth}" }, list.size.toString())
-                                list.sortedByDescending { it.createdAt }.forEach { m ->
-                                    val food=com.example.wristai.FoodLog.isFood(m.id)
-                                    Act((if(food) "🍱 " else "🎙 ")+(m.title ?: m.id)) {
-                                        if(food) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}
-                                    }
-                                }
-                            }
-                            if(!live) Cards(visible.filter { e ->
-                                listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
-                                    e.going.joinToString {people[it]}).any {it.contains(q,true)}
-                            })
-                            if(!live) state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
-                                Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
-                            }
-                            // A22：已封存的活動團（好友頁不列，進記錄；出席／費用／照片都保留）
-                            if (live) {
-                                val acc0 = com.example.wristai.AccountStore.contact(context)
-                                var teamTick by remember { mutableIntStateOf(0) }
-                                LaunchedEffect(teamTick) { if (acc0 != null) AccountGroupsStore.refresh(context) }
-                                val sealed = if (acc0 != null) AccountGroupsStore.archived(acc0).filter { g ->
-                                    q.isBlank() || g.name.contains(q.trim(), true)
-                                } else emptyList()
-                                if (sealed.isNotEmpty()) {
-                                    ContactTitle("已封存的活動團".tr, "{0} 個".trf(sealed.size))
-                                    sealed.forEach { g ->
-                                        Act("🎯 " + g.name.ifBlank { "活動團".tr } + " · " + "已封存".tr + " · " + "{0} 人".trf(g.members.size)) { go("accteam/" + g.id) }
-                                    }
-                                }
-                            }
-                            Act("本週飲食週報") {go("foodanalysis")}
-                            Act("整批備份與還原") {legacy("files",2)}
-                        }
+                        "records" -> RecordsPage(::back, { go(it) }) { legacy("files",2) }
                         "food" -> FoodHomePage(::back, {go(it)}) { id -> legacy("detail:"+id,0) }
                         "foodsettings" -> FoodSettingsPage(::back) { go(it) }
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)

@@ -224,7 +224,7 @@ import com.example.voiceai.talkcore.todayCards
                     else if(live && page=="acctCallPicker") LiveAccountCallPicker()
                     else if(page=="ringtone") LiveSoundSettings { open("me") }
                     else if(live && page in listOf("suggest","suggestions")) PersonalPage(open)
-                    else if(live && page in listOf("board","bulletin")) LivePhotoBoard()
+                    else if(live && page in listOf("board","bulletin")) BulletinPage(open)
                     else if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
                         state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},people.getOrElse(actor){""},open=open)

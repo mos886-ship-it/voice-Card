@@ -2,6 +2,8 @@ package com.example.wristai.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +31,8 @@ import com.example.voiceai.shared.trf
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
 import com.example.wristai.FoodLog
+import com.example.wristai.FoodPhotos
+import com.example.wristai.FoodRepeat
 import com.example.wristai.Meeting
 import com.example.wristai.MeetingStatus
 import com.example.wristai.MeetingStore
@@ -41,6 +45,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 /**
  * 飲食頁（預覽 data-screen="foodshare" 真資料版）：只管吃、以今日為重點但可回看任一天。
@@ -72,9 +77,17 @@ import java.time.format.DateTimeFormatter
     var shareOpen by remember { mutableStateOf(false) }
     var shareKcal by remember { mutableStateOf(false) }
     var shareNote by remember { mutableStateOf<Boolean?>(null) }
+    var shareGroupName by remember { mutableStateOf("") }
     var shareBusy by remember { mutableStateOf(false) }
     val account = AccountStore.contact(context).orEmpty()
-    val groups = remember(account) { AccountGroupsStore.active(account).filter { !it.dm } }
+    // 分享群組：進頁先向 S1 拉一次群組清單（不然只有舊快取、也可能是空的）
+    var groups by remember { mutableStateOf(listOf<com.example.voiceai.talkcore.TalkGroup>()) }
+    LaunchedEffect(account) {
+        if (account.isNotBlank()) {
+            runCatching { AccountGroupsStore.refresh(context) }
+            groups = AccountGroupsStore.active(account).filter { !it.dm }
+        }
+    }
 
     val foods = meetings.filter { FoodLog.isFood(it.id) && it.status == MeetingStatus.DONE && it.nutrition != null }
     val byDay = foods.groupBy { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
@@ -95,10 +108,10 @@ import java.time.format.DateTimeFormatter
 
     // 這頁在外層 V2Shell 已可捲動的 Column 裡（不能再自己 verticalScroll，會 infinite height 崩潰）
     Column(Modifier.fillMaxWidth().testTag("foodHome"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DailyTitle("‹ " + "返回".tr, R.raw.v2_food, "飲食".tr, "今日重點 · 可回看".tr, onBack = back)
+        DailyTitle("‹ " + "返回".tr, R.raw.v2_food, "飲食".tr, "今日重點".tr, onBack = back)
         if (!tipShow) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DPill("? " + "新手提示".tr, on = false, tag = "food:tipHelp", minWidth = 0f) { tipShow = true }
+                DTog("? " + "新手提示".tr, on = false, tag = "food:tipHelp", minWidth = 0f) { tipShow = true }
             }
         }
         // 大D 新手提示卡（前 3 次）
@@ -108,40 +121,38 @@ import java.time.format.DateTimeFormatter
                 Label("飲食＝只管吃，不只看今日。".tr, 17.28f, Daily.navy, 700, 28.51f, modifier = Modifier.padding(top = 6.dp, bottom = 6.dp))
                 DP("入口在中央大D扇形「飲食・拍照美食」，底部不再佔一格。預設看今日；點前後天、週曆條或月曆，就能回看任一天的餐次與營養，也能補記漏掉的餐。拍照美食大按鈕就在下面、語音也能記餐，營養目標、趨勢週報與分享打卡都在這裡；找舊記錄（錄音、通話、投票…）去「記錄」時間軸，那裡只留飲食摘要一列。".tr)
                 Label("只在前 3 次進這頁時顯示；按「知道了」就不再出現，之後點標題旁的「?」可再看。".tr, 12.4f, Daily.muted, 500, 18f, modifier = Modifier.padding(top = 6.dp))
-                Box(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 42.dp).clip(Paper.round(13.dp))
-                    .background(Daily.doneBg, Paper.round(13.dp)).border(Daily.hair, Daily.doneLine, Paper.round(13.dp))
-                    .clickable(role = Role.Button, onClick = { saveTip() }).testTag("food:tipOk"), contentAlignment = Alignment.Center) {
-                    Label("知道了".tr, 14.4f, Daily.doneInk, 900, 20f)
-                }
+                DActionButton("知道了".tr, "food:tipOk", tone = 2, Modifier.padding(top = 10.dp)) { saveTip() }
             }
         }
         // 拍照美食／語音記餐 兩顆大按鈕
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigFoodButton("📷 " + "拍照美食".tr, "辨識熱量，存進飲食並打卡".tr, primary = true, tag = "food:photo", Modifier.weight(1f)) { open("photo") }
-            BigFoodButton("🎙 " + "語音記餐".tr, "說「晚餐吃牛肉麵」就好".tr, primary = false, tag = "food:say", Modifier.weight(1f)) { open("say") }
+            DActionTile("📷 " + "拍照美食".tr, "辨識熱量，存進飲食".tr, "food:photo", tone = 0, Modifier.weight(1f)) { open("photo") }
+            DActionTile("🎙 " + "語音記餐".tr, "說「晚餐吃牛肉麵」就好".tr, "food:say", tone = 1, Modifier.weight(1f)) { open("say") }
         }
         // 日期導覽
         DCard(tag = "food:day", top = 12f, bottom = 12f) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                DayArrow("‹", "food:prevDay") { pickDay(day.minusDays(1)) }
+                DStepBtn("‹", "food:prevDay") { pickDay(day.minusDays(1)) }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Label(dayTitle(day, today), 15.2f, Daily.navy, 900, 22f, literal = true)
-                    Label("預設今日，點週曆或月曆回看任一天".tr, 11.8f, Daily.muted, 500, 16.5f)
+                    Label("預設今日；點月曆看任一天".tr, 11.8f, Daily.muted, 500, 16.5f)
                 }
-                DayArrow("›", "food:nextDay") { if (day < today) pickDay(day.plusDays(1)) }
+                DStepBtn("›", "food:nextDay") { if (day < today) pickDay(day.plusDays(1)) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DPill("回到今日".tr, on = day == today, tag = "food:today", pending = day == today, minWidth = 0f) { pickDay(today) }
-                DPill("📅 " + (if (showCal) "收起月曆".tr else "月曆檢視".tr), on = showCal, tag = "food:calToggle", minWidth = 0f) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DTog("回到今日".tr, on = day == today, tag = "food:today", pending = day == today, minWidth = 0f, modifier = Modifier.weight(1f)) { pickDay(today) }
+                DTog("📅 " + (if (showCal) "收起月曆".tr else "月曆檢視".tr), on = showCal, tag = "food:calToggle", minWidth = 0f, modifier = Modifier.weight(1f)) {
                     showCal = !showCal; calMonth = day.withDayOfMonth(1)
                 }
-                DPill((if (addOpen) "收合".tr else "＋ " + "補記過去餐次".tr), on = addOpen, tag = "food:addToggle", minWidth = 0f) { addOpen = !addOpen }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                DTog((if (addOpen) "收合".tr else "＋ " + "補記過去餐次".tr), on = addOpen, tag = "food:addToggle", minWidth = 0f, modifier = Modifier.weight(1f)) { addOpen = !addOpen }
             }
             if (addOpen) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Label("補記".tr + " " + dayTitle(day, today) + "：", 12.8f, Daily.muted, 700, 18f, literal = true)
-                    DPill("📷 " + "拍照補記".tr, tag = "food:addPhoto", minWidth = 0f) { open("photo") }
-                    DPill("🎙 " + "語音補記".tr, tag = "food:addSay", minWidth = 0f) { open("say") }
+                    DTog("📷 " + "拍照補記".tr, tag = "food:addPhoto", minWidth = 0f) { open("photo") }
+                    DTog("🎙 " + "語音補記".tr, tag = "food:addSay", minWidth = 0f) { open("say") }
                 }
             }
         }
@@ -149,9 +160,9 @@ import java.time.format.DateTimeFormatter
         if (showCal) {
             DCard(tag = "food:cal", top = 12f, bottom = 12f) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    DayArrow("‹", "food:calPrev") { calMonth = calMonth.minusMonths(1) }
+                    DStepBtn("‹", "food:calPrev") { calMonth = calMonth.minusMonths(1) }
                     Label("{0} 年 {1} 月".trf(calMonth.year, calMonth.monthValue), 15f, Daily.navy, 900, 21f, Modifier.weight(1f), align = TextAlign.Center)
-                    DayArrow("›", "food:calNext") { if (calMonth < today.withDayOfMonth(1)) calMonth = calMonth.plusMonths(1) }
+                    DStepBtn("›", "food:calNext") { if (calMonth < today.withDayOfMonth(1)) calMonth = calMonth.plusMonths(1) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                     listOf("一", "二", "三", "四", "五", "六", "日").forEach { w -> Label(w.tr, 12f, Daily.muted, 700, 17f, Modifier.weight(1f), align = TextAlign.Center) }
@@ -242,8 +253,8 @@ import java.time.format.DateTimeFormatter
         }
         // 入口：飲食記錄／分析
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            EntryCard("📋 " + "飲食記錄".tr, "逐餐明細、搜尋、改份量".tr, "food:openLog", Modifier.weight(1f)) { open("foodlog") }
-            EntryCard("📊 " + "分析".tr, "營養平均、趨勢、大D 觀察".tr, "food:openAnalysis", Modifier.weight(1f)) { open("foodanalysis") }
+            DActionRow("📋 " + "飲食記錄".tr, "逐餐明細、搜尋、改份量".tr, "food:openLog", tone = 1, chevron = true, modifier = Modifier.weight(1f)) { open("foodlog") }
+            DActionRow("📊 " + "分析".tr, "營養平均、趨勢、大D 觀察".tr, "food:openAnalysis", tone = 1, chevron = true, modifier = Modifier.weight(1f)) { open("foodanalysis") }
         }
         // 營養目標設定（健康目標＝舊版 FoodGoals 四模式；數字與其他飲食設定在「飲食設定」頁）
         DCard(tag = "food:goal") {
@@ -256,7 +267,7 @@ import java.time.format.DateTimeFormatter
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { m ->
                             Box(Modifier.weight(1f)) {
-                                DPill(com.example.wristai.FoodGoals.label(m), on = goalMode == m, tag = "food:mode:$m", minWidth = 0f) {
+                                DTog(com.example.wristai.FoodGoals.label(m), on = goalMode == m, tag = "food:mode:$m", minWidth = 0f) {
                                     com.example.wristai.FoodGoals.setMode(context, m)
                                     goalMode = m; goalKcal = Settings.dailyKcalGoal(context); proteinGoal = Settings.proteinGoal(context)
                                     carbCap = com.example.wristai.FoodGoals.carbCap(context)
@@ -279,19 +290,15 @@ import java.time.format.DateTimeFormatter
             DSwitchRow("晚餐未記提醒".tr, "晚上還沒記晚餐時，拍一張或說一句就好".tr, dinnerWarn, "food:dinner") {
                 dinnerWarn = !dinnerWarn; prefs.edit().putBoolean("dinner", dinnerWarn).apply()
             }
-            Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp).clip(Paper.round(13.dp)).background(Daily.azureSoft, Paper.round(13.dp))
-                .border(Daily.hair, Daily.azureFrame, Paper.round(13.dp)).clickable(role = Role.Button) { open("foodsettings") }.testTag("food:openSettings"),
-                contentAlignment = Alignment.Center) {
-                Label("⚙ " + "飲食設定（每日目標、營養資料庫、健康同步、拍照地點）›".tr, 14f, Daily.azure, 900, 20f)
-            }
+            DActionButton("⚙ " + "飲食設定（每日目標、營養資料庫、健康同步、拍照地點）›".tr, "food:openSettings", tone = 1, Modifier.padding(top = 8.dp)) { open("foodsettings") }
         }
         // 趨勢與就醫週報
         DCard(tag = "food:trend") {
             DH4("趨勢與就醫週報".tr)
             DP("看本週或本月平均，不只看今天一餐。點長條可跳到那一天；切到過去的週／月，趨勢跟著換。就醫週報整理熱量、營養與用餐時間，給醫師看一頁就懂。".tr)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DPill("本週趨勢".tr, on = !trendMonth, tag = "food:trendWeek", minWidth = 0f) { trendMonth = false }
-                DPill("本月趨勢".tr, on = trendMonth, tag = "food:trendMonth", minWidth = 0f) { trendMonth = true }
+                DTog("本週趨勢".tr, on = !trendMonth, tag = "food:trendWeek", minWidth = 0f) { trendMonth = false }
+                DTog("本月趨勢".tr, on = trendMonth, tag = "food:trendMonth", minWidth = 0f) { trendMonth = true }
             }
             val days = if (trendMonth) (1..today.lengthOfMonth()).map { today.withDayOfMonth(it) } else (0..6).map { today.minusDays(6L - it) }
             val vals = days.map { d -> byDay[d].orEmpty().sumOf { it.nutrition?.kcal ?: 0 } }
@@ -322,109 +329,110 @@ import java.time.format.DateTimeFormatter
             Label(if (recorded == 0) "這段期間還沒有飲食記錄。".tr
                 else "記錄 {0} 天 · 約 {1} 大卡／天（估算）· 目標 {2}，{3}".trf(recorded, "%,d".format(avg), "%,d".format(goalKcal),
                     if (avg <= goalKcal) "平均在目標內".tr else "平均超過目標".tr), 12.8f, Daily.muted, 600, 18.5f, modifier = Modifier.padding(top = 6.dp))
-            Box(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 44.dp).clip(Paper.round(13.dp)).background(Daily.goldSoft, Paper.round(13.dp))
-                .border(Daily.hair, tint(Color(0xFFE8D6A8)), Paper.round(13.dp)).clickable(role = Role.Button) { open("foodanalysis") }.testTag("food:report"),
-                contentAlignment = Alignment.Center) {
-                Label("📄 " + "匯出就醫週報（去分析頁）".tr, 14.4f, Daily.goldText, 900, 20f)
-            }
+            DActionButton("📄 " + "匯出就醫週報（去分析頁）".tr, "food:report", tone = 0, Modifier.padding(top = 10.dp)) { open("foodanalysis") }
         }
-        // 分享打卡
+        // 分享打卡（對外分享：貼到所選群組的佈告欄，不是留在飲食頁給自己看）
         DCard(tag = "food:share") {
-            DH4("分享打卡".tr)
-            DP("分享的是好吃，不是健康報告。熱量與營養預設隱藏，你勾選才公開。".tr)
+            DH4("分享打卡 · 對外分享".tr)
+            DP("分享的是好吃，不是健康報告。分享會貼到群組的佈告欄，那個群的成員都看得到（不是只留在你的飲食頁）；熱量與營養預設隱藏，你勾選才公開。".tr)
             val pick = dayMeals.maxByOrNull { it.createdAt }
             if (pick == null) {
                 Label(if (day == today) "今天還沒有餐點可以分享；先拍一張或說一句記一餐。".tr else "這天還沒有餐點可以分享。".tr, 13f, Daily.muted, 600, 19f, modifier = Modifier.padding(top = 6.dp))
             } else {
                 val title = pick.title ?: pick.nutrition?.meal ?: "餐點".tr
-                Label("🍜 " + title, 16f, Daily.navy, 900, 23f, modifier = Modifier.padding(top = 8.dp), maxLines = 2)
-                Label(slotLabel(slot(pick)) + " · " + dayTitle(day, today) + " " + hhmm(pick.createdAt), 12.2f, Daily.muted, 600, 17.5f, literal = true, modifier = Modifier.padding(top = 2.dp))
-                ShareText(title, pick, day, openKcal = shareKcal)
+                val photos = remember(pick.id, pick.createdAt) { FoodPhotos.files(context, pick.id) }
+                Label("對外預覽 · 群組成員會看到的樣子".tr, 12.8f, Daily.azure, 900, 18f, modifier = Modifier.padding(top = 8.dp))
+                ShareText(title, pick, day, openKcal = shareKcal, photos = photos)
                 DSwitchRow("公開熱量營養".tr, if (shareKcal) "約 {0} 大卡 · 蛋白質 {1} g（AI 估算）".trf(pick.nutrition?.kcal ?: 0, pick.nutrition?.protein ?: 0) else "預設隱藏，只有好吃分享出去".tr,
                     shareKcal, "food:shareKcal") { shareKcal = !shareKcal }
                 Label("公開地點：這筆記錄沒有存地點，先不顯示。".tr, 12.2f, Daily.muted, 500, 17.6f)
                 if (shareOpen) {
-                    Label("貼到哪個群組的對話".tr, 12.8f, Daily.navy, 800, 18f, modifier = Modifier.padding(top = 6.dp))
+                    Label("要分享到哪個群組的佈告欄".tr, 12.8f, Daily.navy, 800, 18f, modifier = Modifier.padding(top = 6.dp))
                     Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        groups.forEach { g -> DPill(g.name.ifBlank { "群組".tr }, tag = "food:shareGroup:${g.id}", minWidth = 0f) { postShare(context, scope, account, g.id, title, pick, day, shareKcal) { ok -> shareNote = ok; shareBusy = false } ; shareNote = null; shareBusy = true } }
+                        groups.forEach { g -> DTog(g.name.ifBlank { "群組".tr }, tag = "food:shareGroup:${g.id}", minWidth = 0f) {
+                            if (shareBusy) return@DTog
+                            shareNote = null; shareBusy = true; shareGroupName = g.name.ifBlank { "群組".tr }
+                            postShare(context, scope, g.id, title, pick, day, shareKcal, photos) { ok -> shareNote = ok; shareBusy = false }
+                        } }
                     }
-                    if (groups.isEmpty()) Label("目前沒有可分享的群組。".tr, 12.6f, Daily.muted, 600, 18f)
-                    Label("S1 目前沒有群組佈告欄端點（A34），先貼進群組對話；照片分享等群組媒體上線。".tr, 12f, Daily.muted, 500, 17.4f, modifier = Modifier.padding(top = 4.dp))
+                    if (groups.isEmpty()) Label("讀取中…還沒有可分享的群組。".tr, 12.6f, Daily.muted, 600, 18f)
+                    Label(if (photos.isNotEmpty()) "會把照片（最多 3 張）和文字卡分享到所選群組的佈告欄；S1 還沒有佈告欄端點（A34），目前以群組訊息傳送、由佈告欄頁彙整顯示。".tr
+                        else "會把文字卡分享到所選群組的佈告欄；S1 目前沒有佈告欄端點（A34），先以群組訊息傳送、由佈告欄頁彙整顯示。".tr, 12f, Daily.muted, 500, 17.4f, modifier = Modifier.padding(top = 4.dp))
                 } else {
-                    Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp).clip(Paper.round(13.dp)).background(Daily.azureSoft, Paper.round(13.dp))
-                        .border(Daily.hair, Daily.azureFrame, Paper.round(13.dp)).clickable(role = Role.Button) { shareOpen = true }.testTag("food:shareOpen"),
-                        contentAlignment = Alignment.Center) { Label("📌 " + "貼上家庭群".tr, 14.4f, Daily.azure, 900, 20f) }
+                    DActionButton("📌 " + "貼上家庭群佈告欄".tr, "food:shareOpen", tone = 1, Modifier.padding(top = 8.dp)) { shareOpen = true; shareNote = null }
                 }
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp).clip(Paper.round(13.dp)).background(Daily.card, Paper.round(13.dp))
-                    .border(Daily.hair, Daily.line2, Paper.round(13.dp)).clickable(role = Role.Button) {
-                        val t = shareText(title, pick, day, shareKcal)
-                        val i = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, t) }
-                        runCatching { context.startActivity(Intent.createChooser(i, "分享到 LINE 或其他 App".tr)) }
-                    }.testTag("food:shareLine"), contentAlignment = Alignment.Center) {
-                    Label("💬 " + "一鍵送到 LINE".tr, 14.4f, Daily.navy, 900, 20f)
+                DActionButton("💬 " + "一鍵送到 LINE".tr, "food:shareLine", tone = 2, Modifier.padding(top = 8.dp)) {
+                    runCatching { context.startActivity(Intent.createChooser(lineShareIntent(context, title, pick, day, shareKcal, photos), "分享到 LINE 或其他 App".tr)) }
                 }
                 Label("朋友在 LINE 先預覽卡片，想記錄再加入大D。".tr, 12.2f, Daily.muted, 500, 17.6f, modifier = Modifier.padding(top = 6.dp))
                 shareNote?.let { ok ->
-                    Label(if (ok) "✓ 已貼上群組對話。".tr else "貼上失敗，請確認網路或群組狀態後再試。".tr, 13f, if (ok) Daily.green else Daily.dangerInk, 800, 19f, modifier = Modifier.padding(top = 4.dp))
-                    if (ok) DPill("去群組對話看 ›".tr, tag = "food:goShareChat", minWidth = 0f) { open("chats") }
+                    Label(if (ok) "✓ 已分享到「{0}」佈告欄。".trf(shareGroupName) else "分享失敗，請確認網路或群組狀態後再試。".tr, 13f, if (ok) Daily.green else Daily.dangerInk, 800, 19f, modifier = Modifier.padding(top = 4.dp))
+                    if (ok) DTog("去佈告欄看 ›".tr, tag = "food:goBulletin", minWidth = 0f) { open("board") }
                 }
             }
         }
     }
 }
 
-@Composable private fun BigFoodButton(title: String, sub: String, primary: Boolean, tag: String, modifier: Modifier = Modifier, click: () -> Unit) {
-    val shape = Paper.round(16.dp)
-    val bg = if (primary) Daily.goldSoft else Daily.card
-    val frame = if (primary) tint(Color(0xFFE8D6A8)) else Daily.line
-    Column(modifier.testTag(tag).heightIn(min = 86.dp).clip(shape).background(bg, shape).border(Daily.hair, frame, shape)
-        .clickable(role = Role.Button, onClick = click).padding(horizontal = 10.dp, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Label(title, 15.6f, Daily.navy, 900, 21f)
-        Label(sub, 11.8f, Daily.muted, 500, 16.5f, align = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+/** 分享卡（預覽與實際貼出同一份格式）：照片（最多 3 張）＋整理好的文字卡。 */
+@Composable private fun ShareText(title: String, m: Meeting, day: LocalDate, openKcal: Boolean, photos: List<java.io.File> = emptyList()) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(Paper.round(11.dp)).background(Daily.azureSoft, Paper.round(11.dp)).padding(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (photos.isNotEmpty()) BoardPhotoPreview(photos.take(3))
+        Label(shareText(title, m, day, openKcal), 13f, Daily.navy2, 600, 20f, literal = true)
     }
 }
 
-@Composable private fun EntryCard(title: String, sub: String, tag: String, modifier: Modifier = Modifier, click: () -> Unit) {
-    Column(modifier.testTag(tag).heightIn(min = 70.dp).clip(Paper.round(16.dp)).background(Daily.card, Paper.round(16.dp))
-        .border(Daily.hair, Daily.line, Paper.round(16.dp)).clickable(role = Role.Button, onClick = click).padding(12.dp),
-        verticalArrangement = Arrangement.Center) {
-        Label(title, 15f, Daily.navy, 900, 21f)
-        Label(sub, 12f, Daily.muted, 500, 17f, modifier = Modifier.padding(top = 2.dp))
-    }
-}
+/** 菜名：去掉標題前面的餐別（「點心：紅豆湯」→「紅豆湯」），沒標題就用 AI 判的餐別。 */
+private fun dishOf(title: String?, m: Meeting): String =
+    FoodRepeat.dish(title).ifBlank { m.nutrition?.meal?.trim().orEmpty().ifBlank { "餐點".tr } }
 
-@Composable private fun DayArrow(s: String, tag: String, click: () -> Unit) {
-    Box(Modifier.size(42.dp).clip(CircleShape).background(Daily.card, CircleShape).border(Daily.hair, Daily.line, CircleShape)
-        .clickable(role = Role.Button, onClick = click).testTag(tag), contentAlignment = Alignment.Center) {
-        Label(s, 18f, Daily.navy, 900, 22f, literal = true)
-    }
-}
-
-@Composable private fun ShareText(title: String, m: Meeting, day: LocalDate, openKcal: Boolean) {
-    val lines = mutableListOf("🍜 $title", slotLabel(slot(m)) + " · " + "${day.monthValue}/${day.dayOfMonth} " + hhmm(m.createdAt))
-    if (openKcal) lines += "約 {0} 大卡 · 蛋白質 {1} g（AI 估算）".trf(m.nutrition?.kcal ?: 0, m.nutrition?.protein ?: 0)
-    Box(Modifier.fillMaxWidth().padding(top = 8.dp).clip(Paper.round(11.dp)).background(Daily.azureSoft, Paper.round(11.dp)).padding(10.dp)) {
-        Label(lines.joinToString("\n"), 13f, Daily.navy2, 600, 19.5f, literal = true)
-    }
-}
-
-private fun shareText(title: String, m: Meeting, day: LocalDate, openKcal: Boolean): String {
+/** 分享文字卡：每行一件事——菜名、餐別·日期時間、照片張數（有才寫）、熱量營養（勾選才寫）、出處。 */
+private fun shareText(title: String, m: Meeting, day: LocalDate, openKcal: Boolean, photoCount: Int = 0): String {
+    val wd = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")[m.createdAt.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate() }.dayOfWeek.value - 1]
+    val d = Instant.ofEpochMilli(m.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
     val sb = StringBuilder()
-    sb.append("🍜 ").append(title).append("\n").append(slotLabel(slot(m))).append(" · ").append("${day.monthValue}/${day.dayOfMonth} ").append(hhmm(m.createdAt))
-    if (openKcal) sb.append("\n").append("約 ${m.nutrition?.kcal ?: 0} 大卡 · 蛋白質 ${m.nutrition?.protein ?: 0} g（AI 估算）")
-    sb.append("\n— 大D 飲食")
+    sb.append("🍜 ").append(dishOf(title, m)).append("\n")
+    sb.append(slotLabel(slot(m))).append(" · ").append("${d.monthValue}/${d.dayOfMonth}（$wd）").append(" ").append(hhmm(m.createdAt))
+    if (photoCount > 0) sb.append("\n").append("📷 ").append("附照片 {0} 張".trf(photoCount))
+    if (openKcal) sb.append("\n").append("🔥 ").append("約 {0} 大卡 · 蛋白質 {1} g（AI 估算）".trf(m.nutrition?.kcal ?: 0, m.nutrition?.protein ?: 0))
+    sb.append("\n").append("— ").append("大D 飲食紀錄".tr)
     return sb.toString()
 }
 
-private fun postShare(context: Context, scope: kotlinx.coroutines.CoroutineScope, account: String, gid: String, title: String,
-                     m: Meeting, day: LocalDate, openKcal: Boolean, done: (Boolean) -> Unit) {
-    val text = shareText(title, m, day, openKcal)
+/** 一鍵送到 LINE／其他 App：有照片就帶照片（1 張 ACTION_SEND、多張 ACTION_SEND_MULTIPLE）＋同一份文字卡；沒照片就純文字。 */
+private fun lineShareIntent(context: Context, title: String, m: Meeting, day: LocalDate, openKcal: Boolean, photos: List<java.io.File>): Intent {
+    val text = shareText(title, m, day, openKcal, photos.take(3).size)
+    val uris = photos.take(3).mapNotNull { f -> runCatching { FileProvider.getUriForFile(context, context.packageName + ".files", f) }.getOrNull() }
+    return when {
+        uris.size == 1 -> Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uris[0]); putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        uris.size > 1 -> Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/jpeg"; putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris)); putExtra(Intent.EXTRA_TEXT, text)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        else -> Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text) }
+    }
+}
+
+/** 貼上群組：有照片先逐張上傳（A19 群組媒體，最多 3 張、EXIF 轉正壓縮）各送一則 kind=photo，再送一則整理好的文字卡。 */
+private fun postShare(context: Context, scope: kotlinx.coroutines.CoroutineScope, gid: String, title: String,
+                     m: Meeting, day: LocalDate, openKcal: Boolean, photos: List<java.io.File>, done: (Boolean) -> Unit) {
+    val take = photos.take(3)
+    val text = shareText(title, m, day, openKcal, take.size)
     scope.launch {
         val ok = withContext(Dispatchers.IO) {
             runCatching {
                 val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                AccountClient.groupPost(secret, gid, org.json.JSONObject().put("text", text))
+                take.forEach { f ->
+                    val (bytes, thumb) = eventPhotoBytes(context, Uri.fromFile(f))
+                    if (bytes.size > 10 * 1024 * 1024) error("photo too large")
+                    val mid = AccountClient.uploadGroupMediaBytes(secret, gid, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                    AccountClient.groupPost(secret, gid, org.json.JSONObject().put("kind", "photo").put("media_id", mid).put("client", UUID.randomUUID().toString().replace("-", "")))
+                }
+                AccountClient.groupPost(secret, gid, org.json.JSONObject().put("kind", "text").put("text", text))
             }.isSuccess
         }
         done(ok)

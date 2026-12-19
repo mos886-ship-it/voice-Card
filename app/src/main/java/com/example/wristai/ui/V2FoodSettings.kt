@@ -114,7 +114,7 @@ import java.util.Locale
     }
 
     Column(Modifier.fillMaxWidth().testTag("foodSettings"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DailyTitle("‹ " + "飲食".tr, R.raw.v2_food, "飲食設定".tr, "健康目標・營養資料庫".tr, onBack = back)
+        DailyTitle("‹ " + "飲食".tr, R.raw.v2_food, "飲食設定".tr, "目標・資料庫".tr, onBack = back)
 
         // 1. 健康目標
         DCard(tag = "fs:goals", top = 15f, bottom = 15f) {
@@ -125,7 +125,7 @@ import java.util.Locale
                 modes.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         row.forEach { m ->
-                            DPill(FoodGoals.label(m), on = mode == m, tag = "fs:mode:$m", minWidth = 0f) {
+                            DTog(FoodGoals.label(m), on = mode == m, tag = "fs:mode:$m", minWidth = 0f) {
                                 FoodGoals.setMode(context, m)
                                 mode = m; kcal = Settings.dailyKcalGoal(context); protein = Settings.proteinGoal(context)
                                 fiber = Settings.fiberGoal(context); carbCap = FoodGoals.carbCap(context)
@@ -173,7 +173,7 @@ import java.util.Locale
             val opts = listOf(region.AUTO to "自動".tr) + region.SUPPORTED.map { it to region.name(it) }
             Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 opts.forEach { (code, label) ->
-                    DPill(label, on = sel == code, tag = "fs:region:$code", minWidth = 0f) { sel = code; region.set(context, code) }
+                    DTog(label, on = sel == code, tag = "fs:region:$code", minWidth = 0f) { sel = code; region.set(context, code) }
                 }
             }
             val used = if (sel == region.AUTO) here else sel
@@ -211,7 +211,7 @@ import java.util.Locale
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Label(if (lastSync.first > 0) "上次同步 ".tr + SimpleDateFormat("M/d HH:mm", Locale.TAIWAN).format(Date(lastSync.first)) + " · {0} 筆".trf(lastSync.second)
                         else "還沒同步過".tr, 12.6f, Daily.muted, 600, 18f, Modifier.weight(1f))
-                    DPill(if (syncBusy) "同步中…".tr else "同步過去的記錄".tr, tag = "fs:healthSync", pending = syncBusy, minWidth = 0f) { syncMsg = null; syncAll() }
+                    DTog(if (syncBusy) "同步中…".tr else "同步過去的記錄".tr, tag = "fs:healthSync", pending = syncBusy, minWidth = 0f) { syncMsg = null; syncAll() }
                 }
             }
             syncMsg?.let { Label(it, 12.6f, Daily.navy2, 700, 18f, modifier = Modifier.padding(top = 4.dp)) }
@@ -227,27 +227,16 @@ import java.util.Locale
                 else -> "未開啟：手錶錄音改用手錶 GPS；手機錄音不記錄地點".tr
             })
             if (!geoBg) {
-                Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 42.dp).clip(Paper.round(13.dp)).background(Daily.card, Paper.round(13.dp))
-                    .border(Daily.hair, Daily.line2, Paper.round(13.dp)).clickable(role = Role.Button) {
-                        if (!geoFg) geoFgLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                        else if (Build.VERSION.SDK_INT >= 29) geoBgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-                    }.testTag("fs:geoBtn"), contentAlignment = Alignment.Center) {
-                    Label(if (!geoFg) "允許定位".tr else "改成「一律允許」".tr, 14.2f, Daily.navy, 900, 20f)
+                DActionButton(if (!geoFg) "允許定位".tr else "改成「一律允許」".tr, "fs:geoBtn", tone = 1, Modifier.padding(top = 8.dp)) {
+                    if (!geoFg) geoFgLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    else if (Build.VERSION.SDK_INT >= 29) geoBgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
                 }
                 if (geoFg) Label("系統會開啟定位權限頁，請選「一律允許」。大D 只在開始錄音的那一刻定位一次，不會持續追蹤。".tr, 12.2f, Daily.muted, 500, 17.6f, modifier = Modifier.padding(top = 6.dp))
             }
         }
 
         // 6. 其他設定
-        DCard(tag = "fs:more", top = 12f, bottom = 12f) {
-            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open("me") }.testTag("fs:moreBtn"), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Label("其他設定在「我的」".tr, 14.6f, Daily.navy, 900, 20f)
-                    Label("AI 模型、助理設定、通知、隱私、介面語言…".tr, 12.2f, Daily.muted, 500, 17.6f)
-                }
-                Label("›", 16f, Daily.muted, 700, 20f, literal = true)
-            }
-        }
+        DActionRow("其他設定在「我的」".tr, "AI 模型、助理設定、通知、隱私、介面語言…".tr, "fs:moreBtn", tone = 1, chevron = true) { open("me") }
         Spacer(Modifier.height(4.dp))
     }
 }
@@ -259,16 +248,9 @@ import java.util.Locale
             Label(title, 13.2f, Daily.navy, 800, 19f)
             Label(if (value >= max) "已到上限".tr else if (value <= min) "已到下限".tr else "{0}–{1}".trf(min, max), 11.6f, Daily.muted, 500, 16.4f, literal = true)
         }
-        StepButton("－", "$tag:down") { if (value - step >= min) save(value - step) }
+        DStepBtn("－", "$tag:down") { if (value - step >= min) save(value - step) }
         Label("%,d".format(value), 16f, Daily.navy, 900, 22f, Modifier.widthIn(min = 64.dp), align = androidx.compose.ui.text.style.TextAlign.Center, literal = true)
-        StepButton("＋", "$tag:up") { if (value + step <= max) save(value + step) }
-    }
-}
-
-@Composable private fun StepButton(s: String, tag: String, click: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(Daily.card, CircleShape).border(Daily.hair, Daily.line2, CircleShape)
-        .clickable(role = Role.Button, onClick = click).testTag(tag), contentAlignment = Alignment.Center) {
-        Label(s, 17f, Daily.navy, 900, 20f, literal = true)
+        DStepBtn("＋", "$tag:up") { if (value + step <= max) save(value + step) }
     }
 }
 
@@ -278,6 +260,6 @@ import java.util.Locale
             Label(name, 13.4f, Daily.navy, 900, 19f)
             Label(state, 12f, Daily.muted, 500, 17.4f)
         }
-        if (action != null) DPill(action, tag = "fs:target:$name", minWidth = 0f) { click() }
+        if (action != null) DTog(action, tag = "fs:target:$name", minWidth = 0f) { click() }
     }
 }

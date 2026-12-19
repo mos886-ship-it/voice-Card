@@ -23,6 +23,7 @@ import com.example.wristai.ActionItems
 import com.example.wristai.Meeting
 import com.example.wristai.MeetingStatus
 import com.example.wristai.MeetingStore
+import com.example.wristai.ProcessMeetingWorker
 import com.example.wristai.R
 import java.io.File
 import java.io.RandomAccessFile
@@ -39,7 +40,8 @@ import kotlinx.coroutines.withContext
     id: String,
     targets: List<Pair<Int, String>> = emptyList(),
     post: (Int, String) -> Boolean = { _, _ -> false },
-    back: () -> Unit) {
+    back: () -> Unit,
+    open: (String) -> Unit = {}) {
     val context = LocalContext.current
     val meetings by MeetingStore.meetings.collectAsState()
     val m = meetings.firstOrNull { it.id == id }
@@ -58,6 +60,22 @@ import kotlinx.coroutines.withContext
     var destination by remember(id) { mutableStateOf<Int?>(null) }
     var exportNote by remember(id) { mutableStateOf<String?>(null) }   // 原稿 .export-status
     var exporting by remember(id) { mutableStateOf(false) }
+    // 重新產生（2026-12-20 Dylan）：同一段錄音重跑一次，可先換辨識語言；舊報告與逐字稿會被新的取代
+    var regenOpen by remember(id) { mutableStateOf(false) }
+    var regenLang by remember(id) { mutableStateOf(com.example.wristai.SpeechLang.of(m.lang)) }
+    var regenNote by remember(id) { mutableStateOf<String?>(null) }
+    fun regenerate(lang: com.example.wristai.SpeechLang) {
+        MeetingStore.geminiDir(context, id).deleteRecursively()
+        MeetingStore.update(context, id) {
+            it.copy(lang = lang.code,
+                dialect = if (lang == com.example.wristai.SpeechLang.HAK) it.dialect ?: com.example.wristai.HakkaDialect.currentCode(context) else null,
+                status = MeetingStatus.RECEIVED, error = null, chunkDone = 0, chunkTotal = 0,
+                steps = emptyList(), step = -1, stepDetail = null, processStartedAt = 0, processEndedAt = 0)
+        }
+        ProcessMeetingWorker.enqueue(context, id)
+        regenOpen = false
+        regenNote = "✓ 已重新排入產生：逐字稿與報告會換成新的。".tr
+    }
     if (exporting) ExportDialog(meetingTitle(m), markdown = {   // 匯出：選格式、存檔或分享都在這一步由你確認
         buildString {
             report?.let { append(withRecordingTime(com.example.wristai.Speakers.apply(it, m.speakerNames), m, MeetingStore.geo(context, id))) }
@@ -122,6 +140,41 @@ import kotlinx.coroutines.withContext
                 }
                 DStatus(status ?: if (player == null) recState(m) ?: "這筆沒有錄音檔，只能看文字。".tr else recState(m) ?: "點逐字稿任一句，從那裡開始播（示意）。".tr, "rd:status")
             }
+        }
+        // 重新產生：語音記錄（錄音報告）也能重跑；翻譯記錄不用
+        if (!com.example.wristai.TranslationReport.isTranslation(m)) DCard(tag = "rd:regenCard") {
+            DH4("重新產生".tr)
+            DP("用同一段錄音重跑一次：逐字稿與報告會重新產生，目前的會被新的取代。可以先換辨識語言再產生。".tr)
+            val can = com.example.wristai.ai.AiConfig.canReport(context)
+            val running = busy(m) || m.status == MeetingStatus.RECORDING
+            if (running) DP("這筆還在整理，整理完才能重新產生。".tr, Modifier.testTag("rd:regenBusy"))
+            else if (!can) {
+                DP("要重新產生，先到「我的 › AI 模型」設定 Gemini 或大D的主機（免費）。".tr, Modifier.testTag("rd:regenNoAi"))
+                DActionButton("⚙ " + "去「我的 › AI 模型」".tr, "rd:regenGoAi", tone = 1, Modifier.padding(top = 6.dp)) { open("models") }
+            } else {
+                Label("辨識語言".tr, 13.2f, Daily.navy, 800, 19f, modifier = Modifier.padding(top = 4.dp))
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                androidx.compose.foundation.layout.FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.example.wristai.SpeechLang.entries.forEach { l ->
+                        DTog(l.label, on = regenLang == l, tag = "rd:regenLang:${l.code}", minWidth = 0f) { regenLang = l; regenNote = null }
+                    }
+                }
+                DP(when (regenLang) {
+                    com.example.wristai.SpeechLang.NAN -> "台語・國台語辨識比較慢（50 秒的錄音約 1 分鐘）。".tr
+                    com.example.wristai.SpeechLang.HAK -> "客語辨識比較慢；大D的主機還沒裝客語模型時會改用 Gemini。".tr
+                    else -> if (regenLang.other) "逐字稿照{0}原文寫，報告用報告語言；大D的主機辨識不了時會改用其他引擎。".trf(regenLang.label) else "一般的國語辨識（夾雜英文照原文寫）。".tr
+                }, Modifier.padding(top = 4.dp))
+                if (regenOpen) {
+                    Label("確定用「{0}」重新產生？目前的報告和逐字稿會被新的取代。".trf(regenLang.label), 13.2f, Daily.goldText, 800, 19.5f, modifier = Modifier.padding(top = 6.dp).testTag("rd:regenAsk"))
+                    Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) { DActionButton("取消".tr, "rd:regenNo", tone = 1) { regenOpen = false } }
+                        Box(Modifier.weight(1f)) { DActionButton("🔄 " + "重新產生".tr, "rd:regenYes", tone = 0) { regenerate(regenLang) } }
+                    }
+                } else {
+                    DActionButton("🔄 " + "重新產生".tr, "rd:regen", tone = 1, Modifier.padding(top = 6.dp)) { regenOpen = true; regenNote = null }
+                }
+            }
+            DStatus(regenNote, "rd:regenNote")
         }
         m.spokenNotes?.let{raw->
             val notes=remember(raw){runCatching{org.json.JSONArray(raw)}.getOrNull()}
