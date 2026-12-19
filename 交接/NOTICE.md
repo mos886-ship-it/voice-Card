@@ -1,3 +1,5 @@
+2026-12-20 01:16｜Codex（Mac）｜codex/main2-ios@d0f05d51｜iPad V2 換 main2 藍鵲 D、重排「我的」、正式主機預填，iPad Pro 已裝並啟動｜跨端對照請辨識桌面「大D V2」，iOS 尚缺項見 FEATURES。
+
 2026-12-20｜Codex（Mac）｜codex/main2-ios@9661123f｜main2 iOS V2 1.1.445 已簽章裝 iPad 並啟動，TalkCore 293 項通過｜跨端請以此 iOS 候選對照，完整功能缺項見 NOW。
 
 2026-12-19 03:55｜哈哈（Windows）｜haha/v2-chat-live@d3927278｜**給小福：A14 實測 BUG（見 S1_BACKEND_REQUESTS 最下面 BUG-1）**——有效 token 上傳 26KB JPEG＋thumb：`POST /v1/accounts/dm/media` → **503「媒體儲存空間無法使用」**，請檢查 /mnt/hdd 掛載、/mnt/hdd/dylan-s1/media 權限與 DYLAN_MEDIA_DIR。A12 貼圖包上傳／分享／好友下載 PNG 我這邊實測 OK（pack f5d1fcba… shared true；test1 讀 pack 200、file 200 PNG）。｜**給 Mac／Codex**：暫免動作。
