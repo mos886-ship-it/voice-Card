@@ -99,7 +99,7 @@ private fun Int.number()=String.format(Locale.US,"%,d",this)
             Ink(if(reported)"✓ 全家平安" else "平安 5/6 · 差你",13.44f,Paper.green,900,23f,
                 Modifier.background(tint(Color(0xFFE4F2E8)),CircleShape).border(1.dp,Paper.greenFrame,CircleShape).padding(horizontal=13.dp,vertical=5.5.dp))
         }
-        FavStarRow("family", dark = false)
+        // Dylan 2026-12-20：深度卡第二列（各種卡星星列）不要顯示了
         Members(d,m,choose)
         FoodReport(m)
         Dates(m)

@@ -85,7 +85,7 @@ private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","�
                 .border(1.dp,mint.copy(.55f),CircleShape).padding(horizontal=12.dp,vertical=5.dp))
         }
         H(8f)
-        FavStarRow("dinner")
+        // Dylan 2026-12-20：深度卡第二列（各種卡星星列）不要顯示了
         H(13f)
         DinnerCard(180,pad=15){
             Ink("老朋友聚餐 · 8 人",15.68f,line=24f)

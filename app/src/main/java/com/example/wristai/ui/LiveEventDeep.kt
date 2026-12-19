@@ -123,7 +123,7 @@ import org.json.JSONObject
         .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 22.dp)) {
         NightHead("🏸 羽球記分板", live, active != null) { onBack() }
         H(8f)
-        FavStarRow("ball")
+        // Dylan 2026-12-20：深度卡第二列（各種卡星星列）不要顯示了
         H(13f)
         NightCard(if (active != null) 653 else 220) {
             val court = block?.optString("court").orEmpty().ifBlank { "-" }

@@ -139,7 +139,7 @@ internal object DeepHikeUi {
         .padding(horizontal = 16.dp).padding(top = 16.dp, bottom = 22.dp)) {
         NightHead("🥾 " + "登山儀表".tr, if (nActive > 0) "LIVE" else if (nFin > 0) "已結束".tr else "未開始".tr, nActive > 0) { onBack() }
         H(8f)
-        FavStarRow("hiking")
+        // Dylan 2026-12-20：深度卡第二列（各種卡星星列）不要顯示了
         H(13f)
 
         // 活動列（事件 + 集合點）

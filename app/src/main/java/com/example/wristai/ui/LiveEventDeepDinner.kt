@@ -194,7 +194,7 @@ internal object DeepDinnerUi {
                 Modifier.background(mint.copy(.14f), CircleShape).border(1.dp, mint.copy(.55f), CircleShape).padding(horizontal = 12.dp, vertical = 5.dp))
         }
         H(8f)
-        FavStarRow("dinner")
+        // Dylan 2026-12-20：深度卡第二列（各種卡星星列）不要顯示了
         H(13f)
 
         // 訂位卡（單人／群組共用）
