@@ -861,6 +861,207 @@ try:
                       {"X-Account-Token": tokenA})
         assert code == 409, f"A23.5 封存團 GPS 應 409: {code}"
 
+        # ---- 4r) A24：活動深度專頁（badminton／dinner／care／cycling／hiking／golf／family safety） ----
+        def mk_ev(sample, title):
+            code, r = hit(f"/v1/talk/groups/{g23id}/events", {
+                "title": title, "sample": sample, "at": int(time.time() * 1000) + 9 * 86400000 * 1000,
+                "invite_scope": "all"}, {"X-Account-Token": tokenA})
+            assert code == 200, f"A24 建 {sample} 活動: {code} {r}"
+            return r["event"]["id"]
+        # custom 無深度頁
+        ev_custom = mk_ev("custom", "自訂活動")
+        code, dcur = hit(f"/v1/talk/groups/{g23id}/events/{ev_custom}/deep", None, {"X-Account-Token": tokenA})
+        assert code == 200 and dcur["deep"].get("schema") == 1 and "badminton" not in dcur["deep"], f"A24 custom deep: {dcur}"
+        code, _ = hit(f"/v1/talk/groups/{g23id}/events/{ev_custom}/deep/badminton/setup", {}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A24 custom 寫入應 400: {code}"
+        # 1) badminton
+        ev_bad = mk_ev("badminton", "羽球夜")
+        db0 = f"/v1/talk/groups/{g23id}/events/{ev_bad}/deep"
+        code, bd = hit(db0, None, {"X-Account-Token": tokenB})
+        assert code == 200 and bd["deep"]["badminton"].get("target") == 21 \
+            and bd["deep"]["badminton"].get("doubles") is True and bd["deep"]["badminton"].get("matches") == [], f"A24 羽球預設: {bd}"
+        code, _ = hit(f"{db0}/badminton/setup", {"target": 5}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A24 非主辦 setup 應 403: {code}"
+        code, _ = hit(f"{db0}/badminton/setup", {"target": 5, "best_of": 3, "court": "3 號場", "doubles": True},
+                      {"X-Account-Token": tokenA})
+        assert code == 200, f"A24 羽球 setup: {code}"
+        code, nx = hit(f"{db0}/badminton/next", {"sides": {"a": [contactA], "b": [contactB]}, "resting": []},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and len(nx["deep"]["matches"]) == 1, f"A24 羽球 next: {nx}"
+        bm_id = nx["deep"]["matches"][0]["id"]
+        code, s1 = hit(f"{db0}/badminton/score", {"match_id": bm_id, "side": "a", "points": 5},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and s1["deep"]["matches"][0]["ends"] == [{"a": 5, "b": 0}], f"A24 羽球第一局: {s1}"
+        code, s2 = hit(f"{db0}/badminton/score", {"match_id": bm_id, "side": "b", "points": 5},
+                       {"X-Account-Token": tokenB})
+        assert code == 200 and s2["deep"]["matches"][0]["game"] == 3, f"A24 羽球第二局: {s2}"
+        code, s3 = hit(f"{db0}/badminton/score", {"match_id": bm_id, "side": "a", "points": 5},
+                       {"X-Account-Token": tokenA})
+        bdeep = s3["deep"]
+        ro = {r["contact"]: r for r in bdeep["roster"]}
+        assert code == 200 and bdeep["matches"][0]["done"] is True and bdeep.get("needs_rotation") is True \
+            and bdeep.get("next_round") is None and ro[contactA]["wins"] == 1 and ro[contactA]["points"] == 10 \
+            and ro[contactB]["points"] == 5, f"A24 羽球完賽/roster: {s3}"
+        code, _ = hit(f"{db0}/badminton/score", {"match_id": bm_id, "side": "a"}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A24 已結束比賽再計分應 400: {code}"
+        code, nx2 = hit(f"{db0}/badminton/next", {"sides": {"a": [contactA], "b": [contactB]}, "resting": [contactB]},
+                        {"X-Account-Token": tokenA})
+        bm2 = nx2["deep"]["matches"][1]["id"]
+        code, endr = hit(f"{db0}/badminton/end", {"match_id": bm2}, {"X-Account-Token": tokenA})
+        assert code == 200 and endr["deep"]["matches"][1]["done"] is True, f"A24 羽球 end: {endr}"
+        code, vf = hit(f"{db0}/badminton/venue_fee", {"amount": 300}, {"X-Account-Token": tokenA})
+        assert code == 200 and vf["deep"]["venue_fee"] == 300, f"A24 羽球場地費: {vf}"
+        code, _ = hit(f"{db0}/badminton/venue_fee", {"amount": -1}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A24 羽球負場地費應 400: {code}"
+        # 2) dinner
+        ev_din = mk_ev("dinner", "聚餐")
+        dd0 = f"/v1/talk/groups/{g23id}/events/{ev_din}/deep"
+        code, dd = hit(dd0, None, {"X-Account-Token": tokenA})
+        din = dd["deep"]["dinner"]
+        assert code == 200 and din["reservation"] is None and din["dietary"] == [] \
+            and din["bill"]["currency"] == "TWD" and din["bill"]["total"] == 0 and din["checkins"] == [], f"A24 聚餐預設: {dd}"
+        code, _ = hit(f"{dd0}/dinner/reservation", {"party_size": 2}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A24 非主辦 reservation 應 403: {code}"
+        rsv_at, hu = int(time.time() * 1000) + 7200000, int(time.time() * 1000) + 3600000
+        code, rv = hit(f"{dd0}/dinner/reservation", {"at": rsv_at, "party_size": 4, "place": "阿嬤家", "held_until": hu},
+                       {"X-Account-Token": tokenA})
+        r0 = rv["deep"]["reservation"]
+        assert code == 200 and r0["at"] == rsv_at and r0["party_size"] == 4 and r0["place"] == "阿嬤家" \
+            and r0["held_until"] == hu and r0["by"] == contactA, f"A24 聚餐訂位: {rv}"
+        code, rvx = hit(f"{dd0}/dinner/reservation", {"at": 1}, {"X-Account-Token": tokenA})
+        assert code == 200 and rvx["deep"]["reservation"]["at"] is None, f"A24 聚餐過期 at null: {rvx}"
+        code, die = hit(f"{dd0}/dinner/dietary", {"tags": ["素食", "不吃牛"], "note": "少油"}, {"X-Account-Token": tokenB})
+        de = die["deep"]["dietary"]
+        assert code == 200 and len(de) == 1 and de[0]["contact"] == contactB and de[0]["tags"] == ["素食", "不吃牛"] \
+            and de[0]["note"] == "少油", f"A24 聚餐飲食: {die}"
+        code, dia = hit(f"{dd0}/dinner/dietary", {"tags": ["素食", "素食"], "note": ""}, {"X-Account-Token": tokenA})
+        assert len(dia["deep"]["dietary"]) == 2 and dia["deep"]["dietary"][1]["tags"] == ["素食"], f"A24 聚餐飲食去重: {dia}"
+        code, _ = hit(f"{dd0}/dinner/bill", {"items": [{"label": "x", "amount": 1}]}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A24 非主辦 bill 應 403: {code}"
+        code, bil = hit(f"{dd0}/dinner/bill", {"items": [{"label": "餐", "amount": 1200}, {"label": "飲料", "amount": 200}]},
+                        {"X-Account-Token": tokenA})
+        bb = bil["deep"]["bill"]
+        assert code == 200 and bb["total"] == 1400 and len(bb["items"]) == 2 and bb["currency"] == "TWD", f"A24 聚餐帳單: {bil}"
+        code, pd1 = hit(f"{dd0}/dinner/paid", {"amount": 300}, {"X-Account-Token": tokenB})
+        code, pd2 = hit(f"{dd0}/dinner/paid", {"amount": 350}, {"X-Account-Token": tokenB})
+        payers = pd2["deep"]["bill"]["payers"]
+        assert code == 200 and len(payers) == 1 and payers[0]["amount"] == 350 and payers[0]["contact"] == contactB, f"A24 聚餐繳費取代: {pd2}"
+        code, pd3 = hit(f"{dd0}/dinner/paid", {"amount": 200}, {"X-Account-Token": tokenA})
+        assert len(pd3["deep"]["bill"]["payers"]) == 2, f"A24 聚餐繳費兩人: {pd3}"
+        # dinner checkin 用 B 的相片媒體
+        code, gup3 = hit(f"/v1/talk/groups/{g23id}/media", {"kind": "photo", "mime": "image/jpeg", "name": "meal.jpg",
+                                                             "bytes_base64": t._b64(mjpg)},
+                         {"X-Account-Token": tokenB})
+        meal_mid = gup3["media_id"]
+        code, dch = hit(f"{dd0}/dinner/checkin", {"media_id": meal_mid, "caption": "好吃"}, {"X-Account-Token": tokenB})
+        assert code == 200 and len(dch["deep"]["checkins"]) == 1 \
+            and dch["deep"]["checkins"][0]["media_id"] == meal_mid \
+            and dch["deep"]["checkins"][0]["caption"] == "好吃", f"A24 聚餐打卡: {dch}"
+        code, dch2 = hit(f"{dd0}/dinner/checkin", {"media_id": meal_mid}, {"X-Account-Token": tokenB})
+        assert len(dch2["deep"]["checkins"]) == 1, f"A24 聚餐打卡不重複: {dch2}"
+        code, _ = hit(f"{dd0}/dinner/checkin", {"media_id": meal_mid}, {"X-Account-Token": tokenA})
+        assert code == 403, f"A24 聚餐打卡拿別人媒體應 403: {code}"
+        # 3) care
+        ev_care = mk_ev("care", "回診")
+        dc0 = f"/v1/talk/groups/{g23id}/events/{ev_care}/deep"
+        code, cq = hit(f"{dc0}/care/queue", {"current": 28, "my_number": 35, "eta_min": 14,
+                                              "clinic": "診所", "doctor": "王醫師"}, {"X-Account-Token": tokenA})
+        c0 = cq["deep"]
+        assert code == 200 and c0["clinic"] == "診所" and c0["doctor"] == "王醫師" \
+            and c0["queue"]["current"] == 28 and c0["queue"]["my_number"] == 35 and c0["queue"]["updated_by"] == contactA, f"A24 care queue: {cq}"
+        code, cq2 = hit(f"{dc0}/care/queue", {"current": 30}, {"X-Account-Token": tokenB})
+        assert cq2["deep"]["queue"]["current"] == 30 and cq2["deep"]["queue"]["my_number"] == 35, f"A24 care queue 局部更新: {cq2}"
+        code, med = hit(f"{dc0}/care/meds", {"name": "降血壓藥", "dose": "1 顆", "times": ["早", "晚"], "note": "飯後"},
+                        {"X-Account-Token": tokenA})
+        med_id = med["deep"]["meds"][0]["id"]
+        assert code == 200 and len(med["deep"]["meds"]) == 1, f"A24 care meds: {med}"
+        code, tk = hit(f"{dc0}/care/meds/taken", {"id": med_id}, {"X-Account-Token": tokenB})
+        assert code == 200 and isinstance(tk["deep"]["meds"][0].get("taken_at"), int), f"A24 care 吃藥: {tk}"
+        code, tr = hit(f"{dc0}/care/meds/taken", {"id": "nope"}, {"X-Account-Token": tokenB})
+        assert code == 404, f"A24 care 找不到藥應 404: {code}"
+        code, od = hit(f"{dc0}/care/orders", {"text": "多喝水"}, {"X-Account-Token": tokenB})
+        assert code == 200 and len(od["deep"]["orders"]) == 1 and od["deep"]["orders"][0]["by"] == contactB, f"A24 care orders: {od}"
+        code, du = hit(f"{dc0}/care/duties", {"contact": contactB, "role": "陪診", "note": "下午"},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and len(du["deep"]["duties"]) == 1 and "name" in du["deep"]["duties"][0], f"A24 care duties: {du}"
+        code, rm = hit(f"{dc0}/care/reminders", {"at": int(time.time() * 1000) + 3600000, "text": "回診提醒"},
+                       {"X-Account-Token": tokenB})
+        assert code == 200 and len(rm["deep"]["reminders"]) == 1, f"A24 care reminders: {rm}"
+        # 4) cycling / hiking
+        ev_cyc = mk_ev("cycling", "騎車")
+        dcy0 = f"/v1/talk/groups/{g23id}/events/{ev_cyc}/deep"
+        code, cr1 = hit(f"{dcy0}/cycling/report", {"speed_kmh": 20.5, "distance_km": 10.2, "heart_rate": 120,
+                                                    "cadence": 80, "power": 150, "lat": 25.0, "lon": 121.5},
+                        {"X-Account-Token": tokenA})
+        ss = cr1["deep"]["sessions"]
+        assert code == 200 and len(ss) == 1 and ss[0]["contact"] == contactA and ss[0]["active"] is True \
+            and ss[0]["distance_km"] == 10.2 and ss[0]["heart_rate"] == 120, f"A24 cycling report: {cr1}"
+        hit(f"{dcy0}/cycling/report", {"distance_km": 5}, {"X-Account-Token": tokenB})
+        code, cf = hit(f"{dcy0}/cycling/finish", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and cf["deep"]["finish"][0]["contact"] == contactA \
+            and cf["deep"]["finish"][0]["summary"]["distance_km"] == 10.2, f"A24 cycling finish: {cf}"
+        code, _ = hit(f"{dcy0}/cycling/finish", {}, {"X-Account-Token": tokenA})
+        assert code == 404, f"A24 cycling 已結束再 finish 應 404: {code}"
+        code, _ = hit(f"{dcy0}/cycling/report", {"contact": contactA, "heart_rate": 130}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A24 cycling 幫別人補應 403: {code}"
+        code, crh = hit(f"{dcy0}/cycling/report", {"contact": contactB, "heart_rate": 130}, {"X-Account-Token": tokenA})
+        sb = next(x for x in crh["deep"]["sessions"] if x["contact"] == contactB)
+        assert code == 200 and sb["heart_rate"] == 130, f"A24 cycling 主辦幫補: {crh}"
+        ev_hik = mk_ev("hiking", "爬山")
+        dhk0 = f"/v1/talk/groups/{g23id}/events/{ev_hik}/deep"
+        code, hr = hit(f"{dhk0}/hiking/report", {"climb_m": 500, "elevation_m": 1000, "summit_pct": 50},
+                       {"X-Account-Token": tokenB})
+        assert code == 200 and hr["deep"]["sessions"][0]["climb_m"] == 500, f"A24 hiking report: {hr}"
+        code, hf = hit(f"{dhk0}/hiking/finish", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and len(hf["deep"]["finish"]) == 1, f"A24 hiking finish: {hf}"
+        # 5) golf
+        ev_golf = mk_ev("golf", "高爾夫")
+        dg0 = f"/v1/talk/groups/{g23id}/events/{ev_golf}/deep"
+        code, _ = hit(f"{dg0}/golf/setup", {"teams": [{"id": "A", "name": "A 組"}],
+                                            "players": [{"contact": contactA, "group": "A"}]},
+                      {"X-Account-Token": tokenB})
+        assert code == 403, f"A24 golf 非主辦 setup 應 403: {code}"
+        code, _ = hit(f"{dg0}/golf/setup", {"teams": [{"id": "A", "name": "A 組"}],
+                                            "players": [{"contact": contactA, "group": "Z"}]},
+                      {"X-Account-Token": tokenA})
+        assert code == 400, f"A24 golf 壞組別應 400: {code}"
+        code, gs = hit(f"{dg0}/golf/setup", {"teams": [{"id": "A", "name": "A 組", "tee_time": "08:00", "hole": 1}],
+                                              "players": [{"contact": contactA, "group": "A"},
+                                                          {"contact": contactB, "group": "A"}]},
+                       {"X-Account-Token": tokenA})
+        gf = gs["deep"]
+        assert code == 200 and len(gf["teams"]) == 1 and len(gf["players"]) == 2 \
+            and isinstance(gf.get("started_at"), int), f"A24 golf setup: {gs}"
+        code, st1 = hit(f"{dg0}/golf/stroke", {"hole": 1, "strokes": 5}, {"X-Account-Token": tokenA})
+        pA = next(x for x in st1["deep"]["players"] if x["contact"] == contactA)
+        assert code == 200 and pA["strokes"]["1"] == 5, f"A24 golf stroke: {st1}"
+        code, nh = hit(f"{dg0}/golf/next_hole", {"team": "A"}, {"X-Account-Token": tokenA})
+        assert code == 200 and nh["deep"]["teams"][0]["hole"] == 2, f"A24 golf next_hole: {nh}"
+        code, _ = hit(f"{dg0}/golf/next_hole", {"team": "Z"}, {"X-Account-Token": tokenA})
+        assert code == 404, f"A24 golf 找不到組應 404: {code}"
+        code, gfe = hit(f"{dg0}/golf/finish", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and isinstance(gfe["deep"].get("ended_at"), int), f"A24 golf finish: {gfe}"
+        # 6) family safety（群組常駐；用好友群 gid_fam）
+        code, sf = hit(f"/v1/talk/groups/{gid_fam}/deep/safety", None, {"X-Account-Token": tokenA})
+        saf = sf["safety"]
+        assert code == 200 and len(saf["week"]) == 7 and all(x.endswith(" 次") for x in saf["week"]) \
+            and saf["next_appointments"] == [] \
+            and all(x["state"] == "unknown" for x in saf["statuses"]) and len(saf["statuses"]) == 2, f"A24 safety 預設: {sf}"
+        code, sr = hit(f"/v1/talk/groups/{gid_fam}/deep/safety/report", {"state": "ok", "message": "平安"},
+                       {"X-Account-Token": tokenB})
+        sb2 = next(x for x in sr["safety"]["statuses"] if x["contact"] == contactB)
+        assert code == 200 and sb2["state"] == "ok" and sb2.get("message") == "平安" \
+            and sr["safety"]["week"][-1].endswith(" 1 次"), f"A24 safety report: {sr}"
+        code, sra = hit(f"/v1/talk/groups/{gid_fam}/deep/safety/report", {"state": "help"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and next(x for x in sra["safety"]["statuses"] if x["contact"] == contactA)["state"] == "help", f"A24 safety help: {sra}"
+        code, _ = hit(f"/v1/talk/groups/{gid_fam}/deep/safety/report", {"state": "bad"}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A24 safety 壞 state 應 400: {code}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/deep/safety/report", {"state": "ok"}, {"X-Account-Token": tokenA})
+        assert code == 409, f"A24 safety 封存團回報應 409: {code}"
+        code, safa = hit(f"/v1/talk/groups/{g22id}/deep/safety", None, {"X-Account-Token": tokenB})
+        assert code == 200 and len(safa["safety"]["week"]) == 7, f"A24 safety 封存團可讀: {code} {safa}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

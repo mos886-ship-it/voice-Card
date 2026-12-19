@@ -2621,6 +2621,599 @@ class Rooms:
             self._save_groups()
             return {"event": self._event_detail(g, ev, cid)}
 
+    # ---- A24：活動深度專頁（badminton／dinner／care／cycling／hiking／golf／family safety） ----
+    DEEP_SAMPLE_MODULES = {"badminton": "badminton", "dinner": "dinner", "care": "care",
+                           "cycling": "cycling", "hiking": "hiking", "golf": "golf"}
+
+    def _deep_name(self, cid):
+        return self.contacts.get(cid, {}).get("name", "")
+
+    def _deep_require_manager(self, g, ev, cid):
+        if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+            raise TalkError(403, "只有主辦人或群管理者可以操作")
+
+    @staticmethod
+    def _deep_num(v, lo=None, hi=None):
+        if isinstance(v, bool) or not isinstance(v, (int, float)):
+            raise TalkError(400, "格式不對")
+        if lo is not None and v < lo:
+            raise TalkError(400, "格式不對")
+        if hi is not None and v > hi:
+            raise TalkError(400, "格式不對")
+        return round(float(v), 3) if isinstance(v, float) else v
+
+    def _deep_member(self, g, cid, msg="這個人不在群組裡"):
+        if cid not in g.get("members", []):
+            raise TalkError(404, msg)
+        return cid
+
+    def _deep_badminton_default(self, g, ev):
+        conf = [m for m in g.get("members", []) if m in (ev.get("confirmed") or [])]
+        src = conf or list(g.get("members", []))
+        return {"doubles": True, "target": 21, "best_of": 3, "court": "", "venue_fee": 0,
+                "matches": [], "roster": [{"contact": m, "name": self._deep_name(m), "played": 0,
+                                           "wins": 0, "points": 0, "resting": False} for m in src],
+                "next_round": None, "needs_rotation": False}
+
+    def _deep_badminton_recompute(self, g, ev, block):
+        members = list(g.get("members", []))
+        existing = {r.get("contact"): r for r in block.get("roster") or []}
+        next_rest = set(((block.get("next_round") or {}).get("resting")) or [])
+        roster = []
+        for m in members:
+            played = wins = points = 0
+            for match in block.get("matches") or []:
+                sides = match.get("sides") or {}
+                side = "a" if m in (sides.get("a") or []) else ("b" if m in (sides.get("b") or []) else None)
+                if side is None:
+                    continue
+                if match.get("done") or match.get("ends") or any((match.get("score") or {}).get(side) or []):
+                    played += 1
+                sc = (match.get("score") or {}).get(side) or []
+                points += sum(x for x in sc if isinstance(x, (int, float)))
+                if match.get("done"):
+                    ends = match.get("ends") or []
+                    other = "b" if side == "a" else "a"
+                    my_w = sum(1 for x in ends if x.get(side, 0) > x.get(other, 0))
+                    op_w = sum(1 for x in ends if x.get(other, 0) > x.get(side, 0))
+                    if my_w > op_w:
+                        wins += 1
+            roster.append({"contact": m, "name": self._deep_name(m), "played": played, "wins": wins,
+                           "points": points, "resting": m in next_rest or bool((existing.get(m) or {}).get("resting")) and m in next_rest})
+        block["roster"] = roster
+
+    def _deep_ensure(self, g, ev):
+        deep = ev.get("deep")
+        if not isinstance(deep, dict):
+            deep = {}
+            ev["deep"] = deep
+        deep.setdefault("schema", 1)
+        deep.setdefault("updated_at", int(self.clock() * 1000))
+        mod = self.DEEP_SAMPLE_MODULES.get(ev.get("sample"))
+        if mod == "badminton":
+            block = deep.setdefault("badminton", self._deep_badminton_default(g, ev))
+            for key, val in self._deep_badminton_default(g, ev).items():
+                block.setdefault(key, val)
+        elif mod == "dinner":
+            block = deep.setdefault("dinner", {})
+            block.setdefault("reservation", None)
+            block.setdefault("dietary", [])
+            block.setdefault("bill", {"currency": "TWD", "total": 0, "items": [], "payers": []})
+            block["bill"].setdefault("currency", "TWD")
+            block["bill"].setdefault("total", 0)
+            block["bill"].setdefault("items", [])
+            block["bill"].setdefault("payers", [])
+            block.setdefault("checkins", [])
+        elif mod == "care":
+            block = deep.setdefault("care", {})
+            block.setdefault("clinic", "")
+            block.setdefault("doctor", "")
+            block.setdefault("queue", {"current": None, "my_number": None, "eta_min": None,
+                                       "updated_at": None, "updated_by": None})
+            for key in ("meds", "orders", "duties", "reminders"):
+                block.setdefault(key, [])
+        elif mod in ("cycling", "hiking"):
+            block = deep.setdefault(mod, {})
+            block.setdefault("sessions", [])
+            block.setdefault("finish", [])
+        elif mod == "golf":
+            block = deep.setdefault("golf", {})
+            block.setdefault("teams", [])
+            block.setdefault("players", [])
+            block.setdefault("started_at", None)
+            block.setdefault("ended_at", None)
+        return deep
+
+    def _deep_block(self, g, ev, module, viewer):
+        deep = self._deep_ensure(g, ev)
+        if module == "badminton":
+            block = deep["badminton"]
+            self._deep_badminton_recompute(g, ev, block)
+            return block
+        if module == "dinner":
+            block = deep["dinner"]
+            block["polls"] = [{**self._poll_view(pl, viewer), "scope": "dinner"}
+                              for pl in (ev.get("polls") or [])]
+            res = block.get("reservation")
+            if isinstance(res, dict):
+                res2 = dict(res)
+                if type(res2.get("at")) is int and res2["at"] <= int(self.clock() * 1000):
+                    res2["at"] = None
+                block["reservation"] = res2
+            return block
+        return deep[module]
+
+    def _deep_view(self, g, ev, viewer):
+        deep = self._deep_ensure(g, ev)
+        out = {"schema": 1, "updated_at": deep.get("updated_at")}
+        mod = self.DEEP_SAMPLE_MODULES.get(ev.get("sample"))
+        if mod:
+            out[mod] = self._deep_block(g, ev, mod, viewer)
+        return out
+
+    def group_event_deep_get(self, contact_token, gid, eid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有深度專頁")
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            return {"deep": self._deep_view(g, ev, cid)}
+
+    def group_event_deep_action(self, contact_token, gid, eid, module, action, body, media_info=None):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有深度專頁")
+            self._ensure_writable(g)
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            want = self.DEEP_SAMPLE_MODULES.get(ev.get("sample"))
+            if module not in ("badminton", "dinner", "care", "cycling", "hiking", "golf") or module != want:
+                raise TalkError(400, "這個活動沒有這種深度頁")
+            body = body if isinstance(body, dict) else {}
+            deep = self._deep_ensure(g, ev)
+            block = deep[module]
+            now_ms = int(self.clock() * 1000)
+            if module == "badminton":
+                self._deep_badminton_action(g, ev, block, action, body, cid, now_ms)
+            elif module == "dinner":
+                self._deep_dinner_action(g, ev, block, action, body, cid, now_ms, media_info)
+            elif module == "care":
+                self._deep_care_action(g, block, action, body, cid, now_ms)
+            elif module in ("cycling", "hiking"):
+                self._deep_track_action(g, ev, block, action, body, cid, now_ms)
+            elif module == "golf":
+                self._deep_golf_action(g, ev, block, action, body, cid, now_ms)
+            else:
+                raise TalkError(404, "not found")
+            deep["updated_at"] = now_ms
+            self._bump(g)
+            self._save_groups()
+            return {"deep": self._deep_block(g, ev, module, cid)}
+
+    def _deep_badminton_action(self, g, ev, block, action, body, cid, now_ms):
+        if action in ("setup", "venue_fee", "next"):
+            self._deep_require_manager(g, ev, cid)
+        if action == "setup":
+            if "target" in body:
+                t = body.get("target")
+                if type(t) is not int or not (1 <= t <= 99):
+                    raise TalkError(400, "格式不對")
+                block["target"] = t
+            if "best_of" in body:
+                bo = body.get("best_of")
+                if type(bo) is not int or bo not in (1, 3, 5):
+                    raise TalkError(400, "格式不對")
+                block["best_of"] = bo
+            if "court" in body:
+                block["court"] = str(body.get("court") or "").strip()[:40]
+            if "doubles" in body:
+                if not isinstance(body.get("doubles"), bool):
+                    raise TalkError(400, "格式不對")
+                block["doubles"] = body["doubles"]
+            return
+        if action == "venue_fee":
+            amt = self._deep_num(body.get("amount"), 0, 1000000)
+            block["venue_fee"] = amt
+            return
+        if action == "end":
+            mid = body.get("match_id")
+            match = next((m for m in block.get("matches") or [] if m.get("id") == str(mid)), None)
+            if match is None:
+                raise TalkError(404, "找不到這場比賽")
+            match["done"] = True
+            match["ended_at"] = now_ms
+            block["next_round"] = None
+            block["needs_rotation"] = True
+            self._deep_badminton_recompute(g, ev, block)
+            return
+        if action == "next":
+            sides = body.get("sides")
+            if not isinstance(sides, dict) or not isinstance(sides.get("a"), list) or not isinstance(sides.get("b"), list):
+                raise TalkError(400, "格式不對")
+            a = [self._deep_member(g, str(x)) for x in sides["a"]]
+            b = [self._deep_member(g, str(x)) for x in sides["b"]]
+            if not a or not b or len(a) > 2 or len(b) > 2:
+                raise TalkError(400, "格式不對")
+            rest_raw = body.get("resting") or []
+            if not isinstance(rest_raw, list):
+                raise TalkError(400, "格式不對")
+            resting = [self._deep_member(g, str(x)) for x in rest_raw]
+            match = {"id": _rand(10), "round": len(block.get("matches") or []) + 1, "game": 1, "court": 1,
+                     "sides": {"a": a, "b": b}, "score": {"a": [], "b": []}, "ends": [],
+                     "serving": a[0], "done": False, "created_at": now_ms}
+            block.setdefault("matches", []).append(match)
+            block["next_round"] = {"sides": {"a": a, "b": b}, "resting": resting}
+            block["needs_rotation"] = False
+            self._deep_badminton_recompute(g, ev, block)
+            return
+        if action == "score":
+            mid, side = body.get("match_id"), body.get("side")
+            if side not in ("a", "b"):
+                raise TalkError(400, "格式不對")
+            pts = body.get("points", 1)
+            if type(pts) is not int or not (1 <= pts <= 99):
+                raise TalkError(400, "格式不對")
+            match = next((m for m in block.get("matches") or [] if m.get("id") == str(mid)), None)
+            if match is None:
+                raise TalkError(404, "找不到這場比賽")
+            if match.get("done"):
+                raise TalkError(400, "這場比賽已結束")
+            target = int(block.get("target") or 21)
+            best_of = int(block.get("best_of") or 3)
+            sc = match.setdefault("score", {"a": [], "b": []})
+            ends = match.setdefault("ends", [])
+            idx = len(ends)
+            for sk in ("a", "b"):
+                arr = sc.setdefault(sk, [])
+                while len(arr) <= idx:
+                    arr.append(0)
+            sc[side][idx] += pts
+            match["game"] = idx + 1
+            a, b = sc["a"][idx], sc["b"][idx]
+            if max(a, b) >= target and abs(a - b) >= 2:
+                ends.append({"a": a, "b": b})
+                wa = sum(1 for x in ends if x["a"] > x["b"])
+                wb = sum(1 for x in ends if x["b"] > x["a"])
+                need = (best_of // 2) + 1
+                if wa >= need or wb >= need:
+                    match["done"] = True
+                    match["ended_at"] = now_ms
+                    block["next_round"] = None
+                    block["needs_rotation"] = True
+                else:
+                    match["game"] = len(ends) + 1
+            self._deep_badminton_recompute(g, ev, block)
+            return
+        raise TalkError(404, "not found")
+
+    def _deep_dinner_action(self, g, ev, block, action, body, cid, now_ms, media_info=None):
+        if action in ("reservation", "bill"):
+            self._deep_require_manager(g, ev, cid)
+        if action == "reservation":
+            at = body.get("at")
+            if at is not None and (type(at) is not int or at <= 0):
+                raise TalkError(400, "格式不對")
+            ps = body.get("party_size")
+            if ps is not None and (type(ps) is not int or not (1 <= ps <= 100)):
+                raise TalkError(400, "格式不對")
+            place = body.get("place")
+            if place is not None:
+                place = str(place).strip()[:120]
+            hu = body.get("held_until")
+            if hu is not None and (type(hu) is not int or hu <= 0):
+                raise TalkError(400, "格式不對")
+            if at is not None and at <= now_ms:
+                at = None
+            block["reservation"] = {"at": at, "party_size": ps, "place": place,
+                                    "held_until": hu, "by": cid, "at_updated": now_ms}
+            return
+        if action == "dietary":
+            tags_raw = body.get("tags") or []
+            if not isinstance(tags_raw, list) or len(tags_raw) > 10:
+                raise TalkError(400, "格式不對")
+            tags = []
+            for t in tags_raw:
+                ts = str(t).strip()[:20]
+                if ts and ts not in tags:
+                    tags.append(ts)
+            note = str(body.get("note") or "").strip()[:100]
+            entry = {"contact": cid, "name": self._deep_name(cid), "tags": tags, "note": note}
+            lst = block.setdefault("dietary", [])
+            block["dietary"] = [x for x in lst if x.get("contact") != cid] + [entry]
+            return
+        if action == "bill":
+            items_raw = body.get("items")
+            if not isinstance(items_raw, list) or len(items_raw) > 50:
+                raise TalkError(400, "格式不對")
+            items = []
+            for it in items_raw:
+                if not isinstance(it, dict):
+                    raise TalkError(400, "格式不對")
+                label = str(it.get("label") or "").strip()[:40]
+                if not label:
+                    raise TalkError(400, "格式不對")
+                amount = self._deep_num(it.get("amount"), 0, 1000000)
+                items.append({"id": _rand(8), "label": label, "amount": amount})
+            total = body.get("total")
+            if total is None:
+                total = sum(float(x["amount"]) for x in items)
+                total = int(total) if total.is_integer() else round(total, 2)
+            else:
+                total = self._deep_num(total, 0, 100000000)
+            cur = str(body.get("currency") or block.get("bill", {}).get("currency") or "TWD").strip()[:8] or "TWD"
+            bill = block.setdefault("bill", {"currency": cur, "total": 0, "items": [], "payers": []})
+            bill["currency"], bill["total"], bill["items"] = cur, total, items
+            bill.setdefault("payers", [])
+            return
+        if action == "paid":
+            amount = self._deep_num(body.get("amount"), 0, 1000000)
+            bill = block.setdefault("bill", {"currency": "TWD", "total": 0, "items": [], "payers": []})
+            payers = [x for x in (bill.get("payers") or []) if x.get("contact") != cid]
+            payers.append({"contact": cid, "name": self._deep_name(cid), "amount": amount, "paid_at": now_ms})
+            bill["payers"] = payers
+            return
+        if action == "checkin":
+            media_id = body.get("media_id")
+            if not isinstance(media_id, str) or not media_id:
+                raise TalkError(400, "找不到這個媒體")
+            checkins = block.setdefault("checkins", [])
+            existing = next((p for p in checkins if p.get("media_id") == media_id), None)
+            if existing is not None:
+                return
+            if len(checkins) >= 200:
+                raise TalkError(400, "活動照片太多了")
+            photo = {"id": _rand(10), "media_id": media_id, "by": cid, "at": now_ms,
+                     "width": (media_info or {}).get("width"), "height": (media_info or {}).get("height"),
+                     "thumb": bool((media_info or {}).get("has_thumb"))}
+            cap = str(body.get("caption") or "").strip()[:80]
+            if cap:
+                photo["caption"] = cap
+            checkins.append(photo)
+            return
+        raise TalkError(404, "not found")
+
+    def _deep_care_action(self, g, block, action, body, cid, now_ms):
+        if action == "queue":
+            q = block.setdefault("queue", {})
+            for key in ("current", "my_number", "eta_min"):
+                if key in body and body.get(key) is not None:
+                    v = body.get(key)
+                    if type(v) is not int or v < 0:
+                        raise TalkError(400, "格式不對")
+                    q[key] = v
+                elif key in body:
+                    q[key] = None
+            for key in ("clinic", "doctor"):
+                if key in body:
+                    block[key] = str(body.get(key) or "").strip()[:80]
+            q["updated_at"] = now_ms
+            q["updated_by"] = cid
+            return
+        if action == "meds":
+            name = str(body.get("name") or "").strip()[:40]
+            if not name:
+                raise TalkError(400, "格式不對")
+            dose = str(body.get("dose") or "").strip()[:40]
+            times_raw = body.get("times") or []
+            if not isinstance(times_raw, list) or len(times_raw) > 10:
+                raise TalkError(400, "格式不對")
+            times = [str(x).strip()[:20] for x in times_raw if str(x).strip()]
+            note = str(body.get("note") or "").strip()[:100]
+            block.setdefault("meds", []).append({"id": _rand(10), "name": name, "dose": dose,
+                                                 "times": times, "note": note})
+            return
+        if action in ("meds/taken", "meds_taken"):
+            mid = str(body.get("id") or "")
+            med = next((m for m in block.get("meds") or [] if m.get("id") == mid), None)
+            if med is None:
+                raise TalkError(404, "找不到這個藥物")
+            med["taken_at"] = now_ms
+            return
+        if action == "orders":
+            text = str(body.get("text") or "").strip()[:120]
+            if not text:
+                raise TalkError(400, "格式不對")
+            block.setdefault("orders", []).append({"id": _rand(10), "text": text, "by": cid, "at": now_ms})
+            return
+        if action == "duties":
+            contact = str(body.get("contact") or "")
+            self._deep_member(g, contact)
+            role = str(body.get("role") or "").strip()[:40]
+            if not role:
+                raise TalkError(400, "格式不對")
+            note = str(body.get("note") or "").strip()[:100]
+            entry = {"contact": contact, "name": self._deep_name(contact), "role": role, "note": note}
+            block["duties"] = [x for x in (block.get("duties") or []) if x.get("contact") != contact] + [entry]
+            return
+        if action == "reminders":
+            at = body.get("at")
+            if type(at) is not int or at <= 0:
+                raise TalkError(400, "格式不對")
+            text = str(body.get("text") or "").strip()[:80]
+            if not text:
+                raise TalkError(400, "格式不對")
+            block.setdefault("reminders", []).append({"id": _rand(10), "at": at, "text": text})
+            return
+        raise TalkError(404, "not found")
+
+    def _deep_track_action(self, g, ev, block, action, body, cid, now_ms):
+        fields = ("speed_kmh", "distance_km", "elevation_m", "climb_m", "summit_pct",
+                  "heart_rate", "cadence", "power", "slope", "pace", "lag_m", "lat", "lon")
+        sessions = block.setdefault("sessions", [])
+        if action == "report":
+            target = str(body.get("contact") or cid)
+            if target != cid:
+                self._deep_require_manager(g, ev, cid)
+            self._deep_member(g, target)
+            vals = {}
+            for key in fields:
+                if key in body and body.get(key) is not None:
+                    v = body.get(key)
+                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+                        raise TalkError(400, "格式不對")
+                    if key == "lat" and not (-90 <= v <= 90):
+                        raise TalkError(400, "格式不對")
+                    if key == "lon" and not (-180 <= v <= 180):
+                        raise TalkError(400, "格式不對")
+                    vals[key] = v
+            sess = next((s for s in sessions if s.get("contact") == target and s.get("active")), None)
+            if sess is None:
+                sess = {"contact": target, "name": self._deep_name(target), "started_at": now_ms,
+                        "at": now_ms, "active": True}
+                sessions.append(sess)
+            sess["name"] = self._deep_name(target)
+            sess["at"] = now_ms
+            sess["active"] = True
+            sess.update(vals)
+            return
+        if action == "finish":
+            target = cid
+            sess = next((s for s in sessions if s.get("contact") == target and s.get("active")), None)
+            if sess is None:
+                raise TalkError(404, "還沒有開始回報")
+            sess["active"] = False
+            summary = {k: sess[k] for k in fields if k in sess}
+            summary["started_at"] = sess.get("started_at")
+            summary["last_at"] = sess.get("at")
+            block.setdefault("finish", []).append({"contact": target, "name": self._deep_name(target),
+                                                   "at": now_ms, "summary": summary})
+            return
+        raise TalkError(404, "not found")
+
+    def _deep_golf_action(self, g, ev, block, action, body, cid, now_ms):
+        if action in ("setup", "next_hole", "finish"):
+            self._deep_require_manager(g, ev, cid)
+        if action == "setup":
+            teams_raw = body.get("teams")
+            players_raw = body.get("players")
+            if not isinstance(teams_raw, list) or not teams_raw or len(teams_raw) > 8:
+                raise TalkError(400, "格式不對")
+            teams, team_ids = [], set()
+            for t in teams_raw:
+                if not isinstance(t, dict):
+                    raise TalkError(400, "格式不對")
+                tid = str(t.get("id") or "").strip()[:8]
+                name = str(t.get("name") or "").strip()[:40]
+                if not tid or not name or tid in team_ids:
+                    raise TalkError(400, "格式不對")
+                hole = t.get("hole", 1)
+                if type(hole) is not int or not (1 <= hole <= 18):
+                    raise TalkError(400, "格式不對")
+                tee = t.get("tee_time")
+                if tee is not None and not isinstance(tee, (str, int)):
+                    raise TalkError(400, "格式不對")
+                teams.append({"id": tid, "name": name, "tee_time": tee, "hole": hole, "par": t.get("par", 4)})
+                team_ids.add(tid)
+            if not isinstance(players_raw, list) or not players_raw or len(players_raw) > 40:
+                raise TalkError(400, "格式不對")
+            old = {p.get("contact"): p for p in (block.get("players") or [])}
+            players = []
+            for p in players_raw:
+                if not isinstance(p, dict):
+                    raise TalkError(400, "格式不對")
+                pc = str(p.get("contact") or "")
+                self._deep_member(g, pc)
+                if p.get("group") not in team_ids:
+                    raise TalkError(400, "組別不對")
+                prev = old.get(pc) or {}
+                pl = {"contact": pc, "name": self._deep_name(pc), "group": p.get("group"),
+                      "strokes": prev.get("strokes") or {}}
+                if p.get("handicap") is not None:
+                    pl["handicap"] = self._deep_num(p.get("handicap"), 0, 100)
+                elif prev.get("handicap") is not None:
+                    pl["handicap"] = prev["handicap"]
+                players.append(pl)
+            block["teams"], block["players"] = teams, players
+            block["started_at"] = block.get("started_at") or now_ms
+            block["ended_at"] = None
+            return
+        if action == "stroke":
+            hole, strokes = body.get("hole"), body.get("strokes")
+            if type(hole) is not int or not (1 <= hole <= 18):
+                raise TalkError(400, "格式不對")
+            if type(strokes) is not int or not (0 <= strokes <= 99):
+                raise TalkError(400, "格式不對")
+            player = next((p for p in (block.get("players") or []) if p.get("contact") == cid), None)
+            if player is None:
+                raise TalkError(404, "找不到這個球員")
+            player.setdefault("strokes", {})[str(hole)] = strokes
+            return
+        if action == "next_hole":
+            teams = block.get("teams") or []
+            tid = body.get("team")
+            targets = teams
+            if tid is not None:
+                targets = [t for t in teams if t.get("id") == str(tid)]
+                if not targets:
+                    raise TalkError(404, "找不到這組")
+            for t in targets:
+                if type(t.get("hole")) is int and t["hole"] < 18:
+                    t["hole"] += 1
+            return
+        if action == "finish":
+            block["ended_at"] = now_ms
+            return
+        raise TalkError(404, "not found")
+
+    def group_deep_safety_get(self, contact_token, gid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有平安頁")
+            return {"safety": self._safety_view(g)}
+
+    def group_deep_safety_report(self, contact_token, gid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有平安頁")
+            self._ensure_writable(g)
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            state = body.get("state")
+            if state not in ("ok", "help", "home"):
+                raise TalkError(400, "狀態不對")
+            msg = str(body.get("message") or "").strip()[:100]
+            safety = g.setdefault("safety", {})
+            reports = safety.setdefault("reports", [])
+            rep = {"contact": cid, "name": self._deep_name(cid), "state": state,
+                   "at": int(self.clock() * 1000)}
+            if msg:
+                rep["message"] = msg
+            reports.append(rep)
+            if len(reports) > 500:
+                del reports[:len(reports) - 500]
+            return {"safety": self._safety_view(g)}
+
+    def _safety_view(self, g):
+        import time as _time
+        safety = g.get("safety") or {}
+        reports = safety.get("reports") or []
+        latest = {}
+        for r in reports:
+            latest[r.get("contact")] = r
+        statuses = []
+        for m in g.get("members", []):
+            r = latest.get(m)
+            item = {"contact": m, "name": self._deep_name(m),
+                    "state": r.get("state") if r else "unknown", "at": r.get("at") if r else None}
+            if r and r.get("message"):
+                item["message"] = r.get("message")
+            statuses.append(item)
+        now = _time.time()
+        week = []
+        for i in range(6, -1, -1):
+            day = _time.strftime("%Y-%m-%d", _time.localtime(now - i * 86400))
+            cnt = sum(1 for r in reports if isinstance(r.get("at"), int)
+                      and _time.strftime("%Y-%m-%d", _time.localtime(r["at"] / 1000.0)) == day)
+            week.append(f"{day} {cnt} 次")
+        return {"statuses": statuses, "week": week,
+                "next_appointments": list(safety.get("next_appointments") or [])}
+
     # ---- A23：活動投票（建立／投票／截止／刪除） ----
     def _event_poll_scope(self, gid, eid, cid):
         """回 (g, ev)；需為成員、群組未封存、非一對一。"""

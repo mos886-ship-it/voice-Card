@@ -1482,6 +1482,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.group_events_list(ct, parts[3]), no_store=True)
         if len(parts) == 6 and parts[4] == "events":
             return self._talk(lambda: TALK.group_event_get(ct, parts[3], parts[5]), no_store=True)
+        if len(parts) == 7 and parts[4] == "events" and parts[6] == "deep":
+            return self._talk(lambda: TALK.group_event_deep_get(ct, parts[3], parts[5]), no_store=True)
+        if len(parts) == 6 and parts[4] == "deep" and parts[5] == "safety":
+            return self._talk(lambda: TALK.group_deep_safety_get(ct, parts[3]), no_store=True)
         if len(parts) in (6, 7) and parts[4] == "media":
             # A19：群組媒體原檔／縮圖（限群組成員；吃 X-Account-Token）
             token = self.headers.get("X-Account-Token", "")
@@ -1588,6 +1592,29 @@ class Handler(BaseHTTPRequestHandler):
                     return self._talk(lambda: TALK.group_event_poll_close(ct, gid, eid, pid, b), no_store=True)
             if len(parts) == 8 and parts[6] == "fee" and parts[7] == "pay":
                 return self._talk(lambda: TALK.group_event_fee_pay(ct, gid, parts[5], b), no_store=True)
+            if parts[6] == "deep" and len(parts) in (9, 10):
+                eid, module, action = parts[5], parts[7], "/".join(parts[8:])
+                if module == "dinner" and action == "checkin":
+                    token = self.headers.get("X-Account-Token", "")
+                    try:
+                        identity = ACCOUNT.friends(token)
+                    except account_api.AccountError as e:
+                        log(f"  聚餐打卡失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
+                    try:
+                        TALK.group_writable(identity["contact"], gid)
+                        mid = b.get("media_id")
+                        if not isinstance(mid, str) or not mid:
+                            return self._json(400, {"error": "找不到這個媒體"})
+                        info = ACCOUNT.group_media_check(token, gid, mid, "photo")
+                        return self._json(200, TALK.group_event_deep_action(
+                            ct, gid, eid, module, action, b, media_info=info), no_store=True)
+                    except talk.TalkError as e:
+                        return self._json(e.code, {"error": str(e)})
+                    except account_api.AccountError as e:
+                        log(f"  聚餐打卡失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
+                return self._talk(lambda: TALK.group_event_deep_action(ct, gid, eid, module, action, b), no_store=True)
             return self._json(404, {"error": "not found"})
         if act == "msg":
             token = self.headers.get("X-Account-Token", "")
@@ -1624,6 +1651,8 @@ class Handler(BaseHTTPRequestHandler):
                         log(f"  群組貼圖訊息失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                         return self._account_error(e)
                     b = {**b, "pack": pack, "sticker": sticker}
+        if len(parts) == 7 and parts[4] == "deep" and parts[5] == "safety" and parts[6] == "report":
+            return self._talk(lambda: TALK.group_deep_safety_report(ct, gid, b), no_store=True)
         fn = {"msg": lambda: TALK.group_post(ct, gid, b),
               "recall": lambda: TALK.group_recall(ct, gid, b),
               "react": lambda: TALK.group_react(ct, gid, b),
