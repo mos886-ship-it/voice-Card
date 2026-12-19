@@ -70,3 +70,18 @@
 3. **來電推播**：S1 `/var/lib/dylan-s1/push` 還沒 fcm.json／apns.json，所以背景來電目前只靠 App 前景 presence；App 這頭等 push 好了再加登記 token（POST /v1/accounts/push，FCM data 讀 `sender`）。
 
 （另外：Dylan 掛斷群組後，其他仍在 ringing 的成員會等 60 秒 lazy missed；沒問題，只是提醒。）
+
+## A27（2026-12-20 11:05 哈哈；Dylan 附 delta「鈴聲／提醒音／對講機」）：鈴聲設定同步＋對講機 signalling
+
+### 1) 訊號類型加 `ptt`（對講機頻道占用，App 已送但 S1 目前回 400「訊號格式不對」）
+- `POST /v1/accounts/calls/<cid>/signal` 的 `signal.type` 多一種 `"ptt"`，body `{type:"ptt", state:"start"|"stop"}`（不需其他欄位）。
+- 轉送規則跟 caption 一樣：`to` 必須同通話成員、不能自己；群組 `to:"*"` 送其他 joined 成員；讀取時不含 sender 自己；TTL 60 秒／每人 256 筆不持久化；通話結束 409。
+- 用途：按住說話送 `start`，放開送 `stop`；對方收到 `start` 顯示「XX 正在說話」並鎖住按鈕（一次一人不蓋台），收到 `stop` 解鎖。App 已實作送出＋接收＋嗶聲；S1 放行後即可跨裝置。
+
+### 2) 鈴聲設定跨裝置同步（delta：「正式版鈴聲設定依用戶持久保存、跨裝置同步」）
+- `GET /v1/accounts/sound-prefs`（X-Account-Token）→ `{sounds:{call:"magpie", msg:"chirp", remind:{safety:"alarm",meet:"horn",care:"dingdong",vote:"wood3",suggest:"chime"}, targets:{"c:<contact>":"morning","g:<gid>":"gong"}, labels:{"c:<contact>":"阿明"}, vib:"rhythm", night:true, fade:true, own:[{id:"own…", name:"名稱"}], updated_at:null|ms, has_sounds:false|true}}`（從未設定：預設值＋has_sounds:false）
+- `PUT /v1/accounts/sound-prefs {sounds:{…同上…}}` → `{sounds:{…, updated_at, has_sounds:true}}`；只收白名單：
+  - call ∈ 內建 call 清單＋`own*` id；msg ∈ chirp/drop/wood/chime/silent；remind key 限 safety/meet/care/vote/suggest，值 ∈ remind 清單（`safety` 不可 `"silent"`，否則 400「平安異常不能設靜音」）；vib ∈ rhythm/strong/light/off；night/fade bool；targets 的 key 限 `c:`/`g:` 開頭，值 ∈ 內建 call 清單或 `default` 或自己的 `own*` id（不可指向別人的音檔 id；查無 → 400「不認識的聲音」）。
+  - `own` 只同步「名字」與 id（音檔依規格只存在手機、不上傳）；最多 10 個，name 1–24 字。
+  - 表 `sound_prefs`（migration 014，一帳號一列 jsonb）；`has_sounds` 區分從未設定（App 才不會用預設覆蓋本機自訂）。
+- 沒同步前 App 只存本機 `dylan_sounds`（已可離線用）；上線後 App 登入時 GET（has_sounds 才套用）＋每次改設定 PUT。

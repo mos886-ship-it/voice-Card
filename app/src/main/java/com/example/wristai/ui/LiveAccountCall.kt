@@ -14,11 +14,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.wristai.AccountCall
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
+import com.example.wristai.Sounds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -36,6 +41,16 @@ import kotlinx.coroutines.withContext
     val local by AccountCall.local.collectAsState()
     val remote by AccountCall.remote.collectAsState()
     val connected by AccountCall.connected.collectAsState()
+    val ptt by AccountCall.pttMode.collectAsState()
+    val pttMine by AccountCall.pttTalking.collectAsState()
+    val pttPeerId by AccountCall.pttPeer.collectAsState()
+    val pttPeerName = pttPeerId?.let { id -> info.members.firstOrNull { it.contact == id }?.name?.ifBlank { id.take(6) } } ?: ""
+    val context0 = LocalContext.current
+    // 撥號中：回鈴音（嘟——嘟——）；接通或離開就停
+    LaunchedEffect(info.state, a.outgoing) {
+        if (a.outgoing && info.state == "ringing") Sounds.startRingback() else Sounds.stopRingback()
+    }
+    DisposableEffect(Unit) { onDispose { Sounds.stopRingback() } }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { tick++; delay(1000) } }
     val startedElapsed = remember(info.id) { SystemClock.elapsedRealtime() }
@@ -127,6 +142,47 @@ import kotlinx.coroutines.withContext
                 Label("等待對方接聽…".tr, 14f, Paper.second)
             }
         }
+        H(8f)
+        // 一般通話／對講機（兩畫面共用同一模式；切換不中斷通話計時）
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PttSeg("一般通話".tr, selected = !ptt, tag = "pttNormal") { AccountCall.setPttMode(false) }
+            PttSeg("對講機".tr, selected = ptt, tag = "pttMode") { AccountCall.setPttMode(true) }
+        }
+        if (ptt) {
+            H(8f)
+            Column(Modifier.fillMaxWidth().testTag("pttPanel").clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
+                .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(if (pttMine || pttPeerId != null) Paper.red else Paper.green))
+                    Label(when {
+                        pttMine -> "你正在說話 · 對方聽得到，放開結束".tr
+                        pttPeerId != null -> "{0} 正在說話…".trf(pttPeerName)
+                        info.state == "active" -> "頻道空閒 · 按住下方按鈕說話".tr
+                        else -> "等待接通…".tr
+                    }, 13.5f, Paper.navy, 800, 20f, modifier = Modifier.testTag("pttStatus"))
+                }
+                val locked = pttPeerId != null || info.state != "active"
+                Box(Modifier.fillMaxWidth().heightIn(min = 92.dp)
+                    .clip(Paper.round(18.dp))
+                    .background(if (pttMine) Paper.gold else if (locked) Paper.inset else Paper.action, Paper.round(18.dp))
+                    .pointerInput(locked) {
+                        if (!locked) detectTapGestures(onPress = {
+                            AccountCall.pttDown()
+                            try { tryAwaitRelease() } finally { AccountCall.pttUp() }
+                        })
+                    }
+                    .testTag("pttBtn"), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Label("🎙", 24f, if (locked) Paper.muted else Paper.card, 700, literal = true)
+                        Label(if (pttMine) "說話中…".tr else "按住說話".tr, 18f, if (locked) Paper.muted else Paper.card, 900)
+                        Label("放開就換對方".tr, 12.5f, if (locked) Paper.muted else Paper.card.copy(alpha = .85f), 600)
+                    }
+                }
+                Label("一次一人說話、不會互相蓋台，按下嗶一聲、放開嗶兩聲；翻譯字幕照常。登山騎乘隊伍、廚房喊家人、工地聯絡都適合，群組通話全隊都聽得到。".tr,
+                    12.5f, Paper.muted, 500, 19f)
+            }
+        }
         H(10f)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             AcctKey("acctMute", if (muted) "解除靜音".tr else "靜音".tr, muted) { AccountCall.setMuted(!muted) }
@@ -135,6 +191,15 @@ import kotlinx.coroutines.withContext
             AcctKey("hangup", "掛斷".tr, true) { AccountCall.hangUp() }
         }
         H(14f)
+    }
+}
+
+@Composable private fun RowScope.PttSeg(label: String, selected: Boolean, tag: String, click: () -> Unit) {
+    Box(Modifier.weight(1f).heightIn(min = 42.dp).clip(Paper.pill)
+        .background(if (selected) Paper.navy else Paper.card, Paper.pill)
+        .border(1.dp, if (selected) Paper.navy else Paper.line, Paper.pill)
+        .touch(tag, click), contentAlignment = Alignment.Center) {
+        Label((if (tag == "pttNormal") "📞 " else "📻 ") + label, 14f, if (selected) Paper.card else Paper.navy, 900, literal = true)
     }
 }
 
@@ -152,6 +217,12 @@ import kotlinx.coroutines.withContext
     val inc by AccountCall.incoming.collectAsState()
     val i = inc ?: return
     val context = LocalContext.current
+    val groupKind = i.gid?.let { gid -> AccountGroupsStore.find(gid)?.kind }
+    val (toneId, custom, _) = Sounds.incomingChoice(i.from, i.gid, groupKind)
+    val toneName = Sounds.toneOf("call", toneId).name
+    // 來電鈴聲＋震動（自訂鈴聲／專屬鈴聲／夜間靜音規則都在 Sounds.startIncoming）
+    LaunchedEffect(i.id) { Sounds.startIncoming(context, i.from, i.gid, groupKind) }
+    DisposableEffect(i.id) { onDispose { Sounds.stop() } }
     Column(Modifier.fillMaxSize().testTag("accountIncoming").background(Paper.ground).themeArt().padding(24.dp),
         verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(106.dp).background(Paper.navy, CircleShape), contentAlignment = Alignment.Center) {
@@ -161,6 +232,7 @@ import kotlinx.coroutines.withContext
         Label(i.fromName.ifBlank { i.from.take(8) }, 26f, Paper.navy, 900, serif = true, literal = true)
         H(6f)
         Label((if (i.video) "視訊通話".tr else "語音通話".tr) + " · " + "來電".tr, 15f, Paper.second, 700)
+        if (custom) Label("♪ " + "專屬鈴聲：{0}".trf(toneName), 13.5f, Paper.second, 700, literal = true)
         H(36f)
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Box(Modifier.heightIn(min = 52.dp).background(Paper.red, Paper.pill).touch("acctDecline") { AccountCall.decline() }

@@ -90,6 +90,15 @@ internal object AccountCall {
     val remote: StateFlow<Map<String, VideoTrack>> = _remote
     private val _connected = MutableStateFlow<Set<String>>(emptySet())
     val connected: StateFlow<Set<String>> = _connected
+    /** 對講機模式（一般通話／對講機；語音與視訊共用同一個模式，切換不中斷通話、模式保留給下一通）。 */
+    private val _pttMode = MutableStateFlow(false)
+    val pttMode: StateFlow<Boolean> = _pttMode
+    /** 我按住說話中。 */
+    private val _pttTalking = MutableStateFlow(false)
+    val pttTalking: StateFlow<Boolean> = _pttTalking
+    /** 頻道上正在說話的對方（contact id；null＝頻道空閒）。一次一人，有人說話時按鈕不可按。 */
+    private val _pttPeer = MutableStateFlow<String?>(null)
+    val pttPeer: StateFlow<String?> = _pttPeer
     private val _me = MutableStateFlow<String?>(null)
     val me: StateFlow<String?> = _me
     /** 通話結束時顯示一次的字（對方掛斷、拒接、未接聽…）。 */
@@ -213,7 +222,48 @@ internal object AccountCall {
 
     fun setMuted(on: Boolean) {
         _muted.value = on
-        runCatching { audioTrk?.setEnabled(!on) }
+        applyMic()
+    }
+
+    /** 麥克風開關：一般通話＝看靜音；對講機＝只有按住說話中才開。 */
+    private fun applyMic() {
+        runCatching { audioTrk?.setEnabled(!_muted.value && (!_pttMode.value || _pttTalking.value)) }
+    }
+
+    fun setPttMode(on: Boolean) {
+        if (_pttMode.value == on) return
+        _pttMode.value = on
+        _pttTalking.value = false
+        _pttPeer.value = null
+        applyMic()
+        ctx?.let { Sounds.pttBeep(it, release = false) }
+    }
+
+    /** 按住說話（只有對講機模式、已接通、頻道空閒）。 */
+    fun pttDown() {
+        if (!_pttMode.value || _pttTalking.value || _pttPeer.value != null) return
+        if (_active.value?.info?.state != "active") return
+        _pttTalking.value = true
+        applyMic()
+        ctx?.let { Sounds.pttBeep(it, release = false) }
+        sendPtt("start")
+    }
+
+    /** 放開：關麥克風、嗶兩聲、讓出頻道。 */
+    fun pttUp() {
+        if (!_pttTalking.value) return
+        _pttTalking.value = false
+        applyMic()
+        ctx?.let { Sounds.pttBeep(it, release = true) }
+        sendPtt("stop")
+    }
+
+    private fun sendPtt(state: String) {
+        val a = _active.value ?: return
+        val my = myContact ?: return
+        val sig = JSONObject().put("type", "ptt").put("state", state)
+        if (a.info.kind == "group") sendSignal("*", sig)
+        else a.info.members.firstOrNull { it.contact != my && it.state == "joined" }?.let { sendSignal(it.contact, sig) }
     }
 
     /** 語音／視訊互切：影像 track 早就協商好，這裡只開關 + 開始／停止收音；擴音跟著切。 */
@@ -435,6 +485,18 @@ internal object AccountCall {
                     override fun onSetSuccess() { drain(from) }
                 }, SessionDescription(SessionDescription.Type.ANSWER, s.optString("sdp")))
             }
+            "ptt" -> {
+                val state = s.optString("state")
+                if (state == "start") {
+                    // 不蓋台：對方開始說話，我這邊自動放開並鎖住按鈕
+                    if (_pttTalking.value) { _pttTalking.value = false; applyMic() }
+                    _pttPeer.value = from
+                    ctx?.let { Sounds.pttBeep(it, release = false) }
+                } else if (state == "stop") {
+                    if (_pttPeer.value == from) _pttPeer.value = null
+                    ctx?.let { Sounds.pttBeep(it, release = true) }
+                }
+            }
             "candidate" -> {
                 val cand = IceCandidate(s.optString("mid"), s.optInt("idx"), s.optString("c"))
                 val pc = pcs[from]
@@ -566,6 +628,8 @@ internal object AccountCall {
     private fun finishNow(noteText: String?) {
         cleanup()
         _active.value = null
+        _pttTalking.value = false
+        _pttPeer.value = null
         _muted.value = false
         _speaker.value = false
         _video.value = false

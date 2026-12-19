@@ -116,7 +116,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     val acctNote by AccountCall.note.collectAsState()
     val acctUser = AccountStore.contact(context)
     var acctMini by remember { mutableStateOf(false) }
-    LaunchedEffect(live, acctUser) { if (live) { if (acctUser != null) AccountCall.watch(context) else AccountCall.stopWatch() } }
+    LaunchedEffect(live, acctUser) { if (live) { com.example.wristai.Sounds.init(context); if (acctUser != null) AccountCall.watch(context) else AccountCall.stopWatch() } }
     LaunchedEffect(acctProblem) { acctProblem?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show(); AccountCall.problem.value = null } }
     LaunchedEffect(acctNote) { acctNote?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show(); AccountCall.note.value = null } }
     LaunchedEffect(acctCall) { if (acctCall == null) acctMini = false }
@@ -338,7 +338,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") || page=="joinGroup" || page=="addFriendLive" || page=="myQrLive" || page=="acctCallPicker") {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") || page=="joinGroup" || page=="addFriendLive" || page=="myQrLive" || page=="acctCallPicker" || page=="ringtone") {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
             else if(page=="foodlog") FoodLogPage(::back,

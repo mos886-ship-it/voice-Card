@@ -283,6 +283,7 @@ import java.time.ZoneId
             GroupLabel("一般設定")
             Panel {
                 MyRow("🔔", "通知", "重要即時 · 一般摘要") { go("notifications") }
+                MyRow("🎵", "鈴聲與提醒音", com.example.wristai.Sounds.callName(), "來電、訊息、提醒各有聲音；家人與群組可專屬，聽聲就知道誰找你") { go("ringtone") }
                 MyRow("🔒", "隱私與分享範圍", null, "逐項授權，隨時可關") { go("privacy") }
                 MyRow("💾", "備份／匯出／刪除帳號") { go("accountdata") }
                 MyRow("🔠", "長輩大字模式") { go("elder") }
