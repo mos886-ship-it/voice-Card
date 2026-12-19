@@ -5442,5 +5442,6 @@
  "來電先小聲、慢慢變大，長輩不被突然的鈴聲嚇一跳": {"en": "Starts quiet and gets louder, so elders aren't startled", "ko": "처음엔 작게 시작해 점점 커져 어르신이 놀라지 않게"},
  "📱 手機系統的限制，先講清楚": {"en": "📱 Phone OS limits, said plainly", "ko": "📱 휴대폰 OS 제한 안내"},
  "大D 自己的通話與提醒，鈴聲完全照這裡的設定。iPhone 的一般電話鈴聲由 iOS 管，App 不能直接換，要換請到 iOS「設定 › 聲音與觸覺回饋」；Android 可以在這裡一併設定。手錶跟著震同一個節奏；車機不放鈴聲，直接唸出是誰打來，開車不用猜。": {"en": "Dylan's own calls and alerts follow these settings fully. On iPhone, the regular phone ringtone is controlled by iOS — the app can't change it; change it in iOS Settings › Sounds & Haptics. On Android this page also applies. The watch vibrates with the same rhythm; the car unit plays no ringtone and announces who is calling so you don't guess while driving.", "ko": "Dylan 통화·알림은 여기 설정을 그대로 따릅니다. iPhone 일반 전화 벨소리는 iOS가 관리하므로 앱이 바꿀 수 없고 iOS 설정 › 소리 및 햅틱에서 바꿉니다. Android는 여기서 함께 적용됩니다. 워치는 같은 리듬으로 진동; 차량은 벨소리 없이 누가 거는지 읽어 줍니다."},
- "✓ 使用中": {"en": "✓ In use", "ko": "✓ 사용 중"}
+ "✓ 使用中": {"en": "✓ In use", "ko": "✓ 사용 중"},
+ "帳號通話來電": {"en": "Account call", "ko": "계정 통화"}
 }

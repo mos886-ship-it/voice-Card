@@ -191,7 +191,9 @@ object Sounds {
     // ---------------- 播放 ----------------
 
     private val lock = Any()
-    @Volatile private var stopFlag = false
+    /** 每次播放遞增；舊的播放執行緒看到編號不同就自己收掉（不再用會被重設的 boolean，否則舊執行緒會繼續響）。 */
+    @Volatile private var gen = 0L
+    @Volatile private var liveTrack: AudioTrack? = null
     private var worker: Thread? = null
     private var mp: MediaPlayer? = null
     private var vib: Vibrator? = null
@@ -204,6 +206,7 @@ object Sounds {
     private fun vibratePattern(c: Context, mode: String, loop: Boolean) {
         if (mode == "off") return
         val v = vibOf(c) ?: return
+        vib = v
         val pat: LongArray = when (mode) {
             "strong" -> longArrayOf(0, 220, 90, 220, 90, 220, if (loop) 900 else 0)
             "light" -> longArrayOf(0, 90)
@@ -257,6 +260,7 @@ object Sounds {
     private fun playPcm(c: Context, tone: Tone, usage: Int, loop: Boolean, gainRamp: Boolean, pauseAfterMs: Long = 0) {
         val pcm = synth(tone, gainRamp)
         val sr = 22050
+        val my = gen
         worker = Thread {
             val attrs = AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             val fmt = AudioFormat.Builder().setSampleRate(sr).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
@@ -265,38 +269,47 @@ object Sounds {
                     .setBufferSizeInBytes(maxOf(pcm.size, AudioTrack.getMinBufferSize(sr, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT) * 2))
                     .setTransferMode(AudioTrack.MODE_STATIC).build()
             }.getOrNull() ?: return@Thread
+            liveTrack = track
             try {
+                if (gen != my) return@Thread
                 track.write(pcm, 0, pcm.size)
                 track.play()
-                var first = true
-                while (!stopFlag) {
-                    if (!loop) { Thread.sleep((pcm.size / 2 * 1000L / sr) + 30); break }
-                    Thread.sleep((pcm.size / 2 * 1000L / sr) + pauseAfterMs)
-                    if (!first) { /* 後續圈不再淡入 */ }
-                    first = false
-                    if (stopFlag) break
+                val durMs = pcm.size / 2 * 1000L / sr
+                var wait = durMs + 30
+                while (gen == my) {
+                    if (!loop) { Thread.sleep(wait); break }
+                    var slept = 0L
+                    val target = durMs + pauseAfterMs
+                    while (slept < target && gen == my) { Thread.sleep(50); slept += 50 }
+                    if (gen != my) break
                     track.stop(); track.reloadStaticData(); track.play()
                 }
             } catch (_: Exception) {
-            } finally { runCatching { track.stop(); track.release() } }
+            } finally {
+                if (liveTrack === track) liveTrack = null
+                runCatching { track.stop(); track.release() }
+            }
         }.also { it.isDaemon = true; it.start() }
     }
 
     private fun playFile(c: Context, own: Own, usage: Int, loop: Boolean, gainRamp: Boolean) {
         val p = MediaPlayer()
+        val fileGen = gen
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
         p.setDataSource(own.path)
         p.isLooping = loop
         if (gainRamp) {
             p.setVolume(0.25f, 0.25f)
+            if (gen != fileGen) return
             var v = 0.25f
             val h = android.os.Handler(android.os.Looper.getMainLooper())
+            val myGen = gen
             val r = object : Runnable {
                 override fun run() {
-                    if (stopFlag || mp !== p) return
+                    if (gen != myGen || mp !== p) return
                     v = (v + 0.13f).coerceAtMost(1f)
                     runCatching { p.setVolume(v, v) }
-                    if (v < 1f) h.postDelayed(this, 700)
+                    if (v < 1f && gen == myGen) h.postDelayed(this, 700)
                 }
             }
             h.postDelayed(r, 700)
@@ -304,19 +317,23 @@ object Sounds {
         p.start()
         mp = p
         if (!loop) {
-            Thread { runCatching { Thread.sleep(8000); if (!stopFlag && mp === p) stop() }; }.also { it.isDaemon = true; it.start() }
+            val myGen = gen
+            Thread { runCatching { Thread.sleep(8000); if (gen == myGen && mp === p) stop() }; }.also { it.isDaemon = true; it.start() }
         }
     }
 
-    /** 停止所有播放／震動。 */
+    /** 停止所有播放／震動（立刻停掉 AudioTrack，並讓舊的播放執行緒失效）。 */
     fun stop() {
-        stopFlag = true
         synchronized(lock) {
-            val t = worker; worker = null
+            gen += 1
+            runCatching { liveTrack?.pause(); liveTrack?.flush(); liveTrack?.stop(); liveTrack?.release() }
+            liveTrack = null
             runCatching { mp?.stop(); mp?.release() }; mp = null
-            runCatching { vib?.cancel() }; vib = null
-            stopFlag = false
-            runCatching { t?.join(400) }
+            runCatching { vib?.cancel() }
+            app?.let { runCatching { vibOf(it)?.cancel() } }
+            vib = null
+            val t = worker; worker = null
+            runCatching { t?.join(300) }
         }
     }
 

@@ -213,6 +213,12 @@ class MainActivity : ComponentActivity() {
             setIntent(Intent(this, MainActivity::class.java))
             return
         }
+        // 帳號模式來電通知的「接聽」：直接接起來（V2Shell 會顯示通話頁）
+        if (intent?.action == AccountCallNotice.ACTION_ANSWER) {
+            AccountCall.answer(this)
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         // 來電通知的「接聽」（系統的通話架構）：接起來、打開對話頁
         if (intent?.action == TalkTelecom.ACTION_ANSWER) {
             val v2 = intent.getStringExtra(TalkTelecom.EXTRA_ROOM)?.let { TalkTelecom.answer(this, it) } == true

@@ -112,6 +112,18 @@ internal object AccountCall {
     private var watchJob: Job? = null
     private var signalJob: Job? = null
     private var iceJob: Job? = null
+    /** 已拒接／已接／已取消的通話 id → 時間：舊的 presence 回應（按之前送出的）晚到時不能再把同一通當成新來電重響。 */
+    private val dismissed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun markDismissed(id: String?) {
+        if (id == null) return
+        val now = SystemClock.elapsedRealtime()
+        dismissed[id] = now
+        if (dismissed.size > 32) dismissed.entries.removeIf { now - it.value > 180_000 }
+    }
+    private fun isDismissed(id: String): Boolean {
+        val t = dismissed[id] ?: return false
+        return SystemClock.elapsedRealtime() - t <= 180_000
+    }
     /** 叫 presence 長輪詢立刻回來重抓（撥打／接聽／掛斷後不等最多 20 秒）。 */
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private data class Polled(val raw: JSONObject?, val err: Int)
@@ -155,6 +167,7 @@ internal object AccountCall {
         if (_active.value != null || _incoming.value != null) finishNow(null)
         _incoming.value = null
         _me.value = null
+        ctx?.let { AccountCallNotice.cancel(it) }
         secret = null; myContact = null; ctx = null
     }
 
@@ -185,7 +198,10 @@ internal object AccountCall {
         watch(app)
         val inc = _incoming.value ?: return
         val sec = secret ?: return
+        markDismissed(inc.id)
+        AccountCallNotice.cancel(c)
         scope.launch {
+            ctx?.let { Sounds.stop() }
             try {
                 val raw = withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "answer") }
                 val info = parseCall(raw.optJSONObject("call") ?: return@launch)
@@ -201,18 +217,36 @@ internal object AccountCall {
         }
     }
 
+    /** 通知列按「拒接」：不用等 App 畫面（[cid] 給了就只拒那一通）。 */
+    fun declineFromNotice(c: Context, cid: String?) {
+        val app = c.applicationContext
+        watch(app)
+        val inc = _incoming.value
+        if (inc != null && (cid == null || inc.id == cid)) { decline(); return }
+        // 畫面／狀態還沒對到那一通（App 在背景、剛被叫起來）：直接對 S1 拒接，鈴聲與震動先停
+        app.let { Sounds.stop(); AccountCallNotice.cancel(it) }
+        markDismissed(cid)
+        val sec = secret ?: return
+        if (cid == null) return
+        scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, cid, "decline") } } }
+    }
+
     /** 拒接來電。 */
     fun decline() {
         val inc = _incoming.value ?: return
         val sec = secret ?: return
+        markDismissed(inc.id)
         _incoming.value = null
+        ctx?.let { Sounds.stop(); AccountCallNotice.cancel(it) }
         wake.trySend(Unit)
         scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "decline") } } }
     }
 
     /** 掛斷／取消（撥號中＝cancel，已接通＝hangup）。 */
     fun hangUp() {
+        ctx?.let { Sounds.stop(); Sounds.stopRingback() }
         val a = _active.value ?: run { finishNow(null); return }
+        markDismissed(a.info.id)
         val sec = secret
         val action = if (a.outgoing && a.info.state == "ringing") "cancel" else "hangup"
         finishNow(null)
@@ -321,8 +355,19 @@ internal object AccountCall {
             }
             // 來電：新的就亮；原本那通不再回（取消／已接／已過期）就收
             val curIn = _incoming.value
-            if (ringing != null) { if (curIn?.id != ringing.id) _incoming.value = ringing }
-            else if (curIn != null && curIn.id !in ids) _incoming.value = null
+            val staleRing = ringing != null && (isDismissed(ringing.id) || _active.value != null)
+            if (ringing != null && !staleRing) {
+                if (curIn?.id != ringing.id) {
+                    _incoming.value = ringing
+                    val nm = ringing.fromName.ifBlank { ringing.members.firstOrNull { it.contact == ringing.from }?.name.orEmpty() }
+                    AccountCallNotice.showIncoming(app, ringing.id, nm, ringing.video)
+                }
+            } else if (staleRing) {
+                if (curIn != null && curIn.id == ringing?.id) { _incoming.value = null }
+            } else if (curIn != null && curIn.id !in ids) {
+                _incoming.value = null
+                AccountCallNotice.cancel(app)
+            }
             // 進行中的通話（只採信「這次真的有問 live 裡那通」的回應，避免舊的 live=[] 回應把剛撥出的通話收掉）
             val cur = _active.value
             if (cur != null && live.firstOrNull() == cur.info.id) {
@@ -626,6 +671,7 @@ internal object AccountCall {
     }
 
     private fun finishNow(noteText: String?) {
+        ctx?.let { AccountCallNotice.cancel(it) }
         cleanup()
         _active.value = null
         _pttTalking.value = false
