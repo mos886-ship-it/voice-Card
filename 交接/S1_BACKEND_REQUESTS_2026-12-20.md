@@ -118,3 +118,16 @@ App 已照預覽 12「解除好友・退群刪群」做好整頁（入口：好�
 5. **解散全群**：`POST /v1/talk/groups/<gid>/dissolve` body `{reason?, delete_history:bool}` → 200 `{ok:true}`。權限：只有 owner（其他人 403）。做：`archived:true`＋`dissolved_at`（或新增 `dissolved:true` 欄位；**不要真的刪資料列**，佈告、活動、投票、媒體都留著給每個人「記錄」唯讀讀取），所有未結束活動一併 `archived`；對全體成員寫系統通知（可用現有 `push`；沒有 push 也要在下次 `GET /v1/talk/groups` 回 `dissolved:true`），`GET /v1/talk/groups` 對非 owner 可不列（或列 archived 由 App 挪到記錄）。解散**不能復原**。AA（聚餐 deep 的 bill/payers）紀錄不要跟著刪。
 6. 回應建議：每一支成功都回 `{ok:true, ...}`；失敗用現有的 `{error:"代碼"}`＋ HTTP 4xx（App 會看 404/405 顯示「還沒開放」、403 顯示權限不足）。
 7. 驗收（delta 要求兩支手機）：解除好友後對方 `GET /v1/accounts/friends` 同步消失且**沒有任何通知**；退群後 `GET /v1/talk/groups` 不再列、長輪詢不再收新訊息；解散後每位成員收到通知（或下次拉清單看到 dissolved）；owner 打 leave 被拒、transfer 後才可 leave。App 這一頁的每個確認卡都已可用；S1 這幾支一上線就直接通。
+
+## A32（2026-12-20 18:20 哈哈；Dylan「做登山儀表深度」）：deep.hiking 補手錶資料＋私下提醒／語音廣播（預覽 data-screen="hiking"）
+App 已把「登山儀表」改吃真資料（`LiveDeepHiking`：sessions/finish、report/finish，單人／群組切換在 Logo 行），Fold5 實測：手機 GPS 開始回報→S1 寫入 session、距集合點直線距離、全組排行（步速）、落隊距離（直線，超 300m 標示）。目前 S1 deep.hiking 只存 `contact,name,started_at,at,active,lat,lon,pace`（試過 alt／hr／dist／steps／kcal 都被丟掉）。要完整還原預覽 19 的登山儀表（海拔剖面、攻頂進度、心率 Z1–Z5、步數熱量、分段步速、語音廣播、私下提醒壓隊），請擴充：
+1. `POST /v1/talk/groups/<gid>/events/<eid>/deep/hiking/report` body 白名單新增（都可缺）：
+   `alt:number`（目前海拔 m）、`dist_km:number`（已走步道距離）、`remain_km:number`（距主峰）、`climb_m:number`（累計爬升）、`remain_climb_m:number`、`hr:number`（目前心率）、`hr_max:number`、`hr_zone:1..5`、`steps:int`、`kcal:int`、`moving_sec:int`、`elapsed_sec:int`、`rest_sec:int`、`split:[{km:0.4,pace:15.2}, …]`（每 0.4km 一段，最多 10 段）、`pace`（既有，分/公里）、`summit:bool`（攻頂）。
+   回應仍回 `{deep:{sessions,finish}}`，session 帶上述欄位。
+2. `POST .../deep/hiking/finish`：summary 加上最後一次的 alt/dist_km/steps/kcal/hr_max/elapsed_sec（沒有就照舊）。
+3. `POST .../deep/hiking/rest` body `{on:true|false}` → session 加 `resting:bool`（預覽「⏸ 休息一下・全組看得到你休息」）。
+4. `POST .../deep/hiking/summit` body `{lat?,lon?}` → session 加 `summit_at:ms`（預覽「🚩 攻頂打卡・到主峰再按」）。
+5. `POST .../deep/hiking/nudge` body `{to:<contact>, kind:"sweep"}`（私下提醒壓隊；只允許同活動團成員；S1 驗證呼叫者與 to 都是 going 成員；**不公開到群組 timeline**，以 push/來電/下次 presence 的 `nudges:[{id,from,fromName,kind,at}]` 回給被提醒者；收件者可 `POST .../nudge/<id>/ack`）。App 的 300m 超過目前只用直線距離判斷（S1 補 `dist_km` 後可改沿步道）。
+6. 語音廣播（預覽「📣 語音廣播・全組耳機聽到」「🎙 語音回報・說給全組聽」）：沿用 A19 群組媒體上傳（`/v1/talk/groups/<gid>/media` 語音），另請給 `POST .../deep/hiking/broadcast {media_id, dur_sec}` → 寫成群組訊息 `kind:"hiking_voice"`＋對 going 成員推播（App 端有耳機就播、沒耳機播在手機）；或回覆用現有群組語音訊息即可，App 先跳群組對話。
+7. 事件 `place` 已有 `{name,lat,lon}`（已實測 PATCH 可改）；請確認 `GET .../events/<eid>` 一定帶 lat/lon，App 用 haversine 算「距集合點直線距離」（目前畫面已標示是直線不是步道）。
+8. 優先序：1、2（海拔/距離/心率/步數——手錶有資料才有剖面與 Z 區）→ 3、4 → 5 → 6。每支成功回 `{deep:{sessions,finish}}`；未有資料時 App 已顯示「手錶尚未回傳」，不顯示假數字。

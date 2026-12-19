@@ -30,6 +30,7 @@ import org.json.JSONObject
  */
 @Composable internal fun LiveEventDeep(gid: String, eid: String, module: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
     if (module == "dinner") { LiveDeepDinner(gid, eid, onBack); return }
+    if (module == "hiking") { LiveDeepHiking(gid, eid, onBack); return }
     if (module != "badminton") {
         val demo = when (module) { "hiking" -> "hiking"; "cycling" -> "ride"; "golf" -> "golf"; "dinner" -> "dinner"; "care" -> "care"; else -> "all" }
         LaunchedEffect(Unit) { onOpen(demo) }
