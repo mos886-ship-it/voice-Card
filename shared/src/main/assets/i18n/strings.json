@@ -5249,5 +5249,6 @@
  "搜尋好友／好友群／活動團": {"en": "Search friends, friend groups, activity teams", "ko": "친구, 친구 그룹, 활동 팀 검색"},
  "先選好友群或活動團": {"en": "Pick friend group or activity team first", "ko": "친구 그룹 또는 활동 팀 먼저 선택"},
  "先看清楚是哪一種": {"en": "See which kind it is first", "ko": "어떤 종류인지 먼저 확인"},
- "進活動團 ›": {"en": "Open activity team ›", "ko": "활동 팀 열기 ›"}
+ "進活動團 ›": {"en": "Open activity team ›", "ko": "활동 팀 열기 ›"},
+ "這個活動團已封存；出席、費用、照片紀錄都保留，主辦人可按「再發起一次」開新團。": {"en": "This activity team is archived; attendance, costs and photos are kept. The host can start a new team.", "ko": "이 활동 팀은 보관되었습니다; 참석, 비용, 사진 기록은 유지되며 주최자가 새 팀을 시작할 수 있습니다."}
 }

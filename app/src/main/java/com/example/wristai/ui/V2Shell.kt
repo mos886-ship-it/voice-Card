@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.*
 import com.example.wristai.*
 import java.time.LocalDate
@@ -581,6 +582,21 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             })
                             if(!live) state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
                                 Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
+                            }
+                            // A22：已封存的活動團（好友頁不列，進記錄；出席／費用／照片都保留）
+                            if (live) {
+                                val acc0 = com.example.wristai.AccountStore.contact(context)
+                                var teamTick by remember { mutableIntStateOf(0) }
+                                LaunchedEffect(teamTick) { if (acc0 != null) AccountGroupsStore.refresh(context) }
+                                val sealed = if (acc0 != null) AccountGroupsStore.archived(acc0).filter { g ->
+                                    q.isBlank() || g.name.contains(q.trim(), true)
+                                } else emptyList()
+                                if (sealed.isNotEmpty()) {
+                                    ContactTitle("已封存的活動團".tr, "{0} 個".trf(sealed.size))
+                                    sealed.forEach { g ->
+                                        Act("🎯 " + g.name.ifBlank { "活動團".tr } + " · " + "已封存".tr + " · " + "{0} 人".trf(g.members.size)) { go("accteam/" + g.id) }
+                                    }
+                                }
                             }
                             Act("本週飲食週報") {go("foodanalysis")}
                             Act("整批備份與還原") {legacy("files",2)}

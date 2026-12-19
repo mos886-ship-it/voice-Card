@@ -471,8 +471,10 @@ internal object AccountGroupsStore {
             }
             val teamArchived = g.archived || status == "archived" || status == "done" || status == "cancelled"
             if (teamArchived) {
-                Act("🔁 " + "再發起一次".tr, true) { startNewTeam() }
-                Note("辦完整團封存進記錄；想再辦按「再發起一次」，會開一個新的活動團，原團紀錄保留。".tr)
+                // A22：只有原團 owner／主辦人可以再發起（S1 duplicate {new_team:true} 會檢查）；其他成員唯讀看紀錄。
+                if (manager) Act("🔁 " + "再發起一次".tr, true) { startNewTeam() }
+                Note(if (manager) "辦完整團封存進記錄；想再辦按「再發起一次」，會開一個新的活動團，原團紀錄保留。".tr
+                    else "這個活動團已封存；出席、費用、照片紀錄都保留，主辦人可按「再發起一次」開新團。".tr)
             } else if (manager) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PaperPill("🔁 " + "再發起一次".tr, small = true) { startNewTeam() }
