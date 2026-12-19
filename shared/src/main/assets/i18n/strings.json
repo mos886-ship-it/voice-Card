@@ -6072,5 +6072,6 @@
  "大D 的主機回應不正常：{0}": {"en": "Dylan Host responded abnormally: {0}", "ko": "Dylan 호스트 응답 이상: {0}"},
  "大D 的主機連不上：{0}": {"en": "Cannot reach Dylan Host: {0}", "ko": "Dylan 호스트 연결 실패: {0}"},
  "訊飛金鑰已填（APPID＋SecretKey）；這家沒有即時驗證，實際辨識時才知道": {"en": "iFlytek keys filled (APPID + SecretKey); no live check for this provider, you'll know during recognition", "ko": "iFlytek 키 입력됨(APPID + SecretKey); 이 업체는 실시간 확인이 없어 실제 인식 때 알 수 있어요"},
- "{0} 金鑰已填；這家沒有即時驗證，實際產生報告時才知道": {"en": "{0} key filled; no live check for this provider, you'll know when generating a report", "ko": "{0} 키 입력됨; 이 업체는 실시간 확인이 없어 실제 생성 때 알 수 있어요"}
+ "{0} 金鑰已填；這家沒有即時驗證，實際產生報告時才知道": {"en": "{0} key filled; no live check for this provider, you'll know when generating a report", "ko": "{0} 키 입력됨; 이 업체는 실시간 확인이 없어 실제 생성 때 알 수 있어요"},
+ "別忘了": {"en": "Don't forget", "ko": "잊지 마세요"}
 }

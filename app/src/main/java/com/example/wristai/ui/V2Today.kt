@@ -103,7 +103,7 @@ import com.example.voiceai.talkcore.todayCards
         Column(Modifier.fillMaxWidth()) {
             var first=true
             @Composable fun line() { if(!first) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line)); first=false }
-            line(); QuietRow("💡 建議",if(remaining==0) "都處理完了" else "{0} 個等你確認".trf(remaining),when {
+            line(); QuietRow("🔔 " + "別忘了".tr,if(remaining==0) "都處理完了" else "{0} 個等你確認".trf(remaining),when {
                 remaining==0 -> "今天很清爽"
                 confirm==0 -> "生活與群組提醒，有空再看"
                 else -> "{0} 個要你確認，其餘是生活與群組提醒".trf(confirm)

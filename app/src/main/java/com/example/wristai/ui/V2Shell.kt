@@ -481,7 +481,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
             }
             if(page=="suggestions" || page=="board") Box(Modifier.padding(horizontal=16.dp)) {
-                Choices(listOf("建議","EMA"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
+                Choices(listOf("別忘了","EMA"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
             }
             Box(Modifier.weight(1f).then(swipeModShell)) {
             AnimatedContent(targetState = page, transitionSpec = { pageTurnSpec(initialState, targetState) }, label = "pageTurnShell") { p ->
@@ -511,7 +511,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             Act("通話") {legacy(Tab.TALK.route,2)}
                         }
                         "suggestions" -> {
-                            Head("建議".tr+" · "+pending.size)
+                            Head("🔔 " + "別忘了".tr+" · "+pending.size)
                             PersonalSuggestions(::go)
                             pending.forEach { p ->
                                 Panel {

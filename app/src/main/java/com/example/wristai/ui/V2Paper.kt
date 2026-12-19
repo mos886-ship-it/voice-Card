@@ -215,7 +215,7 @@ internal fun Modifier.hold(tag:String,onClick:()->Unit,onLongClick:()->Unit) = t
         if(member!=null) FamilyBar(member,choose) else if(mode!=null) ModeBar(mode,switch) else Row(Modifier.background(if(soft) tint(Color(0xFFF6EEDB)) else Paper.inset,Paper.pill)   // soft＝補齊 8 頁：淺底細框
             .border(if(soft) Daily.hair else 1.5.dp,if(soft) Daily.line else Paper.darkLine,CircleShape).padding(if(soft) 3.dp else 4.dp),
             horizontalArrangement=Arrangement.spacedBy(2.dp)) {
-            listOf("建議","EMA").forEachIndexed { i,label ->          // 2026-12-18 23:30 定案：Logo 行只留建議／佈告（今天欄位移除，有首頁分頁就夠）
+            listOf("別忘了","EMA").forEachIndexed { i,label ->          // 2026-12-18 23:30 定案：Logo 行只留建議／佈告（今天欄位移除，有首頁分頁就夠）
                 val active=selected==i
                 Row(Modifier.heightIn(min=36.dp).then(if(active) Modifier.shadow(4.dp,Paper.pill)
                     .background(Paper.sel,Paper.pill) else Modifier)

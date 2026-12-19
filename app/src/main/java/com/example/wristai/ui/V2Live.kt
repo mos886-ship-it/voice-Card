@@ -118,7 +118,7 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label("今天最重要", 16.5f, Paper.blue, 900, 24f, spacing = .04f, modifier = Modifier.weight(1f))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PaperPill("💡 " + "建議".tr, small = true) { open("suggestions") }
+                    PaperPill("🔔 " + "別忘了".tr, small = true) { open("suggestions") }
                     EmaPlaque("EMA".tr, Modifier.testTag("todayEma")) { open("board") }
                 }
             }
