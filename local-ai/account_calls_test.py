@@ -68,6 +68,14 @@ class AccountCallsTest(unittest.TestCase):
         self.calls.action("B", g2["id"], "decline")
         out = self.calls.action("C", g2["id"], "decline")
         self.assertEqual(out["state"], "ended")
+        # 群組第二人接聽：call 已 active，其他 ringing 成員仍可 answer
+        g3 = self.calls.create("A", "阿明", "group", gid="g3",
+                               members=[{"contact": "A"}, {"contact": "B"}, {"contact": "C"}])
+        self.calls.action("B", g3["id"], "answer")
+        out3 = self.calls.action("C", g3["id"], "answer")
+        self.assertEqual(out3["state"], "active")
+        self.assertEqual({m["contact"]: m["state"] for m in out3["members"]},
+                         {"A": "joined", "B": "joined", "C": "joined"})
 
     def test_signals_ttl_cap_and_broadcast(self):
         c = self._dm()

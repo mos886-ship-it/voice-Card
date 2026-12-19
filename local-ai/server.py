@@ -1530,8 +1530,10 @@ class Handler(BaseHTTPRequestHandler):
         import hmac as _hm
         servers = []
         ttl = 3600
-        port = advertised_stun_port()
-        if port:
+        # S1 的 dylan-s1-turn（coturn）常駐提供 STUN UDP 3478；主服務不一定自己開 STUN，
+        # 所以預設仍公告 STUN（可用 DYLAN_PUBLIC_STUN_PORT 覆寫埠；DYLAN_ICE_STUN=0 可關）。
+        port = advertised_stun_port() or 3478
+        if os.environ.get("DYLAN_ICE_STUN", "") != "0":
             host = os.environ.get("DYLAN_PUBLIC_HOST") or "chat.bluemagpie.app"
             servers.append({"urls": [f"stun:{host}:{port}"]})
         turn_url = os.environ.get("DYLAN_CHAT_TURN_URL", "")

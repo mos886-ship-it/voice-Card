@@ -1164,8 +1164,9 @@ try:
         # ---- 4t) A26：帳號模式通話（calls／presence／answer／decline／hangup／cancel／signal／signals／ICE／push） ----
         contactE2 = regE["contact"]
         code, ice = hit("/v1/accounts/calls/ice", None, {"X-Account-Token": tokenA})
-        assert code == 200 and isinstance(ice.get("ice_servers"), list) and isinstance(ice.get("ttl_sec"), int), \
-            f"A26 ICE: {code} {ice}"
+        assert code == 200 and isinstance(ice.get("ice_servers"), list) and isinstance(ice.get("ttl_sec"), int) \
+            and any("stun:chat.bluemagpie.app:3478" in s.get("urls", []) for s in ice["ice_servers"]), \
+            f"A26 ICE 應有 STUN: {code} {ice}"
         code, _ = hit("/v1/accounts/calls/ice", None, {})
         assert code == 401, f"A26 ICE 無憑證應 401: {code}"
         # 一對一：撥打／來電長輪詢／接聽／掛斷
@@ -1274,7 +1275,26 @@ try:
         assert code == 200 and gb_hg["call"]["state"] == "active", f"A26 群組一人離開仍 active: {code} {gb_hg}"
         code, ga_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenA})
         assert code == 200 and ga_hg["call"]["state"] == "ended", f"A26 群組最後一人離開 ended: {code} {ga_hg}"
-        # ICE STUN 檢查（有開 STUN 時含 chat.bluemagpie.app:3478）
+        # 群組 3 人：第二人接聽（修正）→ active、全部 joined
+        code, g26 = hit("/v1/talk/groups", {"name": "A26通話團", "members": [contactB, contactE2],
+                                             "kind": "activity"}, {"X-Account-Token": tokenA})
+        assert code == 200, f"A26 建 3 人團: {code} {g26}"
+        g26id = g26["id"]
+        code, _ = hit("/v1/talk/groups/join", {"code": g26id}, {"X-Account-Token": tokenB})
+        assert code == 200, f"A26 B 加入 3 人團: {code}"
+        code, _ = hit("/v1/talk/groups/join", {"code": g26id}, {"X-Account-Token": tokenE2})
+        assert code == 200, f"A26 E2 加入 3 人團: {code}"
+        code, c3g = hit("/v1/accounts/calls", {"gid": g26id}, {"X-Account-Token": tokenA})
+        assert code == 200 and len(c3g["call"]["members"]) == 3, f"A26 3 人團撥打: {code} {c3g}"
+        c3gid = c3g["call"]["id"]
+        code, a_b = hit(f"/v1/accounts/calls/{c3gid}/answer", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and a_b["call"]["state"] == "active", f"A26 第二人 B 接聽: {code} {a_b}"
+        code, a_e = hit(f"/v1/accounts/calls/{c3gid}/answer", {}, {"X-Account-Token": tokenE2})
+        assert code == 200 and a_e["call"]["state"] == "active" \
+            and all(m["state"] == "joined" for m in a_e["call"]["members"]), \
+            f"A26 第三人 E2 接聽: {code} {a_e}"
+        for tk in (tokenB, tokenE2, tokenA):
+            hit(f"/v1/accounts/calls/{c3gid}/hangup", {}, {"X-Account-Token": tk})
         # 帳號推播 token 登記／取消（不測實際送）
         code, pu = hit("/v1/accounts/push", {"platform": "fcm", "token": "fake-fcm-token-e2e",
                                               "env": "sandbox", "call": True, "video": False},

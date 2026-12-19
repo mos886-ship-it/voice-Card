@@ -191,7 +191,8 @@ class AccountCalls:
             m = self._member(call, contact)
             now = self.clock()
             if action == "answer":
-                if call.get("state") != "ringing":
+                # A26 修正：群組通話已有第一人接聽（state active）後，其他 ringing 成員仍可接聽。
+                if call.get("state") not in ("ringing", "active"):
                     raise CallError(409, "這通電話已結束")
                 if m.get("state") != "ringing":
                     raise CallError(409, "不能接聽這通電話")

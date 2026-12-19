@@ -200,3 +200,9 @@
 - **來電推播**：`POST /v1/accounts/push {platform:"fcm"|"apns", token, env?:"sandbox"|"prod", call?:true, video?:true}`→ `{ok:true}`； `token` 空＝取消該平台這帳號全部 token；同 token 會從其他帳號移除；壞平台 400「不認得的推播平台」；不印 token。新表 `push_tokens`（migration 013）。
 - 建立 call 時對 ringing 對象推播（各自 `call` 開啟才送）：FCM 高優先 data `{type:"call", call_id, sender（＝from；push.py 因 FCM 保留字把 from 改名 sender，App 請讀 sender 或相容 from）, from_name, video:"true"|"false", kind, gid?}`、ttl 60s；APNs VoIP `{t:"call", cid, from, name, video:bool, gid?}`。S1 目前 `push/` 有設定才真的送（`PUSH.status`），沒設定或沒 token 就只靠 presence（不影響回包）。
 - 不支援（第二階段）：錄音／逐字稿保存、車機／手錶、通話中邀第三人、>4 人群組、SIP/電信。群組每通話最多 2–4 人；mesh 由 App 處理，S1 只轉 signaling。
+
+## A26 修正（2026-12-20 哈哈回報三點）
+1. **群組第二人接聽 409**：已修。`answer` 現在接受「成員 state=ringing 且 call state ∈ {ringing, active}」，接聽後成員 joined、call 維持 active；只有 `ended`／`cancelled`／`missed`／一對一 `declined` 才回 409「這通電話已結束」；非 ringing 成員（已 joined／declined／left）回 409「不能接聽這通電話」。群組 3 人第二、第三人接聽已加 e2e／單元測試。
+2. **ICE 空陣列**：已修。S1 的 `dylan-s1-turn`（coturn）已有 STUN UDP 3478；`GET /v1/accounts/calls/ice` 現在**預設公告** `{"urls":["stun:chat.bluemagpie.app:3478"]}`（`DYLAN_PUBLIC_STUN_PORT` 可改埠、`DYLAN_ICE_STUN=0` 可關）；部署腳本會讀 `/etc/dylan-s1-turn/turn.conf`，若啟用 `use-auth-secret`＋`static-auth-secret`，自動把 `DYLAN_CHAT_TURN_URL=turn:<realm>:<port>?transport=udp` 與 `DYLAN_CHAT_TURN_SECRET` 寫入 `/etc/dylan-s1/non-ai.env`（不顯示密鑰），ICE 會多一筆 TURN 短效 HMAC 憑證（`username: <expires>:<contact>`、`credential`、`ttl_sec`＝憑證剩餘秒數）。若 turn.conf 不是共用密鑰模式就只公告 STUN（部署輸出會寫「只公告 STUN」）。
+3. **來電推播**：S1 `/var/lib/dylan-s1/push` 仍無 `fcm.json`／`apns.json`，所以背景推播還不會送（App 前景 presence 正常；POST /v1/accounts/push 可先登記，等 push 設定補上就會送到）。FCM data 讀 `sender`（`from` 經 push.py 改名）；APNs VoIP `{t:"call",cid,from,name,video,gid?}`。
+4. 提醒：群組通話中 Dylan 掛斷後，其他仍在 ringing 的成員維持 ringing 到 60 秒 lazy missed（符合原規則，未變更）。
