@@ -203,7 +203,7 @@ internal fun parseDateTime(text: String): Long? {
 }
 
 /** 第十一個畫面：活動詳情（S1 A21 欄位：出席、集合點、清單、費用、投票、照片、GPS；主辦人：再發起一次／改期／取消／封存）。 */
-@Composable internal fun LiveEventDetail(gid: String, eid: String, onBack: () -> Unit, onChat: () -> Unit) {
+@Composable internal fun LiveEventDetail(gid: String, eid: String, onBack: () -> Unit, onChat: () -> Unit, onTeam: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account = AccountStore.contact(context).orEmpty()
@@ -325,8 +325,22 @@ internal fun parseDateTime(text: String): Long? {
         if (status == "archived" || status == "done" || status == "cancelled") {
             Panel {
                 Label("已完成活動事後可再發起".tr, 16f, Paper.navy, 900, 22f)
-                Note("事後從歷史活動複製：換新日期、重新邀請，舊紀錄保留。".tr)
-                Act("🔁 " + "再發起一次".tr, true) { act("duplicate") }
+                Note(if (group?.kind == "activity") "事後從歷史活動複製：開一個新的活動團、換新日期，原團紀錄保留。".tr
+                    else "事後從歷史活動複製：換新日期、重新邀請，舊紀錄保留。".tr)
+                Act("🔁 " + "再發起一次".tr, true) {
+                    if (group?.kind == "activity") {
+                        // A22：封存的活動團只能 duplicate {new_team:true}（S1 對一般 duplicate 回 409）
+                        scope.launch {
+                            runCatching {
+                                val sec = AccountStore.deviceSecret(context) ?: error("no secret")
+                                val r = withContext(Dispatchers.IO) { AccountClient.duplicateNewTeam(sec, gid, eid) }
+                                val ng = r.optJSONObject("group")
+                                AccountGroupsStore.refresh(context)
+                                ng?.optString("id")?.takeIf { it.isNotBlank() }?.let { onTeam(it) }
+                            }
+                        }
+                    } else act("duplicate")
+                }
             }
         }
         if (manager) {
