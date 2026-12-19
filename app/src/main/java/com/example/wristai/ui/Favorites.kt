@@ -15,6 +15,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.wristai.AccountStore
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 深度頁「我的常用」（Dylan 2026-12-19 09:27–09:28 定案）：
@@ -50,7 +52,31 @@ internal object MyFavorites {
     val context = LocalContext.current
     val account = AccountStore.contact(context).orEmpty()
     var favs by remember(account) { mutableStateOf(MyFavorites.load(context, account)) }
-    return favs to { newList -> favs = newList; MyFavorites.save(context, account, newList) }
+    val scope = rememberCoroutineScope()
+    // A25：登入帳號時先從 S1 取「我的常用活動」（有設定過才覆蓋本機）；切換時非同步寫回 S1
+    LaunchedEffect(account) {
+        if (account.isBlank()) return@LaunchedEffect
+        runCatching {
+            val secret = AccountStore.deviceSecret(context) ?: return@runCatching
+            val prefs = withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.wristai.AccountClient.prefsGet(secret) }.optJSONObject("prefs") ?: return@runCatching
+            if (prefs.optBoolean("has_favorites")) {
+                val arr = prefs.optJSONArray("favorites") ?: return@runCatching
+                val remote = (0 until arr.length()).map { arr.optString(it) }.filter { it in MyFavorites.keys }.distinct().take(MyFavorites.MAX)
+                favs = remote
+                MyFavorites.save(context, account, remote)
+            }
+        }
+    }
+    return favs to { newList ->
+        favs = newList
+        MyFavorites.save(context, account, newList)
+        if (account.isNotBlank()) scope.launch {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: return@launch
+                withContext(kotlinx.coroutines.Dispatchers.IO) { com.example.wristai.AccountClient.prefsPutFavorites(secret, newList) }
+            }
+        }
+    }
 }
 
 /** 深度頁上方星星列／我的常用管理：點一下即生效（不存檔）；最多 4 個。 */

@@ -297,6 +297,37 @@ object AccountClient {
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/deep/" + enc(module) + "/" + enc(action), "POST",
             mapOf("X-Account-Token" to secret), body.toString()))
 
+    /** A25：建立可撤銷好友 QR／連結 token（kind＝qr 10 分鐘／link 7 天；舊 token 立刻撤銷）→ {token, url, expires_at}。 */
+    fun createFriendToken(secret: String, kind: String): JSONObject =
+        JSONObject(call("/v1/accounts/friend-tokens", "POST", mapOf("X-Account-Token" to secret), JSONObject().put("kind", kind).toString()))
+
+    /** A25：好友 token 預覽（公開；帶 token 可判斷自己掃）。200 → {contact, name, status:"ok"|"paused"|"expired"|"used", kind}。 */
+    fun friendTokenPreview(secret: String?, token: String): JSONObject =
+        JSONObject(call("/v1/accounts/friend-tokens/" + enc(token), "GET",
+            if (secret.isNullOrBlank()) emptyMap() else mapOf("X-Account-Token" to secret), null))
+
+    /** A25：接受好友 QR／連結（token 不消耗、期限內可多人）。→ {friends:[contact], contact}。 */
+    fun acceptFriendToken(secret: String, token: String): JSONObject =
+        JSONObject(call("/v1/accounts/friend-tokens/" + enc(token) + "/accept", "POST", mapOf("X-Account-Token" to secret), "{}"))
+
+    /** A25：暫停／恢復讓人掃我的 QR（只影響 qr token）。→ {paused}。 */
+    fun pauseFriendTokens(secret: String, paused: Boolean): JSONObject =
+        JSONObject(call("/v1/accounts/friend-tokens/pause", "POST", mapOf("X-Account-Token" to secret), JSONObject().put("paused", paused).toString()))
+
+    /** A25：手機聯絡人雜湊比對（sha256(E.164) hex）→ {matches:[{hash, contact, name}]}。 */
+    fun contactsMatch(secret: String, hashes: List<String>): JSONObject =
+        JSONObject(call("/v1/accounts/contacts/match", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("hashes", org.json.JSONArray(hashes)).toString()))
+
+    /** A25：我的常用活動（跨裝置）。GET → {prefs:{favorites, updated_at, has_favorites}}。 */
+    fun prefsGet(secret: String): JSONObject =
+        JSONObject(call("/v1/accounts/prefs", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A25：我的常用活動（跨裝置）。PUT {favorites:[...]}（最多 4 個、依序）→ {prefs:{...}}。 */
+    fun prefsPutFavorites(secret: String, favorites: List<String>): JSONObject =
+        JSONObject(call("/v1/accounts/prefs", "PUT", mapOf("X-Account-Token" to secret),
+            JSONObject().put("favorites", org.json.JSONArray(favorites)).toString()))
+
     /** A19：上傳群組媒體（同 A14 格式；JSON base64）。 */
     fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))

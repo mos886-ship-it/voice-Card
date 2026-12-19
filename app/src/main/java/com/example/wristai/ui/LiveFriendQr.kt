@@ -5,6 +5,11 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import com.example.voiceai.talkcore.AccountServiceError
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -72,38 +77,83 @@ private fun shareToLineOrAny(context: Context, text: String) {
         .onFailure { runCatching { context.startActivity(Intent.createChooser(send, "分享邀請連結".tr)) } }
 }
 
-/** 第十二個畫面：加好友（四種方式：掃描 QR／LINE 邀請卡／邀請連結／手機聯絡人）。 */
+/** 第十二個畫面：加好友（四種方式：掃描 QR／LINE 邀請卡／邀請連結／手機聯絡人）。A25：可撤銷 QR／連結 token、掃前預覽、聯絡人雜湊比對。 */
 @Composable internal fun LiveAddFriend(open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var method by rememberSaveable { mutableStateOf("scan") }
-    var code by remember { mutableStateOf("") }
-    var scanCode by remember { mutableStateOf("") }
+    var linkUrl by remember { mutableStateOf("") }
+    var linkExp by remember { mutableLongStateOf(0L) }
+    var scanToken by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<JSONObject?>(null) }
     var scanErr by remember { mutableStateOf<String?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
+    var matches by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var contactsChecked by remember { mutableStateOf(false) }
+    fun serr(e: Exception): String = (e as? AccountServiceError)?.serverMessage?.takeIf { it.isNotBlank() } ?: "操作失敗，請稍後再試。".tr
     fun newLink() {
         if (busy) return
-        busy = true; err = null
-        scope.launch {
-            try {
-                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                code = withContext(Dispatchers.IO) { AccountClient.invite(secret).code }
-            } catch (e: Exception) { err = "產生邀請連結失敗，請稍後再試。".tr } finally { busy = false }
-        }
-    }
-    fun accept(c: String) {
-        if (busy || c.isBlank()) return
         busy = true; err = null; msg = null
         scope.launch {
             try {
                 val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                val r = withContext(Dispatchers.IO) { AccountClient.accept(secret, c) }
-                msg = "已加為好友".tr + " · " + (r.friendContact.ifBlank { c })
-                scanCode = ""; scanErr = null
-            } catch (e: Exception) { err = "找不到這個邀請，請確認邀請碼。".tr } finally { busy = false }
+                val r = withContext(Dispatchers.IO) { AccountClient.createFriendToken(secret, "link") }
+                linkUrl = r.optString("url"); linkExp = r.optLong("expires_at")
+            } catch (e: Exception) { err = serr(e) } finally { busy = false }
+        }
+    }
+    fun accept(token: String) {
+        if (busy || token.isBlank()) return
+        busy = true; err = null; msg = null
+        scope.launch {
+            try {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                val r = withContext(Dispatchers.IO) { AccountClient.acceptFriendToken(secret, token) }
+                val who = r.optString("contact")
+                msg = "已加為好友".tr + (if (who.isNotBlank()) " · " + (preview?.optString("name")?.ifBlank { who } ?: who) else "")
+                scanToken = ""; preview = null; scanErr = null
+            } catch (e: Exception) { err = serr(e) } finally { busy = false }
+        }
+    }
+    // 掃到 QR 後先向 S1 預覽邀請者是誰與狀態（A25）
+    LaunchedEffect(scanToken) {
+        preview = null; err = null
+        if (scanToken.isBlank()) return@LaunchedEffect
+        runCatching {
+            val secret = AccountStore.deviceSecret(context)
+            preview = withContext(Dispatchers.IO) { AccountClient.friendTokenPreview(secret, scanToken) }
+        }.onFailure { scanErr = (it as? AccountServiceError)?.serverMessage?.takeIf { m -> m.isNotBlank() } ?: "找不到這個邀請，請確認邀請碼。".tr }
+    }
+    // 手機聯絡人：授權後讀電話號碼 → 正規化 E.164 → sha256 → POST contacts/match（不上傳原始電話）
+    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) { err = "沒有聯絡人權限，無法比對。".tr; return@rememberLauncherForActivityResult }
+        scope.launch {
+            busy = true; err = null; msg = null
+            try {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                val hashes = withContext(Dispatchers.IO) {
+                    val out = linkedSetOf<String>()
+                    val md = java.security.MessageDigest.getInstance("SHA-256")
+                    val proj = arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    context.contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, proj, null, null, null)?.use { c ->
+                        while (c.moveToNext() && out.size < 1000) {
+                            val norm = toE164(c.getString(0))
+                            if (norm != null) out.add(md.digest(norm.toByteArray()).joinToString("") { "%02x".format(it) })
+                        }
+                    }
+                    out.toList()
+                }
+                val r = withContext(Dispatchers.IO) { AccountClient.contactsMatch(secret, hashes) }
+                val arr = r.optJSONArray("matches")
+                matches = (0 until (arr?.length() ?: 0)).mapNotNull { i ->
+                    val o = arr?.optJSONObject(i) ?: return@mapNotNull null
+                    o.optString("contact") to o.optString("name").ifBlank { o.optString("contact") }
+                }
+                contactsChecked = true
+            } catch (e: Exception) { err = (e as? AccountServiceError)?.serverMessage?.takeIf { it.isNotBlank() } ?: "比對失敗，請稍後再試。".tr } finally { busy = false }
         }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
@@ -150,17 +200,36 @@ private fun shareToLineOrAny(context: Context, text: String) {
                     if (GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(ctx) != ConnectionResult.SUCCESS) {
                         scanErr = "請確認手機有 Google Play 服務".tr; return@Act
                     }
-                    scanning = true; scanErr = null; scanCode = ""; msg = null
-                    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+                    scanning = true; scanErr = null; scanToken = ""; preview = null; msg = null
+                    val options = GmsBarcodeScannerOptions.Builder()
+                        .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
                     GmsBarcodeScanning.getClient(ctx, options).startScan()
-                        .addOnSuccessListener { b -> scanCode = inviteCodeFrom(b.rawValue.orEmpty()) }
+                        .addOnSuccessListener { b -> scanToken = inviteCodeFrom(b.rawValue.orEmpty()) }
                         .addOnFailureListener { scanErr = "沒掃到 QR，再試一次。".tr }
                         .addOnCompleteListener { scanning = false }
                 }
                 scanErr?.let { Note(it) }
-                if (scanCode.isNotBlank()) {
-                    Label("掃到邀請碼：".tr + scanCode, 14f, Paper.navy, 700, 20f, literal = true)
-                    Act(if (busy) "處理中…".tr else "確認接受好友 QR".tr, true) { accept(scanCode) }
+                preview?.let { pv ->
+                    val name = pv.optString("name").ifBlank { pv.optString("contact") }
+                    val status = pv.optString("status")
+                    Row(Modifier.fillMaxWidth().clip(Paper.round(14.dp)).background(Paper.card, Paper.round(14.dp))
+                        .border(1.dp, Paper.line, Paper.round(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Paper.sel, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                            Label(name.take(1), 16f, Paper.onSel, 900, 22f, literal = true)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Label(name, 15f, Paper.navy, 800, 21f, literal = true)
+                            Label(when (status) {
+                                "ok" -> "已在大D · 按下面確認就送出好友邀請".tr
+                                "paused" -> "對方已暫停讓人加好友".tr
+                                "expired" -> "邀請已過期或已失效".tr
+                                "used" -> "不能加自己為好友".tr
+                                else -> "找不到這個邀請，請確認邀請碼。".tr
+                            }, 12.5f, Paper.muted, 500, 18f)
+                        }
+                    }
+                    if (status == "ok") Act(if (busy) "處理中…".tr else "送出好友邀請給{0}".trf(name), true) { accept(scanToken) }
                 }
                 Act("反過來：讓朋友掃我的 QR ›".tr) { open("myQrLive") }
             }
@@ -178,16 +247,17 @@ private fun shareToLineOrAny(context: Context, text: String) {
                     }
                 }
                 Act(if (busy) "處理中…".tr else "💬 " + "選 LINE 好友送出".tr, true) {
-                    if (code.isBlank()) {
+                    if (linkUrl.isBlank()) {
                         busy = true
                         scope.launch {
                             try {
                                 val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                                code = withContext(Dispatchers.IO) { AccountClient.invite(secret).code }
-                                shareToLineOrAny(context, "Dylan " + "邀請你加藍鵲大D好友".tr + " → " + inviteLink(code))
-                            } catch (e: Exception) { err = "產生邀請連結失敗，請稍後再試。".tr } finally { busy = false }
+                                val r = withContext(Dispatchers.IO) { AccountClient.createFriendToken(secret, "link") }
+                                linkUrl = r.optString("url"); linkExp = r.optLong("expires_at")
+                                shareToLineOrAny(context, "Dylan " + "邀請你加藍鵲大D好友".tr + " → " + linkUrl)
+                            } catch (e: Exception) { err = serr(e) } finally { busy = false }
                         }
-                    } else shareToLineOrAny(context, "Dylan " + "邀請你加藍鵲大D好友".tr + " → " + inviteLink(code))
+                    } else shareToLineOrAny(context, "Dylan " + "邀請你加藍鵲大D好友".tr + " → " + linkUrl)
                 }
             }
             "link" -> Panel {
@@ -195,36 +265,53 @@ private fun shareToLineOrAny(context: Context, text: String) {
                 Note("貼給朋友，點開先預覽、按接受才成為好友。連結 7 天有效；重新產生後，舊連結立刻失效。".tr)
                 Box(Modifier.fillMaxWidth().clip(Paper.round(14.dp)).background(Paper.card, Paper.round(14.dp))
                     .border(1.dp, Paper.line, Paper.round(14.dp)).padding(12.dp)) {
-                    Label(if (code.isBlank()) "按「產生連結」取得你的邀請連結".tr else inviteLink(code), 14f, Paper.navy, 700, 21f, literal = true)
+                    Column {
+                        Label(if (linkUrl.isBlank()) "按「產生連結」取得你的邀請連結".tr else linkUrl, 14f, Paper.navy, 700, 21f, literal = true)
+                        if (linkExp > 0) Label("7 天有效 · 至 ".tr + fmtAt(linkExp), 12.5f, Paper.muted, 500, 18f, literal = true)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaperPill(if (code.isBlank()) "產生連結".tr else "複製連結".tr, small = true) {
-                        if (code.isBlank()) newLink() else {
+                    PaperPill(if (linkUrl.isBlank()) "產生連結".tr else "複製連結".tr, small = true) {
+                        if (linkUrl.isBlank()) newLink() else {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("invite", inviteLink(code)))
+                            cm.setPrimaryClip(ClipData.newPlainText("invite", linkUrl))
                             msg = "已複製邀請連結".tr
                         }
                     }
                     PaperPill("重新產生".tr, small = true) {
+                        if (busy) return@PaperPill
+                        busy = true; msg = null; err = null
                         scope.launch {
-                            busy = true
                             try {
                                 val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                                code = withContext(Dispatchers.IO) { AccountClient.invite(secret).code }
+                                val r = withContext(Dispatchers.IO) { AccountClient.createFriendToken(secret, "link") }
+                                linkUrl = r.optString("url"); linkExp = r.optLong("expires_at")
                                 msg = "已重新產生連結，舊連結立刻失效".tr
-                            } catch (e: Exception) { err = "產生邀請連結失敗，請稍後再試。".tr } finally { busy = false }
+                            } catch (e: Exception) { err = serr(e) } finally { busy = false }
                         }
                     }
                 }
-                Note("目前 S1 邀請碼是單次使用；連結 7 天有效、舊連結立即失效等伺服器行為列在 A25。".tr)
             }
             else -> Panel {
                 Label("從手機聯絡人找".tr, 16f, Paper.navy, 900, 22f)
                 Note("只用來比對誰已經在大D，不會自動邀請任何人；要邀請誰，你一筆一筆自己按。".tr)
-                Act("👥 " + "授權讀取聯絡人".tr, true) {
-                    msg = "聯絡人比對端點（A25）尚未上線，目前無法比對誰已在大D。".tr
+                Act(if (busy) "比對中…".tr else "👥 " + "授權讀取聯絡人".tr, true) {
+                    if (busy) return@Act
+                    if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                        askContacts.launch(android.Manifest.permission.READ_CONTACTS)
+                    } else askContacts.launch(android.Manifest.permission.READ_CONTACTS)
                 }
-                Note("等小福補 A25 的聯絡人比對端點後接上；隱私設計是只送雜湊比對，不上傳全部聯絡人。".tr)
+                if (contactsChecked) {
+                    if (matches.isEmpty()) Note("目前沒有比對到已在大D的聯絡人（S1 尚未有電話綁定，之後有電話綁定才比得到）。".tr)
+                    else matches.forEach { (contact, name) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Label(name, 14.5f, Paper.navy, 700, 21f, literal = true, modifier = Modifier.weight(1f))
+                            PaperPill("邀請".tr, small = true) {
+                                msg = "從系統邀請（S1 目前沒有以聯絡人直接送邀請的端點；請用 QR 或邀請連結）。".tr
+                            }
+                        }
+                    }
+                }
             }
         }
         msg?.let { Note(it) }
@@ -232,16 +319,16 @@ private fun shareToLineOrAny(context: Context, text: String) {
     }
 }
 
-/** 第十三個畫面：我的 QR（10 分鐘有效倒數、重新產生、儲存圖片、LINE 傳送、暫停讓人掃我）。 */
+/** 第十三個畫面：我的 QR（A25 伺服器 token：10 分鐘有效、重新產生撤銷舊的、暫停讓人掃我）。 */
 @Composable internal fun LiveMyQr(open: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var code by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var paused by rememberSaveable { mutableStateOf(false) }
+    var paused by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
-    val expiresAt = remember { mutableStateOf(0L) }
+    var expiresAt by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val name = remember { context.getSharedPreferences("wristai_settings", 0).getString("talk_name", null).orEmpty().ifBlank { "Dylan" } }
     fun rotate() {
@@ -250,23 +337,33 @@ private fun shareToLineOrAny(context: Context, text: String) {
         scope.launch {
             try {
                 val secret = AccountStore.deviceSecret(context) ?: error("no secret")
-                code = withContext(Dispatchers.IO) { AccountClient.invite(secret).code }
-                expiresAt.value = System.currentTimeMillis() + 10 * 60_000L
-            } catch (e: Exception) { err = "產生 QR 失敗，請稍後再試。".tr } finally { busy = false }
+                val r = withContext(Dispatchers.IO) { AccountClient.createFriendToken(secret, "qr") }
+                url = r.optString("url"); expiresAt = r.optLong("expires_at")
+            } catch (e: Exception) { err = (e as? AccountServiceError)?.serverMessage?.takeIf { it.isNotBlank() } ?: "產生 QR 失敗，請稍後再試。".tr } finally { busy = false }
         }
     }
     LaunchedEffect(Unit) { rotate() }
-    LaunchedEffect(code) {
-        while (code.isNotBlank()) {
+    LaunchedEffect(url) {
+        while (url.isNotBlank()) {
             delay(1_000)
             now = System.currentTimeMillis()
-            if (expiresAt.value > 0 && now >= expiresAt.value && !busy) { rotate() }
+            if (expiresAt > 0 && now >= expiresAt && !busy) rotate()
         }
     }
-    val left = ((expiresAt.value - now) / 1000).coerceAtLeast(0)
+    val left = ((expiresAt - now) / 1000).coerceAtLeast(0)
     val mmss = "%d:%02d".format(left / 60, left % 60)
-    val link = inviteLink(code)
-    val bmp = remember(code) { if (code.isBlank()) null else qrBitmap(link) }
+    val bmp = remember(url) { if (url.isBlank()) null else qrBitmap(url) }
+    fun setPaused(p: Boolean) {
+        if (busy) return
+        busy = true; err = null; msg = null
+        scope.launch {
+            try {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                val r = withContext(Dispatchers.IO) { AccountClient.pauseFriendTokens(secret, p) }
+                paused = r.optBoolean("paused", p)
+            } catch (e: Exception) { err = (e as? AccountServiceError)?.serverMessage?.takeIf { it.isNotBlank() } ?: "操作失敗，請稍後再試。".tr } finally { busy = false }
+        }
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,15 +405,27 @@ private fun shareToLineOrAny(context: Context, text: String) {
                 } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                PaperPill("用 LINE 傳給朋友".tr, small = true) { if (link.isNotBlank()) shareToLineOrAny(context, name + " " + "用藍鵲大D加我好友".tr + " → " + link) }
-                PaperPill(if (paused) "打開讓人掃我".tr else "暫停讓人掃我".tr, on = paused, small = true) { paused = !paused }
+                PaperPill("用 LINE 傳給朋友".tr, small = true) { if (url.isNotBlank()) shareToLineOrAny(context, name + " " + "用藍鵲大D加我好友".tr + " → " + url) }
+                PaperPill(if (paused) "打開讓人掃我".tr else "暫停讓人掃我".tr, on = paused, small = true) { setPaused(!paused) }
             }
-            Note("QR 被截圖轉傳也不怕：暫停後掃了不成立、按「重新產生 QR」舊 QR 立刻失效（伺服器端撤銷列在 A25）。".tr)
+            Note("QR 被截圖轉傳也不怕：暫停後掃了不成立（伺服器已暫停這張 QR）；按「重新產生 QR」舊 QR 立刻失效。".tr)
         }
         msg?.let { Note(it) }
         err?.let { Note(it) }
         Act("我要掃朋友的 QR ›".tr) { open("addFriendLive") }
     }
+}
+
+/** 台灣手機 09XXXXXXXX → +8869XXXXXXXX；其他有國碼的 + 開頭照留；其餘 null。 */
+private fun toE164(raw: String?): String? {
+    val d = raw.orEmpty().filter { it.isDigit() || it == '+' }
+    if (d.isEmpty()) return null
+    if (d.startsWith("+")) return "+" + d.drop(1).filter { it.isDigit() }.takeIf { it.length in 8..15 }
+    val digits = d.filter { it.isDigit() }
+    if (digits.startsWith("09") && digits.length == 10) return "+886" + digits.drop(1)
+    if (digits.startsWith("886") && digits.length in 11..12) return "+" + digits
+    if (digits.startsWith("0") && digits.length in 9..10) return "+886" + digits.drop(1)
+    return null
 }
 
 private fun saveQrToGallery(context: Context, bmp: Bitmap, name: String): Uri? {
