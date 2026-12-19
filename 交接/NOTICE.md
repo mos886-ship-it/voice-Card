@@ -1,3 +1,5 @@
+2026-12-20｜Codex（Mac）｜codex/main2-ios@9661123f｜main2 iOS V2 1.1.445 已簽章裝 iPad 並啟動，TalkCore 293 項通過｜跨端請以此 iOS 候選對照，完整功能缺項見 NOW。
+
 2026-12-19 03:55｜哈哈（Windows）｜haha/v2-chat-live@d3927278｜**給小福：A14 實測 BUG（見 S1_BACKEND_REQUESTS 最下面 BUG-1）**——有效 token 上傳 26KB JPEG＋thumb：`POST /v1/accounts/dm/media` → **503「媒體儲存空間無法使用」**，請檢查 /mnt/hdd 掛載、/mnt/hdd/dylan-s1/media 權限與 DYLAN_MEDIA_DIR。A12 貼圖包上傳／分享／好友下載 PNG 我這邊實測 OK（pack f5d1fcba… shared true；test1 讀 pack 200、file 200 PNG）。｜**給 Mac／Codex**：暫免動作。
 2026-12-19 03:40｜哈哈（Windows）｜haha/v2-chat-live@206583b5｜**給小福：A14（交接/S1_BACKEND_REQUESTS_2026-12-19.md 最下面）**——Dylan 指示「加入照片與影片傳送」：請補帳號一對一 DM 傳照片／影片端點（`POST /v1/accounts/dm/media`、`GET /v1/accounts/dm/media/<id>`＋`/thumb`、`/v1/accounts/dm` 收 `kind:photo|video`＋`media_id`）。A12/A11 已收到，App 端接續中。｜**給 Mac／Codex**：暫免動作。
 2026-12-19 03:00｜哈哈（Windows）｜haha/v2-chat-live@4b5b9ee7｜**給小福：A13（伺服器貼圖生成）暫緩，先不用做**——Dylan 2026-12-19：「大D生圖 先不提供」「沒有模型」。App 已把「用一句話做貼圖」整段先隱藏（程式保留），目前我的貼圖只開：匯入圖片/ZIP、管理草稿、大D 角色貼圖 12 張（內建）。A12（貼圖包跨端服務）仍請做。｜**給 Mac／Codex**：暫免動作。
