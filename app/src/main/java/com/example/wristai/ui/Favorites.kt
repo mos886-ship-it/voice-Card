@@ -40,8 +40,11 @@ internal object MyFavorites {
     fun save(ctx: Context, account: String, list: List<String>) {
         prefs(ctx).edit().putString(key(account), list.filter { it in keys }.distinct().take(MAX).joinToString(",")).apply()
     }
-    /** 深度頁模組代號 → 外殼路由（family 走示範家庭平安頁）。 */
-    fun route(k: String): String = if (k == "family") ActivityScreens.safetyRoute(ActivityScreens.sampleGroup(0)) else ActivityScreens.byModule[k]?.route ?: "today"
+    /** 常用代號 → 活動模組代號（byModule 的 key 跟常用 key 不一樣：hiking→hike、ball→badminton）。 */
+    val moduleOf = mapOf("ride" to "ride", "hiking" to "hike", "ball" to "badminton", "golf" to "golf", "dinner" to "dinner", "care" to "care")
+    /** 常用代號 → 外殼路由（family 走示範家庭平安頁）；找不到才退回 today。 */
+    fun route(k: String): String = if (k == "family") ActivityScreens.safetyRoute(ActivityScreens.sampleGroup(0))
+        else ActivityScreens.byModule[moduleOf[k] ?: k]?.route ?: "today"
     /** 發起活動樣本代號 → 常用代號。 */
     fun sampleKey(sample: String): String = when (sample) {
         "dinner" -> "dinner"; "hiking" -> "hiking"; "cycling" -> "ride"; "badminton" -> "ball"; "golf" -> "golf"; "care" -> "care"; else -> ""
