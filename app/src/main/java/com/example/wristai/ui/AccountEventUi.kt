@@ -337,6 +337,19 @@ internal fun parseDateTime(text: String): Long? {
     val pickCheckin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) checkinPhoto(uri)
     }
+    // 照片打卡也可以「現在拍一張」（系統相機），不是只有相簿
+    var captureCheckin by remember { mutableStateOf<java.io.File?>(null) }
+    var showCheckinChoice by remember { mutableStateOf(false) }
+    val cameraCheckin = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = captureCheckin; captureCheckin = null
+        if (ok && f != null && f.length() > 0) checkinPhoto(Uri.fromFile(f))
+        else runCatching { f?.delete() }
+    }
+    val openCheckinCamera = rememberCameraAccess {
+        val (f, uri) = com.example.wristai.FoodPhotos.newCaptureUri(context)
+        captureCheckin = f
+        runCatching { cameraCheckin.launch(uri) }
+    }
     fun createPoll(kind: String) {
         val q = pollQ.trim()
         val parts = pollOpts.split("\n", "、", ",").map { it.trim() }.filter { it.isNotBlank() }
@@ -525,8 +538,13 @@ internal fun parseDateTime(text: String): Long? {
                         }
                     }
                     if (status == "open" && !(group?.archived ?: false)) {
-                        Act(if (photoBusy) "照片上傳中…".tr else "📷 " + "照片打卡".tr, true) {
-                            if (!photoBusy) pickCheckin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        if (!showCheckinChoice) Act(if (photoBusy) "照片上傳中…".tr else "📷 " + "照片打卡".tr, true) {
+                            if (!photoBusy) showCheckinChoice = true
+                        } else {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PaperPill("📷 " + "現在拍一張".tr, small = true) { showCheckinChoice = false; if (!photoBusy) openCheckinCamera() }
+                                PaperPill("🖼 " + "從相簿選".tr, small = true) { showCheckinChoice = false; if (!photoBusy) pickCheckin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                            }
                         }
                     }
                     Act("看佈告欄".tr) { onChat() }

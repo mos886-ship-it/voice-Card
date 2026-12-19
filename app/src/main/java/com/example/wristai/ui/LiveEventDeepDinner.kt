@@ -29,6 +29,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
+import com.example.wristai.FoodPhotos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -72,6 +73,8 @@ internal object DeepDinnerUi {
     var caption by rememberSaveable { mutableStateOf("") }
     var photoBusy by remember { mutableStateOf(false) }
     var localTags by remember { mutableStateOf<List<String>?>(null) }
+    var captureFile by remember { mutableStateOf<java.io.File?>(null) }
+    var showPhotoChoice by remember { mutableStateOf(false) }
 
     LaunchedEffect(gid, eid, tick) {
         withContext(Dispatchers.IO) {
@@ -154,6 +157,23 @@ internal object DeepDinnerUi {
         if (uri != null) uploadCheckin(context, scope, gid, eid, uri, caption) { ok, msg ->
             if (ok) { caption = ""; err = null; tick++ } else err = msg
         }
+    }
+    // 拍照打卡＝也可以「現在拍一張」（系統相機，FileProvider cache/camera），不是只有相簿挑照片
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = captureFile; captureFile = null
+        if (ok && f != null && f.length() > 0) {
+            photoBusy = true
+            uploadCheckin(context, scope, gid, eid, Uri.fromFile(f), caption) { ok2, msg ->
+                photoBusy = false
+                if (ok2) { caption = ""; err = null; tick++ } else err = msg
+                runCatching { f.delete() }
+            }
+        } else runCatching { f?.delete() }
+    }
+    val openCamera = rememberCameraAccess {
+        val (f, uri) = FoodPhotos.newCaptureUri(context)
+        captureFile = f
+        runCatching { camera.launch(uri) }
     }
 
     Column(Modifier.fillMaxSize().testTag("deepDinner").verticalScroll(rememberScrollState())
@@ -340,8 +360,14 @@ internal object DeepDinnerUi {
                 H(8f)
                 Box(Modifier.fillMaxWidth()) { Input("照片說明（選填）".tr, caption) { caption = it.take(80) } }
                 H(6f)
-                DinnerButton(if (photoBusy) "照片上傳中…".tr else "📸 " + "拍照打卡".tr) {
-                    if (!photoBusy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                if (!showPhotoChoice) DinnerButton(if (photoBusy) "照片上傳中…".tr else "📸 " + "拍照打卡".tr) {
+                    if (!photoBusy) showPhotoChoice = true
+                } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { DinnerButton("📷 " + "現在拍一張".tr) { showPhotoChoice = false; if (!photoBusy) openCamera() } }
+                    Box(Modifier.weight(1f)) { DinnerButton("🖼 " + "從相簿選".tr, gold = false) {
+                        showPhotoChoice = false
+                        if (!photoBusy) pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    } }
                 }
                 H(8f)
                 DinnerNote("打卡照片只貼這場活動的打卡牆；想讓群外朋友看，再從佈告欄分享。".tr)

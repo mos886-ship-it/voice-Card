@@ -5600,5 +5600,6 @@
  "前兩名進菜單；平手由主辦人決定。": {"en": "Top two go on the menu; ties are decided by the host.", "ko": "상위 2개가 메뉴에 올라가요. 동점은 주최자가 정해요."},
  "全員忌口彙整": {"en": "Everyone's dietary summary", "ko": "전체 식성 정리"},
  "主辦人設定": {"en": "Host settings", "ko": "주최자 설정"},
- "只有主辦人／群管理者看得到": {"en": "Only the host or group manager can see this", "ko": "주최자·그룹 관리자만 볼 수 있어요"}
+ "只有主辦人／群管理者看得到": {"en": "Only the host or group manager can see this", "ko": "주최자·그룹 관리자만 볼 수 있어요"},
+ "現在拍一張": {"en": "Take a photo now", "ko": "지금 촬영"}
 }
