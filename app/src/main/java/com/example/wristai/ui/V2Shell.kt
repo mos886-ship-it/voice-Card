@@ -613,6 +613,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         "models" -> AiModelsPage(::back, { go(it) }) { legacy(Tab.SETTINGS.route, 0) }
                         "aistate" -> AiStatusPage(::back)
                         "sensors" -> V2SensorsPage(::back)
+                        "uilang" -> V2UiLangPage(::back)
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }

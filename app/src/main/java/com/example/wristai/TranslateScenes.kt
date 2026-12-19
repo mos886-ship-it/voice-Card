@@ -103,7 +103,7 @@ object TranslateScene {
         return try {
             val cond = DownloadConditions.Builder().apply { if (Settings.translateModelsWifiOnly(c)) requireWifi() }.build()
             t.downloadModelIfNeeded(cond).await()
-            val out = t.translate(text).await()
+            val out = t.translate(com.example.voiceai.talkcore.ChatSlang.forTranslation(text, from)).await()
             TranslateFixes.apply(c, if (to == "zh") TraditionalChinese.convert(out) else out, to)
         } catch (_: Exception) { null } finally { t.close() }
     }

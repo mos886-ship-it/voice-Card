@@ -39,7 +39,8 @@ import com.example.wristai.TranslationStore
     var callBoth by remember { mutableStateOf(prefs.getBoolean("callBoth", false)) }
     var callSplit by remember { mutableStateOf(prefs.getBoolean("callSplit", false)) }
     var detect by remember { mutableStateOf(prefs.getBoolean("detect", false)) }
-    var me by remember { mutableStateOf(prefs.getString("me", null) ?: "zh-TW") }
+    val meLangs = remember { mutableStateListOf<String>().apply { addAll(myLangsOf(prefs)) } }   // 2026-12-20 Dylan：我說的語言要能多種
+    var me by remember { mutableStateOf(meLangs.first()) }
     var them by remember { mutableStateOf(prefs.getString("them", null) ?: HostTaigi.TAG_NAN) }
     var online by remember { mutableStateOf(Settings.allowOnlineRecognition(context)) }
     var speak by remember { mutableStateOf(Settings.autoSpeak(context)) }
@@ -54,7 +55,7 @@ import com.example.wristai.TranslationStore
     val sessions by TranslationStore.sessions.collectAsState()
     var confirmClear by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
-    fun store() { prefs.edit().putString("me", me).putString("them", them).apply() }
+    fun store() { prefs.edit().putString("me", meLangs.first()).putString("meList", meLangs.joinToString(",")).putString("them", them).apply() }
     fun name(t: String) = when { t == "zh-TW" -> "國語".tr; t == "hak" -> "客語".tr; else -> TranslateLangs.shortName(t) }
 
     Column(Modifier.fillMaxSize().testTag("translatesettingsBody").verticalScroll(rememberScrollState())
@@ -63,11 +64,14 @@ import com.example.wristai.TranslationStore
         DCard(frame = tint(Color(0xFFC6DCD0)), tag = "ts:langs") {
             DH4("我的語言".tr)
             DP("大D 先聽懂你說的，再譯給對方；對方說的，譯回你的語言顯示與朗讀。".tr)
-            Kv("我說的語言".tr, name(me), "ts:meValue", top = 6f)
+            Kv("我說的語言".tr, meLangs.joinToString("、") { name(it) } + " · " + "可多選".tr, "ts:meValue", top = 6f)
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("zh-TW" to "國語", HostTaigi.TAG_NAN to "台語", "hak" to "客語").forEach { (t, n) ->
-                    DPill(n.tr, me == t, "ts:me:$n", minWidth = 60f) {
-                        me = t; store(); note = if (HostTaigi.isHostLang(t)) "台語和客語由大D的主機處理，譯文僅供參考。".tr else null
+                    DPill(n.tr, meLangs.contains(t), "ts:me:$n", minWidth = 60f) {
+                        val next = if (meLangs.contains(t)) meLangs - t else meLangs + t
+                        if (next.isEmpty()) { note = "至少留一種我說的語言。".tr; return@DPill }
+                        meLangs.clear(); meLangs.addAll(next); me = meLangs.first()
+                        store(); note = if (meLangs.any { HostTaigi.isHostLang(it) }) "台語和客語由大D的主機處理，譯文僅供參考。".tr else null
                     }
                 }
             }
@@ -134,6 +138,7 @@ import com.example.wristai.TranslationStore
         Spacer(Modifier.height(12.dp))
         DCard(tag = "ts:words") {
             DH4("常用詞彙與記錄".tr)
+            DP("內建聊天火星文詞庫：{0}（台灣華語例：ㄅ好意思 → 不好意思、3Q → 謝謝、88 → 掰掰；越南語例：mik → mình、đc → được、ko → không）；台語短句詞表在聊天室直接用。只展開後送翻譯，聊天原文照舊。".trf(com.example.voiceai.talkcore.ChatSlang.libraries.joinToString("、") { "{0} {1} 條".trf(it.first, it.second) }), Modifier.padding(top = 4.dp).testTag("ts:slang"))
             DP("家人名字、地名、藥名先教大D，翻譯才不會譯錯。".tr)
             Column(Modifier.padding(top = 4.dp)) {
                 if (fixes.isEmpty()) DP("還沒有常用詞彙。".tr, Modifier.padding(vertical = 8.dp).testTag("ts:noWords"))
