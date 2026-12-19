@@ -67,8 +67,8 @@ import com.example.wristai.TranslationStore
             DP("大D 先聽懂你說的，再譯給對方；對方說的，譯回你的語言顯示與朗讀。".tr)
             Kv("我說的語言".tr, meLangs.joinToString("、") { name(it) } + " · " + "可多選".tr, "ts:meValue", top = 6f)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                // 2026-12-20 Dylan「加」：我說的語言多選 pill 加日語、越南語
-                listOf("zh-TW" to "國語", HostTaigi.TAG_NAN to "台語", "hak" to "客語", "ja-JP" to "日語", "vi-VN" to "越南語").forEach { (t, n) ->
+                // 2026-12-20 Dylan「加」「韓也放」：我說的語言多選 pill 加日語、越南語、韓語
+                listOf("zh-TW" to "國語", HostTaigi.TAG_NAN to "台語", "hak" to "客語", "ja-JP" to "日語", "vi-VN" to "越南語", "ko-KR" to "韓語").forEach { (t, n) ->
                     DPill(n.tr, meLangs.contains(t), "ts:me:$n", minWidth = 60f) {
                         val next = if (meLangs.contains(t)) meLangs - t else meLangs + t
                         if (next.isEmpty()) { note = "至少留一種我說的語言。".tr; return@DPill }
@@ -79,7 +79,7 @@ import com.example.wristai.TranslationStore
             }
             Kv("預設對方語言".tr, name(them), "ts:themValue", top = 6f)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(HostTaigi.TAG_NAN to "台語", "hak" to "客語", "en-US" to "英語", "ja-JP" to "日語", "vi-VN" to "越南語").forEach { (t, n) ->
+                listOf(HostTaigi.TAG_NAN to "台語", "hak" to "客語", "en-US" to "英語", "ja-JP" to "日語", "vi-VN" to "越南語", "ko-KR" to "韓語").forEach { (t, n) ->
                     DPill(n.tr, them == t, "ts:them:$n", minWidth = 60f) {
                         them = t; store(); note = if (HostTaigi.isHostLang(t)) "台語和客語由大D的主機處理，譯文僅供參考。".tr else null
                     }
