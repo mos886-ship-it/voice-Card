@@ -14,8 +14,8 @@ struct V2Me: View {
     @State private var account = false
     @ObservedObject private var accountService = V2AccountService.shared
     @AppStorage(I18n.key) private var uiLanguage = I18n.auto
-    private let pages = ["theme", "symbol", "watch", "car", "languages", "assistants", "uilang"]
-    private let names = ["外觀主題", "我的騎乘符號", "手錶版大D", "車機版大D", "翻譯語言包", "AI 助理設定", "介面語言"]
+    private let pages = ["theme", "symbol", "watch", "car", "languages", "assistants", "uilang", "favorites"]
+    private let names = ["外觀主題", "我的騎乘符號", "手錶版大D", "車機版大D", "翻譯語言包", "AI 助理設定", "介面語言", "我的常用活動"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -29,6 +29,7 @@ struct V2Me: View {
                 OfflineModelsCard()
                 Act("翻譯設定") { go("translatesettings") }
             case "assistants": assistants
+            case "favorites": V2FavoriteActivities(editing: true, open: go)
             case "uilang":
                 Panel {
                     ForEach(I18n.options, id: \.0) { option in
@@ -67,6 +68,9 @@ struct V2Me: View {
                 } else {
                     row("帳號與裝置", icon: "person.crop.circle") { account = true }
                 }
+            }
+            section("我的常用活動") {
+                row("編輯常用", icon: "star") { go("favorites") }
             }
             section("我的裝置") {
                 row("手錶版大D", icon: "applewatch") { go("watch") }
