@@ -1515,6 +1515,8 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, AttributeError):
             if len(parts) == 5 and parts[4] in ("archive", "unarchive"):
                 b = {}
+            elif len(parts) == 9 and parts[6] == "polls" and parts[8] == "close":
+                b = {}
             else:
                 return self._json(400, {"error": "格式不對"})
         if not isinstance(b, dict):
@@ -1550,10 +1552,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._talk(lambda: TALK.group_events_create(ct, gid, b), no_store=True)
             if len(parts) == 7:
                 eid, action = parts[5], parts[6]
+                if action == "polls":
+                    return self._talk(lambda: TALK.group_event_poll_create(ct, gid, eid, b), no_store=True)
                 if action == "rsvp":
                     return self._talk(lambda: TALK.group_event_rsvp_new(ct, gid, eid, b), no_store=True)
                 if action in ("reschedule", "cancel", "duplicate", "archive"):
                     return self._talk(lambda: TALK.group_event_action(ct, gid, eid, action, b), no_store=True)
+            if len(parts) == 9 and parts[6] == "polls":
+                eid, pid, action = parts[5], parts[7], parts[8]
+                if action == "vote":
+                    return self._talk(lambda: TALK.group_event_poll_vote(ct, gid, eid, pid, b), no_store=True)
+                if action == "close":
+                    return self._talk(lambda: TALK.group_event_poll_close(ct, gid, eid, pid, b), no_store=True)
             return self._json(404, {"error": "not found"})
         if act == "msg":
             token = self.headers.get("X-Account-Token", "")
@@ -2582,6 +2592,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         if NON_AI and self.path.startswith("/v1/jobs/"):
             return self._ai_unavailable()
+        if path.startswith("/v1/talk/groups/"):
+            parts = path.strip("/").split("/")
+            if len(parts) == 8 and parts[4] == "events" and parts[6] == "polls":
+                ct = self._contact_token()
+                gid, eid, pid = parts[3], parts[5], parts[7]
+                return self._talk(lambda: TALK.group_event_poll_delete(ct, gid, eid, pid), no_store=True)
         if self.path.startswith("/v1/talk/"):
             return self._talk(lambda: TALK.leave(self._talk_room(), self.headers.get("X-Talk-Token", "")))
         if not self.path.startswith("/v1/jobs/"):

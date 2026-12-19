@@ -726,6 +726,82 @@ try:
         assert code == 200 and any(x.get("id") == nth["event"]["id"] for x in nlist.get("events", [])), \
             f"A22 新團成員讀 events: {code} {nlist}"
 
+        # ---- 4p) A23：活動投票（建立／改票／截止／刪除／封存 409／時間投票） ----
+        code, g23 = hit("/v1/talk/groups", {"name": "A23投票團", "members": [contactB], "kind": "activity"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A23 建團: {code} {g23}"
+        g23id = g23["id"]
+        hit("/v1/talk/groups/join", {"code": g23id}, {"X-Account-Token": tokenB})
+        ev23_at = int(time.time() * 1000) + 8 * 86400000 * 1000
+        code, ev23 = hit(f"/v1/talk/groups/{g23id}/events", {"title": "投票活動", "sample": "dinner",
+                                                              "at": ev23_at, "invite_scope": "all"},
+                         {"X-Account-Token": tokenA})
+        assert code == 200, f"A23 建活動: {code} {ev23}"
+        ev23id = ev23["event"]["id"]
+        pp = f"/v1/talk/groups/{g23id}/events/{ev23id}/polls"
+        code, _ = hit(pp, {"question": "誰投票", "options": ["A", "B"]}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A23 非主辦人建投票應 403: {code}"
+        for bad in ({"question": "", "options": ["A", "B"]},
+                    {"question": "x" * 81, "options": ["A", "B"]},
+                    {"question": "Q", "options": ["只有一"]},
+                    {"question": "Q", "options": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K"]},
+                    {"question": "Q", "options": ["A", "A "]},
+                    {"question": "Q", "options": ["A", "x" * 41]},
+                    {"question": "Q", "options": ["A", "B"], "kind": "bad"}):
+            code, _ = hit(pp, bad, {"X-Account-Token": tokenA})
+            assert code == 400, f"A23 壞投票應 400: {bad} -> {code}"
+        code, p23 = hit(pp, {"question": "哪天聚餐", "options": ["週五", "週六", "週日"]},
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A23 建投票: {code} {p23}"
+        poll = p23.get("poll", {})
+        pid = poll.get("id")
+        oids = [x["id"] for x in poll.get("options", [])]
+        assert len(oids) == 3 and poll.get("question") == "哪天聚餐" and poll.get("my_vote") is None \
+            and poll.get("closed") is False and isinstance(poll.get("created_at"), int) \
+            and all(x.get("votes") == 0 for x in poll["options"]), f"A23 投票形狀: {poll}"
+        code, det = hit(f"/v1/talk/groups/{g23id}/events/{ev23id}", None, {"X-Account-Token": tokenB})
+        assert code == 200 and det["event"]["polls"][0]["my_vote"] is None, f"A23 B 看到詳情: {det}"
+        code, v1 = hit(f"{pp}/{pid}/vote", {"option_id": oids[0]}, {"X-Account-Token": tokenB})
+        assert code == 200 and v1["poll"]["my_vote"] == oids[0] and [x["votes"] for x in v1["poll"]["options"]] == [1, 0, 0], \
+            f"A23 B 投第一項: {code} {v1}"
+        # 改票只算最後一票
+        code, v2 = hit(f"{pp}/{pid}/vote", {"option_id": oids[1]}, {"X-Account-Token": tokenB})
+        assert code == 200 and v2["poll"]["my_vote"] == oids[1] and [x["votes"] for x in v2["poll"]["options"]] == [0, 1, 0], \
+            f"A23 B 改票: {code} {v2}"
+        code, va = hit(f"{pp}/{pid}/vote", {"option_id": oids[1]}, {"X-Account-Token": tokenA})
+        assert code == 200 and [x["votes"] for x in va["poll"]["options"]] == [0, 2, 0], f"A23 A 投票: {code} {va}"
+        code, db = hit(f"/v1/talk/groups/{g23id}/events/{ev23id}", None, {"X-Account-Token": tokenB})
+        pb = db["event"]["polls"][0]
+        assert pb.get("my_vote") == oids[1] and [x["votes"] for x in pb["options"]] == [0, 2, 0], f"A23 B 詳情 votes/my_vote: {pb}"
+        code, _ = hit(f"{pp}/{pid}/vote", {"option_id": "nope"}, {"X-Account-Token": tokenB})
+        assert code == 400, f"A23 壞選項應 400: {code}"
+        code, nf = hit(f"{pp}/nope/vote", {"option_id": oids[0]}, {"X-Account-Token": tokenB})
+        assert code == 404 and nf.get("error") == "找不到這個投票", f"A23 找不到投票: {code} {nf}"
+        # 時間投票（kind:time）
+        code, pt = hit(pp, {"question": "選時間", "kind": "time",
+                            "options": [{"text": "12/27 18:30", "at": ev23_at},
+                                        {"text": "12/28 19:00", "at": ev23_at + 86400000}]},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and pt["poll"]["kind"] == "time" and pt["poll"]["options"][0].get("at") == ev23_at, \
+            f"A23 時間投票: {code} {pt}"
+        # 截止：非主辦人 403、主辦人 ok、截止後投票 409
+        code, _ = hit(f"{pp}/{pid}/close", {}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A23 非主辦人截止應 403: {code}"
+        code, cl = hit(f"{pp}/{pid}/close", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and cl["poll"]["closed"] is True, f"A23 截止: {code} {cl}"
+        code, cv = hit(f"{pp}/{pid}/vote", {"option_id": oids[2]}, {"X-Account-Token": tokenB})
+        assert code == 409 and cv.get("error") == "投票已截止", f"A23 截止後投票應 409: {code} {cv}"
+        # 刪除：非主辦人 403、主辦人 ok；封存團 409
+        code, _ = hit(f"{pp}/{pid}", None, {"X-Account-Token": tokenB}, method="DELETE")
+        assert code == 403, f"A23 非主辦人刪除應 403: {code}"
+        code, dl = hit(f"{pp}/{pid}", None, {"X-Account-Token": tokenA}, method="DELETE")
+        assert code == 200 and dl.get("ok") is True, f"A23 刪除: {code} {dl}"
+        code, det2 = hit(f"/v1/talk/groups/{g23id}/events/{ev23id}", None, {"X-Account-Token": tokenA})
+        assert len(det2["event"]["polls"]) == 1, f"A23 刪除後 polls: {det2['event']['polls']}"
+        code, _ = hit(f"/v1/talk/groups/{g22id}/events/{ev22id}/polls", {"question": "Q", "options": ["A", "B"]},
+                      {"X-Account-Token": tokenA})
+        assert code == 409, f"A23 封存團建投票應 409: {code}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

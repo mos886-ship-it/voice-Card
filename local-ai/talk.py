@@ -2362,7 +2362,7 @@ class Rooms:
         out["fee_paid"] = ev.get("fee_paid", 0)
         out["packing"] = ev.get("packing") or []
         out["expenses"] = ev.get("expenses") or []
-        out["polls"] = ev.get("polls") or []
+        out["polls"] = [self._poll_view(pl, viewer) for pl in (ev.get("polls") or [])]
         out["photos"] = ev.get("photos") or []
         out["gps_share"] = ev.get("gps_share") or {"active": False}
         if ev.get("weather") is not None:
@@ -2453,6 +2453,31 @@ class Rooms:
             else:
                 ev["modules"] = mods
         return ev
+
+    @staticmethod
+    def _poll_or_404(ev, pid):
+        poll = next((p for p in (ev.get("polls") or []) if p.get("id") == str(pid)), None)
+        if poll is None:
+            raise TalkError(404, "找不到這個投票")
+        return poll
+
+    @staticmethod
+    def _poll_view(poll, viewer):
+        votes_map = poll.get("votes") or {}
+        counts = {o.get("id"): 0 for o in (poll.get("options") or [])}
+        for oid in votes_map.values():
+            if oid in counts:
+                counts[oid] += 1
+        opts = []
+        for o in (poll.get("options") or []):
+            item = {"id": o.get("id"), "text": o.get("text", ""), "votes": counts.get(o.get("id"), 0)}
+            if o.get("at") is not None:
+                item["at"] = o.get("at")
+            opts.append(item)
+        return {"id": poll.get("id"), "question": poll.get("question", ""),
+                "kind": poll.get("kind") or "general", "options": opts,
+                "my_vote": votes_map.get(viewer), "closed": bool(poll.get("closed")),
+                "created_at": poll.get("created_at")}
 
     def _event_defaults(self, ev):
         for key, val in (("packing", []), ("expenses", []), ("polls", []), ("photos", []),
@@ -2588,6 +2613,108 @@ class Rooms:
             self._bump(g)
             self._save_groups()
             return {"event": self._event_detail(g, ev, cid)}
+
+    # ---- A23：活動投票（建立／投票／截止／刪除） ----
+    def _event_poll_scope(self, gid, eid, cid):
+        """回 (g, ev)；需為成員、群組未封存、非一對一。"""
+        g = self._group(gid, cid)
+        if g.get("dm"):
+            raise TalkError(400, "一對一聊天沒有活動投票")
+        self._ensure_writable(g)
+        return g, self._event_defaults(self._event_or_404(g, eid))
+
+    def group_event_poll_create(self, contact_token, gid, eid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+                raise TalkError(403, "只有主辦人或群管理者可以建立投票")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            question = body.get("question")
+            if not isinstance(question, str) or not (1 <= len(question.strip()) <= 80):
+                raise TalkError(400, "投票問題不對")
+            question = question.strip()
+            kind = body.get("kind") or "general"
+            if kind not in ("general", "time"):
+                raise TalkError(400, "投票種類不對")
+            opts = body.get("options")
+            if not isinstance(opts, list) or not (2 <= len(opts) <= 10):
+                raise TalkError(400, "投票選項不對")
+            parsed, seen, out_opts = [], set(), []
+            for raw in opts:
+                if isinstance(raw, dict):
+                    text, at = raw.get("text"), raw.get("at")
+                else:
+                    text, at = raw, None
+                if not isinstance(text, str):
+                    raise TalkError(400, "投票選項不對")
+                text = text.strip()
+                if not (1 <= len(text) <= 40):
+                    raise TalkError(400, "投票選項不對")
+                if text in seen:
+                    raise TalkError(400, "投票選項不對")
+                seen.add(text)
+                item = {"id": _rand(8), "text": text}
+                if kind == "time":
+                    if type(at) is not int or at <= 0:
+                        raise TalkError(400, "投票選項不對")
+                    item["at"] = at
+                elif at is not None:
+                    if type(at) is not int or at <= 0:
+                        raise TalkError(400, "投票選項不對")
+                    item["at"] = at
+                out_opts.append(item)
+            polls = ev.setdefault("polls", [])
+            if len(polls) >= 20:
+                raise TalkError(400, "投票太多了")
+            poll = {"id": _rand(10), "question": question, "kind": kind, "options": out_opts,
+                    "votes": {}, "closed": False, "created_at": int(self.clock() * 1000)}
+            polls.append(poll)
+            self._bump(g)
+            self._save_groups()
+            return {"poll": self._poll_view(poll, cid)}
+
+    def group_event_poll_vote(self, contact_token, gid, eid, pid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            poll = self._poll_or_404(ev, pid)
+            if poll.get("closed"):
+                raise TalkError(409, "投票已截止")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            oid = body.get("option_id")
+            if not isinstance(oid, str) or oid not in [o.get("id") for o in (poll.get("options") or [])]:
+                raise TalkError(400, "投票選項不對")
+            poll.setdefault("votes", {})[cid] = oid
+            self._bump(g)
+            self._save_groups()
+            return {"poll": self._poll_view(poll, cid)}
+
+    def group_event_poll_close(self, contact_token, gid, eid, pid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+                raise TalkError(403, "只有主辦人或群管理者可以截止投票")
+            poll = self._poll_or_404(ev, pid)
+            poll["closed"] = True
+            self._bump(g)
+            self._save_groups()
+            return {"poll": self._poll_view(poll, cid)}
+
+    def group_event_poll_delete(self, contact_token, gid, eid, pid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g, ev = self._event_poll_scope(gid, eid, cid)
+            if cid not in (ev.get("host") or ev.get("created_by"), g.get("owner")):
+                raise TalkError(403, "只有主辦人或群管理者可以刪除投票")
+            poll = self._poll_or_404(ev, pid)
+            ev["polls"] = [p for p in (ev.get("polls") or []) if p is not poll]
+            self._bump(g)
+            self._save_groups()
+            return {"ok": True, "deleted": poll.get("id")}
 
     def group_event_action(self, contact_token, gid, eid, action, body):
         with self.cond:

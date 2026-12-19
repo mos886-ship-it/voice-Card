@@ -149,3 +149,11 @@
 - **封存唯讀**：訊息、RSVP、媒體上傳、改活動（PATCH／reschedule／cancel／duplicate 非 new_team／archive）、新邀請（add）、rename／settings、react、舊 A7 event／rsvp → 409「已封存，只能查看」；`GET` 群組／訊息／媒體／活動詳情照常可讀；封存後不再產定期下一場、不推播。
 - **列表**：`GET /v1/talk/groups` 與 `presence` 的 `groups` 一律回全部（含 `archived:true`），App 自行分區／列記錄；`group_invites` 不含封存團。
 - **再發起一次（封存團）**：`POST /v1/talk/groups/<gid>/events/<eid>/duplicate` body `{new_team:true, at?, name?}` → `{event, group}`：建新 `activity` 群組（新 gid、owner＝呼叫者需原團 owner／host、`name` 可用指定或 event title、`event_date=at`、`archived:false`），原團成員全部自動加入（`invited:[]`），複製活動設定（title／sample／place／packing／fee／capacity／recurrence／modules），新團活動 `status:"open"`；原團保持封存不變。封存狀態下允許呼叫（唯一例外）。不帶 `new_team` 的 duplicate 行為不變。
+
+## A23（追加，2026-12-19 哈哈 18:50；已做）
+- **建立投票**：`POST /v1/talk/groups/<gid>/events/<eid>/polls` body `{question, options:[text|{text,at}], kind?}`（host／owner，否則 403「只有主辦人或群管理者可以建立投票」）；`question` 去空白後 1–80 字；`options` 2–10 個、每項 1–40 字、去重空白；`kind` 預設 `"general"`，可 `"time"`（每項需 `at` ms 整數）；每活動最多 20 個投票；回 `{poll:{id,question,kind,options:[{id,text,votes:0,at?}],my_vote:null,closed:false,created_at}}`，寫進活動 `polls`。
+- **投票**：`POST …/polls/<pid>/vote` body `{option_id}`（成員皆可）；重投改票只算最後一票；`closed:true` → 409「投票已截止」；不存在 → 404「找不到這個投票」；壞選項 → 400「投票選項不對」；回 `{poll:{…, votes/my_vote}}`。
+- **截止／刪除**：`POST …/polls/<pid>/close`（host／owner）→ `closed:true`；`DELETE …/polls/<pid>`（host／owner）→ `{ok:true,deleted:<pid>}`。
+- **事件詳情 `polls[]`**：每 option 補 `votes`（整數）；`polls[]` 每筆有 `my_vote`（呼叫者投的 option id 或 null）、`kind`、`created_at`、`closed`、`options`；舊投票缺 `votes` 視 0。
+- **限制**：都要 `X-Account-Token`、限群組成員；一對一 → 400「一對一聊天沒有活動投票」；封存團 → 409「已封存，只能查看」。
+- **尚未做（可選、不阻塞）**：`fee/pay`、`photos` 打卡、`gps_share` 寫入（A23 第 5 點）；App 目前維持只顯示。
