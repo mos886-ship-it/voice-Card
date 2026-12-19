@@ -25,6 +25,7 @@ import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.RecDetail
 import com.example.wristai.FoodLog
+import com.example.wristai.DylanMood
 import com.example.wristai.MeetingStatus
 import com.example.wristai.MeetingStore
 import com.example.wristai.SpeechLang
@@ -65,6 +66,13 @@ import com.example.wristai.TranslationReport
     }
     val last = meetings.firstOrNull { it.id == lastId }
     val done = last != null && (last.status == MeetingStatus.DONE || last.status == MeetingStatus.EXPORTED)
+    // 大D 角色狀態（預覽 05）：錄音中＝聆聽歪頭；送出後整理中＝思考晃動；整理完成＝慶祝跳一下
+    val organizing = !recording && last != null && !done && last.status != MeetingStatus.FAILED
+    LaunchedEffect(recording) { DylanMood.listening(recording) }
+    LaunchedEffect(organizing) { DylanMood.thinking(organizing) }
+    var wasDone by remember { mutableStateOf(done) }
+    LaunchedEffect(done) { if (done && !wasDone) DylanMood.celebrate(); wasDone = done }
+    DisposableEffect(Unit) { onDispose { DylanMood.listening(false); DylanMood.thinking(false) } }
     val content = remember(last?.status,last?.id){
         if(!done || last==null)null else RecDetail.parse(MeetingStore.reportFile(context,last.id).takeIf{it.exists()}?.readText(),
             MeetingStore.transcriptFile(context,last.id).takeIf{it.exists()}?.readText())

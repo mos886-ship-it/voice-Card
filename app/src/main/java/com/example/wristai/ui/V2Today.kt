@@ -124,7 +124,7 @@ import com.example.voiceai.talkcore.todayCards
                             if(fan || center) Box(Modifier.requiredSize(68.dp).border(3.dp,Paper.gold,CircleShape))   // 扇形打開，或人在飲食相關頁（亮金圈表示所在位置）
                             Box(Modifier.size(62.dp).shadow(12.dp,CircleShape).background(Paper.sel,CircleShape)
                                 .border(4.dp,Paper.card,CircleShape),contentAlignment=Alignment.Center) {
-                                Bird(icons[i],56f)
+                                AnimatedDylan(56f)
                             }
                             if(fan) Box(Modifier.align(Alignment.TopEnd).offset(1.dp,(-1).dp).size(27.dp)
                                 .background(Paper.red,CircleShape).border(2.dp,Paper.card,CircleShape),

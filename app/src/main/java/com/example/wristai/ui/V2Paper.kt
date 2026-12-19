@@ -2,6 +2,13 @@ package com.example.wristai.ui
 
 import android.graphics.Bitmap
 import androidx.annotation.RawRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +29,8 @@ import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 import com.caverock.androidsvg.SVG
 import com.example.voiceai.shared.tr
+import com.example.wristai.AccountCall
+import com.example.wristai.DylanMood
 import com.example.wristai.R
 
 /** Colors from design-tokens.json in the December V2 handoff；換主題時跟著變（V2Look）。 */
@@ -74,6 +83,73 @@ internal object Paper {
     val tone=iconToneMatrix(V2Look.t.iconTone)
     val matrix=if(keep) null else if(dim) ColorMatrix().apply {setToSaturation(.7f)}.also { m -> tone?.let { m.timesAssign(it) } } else tone
     Image(bitmap,null,Modifier.size(size.dp),alpha=if(dim) .72f else 1f,colorFilter=matrix?.let { ColorFilter.colorMatrix(it) })
+}
+
+/**
+ * 會動的大D（預覽「05 · 讓 App 活著」）：用既有的中央大D 藍鵲資產（v2_center）加動作，不重畫、不叫使用者按。
+ * 待機＝輕輕呼吸；聆聽＝歪頭；思考／提醒＝左右晃（提醒更快）；慶祝＝跳一下；休息（22:00–05:59）＝變暗睡著。
+ * 來電時自動揮翅提醒。
+ */
+@Composable internal fun AnimatedDylan(size: Float = 56f) {
+    val base by DylanMood.mood.collectAsState()
+    val incoming by AccountCall.incoming.collectAsState()
+    val mood = if (incoming != null) DylanMood.State.REMINDING else base
+    LaunchedEffect(mood) { if (mood == DylanMood.State.CELEBRATE) { kotlinx.coroutines.delay(2600); DylanMood.celebrateDone() } }
+    LaunchedEffect(Unit) { while (true) { DylanMood.refresh(); kotlinx.coroutines.delay(60_000) } }
+    val t = rememberInfiniteTransition(label = "dylan")
+    val rot by t.animateFloat(
+        initialValue = if (mood == DylanMood.State.LISTENING || mood == DylanMood.State.REST) -8f else -5f,
+        targetValue = if (mood == DylanMood.State.LISTENING || mood == DylanMood.State.REST) 8f else 5f,
+        animationSpec = infiniteRepeatable(
+            tween(
+                when (mood) {
+                    DylanMood.State.LISTENING -> 1400
+                    DylanMood.State.THINKING -> 560
+                    DylanMood.State.REMINDING -> 340
+                    DylanMood.State.REST -> 2400
+                    else -> 2600
+                }, easing = if (mood == DylanMood.State.THINKING || mood == DylanMood.State.REMINDING) LinearEasing else FastOutSlowInEasing
+            ), RepeatMode.Reverse
+        ), label = "rot"
+    )
+    // 待機／思考／慶祝時才呼吸縮放；待機不發光催眠（照預覽：不靠光暈催人按）
+    val scale by t.animateFloat(
+        initialValue = 1f,
+        targetValue = when (mood) {
+            DylanMood.State.IDLE -> 1.035f
+            DylanMood.State.CELEBRATE -> 1.06f
+            DylanMood.State.REMINDING -> 1.05f
+            DylanMood.State.REST -> 1.0f
+            else -> 1f
+        },
+        animationSpec = infiniteRepeatable(
+            tween(if (mood == DylanMood.State.CELEBRATE) 300 else if (mood == DylanMood.State.REMINDING) 340 else 1600, easing = FastOutSlowInEasing), RepeatMode.Reverse
+        ), label = "scale"
+    )
+    val hop by t.animateFloat(initialValue = 0f, targetValue = if (mood == DylanMood.State.CELEBRATE) -10f else 0f,
+        animationSpec = infiniteRepeatable(tween(300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "hop")
+    val idleRot = if (mood == DylanMood.State.IDLE) 0f else 1f
+    val context = LocalContext.current
+    val pixels = with(LocalDensity.current) { size.dp.roundToPx() }
+    val key = remember { "center" }
+    val file = V2Look.t.iconFiles[key]
+    val bitmap = remember(pixels, file?.path) {
+        val out = Bitmap.createBitmap(pixels, pixels, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(out)
+        if (file != null && file.extension.lowercase() != "svg") android.graphics.BitmapFactory.decodeFile(file.path)?.let { b ->
+            canvas.drawBitmap(b, null, android.graphics.Rect(0, 0, pixels, pixels), android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        } else {
+            val svg = (if (file != null) file.inputStream() else context.resources.openRawResource(R.raw.v2_center)).use { SVG.getFromInputStream(it) }
+            svg.documentWidth = pixels.toFloat(); svg.documentHeight = pixels.toFloat(); svg.renderToCanvas(canvas)
+        }
+        out.asImageBitmap()
+    }
+    Image(bitmap, null, Modifier.size(size.dp).graphicsLayer {
+        rotationZ = rot * idleRot
+        scaleX = scale; scaleY = scale
+        translationY = hop.dp.toPx()
+        alpha = if (mood == DylanMood.State.REST) 0.62f else 1f
+    })
 }
 
 /** 透明底 SVG 圖示上色（用 alpha 遮罩上色票）：白底按鈕用深藍、深色按鈕用紙白，換背景也保對比。 */
