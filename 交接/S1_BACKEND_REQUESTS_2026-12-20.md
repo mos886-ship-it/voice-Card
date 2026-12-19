@@ -28,3 +28,30 @@
    - 其餘 prefs 欄位先不收，只做 favorites（之後要加 UI 語言、語速等再擴充）。
 
 優先序：1 → 3 → 2。每段上線請在回覆寫明端點、欄位、錯誤碼；App 目前先用現有 `POST /v1/accounts/invites`（單次邀請碼）＋本機儲存，A25 上線後改接。
+
+## A26（2026-12-20 哈哈，Dylan 同意）：S1 帳號模式的語音通話與視訊通話（一對一＋群組）
+
+背景：現在「語音／視訊通話」只走舊「大D主機配對」那條（App `V2RealCall` → `RemoteTalk`／`ChatDirectVideo`，需 `TalkStore.bases` 主機通話身分）；S1 帳號模式（X-Account-Token）沒有任何通話、來電、signaling、推播端點，`AccountConversation` 頂欄也先藏起來（程式註解 P0-3）。Dylan 要做帳號模式的語音＋視訊通話。App 端等這份上線後接（AudioManager/WebRTC 引擎 App 已有，缺 S1  Signaling／來電／推播）。
+
+共同規則：全部吃 `X-Account-Token`；只限好友（一對一）或同群成員（群組）；失敗回 `{error:"中文"}`；封存團不影響通話（通話是即時，不是訊息）；不吃 `X-Contact-Token`。名字欄位一律 `contact`（帳號 ID）＋`name`（顯示名）。
+
+### 1) 撥打與來電
+- `POST /v1/accounts/calls` body `{to?:"<contact>", gid?:"<gid>", video:true|false}`（to 與 gid 二選一；to 必須是好友、gid 必須是成員；gid 只能 2–4 人團先支援群組通話，超過回 400「這個群組太大，先支援 4 人」）→ `{call:{id, room, kind:"dm"|"group", to?, gid?, from, from_name, video, state:"ringing", members:[{contact,name,state:"joined"|"ringing"}], created_at, expires_at}}`。呼叫者自動 joined；對方（或群組其他成員）ringing；ringing 最多 60 秒未接 → state `"missed"`（由伺服器或後續查詢判定，請寫明）。
+- 來電長輪詢：`POST /v1/accounts/calls/presence` body `{wait?:20, live?:["<call id>", …]}` → `{calls:[{id, room, kind, to?, gid?, from, from_name, video, state, members, created_at}]}`：回「正在響我、且我還沒回應」的來電＋我 `live` 清單裡狀態有變的通話（有人加入／接通／拒接／掛斷／未接）；沒變就等最多 20 秒（跟舊 `/v1/talk/presence` 同模式）。
+- `POST /v1/accounts/calls/<cid>/answer`（被叫者）→ `{call:{…state:"active", members:[…joined]}}`；`POST …/decline`（被叫者，一對一→ state "declined"，群組→該成員 "declined"，其他人還在響／進行照舊）→ `{call}`；`POST …/hangup`（任何人：一對一→ state "ended"；群組→自己 leave；最後一人走就 "ended"）→ `{call}`；`POST …/cancel`（呼叫者在 ringing 中取消）→ `{call, state:"cancelled"}`；`GET /v1/accounts/calls/<cid>`（成員）→ `{call}`（重連用）。
+- 群組 4 人內 mesh：每位加入者對每位 joined 者各自 WebRTC 連線（App 自己處理），S1 只轉 signaling。
+
+### 2) WebRTC signaling（不持久化，短效）
+- `POST /v1/accounts/calls/<cid>/signal` body `{to:"<contact>", signal:{type:"offer"|"answer"|"candidate"|"caption"|"bye", sdp?, c?, mid?, idx?, text?, lang?}}` → `{ok:true, seq}`：只轉給 `to`（同通話成員）；offer/answer 的 sdp 長度上限 64KB；candidate 同上限；`caption`＝即時字幕（text ≤ 500、lang），讓對方 App 翻譯顯示（語音通話翻譯用；不強制，群組可廣播：`to:"*"` 轉給其他 joined 成員）。訊號 TTL 60 秒、每人最多排 256 筆，滿了丟最舊（跟舊 direct_signals 一樣，不寫 DB）。
+- 收訊號：`POST /v1/accounts/calls/<cid>/signals` body `{after?:<seq>, wait?:20}` → `{signals:[{from, seq, signal, at}]}`：長輪詢（有新的就回，沒變最多等 20 秒）；只回 `to=我` 或 `to="*"` 的。
+- ICE：`GET /v1/accounts/calls/ice` → `{ice_servers:[{urls:[…], username?, credential?}], ttl_sec}`（若 S1 有 TURN／STUN；沒有就回 STUN-only 或空陣列、App 走 P2P，請寫明哪一種）。
+
+### 3) 來電推播（App 不在前景也要響）
+- `POST /v1/accounts/push` body `{platform:"fcm"|"apns", token, env?:"sandbox"|"prod", call?:true, video?:true}`（`token` 空＝取消；`call:true` 收來電推播）→ `{ok:true}`；不打 token 到 log。
+- 伺服器在建立 call 時對 ringing 對象推播：FCM high-priority data `{type:"call", call_id, from, from_name, video, kind, gid?}`（Android 用高優先權通知；App 已在前景就收 presence 就好）／APNs VoIP（沿用 `push.py` 的 APNs 設定，payload `{t:"call", cid, from, name, video, gid?}`）——S1 目前只有 APNs/ FCM 給舊 talk 用（`/v1/talk/push`），帳號模式請另存一份帳號推播 token（表 `account_push_tokens`，migration 013）。沒有推播 token 的人就只靠 presence 長輪詢（App 在前景時）。
+
+### 4) 先不做（列第二階段，App 先不接）
+- 通話錄音／逐字稿保存到記錄（App 端先本地存）；車機語音通話；手錶通話；通話中邀請第三人；超過 4 人群組通話；SIP/電信整合。
+
+### 優先序與回覆
+1. calls 撥打／presence／answer／decline／hangup／cancel／GET（含群組）→ 2. signal/signals 長輪詢＋ICE → 3. push（FCM 先、APNs 可後）。每段上線請寫明：端點、欄位、狀態機（ringing→active→ended/declined/cancelled/missed）、錯誤碼，以及「ringing 幾秒算 missed」「presence 回的 calls 是全部還在響的還是只回 live 有變的」這兩個細節。
