@@ -1,10 +1,10 @@
 #!/bin/bash
 # 大D 一個指令發商店內測版（Mac）：從標籤建 Android AAB＋iOS，上傳 Google Play 與 TestFlight。
 #
-#   tools/store/release.sh v1.1.414              # 兩邊都建、都上傳
-#   tools/store/release.sh v1.1.414 --alpha      # Play 另外把封閉測試（alpha）設成這版
-#   tools/store/release.sh v1.1.414 --no-upload  # 只建置和檢查，不上傳（試跑）
-#   tools/store/release.sh v1.1.414 --android-only | --ios-only
+#   tools/store/release.sh v2.0.200              # 兩邊都建、都上傳（新系列從 200 起編；舊標籤 v1.1.N 仍可用）
+#   tools/store/release.sh v2.0.200 --alpha      # Play 另外把封閉測試（alpha）設成這版
+#   tools/store/release.sh v2.0.200 --no-upload  # 只建置和檢查，不上傳（試跑）
+#   tools/store/release.sh v2.0.200 --android-only | --ios-only
 #
 # 一律在暫存 worktree（/private/tmp/dylan-release-1.1.N）裡建，不動手上的 main。
 # 金鑰都在 ~/Library/Application Support/Dylan/Signing/（600），密碼在登入鑰匙圈；本腳本不印出任何金鑰或密碼。
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 TAG="${1:-}"; shift || true
-[[ "$TAG" =~ ^v1\.1\.[0-9]+$ ]] || { echo "用法：tools/store/release.sh v1.1.N [--alpha] [--no-upload] [--android-only|--ios-only]" >&2; exit 2; }
+[[ "$TAG" =~ ^v(1\.1|2\.[0-9]+)\.[0-9]+$ ]] || { echo "用法：tools/store/release.sh v2.0.N（或舊標籤 v1.1.N） [--alpha] [--no-upload] [--android-only|--ios-only]" >&2; exit 2; }
 ALPHA=0; UPLOAD=1; DO_ANDROID=1; DO_IOS=1
 for a in "$@"; do
   case "$a" in

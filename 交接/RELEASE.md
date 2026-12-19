@@ -23,6 +23,7 @@ Android / iOS 的商店內測操作與簽章保管請見[商店內測發行交�
 
 ## 0.5 切回「目前使用的版本」（隨時可以）
 - **每次發版都打標籤** `v1.1.N`（`git tag -a v1.1.N <commit> -m "裝了哪些裝置、主機 bakN"` → `git push origin v1.1.N`）。開發中的功能在分支上做（例如 `feature/worker-host`），**不動 main 和這些標籤**。
+- **2026-12-20 新系列候選：`v2.0.200`（2.0.200，build 446）**——新產品編號從 200 起編（顯示版號用 2.0.200 以高於舊 1.1.445）；Android APK 讀回 versionCode=446、versionName=2.0.200；兩端共用 gradle.properties 版號（iOS 建置腳本讀同一檔）；標籤 `v2.0.200`，`tools/store/release.sh` 已接受 `v2.0.200` 與舊 `v1.1.N`。尚未上傳。
 - **目前使用的版本：`v1.1.412`**（2026-12-07，商店內測 1.1.412，build 412）。兩平台都從同一個 commit 建：`v1.1.412` → main `6b1a8ce`（fix/direct-photo@31f1636 合併；Fold5 側載與 iPad 實機驗過）。大D的主機已部署 31f1636，備份 bak29。
   - Android：Google Play 內部測試軌 1.1.412（412）已發布（2026-12-07，用 `tools/store/play_release.py`，見 STORE_API.md）。
   - iOS：TestFlight build 412（Internal Only）已完成出口合規並加入「大D 內部測試」，狀態「正在測試」（2026-12-07）。
