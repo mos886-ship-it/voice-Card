@@ -37,7 +37,7 @@ internal fun UserScreen(activation: (@Composable (String)->Unit)? = null, onBack
         TopBar("使用者".tr, onBack)
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("我的帳號與裝置".tr, style = MaterialTheme.typography.titleLarge, color = Brand.Text)
-            Text("新版帳號服務尚未接入；目前登入與聊天資料維持原狀。".tr, color = Brand.TextMuted)
+            Text("帳號、登入與裝置在「設定 → 帳號與裝置」。".tr, color = Brand.TextMuted)
             GhostButton("我的貼圖".tr, { stickers = true }, Modifier.fillMaxWidth())
         }
     }
@@ -96,7 +96,7 @@ internal fun MyStickersScreen(activation: (@Composable (String)->Unit)? = null, 
         LazyColumn(Modifier.weight(1f).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 40.dp)) {
             item {
                 Text(if(activation!=null) "僅供本機模擬群組使用，未上傳".tr else "草稿僅存此裝置，尚未上傳或啟用，聊天室不能傳送。".tr, color = Brand.TextMuted)
-                Text("PNG／JPEG，每包 1～32 張；JPEG 不會自動去背。".tr, color = Brand.TextMuted)
+                Text("PNG／JPEG，每包 8／16／24／32 張（8 的倍數，一排 4 個）；JPEG 不會自動去背。".tr, color = Brand.TextMuted)
                 OutlinedTextField(title, { title = it.take(40) }, label = { Text("貼圖包名稱".tr) }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
                 TextButton({ images.launch("image/*") }, enabled = !busy && title.isNotBlank()) { Text("選取貼圖圖片".tr) }
                 TextButton({ zip.launch(arrayOf("application/zip", "application/octet-stream")) }, enabled = !busy) { Text("匯入貼圖包 ZIP".tr) }
@@ -106,6 +106,7 @@ internal fun MyStickersScreen(activation: (@Composable (String)->Unit)? = null, 
                 if (busy) Text("處理中…".tr, color = Brand.TextMuted)
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text("本機貼圖使用 {0} KiB".trf(packs.sumOf { it.bytes } / 1024), color = Brand.TextMuted)
+                Text("跨端下載（其他裝置取用貼圖包）要 S1 貼圖包 API，尚未做。".tr, color = Brand.TextMuted)
             }
             items(packs, key = { it.id }) { pack ->
                 GlassCard {
@@ -126,6 +127,17 @@ internal fun MyStickersScreen(activation: (@Composable (String)->Unit)? = null, 
                     Text("淺色／深色預覽".tr, color = Brand.TextMuted)
                     TextButton({ editing = pack }, enabled = !busy) { Text("編輯草稿".tr) }
                     activation?.invoke(pack.id)
+                    val livePrefs = context.getSharedPreferences("sticker_live", 0)
+                    var shared by remember(pack.id) {
+                        mutableStateOf(pack.id in (livePrefs.getStringSet("enabled", emptySet()) ?: emptySet()))
+                    }
+                    TextButton({
+                        val cur = (livePrefs.getStringSet("enabled", emptySet()) ?: emptySet()).toMutableSet()
+                        if (shared) cur.remove(pack.id) else cur.add(pack.id)
+                        livePrefs.edit().putStringSet("enabled", cur).apply()
+                        shared = !shared
+                    }, enabled = !busy) { Text((if (shared) "收回（停用於聊天）" else "發布：可用於聊天").tr) }
+                    if (shared) Text("已授權在聊天使用這個貼圖包（本機）。".tr, color = Brand.TextMuted)
                     TextButton({ exportDraft(pack) }, enabled = !busy) { Text("匯出草稿".tr) }
                     TextButton({ deleting = pack }, enabled = !busy) { Text("刪除草稿".tr) }
                 }

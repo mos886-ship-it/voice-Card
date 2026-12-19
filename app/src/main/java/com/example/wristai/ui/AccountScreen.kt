@@ -49,6 +49,7 @@ import com.example.voiceai.talkcore.accountErrorText
 import com.example.wristai.ui.theme.Brand
 import com.example.wristai.AccountClient
 import com.example.wristai.AccountStore
+import com.example.wristai.TalkStore
 import com.example.wristai.PasskeyUnavailable
 import com.example.wristai.createSystemPasskey
 import com.example.wristai.getSystemPasskey
@@ -107,6 +108,9 @@ fun AccountScreen(onBack: () -> Unit) {
     var reissueBusy by remember { mutableStateOf(false) }
     var reissued by remember { mutableStateOf<AccountRecoveryCode?>(null) }
     var reissuedCopied by remember { mutableStateOf(false) }
+    var claimToken by remember { mutableStateOf<String?>(null) }
+    var claimId by remember { mutableStateOf<String?>(null) }
+    var claimPick by remember { mutableStateOf(false) }
 
     val cal = Calendar.getInstance()
     val nowYear = cal.get(Calendar.YEAR)
@@ -118,9 +122,14 @@ fun AccountScreen(onBack: () -> Unit) {
         errorMsg = null
         scope.launch {
             val result = try {
-                val begin = withContext(Dispatchers.IO) { AccountClient.begin(true) }
+                val token = claimToken
+                val begin = withContext(Dispatchers.IO) {
+                    if (token != null) AccountClient.claimBegin(token) else AccountClient.begin(true)
+                }
                 val passkey = createSystemPasskey(context, begin)
-                withContext(Dispatchers.IO) { AccountClient.register(year, month, passkey) }
+                withContext(Dispatchers.IO) {
+                    if (token != null) AccountClient.claim(token, year, month, passkey) else AccountClient.register(year, month, passkey)
+                }
                     .also { AccountStore.saveRegistration(context, it) }
             } catch (e: CancellationException) {
                 throw e
@@ -250,6 +259,25 @@ fun AccountScreen(onBack: () -> Unit) {
                             GradientButton("復原帳號".tr, { confirmRescue = true }, enabled = rescue.isNotBlank())
                         }
                     }
+                    GhostButton("認領舊帳號".tr, { claimPick = !claimPick; errorMsg = null; recovering = false })
+                    if (claimPick) {
+                        val bases = remember { TalkStore.bases(context) }
+                        GlassCard {
+                            SectionLabel("用舊的聊天身分認領".tr)
+                            if (bases.isEmpty()) {
+                                Text("這個裝置上沒有舊的聊天身分。", style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
+                            } else bases.forEach { b ->
+                                val id = TalkStore.identity(context, b)?.id
+                                if (id != null) GhostButton("${id} · ${b.removePrefix("https://")}".take(48), {
+                                    claimToken = TalkStore.identity(context, b)?.token
+                                    claimId = id
+                                    claimPick = false
+                                    year = -1; month = -1
+                                    stage = STAGE_AGE
+                                })
+                            }
+                        }
+                    }
                     errorMsg?.let { Text(it.tr, color = Brand.TextMuted) }
                 }
 
@@ -267,7 +295,11 @@ fun AccountScreen(onBack: () -> Unit) {
                         Text(errorMsg!!.tr, style = MaterialTheme.typography.bodyMedium, color = Brand.TextFaint)
                         Spacer(Modifier.height(8.dp))
                     }
-                    GradientButton("建立帳號".tr, {
+                    claimId?.takeIf { claimToken != null }?.let { id ->
+                        Text("認領舊帳號：$id", style = MaterialTheme.typography.bodyMedium, color = Brand.TextMuted)
+                        Spacer(Modifier.height(8.dp))
+                    }
+                    GradientButton(if (claimToken != null) "認領帳號".tr else "建立帳號".tr, {
                         // 本機先判斷年齡（未滿→擋 24 小時、不送出去）；達標才建 Passkey 並註冊。
                         if (ageBracket(year, month, nowYear, nowMonth) == AgeBracket.TooYoung) {
                             AccountStore.markBlocked(context)

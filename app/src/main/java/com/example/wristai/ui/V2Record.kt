@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.example.voiceai.shared.tr
 import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.RecDetail
+import com.example.wristai.AccountStore
 import com.example.wristai.FoodLog
 import com.example.wristai.Meeting
 import com.example.wristai.MeetingStatus
@@ -129,6 +130,20 @@ import androidx.compose.animation.core.animateFloat
                     active?.let { rec -> MeetingStore.update(context, rec.meetingId) { it.copy(showSpeakers = speakers) } }
                     status = if (!speakers) "逐字稿將隱藏說話者標籤，辨識引擎仍可能分辨聲音。".tr else null
                 }
+            }
+        }
+        // A22：已封存的活動團（記錄頁；不占好友頁版面，出席／費用／照片都保留）
+        val acc = AccountStore.contact(context)
+        var archTick by remember { mutableIntStateOf(0) }
+        LaunchedEffect(archTick) { if (acc != null) AccountGroupsStore.refresh(context) }
+        val sealed = if (acc != null) AccountGroupsStore.archived(acc) else emptyList()
+        DCard(top = 6f, bottom = 6f, tag = "rec:archivedTeams") {
+            DH4("已封存的活動團".tr, Modifier.padding(top = 9.dp))
+            if (acc == null) DP("連上大D 主機後，封存的活動團會出現在這裡。".tr, Modifier.padding(bottom = 9.dp))
+            else if (sealed.isEmpty()) DP("還沒有封存的活動團。".tr, Modifier.padding(bottom = 9.dp))
+            sealed.forEachIndexed { i, g ->
+                RecordRow("🎯", g.name.ifBlank { "活動團".tr }, "已封存 · {0} 人 · 出席／費用／照片都保留".trf(g.members.size), "rec:team:" + g.id) { open("accteam/" + g.id) }
+                DRule(i < sealed.lastIndex)
             }
         }
         DCard(top = 6f, bottom = 6f, tag = "rec:recent") {

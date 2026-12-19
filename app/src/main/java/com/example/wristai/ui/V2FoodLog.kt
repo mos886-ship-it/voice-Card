@@ -140,6 +140,10 @@ import java.time.ZoneId
             }
             if (ready || m.status == MeetingStatus.FAILED) DPill("刪除這一餐".tr, tag = "fl:delete") { action = "delete" }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DPill("改到前一天".tr, tag = "fl:shiftPrev") { shiftDay(context, m, -1) }
+            DPill("改到後一天".tr, tag = "fl:shiftNext") { shiftDay(context, m, 1) }
+        }
         when (action) {
             "share" -> {
                 if (targets.isEmpty()) DP("目前沒有可分享的群組。".tr, Modifier)
@@ -170,6 +174,11 @@ import java.time.ZoneId
 internal fun slot(m: Meeting): Int = when (m.selectedMeal ?: m.nutrition?.meal?.trim()) {
     "早餐" -> 1; "午餐" -> 2; "晚餐" -> 3; "點心", "宵夜", "飲料" -> 0
     else -> Instant.ofEpochMilli(m.createdAt).atZone(ZoneId.systemDefault()).hour.let { h -> if (h < 4) 0 else if (h < 11) 1 else if (h < 16) 2 else 3 }
+}
+
+/** 把這一餐移到前一天／後一天（過去日期補記：補錯、漏記的日期改一改）。 */
+private fun shiftDay(context: android.content.Context, m: Meeting, days: Int) {
+    MeetingStore.update(context, m.id) { current -> current.copy(createdAt = current.createdAt + days * 86_400_000L) }
 }
 
 private fun mealName(m: Meeting): String = m.nutrition?.meal?.takeIf { it.isNotBlank() }?.tr ?: listOf("點心", "早餐", "午餐", "晚餐")[slot(m)].tr

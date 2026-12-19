@@ -94,7 +94,8 @@ internal fun confirmDailyNotes(context: Context, recording: Meeting, notes: List
 
 @Composable internal fun PersonalPage(open: (String) -> Unit) {
     Column(Modifier.fillMaxSize().testTag("suggestBody").verticalScroll(rememberScrollState()).padding(18.dp)) {
-        DH4("建議".tr)
+        DH4("🔔 " + "別忘了".tr)
+        MissedCallSuggestCard(open)
         PersonalSuggestions(open, true)
     }
 }

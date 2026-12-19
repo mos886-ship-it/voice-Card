@@ -73,6 +73,7 @@ private val ochre get()=tint(Color(0xFF7A5A06))
                     .border(1.dp,if(done)Paper.greenFrame else if(near)Paper.goldFrame else Paper.blueFrame,CircleShape)
                     .padding(horizontal=13.dp,vertical=5.5.dp))
         }
+        // Dylan 2026-12-20：深度卡第二列（各種卡星星列）不要顯示了
         WarmCard(393){
             WarmTitle("🪑 候診進度","媽媽 · 心臟內科 陳醫師")
             H(13f)

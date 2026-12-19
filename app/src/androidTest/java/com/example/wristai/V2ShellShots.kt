@@ -46,14 +46,14 @@ class V2ShellShots {
                 }
                 V2Look.key="paper"; compose.waitForIdle()
             }
-            tap("nav1"); compose.onNodeWithTag("搜尋活動、群組、人物或日期").performTextReplacement("老朋友"); tap("查看活動"); shoot("event")
-            tap("nav0"); tap("群組首頁"); tap("成員"); tap("管理成員"); shoot("manage")
-            tap("nav0"); tap("群組首頁"); tap("群組抽籤")
+            tap("nav3"); compose.onNodeWithTag("搜尋活動、群組、人物或日期").performTextReplacement("老朋友"); tap("查看活動"); shoot("event")
+            tap("nav1"); tap("群組首頁"); tap("成員"); tap("管理成員"); shoot("manage")
+            tap("nav1"); tap("群組首頁"); tap("群組抽籤")
             compose.waitUntil(5000) { compose.onAllNodesWithTag("groupDrawPage").fetchSemanticsNodes().isNotEmpty() }; shoot("draw")
             tap("nav4"); shoot("me")
             tap("外觀主題"); shoot("theme")
             tap("nav4"); tap("切換模擬身分"); shoot("account")
-            tap("nav1"); shoot("records")
+            tap("nav3"); shoot("records")
         } finally { V2Look.key="paper" }
     }
 }

@@ -44,7 +44,7 @@ class V2DrawSimulationTest {
     private fun input(tag: String,text: String) = compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(text)
     private fun be(name: String) { tap("nav4");tap("切換模擬身分");tap(name) }
     private fun openDraw(title: String) {
-        tap("nav1");input("搜尋活動、群組、人物或日期",title);tap("查看活動");tap("打開爬梯子・骰子")
+        tap("nav3");input("搜尋活動、群組、人物或日期",title);tap("查看活動");tap("打開爬梯子・骰子")
     }
     private fun shot(name: String,anchor: String? = null) {
         anchor?.let { compose.onNodeWithTag(it).performScrollTo() }
@@ -54,7 +54,7 @@ class V2DrawSimulationTest {
     }
 
     private fun openGroupDraw() {
-        tap("nav0"); tap("群組首頁"); tap("群組抽籤")
+        tap("nav1"); tap("群組首頁"); tap("群組抽籤")
         compose.waitUntil(5000) { compose.onAllNodesWithTag("groupDrawPage").fetchSemanticsNodes().isNotEmpty() }
     }
     /** W7 群組頁抽籤：一般成員（非群主）發起、勾掉一人 → 各自選線 → 揭曉 → 群組佈告欄出現結果；重開還在。 */
@@ -76,7 +76,7 @@ class V2DrawSimulationTest {
         Assert.assertTrue(r.revealed && r.verified())
         val post = state().posts(1,1).single()
         Assert.assertTrue(post.text.startsWith("🪜 第 1 次"))
-        tap("nav0"); tap("群組首頁"); tap("📌 佈告欄")
+        tap("nav1"); tap("群組首頁"); tap("📌 佈告欄")
         compose.onNodeWithTag("groupPost1").assertTextEquals(post.text)
         Assert.assertEquals(state(),V2Workspace.decode(state().encode()))
     }
@@ -197,7 +197,7 @@ class V2DrawSimulationTest {
         compose.onNodeWithTag("爬梯子").assertDoesNotExist()
         be("Lea"); openDraw("Golf")
         compose.onNodeWithTag("爬梯子").assertExists()                                           // 管理者可以發起
-        be("Kai"); tap("nav1");input("搜尋活動、群組、人物或日期","Hike");tap("查看活動")
+        be("Kai"); tap("nav3");input("搜尋活動、群組、人物或日期","Hike");tap("查看活動")
         compose.onNodeWithTag("打開爬梯子・骰子").assertExists()
     }
 }

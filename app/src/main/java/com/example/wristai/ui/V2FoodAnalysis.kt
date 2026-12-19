@@ -1,5 +1,6 @@
 package com.example.wristai.ui
 
+import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,7 +55,8 @@ import java.time.ZoneId
     val today = LocalDate.now()
     val first = if (month) today.withDayOfMonth(1) else today.minusDays((today.dayOfWeek.value - 1).toLong())
     val count = if (month) today.lengthOfMonth() else 7
-    val goals = FoodWeek.Goals(Settings.dailyKcalGoal(context), Settings.proteinGoal(context), FoodGoals.carbCap(context))
+    var goalKcal by remember { mutableIntStateOf(Settings.dailyKcalGoal(context)) }
+    val goals = FoodWeek.Goals(goalKcal, Settings.proteinGoal(context), FoodGoals.carbCap(context))
     val food = meetings.filter { FoodLog.isFood(it.id) && it.status == MeetingStatus.DONE && it.nutrition != null }
     val r = remember(food, month, goals) {
         FoodWeek.compute(food.mapNotNull { m ->
@@ -94,6 +96,34 @@ import java.time.ZoneId
             } } ?: "點任一根長條，看那一天的餐次；虛線是每日目標。".tr, Modifier.padding(top = 8.dp).testTag("fa:pickNote"))
         }
         Spacer(Modifier.height(12.dp))
+        DCard(tag = "fa:calendar") {
+            DH4("熱量色點月曆".tr)
+            DP("綠＝目標內、金＝超過、藍＝今天。".tr)
+            val monthFirst = today.withDayOfMonth(1)
+            val kcalsByDate = remember(food) {
+                food.groupBy { Instant.ofEpochMilli(it.createdAt).atZone(zone).toLocalDate() }
+                    .mapValues { (_, list) -> list.sumOf { it.nutrition?.kcal ?: 0 } }
+            }
+            MonthDots(monthFirst, today.lengthOfMonth(), kcalsByDate, goalKcal, today)
+        }
+        Spacer(Modifier.height(12.dp))
+        DCard(tag = "fa:goal") {
+            DH4("每日熱量目標".tr)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DPill("− 100", tag = "fa:goalMinus", minWidth = 70f) {
+                    goalKcal = (goalKcal - 100).coerceAtLeast(800)
+                    Settings.setDailyKcalGoal(context, goalKcal)
+                }
+                Label("目標 {0} 大卡".trf(FoodWeek.fmt(goalKcal)), 16f, Daily.navy, 900, 24f, literal = true,
+                    modifier = Modifier.testTag("fa:goalKcal"))
+                DPill("＋ 100", tag = "fa:goalPlus", minWidth = 70f) {
+                    goalKcal = (goalKcal + 100).coerceAtMost(6000)
+                    Settings.setDailyKcalGoal(context, goalKcal)
+                }
+            }
+            DP("跨日目標：每一天都用同一個每日目標；長條圖的虛線與色點月曆會跟著改。".tr)
+        }
+        Spacer(Modifier.height(12.dp))
         DCard(tag = "fa:nutrients") {
             DH4("營養素平均（每天）".tr)
             DP("跟你的目標比：蛋白質 {0} g、碳水 {1}、脂肪 --、鈉 --。".trf(goals.protein, if (goals.carbCap > 0) "{0} g 以下".trf(goals.carbCap) else "--"))
@@ -122,6 +152,13 @@ import java.time.ZoneId
             DH4("就醫週報".tr)
             DP("把熱量、營養、用餐時間整理成一頁，給醫師看；產生後在「記錄」時間軸留一列，送 LINE 給家人要你確認。".tr)
             DCta("匯出就醫週報".tr, "fa:export", Daily.goldSoft, tint(Color(0xFFDEC98F)), tint(Color(0xFF6B4E08))) { report = true }
+            DCta("分享摘要給家人".tr, "fa:share", Daily.card, Daily.line2) {
+                val avgText = if (r.withinGoal == null) "--" else FoodWeek.fmt(r.avgKcal)
+                val summary = (if (month) "本月總覽" else "本週總覽").tr + "｜" +
+                    "目標 {0} 大卡".trf(FoodWeek.fmt(goals.kcal)) + "｜" + "大卡／天（估算）".tr + " " + avgText
+                val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, summary)
+                context.startActivity(Intent.createChooser(intent, "分享".tr))
+            }
         }
         DCta("回飲食記錄看逐餐明細 ›".tr, "fa:log", Daily.card, Daily.line2) { open("foodlog") }
         Label("分析依你的飲食記錄估算，僅供日常參考，不取代醫師與營養師建議；資料預設私人，不公開給任何群組。".tr,
@@ -130,6 +167,41 @@ import java.time.ZoneId
 }
 
 private fun dayName(d: LocalDate) = listOf("週一", "週二", "週三", "週四", "週五", "週六", "週日")[d.dayOfWeek.value - 1].tr + " " + "{0}月{1}日".trf(d.monthValue, d.dayOfMonth)
+
+/** 熱量色點月曆：一個月一格一天，點＝那天的熱量狀態（綠目標內、金超過、藍今天）。 */
+@Composable private fun MonthDots(first: LocalDate, days: Int, kcals: Map<LocalDate, Int>, goal: Int, today: LocalDate) {
+    val cells = buildList<LocalDate?> {
+        repeat(first.dayOfWeek.value - 1) { add(null) }
+        for (d in 1..days) add(first.withDayOfMonth(d))
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            listOf("一", "二", "三", "四", "五", "六", "日").forEach { w ->
+                Label(w, 11.2f, Daily.muted, 800, 16f, align = TextAlign.Center, literal = true, modifier = Modifier.weight(1f))
+            }
+        }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                week.forEach { d ->
+                    Column(Modifier.weight(1f).testTag("fa:cal:${d?.dayOfMonth ?: 0}"), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (d != null) {
+                            val k = kcals[d]
+                            val c = when {
+                                d == today -> tint(Color(0xFF7FAEC2))
+                                k == null -> Color.Transparent
+                                k <= goal -> tint(Color(0xFF8FB8A2))
+                                else -> tint(Color(0xFFC9A44E))
+                            }
+                            Label(d.dayOfMonth.toString(), 11.2f, Daily.muted, 700, 16f, literal = true)
+                            Box(Modifier.size(8.dp).background(c, CircleShape))
+                        }
+                    }
+                }
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
 
 /** 原稿 .trend-chart：上方留 20，長條區 118 高，目標虛線（淡紅），長條上圓角 7 下 3；綠＝沒超過、金＝超過、藍＝今天。 */
 @Composable private fun Chart(r: FoodWeek.Result, goal: Int, month: Boolean, first: LocalDate, picked: Int, pick: (Int) -> Unit) {

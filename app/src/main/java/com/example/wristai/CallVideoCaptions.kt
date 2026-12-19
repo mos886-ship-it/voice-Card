@@ -161,12 +161,12 @@ internal class CallVideoCaptions(
                     throw cancelled
                 } catch (e: Exception) {
                     Log.w(TAG, "caption capture failed on ${engines[engine] ?: "on-device"}", e)
-                    Outcome.FAILED
+                    CaptureOutcome.FAILED
                 }
                 when (outcome) {
-                    Outcome.RETRY -> failures = 0
-                    Outcome.NEXT -> { engine++; failures = 0 }
-                    Outcome.FAILED -> if (++failures >= 3) { engine++; failures = 0 }
+                    CaptureOutcome.RETRY -> failures = 0
+                    CaptureOutcome.NEXT -> { engine++; failures = 0 }
+                    CaptureOutcome.FAILED -> if (++failures >= 3) { engine++; failures = 0 }
                 }
                 delay(450)
             }
@@ -180,7 +180,7 @@ internal class CallVideoCaptions(
     companion object { const val TAG = "VideoCaption" }
 }
 
-private enum class Outcome { RETRY, NEXT, FAILED }
+internal enum class CaptureOutcome { RETRY, NEXT, FAILED }
 
 /** 辨識服務都收 16 kHz 單聲道（即時翻譯也是這樣送）；WebRTC 給的是 48 kHz，這裡降取樣。 */
 private fun toMono16k(samples: JavaAudioDeviceModule.AudioSamples): ByteArray {
@@ -205,23 +205,23 @@ private fun toMono16k(samples: JavaAudioDeviceModule.AudioSamples): ByteArray {
 }
 
 @RequiresApi(33)
-private suspend fun captureSpeech(context: Context, engine: android.content.ComponentName?, lang: String, onListening: () -> Unit,
+internal suspend fun captureSpeech(context: Context, engine: android.content.ComponentName?, lang: String, onListening: () -> Unit,
     publish: (String) -> Unit,
-): Outcome = coroutineScope {
+): CaptureOutcome = coroutineScope {
     val samples = Channel<JavaAudioDeviceModule.AudioSamples>(32, BufferOverflow.DROP_OLDEST)
     VideoCaptionPcm.listener.set(samples)
     try {
-        val first = withTimeoutOrNull(4_000) { samples.receive() } ?: return@coroutineScope Outcome.RETRY
+        val first = withTimeoutOrNull(4_000) { samples.receive() } ?: return@coroutineScope CaptureOutcome.RETRY
         if (first.audioFormat != AudioFormat.ENCODING_PCM_16BIT || first.sampleRate % 16_000 != 0) {
             Log.w(CallVideoCaptions.TAG, "unsupported call audio ${first.audioFormat} ${first.sampleRate}")
-            return@coroutineScope Outcome.NEXT
+            return@coroutineScope CaptureOutcome.NEXT
         }
         val service = if (engine == null) SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             else SpeechRecognizer.createSpeechRecognizer(context, engine)
         try {
             val (read, write) = ParcelFileDescriptor.createPipe()
             try {
-                val result = CompletableDeferred<Outcome>()
+                val result = CompletableDeferred<CaptureOutcome>()
                 var segmented = false
                 fun firstText(bundle: Bundle?) = bundle
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()
@@ -234,18 +234,18 @@ private suspend fun captureSpeech(context: Context, engine: android.content.Comp
                             publish(it)
                         }
                     }
-                    override fun onEndOfSegmentedSession() { result.complete(Outcome.RETRY) }
+                    override fun onEndOfSegmentedSession() { result.complete(CaptureOutcome.RETRY) }
                     override fun onResults(results: Bundle?) {
                         if (!segmented) firstText(results)?.let(publish)
-                        result.complete(Outcome.RETRY)
+                        result.complete(CaptureOutcome.RETRY)
                     }
                     override fun onError(error: Int) {
                         Log.i(CallVideoCaptions.TAG, "recognizer error $error on ${engine ?: "on-device"} ($lang)")
                         result.complete(when (error) {
-                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> Outcome.RETRY
+                            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> CaptureOutcome.RETRY
                             SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE, SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> Outcome.NEXT
-                            else -> Outcome.FAILED
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> CaptureOutcome.NEXT
+                            else -> CaptureOutcome.FAILED
                         })
                     }
                     override fun onBeginningOfSpeech() = Unit
@@ -274,7 +274,7 @@ private suspend fun captureSpeech(context: Context, engine: android.content.Comp
                         while (isActive) {
                             if (next.sampleRate != first.sampleRate || next.channelCount != first.channelCount ||
                                 next.audioFormat != first.audioFormat) {
-                                result.complete(Outcome.RETRY)
+                                result.complete(CaptureOutcome.RETRY)
                                 break
                             }
                             val bytes = toMono16k(next)
@@ -285,7 +285,7 @@ private suspend fun captureSpeech(context: Context, engine: android.content.Comp
                                 if (error.errno != OsConstants.EAGAIN) throw error
                                 if (SystemClock.elapsedRealtime() - lastAccepted >= 1_000) {
                                     Log.w(CallVideoCaptions.TAG, "recognizer stopped reading audio on ${engine ?: "on-device"}")
-                                    result.complete(Outcome.FAILED)
+                                    result.complete(CaptureOutcome.FAILED)
                                     break
                                 }
                             }
@@ -295,7 +295,7 @@ private suspend fun captureSpeech(context: Context, engine: android.content.Comp
                         throw cancelled
                     } catch (e: Exception) {
                         Log.w(CallVideoCaptions.TAG, "caption audio pipe failed", e)
-                        result.complete(Outcome.FAILED)
+                        result.complete(CaptureOutcome.FAILED)
                     }
                 }
                 try {

@@ -4,4 +4,6 @@
     <locale android:name="zh-TW" />
     <locale android:name="en" />
     <locale android:name="ko" />
+    <locale android:name="ja" />
+    <locale android:name="vi" />
 </locale-config>

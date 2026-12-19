@@ -196,6 +196,16 @@ fun AiEngineSection(gemini: String, onGemini: (String) -> Unit, claude: String, 
                         ModelField("claude", "模型（預設 {0}）".trf(AiConfig.DEFAULT_MODELS["claude"])) { changed() }
                         TextButton(onClick = { open("https://console.anthropic.com/settings/keys") }) { Text("取得 Claude 金鑰 →".tr, color = Brand.Cyan) }
                     }
+                    LlmKind.GROQ -> {
+                        SecretPref("groq_key", "Groq API Key") { changed() }
+                        ModelField("groq", "模型（預設 {0}）".trf(AiConfig.DEFAULT_MODELS["groq"])) { changed() }
+                        TextButton(onClick = { open("https://console.groq.com/keys") }) { Text("取得 Groq 金鑰 →".tr, color = Brand.Cyan) }
+                    }
+                    LlmKind.OPENROUTER -> {
+                        SecretPref("openrouter_key", "OpenRouter API Key") { changed() }
+                        ModelField("openrouter", "模型（預設 {0}）".trf(AiConfig.DEFAULT_MODELS["openrouter"])) { changed() }
+                        TextButton(onClick = { open("https://openrouter.ai/keys") }) { Text("取得 OpenRouter 金鑰 →".tr, color = Brand.Cyan) }
+                    }
                 }
             }
             val missing = AiConfig.pipelineMissing(context)

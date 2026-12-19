@@ -38,4 +38,14 @@ object PhotoAlbum {
         count % 3 == 2 -> List(count / 3) { 3 } + 2
         else -> List(count / 3 - 1) { 3 } + listOf(2, 2)
     }
+
+    /**
+     * LINE 式的相簿排法（Dylan 2026-12-19 指定照 LINE）：一次最多 2 欄，剩 1 張時最後一列是單張橫幅
+     * （3 → 2,1；5 → 2,2,1；4 → 2,2）。單張那一列橫跨整個泡泡寬度、高度約 0.66 倍寬（見 AccountConversation）。
+     */
+    fun lineRows(count: Int): List<Int> = when {
+        count <= 0 -> emptyList()
+        count % 2 == 0 -> List(count / 2) { 2 }
+        else -> List(count / 2) { 2 } + 1
+    }
 }

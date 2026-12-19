@@ -37,6 +37,8 @@ object AiConfig {
         LLAMA("Meta Llama", "Llama 4 等開源模型（OpenAI 相容端點，可改）".tr),
         OPENAI("OpenAI GPT", "GPT 系列".tr),
         CLAUDE("Anthropic Claude", "Claude 系列，長篇整理與結構化強".tr),
+        GROQ("Groq（不訓練）".tr, "開源模型，速度快、免費額度不訓練你的資料".tr),
+        OPENROUTER("OpenRouter／Qwen".tr, "一個金鑰打多家開源模型（Qwen 等）".tr),
     }
 
     /** 各个模型栏位的预设值（使用者可以在设定里改成新版本）。 */
@@ -48,7 +50,11 @@ object AiConfig {
         "llama" to "Llama-4-Maverick-17B-128E-Instruct-FP8",
         "openai" to "gpt-5-mini",
         "claude" to ReportGenerator.MODEL,
+        "groq" to "llama-3.3-70b-versatile",
+        "openrouter" to "qwen/qwen-2.5-72b-instruct",
     )
+    const val DEFAULT_GROQ_BASE = "https://api.groq.com/openai/v1"
+    const val DEFAULT_OPENROUTER_BASE = "https://openrouter.ai/api/v1"
     const val DEFAULT_LLAMA_BASE = "https://api.llama.com/compat/v1"
 
     /** 使用者有没有在新版设定里明确选过模式（没选过就沿用旧版行为：有 Gemini 金钥用 Gemini）。 */
@@ -98,6 +104,14 @@ object AiConfig {
             OpenAiCompatLlm("OpenAI GPT", "https://api.openai.com/v1", key, model(c, "openai"), maxChars = 150_000, maxTokens = null)
         }
         LlmKind.CLAUDE -> Settings.apiKey(c).takeIf { it.isNotBlank() }?.let { ClaudeLlm(it, model(c, "claude")) }
+        LlmKind.GROQ -> get(c, "groq_key").takeIf { it.isNotBlank() }?.let { key ->
+            OpenAiCompatLlm("Groq", get(c, "groq_base").ifBlank { DEFAULT_GROQ_BASE }.trimEnd('/'), key, model(c, "groq"),
+                maxChars = 60_000, maxTokens = null)
+        }
+        LlmKind.OPENROUTER -> get(c, "openrouter_key").takeIf { it.isNotBlank() }?.let { key ->
+            OpenAiCompatLlm("OpenRouter", get(c, "openrouter_base").ifBlank { DEFAULT_OPENROUTER_BASE }.trimEnd('/'), key, model(c, "openrouter"),
+                maxChars = 60_000, maxTokens = null)
+        }
     }
 
     /** 组合式还缺什么（给设定页与错误讯息）；都好了 → null。 */

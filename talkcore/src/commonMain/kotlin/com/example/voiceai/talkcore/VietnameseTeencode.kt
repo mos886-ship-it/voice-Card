@@ -13,6 +13,9 @@ object VietnameseTeencode {
         "zậy" to "vậy", "cx" to "cũng", "mik" to "mình", "ròi" to "rồi",
     )
 
+    /** 給設定畫面看的詞條（原文 → 展開）。 */
+    val entries: List<Pair<String, String>> = expansions.toList()
+
     fun forTranslation(text: String, sourceLanguage: String): String {
         val language = sourceLanguage.substringBefore('-').substringBefore('_')
         if (!language.equals("vi", ignoreCase = true)) return text

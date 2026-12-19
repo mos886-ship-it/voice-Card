@@ -1,0 +1,145 @@
+{
+  "format": "dylan.sticker-pack",
+  "schemaVersion": 1,
+  "title": "大D 角色貼圖",
+  "packs": [
+    {
+      "pack": "daily",
+      "title": "大D 日常・台灣",
+      "stickers": [
+        {
+          "id": "daily_1",
+          "file": "stickers/dylan_character/daily/daily_1.png",
+          "label": "站立揮手"
+        },
+        {
+          "id": "daily_2",
+          "file": "stickers/dylan_character/daily/daily_2.png",
+          "label": "夜市吃珍奶"
+        },
+        {
+          "id": "daily_3",
+          "file": "stickers/dylan_character/daily/daily_3.png",
+          "label": "登山拿登山杖"
+        },
+        {
+          "id": "daily_4",
+          "file": "stickers/dylan_character/daily/daily_4.png",
+          "label": "跳舞尾巴展開"
+        },
+        {
+          "id": "daily_5",
+          "file": "stickers/dylan_character/daily/daily_5.png",
+          "label": "坐著看書"
+        },
+        {
+          "id": "nightmarket_1",
+          "file": "stickers/dylan_character/nightmarket/nightmarket_1.png",
+          "label": "逛夜市"
+        },
+        {
+          "id": "wealth_1",
+          "file": "stickers/dylan_character/wealth/wealth_1.png",
+          "label": "財運"
+        },
+        {
+          "id": "mazu_1",
+          "file": "stickers/dylan_character/mazu/mazu_1.png",
+          "label": "媽祖保庇"
+        }
+      ]
+    },
+    {
+      "pack": "mood",
+      "title": "大D 心情・音樂",
+      "stickers": [
+        {
+          "id": "emotions_1",
+          "file": "stickers/dylan_character/emotions/emotions_1.png",
+          "label": "愛心眼喜歡你"
+        },
+        {
+          "id": "emotions_2",
+          "file": "stickers/dylan_character/emotions/emotions_2.png",
+          "label": "哭哭求抱抱"
+        },
+        {
+          "id": "emotions_3",
+          "file": "stickers/dylan_character/emotions/emotions_3.png",
+          "label": "生氣鼓嘴"
+        },
+        {
+          "id": "emotions_4",
+          "file": "stickers/dylan_character/emotions/emotions_4.png",
+          "label": "加油握拳"
+        },
+        {
+          "id": "emotions_5",
+          "file": "stickers/dylan_character/emotions/emotions_5.png",
+          "label": "晚安蓋被子"
+        },
+        {
+          "id": "music_1",
+          "file": "stickers/dylan_character/music/music_1.png",
+          "label": "閃亮歡呼"
+        },
+        {
+          "id": "music_2",
+          "file": "stickers/dylan_character/music/music_2.png",
+          "label": "拿麥唱歌"
+        },
+        {
+          "id": "music_3",
+          "file": "stickers/dylan_character/music/music_3.png",
+          "label": "戴耳聽歌"
+        }
+      ]
+    },
+    {
+      "pack": "travel",
+      "title": "大D 四季旅行",
+      "stickers": [
+        {
+          "id": "spring_1",
+          "file": "stickers/dylan_character/spring/spring_1.png",
+          "label": "春櫻"
+        },
+        {
+          "id": "summer_1",
+          "file": "stickers/dylan_character/summer/summer_1.png",
+          "label": "夏天海邊"
+        },
+        {
+          "id": "autumn_1",
+          "file": "stickers/dylan_character/autumn/autumn_1.png",
+          "label": "秋天"
+        },
+        {
+          "id": "winter_1",
+          "file": "stickers/dylan_character/winter/winter_1.png",
+          "label": "冬天"
+        },
+        {
+          "id": "japan_1",
+          "file": "stickers/dylan_character/japan/japan_1.png",
+          "label": "日本"
+        },
+        {
+          "id": "korea_1",
+          "file": "stickers/dylan_character/korea/korea_1.png",
+          "label": "韓國"
+        },
+        {
+          "id": "usa_1",
+          "file": "stickers/dylan_character/usa/usa_1.png",
+          "label": "美國"
+        },
+        {
+          "id": "vietnam_1",
+          "file": "stickers/dylan_character/vietnam/vietnam_1.png",
+          "label": "越南"
+        }
+      ]
+    }
+  ]
+}

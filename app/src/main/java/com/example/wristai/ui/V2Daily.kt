@@ -1,4 +1,12 @@
 package com.example.wristai.ui
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 
 import androidx.annotation.RawRes
 import androidx.compose.foundation.background
@@ -52,18 +60,18 @@ internal object Daily {
 
 /** 頁首：‹ 返回鈕、大D 姿勢圖、標題（明體）、右側標籤。原稿 .app-title（margin 6/0/14）。 */
 @Composable internal fun DailyTitle(back: String, @RawRes icon: Int, title: String, tag: String?, tagBg: Color = Daily.azureSoft,
-                                    tagFg: Color = Daily.azure, onBack: () -> Unit) {
+                                    tagFg: Color = Daily.azure, onBack: () -> Unit, iconSlot: (@Composable () -> Unit)? = null, showBack: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.testTag("dailyBack").heightIn(min = 40.dp).clip(CircleShape).background(Daily.card, CircleShape)
+        if (showBack) Box(Modifier.testTag("dailyBack").heightIn(min = 40.dp).clip(CircleShape).background(Daily.card, CircleShape)
             .border(Daily.hair, Daily.line, CircleShape).clickable(role = Role.Button, onClick = onBack)
             .padding(horizontal = 13.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
             Label(back, 14.08f, Daily.navy2, 900, 20f)
         }
-        Bird(icon, 46f)
+        if (iconSlot != null) iconSlot() else Bird(icon, 46f)
         Label(title, 21.6f, Daily.navy, 700, 35.64f, serif = true)
         Spacer(Modifier.weight(1f))
-        if (tag != null) Box(Modifier.background(tagBg, CircleShape).padding(horizontal = 9.dp, vertical = 2.dp)) { Label(tag, 12f, tagFg, 900, 19.8f) }
+        if (tag != null) Box(Modifier.background(tagBg, CircleShape).padding(horizontal = 9.dp, vertical = 2.dp)) { Label(tag, 12f, tagFg, 900, 19.8f, maxLines = 1) }   // 2026-12-20 標籤不換行（大字模式會變兩行）
     }
 }
 
@@ -150,4 +158,79 @@ internal object Daily {
             Box(Modifier.size(24.dp).shadow(1.dp, CircleShape).background(Color.White, CircleShape))
         }
     }
+}
+
+/* ---------- 按鈕卡片 vs 資料卡片（2026-12-20 Dylan：「按鈕卡片與資料卡片要有點反差」）----------
+ * 資料卡（DCard）：白紙底 Daily.card＋0.67 細框 Daily.line，不加陰影。
+ * 按鈕卡（DActionRow／DActionButton／DActionTile）：有色淺底＋1.33 同色框＋1.5 微陰影＋粗字；
+ * 選項（DTog）：未選＝白紙細框；選中＝淺藍底＋1.6 藍框＋藍粗字；步進鈕（DStepBtn）同樣用淺藍底＋藍框。 */
+private data class ActionTone(val bg: Color, val line: Color, val ink: Color)
+@Composable private fun actionTone(tone: Int): ActionTone = when (tone) {
+    0 -> ActionTone(Daily.goldSoft, tint(Color(0xFFD9B15A)), Daily.goldText)
+    2 -> ActionTone(Daily.doneBg, Daily.doneLine, Daily.doneInk)
+    3 -> ActionTone(tint(Color(0xFFFBECEC)), Daily.dangerLine, Daily.dangerInk)
+    else -> ActionTone(Daily.azureSoft, tint(Color(0xFF8FB8C9)), Daily.azure)
+}
+
+/** 整列按鈕卡：左邊標題＋小字、右邊可帶 ›。 */
+@Composable internal fun DActionRow(title: String, sub: String = "", tag: String, tone: Int = 1, chevron: Boolean = false, modifier: Modifier = Modifier, click: () -> Unit) {
+    val t = actionTone(tone); val shape = Paper.round(16.dp)
+    Row(modifier.fillMaxWidth().testTag(tag).shadow(1.5.dp, shape).clip(shape).background(t.bg, shape).border(1.33.dp, t.line, shape)
+        .clickable(role = Role.Button, onClick = click).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Label(title, 15.2f, t.ink, 900, 21f)
+            if (sub.isNotEmpty()) Label(sub, 12f, Daily.muted, 500, 17f)
+        }
+        if (chevron) Label("›", 17f, t.ink, 900, 21f, literal = true)
+    }
+}
+
+/** 整列置中按鈕（單顆動作）。 */
+@Composable internal fun DActionButton(label: String, tag: String, tone: Int = 1, modifier: Modifier = Modifier, click: () -> Unit) {
+    val t = actionTone(tone); val shape = Paper.round(14.dp)
+    Box(modifier.fillMaxWidth().testTag(tag).heightIn(min = 46.dp).shadow(1.5.dp, shape).clip(shape).background(t.bg, shape)
+        .border(1.33.dp, t.line, shape).clickable(role = Role.Button, onClick = click).padding(horizontal = 10.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center) { Label(label, 14.4f, t.ink, 900, 20f) }
+}
+
+/** 半寬大按鈕卡（兩顆並排；上面粗標題、下面小字）。 */
+@Composable internal fun DActionTile(title: String, sub: String, tag: String, tone: Int = 1, modifier: Modifier = Modifier, click: () -> Unit) {
+    val t = actionTone(tone); val shape = Paper.round(16.dp)
+    Column(modifier.testTag(tag).heightIn(min = 86.dp).shadow(1.5.dp, shape).clip(shape).background(t.bg, shape).border(1.33.dp, t.line, shape)
+        .clickable(role = Role.Button, onClick = click).padding(horizontal = 10.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Label(title, 15.6f, t.ink, 900, 21f)
+        if (sub.isNotEmpty()) Label(sub, 11.8f, Daily.muted, 500, 16.5f, align = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+    }
+}
+
+/** 選項／開關膠囊：未選＝白紙細框；選中＝淺藍底＋較粗藍框＋藍粗字（跟 DPill 的原稿樣式分開，用在新的飲食／家庭頁做反差）。 */
+@Composable internal fun DTog(label: String, on: Boolean = false, tag: String? = null, pending: Boolean = false, minWidth: Float = 0f, modifier: Modifier = Modifier, click: () -> Unit) {
+    Box(modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).heightIn(min = 40.dp).widthIn(min = minWidth.dp).alpha(if (pending) .45f else 1f)
+        .clip(CircleShape).background(if (on) Daily.azureSoft else Daily.card, CircleShape)
+        .border(if (on) 1.6.dp else Daily.hair, if (on) Daily.azure else Daily.line2, CircleShape).clickable(role = Role.Button, onClick = click)
+        .padding(horizontal = 15.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Label(label, 14.4f, if (on) Daily.azure else Daily.navy2, if (on) 900 else 700, 20f)
+    }
+}
+
+/** 步進鈕（－／＋、‹／› 箭頭）：淺藍底＋藍框＋藍字，跟資料卡分得出來。 */
+@Composable internal fun DStepBtn(s: String, tag: String, size: Int = 40, click: () -> Unit) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(Daily.azureSoft, CircleShape).border(1.2.dp, Daily.azureLine, CircleShape)
+        .clickable(role = Role.Button, onClick = click).testTag(tag), contentAlignment = Alignment.Center) {
+        Label(s, 17f, Daily.azure, 900, 20f, literal = true)
+    }
+}
+
+/** 主頁切換「翻頁」動畫（2026-12-20 Dylan）：往右的分頁從右邊滑入、往左從左邊滑入，舊頁往反方向退一點並淡出。 */
+internal fun pageTurnSpec(initial: String, target: String): ContentTransform {
+    val order = listOf("today", "chats", "records", "me")
+    val a = order.indexOf(initial); val b = order.indexOf(target)
+    val forward = when { a == 3 && b == 0 -> true; a == 0 && b == 3 -> false; else -> b >= a || a < 0 }
+    // 2026-12-20 Dylan：slide + fade——新頁從右（或左）滑入並淡入，舊頁往反方向退一點並淡出。
+    val enter = slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) it else -it } +
+        fadeIn(animationSpec = tween(240))
+    val exit = slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) -it / 4 else it / 4 } +
+        fadeOut(animationSpec = tween(220))
+    return ContentTransform(enter, exit)
 }

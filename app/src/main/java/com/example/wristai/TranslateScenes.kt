@@ -88,7 +88,7 @@ object TranslateScene {
     }
 
     /** 使用者自己的語言（ML Kit 代碼）：畫面語言。 */
-    fun myLang(): String = when (I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh" }
+    fun myLang(): String = when (I18n.lang) { "en" -> "en"; "ko" -> "ko"; "ja" -> "ja"; "vi" -> "vi"; else -> "zh" }
 
     /** 對方的語言：「說的 / 翻成」兩邊裡不是我的那一個。兩邊都不是我的語言時，片語翻成「說的」那邊（對方在說的語言）。 */
     fun otherLang(source: String, target: String, me: String = myLang()): String {
@@ -103,7 +103,7 @@ object TranslateScene {
         return try {
             val cond = DownloadConditions.Builder().apply { if (Settings.translateModelsWifiOnly(c)) requireWifi() }.build()
             t.downloadModelIfNeeded(cond).await()
-            val out = t.translate(text).await()
+            val out = t.translate(com.example.voiceai.talkcore.ChatSlang.forTranslation(text, from)).await()
             TranslateFixes.apply(c, if (to == "zh") TraditionalChinese.convert(out) else out, to)
         } catch (_: Exception) { null } finally { t.close() }
     }
