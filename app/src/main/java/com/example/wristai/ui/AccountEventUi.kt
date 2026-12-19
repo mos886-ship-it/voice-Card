@@ -127,6 +127,9 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
     var capacity by rememberSaveable { mutableStateOf("") }
     var fee by rememberSaveable { mutableStateOf("") }
     var weekly by rememberSaveable { mutableStateOf(false) }
+    // 06 活動樣本：聚會餐敘預設帶入的模組（照 V2Templates：出席確認／訂位／點餐投票／忌口彙整／費用分帳／美食打卡；集合點與 GPS、爬梯子・骰子可再加）
+    val dinnerAllModules = listOf("出席確認", "訂位", "點餐投票", "忌口彙整", "費用分帳", "美食打卡", "集合點與 GPS", "爬梯子・骰子")
+    var dinnerPicked by rememberSaveable { mutableStateOf(listOf(0, 1, 2, 3, 4, 5)) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val group = AccountGroupsStore.find(gid)
@@ -148,6 +151,18 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
                 }
             }
         }
+        if (sample == "dinner") Panel {
+            Label("🍲 " + "聚會餐敘樣本帶入這些模組".tr, 16f, Paper.navy, 900, 22f)
+            Note("出席確認、訂位、點餐投票、忌口彙整、費用分帳、美食打卡會先勾好；發布前可增減（集合點與 GPS、爬梯子・骰子要自己加）。平安回報、飲食週報是群組常駐卡，不在這場活動裡。".tr)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                dinnerAllModules.forEachIndexed { idx, name ->
+                    val on = idx in dinnerPicked
+                    PaperPill((if (on) "✓ " else "") + name.tr, on = on, small = true) {
+                        dinnerPicked = if (on) dinnerPicked - idx else dinnerPicked + idx
+                    }
+                }
+            }
+        }
         Panel {
             Label("必填只有三件事".tr, 16f, Paper.navy, 900, 22f)
             Input("標題".tr, title) { title = it.take(60) }
@@ -165,11 +180,11 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
         }
         error?.let { Note(it) }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            PaperPill("先存草稿".tr, small = true) { if (!busy) submit(context, scope, gid, sample, title, dateText, place, capacity, fee, weekly, publish = false,
+            PaperPill("先存草稿".tr, small = true) { if (!busy) submit(context, scope, gid, sample, title, dateText, place, capacity, fee, weekly, dinnerPicked.map { dinnerAllModules[it] }, publish = false,
                 onOk = { eid -> onDone(eid) }, onErr = { error = it }, setBusy = { busy = it }) }
             Spacer(Modifier.weight(1f))
             Act(if (busy) "送出中…".tr else "發布活動".tr, true) {
-                if (!busy) submit(context, scope, gid, sample, title, dateText, place, capacity, fee, weekly, publish = true,
+                if (!busy) submit(context, scope, gid, sample, title, dateText, place, capacity, fee, weekly, dinnerPicked.map { dinnerAllModules[it] }, publish = true,
                     onOk = { eid -> onDone(eid) }, onErr = { error = it }, setBusy = { busy = it })
             }
         }
@@ -178,7 +193,7 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
 }
 
 private fun submit(context: Context, scope: kotlinx.coroutines.CoroutineScope, gid: String, sample: String, title: String,
-                   dateText: String, place: String, capacity: String, fee: String, weekly: Boolean, publish: Boolean,
+                   dateText: String, place: String, capacity: String, fee: String, weekly: Boolean, modules: List<String>, publish: Boolean,
                    onOk: (String) -> Unit, onErr: (String) -> Unit, setBusy: (Boolean) -> Unit) {
     if (title.isBlank()) { onErr("活動名稱不能空白".tr); return }
     setBusy(true)
@@ -186,7 +201,7 @@ private fun submit(context: Context, scope: kotlinx.coroutines.CoroutineScope, g
         try {
             val secret = AccountStore.deviceSecret(context) ?: error("no secret")
             val body = JSONObject().put("title", title.trim()).put("sample", sample).put("invite_scope", "all")
-                .put("publish", publish).put("modules", JSONArray())
+                .put("publish", publish).put("modules", JSONArray(if (sample == "dinner") modules else emptyList()))
             val at = parseDateTime(dateText)
             if (at != null) body.put("at", at) else body.put("poll", true)
             if (place.isNotBlank()) body.put("place", JSONObject().put("name", place.trim()).put("lat", 0.0).put("lon", 0.0))
@@ -636,7 +651,7 @@ private fun String.blankToNull(): String? = takeIf { it.isNotBlank() }
 private fun fmtMoney(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else "%.1f".format(v)
 
 /** 活動照片打卡：從相簿讀圖 → 轉正（EXIF）、最長邊 1600、JPEG 85；縮圖 320。 */
-private fun eventPhotoBytes(context: Context, uri: Uri): Pair<ByteArray, ByteArray> {
+internal fun eventPhotoBytes(context: Context, uri: Uri): Pair<ByteArray, ByteArray> {
     val cr = context.contentResolver
     val raw = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("讀不到照片")
     val orient = runCatching {
@@ -667,7 +682,7 @@ private fun eventPhotoBytes(context: Context, uri: Uri): Pair<ByteArray, ByteArr
 }
 
 /** 活動打卡照片縮圖（A19 群組媒體讀取）。 */
-@Composable private fun EventPhotoThumb(gid: String, mediaId: String) {
+@Composable internal fun EventPhotoThumb(gid: String, mediaId: String) {
     val context = LocalContext.current
     var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(gid, mediaId) {

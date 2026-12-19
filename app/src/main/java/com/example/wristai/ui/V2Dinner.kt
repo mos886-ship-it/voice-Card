@@ -21,31 +21,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 /** talkcore 的 DinnerPreview 把排行拆成兩個清單給 Swift；這頁照舊用 (菜, 票數)。 */
 private val DinnerPreview.tally get()=tallyDishes.zip(tallyCounts)
 
-private val cocoa get()=tintNight(Color(0xFF2A1A10))
-private val coffee get()=tintNight(Color(0xFF1E1209))
-private val toast get()=tintNight(Color(0xFF4A2E1B))
-private val chestnut get()=tintNight(Color(0xFF5A3A22))
-private val tan get()=tintNight(Color(0xFFC4A58C))
-private val sand get()=tintNight(Color(0xFFF0DCC4))
-private val biscuit get()=tintNight(Color(0xFFA9825F))
+internal val cocoa get()=tintNight(Color(0xFF2A1A10))
+internal val coffee get()=tintNight(Color(0xFF1E1209))
+internal val toast get()=tintNight(Color(0xFF4A2E1B))
+internal val chestnut get()=tintNight(Color(0xFF5A3A22))
+internal val tan get()=tintNight(Color(0xFFC4A58C))
+internal val sand get()=tintNight(Color(0xFFF0DCC4))
+internal val biscuit get()=tintNight(Color(0xFFA9825F))
 private val notes=listOf("招牌 · 可做不辣版","清淡 · 長輩友善","蒜泥另外放","素食可吃 · 不加蝦醬")
 
-@Composable private fun DinnerCard(min:Int,mod:Modifier=Modifier,pad:Int=16,content:@Composable ColumnScope.()->Unit){
+@Composable internal fun DinnerCard(min:Int,mod:Modifier=Modifier,pad:Int=16,content:@Composable ColumnScope.()->Unit){
     val shape=RoundedCornerShape(if(pad==14)16.dp else 18.dp)
     Column(mod.fillMaxWidth().heightIn(min=min.dp).background(cocoa,shape).border(1.14.dp,toast,shape)
         .padding(horizontal=pad.dp).padding(top=pad.dp),content=content)
 }
-@Composable private fun DinnerTitle(title:String,sub:String){
+@Composable internal fun DinnerTitle(title:String,sub:String){
     Row(verticalAlignment=Alignment.CenterVertically){
         Ink(title,16f,line=27f,mod=Modifier.weight(1f))
         Ink(sub,12f,biscuit,800,20f)
     }
 }
-@Composable private fun DinnerNote(text:String,status:Boolean=false){
+@Composable internal fun DinnerNote(text:String,status:Boolean=false){
     Ink(text,if(status)14.4f else 12.9f,if(status)tintNight(Color(0xFF9FD8B4)) else tan,if(status)800 else 400,if(status)23f else 21f,
         Modifier.padding(horizontal=2.dp))
 }
-@Composable private fun DinnerButton(label:String,sub:String="",gold:Boolean=true,mod:Modifier=Modifier,action:()->Unit){
+@Composable internal fun DinnerButton(label:String,sub:String="",gold:Boolean=true,mod:Modifier=Modifier,action:()->Unit){
     val shape=Paper.round(15.dp)
     val color=if(gold)tintNight(Color(0xFF291703)) else sand
     Column(mod.fillMaxWidth().heightIn(min=if(sub.isBlank())48.dp else 66.dp)

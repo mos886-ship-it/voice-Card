@@ -29,6 +29,7 @@ import org.json.JSONObject
  * 這輪先接羽球記分板（badminton）；其餘 module 先轉到設計稿深度頁（ActivityScreens.deepLink），下一輪改吃真資料。
  */
 @Composable internal fun LiveEventDeep(gid: String, eid: String, module: String, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    if (module == "dinner") { LiveDeepDinner(gid, eid, onBack); return }
     if (module != "badminton") {
         val demo = when (module) { "hiking" -> "hiking"; "cycling" -> "ride"; "golf" -> "golf"; "dinner" -> "dinner"; "care" -> "care"; else -> "all" }
         LaunchedEffect(Unit) { onOpen(demo) }
