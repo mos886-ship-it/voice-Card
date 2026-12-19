@@ -5280,5 +5280,11 @@
  "座標仍從群組對話的位置分享送出；這裡只標記這場活動正在共享。": {"en": "Coordinates are still sent via location sharing in the group chat; this only marks the activity as sharing.", "ko": "좌표는 그룹 대화의 위치 공유로 전송되며, 여기서는 이 활동이 공유 중임을 표시만 합니다."},
  "我已繳 {0}": {"en": "I paid {0}", "ko": "나 {0} 납부"},
  "繳費金額（留空＝活動費用）": {"en": "Amount (blank = activity fee)", "ko": "납부 금액 (비우면 활동 비용)"},
- "我繳費": {"en": "Pay", "ko": "납부"}
+ "我繳費": {"en": "Pay", "ko": "납부"},
+ "開啟羽球記分板": {"en": "Open badminton scoreboard", "ko": "배드민턴 스코어보드 열기"},
+ "開啟高爾夫記分卡": {"en": "Open golf scorecard", "ko": "골프 스코어카드 열기"},
+ "開啟騎乘儀表": {"en": "Open ride dashboard", "ko": "라이딩 대시보드 열기"},
+ "開啟登山儀表": {"en": "Open hiking dashboard", "ko": "등산 대시보드 열기"},
+ "開啟聚餐深度頁": {"en": "Open dinner deep page", "ko": "식사 심화 페이지 열기"},
+ "開啟回診照顧頁": {"en": "Open clinic visit page", "ko": "진료 동행 페이지 열기"}
 }

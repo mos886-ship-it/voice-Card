@@ -177,7 +177,7 @@ import com.example.voiceai.talkcore.todayCards
                     else if(live && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+$").matches(page)) {
                         val parts = page.split("/")
                         val gid = parts[1]; val eid = parts[3]
-                        LiveEventDetail(gid, eid, onBack = { open("back") }, onChat = { open("accgroupchat/$gid") }, onTeam = { ng -> open("accteam/$ng") })
+                        LiveEventDetail(gid, eid, onBack = { open("back") }, onChat = { open("accgroupchat/$gid") }, onTeam = { ng -> open("accteam/$ng") }, onOpen = { open(it) })
                     }
                     else if(live && page.startsWith("accgroup/")) LiveGroupHome(page.substringAfter('/'), open)
                     else if(live && page.startsWith("accteam/")) LiveTeamHome(page.substringAfter('/'), open)

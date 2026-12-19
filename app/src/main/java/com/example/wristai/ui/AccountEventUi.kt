@@ -213,7 +213,7 @@ internal fun parseDateTime(text: String): Long? {
 }
 
 /** 第十一個畫面：活動詳情（S1 A21 欄位：出席、集合點、清單、費用、投票、照片、GPS；主辦人：再發起一次／改期／取消／封存）。 */
-@Composable internal fun LiveEventDetail(gid: String, eid: String, onBack: () -> Unit, onChat: () -> Unit, onTeam: (String) -> Unit = {}) {
+@Composable internal fun LiveEventDetail(gid: String, eid: String, onBack: () -> Unit, onChat: () -> Unit, onTeam: (String) -> Unit = {}, onOpen: (String) -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val account = AccountStore.contact(context).orEmpty()
@@ -227,6 +227,15 @@ internal fun parseDateTime(text: String): Long? {
     var feeAmt by rememberSaveable { mutableStateOf("") }
     var photoBusy by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
+    // 活動深度專頁（依活動樣本）：真的活動詳情 → 該樣本的深度頁（設計稿七頁；A24 接真資料）
+    val module = when (ev?.optString("sample")) {
+        "dinner" -> "dinner"; "hiking" -> "hike"; "cycling" -> "ride"
+        "badminton" -> "badminton"; "golf" -> "golf"; "care" -> "care"; else -> ""
+    }
+    val deepLabel = when (module) {
+        "dinner" -> "開啟聚餐深度頁"; "hike" -> "開啟登山儀表"; "ride" -> "開啟騎乘儀表"
+        "badminton" -> "開啟羽球記分板"; "golf" -> "開啟高爾夫記分卡"; "care" -> "開啟回診照顧頁"; else -> ""
+    }
     LaunchedEffect(gid, eid, tick) {
         ev = fetchEvent(context, gid, eid)
         if (ev == null) error = "找不到這個活動。".tr
@@ -360,6 +369,9 @@ internal fun parseDateTime(text: String): Long? {
                 PaperPill("請假".tr, small = true) { act("rsvp", JSONObject().put("answer", "no")) }
             }
             error?.let { Note(it) }
+        }
+        if (deepLabel.isNotBlank()) Panel {
+            Act("🎛 " + deepLabel.tr, true) { onOpen(ActivityScreens.deepLink(module)) }
         }
         Choices(listOf("出席".tr, "集合點".tr, "清單".tr, "費用".tr, "投票".tr, "照片".tr), tab) { tab = it }
         when (tab) {
