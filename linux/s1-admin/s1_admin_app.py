@@ -3,6 +3,7 @@
 
 import argparse
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 import sys
 import threading
@@ -23,6 +24,7 @@ GROUPS = (
         ("tls_gateway", "HTTPS 分流"),
         ("ingress", "舊 HTTP 入口"),
         ("non_ai", "通訊服務"),
+        ("gateway", "入口整體狀態"),
         ("turn", "TURN 媒體中繼"),
     )),
     ("S1 · 資料與推播", (
@@ -31,7 +33,12 @@ GROUPS = (
         ("kafka", "Kafka 推播事件"),
         ("push", "APNs／FCM"),
         ("backup", "最近備份"),
+        ("backup_timer", "備份排程"),
         ("renewal", "TLS 憑證續期排程"),
+    )),
+    ("S1 · V2 帳號", (
+        ("accounts", "帳號服務"),
+        ("account_admin", "本機帳號管理"),
     )),
     ("Mac · AI 與 STUN", (
         ("mac_ai_link", "私有 AI 通道"),
@@ -111,6 +118,12 @@ def details(key, entry):
                 yield datetime.fromisoformat(finished).astimezone().strftime("%Y-%m-%d %H:%M")
             except ValueError:
                 pass
+    elif key == "accounts":
+        people, disabled, issuing = entry.get("people"), entry.get("disabled"), entry.get("issuing")
+        if type(people) is int and type(disabled) is int:
+            yield f"帳號 {people} 個 · 停用 {disabled} 個"
+        if type(issuing) is bool:
+            yield "發證開放中" if issuing else "發證暫停"
     elif key == "mac_ai":
         state = entry.get("model_state")
         if state in ("ready", "loading", "error"):
@@ -328,11 +341,11 @@ class AdminWindow(Gtk.ApplicationWindow):
                 error = None
             except FileNotFoundError:
                 rows = {}
-                error = "S1 本機名錄服務尚未啟用"
+                error = "S1 本機名錄目前沒有監聽。請檢查非 AI 服務的名錄設定。"
             except PermissionError:
                 rows = {}
                 error = "這個 Linux 帳號沒有名錄權限"
-            except (OSError, ValueError):
+            except (OSError, HTTPException, ValueError):
                 rows = {}
                 error = "無法讀取名錄。請確認已用獲准的 S1 本機帳號登入。"
             GLib.idle_add(self.show_directory, rows, error)
@@ -377,6 +390,11 @@ class AdminWindow(Gtk.ApplicationWindow):
             name = label(unit, "card-title")
             name.set_hexpand(True)
             row.append(name)
+            if unit == UNITS["backup_job"]:
+                row.append(state_label(result["entries"]["backup_job"]))
+                row.append(label(result["entries"]["backup_job"]["detail"], "detail"))
+                self.services.append(row)
+                continue
             active = fields.get("ActiveState", "未知")
             detail = fields.get("SubState")
             start = {"enabled": "開機啟用", "disabled": "未設開機啟用", "static": "由其他單元啟動"}

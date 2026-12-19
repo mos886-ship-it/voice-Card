@@ -1,7 +1,7 @@
 """Read the private S1 summary and local Linux service/resource status."""
 
 from datetime import datetime
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -21,6 +21,9 @@ UNITS = {
     "kafka": "kafka.service",
     "turn": "dylan-s1-turn.service",
     "renewal": "certbot.timer",
+    "account_admin": "dylan-s1-account-admin.service",
+    "backup_job": "dylan-s1-backup.service",
+    "backup_timer": "dylan-s1-backup.timer",
 }
 
 REASONS = {
@@ -66,7 +69,7 @@ def read_summary():
 
 def read_units():
     result = subprocess.run(
-        ["systemctl", "show", "--property=Id,LoadState,ActiveState,SubState,UnitFileState", *UNITS.values()],
+        ["systemctl", "show", "--property=Id,LoadState,ActiveState,SubState,UnitFileState,Result,ExecMainStatus,ExecMainExitTimestamp", *UNITS.values()],
         capture_output=True, text=True, timeout=2,
     )
     # systemctl may return a nonzero exit code if one unit has not been installed.
@@ -87,6 +90,17 @@ def unit_entry(fields):
     if state in {"inactive", "failed", "activating", "deactivating", "reloading", "maintenance"}:
         return {"status": "degraded", "detail": "systemd 服務未就緒"}
     return {"status": "unknown", "detail": "無法取得 systemd 狀態"}
+
+
+def backup_job_entry(fields):
+    if fields.get("ActiveState") in {"activating", "active"}:
+        return {"status": "unknown", "detail": "備份進行中"}
+    finished = fields.get("ExecMainExitTimestamp")
+    if fields.get("LoadState") != "loaded" or not finished or finished == "n/a":
+        return {"status": "unknown", "detail": "尚未讀到備份執行結果"}
+    result = fields.get("Result")
+    status = "ok" if result == "success" and fields.get("ExecMainStatus") == "0" else "degraded"
+    return {"status": status, "detail": f"systemd 備份完成時間 {finished}"}
 
 
 def read_ai_link():
@@ -130,7 +144,7 @@ def snapshot():
     try:
         summary = read_summary()
         summary_ok = True
-    except (OSError, ValueError) as exc:
+    except (OSError, HTTPException, ValueError) as exc:
         summary = {}
         summary_ok = False
         errors.append(str(exc) if type(exc) is ValueError else "無法讀取 S1 管理摘要")
@@ -142,12 +156,16 @@ def snapshot():
         errors.append("無法讀取 systemd 服務狀態")
 
     entries = {key: unit_entry(units.get(unit, {})) for key, unit in UNITS.items()}
-    for key in ("non_ai", "postgresql", "turn", "push", "backup", "mac_ai"):
+    for key in ("non_ai", "postgresql", "turn", "push", "backup", "mac_ai", "accounts", "account_admin", "gateway"):
         if key in summary:
             entries[key] = summary[key]
+    backup_job = backup_job_entry(units.get(UNITS["backup_job"], {}))
+    entries["backup_job"] = backup_job
+    if backup_job["status"] != "unknown" and entries.get("backup", {}).get("status") not in {"ok", "degraded"}:
+        entries["backup"] = {**backup_job, "detail": backup_job["detail"] + " · 摘要標記無法讀取"}
     try:
         entries["mac_ai_link"] = read_ai_link()
-    except OSError:
+    except (OSError, HTTPException):
         entries["mac_ai_link"] = {"status": "degraded", "detail": "尚未取得私有 AI HTTP 回應"}
     entries["mac_stun"] = {"status": "unprobed"}
     return {
