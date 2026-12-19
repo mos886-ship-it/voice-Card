@@ -407,6 +407,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                     go(route)
                 }
             }
+            else if(route.startsWith("acctdm/") || route.startsWith("accgroupchat/") || route.startsWith("accteam/") || route.startsWith("accgroup/")) go(route)
             else if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
             else if(route.startsWith("event/")) visible.find { it.id==route.substringAfter('/').toInt() }?.let { open(it) }
             else if(ActivityScreens.parseGroupRoute(route)!=null) {                                // 群組常駐頁（例如家庭平安），依登記表
@@ -422,6 +423,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 "call" -> legacy(Tab.TALK.route,2)
                 in ActivityScreens.routes -> go(route)
                 "back" -> back()
+                // 通話紀錄、帳號私訊／群組對話沿用目前分頁的返回堆疊（原本落到 else -> go(root=true)，返回會跳回「今天」）
+                "calllog", "acctgroupchat" -> go(route)
                 "contacts" -> go(contacts,true)
                 "myQr" -> showQr=true
                 "friendRequests","create","join","grouphome" -> go(route)
