@@ -1609,6 +1609,193 @@ try:
         code, badf = hit("/v1/accounts/call-log?filter=bogus", None, {"X-Account-Token": tokenA})
         assert code == 400, f"A30 壞 filter 應 400: {code}"
 
+        # ---- 4x) A32／A33／A34：登山深度、家庭平安、群組佈告欄 ----
+        code, gx = hit("/v1/talk/groups", {"name": "A34佈告欄", "members": [contactB], "kind": "friend"},
+                       {"X-Account-Token": tokenA})
+        assert code == 200, f"4x 建團: {code} {gx}"
+        gxid = gx["id"]
+        code, _ = hit("/v1/talk/groups/join", {"code": gxid}, {"X-Account-Token": tokenB})
+        assert code == 200
+        # A34：佈告欄（與對話分開、public_nutrition/public_place 控制）
+        code, brd0 = hit(f"/v1/talk/groups/{gxid}/board", None, {"X-Account-Token": tokenA})
+        assert code == 200 and brd0.get("posts") == [], f"A34 空佈告欄: {code} {brd0}"
+        code, bbad = hit(f"/v1/talk/groups/{gxid}/board", {"kind": "text", "text": ""}, {"X-Account-Token": tokenA})
+        assert code == 400 and bbad.get("error") == "內容不能是空的", f"A34 空文字應 400: {code} {bbad}"
+        code, bp1 = hit(f"/v1/talk/groups/{gxid}/board",
+                        {"kind": "food", "text": "🍜 牛肉麵", "kcal": 520, "protein": 28,
+                         "public_nutrition": False, "public_place": False, "lat": 25.03, "lon": 121.56},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and bp1.get("post", {}).get("id"), f"A34 貼文: {code} {bp1}"
+        p1id = bp1["post"]["id"]
+        code, brd1 = hit(f"/v1/talk/groups/{gxid}/board", None, {"X-Account-Token": tokenB})
+        e1 = next((p for p in brd1.get("posts", []) if p["id"] == p1id), None)
+        assert e1 and e1["kind"] == "food" and e1["text"] == "🍜 牛肉麵" and e1["by"] == contactA \
+            and "byName" in e1 and "kcal" not in e1 and "protein" not in e1 \
+            and "lat" not in e1 and "lon" not in e1, f"A34 未公開營養/地點不應出現: {e1}"
+        code, bp2 = hit(f"/v1/talk/groups/{gxid}/board",
+                        {"kind": "food", "text": "🍜 公開牛肉麵", "kcal": 520, "protein": 28,
+                         "public_nutrition": True, "public_place": True, "lat": 25.03, "lon": 121.56},
+                        {"X-Account-Token": tokenA})
+        assert code == 200
+        code, brd2 = hit(f"/v1/talk/groups/{gxid}/board", None, {"X-Account-Token": tokenA})
+        e2 = next((p for p in brd2.get("posts", []) if p["id"] == bp2["post"]["id"]), None)
+        assert e2 and e2.get("kcal") == 520 and e2.get("protein") == 28.0 or e2.get("protein") == 28, \
+            f"A34 公開營養: {e2}"
+        assert e2.get("lat") == 25.03 and e2.get("lon") == 121.56, f"A34 公開地點: {e2}"
+        # 佈告欄不塞重複群組訊息
+        code, gpollx = hit(f"/v1/talk/groups/{gxid}?after=0&wait=0", None, {"X-Account-Token": tokenB})
+        assert not any("牛肉麵" in str(m.get("text") or "") for m in gpollx.get("msgs", [])), \
+            f"A34 佈告欄不應進對話: {gpollx.get('msgs')}"
+        # 照片佈告欄（A19 群組媒體）
+        jpgx = b"\xff\xd8\xff\xe0" + b"e2e-board-jpeg" * 8
+        code, mu1 = hit(f"/v1/talk/groups/{gxid}/media",
+                        {"kind": "photo", "mime": "image/jpeg", "name": "b.jpg", "bytes_base64": t._b64(jpgx)},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and mu1.get("media_id"), f"A34 照片上傳: {code} {mu1}"
+        code, bp3 = hit(f"/v1/talk/groups/{gxid}/board",
+                        {"kind": "photo", "text": "照片卡", "media_id": mu1["media_id"]},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and bp3["post"].get("media_id") == mu1["media_id"], f"A34 照片貼文: {code} {bp3}"
+        # 刪除：非作者/非 owner 403；作者可刪
+        code, delbad = hit(f"/v1/talk/groups/{gxid}/board/{p1id}", None,
+                           {"X-Account-Token": tokenB}, method="DELETE")
+        assert code == 403, f"A34 非作者刪除應 403: {code} {delbad}"
+        code, delok = hit(f"/v1/talk/groups/{gxid}/board/{p1id}", None,
+                          {"X-Account-Token": tokenA}, method="DELETE")
+        assert code == 200 and delok.get("ok") is True, f"A34 刪除: {code} {delok}"
+        # A33：家庭平安（batt／回診日期／週報空物件）
+        t_at = int(time.time() * 1000) + 86400000
+        code, srep = hit(f"/v1/talk/groups/{gxid}/deep/safety/report",
+                         {"state": "ok", "batt": 73}, {"X-Account-Token": tokenA})
+        assert code == 200, f"A33 平安回報: {code} {srep}"
+        code, sbad = hit(f"/v1/talk/groups/{gxid}/deep/safety/report",
+                         {"state": "ok", "batt": 150}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A33 壞 batt 應 400: {code} {sbad}"
+        code, ap = hit(f"/v1/talk/groups/{gxid}/appointments",
+                       {"title": "回診", "at": t_at, "note": "帶健保卡", "who": contactB},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and ap.get("ok") is True and ap.get("appointment", {}).get("id"), \
+            f"A33 新增回診: {code} {ap}"
+        code, apbad = hit(f"/v1/talk/groups/{gxid}/appointments",
+                          {"title": "壞", "at": "x"}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A33 壞 at 應 400: {code} {apbad}"
+        code, apwho = hit(f"/v1/talk/groups/{gxid}/appointments",
+                          {"title": "壞", "at": t_at, "who": "nope"}, {"X-Account-Token": tokenA})
+        assert code == 404, f"A33 非成員 who 應 404: {code} {apwho}"
+        code, saf = hit(f"/v1/talk/groups/{gxid}/deep/safety?week=1", None, {"X-Account-Token": tokenB})
+        assert code == 200, f"A33 safety GET: {code} {saf}"
+        sv = saf["safety"]
+        sa = next((x for x in sv["statuses"] if x["contact"] == contactA), None)
+        sb = next((x for x in sv["statuses"] if x["contact"] == contactB), None)
+        assert sa and sa["state"] == "ok" and sa["batt"] == 73 and sb and sb["batt"] is None, \
+            f"A33 statuses batt: {sv['statuses']}"
+        na = next((a for a in sv.get("next_appointments", []) if a["title"] == "回診"), None)
+        assert na and na["at"] == t_at and na["note"] == "帶健保卡" and na["who"] == contactB \
+            and na["made_by"] == contactA and isinstance(na["created_at"], int), f"A33 next_appointments: {sv}"
+        assert sv.get("week_food") == {}, f"A33 week_food 空: {sv.get('week_food')}"
+        # A32：登山深度（手錶資料白名單／休息／攻頂／nudge／廣播／finish summary）
+        ev_at = int(time.time() * 1000) + 7 * 86400000
+        code, eh = hit(f"/v1/talk/groups/{gxid}/events",
+                       {"title": "登山", "sample": "hiking", "at": ev_at, "invite_scope": "all",
+                        "place": {"name": "主峰", "lat": 24.5, "lon": 121.3}},
+                       {"X-Account-Token": tokenA})
+        assert code == 200, f"A32 建活動: {code} {eh}"
+        ehid = eh.get("id") or eh.get("event", {}).get("id")
+        code, eget = hit(f"/v1/talk/groups/{gxid}/events/{ehid}", None, {"X-Account-Token": tokenA})
+        evd = eget.get("event", eget) if isinstance(eget, dict) else {}
+        assert code == 200 and evd.get("place", {}).get("lat") == 24.5 \
+            and evd.get("place", {}).get("lon") == 121.3, f"A32 活動 place lat/lon: {evd.get('place')}"
+        code, rsv = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/rsvp", {"answer": "yes"},
+                        {"X-Account-Token": tokenB})
+        assert code == 200, f"A32 B rsvp: {code} {rsv}"
+        full_rep = {"alt": 1234.5, "dist_km": 3.2, "remain_km": 2.1, "climb_m": 450,
+                    "remain_climb_m": 320, "hr": 132, "hr_max": 175, "hr_zone": 3,
+                    "steps": 5200, "kcal": 310, "moving_sec": 1800, "elapsed_sec": 2400,
+                    "rest_sec": 600, "split": [{"km": 0.4, "pace": 15.2}, {"km": 0.8, "pace": 14.8}],
+                    "pace": 14.5, "summit": False}
+        code, hrp = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/report", full_rep,
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A32 report: {code} {hrp}"
+        hs = hrp["deep"]["sessions"][0] if hrp["deep"].get("sessions") else None
+        assert hs and hs.get("alt") == 1234.5 and hs.get("dist_km") == 3.2 and hs.get("remain_km") == 2.1 \
+            and hs.get("climb_m") == 450 and hs.get("remain_climb_m") == 320 and hs.get("hr") == 132 \
+            and hs.get("hr_max") == 175 and hs.get("hr_zone") == 3 and hs.get("steps") == 5200 \
+            and hs.get("kcal") == 310 and hs.get("moving_sec") == 1800 and hs.get("elapsed_sec") == 2400 \
+            and hs.get("rest_sec") == 600 and hs.get("pace") == 14.5 and hs.get("summit") is False \
+            and len(hs.get("split") or []) == 2, f"A32 session 欄位: {hs}"
+        code, hbad = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/report",
+                         {"hr_zone": 9}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A32 壞 hr_zone 應 400: {code} {hbad}"
+        code, hbad2 = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/report",
+                          {"split": [{"km": 0.4, "pace": 1}] * 11}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A32 split >10 應 400: {code} {hbad2}"
+        code, r1 = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/rest", {"on": True},
+                       {"X-Account-Token": tokenA})
+        ss = r1["deep"]["sessions"][0]
+        assert code == 200 and ss.get("resting") is True, f"A32 rest: {code} {r1}"
+        code, r2 = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/rest", {"on": False},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and r2["deep"]["sessions"][0].get("resting") is False
+        code, sm = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/summit",
+                       {"lat": 24.51, "lon": 121.31}, {"X-Account-Token": tokenA})
+        ss = sm["deep"]["sessions"][0]
+        assert code == 200 and isinstance(ss.get("summit_at"), int) and ss.get("summit") is True, f"A32 summit: {ss}"
+        # B 回報＋完成 → finish summary
+        code, _ = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/report",
+                      {"alt": 1000, "dist_km": 2.0, "steps": 3000, "kcal": 200, "hr_max": 160,
+                       "elapsed_sec": 1500}, {"X-Account-Token": tokenB})
+        code, _ = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/report",
+                      {"contact": contactA, "steps": 3100}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A32 非主辦人改別人報告應 403: {code}"
+        code, _ = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/report",
+                      {"contact": contactB, "steps": 3100}, {"X-Account-Token": tokenA})
+        assert code == 200
+        code, fB = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/finish", {},
+                       {"X-Account-Token": tokenB})
+        assert code == 200 and fB["deep"]["finish"][-1]["summary"].get("steps") == 3100 \
+            and fB["deep"]["finish"][-1]["summary"].get("alt") == 1000 \
+            and fB["deep"]["finish"][-1]["summary"].get("dist_km") == 2.0, f"A32 B finish: {fB}"
+        code, fA = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/finish", {},
+                       {"X-Account-Token": tokenA})
+        fa_sum = fA["deep"]["finish"][-1]["summary"]
+        assert code == 200 and fa_sum.get("alt") == 1234.5 and fa_sum.get("dist_km") == 3.2 \
+            and fa_sum.get("steps") == 5200 and fa_sum.get("kcal") == 310 \
+            and fa_sum.get("hr_max") == 175 and fa_sum.get("elapsed_sec") == 2400, f"A32 A finish: {fa_sum}"
+        # nudge（私下提醒；不進 timeline；presence 收；ack 清）
+        code, nd = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/nudge",
+                       {"to": contactB, "kind": "sweep"}, {"X-Account-Token": tokenA})
+        assert code == 200 and nd.get("nudge", {}).get("id"), f"A32 nudge: {code} {nd}"
+        nid = nd["nudge"]["id"]
+        code, prB = hit("/v1/talk/presence", {"watch": []}, {"X-Account-Token": tokenB})
+        nlist = [n for n in prB.get("nudges", []) if n.get("id") == nid]
+        assert code == 200 and nlist and nlist[0]["from"] == contactA and nlist[0]["kind"] == "sweep" \
+            and nlist[0].get("fromName") is not None and nlist[0]["gid"] == gxid, f"A32 B presence nudges: {prB.get('nudges')}"
+        code, prA = hit("/v1/talk/presence", {"watch": []}, {"X-Account-Token": tokenA})
+        assert not any(n.get("id") == nid for n in prA.get("nudges", [])), f"A32 別人看不到 nudge: {prA.get('nudges')}"
+        code, gpollx2 = hit(f"/v1/talk/groups/{gxid}?after=0&wait=0", None, {"X-Account-Token": tokenB})
+        assert not any("sweep" in str(m) for m in gpollx2.get("msgs", [])), f"A32 nudge 不進 timeline: {gpollx2.get('msgs')}"
+        code, ack = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/nudge/{nid}/ack", {},
+                        {"X-Account-Token": tokenB})
+        assert code == 200 and ack.get("ok") is True, f"A32 ack: {code} {ack}"
+        code, prB2 = hit("/v1/talk/presence", {"watch": []}, {"X-Account-Token": tokenB})
+        assert not any(n.get("id") == nid for n in prB2.get("nudges", [])), f"A32 ack 後 nudge 消失: {prB2.get('nudges')}"
+        code, ndbad = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/nudge",
+                          {"to": contactA, "kind": "sweep"}, {"X-Account-Token": tokenA})
+        assert code == 403, f"A32 nudge 自己應 403: {code} {ndbad}"
+        # 語音廣播（A19 群組媒體 kind=voice）
+        vbytes = b"\x00\x00\x00\x18ftypmp42" + b"e2e-voice" * 20
+        code, mv = hit(f"/v1/talk/groups/{gxid}/media",
+                       {"kind": "voice", "mime": "audio/mp4", "name": "v.m4a",
+                        "bytes_base64": t._b64(vbytes), "dur": 3},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and mv.get("media_id"), f"A32 語音上傳: {code} {mv}"
+        code, bc = hit(f"/v1/talk/groups/{gxid}/events/{ehid}/deep/hiking/broadcast",
+                       {"media_id": mv["media_id"], "dur_sec": 3}, {"X-Account-Token": tokenA})
+        assert code == 200 and bc["deep"].get("broadcasts"), f"A32 broadcast: {code} {bc}"
+        code, gpb = hit(f"/v1/talk/groups/{gxid}?after=0&wait=0", None, {"X-Account-Token": tokenB})
+        vmsgs = [m for m in gpb.get("msgs", []) if m.get("kind") == "hiking_voice"]
+        assert vmsgs and vmsgs[-1].get("media_id") == mv["media_id"], f"A32 hiking_voice 群組訊息: {gpb.get('msgs')}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

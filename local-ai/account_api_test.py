@@ -157,6 +157,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "015_account_blocks_call_log.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "016_a32_voice_media.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 

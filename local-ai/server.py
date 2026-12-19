@@ -1623,8 +1623,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._talk(lambda: TALK.group_event_get(ct, parts[3], parts[5]), no_store=True)
         if len(parts) == 7 and parts[4] == "events" and parts[6] == "deep":
             return self._talk(lambda: TALK.group_event_deep_get(ct, parts[3], parts[5]), no_store=True)
+        if len(parts) == 5 and parts[4] == "board":
+            # A34：群組佈告欄貼文
+            return self._talk(lambda: TALK.group_board(ct, parts[3]), no_store=True)
         if len(parts) == 6 and parts[4] == "deep" and parts[5] == "safety":
-            return self._talk(lambda: TALK.group_deep_safety_get(ct, parts[3]), no_store=True)
+            want_week = urllib.parse.parse_qs(u.query).get("week") == ["1"]
+            return self._talk(lambda: TALK.group_deep_safety_get(ct, parts[3], week=want_week), no_store=True)
         if len(parts) in (6, 7) and parts[4] == "media":
             # A19：群組媒體原檔／縮圖（限群組成員；吃 X-Account-Token）
             token = self.headers.get("X-Account-Token", "")
@@ -1690,9 +1694,34 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  群組媒體上傳失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e, no_store=True)
+        if len(parts) == 5 and act == "board":
+            # A34：發佈欄貼文（可帶 A19 群組照片 media_id；熱量只在 public_nutrition 公開）
+            token = self.headers.get("X-Account-Token", "")
+            info = None
+            if b.get("media_id"):
+                try:
+                    identity = ACCOUNT.friends(token)
+                except account_api.AccountError as e:
+                    log(f"  佈告欄媒體驗證失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+                try:
+                    TALK.group_is_member(identity["contact"], gid)
+                    info = ACCOUNT.group_media_check(token, gid, b.get("media_id"), "photo")
+                except talk.TalkError as e:
+                    return self._json(e.code, {"error": str(e)})
+                except account_api.AccountError as e:
+                    log(f"  佈告欄媒體驗證失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                    return self._account_error(e)
+            return self._talk(lambda: TALK.group_board_post(ct, gid, b, media_info=info), no_store=True)
+        if len(parts) == 5 and act == "appointments":
+            # A33：家庭平安回診／重要日期
+            return self._talk(lambda: TALK.group_safety_appointments(ct, gid, b), no_store=True)
         if len(parts) >= 5 and act == "events":
             if len(parts) == 5:
                 return self._talk(lambda: TALK.group_events_create(ct, gid, b), no_store=True)
+            # A32：登山私下提醒 ack（…/deep/hiking/nudge/<id>/ack）
+            if len(parts) == 11 and parts[6] == "deep" and parts[7] == "hiking" and parts[8] == "nudge" and parts[10] == "ack":
+                return self._talk(lambda: TALK.group_hiking_nudge_ack(ct, gid, parts[5], parts[9]), no_store=True)
             if len(parts) == 7:
                 eid, action = parts[5], parts[6]
                 if action == "polls":
@@ -1733,6 +1762,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._talk(lambda: TALK.group_event_fee_pay(ct, gid, parts[5], b), no_store=True)
             if parts[6] == "deep" and len(parts) in (9, 10):
                 eid, module, action = parts[5], parts[7], "/".join(parts[8:])
+                if module == "hiking" and action == "nudge" and len(parts) == 9:
+                    return self._talk(lambda: TALK.group_hiking_nudge(ct, gid, eid, b), no_store=True)
+                if module == "hiking" and action == "broadcast" and len(parts) == 9:
+                    token = self.headers.get("X-Account-Token", "")
+                    try:
+                        identity = ACCOUNT.friends(token)
+                    except account_api.AccountError as e:
+                        log(f"  登山廣播失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
+                    try:
+                        TALK.group_writable(identity["contact"], gid)
+                        mid = b.get("media_id")
+                        if not isinstance(mid, str) or not mid:
+                            return self._json(400, {"error": "找不到這個媒體"})
+                        info = ACCOUNT.group_media_check(token, gid, mid, "voice")
+                        return self._json(200, TALK.group_event_deep_action(
+                            ct, gid, eid, "hiking", "broadcast", b, media_info=info), no_store=True)
+                    except talk.TalkError as e:
+                        return self._json(e.code, {"error": str(e)})
+                    except account_api.AccountError as e:
+                        log(f"  登山廣播失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                        return self._account_error(e)
                 if module == "dinner" and action == "checkin":
                     token = self.headers.get("X-Account-Token", "")
                     try:
@@ -3172,6 +3223,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._account_error(e)
         if path.startswith("/v1/talk/groups/"):
             parts = path.strip("/").split("/")
+            if len(parts) == 6 and parts[4] == "board":
+                ct = self._contact_token()
+                return self._talk(lambda: TALK.group_board_delete(ct, parts[3], parts[5]), no_store=True)
             if len(parts) == 8 and parts[4] == "events" and parts[6] == "polls":
                 ct = self._contact_token()
                 gid, eid, pid = parts[3], parts[5], parts[7]

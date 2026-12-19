@@ -885,8 +885,17 @@ class Rooms:
                 room = self.rooms.get(r["room"])
                 live = bool(room and not room["ended"] and room["code"] and now - r["at"] <= RING_SECONDS)
                 calls.append({**r, "live": live, "av": self.contacts.get(r.get("from"), {}).get("av", 0)})
+            # A32：登山私下提醒（nudge）待收清單（只給被提醒者；不進群組 timeline）
+            nudges = []
+            for gg in self.groups.values():
+                for n in (gg.get("nudges") or []):
+                    if n.get("to") == cid and not n.get("acked"):
+                        nudges.append({"id": n.get("id"), "from": n.get("from"),
+                                       "fromName": n.get("fromName", ""), "kind": n.get("kind"),
+                                       "at": n.get("at"), "gid": gg.get("id"), "eid": n.get("eid")})
             return {"me": cid, "uid": show_uid(self._uid(cid)), "av": c.get("av", 0), "peers": status, "calls": calls, "requests": requests,
-                    "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid)}
+                    "groups": self.group_seqs(cid), "group_invites": self.group_invites(cid),
+                    "nudges": nudges[-20:]}
 
     # ---------- 來電推播（App 關掉也能響） ----------
     def set_push(self, contact_token, platform, token, env=None, chat=False, sound=None, photo=False, photo_auto=True, video=False, *, bundle=None):
@@ -2813,6 +2822,8 @@ class Rooms:
             block = deep.setdefault(mod, {})
             block.setdefault("sessions", [])
             block.setdefault("finish", [])
+            if mod == "hiking":
+                block.setdefault("broadcasts", [])
         elif mod == "golf":
             block = deep.setdefault("golf", {})
             block.setdefault("teams", [])
@@ -2848,6 +2859,151 @@ class Rooms:
             out[mod] = self._deep_block(g, ev, mod, viewer)
         return out
 
+    # ---------- A34：群組佈告欄（貼文與群組對話分開） ----------
+    @staticmethod
+    def _board_post_view(post):
+        out = {"id": post.get("id"), "by": post.get("by"), "byName": post.get("byName", ""),
+               "at": post.get("at"), "kind": post.get("kind"), "text": post.get("text", "")}
+        if post.get("media_id"):
+            out["media_id"] = post["media_id"]
+            for k in ("width", "height", "thumb"):
+                if post.get(k) is not None:
+                    out[k] = post.get(k)
+        if post.get("public_nutrition"):
+            if post.get("kcal") is not None:
+                out["kcal"] = post["kcal"]
+            if post.get("protein") is not None:
+                out["protein"] = post["protein"]
+        if post.get("public_place") and post.get("lat") is not None and post.get("lon") is not None:
+            out["lat"] = post["lat"]
+            out["lon"] = post["lon"]
+        return out
+
+    def group_board(self, contact_token, gid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有佈告欄")
+            posts = sorted((g.get("board") or []), key=lambda p: (p.get("at") or 0, p.get("id") or ""), reverse=True)
+            return {"posts": [self._board_post_view(p) for p in posts]}
+
+    def group_board_post(self, contact_token, gid, body, media_info=None):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有佈告欄")
+            self._ensure_writable(g)
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            kind = body.get("kind")
+            if kind not in ("food", "text", "photo"):
+                raise TalkError(400, "格式不對")
+            text = str(body.get("text") or "").strip()[:500]
+            if kind in ("food", "text") and not text:
+                raise TalkError(400, "內容不能是空的")
+            vals = {}
+            for key, lo, hi in (("kcal", 0, 100000), ("protein", 0, 10000)):
+                if body.get(key) is not None:
+                    v = body.get(key)
+                    if isinstance(v, bool) or not isinstance(v, (int, float)) or not (lo <= v <= hi):
+                        raise TalkError(400, "格式不對")
+                    vals[key] = round(float(v), 1) if isinstance(v, float) else v
+            lat, lon = body.get("lat"), body.get("lon")
+            if lat is not None or lon is not None:
+                if (isinstance(lat, bool) or isinstance(lon, bool) or
+                        not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)) or
+                        not (-90 <= lat <= 90) or not (-180 <= lon <= 180)):
+                    raise TalkError(400, "格式不對")
+                vals["lat"], vals["lon"] = round(float(lat), 6), round(float(lon), 6)
+            media_id = body.get("media_id")
+            if media_id is not None:
+                if not isinstance(media_id, str) or not media_id or len(media_id) > 80:
+                    raise TalkError(400, "找不到這個媒體")
+            board = g.setdefault("board", [])
+            if len(board) >= 500:
+                raise TalkError(400, "佈告欄滿了")
+            post = {"id": _rand(12), "by": cid, "byName": self._deep_name(cid),
+                    "at": int(self.clock() * 1000), "kind": kind, "text": text,
+                    "public_nutrition": bool(body.get("public_nutrition")),
+                    "public_place": bool(body.get("public_place")), **vals}
+            if media_id:
+                post["media_id"] = media_id
+                post["width"] = (media_info or {}).get("width")
+                post["height"] = (media_info or {}).get("height")
+                post["thumb"] = bool((media_info or {}).get("has_thumb"))
+            board.append(post)
+            self._bump(g)
+            self._save_groups()
+            return {"post": self._board_post_view(post), "ok": True}
+
+    def group_board_delete(self, contact_token, gid, pid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有佈告欄")
+            board = g.get("board") or []
+            post = next((p for p in board if p.get("id") == str(pid)), None)
+            if post is None:
+                raise TalkError(404, "找不到這篇貼文")
+            if post.get("by") != cid and g.get("owner") != cid:
+                raise TalkError(403, "只有作者或群管理者可以刪除")
+            g["board"] = [p for p in board if p is not post]
+            self._bump(g)
+            self._save_groups()
+            return {"ok": True, "deleted": str(pid)}
+
+    # ---------- A32：登山私下提醒／語音廣播 ----------
+    def group_hiking_nudge(self, contact_token, gid, eid, body):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有深度專頁")
+            self._ensure_writable(g)
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            if self.DEEP_SAMPLE_MODULES.get(ev.get("sample")) != "hiking":
+                raise TalkError(400, "這個活動沒有這種深度頁")
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            to = str(body.get("to") or "")
+            kind = body.get("kind") or "sweep"
+            if kind != "sweep":
+                raise TalkError(400, "格式不對")
+            conf = set(ev.get("confirmed") or [])
+            if cid not in conf or to not in conf or to == cid:
+                raise TalkError(403, "只有參加的人才可以提醒")
+            self._deep_member(g, to)
+            now_ms = int(self.clock() * 1000)
+            n = {"id": _rand(12), "gid": gid, "eid": str(eid), "from": cid,
+                 "fromName": self._deep_name(cid), "to": to, "kind": kind, "at": now_ms, "acked": False}
+            g.setdefault("nudges", []).append(n)
+            if len(g["nudges"]) > 500:
+                del g["nudges"][:len(g["nudges"]) - 500]
+            self._bump(g)
+            self._save_groups()
+            block = self._deep_block(g, ev, "hiking", cid)
+            public = {k: v for k, v in n.items() if k not in ("acked",)}
+            return {"deep": block, "nudge": public, "ok": True}
+
+    def group_hiking_nudge_ack(self, contact_token, gid, eid, nid):
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有深度專頁")
+            ev = self._event_defaults(self._event_or_404(g, eid))
+            n = next((x for x in (g.get("nudges") or []) if x.get("id") == str(nid) and x.get("eid") == str(eid)), None)
+            if n is None or n.get("to") != cid:
+                raise TalkError(404, "找不到這則提醒")
+            n["acked"] = True
+            n["acked_at"] = int(self.clock() * 1000)
+            self._bump(g)
+            self._save_groups()
+            return {"ok": True, "deep": self._deep_block(g, ev, "hiking", cid)}
+
     def group_event_deep_get(self, contact_token, gid, eid):
         with self.cond:
             cid = self._me(contact_token)
@@ -2879,7 +3035,7 @@ class Rooms:
             elif module == "care":
                 self._deep_care_action(g, block, action, body, cid, now_ms)
             elif module in ("cycling", "hiking"):
-                self._deep_track_action(g, ev, block, action, body, cid, now_ms)
+                self._deep_track_action(g, ev, block, action, body, cid, now_ms, media_info)
             elif module == "golf":
                 self._deep_golf_action(g, ev, block, action, body, cid, now_ms)
             else:
@@ -3135,9 +3291,13 @@ class Rooms:
             return
         raise TalkError(404, "not found")
 
-    def _deep_track_action(self, g, ev, block, action, body, cid, now_ms):
+    def _deep_track_action(self, g, ev, block, action, body, cid, now_ms, media_info=None):
+        is_hiking = ev.get("sample") == "hiking"
         fields = ("speed_kmh", "distance_km", "elevation_m", "climb_m", "summit_pct",
                   "heart_rate", "cadence", "power", "slope", "pace", "lag_m", "lat", "lon")
+        hiking_fields = ("alt", "dist_km", "remain_km", "climb_m", "remain_climb_m", "hr", "hr_max",
+                         "hr_zone", "steps", "kcal", "moving_sec", "elapsed_sec", "rest_sec", "pace",
+                         "summit", "split")
         sessions = block.setdefault("sessions", [])
         if action == "report":
             target = str(body.get("contact") or cid)
@@ -3145,16 +3305,61 @@ class Rooms:
                 self._deep_require_manager(g, ev, cid)
             self._deep_member(g, target)
             vals = {}
-            for key in fields:
-                if key in body and body.get(key) is not None:
-                    v = body.get(key)
-                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+            keys = tuple(dict.fromkeys(fields + (hiking_fields if is_hiking else ())))
+            num_limits = {
+                "speed_kmh": (0, 200), "distance_km": (0, 1000), "elevation_m": (-500, 9000),
+                "climb_m": (0, 20000), "summit_pct": (0, 100), "heart_rate": (0, 300),
+                "cadence": (0, 300), "power": (0, 5000), "slope": (-100, 100), "pace": (0, 100),
+                "lag_m": (0, 100000), "alt": (-500, 9000), "dist_km": (0, 1000),
+                "remain_km": (0, 1000), "remain_climb_m": (0, 20000), "hr": (0, 300),
+                "hr_max": (0, 300), "kcal": (0, 20000),
+            }
+            int_limits = {"hr_zone": (1, 5), "steps": (0, 200000), "kcal": (0, 20000),
+                          "moving_sec": (0, 604800), "elapsed_sec": (0, 604800), "rest_sec": (0, 604800)}
+            for key in keys:
+                if key not in body or body.get(key) is None:
+                    continue
+                v = body.get(key)
+                if key == "split":
+                    if not isinstance(v, list) or len(v) > 10:
                         raise TalkError(400, "格式不對")
-                    if key == "lat" and not (-90 <= v <= 90):
+                    out_split = []
+                    for it in v:
+                        if not isinstance(it, dict):
+                            raise TalkError(400, "格式不對")
+                        km = it.get("km")
+                        pace = it.get("pace")
+                        if isinstance(km, bool) or not isinstance(km, (int, float)) or not (0 <= km <= 1000):
+                            raise TalkError(400, "格式不對")
+                        if isinstance(pace, bool) or not isinstance(pace, (int, float)) or not (0 <= pace <= 100):
+                            raise TalkError(400, "格式不對")
+                        out_split.append({"km": round(float(km), 3), "pace": round(float(pace), 3)})
+                    vals["split"] = out_split
+                    continue
+                if key == "summit":
+                    if not isinstance(v, bool):
                         raise TalkError(400, "格式不對")
-                    if key == "lon" and not (-180 <= v <= 180):
+                    vals["summit"] = v
+                    continue
+                if key in int_limits:
+                    if isinstance(v, bool) or not isinstance(v, int):
+                        raise TalkError(400, "格式不對")
+                    lo, hi = int_limits[key]
+                    if not (lo <= v <= hi):
                         raise TalkError(400, "格式不對")
                     vals[key] = v
+                    continue
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    raise TalkError(400, "格式不對")
+                if key == "lat" and not (-90 <= v <= 90):
+                    raise TalkError(400, "格式不對")
+                if key == "lon" and not (-180 <= v <= 180):
+                    raise TalkError(400, "格式不對")
+                if key in num_limits:
+                    lo, hi = num_limits[key]
+                    if not (lo <= v <= hi):
+                        raise TalkError(400, "格式不對")
+                vals[key] = v
             sess = next((s for s in sessions if s.get("contact") == target and s.get("active")), None)
             if sess is None:
                 sess = {"contact": target, "name": self._deep_name(target), "started_at": now_ms,
@@ -3171,11 +3376,58 @@ class Rooms:
             if sess is None:
                 raise TalkError(404, "還沒有開始回報")
             sess["active"] = False
-            summary = {k: sess[k] for k in fields if k in sess}
+            summary_keys = tuple(dict.fromkeys(fields + (("alt", "dist_km", "steps", "kcal", "hr_max",
+                                                          "elapsed_sec", "hr", "remain_km", "climb_m",
+                                                          "remain_climb_m", "moving_sec", "rest_sec",
+                                                          "hr_zone", "summit", "summit_at", "resting")
+                                                         if is_hiking else ())))
+            summary = {k: sess[k] for k in summary_keys if k in sess}
             summary["started_at"] = sess.get("started_at")
             summary["last_at"] = sess.get("at")
             block.setdefault("finish", []).append({"contact": target, "name": self._deep_name(target),
                                                    "at": now_ms, "summary": summary})
+            return
+        if action in ("rest", "summit") and is_hiking:
+            target = str(body.get("contact") or cid)
+            if target != cid:
+                self._deep_require_manager(g, ev, cid)
+            sess = next((s for s in sessions if s.get("contact") == target and s.get("active")), None)
+            if sess is None:
+                raise TalkError(404, "還沒有開始回報")
+            if action == "rest":
+                on = body.get("on")
+                if not isinstance(on, bool):
+                    raise TalkError(400, "格式不對")
+                sess["resting"] = on
+                return
+            # summit
+            for k, lo, hi in (("lat", -90, 90), ("lon", -180, 180)):
+                if body.get(k) is not None:
+                    v = body.get(k)
+                    if isinstance(v, bool) or not isinstance(v, (int, float)) or not (lo <= v <= hi):
+                        raise TalkError(400, "格式不對")
+                    sess[k] = v
+            sess["summit_at"] = now_ms
+            sess["summit"] = True
+            return
+        if action == "broadcast" and is_hiking:
+            media_id = body.get("media_id")
+            if not isinstance(media_id, str) or not media_id:
+                raise TalkError(400, "找不到這個媒體")
+            dur = body.get("dur_sec")
+            if dur is not None:
+                if isinstance(dur, bool) or not isinstance(dur, (int, float)) or not (0 <= dur <= 3600):
+                    raise TalkError(400, "格式不對")
+                dur = round(float(dur), 1)
+            msg = self._gpost(g, cid, "hiking_voice", media_id=media_id, dur=dur,
+                              width=(media_info or {}).get("width"), height=(media_info or {}).get("height"),
+                              thumb=bool((media_info or {}).get("has_thumb")),
+                              text=str(body.get("text") or "")[:120] or None)
+            rec = {"id": msg["seq"], "seq": msg["seq"], "media_id": media_id, "dur": dur,
+                   "by": cid, "byName": self._deep_name(cid), "at": now_ms}
+            block.setdefault("broadcasts", []).append(rec)
+            if len(block["broadcasts"]) > 200:
+                del block["broadcasts"][:len(block["broadcasts"]) - 200]
             return
         raise TalkError(404, "not found")
 
@@ -3254,13 +3506,49 @@ class Rooms:
             return
         raise TalkError(404, "not found")
 
-    def group_deep_safety_get(self, contact_token, gid):
+    def group_deep_safety_get(self, contact_token, gid, week=False):
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
             if g.get("dm"):
                 raise TalkError(400, "一對一聊天沒有平安頁")
-            return {"safety": self._safety_view(g)}
+            out = self._safety_view(g)
+            if week:
+                wf = (g.get("safety") or {}).get("week_food")
+                out["week_food"] = wf if isinstance(wf, dict) else {}
+            return {"safety": out}
+
+    def group_safety_appointments(self, contact_token, gid, body):
+        """A33：新增回診／重要日期（群組成員；最多 20 筆；next_appointments 由 deep/safety 回）。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天沒有平安頁")
+            self._ensure_writable(g)
+            if not isinstance(body, dict):
+                raise TalkError(400, "格式不對")
+            title = str(body.get("title") or "").strip()[:80]
+            if not title:
+                raise TalkError(400, "要填標題")
+            at = body.get("at")
+            if type(at) is not int or at <= 0:
+                raise TalkError(400, "時間不對")
+            note = str(body.get("note") or "").strip()[:200]
+            who = body.get("who")
+            if who is not None:
+                who = str(who)
+                if who not in g.get("members", []):
+                    raise TalkError(404, "這個人不在群組裡")
+            appts = g.setdefault("appointments", [])
+            if len(appts) >= 20:
+                raise TalkError(400, "回診日期太多了")
+            appt = {"id": _rand(10), "title": title, "at": at, "note": note, "who": who,
+                    "made_by": cid, "created_at": int(self.clock() * 1000)}
+            appts.append(appt)
+            self._bump(g)
+            self._save_groups()
+            return {"ok": True, "appointment": appt, "safety": self._safety_view(g)}
 
     def group_deep_safety_report(self, contact_token, gid, body):
         with self.cond:
@@ -3272,7 +3560,7 @@ class Rooms:
             if not isinstance(body, dict):
                 raise TalkError(400, "格式不對")
             state = body.get("state")
-            if state not in ("ok", "help", "home"):
+            if state not in ("ok", "help", "home", "out"):
                 raise TalkError(400, "狀態不對")
             msg = str(body.get("message") or "").strip()[:100]
             safety = g.setdefault("safety", {})
@@ -3281,6 +3569,11 @@ class Rooms:
                    "at": int(self.clock() * 1000)}
             if msg:
                 rep["message"] = msg
+            if "batt" in body and body.get("batt") is not None:
+                batt = body.get("batt")
+                if isinstance(batt, bool) or not isinstance(batt, int) or not (0 <= batt <= 100):
+                    raise TalkError(400, "格式不對")
+                rep["batt"] = batt
             reports.append(rep)
             if len(reports) > 500:
                 del reports[:len(reports) - 500]
@@ -3296,8 +3589,10 @@ class Rooms:
         statuses = []
         for m in g.get("members", []):
             r = latest.get(m)
+            batt = r.get("batt") if r and type(r.get("batt")) is int and 0 <= r["batt"] <= 100 else None
             item = {"contact": m, "name": self._deep_name(m),
-                    "state": r.get("state") if r else "unknown", "at": r.get("at") if r else None}
+                    "state": r.get("state") if r else "unknown", "at": r.get("at") if r else None,
+                    "batt": batt}
             if r and r.get("message"):
                 item["message"] = r.get("message")
             statuses.append(item)
@@ -3308,8 +3603,18 @@ class Rooms:
             cnt = sum(1 for r in reports if isinstance(r.get("at"), int)
                       and _time.strftime("%Y-%m-%d", _time.localtime(r["at"] / 1000.0)) == day)
             week.append(f"{day} {cnt} 次")
-        return {"statuses": statuses, "week": week,
-                "next_appointments": list(safety.get("next_appointments") or [])}
+        now_ms = int(now * 1000)
+        appts = []
+        for a in (g.get("appointments") or []):
+            if not isinstance(a, dict) or type(a.get("at")) is not int or a["at"] < now_ms - 86400000:
+                continue
+            appts.append({"id": a.get("id"), "title": a.get("title", ""), "at": a.get("at"),
+                          "note": a.get("note", ""), "who": a.get("who"),
+                          "made_by": a.get("made_by"), "created_at": a.get("created_at")})
+        appts.sort(key=lambda x: x["at"])
+        if not appts:
+            appts = [a for a in (safety.get("next_appointments") or []) if isinstance(a, dict)]
+        return {"statuses": statuses, "week": week, "next_appointments": appts[:12]}
 
     # ---- A23：活動投票（建立／投票／截止／刪除） ----
     def _event_poll_scope(self, gid, eid, cid):

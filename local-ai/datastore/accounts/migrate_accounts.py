@@ -29,7 +29,8 @@ FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admi
          12: "012_accounts_friend_tokens_prefs.sql",
          13: "013_account_push_tokens.sql",
          14: "014_account_sound_prefs.sql",
-         15: "015_account_blocks_call_log.sql"}
+         15: "015_account_blocks_call_log.sql",
+         16: "016_a32_voice_media.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
         6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
@@ -38,7 +39,8 @@ NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         12: "012_accounts_friend_tokens_prefs",
         13: "013_account_push_tokens",
         14: "014_account_sound_prefs",
-        15: "015_account_blocks_call_log"}
+        15: "015_account_blocks_call_log",
+        16: "016_a32_voice_media"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -150,6 +152,15 @@ def inspect(conn):
                 present.add(14)
             if A30_A31_COLS <= cols:
                 present.add(15)
+            try:
+                vrow = cur.execute(
+                    "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                    "WHERE conrelid = 'dylan_accounts.dm_media'::regclass AND contype = 'c' "
+                    "AND conname = 'dm_media_kind_check'").fetchone()
+            except Exception:
+                vrow = None
+            if vrow and "voice" in str(vrow[0]):
+                present.add(16)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -317,6 +328,11 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (15) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(15)
+        if 16 not in present:
+            cur.execute((ACCOUNTS / FILES[16]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (16) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(16)
     return applied
 
 

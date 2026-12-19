@@ -2542,7 +2542,7 @@ class AccountStore:
         if not isinstance(body, dict):
             raise AccountError(400, "格式不對")
         kind = str(body.get("kind") or "").strip()
-        if kind not in ("photo", "video"):
+        if kind not in ("photo", "video", "voice"):
             raise AccountError(400, "媒體類型不對")
         mime = str(body.get("mime") or "").strip().lower()
         if kind == "photo":
@@ -2556,13 +2556,24 @@ class AccountStore:
                             and data[:4] == b"RIFF" and data[8:12] == b"WEBP"))
             if not magic_ok:
                 raise AccountError(400, "照片格式不對")
-        else:
+        elif kind == "video":
             if mime != "video/mp4":
                 raise AccountError(400, "影片格式不對（只收 MP4）")
             data = self._decode_b64_limited(body.get("bytes_base64"), DM_MEDIA_VIDEO_MAX,
                                             "影片太大了（上限 50MB）", "影片格式不對")
             if len(data) < 12 or data[4:8] != b"ftyp":
                 raise AccountError(400, "影片格式不對")
+        else:  # A32 voice（登山語音廣播；≤10MB）
+            if mime not in ("audio/mp4", "audio/m4a", "audio/x-m4a", "audio/aac", "audio/mpeg",
+                            "audio/ogg", "audio/webm"):
+                raise AccountError(400, "語音格式不對")
+            data = self._decode_b64_limited(body.get("bytes_base64"), DM_MEDIA_PHOTO_MAX,
+                                            "語音太大了（上限 10MB）", "語音格式不對")
+            magic_ok = (data[4:8] == b"ftyp" or data[:4] == b"OggS" or data[:3] == b"ID3"
+                        or data[:2] in (b"\xff\xfb", b"\xff\xf3", b"\xff\xf2")
+                        or data[:4] == b"\x1a\x45\xdf\xa3")
+            if not magic_ok:
+                raise AccountError(400, "語音格式不對")
         thumb = None
         raw_thumb = body.get("thumb_base64")
         if raw_thumb not in (None, ""):

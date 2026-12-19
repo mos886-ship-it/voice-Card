@@ -243,3 +243,22 @@
 - 退出群組：`POST /v1/talk/groups/<gid>/leave {reason?, delete_history}` → `{ok:true}`；owner 打這支 → 409 `{error:"owner_must_transfer_or_dissolve"}`；移出 members、timeline 系統訊息 `kind:"leave", who, whoName, text`、events 的 confirmed 取消該人；之後清單／長輪詢不再回該群。
 - 轉讓：`POST /v1/talk/groups/<gid>/transfer {to}` → `{ok:true, group}`；只有現任 owner（403）、to 需現有成員（400）；寫系統訊息 `kind:"transfer"`；原 owner 之後可 leave。
 - 解散：`POST /v1/talk/groups/<gid>/dissolve {reason?, delete_history}` → `{ok:true, group}`；只有 owner（403）；`archived:true`＋`dissolved:true`＋`dissolved_at`，未結束活動 archived、系統訊息 `kind:"dissolve"`；資料列／投票／媒體／AA 全保留唯讀、不可復原（unarchive／settings archived:false → 409「已解散，不能復原」）；`GET /v1/talk/groups` 仍回該團並帶 `dissolved:true` 供 App 挪到記錄。
+
+## A32（2026-12-20 18:20 哈哈；已做；migration 016）
+- `POST …/deep/hiking/report` 白名單新增：`alt, dist_km, remain_km, climb_m, remain_climb_m, hr, hr_max, hr_zone(1–5), steps, kcal, moving_sec, elapsed_sec, rest_sec, split:[{km,pace}](≤10), pace, summit`；session 帶回，舊欄位照收。
+- `finish` 的 summary 加上 alt／dist_km／steps／kcal／hr_max／elapsed_sec 等（有就帶）。
+- `POST …/deep/hiking/rest {on}` → session `resting`；`POST …/deep/hiking/summit {lat?,lon?}` → session `summit_at`（＋`summit:true`）。
+- `POST …/deep/hiking/nudge {to, kind:"sweep"}`：呼叫者與 to 都要是 going；寫在群組 nudges、不進 timeline；`POST /v1/talk/presence` 回 `nudges:[{id,from,fromName,kind,at,gid,eid}]`（只給被提醒者）；`POST …/dead/hiking/nudge/<id>/ack`（實際路徑 `…/deep/hiking/nudge/<id>/ack`）清除。
+- `POST …/deep/hiking/broadcast {media_id, dur_sec}` → 群組訊息 `kind:"hiking_voice"`（media_id、dur、width、height、thumb）；語音用 A19 群組媒體上傳 `kind:"voice"`、mime audio/mp4（m4a）等 ≤10MB；migration 016 放寬 dm_media kind 檢查加 `voice`；deep.hiking.broadcasts 留紀錄。
+- `GET …/events/<eid>` 仍帶 `place:{name,lat,lon}`。
+
+## A33（2026-12-20 19:15 哈哈；已做；與 A32／A34 同批）
+- `POST /v1/talk/groups/<gid>/appointments {title, at(ms), note?, who?}`（群組成員；title 1–80、note≤200、who 需成員或 null；最多 20 筆）→ `{ok:true, appointment:{id,title,at,note,who,made_by,created_at}, safety}`；`GET …/deep/safety` 的 `next_appointments` 只回 `at >= now-1d`、依 at 排序、最多 12 筆。
+- `statuses[].batt`：0–100 或 null；`POST …/deep/safety/report` 可帶 `batt`（0–100）；`state` 多接受 `out`。
+- `GET …/deep/safety?week=1` 加 `week_food`（目前回 `{}`；尚無群組飲食聚合資料）。
+
+## A34（2026-12-20 15:40 哈哈；已做；與 A32／A33 同批）
+- `GET /v1/talk/groups/<gid>/board` → `{posts:[{id, by, byName, at, kind:"food"|"text"|"photo", text, kcal?, protein?, media_id?, width?, height?, thumb?, lat?, lon?}]}`（新到舊；成員可讀，封存可讀；群組一對一沒有佈告欄）。
+- `POST …/board {kind, text, kcal?, protein?, media_id?, lat?, lon?, public_nutrition, public_place}`（成員；text≤500，food/text 不可空；kcal/protein 只在 public_nutrition=true 回；lat/lon 只在 public_place=true 回；media_id 需自己上傳到同團的 A19 照片）；回 `{ok:true, post}`。
+- `DELETE …/board/<id>`（作者或 owner；否則 403；找不到 404）→ `{ok:true, deleted}`。
+- 佈告欄與群組對話分開（貼文不會多一則 msg）；每團上限 500 篇。
