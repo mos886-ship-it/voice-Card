@@ -1108,6 +1108,11 @@ class AccountStore:
             if trow is None or trow[1] is not None:
                 raise AccountError(404, "找不到這個人")
             target_person = trow[0]
+            cur.execute("SELECT 1 FROM dylan_accounts.blocks WHERE (blocker_id = %s AND blocked_id = %s) "
+                        "OR (blocker_id = %s AND blocked_id = %s)",
+                        (me[1], target_person, target_person, me[1]))
+            if cur.fetchone() is not None:
+                raise AccountError(404, "找不到這個人")
             cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
                         "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
                         (me[2], target, target, me[2]))
@@ -1149,7 +1154,10 @@ class AccountStore:
             "JOIN dylan_accounts.people fp ON fp.id = i.from_person_id "
             "LEFT JOIN talk_contact_profiles tp ON tp.id = fp.contact_id "
             "WHERE i.to_person_id = %s AND i.status = 'pending' AND fp.disabled_at IS NULL "
-            "ORDER BY i.created_at DESC", (me[1],))
+            "AND NOT EXISTS (SELECT 1 FROM dylan_accounts.blocks b "
+            "WHERE (b.blocker_id = %s AND b.blocked_id = i.from_person_id) "
+            "   OR (b.blocker_id = i.from_person_id AND b.blocked_id = %s)) "
+            "ORDER BY i.created_at DESC", (me[1], me[1], me[1]))
         return [{"id": str(r[0]), "from": {"contact": r[2], "name": r[3] or ""},
                  "via_group": None, "at": int(r[1].timestamp() * 1000)} for r in rows]
 
@@ -1179,6 +1187,11 @@ class AccountStore:
             if row is None or row[1] != "pending" or row[3] is not None:
                 raise AccountError(404, "沒有這個邀請")
             from_person, from_contact = row[0], row[2]
+            cur.execute("SELECT 1 FROM dylan_accounts.blocks WHERE (blocker_id = %s AND blocked_id = %s) "
+                        "OR (blocker_id = %s AND blocked_id = %s)",
+                        (me[1], from_person, from_person, me[1]))
+            if cur.fetchone() is not None:
+                raise AccountError(404, "沒有這個邀請")
             if not accept:
                 cur.execute("UPDATE dylan_accounts.incoming_invites SET status = 'declined', "
                             "resolved_at = clock_timestamp() WHERE id = %s", (inv_uuid,))
@@ -1237,6 +1250,11 @@ class AccountStore:
             if len(got) != 1:
                 raise AccountError(409, "這個邀請無效、已失效或已被接受")
             inviter_person, inviter_contact = got[0]
+            cur.execute("SELECT 1 FROM dylan_accounts.blocks WHERE (blocker_id = %s AND blocked_id = %s) "
+                        "OR (blocker_id = %s AND blocked_id = %s)",
+                        (me[1], inviter_person, inviter_person, me[1]))
+            if cur.fetchone() is not None:
+                raise AccountError(404, "沒有這個邀請")
             # 已經是好友（雙向任一方向）→ 拒絕（交易回復、邀請者票據保留未消耗）。
             cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
                         "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
@@ -1395,6 +1413,11 @@ class AccountStore:
                 raise AccountError(403, "對方已暫停讓人加好友")
             if owner_person == me[1]:
                 raise AccountError(409, "不能加自己為好友")
+            cur.execute("SELECT 1 FROM dylan_accounts.blocks WHERE (blocker_id = %s AND blocked_id = %s) "
+                        "OR (blocker_id = %s AND blocked_id = %s)",
+                        (me[1], owner_person, owner_person, me[1]))
+            if cur.fetchone() is not None:
+                raise AccountError(404, "找不到這個邀請")
             cur.execute("SELECT 1 FROM talk_contact_relationships WHERE kind = 'peers' AND "
                         "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
                         (owner_contact, me[2], me[2], owner_contact))
@@ -1438,7 +1461,9 @@ class AccountStore:
             "COALESCE(tp.profile -> 'profile' ->> 'name', tp.profile ->> 'name', '') "
             "FROM dylan_accounts.contact_hashes h JOIN dylan_accounts.people p ON p.id = h.person_id "
             "LEFT JOIN talk_contact_profiles tp ON tp.id = p.contact_id "
-            "WHERE p.disabled_at IS NULL AND encode(h.hash, 'hex') = ANY(%s::text[])", (uniq,))
+            "WHERE p.disabled_at IS NULL AND encode(h.hash, 'hex') = ANY(%s::text[]) "
+            "AND NOT EXISTS (SELECT 1 FROM dylan_accounts.blocks b "
+            "WHERE (b.blocker_id = %s AND b.blocked_id = p.id) OR (b.blocker_id = p.id AND b.blocked_id = %s))", (uniq, me[1], me[1]))
         return {"matches": [{"hash": r[0], "contact": r[1], "name": r[2] or ""} for r in rows]}
 
     def get_prefs(self, token):
@@ -1877,10 +1902,304 @@ class AccountStore:
             "JOIN talk_contact_relationships reverse ON reverse.contact_id = r.peer_id "
             "AND reverse.peer_id = r.contact_id AND reverse.kind = 'peers' "
             "LEFT JOIN talk_contact_profiles tp ON tp.id = r.peer_id "
-            "WHERE r.contact_id = %s AND r.kind = 'peers' ORDER BY r.position", (me[2],))
+            "WHERE r.contact_id = %s AND r.kind = 'peers' "
+            "AND NOT EXISTS (SELECT 1 FROM dylan_accounts.blocks b "
+            "JOIN dylan_accounts.people mp ON mp.id = b.blocker_id "
+            "JOIN dylan_accounts.people bp ON bp.id = b.blocked_id "
+            "WHERE (mp.contact_id = %s AND bp.contact_id = r.peer_id) "
+            "   OR (bp.contact_id = %s AND mp.contact_id = r.peer_id)) "
+            "ORDER BY r.position", (me[2], me[2], me[2]))
         friends = [row[0] for row in rows]
         profiles = {row[0]: {"name": row[1] or ""} for row in rows}
         return {"contact": me[2], "friends": friends, "profiles": profiles}
+
+    # ---------- A31：解除好友／封鎖 ----------
+    def remove_friend(self, token, body):
+        """A31：解除好友（雙向 peers 刪除；不通知對方；共同群組不動）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        peer = body.get("peer")
+        if not isinstance(peer, str) or not peer or peer == me[2] or len(peer) > 128:
+            raise AccountError(400, "格式不對")
+
+        def tx(conn, cur):
+            cur.execute("DELETE FROM talk_contact_relationships WHERE kind = 'peers' AND "
+                        "((contact_id = %s AND peer_id = %s) OR (contact_id = %s AND peer_id = %s))",
+                        (me[2], peer, peer, me[2]))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'friend_removed')",
+                        (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def list_blocks(self, token):
+        """A31：我的封鎖名單 {blocks:[{contact,name,at}]}。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read(
+            "SELECT bp.contact_id, COALESCE(tp.profile -> 'profile' ->> 'name', tp.profile ->> 'name', ''), "
+            "b.created_at FROM dylan_accounts.blocks b "
+            "JOIN dylan_accounts.people bp ON bp.id = b.blocked_id "
+            "LEFT JOIN talk_contact_profiles tp ON tp.id = bp.contact_id "
+            "WHERE b.blocker_id = %s ORDER BY b.created_at DESC", (me[1],))
+        return {"blocks": [{"contact": r[0], "name": r[1] or "",
+                            "at": int(r[2].timestamp() * 1000)} for r in rows]}
+
+    def block_user(self, token, body):
+        """A31：封鎖 {peer}（不通知對方；共同群組訊息照常）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        peer = body.get("peer")
+        if not isinstance(peer, str) or not peer or peer == me[2] or len(peer) > 128:
+            raise AccountError(400, "格式不對")
+
+        def tx(conn, cur):
+            cur.execute("SELECT id, disabled_at FROM dylan_accounts.people WHERE contact_id = %s", (peer,))
+            row = cur.fetchone()
+            if row is None or row[1] is not None:
+                raise AccountError(404, "找不到這個人")
+            cur.execute("INSERT INTO dylan_accounts.blocks (blocker_id, blocked_id) VALUES (%s, %s) "
+                        "ON CONFLICT (blocker_id, blocked_id) DO NOTHING", (me[1], row[0]))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'blocked')",
+                        (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def unblock_user(self, token, contact):
+        """A31：解除封鎖（不自動加回好友）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        peer = str(contact or "")[:128]
+        if not peer:
+            raise AccountError(400, "格式不對")
+
+        def tx(conn, cur):
+            cur.execute("DELETE FROM dylan_accounts.blocks b USING dylan_accounts.people bp "
+                        "WHERE b.blocked_id = bp.id AND b.blocker_id = %s AND bp.contact_id = %s",
+                        (me[1], peer))
+            cur.execute("INSERT INTO dylan_accounts.audit (person_id, event) VALUES (%s, 'unblocked')",
+                        (me[1],))
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def blocked_between(self, a_contact, b_contact):
+        """A31：任一方封鎖对方 → True（server 用來擋 DM／邀請／QR，不回「你被封鎖」）。"""
+        if not self.available or not a_contact or not b_contact:
+            return False
+        rows = self._read(
+            "SELECT 1 FROM dylan_accounts.blocks b "
+            "JOIN dylan_accounts.people ap ON ap.id = b.blocker_id "
+            "JOIN dylan_accounts.people bp ON bp.id = b.blocked_id "
+            "WHERE (ap.contact_id = %s AND bp.contact_id = %s) "
+            "   OR (bp.contact_id = %s AND ap.contact_id = %s) LIMIT 1",
+            (str(a_contact), str(b_contact), str(a_contact), str(b_contact)))
+        return bool(rows)
+
+    # ---------- A30：通話紀錄（跨裝置保存） ----------
+    CALL_LOG_FIELDS = ("id", "call_id", "member_contact", "peer", "gid", "from", "name", "kind",
+                       "ptt", "dir", "at", "dur_sec", "ring_sec", "participants", "translated",
+                       "returned", "reminded")
+
+    def sync_call_log(self, rows):
+        """A30：把通話狀態機算出的每位成員紀錄寫入 call_log（idempotent；保留 returned／reminded）。"""
+        if not self.available or not rows:
+            return 0
+        clean = []
+        for r in rows:
+            if not isinstance(r, dict) or not r.get("call_id") or not r.get("member_contact"):
+                continue
+            if r.get("kind") not in ("voice", "video") or r.get("dir") not in (
+                    "missed", "in", "out", "out_missed", "declined"):
+                continue
+            clean.append(r)
+        if not clean:
+            return 0
+
+        def tx(conn, cur):
+            for r in clean:
+                cur.execute(
+                    "INSERT INTO dylan_accounts.call_log "
+                    "(call_id, member_contact, peer_contact, gid, initiator, name, kind, ptt, dir, at, "
+                    " dur_sec, ring_sec, participants, translated) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) "
+                    "ON CONFLICT (call_id, member_contact) DO UPDATE SET "
+                    "peer_contact = EXCLUDED.peer_contact, gid = EXCLUDED.gid, initiator = EXCLUDED.initiator, "
+                    "name = EXCLUDED.name, kind = EXCLUDED.kind, ptt = EXCLUDED.ptt, dir = EXCLUDED.dir, "
+                    "at = EXCLUDED.at, dur_sec = EXCLUDED.dur_sec, ring_sec = EXCLUDED.ring_sec, "
+                    "participants = EXCLUDED.participants, translated = EXCLUDED.translated",
+                    (r["call_id"], r["member_contact"], r.get("peer"), r.get("gid"), r.get("from"),
+                     str(r.get("name") or "")[:120], r["kind"], bool(r.get("ptt")), r["dir"],
+                     int(r.get("at") or 0), int(r.get("dur_sec") or 0), int(r.get("ring_sec") or 0),
+                     int(r.get("participants") or 0), bool(r.get("translated"))))
+            return len(clean)
+
+        return self._tx(tx)
+
+    @staticmethod
+    def _call_log_entry(row):
+        return {"id": str(row[0]), "call_id": row[1], "member_contact": row[2], "peer": row[3],
+                "gid": row[4], "from": row[5], "name": row[6] or "", "kind": row[7],
+                "ptt": bool(row[8]), "dir": row[9], "at": int(row[10]),
+                "dur_sec": int(row[11] or 0), "ring_sec": int(row[12] or 0),
+                "participants": int(row[13] or 0), "translated": bool(row[14]),
+                "returned": bool(row[15]), "reminded": bool(row[16])}
+
+    def get_call_log(self, token, query):
+        """A30：GET /v1/accounts/call-log（新到舊；只回自己的列；群組不洩漏別人的 missed）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        flt = str((query or {}).get("filter") or "all")
+        if flt not in ("all", "missed", "in", "out"):
+            raise AccountError(400, "格式不對")
+        q = str((query or {}).get("q") or "").strip()[:100]
+        before_raw = (query or {}).get("before")
+        before = None
+        if before_raw not in (None, ""):
+            try:
+                before = int(before_raw)
+            except (TypeError, ValueError):
+                raise AccountError(400, "格式不對")
+        try:
+            limit = int((query or {}).get("limit") or 50)
+        except (TypeError, ValueError):
+            raise AccountError(400, "格式不對")
+        limit = max(1, min(limit, 200))
+        where = ["member_contact = %s"]
+        params = [me[2]]
+        if flt == "missed":
+            where.append("dir IN ('missed', 'out_missed')")
+        elif flt == "in":
+            where.append("dir IN ('in', 'declined')")
+        elif flt == "out":
+            where.append("dir = 'out'")
+        if q:
+            where.append("name ILIKE %s")
+            params.append("%" + q.replace("%", "\\%").replace("_", "\\_") + "%")
+        if before is not None:
+            where.append("at < %s")
+            params.append(before)
+        sql = ("SELECT id, call_id, member_contact, peer_contact, gid, initiator, name, kind, ptt, "
+               "dir, at, dur_sec, ring_sec, participants, translated, returned, reminded "
+               "FROM dylan_accounts.call_log WHERE " + " AND ".join(where) +
+               " ORDER BY at DESC, id DESC LIMIT %s")
+        rows = self._read(sql, tuple(params + [limit]))
+        un = self._read(
+            "SELECT count(*) FROM dylan_accounts.call_log WHERE member_contact = %s "
+            "AND dir = 'missed' AND returned = false", (me[2],))
+        return {"entries": [self._call_log_entry(r) for r in rows],
+                "missed_unreturned": int(un[0][0] if un else 0)}
+
+    def call_log_for_dialog(self, token, peer=None, gid=None, limit=100):
+        """A30：timeline 用：某好友或某群組的全部通話紀錄（只回自己的列）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if peer:
+            rows = self._read(
+                "SELECT id, call_id, member_contact, peer_contact, gid, initiator, name, kind, ptt, "
+                "dir, at, dur_sec, ring_sec, participants, translated, returned, reminded "
+                "FROM dylan_accounts.call_log WHERE member_contact = %s AND peer_contact = %s "
+                "ORDER BY at ASC LIMIT %s", (me[2], str(peer), int(limit)))
+        elif gid:
+            rows = self._read(
+                "SELECT id, call_id, member_contact, peer_contact, gid, initiator, name, kind, ptt, "
+                "dir, at, dur_sec, ring_sec, participants, translated, returned, reminded "
+                "FROM dylan_accounts.call_log WHERE member_contact = %s AND gid = %s "
+                "ORDER BY at ASC LIMIT %s", (me[2], str(gid), int(limit)))
+        else:
+            rows = []
+        return [self._call_log_entry(r) for r in rows]
+
+    def mark_call_returned(self, token, log_id, returned=True):
+        """A30：標記單筆通話已回撥（只改自己的列）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        try:
+            uid = uuid.UUID(str(log_id or ""))
+        except (ValueError, AttributeError):
+            raise AccountError(404, "找不到這筆通話紀錄")
+
+        def tx(conn, cur):
+            cur.execute("UPDATE dylan_accounts.call_log SET returned = %s "
+                        "WHERE id = %s AND member_contact = %s", (bool(returned), str(uid), me[2]))
+            if cur.rowcount == 0:
+                raise AccountError(404, "找不到這筆通話紀錄")
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def mark_call_reminded(self, token, log_id):
+        """A30：標記未接提醒已顯示（跨裝置只提醒一次）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        try:
+            uid = uuid.UUID(str(log_id or ""))
+        except (ValueError, AttributeError):
+            raise AccountError(404, "找不到這筆通話紀錄")
+
+        def tx(conn, cur):
+            cur.execute("UPDATE dylan_accounts.call_log SET reminded = true "
+                        "WHERE id = %s AND member_contact = %s", (str(uid), me[2]))
+            if cur.rowcount == 0:
+                raise AccountError(404, "找不到這筆通話紀錄")
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def mark_missed_returned(self, token, peer=None, gid=None):
+        """A30：撥出時，同 peer／gid 的未接且未回撥 → 自動 returned=true。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not peer and not gid:
+            return {"updated": 0}
+
+        def tx(conn, cur):
+            if peer:
+                # 一對一：自己撥回去 → 自己的 out_missed 與對方的 missed 都算已回撥
+                cur.execute("UPDATE dylan_accounts.call_log SET returned = true "
+                            "WHERE dir IN ('missed', 'out_missed') AND returned = false AND "
+                            "((member_contact = %s AND peer_contact = %s) OR "
+                            " (member_contact = %s AND peer_contact = %s))",
+                            (me[2], str(peer), str(peer), me[2]))
+            else:
+                cur.execute("UPDATE dylan_accounts.call_log SET returned = true "
+                            "WHERE member_contact = %s AND gid = %s "
+                            "AND dir IN ('missed', 'out_missed') AND returned = false", (me[2], str(gid)))
+            return {"updated": cur.rowcount}
+
+        return self._tx(tx)
 
     def logout(self, token):
         """登出本機：撤銷呼叫端這台裝置的憑證（X-Account-Token）。

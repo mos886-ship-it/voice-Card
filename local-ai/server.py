@@ -1523,6 +1523,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._account_error(e)
         return self._json(e.code, {"error": str(e)})
 
+    def _call_log_sync(self):
+        """A30：把通話狀態機已定案的列寫進 call_log（missed lazy、掛斷等）。失敗不影響通話。"""
+        try:
+            rows = CALLS.log_rows()
+            if rows:
+                ACCOUNT.sync_call_log(rows)
+        except Exception as e:
+            log(f"  通話紀錄同步失敗：{type(e).__name__}")
+
     def _account_ice(self, contact):
         """A26：ICE 設定（STUN 用主機 STUN；有 TURN 環境變數就用短效 HMAC 憑證，不印密鑰）。"""
         import base64 as _b64
@@ -1794,7 +1803,9 @@ class Handler(BaseHTTPRequestHandler):
               "relay-ack": lambda: TALK.group_relay_ack(ct, gid, b),
               "location-slot": lambda: TALK.group_location_slot(ct, gid, b.get("active")),
               "add": lambda: TALK.group_add(ct, gid, b.get("members") or []),
-              "leave": lambda: TALK.group_leave(ct, gid),
+              "leave": lambda: TALK.group_leave(ct, gid, b),
+              "transfer": lambda: TALK.group_transfer(ct, gid, b),
+              "dissolve": lambda: TALK.group_dissolve(ct, gid, b),
               "rename": lambda: TALK.group_rename(ct, gid, b.get("name"), extra=b),
               "settings": lambda: TALK.group_settings(ct, gid, b),
               "archive": lambda: TALK.group_archive(ct, gid, True),
@@ -1976,6 +1987,52 @@ class Handler(BaseHTTPRequestHandler):
             with JOBS.cond:
                 mine = [j for j in JOBS.jobs.values() if admin or j["dev"] == self._dev()]
             return self._json(200, {"jobs": [{k: v for k, v in JOBS.view(j).items() if k != "text"} for j in mine]})
+        if self.path.split("?")[0] == "/v1/accounts/call-log":
+            # A30：通話紀錄查詢（filter/q/before/limit；只回自己的列）
+            import urllib.parse as _up
+            qs = _up.parse_qs(self.path.partition("?")[2])
+            q = {k: v[0] for k, v in qs.items() if v}
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                self._call_log_sync()
+                return self._json(200, ACCOUNT.get_call_log(
+                    self.headers.get("X-Account-Token", ""), q), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  通話紀錄查詢失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path.split("?")[0].startswith("/v1/accounts/dialog/") and self.path.split("?")[0].endswith("/timeline"):
+            # A30：合併訊息＋通話事件的 timeline（好友或群組）
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if len(parts) == 5:
+                target = parts[3]
+                try:
+                    token, identity = self._acct_identity()
+                    self._call_log_sync()
+                    msgs = TALK.timeline_messages(identity, target)
+                    is_group = False
+                    try:
+                        TALK.group_is_member(identity["contact"], target)
+                        is_group = True
+                    except talk.TalkError:
+                        pass
+                    calls = ACCOUNT.call_log_for_dialog(token, gid=target if is_group else None,
+                                                        peer=None if is_group else target, limit=200)
+                    items = [{"kind": "message", "at": int(m.get("at") or 0), "msg": m} for m in msgs]
+                    items += [{"kind": "call", "at": int(c.get("at") or 0), "call": c} for c in calls]
+                    items.sort(key=lambda x: x["at"])
+                    return self._json(200, {"target": target, "is_group": is_group, "timeline": items},
+                                      no_store=True)
+                except talk.TalkError as e:
+                    return self._json(e.code, {"error": str(e)})
+                except account_api.AccountError as e:
+                    return self._account_error(e)
+        if self.path == "/v1/accounts/blocks":
+            # A31：我的封鎖名單
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.list_blocks(self.headers.get("X-Account-Token", "")), no_store=True)
+            except account_api.AccountError as e:
+                return self._account_error(e)
         if self.path == "/v1/accounts/friends":
             try:
                 return self._json(200, ACCOUNT.friends(self.headers.get("X-Account-Token", "")))
@@ -2080,6 +2137,7 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) == 4:
                 try:
                     _, identity = self._acct_identity()
+                    self._call_log_sync()
                     return self._json(200, {"call": CALLS.get(identity["contact"], parts[3])}, no_store=True)
                 except (account_api.AccountError, account_calls.CallError) as e:
                     return self._call_error(e)
@@ -2469,6 +2527,58 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號檢舉失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e, no_store=True)
+        if self.path == "/v1/accounts/friends/remove":
+            # A31：解除好友 {peer, delete_history}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                res = ACCOUNT.remove_friend(self.headers.get("X-Account-Token", ""), body)
+                TALK.reload_contacts()
+                return self._json(200, res, no_store=True)
+            except account_api.AccountError as e:
+                log(f"  解除好友失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path == "/v1/accounts/blocks":
+            # A31：封鎖 {peer}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.block_user(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  封鎖失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if self.path.startswith("/v1/accounts/call-log/"):
+            # A30：單筆標記 returned／reminded
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if len(parts) == 5 and parts[4] in ("returned", "reminded"):
+                try:
+                    body = self._body()
+                    if not isinstance(body, dict):
+                        body = {}
+                except (ValueError, AttributeError):
+                    body = {}
+                try:
+                    token = self.headers.get("X-Account-Token", "")
+                    ACCOUNT.touch_device(token)
+                    if parts[4] == "reminded":
+                        res = ACCOUNT.mark_call_reminded(token, parts[3])
+                    else:
+                        res = ACCOUNT.mark_call_returned(token, parts[3], bool(body.get("returned", True)))
+                    return self._json(200, res, no_store=True)
+                except account_api.AccountError as e:
+                    return self._account_error(e)
+            return self._json(404, {"error": "not found"})
         if self.path == "/v1/accounts/dm":
             token = self.headers.get("X-Account-Token", "")
             try:
@@ -2482,6 +2592,13 @@ class Handler(BaseHTTPRequestHandler):
             except account_api.AccountError as e:
                 log(f"  帳號私訊失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._json(e.code, {"error": str(e)})
+            try:
+                peer_chk = body.get("peer")
+                if isinstance(peer_chk, str) and (peer_chk not in (identity.get("friends") or [])
+                                                  or ACCOUNT.blocked_between(identity["contact"], peer_chk)):
+                    return self._json(403, {"error": "不是好友"})
+            except account_api.AccountError as e:
+                return self._account_error(e)
             if body.get("kind") in ("photo", "video"):
                 try:
                     info = ACCOUNT.dm_media_check(token, body.get("media_id"), body.get("kind"))
@@ -2779,7 +2896,13 @@ class Handler(BaseHTTPRequestHandler):
                         raise account_calls.CallError(400, "不能打給自己")
                     if to not in (identity.get("friends") or []):
                         raise account_calls.CallError(403, "只能打給自己的好友")
+                    if ACCOUNT.blocked_between(me, to):
+                        raise account_calls.CallError(403, "只能打給自己的好友")
                     names = ACCOUNT.contact_names([me, to])
+                    try:
+                        ACCOUNT.mark_missed_returned(self.headers.get("X-Account-Token", ""), peer=to)
+                    except account_api.AccountError:
+                        pass
                     call = CALLS.create(me, names.get(me, ""), "dm", to=to,
                                         to_name=names.get(to, ""), video=video)
                 else:
@@ -2790,9 +2913,15 @@ class Handler(BaseHTTPRequestHandler):
                     if len(members) > 4:
                         raise account_calls.CallError(400, "這個群組太大，先支援 4 人")
                     names = ACCOUNT.contact_names([me])
+                    try:
+                        ACCOUNT.mark_missed_returned(self.headers.get("X-Account-Token", ""), gid=str(gid))
+                    except account_api.AccountError:
+                        pass
                     call = CALLS.create(me, names.get(me, ""), "group", gid=str(gid),
-                                        members=members, video=video)
+                                        members=members, video=video,
+                                        group_name=info.get("name") or "")
                 _queue_account_call_push(call)
+                self._call_log_sync()
                 return self._json(200, {"call": call}, no_store=True)
             except (account_api.AccountError, talk.TalkError, account_calls.CallError) as e:
                 return self._call_error(e)
@@ -2806,8 +2935,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = {}
             try:
                 _, identity = self._acct_identity()
-                return self._json(200, CALLS.presence(identity["contact"], body.get("wait", 20),
-                                                      body.get("live") or []), no_store=True)
+                res = CALLS.presence(identity["contact"], body.get("wait", 20), body.get("live") or [])
+                self._call_log_sync()
+                return self._json(200, res, no_store=True)
             except account_api.AccountError as e:
                 return self._call_error(e)
         if self.path.startswith("/v1/accounts/calls/"):
@@ -2822,6 +2952,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     _, identity = self._acct_identity()
                     call = CALLS.action(identity["contact"], parts[3], parts[4])
+                    self._call_log_sync()
                     return self._json(200, {"call": call}, no_store=True)
                 except (account_api.AccountError, account_calls.CallError) as e:
                     return self._call_error(e)
@@ -2835,6 +2966,7 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     _, identity = self._acct_identity()
                     res = CALLS.signal(identity["contact"], parts[3], body.get("to"), body.get("signal"))
+                    self._call_log_sync()
                     return self._json(200, res, no_store=True)
                 except (account_api.AccountError, account_calls.CallError) as e:
                     return self._call_error(e)
@@ -3022,6 +3154,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "not found"})
         if NON_AI and self.path.startswith("/v1/jobs/"):
             return self._ai_unavailable()
+        if path.startswith("/v1/accounts/blocks/"):
+            # A31：解除封鎖
+            contact = path[len("/v1/accounts/blocks/"):]
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.unblock_user(
+                    self.headers.get("X-Account-Token", ""), contact), no_store=True)
+            except account_api.AccountError as e:
+                return self._account_error(e)
         if path == "/v1/accounts/friend-tokens":
             # A25：撤銷全部好友 QR／連結 token
             try:

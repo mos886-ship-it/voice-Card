@@ -48,6 +48,7 @@ class AccountCalls:
                 for m in call["members"]:
                     if m.get("state") == "ringing":
                         m["state"] = "missed"
+                self._finalize_logs(call)
                 self._notify()
             elif call.get("state") not in ("ringing", "active") and now - call.get("_ended", now) > ENDED_KEEP_SECONDS:
                 self.calls.pop(call["id"], None)
@@ -89,7 +90,8 @@ class AccountCalls:
         return out
 
     # ---------- 建立／查詢 ----------
-    def create(self, caller, caller_name, kind="dm", to=None, to_name="", gid=None, members=None, video=False):
+    def create(self, caller, caller_name, kind="dm", to=None, to_name="", gid=None, members=None, video=False,
+               group_name=""):
         with self.cond:
             self._sweep()
             now = self.clock()
@@ -99,10 +101,12 @@ class AccountCalls:
                 mem = [{"contact": caller, "name": caller_name or "", "state": "joined"},
                        {"contact": to, "name": to_name or "", "state": "ringing"}]
                 call = {"id": cid, "room": "acct-" + _rid(16), "kind": "dm", "to": to,
+                        "to_name": to_name or "",
                         "from": caller, "from_name": caller_name or "", "video": bool(video),
                         "state": "ringing", "members": mem,
                         "created_at": ms, "expires_at": ms + RING_SECONDS * 1000,
-                        "_started": now, "_ended": now}
+                        "_started": now, "_ended": now, "_answered_at": None,
+                        "_joined": [caller], "_ptt": [], "_translated": False, "_log_rows": {}}
             else:
                 mem = []
                 for m in members or []:
@@ -110,10 +114,12 @@ class AccountCalls:
                     nm = (m.get("name") if isinstance(m, dict) else "") or ""
                     mem.append({"contact": c, "name": nm, "state": "joined" if c == caller else "ringing"})
                 call = {"id": cid, "room": "acct-" + _rid(16), "kind": "group", "gid": gid,
+                        "group_name": group_name or "",
                         "from": caller, "from_name": caller_name or "", "video": bool(video),
                         "state": "ringing", "members": mem,
                         "created_at": ms, "expires_at": ms + RING_SECONDS * 1000,
-                        "_started": now, "_ended": now}
+                        "_started": now, "_ended": now, "_answered_at": None,
+                        "_joined": [caller], "_ptt": [], "_translated": False, "_log_rows": {}}
             self.calls[cid] = call
             self._notify()
             return self._view(call)
@@ -198,6 +204,10 @@ class AccountCalls:
                     raise CallError(409, "不能接聽這通電話")
                 m["state"] = "joined"
                 call["state"] = "active"
+                if call.get("_answered_at") is None:
+                    call["_answered_at"] = now
+                if contact not in call.setdefault("_joined", []):
+                    call["_joined"].append(contact)
             elif action == "decline":
                 if m.get("state") != "ringing":
                     raise CallError(409, "不能拒接這通電話")
@@ -215,9 +225,9 @@ class AccountCalls:
                 if m.get("state") in ("left", "declined"):
                     raise CallError(409, "你已經離開這通電話")
                 m["state"] = "left"
+                call["_ended"] = now
                 if call.get("kind") == "dm":
                     call["state"] = "ended"
-                    call["_ended"] = now
                 else:
                     others = [x for x in call["members"]
                               if x.get("contact") != contact and x.get("state") in ("joined", "ringing")]
@@ -238,6 +248,7 @@ class AccountCalls:
                         x["state"] = "left"
             else:
                 raise CallError(404, "not found")
+            self._finalize_logs(call)
             self._notify()
             return self._view(call)
 
@@ -321,6 +332,11 @@ class AccountCalls:
             now = self.clock()
             msg = {"from": contact, "seq": seq, "signal": copy.deepcopy(signal),
                    "at": int(now * 1000), "_at": now}
+            if stype == "ptt" and signal.get("state") == "start":
+                if contact not in call.setdefault("_ptt", []):
+                    call["_ptt"].append(contact)
+            if stype == "caption":
+                call["_translated"] = True
             if to == "*":
                 key = (call["id"], "*")
                 q = [m for m in self._signal_q.get(key, []) if now - m["_at"] < SIGNAL_TTL]
@@ -333,6 +349,96 @@ class AccountCalls:
                 self._signal_q[key] = q[-MAX_SIGNALS:]
             self._notify()
             return {"ok": True, "seq": seq}
+
+    # ---------- A30：通話紀錄快照（server 寫進 call_log；idempotent） ----------
+    def _rows_for(self, call, now):
+        """算一通電話每位成員的通話紀錄（只算已定案：整通結束，或該成員已離開／拒接）。"""
+        state = call.get("state")
+        terminal = state in ("ended", "missed", "declined", "cancelled")
+        kind = "video" if call.get("video") else "voice"
+        started = call.get("_started", now)
+        answered_at = call.get("_answered_at")
+        ended = call.get("_ended") if terminal else now
+        if answered_at:
+            answered_at = min(answered_at, ended) if terminal else answered_at
+        dur = max(0, int(ended - answered_at)) if answered_at else 0
+        if answered_at:
+            ring = max(0, int(answered_at - started))
+        elif terminal:
+            ring = max(0, int(min(ended, started + RING_SECONDS) - started))
+        else:
+            ring = 0
+        joined = set(call.get("_joined") or [call.get("from")])
+        if call.get("kind") == "group":
+            participants = max(1, len(joined))
+        else:
+            participants = 2 if len(call.get("members") or []) >= 2 else len(call.get("members") or [])
+        rows = []
+        for m in call.get("members") or []:
+            contact = m.get("contact")
+            if not contact:
+                continue
+            # A30：狀態已定案（整通結束／成員離開或拒接），或已接聽進行中（answered→active 就要有一列）
+            finalized = (terminal or m.get("state") in ("left", "declined")
+                         or (answered_at is not None and m.get("state") == "joined"))
+            if not finalized:
+                continue
+            if call.get("kind") == "dm":
+                caller = call.get("from")
+                if contact == caller:
+                    peer = call.get("to")
+                    nm = call.get("to_name") or ""
+                    direction = "out" if (answered_at or contact in joined and state == "ended") else "out_missed"
+                    if answered_at:
+                        direction = "out"
+                else:
+                    peer = caller
+                    nm = call.get("from_name") or ""
+                    if m.get("state") == "declined":
+                        direction = "declined"
+                    elif answered_at:
+                        direction = "in"
+                    else:
+                        direction = "missed"
+            else:
+                peer = None
+                nm = call.get("group_name") or ""
+                if contact == call.get("from"):
+                    direction = "out"
+                elif contact in joined:
+                    direction = "in"
+                elif m.get("state") == "declined":
+                    direction = "declined"
+                else:
+                    direction = "missed"
+            rows.append({"call_id": call["id"], "member_contact": contact, "peer": peer,
+                         "gid": call.get("gid"), "from": call.get("from"), "name": nm,
+                         "kind": kind, "ptt": contact in (call.get("_ptt") or []),
+                         "dir": direction, "at": int(call.get("created_at") or 0),
+                         "dur_sec": dur, "ring_sec": ring, "participants": participants,
+                         "translated": bool(call.get("_translated"))})
+        return rows
+
+    def _finalize_logs(self, call):
+        """把目前定案的列快取在 call 上（仍在通話中的成員之後會再更新）。"""
+        try:
+            now = self.clock()
+            for r in self._rows_for(call, now):
+                call.setdefault("_log_rows", {})[r["member_contact"]] = r
+        except Exception:
+            pass
+
+    def log_rows(self):
+        """回傳所有通話已定案的成員紀錄列（server 每次動作後呼叫 sync_call_log）。"""
+        with self.cond:
+            now = self.clock()
+            self._sweep()
+            out = []
+            for call in self.calls.values():
+                self._finalize_logs(call)
+                for r in (call.get("_log_rows") or {}).values():
+                    out.append(copy.deepcopy(r))
+            return out
 
     def signals(self, contact, cid, after=0, wait=0):
         try:

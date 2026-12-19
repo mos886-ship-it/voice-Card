@@ -28,7 +28,8 @@ FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admi
          10: "010_accounts_dm_media_files.sql", 11: "011_dm_media_group.sql",
          12: "012_accounts_friend_tokens_prefs.sql",
          13: "013_account_push_tokens.sql",
-         14: "014_account_sound_prefs.sql"}
+         14: "014_account_sound_prefs.sql",
+         15: "015_account_blocks_call_log.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
         6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
@@ -36,7 +37,8 @@ NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         10: "010_accounts_dm_media_files", 11: "011_dm_media_group",
         12: "012_accounts_friend_tokens_prefs",
         13: "013_account_push_tokens",
-        14: "014_account_sound_prefs"}
+        14: "014_account_sound_prefs",
+        15: "015_account_blocks_call_log"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -60,6 +62,10 @@ A25_COLS = {("friend_tokens", "digest"), ("friend_tokens", "kind"), ("friend_tok
 A26_COLS = {("push_tokens", "platform"), ("push_tokens", "token"), ("push_tokens", "env"),
             ("push_tokens", "call_enabled"), ("push_tokens", "video")}
 A27_COLS = {("sound_prefs", "sounds"), ("sound_prefs", "updated_at")}
+A30_A31_COLS = {("blocks", "blocker_id"), ("blocks", "blocked_id"), ("blocks", "created_at"),
+                ("call_log", "call_id"), ("call_log", "member_contact"), ("call_log", "dir"),
+                ("call_log", "kind"), ("call_log", "at"), ("call_log", "returned"),
+                ("call_log", "reminded"), ("call_log", "participants"), ("call_log", "translated")}
 
 
 class MigrateError(Exception):
@@ -142,6 +148,8 @@ def inspect(conn):
                 present.add(13)
             if A27_COLS <= cols:
                 present.add(14)
+            if A30_A31_COLS <= cols:
+                present.add(15)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -301,6 +309,14 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (14) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(14)
+        if 15 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if A30_A31_COLS & cols and not A30_A31_COLS <= cols:
+                raise MigrateError("A30／A31 欄位部分存在（015_account_blocks_call_log 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[15]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (15) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(15)
     return applied
 
 

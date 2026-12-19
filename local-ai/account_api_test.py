@@ -155,6 +155,8 @@ def _apply_accounts_schema(conn):
         cur.execute(f.read())
     with open(os.path.join(ACCOUNTS, "014_account_sound_prefs.sql"), encoding="utf-8") as f:
         cur.execute(f.read())
+    with open(os.path.join(ACCOUNTS, "015_account_blocks_call_log.sql"), encoding="utf-8") as f:
+        cur.execute(f.read())
     conn.commit()
 
 
@@ -550,7 +552,8 @@ class AccountStoreDbTest(unittest.TestCase):
                         "dylan_accounts.sticker_packs, dylan_accounts.dm_media, "
                         "dylan_accounts.friend_tokens, dylan_accounts.friend_token_settings, "
                         "dylan_accounts.prefs, dylan_accounts.contact_hashes, "
-                        "dylan_accounts.push_tokens, dylan_accounts.sound_prefs")
+                        "dylan_accounts.push_tokens, dylan_accounts.sound_prefs, "
+                "dylan_accounts.blocks, dylan_accounts.call_log")
             cur.execute("DELETE FROM talk_contact_relationships")   # 先清好友關係，再清 profiles（FK）
             cur.execute("DELETE FROM talk_contact_profiles WHERE id NOT IN ('old', 'peer')")
             cur.execute("UPDATE dylan_accounts.settings SET issuing = true, min_age = 13 WHERE version = 1")

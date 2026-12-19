@@ -153,6 +153,18 @@ def main():
             if sound_cols and not required_sound <= sound_cols:
                 raise SystemExit("Account A27 sound migration is partially present or not readable by this role.")
             print("Account A27 sound migration:", "present" if required_sound <= sound_cols else "pending")
+            a30_cols = {(row[0], row[1]) for row in conn.execute("""
+                SELECT table_name, column_name FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts'
+                  AND ((table_name = 'blocks' AND column_name IN ('blocker_id','blocked_id','created_at'))
+                    OR (table_name = 'call_log' AND column_name IN ('call_id','member_contact','dir','kind','at','returned','reminded','participants','translated')))
+            """)}
+            required_a30 = {("blocks", x) for x in ("blocker_id", "blocked_id", "created_at")} | \
+                           {("call_log", x) for x in ("call_id", "member_contact", "dir", "kind", "at",
+                                                       "returned", "reminded", "participants", "translated")}
+            if a30_cols and not required_a30 <= a30_cols:
+                raise SystemExit("Account A30/A31 migration is partially present or not readable by this role.")
+            print("Account A30/A31 migration:", "present" if required_a30 <= a30_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

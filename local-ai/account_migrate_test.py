@@ -35,7 +35,7 @@ class MigrateAccountsTest(unittest.TestCase):
         # 只有 talk 基準：三個版本都待套用。
         _talk_base(self.conn)
         talk, outbox, present, pending, warnings = mig.inspect(self.conn)
-        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]))
+        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]))
         self.assertEqual(warnings, [])
         # --check --strict 有缺 → 1
         old = os.environ.get("DYLAN_ACCOUNT_PG_URL")
@@ -44,7 +44,7 @@ class MigrateAccountsTest(unittest.TestCase):
             self.assertEqual(mig.main(["--check", "--strict"]), 1)
             self.assertEqual(mig.main(["--check"]), 0)
             applied = mig.apply(self.conn)
-            self.assertEqual(applied, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
+            self.assertEqual(applied, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
             self.assertEqual(mig.main(["--check", "--strict"]), 0)
         finally:
             if old is None:
@@ -54,7 +54,7 @@ class MigrateAccountsTest(unittest.TestCase):
         # 版本表、欄位、預設停發都在。
         cur = self.conn.cursor()
         versions = {r[0] for r in cur.execute("SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
-        self.assertEqual(versions, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14})
+        self.assertEqual(versions, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15})
         self.conn.commit()
         row = cur.execute("SELECT issuing, min_age, invite_ttl_sec, device_limit "
                           "FROM dylan_accounts.settings WHERE version = 1").fetchone()
@@ -72,17 +72,17 @@ class MigrateAccountsTest(unittest.TestCase):
         # 模擬舊安裝：用 account_api_test 的順序直接套三個 SQL（沒有 schema_migrations）。
         cur = self.conn.cursor()
         for name in ("001_accounts.sql", "002_accounts_age.sql", "003_accounts_admin.sql",
-                     "004_accounts_campaigns.sql", "005_accounts_audit_device.sql", "006_accounts_legacy_revoke.sql", "007_accounts_incoming_invites.sql", "008_accounts_stickers.sql", "009_accounts_dm_media.sql", "010_accounts_dm_media_files.sql", "011_dm_media_group.sql", "012_accounts_friend_tokens_prefs.sql", "013_account_push_tokens.sql", "014_account_sound_prefs.sql"):
+                     "004_accounts_campaigns.sql", "005_accounts_audit_device.sql", "006_accounts_legacy_revoke.sql", "007_accounts_incoming_invites.sql", "008_accounts_stickers.sql", "009_accounts_dm_media.sql", "010_accounts_dm_media_files.sql", "011_dm_media_group.sql", "012_accounts_friend_tokens_prefs.sql", "013_account_push_tokens.sql", "014_account_sound_prefs.sql", "015_account_blocks_call_log.sql"):
             with open(os.path.join(t.ACCOUNTS, name), encoding="utf-8") as f:
                 cur.execute(f.read())
         self.conn.commit()
         talk, outbox, present, pending, warnings = mig.inspect(self.conn)
-        self.assertEqual((present, pending), ({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}, []))
+        self.assertEqual((present, pending), ({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, []))
         self.assertTrue(any("schema_migrations" in w for w in warnings))
         self.assertEqual(mig.apply(self.conn), [])                  # 不重跑任何 SQL
         cur = self.conn.cursor()
         versions = {r[0] for r in cur.execute("SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
-        self.assertEqual(versions, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14})
+        self.assertEqual(versions, {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15})
 
     def test_applies_in_custom_search_path_schema(self):
         # 正式 S1：DSN 的 search_path 是 talk_cutover_*，不是 public。所有 SQL 用相對名稱。
@@ -92,8 +92,8 @@ class MigrateAccountsTest(unittest.TestCase):
         self.conn.commit()
         _talk_base(self.conn)
         talk, outbox, present, pending, warnings = mig.inspect(self.conn)
-        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]))
-        self.assertEqual(mig.apply(self.conn), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
+        self.assertEqual((talk, outbox, present, pending), (3, True, set(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]))
+        self.assertEqual(mig.apply(self.conn), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
         self.assertEqual(mig.inspect(self.conn)[3], [])
         # 聯絡人 profile 的 FK 指向 custom schema 的 talk_contact_profiles（不是 public）。
         cur.execute("SELECT count(*) FROM dylan_accounts.people p "
@@ -104,7 +104,7 @@ class MigrateAccountsTest(unittest.TestCase):
     def test_refuses_when_talk_base_missing(self):
         with self.assertRaises(mig.MigrateError):
             mig.apply(self.conn)                                     # 連 talk_schema_migrations 都沒有
-        self.assertEqual(mig.inspect(self.conn)[3], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14])
+        self.assertEqual(mig.inspect(self.conn)[3], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
 
     def test_partial_age_columns_refused(self):
         _talk_base(self.conn)

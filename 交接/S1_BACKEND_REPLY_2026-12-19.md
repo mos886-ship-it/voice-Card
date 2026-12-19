@@ -229,3 +229,17 @@
 - `POST /v1/accounts/calls/<cid>/signal` 接受 `signal.type="board"`：`{type:"board", op:"show"|"image"|"mark"|"clear"|"end", board, page?, i?, n?, d?, x?, y?, u?, v?}`。
 - 驗證：`op` 限五種；`board` 字串 1–100 字；`page` 若給需字串 ≤300；`i`／`n` 若給需整數；`image` 需 `d` 非空字串 ≤64KB（4,000 字分片可）、`i<n`（0–10000）；`mark` 的 `x/y/u/v` 若給需有限數字；壞格式 → 400「訊號格式不對」。單筆有 64KB 上限空間，8KB 以上沒問題（HTTP body 上限遠高於此）。
 - 轉送規則同 caption／ptt／reaction：`to` 限同通話成員或群組 `"*"`（送其他 joined、不含 sender）；TTL 60 秒、每人每通話 256 筆；通話結束 409「這通電話已結束」。
+
+## A30（追加，2026-12-20 12:45 哈哈；已做；與 A31 同批；migration 015）
+- 自動通話紀錄（每位成員一列，寫在 `dylan_accounts.call_log`；`answered→active` 就寫、之後 ended／declined／missed／cancelled 更新）：`{id, call_id, member_contact, peer?, gid?, from(發起者), name, kind:"voice"|"video", ptt, dir:"missed"|"in"|"out"|"out_missed"|"declined", at(開始ms), dur_sec, ring_sec, participants, translated, returned:false, reminded:false}`。一對一：caller 未接通時 `out_missed`、callee 未接 `missed`、拒接 `declined`。群組：發起者 `out`、接聽 `in`、拒接 `declined`、未接 `missed`；`peer` 為 null、`from` 是發起者、`name` 是群名。
+- `GET /v1/accounts/call-log?filter=all|missed|in|out&q=&before=&limit=` → `{entries:[…], missed_unreturned:N}`（新到舊；只回自己的列；missed 含 missed＋out_missed、in 含 in＋declined；群組不洩漏其他人的列）。
+- `POST /v1/accounts/call-log/<id>/returned {returned?}`（預設 true）、`POST /v1/accounts/call-log/<id>/reminded`；`POST /v1/accounts/calls` 撥出時，同 peer 的未接（含對方的 missed）自動 `returned=true`；群組撥出清自己的未接。
+- Timeline：`GET /v1/accounts/dialog/<peer|gid>/timeline` → `{target, is_group, timeline:[{kind:"message",at,msg},{kind:"call",at,call}]}`（新到舊反過來由 App 決定，目前 at 升序）。
+- 未接推播沿用 A26 push 機制（S1 push 尚未設定，未送）。
+
+## A31（追加，2026-12-20 17:30 哈哈；已做；與 A30 同批；migration 015）
+- 解除好友：`POST /v1/accounts/friends/remove {peer, delete_history}` → `{ok:true}`；雙向刪 peers、不通知、共同群組不動；之後非好友 DM → 403「不是好友」（紀錄保留；delete_history 由 App 本機隱藏）。
+- 封鎖：`POST /v1/accounts/blocks {peer}` → `{ok:true}`；`GET /v1/accounts/blocks` → `{blocks:[{contact,name,at}]}`；`DELETE /v1/accounts/blocks/<contact>` → `{ok:true}`。封鎖後雙方好友清單互相隱藏（二選一：採「一併隱藏」）、DM／通話／邀請／QR 比對視為找不到／送不到（不回「你被封鎖」）、被封者無通知、共同群組訊息照常、解除封鎖不自動加回好友。
+- 退出群組：`POST /v1/talk/groups/<gid>/leave {reason?, delete_history}` → `{ok:true}`；owner 打這支 → 409 `{error:"owner_must_transfer_or_dissolve"}`；移出 members、timeline 系統訊息 `kind:"leave", who, whoName, text`、events 的 confirmed 取消該人；之後清單／長輪詢不再回該群。
+- 轉讓：`POST /v1/talk/groups/<gid>/transfer {to}` → `{ok:true, group}`；只有現任 owner（403）、to 需現有成員（400）；寫系統訊息 `kind:"transfer"`；原 owner 之後可 leave。
+- 解散：`POST /v1/talk/groups/<gid>/dissolve {reason?, delete_history}` → `{ok:true, group}`；只有 owner（403）；`archived:true`＋`dissolved:true`＋`dissolved_at`，未結束活動 archived、系統訊息 `kind:"dissolve"`；資料列／投票／媒體／AA 全保留唯讀、不可復原（unarchive／settings archived:false → 409「已解散，不能復原」）；`GET /v1/talk/groups` 仍回該團並帶 `dissolved:true` 供 App 挪到記錄。

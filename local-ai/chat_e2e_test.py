@@ -1442,6 +1442,173 @@ try:
         code, _ = hit("/v1/accounts/sound-prefs", {"sounds": {}}, {}, method="PUT")
         assert code == 401, f"A27 PUT 無憑證應 401: {code}"
 
+        # ---- 4v) A31：解除好友／封鎖／退群／轉讓／解散 ----
+        _, regF = register_via_ceremony(b"chat-e2e-A31F", source_ip="10.31.0.1")
+        _, regG = register_via_ceremony(b"chat-e2e-A31G", source_ip="10.31.0.2")
+        tokenC, contactC = regF["device_secret"], regF["contact"]
+        tokenE, contactE = regG["device_secret"], regG["contact"]
+        code, ftC = hit("/v1/accounts/friend-tokens", {"kind": "link"}, {"X-Account-Token": tokenC})
+        assert code == 200 and ftC.get("token"), f"A31 C 建 friend token: {code} {ftC}"
+        code, accCE = hit(f"/v1/accounts/friend-tokens/{ftC['token']}/accept", {},
+                          {"X-Account-Token": tokenE})
+        assert code == 200 and contactC in accCE.get("friends", []), f"A31 E 接受 C 好友: {code} {accCE}"
+        code, frC = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenC})
+        code2, frE = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenE})
+        assert code == 200 and contactE in frC.get("friends", []) and contactC in frE.get("friends", []), \
+            f"A31 好友建立: {frC} {frE}"
+        # 解除好友（雙向消失、不通知；非好友 DM 403「不是好友」）
+        code, rm = hit("/v1/accounts/friends/remove", {"peer": contactE, "delete_history": True},
+                       {"X-Account-Token": tokenC})
+        assert code == 200 and rm.get("ok") is True, f"A31 解除好友: {code} {rm}"
+        code, frC = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenC})
+        code2, frE = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenE})
+        assert contactE not in frC.get("friends", []) and contactC not in frE.get("friends", []), \
+            f"A31 解除好友雙向消失: {frC} {frE}"
+        code, dmrm = hit("/v1/accounts/dm", {"peer": contactE, "kind": "text", "text": "hi",
+                                             "client": "a" * 32}, {"X-Account-Token": tokenC})
+        assert code == 403 and dmrm.get("error") == "不是好友", f"A31 非好友 DM 應 403 不是好友: {code} {dmrm}"
+        # 封鎖／名單／解除封鎖（被封者無通知、不回「你被封鎖」）
+        code, bl = hit("/v1/accounts/blocks", {"peer": contactE}, {"X-Account-Token": tokenC})
+        assert code == 200 and bl.get("ok") is True, f"A31 封鎖: {code} {bl}"
+        code, bll = hit("/v1/accounts/blocks", None, {"X-Account-Token": tokenC})
+        assert code == 200 and any(b["contact"] == contactE and isinstance(b.get("at"), int)
+                                   for b in bll.get("blocks", [])), f"A31 封鎖名單: {code} {bll}"
+        code, bllE = hit("/v1/accounts/blocks", None, {"X-Account-Token": tokenE})
+        assert code == 200 and bllE.get("blocks") == [], f"A31 被封者名單應空: {bllE}"
+        code, dmb = hit("/v1/accounts/dm", {"peer": contactE, "kind": "text", "text": "hi",
+                                            "client": "b" * 32}, {"X-Account-Token": tokenC})
+        assert code == 403 and "封鎖" not in str(dmb.get("error", "")), f"A31 封鎖後 DM 應 403 不揭露: {code} {dmb}"
+        code, invb = hit("/v1/accounts/invites/targeted", {"to": contactE}, {"X-Account-Token": tokenC})
+        assert code == 404, f"A31 封鎖後邀請應 404: {code} {invb}"
+        code, ub = hit(f"/v1/accounts/blocks/{contactE}", None, {"X-Account-Token": tokenC}, method="DELETE")
+        assert code == 200 and ub.get("ok") is True, f"A31 解除封鎖: {code} {ub}"
+        code, bll2 = hit("/v1/accounts/blocks", None, {"X-Account-Token": tokenC})
+        assert code == 200 and bll2.get("blocks") == [], f"A31 解除封鎖後名單空: {bll2}"
+        code, frC2 = hit("/v1/accounts/friends", None, {"X-Account-Token": tokenC})
+        assert contactE not in frC2.get("friends", []), f"A31 解除封鎖不自動加回好友: {frC2}"
+        # 群組：owner 不能直接退；轉讓；新 owner 解散；解散不可復原
+        code, g31 = hit("/v1/talk/groups", {"name": "A31群", "members": [contactB], "kind": "friend"},
+                        {"X-Account-Token": tokenA})
+        assert code == 200, f"A31 建團: {code} {g31}"
+        g31id = g31["id"]
+        code, _ = hit("/v1/talk/groups/join", {"code": g31id}, {"X-Account-Token": tokenB})
+        assert code == 200
+        code, lvown = hit(f"/v1/talk/groups/{g31id}/leave", {"reason": "x"}, {"X-Account-Token": tokenA})
+        assert code == 409 and lvown.get("error") == "owner_must_transfer_or_dissolve", \
+            f"A31 owner leave 應 409: {code} {lvown}"
+        code, trbad = hit(f"/v1/talk/groups/{g31id}/transfer", {"to": contactB}, {"X-Account-Token": tokenB})
+        assert code == 403, f"A31 非 owner 轉讓應 403: {code} {trbad}"
+        code, trmissing = hit(f"/v1/talk/groups/{g31id}/transfer", {"to": contactC}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A31 轉讓非成員應 400: {code} {trmissing}"
+        code, tr = hit(f"/v1/talk/groups/{g31id}/transfer", {"to": contactB}, {"X-Account-Token": tokenA})
+        assert code == 200 and tr.get("group", {}).get("owner") == contactB, f"A31 轉讓: {code} {tr}"
+        code, gm = hit(f"/v1/talk/groups/{g31id}?after=0&wait=0", None, {"X-Account-Token": tokenB})
+        assert any(m.get("kind") == "transfer" for m in gm.get("msgs", [])), f"A31 轉讓系統訊息: {gm.get('msgs')}"
+        code, dsbad = hit(f"/v1/talk/groups/{g31id}/dissolve", {}, {"X-Account-Token": tokenA})
+        assert code == 403, f"A31 非 owner 解散應 403: {code} {dsbad}"
+        code, ds = hit(f"/v1/talk/groups/{g31id}/dissolve", {"reason": "測試"}, {"X-Account-Token": tokenB})
+        assert code == 200 and ds.get("ok") is True, f"A31 解散: {code} {ds}"
+        code, gl = hit("/v1/talk/groups", None, {"X-Account-Token": tokenB})
+        gv = next((g for g in gl.get("groups", []) if g["id"] == g31id), None)
+        assert gv and gv.get("dissolved") is True and gv.get("archived") is True \
+            and isinstance(gv.get("dissolved_at"), int), f"A31 解散後清單 dissolved: {gv}"
+        code, unarc = hit(f"/v1/talk/groups/{g31id}/unarchive", {}, {"X-Account-Token": tokenB})
+        assert code == 409 and unarc.get("error") == "已解散，不能復原", f"A31 解散不可復原: {code} {unarc}"
+        code, dsmsg = hit(f"/v1/talk/groups/{g31id}/msg", {"kind": "text", "text": "還在嗎",
+                                                          "client": "c" * 32}, {"X-Account-Token": tokenB})
+        assert code == 409 and dsmsg.get("error") == "已封存，只能查看", f"A31 解散後唯讀: {code} {dsmsg}"
+        # 轉讓後原 owner 可以退出（一般成員）；退群後清單不再列、系統訊息 leave
+        code, g31b = hit("/v1/talk/groups", {"name": "A31群二", "members": [contactB], "kind": "friend"},
+                         {"X-Account-Token": tokenA})
+        assert code == 200, f"A31 建團2: {code} {g31b}"
+        g31bid = g31b["id"]
+        code, _ = hit("/v1/talk/groups/join", {"code": g31bid}, {"X-Account-Token": tokenB})
+        code, _ = hit(f"/v1/talk/groups/{g31bid}/transfer", {"to": contactB}, {"X-Account-Token": tokenA})
+        assert code == 200
+        code, lv = hit(f"/v1/talk/groups/{g31bid}/leave", {"reason": "先走", "delete_history": True},
+                       {"X-Account-Token": tokenA})
+        assert code == 200 and lv.get("ok") is True, f"A31 轉讓後 leave: {code} {lv}"
+        code, gla = hit("/v1/talk/groups", None, {"X-Account-Token": tokenA})
+        assert not any(g["id"] == g31bid for g in gla.get("groups", [])), f"A31 退群後清單不列: {gla}"
+        code, gmb = hit(f"/v1/talk/groups/{g31bid}?after=0&wait=0", None, {"X-Account-Token": tokenB})
+        lvm = [m for m in gmb.get("msgs", []) if m.get("kind") == "leave"]
+        assert lvm and lvm[-1].get("who") == contactA and "whoName" in lvm[-1], f"A31 leave 系統訊息: {lvm}"
+
+        # ---- 4w) A30：通話紀錄（自動寫入／查詢／回撥清除／未接提醒／timeline） ----
+        code, _ = hit("/v1/accounts/call-log", None, {})
+        assert code == 401, f"A30 call-log 無憑證應 401: {code}"
+        # 已接視訊通話：A out／B in；PTT／字幕旗標
+        code, ca30 = hit("/v1/accounts/calls", {"to": contactB, "video": True}, {"X-Account-Token": tokenA})
+        assert code == 200, f"A30 撥打: {code} {ca30}"
+        c30 = ca30["call"]["id"]
+        code, _ = hit(f"/v1/accounts/calls/{c30}/answer", {}, {"X-Account-Token": tokenB})
+        assert code == 200
+        code, _ = hit(f"/v1/accounts/calls/{c30}/signal", {"to": contactB, "signal": {"type": "ptt", "state": "start"}},
+                      {"X-Account-Token": tokenA})
+        assert code == 200
+        code, _ = hit(f"/v1/accounts/calls/{c30}/signal",
+                      {"to": contactB, "signal": {"type": "caption", "text": "哈囉", "lang": "zh-TW"}},
+                      {"X-Account-Token": tokenA})
+        assert code == 200
+        code, _ = hit(f"/v1/accounts/calls/{c30}/hangup", {}, {"X-Account-Token": tokenA})
+        assert code == 200
+        code, clA = hit("/v1/accounts/call-log", None, {"X-Account-Token": tokenA})
+        assert code == 200, f"A30 call-log A: {code} {clA}"
+        eA = next((e for e in clA.get("entries", []) if e["call_id"] == c30), None)
+        assert eA and eA["dir"] == "out" and eA["kind"] == "video" and eA["peer"] == contactB \
+            and eA["member_contact"] == contactA and eA["ptt"] is True and eA["translated"] is True \
+            and eA["participants"] == 2 and isinstance(eA["dur_sec"], int) and isinstance(eA["ring_sec"], int) \
+            and eA["returned"] is False and eA["reminded"] is False and isinstance(eA["at"], int), \
+            f"A30 A 紀錄: {eA}"
+        code, clB = hit("/v1/accounts/call-log", None, {"X-Account-Token": tokenB})
+        eB = next((e for e in clB.get("entries", []) if e["call_id"] == c30), None)
+        assert eB and eB["dir"] == "in" and eB["peer"] == contactA and eB["member_contact"] == contactB, \
+            f"A30 B 紀錄: {eB}"
+        # 未接（取消）：B missed、A out_missed；下一次撥出清除 B 的 returned
+        code, cm = hit("/v1/accounts/calls", {"to": contactB}, {"X-Account-Token": tokenA})
+        assert code == 200
+        cmid = cm["call"]["id"]
+        code, _ = hit(f"/v1/accounts/calls/{cmid}/cancel", {}, {"X-Account-Token": tokenA})
+        assert code == 200
+        code, clBm = hit("/v1/accounts/call-log?filter=missed", None, {"X-Account-Token": tokenB})
+        em = next((e for e in clBm.get("entries", []) if e["call_id"] == cmid), None)
+        assert code == 200 and em and em["dir"] == "missed" and em["returned"] is False \
+            and clBm.get("missed_unreturned", 0) >= 1, f"A30 未接 B: {clBm}"
+        code, clAm = hit("/v1/accounts/call-log?filter=missed", None, {"X-Account-Token": tokenA})
+        eam = next((e for e in clAm.get("entries", []) if e["call_id"] == cmid), None)
+        assert eam and eam["dir"] == "out_missed", f"A30 撥出未接 A: {eam}"
+        code, cm2 = hit("/v1/accounts/calls", {"to": contactB}, {"X-Account-Token": tokenA})
+        assert code == 200
+        cm2id = cm2["call"]["id"]
+        code, _ = hit(f"/v1/accounts/calls/{cm2id}/decline", {}, {"X-Account-Token": tokenB})
+        assert code == 200
+        code, clBm2 = hit("/v1/accounts/call-log?filter=missed", None, {"X-Account-Token": tokenB})
+        em2 = next((e for e in clBm2.get("entries", []) if e["call_id"] == cmid), None)
+        assert em2 and em2["returned"] is True, f"A30 回撥清除 returned: {em2}"
+        code, cld = hit("/v1/accounts/call-log", None, {"X-Account-Token": tokenB})
+        ed = next((e for e in cld.get("entries", []) if e["call_id"] == cm2id), None)
+        assert ed and ed["dir"] == "declined", f"A30 拒接 B: {ed}"
+        code, clAd = hit("/v1/accounts/call-log", None, {"X-Account-Token": tokenA})
+        ead = next((e for e in clAd.get("entries", []) if e["call_id"] == cm2id), None)
+        assert ead and ead["dir"] == "out_missed", f"A30 拒接 A: {ead}"
+        # 單筆 reminded／returned
+        code, rr = hit(f"/v1/accounts/call-log/{em['id']}/reminded", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and rr.get("ok") is True, f"A30 reminded: {code} {rr}"
+        code, rr2 = hit(f"/v1/accounts/call-log/{em['id']}/returned", {"returned": False},
+                        {"X-Account-Token": tokenB})
+        assert code == 200, f"A30 returned 單筆: {code} {rr2}"
+        code, clBm3 = hit("/v1/accounts/call-log", None, {"X-Account-Token": tokenB})
+        em3 = next((e for e in clBm3.get("entries", []) if e["id"] == em["id"]), None)
+        assert em3 and em3["reminded"] is True and em3["returned"] is False, f"A30 旗標持久: {em3}"
+        # timeline（好友＋群組）
+        code, tla = hit(f"/v1/accounts/dialog/{contactB}/timeline", None, {"X-Account-Token": tokenA})
+        assert code == 200 and any(x["kind"] == "call" and x["call"]["call_id"] == c30
+                                   for x in tla.get("timeline", [])), f"A30 DM timeline: {code} {tla}"
+        code, tlg = hit(f"/v1/accounts/dialog/{g23id}/timeline", None, {"X-Account-Token": tokenA})
+        assert code == 200 and tlg.get("is_group") is True, f"A30 群組 timeline: {code} {tlg}"
+        code, badf = hit("/v1/accounts/call-log?filter=bogus", None, {"X-Account-Token": tokenA})
+        assert code == 400, f"A30 壞 filter 應 400: {code}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

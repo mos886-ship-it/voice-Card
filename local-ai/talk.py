@@ -1123,6 +1123,8 @@ class Rooms:
                 "event_date": g.get("event_date"),
                 "archived": bool(g.get("archived")),
                 "archived_at": g.get("archived_at"),
+                "dissolved": bool(g.get("dissolved")),
+                "dissolved_at": g.get("dissolved_at"),
                 "members": [self._brief(m) for m in g["members"] if m in self.contacts],
                 "invited": [self._brief(m) for m in g.get("invited", []) if m in self.contacts],
                 # 每個成員看到第幾則（已讀）、每則的表情回應 {seq: {成員: 表情}}
@@ -1544,19 +1546,73 @@ class Rooms:
             self._save_groups()
             return self._gbrief(g, cid)
 
-    def group_leave(self, contact_token, gid):
+    def group_leave(self, contact_token, gid, body=None):
+        """A31：退出群組；owner 需先轉讓或解散（409 owner_must_transfer_or_dissolve）。"""
         with self.cond:
             cid = self._me(contact_token)
             g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能退出")
+            if g.get("owner") == cid:
+                raise TalkError(409, "owner_must_transfer_or_dissolve")
+            name = self.contacts.get(cid, {}).get("name", "")
             g["members"].remove(cid)
-            if not g["members"]:
-                del self.groups[g["id"]]
-            else:
-                if g["owner"] == cid:
-                    g["owner"] = g["members"][0]
-                self._gpost(g, cid, "leave")
+            for ev in g.get("events") or []:
+                if cid in (ev.get("confirmed") or []):
+                    ev["confirmed"].remove(cid)
+                if cid in (ev.get("declined") or []):
+                    ev["declined"].remove(cid)
+            self._gpost(g, cid, "leave", who=cid, who_name=name, whoName=name,
+                        text=f"{name or '成員'} 離開群組")
+            self._bump(g)
             self._save_groups()
             return {"ok": True}
+
+    def group_transfer(self, contact_token, gid, body):
+        """A31：轉讓群主／主辦人 {to}；只有現任 owner；to 需為目前成員。回 {group}。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能轉讓")
+            if g.get("owner") != cid:
+                raise TalkError(403, "只有群組建立者可以轉讓")
+            if g.get("archived"):
+                raise TalkError(409, "已封存，只能查看")
+            to = str((body or {}).get("to") or "") if isinstance(body, dict) else ""
+            if not to or to not in g.get("members", []):
+                raise TalkError(400, "接手的人不在群組裡")
+            if to == cid:
+                raise TalkError(400, "不能轉讓給自己")
+            g["owner"] = to
+            nm = self.contacts.get(to, {}).get("name", "")
+            self._gpost(g, cid, "transfer", who=to, who_name=nm, whoName=nm,
+                        text=f"群主已轉讓給 {nm or '成員'}")
+            self._bump(g)
+            self._save_groups()
+            return {"group": self._gbrief(g, cid), "ok": True}
+
+    def group_dissolve(self, contact_token, gid, body=None):
+        """A31：解散全群（只有 owner）→ archived＋dissolved；不刪資料列、不可復原。"""
+        with self.cond:
+            cid = self._me(contact_token)
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一的聊天不能解散")
+            if g.get("owner") != cid:
+                raise TalkError(403, "只有群組建立者可以解散")
+            if g.get("dissolved"):
+                return {"ok": True, "group": self._gbrief(g, cid)}
+            now_ms = int(self.clock() * 1000)
+            g["archived"] = True
+            g["archived_at"] = g.get("archived_at") or now_ms
+            g["dissolved"] = True
+            g["dissolved_at"] = now_ms
+            self._archive_group_events(g, now_ms)
+            self._gpost(g, cid, "dissolve", text="群組已解散")
+            self._bump(g)
+            self._save_groups()
+            return {"ok": True, "group": self._gbrief(g, cid)}
 
     def group_remove(self, contact_token, gid, member):
         """建立者把成員移出群組，或收回還沒接受的邀請。"""
@@ -1612,6 +1668,8 @@ class Rooms:
             if "kind" in body and body.get("kind") != self._group_kind(g):
                 raise TalkError(400, "群組種類不能改")
             was_archived = bool(g.get("archived"))
+            if g.get("dissolved") and "archived" in body and not body.get("archived"):
+                raise TalkError(409, "已解散，不能復原")
             self._group_settings_fields(g, body)
             if g.get("archived") and not was_archived:
                 now_ms = int(self.clock() * 1000)
@@ -1637,6 +1695,8 @@ class Rooms:
                     g["archived_at"] = now_ms
                     self._archive_group_events(g, now_ms)
             else:
+                if g.get("dissolved"):
+                    raise TalkError(409, "已解散，不能復原")
                 g["archived"] = False
                 g["archived_at"] = None
             self._bump(g)
@@ -2207,6 +2267,33 @@ class Rooms:
             if not slots:
                 self.location_slots.pop(gid, None)
             return {"active": False}
+
+    def timeline_messages(self, identity, target):
+        """A30：timeline 用：好友（DM）或群組的訊息（需為好友／成員）；回 [{type:"message", ...}]。"""
+        with self.cond:
+            cid = identity["contact"]
+            target = str(target or "")
+            g = None
+            if target in self.groups and not self.groups[target].get("dm"):
+                g = self.groups[target]
+                if cid not in g.get("members", []):
+                    raise TalkError(404, "找不到這個群組")
+            else:
+                for cand in self.groups.values():
+                    if cand.get("dm") and cid in cand.get("members", []) and target in cand.get("members", []):
+                        g = cand
+                        break
+                if g is None:
+                    return []
+            out = []
+            for m in g.get("msgs", []):
+                if m.get("kind") in ("leave", "transfer", "dissolve"):
+                    continue
+                item = dict(m)
+                item["at"] = int(float(m.get("at") or 0) * 1000)
+                item["type"] = "message"
+                out.append(item)
+            return out
 
     def group_poll(self, contact_token, gid, after, wait):
         deadline = self.clock() + max(0.0, min(float(wait or 0), 25.0))
