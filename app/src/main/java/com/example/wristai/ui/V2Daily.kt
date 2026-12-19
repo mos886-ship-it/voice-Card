@@ -227,8 +227,10 @@ internal fun pageTurnSpec(initial: String, target: String): ContentTransform {
     val order = listOf("today", "chats", "records", "me")
     val a = order.indexOf(initial); val b = order.indexOf(target)
     val forward = when { a == 3 && b == 0 -> true; a == 0 && b == 3 -> false; else -> b >= a || a < 0 }
-    // 2026-12-20 Dylan：cover slide——新頁從右（或左）整頁蓋上來，舊頁只往反方向退一點（被蓋住）；新頁疊在上面。
-    val enter = slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) it else -it }
-    val exit = slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 }
-    return ContentTransform(enter, exit, targetContentZIndex = 1f)
+    // 2026-12-20 Dylan：slide + fade——新頁從右（或左）滑入並淡入，舊頁往反方向退一點並淡出。
+    val enter = slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) it else -it } +
+        fadeIn(animationSpec = tween(240))
+    val exit = slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) -it / 4 else it / 4 } +
+        fadeOut(animationSpec = tween(220))
+    return ContentTransform(enter, exit)
 }
