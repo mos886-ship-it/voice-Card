@@ -52,6 +52,14 @@ import com.example.voiceai.talkcore.todayCards
         ?: ActivityScreens.groupRoutes[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
     val rest=shown.filter { it!==top }.groupBy { it.first.event to it.first.group }.values.toList()   // 大卡那張不再列一次
     val h=if(hour>=0) hour else java.time.LocalTime.now().hour
+    // 2026-12-19 飲食列改真資料：手機上今天的飲食記錄（FoodLog）合計與未記的餐
+    val foodMeetings by com.example.wristai.MeetingStore.meetings.collectAsState()
+    val todayZone=java.time.ZoneId.systemDefault(); val todayDate=java.time.LocalDate.now()
+    val todayFood=foodMeetings.filter { com.example.wristai.FoodLog.isFood(it.id) && it.status==com.example.wristai.MeetingStatus.DONE && it.nutrition!=null &&
+        java.time.Instant.ofEpochMilli(it.createdAt).atZone(todayZone).toLocalDate()==todayDate }
+    val todayKcal=todayFood.sumOf { it.nutrition?.kcal ?: 0 }
+    val todaySlots=todayFood.map { slot(it) }.toSet()
+    val missingMeal=(1..3).firstOrNull { it !in todaySlots }
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(rememberScrollState())
         .padding(start=20.dp,end=20.dp,top=22.dp,bottom=24.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {                                    // 使用者 2026-12-14 稿：頭像＋問候一句
@@ -97,7 +105,8 @@ import com.example.voiceai.talkcore.todayCards
                 else -> "{0} 個要你確認，其餘是生活與群組提醒".trf(confirm)
             },"todaySuggest") {open("suggestions")}
             line(); QuietRow("佈告","3 則新貼文","媽媽的牛肉麵、登山團活動照片","todayBoard",board=true) {open("board")}
-            line(); QuietRow("🍱 飲食","已記 2 餐 · 約 1,200 大卡","晚餐還沒記，拍一張就好","todayFood") {open("food")}
+            line(); QuietRow("🍱 飲食", if(todayFood.isEmpty()) "今天還沒記" else "已記 {0} 餐 · 約 {1} 大卡".trf(todayFood.size,"%,d".format(todayKcal)),
+                when { todayFood.isEmpty() -> "拍一張或說一句就好" ; missingMeal==1 -> "早餐還沒記，補一下就好" ; missingMeal==2 -> "午餐還沒記，拍一張就好" ; missingMeal==3 -> "晚餐還沒記，拍一張就好" ; else -> "三餐都記好了" },"todayFood") {open("food")}
             if(rest.isNotEmpty()) rest.take(4).forEach { rows ->
                 val c=rows.first().first
                 line(); QuietRow(if(c.event!=null) "🗳 活動" else "👥 "+groupName(c.group),c.title,rows.first().second,

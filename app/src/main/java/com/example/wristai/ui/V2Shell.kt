@@ -633,7 +633,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             Act("本週飲食週報") {go("foodanalysis")}
                             Act("整批備份與還原") {legacy("files",2)}
                         }
-                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy) {go(it)}
+                        "food" -> FoodHomePage(::back, {go(it)}) { id -> legacy("detail:"+id,0) }
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }

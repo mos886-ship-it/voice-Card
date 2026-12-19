@@ -232,7 +232,18 @@ import java.time.ZoneId
             Act("打開語言設定") { legacy(Tab.SETTINGS.route, 0) }
         }
         "support" -> Note("客服真人協助：服務時間定案後填（不先編）。")
-        "tips" -> Note("重新顯示新手說明：重播首次引導（記錄／飲食前 3 次）。")
+        "tips" -> {
+            var done by remember { mutableStateOf(false) }
+            Panel {
+                Note("重新顯示新手說明：把「飲食」的新手提示卡重設，下次進飲食頁會再顯示前 3 次（記錄頁的提示開關也一起重設）。".tr)
+                Act(if (done) "✓ 已重新開啟".tr else "重新顯示新手說明".tr, true) {
+                    ctx.getSharedPreferences("v2-food", 0).edit().putInt("tip", 0).apply()
+                    ctx.getSharedPreferences("v2-record", 0).edit().putBoolean("hint", true).apply()
+                    done = true
+                }
+                if (done) Note("下次進飲食頁會再看到新手提示卡（第 1／3 次）。".tr)
+            }
+        }
         "watch" -> V2WatchPage()
         "car" -> V2CarPage(go)
         else -> {

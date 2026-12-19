@@ -139,3 +139,10 @@ App 已把「家庭平安頁」改吃真資料（`LiveFamilySafety`：GET/POST `
 3. **手錶電量**：`GET .../deep/safety` 的 statuses 每列加 `batt`（0–100，手錶最後回報的電量，未知回 null）`— App 顯示「S1 還沒回報」不顯示假數字；有就畫長條（<60% 用金色）。
 4. （可選）`state` 除了 `ok`／`help`／`unknown`，若要「外出中」請加 `out` 並回覆，App 會加對應文字；目前 App 用 ok/help/unknown。
 5. 驗收：`POST deep/safety/report {state:"ok"}` 後 GET 看到自己 state ok＋當日 week 次數 +1（已通）；新增 appointment 後 GET next_appointments 有那筆；未同意的成員週報不出現。
+
+## A34（2026-12-20 15:40 哈哈；Dylan「把飲食頁做好」）：飲食分享打卡貼群組佈告欄／照片分享
+App 飲食頁（預覽 `data-screen="foodshare"`）已改真資料並有「分享打卡」：目前真的能做的都做了——文字卡「🍜 菜名／餐別・日期時間／公開熱量營養（勾選才顯示）」用 `POST /v1/talk/groups/<gid>/msg {text}` 貼進群組對話（S1 現有端點），另一顆「💬 一鍵送到 LINE」走 Android 分享選單。要還原預覽的「貼上家庭群佈告欄／朋友在 LINE 先預覽卡片」還缺：
+1. **群組佈告欄端點（P0）**：`GET /v1/talk/groups/<gid>/board` → `{posts:[{id, by, byName, at, kind:"food"|"text"|"photo", text, kcal?, protein?, media_id?, lat?, lon?}]}`、`POST /v1/talk/groups/<gid>/board {kind:"food", text, kcal?, protein?, media_id?, public_nutrition:bool, public_place:bool}`（成員可發；owner／作者可刪）、`DELETE /v1/talk/groups/<gid>/board/<id>`。吃過探測：`GET …/board|bulletin|posts|notices` 目前都回群組 JSON（等於沒這個路由）。App 端「好友群首頁 → 佈告欄」、拍照頁「貼上家庭群佈告欄」也都會改吃這支。
+2. **食物照片上傳**：沿用 A19 群組媒體 `POST /v1/talk/groups/<gid>/media`，board 貼文帶 `media_id`；App 有照片時一起送（現在先只送文字）。
+3. **飲食週報資料**（A33 已列，群組層 opt-in）。
+4. 驗收：從飲食頁分享一餐 → GET board 看到那筆（熱量只在 public_nutrition=true 時出現）；群組對話不被塞一則重複訊息（board 與 chat 分開）。
