@@ -1,3 +1,5 @@
+2026-12-20 01:22｜Codex（Mac）｜codex/main2-ios@6ce66823｜依 main2 更新 iPad 首頁並驗證左右循環滑動，已裝原 iPad Pro｜請以此版比對首頁，EMA 與記錄時間軸缺口續見 NOW。
+
 2026-12-20 01:16｜Codex（Mac）｜codex/main2-ios@d0f05d51｜iPad V2 換 main2 藍鵲 D、重排「我的」、正式主機預填，iPad Pro 已裝並啟動｜跨端對照請辨識桌面「大D V2」，iOS 尚缺項見 FEATURES。
 
 2026-12-20｜Codex（Mac）｜codex/main2-ios@9661123f｜main2 iOS V2 1.1.445 已簽章裝 iPad 並啟動，TalkCore 293 項通過｜跨端請以此 iOS 候選對照，完整功能缺項見 NOW。
