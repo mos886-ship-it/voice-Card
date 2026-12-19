@@ -75,7 +75,7 @@ import java.time.ZoneId
         "notifications","privacy","accountdata","elder","uilang","support","tips")
     val names=listOf("個人資料","外觀主題","我的貼圖","我的騎乘符號","手錶版大D","車機版大D","翻譯語言包","AI 助理設定","模型選擇","AI 狀態",
         "騎乘感測器","家庭方案","通知","隱私與分享範圍","備份／匯出／刪除帳號","長輩大字模式","介面語言","客服真人協助","重新顯示新手說明")
-    if(page!="watch" && page!="car" && page!="stickers") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 手錶、車機、我的貼圖頁自帶標題列
+    if(page!="me" && page!="watch" && page!="car" && page!="stickers") Head(names.getOrNull(pages.indexOf(page))?.tr ?: "我的".tr)   // 2026-12-20 Dylan：我的主頁第一行「我的」拿掉   // 手錶、車機、我的貼圖頁自帶標題列
     when(page) {
         "profile" -> V2ProfileEdit { go("me") }
         "stickers" -> V2StickerStudio { go("me") }
