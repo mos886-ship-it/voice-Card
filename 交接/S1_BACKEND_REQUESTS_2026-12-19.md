@@ -234,3 +234,16 @@ App 這邊：A17 上了之後先把好友群首頁（＋發起活動、大D 整�
 6. **記錄頁**：App 用封存團＋其 `status:"archived"` 活動列表即可，不需要新端點；若 S1 想提供 `GET /v1/talk/groups?archived=1` 的摘要（含 member_count、最後活動名稱／日期、archived_at）也可以，非必須。
 
 **優先序更新給小福**：A22（kind 收斂＋整團封存唯讀＋封存後 `new_team` duplicate）排在 A19 前面；A19（群組媒體／收回／表情）與 BUG-1 其後。App 等 A22 上線後：好友頁分區（家人／好友名單、好友群區、活動團區）＋封存團移到記錄＋對話列表標籤＋佈告入口改「進活動團」＋封存唯讀頁。
+
+## A23（2026-12-19 哈哈，P1）：活動投票建立／投票（目前 S1 polls 只能讀、不能建也不能投）
+
+現況（A21／S1 `group_event_get`）：`polls` 永遠是空陣列，`group_event_action` 也沒有 poll 動作；App 活動詳情的「投票」分頁只能顯示（`polls:[{id,question,options:[{id,text,votes}],my_vote,closed}]`），使用者不能投票，也無法從 App 發起投票（含「時間待定 → 先投票」）。請補（都吃 X-Account-Token、限群組成員、封存團 409「已封存，只能查看」、一對一不可用）：
+
+1. 建立投票：`POST /v1/talk/groups/<gid>/events/<eid>/polls` body `{question, options:[text, ...]}`（只允許 host／群 owner；`question` 1–80 字、`options` 2–10 個、每個 1–40 字、去重空白）→ `{poll: {id, question, options:[{id, text, votes:0}], my_vote:null, closed:false, created_at}}`；寫進活動 `polls` 陣列（A21 讀取照舊）。
+   - 時間待定投票（`reschedule {poll:true}` 之後）用同一支即可：options 傳候選時間文字（例 `"12/27 18:30"`）；若 S1 想另開 `POST .../polls` 專用時間格式（`{kind:"time", options:[{at:ms,text}]}`）也請一併回在 `poll` 上，App 依 `kind` 顯示。
+2. 投票：`POST /v1/talk/groups/<gid>/events/<eid>/polls/<pid>/vote` body `{option_id}` → `{poll: {…, options:[{id,text,votes}], my_vote:"<option_id>"}}`。成員皆可投；同一人重投改票（只算最後一票）；`closed:true` → 409「投票已截止」；不存在 404「找不到這個投票」。
+3. 截止／ reopen（可選）：`POST .../polls/<pid>/close`（host／owner）→ `poll.closed=true`；`DELETE .../polls/<pid>`（host／owner）可選。
+4. 詳細回包 `polls[]` 每個 option 補 `votes`（整數）與 `my_vote`（我投的 option id；討厭可用 `my_vote:null`），讓 App 重新輪詢就知道自己投過哪個。
+5. （不阻塞，下一輪可做）費用繳費 `POST .../fee/pay {amount?}`、活動照片打卡 `POST .../photos {media_id}`（A19 媒體）、活動 GPS 共享 `POST .../gps_share {active:true|false, until?:ms}`；有做再告訴 App，沒做 App 就維持只顯示。
+
+**優先序更新**：A23 投票（建立＋投票）排在 A19 群組媒體 UI（App 已接完照片）之後、活動費用／打卡／GPS 之前。

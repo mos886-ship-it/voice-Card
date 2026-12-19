@@ -48,14 +48,29 @@ object AccountClient {
         call("/v1/accounts/friends", "GET", mapOf("X-Account-Token" to secret), null)
     )
 
-    fun messages(secret: String, peer: String, after: Int, text: String? = null, client: String? = null,
-                 lang: String? = null, re: Int? = null): List<TalkMsg> {
+    /** 一對一輪詢／送訊的原始回應（含 msgs、reacts、peer_read…）。 */
+    fun dmPollRaw(secret: String, peer: String, after: Int, text: String? = null, client: String? = null,
+                  lang: String? = null, re: Int? = null): JSONObject {
         val body = JSONObject().put("peer", peer).put("after", after)
         if (text != null) body.put("text", text).put("client", requireNotNull(client))
         if (lang != null) body.put("lang", lang)
         if (re != null) body.put("re", re)
-        return TalkProtocol.msgs(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+        return JSONObject(call("/v1/accounts/dm", "POST", mapOf("X-Account-Token" to secret), body.toString()))
     }
+
+    fun messages(secret: String, peer: String, after: Int, text: String? = null, client: String? = null,
+                 lang: String? = null, re: Int? = null): List<TalkMsg> =
+        TalkProtocol.msgs(dmPollRaw(secret, peer, after, text, client, lang, re).toString())
+
+    /** A15：一對一表情回應（POST /v1/accounts/dm/react {peer,seq,emoji}；空 emoji＝取消）。 */
+    fun dmReact(secret: String, peer: String, seq: Int, emoji: String): JSONObject =
+        JSONObject(call("/v1/accounts/dm/react", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("peer", peer).put("seq", seq).put("emoji", emoji).toString()))
+
+    /** A19：群組表情回應（POST /v1/talk/groups/<gid>/react {seq,emoji}；空 emoji＝取消）。 */
+    fun groupReact(secret: String, gid: String, seq: Int, emoji: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/react", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("seq", seq).put("emoji", emoji).toString()))
 
     /** A11：收回自己的訊息（POST /v1/accounts/dm/recall）。 */
     fun recallDm(secret: String, peer: String, seq: Int): List<TalkMsg> =

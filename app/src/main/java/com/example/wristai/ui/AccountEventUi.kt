@@ -211,6 +211,7 @@ internal fun parseDateTime(text: String): Long? {
     var ev by remember(eid) { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var rescheduleText by rememberSaveable { mutableStateOf("") }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(gid, eid, tick) {
         ev = fetchEvent(context, gid, eid)
@@ -347,6 +348,19 @@ internal fun parseDateTime(text: String): Long? {
             Panel {
                 Label("主辦人操作".tr, 16f, Paper.navy, 900, 22f)
                 Note("只有主辦人／管理者看得到；改期與取消都要先確認、才一次通知全群。".tr)
+                // 改期（S1 A20 reschedule：at＝新時間，或 poll=true 改時間待定先投票）
+                if (status == "open" || status == "confirmed") {
+                    Input("改期新時間（例 12/27 18:30）".tr, rescheduleText) { rescheduleText = it.take(30) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        val ms = parseDateTime(rescheduleText)
+                        PaperPill("改期".tr, small = true) {
+                            if (ms == null) error = "時間格式不對（例 12/27 18:30）".tr
+                            else { act("reschedule", JSONObject().put("at", ms)); rescheduleText = "" }
+                        }
+                        PaperPill("改為時間待定（先投票）".tr, small = true) { act("reschedule", JSONObject().put("poll", true)); rescheduleText = "" }
+                        if (ms != null) Label(fmtAt(ms), 13f, Paper.muted, 500, 19f, literal = true)
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     PaperPill("🔁 " + "再約一次".tr, small = true) { act("duplicate") }
                     PaperPill("✕ " + "取消這一次".tr, small = true) { act("cancel", JSONObject().put("scope", "this").put("reason", "主辦人取消".tr)) }

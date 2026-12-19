@@ -278,8 +278,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var hiddenSeqs by remember(threadKey) { mutableStateOf(setOf<Int>()) }
     // 相簿縮圖排列切換（Dylan 2026-12-19）：0＝LINE 式（2 欄、落單橫幅）、1＝單欄大圖（每張 0.66 寬高）、2＝水平可滑動縮圖列
     var albumLayout by remember(threadKey) { mutableStateOf(0) }
-    // 照片表情回應（本機保存；等 S1 有 reacts 端點再同步）
-    var reacts by remember(threadKey) { mutableStateOf(loadReactMap(context, peer)) }
+    // 表情回應：S1 reacts（群組 /react、一對一 /v1/accounts/dm/react）為準，本機只存一份快取
+    var reacts by remember(threadKey) { mutableStateOf(loadReactMap(context, threadKey)) }
     var textMenu by remember { mutableStateOf<TalkMsg?>(null) }
     var peerRead by remember { mutableStateOf(0) }
     var uploading by remember { mutableStateOf<String?>(null) }
@@ -299,6 +299,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     suspend fun exchange(text: String? = null, client: String? = null) {
         val after = messages.lastOrNull()?.seq ?: 0
         try {
+            var freshReacts: Map<Int, String>? = null
             val received = withContext(Dispatchers.IO) {
                 if (AccountStore.contact(context) != account) throw AccountServiceError(401, null)
                 val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
@@ -311,10 +312,16 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     }
                     val (g, fresh) = AccountClient.talkGroupPoll(secret, gid!!, after, 0)
                     groupInfo = g
+                    freshReacts = reactsOf(g.reacts, account)
                     fresh
-                } else AccountClient.messages(secret, peer, after, text, client, if (text != null) myLang else null, re = if (text != null) replyTo?.seq else null)
+                } else {
+                    val raw = AccountClient.dmPollRaw(secret, peer, after, text, client, if (text != null) myLang else null, re = if (text != null) replyTo?.seq else null)
+                    freshReacts = reactsFromObject(raw.optJSONObject("reacts"), account)
+                    com.example.voiceai.talkcore.TalkProtocol.msgs(raw.toString())
+                }
             }
             if (invalid) return
+            freshReacts?.let { m -> if (m != reacts) { reacts = m; saveReactMap(context, threadKey, m) } }
             if (received.isNotEmpty()) {
                 messages = (messages + received).distinctBy { it.seq }.sortedBy { it.seq }.takeLast(300)
             }
@@ -346,6 +353,23 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
                     seqs.forEach { AccountClient.recallDm(secret, peer, it) }
                 }
+                exchange()
+            } catch (e: Exception) { error = accountFailure(e) }
+        }
+    }
+
+    /** 表情回應：先更新畫面再送 S1（群組 /react、一對一 /dm/react；空字串＝取消），送完重抓讓大家的表情一致。 */
+    fun applyReact(seq: Int, emoji: String) {
+        reacts = if (emoji.isBlank()) reacts - seq else reacts + (seq to emoji)
+        val snap = reacts
+        scope.launch {
+            try {
+                val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
+                withContext(Dispatchers.IO) {
+                    if (isGroup) AccountClient.groupReact(secret, gid!!, seq, emoji)
+                    else AccountClient.dmReact(secret, peer, seq, emoji)
+                }
+                saveReactMap(context, threadKey, snap)
                 exchange()
             } catch (e: Exception) { error = accountFailure(e) }
         }
@@ -661,6 +685,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             state = if (mine) readState(liveGrp.last().seq) else null,
                             liveActive = if (mine) liveActive else null,
+                            reaction = reacts[liveGrp.last().seq],
                             onStop = if (mine) ({ AccountLiveLocationService.stop(context) }) else null,
                             onLongClick = { textMenu = liveGrp.last() })
                         else if (m.kind == "location" && (m.acc ?: 0) < 0) AccountLiveLocationCard(mine, listOf(m), senderName,
@@ -678,7 +703,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onDelete = { hiddenSeqs = hiddenSeqs + album.map { it.seq } },
                             onRecall = if (mine) ({ recall(album.map { it.seq }) }) else null,
                             layoutMode = albumLayout, onToggleLayout = { albumLayout = (albumLayout + 1) % 3 },
-                            react = reacts[album.first().seq], onReact = { e -> reacts = putReact(context, threadKey, album.first().seq, e) },
+                            react = reacts[album.first().seq], onReact = { e -> applyReact(album.first().seq, e) },
                             onGrid = { mediaGrid = true })
                         else if (m.kind == "photo" && !m.mediaId.isNullOrBlank()) PhotoBubble(mine, m.mediaId!!, senderName, avatarTint = tintOf(m.from),
                             showAvatar = line.first, showName = line.first,
@@ -688,7 +713,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             onReply = { replyTo = m },
                             onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
-                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, threadKey, m.seq, e) },
+                            react = reacts[m.seq], onReact = { e -> applyReact(m.seq, e) },
                             onGrid = { mediaGrid = true })
                         else if (m.kind == "video" && !m.mediaId.isNullOrBlank()) DmMediaBubble(mine, "video", m.mediaId!!, m.dur ?: 0,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
@@ -696,7 +721,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             state = if (mine) readState(m.seq) else null,
                             onReply = { replyTo = m }, onDelete = { hiddenSeqs = hiddenSeqs + m.seq },
                             onRecall = if (mine) ({ recall(listOf(m.seq)) }) else null,
-                            react = reacts[m.seq], onReact = { e -> reacts = putReact(context, threadKey, m.seq, e) },
+                            react = reacts[m.seq], onReact = { e -> applyReact(m.seq, e) },
                             atMs = m.at.toLong(),   // m.at 已是毫秒（chatFormat.clock 同一單位）
                             onPip = { miniVideoId = m.mediaId }, onGrid = { mediaGrid = true },
                             reopenId = reopenVideoId, onReopened = { reopenVideoId = null })
@@ -704,6 +729,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                             avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
                             time = if (line.showTime) chatFormat.clock(m.at) else null,
                             state = if (mine) readState(m.seq) else null,
+                            reaction = reacts[m.seq],
                             onLongClick = { textMenu = m })
                         else if (m.kind == "sticker" && !m.pack.isNullOrBlank() && !m.sticker.isNullOrBlank()) PackStickerBubble(mine, m.pack!!, m.sticker!!,
                             who = senderName, avatarTint = tintOf(m.from), showAvatar = line.first, showName = line.first,
@@ -820,7 +846,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             DmMessageMenu(
                 showRecall = false, currentEmoji = reacts[tm.seq],
                 onEmoji = { e ->
-                    reacts = putReact(context, threadKey, tm.seq, if (reacts[tm.seq] == e) "" else e)
+                    applyReact(tm.seq, if (reacts[tm.seq] == e) "" else e)
                     textMenu = null
                 },
                 onDismiss = { textMenu = null },
@@ -1470,6 +1496,32 @@ private fun putReact(c: Context, peer: String, seq: Int, emoji: String): Map<Int
     return loadReactMap(c, peer)
 }
 
+/** 把主機的一整份 reacts 寫回本機快取（離線時先顯示上次的）。 */
+private fun saveReactMap(c: Context, key: String, map: Map<Int, String>) {
+    val p = c.getSharedPreferences("dm_reacts_" + key, Context.MODE_PRIVATE)
+    val ed = p.edit().clear()
+    map.forEach { (seq, e) -> if (e.isNotBlank()) ed.putString(seq.toString(), e) }
+    ed.apply()
+}
+
+/** 主機 reacts：{seq: {contact: emoji}} → 這則顯示的表情（我先、沒有就取別人的）。 */
+private fun reactsFromObject(o: org.json.JSONObject?, me: String): Map<Int, String> = runCatching {
+    val out = HashMap<Int, String>()
+    if (o != null) for (k in o.keys()) {
+        val seq = k.toIntOrNull() ?: continue
+        val m = o.optJSONObject(k) ?: continue
+        val pick = m.optString(me).ifBlank { m.keys().asSequence().map { m.optString(it) }.firstOrNull().orEmpty() }
+        if (pick.isNotBlank()) out[seq] = pick
+    }
+    out
+}.getOrDefault(emptyMap())
+
+private fun reactsOf(m: Map<Int, Map<String, String>>, me: String): Map<Int, String> =
+    m.mapNotNull { (seq, who) ->
+        val pick = who[me]?.takeIf { it.isNotBlank() } ?: who.values.firstOrNull { it.isNotBlank() } ?: return@mapNotNull null
+        seq to pick
+    }.toMap()
+
 /** 複製照片到剪貼簿（ClipData 帶 content URI，其他 App 可直接貼上）。 */
 private fun copyFilesToClipboard(context: android.content.Context, files: List<java.io.File>) {
     if (files.isEmpty()) return
@@ -1512,6 +1564,7 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String, gid: 
 @Composable private fun AccountLiveLocationCard(mine: Boolean, msgs: List<TalkMsg>, who: String, avatarTint: Color,
                                                 showAvatar: Boolean, showName: Boolean, state: String? = null,
                                                 liveActive: Boolean? = null, onStop: (() -> Unit)? = null,
+                                                reaction: String? = null,
                                                 onLongClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val latest = msgs.last()
@@ -1522,7 +1575,7 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String, gid: 
     val fresh = now - latest.at < 60_000L && (latest.acc ?: 0) != -1
     val active = (liveActive ?: fresh) && fresh
     val timeStr = chatFormat.clock(latest.at)
-    SenderRow(mine, who, avatarTint, showAvatar, showName, timeStr, state) {
+    SenderRow(mine, who, avatarTint, showAvatar, showName, timeStr, state, reaction = reaction) {
         Column(Modifier.width(238.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
             .background(Paper.card.copy(alpha = .94f))
             .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
@@ -1554,12 +1607,12 @@ private suspend fun ensureDisplayBitmap(context: Context, mediaId: String, gid: 
 /** 位置卡片（照 Dylan 2026-12-19 貼的 LINE 截圖）：標題「當下位置」＋ OpenStreetMap 地圖縮圖（紅點在座標上）＋「時間 已送出：發送者」；點開 Google 地圖、長按選單。 */
 @Composable private fun AccountLocationCard(mine: Boolean, m: TalkMsg, who: String, avatarTint: Color,
                                             showAvatar: Boolean, showName: Boolean, time: String? = null, state: String? = null,
-                                            onLongClick: (() -> Unit)? = null) {
+                                            reaction: String? = null, onLongClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val lat = m.lat ?: 0.0
     val lon = m.lon ?: 0.0
     val live = m.kind == "location_live"
-    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state) {
+    SenderRow(mine, who, avatarTint, showAvatar, showName, time, state, reaction = reaction) {
         Column(Modifier.width(238.dp).clip(RoundedCornerShape(ChatTokens.MediaCorner))
             .background(Paper.card.copy(alpha = .94f))
             .border(1.dp, Paper.line, RoundedCornerShape(ChatTokens.MediaCorner))
