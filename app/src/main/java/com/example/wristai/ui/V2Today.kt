@@ -202,6 +202,10 @@ import com.example.voiceai.talkcore.todayCards
                         if (acc != null && peer0.isNotBlank()) AccountConversation(acc, peer0, { open("back") }, openRoute = { open(it) })
                     }
                     else if(live && page=="calllog") LiveCallLog(open, back = { open("back") })
+                    else if(live && (page=="familysafe" || page.startsWith("familysafe/"))) {
+                        val g = page.substringAfter("/", "")
+                        LiveFamilySafety(if (g.isBlank()) null else g) { open("back") }
+                    }
                     else if(live && (page=="manage" || page.startsWith("manage/"))) {
                         val t = when(page.substringAfter("/", "")) {"group" -> 1; "team" -> 2; else -> 0}
                         LiveManage(open, t)

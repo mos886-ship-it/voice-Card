@@ -131,3 +131,11 @@ App 已把「登山儀表」改吃真資料（`LiveDeepHiking`：sessions/finish
 6. 語音廣播（預覽「📣 語音廣播・全組耳機聽到」「🎙 語音回報・說給全組聽」）：沿用 A19 群組媒體上傳（`/v1/talk/groups/<gid>/media` 語音），另請給 `POST .../deep/hiking/broadcast {media_id, dur_sec}` → 寫成群組訊息 `kind:"hiking_voice"`＋對 going 成員推播（App 端有耳機就播、沒耳機播在手機）；或回覆用現有群組語音訊息即可，App 先跳群組對話。
 7. 事件 `place` 已有 `{name,lat,lon}`（已實測 PATCH 可改）；請確認 `GET .../events/<eid>` 一定帶 lat/lon，App 用 haversine 算「距集合點直線距離」（目前畫面已標示是直線不是步道）。
 8. 優先序：1、2（海拔/距離/心率/步數——手錶有資料才有剖面與 Z 區）→ 3、4 → 5 → 6。每支成功回 `{deep:{sessions,finish}}`；未有資料時 App 已顯示「手錶尚未回傳」，不顯示假數字。
+
+## A33（2026-12-20 19:15 哈哈；Dylan「做家庭平安頁」）：家庭平安頁補週報／電量／回診日期（預覽 data-screen="family"）
+App 已把「家庭平安頁」改吃真資料（`LiveFamilySafety`：GET/POST `/v1/talk/groups/<gid>/deep/safety`，`deep/safety/report {state:"ok"|"help"}`，狀態 ok/help/unknown、week「YYYY-MM-DD N 次」、next_appointments 都接好；Fold5 實測成功回報 → S1 state=ok＋當日次數 1）。`next_appointments` 目前永遠 `[]`。要還原預覽的家庭平安頁，還差：
+1. **回診與重要日期**：請讓 `next_appointments` 真正有資料——建議沿用活動（events）或新增群組層 `POST /v1/talk/groups/<gid>/appointments {title, at(ms), note?, who?}`（建立者／owner；最多 20 筆）→ GET deep/safety 的 `next_appointments` 回 `[{id, title, at, note, who(contact|null=全群), made_by, created_at}]` 依 `at` 排序、只回 `at >= now-1d` 的下 N 筆（12 筆）。**不要**把示範資料（「阿嬤生日聚餐」等）寫死進正式站。
+2. **飲食週報（🍱 {家人}的飲食週報）**：群組成員願不願意把「每日總熱量＋四個營養素百分比（蛋白質／蔬菜水果／減鹽／水分）」分享到家庭群（逐人、逐項 opt-in，比照舊安全分享同意）；同意後 `GET .../deep/safety?week=1` 回 `week_food:{ "<contact>": {days:[{date, kcal}], goal, nutri:{protein,veg,salt,water}} }`（7 天，只給同群成員看，不給群外）。S1 目前沒有群組飲食聚合，可先回空物件；App 已顯示「S1 還沒有家庭飲食週報資料」。
+3. **手錶電量**：`GET .../deep/safety` 的 statuses 每列加 `batt`（0–100，手錶最後回報的電量，未知回 null）`— App 顯示「S1 還沒回報」不顯示假數字；有就畫長條（<60% 用金色）。
+4. （可選）`state` 除了 `ok`／`help`／`unknown`，若要「外出中」請加 `out` 並回覆，App 會加對應文字；目前 App 用 ok/help/unknown。
+5. 驗收：`POST deep/safety/report {state:"ok"}` 後 GET 看到自己 state ok＋當日 week 次數 +1（已通）；新增 appointment 後 GET next_appointments 有那筆；未同意的成員週報不出現。

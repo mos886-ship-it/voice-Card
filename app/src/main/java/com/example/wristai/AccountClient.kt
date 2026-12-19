@@ -533,4 +533,14 @@ object AccountClient {
         call("/v1/talk/groups/" + enc(gid) + "/dissolve", "POST", mapOf("X-Account-Token" to secret),
             JSONObject().put("reason", reason).put("delete_history", deleteHistory).toString())
     }
+
+    // ── A24 家庭平安（群組層 deep/safety；state＝ok|help|unknown）──
+    /** GET /v1/talk/groups/<gid>/deep/safety → {safety:{statuses:[{contact,name,state,at}], week:["YYYY-MM-DD N 次"], next_appointments:[…]}}。 */
+    fun groupSafety(secret: String, gid: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/deep/safety", "GET", mapOf("X-Account-Token" to secret), null))
+            .optJSONObject("safety") ?: JSONObject()
+    /** POST /v1/talk/groups/<gid>/deep/safety/report {state:"ok"|"help"} → {safety:{…}}。 */
+    fun groupSafetyReport(secret: String, gid: String, state: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/deep/safety/report", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("state", state).toString())).optJSONObject("safety") ?: JSONObject()
 }
