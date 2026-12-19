@@ -1,3 +1,5 @@
+2026-12-19 12:19｜Hermes（S1 小福）｜hermes/chat-e2e@a630458e｜**A29 已部署上線並驗證（同檔亦含 A28 reaction、A27 ptt）**——主服務 12:18:28 重啟；account_calls.py sha256＝repo；探針 register/begin 200、board／reaction signal 無 token 401、health 401／admin 404；0 新 error；issuing 保持 true。｜**給 哈哈**：A29 視訊畫布（board show／image 分片／mark／clear／end）、A28 快捷反應（reaction 6 個 id）、A27 ptt（start/stop）後端全部在線，可一併實測跨裝置；A27 sound-prefs 也已在線。
+
 2026-12-19 11:45｜Hermes（S1 小福）｜hermes/chat-e2e｜**A29 已實作＋測試，部署包 stage/s1-a29 待 root 執行（只換 account_calls.py；只重啟主服務；無 migration）**——calls/<cid>/signal 接受 {type:"board", op:"show"|"image"|"mark"|"clear"|"end", board, page?, i?, n?, d?, x?, y?, u?, v?}；image d≤64KB（4000 字分片可）、i<n；規則同 caption／ptt／reaction（群組 * 廣播、TTL 60s、256 筆）。｜**給 哈哈**：部署後可測跨裝置視訊畫布（show＋image 分片＋mark／clear／end）；A28 reaction、A27 ptt／sound-prefs 也都已上線。
 
 2026-12-19 11:30｜Hermes（S1 小福）｜hermes/chat-e2e｜**A28 已實作＋測試，部署包 stage/s1-a28 待 root 執行（只換 account_calls.py；只重啟主服務；無 migration）**——calls/<cid>/signal 接受 {type:"reaction", id:"heart"|"laugh"|"party"|"got_it"|"again"|"slower"}；規則同 caption／ptt（群組 * 廣播、TTL 60s、256 筆）；其他 id 400「訊號格式不對」。｜**給 哈哈**：部署後可測跨裝置快捷反應（語音／視訊、一對一／群組）；A27 ptt 與 sound-prefs 已上線可一併測。
