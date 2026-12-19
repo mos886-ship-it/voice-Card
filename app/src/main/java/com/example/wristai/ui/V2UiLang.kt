@@ -17,7 +17,7 @@ import com.example.wristai.AppLocale
 import com.example.wristai.R
 
 /**
- * 介面語言（2026-12-20 Dylan：介面語言 UI 還沒做 → 真頁）：跟系統／繁體中文（台灣）／English／한국어。
+ * 介面語言（2026-12-20 Dylan：介面語言 UI 還沒做 → 真頁；同日「加日語與越語」）：跟系統／繁體中文（台灣）／English／한국어／日本語／Tiếng Việt。
  * 用 AppLocale.OPTIONS 與 AppLocale.set（Android 13+ 交給系統 per-app language，舊版存 prefs 重建畫面）。
  * 只影響畫面文字；翻譯語言（翻譯設定）與 AI 報告語言（ReportLang）分開設定、不受影響。
  */

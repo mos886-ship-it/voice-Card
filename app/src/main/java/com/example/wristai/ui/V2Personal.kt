@@ -228,7 +228,7 @@ import java.time.ZoneId
         }
         "elder" -> Note("長輩大字模式：優先跟隨系統字體設定，再加 App 內放大選項。")
         "uilang" -> {
-            Note("介面語言：繁體中文（台灣）、English、한국어。")
+            Note("介面語言：繁體中文（台灣）、English、한국어、日本語、Tiếng Việt。")
             Act("打開語言設定") { legacy(Tab.SETTINGS.route, 0) }
         }
         "support" -> Note("客服真人協助：服務時間定案後填（不先編）。")

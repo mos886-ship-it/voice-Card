@@ -136,6 +136,7 @@ internal fun roomLangName(tag: String?): String = when (tag?.substringBefore('-'
     "en" -> "English"
     "ko" -> "한국어"
     "ja" -> "日本語"
+    "vi" -> "Tiếng Việt"
     else -> tag.orEmpty()
 }
 

@@ -13,11 +13,14 @@ import org.json.JSONObject
  *   所以列举、物件里一开始就算好的字也会是新的语言。
  */
 object I18n {
-    /** zh / en / ko */
+    /** 介面語言：zh / en / ko / ja / vi（2026-12-20 加日語與越南語） */
     @Volatile var lang: String = "zh"
         private set
 
-    @Volatile private var table: Map<String, Pair<String, String>> = emptyMap()
+    /** 支援的介面語言（ja、vi 目前是機器翻譯草稿，待母語者複核）。 */
+    val LANGS = listOf("zh", "en", "ko", "ja", "vi")
+
+    @Volatile private var table: Map<String, Map<String, String>> = emptyMap()
 
     fun init(c: Context) {
         lang = langOf(c)
@@ -35,33 +38,47 @@ object I18n {
     }
 
     fun langOf(c: Context): String = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", null)
-        ?.takeIf { it in setOf("zh", "en", "ko") } ?: when (c.resources.configuration.locales[0].language) {
+        ?.takeIf { it in LANGS.toSet() } ?: when (c.resources.configuration.locales[0].language) {
         "zh" -> "zh"
         "ko" -> "ko"
+        "ja" -> "ja"
+        "vi" -> "vi"
         else -> "en"
     }
 
     /** 测试用：直接给对照表与语言。 */
     fun loadForTest(json: String, language: String) { table = load(json); lang = language }
 
-    private fun load(json: String): Map<String, Pair<String, String>> {
+    private fun load(json: String): Map<String, Map<String, String>> {
         val j = JSONObject(json)
-        val out = HashMap<String, Pair<String, String>>(j.length() * 2)
+        val out = HashMap<String, Map<String, String>>(j.length() * 2)
         for (k in j.keys()) {
             val v = j.optJSONObject(k) ?: continue
-            out[k] = v.optString("en") to v.optString("ko")
+            val m = HashMap<String, String>(6)
+            for (l in LANGS) {
+                val t = v.optString(l)
+                if (t.isNotEmpty()) m[l] = t
+            }
+            out[k] = m
         }
         return out
     }
 
-    fun tr(zh: String): String = when (lang) {
-        "zh" -> zh
-        "en" -> table[zh]?.first?.takeIf { it.isNotEmpty() } ?: zh
-        else -> table[zh]?.second?.takeIf { it.isNotEmpty() } ?: table[zh]?.first?.takeIf { it.isNotEmpty() } ?: zh
+    /** 查字：目前語言 → 沒有就退英文 → 再沒有就原文（日語／越南語沒補到的字不會變空白）。 */
+    fun tr(zh: String): String {
+        if (lang == "zh") return zh
+        val m = table[zh] ?: return zh
+        return m[lang]?.takeIf { it.isNotEmpty() } ?: m["en"]?.takeIf { it.isNotEmpty() } ?: zh
     }
 
     /** 日期格式用的 Locale（星期、月份名称）。 */
-    val locale: java.util.Locale get() = when (lang) { "zh" -> java.util.Locale.TAIWAN; "ko" -> java.util.Locale.KOREA; else -> java.util.Locale.US }
+    val locale: java.util.Locale get() = when (lang) {
+        "zh" -> java.util.Locale.TAIWAN
+        "ko" -> java.util.Locale.KOREA
+        "ja" -> java.util.Locale.JAPAN
+        "vi" -> java.util.Locale.forLanguageTag("vi-VN")
+        else -> java.util.Locale.US
+    }
 
     /** 星期简称：日一二…（中文）/ Sun Mon…（英文）/ 일 월…（韩文）。[dow] = Calendar.DAY_OF_WEEK（1 = 星期日）。 */
     fun weekdayShort(dow: Int): String =

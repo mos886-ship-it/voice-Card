@@ -20,7 +20,7 @@ object AppLocale {
     const val SYSTEM = ""
 
     /** 选项：代号（空字串 = 跟系统）→ 显示名称（用该语言自己的写法）。 */
-    val OPTIONS = listOf(SYSTEM to null, "zh-TW" to "繁體中文", "en" to "English", "ko" to "한국어")
+    val OPTIONS = listOf(SYSTEM to null, "zh-TW" to "繁體中文", "en" to "English", "ko" to "한국어", "ja" to "日本語", "vi" to "Tiếng Việt")
 
     /** 目前的设定（空字串 = 跟系统）。 */
     fun setting(c: Context): String =

@@ -89,7 +89,7 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
             Column(Modifier.weight(1f)) {
                 Label((if (h < 11) "早安，{0}" else if (h < 18) "午安，{0}" else "晚安，{0}").trf(name.ifBlank { "Dylan" }), 30f, Paper.navy, 700, 40f,
                     serif = true, modifier = Modifier.testTag("todayGreeting"))
-                Label(if (unread > 0) "有新訊息，其他的大D都幫你收好了。" else "今天很清爽，有事說給大D聽就好。", 17f, Paper.second, 400, 30f)
+                Label(if (unread > 0) "有新訊息，其他的大D都幫你收好了。".tr else "今天很清爽，有事說給大D聽就好。".tr, 17f, Paper.second, 400, 30f)
             }
         }
         Spacer(Modifier.height(18.dp))

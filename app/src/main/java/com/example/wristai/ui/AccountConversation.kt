@@ -300,7 +300,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     // 連續分享改走前景服務（AccountLiveLocationService），離開聊天室／切背景仍會送
     val liveActive by AccountLiveLocationService.running.collectAsState()
     val liveUntilMs by AccountLiveLocationService.untilMs.collectAsState()
-    val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; else -> "zh-TW" }
+    val myLang = when (com.example.voiceai.shared.I18n.lang) { "en" -> "en"; "ko" -> "ko"; "ja" -> "ja"; "vi" -> "vi"; else -> "zh-TW" }
 
     suspend fun exchange(text: String? = null, client: String? = null) {
         val after = messages.lastOrNull()?.seq ?: 0
