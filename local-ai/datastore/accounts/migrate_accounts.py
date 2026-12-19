@@ -27,14 +27,16 @@ FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admi
          8: "008_accounts_stickers.sql", 9: "009_accounts_dm_media.sql",
          10: "010_accounts_dm_media_files.sql", 11: "011_dm_media_group.sql",
          12: "012_accounts_friend_tokens_prefs.sql",
-         13: "013_account_push_tokens.sql"}
+         13: "013_account_push_tokens.sql",
+         14: "014_account_sound_prefs.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
         6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
         8: "008_accounts_stickers", 9: "009_accounts_dm_media",
         10: "010_accounts_dm_media_files", 11: "011_dm_media_group",
         12: "012_accounts_friend_tokens_prefs",
-        13: "013_account_push_tokens"}
+        13: "013_account_push_tokens",
+        14: "014_account_sound_prefs"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -57,6 +59,7 @@ A25_COLS = {("friend_tokens", "digest"), ("friend_tokens", "kind"), ("friend_tok
             ("contact_hashes", "hash"), ("contact_hashes", "person_id")}
 A26_COLS = {("push_tokens", "platform"), ("push_tokens", "token"), ("push_tokens", "env"),
             ("push_tokens", "call_enabled"), ("push_tokens", "video")}
+A27_COLS = {("sound_prefs", "sounds"), ("sound_prefs", "updated_at")}
 
 
 class MigrateError(Exception):
@@ -137,6 +140,8 @@ def inspect(conn):
                 present.add(12)
             if A26_COLS <= cols:
                 present.add(13)
+            if A27_COLS <= cols:
+                present.add(14)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -288,6 +293,14 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (13) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(13)
+        if 14 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if A27_COLS & cols and not A27_COLS <= cols:
+                raise MigrateError("A27 欄位部分存在（014_account_sound_prefs 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[14]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (14) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(14)
     return applied
 
 

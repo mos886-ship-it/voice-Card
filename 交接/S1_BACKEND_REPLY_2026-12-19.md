@@ -206,3 +206,17 @@
 2. **ICE 空陣列**：已修。S1 的 `dylan-s1-turn`（coturn）已有 STUN UDP 3478；`GET /v1/accounts/calls/ice` 現在**預設公告** `{"urls":["stun:chat.bluemagpie.app:3478"]}`（`DYLAN_PUBLIC_STUN_PORT` 可改埠、`DYLAN_ICE_STUN=0` 可關）；部署腳本會讀 `/etc/dylan-s1-turn/turn.conf`，若啟用 `use-auth-secret`＋`static-auth-secret`，自動把 `DYLAN_CHAT_TURN_URL=turn:<realm>:<port>?transport=udp` 與 `DYLAN_CHAT_TURN_SECRET` 寫入 `/etc/dylan-s1/non-ai.env`（不顯示密鑰），ICE 會多一筆 TURN 短效 HMAC 憑證（`username: <expires>:<contact>`、`credential`、`ttl_sec`＝憑證剩餘秒數）。若 turn.conf 不是共用密鑰模式就只公告 STUN（部署輸出會寫「只公告 STUN」）。
 3. **來電推播（更正）**：依 `交接/DYLAN_S1_MIGRATION_REPORT.md`，S1 的 APNs／FCM 正式配置已安裝在私有服務目錄（`/var/lib/dylan-s1` 是 service 專用 0700，先前 ls 失敗誤判為沒有）。journal 證實既有 talk 推播正常：`push: apns/prod ring … → ok`（12-19 10:26）。所以**不用等金鑰**：App 只要呼叫 `POST /v1/accounts/push` 登記 FCM／APNs token，帳號模式來電推播就會用同一組設定送出。FCM data 讀 `sender`（`from` 經 push.py 改名）；APNs VoIP `{t:"call",cid,from,name,video,gid?}`。待驗：用正式 App 登記 token 後在背景／關閉狀態測一對一與群組來電響鈴（報告列為「來電推播需另驗」）。
 4. 提醒：群組通話中 Dylan 掛斷後，其他仍在 ringing 的成員維持 ringing 到 60 秒 lazy missed（符合原規則，未變更）。
+
+## A27（追加，2026-12-20 11:05 哈哈；已做；migration 014）
+1. **對講機 ptt 訊號**：`POST /v1/accounts/calls/<cid>/signal` 接受 `signal.type="ptt"`、body `{type:"ptt", state:"start"|"stop"}`；轉送規則同 caption（`to` 必須同通話成員、不能自己；群組 `to:"*"` 送其他 joined；讀取不含 sender；TTL 60 秒／每人每通話 256 筆；通話結束 409「這通電話已結束」）；`state` 非 start/stop → 400「訊號格式不對」。`signals` 回傳的 `signal` 就是 `{type:"ptt", state:"start"|"stop"}`。
+2. **鈴聲設定同步**（新表 `sound_prefs`，migration 014，一帳號一列 jsonb）：
+   - `GET /v1/accounts/sound-prefs`（X-Account-Token）→ `{sounds:{call:"magpie", msg:"chirp", remind:{safety:"alarm",meet:"horn",care:"dingdong",vote:"wood3",suggest:"chime"}, targets:{}, labels:{}, vib:"rhythm", night:true, fade:true, own:[], updated_at:null, has_sounds:false}}`；從未設定 `has_sounds:false`、`updated_at:null`；有設定回存的值＋`updated_at`(ms)、`has_sounds:true`。
+   - `PUT /v1/accounts/sound-prefs {sounds:{…}}` → 同形狀（`has_sounds:true`、`updated_at` ms）；只收白名單欄位（`updated_at`／`has_sounds` 若回傳會忽略）：
+     - `call`：內建 call 清單 `magpie/morning/stream/wave/gong/silent` 或自己的 `own` id（不是 `default`）；否則 400「不認識的聲音」。
+     - `msg`：`chirp/drop/wood/chime/silent`；否則 400「不認識的聲音」。
+     - `remind`：key 限 `safety/meet/care/vote/suggest`（缺的補預設），值限 `alarm/horn/dingdong/wood3/chime/silent`；`safety:"silent"` → 400「平安異常不能設靜音」；未知 key → 400「鈴聲設定不對」。
+     - `vib`：`rhythm/strong/light/off`；`night`／`fade`：bool。
+     - `targets`：key 限 `c:`／`g:` 開頭（2–100 字），值限內建 call 清單、`"default"`、或自己的 `own` id；查無 → 400「不認識的聲音」。
+     - `labels`：key 同樣 `c:`／`g:`，值字串≤40 字（顯示用名字）。
+     - `own`：最多 10 個、`{id,name}`（id 1–64 字英數._-、name 去空白後 1–24 字、id 不重複），只存 id／名字（音檔不上傳）。
+     - 其他格式／未知最上層欄位 → 400「鈴聲設定不對」。

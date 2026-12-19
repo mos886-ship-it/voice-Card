@@ -1214,6 +1214,18 @@ try:
                          {"X-Account-Token": tokenA})
         assert code == 200 and sl_a.get("signals") == [], f"A26 自己的訊號不回給自己: {sl_a}"
         seq0 = sg1["seq"]
+        code, ptt1 = hit(f"/v1/accounts/calls/{call1}/signal",
+                         {"to": contactB, "signal": {"type": "ptt", "state": "start"}},
+                         {"X-Account-Token": tokenA})
+        assert code == 200 and ptt1.get("ok") is True, f"A27 ptt start: {code} {ptt1}"
+        code, pttl = hit(f"/v1/accounts/calls/{call1}/signals", {"after": seq0, "wait": 0},
+                         {"X-Account-Token": tokenB})
+        assert any(x["signal"].get("type") == "ptt" and x["signal"].get("state") == "start"
+                   for x in pttl.get("signals", [])), f"A27 B 收到 ptt: {pttl}"
+        code, pttbad = hit(f"/v1/accounts/calls/{call1}/signal",
+                           {"to": contactB, "signal": {"type": "ptt", "state": "hold"}},
+                           {"X-Account-Token": tokenA})
+        assert code == 400 and pttbad.get("error") == "訊號格式不對", f"A27 ptt 壞 state 應 400: {code} {pttbad}"
         code, sg_bad = hit(f"/v1/accounts/calls/{call1}/signal",
                            {"to": contactB, "signal": {"type": "nope"}}, {"X-Account-Token": tokenA})
         assert code == 400 and sg_bad.get("error") == "訊號格式不對", f"A26 壞 signal 應 400: {code} {sg_bad}"
@@ -1271,6 +1283,14 @@ try:
         code, gsl_a = hit(f"/v1/accounts/calls/{gcall}/signals", {"after": 0, "wait": 0},
                           {"X-Account-Token": tokenA})
         assert not any(x["from"] == contactA for x in gsl_a.get("signals", [])), f"A26 廣播不回給自己: {gsl_a}"
+        code, ptg = hit(f"/v1/accounts/calls/{gcall}/signal",
+                        {"to": "*", "signal": {"type": "ptt", "state": "start"}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and ptg.get("ok") is True, f"A27 群組 ptt 廣播: {code} {ptg}"
+        code, gp = hit(f"/v1/accounts/calls/{gcall}/signals", {"after": 0, "wait": 0},
+                       {"X-Account-Token": tokenB})
+        assert any(x["signal"].get("type") == "ptt" and x["signal"].get("state") == "start"
+                   for x in gp.get("signals", [])), f"A27 群組 B 收到 ptt: {gp}"
         code, gb_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenB})
         assert code == 200 and gb_hg["call"]["state"] == "active", f"A26 群組一人離開仍 active: {code} {gb_hg}"
         code, ga_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenA})
@@ -1306,6 +1326,65 @@ try:
         assert code == 200 and pu0.get("ok") is True, f"A26 push 取消: {code} {pu0}"
         code, _ = hit("/v1/accounts/push", {"platform": "fcm", "token": "x"}, {})
         assert code == 401, f"A26 push 無憑證應 401: {code}"
+
+        # ---- 4u) A27：鈴聲與提醒音設定跨裝置同步（sound-prefs） ----
+        code, so0 = hit("/v1/accounts/sound-prefs", None, {"X-Account-Token": tokenA})
+        s0 = so0["sounds"]
+        assert code == 200 and s0.get("has_sounds") is False and s0.get("updated_at") is None \
+            and s0.get("call") == "magpie" and s0.get("msg") == "chirp" \
+            and s0.get("remind") == {"safety": "alarm", "meet": "horn", "care": "dingdong",
+                                     "vote": "wood3", "suggest": "chime"} \
+            and s0.get("targets") == {} and s0.get("labels") == {} and s0.get("own") == [] \
+            and s0.get("vib") == "rhythm" and s0.get("night") is True and s0.get("fade") is True, \
+            f"A27 sound-prefs 預設: {code} {so0}"
+        code, _ = hit("/v1/accounts/sound-prefs", None, {})
+        assert code == 401, f"A27 GET 無憑證應 401: {code}"
+        full_sounds = {"call": "own1", "msg": "drop",
+                       "remind": {"vote": "wood3", "safety": "alarm"},
+                       "targets": {f"c:{contactB}": "morning", f"g:{g23id}": "own1"},
+                       "labels": {f"c:{contactB}": "阿明"},
+                       "vib": "strong", "night": False, "fade": False,
+                       "own": [{"id": "own1", "name": "我的鈴聲"}]}
+        code, so1 = hit("/v1/accounts/sound-prefs", {"sounds": full_sounds},
+                        {"X-Account-Token": tokenA}, method="PUT")
+        s1 = so1.get("sounds", {})
+        assert code == 200 and s1.get("has_sounds") is True and isinstance(s1.get("updated_at"), int) \
+            and s1.get("call") == "own1" and s1.get("msg") == "drop" \
+            and s1.get("remind", {}).get("vote") == "wood3" and s1["remind"].get("meet") == "horn" \
+            and s1.get("targets") == full_sounds["targets"] and s1.get("labels") == full_sounds["labels"] \
+            and s1.get("own") == [{"id": "own1", "name": "我的鈴聲"}] \
+            and s1.get("vib") == "strong" and s1.get("night") is False and s1.get("fade") is False, \
+            f"A27 sound-prefs PUT: {code} {so1}"
+        code, so2 = hit("/v1/accounts/sound-prefs", None, {"X-Account-Token": tokenA})
+        assert code == 200 and so2["sounds"].get("call") == "own1" \
+            and so2["sounds"].get("has_sounds") is True and so2["sounds"].get("targets") == full_sounds["targets"], \
+            f"A27 sound-prefs GET 持久: {so2}"
+        bad_sounds = [
+            ({"remind": {"safety": "silent"}}, "平安異常不能設靜音"),
+            ({"targets": {f"c:{contactB}": "nope"}}, "不認識的聲音"),
+            ({"targets": {f"c:{contactB}": "ownX"}}, "不認識的聲音"),
+            ({"call": "ownX"}, "不認識的聲音"),
+            ({"call": "default"}, "不認識的聲音"),
+            ({"msg": "magpie"}, "不認識的聲音"),
+            ({"own": [{"id": f"own{i}", "name": f"n{i}"} for i in range(11)]}, "鈴聲設定不對"),
+            ({"own": [{"id": "ownA", "name": ""}]}, "鈴聲設定不對"),
+            ({"own": [{"id": "ownA", "name": "x" * 25}]}, "鈴聲設定不對"),
+            ({"own": [{"id": "ownA", "name": "a"}, {"id": "ownA", "name": "b"}]}, "鈴聲設定不對"),
+            ({"vib": "bad"}, "鈴聲設定不對"),
+            ({"night": "yes"}, "鈴聲設定不對"),
+            ({"targets": {"x:1": "morning"}}, "鈴聲設定不對"),
+            ({"labels": {"x:1": "阿明"}}, "鈴聲設定不對"),
+            ({"bogus": 1}, "鈴聲設定不對"),
+            ({"remind": {"badkey": "alarm"}}, "鈴聲設定不對"),
+        ]
+        for extra, msg in bad_sounds:
+            code, rr = hit("/v1/accounts/sound-prefs", {"sounds": extra},
+                           {"X-Account-Token": tokenA}, method="PUT")
+            assert code == 400 and rr.get("error") == msg, f"A27 壞設定 {extra} 應 400「{msg}」: {code} {rr}"
+        code, _ = hit("/v1/accounts/sound-prefs", {"nope": {}}, {"X-Account-Token": tokenA}, method="PUT")
+        assert code == 400, f"A27 缺 sounds 應 400: {code}"
+        code, _ = hit("/v1/accounts/sound-prefs", {"sounds": {}}, {}, method="PUT")
+        assert code == 401, f"A27 PUT 無憑證應 401: {code}"
 
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")

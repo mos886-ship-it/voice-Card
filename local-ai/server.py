@@ -2101,6 +2101,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, ACCOUNT.get_prefs(self.headers.get("X-Account-Token", "")), no_store=True)
             except account_api.AccountError as e:
                 return self._account_error(e)
+        if self.path.split("?")[0] == "/v1/accounts/sound-prefs":
+            # A27：鈴聲與提醒音設定（GET）
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.get_sound_prefs(self.headers.get("X-Account-Token", "")), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  鈴聲設定查詢失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
         if self.path not in ("/v1/health", "/v1/models"):
             return self._json(404, {"error": "not found"})
         if not self._authorized():
@@ -2980,6 +2988,20 @@ class Handler(BaseHTTPRequestHandler):
                     self.headers.get("X-Account-Token", ""), body), no_store=True)
             except account_api.AccountError as e:
                 log(f"  常用活動更新失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
+                return self._account_error(e)
+        if path == "/v1/accounts/sound-prefs":
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.set_sound_prefs(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  鈴聲設定更新失敗 {e.code}: {getattr(e, 'log', '') or str(e)}")
                 return self._account_error(e)
         return self._json(404, {"error": "not found"})
 

@@ -253,8 +253,11 @@ class AccountCalls:
             if not isinstance(signal, dict):
                 raise CallError(400, "格式不對")
             stype = signal.get("type")
-            if stype not in ("offer", "answer", "candidate", "caption", "bye"):
+            if stype not in ("offer", "answer", "candidate", "caption", "bye", "ptt"):
                 raise CallError(400, "訊號格式不對")
+            if stype == "ptt":
+                if signal.get("state") not in ("start", "stop"):
+                    raise CallError(400, "訊號格式不對")
             if stype in ("offer", "answer"):
                 sdp = signal.get("sdp")
                 if not isinstance(sdp, str) or not sdp or len(sdp.encode("utf-8")) > SIGNAL_MAX_BYTES:

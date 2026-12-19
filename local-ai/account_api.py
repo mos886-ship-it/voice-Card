@@ -1490,6 +1490,134 @@ class AccountStore:
 
         return self._tx(tx)
 
+    # ---------- A27：鈴聲與提醒音設定同步（sound_prefs） ----------
+    SOUND_CALL_IDS = ("magpie", "morning", "stream", "wave", "gong", "silent")
+    SOUND_MSG_IDS = ("chirp", "drop", "wood", "chime", "silent")
+    SOUND_REMIND_DEFAULTS = {"safety": "alarm", "meet": "horn", "care": "dingdong",
+                             "vote": "wood3", "suggest": "chime"}
+    SOUND_REMIND_IDS = ("alarm", "horn", "dingdong", "wood3", "chime", "silent")
+    SOUND_VIB_IDS = ("rhythm", "strong", "light", "off")
+
+    def _sound_defaults(self):
+        return {"call": "magpie", "msg": "chirp", "remind": dict(self.SOUND_REMIND_DEFAULTS),
+                "targets": {}, "labels": {}, "vib": "rhythm", "night": True, "fade": True, "own": []}
+
+    def get_sound_prefs(self, token):
+        """A27：鈴聲設定（沒有資料回預設＋has_sounds:false）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        rows = self._read(
+            "SELECT sounds, (extract(epoch FROM updated_at) * 1000)::bigint "
+            "FROM dylan_accounts.sound_prefs WHERE person_id = %s", (me[1],))
+        if not rows:
+            return {"sounds": {**self._sound_defaults(), "updated_at": None, "has_sounds": False}}
+        stored = rows[0][0] if isinstance(rows[0][0], dict) else {}
+        out = {**self._sound_defaults(), **stored}
+        out["remind"] = {**self.SOUND_REMIND_DEFAULTS, **(stored.get("remind") or {})}
+        out["updated_at"] = int(rows[0][1])
+        out["has_sounds"] = True
+        return {"sounds": out}
+
+    def set_sound_prefs(self, token, body):
+        """A27：更新鈴聲設定（白名單驗證；音檔不上傳，只同步 own id／名字）。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict) or not isinstance(body.get("sounds"), dict):
+            raise AccountError(400, "鈴聲設定不對")
+        s = body["sounds"]
+        allowed = {"call", "msg", "remind", "targets", "labels", "vib", "night", "fade", "own",
+                   "updated_at", "has_sounds"}
+        if set(s) - allowed:
+            raise AccountError(400, "鈴聲設定不對")
+        # own（最多 10、名稱 1–24、只存 id/name）
+        own_out, own_ids = [], set()
+        own_raw = s.get("own", [])
+        if own_raw is not None and not isinstance(own_raw, list):
+            raise AccountError(400, "鈴聲設定不對")
+        for item in (own_raw or []):
+            if not isinstance(item, dict):
+                raise AccountError(400, "鈴聲設定不對")
+            oid = item.get("id")
+            name = item.get("name")
+            if not isinstance(oid, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", oid):
+                raise AccountError(400, "鈴聲設定不對")
+            if not isinstance(name, str) or not (1 <= len(name.strip()) <= 24):
+                raise AccountError(400, "鈴聲設定不對")
+            if oid in own_ids:
+                raise AccountError(400, "鈴聲設定不對")
+            own_ids.add(oid)
+            own_out.append({"id": oid, "name": name.strip()})
+        if len(own_out) > 10:
+            raise AccountError(400, "鈴聲設定不對")
+        call = s.get("call", "magpie")
+        if not isinstance(call, str) or (call not in self.SOUND_CALL_IDS and call not in own_ids):
+            raise AccountError(400, "不認識的聲音")
+        msg = s.get("msg", "chirp")
+        if not isinstance(msg, str) or msg not in self.SOUND_MSG_IDS:
+            raise AccountError(400, "不認識的聲音")
+        remind = dict(self.SOUND_REMIND_DEFAULTS)
+        rem_in = s.get("remind", {})
+        if rem_in is not None and not isinstance(rem_in, dict):
+            raise AccountError(400, "鈴聲設定不對")
+        for k, v in (rem_in or {}).items():
+            if k not in self.SOUND_REMIND_DEFAULTS:
+                raise AccountError(400, "鈴聲設定不對")
+            if v == "silent" and k == "safety":
+                raise AccountError(400, "平安異常不能設靜音")
+            if not isinstance(v, str) or v not in self.SOUND_REMIND_IDS:
+                raise AccountError(400, "不認識的聲音")
+            remind[k] = v
+        vib = s.get("vib", "rhythm")
+        if not isinstance(vib, str) or vib not in self.SOUND_VIB_IDS:
+            raise AccountError(400, "鈴聲設定不對")
+        night = s.get("night", True)
+        fade = s.get("fade", True)
+        if not isinstance(night, bool) or not isinstance(fade, bool):
+            raise AccountError(400, "鈴聲設定不對")
+        targets_in = s.get("targets", {})
+        if targets_in is not None and not isinstance(targets_in, dict):
+            raise AccountError(400, "鈴聲設定不對")
+        targets = {}
+        for k, v in (targets_in or {}).items():
+            if not isinstance(k, str) or not (k.startswith("c:") or k.startswith("g:")) or len(k) <= 2 or len(k) > 100:
+                raise AccountError(400, "鈴聲設定不對")
+            if not isinstance(v, str):
+                raise AccountError(400, "不認識的聲音")
+            if v == "default" or v in self.SOUND_CALL_IDS or v in own_ids:
+                targets[k] = v
+            else:
+                raise AccountError(400, "不認識的聲音")
+        labels_in = s.get("labels", {})
+        if labels_in is not None and not isinstance(labels_in, dict):
+            raise AccountError(400, "鈴聲設定不對")
+        labels = {}
+        for k, v in (labels_in or {}).items():
+            if not isinstance(k, str) or not (k.startswith("c:") or k.startswith("g:")) or len(k) <= 2 or len(k) > 100:
+                raise AccountError(400, "鈴聲設定不對")
+            if not isinstance(v, str) or len(v.strip()) > 40:
+                raise AccountError(400, "鈴聲設定不對")
+            labels[k] = v.strip()
+        norm = {"call": call, "msg": msg, "remind": remind, "targets": targets, "labels": labels,
+                "vib": vib, "night": night, "fade": fade, "own": own_out}
+
+        def tx(conn, cur):
+            cur.execute("INSERT INTO dylan_accounts.sound_prefs (person_id, sounds, updated_at) "
+                        "VALUES (%s, %s::jsonb, clock_timestamp()) "
+                        "ON CONFLICT (person_id) DO UPDATE SET sounds = EXCLUDED.sounds, "
+                        "updated_at = clock_timestamp() "
+                        "RETURNING (extract(epoch FROM updated_at) * 1000)::bigint",
+                        (me[1], json.dumps(norm, ensure_ascii=False)))
+            ms = int(cur.fetchone()[0])
+            return {"sounds": {**norm, "updated_at": ms, "has_sounds": True}}
+
+        return self._tx(tx)
+
     # ---------- A26：帳號模式來電推播 token ----------
     def contact_names(self, contacts):
         """contacts → {contact_id: 顯示名稱}（通話顯示用）。"""

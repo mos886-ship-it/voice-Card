@@ -145,6 +145,14 @@ def main():
             if push_cols and not required_push <= push_cols:
                 raise SystemExit("Account A26 push migration is partially present or not readable by this role.")
             print("Account A26 push migration:", "present" if required_push <= push_cols else "pending")
+            sound_cols = {(row[0], row[1]) for row in conn.execute("""
+                SELECT table_name, column_name FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND table_name = 'sound_prefs'
+            """)}
+            required_sound = {("sound_prefs", x) for x in ("sounds", "updated_at")}
+            if sound_cols and not required_sound <= sound_cols:
+                raise SystemExit("Account A27 sound migration is partially present or not readable by this role.")
+            print("Account A27 sound migration:", "present" if required_sound <= sound_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:
