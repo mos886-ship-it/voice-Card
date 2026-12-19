@@ -5,10 +5,10 @@ struct V2Fan: View {
     let close: () -> Void
     let open: (String) -> Void
 
-    private let titles = ["說話記錄", "拍照打卡", "錄音報告", "即時翻譯"]
+    private let titles = ["說話記錄", "飲食／拍照美食", "錄音報告", "即時翻譯"]
     private let subs = ["說給大D聽", "拍美食", "整理成重點", "國台客互譯"]
     private let icons = ["say", "photo", "recording_report", "translate"]
-    private let routes = ["say", "photo", "record", "translate"]
+    private let routes = ["say", "food", "record", "translate"]
     private let xs: [CGFloat] = [0.3125, 0.426, 0.574, 0.6875]
     private let dxs: [CGFloat] = [-0.161, -0.064, 0.064, 0.161]
 

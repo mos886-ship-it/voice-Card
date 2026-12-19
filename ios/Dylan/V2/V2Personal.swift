@@ -11,12 +11,13 @@ struct V2Me: View {
     let go: (String) -> Void
 
     @State private var settings = false
-    private let pages = ["theme", "symbol", "watch", "car", "languages", "assistants"]
-    private let names = ["外觀主題", "我的騎乘符號", "手錶版大D", "車機版大D", "翻譯語言包", "AI 助理設定"]
+    @AppStorage(I18n.key) private var uiLanguage = I18n.auto
+    private let pages = ["theme", "symbol", "watch", "car", "languages", "assistants", "uilang"]
+    private let names = ["外觀主題", "我的騎乘符號", "手錶版大D", "車機版大D", "翻譯語言包", "AI 助理設定", "介面語言"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if page != "watch" && page != "car" { Head(pages.firstIndex(of: page).map { names[$0] } ?? "我的") }
+            if page != "me" && page != "watch" && page != "car" { Head(pages.firstIndex(of: page).map { names[$0] } ?? "我的") }
             switch page {
             case "theme": V2ThemePage()
             case "symbol": symbol
@@ -26,6 +27,13 @@ struct V2Me: View {
                 OfflineModelsCard()
                 Act("翻譯設定") { go("translatesettings") }
             case "assistants": assistants
+            case "uilang":
+                Panel {
+                    ForEach(I18n.options, id: \.0) { option in
+                        Act(option.1, primary: uiLanguage == option.0) { uiLanguage = option.0 }
+                    }
+                    if I18n.needsRestart { Note("重新開啟 App 後套用介面語言") }
+                }
             case "watch": V2WatchPage()
             case "car": V2CarPage(go: go)
             default:

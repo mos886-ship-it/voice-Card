@@ -37,6 +37,7 @@ struct V2Food: View {
         let total = entries.reduce(0) { $0 + Int($1.kcal) } + records.reduce(0) { $0 + ($1.nutrition?.kcal ?? 0) }
         VStack(alignment: .leading, spacing: 12) {
             Head("飲食")
+            Act("拍照美食", primary: true) { go("photo") }
             Panel {
                 Days(day: day) { day = $0 }
                 Choices(items: ["日", "週", "月"], selected: range) { range = $0 }

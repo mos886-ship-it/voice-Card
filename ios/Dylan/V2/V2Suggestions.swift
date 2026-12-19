@@ -55,7 +55,7 @@ struct SuggestionsBody: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 10) {
-                    V2Label("💡 大D建議", 21.6, Paper.navy, 700, 35.64, serif: true).frame(maxWidth: .infinity, alignment: .leading)
+                    V2Label("🔔 別忘了", 21.6, Paper.navy, 700, 35.64, serif: true).frame(maxWidth: .infinity, alignment: .leading)
                     PaperPill(label: "☀︎ 今天", small: true) { open("today") }
                     if remaining > 0 { CountDot(count: remaining, size: 24, muted: false) }
                 }

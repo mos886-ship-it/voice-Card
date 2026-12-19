@@ -1,4 +1,5 @@
 {
+ "重新開啟 App 後套用介面語言": {"en": "Reopen the app to apply the display language.", "ko": "앱을 다시 열면 화면 언어가 적용됩니다.", "ja": "アプリを開き直すと表示言語が適用されます。", "vi": "Mở lại ứng dụng để áp dụng ngôn ngữ giao diện."},
  "大D的主機尚未提供客語辨識。": {"en": "Hakka recognition is not available on Dylan Host yet.", "ko": "Dylan Host에서 아직 객가어 인식을 사용할 수 없습니다.", "ja": "客家認識は、Dylan Host ではまだ利用できません。", "vi": "Tính năng nhận dạng tiếng Khách Gia chưa có trên Dylan Host."},
  "逐字稿將隱藏說話者標籤，辨識引擎仍可能分辨聲音。": {"en": "The transcript will hide speaker labels. The recognizer may still distinguish voices.", "ko": "녹취록에서 화자 표시를 숨깁니다. 인식기는 여전히 목소리를 구분할 수 있습니다.", "ja": "トランスクリプトでは話者のラベルが非表示になります。認識装置は依然として音声を識別する可能性があります。", "vi": "Bản chép lời sẽ ẩn nhãn người nói. Bộ nhận dạng vẫn có thể phân biệt được giọng nói."},
  "台語和客語由大D的主機處理，譯文僅供參考。": {"en": "Dylan Host processes Taiwanese and Hakka. Translations are for reference only.", "ko": "대만어와 객가어는 Dylan Host에서 처리합니다. 번역은 참고용입니다.", "ja": "Dylan Host は台湾語と客家語を処理します。翻訳は参照のみを目的としています。", "vi": "Dylan Host xử lý tiếng Đài Loan và tiếng Khách Gia. Bản dịch chỉ mang tính chất tham khảo."},

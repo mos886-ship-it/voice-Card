@@ -66,7 +66,7 @@ struct TodayBody: View {
                 Spacer().frame(height: 4)
                 VStack(spacing: 0) {
                     HairLine()
-                    QuietRow(kicker: "💡 建議", title: remaining == 0 ? "都處理完了" : "{0} 個等你確認".trf(remaining),
+                    QuietRow(kicker: "🔔 別忘了", title: remaining == 0 ? "都處理完了" : "{0} 個等你確認".trf(remaining),
                              summary: remaining == 0 ? "今天很清爽" : confirm == 0 ? "生活與群組提醒，有空再看"
                                 : "{0} 個要你確認，其餘是生活與群組提醒".trf(confirm)) { open("suggestions") }
                     HairLine()

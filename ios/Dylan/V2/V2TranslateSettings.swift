@@ -7,6 +7,7 @@ struct V2TranslateSettingsPage: View {
     let back: () -> Void
     let open: (String) -> Void
     @AppStorage("v2-translate.me") private var me = "zh-TW"
+    @AppStorage("v2-translate.meList") private var meList = ""
     @AppStorage("v2-translate.them") private var them = HostTaigi.tag
     @AppStorage(LiveCaptions.onlineKey) private var online = true
     @AppStorage(LiveCaptions.readAloudKey) private var speak = false
@@ -65,17 +66,34 @@ struct V2TranslateSettingsPage: View {
         .accessibilityIdentifier("translatesettingsBody")
     }
 
+    private var selectedLanguages: [String] {
+        [me] + meList.split(separator: ",").map(String.init).filter { $0 != me }
+    }
+
     private var langs: some View {
         DCard(frame: v2Tint(0xFFC6DCD0)) {
             DH4(text: "我的語言".tr)
             DP(text: "大D 先聽懂你說的，再譯給對方；對方說的，譯回你的語言顯示與朗讀。".tr)
-            kv("我說的語言".tr, name(me)).padding(.top, 6)
-            let mine = [("zh-TW", "國語"), (HostTaigi.tag, "台語"), ("hak", "客語")]
-            pills(mine.map { ($0.1, me == $0.0, $0.0 == "hak") }) { i in
-                if mine[i].0 == "hak" { note = "客語翻譯待補。".tr } else { me = mine[i].0 }
+            let selected = selectedLanguages
+            kv("我說的語言".tr, selected.map(name).joined(separator: "、")).padding(.top, 6)
+            let mine = [("zh-TW", "國語"), (HostTaigi.tag, "台語"), ("hak", "客語"),
+                        ("ja-JP", "日語"), ("vi-VN", "越南語"), ("ko-KR", "韓語")]
+            pills(mine.map { ($0.1, selected.contains($0.0), $0.0 == "hak") }) { i in
+                let language = mine[i].0
+                guard language != "hak" else { note = "客語翻譯待補。".tr; return }
+                var languages = selected
+                if languages.contains(language) {
+                    guard languages.count > 1 else { return }
+                    languages.removeAll { $0 == language }
+                } else {
+                    languages.append(language)
+                }
+                me = languages[0]
+                meList = languages.joined(separator: ",")
             }
             kv("預設對方語言".tr, name(them)).padding(.top, 6)
-            let theirs = [(HostTaigi.tag, "台語"), ("hak", "客語"), ("en-US", "英語"), ("vi-VN", "越南語")]
+            let theirs = [(HostTaigi.tag, "台語"), ("hak", "客語"), ("en-US", "英語"),
+                          ("ja-JP", "日語"), ("vi-VN", "越南語"), ("ko-KR", "韓語")]
             pills(theirs.map { ($0.1, them == $0.0, $0.0 == "hak") }) { i in
                 if theirs[i].0 == "hak" { note = "客語翻譯待補。".tr } else { them = theirs[i].0 }
             }

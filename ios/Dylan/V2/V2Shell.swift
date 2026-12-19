@@ -86,7 +86,7 @@ struct V2Shell: View {
     /// 有藍鵲 Logo 行的頁（Android `V2Today` 那一套）；其他頁用一般頁面的上方列（Android Material 外殼）。
     private static let paperPages: Set<String> = ["today", "suggestions", "board", "groups", "friends", "chats", "grouphome", "join", "create", "launch"]
     private static let contactRoutes: Set<String> = ["groups", "friends", "chats"]
-    private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account"]
+    private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account", "uilang"]
 
     var body: some View {
         if let active = call, !mini {
@@ -123,7 +123,7 @@ struct V2Shell: View {
                 content.frame(maxWidth: .infinity, maxHeight: .infinity)
                 if fan { V2Fan(close: { fan = false }) { fan = false; go($0) } }
             }
-            PaperTabs(fan: fan, active: v2DailyTab[page] ?? (Self.contactRoutes.contains(page) || chatRoom != nil ? 0 : page == "food" ? 3 : Self.meRoutes.contains(page) ? 4 : -1), soft: v2DailyTab[page] != nil) { route in
+            PaperTabs(fan: fan, active: activeTab, soft: v2DailyTab[page] != nil) { route in
                 if route == "actions" { fan.toggle() } else { fan = false; go(route, root: true) }
             }
         }
@@ -275,6 +275,15 @@ struct V2Shell: View {
             }
             .id(page)
         }
+    }
+
+    private var activeTab: Int {
+        if chatRoom != nil || Self.contactRoutes.contains(page) { return 1 }
+        if ["today", "suggestions", "board"].contains(page) { return 0 }
+        if page == "food" { return 2 }
+        if page == "records" { return 3 }
+        if let tab = v2DailyTab[page] { return tab }
+        return Self.meRoutes.contains(page) ? 4 : -1
     }
 
     private static let groupPages: Set<String> = ["manage", "groupBoard", "all", "launchDetails", "createDetails", "records", "friendRequests"]
@@ -436,7 +445,7 @@ struct LogoRow: View {
     }
 
     private func segment(_ i: Int) -> some View {
-        let labels = ["今天", "建議", "佈告"]
+        let labels = ["今天", "別忘了", "佈告"]
         let routes = ["today", "suggestions", "board"]
         let active = selected == i
         return Button { open(routes[i]) } label: {
@@ -464,9 +473,9 @@ struct PaperTabs: View {
     /// 補齊 8 頁的低反差。
     var soft = false
     let open: (String) -> Void
-    private let icons = ["contacts", "records", "center", "food", "mine"]
-    private let routes = ["contacts", "records", "actions", "food", "me"]
-    private let labels = ["聯絡人", "記錄", "大D", "飲食", "我的"]
+    private let icons = ["home", "contacts", "center", "records", "mine"]
+    private let routes = ["today", "contacts", "actions", "records", "me"]
+    private let labels = ["首頁", "聊天", "大D", "記錄", "我的"]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -485,7 +494,7 @@ struct PaperTabs: View {
         Button { open("actions") } label: {
             VStack(spacing: 0) {
                 ZStack {
-                    if fan { Circle().stroke(Paper.gold, lineWidth: 3).frame(width: 68, height: 68) }
+                    if fan || active == 2 { Circle().stroke(Paper.gold, lineWidth: 3).frame(width: 68, height: 68) }
                     Circle().fill(Paper.sel).frame(width: 62, height: 62)
                         .overlay(Circle().stroke(Paper.card, lineWidth: 4))
                         .shadow(color: .black.opacity(0.25), radius: 8, y: 4)
@@ -511,12 +520,20 @@ struct PaperTabs: View {
         let on = i == active
         return Button { open(routes[i]) } label: {
             VStack(spacing: 1.5) {
-                Bird(icons[i], 38, dim: !on).scaleEffect(on ? 1.16 : 1).offset(y: on ? -3 : 0)
+                Group {
+                    if i == 0 {
+                        Image(systemName: "house").font(.system(size: 25, weight: .semibold))
+                            .foregroundStyle(on ? Paper.navy : Paper.second).frame(width: 38, height: 38)
+                    } else {
+                        Bird(icons[i], 38, dim: !on)
+                    }
+                }
+                .scaleEffect(on ? 1.16 : 1).offset(y: on ? -3 : 0)
                 V2Label(labels[i], 15.2, on ? Paper.navy : Paper.second, 900, 22)
             }
             .padding(.top, 5)
             .frame(maxWidth: .infinity, minHeight: 71, alignment: .top)
-            .overlay(alignment: .top) { if i == 0 && badge > 0 { CountDot(count: badge, size: 20).offset(x: 16) } }
+            .overlay(alignment: .top) { if i == 1 && badge > 0 { CountDot(count: badge, size: 20).offset(x: 16) } }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

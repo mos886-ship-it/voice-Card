@@ -171,7 +171,7 @@ struct DBox: View {
 }
 
 /// 補齊 8 頁的路由，與各頁在分頁列亮哪一格（1＝記錄、3＝飲食、-1＝都不亮）。
-let v2DailyTab: [String: Int] = ["recdetail": 1, "record": 1, "foodlog": 3, "foodanalysis": 3, "photo": 3, "translate": 0, "translatesettings": 4, "say": 1]
+let v2DailyTab: [String: Int] = ["recdetail": 3, "record": 3, "foodlog": 2, "foodanalysis": 2, "photo": 2, "translate": 1, "translatesettings": 4, "say": 3]
 
 /// 原稿 .cta-full（日常版）：整列淺藍底細框深字，圓角 16、內距 16、上距 14。
 struct DCta: View {

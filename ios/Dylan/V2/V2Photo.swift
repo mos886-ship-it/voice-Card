@@ -184,6 +184,8 @@ struct V2PhotoPage: View {
             DCta(label: "只打卡，不記熱量".tr, bg: Daily.card, line: Daily.line2) { note = "只打卡待補。".tr }.opacity(0.45).accessibilityIdentifier("ph:checkin")
             DStatus(text: note).accessibilityIdentifier("ph:note")
             if saved != nil {
+                Button { open("food") } label: { V2Label("回飲食頁 ›".tr, 14.4, Daily.azure, 900, 23.76, literal: true) }
+                    .buttonStyle(.plain).padding(.top, 8).accessibilityIdentifier("ph:food")
                 Button { open("foodlog") } label: { V2Label("到飲食記錄看 ›".tr, 14.4, Daily.azure, 900, 23.76, literal: true) }
                     .buttonStyle(.plain).padding(.top, 8).accessibilityIdentifier("ph:log")
             }

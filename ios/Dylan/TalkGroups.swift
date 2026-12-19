@@ -327,7 +327,8 @@ final class IOSChat: NSObject, ChatPlatform {
         let from = src == "zh" ? "zh-Hant" : src
         DispatchQueue.main.async {
             let reading = RemoteTalk.shared.myReading
-            TalkGroups.shared.enqueueTranslation(.init(text: text, src: from) { out in
+            let prepared = ChatSlang.shared.forTranslation(text: text, sourceLanguage: src)
+            TalkGroups.shared.enqueueTranslation(.init(text: prepared, src: from) { out in
                 done(out.map { TranslateFixes.apply($0, lang: reading) })
             })
         }
