@@ -1060,6 +1060,16 @@ class Rooms:
                 ev["status"] = "archived"
                 ev["archived_at"] = now_ms
 
+    def group_call_info(self, cid, gid):
+        """A26：帳號模式群組通話用：成員 [{contact,name}]（需為群組成員；一對一不可）。"""
+        with self.cond:
+            g = self._group(gid, cid)
+            if g.get("dm"):
+                raise TalkError(400, "一對一聊天不是群組")
+            return {"id": g["id"], "name": g.get("name", ""),
+                    "members": [{"contact": m, "name": self.contacts.get(m, {}).get("name", "")}
+                                for m in g.get("members", [])]}
+
     def group_writable(self, cid, gid):
         """A22：上傳／寫入前檢查：需為成員且群組未封存。"""
         with self.cond:

@@ -1161,6 +1161,132 @@ try:
         code, page2, _ = hit_raw("/invite/nope")
         assert code == 200 and "邀請連結無效" in page2.decode("utf-8"), f"A25 無效落地頁: {code}"
 
+        # ---- 4t) A26：帳號模式通話（calls／presence／answer／decline／hangup／cancel／signal／signals／ICE／push） ----
+        contactE2 = regE["contact"]
+        code, ice = hit("/v1/accounts/calls/ice", None, {"X-Account-Token": tokenA})
+        assert code == 200 and isinstance(ice.get("ice_servers"), list) and isinstance(ice.get("ttl_sec"), int), \
+            f"A26 ICE: {code} {ice}"
+        code, _ = hit("/v1/accounts/calls/ice", None, {})
+        assert code == 401, f"A26 ICE 無憑證應 401: {code}"
+        # 一對一：撥打／來電長輪詢／接聽／掛斷
+        code, c1 = hit("/v1/accounts/calls", {"to": contactB, "video": True}, {"X-Account-Token": tokenA})
+        assert code == 200 and c1["call"]["kind"] == "dm" and c1["call"]["to"] == contactB \
+            and c1["call"]["from"] == contactA and c1["call"]["video"] is True \
+            and c1["call"]["state"] == "ringing" and c1["call"]["expires_at"] - c1["call"]["created_at"] == 60000, \
+            f"A26 撥打 DM: {code} {c1}"
+        call1 = c1["call"]["id"]
+        mems = {m["contact"]: m["state"] for m in c1["call"]["members"]}
+        assert mems == {contactA: "joined", contactB: "ringing"}, f"A26 DM members: {mems}"
+        code, pr_b = hit("/v1/accounts/calls/presence", {"wait": 1, "live": []}, {"X-Account-Token": tokenB})
+        assert code == 200 and any(c["id"] == call1 and c["state"] == "ringing" for c in pr_b.get("calls", [])), \
+            f"A26 B presence 響鈴: {code} {pr_b}"
+        code, pr_a = hit("/v1/accounts/calls/presence", {"wait": 0, "live": [call1]}, {"X-Account-Token": tokenA})
+        assert code == 200 and any(c["id"] == call1 for c in pr_a.get("calls", [])), f"A26 A presence live: {code} {pr_a}"
+        code, pr_none = hit("/v1/accounts/calls/presence", {"wait": 0, "live": []}, {"X-Account-Token": tokenA})
+        assert code == 200 and pr_none.get("calls") == [], f"A26 A 無來電: {code} {pr_none}"
+        code, get1 = hit(f"/v1/accounts/calls/{call1}", None, {"X-Account-Token": tokenB})
+        assert code == 200 and get1["call"]["id"] == call1 and get1["call"]["room"], f"A26 GET call: {code} {get1}"
+        code, _ = hit(f"/v1/accounts/calls/{call1}", None, {"X-Account-Token": tokenB}, method="GET")
+        assert code == 200
+        code, get403 = hit(f"/v1/accounts/calls/{call1}", None, {"X-Account-Token": contactE2 and tokenE2})
+        assert code == 403 and get403.get("error") == "你不在這通電話裡", f"A26 非成員 GET 應 403: {code} {get403}"
+        code, _ = hit("/v1/accounts/calls/nope", None, {"X-Account-Token": tokenA})
+        assert code == 404, f"A26 找不到通話應 404: {code}"
+        # 不認識的人／非好友不能打
+        code, badcall = hit("/v1/accounts/calls", {"to": contactE2}, {"X-Account-Token": tokenB})
+        assert code == 403 and badcall.get("error") == "只能打給自己的好友", f"A26 非好友撥打應 403: {code} {badcall}"
+        code, _ = hit("/v1/accounts/calls", {"to": contactA}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A26 打給自己應 400: {code}"
+        code, _ = hit("/v1/accounts/calls", {"to": contactB, "gid": g23id}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A26 to/gid 同時給應 400: {code}"
+        # signaling（接聽前 offer）
+        code, sg1 = hit(f"/v1/accounts/calls/{call1}/signal",
+                        {"to": contactB, "signal": {"type": "offer", "sdp": "v=0\r\no=- 1 1 IN IP4 127.0.0.1"}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and sg1.get("ok") is True and isinstance(sg1.get("seq"), int), f"A26 signal offer: {code} {sg1}"
+        code, sl_b = hit(f"/v1/accounts/calls/{call1}/signals", {"after": 0, "wait": 0},
+                         {"X-Account-Token": tokenB})
+        assert code == 200 and len(sl_b.get("signals", [])) == 1 \
+            and sl_b["signals"][0]["from"] == contactA \
+            and sl_b["signals"][0]["signal"]["type"] == "offer", f"A26 B signals: {code} {sl_b}"
+        code, sl_a = hit(f"/v1/accounts/calls/{call1}/signals", {"after": 0, "wait": 0},
+                         {"X-Account-Token": tokenA})
+        assert code == 200 and sl_a.get("signals") == [], f"A26 自己的訊號不回給自己: {sl_a}"
+        seq0 = sg1["seq"]
+        code, sg_bad = hit(f"/v1/accounts/calls/{call1}/signal",
+                           {"to": contactB, "signal": {"type": "nope"}}, {"X-Account-Token": tokenA})
+        assert code == 400 and sg_bad.get("error") == "訊號格式不對", f"A26 壞 signal 應 400: {code} {sg_bad}"
+        code, sg_big = hit(f"/v1/accounts/calls/{call1}/signal",
+                           {"to": contactB, "signal": {"type": "offer", "sdp": "x" * 65537}},
+                           {"X-Account-Token": tokenA})
+        assert code == 400, f"A26 sdp 太大應 400: {code}"
+        code, sg_nm = hit(f"/v1/accounts/calls/{call1}/signal",
+                          {"to": contactE2, "signal": {"type": "bye"}}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A26 signal 非成員應 400: {code}"
+        code, sg_self = hit(f"/v1/accounts/calls/{call1}/signal",
+                            {"to": contactA, "signal": {"type": "bye"}}, {"X-Account-Token": tokenA})
+        assert code == 400, f"A26 signal 自己應 400: {code}"
+        # 接聽 → active
+        code, ans = hit(f"/v1/accounts/calls/{call1}/answer", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and ans["call"]["state"] == "active" \
+            and {m["contact"]: m["state"] for m in ans["call"]["members"]}[contactB] == "joined", \
+            f"A26 B 接聽: {code} {ans}"
+        code, ans_again = hit(f"/v1/accounts/calls/{call1}/answer", {}, {"X-Account-Token": tokenB})
+        assert code == 409, f"A26 重複接聽應 409: {code} {ans_again}"
+        # 掛斷 → ended；再接聽 409
+        code, hg = hit(f"/v1/accounts/calls/{call1}/hangup", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and hg["call"]["state"] == "ended", f"A26 A 掛斷: {code} {hg}"
+        code, ans_ended = hit(f"/v1/accounts/calls/{call1}/answer", {}, {"X-Account-Token": tokenB})
+        assert code == 409, f"A26 結束後接聽應 409: {code}"
+        # decline
+        code, c2 = hit("/v1/accounts/calls", {"to": contactB}, {"X-Account-Token": tokenA})
+        call2 = c2["call"]["id"]
+        code, _ = hit(f"/v1/accounts/calls/{call2}/decline", {}, {"X-Account-Token": tokenA})
+        assert code == 409, f"A26 撥打者 decline 應 409: {code}"
+        code, dec = hit(f"/v1/accounts/calls/{call2}/decline", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and dec["call"]["state"] == "declined", f"A26 B 拒接: {code} {dec}"
+        # cancel（呼叫者響鈴中取消）
+        code, c3 = hit("/v1/accounts/calls", {"to": contactB}, {"X-Account-Token": tokenA})
+        call3 = c3["call"]["id"]
+        code, _ = hit(f"/v1/accounts/calls/{call3}/cancel", {}, {"X-Account-Token": tokenB})
+        assert code == 403 and _.get("error") == "只有撥打者可以取消", f"A26 非撥打者取消應 403: {code} {_}"
+        code, can = hit(f"/v1/accounts/calls/{call3}/cancel", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and can["call"]["state"] == "cancelled", f"A26 取消: {code} {can}"
+        # 群組通話（g23 A+B）：接通／caption 廣播／逐一離開
+        code, gc = hit("/v1/accounts/calls", {"gid": g23id, "video": False}, {"X-Account-Token": tokenA})
+        assert code == 200 and gc["call"]["kind"] == "group" and gc["call"]["gid"] == g23id \
+            and len(gc["call"]["members"]) == 2, f"A26 群組撥打: {code} {gc}"
+        gcall = gc["call"]["id"]
+        code, gb = hit(f"/v1/accounts/calls/{gcall}/answer", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and gb["call"]["state"] == "active", f"A26 群組接聽: {code} {gb}"
+        code, cap = hit(f"/v1/accounts/calls/{gcall}/signal",
+                        {"to": "*", "signal": {"type": "caption", "text": "你好", "lang": "zh"}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and cap.get("ok") is True, f"A26 caption 廣播: {code} {cap}"
+        code, gsl_b = hit(f"/v1/accounts/calls/{gcall}/signals", {"after": 0, "wait": 0},
+                          {"X-Account-Token": tokenB})
+        assert any(x["signal"]["type"] == "caption" and x["signal"]["text"] == "你好" for x in gsl_b.get("signals", [])), \
+            f"A26 群組 caption 收到: {gsl_b}"
+        code, gsl_a = hit(f"/v1/accounts/calls/{gcall}/signals", {"after": 0, "wait": 0},
+                          {"X-Account-Token": tokenA})
+        assert not any(x["from"] == contactA for x in gsl_a.get("signals", [])), f"A26 廣播不回給自己: {gsl_a}"
+        code, gb_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenB})
+        assert code == 200 and gb_hg["call"]["state"] == "active", f"A26 群組一人離開仍 active: {code} {gb_hg}"
+        code, ga_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenA})
+        assert code == 200 and ga_hg["call"]["state"] == "ended", f"A26 群組最後一人離開 ended: {code} {ga_hg}"
+        # ICE STUN 檢查（有開 STUN 時含 chat.bluemagpie.app:3478）
+        # 帳號推播 token 登記／取消（不測實際送）
+        code, pu = hit("/v1/accounts/push", {"platform": "fcm", "token": "fake-fcm-token-e2e",
+                                              "env": "sandbox", "call": True, "video": False},
+                       {"X-Account-Token": tokenB})
+        assert code == 200 and pu.get("ok") is True, f"A26 push 登記: {code} {pu}"
+        code, pub = hit("/v1/accounts/push", {"platform": "bad", "token": "x"}, {"X-Account-Token": tokenB})
+        assert code == 400 and pub.get("error") == "不認得的推播平台", f"A26 push 壞平台應 400: {code} {pub}"
+        code, pu0 = hit("/v1/accounts/push", {"platform": "fcm", "token": ""}, {"X-Account-Token": tokenB})
+        assert code == 200 and pu0.get("ok") is True, f"A26 push 取消: {code} {pu0}"
+        code, _ = hit("/v1/accounts/push", {"platform": "fcm", "token": "x"}, {})
+        assert code == 401, f"A26 push 無憑證應 401: {code}"
+
         # ---- 4g) A8：指定對象好友邀請待處理佇列 ----
         _, regF = register_via_ceremony(b"chat-e2e-F", source_ip="5.6.7.8")
         _, regG = register_via_ceremony(b"chat-e2e-G", source_ip="5.6.7.9")

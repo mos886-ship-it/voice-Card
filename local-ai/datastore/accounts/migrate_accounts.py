@@ -26,13 +26,15 @@ FILES = {1: "001_accounts.sql", 2: "002_accounts_age.sql", 3: "003_accounts_admi
          6: "006_accounts_legacy_revoke.sql", 7: "007_accounts_incoming_invites.sql",
          8: "008_accounts_stickers.sql", 9: "009_accounts_dm_media.sql",
          10: "010_accounts_dm_media_files.sql", 11: "011_dm_media_group.sql",
-         12: "012_accounts_friend_tokens_prefs.sql"}
+         12: "012_accounts_friend_tokens_prefs.sql",
+         13: "013_account_push_tokens.sql"}
 NAME = {1: "001_accounts", 2: "002_accounts_age", 3: "003_accounts_admin",
         4: "004_accounts_campaigns", 5: "005_accounts_audit_device",
         6: "006_accounts_legacy_revoke", 7: "007_accounts_incoming_invites",
         8: "008_accounts_stickers", 9: "009_accounts_dm_media",
         10: "010_accounts_dm_media_files", 11: "011_dm_media_group",
-        12: "012_accounts_friend_tokens_prefs"}
+        12: "012_accounts_friend_tokens_prefs",
+        13: "013_account_push_tokens"}
 AGE_COLS = {("settings", "min_age"), ("people", "age_band"), ("people", "age_confirmed_at")}
 ADMIN_COLS = {("settings", "invite_ttl_sec"), ("settings", "device_limit"),
               ("audit", "actor"), ("audit", "target"), ("audit", "result")}
@@ -53,6 +55,8 @@ A25_COLS = {("friend_tokens", "digest"), ("friend_tokens", "kind"), ("friend_tok
             ("friend_tokens", "revoked_at"), ("friend_token_settings", "qr_paused"),
             ("prefs", "favorites"), ("prefs", "updated_at"),
             ("contact_hashes", "hash"), ("contact_hashes", "person_id")}
+A26_COLS = {("push_tokens", "platform"), ("push_tokens", "token"), ("push_tokens", "env"),
+            ("push_tokens", "call_enabled"), ("push_tokens", "video")}
 
 
 class MigrateError(Exception):
@@ -131,6 +135,8 @@ def inspect(conn):
                 present.add(11)
             if A25_COLS <= cols:
                 present.add(12)
+            if A26_COLS <= cols:
+                present.add(13)
             if ("schema_migrations", "version") in cols:
                 recorded = {r[0] for r in cur.execute(
                     "SELECT version FROM dylan_accounts.schema_migrations").fetchall()}
@@ -274,6 +280,14 @@ def apply(conn):
             cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (12) "
                         "ON CONFLICT (version) DO NOTHING")
             applied.append(12)
+        if 13 not in present:
+            cols = _cols(conn, "dylan_accounts")
+            if A26_COLS & cols and not A26_COLS <= cols:
+                raise MigrateError("A26 欄位部分存在（013_account_push_tokens 半套）——先人工檢查")
+            cur.execute((ACCOUNTS / FILES[13]).read_text(encoding="utf-8"))
+            cur.execute("INSERT INTO dylan_accounts.schema_migrations (version) VALUES (13) "
+                        "ON CONFLICT (version) DO NOTHING")
+            applied.append(13)
     return applied
 
 

@@ -1490,6 +1490,80 @@ class AccountStore:
 
         return self._tx(tx)
 
+    # ---------- A26：帳號模式來電推播 token ----------
+    def contact_names(self, contacts):
+        """contacts → {contact_id: 顯示名稱}（通話顯示用）。"""
+        ids = [str(c) for c in (contacts or []) if c]
+        if not ids or not self.available:
+            return {}
+        rows = self._read(
+            "SELECT p.contact_id, COALESCE(tp.profile -> 'profile' ->> 'name', tp.profile ->> 'name', '') "
+            "FROM dylan_accounts.people p LEFT JOIN talk_contact_profiles tp ON tp.id = p.contact_id "
+            "WHERE p.contact_id = ANY(%s::text[])", (ids,))
+        return {r[0]: (r[1] or "") for r in rows}
+
+    def set_account_push(self, token, body):
+        """A26：登記帳號模式來電推播 {platform: fcm|apns, token, env?, call?, video?}；token 空＝取消該平台。"""
+        if not self.available:
+            raise AccountError(503, "帳號服務尚未接線")
+        me = self.person_for_token(token)
+        if me is None:
+            raise AccountError(401, "裝置憑證無效")
+        if not isinstance(body, dict):
+            raise AccountError(400, "格式不對")
+        platform = body.get("platform")
+        if platform not in ("fcm", "apns"):
+            raise AccountError(400, "不認得的推播平台")
+        tok = body.get("token")
+        if tok is not None and not isinstance(tok, str):
+            raise AccountError(400, "格式不對")
+        tok = str(tok or "").strip()[:512]
+        env = "sandbox" if body.get("env") == "sandbox" else "prod"
+        call_enabled = body.get("call", True)
+        video = body.get("video", False)
+        if not isinstance(call_enabled, bool) or not isinstance(video, bool):
+            raise AccountError(400, "格式不對")
+
+        def tx(conn, cur):
+            if not tok:
+                cur.execute("DELETE FROM dylan_accounts.push_tokens WHERE person_id = %s AND platform = %s",
+                            (me[1], platform))
+                return {"ok": True}
+            cur.execute("DELETE FROM dylan_accounts.push_tokens "
+                        "WHERE platform = %s AND token = %s AND person_id <> %s", (platform, tok, me[1]))
+            cur.execute("INSERT INTO dylan_accounts.push_tokens "
+                        "(person_id, platform, token, env, call_enabled, video, updated_at) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, clock_timestamp()) "
+                        "ON CONFLICT (person_id, platform, token) DO UPDATE SET env = EXCLUDED.env, "
+                        "call_enabled = EXCLUDED.call_enabled, video = EXCLUDED.video, "
+                        "updated_at = clock_timestamp()", (me[1], platform, tok, env, call_enabled, video))
+            return {"ok": True}
+
+        return self._tx(tx)
+
+    def account_push_targets(self, contacts):
+        """A26：這些 contact 的來電推播 token 清單（內部用；不回傳到 API）。"""
+        ids = [str(c) for c in (contacts or []) if c]
+        if not ids or not self.available:
+            return []
+        rows = self._read(
+            "SELECT p.contact_id, t.platform, t.token, t.env, t.call_enabled, t.video "
+            "FROM dylan_accounts.push_tokens t JOIN dylan_accounts.people p ON p.id = t.person_id "
+            "WHERE p.disabled_at IS NULL AND p.contact_id = ANY(%s::text[])", (ids,))
+        return [{"contact": r[0], "platform": r[1], "token": r[2], "env": r[3],
+                 "call": bool(r[4]), "video": bool(r[5])} for r in rows]
+
+    def drop_account_push_token(self, platform, token):
+        """A26：推播服務說 token 失效 → 刪掉（內部用）。"""
+        if not self.available or not token:
+            return
+        try:
+            self._tx(lambda conn, cur: cur.execute(
+                "DELETE FROM dylan_accounts.push_tokens WHERE platform = %s AND token = %s",
+                (platform, token)))
+        except AccountError:
+            pass
+
     def login_begin(self, source, install=None):
         """發出登入 challenge（Passkey ceremony 第一步）。
 

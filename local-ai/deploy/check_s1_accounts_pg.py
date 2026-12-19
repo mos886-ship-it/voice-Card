@@ -137,6 +137,14 @@ def main():
             if a25_cols and not required_a25 <= a25_cols:
                 raise SystemExit("Account A25 migration is partially present or not readable by this role.")
             print("Account A25 migration:", "present" if required_a25 <= a25_cols else "pending")
+            push_cols = {(row[0], row[1]) for row in conn.execute("""
+                SELECT table_name, column_name FROM information_schema.columns
+                WHERE table_schema = 'dylan_accounts' AND table_name = 'push_tokens'
+            """)}
+            required_push = {("push_tokens", x) for x in ("platform", "token", "env", "call_enabled", "video")}
+            if push_cols and not required_push <= push_cols:
+                raise SystemExit("Account A26 push migration is partially present or not readable by this role.")
+            print("Account A26 push migration:", "present" if required_push <= push_cols else "pending")
             has_versions = conn.execute(
                 "SELECT to_regclass('dylan_accounts.schema_migrations') IS NOT NULL").fetchone()[0]
             if has_versions:

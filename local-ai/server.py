@@ -1045,6 +1045,7 @@ import fetchurl  # noqa: E402  從連結抓音訊、翻譯錯誤回報
 import push as pushmod  # noqa: E402  來電推播（APNs VoIP／FCM；設定在 push/，沒有就不送）
 import talk  # noqa: E402  遠距對話（兩地即時翻譯）的中繼
 import account_api  # noqa: E402  帳號服務（M3 骨架：公開註冊／裝置／復原一次性代碼；dylan_accounts 資料層）
+import account_calls  # noqa: E402  A26：帳號模式通話（in-memory 狀態機＋signaling）
 
 from talk_outbox import start_worker, worker_config
 from talk_presence import from_env as talk_presence_from_env
@@ -1060,6 +1061,7 @@ TALK = talk.Rooms(
     chat_outbox=CHAT_OUTBOX is not None,
 )
 ACCOUNT = account_api.AccountStore.from_env()   # 帳號服務（連線設定走環境變數／EnvironmentFile；沒設 → 端點回 503）
+CALLS = account_calls.AccountCalls()   # A26：帳號模式通話狀態（不持久化；重啟清空）
 TALK.account_lookup = ACCOUNT.contact_for_token   # X-Account-Token 也能認聊天身分（M3 好友＋聊天整合）
 TALK.contact_active = ACCOUNT.contact_enabled   # 帳號停用 → 舊聊天憑證也立即失效（M4 管理整合）
 TALK.legacy_active = ACCOUNT.legacy_active     # 撤銷全部裝置 → 舊 X-Contact-Token 永久失效（M4 管理整合）
@@ -1076,6 +1078,58 @@ def _send_rings(jobs):
 
 
 TALK.on_ring = _send_rings
+
+# A26：帳號模式來電推播（FCM／APNs；token 不印 log；失效 token 刪掉）
+_call_push_jobs = queue.Queue(maxsize=256)
+
+
+def _send_account_call_push():
+    while True:
+        target, payload, platform, token = _call_push_jobs.get()
+        try:
+            res = PUSH.send(target, payload)
+            if res == "gone":
+                ACCOUNT.drop_account_push_token(platform, token)
+        except Exception as e:   # noqa: BLE001
+            print(f"account call push: {platform} 失敗：{type(e).__name__}", flush=True)
+        finally:
+            _call_push_jobs.task_done()
+
+
+threading.Thread(target=_send_account_call_push, name="account-call-push", daemon=True).start()
+
+
+def _queue_account_call_push(call):
+    """建立通話時對 ringing 成員排來電推播（有登記 call 推播 token 才送）。"""
+    ring = [m.get("contact") for m in call.get("members", []) if m.get("state") == "ringing"]
+    if not ring:
+        return
+    try:
+        targets = ACCOUNT.account_push_targets(ring)
+    except Exception:   # noqa: BLE001
+        return
+    for t in targets:
+        if not t.get("call") or not t.get("token"):
+            continue
+        if t["platform"] == "fcm":
+            payload = {"type": "call", "call_id": call["id"], "from": call.get("from"),
+                       "from_name": call.get("from_name", ""),
+                       "video": "true" if call.get("video") else "false",
+                       "kind": call.get("kind", "dm")}
+            if call.get("gid"):
+                payload["gid"] = call["gid"]
+            target = {"p": "fcm", "t": t["token"], "env": t.get("env", "prod")}
+        else:
+            payload = {"t": "call", "cid": call["id"], "from": call.get("from"),
+                       "name": call.get("from_name", ""), "video": bool(call.get("video"))}
+            if call.get("gid"):
+                payload["gid"] = call["gid"]
+            target = {"p": "apns", "t": t["token"], "env": t.get("env", "prod")}
+        try:
+            _call_push_jobs.put_nowait((target, payload, t["platform"], t["token"]))
+        except queue.Full:
+            pass
+
 
 _chat_push_jobs = queue.Queue(maxsize=256)
 
@@ -1457,6 +1511,39 @@ class Handler(BaseHTTPRequestHandler):
         res["link"] = "dylan://talk?" + urllib.parse.urlencode({
             "url": CFG.get("public_url") or lan_url(), "lan": lan_url(), "room": res["room"], "code": res["code"]})
         return res
+
+    def _acct_identity(self):
+        token = self.headers.get("X-Account-Token", "")
+        identity = ACCOUNT.friends(token)
+        return token, identity
+
+    def _call_error(self, e, label="帳號通話失敗"):
+        if isinstance(e, account_api.AccountError):
+            log(f"  {label} {e.code}: {getattr(e, 'log', '') or str(e)}")
+            return self._account_error(e)
+        return self._json(e.code, {"error": str(e)})
+
+    def _account_ice(self, contact):
+        """A26：ICE 設定（STUN 用主機 STUN；有 TURN 環境變數就用短效 HMAC 憑證，不印密鑰）。"""
+        import base64 as _b64
+        import hashlib as _hl
+        import hmac as _hm
+        servers = []
+        ttl = 3600
+        port = advertised_stun_port()
+        if port:
+            host = os.environ.get("DYLAN_PUBLIC_HOST") or "chat.bluemagpie.app"
+            servers.append({"urls": [f"stun:{host}:{port}"]})
+        turn_url = os.environ.get("DYLAN_CHAT_TURN_URL", "")
+        turn_secret = os.environ.get("DYLAN_CHAT_TURN_SECRET", "")
+        if turn_url and turn_secret and re.fullmatch(
+                r"turns?:[a-zA-Z0-9.-]+:[0-9]{1,5}(?:\?transport=(?:udp|tcp))?", turn_url):
+            expires = (int(time.time()) // 600 + 2) * 600
+            username = f"{expires}:{contact}"
+            password = _b64.b64encode(_hm.new(turn_secret.encode(), username.encode(), _hl.sha1).digest()).decode("ascii")
+            servers.append({"urls": [turn_url], "username": username, "credential": password})
+            ttl = max(60, expires - int(time.time()))
+        return {"ice_servers": servers, "ttl_sec": ttl}
 
     def _invite_page(self, token):
         """A25：公開好友邀請落地頁（https://chat.bluemagpie.app/invite/<token>）。"""
@@ -1980,6 +2067,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, ACCOUNT.campaign_info(cid))
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
+        if self.path.split("?")[0] == "/v1/accounts/calls/ice":
+            try:
+                _, identity = self._acct_identity()
+                return self._json(200, self._account_ice(identity["contact"]), no_store=True)
+            except account_api.AccountError as e:
+                return self._call_error(e, "ICE 查詢失敗")
+        if self.path.split("?")[0].startswith("/v1/accounts/calls/"):
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if len(parts) == 4:
+                try:
+                    _, identity = self._acct_identity()
+                    return self._json(200, {"call": CALLS.get(identity["contact"], parts[3])}, no_store=True)
+                except (account_api.AccountError, account_calls.CallError) as e:
+                    return self._call_error(e)
+            return self._json(404, {"error": "not found"})
         if self.path.split("?")[0].startswith("/v1/accounts/friend-tokens/"):
             # A25：預覽好友 QR／連結 token（公開；回 contact/name/status/kind）
             parts = self.path.split("?")[0].strip("/").split("/")
@@ -2628,6 +2730,119 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, res)
             except account_api.AccountError as e:
                 return self._json(e.code, {"error": str(e)})
+        if self.path == "/v1/accounts/push":
+            # A26：帳號模式來電推播 token 登記（不印 token）
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                ACCOUNT.touch_device(self.headers.get("X-Account-Token", ""))
+                return self._json(200, ACCOUNT.set_account_push(
+                    self.headers.get("X-Account-Token", ""), body), no_store=True)
+            except account_api.AccountError as e:
+                log(f"  帳號推播登記失敗 {e.code}")
+                return self._account_error(e)
+        if self.path == "/v1/accounts/calls":
+            # A26：撥打通話 {to?|gid?, video}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                return self._json(400, {"error": "格式不對"})
+            try:
+                _, identity = self._acct_identity()
+                me = identity["contact"]
+                to, gid = body.get("to"), body.get("gid")
+                if bool(to) == bool(gid):
+                    raise account_calls.CallError(400, "格式不對")
+                video = body.get("video", False)
+                if not isinstance(video, bool):
+                    raise account_calls.CallError(400, "格式不對")
+                if to:
+                    if not isinstance(to, str):
+                        raise account_calls.CallError(400, "格式不對")
+                    if to == me:
+                        raise account_calls.CallError(400, "不能打給自己")
+                    if to not in (identity.get("friends") or []):
+                        raise account_calls.CallError(403, "只能打給自己的好友")
+                    names = ACCOUNT.contact_names([me, to])
+                    call = CALLS.create(me, names.get(me, ""), "dm", to=to,
+                                        to_name=names.get(to, ""), video=video)
+                else:
+                    info = TALK.group_call_info(me, str(gid))
+                    members = info.get("members") or []
+                    if len(members) < 2:
+                        raise account_calls.CallError(400, "群組人數不足")
+                    if len(members) > 4:
+                        raise account_calls.CallError(400, "這個群組太大，先支援 4 人")
+                    names = ACCOUNT.contact_names([me])
+                    call = CALLS.create(me, names.get(me, ""), "group", gid=str(gid),
+                                        members=members, video=video)
+                _queue_account_call_push(call)
+                return self._json(200, {"call": call}, no_store=True)
+            except (account_api.AccountError, talk.TalkError, account_calls.CallError) as e:
+                return self._call_error(e)
+        if self.path == "/v1/accounts/calls/presence":
+            # A26：來電／狀態長輪詢 {wait?, live?}
+            try:
+                body = self._body()
+                if not isinstance(body, dict):
+                    raise ValueError("格式不對")
+            except (ValueError, AttributeError):
+                body = {}
+            try:
+                _, identity = self._acct_identity()
+                return self._json(200, CALLS.presence(identity["contact"], body.get("wait", 20),
+                                                      body.get("live") or []), no_store=True)
+            except account_api.AccountError as e:
+                return self._call_error(e)
+        if self.path.startswith("/v1/accounts/calls/"):
+            parts = self.path.split("?")[0].strip("/").split("/")
+            if len(parts) == 5 and parts[4] in ("answer", "decline", "hangup", "cancel"):
+                try:
+                    body = self._body()
+                    if not isinstance(body, dict):
+                        raise ValueError("格式不對")
+                except (ValueError, AttributeError):
+                    body = {}
+                try:
+                    _, identity = self._acct_identity()
+                    call = CALLS.action(identity["contact"], parts[3], parts[4])
+                    return self._json(200, {"call": call}, no_store=True)
+                except (account_api.AccountError, account_calls.CallError) as e:
+                    return self._call_error(e)
+            if len(parts) == 5 and parts[4] == "signal":
+                try:
+                    body = self._body()
+                    if not isinstance(body, dict):
+                        raise ValueError("格式不對")
+                except (ValueError, AttributeError):
+                    return self._json(400, {"error": "格式不對"})
+                try:
+                    _, identity = self._acct_identity()
+                    res = CALLS.signal(identity["contact"], parts[3], body.get("to"), body.get("signal"))
+                    return self._json(200, res, no_store=True)
+                except (account_api.AccountError, account_calls.CallError) as e:
+                    return self._call_error(e)
+            if len(parts) == 5 and parts[4] == "signals":
+                try:
+                    body = self._body()
+                    if not isinstance(body, dict):
+                        raise ValueError("格式不對")
+                except (ValueError, AttributeError):
+                    body = {}
+                try:
+                    _, identity = self._acct_identity()
+                    return self._json(200, CALLS.signals(identity["contact"], parts[3],
+                                                         body.get("after", 0), body.get("wait", 20)),
+                                      no_store=True)
+                except (account_api.AccountError, account_calls.CallError) as e:
+                    return self._call_error(e)
+            return self._json(404, {"error": "not found"})
         if self.path == "/v1/accounts/friend-tokens":
             # A25：建立好友 QR／連結 token {kind: qr|link} → {token,url,expires_at}
             try:
