@@ -108,3 +108,13 @@ App 已先做本機版（`AccountCallLog`：每一通未接／已接／撥出／
 5. 建議欄未接提醒「只提醒一次」：App 端目前本機記 `reminded`；若要跨裝置一致可回 `reminded:bool` 欄位＋ `POST /v1/accounts/call-log/<id>/reminded`（可選）。
 6. 群組通話「只顯示誰發起、幾人參加、不公開誰沒接」：查詢別人的成員狀態請只回發起者與參加人數，member 層級的 missed 清單只回自己的那列。
 7. 未接推播（背景／離線）：沿用 A26 的 push（FCM/APNs，push 尚未設定）——missed 事件送「{name} 來電未接（語音/視訊）」。
+
+## A31（2026-12-20 17:30 哈哈；Dylan 附 delta「解除好友・退群刪群」14:19）：解除好友／封鎖／退群／轉讓／解散（P0-1 帳號＋P0-4 群組的真實權限）
+App 已照預覽 12「解除好友・退群刪群」做好整頁（入口：好友頁各區「管理」、好友群／活動團首頁「群組管理」、聊天室 ⋮、「我的」；確認卡講清通知誰、紀錄留不留、能不能復原；危險動作用淡紅）。目前實測 S1 沒有這些端點（App 收到 404 會顯示「S1 後端還沒開放這個動作」、不改任何資料，**不假裝成功**）。要真的做出權限，請加：
+1. **解除好友**：`POST /v1/accounts/friends/remove`（X-Account-Token）body `{peer, delete_history:bool}` → 200 `{ok:true}`。做兩件事：把 `friends` 的雙向關係刪掉（兩邊好友清單同步消失）；**不推播、不寫任何通知給對方**；共同群組不動（members 照舊）；`delete_history:false` 時 DM 紀錄保留（後續 `/v1/accounts/dm` 不再接受非好友互傳，回 403「不是好友」）。
+2. **封鎖**：`POST /v1/accounts/blocks` body `{peer}` → 200 `{ok:true}`；`GET /v1/accounts/blocks` → `{blocks:[{contact, name, at}]}`；`DELETE /v1/accounts/blocks/<contact>` → `{ok:true}`。封鎖後：對方 `POST /v1/accounts/dm`、`POST /v1/accounts/calls`（to=被鎖者）、好友邀請（`invites`）、搜尋／QR 比對（A25）一律當作「找不到／送不到」（403 或空結果均可，但**不要**回「你被封鎖」）；被封者**不收到任何通知**；共同群組的群組訊息照常；解除封鎖**不自動加回好友**。被封鎖者查 `friends` 也要看不到被封鎖者嗎？請照你的資料模型：保留好友列但擋通訊，或一併隱藏，二選一並回覆。
+3. **退出群組**：`POST /v1/talk/groups/<gid>/leave` body `{reason?, delete_history:bool}` → 200 `{ok:true}`。權限：只有自己（owner 打這支回 409 `{error:"owner_must_transfer_or_dissolve"}`）。做：把該成員從 `members` 移到「已退出」（或移除），在群組 timeline 寫一則系統訊息 `kind:"leave", who, whoName`（App 既有「{0} 離開群組」），之後 `/v1/talk/groups` 清單與長輪詢對他不再回這個群；活動 `attendees.going` 自動取消一筆；**不**自動讓他變成任何人的好友。`delete_history:true` 時可只記旗標（App 端本機隱藏）。
+4. **轉讓群主／主辦人**：`POST /v1/talk/groups/<gid>/transfer` body `{to:<contact>}` → 200 `{group}`（owner 改成 to）。權限：只有現任 owner；to 必須是目前 `members` 裡的人；否則 403／400。做：`owner=to`，timeline 寫系統訊息（可加 `kind:"transfer"`，或沿用 `rename` 風格；App 已支援 fallback 文字）＋推播全群「群主已轉讓」。轉讓後原 owner 就是一般成員、可以 `leave`。
+5. **解散全群**：`POST /v1/talk/groups/<gid>/dissolve` body `{reason?, delete_history:bool}` → 200 `{ok:true}`。權限：只有 owner（其他人 403）。做：`archived:true`＋`dissolved_at`（或新增 `dissolved:true` 欄位；**不要真的刪資料列**，佈告、活動、投票、媒體都留著給每個人「記錄」唯讀讀取），所有未結束活動一併 `archived`；對全體成員寫系統通知（可用現有 `push`；沒有 push 也要在下次 `GET /v1/talk/groups` 回 `dissolved:true`），`GET /v1/talk/groups` 對非 owner 可不列（或列 archived 由 App 挪到記錄）。解散**不能復原**。AA（聚餐 deep 的 bill/payers）紀錄不要跟著刪。
+6. 回應建議：每一支成功都回 `{ok:true, ...}`；失敗用現有的 `{error:"代碼"}`＋ HTTP 4xx（App 會看 404/405 顯示「還沒開放」、403 顯示權限不足）。
+7. 驗收（delta 要求兩支手機）：解除好友後對方 `GET /v1/accounts/friends` 同步消失且**沒有任何通知**；退群後 `GET /v1/talk/groups` 不再列、長輪詢不再收新訊息；解散後每位成員收到通知（或下次拉清單看到 dissolved）；owner 打 leave 被拒、transfer 後才可 leave。App 這一頁的每個確認卡都已可用；S1 這幾支一上線就直接通。

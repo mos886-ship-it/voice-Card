@@ -284,6 +284,7 @@ import java.time.ZoneId
             Panel {
                 MyRow("🔔", "通知", "重要即時 · 一般摘要") { go("notifications") }
                 MyRow("🎵", "鈴聲與提醒音", com.example.wristai.Sounds.callName(), "來電、訊息、提醒各有聲音；家人與群組可專屬，聽聲就知道誰找你") { go("ringtone") }
+                MyRow("🚫", "解除・封鎖・退群刪群", null, "解除好友與封鎖名單、退出好友群／活動團、群主解散全群，都先確認再動手") { go("manage") }
                 MyRow("🔒", "隱私與分享範圍", null, "逐項授權，隨時可關") { go("privacy") }
                 MyRow("💾", "備份／匯出／刪除帳號") { go("accountdata") }
                 MyRow("🔠", "長輩大字模式") { go("elder") }

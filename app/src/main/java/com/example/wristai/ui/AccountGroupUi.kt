@@ -322,6 +322,8 @@ internal object AccountGroupsStore {
             Head((if (isTeam) "🎯 " else "👥 ") + g.name.ifBlank { "群組".tr })
             Spacer(Modifier.weight(1f))
             Label((if (isTeam) "活動團" else "好友群").tr + " · " + "{0} 人".trf(g.members.size + g.invited.size), 13f, Paper.muted, 700, 20f)
+            Spacer(Modifier.width(6.dp))
+            PaperPill("群組管理 ›".tr, small = true) { open(if (isTeam) "manage/team" else "manage/group") }
         }
         Choices(listOf("管理".tr, "對話".tr, "佈告欄".tr, "成員".tr), tab) { tab = it }
         when (tab) {
@@ -433,6 +435,8 @@ internal object AccountGroupsStore {
             Box(Modifier.clip(Paper.pill).background(Paper.gold.copy(alpha = .18f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
                 Label("活動團".tr + " · " + "{0} 人".trf(g.members.size + g.invited.size), 12.5f, Paper.gold, 800, 18f)
             }
+            Spacer(Modifier.width(6.dp))
+            PaperPill("群組管理 ›".tr, small = true) { open("manage/team") }
         }
         if (g.archived) Note("已封存 · 只能查看；出席、費用、照片紀錄都保留。".tr)
         if (ev == null) {

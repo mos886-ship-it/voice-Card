@@ -193,14 +193,18 @@ import com.example.voiceai.talkcore.todayCards
                     else if(live && page.startsWith("accteam/")) LiveTeamHome(page.substringAfter('/'), open)
                     else if(live && page.startsWith("accgroupchat/")) {
                         val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
-                        if (acc != null) AccountConversation(acc, "", { open("back") }, gid = page.substringAfter('/'))
+                        if (acc != null) AccountConversation(acc, "", { open("back") }, gid = page.substringAfter('/'), openRoute = { open(it) })
                     }
                     else if(live && page.startsWith("acctdm/")) {
                         val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
                         val peer0 = page.removePrefix("acctdm/")
-                        if (acc != null && peer0.isNotBlank()) AccountConversation(acc, peer0, { open("back") })
+                        if (acc != null && peer0.isNotBlank()) AccountConversation(acc, peer0, { open("back") }, openRoute = { open(it) })
                     }
                     else if(live && page=="calllog") LiveCallLog(open, back = { open("back") })
+                    else if(live && (page=="manage" || page.startsWith("manage/"))) {
+                        val t = when(page.substringAfter("/", "")) {"group" -> 1; "team" -> 2; else -> 0}
+                        LiveManage(open, t)
+                    }
                     else if(live && page=="today") LiveTodayBody(open)
                     else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(page, open)
                     else if(live && page=="acctCallPicker") LiveAccountCallPicker()

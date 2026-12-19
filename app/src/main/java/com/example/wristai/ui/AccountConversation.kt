@@ -261,7 +261,8 @@ internal fun AccountContacts(account: String, query: String, showInvite: Boolean
  * 通話／視訊（2026-12-20 S1 A26）：頂欄按鈕走 AccountCall（WebRTC＋S1 calls/signaling），一對一與群組 2–4 人。
  */
 @Composable
-internal fun AccountConversation(account: String, peer: String, back: () -> Unit, gid: String? = null) {
+internal fun AccountConversation(account: String, peer: String, back: () -> Unit, gid: String? = null,
+                                 openRoute: ((String) -> Unit)? = null) {
     // gid != null：帳號群組聊天室（/v1/talk/groups）；同一個畫面架構（泡泡、卡片、位置、多人地圖、輸入列）。
     val isGroup = gid != null
     val threadKey = gid ?: peer
@@ -274,6 +275,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
     var sending by remember { mutableStateOf(false) }
     // 底下輸入列與面板（照 LINE）：panel 0＝無、1＝貼圖、2＝「＋」選單。面板在輸入列下面展開（同 LINE）。
     var panel by remember(threadKey) { mutableStateOf(0) }
+    // 頂欄 ⋮ 更多（預覽：聊天室右上 ⋮ 進「解除好友・封鎖」／群組首頁「群組管理」）
+    var moreShown by remember(threadKey) { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var invalid by remember { mutableStateOf(false) }
     // 長按照片選單（Dylan 2026-12-19 照 LINE）：回覆對象、本機刪除（隱藏）的 seq
@@ -662,11 +665,18 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             onBack = back,
             onCall = { AccountCall.start(context, to = if (isGroup) null else peer, gid = if (isGroup) gid else null, video = false) },
             onVideo = { AccountCall.start(context, to = if (isGroup) null else peer, gid = if (isGroup) gid else null, video = true) },
-            onMore = {},
-            showCall = true, showVideo = true, showMore = false) {
+            onMore = { moreShown = !moreShown },
+            showCall = true, showVideo = true, showMore = openRoute != null) {
             if (isGroup) Box(Modifier.size(40.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
                 Label("👥", 17f, Paper.navy, 900, 22f, literal = true)
             } else RoomAvatar(peerName, tintOf(peer), 40)
+        }
+        if (moreShown && openRoute != null) Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isGroup) PaperPill("群組管理 ›".tr, small = true) {
+                moreShown = false
+                openRoute(if (groupInfo?.kind == "activity") "manage/team" else "manage/group")
+            } else PaperPill("解除好友・封鎖 ›".tr, small = true) { moreShown = false; openRoute("manage") }
+            PaperPill("關閉".tr, small = true) { moreShown = false }
         }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
         LazyColumn(Modifier.fillMaxSize().testTag("liveThread").padding(horizontal = 1.dp),

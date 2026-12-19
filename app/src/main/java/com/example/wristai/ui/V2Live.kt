@@ -349,7 +349,10 @@ private data class Quad(val title: String, val body: String, val button: String,
             }
         } else {
             if (account != null) {
-                ContactTitle("家人／好友名單".tr, "")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { ContactTitle("家人／好友名單".tr, "") }
+                    PaperPill("管理 ›".tr, small = true) { open("manage") }
+                }
                 AccountContacts(account, query, true, { peer = it }, { profilePeer = it })
             }
             else PaperPill("加好友・建群組", small = true) { open("legacyContacts") }
@@ -386,7 +389,10 @@ private data class Quad(val title: String, val body: String, val button: String,
                 listOf("friend" to "好友群區".tr, "activity" to "活動團區".tr).forEach { (gk, gtitle) ->
                     val myGroups = allGroups.filter { g -> (if (g.kind == "activity") "activity" else "friend") == gk }
                     if (myGroups.isNotEmpty()) {
-                        ContactTitle(gtitle, "{0} 個".trf(myGroups.size))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { ContactTitle(gtitle, "{0} 個".trf(myGroups.size)) }
+                            PaperPill("管理 ›".tr, small = true) { open(if (gk == "activity") "manage/team" else "manage/group") }
+                        }
                         myGroups.forEach { g ->
                             Row(Modifier.fillMaxWidth().clip(Paper.round(16.dp)).background(Paper.card, Paper.round(16.dp))
                                 .border(1.dp, Paper.line, Paper.round(16.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -405,6 +411,10 @@ private data class Quad(val title: String, val body: String, val button: String,
                             }
                         }
                     }
+                }
+                Box(Modifier.fillMaxWidth().heightIn(min = 46.dp).clip(Paper.round(14.dp)).background(Paper.card, Paper.round(14.dp))
+                    .border(1.dp, Paper.line, Paper.round(14.dp)).touch("openManage", { open("manage") }).padding(12.dp), contentAlignment = Alignment.Center) {
+                    Label("解除好友・封鎖・退群刪群 ›".tr, 14.5f, Paper.navy, 800, 21f)
                 }
             }
             if (account == null && groupList.isNotEmpty()) {

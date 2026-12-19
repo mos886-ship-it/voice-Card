@@ -2,6 +2,7 @@ package com.example.wristai
 
 import com.example.voiceai.talkcore.*
 import com.example.wristai.ai.Http
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -499,5 +500,37 @@ object AccountClient {
         val body = JSONObject().put("platform", platform).put("token", token).put("call", call).put("video", video)
         if (env != null) body.put("env", env)
         return JSONObject(call("/v1/accounts/push", "POST", mapOf("X-Account-Token" to secret), body.toString()))
+    }
+
+    // ── A31（2026-12-20）解除好友・封鎖・退群・轉讓・解散（等 S1 上線；沒端點時丟 AccountServiceError 404）──
+    /** 解除好友：互刪、對方不收到通知；deleteHistory=true 同時刪我這邊的紀錄。 */
+    fun removeFriend(secret: String, peer: String, deleteHistory: Boolean = false) {
+        call("/v1/accounts/friends/remove", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("peer", peer).put("delete_history", deleteHistory).toString())
+    }
+    /** 封鎖：對方訊息／通話／邀請進不來、搜不到我；對方不知道。 */
+    fun blockUser(secret: String, peer: String) {
+        call("/v1/accounts/blocks", "POST", mapOf("X-Account-Token" to secret), JSONObject().put("peer", peer).toString())
+    }
+    fun unblockUser(secret: String, peer: String) {
+        call("/v1/accounts/blocks/" + enc(peer), "DELETE", mapOf("X-Account-Token" to secret), null)
+    }
+    /** 封鎖名單：回 {blocks:[{contact, name, at}]}。 */
+    fun blocks(secret: String): JSONArray =
+        JSONObject(call("/v1/accounts/blocks", "GET", mapOf("X-Account-Token" to secret), null)).optJSONArray("blocks") ?: JSONArray()
+    /** 退出好友群／活動團（成員自己退）。 */
+    fun leaveGroup(secret: String, gid: String, reason: String = "", deleteHistory: Boolean = false) {
+        call("/v1/talk/groups/" + enc(gid) + "/leave", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("reason", reason).put("delete_history", deleteHistory).toString())
+    }
+    /** 轉讓群主／主辦人（只有群主可做）→ to 為接手成員 contact。 */
+    fun transferGroup(secret: String, gid: String, to: String) {
+        call("/v1/talk/groups/" + enc(gid) + "/transfer", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("to", to).toString())
+    }
+    /** 解散全群（只有群主／主辦人；不能復原；全員通知）。 */
+    fun dissolveGroup(secret: String, gid: String, reason: String = "", deleteHistory: Boolean = false) {
+        call("/v1/talk/groups/" + enc(gid) + "/dissolve", "POST", mapOf("X-Account-Token" to secret),
+            JSONObject().put("reason", reason).put("delete_history", deleteHistory).toString())
     }
 }

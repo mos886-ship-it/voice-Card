@@ -347,7 +347,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") || page=="joinGroup" || page=="addFriendLive" || page=="myQrLive" || page=="acctCallPicker" || page=="ringtone" || page=="calllog" || page.startsWith("acctdm/")) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") || page=="joinGroup" || page=="addFriendLive" || page=="myQrLive" || page=="acctCallPicker" || page=="ringtone" || page=="calllog" || page=="manage" || page.startsWith("manage/") || page.startsWith("acctdm/")) {
         V2Today(page,state,actor,::save,detail={
             if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
             else if(page=="foodlog") FoodLogPage(::back,
@@ -407,7 +407,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                     go(route)
                 }
             }
-            else if(route.startsWith("acctdm/") || route.startsWith("accgroupchat/") || route.startsWith("accteam/") || route.startsWith("accgroup/")) go(route)
+            else if(route.startsWith("acctdm/") || route.startsWith("accgroupchat/") || route.startsWith("accteam/") || route.startsWith("accgroup/") || route.startsWith("manage/")) go(route)
             else if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
             else if(route.startsWith("event/")) visible.find { it.id==route.substringAfter('/').toInt() }?.let { open(it) }
             else if(ActivityScreens.parseGroupRoute(route)!=null) {                                // 群組常駐頁（例如家庭平安），依登記表
@@ -424,7 +424,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 in ActivityScreens.routes -> go(route)
                 "back" -> back()
                 // 通話紀錄、帳號私訊／群組對話沿用目前分頁的返回堆疊（原本落到 else -> go(root=true)，返回會跳回「今天」）
-                "calllog", "acctgroupchat" -> go(route)
+                "calllog", "acctgroupchat", "manage" -> go(route)
                 "contacts" -> go(contacts,true)
                 "myQr" -> showQr=true
                 "friendRequests","create","join","grouphome" -> go(route)
