@@ -1,6 +1,14 @@
 package com.example.wristai.ui
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -216,6 +224,8 @@ internal fun parseDateTime(text: String): Long? {
     var rescheduleText by rememberSaveable { mutableStateOf("") }
     var pollQ by rememberSaveable { mutableStateOf("") }
     var pollOpts by rememberSaveable { mutableStateOf("") }
+    var feeAmt by rememberSaveable { mutableStateOf("") }
+    var photoBusy by remember { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(gid, eid, tick) {
         ev = fetchEvent(context, gid, eid)
@@ -252,6 +262,52 @@ internal fun parseDateTime(text: String): Long? {
             }.onFailure { error = "操作失敗，請稍後再試。".tr }
             reload()
         }
+    }
+    // A23.5：費用繳費／GPS 共享／照片打卡（回應帶 event，直接更新畫面）
+    fun applyEvent(r: JSONObject) { r.optJSONObject("event")?.let { ev = it } ?: reload() }
+    fun feePay() {
+        val raw = feeAmt.trim()
+        val amt = raw.toDoubleOrNull()
+        if (raw.isNotEmpty() && (amt == null || amt < 0)) { error = "金額不對".tr; return }
+        scope.launch {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                val body = JSONObject().let { if (amt != null) it.put("amount", amt) else it }
+                val r = withContext(Dispatchers.IO) { AccountClient.groupEventFeePay(secret, gid, eid, body) }
+                applyEvent(r); feeAmt = ""
+            }.onFailure { error = "繳費失敗，請稍後再試。".tr }
+        }
+    }
+    fun setGps(active: Boolean) {
+        scope.launch {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                val body = if (active) JSONObject().put("active", true).put("until", System.currentTimeMillis() + 2 * 3600_000L)
+                           else JSONObject().put("active", false)
+                val r = withContext(Dispatchers.IO) { AccountClient.groupEventGpsShare(secret, gid, eid, body) }
+                applyEvent(r)
+            }.onFailure { error = "GPS 共享失敗，請稍後再試。".tr }
+        }
+    }
+    fun checkinPhoto(uri: Uri) {
+        if (photoBusy) return
+        photoBusy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val secret = AccountStore.deviceSecret(context) ?: error("no secret")
+                    val (bytes, thumb) = eventPhotoBytes(context, uri)
+                    if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
+                    val mid = AccountClient.uploadGroupMediaBytes(secret, gid, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                    AccountClient.groupEventPhotoAdd(secret, gid, eid, JSONObject().put("media_id", mid))
+                }
+                error = null
+                reload()
+            } catch (e: Exception) { error = "照片打卡失敗，請稍後再試。".tr } finally { photoBusy = false }
+        }
+    }
+    val pickCheckin = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) checkinPhoto(uri)
     }
     fun createPoll(kind: String) {
         val q = pollQ.trim()
@@ -329,8 +385,13 @@ internal fun parseDateTime(text: String): Long? {
                     if (lat != 0.0 || lon != 0.0) Act("🧭 " + "導航到集合點".tr) { openMap(context, lat, lon) }
                 } else Note("尚未設定集合點。".tr)
                 val gps = e.optJSONObject("gps_share")
-                Note(if (gps?.optBoolean("active") == true) "這個活動正在共享位置。".tr else "尚未共享你的位置。".tr)
-                Act("▶ " + "開始 GPS 共享".tr, true) { onChat() }
+                val gpsOn = gps?.optBoolean("active") == true
+                val gpsUntil = gps?.optLong("until")?.takeIf { it > System.currentTimeMillis() }
+                Note(if (gpsOn) "這個活動正在共享位置。".tr + (gpsUntil?.let { "（至 {0}）".trf(fmtAt(it)) } ?: "") else "尚未共享你的位置。".tr)
+                if (status == "open" && !(group?.archived ?: false)) {
+                    Act(if (gpsOn) "⏹ " + "停止 GPS 共享".tr else "▶ " + "開始 GPS 共享（2 小時）".tr, true) { setGps(!gpsOn) }
+                }
+                Note("座標仍從群組對話的位置分享送出；這裡只標記這場活動正在共享。".tr)
             }
             2 -> Panel {
                 Label("🎒 " + "攜帶清單".tr, 16f, Paper.navy, 900, 22f)
@@ -344,11 +405,21 @@ internal fun parseDateTime(text: String): Long? {
             3 -> Panel {
                 Label("💰 " + "費用".tr, 16f, Paper.navy, 900, 22f)
                 if (!e.has("fee") || e.isNull("fee")) Note("尚未設定費用。".tr)
-                else Label("每人 {0} · 已繳 {1}".trf(e.opt("fee").toString(), e.optInt("fee_paid")), 14.5f, Paper.navy, 600, 21f, literal = true)
+                else Label("每人 {0} · 已繳 {1}".trf(e.opt("fee").toString(), e.optInt("fee_paid", 0)), 14.5f, Paper.navy, 600, 21f, literal = true)
+                val myPaid = e.optDouble("my_fee_paid", 0.0)
+                if (myPaid > 0) Label("我已繳 {0}".trf(fmtMoney(myPaid)), 14f, Paper.navy, 700, 20f, literal = true)
+                e.optJSONArray("fee_payers")?.let { payers -> (0 until payers.length()).forEach { i ->
+                    val p = payers.optJSONObject(i) ?: return@forEach
+                    Label("・" + p.optString("name").ifBlank { p.optString("contact") } + " " + fmtMoney(p.optDouble("amount", 0.0)), 13.5f, Paper.muted, 500, 20f, literal = true)
+                } }
                 val arr = e.optJSONArray("expenses")
                 if (arr != null && arr.length() > 0) (0 until arr.length()).forEach { i ->
                     val it = arr.optJSONObject(i) ?: return@forEach
                     Label("・" + it.optString("label") + " " + it.opt("amount"), 14f, Paper.navy, 500, 20f, literal = true)
+                }
+                if (status == "open" && !(group?.archived ?: false)) {
+                    Input("繳費金額（留空＝活動費用）".tr, feeAmt) { feeAmt = it.filter { c -> c.isDigit() || c == '.' }.take(8) }
+                    PaperPill("我繳費".tr, small = true) { feePay() }
                 }
             }
             4 -> {
@@ -400,12 +471,34 @@ internal fun parseDateTime(text: String): Long? {
                     Note("時間投票的選項請填時間（例 12/27 18:30），大家投要哪個時間。".tr)
                 }
             }
-            else -> Panel {
-                Label("📸 " + "照片打卡".tr, 16f, Paper.navy, 900, 22f)
-                val arr = e.optJSONArray("photos")
-                if (arr == null || arr.length() == 0) Note("還沒有照片。".tr)
-                else Note("共 {0} 張".trf(arr.length()))
-                Act("看佈告欄".tr) { onChat() }
+            else -> {
+                Panel {
+                    Label("📸 " + "照片打卡".tr, 16f, Paper.navy, 900, 22f)
+                    val arr = e.optJSONArray("photos")
+                    if (arr == null || arr.length() == 0) Note("還沒有照片。".tr)
+                    else {
+                        Note("共 {0} 張".trf(arr.length()))
+                        (0 until arr.length()).forEach { i ->
+                            val ph = arr.optJSONObject(i) ?: return@forEach
+                            Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                EventPhotoThumb(gid, ph.optString("media_id"))
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    val who = ph.optString("by_name").ifBlank { group?.members?.firstOrNull { it.id == ph.optString("by") }?.name?.blankToNull() ?: ph.optString("by") }
+                                    Label(who, 13.5f, Paper.navy, 700, 20f, literal = true, maxLines = 1)
+                                    val cap = ph.optString("caption")
+                                    if (cap.isNotBlank()) Label(cap, 13f, Paper.muted, 500, 19f, literal = true, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                    if (status == "open" && !(group?.archived ?: false)) {
+                        Act(if (photoBusy) "照片上傳中…".tr else "📷 " + "照片打卡".tr, true) {
+                            if (!photoBusy) pickCheckin.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }
+                    }
+                    Act("看佈告欄".tr) { onChat() }
+                }
             }
         }
         if (status == "archived" || status == "done" || status == "cancelled") {
@@ -513,5 +606,64 @@ internal fun parseDateTime(text: String): Long? {
                 }
             }
         }
+    }
+}
+
+/** A23.5：費用金額顯示（整數不加小數點）。 */
+private fun String.blankToNull(): String? = takeIf { it.isNotBlank() }
+
+private fun fmtMoney(v: Double): String = if (v % 1.0 == 0.0) v.toLong().toString() else "%.1f".format(v)
+
+/** 活動照片打卡：從相簿讀圖 → 轉正（EXIF）、最長邊 1600、JPEG 85；縮圖 320。 */
+private fun eventPhotoBytes(context: Context, uri: Uri): Pair<ByteArray, ByteArray> {
+    val cr = context.contentResolver
+    val raw = cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: error("讀不到照片")
+    val orient = runCatching {
+        cr.openInputStream(uri)?.use { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL) }
+    }.getOrNull() ?: android.media.ExifInterface.ORIENTATION_NORMAL
+    val m = android.graphics.Matrix()
+    when (orient) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+    }
+    val rotated = if (orient == android.media.ExifInterface.ORIENTATION_NORMAL) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
+    fun enc(b: Bitmap, max: Int, q: Int): ByteArray {
+        val s = minOf(max.toFloat() / b.width, max.toFloat() / b.height, 1f)
+        val out = if (s < 1f) Bitmap.createScaledBitmap(b, (b.width * s).toInt().coerceAtLeast(1), (b.height * s).toInt().coerceAtLeast(1), true) else b
+        val bos = java.io.ByteArrayOutputStream()
+        out.compress(Bitmap.CompressFormat.JPEG, q, bos)
+        if (out !== b && out !== rotated && out !== raw) out.recycle()
+        return bos.toByteArray()
+    }
+    val bytes = enc(rotated, 1600, 85)
+    val thumb = enc(rotated, 320, 82)
+    if (rotated !== raw) rotated.recycle()
+    raw.recycle()
+    return bytes to thumb
+}
+
+/** 活動打卡照片縮圖（A19 群組媒體讀取）。 */
+@Composable private fun EventPhotoThumb(gid: String, mediaId: String) {
+    val context = LocalContext.current
+    var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(gid, mediaId) {
+        if (mediaId.isBlank()) return@LaunchedEffect
+        val cached = DmMediaCache.get(context, "dm_g" + gid + "_" + mediaId + "_thumb")
+        if (cached != null) { bmp = cached; return@LaunchedEffect }
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
+                val bytes = AccountClient.groupMediaBytes(secret, gid, mediaId, thumb = true)
+                DmMediaCache.put(context, "dm_g" + gid + "_" + mediaId + "_thumb", bytes)
+            }.getOrNull()
+        }?.let { bmp = it }
+    }
+    val b = bmp
+    if (b != null) Image(b.asImageBitmap(), contentDescription = null, modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)))
+    else Box(Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).background(Paper.inset).border(1.dp, Paper.line, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+        Label("📷", 22f, Paper.navy, 700, 26f, literal = true)
     }
 }

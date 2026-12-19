@@ -273,6 +273,21 @@ object AccountClient {
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/polls/" + enc(pid) + (if (action == "delete") "" else "/close"),
             if (action == "delete") "DELETE" else "POST", mapOf("X-Account-Token" to secret), if (action == "delete") null else "{}"))
 
+    /** A23.5：活動費用繳費（POST .../events/<eid>/fee/pay {amount?}；省略＝用活動 fee）。回 {event, fee_paid, amount, my_fee_paid}。 */
+    fun groupEventFeePay(secret: String, gid: String, eid: String, body: JSONObject = JSONObject()): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/fee/pay", "POST",
+            mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A23.5：活動照片打卡（POST .../events/<eid>/photos {media_id, caption?}；自己的同團 A19 photo 媒體）。回 {photo, event}。 */
+    fun groupEventPhotoAdd(secret: String, gid: String, eid: String, body: JSONObject): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/photos", "POST",
+            mapOf("X-Account-Token" to secret), body.toString()))
+
+    /** A23.5：活動 GPS 共享（POST .../events/<eid>/gps_share {active, until?}）。回 {event, gps_share}。 */
+    fun groupEventGpsShare(secret: String, gid: String, eid: String, body: JSONObject): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/gps_share", "POST",
+            mapOf("X-Account-Token" to secret), body.toString()))
+
     /** A19：上傳群組媒體（同 A14 格式；JSON base64）。 */
     fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))

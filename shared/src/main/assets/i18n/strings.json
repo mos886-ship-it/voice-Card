@@ -5269,5 +5269,16 @@
  "時間投票選項格式不對（例 12/27 18:30）": {"en": "Time poll options have a wrong format (e.g. 12/27 18:30)", "ko": "시간 투표 선택지 형식이 올바르지 않습니다 (예 12/27 18:30)"},
  "投票失敗，請稍後再試。": {"en": "Vote failed. Try again later.", "ko": "투표 실패. 잠시 후 다시 시도하세요."},
  "建立投票失敗，請稍後再試。": {"en": "Creating the poll failed. Try again later.", "ko": "투표 생성 실패. 잠시 후 다시 시도하세요."},
- "投票題目不能空白": {"en": "Question cannot be empty", "ko": "질문은 비울 수 없습니다"}
+ "投票題目不能空白": {"en": "Question cannot be empty", "ko": "질문은 비울 수 없습니다"},
+ "金額不對": {"en": "Wrong amount", "ko": "금액이 올바르지 않습니다"},
+ "繳費失敗，請稍後再試。": {"en": "Payment failed. Try again later.", "ko": "납부 실패. 잠시 후 다시 시도하세요."},
+ "GPS 共享失敗，請稍後再試。": {"en": "GPS sharing failed. Try again later.", "ko": "GPS 공유 실패. 잠시 후 다시 시도하세요."},
+ "照片打卡失敗，請稍後再試。": {"en": "Photo check-in failed. Try again later.", "ko": "사진 인증 실패. 잠시 후 다시 시도하세요."},
+ "（至 {0}）": {"en": " (until {0})", "ko": " (까지 {0})"},
+ "停止 GPS 共享": {"en": "Stop GPS sharing", "ko": "GPS 공유 중지"},
+ "開始 GPS 共享（2 小時）": {"en": "Start GPS sharing (2 hours)", "ko": "GPS 공유 시작 (2시간)"},
+ "座標仍從群組對話的位置分享送出；這裡只標記這場活動正在共享。": {"en": "Coordinates are still sent via location sharing in the group chat; this only marks the activity as sharing.", "ko": "좌표는 그룹 대화의 위치 공유로 전송되며, 여기서는 이 활동이 공유 중임을 표시만 합니다."},
+ "我已繳 {0}": {"en": "I paid {0}", "ko": "나 {0} 납부"},
+ "繳費金額（留空＝活動費用）": {"en": "Amount (blank = activity fee)", "ko": "납부 금액 (비우면 활동 비용)"},
+ "我繳費": {"en": "Pay", "ko": "납부"}
 }
