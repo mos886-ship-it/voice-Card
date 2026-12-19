@@ -1760,7 +1760,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._talk(lambda: TALK.group_event_poll_close(ct, gid, eid, pid, b), no_store=True)
             if len(parts) == 8 and parts[6] == "fee" and parts[7] == "pay":
                 return self._talk(lambda: TALK.group_event_fee_pay(ct, gid, parts[5], b), no_store=True)
-            if parts[6] == "deep" and len(parts) in (9, 10):
+            if len(parts) in (9, 10) and parts[6] == "deep":
                 eid, module, action = parts[5], parts[7], "/".join(parts[8:])
                 if module == "hiking" and action == "nudge" and len(parts) == 9:
                     return self._talk(lambda: TALK.group_hiking_nudge(ct, gid, eid, b), no_store=True)
