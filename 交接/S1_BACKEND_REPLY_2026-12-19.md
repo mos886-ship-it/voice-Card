@@ -220,3 +220,7 @@
      - `labels`：key 同樣 `c:`／`g:`，值字串≤40 字（顯示用名字）。
      - `own`：最多 10 個、`{id,name}`（id 1–64 字英數._-、name 去空白後 1–24 字、id 不重複），只存 id／名字（音檔不上傳）。
      - 其他格式／未知最上層欄位 → 400「鈴聲設定不對」。
+
+## A28（追加，2026-12-20 12:10 哈哈；已做；無 migration）
+- `POST /v1/accounts/calls/<cid>/signal` 接受 `signal.type="reaction"`，body `{type:"reaction", id}`；`id` 限 `heart`／`laugh`／`party`／`got_it`／`again`／`slower`（其他或缺少 id → 400「訊號格式不對」）。
+- 轉送規則同 caption／ptt：`to` 限同通話成員或群組 `"*"`（送其他 joined、不含 sender 自己）；TTL 60 秒、每人每通話 256 筆；通話結束 409「這通電話已結束」。

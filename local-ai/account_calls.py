@@ -253,10 +253,14 @@ class AccountCalls:
             if not isinstance(signal, dict):
                 raise CallError(400, "格式不對")
             stype = signal.get("type")
-            if stype not in ("offer", "answer", "candidate", "caption", "bye", "ptt"):
+            if stype not in ("offer", "answer", "candidate", "caption", "bye", "ptt", "reaction"):
                 raise CallError(400, "訊號格式不對")
             if stype == "ptt":
                 if signal.get("state") not in ("start", "stop"):
+                    raise CallError(400, "訊號格式不對")
+            if stype == "reaction":
+                # A28：視訊快捷反應（只有 id；6 種片語／emoji）
+                if signal.get("id") not in ("heart", "laugh", "party", "got_it", "again", "slower"):
                     raise CallError(400, "訊號格式不對")
             if stype in ("offer", "answer"):
                 sdp = signal.get("sdp")

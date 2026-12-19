@@ -1226,6 +1226,22 @@ try:
                            {"to": contactB, "signal": {"type": "ptt", "state": "hold"}},
                            {"X-Account-Token": tokenA})
         assert code == 400 and pttbad.get("error") == "訊號格式不對", f"A27 ptt 壞 state 應 400: {code} {pttbad}"
+        code, rct = hit(f"/v1/accounts/calls/{call1}/signal",
+                        {"to": contactB, "signal": {"type": "reaction", "id": "heart"}},
+                        {"X-Account-Token": tokenA})
+        assert code == 200 and rct.get("ok") is True, f"A28 reaction: {code} {rct}"
+        code, rctl = hit(f"/v1/accounts/calls/{call1}/signals", {"after": 0, "wait": 0},
+                         {"X-Account-Token": tokenB})
+        assert any(x["signal"].get("type") == "reaction" and x["signal"].get("id") == "heart"
+                   for x in rctl.get("signals", [])), f"A28 B 收到 reaction: {rctl}"
+        code, rctbad = hit(f"/v1/accounts/calls/{call1}/signal",
+                           {"to": contactB, "signal": {"type": "reaction", "id": "bogus"}},
+                           {"X-Account-Token": tokenA})
+        assert code == 400 and rctbad.get("error") == "訊號格式不對", f"A28 壞 reaction 應 400: {code} {rctbad}"
+        code, rctmiss = hit(f"/v1/accounts/calls/{call1}/signal",
+                            {"to": contactB, "signal": {"type": "reaction"}},
+                            {"X-Account-Token": tokenA})
+        assert code == 400, f"A28 缺 reaction id 應 400: {code}"
         code, sg_bad = hit(f"/v1/accounts/calls/{call1}/signal",
                            {"to": contactB, "signal": {"type": "nope"}}, {"X-Account-Token": tokenA})
         assert code == 400 and sg_bad.get("error") == "訊號格式不對", f"A26 壞 signal 應 400: {code} {sg_bad}"
@@ -1291,6 +1307,14 @@ try:
                        {"X-Account-Token": tokenB})
         assert any(x["signal"].get("type") == "ptt" and x["signal"].get("state") == "start"
                    for x in gp.get("signals", [])), f"A27 群組 B 收到 ptt: {gp}"
+        code, grct = hit(f"/v1/accounts/calls/{gcall}/signal",
+                         {"to": "*", "signal": {"type": "reaction", "id": "got_it"}},
+                         {"X-Account-Token": tokenA})
+        assert code == 200 and grct.get("ok") is True, f"A28 群組 reaction 廣播: {code} {grct}"
+        code, gp2 = hit(f"/v1/accounts/calls/{gcall}/signals", {"after": 0, "wait": 0},
+                        {"X-Account-Token": tokenB})
+        assert any(x["signal"].get("type") == "reaction" and x["signal"].get("id") == "got_it"
+                   for x in gp2.get("signals", [])), f"A28 群組 B 收到 reaction: {gp2}"
         code, gb_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenB})
         assert code == 200 and gb_hg["call"]["state"] == "active", f"A26 群組一人離開仍 active: {code} {gb_hg}"
         code, ga_hg = hit(f"/v1/accounts/calls/{gcall}/hangup", {}, {"X-Account-Token": tokenA})

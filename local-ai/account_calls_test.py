@@ -100,6 +100,15 @@ class AccountCallsTest(unittest.TestCase):
         with self.assertRaises(ac.CallError) as e:
             self.calls.signal("A", c["id"], "B", {"type": "ptt", "state": "hold"})
         self.assertEqual(e.exception.code, 400)
+        # A28 reaction 訊號（6 個 id 白名單）
+        rr = self.calls.signal("A", c["id"], "B", {"type": "reaction", "id": "heart"})
+        self.assertTrue(rr["ok"])
+        with self.assertRaises(ac.CallError) as e:
+            self.calls.signal("A", c["id"], "B", {"type": "reaction", "id": "bogus"})
+        self.assertEqual(e.exception.code, 400)
+        with self.assertRaises(ac.CallError) as e:
+            self.calls.signal("A", c["id"], "B", {"type": "reaction"})
+        self.assertEqual(e.exception.code, 400)
         # 上限 256（丟最舊）
         for i in range(260):
             self.calls.signal("A", c["id"], "B", {"type": "candidate", "c": f"c{i}"})
