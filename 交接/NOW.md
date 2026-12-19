@@ -1,3 +1,5 @@
+- Mac Codex｜main2 iOS V2 修正藍鵲 D 桌面圖示與首頁分頁圖，「我的」改分組設定。Debug 顯示「大D V2」以區分並存舊版。實機候選注入共用 dylanStoreHost 為預設主機，保留既有配對及帳號流程。iPad 模擬器核對「我的」畫面，iPad Pro 簽章安裝及啟動通過；真實帳號和主機業務請求未測。
+
 - 2026-12-20 Mac Codex｜以 main2@9ccb4de0 整合既有 iOS V2 帳號分支，在 codex/main2-ios 更新導航、飲食入口、五種介面語言與翻譯多選，接共用聊天詞庫。TalkCore 293 項、iOS 模擬器帳號契約、模擬器與實機建置通過。iPad Pro 已安裝並啟動 app.bluemagpie.chat 1.1.445 (445)，舊識別碼版並存。真機僅驗安裝與啟動，帳號制通話、聊天媒體、EMA、騎乘感測器的最新基線尚待移植／驗收。
 2026-12-20 19:45｜哈哈（Windows，voiceAI-main2-wt）｜Dylan「整合進 main2」：main2 FF 到 origin/main2(23af2723) 後合併 `haha/v2-chat-live`（merge commit 7320a16a；含 V2 系列：佈告欄→EMA、記錄頁、騎乘感測器頁、AI 模型頁、四頁滑動＋slide+fade、別忘了＋鈴鐺、我說的語言多選（國／台／客／日／越／韓）、介面語言真頁＋日語／越南語、台灣華語 TwChatSlang＋越南語 teencode 翻譯前處理、分享打卡對外分享、語音記錄重新產生等）；僅 交接/NOW.md、NOTICE.md 衝突，兩邊保留；`:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` BUILD SUCCESSFUL；已推 origin/main2
 

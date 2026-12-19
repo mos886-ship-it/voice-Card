@@ -13,7 +13,7 @@ struct V2AccountEntry: View {
     }
 }
 
-private struct V2AccountView: View {
+struct V2AccountView: View {
     @ObservedObject var service = V2AccountService.shared
     @Environment(\.dismiss) var dismiss
     @State private var year = ""

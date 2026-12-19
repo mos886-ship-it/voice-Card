@@ -660,7 +660,7 @@
 		AA0000000000000000000072 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = V2AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(DYLAN_ACCOUNT_ENTITLEMENTS)";
 				DYLAN_ACCOUNT_ENTITLEMENTS = Config/Dylan.entitlements;
 				CODE_SIGN_STYLE = Automatic;
@@ -669,7 +669,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/Phone-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "大D";
+				INFOPLIST_KEY_CFBundleDisplayName = "大D V2";
 				INFOPLIST_KEY_NSCameraUsageDescription = "大D 用相機掃描好友或主機的 QR 碼，可拍照記錄飲食，或在你加入視訊後開啟鏡頭。";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "大D 不讀取任何健康資料；這項說明是系統要求。";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "大D 把飲食記錄的熱量、蛋白質、碳水和脂肪寫進「健康」。熱量為 AI 估算，僅供參考。";
@@ -699,7 +699,7 @@
 		AA0000000000000000000073 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_APPICON_NAME = V2AppIcon;
 				CODE_SIGN_ENTITLEMENTS = "$(DYLAN_ACCOUNT_ENTITLEMENTS)";
 				DYLAN_ACCOUNT_ENTITLEMENTS = Config/Dylan.entitlements;
 				CODE_SIGN_STYLE = Automatic;

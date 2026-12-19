@@ -11,6 +11,8 @@ struct V2Me: View {
     let go: (String) -> Void
 
     @State private var settings = false
+    @State private var account = false
+    @ObservedObject private var accountService = V2AccountService.shared
     @AppStorage(I18n.key) private var uiLanguage = I18n.auto
     private let pages = ["theme", "symbol", "watch", "car", "languages", "assistants", "uilang"]
     private let names = ["外觀主題", "我的騎乘符號", "手錶版大D", "車機版大D", "翻譯語言包", "AI 助理設定", "介面語言"]
@@ -36,33 +38,97 @@ struct V2Me: View {
                 }
             case "watch": V2WatchPage()
             case "car": V2CarPage(go: go)
-            default:
-                if !V2AccountService.origin.isEmpty {
-                    V2AccountEntry()
-                    Act("設定") { settings = true }
-                        .sheet(isPresented: $settings) {
-                            NavigationStack {
-                                VStack { V2AccountEntry().padding(); SettingsView() }
-                                    .toolbar { Button("完成".tr) { settings = false } }
-                            }.environmentObject(ThemeStore.shared)
-                        }
-                } else {
-                    Panel {
-                        Head(name)
-                        Act("切換模擬身分") { go("account") }
-                        Act("使用者", primary: true) { go("account") }
-                    }
-                    MyDevices(go: go)
-                }
-                Panel {
-                    ForEach(Array(pages.enumerated()), id: \.offset) { i, p in
-                        if p != "watch" && p != "car" { Act(names[i]) { go(p) } }
-                    }
-                }
+            default: overview
             }
         }
     }
 
+    private var overview: some View {
+        VStack(alignment: .leading, spacing: 17) {
+            Panel {
+                HStack(spacing: 12) {
+                    Image("V2/v2_c1").resizable()
+                        .frame(width: 48, height: 48).clipShape(Paper.round(12))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Head("我的")
+                        if V2AccountService.origin.isEmpty {
+                            Note(name)
+                        } else if let session = accountService.session {
+                            Text(verbatim: session.contact).font(.subheadline)
+                                .foregroundStyle(Paper.muted).privacySensitive()
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                Divider()
+                if V2AccountService.origin.isEmpty {
+                    row("切換模擬身分", icon: "person.crop.circle") { go("account") }
+                } else {
+                    row("帳號與裝置", icon: "person.crop.circle") { account = true }
+                }
+            }
+            section("我的裝置") {
+                row("手錶版大D", icon: "applewatch") { go("watch") }
+                Divider()
+                row("車機版大D", icon: "car") { go("car") }
+            }
+            section("翻譯") {
+                row("翻譯語言包", icon: "arrow.down.circle") { go("languages") }
+                Divider()
+                row("翻譯設定", icon: "globe") { go("translatesettings") }
+            }
+            if V2AccountService.origin.isEmpty {
+                section("AI 助理") {
+                    row("AI 助理設定", icon: "sparkles") { go("assistants") }
+                }
+            }
+            section("外觀與個人") {
+                row("外觀主題", icon: "paintpalette") { go("theme") }
+                if V2AccountService.origin.isEmpty {
+                    Divider()
+                    row("騎乘代表符號", icon: "bicycle") { go("symbol") }
+                }
+            }
+            section("一般設定") {
+                row("介面語言", icon: "character.bubble") { go("uilang") }
+                Divider()
+                row("App 設定", icon: "gearshape") { settings = true }
+            }
+        }
+        .sheet(isPresented: $account) { V2AccountView() }
+        .sheet(isPresented: $settings) {
+            NavigationStack {
+                SettingsView()
+                    .toolbar { Button("完成".tr) { settings = false } }
+            }
+            .environmentObject(ThemeStore.shared)
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            V2Label(title, 16, Paper.muted, 800).accessibilityAddTraits(.isHeader)
+            Panel { content() }
+        }
+    }
+
+    private func row(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.body.weight(.semibold))
+                    .frame(width: 26).accessibilityHidden(true)
+                Text(title.tr).font(.body.weight(.semibold))
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(Paper.muted).accessibilityHidden(true)
+            }
+            .foregroundStyle(Paper.navy)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
 
     private var name: String { Int(actor) < v2People.count ? v2People[Int(actor)] : "" }
 

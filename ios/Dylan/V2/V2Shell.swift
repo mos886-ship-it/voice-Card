@@ -84,7 +84,7 @@ struct V2Shell: View {
     private var actor: Int32 { model.actor }
 
     /// 有藍鵲 Logo 行的頁（Android `V2Today` 那一套）；其他頁用一般頁面的上方列（Android Material 外殼）。
-    private static let paperPages: Set<String> = ["today", "suggestions", "board", "groups", "friends", "chats", "grouphome", "join", "create", "launch"]
+    private static let paperPages: Set<String> = ["suggestions", "board", "grouphome", "join", "create", "launch"]
     private static let contactRoutes: Set<String> = ["groups", "friends", "chats"]
     private static let meRoutes: Set<String> = ["me", "theme", "symbol", "watch", "car", "languages", "assistants", "account", "uilang"]
 
@@ -181,7 +181,13 @@ struct V2Shell: View {
         } else if connected && page == "today" {
             V2ConnectedToday { openDaily($0) }
         } else if page == "today" {
-            TodayBody(state: model.state, actor: actor, now: now) { go($0) }
+            VStack(spacing: 0) {
+                HStack {
+                    Act("別忘了") { go("suggestions") }
+                    Act("佈告") { go("board") }
+                }.padding(.horizontal, 16)
+                TodayBody(state: model.state, actor: actor, now: now) { go($0) }
+            }
         } else if page == "suggestions" {
             SuggestionsBody(state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
         } else if page == "board" {
@@ -259,6 +265,12 @@ struct V2Shell: View {
                 }
             }
             .id("\(actor)/\(room)")
+        } else if page == "me" {
+            ScrollView {
+                V2Me(page: page, state: model.state, actor: actor, save: { model.save($0) }) { go($0) }
+                    .frame(maxWidth: 680).padding(16)
+                    .frame(maxWidth: .infinity)
+            }
         } else {
             PlainPage(actor: actor, back: back, home: { go("today", root: true) }, account: { go("account") }) {
                 if page == "account" {
@@ -520,14 +532,7 @@ struct PaperTabs: View {
         let on = i == active
         return Button { open(routes[i]) } label: {
             VStack(spacing: 1.5) {
-                Group {
-                    if i == 0 {
-                        Image(systemName: "house").font(.system(size: 25, weight: .semibold))
-                            .foregroundStyle(on ? Paper.navy : Paper.second).frame(width: 38, height: 38)
-                    } else {
-                        Bird(icons[i], 38, dim: !on)
-                    }
-                }
+                Bird(icons[i], 38, dim: !on)
                 .scaleEffect(on ? 1.16 : 1).offset(y: on ? -3 : 0)
                 V2Label(labels[i], 15.2, on ? Paper.navy : Paper.second, 900, 22)
             }
