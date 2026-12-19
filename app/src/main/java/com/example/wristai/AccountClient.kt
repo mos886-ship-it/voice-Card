@@ -247,6 +247,16 @@ object AccountClient {
     fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))
 
+    /** A19：上傳群組照片／影片（同 A14 JSON base64 格式）。回 media_id。 */
+    fun uploadGroupMediaBytes(secret: String, gid: String, kind: String, mime: String, name: String,
+                              bytes: ByteArray, thumb: ByteArray? = null, dur: Int? = null): String {
+        val b = JSONObject().put("kind", kind).put("mime", mime).put("name", name.take(120))
+            .put("bytes_base64", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+        if (thumb != null) b.put("thumb_base64", android.util.Base64.encodeToString(thumb, android.util.Base64.NO_WRAP))
+        if (dur != null) b.put("dur", dur)
+        return uploadGroupMedia(secret, gid, b).getString("media_id")
+    }
+
     /** A19：讀群組媒體 bytes（原檔／縮圖）。 */
     fun groupMediaBytes(secret: String, gid: String, mediaId: String, thumb: Boolean = false): ByteArray =
         getBytes(url("/v1/talk/groups/" + enc(gid) + "/media/" + enc(mediaId) + (if (thumb) "/thumb" else "")), secret)

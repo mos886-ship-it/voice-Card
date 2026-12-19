@@ -5251,5 +5251,7 @@
  "先看清楚是哪一種": {"en": "See which kind it is first", "ko": "어떤 종류인지 먼저 확인"},
  "進活動團 ›": {"en": "Open activity team ›", "ko": "활동 팀 열기 ›"},
  "這個活動團已封存；出席、費用、照片紀錄都保留，主辦人可按「再發起一次」開新團。": {"en": "This activity team is archived; attendance, costs and photos are kept. The host can start a new team.", "ko": "이 활동 팀은 보관되었습니다; 참석, 비용, 사진 기록은 유지되며 주최자가 새 팀을 시작할 수 있습니다."},
- "事後從歷史活動複製：開一個新的活動團、換新日期，原團紀錄保留。": {"en": "Copies the activity into a new activity team with a new date; the old team's records are kept.", "ko": "활동을 새 날짜의 새 활동 팀으로 복사합니다. 기존 팀 기록은 유지됩니다."}
+ "事後從歷史活動複製：開一個新的活動團、換新日期，原團紀錄保留。": {"en": "Copies the activity into a new activity team with a new date; the old team's records are kept.", "ko": "활동을 새 날짜의 새 활동 팀으로 복사합니다. 기존 팀 기록은 유지됩니다."},
+ "{0} 建立群組": {"en": "{0} created the group", "ko": "{0}님이 그룹을 만들었습니다"},
+ "{0} 離開群組": {"en": "{0} left the group", "ko": "{0}님이 그룹을 나갔습니다"}
 }

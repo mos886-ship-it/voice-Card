@@ -370,9 +370,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         // 先依 EXIF 轉正再壓成 JPEG 上傳（Dylan 2026-12-19：手機拍的照片有轉向，原本會倒著顯示）
                         val (bytes, thumb) = normalizePhoto(cr, uri)
                         if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
-                        val mid = AccountClient.uploadDmMedia(secret, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
-                        AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
-                            .put("media_id", mid).put("client", newClientId()))
+                        val mid = if (isGroup) AccountClient.uploadGroupMediaBytes(secret, gid!!, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                                  else AccountClient.uploadDmMedia(secret, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                        val msg = org.json.JSONObject().put("kind", "photo").put("media_id", mid).put("client", newClientId())
+                        if (isGroup) AccountClient.groupPost(secret, gid!!, msg) else AccountClient.dmRaw(secret, msg.put("peer", peer))
                     }
                 }
                 panel = 0
@@ -391,9 +392,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                     val secret = AccountStore.deviceSecret(context) ?: throw AccountServiceError(401, null)
                     val (bytes, thumb) = normalizePhotoBytes(file.readBytes())
                     if (bytes.size > 10 * 1024 * 1024) error("照片太大（上限 10MB）".tr)
-                    val mid = AccountClient.uploadDmMedia(secret, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
-                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "photo")
-                        .put("media_id", mid).put("client", newClientId()))
+                    val mid = if (isGroup) AccountClient.uploadGroupMediaBytes(secret, gid!!, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                              else AccountClient.uploadDmMedia(secret, "photo", "image/jpeg", "photo.jpg", bytes, thumb)
+                    val msg = org.json.JSONObject().put("kind", "photo").put("media_id", mid).put("client", newClientId())
+                    if (isGroup) AccountClient.groupPost(secret, gid!!, msg) else AccountClient.dmRaw(secret, msg.put("peer", peer))
                     if (caption.isNotBlank()) {
                         AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("text", caption)
                             .put("lang", myLang).put("client", newClientId()))
@@ -423,9 +425,10 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         d to retr.getFrameAtTime(0)
                     } finally { runCatching { retr.release() } }
                     val thumb = frame?.let { jpegThumb(it) } ?: error("影片讀不到畫面".tr)
-                    val mid = AccountClient.uploadDmMedia(secret, "video", "video/mp4", "video", bytes, thumb, dur)
-                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "video")
-                        .put("media_id", mid).put("dur", dur).put("client", newClientId()))
+                    val mid = if (isGroup) AccountClient.uploadGroupMediaBytes(secret, gid!!, "video", "video/mp4", "video", bytes, thumb, dur)
+                              else AccountClient.uploadDmMedia(secret, "video", "video/mp4", "video", bytes, thumb, dur)
+                    val msg = org.json.JSONObject().put("kind", "video").put("media_id", mid).put("dur", dur).put("client", newClientId())
+                    if (isGroup) AccountClient.groupPost(secret, gid!!, msg) else AccountClient.dmRaw(secret, msg.put("peer", peer))
                 }
                 panel = 0
                 exchange()
@@ -449,8 +452,8 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         DmStickerPacks.save(context, pack.pack, created)
                         created
                     }
-                    AccountClient.dmRaw(secret, org.json.JSONObject().put("peer", peer).put("kind", "sticker")
-                        .put("pack", packId).put("sticker", item.id).put("client", newClientId()))
+                    val msg = org.json.JSONObject().put("kind", "sticker").put("pack", packId).put("sticker", item.id).put("client", newClientId())
+                    if (isGroup) AccountClient.groupPost(secret, gid!!, msg) else AccountClient.dmRaw(secret, msg.put("peer", peer))
                 }
                 panel = 0
                 exchange()
@@ -610,6 +613,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             add(RoomLine.Msg(m, first, lastOfRun))
         }
     }
+    CompositionLocalProvider(LocalMediaGid provides gid) {
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt().chatBackdrop().imePadding()) {
         RoomHeader(peerName, if (isGroup) "{0} 人".trf((groupInfo?.members?.size ?: 0) + (groupInfo?.invited?.size ?: 0)) else "",
             onBack = back, onCall = {}, onVideo = {}, onMore = {},
@@ -641,9 +645,12 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                         // 群組系統事件（加入／婉拒／移出）：置中灰字，不畫空白泡泡
                         val sysWho = m.whoName?.takeIf { it.isNotBlank() } ?: m.name.ifBlank { m.who.orEmpty() }.ifBlank { "有人".tr }
                         val sys = when (m.kind) {
+                            "created" -> "{0} 建立群組".trf(sysWho)
                             "join" -> "{0} 加入群組".trf(sysWho)
                             "decline" -> "{0} 婉拒加入".trf(sysWho)
+                            "leave" -> "{0} 離開群組".trf(sysWho)
                             "remove" -> "{0} 已移出群組".trf(sysWho)
+                            "rename" -> "{0} 把群組改名為「{1}」".trf(sysWho, m.text.orEmpty())
                             else -> null
                         }
                         if (m.seq in albumSkip || m.seq in liveSkip) { Box(Modifier.height(0.dp)) }
@@ -895,13 +902,11 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
                 onSeeAll = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onDismiss = { panel = 0 },
             ) { seeAll ->
-                // 群組：S1 帳號群組還沒有媒體上傳端點，先只留位置＋貼圖（照片／影片待小福）
-                if (!isGroup) {
-                    PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
-                    PlusRow("🎬", PlusTint.photo, "影片".tr) {
-                        panel = 0
-                        pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                    }
+                // A19（S1 2026-12-19 已做）：群組與一對一都支援照片／影片（群組走 /v1/talk/groups/<gid>/media）
+                PlusRow("🖼", PlusTint.photo, "照片".tr, seeAll)
+                PlusRow("🎬", PlusTint.photo, "影片".tr) {
+                    panel = 0
+                    pickVideo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 }
                 PlusRow("📍", PlusTint.place, "位置分享".tr) { panel = 0; locDialog = true }
                 PlusDivider()
@@ -918,6 +923,7 @@ internal fun AccountConversation(account: String, peer: String, back: () -> Unit
             title = peerName, onClose = { mediaGrid = false })
         // 面板開著時多留一點底，避開底欄中央凸起的「大D」鈕
         Spacer(Modifier.height(if (panel != 0) 22.dp else 12.dp))
+    }
     }
 }
 
@@ -1033,14 +1039,25 @@ object DmMediaCache {
     }.getOrNull()
 }
 
+/** A19（S1 2026-12-19）：群組聊天室的媒體走 /v1/talk/groups/<gid>/media；一對一走 /v1/accounts/dm/media。
+ *  用 CompositionLocal 把目前聊天室的 gid 傳給底下媒體元件（照片泡泡、影片、九宮格、全螢幕檢視），不用改一堆簽章；
+ *  快取 key／檔名前綴 g<gid>_，避免不同群組的 media_id 撞在一起。 */
+internal val LocalMediaGid = staticCompositionLocalOf<String?> { null }
+private fun mediaKey(id: String, gid: String?, suffix: String): String =
+    "dm_" + (if (gid.isNullOrBlank()) "" else "g" + gid + "_") + id + "_" + suffix
+private fun mediaFile(context: Context, gid: String?, name: String): java.io.File =
+    java.io.File(context.cacheDir, "dm_media/" + (if (gid.isNullOrBlank()) "" else "g" + gid + "_") + name)
+private suspend fun accountMediaBytes(secret: String, id: String, thumb: Boolean, gid: String?): ByteArray =
+    if (gid.isNullOrBlank()) AccountClient.dmMediaBytes(secret, id, thumb) else AccountClient.groupMediaBytes(secret, gid, id, thumb)
+
 /** 下載主機影片原檔到 cache（播放／分享／下載共用）。 */
-private suspend fun ensureVideoFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
+private suspend fun ensureVideoFile(context: Context, mediaId: String, gid: String? = null): java.io.File? = withContext(Dispatchers.IO) {
     runCatching {
-        val f = java.io.File(context.cacheDir, "dm_media/play_" + mediaId + ".mp4")
+        val f = mediaFile(context, gid, "play_" + mediaId + ".mp4")
         if (f.isFile && f.length() > 0) return@runCatching f
         val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
         f.parentFile?.mkdirs()
-        f.writeBytes(AccountClient.dmMediaBytes(secret, mediaId))
+        f.writeBytes(accountMediaBytes(secret, mediaId, false, gid))
         f
     }.getOrNull()
 }
@@ -1156,6 +1173,7 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
  *  16dp 圓角、可拖曳到對話區域任意位置（限制不超出）、點畫面播放/暫停、✕ 關、⤢ 放大回全螢幕。 */
 @Composable private fun MiniVideoPlayer(context: Context, mediaId: String, containerW: Dp, containerH: Dp,
                                        onExpand: () -> Unit, onClose: () -> Unit) {
+    val mgid = LocalMediaGid.current
     var file by remember(mediaId) { mutableStateOf<java.io.File?>(null) }
     val mpRef = remember { mutableStateOf<android.media.MediaPlayer?>(null) }
     val density = LocalDensity.current
@@ -1168,8 +1186,8 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
         mutableStateOf(Offset(maxX, (maxY - with(density) { 70.dp.toPx() }).coerceAtLeast(0f)))
     }
     LaunchedEffect(mediaId) {
-        val cached = java.io.File(context.cacheDir, "dm_media/video_" + mediaId + ".mp4")
-        file = if (cached.isFile && cached.length() > 0) cached else ensureVideoFile(context, mediaId)
+        val cached = mediaFile(context, mgid, "video_" + mediaId + ".mp4")
+        file = if (cached.isFile && cached.length() > 0) cached else ensureVideoFile(context, mediaId, mgid)
     }
     DisposableEffect(Unit) { onDispose { runCatching { mpRef.value?.release() }; mpRef.value = null } }
     Box(Modifier.offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
@@ -1251,6 +1269,7 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
  *  「選擇」可多選後分享。 */
 @Composable private fun MediaGridOverlay(media: List<TalkMsg>, title: String, onClose: () -> Unit) {
     val context = LocalContext.current
+    val mgid = LocalMediaGid.current
     val scope = rememberCoroutineScope()
     val sorted = remember(media) { media.sortedByDescending { it.at } }
     val thumbs = remember(sorted) { mutableStateMapOf<String, Bitmap>() }
@@ -1269,11 +1288,11 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
         sorted.forEach { m ->
             val id = m.mediaId ?: return@forEach
             if (thumbs.containsKey(id)) return@forEach
-            val key = "dm_" + id + "_thumb"
+            val key = mediaKey(id, mgid, "thumb")
             val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
                 runCatching {
                     val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-                    DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, id, thumb = true))
+                    DmMediaCache.put(context, key, accountMediaBytes(secret, id, true, mgid))
                 }.getOrNull()
             }
             if (bmp != null) thumbs[id] = bmp
@@ -1281,7 +1300,7 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
     }
     LaunchedEffect(videoOpen) {
         videoFile = null
-        videoOpen?.let { videoFile = ensureVideoFile(context, it) }
+        videoOpen?.let { videoFile = ensureVideoFile(context, it, mgid) }
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Box(Modifier.fillMaxSize().background(Color.White)) {
@@ -1332,7 +1351,7 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
                                                 if (loading) return@touch
                                                 loading = true
                                                 scope.launch {
-                                                    val fs = photoIds.mapNotNull { ensureFullFile(context, it) }
+                                                    val fs = photoIds.mapNotNull { ensureFullFile(context, it, mgid) }
                                                     loading = false
                                                     if (fs.isNotEmpty()) {
                                                         val start = photoIds.indexOf(id).coerceAtLeast(0).coerceAtMost(fs.size - 1)
@@ -1380,7 +1399,7 @@ private fun shareFiles(context: android.content.Context, files: List<java.io.Fil
                             scope.launch {
                                 val fs = ids.mapNotNull { id ->
                                     val m = sorted.firstOrNull { it.mediaId == id }
-                                    if (m?.kind == "video") ensureVideoFile(context, id) else ensureFullFile(context, id)
+                                    if (m?.kind == "video") ensureVideoFile(context, id, mgid) else ensureFullFile(context, id, mgid)
                                 }
                                 if (fs.isNotEmpty()) shareFiles(context, fs)
                             }
@@ -1470,12 +1489,12 @@ private fun copyFilesToClipboard(context: android.content.Context, files: List<j
 }
 
 /** 聊天室顯示用的清晰縮圖：優先用主機下載的原檔（快取），縮到最長邊 1080 再存一份（Dylan 2026-12-19：原本顯示 320px 伺服器縮圖會糊）。 */
-private suspend fun ensureDisplayBitmap(context: Context, mediaId: String): Bitmap? {
-    val key = "dm_" + mediaId + "_mid"
+private suspend fun ensureDisplayBitmap(context: Context, mediaId: String, gid: String? = null): Bitmap? {
+    val key = mediaKey(mediaId, gid, "mid")
     DmMediaCache.get(context, key)?.let { return it }
     return withContext(Dispatchers.IO) {
         runCatching {
-            val f = ensureFullFile(context, mediaId) ?: return@runCatching null
+            val f = ensureFullFile(context, mediaId, gid) ?: return@runCatching null
             val b = decodeWithExif(f.readBytes()) ?: return@runCatching null
             val big = maxOf(b.width, b.height)
             val out = if (big > 1080) Bitmap.createScaledBitmap(b, (b.width * 1080f / big).toInt().coerceAtLeast(1),
@@ -1668,12 +1687,12 @@ private fun reversePlace(context: Context, lat: Double, lon: Double): String? = 
 }.getOrNull()
 
 /** 下載主機照片原檔到 cacheDir（轉正後存 JPEG）；全螢幕檢視用。 */
-private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.File? = withContext(Dispatchers.IO) {
+private suspend fun ensureFullFile(context: Context, mediaId: String, gid: String? = null): java.io.File? = withContext(Dispatchers.IO) {
     runCatching {
-        val f = java.io.File(context.cacheDir, "dm_media/full_" + mediaId + ".jpg")
+        val f = mediaFile(context, gid, "full_" + mediaId + ".jpg")
         if (f.isFile && f.length() > 0) return@runCatching f
         val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-        val bytes = AccountClient.dmMediaBytes(secret, mediaId, thumb = false)
+        val bytes = accountMediaBytes(secret, mediaId, false, gid)
         f.parentFile?.mkdirs()
         val bmp = decodeWithExif(bytes)
         if (bmp != null) {
@@ -1783,6 +1802,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                     onReply: (() -> Unit)? = null, onDelete: (() -> Unit)? = null, onRecall: (() -> Unit)? = null,
                                     react: String? = null, onReact: ((String) -> Unit)? = null,
                                     onGrid: (() -> Unit)? = null) {
+    val mgid = LocalMediaGid.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var bmp by remember(mediaId) { mutableStateOf<Bitmap?>(null) }
@@ -1791,19 +1811,19 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     var menu by remember { mutableStateOf(false) }
     val savePhotos = rememberSaveChatPhotos()
     LaunchedEffect(mediaId) {
-        val key = "dm_" + mediaId + "_thumb"
+        val key = mediaKey(mediaId, mgid, "thumb")
         bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
             runCatching {
                 val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-                DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = true))
+                DmMediaCache.put(context, key, accountMediaBytes(secret, mediaId, true, mgid))
             }.getOrNull()
         }
         // 320px 伺服器縮圖先頂著，接著換清晰版（最長邊 1080）
-        ensureDisplayBitmap(context, mediaId)?.let { bmp = it }
+        ensureDisplayBitmap(context, mediaId, mgid)?.let { bmp = it }
     }
-    val openViewer: () -> Unit = { scope.launch { ensureFullFile(context, mediaId)?.let { files = listOf(it); open = true } }; Unit }
+    val openViewer: () -> Unit = { scope.launch { ensureFullFile(context, mediaId, mgid)?.let { files = listOf(it); open = true } }; Unit }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
-        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) } } }) else null,
+        onShare = if (!mine) ({ scope.launch { ensureFullFile(context, mediaId, mgid)?.let { shareFiles(context, listOf(it)) } } }) else null,
         reaction = react) {
         val b = bmp
         if (b != null) {
@@ -1827,9 +1847,9 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         onAction = { k ->
             menu = false
             when (k) {
-                "複製" -> scope.launch { ensureFullFile(context, mediaId)?.let { copyFilesToClipboard(context, listOf(it)) }; Unit }
-                "分享" -> scope.launch { ensureFullFile(context, mediaId)?.let { shareFiles(context, listOf(it)) }; Unit }
-                "存相簿" -> scope.launch { val f = ensureFullFile(context, mediaId); if (f != null) savePhotos(listOf(f)); Unit }
+                "複製" -> scope.launch { ensureFullFile(context, mediaId, mgid)?.let { copyFilesToClipboard(context, listOf(it)) }; Unit }
+                "分享" -> scope.launch { ensureFullFile(context, mediaId, mgid)?.let { shareFiles(context, listOf(it)) }; Unit }
+                "存相簿" -> scope.launch { val f = ensureFullFile(context, mediaId, mgid); if (f != null) savePhotos(listOf(f)); Unit }
                 "回覆" -> onReply?.invoke()
                 "刪除" -> onDelete?.invoke()
                 "回收" -> onRecall?.invoke()
@@ -1845,6 +1865,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                          layoutMode: Int = 0, onToggleLayout: (() -> Unit)? = null,
                                          react: String? = null, onReact: ((String) -> Unit)? = null,
                                          onGrid: (() -> Unit)? = null) {
+    val mgid = LocalMediaGid.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val ids = remember(msgs) { msgs.mapNotNull { it.mediaId } }
@@ -1855,19 +1876,19 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     LaunchedEffect(ids) {
         ids.forEach { id ->
             if (thumbs.containsKey(id)) return@forEach
-            val key = "dm_" + id + "_thumb"
+            val key = mediaKey(id, mgid, "thumb")
             val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
                 runCatching {
                     val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-                    DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, id, thumb = true))
+                    DmMediaCache.put(context, key, accountMediaBytes(secret, id, true, mgid))
                 }.getOrNull()
             }
             if (bmp != null) thumbs[id] = bmp
-            ensureDisplayBitmap(context, id)?.let { thumbs[id] = it }
+            ensureDisplayBitmap(context, id, mgid)?.let { thumbs[id] = it }
         }
     }
     SenderRow(mine, who, avatarTint, showAvatar, showName, time, state,
-        onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; shareFiles(context, fs) } }) else null,
+        onShare = if (!mine) ({ scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it, mgid) }; shareFiles(context, fs) } }) else null,
         onOpen = if (!mine) onToggleLayout else null, layoutMode = layoutMode, reaction = react) {
       if (layoutMode == 2) {
         // 模式 2：水平可滑動的縮圖列（每張 150dp 正方形；點開全螢幕、長按選單、排列鈕切回其他模式）
@@ -1877,7 +1898,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                 val bmp = thumbs[id]
                 Box(Modifier.size(150.dp).clip(RoundedCornerShape(10.dp)).background(Paper.inset).hold("dm:photo:" + id, {
                     scope.launch {
-                        val fs = ids.mapNotNull { ensureFullFile(context, it) }
+                        val fs = ids.mapNotNull { ensureFullFile(context, it, mgid) }
                         if (fs.isNotEmpty()) open = fs to i
                     }; Unit
                 }, { menu = true })) {
@@ -1902,7 +1923,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                             val bmp = thumbs[id]
                             Box(Modifier.weight(1f).fillMaxHeight().background(Paper.inset).hold("dm:photo:" + id, {
                                 scope.launch {
-                                    val fs = ids.mapNotNull { ensureFullFile(context, it) }
+                                    val fs = ids.mapNotNull { ensureFullFile(context, it, mgid) }
                                     if (fs.isNotEmpty()) {
                                         val start = fs.indexOfFirst { it.name.contains(id) }.let { if (it < 0) 0 else it }
                                         open = fs to start
@@ -1926,9 +1947,9 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         onAction = { k ->
             menu = false
             when (k) {
-                "複製" -> scope.launch { copyFilesToClipboard(context, ids.mapNotNull { ensureFullFile(context, it) }); Unit }
-                "分享" -> scope.launch { shareFiles(context, ids.mapNotNull { ensureFullFile(context, it) }); Unit }
-                "存相簿" -> scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it) }; if (fs.isNotEmpty()) savePhotos(fs); Unit }
+                "複製" -> scope.launch { copyFilesToClipboard(context, ids.mapNotNull { ensureFullFile(context, it, mgid) }); Unit }
+                "分享" -> scope.launch { shareFiles(context, ids.mapNotNull { ensureFullFile(context, it, mgid) }); Unit }
+                "存相簿" -> scope.launch { val fs = ids.mapNotNull { ensureFullFile(context, it, mgid) }; if (fs.isNotEmpty()) savePhotos(fs); Unit }
                 "回覆" -> onReply?.invoke()
                 "刪除" -> onDelete?.invoke()
                 "回收" -> onRecall?.invoke()
@@ -1945,6 +1966,7 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                                       onPip: (() -> Unit)? = null, onGrid: (() -> Unit)? = null,
                                       reopenId: String? = null, onReopened: (() -> Unit)? = null) {
     val context = LocalContext.current
+    val mgid = LocalMediaGid.current
     var bitmap by remember(mediaId) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(reopenId, mediaId) { if (reopenId != null && reopenId == mediaId) { open = true; onReopened?.invoke() } }
@@ -1954,13 +1976,13 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
     var playing by remember(mediaId) { mutableStateOf(false) }
     var vv by remember(mediaId) { mutableStateOf<VideoView?>(null) }
     var videoFile by remember(mediaId) { mutableStateOf<java.io.File?>(null) }
-    if (kind == "video") LaunchedEffect(mediaId) { videoFile = ensureVideoFile(context, mediaId) }
+    if (kind == "video") LaunchedEffect(mediaId) { videoFile = ensureVideoFile(context, mediaId, mgid) }
     LaunchedEffect(mediaId) {
-        val key = "dm_" + mediaId + "_thumb"
+        val key = mediaKey(mediaId, mgid, "thumb")
         val bmp = DmMediaCache.get(context, key) ?: withContext(Dispatchers.IO) {
             runCatching {
                 val secret = AccountStore.deviceSecret(context) ?: return@runCatching null
-                DmMediaCache.put(context, key, AccountClient.dmMediaBytes(secret, mediaId, thumb = true))
+                DmMediaCache.put(context, key, accountMediaBytes(secret, mediaId, true, mgid))
             }.getOrNull()
         }
         bitmap = bmp?.asImageBitmap()
@@ -2106,11 +2128,11 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
                         verticalAlignment = Alignment.CenterVertically) {
                         VidBottomBtn("🗑", "dm:videoDelete") { open = false; onDelete?.invoke() }
                         VidBottomBtn("⇪", "dm:videoShare") {
-                            scope.launch { (videoFile ?: ensureVideoFile(context, mediaId))?.let { shareVideoFile(context, it) }; Unit }
+                            scope.launch { (videoFile ?: ensureVideoFile(context, mediaId, mgid))?.let { shareVideoFile(context, it) }; Unit }
                         }
                         VidBottomBtn("⤓", "dm:videoDownload") {
                             scope.launch {
-                                val vf = videoFile ?: ensureVideoFile(context, mediaId)
+                                val vf = videoFile ?: ensureVideoFile(context, mediaId, mgid)
                                 val ok = if (vf != null) withContext(Dispatchers.IO) { saveVideoToDevice(context, vf) } else false
                                 android.widget.Toast.makeText(context, if (ok) "已下載".tr else "失敗".tr, android.widget.Toast.LENGTH_SHORT).show()
                             }
@@ -2132,9 +2154,9 @@ private suspend fun ensureFullFile(context: Context, mediaId: String): java.io.F
         onAction = { k ->
             menu = false
             when (k) {
-                "分享" -> scope.launch { ensureVideoFile(context, mediaId)?.let { shareVideoFile(context, it) }; Unit }
+                "分享" -> scope.launch { ensureVideoFile(context, mediaId, mgid)?.let { shareVideoFile(context, it) }; Unit }
                 "下載" -> scope.launch {
-                    val f = ensureVideoFile(context, mediaId)
+                    val f = ensureVideoFile(context, mediaId, mgid)
                     val ok = if (f != null) withContext(Dispatchers.IO) { saveVideoToDevice(context, f) } else false
                     android.widget.Toast.makeText(context, if (ok) "已下載".tr else "失敗".tr, android.widget.Toast.LENGTH_SHORT).show()
                 }
