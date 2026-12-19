@@ -165,7 +165,11 @@ import com.example.voiceai.talkcore.todayCards
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
+                // 畫面 19：深度頁時 Logo 行右邊換成單人／群組切換（聚餐深度頁真資料已接；只換內容不跳頁）
+                val deepDinnerPage = LocalV2Live.current && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/dinner$").matches(page)
+                LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),
+                    if(dashboard) team else if(deepDinnerPage) DeepDinnerUi.group else null,
+                    { v -> if(deepDinnerPage) DeepDinnerUi.group = v else team = v }, open, soft=page in DAILY_PAGES)
                 Box(Modifier.weight(1f)) {
                     val live=LocalV2Live.current
                     if(live && page=="groupcreate") LiveGroupCreate(open)
