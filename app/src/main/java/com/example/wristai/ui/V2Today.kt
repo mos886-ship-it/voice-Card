@@ -257,5 +257,5 @@ import com.example.voiceai.talkcore.todayCards
 internal val DAILY_TAB=mapOf("recdetail" to 3,"record" to 3,"say" to 3,"translate" to 1,"translatesettings" to 4,
     "foodlog" to -1,"foodanalysis" to -1,"photo" to -1)
 /** 飲食相關頁：底欄中央大D亮金圈表示所在位置。 */
-internal val FOOD_PAGES get()=setOf("food","foodlog","foodanalysis","photo")
+internal val FOOD_PAGES get()=setOf("food","foodsettings","foodlog","foodanalysis","photo")
 internal val DAILY_PAGES get()=DAILY_TAB.keys

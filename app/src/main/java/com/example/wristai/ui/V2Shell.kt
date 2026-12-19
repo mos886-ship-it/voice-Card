@@ -634,6 +634,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             Act("整批備份與還原") {legacy("files",2)}
                         }
                         "food" -> FoodHomePage(::back, {go(it)}) { id -> legacy("detail:"+id,0) }
+                        "foodsettings" -> FoodSettingsPage(::back) { go(it) }
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }

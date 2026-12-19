@@ -65,6 +65,8 @@ import java.time.format.DateTimeFormatter
     var trendMonth by rememberSaveable { mutableStateOf(false) }
     var goalKcal by remember { mutableIntStateOf(Settings.dailyKcalGoal(context)) }
     var proteinGoal by remember { mutableIntStateOf(Settings.proteinGoal(context)) }
+    var goalMode by remember { mutableStateOf(com.example.wristai.FoodGoals.mode(context)) }
+    var carbCap by remember { mutableIntStateOf(com.example.wristai.FoodGoals.carbCap(context)) }
     var saltWarn by remember { mutableStateOf(prefs.getBoolean("salt", true)) }
     var dinnerWarn by remember { mutableStateOf(prefs.getBoolean("dinner", true)) }
     var shareOpen by remember { mutableStateOf(false) }
@@ -216,6 +218,9 @@ import java.time.format.DateTimeFormatter
             if (dayMeals.isNotEmpty()) {
                 Label("蛋白質 {0} g／{1} g · 碳水 {2} g · 脂肪 {3} g".trf(dayProtein, proteinGoal, dayCarbs, dayFat), 13f, Daily.muted, 600, 19.5f, modifier = Modifier.padding(top = 4.dp))
             }
+            if (carbCap > 0) {
+                Label("控糖：今天碳水 {0} / {1} g（上限）".trf(dayCarbs, carbCap), 13f, if (dayCarbs > carbCap) Daily.dangerInk else Daily.navy2, 800, 19.5f, modifier = Modifier.padding(top = 4.dp))
+            }
             Label("熱量與營養是 AI 估算，僅供日常參考；預設不公開，分享時你勾選才公開。".tr, 12.2f, Daily.muted, 500, 17.6f, modifier = Modifier.padding(top = 6.dp))
             // 這天的餐次列
             if (dayMeals.isNotEmpty()) {
@@ -240,32 +245,44 @@ import java.time.format.DateTimeFormatter
             EntryCard("📋 " + "飲食記錄".tr, "逐餐明細、搜尋、改份量".tr, "food:openLog", Modifier.weight(1f)) { open("foodlog") }
             EntryCard("📊 " + "分析".tr, "營養平均、趨勢、大D 觀察".tr, "food:openAnalysis", Modifier.weight(1f)) { open("foodanalysis") }
         }
-        // 營養目標設定
+        // 營養目標設定（健康目標＝舊版 FoodGoals 四模式；數字與其他飲食設定在「飲食設定」頁）
         DCard(tag = "food:goal") {
             DH4("營養目標設定".tr)
-            DP("依你的年齡、活動量與醫師建議設定；改目標，總覽、週曆條色點與趨勢馬上跟著算。".tr)
+            DP("選健康目標就套用一組每日目標；Daily 總覽、月曆色點與趨勢馬上跟著算。".tr)
             Label("每日熱量目標".tr, 13.2f, Daily.navy, 800, 19f, modifier = Modifier.padding(top = 8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Label("{0} 大卡".trf("%,d".format(goalKcal)), 18f, Daily.navy, 900, 24f)
-            }
-            Row(Modifier.padding(top = 4.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(1600 to "減重", 1800 to "維持", 2000 to "增肌").forEach { (v, l) ->
-                    DPill("%,d".format(v) + " " + l.tr, on = goalKcal == v, tag = "food:goal:$v", minWidth = 0f) {
-                        Settings.setDailyKcalGoal(context, v); goalKcal = v
+            Label("{0} 大卡 · {1}".trf("%,d".format(goalKcal), com.example.wristai.FoodGoals.label(goalMode)), 18f, Daily.navy, 900, 24f)
+            Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.example.wristai.FoodGoals.ALL.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { m ->
+                            Box(Modifier.weight(1f)) {
+                                DPill(com.example.wristai.FoodGoals.label(m), on = goalMode == m, tag = "food:mode:$m", minWidth = 0f) {
+                                    com.example.wristai.FoodGoals.setMode(context, m)
+                                    goalMode = m; goalKcal = Settings.dailyKcalGoal(context); proteinGoal = Settings.proteinGoal(context)
+                                    carbCap = com.example.wristai.FoodGoals.carbCap(context)
+                                }
+                            }
+                        }
                     }
                 }
             }
-            Label("蛋白質目標".tr, 13.2f, Daily.navy, 800, 19f, modifier = Modifier.padding(top = 10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("{0} g／天".trf(proteinGoal), 16f, Daily.navy, 900, 22f)
-                DPill("－5 g".tr, tag = "food:proDown", minWidth = 0f) { if (proteinGoal > 20) { proteinGoal -= 5; Settings.setProteinGoal(context, proteinGoal) } }
-                DPill("＋5 g".tr, tag = "food:proUp", minWidth = 0f) { if (proteinGoal < 200) { proteinGoal += 5; Settings.setProteinGoal(context, proteinGoal) } }
-            }
+            DP(when (goalMode) {
+                com.example.wristai.FoodGoals.LOSE -> "熱量目標較低，提醒份量、油脂與含糖飲料。".tr
+                com.example.wristai.FoodGoals.MUSCLE -> "蛋白質目標較高，提醒下一餐補哪些蛋白質。".tr
+                com.example.wristai.FoodGoals.SUGAR -> "每天碳水上限 180 g，特別標出精緻澱粉與含糖飲料（適合銀髮族與三高）。".tr
+                else -> "一般的均衡飲食建議。".tr
+            }, Modifier.padding(top = 6.dp))
+            Label("蛋白質 {0} g／天 · 纖維 {1} g／天（每日目標數字在飲食設定改）".trf(proteinGoal, Settings.fiberGoal(context)), 12.8f, Daily.muted, 600, 18.5f, modifier = Modifier.padding(top = 6.dp))
             DSwitchRow("減鹽提醒".tr, "鈉每天上限 2,400 mg 以下，超過大D 會提醒".tr, saltWarn, "food:salt") {
                 saltWarn = !saltWarn; prefs.edit().putBoolean("salt", saltWarn).apply()
             }
             DSwitchRow("晚餐未記提醒".tr, "晚上還沒記晚餐時，拍一張或說一句就好".tr, dinnerWarn, "food:dinner") {
                 dinnerWarn = !dinnerWarn; prefs.edit().putBoolean("dinner", dinnerWarn).apply()
+            }
+            Box(Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp).clip(Paper.round(13.dp)).background(Daily.azureSoft, Paper.round(13.dp))
+                .border(Daily.hair, Daily.azureFrame, Paper.round(13.dp)).clickable(role = Role.Button) { open("foodsettings") }.testTag("food:openSettings"),
+                contentAlignment = Alignment.Center) {
+                Label("⚙ " + "飲食設定（每日目標、營養資料庫、健康同步、拍照地點）›".tr, 14f, Daily.azure, 900, 20f)
             }
         }
         // 趨勢與就醫週報
