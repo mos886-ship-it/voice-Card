@@ -675,7 +675,11 @@ internal object AccountCall {
 
     private suspend fun presenceLoop(app: Context, sec: String, ct: String) {
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-            val live = listOfNotNull(_active.value?.info?.id)
+            // live 除了進行中的通話，也帶「正在響的來電」：群組通話別人先接走後狀態變 active，
+            // S1 的 presence 只有帶 live 才會回這通（不帶 live 只回 state=ringing）→ 後面的人收不到來電可接
+            val live = mutableListOf<String>()
+            _active.value?.info?.id?.let { live += it }
+            _incoming.value?.id?.let { if (it !in live) live += it }
             val poll = scope.async(Dispatchers.IO) {
                 try { Polled(AccountClient.callsPresence(sec, live, 20), 0) }
                 catch (e: Exception) {
@@ -698,7 +702,8 @@ internal object AccountCall {
                 val info = runCatching { parseCall(arr.getJSONObject(i)) }.getOrNull() ?: continue
                 ids += info.id
                 if (_active.value?.info?.id == info.id) mine = info
-                else if (info.state == "ringing" && info.from != ct) {
+                else if ((info.state == "ringing" || info.state == "active") && info.from != ct) {
+                    // active 也收：群組通話別人先接聽後，我還是 ringing，要能接
                     val m = info.members.firstOrNull { it.contact == ct }
                     if (m != null && m.state == "ringing") ringing = info
                 }
@@ -712,6 +717,8 @@ internal object AccountCall {
                     ringStartMs = System.currentTimeMillis()
                     val nm = ringing.fromName.ifBlank { ringing.members.firstOrNull { it.contact == ringing.from }?.name.orEmpty() }
                     AccountCallNotice.showIncoming(app, ringing.id, nm, ringing.video)
+                } else if (curIn?.state != ringing.state) {
+                    _incoming.value = ringing          // 別人先接了：來電頁換成 active（成員狀態更新），仍可按接聽
                 }
             } else if (staleRing) {
                 if (curIn != null && curIn.id == ringing?.id) { _incoming.value = null }
