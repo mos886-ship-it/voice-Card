@@ -1,4 +1,12 @@
 package com.example.wristai.ui
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
 
 import androidx.annotation.RawRes
 import androidx.compose.foundation.background
@@ -52,10 +60,10 @@ internal object Daily {
 
 /** 頁首：‹ 返回鈕、大D 姿勢圖、標題（明體）、右側標籤。原稿 .app-title（margin 6/0/14）。 */
 @Composable internal fun DailyTitle(back: String, @RawRes icon: Int, title: String, tag: String?, tagBg: Color = Daily.azureSoft,
-                                    tagFg: Color = Daily.azure, onBack: () -> Unit, iconSlot: (@Composable () -> Unit)? = null) {
+                                    tagFg: Color = Daily.azure, onBack: () -> Unit, iconSlot: (@Composable () -> Unit)? = null, showBack: Boolean = true) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 14.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.testTag("dailyBack").heightIn(min = 40.dp).clip(CircleShape).background(Daily.card, CircleShape)
+        if (showBack) Box(Modifier.testTag("dailyBack").heightIn(min = 40.dp).clip(CircleShape).background(Daily.card, CircleShape)
             .border(Daily.hair, Daily.line, CircleShape).clickable(role = Role.Button, onClick = onBack)
             .padding(horizontal = 13.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
             Label(back, 14.08f, Daily.navy2, 900, 20f)
@@ -212,4 +220,15 @@ private data class ActionTone(val bg: Color, val line: Color, val ink: Color)
         .clickable(role = Role.Button, onClick = click).testTag(tag), contentAlignment = Alignment.Center) {
         Label(s, 17f, Daily.azure, 900, 20f, literal = true)
     }
+}
+
+/** 主頁切換「翻頁」動畫（2026-12-20 Dylan）：往右的分頁從右邊滑入、往左從左邊滑入，舊頁往反方向退一點並淡出。 */
+internal fun pageTurnSpec(initial: String, target: String): ContentTransform {
+    val order = listOf("today", "chats", "records", "me")
+    val a = order.indexOf(initial); val b = order.indexOf(target)
+    val forward = when { a == 3 && b == 0 -> true; a == 0 && b == 3 -> false; else -> b >= a || a < 0 }
+    // 2026-12-20 Dylan：cover slide——新頁從右（或左）整頁蓋上來，舊頁只往反方向退一點（被蓋住）；新頁疊在上面。
+    val enter = slideInHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) it else -it }
+    val exit = slideOutHorizontally(animationSpec = tween(320, easing = FastOutSlowInEasing)) { if (forward) -it / 5 else it / 5 }
+    return ContentTransform(enter, exit, targetContentZIndex = 1f)
 }

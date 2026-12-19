@@ -115,7 +115,13 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
         Column(Modifier.fillMaxWidth().clip(shape).background(V2Look.t.tagBlue, shape)
             .border(1.dp, Paper.blueFrame.copy(alpha = .35f), shape).touch("todayTop", go)
             .padding(horizontal = 24.dp, vertical = 26.dp)) {
-            Label("今天最重要", 16.5f, Paper.blue, 900, 24f, spacing = .04f)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label("今天最重要", 16.5f, Paper.blue, 900, 24f, spacing = .04f, modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PaperPill("💡 " + "建議".tr, small = true) { open("suggestions") }
+                    EmaPlaque("EMA".tr, Modifier.testTag("todayEma")) { open("board") }
+                }
+            }
             Spacer(Modifier.height(10.dp))
             Label(title, 26f, Paper.navy, 700, 36f, serif = true, literal = true, maxLines = 2)
             Spacer(Modifier.height(8.dp))

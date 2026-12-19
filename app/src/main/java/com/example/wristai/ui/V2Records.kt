@@ -109,7 +109,7 @@ import java.time.format.DateTimeFormatter
     val grouped = filtered.groupBy { currentDay(it.at) }
 
     Column(Modifier.fillMaxWidth().testTag("recordsPage"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DailyTitle("‹ " + "返回".tr, R.raw.v2_recording_report, "記錄".tr, "時間軸總庫".tr, onBack = back)
+        DailyTitle("‹ " + "返回".tr, R.raw.v2_recording_report, "記錄".tr, "時間軸總庫".tr, onBack = back, showBack = false)
         if (!tipShow) {
             DTog("? " + "新手提示".tr, tag = "rec:tipHelp", minWidth = 0f) { tipShow = true }
         }

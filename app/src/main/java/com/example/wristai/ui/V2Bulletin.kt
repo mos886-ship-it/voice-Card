@@ -1,4 +1,5 @@
 package com.example.wristai.ui
+import androidx.compose.ui.draw.clip
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -221,5 +222,30 @@ private fun relTime(ms: Long): String {
         drawLine(ink, Offset(w * 0.40f, h * 0.50f), Offset(w * 0.60f, h * 0.50f), strokeWidth = h * 0.05f, cap = StrokeCap.Round)
         drawLine(ink, Offset(w * 0.50f, h * 0.50f), Offset(w * 0.50f, h * 0.84f), strokeWidth = h * 0.05f, cap = StrokeCap.Round)
         drawLine(ink, Offset(w * 0.39f, h * 0.80f), Offset(w * 0.61f, h * 0.80f), strokeWidth = h * 0.045f, cap = StrokeCap.Round)
+    }
+}
+
+/**
+ * 繪馬木牌外框的 EMA 入口（2026-12-20 Dylan：「ema 的外框用繪馬木牌」）：
+ * 五角屋頂木牌底（木色、深木色框、木紋）＋上方紅吊繩，文字寫在木牌上。
+ */
+@Composable internal fun EmaPlaque(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(modifier.heightIn(min = 40.dp).clip(Paper.round(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(top = 5.dp),
+        contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            val w = size.width; val h = size.height
+            val cord = androidx.compose.ui.graphics.Color(0xFFC0392B)
+            drawLine(cord, Offset(w * 0.30f, 0f), Offset(w * 0.40f, h * 0.24f), strokeWidth = w * 0.035f, cap = StrokeCap.Round)
+            drawLine(cord, Offset(w * 0.70f, 0f), Offset(w * 0.60f, h * 0.24f), strokeWidth = w * 0.035f, cap = StrokeCap.Round)
+            val plaque = Path().apply {
+                moveTo(w * 0.50f, h * 0.08f); lineTo(w * 0.98f, h * 0.32f); lineTo(w * 0.96f, h * 0.98f)
+                lineTo(w * 0.04f, h * 0.98f); lineTo(w * 0.02f, h * 0.32f); close()
+            }
+            drawPath(plaque, androidx.compose.ui.graphics.Color(0xFFE2B678))
+            drawPath(plaque, androidx.compose.ui.graphics.Color(0xFF9C6B32), style = Stroke(width = w * 0.022f))
+            drawLine(androidx.compose.ui.graphics.Color(0x339C6B32), Offset(w * 0.12f, h * 0.82f), Offset(w * 0.88f, h * 0.82f), strokeWidth = h * 0.02f)
+        }
+        Label(label, 13.8f, androidx.compose.ui.graphics.Color(0xFF4A2F12), 900, 18f, literal = true,
+            modifier = Modifier.padding(horizontal = 17.dp, vertical = 8.dp).padding(top = 5.dp))
     }
 }

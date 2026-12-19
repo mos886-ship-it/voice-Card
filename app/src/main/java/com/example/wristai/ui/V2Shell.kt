@@ -1,4 +1,7 @@
 package com.example.wristai.ui
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.border
 
@@ -217,6 +220,25 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     val routes = listOf("today",contacts,"actions","records","me")
     val icons = listOf(Icons.Default.Home,Icons.Default.Person,Icons.Default.Add,Icons.Default.List,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
+    // 2026-12-20 Dylan：主頁四大頁（Home／聊天／記錄／我的）左右滑換頁（這個外框負責 記錄／我的… 其他分頁）
+    val swipeTargets = listOf("today", "chats", "records", "me")
+    val swipeMe = setOf("me","profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+        "notifications","privacy","accountdata","elder","uilang","support","tips")
+    val swipeIdxShell = when (page) { "today" -> 0; "chats" -> 1; "records" -> 2; in swipeMe -> 3; else -> -1 }
+    val swipeModShell = if (swipeIdxShell >= 0) Modifier.pointerInput(page) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                val n = swipeTargets.size
+                if (total <= -160f) go(swipeTargets[(swipeIdxShell + 1) % n], true)
+                else if (total >= 160f) go(swipeTargets[(swipeIdxShell + n - 1) % n], true)
+                total = 0f
+            },
+            onDragCancel = { total = 0f },
+            onHorizontalDrag = { _, drag -> total += drag }
+        )
+    } else Modifier
     val chatDrafts=remember(storage){SavedChatDrafts(prefs)}                     // 草稿存檔，重開 App 還在
     var call by remember(actor){mutableStateOf<V2SimCall?>(null)}
     var mini by remember(actor){mutableStateOf(false)}
@@ -442,6 +464,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         var fan by remember { mutableStateOf(false) }        // 底部中央「大D」→ 開扇形選單（每頁都一樣；不再跳舊「大D」頁）
         BackHandler(fan) { fan = false }
         Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
+            // 2026-12-20 Dylan：記錄頁、我的頁移除第一行（Logo／返回列）
+            if (page !in setOf("records", "me")) {
             Row(Modifier.fillMaxWidth().padding(start=6.dp,end=11.dp,top=6.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {   // 跟設計稿 Logo 列同款
                 if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=Paper.navy) }
                 Row(Modifier.clip(Paper.round(10.dp)).clickable { go("today",true) }.padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -455,10 +479,13 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 if(!live) PaperPill("模擬".tr+" · "+people[actor],small=true) {go("account")}
             }
             Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
+            }
             if(page=="suggestions" || page=="board") Box(Modifier.padding(horizontal=16.dp)) {
                 Choices(listOf("建議","EMA"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
             }
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).then(swipeModShell)) {
+            AnimatedContent(targetState = page, transitionSpec = { pageTurnSpec(initialState, targetState) }, label = "pageTurnShell") { p ->
+            val page = p
             key(page,actor,eid.takeIf { page=="event" }) {
                 val scroll = rememberScrollState()
                 Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
@@ -583,9 +610,12 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         "records" -> RecordsPage(::back, { go(it) }) { legacy("files",2) }
                         "food" -> FoodHomePage(::back, {go(it)}) { id -> legacy("detail:"+id,0) }
                         "foodsettings" -> FoodSettingsPage(::back) { go(it) }
+                        "models" -> AiModelsPage(::back, { go(it) }) { legacy(Tab.SETTINGS.route, 0) }
+                        "aistate" -> AiStatusPage(::back)
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }
+            }
             }
             if (fan) V2Fan({ fan = false }) { fan = false; go(it) }
             }

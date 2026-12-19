@@ -1,4 +1,8 @@
 package com.example.wristai.ui
+import androidx.compose.animation.AnimatedContent
+
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.*
@@ -171,16 +175,39 @@ import com.example.voiceai.talkcore.todayCards
     var team by androidx.compose.runtime.saveable.rememberSaveable(page) {mutableStateOf(screen?.second==true)}
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
+    // 2026-12-20 Dylan：主頁四大頁（Home／聊天／記錄／我的）左右滑換頁
+    val swipeTargets = listOf("today", "chats", "records", "me")
+    val meRoutes = setOf("me","profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+        "notifications","privacy","accountdata","elder","uilang","support","tips")
+    val swipeIdx = when (page) { "today" -> 0; "chats" -> 1; "records" -> 2; in meRoutes -> 3; else -> -1 }
+    val swipeMod = if (swipeIdx >= 0) Modifier.pointerInput(page) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                val n = swipeTargets.size
+                if (total <= -160f) open(swipeTargets[(swipeIdx + 1) % n])
+                else if (total >= 160f) open(swipeTargets[(swipeIdx + n - 1) % n])
+                total = 0f
+            },
+            onDragCancel = { total = 0f },
+            onHorizontalDrag = { _, drag -> total += drag }
+        )
+    } else Modifier
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         Box(Modifier.weight(1f)) {
             Column {
                 // 畫面 19：深度頁時 Logo 行右邊換成單人／群組切換（聚餐深度頁真資料已接；只換內容不跳頁）
                 val deepDinnerPage = LocalV2Live.current && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/dinner$").matches(page)
                 val deepHikePage = LocalV2Live.current && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/hiking$").matches(page)
-                LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),
-                    if(dashboard) team else if(deepDinnerPage) DeepDinnerUi.group else if(deepHikePage) DeepHikeUi.group else null,
-                    { v -> if(deepDinnerPage) DeepDinnerUi.group = v else if(deepHikePage) DeepHikeUi.group = v else team = v }, open, soft=page in DAILY_PAGES)
-                Box(Modifier.weight(1f)) {
+                // 2026-12-20 Dylan：正式版「今天／建議／EMA」頁去掉第一行 Logo 列；建議與 EMA 移到「今天最重要」旁
+                if (!(LocalV2Live.current && page in listOf("today", "suggestions", "board", "chats", "chat", "friends", "groups")))
+                    LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),
+                        if(dashboard) team else if(deepDinnerPage) DeepDinnerUi.group else if(deepHikePage) DeepHikeUi.group else null,
+                        { v -> if(deepDinnerPage) DeepDinnerUi.group = v else if(deepHikePage) DeepHikeUi.group = v else team = v }, open, soft=page in DAILY_PAGES)
+                AnimatedContent(targetState = page, modifier = Modifier.weight(1f).then(swipeMod),
+                    transitionSpec = { pageTurnSpec(initialState, targetState) }, label = "pageTurnToday") { p ->
+                    val page = p
                     val live=LocalV2Live.current
                     if(live && page=="groupcreate") LiveGroupCreate(open)
                     else if(live && page=="joinGroup") LiveJoinGroup(open)
