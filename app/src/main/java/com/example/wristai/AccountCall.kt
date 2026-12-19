@@ -3,8 +3,13 @@ package com.example.wristai
 import android.content.Context
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import android.os.SystemClock
+import android.speech.SpeechRecognizer
 import com.example.voiceai.shared.tr
+import com.example.voiceai.talkcore.VideoCaptionHistory
+import com.example.voiceai.talkcore.VideoReactions
+import kotlinx.coroutines.CancellationException
 import com.example.voiceai.talkcore.AccountServiceError
 import com.example.voiceai.talkcore.accountErrorText
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +73,16 @@ internal object AccountCall {
         }
     }
     data class Active(val info: Info, val outgoing: Boolean, val createdAtMs: Long)
+    /** 通話字幕一行：原文＋（另一邊語言的）譯文。 */
+    data class SubLine(val id: Long, val mine: Boolean, val contact: String, val name: String, val lang: String,
+                       val text: String, val translated: String?, val toLang: String)
+    /** 通話結束畫面（照預覽）：掛斷有重點整理；拒絕／稍後回覆各自一句。 */
+    sealed class Ended {
+        abstract val info: Info
+        data class Hangup(override val info: Info, val seconds: Long, val points: List<String>) : Ended()
+        data class Declined(override val info: Info) : Ended()
+        data class Later(override val info: Info) : Ended()
+    }
 
     private val main = Dispatchers.Main.immediate
     private val scope = CoroutineScope(SupervisorJob() + main)
@@ -84,6 +99,9 @@ internal object AccountCall {
     val video: StateFlow<Boolean> = _video
     private val _camera = MutableStateFlow(true)
     val camera: StateFlow<Boolean> = _camera
+    /** 現在用前鏡頭（前鏡頭畫面要鏡像）。 */
+    private val _front = MutableStateFlow(true)
+    val front: StateFlow<Boolean> = _front
     private val _local = MutableStateFlow<VideoTrack?>(null)
     val local: StateFlow<VideoTrack?> = _local
     private val _remote = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
@@ -101,6 +119,23 @@ internal object AccountCall {
     val pttPeer: StateFlow<String?> = _pttPeer
     private val _me = MutableStateFlow<String?>(null)
     val me: StateFlow<String?> = _me
+    /** 視訊縮成最小浮動視窗（App 內浮著、可拖；由 [ui.AccountCallOverlay] 畫在最上層）。 */
+    private val _mini = MutableStateFlow(false)
+    val mini: StateFlow<Boolean> = _mini
+    fun setMini(on: Boolean) { _mini.value = on }
+    data class Reaction(val id: String, val peer: String, val at: Long)
+    /** 視訊裡的快捷反應（❤️😂🎉＋片語；本機立刻顯示，對方經訊號 reaction 收）。 */
+    private val _reactions = MutableStateFlow<List<Reaction>>(emptyList())
+    val reactions: StateFlow<List<Reaction>> = _reactions
+    /** 通話結束畫面（掛斷／拒絕／稍後回覆）；按「回聊天室」或再撥時清掉。 */
+    private val _ended = MutableStateFlow<Ended?>(null)
+    val ended: StateFlow<Ended?> = _ended
+    /** 翻譯字幕開關（照預覽：每次通話開始預設開）。 */
+    private val _captionsOn = MutableStateFlow(true)
+    val captionsOn: StateFlow<Boolean> = _captionsOn
+    /** 這次通話的字幕（最新在後；畫面顯示最後兩行）。 */
+    private val _subs = MutableStateFlow<List<SubLine>>(emptyList())
+    val subs: StateFlow<List<SubLine>> = _subs
     /** 通話結束時顯示一次的字（對方掛斷、拒接、未接聽…）。 */
     val note = MutableStateFlow<String?>(null)
     /** 撥不出去／裝置問題，顯示一次。 */
@@ -138,6 +173,8 @@ internal object AccountCall {
     private var videoSrc: VideoSource? = null
     private var videoTrk: VideoTrack? = null
     private var capturer: CameraVideoCapturer? = null
+    private var frontName: String? = null
+    private var backName: String? = null
     private var texture: SurfaceTextureHelper? = null
     private var lease: MicrophoneControl.Lease? = null
     private var prevAudioMode: Int? = null
@@ -183,6 +220,7 @@ internal object AccountCall {
             try {
                 val raw = withContext(Dispatchers.IO) { AccountClient.callCreate(sec, to = to, gid = gid, video = video) }
                 val info = parseCall(raw.optJSONObject("call") ?: return@launch)
+                resetForCall()
                 _video.value = video; _speaker.value = video; _muted.value = false; _camera.value = true
                 _active.value = Active(info, outgoing = true, createdAtMs = System.currentTimeMillis())
                 wake.trySend(Unit)
@@ -192,8 +230,8 @@ internal object AccountCall {
         }
     }
 
-    /** 接聽來電。 */
-    fun answer(c: Context) {
+    /** 接聽來電。[audioOnly] = 視訊來電但選「只用語音接聽」。 */
+    fun answer(c: Context, audioOnly: Boolean = false) {
         val app = c.applicationContext
         watch(app)
         val inc = _incoming.value ?: return
@@ -206,7 +244,8 @@ internal object AccountCall {
                 val raw = withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "answer") }
                 val info = parseCall(raw.optJSONObject("call") ?: return@launch)
                 _incoming.value = null
-                _video.value = info.video; _speaker.value = info.video; _muted.value = false; _camera.value = true
+                resetForCall()
+                _video.value = info.video && !audioOnly; _speaker.value = info.video && !audioOnly; _muted.value = false; _camera.value = true
                 _active.value = Active(info, outgoing = false, createdAtMs = System.currentTimeMillis())
                 wake.trySend(Unit)
                 onActive(info)
@@ -231,28 +270,115 @@ internal object AccountCall {
         scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, cid, "decline") } } }
     }
 
-    /** 拒接來電。 */
+    /** 拒接來電：對 S1 拒接、停鈴聲震動、傳「現在不方便」給對方，顯示「已拒絕來電」。 */
     fun decline() {
         val inc = _incoming.value ?: return
         val sec = secret ?: return
         markDismissed(inc.id)
         _incoming.value = null
         ctx?.let { Sounds.stop(); AccountCallNotice.cancel(it) }
+        _ended.value = Ended.Declined(inc)
         wake.trySend(Unit)
-        scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "decline") } } }
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "decline") } }
+            sendQuickMessage(inc, "現在不方便，晚點回你。".tr)
+        }
     }
 
-    /** 掛斷／取消（撥號中＝cancel，已接通＝hangup）。 */
+    /** 稍後回覆：拒接並回一句「開會中，晚點回」，顯示「已回覆」。 */
+    fun later() {
+        val inc = _incoming.value ?: return
+        val sec = secret ?: return
+        markDismissed(inc.id)
+        _incoming.value = null
+        ctx?.let { Sounds.stop(); AccountCallNotice.cancel(it) }
+        _ended.value = Ended.Later(inc)
+        wake.trySend(Unit)
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, inc.id, "decline") } }
+            sendQuickMessage(inc, "開會中，晚點回".tr)
+        }
+    }
+
+    /** 收到對方拒接通知（拒接鈕）：已讀的拒接顯示結束畫面。 */
+    private fun quickReplyCallEnded(info: Info) { /* 佔位：S1 目前沒有「稍後回覆」狀態，接到用 decline */ }
+
+    /** 拒接／稍後回覆時傳一句到一對一或群組聊天室（讓對方知道）。 */
+    private fun sendQuickMessage(info: Info, text: String) {
+        val sec = secret ?: return
+        val app = ctx ?: return
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val body = JSONObject().put("kind", "text").put("text", text)
+                        .put("client", java.util.UUID.randomUUID().toString().replace("-", ""))
+                        .put("lang", TranslateScene.myLang())
+                    if (info.kind == "group" && info.gid != null) AccountClient.groupPost(sec, info.gid, body)
+                    else {
+                        val peer = info.members.firstOrNull { it.contact != myContact }?.contact ?: info.from
+                        if (peer != myContact) AccountClient.dmRaw(sec, body.put("peer", peer))
+                    }
+                }
+            }
+        }
+    }
+
+    /** 新的通話開始前清掉上一通的結束畫面、字幕與開關（照預覽：字幕預設開）。 */
+    private fun resetForCall() {
+        _ended.value = null
+        _subs.value = emptyList()
+        _captionsOn.value = true
+        _mini.value = false
+        _reactions.value = emptyList()
+        problem.value = null
+    }
+
+    /** 送快捷反應（❤️😂🎉／我懂了·請再說一次·請說慢一點）。 */
+    fun sendReaction(id: String) {
+        if (id !in VideoReactions.ids) return
+        val a = _active.value ?: return
+        val my = myContact ?: return
+        _reactions.value = (_reactions.value + Reaction(id, my, SystemClock.elapsedRealtime())).takeLast(3)
+        val sig = JSONObject().put("type", "reaction").put("id", id)
+        if (a.info.kind == "group") sendSignal("*", sig)
+        else a.info.members.filter { it.contact != my && it.state == "joined" }.forEach { sendSignal(it.contact, sig) }
+    }
+
+    fun clearEnded() { _ended.value = null }
+
+    /** 掛斷／取消（撥號中＝cancel，已接通＝hangup）。已接通的掛斷顯示「通話結束」卡（時間＋字幕重點）。 */
     fun hangUp() {
         ctx?.let { Sounds.stop(); Sounds.stopRingback() }
         val a = _active.value ?: run { finishNow(null); return }
         markDismissed(a.info.id)
         val sec = secret
+        val wasConnected = a.info.state == "active"
         val action = if (a.outgoing && a.info.state == "ringing") "cancel" else "hangup"
-        finishNow(null)
+        val end = if (wasConnected) Ended.Hangup(a.info, elapsedSec(a), summaryPoints()) else null
+        finishNow(null, end)
         wake.trySend(Unit)
         if (sec != null) scope.launch { runCatching { withContext(Dispatchers.IO) { AccountClient.callAction(sec, a.info.id, action) } } }
     }
+
+    private fun elapsedSec(a: Active): Long = ((System.currentTimeMillis() - a.createdAtMs) / 1000).coerceAtLeast(0)
+
+    /** 這通的重點：字幕（譯文優先）最後幾句，當「大D 已整理這通的重點」。 */
+    private fun summaryPoints(): List<String> =
+        _subs.value.mapNotNull { it.translated?.takeIf(String::isNotBlank) ?: it.text.takeIf(String::isNotBlank) }
+            .distinct().takeLast(3)
+
+    /** 翻譯字幕開關。 */
+    fun setCaptions(on: Boolean) {
+        if (_captionsOn.value == on) return
+        _captionsOn.value = on
+        if (on) startCaptions() else stopCaptions()
+    }
+
+    /** 我說的語言（辨識用）：介面語言 → 辨識語言。 */
+    fun mySpeakTag(): String = when (TranslateScene.myLang()) { "en" -> "en-US"; "ko" -> "ko-KR"; else -> "zh-TW" }
+
+    /** 對方說的語言（翻譯設定「說的語言」）。 */
+    fun otherSpeakTag(c: Context): String = Settings.translateSource(c)
 
     fun setMuted(on: Boolean) {
         _muted.value = on
@@ -278,6 +404,7 @@ internal object AccountCall {
         if (!_pttMode.value || _pttTalking.value || _pttPeer.value != null) return
         if (_active.value?.info?.state != "active") return
         _pttTalking.value = true
+        pttUpAt = 0L
         applyMic()
         ctx?.let { Sounds.pttBeep(it, release = false) }
         sendPtt("start")
@@ -287,6 +414,7 @@ internal object AccountCall {
     fun pttUp() {
         if (!_pttTalking.value) return
         _pttTalking.value = false
+        pttUpAt = SystemClock.elapsedRealtime()
         applyMic()
         ctx?.let { Sounds.pttBeep(it, release = true) }
         sendPtt("stop")
@@ -314,6 +442,18 @@ internal object AccountCall {
         _camera.value = on
         applyVideoEnabled()
         if (_video.value) { if (on) startCapture() else stopCapture() }
+    }
+
+    /** 視訊中切換前／後鏡頭（照鏡頭名字換；摺疊機多顆鏡頭不會輪到別顆）。只有一顆鏡頭就不動。 */
+    fun switchCamera() {
+        val cap = capturer ?: return
+        val target = (if (_front.value) backName else frontName) ?: return
+        runCatching {
+            cap.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+                override fun onCameraSwitchDone(isFrontCamera: Boolean) { _front.value = isFrontCamera }
+                override fun onCameraSwitchError(error: String?) {}
+            }, target)
+        }
     }
 
     fun setSpeaker(on: Boolean) {
@@ -382,13 +522,17 @@ internal object AccountCall {
         val a = _active.value ?: return
         if (a.info.id != info.id) return
         when (info.state) {
-            "ended" -> { finishNow(endNote(info)); return }
+            "ended" -> {
+                finishNow(endNote(info), if (a.info.state == "active") Ended.Hangup(info, elapsedSec(a), summaryPoints()) else null)
+                return
+            }
             "cancelled" -> { finishNow(if (a.outgoing) "已取消".tr else "對方已取消".tr); return }
             "missed" -> { finishNow("未接聽".tr); return }
             "declined" -> { finishNow("對方已拒接".tr); return }
         }
         _active.value = a.copy(info = info)
         if (info.state != "active") return
+        if (_captionsOn.value) startCaptions()
         val my = myContact ?: return
         if (audioTrk == null) ensureMedia()
         val joined = info.members.filter { it.state == "joined" && it.contact != my }.map { it.contact }
@@ -542,6 +686,11 @@ internal object AccountCall {
                     ctx?.let { Sounds.pttBeep(it, release = true) }
                 }
             }
+            "caption" -> runCatching { onCaptionSignal(from, s) }
+            "reaction" -> {
+                val id = s.optString("id")
+                if (id in VideoReactions.ids) _reactions.value = (_reactions.value + Reaction(id, from, SystemClock.elapsedRealtime())).takeLast(3)
+            }
             "candidate" -> {
                 val cand = IceCandidate(s.optString("mid"), s.optInt("idx"), s.optString("c"))
                 val pc = pcs[from]
@@ -594,6 +743,9 @@ internal object AccountCall {
             val en = if (Camera2Enumerator.isSupported(c)) Camera2Enumerator(c) else Camera1Enumerator()
             val camName = en.deviceNames.firstOrNull(en::isFrontFacing) ?: en.deviceNames.firstOrNull() ?: error("no camera")
             val cap = en.createCapturer(camName, null) ?: error("no camera")
+            frontName = en.deviceNames.firstOrNull(en::isFrontFacing)
+            backName = en.deviceNames.firstOrNull(en::isBackFacing)
+            _front.value = runCatching { en.isFrontFacing(camName) }.getOrDefault(true)
             capturer = cap
             val h = SurfaceTextureHelper.create("AccountCallCamera", TalkP2P.egl.eglBaseContext) ?: error("no texture")
             texture = h
@@ -646,6 +798,7 @@ internal object AccountCall {
     /** 收掉這一通（本機）：訊號、PeerConnection、媒體、音訊模式。 */
     private fun cleanup() {
         signalJob?.cancel(); signalJob = null
+        stopCaptions()
         pcs.keys.toList().forEach { dropPeer(it) }
         _remote.value = emptyMap(); _connected.value = emptySet()
         runCatching { capturer?.stopCapture() }
@@ -656,6 +809,7 @@ internal object AccountCall {
         runCatching { audioTrk?.dispose() }
         runCatching { audioSrc?.dispose() }
         capturer = null; videoTrk = null; videoSrc = null; texture = null; audioTrk = null; audioSrc = null
+        frontName = null; backName = null; _front.value = true
         _local.value = null
         val c = ctx
         if (c != null) {
@@ -670,10 +824,13 @@ internal object AccountCall {
         lease = null
     }
 
-    private fun finishNow(noteText: String?) {
+    private fun finishNow(noteText: String?, ended: Ended? = null) {
         ctx?.let { AccountCallNotice.cancel(it) }
         cleanup()
         _active.value = null
+        _mini.value = false
+        _reactions.value = emptyList()
+        if (ended != null) _ended.value = ended
         _pttTalking.value = false
         _pttPeer.value = null
         _muted.value = false
@@ -687,6 +844,102 @@ internal object AccountCall {
         if (e is kotlinx.coroutines.CancellationException) throw e
         val se = e as? AccountServiceError
         return se?.serverMessage?.takeIf { it.isNotBlank() } ?: accountErrorText(se?.code ?: 503, null)
+    }
+
+    // ---------------- 通話字幕（翻譯） ----------------
+
+    private var capJob: Job? = null
+    /** 對講機剛放開的時間：辨識結果比放開晚到（約 1 秒），這段時間內照樣收成字幕。 */
+    private var pttUpAt = 0L
+
+    private fun stopCaptions() { capJob?.cancel(); capJob = null }
+
+    private fun addSub(line: SubLine) {
+        val list = _subs.value
+        val last = list.lastOrNull()
+        // 同一邊連續同一句（辨識器重複吐同段）就不重複加
+        if (last != null && last.mine == line.mine && last.contact == line.contact && last.text == line.text) return
+        _subs.value = (list + line).takeLast(8)
+    }
+
+    private fun updateSub(id: Long, change: (SubLine) -> SubLine) {
+        _subs.value = _subs.value.map { if (it.id == id) change(it) else it }
+    }
+
+    /** 自己的聲音（WebRTC 麥克風 PCM）→ 辨識 → 顯示我的字幕、送給對方、翻成對方的語言。 */
+    private fun publishMine(text: String, locale: String) {
+        val a = _active.value ?: return
+        val c = ctx ?: return
+        if (!_captionsOn.value || _muted.value) return
+        // 對講機：只有按住時有收音，但辨識結果會晚到；放開 4 秒內拿到的照樣當字幕
+        if (_pttMode.value && !_pttTalking.value && SystemClock.elapsedRealtime() - pttUpAt > 4_000) return
+        val my = myContact ?: return
+        val myMl = TranslateLangs.mlkitOf(locale) ?: "zh"
+        val otherTag = otherSpeakTag(c)
+        val id = System.nanoTime()
+        addSub(SubLine(id, true, my, "", locale, text, null, otherTag))
+        val sig = JSONObject().put("type", "caption").put("lang", locale).put("text", text.take(200))
+        if (a.info.kind == "group") sendSignal("*", sig)
+        else a.info.members.filter { it.contact != my && it.state == "joined" }.forEach { sendSignal(it.contact, sig) }
+        val otherMl = TranslateLangs.mlkitOf(otherTag)
+        if (otherMl != null && otherMl != myMl) scope.launch {
+            val app = ctx ?: return@launch
+            val out = TranslateScene.translate(app, text, myMl, otherMl) ?: return@launch
+            updateSub(id) { it.copy(translated = out) }
+            if (Settings.autoSpeak(app) && !HostTaigi.isHostLang(otherTag)) Speaker.speak(app, out, otherMl)
+        }
+    }
+
+    /** 對方的字幕（訊號 type=caption）→ 翻成我的語言顯示。 */
+    private fun onCaptionSignal(from: String, s: JSONObject) {
+        val text = s.optString("text").trim()
+        if (text.isEmpty()) return
+        val a = _active.value ?: return
+        val c = ctx ?: return
+        val lang = s.optString("lang").ifBlank { "zh-TW" }
+        val name = a.info.members.firstOrNull { it.contact == from }?.name?.ifBlank { null } ?: from.take(6)
+        val id = System.nanoTime()
+        addSub(SubLine(id, false, from, name, lang, text, null, mySpeakTag()))
+        val myTag = mySpeakTag()
+        val srcMl = TranslateLangs.mlkitOf(lang)
+        val myMl = TranslateLangs.mlkitOf(myTag) ?: "zh"
+        if (srcMl != null && srcMl != myMl) scope.launch {
+            val app = ctx ?: return@launch
+            val out = TranslateScene.translate(app, text, srcMl, myMl) ?: return@launch
+            updateSub(id) { it.copy(translated = out) }
+        }
+    }
+
+    /** 開始抓自己的聲音做字幕（Android 13+ 手機辨識；跟視訊通話字幕同一套 captureSpeech）。 */
+    private fun startCaptions() {
+        if (capJob?.isActive == true) return
+        val c = ctx ?: return
+        if (!_captionsOn.value || Build.VERSION.SDK_INT < 33) return
+        if (_active.value?.info?.state != "active") return
+        val locale = mySpeakTag()
+        capJob = scope.launch {
+            val engines = buildList {
+                if (SpeechRecognizer.isOnDeviceRecognitionAvailable(c)) add(null)
+                if (Settings.allowOnlineRecognition(c)) addAll(TranslateLangs.services(c))
+            }
+            var eng = 0
+            var fails = 0
+            while (isActive && _captionsOn.value && _active.value != null && eng < engines.size) {
+                var got = false
+                val outcome = try {
+                    captureSpeech(c, engines[eng], locale, onListening = {}) { raw ->
+                        got = true; fails = 0
+                        for (text in VideoCaptionHistory.segments(raw)) publishMine(text, locale)
+                    }
+                } catch (ce: CancellationException) { throw ce } catch (e: Exception) { CaptureOutcome.FAILED }
+                when (outcome) {
+                    CaptureOutcome.RETRY -> if (got) fails = 0
+                    CaptureOutcome.NEXT -> { eng++; fails = 0 }
+                    CaptureOutcome.FAILED -> if (++fails >= 3) { eng++; fails = 0 }
+                }
+                delay(450)
+            }
+        }
     }
 
     // ---------------- 解析 ----------------

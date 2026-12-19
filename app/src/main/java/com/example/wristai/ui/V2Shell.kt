@@ -114,12 +114,13 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     val acctRing by AccountCall.incoming.collectAsState()
     val acctProblem by AccountCall.problem.collectAsState()
     val acctNote by AccountCall.note.collectAsState()
+    val acctEnded by AccountCall.ended.collectAsState()
+    val acctVideo by AccountCall.video.collectAsState()
     val acctUser = AccountStore.contact(context)
-    var acctMini by remember { mutableStateOf(false) }
+    val acctMini by AccountCall.mini.collectAsState()
     LaunchedEffect(live, acctUser) { if (live) { com.example.wristai.Sounds.init(context); if (acctUser != null) AccountCall.watch(context) else AccountCall.stopWatch() } }
     LaunchedEffect(acctProblem) { acctProblem?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show(); AccountCall.problem.value = null } }
     LaunchedEffect(acctNote) { acctNote?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show(); AccountCall.note.value = null } }
-    LaunchedEffect(acctCall) { if (acctCall == null) acctMini = false }
     remember { V2Look.load(context) }                                                    // V2 主題（含匯入的）
     val store = remember { V2Store({prefs.getString("workspace",null)}, {prefs.edit().putString("workspace",it).commit()}) }
     val initial = remember { runCatching { store.load() } }
@@ -199,8 +200,9 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         return
     }
     BackHandler(page!="today" || stack.isNotEmpty()) { back() }
-    if (live && acctCall != null && !acctMini) { BackHandler { acctMini = true }; CallFullscreen(); AccountCallPage(); return }
+    if (live && acctCall != null && !acctMini) { BackHandler { AccountCall.setMini(true) }; CallFullscreen(); AccountCallPage(onMinimize = { AccountCall.setMini(true) }); return }
     if (live && acctCall == null && acctRing != null) { AccountIncomingPage(); return }
+    if (live && acctCall == null && acctRing == null && acctEnded != null) { AccountCallEnded { go(it) }; return }
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
     if(page.startsWith("carscreen/")) { V2CarScreen(page.removePrefix("carscreen/"), people.getOrElse(actor){"Dylan"}) { go(it) }; return }   // 車機版三個畫面（照原稿）
@@ -292,8 +294,9 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             answer={ call=newCall(room); mini=false; V2RealCall.answer(context,c,room) },
             decline={ V2RealCall.decline(context,c) })
     }
-    if(live && acctCall!=null){
-        Row(Modifier.fillMaxWidth().background(Paper.navy).touch("resumeAccountCall"){acctMini=false}.padding(12.dp),
+    // 最小化：語音通話在上方一條「返回通話」；視訊是小浮動視窗（AccountCallOverlay，畫在最上層）
+    if(live && acctCall!=null && acctMini && !acctVideo){
+        Row(Modifier.fillMaxWidth().background(Paper.navy).touch("resumeAccountCall"){AccountCall.setMini(false)}.padding(12.dp),
             horizontalArrangement=Arrangement.SpaceBetween){
             Label("📞 "+acctCall?.info?.title(AccountStore.contact(context)).orEmpty(),15f,Paper.card,modifier=Modifier.weight(1f),maxLines=1,literal=true)
             Label("返回通話".tr,15f,Paper.card)

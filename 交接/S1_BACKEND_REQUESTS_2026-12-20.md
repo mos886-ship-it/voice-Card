@@ -85,3 +85,9 @@
   - `own` 只同步「名字」與 id（音檔依規格只存在手機、不上傳）；最多 10 個，name 1–24 字。
   - 表 `sound_prefs`（migration 014，一帳號一列 jsonb）；`has_sounds` 區分從未設定（App 才不會用預設覆蓋本機自訂）。
 - 沒同步前 App 只存本機 `dylan_sounds`（已可離線用）；上線後 App 登入時 GET（has_sounds 才套用）＋每次改設定 PUT。
+
+## A28（2026-12-20 12:10 哈哈；接 A26／A27）：通話訊號再加 `reaction`（視訊快捷反應）
+- `POST /v1/accounts/calls/<cid>/signal` 的 `signal.type` 再多一種 `"reaction"`，body `{type:"reaction", id:"heart"|"laugh"|"party"|"got_it"|"again"|"slower"}`（只有 id）。
+- 轉送規則跟 caption／ptt 一樣（to 限同通話成員／群組 `"*"`、不含 sender、TTL 60 秒、通話結束 409）。
+- App 已實作送出（`AccountCall.sendReaction`）＋接收（`onSignal "reaction"` → 畫面上方 emoji／片語橫幅、浮動視窗 emoji 閃一下、送出端本機先顯示）。
+- 現況實測：`{"type":"reaction","id":"heart"}` 回 **400「訊號格式不對」**（`ptt` 一樣，見 A27）→ 跨裝置的快捷反應、對講機頻道狀態都等 S1 放行。
