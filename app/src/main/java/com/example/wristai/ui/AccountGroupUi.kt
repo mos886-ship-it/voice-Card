@@ -88,7 +88,7 @@ internal object AccountGroupsStore {
     Column(Modifier.fillMaxSize().testTag("groupCreate").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackFriend { open("back") }
+            BackFriend { open("friends") }
             Spacer(Modifier.width(8.dp))
             Head("建立好友群／活動團".tr)
             Spacer(Modifier.weight(1f))

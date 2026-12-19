@@ -127,7 +127,9 @@ private fun Meeting.plainRecording() = !FoodLog.isFood(id) && source != Translat
                 Label(button, 18f, Paper.navy, 900, 24f)
             }
         }
-        Spacer(Modifier.height(30.dp))
+        Spacer(Modifier.height(22.dp))
+        FavTodaySection(open)
+        Spacer(Modifier.height(22.dp))
         Label("有空再看就好", 14.08f, Paper.muted, 700, 20f, modifier = Modifier.padding(start = 4.dp).testTag("todayQuiet"))
         Spacer(Modifier.height(4.dp))
         val rule = @Composable { Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line)) }

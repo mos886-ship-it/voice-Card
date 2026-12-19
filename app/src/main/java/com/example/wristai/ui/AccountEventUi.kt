@@ -142,7 +142,7 @@ internal suspend fun fetchEvent(context: Context, gid: String, eid: String): JSO
             Note("樣本只是帶入預設模組與提醒節奏，發布前都能增減；任何群組都能發起任何活動。".tr)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val favList = MyFavorites.load(context, AccountStore.contact(context).orEmpty())
-                eventSamples.sortedByDescending { MyFavorites.sampleKey(it.first) in favList }.forEach { (k, p) ->
+                eventSamples.sortedWith(compareBy({ val i = favList.indexOf(MyFavorites.sampleKey(it.first)); if (i < 0) 99 else i }, { eventSamples.indexOf(it) })).forEach { (k, p) ->
                     val star = if (MyFavorites.sampleKey(k) in favList) "★ " else ""
                     PaperPill(star + p.first + " " + p.second.tr, on = sample == k, small = true) { sample = k }
                 }
@@ -579,7 +579,7 @@ internal fun parseDateTime(text: String): Long? {
     Column(Modifier.fillMaxSize().testTag("joinGroup").verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackFriend { open("back") }
+            BackFriend { open("friends") }
             Spacer(Modifier.width(8.dp))
             Head("加入好友群／活動團".tr)
         }

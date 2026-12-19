@@ -109,7 +109,7 @@ private fun shareToLineOrAny(context: Context, text: String) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackFriend { open("back") }
+            BackFriend { open("friends") }
             Spacer(Modifier.width(8.dp))
             Head("加好友".tr)
             Spacer(Modifier.weight(1f))
@@ -270,7 +270,7 @@ private fun shareToLineOrAny(context: Context, text: String) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BackFriend { open("back") }
+            BackFriend { open("friends") }
             Spacer(Modifier.width(8.dp))
             Head("我的 QR".tr)
         }
@@ -301,14 +301,16 @@ private fun shareToLineOrAny(context: Context, text: String) {
             Label(if (paused) "已暫停讓人掃我".tr + " · " + "打開下方開關就能再掃".tr
                 else "此 QR 10 分鐘內有效 · 剩 {0}".trf(mmss), 14f, Paper.navy, 700, 20f)
             Note("朋友掃了先看到你的名字，按接受才成為好友；不會看到你的飲食、健康與記錄。".tr)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PaperPill(if (busy) "產生中…".tr else "重新產生 QR".tr, small = true) { rotate() }
                 PaperPill("儲存 QR 圖片".tr, small = true) { bmp?.let { b ->
                     runCatching { saveQrToGallery(context, b, name) }.onSuccess { msg = "已儲存 QR 圖片到相簿".tr }.onFailure { err = "儲存失敗，請稍後再試。".tr }
                 } }
-                PaperPill("用 LINE 傳給朋友".tr, small = true) { if (link.isNotBlank()) shareToLineOrAny(context, name + " " + "用藍鵲大D加我好友".tr + " → " + link) }
             }
-            PaperPill(if (paused) "打開讓人掃我".tr else "暫停讓人掃我".tr, on = paused, small = true) { paused = !paused }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PaperPill("用 LINE 傳給朋友".tr, small = true) { if (link.isNotBlank()) shareToLineOrAny(context, name + " " + "用藍鵲大D加我好友".tr + " → " + link) }
+                PaperPill(if (paused) "打開讓人掃我".tr else "暫停讓人掃我".tr, on = paused, small = true) { paused = !paused }
+            }
             Note("QR 被截圖轉傳也不怕：暫停後掃了不成立、按「重新產生 QR」舊 QR 立刻失效（伺服器端撤銷列在 A25）。".tr)
         }
         msg?.let { Note(it) }
