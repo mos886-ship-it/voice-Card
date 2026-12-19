@@ -77,6 +77,7 @@ internal object AccountGroupsStore {
     var sampleKey by rememberSaveable { mutableStateOf("dinner") }   // 活動團選種類（活動樣本）
     var friends by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }   // contact → 顯示名
     var picked by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val account = AccountStore.contact(context).orEmpty()
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val sampleList = listOf(
@@ -93,7 +94,10 @@ internal object AccountGroupsStore {
             val remark = FriendRemark.load(context)
             friends = fr.friends.map { id -> id to (remark[id]?.takeIf { it.isNotBlank() } ?: names[id]?.takeIf { it.isNotBlank() } ?: id) }
         }
+        runCatching { AccountGroupsStore.refresh(context) }   // 選友可以整群加入好友群
     }
+    val friendIds = remember(friends) { friends.map { it.first }.toSet() }
+    val friendGroups = AccountGroupsStore.active(account)   // 好友群（不含活動團、封存）
     val stepLabel = when {
         kind == "friend" && step == 0 -> "① " + "取名字".tr
         kind == "friend" && step == 1 -> "② " + "邀成員".tr
@@ -180,6 +184,7 @@ internal object AccountGroupsStore {
                         }
                     }
                 }
+                GroupPickSection(friendGroups, friendIds, account, picked) { picked = it }
             }
             else -> {
                 ContactTitle("③ " + "選友".tr, "{0} 人".trf(friends.size))
@@ -198,6 +203,8 @@ internal object AccountGroupsStore {
                         }
                     }
                 }
+                // 選友包括群：從好友群整群加入（只加你的好友、不含自己）
+                GroupPickSection(friendGroups, friendIds, account, picked) { picked = it }
             }
         }
         error?.let { Note(it) }
@@ -242,6 +249,36 @@ internal object AccountGroupsStore {
         }
         if (step == 0) Note("先取名字再下一步。".tr)
         else if (step == totalSteps - 1 && picked.isEmpty()) Note("至少選一位好友再下一步。".tr)
+    }
+}
+
+/** 選友包括群：好友群整群加入邀請（只加入你好友名單裡的成員、不含自己；再點一次取消這群）。 */
+@Composable private fun GroupPickSection(groups: List<TalkGroup>, friendIds: Set<String>, account: String,
+                                        picked: List<String>, onChange: (List<String>) -> Unit) {
+    if (groups.isEmpty()) return
+    Panel {
+        Label("👥 " + "從好友群加入".tr, 15.5f, Paper.navy, 900, 21f)
+        Note("點一個好友群＝把它裡面是你的好友一次加入（不是好友的成員不會被邀請、你自己不算）；再點一次就取消這群。".tr)
+        groups.forEach { g ->
+            val ids = g.members.map { it.id }.filter { it in friendIds && it != account }.distinct()
+            if (ids.isNotEmpty()) {
+                val all = ids.all { it in picked }
+                val names = g.members.filter { it.id in ids }.map { it.name.ifBlank { it.id } }
+                Row(Modifier.fillMaxWidth().touch("groupPickGroup:" + g.id) {
+                    onChange(if (all) picked - ids.toSet() else (picked + ids).distinct())
+                }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(38.dp).background(Paper.inset, CircleShape).border(1.dp, Paper.line, CircleShape), contentAlignment = Alignment.Center) {
+                        Label("👥", 16f, Paper.navy, 800, 20f, literal = true)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Label(g.name, 15.5f, Paper.navy, 700, 22f, literal = true, maxLines = 1)
+                        Label("{0} 位好友：{1}".trf(ids.size, names.joinToString("、")), 12.5f, Paper.muted, 500, 18f, literal = true, maxLines = 2)
+                    }
+                    Label(if (all) "✓ 已加入".tr else "加入整群".tr, 13.5f, if (all) Paper.gold else Paper.muted, 800, 20f)
+                }
+            }
+        }
     }
 }
 
