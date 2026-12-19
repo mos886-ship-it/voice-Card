@@ -294,3 +294,27 @@ class PttTextTest {
         assertEquals(null, PttText.joinTranslations(listOf("明天見", null)))
     }
 }
+
+class GroupKindArchiveTest {
+    @Test fun familyGroupNormalizedToFriend() {
+        val g = TalkProtocol.group("b", """{"id":"g","name":"我們這一家","owner":"o","seq":1,"kind":"family","members":[]}""")
+        assertEquals("friend", g.kind)
+        assertTrue(g.isFriendGroup)
+        assertFalse(g.isTeam)
+        assertFalse(g.archived)
+    }
+
+    @Test fun archivedTeamAndEventSummary() {
+        val g = TalkProtocol.group("b", """{"id":"t","name":"週六登山團","owner":"o","seq":2,"kind":"activity","archived":true,"archived_at":1766000000000,"members":[]}""")
+        assertTrue(g.isTeam)
+        assertTrue(g.archived)
+        assertEquals(1766000000000L, g.archivedAt)
+        val evs = TalkProtocol.eventList("""{"events":[{"id":"e1","title":"週六登山","sample":"hiking","status":"archived","at":1766100000000,"place":{"name":"十八尖山","lat":24.79,"lon":120.97},"going":2,"declined":1,"not_replied":3,"host":"o","archived_at":1766200000000,"recurrence":{"freq":"weekly"}}]}""")
+        assertEquals(1, evs.size)
+        val e = evs[0]
+        assertEquals("archived", e.status); assertTrue(e.archived); assertFalse(e.open)
+        assertEquals("十八尖山", e.placeName); assertEquals(2, e.going); assertEquals(3, e.notReplied)
+        assertTrue(e.weekly); assertEquals(1766100000000L, e.at)
+        assertEquals(1766200000000L, e.archivedAt)
+    }
+}

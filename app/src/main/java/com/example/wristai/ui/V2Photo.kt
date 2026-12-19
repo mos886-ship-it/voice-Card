@@ -254,8 +254,12 @@ import java.io.File
                 }
             }
             DStatus(note, "ph:note")
-            if (saved != null) Label("到飲食記錄看 ›".tr, 14.4f, Daily.azure, 900, 23.76f, modifier = Modifier.padding(top = 8.dp).testTag("ph:log")
-                .clickable(role = Role.Button) { open("foodlog") })
+            if (saved != null) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Label("到飲食記錄看 ›".tr, 14.4f, Daily.azure, 900, 23.76f, modifier = Modifier.testTag("ph:log")
+                    .clickable(role = Role.Button) { open("foodlog") })
+                Label("回飲食頁 ›".tr, 14.4f, Daily.azure, 900, 23.76f, modifier = Modifier.testTag("ph:backFood")
+                    .clickable(role = Role.Button) { open("food") })
+            }
         }
         Spacer(Modifier.height(12.dp))
         DCard(tag = "ph:more") {

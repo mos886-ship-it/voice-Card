@@ -73,7 +73,9 @@ class MainActivity : ComponentActivity() {
         android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational(3, 4))
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(auto) }.build()
 
-    private fun videoOn() = ChatDirectVideo.active.value?.local?.value != null
+    private fun acctVideoOn() = AccountCall.active.value != null && AccountCall.video.value
+
+    private fun videoOn() = ChatDirectVideo.active.value?.local?.value != null || acctVideoOn()
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
@@ -92,7 +94,9 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); _visible.value = true; TalkGroups.foreground(this) }
     override fun onStop() {
         // 子母畫面被關掉（拖到垃圾桶）：當成離開視訊，不要在背景一直開著鏡頭
-        if (isInPictureInPictureMode && videoOn()) { DirectDiag.log("video pip closed"); ChatDirectVideo.active.value?.leave() }
+        if (isInPictureInPictureMode && ChatDirectVideo.active.value?.local?.value != null) { DirectDiag.log("video pip closed"); ChatDirectVideo.active.value?.leave() }
+        // 帳號視訊的子母畫面被關掉（拖到垃圾桶）：當成掛斷，不要背景一直開鏡頭
+        if (isInPictureInPictureMode && acctVideoOn()) { AccountCall.hangUp() }
         _visible.value = false; TalkGroups.background(); com.example.wristai.RemoteTalk.reportBackground(this); super.onStop() }
 
     /** Android 17 的「區域網路」權限（[com.example.wristai.ai.LocalNetworkAccess]）。 */
@@ -134,7 +138,12 @@ class MainActivity : ComponentActivity() {
             if (com.example.wristai.ai.LocalHost.configured(this@MainActivity)) com.example.wristai.ai.LocalNetworkAccess.request(this@MainActivity, url)
         }
         lifecycleScope.launch {
-            ChatDirectVideo.active.collect { v -> runCatching { setPictureInPictureParams(pipParams(auto = v != null)) } }
+            ChatDirectVideo.active.collect { v -> runCatching { setPictureInPictureParams(pipParams(auto = v != null || acctVideoOn())) } }
+        }
+        // 帳號模式視訊通話：Android 12+ 回主畫面／切 App 自動子母畫面，不掛斷
+        lifecycleScope.launch {
+            kotlinx.coroutines.flow.combine(AccountCall.active, AccountCall.video) { a, v -> a != null && v }
+                .collect { on -> runCatching { setPictureInPictureParams(pipParams(auto = on || ChatDirectVideo.active.value != null)) } }
         }
         setContent {
             WristAI_ProjectTheme(AppTheme.mode, onBarsChanged = ::applySystemBars) {
@@ -149,6 +158,8 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().safeDrawingPadding()) { App() }
                     // 視訊畫面在最上層：換頁、離開聊天室都還在（全螢幕、小視窗或子母畫面）
                     com.example.wristai.ui.DirectVideoOverlay()
+                    // 帳號模式通話的最上層覆蓋（視訊最小浮動視窗、子母畫面）
+                    com.example.wristai.ui.AccountCallOverlay()
                 }
             }
         }
@@ -210,6 +221,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             TalkMessageNotice.pendingChat.value = key
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
+        // 帳號模式來電通知的「接聽」：直接接起來（V2Shell 會顯示通話頁）
+        if (intent?.action == AccountCallNotice.ACTION_ANSWER) {
+            AccountCall.answer(this)
             setIntent(Intent(this, MainActivity::class.java))
             return
         }

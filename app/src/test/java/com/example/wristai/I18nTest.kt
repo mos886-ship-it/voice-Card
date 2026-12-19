@@ -27,7 +27,7 @@ class I18nTest {
                 for (m in p.findAll(f.readText())) {
                     val k = m.groupValues[1].replace("\\n", "\n").replace("\\\"", "\"").replace("\\$", "$")
                     val e = table.optJSONObject(k)
-                    if (e == null || e.optString("en").isEmpty() || e.optString("ko").isEmpty()) missing += "${f.name}: $k"
+                    if (e == null || listOf("en", "ko", "ja", "vi").any { e.optString(it).isEmpty() }) missing += "${f.name}: $k"
                 }
             }
         }
@@ -39,7 +39,7 @@ class I18nTest {
         val ph = Regex("\\{\\d}")
         for (k in table.keys()) {
             val want = ph.findAll(k).map { it.value }.toSet()
-            for (l in listOf("en", "ko")) assertEquals("$l: $k", want, ph.findAll(table.getJSONObject(k).getString(l)).map { it.value }.toSet())
+            for (l in listOf("en", "ko", "ja", "vi")) assertEquals("$l: $k", want, ph.findAll(table.getJSONObject(k).getString(l)).map { it.value }.toSet())
         }
     }
 
@@ -50,6 +50,10 @@ class I18nTest {
         assertEquals("沒有這句", "沒有這句".tr)        // 查不到 → 原文
         I18n.loadForTest(json, "ko")
         assertEquals("설정", "設定".tr)
+        I18n.loadForTest(json, "ja")
+        assertEquals("設定", "設定".tr)
+        I18n.loadForTest(json, "vi")
+        assertEquals("Cài đặt", "設定".tr)
         I18n.loadForTest(json, "zh")
         assertEquals("找到 3 筆", "找到 {0} 筆".trf(3))
     }

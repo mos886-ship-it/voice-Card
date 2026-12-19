@@ -140,7 +140,7 @@ private fun Modifier.cork()=shadow(7.dp,Paper.round(20.dp),clip=false).drawBehin
             Spacer(Modifier.height(11.6.dp))
             val n=listOf(6,12,9,7)[i]
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                listOf(if(liked)"♥ "+(n+1) else "♡ $n","💬 留言 ".tr+listOf(3,5,4,2)[i],"進群組 ›").forEachIndexed { j,title ->
+                listOf(if(liked)"♥ "+(n+1) else "♡ $n","💬 留言 ".tr+listOf(3,5,4,2)[i],"進活動團 ›").forEachIndexed { j,title ->
                     val on=j==0 && liked
                     Box(Modifier.heightIn(min=40.dp).background(if(on) tint(Color(0xFFF9E4E2)) else Paper.ground,CircleShape)
                         .border(1.14.dp,if(on) Paper.red else Paper.line,CircleShape)

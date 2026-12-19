@@ -55,7 +55,8 @@ import kotlinx.coroutines.launch
     val prefs = remember { context.getSharedPreferences("v2-translate", android.content.Context.MODE_PRIVATE) }
     val s by LiveCaptions.state.collectAsState()
     var callAuto by remember { mutableStateOf(prefs.getBoolean("callAuto", true)) }
-    var me by rememberSaveable { mutableStateOf(prefs.getString("me", null) ?: "zh-TW") }
+    val myLangs = remember { mutableStateListOf<String>().apply { addAll(myLangsOf(prefs)) } }   // 2026-12-20 Dylan：我說的語言可多種
+    var me by rememberSaveable { mutableStateOf(myLangs.first()) }
     var them by rememberSaveable { mutableStateOf(prefs.getString("them", null) ?: HostTaigi.TAG_NAN) }
     var role by rememberSaveable { mutableStateOf<String?>(null) }        // 這次是誰在說："me"／"them"
     val history = remember { mutableStateListOf<Bubble>() }
@@ -63,7 +64,7 @@ import kotlinx.coroutines.launch
     var note by remember { mutableStateOf<String?>(null) }
     var typed by rememberSaveable { mutableStateOf("") }
     var speak by remember { mutableStateOf(Settings.autoSpeak(context)) }
-    fun save() { prefs.edit().putString("me", me).putString("them", them).apply() }
+    fun save() { prefs.edit().putString("me", me).putString("meList", myLangs.joinToString(",")).putString("them", them).apply() }
     fun snapshot() {
         val who = role ?: return
         s.lines.filter { !it.partial && it.original.isNotBlank() }.forEach { l ->
@@ -108,12 +109,19 @@ import kotlinx.coroutines.launch
         DailyTitle("‹ " + "返回".tr, R.raw.v2_translate, "即時翻譯".tr, "面對面・通話".tr, Daily.doneBg, Daily.green, back)
         DCard(frame = tint(Color(0xFFC6DCD0)), tag = "tr:langs") {
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                LangBox(langName(me), "我說的".tr, "tr:me", Modifier.weight(1f)) { picking = true }
+                LangBox(langName(me), if (myLangs.size > 1) "我說的 · {0} 種".trf(myLangs.size) else "我說的".tr, "tr:me", Modifier.weight(1f)) { picking = true }
                 Box(Modifier.size(44.dp).testTag("tr:swap").clip(CircleShape).background(Daily.doneBg, CircleShape)
                     .border(Daily.hair, tint(Color(0xFFC6DCD0)), CircleShape).clickable(role = Role.Button) {
-                        val m = me; me = them; them = m; changed()
+                        val m = me; me = them; them = m; myLangs.clear(); myLangs.add(me); changed()
                     }, contentAlignment = Alignment.Center) { Label("⇄", 17.6f, Daily.doneInk, 900, 22f) }
                 LangBox(langName(them), "對方說的".tr, "tr:them", Modifier.weight(1f)) { picking = false }
+            }
+            if (myLangs.size > 1) {
+                // 我說的多種語言：點哪個就用哪個說（主語言＝第一個）
+                Label("我說的語言（點哪個就用哪個說）".tr, 12.8f, Daily.muted, 600, 19f, modifier = Modifier.padding(top = 10.dp).testTag("tr:myLangs"))
+                FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    myLangs.forEach { t -> DPill(langName(t), me == t, "tr:my:$t", minWidth = 60f) { me = t; changed() } }
+                }
             }
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(HostTaigi.TAG_NAN to "台語", "hak" to "客語", "en-US" to "英語").forEach { (tag, name) ->
@@ -211,7 +219,7 @@ import kotlinx.coroutines.launch
     picking?.let { mine ->
         TranslateLangSheet(source = true, current = if (mine) me else them, onDismiss = { picking = null }, hostLangs = true) { code ->
             picking = null
-            if (mine) me = code else them = code
+            if (mine) { me = code; myLangs.clear(); myLangs.add(code) } else them = code
             Settings.addRecentTranslateLang(context, code)
             changed()
         }
@@ -219,6 +227,12 @@ import kotlinx.coroutines.launch
 }
 
 private data class Bubble(val id: Long, val who: String, val original: String, val translated: String?, val partial: Boolean = false)
+
+/** 我說的語言（可多種）：prefs `meList`（逗號）為主；舊的單一 `me` 當第一種。 */
+internal fun myLangsOf(p: android.content.SharedPreferences): List<String> {
+    val l = p.getString("meList", null)?.split(",")?.map { it.trim() }?.filter { it.isNotBlank() }.orEmpty()
+    return if (l.isNotEmpty()) l else listOf(p.getString("me", null)?.takeIf { it.isNotBlank() } ?: "zh-TW")
+}
 
 /** 國語（zh-TW）、台語、其他用語言名稱。 */
 private fun langName(tag: String): String = when {

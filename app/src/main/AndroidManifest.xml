@@ -183,6 +183,7 @@
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>
         </service>
+        <service android:name=".AccountLiveLocationService" android:exported="false" android:foregroundServiceType="location" />
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
         <!-- 車上內建系統（Android Automotive）也能用大D 的媒體清單 -->
         <meta-data android:name="com.android.automotive" android:resource="@xml/automotive_os_desc" />
@@ -226,6 +227,7 @@
             </intent-filter>
         </service>
         <receiver android:name=".TalkCallReceiver" android:exported="false" />
+        <receiver android:name=".AccountCallReceiver" android:exported="false" />
         <receiver android:name=".VideoInviteReceiver" android:exported="false" />
         <!-- 來電推播（FCM）：App 關掉也響；沒有 firebase.properties 建的 App 不會登記 token，這個不會被叫 -->
         <service android:name=".TalkPushService" android:exported="false">

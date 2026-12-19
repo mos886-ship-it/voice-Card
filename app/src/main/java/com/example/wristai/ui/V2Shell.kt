@@ -1,4 +1,7 @@
 package com.example.wristai.ui
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.foundation.border
 
@@ -28,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.voiceai.shared.tr
+import com.example.voiceai.shared.trf
 import com.example.voiceai.talkcore.*
 import com.example.wristai.*
 import java.time.LocalDate
@@ -108,6 +112,19 @@ internal fun V2Shell(storage: String = "v2-simulation-1", audio:com.example.wris
 private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAudio?, startPage:String, live:Boolean, legacy:(String,Int)->Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(storage,0) }
+    // S1 A26：帳號模式通話（X-Account-Token）——來電／通話狀態長輪詢＋全螢幕通話頁
+    val acctCall by AccountCall.active.collectAsState()
+    val acctRing by AccountCall.incoming.collectAsState()
+    val acctProblem by AccountCall.problem.collectAsState()
+    val acctNote by AccountCall.note.collectAsState()
+    val acctEnded by AccountCall.ended.collectAsState()
+    val acctVideo by AccountCall.video.collectAsState()
+    val acctBoard by AccountCall.board.collectAsState()
+    val acctUser = AccountStore.contact(context)
+    val acctMini by AccountCall.mini.collectAsState()
+    LaunchedEffect(live, acctUser) { if (live) { com.example.wristai.Sounds.init(context); if (acctUser != null) AccountCall.watch(context) else AccountCall.stopWatch() } }
+    LaunchedEffect(acctProblem) { acctProblem?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show(); AccountCall.problem.value = null } }
+    LaunchedEffect(acctNote) { acctNote?.let { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show(); AccountCall.note.value = null } }
     remember { V2Look.load(context) }                                                    // V2 主題（含匯入的）
     val store = remember { V2Store({prefs.getString("workspace",null)}, {prefs.edit().putString("workspace",it).commit()}) }
     val initial = remember { runCatching { store.load() } }
@@ -138,6 +155,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
     var stack by rememberSaveable { mutableStateOf(listOf<String>()) }
     var gid by rememberSaveable { mutableIntStateOf(0) }
     var recId by rememberSaveable { mutableStateOf("") }                                   // 錄音明細看哪一筆
+    var liveChat by rememberSaveable { mutableStateOf<String?>(null) }                     // 正式版 V2 聊天室（chatreal/…）
     var eid by rememberSaveable { mutableIntStateOf(0) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while(true) { now=System.currentTimeMillis(); delay(5000) } }
@@ -186,14 +204,41 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         return
     }
     BackHandler(page!="today" || stack.isNotEmpty()) { back() }
+    if (live && acctCall != null && !acctMini) {
+        BackHandler { AccountCall.setMini(true) }
+        CallFullscreen()
+        if (acctBoard != null) AcctBoardPage() else AccountCallPage(onMinimize = { AccountCall.setMini(true) })
+        return
+    }
+    if (live && acctCall == null && acctRing != null) { AccountIncomingPage(); return }
+    if (live && acctCall == null && acctRing == null && acctEnded != null) { AccountCallEnded { go(it) }; return }
     if(error) AlertDialog(onDismissRequest={error=false}, title={Text("未儲存".tr)},
         text={Text("請檢查欄位、權限或最新狀態".tr)}, confirmButton={TextButton({error=false}) {Text("知道了".tr)}})
     if(page.startsWith("carscreen/")) { V2CarScreen(page.removePrefix("carscreen/"), people.getOrElse(actor){"Dylan"}) { go(it) }; return }   // 車機版三個畫面（照原稿）
     if(!live) WatchInstallAsk { go("watch") }                                                       // 第一次：要不要裝到手錶
-    val nav = listOf("聯絡人","記錄","大D","飲食","我的")
-    val routes = listOf(contacts,"records","actions","food","me")
-    val icons = listOf(Icons.Default.Person,Icons.Default.List,Icons.Default.Add,Icons.Default.DateRange,Icons.Default.Settings)
+    val nav = listOf("首頁","聊天","大D","記錄","我的")                                     // 2026-12-18 導航調整：飲食移到扇形、不在底欄
+    val routes = listOf("today",contacts,"actions","records","me")
+    val icons = listOf(Icons.Default.Home,Icons.Default.Person,Icons.Default.Add,Icons.Default.List,Icons.Default.Settings)
     val top = listOf("today","suggestions","board")
+    // 2026-12-20 Dylan：主頁四大頁（Home／聊天／記錄／我的）左右滑換頁（這個外框負責 記錄／我的… 其他分頁）
+    val swipeTargets = listOf("today", "chats", "records", "me")
+    val swipeMe = setOf("me","profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+        "notifications","privacy","accountdata","elder","uilang","support","tips")
+    val swipeIdxShell = when (page) { "today" -> 0; "chats" -> 1; "records" -> 2; in swipeMe -> 3; else -> -1 }
+    val swipeModShell = if (swipeIdxShell >= 0) Modifier.pointerInput(page) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                val n = swipeTargets.size
+                if (total <= -160f) go(swipeTargets[(swipeIdxShell + 1) % n], true)
+                else if (total >= 160f) go(swipeTargets[(swipeIdxShell + n - 1) % n], true)
+                total = 0f
+            },
+            onDragCancel = { total = 0f },
+            onHorizontalDrag = { _, drag -> total += drag }
+        )
+    } else Modifier
     val chatDrafts=remember(storage){SavedChatDrafts(prefs)}                     // 草稿存檔，重開 App 還在
     var call by remember(actor){mutableStateOf<V2SimCall?>(null)}
     var mini by remember(actor){mutableStateOf(false)}
@@ -277,6 +322,14 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
             answer={ call=newCall(room); mini=false; V2RealCall.answer(context,c,room) },
             decline={ V2RealCall.decline(context,c) })
     }
+    // 最小化：語音通話在上方一條「返回通話」；視訊是小浮動視窗（AccountCallOverlay，畫在最上層）
+    if(live && acctCall!=null && acctMini && !acctVideo){
+        Row(Modifier.fillMaxWidth().background(Paper.navy).touch("resumeAccountCall"){AccountCall.setMini(false)}.padding(12.dp),
+            horizontalArrangement=Arrangement.SpaceBetween){
+            Label("📞 "+acctCall?.info?.title(AccountStore.contact(context)).orEmpty(),15f,Paper.card,modifier=Modifier.weight(1f),maxLines=1,literal=true)
+            Label("返回通話".tr,15f,Paper.card)
+        }
+    }
     if(active!=null){
         Row(Modifier.fillMaxWidth().background(Paper.navy).touch("resumeCall"){mini=false}.padding(12.dp),
             horizontalArrangement=Arrangement.SpaceBetween){
@@ -307,14 +360,18 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         }
         return
     }
+    if (live && liveChat != null) {
+        V2LiveChat(liveChat!!, onBack = { liveChat = null }, onCall = { liveChat = null; legacy(Tab.TALK.route, 2) }, onVideo = { liveChat = null; legacy(Tab.TALK.route, 2) }, onBoard = { liveChat = null; go("board") })
+        return
+    }
     val meetings by MeetingStore.meetings.collectAsState()
     var anyoneHosts by rememberSaveable { mutableStateOf(true) }
     var selectedPins by rememberSaveable { mutableStateOf(listOf(0)) }
     val launchGroup=group?.takeIf {it.canHost(actor)}
     val draftKey="$actor/${launchGroup?.id ?: 0}"
-    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED})) {
+    if(ActivityScreens.parseGroupRoute(page)!=null || page in ActivityScreens.routes || page=="activity" || page=="launch" || page=="grouphome" || (page=="group" && group!=null) || page=="join" || page=="create" || page=="chats" || page=="friends" || page=="groups" || page=="today" || page in DAILY_PAGES || (page=="suggestions" && pending.isEmpty()) || (live && page in listOf("board","bulletin")) || (page=="board" && visible.none {it.board.isNotEmpty() || it.phase==V2Phase.CONFIRMED}) || page=="groupcreate" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") || page=="joinGroup" || page=="addFriendLive" || page=="myQrLive" || page=="acctCallPicker" || page=="ringtone" || page=="calllog" || page=="manage" || page.startsWith("manage/") || page=="familysafe" || page.startsWith("familysafe/") || page.startsWith("acctdm/")) {
         V2Today(page,state,actor,::save,detail={
-            if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back)
+            if(page=="recdetail") RecDetailPage(recId, boardTargets, ::postDaily, ::back) { go(it) }
             else if(page=="foodlog") FoodLogPage(::back,
                 targets = boardTargets, post = ::postDaily
             ) { r -> when {
@@ -334,10 +391,10 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         if (live) destinations[groupId]?.let { publishBoard(context, it, text, photos) } ?: false
                         else save { postToGroup(groupId, actor, text, System.currentTimeMillis(), photos) }
                     }
-                ) { r -> if(r=="foodlog") go("foodlog") }
+                ) { r -> if(r=="foodlog") go("foodlog") else if(r=="food") go("food") }
             }
             else if(page=="foodanalysis") FoodAnalysisPage(::back) { r -> if(r=="foodlog") go("foodlog") }
-            else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} }
+            else if(page=="record") RecordPage(::back) { r -> if(r.startsWith("recdetail/")) {recId=r.substringAfter('/');go("recdetail")} else go(r) }
             else if(page=="launch") {
                 InitiateBody(launchGroup,state.launchDrafts[draftKey],::back) {draft,publish->
                     val ok=save {copy(launchDrafts=launchDrafts+(draftKey to draft))}
@@ -359,7 +416,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 selectedPins=if(id in selectedPins) selectedPins-id else selectedPins+id
             }) {go("createDetails")}
         },now=now) { route ->
-            if(live && route.startsWith("chatreal/")) { TalkGroups.chat.value=route.substringAfter('/'); V2Return.chat=true; legacy(Tab.TALK.route,1) }
+            if(live && route.startsWith("chatreal/")) liveChat = route.substringAfter('/')
             else if(live && route.startsWith("recdetail/")) { recId=route.substringAfter('/'); go("recdetail") }
             else if(live && route=="legacyContacts") { TalkGroups.chat.value=null; legacy(Tab.TALK.route,0) }
             else if(live && route=="legacyInvites") { TalkGroups.chat.value=null; legacy(Tab.TALK.route,1) }
@@ -372,6 +429,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                     go(route)
                 }
             }
+            else if(route.startsWith("acctdm/") || route.startsWith("accgroupchat/") || route.startsWith("accteam/") || route.startsWith("accgroup/") || route.startsWith("manage/") || route.startsWith("familysafe/")) go(route)
             else if(route.startsWith("group/")) { gid=route.substringAfter('/').toInt();go("group") }
             else if(route.startsWith("event/")) visible.find { it.id==route.substringAfter('/').toInt() }?.let { open(it) }
             else if(ActivityScreens.parseGroupRoute(route)!=null) {                                // 群組常駐頁（例如家庭平安），依登記表
@@ -387,6 +445,8 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 "call" -> legacy(Tab.TALK.route,2)
                 in ActivityScreens.routes -> go(route)
                 "back" -> back()
+                // 通話紀錄、帳號私訊／群組對話沿用目前分頁的返回堆疊（原本落到 else -> go(root=true)，返回會跳回「今天」）
+                "calllog", "acctgroupchat", "manage", "familysafe" -> go(route)
                 "contacts" -> go(contacts,true)
                 "myQr" -> showQr=true
                 "friendRequests","create","join","grouphome" -> go(route)
@@ -401,7 +461,11 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
         return
     }
     MaterialTheme(colorScheme=V2Look.scheme()) {
+        var fan by remember { mutableStateOf(false) }        // 底部中央「大D」→ 開扇形選單（每頁都一樣；不再跳舊「大D」頁）
+        BackHandler(fan) { fan = false }
         Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
+            // 2026-12-20 Dylan：記錄頁、我的頁移除第一行（Logo／返回列）
+            if (page !in setOf("records", "me")) {
             Row(Modifier.fillMaxWidth().padding(start=6.dp,end=11.dp,top=6.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {   // 跟設計稿 Logo 列同款
                 if(page!="today") IconButton({back()}) { Icon(Icons.Default.ArrowBack,"返回".tr,tint=Paper.navy) }
                 Row(Modifier.clip(Paper.round(10.dp)).clickable { go("today",true) }.padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -415,12 +479,16 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                 if(!live) PaperPill("模擬".tr+" · "+people[actor],small=true) {go("account")}
             }
             Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line))
-            if(page in top) Box(Modifier.padding(horizontal=16.dp)) {
-                Choices(listOf("今天","建議","佈告"),top.indexOf(page)) { go(top[it],true) }
             }
+            if(page=="suggestions" || page=="board") Box(Modifier.padding(horizontal=16.dp)) {
+                Choices(listOf("別忘了","EMA"),if(page=="suggestions") 0 else 1) { go(if(it==0) "suggestions" else "board",true) }
+            }
+            Box(Modifier.weight(1f).then(swipeModShell)) {
+            AnimatedContent(targetState = page, transitionSpec = { pageTurnSpec(initialState, targetState) }, label = "pageTurnShell") { p ->
+            val page = p
             key(page,actor,eid.takeIf { page=="event" }) {
                 val scroll = rememberScrollState()
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll).padding(16.dp),
+                Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
                     verticalArrangement=Arrangement.spacedBy(12.dp)) {
                     @Composable fun Cards(items: List<V2Event>,posts: Boolean=false) {
                         if(items.isEmpty()) Note("目前沒有活動".tr)
@@ -443,7 +511,7 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                             Act("通話") {legacy(Tab.TALK.route,2)}
                         }
                         "suggestions" -> {
-                            Head("建議".tr+" · "+pending.size)
+                            Head("🔔 " + "別忘了".tr+" · "+pending.size)
                             PersonalSuggestions(::go)
                             pending.forEach { p ->
                                 Panel {
@@ -539,29 +607,32 @@ private fun V2ShellBody(storage: String, audio:com.example.wristai.V2SyntheticAu
                         "event","vote","detail","draw" -> event?.let { e ->
                             V2EventPage(page,state,actor,e,now,today,::save,{go(it)},{go(it,true)})
                         }
-                        "records" -> {
-                            var q by rememberSaveable { mutableStateOf("") }
-                            Head("記錄".tr)
-                            Input(if(live) "搜尋錄音標題" else "搜尋活動、群組、人物或日期",q) {q=it}
-                            Act("錄音") {go("record")}
-                            if(!live) Cards(visible.filter { e ->
-                                listOf(e.title,e.place,state.group(actor,e.group).name,LocalDate.ofEpochDay(e.day).toString(),
-                                    e.going.joinToString {people[it]}).any {it.contains(q,true)}
-                            })
-                            if(!live) state.meals.filter {it.owner==actor && it.title.contains(q,true)}.forEach { meal ->
-                                Act(meal.title+" · "+LocalDate.ofEpochDay(meal.day)) {day=meal.day;go("food")}
-                            }
-                            meetings.filter {it.title.orEmpty().contains(q,true)}.forEach { m ->
-                                Act(m.title ?: m.id) {if(com.example.wristai.FoodLog.isFood(m.id)) legacy("detail:"+m.id,0) else {recId=m.id;go("recdetail")}}
-                            }
-                        }
-                        "food" -> V2Food(state,actor,day,{day=it},meetings,::save,legacy) {go(it)}
+                        "records" -> RecordsPage(::back, { go(it) }) { legacy("files",2) }
+                        "food" -> FoodHomePage(::back, {go(it)}) { id -> legacy("detail:"+id,0) }
+                        "foodsettings" -> FoodSettingsPage(::back) { go(it) }
+                        "models" -> AiModelsPage(::back, { go(it) }) { legacy(Tab.SETTINGS.route, 0) }
+                        "aistate" -> AiStatusPage(::back)
+                        "sensors" -> V2SensorsPage(::back)
+                        "uilang" -> V2UiLangPage(::back)
                         else -> V2Me(page,state,actor,::save,{go(it)},{user=true},legacy,storage)
                     }
                 }
             }
-            PaperTabs(false,routes.indexOf(page).takeIf {it!=2} ?: -1) { r ->            // 跟設計稿同一條藍鵲分頁列
-                go(routes[listOf("contacts","records","actions","food","me").indexOf(r)],true)
+            }
+            if (fan) V2Fan({ fan = false }) { fan = false; go(it) }
+            }
+            val mePages=setOf("me","profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+                "notifications","privacy","accountdata","elder","uilang","support","tips")
+            val activeTab=when {                                                              // 左1 首頁0／左2 聊天1／大D2／記錄3／我的4
+                page in listOf("today","suggest","suggestions","board") -> 0
+                page in listOf("chats","friends","groups") -> 1
+                page=="records" -> 3
+                page in mePages -> 4
+                else -> -1
+            }
+            PaperTabs(fan, activeTab, center=page in FOOD_PAGES) { r ->                   // 跟設計稿同一條藍鵲分頁列（飲食相關頁亮中央大D金圈）
+                if (r == "actions") fan = !fan
+                else { fan = false; go(if (r == "contacts") contacts else r, true) }
             }
         }
     }

@@ -257,12 +257,13 @@ object LocalHost {
     suspend fun translateDialect(c: Context, text: String, from: String, to: String): String? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (!active(c) || text.isBlank() || text.length > 4000) return@withContext null
+            val input = com.example.voiceai.talkcore.ChatSlang.forTranslation(text, com.example.wristai.TranslateLangs.mlkitOf(from) ?: from)   // 台灣聊天火星文先展開再送（原文不動）
             val request = org.json.JSONObject()
                 .put("model", lastTag(c)).put("max_tokens", 1200).put("temperature", 0)
                 .put("messages", org.json.JSONArray()
                     .put(org.json.JSONObject().put("role", "system").put("content",
                         com.example.voiceai.talkcore.DialectTranslation.instructions(from, to)))
-                    .put(org.json.JSONObject().put("role", "user").put("content", text)))
+                    .put(org.json.JSONObject().put("role", "user").put("content", input)))
             runCatching {
                 val (status, body) = authedPost(c, "/v1/chat/completions", request)
                 if (status == 200) OpenAiCompatLlm.parseChat(org.json.JSONObject(body)).trim().ifBlank { null } else null

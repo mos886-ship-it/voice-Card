@@ -1,4 +1,18 @@
 # WristAI 交接文件
+## 2026-12-18 晚間 哈哈（Windows，分支 haha/v2-chat-live）｜V2 導航調整（自訂順序）
+
+依使用者 2026-12-18 晚間〈藍鵲大D-導航調整〉文件修改（取代先前底部順序 聯絡人／記錄／大D／飲食／我的）：
+
+- 底欄五格：左1 首頁／左2 聊天／中央大D／右2 記錄／右1 我的（PaperTabs 的 icons/routes/labels、未讀徽章移到「聊天」、各頁 active 對應更新；分支 A V2Today 的 DAILY_TAB 索引改 3＝記錄、1＝聊天、4＝我的）。
+- 左1 首頁＝go("today")，回今天首頁（今天／建議／佈告 第一眼不變；suggestions／board 也亮首頁）。
+- 左2 聊天＝原「聯絡人」改名，點它回記住的上次分頁（群組／好友／對話；`go(contacts)`，分頁記憶沿用 prefs liveContactsTab）。
+- 飲食從底欄移除。扇形第二顆標題改「飲食／拍照美食」（副標仍「拍美食」），點進飲食頁（route food）；飲食頁最上面加 primary 大按鈕「拍照美食」→ photo 頁（PhotoPage：拍照→存進飲食並打卡→辨識）；存好後多一條「回飲食頁 ›」（open("food")），原有「到飲食記錄看 ›」保留。live 飲食頁原本的「拍照記一餐」按鈕由上面大按鈕取代；「飲食記錄」「分析」保留。
+- 飲食相關頁（food／foodlog／foodanalysis／photo）底欄中央大D 亮金圈（PaperTabs 新增 center 參數；DAILY_TAB 這三頁改 -1、FOOD_PAGES 集合判定）。舊 DAILY_TAB 的「photo→飲食」是全頁亮格，現在改金圈。
+- 翻譯設定頁仍亮「我的」（4）；translate→聊天（1）。
+- 字串：新增「首頁」（en Home／ko 홈）、「拍照美食」、「飲食／拍照美食」、「回飲食頁 ›」（strings.json 5000→5004 鍵；en/ko 已補）。
+- androidTest 標籤跟著改：V2ShellSimulationTest／V2DrawSimulationTest／V2ShellShots 的 tap("nav0")→nav1（聊天）、nav1→nav3（記錄），飲食補記餐點改 tap("nav2")→tap("飲食／拍照美食")。
+- 未定／待 Dylan：①首頁圖示——icons 清單沒有 Home 圖示（icons/README：需要新圖示先問 Dylan），暫借 v2_magpie（大D 藍鵲本體），要換再給；②底欄文字「首頁」為暫定（文件只寫 Home）；③聊天分頁圖示維持原 v2_contacts（三隻大D）。
+- 驗證：:app:compileDebugKotlin、:app:compileDebugAndroidTestKotlin、:app:testDebugUnitTest（含 I18nTest）過；:app:assembleDebug + 安裝 Fold5（33853）成功，截圖目視底欄＝首頁／聊天／大D／記錄／我的。**未驗**：扇形「飲食／拍照美食」文字寬度與換行、飲食頁大按鈕與金圈在實機的視覺（未點到那幾頁）、新預覽原圖對照（我手上只有舊預覽，新預覽檔不在 repo/Downloads，無法逐圖比對）。
 ## Mac Codex 2026-12-18｜main2 iOS V2 1.1.445（445）
 - 基於 main2@23af2723，選取 claude/ios-v2@54f1038c 的 V2 畫面及相依改動，保留 main2 通訊程式。修正新版 V2SimCall 與手錶高爾夫初始化。未合併其他分支的主機或 Android 程式。
 - 連線候選用 ios/build-account.sh 加上一般 xcodebuild 的 configuration、destination 和獨立 derivedDataPath。預設讀 gradle.properties 的 dylanStoreHost，隔離測試可用 DYLAN_ACCOUNT_ORIGIN 覆蓋，腳本產生同網域 webcredentials entitlement。一般未傳帳號入口的 Xcode 建置維持 V2 模擬模式，不能用來驗收。未調整 Apple 後台或主機。

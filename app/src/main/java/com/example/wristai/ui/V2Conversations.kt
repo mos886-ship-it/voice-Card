@@ -62,7 +62,7 @@ private fun previewIndex(room:Int)=if(room<=-10000)-room%100 else -1
     val filtered=rooms.filter{(state.chatTitle(actor,it.room)+" "+preview(it)).contains(query.trim(),true)}
     Column(Modifier.fillMaxSize().testTag("chatBody").verticalScroll(rememberScrollState())
         .padding(horizontal=18.dp).padding(top=10.dp,bottom=18.dp)){
-        EveryoneTabs(2,state.pendingFriends(actor),open,unread)
+        EveryoneTabs(0,state.pendingFriends(actor),open,unread)
         ContactSearch("🔍 搜尋對話",query){query=it}
         ContactActions("＋ 新對話","選好友或群組開始聊","📞 通話翻譯","選好友直接打，國台客互譯",true){open("friends")}
         if(actor !in state.chatSuggestions && rooms.any{it.room==previewRoom(actor,0)}){

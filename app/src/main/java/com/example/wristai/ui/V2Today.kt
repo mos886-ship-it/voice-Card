@@ -1,4 +1,8 @@
 package com.example.wristai.ui
+import androidx.compose.animation.AnimatedContent
+
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.*
@@ -52,6 +56,14 @@ import com.example.voiceai.talkcore.todayCards
         ?: ActivityScreens.groupRoutes[c.card.module]?.replace(":id",c.group.toString()) ?: "group/${c.group}"
     val rest=shown.filter { it!==top }.groupBy { it.first.event to it.first.group }.values.toList()   // 大卡那張不再列一次
     val h=if(hour>=0) hour else java.time.LocalTime.now().hour
+    // 2026-12-19 飲食列改真資料：手機上今天的飲食記錄（FoodLog）合計與未記的餐
+    val foodMeetings by com.example.wristai.MeetingStore.meetings.collectAsState()
+    val todayZone=java.time.ZoneId.systemDefault(); val todayDate=java.time.LocalDate.now()
+    val todayFood=foodMeetings.filter { com.example.wristai.FoodLog.isFood(it.id) && it.status==com.example.wristai.MeetingStatus.DONE && it.nutrition!=null &&
+        java.time.Instant.ofEpochMilli(it.createdAt).atZone(todayZone).toLocalDate()==todayDate }
+    val todayKcal=todayFood.sumOf { it.nutrition?.kcal ?: 0 }
+    val todaySlots=todayFood.map { slot(it) }.toSet()
+    val missingMeal=(1..3).firstOrNull { it !in todaySlots }
     Column(Modifier.fillMaxSize().testTag("todayBody").verticalScroll(rememberScrollState())
         .padding(start=20.dp,end=20.dp,top=22.dp,bottom=24.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {                                    // 使用者 2026-12-14 稿：頭像＋問候一句
@@ -91,13 +103,14 @@ import com.example.voiceai.talkcore.todayCards
         Column(Modifier.fillMaxWidth()) {
             var first=true
             @Composable fun line() { if(!first) Spacer(Modifier.fillMaxWidth().height(.76.dp).background(Paper.line)); first=false }
-            line(); QuietRow("💡 建議",if(remaining==0) "都處理完了" else "{0} 個等你確認".trf(remaining),when {
+            line(); QuietRow("🔔 " + "別忘了".tr,if(remaining==0) "都處理完了" else "{0} 個等你確認".trf(remaining),when {
                 remaining==0 -> "今天很清爽"
                 confirm==0 -> "生活與群組提醒，有空再看"
                 else -> "{0} 個要你確認，其餘是生活與群組提醒".trf(confirm)
             },"todaySuggest") {open("suggestions")}
-            line(); QuietRow("佈告","3 則新貼文","媽媽的牛肉麵、登山團活動照片","todayBoard",board=true) {open("board")}
-            line(); QuietRow("🍱 飲食","已記 2 餐 · 約 1,200 大卡","晚餐還沒記，拍一張就好","todayFood") {open("food")}
+            line(); QuietRow("EMA","3 則新貼文","媽媽的牛肉麵、登山團活動照片","todayBoard",board=true) {open("board")}
+            line(); QuietRow("🍱 飲食", if(todayFood.isEmpty()) "今天還沒記" else "已記 {0} 餐 · 約 {1} 大卡".trf(todayFood.size,"%,d".format(todayKcal)),
+                when { todayFood.isEmpty() -> "拍一張或說一句就好" ; missingMeal==1 -> "早餐還沒記，補一下就好" ; missingMeal==2 -> "午餐還沒記，拍一張就好" ; missingMeal==3 -> "晚餐還沒記，拍一張就好" ; else -> "三餐都記好了" },"todayFood") {open("food")}
             if(rest.isNotEmpty()) rest.take(4).forEach { rows ->
                 val c=rows.first().first
                 line(); QuietRow(if(c.event!=null) "🗳 活動" else "👥 "+groupName(c.group),c.title,rows.first().second,
@@ -109,21 +122,22 @@ import com.example.voiceai.talkcore.todayCards
     }
 }
 
-@Composable internal fun PaperTabs(fan:Boolean,active:Int,soft:Boolean=false,open:(String)->Unit) {
-    val icons=listOf(R.raw.v2_contacts,R.raw.v2_records,R.raw.v2_center,R.raw.v2_food,R.raw.v2_mine)
-    val routes=listOf("contacts","records","actions","food","me")
+@Composable internal fun PaperTabs(fan:Boolean,active:Int,soft:Boolean=false,center:Boolean=false,open:(String)->Unit) {
+    // 2026-12-18 導航調整：左1 首頁／左2 聊天／中央大D／右2 記錄／右1 我的；飲食移到扇形，不在底欄。
+    val icons=listOf(R.raw.v2_home,R.raw.v2_contacts,R.raw.v2_center,R.raw.v2_records,R.raw.v2_mine)
+    val routes=listOf("today","contacts","actions","records","me")
     Spacer(Modifier.fillMaxWidth().height(if(soft) Daily.hair else 1.dp).background(if(soft) Daily.line else Paper.line))   // soft＝補齊 8 頁的低反差
     Row(Modifier.fillMaxWidth().background(if(soft) Daily.card else Paper.card).padding(start=10.dp,end=10.dp,top=8.dp,bottom=10.dp)) {
-        listOf("聯絡人","記錄","大D","飲食","我的").forEachIndexed { i,label ->
+        listOf("Home","聊天","大D","記錄","我的").forEachIndexed { i,label ->
             if(i==2) {
                 Column(Modifier.width(72.dp).height(71.dp).touch("nav2") {open("actions")},
                     horizontalAlignment=Alignment.CenterHorizontally) {
                     Box(Modifier.offset(y=(-15).dp).size(62.dp),
                         contentAlignment=Alignment.Center) {
-                            if(fan) Box(Modifier.requiredSize(68.dp).border(3.dp,Paper.gold,CircleShape))
+                            if(fan || center) Box(Modifier.requiredSize(68.dp).border(3.dp,Paper.gold,CircleShape))   // 扇形打開，或人在飲食相關頁（亮金圈表示所在位置）
                             Box(Modifier.size(62.dp).shadow(12.dp,CircleShape).background(Paper.sel,CircleShape)
                                 .border(4.dp,Paper.card,CircleShape),contentAlignment=Alignment.Center) {
-                                Bird(icons[i],56f)
+                                AnimatedDylan(56f)
                             }
                             if(fan) Box(Modifier.align(Alignment.TopEnd).offset(1.dp,(-1).dp).size(27.dp)
                                 .background(Paper.red,CircleShape).border(2.dp,Paper.card,CircleShape),
@@ -138,7 +152,7 @@ import com.example.voiceai.talkcore.todayCards
                     Spacer(Modifier.height(1.5.dp))
                     Label(label,15.2f,if(i==active) Paper.navy else Paper.second,900,22f)
                 }
-                if(i==0) { val n=if(LocalV2Live.current) liveUnread() else 5                       // 正式版：真的未讀
+                if(i==1) { val n=if(LocalV2Live.current) liveUnread() else 5                       // 未讀徽章跟著「聊天」（正式版：真的未讀）
                     if(n>0) Box(Modifier.offset(x=16.dp)) {CountDot(n,20)} }
             }
         }
@@ -161,16 +175,83 @@ import com.example.voiceai.talkcore.todayCards
     var team by androidx.compose.runtime.saveable.rememberSaveable(page) {mutableStateOf(screen?.second==true)}
     var fan by remember {mutableStateOf(false)}
     androidx.activity.compose.BackHandler(fan) {fan=false}
+    // 2026-12-20 Dylan：主頁四大頁（Home／聊天／記錄／我的）左右滑換頁
+    val swipeTargets = listOf("today", "chats", "records", "me")
+    val meRoutes = setOf("me","profile","theme","stickers","symbol","watch","car","languages","assistants","models","aistate","sensors","plan",
+        "notifications","privacy","accountdata","elder","uilang","support","tips")
+    val swipeIdx = when (page) { "today" -> 0; "chats" -> 1; "records" -> 2; in meRoutes -> 3; else -> -1 }
+    val swipeMod = if (swipeIdx >= 0) Modifier.pointerInput(page) {
+        var total = 0f
+        detectHorizontalDragGestures(
+            onDragStart = { total = 0f },
+            onDragEnd = {
+                val n = swipeTargets.size
+                if (total <= -160f) open(swipeTargets[(swipeIdx + 1) % n])
+                else if (total >= 160f) open(swipeTargets[(swipeIdx + n - 1) % n])
+                total = 0f
+            },
+            onDragCancel = { total = 0f },
+            onHorizontalDrag = { _, drag -> total += drag }
+        )
+    } else Modifier
     Column(Modifier.fillMaxSize().background(Paper.ground).themeArt()) {
         Box(Modifier.weight(1f)) {
             Column {
-                LogoRow(when(page){"today"->0;"board","bulletin"->2;"suggest","suggestions"->1;else->-1},state.remaining(actor),if(dashboard)team else null,{team=it},open,soft=page in DAILY_PAGES)
-                Box(Modifier.weight(1f)) {
+                // 畫面 19：深度頁時 Logo 行右邊換成單人／群組切換（聚餐深度頁真資料已接；只換內容不跳頁）
+                val deepDinnerPage = LocalV2Live.current && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/dinner$").matches(page)
+                val deepHikePage = LocalV2Live.current && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/hiking$").matches(page)
+                // 2026-12-20 Dylan：正式版「今天／建議／EMA」頁去掉第一行 Logo 列；建議與 EMA 移到「今天最重要」旁
+                if (!(LocalV2Live.current && page in listOf("today", "suggestions", "board", "chats", "chat", "friends", "groups")))
+                    LogoRow(when(page){"suggest","suggestions"->0;"board","bulletin"->1;else->-1},state.remaining(actor),
+                        if(dashboard) team else if(deepDinnerPage) DeepDinnerUi.group else if(deepHikePage) DeepHikeUi.group else null,
+                        { v -> if(deepDinnerPage) DeepDinnerUi.group = v else if(deepHikePage) DeepHikeUi.group = v else team = v }, open, soft=page in DAILY_PAGES)
+                AnimatedContent(targetState = page, modifier = Modifier.weight(1f).then(swipeMod),
+                    transitionSpec = { pageTurnSpec(initialState, targetState) }, label = "pageTurnToday") { p ->
+                    val page = p
                     val live=LocalV2Live.current
-                    if(live && page=="today") LiveTodayBody(open)
+                    if(live && page=="groupcreate") LiveGroupCreate(open)
+                    else if(live && page=="joinGroup") LiveJoinGroup(open)
+                    else if(live && page=="addFriendLive") LiveAddFriend(open)
+                    else if(live && page=="myQrLive") LiveMyQr(open)
+                    else if(live && page.startsWith("accgroup/") && page.endsWith("/eventcreate")) {
+                        val gid = page.removePrefix("accgroup/").removeSuffix("/eventcreate")
+                        LiveEventCreate(gid) { eid -> open(if (eid.isBlank()) "accgroup/$gid" else "accgroup/$gid/event/$eid") }
+                    }
+                    else if(live && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/[a-z]+$").matches(page)) {
+                        val parts = page.split("/")
+                        LiveEventDeep(parts[1], parts[3], parts[5], onBack = { open("back") }, onOpen = { open(it) })
+                    }
+                    else if(live && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+$").matches(page)) {
+                        val parts = page.split("/")
+                        val gid = parts[1]; val eid = parts[3]
+                        LiveEventDetail(gid, eid, onBack = { open("back") }, onChat = { open("accgroupchat/$gid") }, onTeam = { ng -> open("accteam/$ng") }, onOpen = { open(it) })
+                    }
+                    else if(live && page.startsWith("accgroup/")) LiveGroupHome(page.substringAfter('/'), open)
+                    else if(live && page.startsWith("accteam/")) LiveTeamHome(page.substringAfter('/'), open)
+                    else if(live && page.startsWith("accgroupchat/")) {
+                        val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
+                        if (acc != null) AccountConversation(acc, "", { open("back") }, gid = page.substringAfter('/'), openRoute = { open(it) })
+                    }
+                    else if(live && page.startsWith("acctdm/")) {
+                        val acc = com.example.wristai.AccountStore.contact(androidx.compose.ui.platform.LocalContext.current)
+                        val peer0 = page.removePrefix("acctdm/")
+                        if (acc != null && peer0.isNotBlank()) AccountConversation(acc, peer0, { open("back") }, openRoute = { open(it) })
+                    }
+                    else if(live && page=="calllog") LiveCallLog(open, back = { open("back") })
+                    else if(live && (page=="familysafe" || page.startsWith("familysafe/"))) {
+                        val g = page.substringAfter("/", "")
+                        LiveFamilySafety(if (g.isBlank()) null else g) { open("back") }
+                    }
+                    else if(live && (page=="manage" || page.startsWith("manage/"))) {
+                        val t = when(page.substringAfter("/", "")) {"group" -> 1; "team" -> 2; else -> 0}
+                        LiveManage(open, t)
+                    }
+                    else if(live && page=="today") LiveTodayBody(open)
                     else if(live && page in listOf("chats","chat","friends","groups")) LiveChatsBody(page, open)
+                    else if(live && page=="acctCallPicker") LiveAccountCallPicker()
+                    else if(page=="ringtone") LiveSoundSettings { open("me") }
                     else if(live && page in listOf("suggest","suggestions")) PersonalPage(open)
-                    else if(live && page in listOf("board","bulletin")) LivePhotoBoard()
+                    else if(live && page in listOf("board","bulletin")) BulletinPage(open)
                     else if(screen!=null) screen.first.dashboard!!(team,{team=it},still,open)
                     else if(page=="today") TodayBody(state.remaining(actor),state.confirmations(actor),state.resolved(actor,1),
                         state.todayCards(actor,now),{g -> state.groups.find { it.id==g }?.name ?: ""},people.getOrElse(actor){""},open=open)
@@ -189,10 +270,19 @@ import com.example.voiceai.talkcore.todayCards
             }
             if(fan) V2Fan({fan=false}) {fan=false;open(it)}
         }
-        PaperTabs(fan,soft=page in DAILY_PAGES,active=if(page in DAILY_PAGES) DAILY_TAB.getValue(page) else if(dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity")) 0 else -1) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
+        val activeTab=when {
+            page in DAILY_PAGES -> DAILY_TAB.getValue(page)
+            page in listOf("today","suggest","suggestions","board","bulletin") -> 0        // 左1 首頁（今天／建議／佈告）
+            dashboard || page in listOf("groups","friends","chats","chat","create","join","grouphome","group","launch","initiate","activity","groupcreate") || page=="joinGroup" || page.startsWith("accgroup/") || page.startsWith("accteam/") || page.startsWith("accgroupchat/") -> 1   // 左2 聊天
+            else -> -1
+        }
+        PaperTabs(fan,activeTab,soft=page in DAILY_PAGES,center=page in FOOD_PAGES) { if(it=="actions") fan=!fan else {fan=false;open(it)} }
     }
 }
 
-/** 補齊 8 頁的路由，與各頁在分頁列亮哪一格（1＝記錄、3＝飲食、-1＝都不亮：扇形選單進來的）。 */
-internal val DAILY_TAB=mapOf("recdetail" to 1,"record" to 1,"foodlog" to 3,"foodanalysis" to 3,"photo" to 3,"translate" to 0,"translatesettings" to 4,"say" to 1)
+/** 補齊 8 頁的路由，與各頁在分頁列亮哪一格（3＝記錄、1＝聊天、4＝我的、-1＝不亮：飲食相關頁改亮中央大D金圈／扇形選單進來的）。 */
+internal val DAILY_TAB=mapOf("recdetail" to 3,"record" to 3,"say" to 3,"translate" to 1,"translatesettings" to 4,
+    "foodlog" to -1,"foodanalysis" to -1,"photo" to -1)
+/** 飲食相關頁：底欄中央大D亮金圈表示所在位置。 */
+internal val FOOD_PAGES get()=setOf("food","foodsettings","foodlog","foodanalysis","photo")
 internal val DAILY_PAGES get()=DAILY_TAB.keys

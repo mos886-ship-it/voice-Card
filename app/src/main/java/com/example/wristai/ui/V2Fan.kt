@@ -36,20 +36,21 @@ import com.example.wristai.R
                 drawArc(gold,180f,180f,false,Offset(102*u,136*u),Size(156*u,156*u),
                     style=Stroke(2*u,cap=StrokeCap.Round,pathEffect=PathEffect.dashPathEffect(floatArrayOf(u,7*u))))
             }
-            listOf("說話記錄","拍照打卡","錄音報告","即時翻譯").forEachIndexed { i,title ->
+            listOf("說話記錄","飲食／拍照美食","錄音報告","即時翻譯").forEachIndexed { i,title ->
                 val x=listOf(.3125f,.426f,.574f,.6875f)[i]*w
                 val y=(if(i==0 || i==3) .818f else .657f)*214*scale
                 val dx=listOf(-.161f,-.064f,.064f,.161f)[i]*w
                 val dy=(if(i==0 || i==3) -.093f else -.175f)*w
                 val border=listOf(Paper.blueFrame,Paper.goldFrame,Paper.redFrame,Paper.greenFrame)[i]
-                val icon=listOf(R.raw.v2_say,R.raw.v2_photo,R.raw.v2_recording_report,R.raw.v2_translate)[i]
-                val click={open(listOf("say","photo","record","translate")[i])}
+                val icon=listOf(R.raw.v2_say,R.raw.v2_food_photo,R.raw.v2_recording_report,R.raw.v2_translate)[i]
+                val click={open(listOf("say","food","record","translate")[i])}              // 「拍」改進飲食頁（飲食／拍照美食；飲食頁最上面一顆大按鈕開拍照辨識）
                 Box(Modifier.offset((x-.075f*w).dp,(y-.075f*w).dp).size((w*.15f).dp)
                     .shadow(6.dp,CircleShape).background(Paper.card,CircleShape)
                     .border((w*.0085f).dp,border,CircleShape).touch(title,click),contentAlignment=Alignment.Center) {
-                    Bird(icon,w*.118f)
+                    Bird(icon,w*.118f,keep=true)                                                 // 扇形是操作鈕：不跟主題濾成灰（水墨主題也保色）
                 }
-                Column(Modifier.offset((x+dx-.105f*w).dp,(y+dy-.05f*w).dp).width((.21f*w).dp)
+                val labelW=(if(i==1) .36f else .21f)*w                                        // 「飲食／拍照美食」字長，標籤欄加寬
+                Column(Modifier.offset((x+dx-labelW/2).dp,(y+dy-.05f*w).dp).width(labelW.dp)
                     .touch("fanText$i",click),horizontalAlignment=Alignment.CenterHorizontally) {
                     Label(title,.043f*w,Paper.card,700,.0559f*w)
                     Label(listOf("說給大D聽","拍美食","整理成重點","國台客互譯")[i],.033f*w,tint(Color(0xFFE8D9AE)),400,.0429f*w)

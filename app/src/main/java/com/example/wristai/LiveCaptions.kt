@@ -901,7 +901,7 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
             val context = appContext ?: return
             scope.launch {
                 if (_state.value.sessionId != session.sessionId) return@launch
-                val output = com.example.wristai.ai.LocalHost.translateDialect(context, text, session.source, dialect)
+                val output = com.example.wristai.ai.LocalHost.translateDialect(context, text, session.source, dialect)   // translateDialect 內部已做 TwChatSlang 前處理
                 if (_state.value.sessionId != session.sessionId) return@launch
                 update { state -> state.copy(lines = state.lines.map { line ->
                     if (line.id == id && line.original == text) line.copy(translated = output) else line
@@ -925,7 +925,8 @@ open class CaptionEngine internal constructor(private val isolated:Boolean) {
         }
         val t = translator ?: return
         scope.launch {
-            val out = runCatching { t.translate(text).await() }.getOrNull() ?: return@launch
+            val pre = com.example.voiceai.talkcore.ChatSlang.forTranslation(text, TranslateLangs.mlkitOf(session.source) ?: session.source)
+            val out = runCatching { t.translate(pre).await() }.getOrNull() ?: return@launch
             val conv = if (target == "zh") TraditionalChinese.convert(out) else out
             // 使用者存過的翻譯更正（人名、專有名詞…）
             val shown = appContext?.let { TranslateFixes.apply(it, conv, target) } ?: conv
