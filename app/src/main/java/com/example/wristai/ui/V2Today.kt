@@ -174,6 +174,10 @@ import com.example.voiceai.talkcore.todayCards
                         val gid = page.removePrefix("accgroup/").removeSuffix("/eventcreate")
                         LiveEventCreate(gid) { eid -> open(if (eid.isBlank()) "accgroup/$gid" else "accgroup/$gid/event/$eid") }
                     }
+                    else if(live && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+/deep/[a-z]+$").matches(page)) {
+                        val parts = page.split("/")
+                        LiveEventDeep(parts[1], parts[3], parts[5], onBack = { open("back") }, onOpen = { open(it) })
+                    }
                     else if(live && Regex("^(accgroup|accteam)/[^/]+/event/[^/]+$").matches(page)) {
                         val parts = page.split("/")
                         val gid = parts[1]; val eid = parts[3]

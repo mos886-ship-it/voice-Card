@@ -371,7 +371,8 @@ internal fun parseDateTime(text: String): Long? {
             error?.let { Note(it) }
         }
         if (deepLabel.isNotBlank()) Panel {
-            Act("🎛 " + deepLabel.tr, true) { onOpen(ActivityScreens.deepLink(module)) }
+            val m2 = when (module) { "hike" -> "hiking"; "ride" -> "cycling"; else -> module }
+            Act("🎛 " + deepLabel.tr, true) { onOpen("accteam/" + gid + "/event/" + eid + "/deep/" + m2) }
         }
         Choices(listOf("出席".tr, "集合點".tr, "清單".tr, "費用".tr, "投票".tr, "照片".tr), tab) { tab = it }
         when (tab) {

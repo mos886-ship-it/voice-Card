@@ -288,6 +288,15 @@ object AccountClient {
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/gps_share", "POST",
             mapOf("X-Account-Token" to secret), body.toString()))
 
+    /** A24：活動深度專頁資料（GET .../events/<eid>/deep → {deep:{schema,updated_at,<module>:{…}}}）。 */
+    fun groupEventDeep(secret: String, gid: String, eid: String): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/deep", "GET", mapOf("X-Account-Token" to secret), null))
+
+    /** A24：活動深度專頁寫入（POST .../events/<eid>/deep/<module>/<action> → {deep:{<module>:{…}}}）。 */
+    fun groupEventDeepAction(secret: String, gid: String, eid: String, module: String, action: String, body: JSONObject = JSONObject()): JSONObject =
+        JSONObject(call("/v1/talk/groups/" + enc(gid) + "/events/" + enc(eid) + "/deep/" + enc(module) + "/" + enc(action), "POST",
+            mapOf("X-Account-Token" to secret), body.toString()))
+
     /** A19：上傳群組媒體（同 A14 格式；JSON base64）。 */
     fun uploadGroupMedia(secret: String, gid: String, body: JSONObject): JSONObject =
         JSONObject(call("/v1/talk/groups/" + enc(gid) + "/media", "POST", mapOf("X-Account-Token" to secret), body.toString(), readTimeoutMs = 120_000))
