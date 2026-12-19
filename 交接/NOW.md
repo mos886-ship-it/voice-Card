@@ -1,3 +1,5 @@
+2026-12-20 19:45｜哈哈（Windows，voiceAI-main2-wt）｜Dylan「整合進 main2」：main2 FF 到 origin/main2(23af2723) 後合併 `haha/v2-chat-live`（merge commit 7320a16a；含 V2 系列：佈告欄→EMA、記錄頁、騎乘感測器頁、AI 模型頁、四頁滑動＋slide+fade、別忘了＋鈴鐺、我說的語言多選（國／台／客／日／越／韓）、介面語言真頁＋日語／越南語、台灣華語 TwChatSlang＋越南語 teencode 翻譯前處理、分享打卡對外分享、語音記錄重新產生等）；僅 交接/NOW.md、NOTICE.md 衝突，兩邊保留；`:talkcore:jvmTest :app:testDebugUnitTest :app:assembleDebug` BUILD SUCCESSFUL；已推 origin/main2
+
 2026-12-20 19:30｜哈哈（Windows，haha/v2-chat-live）｜Dylan「韓也放」：翻譯設定「我說的語言」多選 pill 加韓語（ko-KR），預設對方語言也加韓語；Fold5 實測 pill 看到 國語／台語／客語／日語／越南語／韓語（兩列都換行正常），點韓語→「國語、韓文 · 可多選」、再點一次回「國語 · 可多選」，meList=zh-TW；:app:testDebugUnitTest :app:assembleDebug BUILD SUCCESSFUL；新增語言的實際收音翻譯尚未在實機驗
 # 現在做到哪（每次 commit 或停下前更新）
 - 2026-12-18 21:07｜Codex（Windows f94b）｜main2@9a669148 後續｜已直接傳訊 Mac Codex 大D新 UI 對話，請準備 iPhone X（iOS 16）與 Fold5 測試。先核對 iOS 新帳號接線、簽章與版本，依 AGENTS 在 Mac 當次對話取得安裝同意後保留資料安裝。先不同帳號驗好友邀請／接受及雙向私訊，再同帳號驗多裝置。請 Mac 回報版本、結果及缺項。尚未確認安裝，不上架。
